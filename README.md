@@ -24,6 +24,8 @@
 
 ## 협업 규칙
 
+[협업 방법](CONTRIBUTING.md)에 따라 작업 브랜치 → PR → 다른 팀원 1명 이상 승인 → `main` 병합 순서로 진행합니다.
+
 커밋 전 [Git 커밋 컨벤션](docs/git-commit-convention.md)을 확인합니다.
 
 PR을 작성할 때는 [PR 템플릿](.github/pull_request_template.md)에 변경 목적·내용·검증 결과·호환성 영향을 적습니다.
