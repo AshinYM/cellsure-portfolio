@@ -25,3 +25,5 @@
 ## 협업 규칙
 
 커밋 전 [Git 커밋 컨벤션](docs/git-commit-convention.md)을 확인합니다.
+
+PR을 작성할 때는 [PR 템플릿](.github/pull_request_template.md)에 변경 목적·내용·검증 결과·호환성 영향을 적습니다.
