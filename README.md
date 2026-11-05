@@ -6,9 +6,9 @@
 
 | 폴더 | 역할 | 현재 기술 기준 |
 | --- | --- | --- |
-| [frontend](frontend/README.md) | 사용자 화면 | React + Vite |
-| [backend](backend/README.md) | 업무 API | Spring Boot |
-| [parser](parser/README.md) | 엑셀 해석·값 추출·정규화 | 언어·연결 방식 미정 |
+| [design-fe](design-fe/README.md) | 디자인 시스템·사용자 화면 | React + Vite |
+| [be](be/README.md) | 업무 API | Spring Boot |
+| [ai-data](ai-data/README.md) | 엑셀 파싱·정규화·AI/Data 처리 | 구현 방식 미정 |
 | [infra](infra/README.md) | 공통 실행 환경·컨테이너·배포 | 제공 EKS 기준 |
 | [docs](docs/) | 협업·기술 문서 | 커밋·보안 규칙 |
 
