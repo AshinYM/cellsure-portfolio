@@ -8,8 +8,64 @@
 - 제공 EKS 환경의 배포 설정
 - 설정값 주입·상태 확인·영속 저장·복구 구성
 
-앱 소스와 배포 설정을 구분합니다. 서비스별 컨테이너 분할, 런타임 버전, 이미지 저장소, 스토리지, 외부 접속 방식은 제공 환경과 팀 합의를 확인한 뒤 정합니다. 현재는 역할을 구분한 폴더이며 실행 가능한 배포 구성은 아직 없습니다.
+백엔드는 **Java 21 + Gradle**, 프론트는 **React + Vite / Node 24.22.2 LTS + npm 11.19.1** 기준입니다. 앱 소스와 배포 설정을 구분합니다. Spring Boot/Gradle Wrapper와 React/Vite 버전, 서비스 분할, registry, 운영 DB, 스토리지와 외부 접속 방식은 추가 확인합니다. [실행 조건·담당 경계](docs/runtime-contract.md) · [준비·검증 상태](docs/pre-monday-status.md)를 확인합니다.
+
+## 로컬 개발 DB
+
+저장소 루트에서 실행합니다. Docker Compose v2 이상과 Python 3이 필요합니다.
+
+```sh
+python3 infra/dev/manage.py init
+python3 infra/dev/manage.py config
+python3 infra/dev/manage.py up
+python3 infra/dev/manage.py status
+python3 infra/dev/manage.py down
+```
+
+- `init`은 로컬 `.env`와 무작위 비밀번호 파일을 만들고 기존 값은 보존합니다. 실제 비밀번호를 화면에 출력하지 않습니다.
+- DB는 `127.0.0.1:15432`, DB/사용자는 `cellsure_dev`/`cellsure`입니다. 비밀번호는 `infra/dev/.secrets/postgres_password`에만 생성됩니다. 다른 장치에서 접속할 수 있도록 바인딩하지 않습니다.
+- `down`은 컨테이너를 정리하지만 개발 데이터 볼륨은 유지합니다. 비밀번호 파일을 지우거나 바꾸면 기존 DB 비밀번호도 자동 변경된다고 가정하지 않습니다.
+- PostgreSQL 17.11은 로컬 개발용 제안이며 운영 DB 버전·EKS 배치를 확정하지 않습니다. ERD·현업 파일·운영 스키마를 자동 적재하지 않습니다.
+
+기동·비밀번호 인증·재시작·컨테이너 재생성·백업 복원을 검증하려면 다음을 실행합니다. **별도의 무작위 프로젝트와 합성 데이터만** 사용하고, 끝나면 그 테스트 프로젝트의 컨테이너·볼륨을 정리합니다. `cellsure-dev` 데이터는 건드리지 않습니다.
+
+```sh
+python3 infra/dev/manage.py verify --report .cache/infra/db-validation.json
+```
+
+수동 로컬 백업은 다음과 같습니다. 파일명은 매번 새 이름을 사용합니다. 기존 파일을 덮어쓰지 않습니다. 복원 검증은 위 `verify`가 별도 DB로 수행합니다.
+
+```sh
+mkdir -p infra/dev/backups
+python3 infra/dev/manage.py backup --output infra/dev/backups/local-check.dump
+```
+
+## 백엔드 컨테이너와 CI
+
+BE 초기 프로젝트가 들어오면 다음 명령으로 Wrapper의 `clean test bootJar` 후 실행 JAR 1개만 들어 있는 임시 build context에서 Java 21 이미지를 만듭니다. 이미지를 Push하지 않습니다.
+
+```sh
+python3 infra/scripts/build_backend.py --tag cellsure-backend:local
+```
+
+현재 실제 백엔드 코드는 없으므로 이 명령의 실제 앱 빌드 완료를 주장하지 않습니다. 런타임 Dockerfile 자체는 합성 JAR로 별도 확인할 수 있습니다.
+
+```sh
+python3 infra/scripts/verify_java_runtime.py
+```
+
+`.github/workflows/infra.yml`은 로컬 DB·복구·Java 런타임을 검사하고, `backend.yml`은 앱이 생긴 뒤 Java 21/Gradle 테스트·bootJar·컨테이너 빌드를 실행합니다. 앱이 없으면 백엔드 빌드는 명시적으로 SKIPPED입니다. 읽기 권한·고정 SHA 액션을 사용하고 registry/cloud 인증·배포·실메일·유료 모델 호출은 포함하지 않습니다. Private 저장소 Actions 실행 비용은 팀이 사용량·한도를 확인합니다. 이 브랜치를 올리기 전 현재 원격 실행 결과는 없습니다.
+
+`frontend.yml`은 앱 생성 후 Node 버전·npm/lockfile 계약을 확인하고 `npm ci`, 정의된 lint·test:ci, Vite build를 실행합니다. 앱이 없으면 빌드를 명시적으로 SKIPPED로 표시합니다. 실제 프론트 코드가 없는 상태에서 React/Vite 빌드 성공으로 보고하지 않습니다.
+
+## 월요일 제공 후
+
+[EKS 확인 목록·순서](docs/monday-checklist.md) · [Jira 등록 초안](docs/jira-tasks.md)
+
+`infra/k8s/backend.yaml.example`은 검토용이며 실제 클러스터에 적용하지 않았습니다. namespace/image와 제공 환경의 quota·네트워크·서비스 계정 정책을 확인한 뒤 사용합니다. 클러스터·Secret·S3·Gmail·OAuth에는 아직 연결하지 않았습니다.
 
 원본 파일은 S3 보관 방향입니다. 실제 클러스터 접속 파일·클라우드 키·비밀값은 저장소에 넣지 않습니다. 비밀값이 없는 설정 예시와 실제 설정을 구분합니다.
 
 [자료 보안 규칙](../docs/security.md) · [커밋 규칙](../docs/git-commit-convention.md)
+
+공식 참고: [Compose secrets](https://docs.docker.com/reference/compose-file/secrets/), [PostgreSQL 공식 이미지](https://hub.docker.com/_/postgres), [GitHub Actions 보안](https://docs.github.com/en/actions/reference/security/secure-use), [kubectl](https://kubernetes.io/docs/reference/generated/kubectl/kubectl-commands).
