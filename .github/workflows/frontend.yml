@@ -1,0 +1,49 @@
+name: Frontend React Vite
+on:
+  pull_request:
+    paths: ['design-fe/**', 'infra/scripts/build_frontend.py', '.github/workflows/frontend.yml']
+  push:
+    branches: [main]
+    paths: ['design-fe/**', 'infra/scripts/build_frontend.py', '.github/workflows/frontend.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  detect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      available: ${{ steps.project.outputs.available }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: project
+        name: Detect frontend bootstrap
+        shell: bash
+        run: |
+          if [[ -f design-fe/package.json || -d design-fe/src ]]; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            echo 'Frontend application is not initialized. Dependency installation and Vite build are SKIPPED.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+  build:
+    needs: detect
+    if: needs.detect.outputs.available == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate frontend contract
+        run: python3 infra/scripts/build_frontend.py --check-only
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: design-fe/.node-version
+      - name: Install locked dependencies and build
+        run: python3 infra/scripts/build_frontend.py
