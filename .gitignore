@@ -115,6 +115,7 @@ logs/
 /tmp/
 /temp/
 /volumes/
+/infra/dev/backups/
 *.db
 *.db-journal
 *.db-wal

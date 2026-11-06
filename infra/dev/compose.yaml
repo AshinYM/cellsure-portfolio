@@ -1,0 +1,31 @@
+services:
+  db:
+    image: ${POSTGRES_IMAGE:?Run python3 infra/dev/manage.py init first}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Missing POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Missing POSTGRES_USER}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      TZ: Asia/Seoul
+    secrets:
+      - postgres_password
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    cpus: 0.5
+    mem_limit: 512m
+    pids_limit: 128
+    shm_size: 128m
+    stop_grace_period: 30s
+    restart: unless-stopped
+secrets:
+  postgres_password:
+    file: ./.secrets/postgres_password
+volumes:
+  postgres_data:

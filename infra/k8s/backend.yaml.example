@@ -1,0 +1,74 @@
+# REVIEW TEMPLATE ONLY. Do not apply until image/namespace/quota/port are confirmed.
+# Database deployment, PVC, Ingress, GPU and IAM are intentionally not chosen here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cellsure-backend
+  namespace: REPLACE_WITH_PROVIDED_NAMESPACE
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cellsure-backend
+  template:
+    metadata:
+      labels:
+        app: cellsure-backend
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: backend
+          image: REPLACE_WITH_REGISTRY_IMAGE_AT_SHA256_DIGEST
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            tcpSocket:
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+          volumeMounts:
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: temporary
+          emptyDir:
+            sizeLimit: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cellsure-backend
+  namespace: REPLACE_WITH_PROVIDED_NAMESPACE
+spec:
+  type: ClusterIP
+  selector:
+    app: cellsure-backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

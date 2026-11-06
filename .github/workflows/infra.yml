@@ -1,0 +1,38 @@
+name: Infrastructure checks
+on:
+  pull_request:
+    paths: ['infra/**', '.github/workflows/infra.yml', '.gitignore']
+  push:
+    branches: [main]
+    paths: ['infra/**', '.github/workflows/infra.yml', '.gitignore']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated local config
+        run: python3 infra/dev/manage.py init
+      - name: Validate Compose
+        run: python3 infra/dev/manage.py config
+      - name: Check persistence and backup restore with synthetic data
+        run: python3 infra/dev/manage.py verify
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify Java 21 non-root runtime with a synthetic jar
+        run: python3 infra/scripts/verify_java_runtime.py
+      - name: Check scripts and whitespace
+        run: |
+          bash -n infra/scripts/eks-preflight.sh
+          python3 -m compileall -q infra/dev infra/scripts
+          git diff --check

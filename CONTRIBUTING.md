@@ -71,7 +71,7 @@ GitHub에서 대상 브랜치를 `main`, 소스 브랜치를 자신의 작업 �
 - 강제 푸시와 브랜치 삭제 제한
 - 실제 CI가 생긴 뒤 통과한 검사 이름을 필수 조건에 추가
 
-현재 앱 CI와 필수 상태 검사는 아직 구성하지 않았습니다. 이 문서를 추가하는 것만으로 CI·보호 규칙·병합 권한이 설정되는 것은 아닙니다.
+인프라·프론트엔드·백엔드 CI 워크플로우를 준비했습니다. 실제 앱 초기 생성 전에는 앱 빌드가 명시적으로 SKIPPED이며, 실행 결과는 해당 PR의 Checks에서 확인합니다. 필수 상태 검사와 브랜치 보호 강제는 별도 설정 사항입니다.
 
 참고: [GitHub 브랜치 보호 지원 범위](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches).
 
