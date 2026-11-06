@@ -1,18 +1,50 @@
 # CellSure
 
-팀 공동 개발 저장소입니다.
+고정 양식 엑셀의 숫자를 읽고, 갭 소명·파일 승인·전사 추정 관리를 연결하는 CellSure 팀 개발 저장소입니다.
+
+## 처음 참여하는 팀원
+
+1. 아래 작업 영역과 [서비스 실행 조건](infra/docs/runtime-contract.md)을 확인합니다.
+2. Git, Docker Compose v2 이상, Python 3을 준비합니다. 프론트 작업은 Node 24.22.2·npm 11.19.1, 백엔드 작업은 JDK 21이 필요합니다.
+3. 저장소 루트에서 로컬 DB를 준비합니다. 초기화는 Git에서 제외되는 로컬 설정·비밀번호를 생성하고, 기존 값은 유지합니다.
+
+```sh
+python3 infra/dev/manage.py init
+python3 infra/dev/manage.py config
+python3 infra/dev/manage.py up
+```
+
+DB는 `127.0.0.1:15432`에서 실행됩니다. 작업 후 `python3 infra/dev/manage.py down`으로 정지하면 데이터 볼륨은 유지됩니다. 상세 연결·백업·복구 절차는 [인프라 실행 안내](infra/README.md)를 따릅니다.
+
+**현재 실제 앱 코드는 초기 생성 전입니다.** 위 명령은 개발용 DB만 실행하며 프론트·백엔드 서비스를 시작하지 않습니다. PM은 [프론트 초기 설정](design-fe/README.md), BE는 [백엔드 초기 설정](be/README.md)을 확인한 뒤 코드를 추가합니다.
 
 ## 작업 영역
 
 | 폴더 | 역할 | 현재 기술 기준 |
 | --- | --- | --- |
-| [design-fe](design-fe/README.md) | 디자인 시스템·사용자 화면 | React + Vite |
-| [be](be/README.md) | 업무 API | Spring Boot |
+| [design-fe](design-fe/README.md) | 디자인 시스템·사용자 화면 | React + Vite · Node 24.22.2 · npm 11.19.1 |
+| [be](be/README.md) | 업무 API | Spring Boot · Java 21 · Gradle |
 | [ai-data](ai-data/README.md) | 엑셀 파싱·정규화·AI/Data 처리 | 구현 방식 미정 |
 | [infra](infra/README.md) | 공통 실행 환경·컨테이너·배포 | 제공 EKS 기준 |
 | [docs](docs/) | 협업·기술 문서 | 커밋·보안 규칙 |
 
-실제 앱 코드는 아직 초기 생성 전입니다. 백엔드는 **Java 21 + Gradle**, 프론트는 **React + Vite / Node 24.22.2 LTS + npm 11.19.1** 기준입니다. Spring Boot·Gradle Wrapper 및 React/Vite 버전은 초기 생성 때 확정합니다. [인프라 안내](infra/README.md)에 로컬 DB 실행·복구 검증, Java 런타임 이미지, CI와 EKS 준비 절차를 정리했습니다. 폴더 구분이 별도 서버나 배포 단위를 의미하지는 않습니다.
+Spring Boot·Gradle Wrapper 및 React/Vite 버전은 초기 생성 때 확정합니다. 폴더 구분이 별도 서버나 배포 단위를 의미하지는 않습니다. 화면 개발은 PM이 주관하고, 인프라 담당은 주 인프라·보조 FE를 맡습니다.
+
+## 현재 검증 상태와 다음 작업
+
+2026-11-06, PR #3 병합 커밋 `27fb86e` 기준입니다.
+
+| 검사 | 결과 | 의미 |
+| --- | --- | --- |
+| [인프라 CI](https://github.com/SKALA4-YS/CELLSURE/actions/runs/42151068942) | 통과 | 합성 데이터 DB 인증·영속성·백업 복원 및 Java 21 런타임 검증 |
+| [프론트 CI](https://github.com/SKALA4-YS/CELLSURE/actions/runs/42151069033) | 앱 감지 통과 · 빌드 SKIPPED | 실제 프론트 코드가 없어 빌드하지 않음 |
+| [백엔드 CI](https://github.com/SKALA4-YS/CELLSURE/actions/runs/42151068951) | 앱 감지 통과 · 빌드 SKIPPED | 실제 백엔드 코드가 없어 Gradle 테스트·이미지 빌드하지 않음 |
+
+실제 앱 코드가 들어오면 각 CI가 빌드·테스트를 실행합니다. EKS는 11/9 제공 예정이며 접속·배포·운영 DB 배치는 아직 검증 전입니다.
+
+- [준비·검증 상태와 남은 작업](infra/docs/pre-monday-status.md)
+- [월요일 EKS 확인 목록](infra/docs/monday-checklist.md)
+- [담당별 실행 조건·연결 계약](infra/docs/runtime-contract.md)
 
 ## 자료 보안
 

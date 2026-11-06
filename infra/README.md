@@ -54,9 +54,11 @@ python3 infra/scripts/build_backend.py --tag cellsure-backend:local
 python3 infra/scripts/verify_java_runtime.py
 ```
 
-`.github/workflows/infra.yml`은 로컬 DB·복구·Java 런타임을 검사하고, `backend.yml`은 앱이 생긴 뒤 Java 21/Gradle 테스트·bootJar·컨테이너 빌드를 실행합니다. 앱이 없으면 백엔드 빌드는 명시적으로 SKIPPED입니다. 읽기 권한·고정 SHA 액션을 사용하고 registry/cloud 인증·배포·실메일·유료 모델 호출은 포함하지 않습니다. Private 저장소 Actions 실행 비용은 팀이 사용량·한도를 확인합니다. 이 브랜치를 올리기 전 현재 원격 실행 결과는 없습니다.
+`.github/workflows/infra.yml`은 로컬 DB·복구·Java 런타임을 검사하고, `backend.yml`은 앱이 생긴 뒤 Java 21/Gradle 테스트·bootJar·컨테이너 빌드를 실행합니다. 앱이 없으면 백엔드 빌드는 명시적으로 SKIPPED입니다. 읽기 권한·고정 SHA 액션을 사용하고 registry/cloud 인증·배포·실메일·유료 모델 호출은 포함하지 않습니다. Private 저장소 Actions 실행 비용은 팀이 사용량·한도를 확인합니다.
 
 `frontend.yml`은 앱 생성 후 Node 버전·npm/lockfile 계약을 확인하고 `npm ci`, 정의된 lint·test:ci, Vite build를 실행합니다. 앱이 없으면 빌드를 명시적으로 SKIPPED로 표시합니다. 실제 프론트 코드가 없는 상태에서 React/Vite 빌드 성공으로 보고하지 않습니다.
+
+11/6 PR #3 병합 커밋 `27fb86e`에서 [인프라 CI](https://github.com/SKALA4-YS/CELLSURE/actions/runs/42151068942)는 실제 통과했습니다. [프론트](https://github.com/SKALA4-YS/CELLSURE/actions/runs/42151069033)·[백엔드](https://github.com/SKALA4-YS/CELLSURE/actions/runs/42151068951)는 앱 감지만 통과하고 build job은 SKIPPED였습니다. 워크플로우 전체의 초록색 표시와 실제 앱 빌드 성공을 구분합니다.
 
 ## 월요일 제공 후
 
