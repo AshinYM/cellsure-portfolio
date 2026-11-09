@@ -22,7 +22,7 @@ spec:
         - name: harbor-cred
       containers:
         - name: web
-          image: harbor.skala-gj.com/g1-3/hello@sha256:b0f3cdda28d3361db07361cd0ccc91e31495306b093e2e180de5e27b162788ac
+          image: harbor.skala-gj.com/g1-3/hello@sha256:931bf1db4638f47e610daecf7768600fb144e23278035fee528159d9606ec802
           ports:
             - name: http
               containerPort: 80
