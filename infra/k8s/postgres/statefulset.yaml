@@ -25,7 +25,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: postgres
-          image: harbor.skala-gj.com/g1-3/postgres:17.11@sha256:9da3effe923ca751b92343f54bb9a90674895c52975e0bd10efd568d6be49b21
+          image: harbor.skala-gj.com/g1-3/postgres:17.11-amd64@sha256:73bedc9eaa0121b92b9b26bb52e5141b3f6f37479c7ef913c0160455763ca80a
           imagePullPolicy: IfNotPresent
           ports:
             - name: postgres

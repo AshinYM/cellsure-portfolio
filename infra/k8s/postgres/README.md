@@ -6,15 +6,15 @@ RDS 대신 Namespace `g1-3` 안에서 PostgreSQL 17.11 단일 인스턴스를 �
 
 `cellsure-postgres-credentials` Secret을 먼저 Namespace `g1-3`에 준비한다. 필요한 key는 `POSTGRES_PASSWORD` 하나다. 실제 비밀번호를 Git·채팅·로그에 기록하거나 출력하지 않는다. Secret 생성·운영 절차는 팀 합의된 비밀 관리 방법으로 처리한다. 현재 제공된 클러스터 Secret의 암호화 설정 여부는 별도로 확인한다.
 
-클러스터 가이드의 Harbor pull Secret `harbor-cred`를 사용한다. PostgreSQL 이미지는 로컬에서 공식 이미지를 받아 팀 Harbor로 복사하고 `g1-3/postgres:17.11` 태그로 올린다. 앱 이미지는 Apple Silicon에서도 클러스터 노드와 맞도록 `linux/amd64`로 준비한다.
+클러스터 가이드의 Harbor pull Secret `harbor-cred`를 사용한다. PostgreSQL 이미지는 공식 amd64 변형을 팀 Harbor로 복사하고 `g1-3/postgres:17.11-amd64` 태그로 올린다.
 
 ```sh
-docker pull --platform linux/amd64 postgres:17.11-bookworm
-docker tag postgres:17.11-bookworm harbor.skala-gj.com/g1-3/postgres:17.11
-docker push harbor.skala-gj.com/g1-3/postgres:17.11
+docker pull postgres:17.11-bookworm@sha256:73bedc9eaa0121b92b9b26bb52e5141b3f6f37479c7ef913c0160455763ca80a
+docker tag postgres:17.11-bookworm@sha256:73bedc9eaa0121b92b9b26bb52e5141b3f6f37479c7ef913c0160455763ca80a harbor.skala-gj.com/g1-3/postgres:17.11-amd64
+docker push harbor.skala-gj.com/g1-3/postgres:17.11-amd64
 ```
 
-배포 매니페스트는 Harbor가 반환한 이미지 digest에 고정한다. 이미지를 갱신할 때는 새 태그와 digest를 확인하고 StatefulSet을 함께 수정한다.
+반드시 amd64 manifest digest를 사용한다. Apple Silicon에서 단순히 `--platform linux/amd64`로 pull해도 로컬 이미지 저장소가 arm64를 가리킬 수 있으므로, 위처럼 amd64 전용 manifest digest로 확인·고정한다. 배포 매니페스트도 Harbor가 반환한 digest에 고정한다. 이미지를 갱신할 때는 새 태그와 digest를 확인하고 StatefulSet을 함께 수정한다.
 
 ## 배포
 
