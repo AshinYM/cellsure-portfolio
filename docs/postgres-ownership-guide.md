@@ -6,7 +6,7 @@
 
 이 문서는 로컬 개발 DB와 EKS 공유 DB의 차이, 운영 담당과 확인 항목을 정리한다. 팀원이 각자 알아서 공용 DB를 설정하거나 운영하는 방식이 아니라, **각자 로컬 DB로 개발하고 지정된 담당자가 공유 EKS DB를 운영**하는 방식으로 시작한다.
 
-EKS 접속과 hello 테스트 배포는 확인했다. PostgreSQL 17.11 이미지와 `cellsure-postgres-credentials` Secret도 준비했다. Secret 값은 무작위 생성해 클러스터에만 저장했고 저장소에는 남기지 않았다. ArgoCD 앱과 8Gi PVC를 만들었지만, 첫 이미지가 arm64여서 PostgreSQL Pod가 EKS amd64 노드에서 시작하지 못했다. amd64 이미지 수정이 리뷰 대기 중이며, 정상 기동·앱 연결·백업·복구 검증은 남아 있다.
+EKS 접속과 hello 테스트 배포를 확인했고, PostgreSQL 17.11을 EKS에 배포했다. `cellsure-postgres` Pod는 Ready이며 내부 Service로 인증된 SQL 접속을 확인했다. 8Gi PVC는 Bound이고, 비밀번호 Secret은 클러스터에만 저장했다. Backend 앱 연결과 백업·복구 검증은 남아 있다.
 
 ## DB 환경 구분
 
@@ -70,7 +70,7 @@ EKS 접속과 hello 테스트 배포는 확인했다. PostgreSQL 17.11 이미지
 7. BE에서 연결과 스키마 마이그레이션을 확인한 후 합성 데이터로 읽기·쓰기를 점검한다.
 8. 백업을 한 번 만들고 별도 위치에 보관한 뒤, 빈 DB에 복원하는 절차를 확인한다.
 
-현재 PostgreSQL ArgoCD 앱은 main의 매니페스트를 추적하고 PVC는 Bound 상태다. 첫 기동은 이미지 CPU 아키텍처 불일치로 실패했고, amd64 이미지와 매니페스트 수정이 리뷰 대기 중이다. 앱 연결은 아직 확인하지 않았다. StatefulSet은 단일 복제본이며, PVC는 백업이 아니다. 자동 백업·고가용성·시점 복구가 설정됐다고 가정하지 않는다.
+현재 PostgreSQL ArgoCD 앱은 main의 매니페스트와 동기화되어 Healthy다. StatefulSet은 1/1 Ready, 8Gi PVC는 Bound이며 내부 Service를 통한 DB 인증 접속을 확인했다. Backend 앱 연결은 아직 확인하지 않았다. StatefulSet은 단일 복제본이며, PVC는 백업이 아니다. 자동 백업·고가용성·시점 복구가 설정됐다고 가정하지 않는다.
 
 ### 평상시 점검
 

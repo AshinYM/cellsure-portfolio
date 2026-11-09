@@ -169,11 +169,42 @@ python3 infra/dev/manage.py down
 - 테스트 사이트: https://g1-3.skala-gj.com — 현재 hello 확인 페이지이며 제품 앱이 아닙니다.
 - 제공 클라우드는 평일 08:30~23:00 운영이며 밤·주말에는 접속되지 않을 수 있습니다. 로컬 개발 환경은 이 시간 제한과 별개입니다.
 - 실제 앱 배포 전에 hello를 제거하고 FE·BE 배포를 연결합니다.
-- 운영 RDS·S3 신청 및 앱 연동·복구 검증은 후속 작업입니다.
+
+### EKS 공유 PostgreSQL
+
+팀 통합용 PostgreSQL은 EKS `g1-3` 네임스페이스에서 실행 중이며, 내부 Service를 통한 DB 접속을 확인했습니다. 개발 중에는 각자 로컬 DB를 기본으로 사용하고, EKS DB는 Backend 통합·시연용으로 사용합니다. EKS DB는 클러스터 내부 전용이라 개인 PC에서 직접 접속하지 않습니다.
+
+| 설정 | 값 |
+| --- | --- |
+| Host | `cellsure-postgres` |
+| Port | `5432` |
+| Database | `cellsure` |
+| Username | `cellsure` |
+| Password | Secret `cellsure-postgres-credentials`의 `POSTGRES_PASSWORD` |
+
+BE 담당은 배포 설정에서 표준 Spring Boot 환경변수를 연결합니다. 비밀번호 문자열을 코드·이미지·GitHub·채팅에 넣지 말고, Kubernetes Secret에서 가져옵니다.
+
+```yaml
+env:
+  - name: SPRING_DATASOURCE_URL
+    value: jdbc:postgresql://cellsure-postgres:5432/cellsure
+  - name: SPRING_DATASOURCE_USERNAME
+    value: cellsure
+  - name: SPRING_DATASOURCE_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: cellsure-postgres-credentials
+        key: POSTGRES_PASSWORD
+```
+
+이 설정은 **Backend Pod 배포용**입니다. 로컬 앱은 앞 절의 개인 DB 설정을 사용하고, EKS DB 주소를 로컬 앱에 그대로 넣지 않습니다. DB 스키마·마이그레이션과 실제 앱 연결 확인은 BE 담당 작업입니다.
+
+RDS와 S3는 신청하지 않았습니다. PostgreSQL의 자동 백업은 구성하지 않았으므로, 데이터 보관이 필요한 통합 작업 전 백업·복구 절차를 담당자와 확인합니다.
 
 관련 문서:
 
 - 인프라 상세: https://github.com/SKALA4-YS/CELLSURE/blob/main/infra/README.md
+- PostgreSQL 운영·역할 안내: https://github.com/SKALA4-YS/CELLSURE/blob/main/docs/postgres-ownership-guide.md
 - FE 초기 설정: https://github.com/SKALA4-YS/CELLSURE/blob/main/design-fe/README.md
 - BE 초기 설정: https://github.com/SKALA4-YS/CELLSURE/blob/main/be/README.md
 - 협업 규칙: https://github.com/SKALA4-YS/CELLSURE/blob/main/CONTRIBUTING.md
