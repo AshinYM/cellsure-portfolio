@@ -62,9 +62,12 @@ jobs:
           fi
           echo "DEPLOY_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Install verified ArgoCD CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          curl --fail --location --retry 3 --output "$RUNNER_TEMP/argocd" https://github.com/argoproj/argo-cd/releases/download/v3.6.1/argocd-linux-amd64
+          # Official v3.6.1 linux-amd64 release asset; avoid release URL gateway failures.
+          gh api -H 'Accept: application/octet-stream' repos/argoproj/argo-cd/releases/assets/709772491 > "$RUNNER_TEMP/argocd"
           echo "46d2fc941071f0a0c36326a67a431d34b1479e1a24737f7b367abc93968beadc  $RUNNER_TEMP/argocd" | sha256sum --check
           chmod +x "$RUNNER_TEMP/argocd"
       - name: Sync and verify deployment
