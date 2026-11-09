@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cellsure-postgres
+  labels:
+    app.kubernetes.io/name: cellsure-postgres
+    app.kubernetes.io/part-of: cellsure
+spec:
+  serviceName: cellsure-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cellsure-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cellsure-postgres
+        app.kubernetes.io/part-of: cellsure
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: harbor-cred
+      securityContext:
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: postgres
+          image: harbor.skala-gj.com/g1-3/postgres:17.11@sha256:9da3effe923ca751b92343f54bb9a90674895c52975e0bd10efd568d6be49b21
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: cellsure
+            - name: POSTGRES_USER
+              value: cellsure
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-postgres-credentials
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: TZ
+              value: Asia/Seoul
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+          startupProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            periodSeconds: 20
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: cellsure-postgres-data
