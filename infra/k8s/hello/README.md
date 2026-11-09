@@ -42,3 +42,11 @@ docker push harbor.skala-gj.com/g1-3/hello:NEW_UNIQUE_TAG
 ```
 
 Push가 출력한 digest로 Deployment 이미지를 변경하고 Git 커밋을 ArgoCD에서 Sync합니다. 기존 태그를 덮어쓰지 않습니다. `CELLSURE_HARBOR_SMOKE_V1`이 HTTPS 응답에 포함되는지와 실제 Pod imageID를 함께 확인합니다. 이 로컬 Push 검증은 GitHub Actions 로봇 계정 인증·자동 배포 검증을 대신하지 않습니다. `.dockerignore`가 Dockerfile·합성 HTML 외 파일을 제외합니다.
+
+## GitHub Actions 배포 경로 검증
+
+11/9 [검증 실행](https://github.com/SKALA4-YS/CELLSURE/actions/runs/42581429010)에서 로봇 로그인 → amd64 이미지 빌드·Push → 이미지 digest Git 커밋 → ArgoCD Sync·Healthy → HTTPS 합성 페이지 응답을 확인했습니다. 제품 프론트엔드·백엔드의 배포 검증은 별도입니다.
+
+`.github/workflows/hello-deploy.yml`은 `chore/CELL-23-cloud-onboarding` 브랜치의 hello 소스 또는 해당 워크플로 변경으로 실행합니다. ArgoCD 테스트 앱도 이 브랜치를 추적하며 Sync 정책은 Manual입니다. Actions가 `HARBOR_USERNAME`, `HARBOR_PASSWORD`, `ARGOCD_CI_TOKEN`을 사용하고, 같은 저장소의 배포 설정 커밋에는 `GITHUB_TOKEN`을 사용합니다. 비밀값은 파일에 넣지 않습니다. 이미지 참조만 바꾸는 CI 커밋은 빌드 대상 경로에 포함하지 않습니다.
+
+평일 운영 시간에만 실행합니다. 이 워크플로는 main 배포를 활성화하지 않으며, 본 서비스 전환 시 hello 제거와 함께 정리합니다. ArgoCD CLI는 공식 v3.6.1 릴리스 자산을 GitHub API로 내려받아 SHA256을 검증합니다.
