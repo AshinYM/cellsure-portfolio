@@ -1,0 +1,81 @@
+name: Hello deployment check
+on:
+  push:
+    branches: [chore/CELL-23-cloud-onboarding]
+    paths: ['infra/containers/hello/**', '.github/workflows/hello-deploy.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: g1-3-hello-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/chore/CELL-23-cloud-onboarding'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      IMAGE: harbor.skala-gj.com/g1-3/hello
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: chore/CELL-23-cloud-onboarding
+      - name: Verify robot login
+        env:
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$HARBOR_USERNAME" = 'robot$g1-3+ci'
+          test -n "$HARBOR_PASSWORD"
+          printf '%s' "$HARBOR_PASSWORD" | docker login harbor.skala-gj.com --username "$HARBOR_USERNAME" --password-stdin
+      - name: Build and push synthetic page
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 --push \
+            --tag "$IMAGE:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --metadata-file "$RUNNER_TEMP/image.json" infra/containers/hello
+      - name: Commit image digest to deployment branch
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          metadata = json.loads((pathlib.Path(os.environ['RUNNER_TEMP']) / 'image.json').read_text())
+          digest = metadata['containerimage.digest']
+          if not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+              raise SystemExit('Invalid image digest')
+          path = pathlib.Path('infra/k8s/hello/deployment.yaml')
+          content, count = re.subn(r'image: harbor\.skala-gj\.com/g1-3/hello@sha256:[0-9a-f]{64}',
+                                   'image: ' + os.environ['IMAGE'] + '@' + digest, path.read_text())
+          if count != 1:
+              raise SystemExit('Expected exactly one hello image')
+          path.write_text(content)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add infra/k8s/hello/deployment.yaml
+          if ! git diff --cached --quiet; then
+            git commit -m 'ci(infra): 테스트 이미지 배포 참조 갱신'
+            git push origin HEAD:chore/CELL-23-cloud-onboarding
+          fi
+          echo "DEPLOY_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Install verified ArgoCD CLI
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/argocd" https://github.com/argoproj/argo-cd/releases/download/v3.6.1/argocd-linux-amd64
+          echo "46d2fc941071f0a0c36326a67a431d34b1479e1a24737f7b367abc93968beadc  $RUNNER_TEMP/argocd" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/argocd"
+      - name: Sync and verify deployment
+        env:
+          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_CI_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$ARGOCD_AUTH_TOKEN"
+          "$RUNNER_TEMP/argocd" app sync g1-3-hello --server argocd.skala-gj.com --grpc-web --revision "$DEPLOY_REVISION"
+          "$RUNNER_TEMP/argocd" app wait g1-3-hello --server argocd.skala-gj.com --grpc-web --sync --health --timeout 180
+          curl --fail --silent --show-error --retry 3 https://g1-3.skala-gj.com/ | grep -q CELLSURE_HARBOR_SMOKE_V1
+      - name: Clear registry session
+        if: always()
+        run: docker logout harbor.skala-gj.com
