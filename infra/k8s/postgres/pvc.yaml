@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cellsure-postgres-data
+  labels:
+    app.kubernetes.io/name: cellsure-postgres
+    app.kubernetes.io/part-of: cellsure
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ebs-sc
+  resources:
+    requests:
+      storage: 8Gi

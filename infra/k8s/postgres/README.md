@@ -1,0 +1,58 @@
+# EKS PostgreSQL for CellSure
+
+RDS 대신 Namespace `g1-3` 안에서 PostgreSQL 17.11 단일 인스턴스를 실행하는 목표 설정이다. Backend는 내부 Service `cellsure-postgres:5432`로 접속한다. 데이터는 기존 팀 가이드의 `ebs-sc` StorageClass를 사용하는 8Gi PVC에 둔다. DB는 외부 Ingress로 공개하지 않는다.
+
+## 설정
+
+`cellsure-postgres-credentials` Secret을 먼저 Namespace `g1-3`에 준비한다. 필요한 key는 `POSTGRES_PASSWORD` 하나다. 실제 비밀번호를 Git·채팅·로그에 기록하거나 출력하지 않는다. Secret 생성·운영 절차는 팀 합의된 비밀 관리 방법으로 처리한다. 현재 제공된 클러스터 Secret의 암호화 설정 여부는 별도로 확인한다.
+
+클러스터 가이드의 Harbor pull Secret `harbor-cred`를 사용한다. PostgreSQL 이미지는 로컬에서 공식 이미지를 받아 팀 Harbor로 복사하고 `g1-3/postgres:17.11` 태그로 올린다. 앱 이미지는 Apple Silicon에서도 클러스터 노드와 맞도록 `linux/amd64`로 준비한다.
+
+```sh
+docker pull --platform linux/amd64 postgres:17.11-bookworm
+docker tag postgres:17.11-bookworm harbor.skala-gj.com/g1-3/postgres:17.11
+docker push harbor.skala-gj.com/g1-3/postgres:17.11
+```
+
+배포 매니페스트는 Harbor가 반환한 이미지 digest에 고정한다. 이미지를 갱신할 때는 새 태그와 digest를 확인하고 StatefulSet을 함께 수정한다.
+
+## 배포
+
+EKS 적용 전 사용자 작업 브랜치에서 manifest 렌더링 및 server-side dry-run을 확인한다. 검증 후 ArgoCD 앱이 이 디렉터리를 포함하도록 배포 저장소 설정을 연결한다. 이 예시는 실제 클러스터에 자동 적용하지 않는다.
+
+```sh
+kubectl kustomize infra/k8s/postgres
+kubectl --context g1-3 --namespace g1-3 apply --dry-run=server -k infra/k8s/postgres
+```
+
+운영자에게 다음을 확인한 후 실제 동기화한다.
+
+- namespace의 `ebs-sc` StorageClass가 사용 가능하고 EBS/PVC 사용이 허용됨
+- `harbor-cred` Secret이 있고 위 PostgreSQL 이미지가 Harbor에 push됨
+- Secret 준비 완료
+- 팀 쿼터 내 CPU 200m/500m, 메모리 512Mi/1Gi 및 저장 공간 8Gi 할당
+
+## 접속과 점검
+
+Backend Deployment에 다음 비밀 없는 환경 설정을 연결한다. 비밀번호는 동일 Secret을 `secretKeyRef`로 주입한다.
+
+| 항목 | 값 |
+| --- | --- |
+| Host | `cellsure-postgres` |
+| Port | `5432` |
+| Database | `cellsure` |
+| User | `cellsure` |
+| Password | Secret `cellsure-postgres-credentials`, key `POSTGRES_PASSWORD` |
+
+이 설정을 ArgoCD로 실제 반영한 뒤 다음을 점검한다.
+
+```sh
+kubectl --context g1-3 --namespace g1-3 rollout status statefulset/cellsure-postgres --timeout=180s
+kubectl --context g1-3 --namespace g1-3 get statefulset,pod,service,pvc -l app.kubernetes.io/name=cellsure-postgres
+```
+
+## 데이터와 복구
+
+StatefulSet/PVC를 GitOps에서 제거하지 않는다. Pod 재생성은 PVC를 재부착하지만 PVC는 백업이 아니다. 앱 합성 데이터로 DB dump를 별도 보관하고, 새 빈 DB로 restore 후 행/값이 일치하는지 확인한다. EKS 노드 일일 중지와 재기동 뒤에도 PVC가 다시 연결되는지 검증한다. 8Gi 초과가 예상되면 사용량 근거로 운영진과 조정하고 임의로 PVC 크기를 늘리지 않는다.
+
+이 설정은 StatefulSet 단일 복제본과 PVC를 포함한다. 자동 백업·고가용성·시점 복구를 제공하지 않는다. pgvector 확장은 이번 MVP DB에 설치하지 않는다. AI/Data가 고도화에서 필요성을 확인하면 별도 확장·이미지·마이그레이션 검토를 한다.
