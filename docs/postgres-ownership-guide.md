@@ -6,7 +6,7 @@
 
 이 문서는 로컬 개발 DB와 EKS 공유 DB의 차이, 운영 담당과 확인 항목을 정리한다. 팀원이 각자 알아서 공용 DB를 설정하거나 운영하는 방식이 아니라, **각자 로컬 DB로 개발하고 지정된 담당자가 공유 EKS DB를 운영**하는 방식으로 시작한다.
 
-EKS 접속과 hello 테스트 배포는 확인했다. PostgreSQL 17.11 이미지도 팀 Harbor에 업로드했다. 다만 CellSure PostgreSQL Secret 생성, ArgoCD 배포, 앱 연결과 백업·복구 검증은 별도 단계로 남아 있다.
+EKS 접속과 hello 테스트 배포는 확인했다. PostgreSQL 17.11 이미지와 `cellsure-postgres-credentials` Secret도 준비했다. Secret 값은 무작위 생성해 클러스터에만 저장했고 저장소에는 남기지 않았다. PostgreSQL StatefulSet의 ArgoCD 배포, 앱 연결과 백업·복구 검증은 남아 있다.
 
 ## DB 환경 구분
 
@@ -70,7 +70,7 @@ EKS 접속과 hello 테스트 배포는 확인했다. PostgreSQL 17.11 이미지
 7. BE에서 연결과 스키마 마이그레이션을 확인한 후 합성 데이터로 읽기·쓰기를 점검한다.
 8. 백업을 한 번 만들고 별도 위치에 보관한 뒤, 빈 DB에 복원하는 절차를 확인한다.
 
-현재 매니페스트는 작성했고 PostgreSQL 이미지는 Harbor에 올렸다. Secret 생성과 ArgoCD 배포, 앱 연결은 아직 완료되지 않았다. StatefulSet은 단일 복제본이며, PVC는 백업이 아니다. 자동 백업·고가용성·시점 복구가 설정됐다고 가정하지 않는다.
+현재 매니페스트, Harbor 이미지, Kubernetes Secret은 준비했다. ArgoCD 배포와 앱 연결은 아직 완료되지 않았다. StatefulSet은 단일 복제본이며, PVC는 백업이 아니다. 자동 백업·고가용성·시점 복구가 설정됐다고 가정하지 않는다.
 
 ### 평상시 점검
 
