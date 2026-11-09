@@ -18,9 +18,11 @@ spec:
         app.kubernetes.io/part-of: cellsure-onboarding
     spec:
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: harbor-cred
       containers:
         - name: web
-          image: nginx:1.27-alpine
+          image: harbor.skala-gj.com/g1-3/hello@sha256:4cf6f3d82ddf1e23c0badb2b39c89af67df14e662fa46cae48cfd3a8ab89f2ea
           ports:
             - name: http
               containerPort: 80

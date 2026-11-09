@@ -10,7 +10,7 @@ CELL-23/24의 사전 점검용 nginx입니다. 제품 앱·DB·S3·Harbor 이미
 - Destination namespace: `g1-3`
 - Revision: hello 파일이 포함된 Git revision을 명시합니다. 작업 브랜치 시험과 main 반영을 구분합니다.
 
-Kustomize는 Deployment·ClusterIP Service·Ingress만 생성합니다. Namespace·RBAC·Quota·Secret을 생성하지 않습니다. `team-tls`는 제공된 Secret을 이름으로 참조합니다. nginx 이미지는 운영진 가이드의 `nginx:1.27-alpine`을 사용합니다. 컨테이너 request 50m/64Mi, limit 200m/128Mi입니다.
+Kustomize는 Deployment·ClusterIP Service·Ingress만 생성합니다. Namespace·RBAC·Quota·Secret을 생성하지 않습니다. `team-tls`는 제공된 Secret을 이름으로 참조합니다. 이미지는 `infra/containers/hello`의 합성 페이지만 포함합니다. Harbor `g1-3/hello:smoke-20261109-01`에 Push한 digest를 Deployment에 고정하고, 제공된 `harbor-cred`로 Pull합니다. nginx 기반 이미지는 운영진 가이드의 1.27-alpine이며 Dockerfile에 digest를 고정합니다. 컨테이너 request 50m/64Mi, limit 200m/128Mi입니다.
 
 ## 확인
 
@@ -33,3 +33,12 @@ hello와 본 서비스가 같은 도메인의 `/`를 동시에 소유하지 않�
 3. 그 후 본 서비스 Ingress를 배포합니다. 인증서 Secret `team-tls` 등 제공 공용 리소스는 삭제하지 않습니다.
 
 자동 prune으로 Git 디렉터리 자체를 없애면 ArgoCD가 경로 오류로 렌더링하지 못할 수 있습니다. Git에서 제거할 때는 먼저 이 경로에 `resources: []`인 빈 Kustomization을 유지하고, 전체 제거에는 앱 설정의 allowEmpty 정책도 확인합니다. 리소스 제거 완료 후 앱/경로를 정리합니다.
+
+## Harbor 확인
+
+```sh
+docker build --platform linux/amd64 --tag harbor.skala-gj.com/g1-3/hello:NEW_UNIQUE_TAG infra/containers/hello
+docker push harbor.skala-gj.com/g1-3/hello:NEW_UNIQUE_TAG
+```
+
+Push가 출력한 digest로 Deployment 이미지를 변경하고 Git 커밋을 ArgoCD에서 Sync합니다. 기존 태그를 덮어쓰지 않습니다. `CELLSURE_HARBOR_SMOKE_V1`이 HTTPS 응답에 포함되는지와 실제 Pod imageID를 함께 확인합니다. 이 로컬 Push 검증은 GitHub Actions 로봇 계정 인증·자동 배포 검증을 대신하지 않습니다. `.dockerignore`가 Dockerfile·합성 HTML 외 파일을 제외합니다.
