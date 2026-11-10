@@ -1,0 +1,441 @@
+# CellSure ERD — 데이터 흐름으로 이해하는 테이블 구조
+
+CellSure는 조직에서 제출한 엑셀을 읽고, 변경된 숫자에 소명을 연결한 뒤, 경영기획이 승인한 버전으로 전사 추정을 만드는 서비스다.
+
+ERD는 이 과정에서 **누가 어떤 파일을 제출했고, 어떤 숫자가 왜 달라졌으며, 어떤 승인본이 집계에 사용됐는지** 추적할 수 있도록 구성했다. 전체는 32개 테이블이며, 아래 설명은 데이터가 생성되고 연결되는 순서를 따른다.
+
+> 테이블과 컬럼은 명세서를 구현하기 위한 설계안이다. 상태 코드·업무 제약 등 미결 사항까지 팀 최종 정책으로 확정한 것은 아니다.
+> 
+
+## 이름을 읽는 방법
+
+테이블명은 소문자 복수형으로 통일한다. PK와 일반 컬럼은 소유 테이블의 단수형 이름을 접두사로 사용한다.
+
+FK는 참조 대상 PK 이름을 그대로 사용한다. 같은 테이블을 여러 역할로 참조하거나 자기 자신을 참조할 때는 역할 접두사로 구분하며, 설명에 업무상 의미를 명시한다.
+
+| 예시 | 의미 |
+| --- | --- |
+| `app_users.app_user_id` | 사용자 PK |
+| `app_users.app_user_display_name` | 사용자 표시명 |
+| `file_assets.app_user_id` | 파일을 업로드한 사용자 FK |
+| `template_revisions.created_by_app_user_id` | 양식 설정 작성자 FK |
+| `template_revisions.confirmed_by_app_user_id` | 양식 설정 확인자 FK |
+
+**같은 `app_user_id`라도 소속 테이블에 따라 업무상 역할이 다르다.** 참조하는 사용자는 동일한 방식으로 식별하고, 업로더·작성자·판단자 등의 역할은 설명으로 구분한다.
+
+등록·업로드·판단 시각 등은 시간대를 고려한 `timestamptz`를 사용한다. 월·기간을 나타내는 날짜는 `date`로 구분한다.
+
+---
+
+## 1. 누가 어떤 조직의 데이터를 다루는가?
+
+**연결 흐름**
+
+`app_users ↔ organization_members ↔ organizations`
+
+로그인한 사용자와 업무상 조직은 서로 다른 정보다. Google 로그인으로 사용자를 식별하더라도, 어느 조직의 파일을 볼 수 있는지는 별도의 조직 배정으로 판단한다.
+
+### `organizations` — 조직·회사
+
+파일을 제출하거나 숫자의 주체가 되는 조직·회사를 관리한다. PK는 `organization_id`다.
+
+조직명과 별도로 내부 식별 키를 두어 이름이 바뀌더라도 같은 주체를 구분한다. 원장은 제출 주체를 참조하고, 파싱된 행은 해당 숫자가 어느 조직에 속하는지 참조한다.
+
+### `app_users` — 사용자
+
+Google 로그인 식별자, 이메일, 표시명, 역할 등을 보관한다. PK는 `app_user_id`다.
+
+`app_user_role`로 조직 담당자와 경영기획을 구분하고, 화면에 보여주는 이름은 `app_user_display_name`에 보관한다. 표시명은 사용자를 식별하는 PK와 별개다.
+
+### `organization_members` — 사용자와 조직의 연결
+
+어떤 사용자가 어떤 조직을 담당하는지 기록한다.
+
+`organization_id`는 조직을, `app_user_id`는 담당 사용자를 참조한다. 책임 정·부 구분, Ping 수신 여부, 배정 활성 상태도 관리한다.
+
+사용자 정보와 담당 배정을 분리해, 사용자 계정과 조직별 업무 관계를 독립적으로 관리한다.
+
+> **예시:** A조직의 책임 정·부는 서로 다른 사용자지만, 같은 조직에 배정돼 A조직의 파일을 확인하고 알림을 받는다.
+> 
+
+---
+
+## 2. 어떤 양식의 파일을 제출했는가?
+
+**연결 흐름**
+
+`templates → template_revisions → reference_codes`
+
+`organizations + templates + 경영계획 연도 → ledgers → document_versions → file_assets`
+
+양식, 원장, 제출 파일은 서로 구분한다. 같은 양식이라도 조직·연도가 다르면 다른 원장이고, 같은 원장에 파일을 다시 제출하면 새 버전이 된다.
+
+### `templates` — 양식 종류
+
+첨부1·2·3처럼 파일의 양식 유형을 구분한다. PK는 `template_id`다.
+
+`template_workflow_scope`로 현재 MVP의 처리 범위를 표현한다. 양식 설정은 사람이 작성한다(LLM 설정 초안은 11/6 폐기). 첨부1은 소명·승인·집계까지, 첨부2·3은 파싱·정규화·적재·인식 결과 확인까지만 진행한다.
+
+### `template_revisions` — 양식을 읽는 규칙의 개정
+
+머리글, 코드 열, 기간, 단위, 계층 등 파일을 읽는 방법을 보관한다.
+
+`template_id`로 양식 종류를 연결하고, 읽기 규칙은 `template_revision_mapping_rules`, 갭·오류 정의는 `template_revision_gap_error_rules`에 보관한다.
+
+작성자와 확인자는 같은 사용자 테이블을 참조하지만 역할이 다르므로 다음처럼 구분한다.
+
+- `created_by_app_user_id`: 양식 설정 작성자
+- `confirmed_by_app_user_id`: 규칙 확인자
+
+규칙을 개정으로 나누는 이유는 **당시 어떤 규칙으로 파일을 읽었는지** 남기기 위해서다.
+
+### `reference_codes` — 코드표
+
+입력 코드에 대응하는 조직명·분류·속성 등을 보관한다.
+
+`template_revision_id`로 사용한 규칙 개정에 연결하고, `parent_reference_code_id`로 코드 사이의 상하위 관계를 표현한다.
+
+엑셀에 저장된 자동 채움 결과만 믿지 않고, 입력 코드로 코드표를 직접 조회하는 데 사용한다.
+
+### `ledgers` — 원장
+
+같은 **조직 + 양식 + 경영계획 연도**의 제출 파일들을 묶는다.
+
+`organization_id`, `template_id`, `ledger_planning_year`로 업무 묶음을 식별한다. 승인 사건은 역할에 따라 구분한다.
+
+- `plan_review_event_id`: 연초 계획 기준 승인
+- `current_review_event_id`: 현재 집계에 반영 중인 승인. 승인·철회 때 바뀌므로 `ledger_row_version`으로 동시 수정을 막는다(9장)
+
+### `file_assets` — 원본 파일 정보
+
+S3 객체 키, 원래 파일명, 형식, 크기, 해시, 업로드 사용자·시각 등을 보관한다. PK는 `file_asset_id`다.
+
+`app_user_id`는 **파일을 업로드한 사용자**를 뜻한다. 파일 자체는 S3에 있고, DB에는 파일을 찾고 식별하는 정보가 저장된다.
+
+### `document_versions` — 제출 파일 버전
+
+원장에 올라온 파일 하나를 하나의 버전으로 기록한다.
+
+`ledger_id`는 소속 원장, `file_asset_id`는 원본 파일, `app_user_id`는 버전 작성자(업로더)를 참조한다. 승인·반려 요청자가 이 사용자와 같으면 서비스가 거부한다(11/9, 자기 파일 승인·반려 금지. 컬럼 추가 없음). 파일 코멘트와 업무 상태도 보관한다. 업무 상태와 `superseded_by_document_version_id`는 나중에 바뀌므로 `document_version_row_version`으로 동시 수정을 막는다(9장).
+
+계보는 다음 관계를 구분한다.
+
+| 컬럼 | 의미 |
+| --- | --- |
+| `previous_document_version_id` | 같은 원장에 바로 앞서 올라온 파일 |
+| `comparison_baseline_review_event_id` | 업로드 당시 최신 승인본. 이후 비교 기준으로 유지 |
+| `plan_baseline_review_event_id` | 계획 대비 갭에 사용한 연초 기준 승인 |
+| `superseded_by_document_version_id` | 기존 검토 대기본을 대체한 새 버전 |
+
+재제출 여부는 따로 저장하지 않는다. 이전 버전이 반려 상태이면 재제출로 본다(FR-M2-05). 같은 사실을 두 컬럼에 두면 서로 어긋날 수 있어 11/7에 `resubmitted_from_document_version_id`를 뺐다.
+
+> **예시:** `v1 승인 → v2 반려 → v3 제출`이면 v3의 이전 버전은 v2이고, 추정 변경 갭의 비교 기준은 v1이다. 제출 계보와 비교 기준을 분리해야 반려 이력과 갭 계산을 모두 설명할 수 있다.
+> 
+
+---
+
+## 3. 파일에서 어떤 숫자를 읽었는가?
+
+**연결 흐름**
+
+`document_versions → parse_runs → version_sheets → data_rows → cell_values`
+
+`cell_values ↔ cell_contributions`
+
+`parse_runs → parse_issues`
+
+엑셀에서 숫자만 추출하면 그 숫자의 의미를 알 수 없다. 시트·행·셀 구조와 조직·계정·기간·단위 정보를 함께 저장한다.
+
+### `parse_runs` — 파일을 읽은 실행 기록
+
+어느 버전을 어떤 양식 규칙과 파서 버전으로 읽었는지 기록한다.
+
+`document_version_id`로 제출 파일을, `template_revision_id`로 적용한 규칙을 연결한다. 처리 상태, 인식 대상·완료 칸 수, 실행 시각도 보관한다.
+
+제출 파일과 읽기 실행을 분리해, 승인이나 비교가 사용한 파싱 결과를 지정할 수 있게 한다. 운영 재처리 기능의 제공 범위는 미결이다.
+
+### `version_sheets` — 읽은 시트의 구조
+
+파싱 실행에서 확인한 시트명, 순서, 역할, 레이아웃 정보를 보관한다.
+
+`parse_run_id`로 실행에 연결한다. 여러 시트를 섞지 않고 원본 구조를 유지해 인식 결과 화면과 출처 열람에 사용한다.
+
+### `data_rows` — 행의 의미
+
+원본 행 번호, 조직, 계정, 계정 계층, 행 역할, 업무 차원 등을 보관한다.
+
+`version_sheet_id`는 소속 시트를, `organization_id`는 해당 행의 조직을 참조한다. `parse_run_id`는 소속 파싱 실행이며 시트의 파싱 실행과 같아야 한다(복합 FK, 9장).
+
+원본 위치인 `data_row_source_row`와 버전 간 항목 대응에 사용하는 `data_row_business_key`를 구분한다. 행이 이동했다고 다른 항목으로 판단하지 않기 위해서다. 구체적인 대응 키는 추가 설계가 필요하다.
+
+### `cell_values` — 정규화된 숫자 셀
+
+기간, 계획·실적·추정 구분, 값 종류, 단위, 정규화 수치, 원본 표현, 셀 주소 등을 보관한다.
+
+`data_row_id`로 행에 연결한다. 정규 수치는 `cell_value_normalized_value`, 원본 위치는 `cell_value_source_cell`에 보관한다.
+
+숫자 하나에서 행·시트·파싱 실행·파일 버전을 따라 원본까지 추적할 수 있다.
+
+### `cell_contributions` — 요약 숫자와 세부 숫자의 연결
+
+답안지 같은 요약 셀에 어떤 세부 셀이 기여했는지 연결한다.
+
+두 FK 모두 `cell_values.cell_value_id`를 참조하므로 역할을 구분한다.
+
+- `summary_cell_value_id`: 요약 셀
+- `detail_cell_value_id`: 기여한 세부 셀
+
+이 관계로 요약 숫자에서 세부 출처로 내려간다. 요약·소계·세부를 함께 더해 중복 집계하는 것은 별도로 방지해야 한다.
+
+### `parse_issues` — 오류 의심·확인 필요 항목
+
+시트 누락, 입력 범위 위반, 위치에 맞지 않는 값, 코드 조회 실패, 합계 불일치, 오타 의심 등을 기록한다.
+
+`current_parse_run_id`는 문제가 발견된 실행을, `baseline_parse_run_id`는 변동 검증에 사용한 기준 실행을 참조한다. 문제 위치는 `parse_issue_source_range`로 연결한다.
+
+이 테이블은 **읽기·검증 문제**를 보관하며, 업무상 소명 대상인 갭과 구분한다.
+
+> **예시:** 금액은 정확히 읽었지만 기간을 3월이 아닌 4월로 해석했다면, 원본 위치와 확인 필요 항목을 통해 문제를 찾을 수 있다. 인식률과 숫자 판독 정확도는 서로 다른 지표다.
+> 
+
+---
+
+## 4. 어느 회차에서 무엇과 비교했는가?
+
+**연결 흐름**
+
+`gap_policies → collection_cycles → cycle_targets`
+
+`cycle_targets → gap_comparisons → gap_cells`
+
+갭은 두 숫자의 차이뿐 아니라, 어떤 회차의 어떤 기준을 적용했는지까지 남겨야 재현할 수 있다.
+
+### `gap_policies` — 갭 판정 정책
+
+금액·증감률 기준과 예외 규칙을 개정 단위로 보관한다.
+
+`gap_policy_amount_threshold`, `gap_policy_rate_threshold`, `gap_policy_threshold_operator` 등으로 정책을 표현한다. `app_user_id`는 정책 설정자다.
+
+실제 기준값, AND·OR 결합, 0·신규·삭제·부호 전환 처리 등은 미결이다.
+
+### `collection_cycles` — 월 수집 회차
+
+어느 경영계획 연도의 어느 월 수집인지 관리한다.
+
+`gap_policy_id`로 해당 회차에 적용할 정책을 연결한다. 같은 회차에서 일관된 기준을 사용하도록 하며, 회차 개시·종료와 지연 제출 규칙은 추가 결정이 필요하다.
+
+### `cycle_targets` — 회차별 제출 대상
+
+해당 회차에 어느 원장이 제출 대상인지 기록한다.
+
+`collection_cycle_id`와 `ledger_id`를 연결한다. 파일과 독립된 제출 대상이 있으므로 아직 파일을 올리지 않은 조직도 현황에 표시할 수 있다.
+
+‘미제출’은 존재하는 파일의 상태보다 제출 대상의 현황에 해당한다.
+
+### `gap_comparisons` — 갭 비교 실행
+
+어떤 신규 파싱 결과를 어떤 기준 결과와 비교했는지 보관한다.
+
+- `current_parse_run_id`: 신규 제출의 파싱 결과
+- `baseline_parse_run_id`: 비교 기준의 파싱 결과
+- `gap_comparison_comparison_kind`: 계획 대비·추정 변경 구분
+
+실제 사용한 실행을 지정하므로 이후 다른 버전이 승인돼도 기존 비교 근거를 유지할 수 있다.
+
+### `gap_cells` — 셀별 갭 결과
+
+기준·신규 셀, 차이 금액·증감률, 변경 종류, 허용치 초과 여부 등을 기록한다.
+
+`gap_comparison_id`는 비교 실행을, `baseline_cell_value_id`와 `current_cell_value_id`는 비교한 셀을 참조한다.
+
+신규·삭제 항목은 한쪽 셀이 없을 수 있으므로 선택 참조를 허용한다. 실제 계산식과 판정 규칙은 정책 합의에 따라 구현한다.
+
+> **예시:** 계획100·직전 승인140·신규150이면 계획 대비 +50과 추정 변경 +10을 각각 보관한다. 비교 목적이 다르므로 두 결과를 한 금액으로 합치지 않는다.
+> 
+
+---
+
+## 5. 왜 달라졌으며 누가 판단했는가?
+
+**연결 흐름**
+
+`document_versions → gap_reasons → reason_revisions → reason_gaps → gap_cells`
+
+`document_versions → review_events → review_reasons`
+
+소명은 조직 담당자의 설명이고, 소명 정리본은 경영기획이 이를 정리한 글이다. 원문과 검토 결과를 구분해 보존한다.
+
+### `gap_reasons` — 소명 묶음
+
+특정 파일 버전에 속한 소명 하나의 식별 단위다.
+
+`document_version_id`로 파일 버전에 연결하고, `app_user_id`로 최초 작성자를 기록한다. 여러 갭 셀을 하나의 이유로 설명할 때 묶음의 중심이 된다.
+
+### `reason_revisions` — 소명·소명 정리본의 개정
+
+소명과 소명 정리본의 내용·작성자·시각을 보관한다.
+
+`gap_reason_id`로 소명 묶음에 연결하고, `reason_revision_reason_kind`로 원문과 정리본을 구분한다. `based_on_reason_revision_id`는 정리본이 참고한 원문 개정을 가리킨다.
+
+`app_user_id`는 해당 개정의 작성자다. 개정별 보존 방식은 설계 제안이며 수정·고정 정책의 세부는 추가 확인이 필요하다. 내용은 새 개정으로만 바꾸지만 `reason_revision_submitted_at`은 제출 때 채워지므로 `reason_revision_row_version`을 둔다(9장).
+
+### `reason_gaps` — 소명과 갭 셀의 연결
+
+`reason_revision_id`와 `gap_cell_id`를 연결해 소명 개정 하나가 설명하는 갭을 기록한다.
+
+소명 금액을 따로 입력받지 않고 연결된 셀에서 계산할 수 있게 한다. 다중 소명과 두 종류 갭이 겹칠 때의 금액 요약 규칙은 미결이다.
+
+### `review_events` — 제출·승인·반려·철회·대체 사건
+
+어떤 파일에 누가 언제 어떤 판단을 했는지 기록한다.
+
+`document_version_id`는 대상 버전, `parse_run_id`는 판단 당시 수치 실행, `app_user_id`는 처리자(판단자)다. 승인·반려 사건의 처리자는 대상 버전의 업로더(`document_versions.app_user_id`)와 달라야 하며, 서비스가 저장 전에 검사한다(11/9). 경영기획이 직접 올린 파일은 다른 경영기획 담당자가 처리한다.
+
+`review_event_from_status`와 `review_event_to_status`로 상태 변화를 남기고, `revoked_review_event_id`로 철회 대상 승인을 지정한다.
+
+현재 상태만 저장하면 사라지는 판단 이력을 사건으로 보존한다. 철회는 승인 기록 삭제가 아니라 별도 사건 추가로 표현한다.
+
+### `review_reasons` — 판단 당시 참고한 소명
+
+검토 사건이 어떤 소명과 정리본 개정을 참고했는지 연결한다.
+
+- `review_event_id`: 검토 사건
+- `gap_reason_id`: 소명 묶음
+- `original_reason_revision_id`: 조직 소명 개정
+- `planning_reason_revision_id`: 경영기획 정리본 개정
+
+나중에 글이 수정돼도 승인 당시 내용을 찾기 위한 구조다. 고정·수정 정책의 세부는 미결 사항과 함께 검토한다.
+
+> **예시:** 담당자가 광고비 갭 여러 개를 ‘캠페인 집행 시점 변경’으로 묶어 소명하면, 경영기획은 원문을 보존한 채 정리본을 작성한다. 승인 사건은 당시 수치 실행과 참고한 글의 개정을 연결한다.
+> 
+
+---
+
+## 6. 어떤 승인본으로 전사 추정을 만들었는가?
+
+**연결 흐름**
+
+`collection_cycles → adjustment_sets → adjustment_items`
+
+`scenarios → scenario_versions → review_events`
+
+`scenarios → adjustment_sets`
+
+전사 추정은 조직별 최신 파일을 단순 합산한 결과가 아니다. 조직별 현재 반영 승인본과 별도 조정분(Contingency)을 합친 값이며, 시나리오는 그 값을 저장 시점 그대로 보존한 스냅샷이다(11/9). 조직별로 승인 버전을 골라 조합하지 않는다.
+
+연결 합산(별도 + 자회사 첨부2 단순 합산, 내부거래 소거 전)은 조회 시 계산하며 이 장에 새 테이블·컬럼을 두지 않는다(11/9).
+
+### `adjustment_sets` — Contingency 개정 묶음
+
+한 회차의 전사 조정 항목들을 개정 단위로 묶는다.
+
+`collection_cycle_id`로 회차에 연결하고, `app_user_id`로 작성자(입력자)를 기록한다. 경영기획만 입력하며 별도 승인 없이 전사 집계에 바로 반영한다(11/9). 변경 이력은 새 개정 행으로 남기고, 시나리오는 저장 시점의 최신 개정을 가리킨다.
+
+### `adjustment_items` — 월별 Contingency 항목
+
+조정 대상 월, 가감 금액, 근거를 보관한다. 월별 전사 총액이며 금액은 양수·0·음수를 모두 허용한다(늘리기·줄이기·0 만들기, 11/9). 같은 개정 안에서 월은 중복하지 않으며 서비스가 검사한다.
+
+`adjustment_set_id`로 개정 묶음에 연결한다. 월은 `adjustment_item_period_month`, 금액은 `adjustment_item_amount`, 사유는 `adjustment_item_reason`에 저장한다.
+
+회사 제출 수치와 분리해 관리한다. 계정별 조정은 두지 않아 `adjustment_item_account_key`는 항상 NULL이다(11/9, Q-T4·Q-C10 닫힘). 조직 양식 .xlsx 내보내기에는 넣지 않고 집계·시나리오 화면에서 별도 줄로 본다.
+
+### `scenarios` — 저장한 전사 추정
+
+저장 시점의 전사 집계(조직별 현재 반영 버전 + Contingency)를 이름 붙여 저장한 스냅샷이다(11/9). 시나리오 이름, 회차, 집계 대상 양식, 저장 시점의 조정 개정 등을 보관한다.
+
+`collection_cycle_id`, `template_id`, `adjustment_set_id`로 집계 조건을 연결한다. `adjustment_set_id`는 저장 시점 해당 회차의 최신 Contingency 개정을 시스템이 기록한다(없으면 NULL). `app_user_id`는 시나리오 저장자다.
+
+조직별 승인본 구성은 하위 연결 테이블에 둔다. 저장 뒤 철회가 일어나도 저장된 시나리오는 바뀌지 않는다(철회 뒤 현재 승인 포인터 처리는 D-03 미결 유지).
+
+### `scenario_versions` — 시나리오에 사용한 조직별 승인본
+
+시나리오 하나를 저장할 때 어떤 원장의 어떤 승인 사건이 반영 중이었는지 기록한다.
+
+`scenario_id`, `ledger_id`, `review_event_id`를 연결한다. 여기서 `review_event_id`는 **저장 시점에 원장별로 현재 반영 중이던 승인 사건**을 뜻하며, 시스템이 자동으로 기록한다. 사용자가 조직별 버전을 고르거나 빼지 않는다(11/9).
+
+실제 승인 사건을 지정하므로 이후 새 승인이 생겨도 저장 당시 구성을 확인할 수 있다.
+
+> **예시:** A100·B200·C300이 반영 중일 때 C340만 새로 승인되면 조직 승인분은640이다. Contingency -25를 적용한615를 시나리오로 저장하면 승인 구성과 조정분을 각각 추적할 수 있다. 예시 숫자는 기본값이 아니다.
+> 
+
+---
+
+## 7. 알림·감사·검색 근거는 어떻게 남기는가?
+
+업무 데이터 외에도 발송 결과, 처리 이력, 검색 출처를 보관해야 운영 과정과 답변 근거를 설명할 수 있다.
+
+### `notifications` — 알림 발송 기록
+
+어느 버전에 대해 누구에게 어떤 알림을 보냈는지 기록한다.
+
+| FK | 의미 |
+| --- | --- |
+| `document_version_id` | 안내 대상 버전 |
+| `organization_member_id` | 알림을 받을 조직 담당자 |
+| `review_event_id` | 반려 등 알림 원인이 된 검토 사건 |
+| `gap_comparison_id` | 알림과 관련된 갭 비교 실행 |
+| `app_user_id` | 수동 발송 요청자. 시스템 발송이면 선택 값 |
+
+발송 상태·시도 횟수·예정 및 완료 시각도 보관한다. 갭 발생과 실제 발송 성공은 다른 사건이므로 구분한다.
+
+두 종류 갭 모두 Ping 대상이다. 중복 발송은 서버가 버전·수신자·알림 종류로 만든 `notification_idempotency_key`(UNIQUE)로 막는다(11/9). 키에 날짜를 넣어 같은 버전에 다시 보낼 수 있게 할지, 묶음 발송·재시도는 D-10에서 정한다.
+
+### `audit_events` — 감사 기록
+
+업로드·설정 변경 등 주요 작업의 행위자·대상·시각을 기록한다. `app_user_id`는 작업자를 뜻한다.
+
+업무 판단은 `review_events`가 구체적으로 보관하고, 감사 기록은 더 넓은 시스템 작업을 추적한다.
+
+`audit_event_target_type`과 `audit_event_target_key`는 감사 대상을 식별하는 정보이며 모든 업무 테이블을 직접 FK로 연결한 구조는 아니다. 민감한 숫자·소명 전문을 무조건 복제하는 로그로 사용하지 않는다.
+
+### `search_documents` — 검색 문서와 원본 근거의 연결
+
+고도화(중간점검 이후 Agent 구현) 때 쓰는 테이블이다. MVP에는 포함하지 않는다.
+
+Vector 검색 문서가 어느 소명 개정·산출근거·반려 사건에서 왔는지 연결한다.
+
+| FK | 의미 |
+| --- | --- |
+| `approval_review_event_id` | 승인 범위를 확인하는 승인 사건 |
+| `cell_value_id` | 산출근거가 연결된 숫자 셀 |
+| `reason_revision_id` | 소명 또는 소명 정리본 개정 |
+| `rejection_review_event_id` | 경영기획이 작성한 반려 사유의 출처 사건 |
+
+문서 종류에 따라 필요한 참조를 선택하고, 임베딩 버전과 색인 상태도 보관한다.
+
+반려 사유를 검색할 수 있다는 이유로 반려본 숫자나 미승인 소명까지 자동 공개하지 않는다. 허용 범위는 권한과 문서 상태를 함께 검사한다.
+
+> **예시:** Agent가 “광고비가 왜 늘었나?”에 답할 때 숫자는 승인본 DB 조회에서 가져오고, 설명은 허용된 검색 근거에서 찾는다. 각주로 실제 숫자 셀과 원문을 확인할 수 있어야 한다.
+> 
+
+---
+
+## 8. 테이블을 분리한 핵심 이유
+
+| 구분 | 분리한 이유 |
+| --- | --- |
+| 원본 파일 / 제출 버전 / 파싱 실행 | 파일 자체, 제출 이력, 읽기 결과를 각각 추적하기 위해 |
+| 직전 업로드 / 비교 기준 승인 | 제출 계보와 갭 계산 기준이 다르기 때문에 |
+| 오류 의심 항목 / 업무 갭 | 읽기·입력 문제와 업무상 수치 변동을 구분하기 위해 |
+| 소명 / 소명 정리본 / 검토 사건 | 조직 원문과 경영기획의 정리·판단을 보존하기 위해 |
+| 조직 승인분 / Contingency | 제출 수치를 직접 바꾸지 않고 전사 조정을 관리하기 위해 |
+| 현재 반영본 / 저장 시나리오 | 지금 사용하는 값과 과거 저장 결과를 구분하기 위해 |
+| 업무 데이터 / 알림·감사·검색 | 실제 수치와 발송·처리·검색 상태를 독립적으로 관리하기 위해 |
+
+> **구현 시 주의:** FK는 참조 대상의 존재를 보장하지만, 같은 조직·원장인지, 실제 승인 사건인지, 사용자가 열람할 수 있는지까지 모두 보장하지 않는다. 이러한 업무 조건과 권한·암호화·동시성 제어는 서비스 구현에서 추가로 검증해야 한다.
+>
+
+## 9. 최적화·오류 방어·보안 (11/7)
+
+| 구분 | 반영 | 이유 |
+| --- | --- | --- |
+| 최적화 | `cell_values.parse_run_id`, `data_rows.parse_run_id` | 셀 값은 가장 큰 테이블이다. 버전별 조회가 `cell_values → data_rows → version_sheets → parse_runs` 4단 조인 대신 한 번에 걸러진다. 행 조회도 한 단계 줄어든다
+| 오류 방어 | 중복 경로 일치 강제 | 같은 사실에 이르는 두 경로가 어긋나면 DB가 거부한다. ① `cell_values(data_row_id, parse_run_id)` → `data_rows(data_row_id, parse_run_id)` ② `data_rows(version_sheet_id, parse_run_id)` → `version_sheets(version_sheet_id, parse_run_id)` ③ `review_events(parse_run_id, document_version_id)` → `parse_runs(parse_run_id, document_version_id)`. 참조 대상에는 해당 쌍의 UNIQUE를 둔다. 트리거 대신 FK로 선언해 대량 적재에서도 빠지지 않는다. ④ `scenario_versions`의 승인 사건이 같은 원장인지는 경로가 두 단계라 서비스 계층에서 검사한다 |
+| 오류 방어 | `*_updated_at`, `*_row_version` (값이 바뀌는 11개 테이블) | 낙관적 잠금. `UPDATE … WHERE row_version = :읽은값`이 0건이면 다른 사람이 먼저 고친 것이므로 저장을 거부한다. 대상: organizations, app_users, organization_members, templates, collection_cycles, notifications, scenarios, search_documents, 그리고 11/9 추가한 ledgers(현재 반영 승인 포인터), document_versions(업무 상태·대체됨 표시), reason_revisions(제출 시각). 나머지는 불변(새 행 추가만) 테이블이다 |
+| 오류 방어 | 원장 단위 잠금 (11/9) | 승인·반려·철회·업로드는 같은 원장(`ledgers`) 행을 `SELECT … FOR UPDATE`로 잠근 트랜잭션에서 처리한다. 동시에 들어온 승인과 새 업로드가 같은 버전을 "승인"과 "대체됨"으로 동시에 바꾸거나, 새 버전의 비교 기준을 잘못 고정하는 일을 막는다. 상태 변화의 이력은 지금처럼 `review_events`에 사건 행으로 남긴다(기획서 M3-12) |
+| 오류 방어 | `resubmitted_from_document_version_id` 삭제 | 이전 버전 + 반려 상태로 도출된다(FR-M2-05) |
+| 보안 | 암호화 대상 컬럼 표시(그림의 🔒) | 기획서 M8-7의 실명·숫자·조직·소명 내용. 방식은 Q-I3 미결이다. 숫자를 DB에서 암호화하면 DB 합산이 안 되므로 집계 위치도 Q-I3에서 함께 정한다 |
+| 보안 | DB에 두지 않는 것 | Gmail·OAuth 토큰과 S3 키는 비밀 저장소에 둔다. 원본 파일은 S3 키만 저장한다 |
+| 보안 | `audit_events`는 추가만 | 앱 계정에 UPDATE·DELETE 권한을 주지 않는다 |
+
+ERD 그림(`CellSure_ERD_image.png`)은 바커 표기법이다. 실선 반쪽은 반드시(필수), 점선 반쪽은 선택이며, 까마귀 발은 여러 건이다. 컬럼 앞 `#`은 식별자, `*`는 필수, `o`는 선택이다. 사용자(`app_users`)를 행위자로 참조하는 FK 12개(업로더·작성자·승인자 등)는 관계선을 생략하고 범례에 적었다. 조직 담당 배정(`organization_members`)은 업무 관계라 그렸다. 그림 파일은 `CellSure_ERD_image.png`와 같은 내용의 `CellSure_ERD_image.svg`다.

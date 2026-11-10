@@ -1,0 +1,391 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2980" height="2180" viewBox="0 0 2980 2180" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">CellSure 핵심 사용자 흐름</title>
+  <desc id="desc">화면 명세 3장의 조직 담당자·경영기획 흐름과 MVP-1 경로. 상자는 화면, 연노랑은 사용자 동작. 첨부2·3은 인식 결과까지만. 외부 공유 금지.</desc>
+  <rect x="0" y="0" width="2980" height="2180" rx="0" fill="#F8FAFC" stroke="#F8FAFC" stroke-width="1.5" />
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,4 L0,8 Z" fill="#526174" />
+    </marker>
+  </defs>
+  <text x="48" y="56" fill="#172033" font-size="30" font-weight="700">
+    <tspan x="48" dy="0">CellSure · 핵심 사용자 흐름</tspan>
+  </text>
+  <text x="48" y="94" fill="#526174" font-size="17" font-weight="400">
+    <tspan x="48" dy="0">출처: CellSure_화면목록_v0.1.md · 3장 · 외부 공유 금지</tspan>
+  </text>
+  <rect x="48" y="120" width="28" height="22" rx="4" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="86" y="137" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="86" dy="0">MVP-1</tspan>
+  </text>
+  <rect x="218" y="120" width="28" height="22" rx="4" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="256" y="137" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="256" dy="0">MVP-2</tspan>
+  </text>
+  <rect x="388" y="120" width="28" height="22" rx="4" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="426" y="137" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="426" dy="0">고도화</tspan>
+  </text>
+  <rect x="558" y="120" width="28" height="22" rx="4" fill="#FEF3C7" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="596" y="137" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="596" dy="0">동작</tspan>
+  </text>
+  <text x="48" y="220" fill="#172033" font-size="25" font-weight="650">
+    <tspan x="48" dy="0">① 조직 담당자 · 업로드 → 소명 → 검토 요청</tspan>
+  </text>
+  <g id="org-login" data-screen-id="UI-01">
+    <rect x="48" y="264" width="340" height="112" rx="10" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="64" y="295" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="64" dy="0">UI-01 · 로그인</tspan>
+    </text>
+  </g>
+  <g id="org-status" data-screen-id="UI-09">
+    <rect x="458" y="264" width="340" height="112" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="474" y="295" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="474" dy="0">UI-09 · 제출 현황</tspan>
+    </text>
+    <text x="474" y="336" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="474" dy="0">자기 조직</tspan>
+    </text>
+  </g>
+  <g id="org-upload" data-screen-id="UI-03">
+    <rect x="868" y="264" width="340" height="112" rx="10" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="884" y="295" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="884" dy="0">UI-03 · 파일 업로드</tspan>
+    </text>
+    <text x="884" y="336" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="884" dy="0">원장 선택·코멘트·경계 월 지정</tspan>
+    </text>
+  </g>
+  <g id="org-recognition" data-screen-id="UI-04">
+    <rect x="1278" y="264" width="340" height="112" rx="10" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1294" y="295" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="1294" dy="0">UI-04 · 인식 결과</tspan>
+    </text>
+    <text x="1294" y="336" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1294" dy="0">인식률·확인 필요 칸 경고</tspan>
+    </text>
+  </g>
+  <g id="org-reason" data-screen-id="UI-10">
+    <rect x="1688" y="264" width="340" height="112" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1704" y="295" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="1704" dy="0">UI-10 · 갭 확인·소명 작성</tspan>
+    </text>
+    <text x="1704" y="336" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1704" dy="0">갭 셀 선택 → 소명 작성 → 셀 연결</tspan>
+    </text>
+  </g>
+  <g id="org-request" data-action="true">
+    <rect x="2098" y="264" width="340" height="112" rx="10" fill="#FEF3C7" stroke="#D2AC43" stroke-width="1.5" />
+    <text x="2114" y="297" fill="#172033" font-size="18" font-weight="600">
+      <tspan x="2114" dy="0">검토 요청</tspan>
+    </text>
+  </g>
+  <g id="org-queue" data-screen-id="UI-09">
+    <rect x="2508" y="264" width="340" height="112" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2524" y="295" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="2524" dy="0">UI-09 · 제출 현황</tspan>
+    </text>
+    <text x="2524" y="336" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2524" dy="0">검토 대기로 표시</tspan>
+    </text>
+  </g>
+  <path d="M 388 320.0 L 458 320.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="393" y="285.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="393" dy="0">로그인</tspan>
+  </text>
+  <path d="M 798 320.0 L 868 320.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="803" y="285.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="803" dy="0">새 버전</tspan>
+  </text>
+  <path d="M 1208 320.0 L 1278 320.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="1213" y="285.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="1213" dy="0">업로드</tspan>
+  </text>
+  <path d="M 1618 320.0 L 1688 320.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="1623" y="285.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="1623" dy="0">첨부1</tspan>
+  </text>
+  <path d="M 2028 320.0 L 2098 320.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="2033" y="285.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="2033" dy="0">소명·셀</tspan>
+    <tspan x="2033" dy="20.150000000000002">연결</tspan>
+  </text>
+  <path d="M 2438 320.0 L 2508 320.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="2443" y="285.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="2443" dy="0">검토 요청</tspan>
+  </text>
+  <g id="parse-only-end" data-screen-id="UI-05">
+    <rect x="1278" y="478" width="340" height="112" rx="10" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1294" y="509" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="1294" dy="0">UI-05 · 원장·버전 계보</tspan>
+    </text>
+    <text x="1294" y="550" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1294" dy="0">첨부2·3은 인식 결과에서 끝·돌아감</tspan>
+    </text>
+  </g>
+  <path d="M 1448.0 376 V 440 H 1448.0 V 478" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="1472.0" y="428" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="1472.0" dy="0">첨부2·3 → 끝</tspan>
+  </text>
+  <text x="48" y="438" fill="#526174" font-size="16" font-weight="400">
+    <tspan x="48" dy="0">파일 손상·확장자 불일치 → 업로드 거부, 이유 표시(같은 화면)</tspan>
+  </text>
+  <text x="48" y="474" fill="#526174" font-size="16" font-weight="400">
+    <tspan x="48" dy="0">확인 필요 칸 경고: 진행은 막지 않음</tspan>
+  </text>
+  <text x="48" y="516" fill="#526174" font-size="16" font-weight="400">
+    <tspan x="48" dy="0">MVP-1만 있을 때 첫 화면: UI-05 원장·계보</tspan>
+  </text>
+  <text x="48" y="558" fill="#526174" font-size="17" font-weight="400">
+    <tspan x="48" dy="0">반려 알림 메일 → UI-01 → UI-09(반려 사유 확인) → UI-03 재제출(새 버전) → UI-04 → UI-10 …</tspan>
+  </text>
+  <text x="48" y="596" fill="#526174" font-size="17" font-weight="400">
+    <tspan x="48" dy="0">Ping 메일 링크 → UI-01 → UI-10</tspan>
+  </text>
+  <text x="48" y="706" fill="#172033" font-size="25" font-weight="650">
+    <tspan x="48" dy="0">② 경영기획 · 제출 현황 → 검토 → 승인/반려/철회 → 전사 집계</tspan>
+  </text>
+  <g id="plan-login" data-screen-id="UI-01">
+    <rect x="48" y="750" width="340" height="112" rx="10" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="64" y="781" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="64" dy="0">UI-01 · 로그인</tspan>
+    </text>
+  </g>
+  <g id="plan-status" data-screen-id="UI-09">
+    <rect x="458" y="750" width="340" height="112" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="474" y="781" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="474" dy="0">UI-09 · 제출 현황</tspan>
+    </text>
+    <text x="474" y="822" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="474" dy="0">전체 조직·회차별</tspan>
+    </text>
+  </g>
+  <g id="plan-review" data-screen-id="UI-11">
+    <rect x="868" y="750" width="340" height="140" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="884" y="781" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="884" dy="0">UI-11 · 검토·승인</tspan>
+    </text>
+    <text x="884" y="822" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="884" dy="0">숫자·소명 나란히</tspan>
+      <tspan x="884" dy="23.25">소명을 불러와 소명 정리본 작성</tspan>
+    </text>
+  </g>
+  <g id="approve" data-action="true">
+    <rect x="1278" y="750" width="340" height="140" rx="10" fill="#FEF3C7" stroke="#D2AC43" stroke-width="1.5" />
+    <text x="1294" y="783" fill="#172033" font-size="18" font-weight="600">
+      <tspan x="1294" dy="0">승인(파일 전체)</tspan>
+      <tspan x="1294" dy="27.900000000000002">현재 반영 버전 갱신</tspan>
+    </text>
+  </g>
+  <g id="aggregate" data-screen-id="UI-13">
+    <rect x="1688" y="750" width="340" height="140" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1704" y="781" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="1704" dy="0">UI-13 · 전사 집계·Contingency</tspan>
+      <tspan x="1704" dy="29.45">·내보내기</tspan>
+    </text>
+    <text x="1704" y="822" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1704" dy="0">미승인 조직은 직전 승인값 유지</tspan>
+      <tspan x="1704" dy="23.25">Contingency 가감</tspan>
+    </text>
+  </g>
+  <g id="scenario" data-screen-id="UI-14">
+    <rect x="2098" y="750" width="340" height="140" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2114" y="781" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="2114" dy="0">UI-14 · 시나리오 저장·비교</tspan>
+    </text>
+    <text x="2114" y="822" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2114" dy="0">시나리오 저장·비교</tspan>
+    </text>
+  </g>
+  <g id="export" data-screen-id="UI-13">
+    <rect x="2508" y="750" width="340" height="140" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2524" y="781" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="2524" dy="0">UI-13 · 전사 집계·Contingency</tspan>
+      <tspan x="2524" dy="29.45">·내보내기</tspan>
+    </text>
+    <text x="2524" y="822" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2524" dy="0">.xlsx 내보내기</tspan>
+    </text>
+  </g>
+  <path d="M 388 806.0 L 458 806.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="393" y="771.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="393" dy="0">로그인</tspan>
+  </text>
+  <path d="M 798 806.0 H 833.0 V 820.0 H 868" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="803" y="771.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="803" dy="0">검토 열기</tspan>
+  </text>
+  <path d="M 1208 820.0 L 1278 820.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="1213" y="785.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="1213" dy="0">승인</tspan>
+  </text>
+  <path d="M 1618 820.0 L 1688 820.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="1623" y="785.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="1623" dy="0">반영</tspan>
+  </text>
+  <path d="M 2028 820.0 L 2098 820.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="2033" y="785.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="2033" dy="0">저장·비교</tspan>
+  </text>
+  <path d="M 2438 820.0 L 2508 820.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="2443" y="785.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="2443" dy="0">내보내기</tspan>
+  </text>
+  <g id="manual-ping" data-action="true">
+    <rect x="458" y="1008" width="340" height="112" rx="10" fill="#FEF3C7" stroke="#D2AC43" stroke-width="1.5" />
+    <text x="474" y="1041" fill="#172033" font-size="18" font-weight="600">
+      <tspan x="474" dy="0">수동 Ping</tspan>
+      <tspan x="474" dy="27.900000000000002">소명이 늦은 조직</tspan>
+    </text>
+  </g>
+  <path d="M 628.0 862 V 954 H 628.0 V 1008" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="652.0" y="942" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="652.0" dy="0">수동 Ping</tspan>
+  </text>
+  <g id="reject" data-action="true">
+    <rect x="868" y="1008" width="340" height="112" rx="10" fill="#FEF3C7" stroke="#D2AC43" stroke-width="1.5" />
+    <text x="884" y="1041" fill="#172033" font-size="18" font-weight="600">
+      <tspan x="884" dy="0">반려</tspan>
+      <tspan x="884" dy="27.900000000000002">사유 입력 → 반려 알림</tspan>
+    </text>
+  </g>
+  <path d="M 1038.0 890 V 950 H 1038.0 V 1008" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="1062.0" y="938" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="1062.0" dy="0">반려</tspan>
+  </text>
+  <g id="revoke" data-action="true">
+    <rect x="1278" y="1008" width="340" height="112" rx="10" fill="#FEF3C7" stroke="#D2AC43" stroke-width="1.5" />
+    <text x="1294" y="1041" fill="#172033" font-size="18" font-weight="600">
+      <tspan x="1294" dy="0">승인 철회</tspan>
+      <tspan x="1294" dy="27.900000000000002">승인 바로 이전 상태 복귀·철회 로</tspan>
+      <tspan x="1294" dy="27.900000000000002">그</tspan>
+    </text>
+  </g>
+  <path d="M 1448.0 890 V 954 H 1448.0 V 1008" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="1472.0" y="942" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="1472.0" dy="0">승인 철회</tspan>
+  </text>
+  <text x="868" y="1160" fill="#526174" font-size="17" font-weight="400">
+    <tspan x="868" dy="0">반려 알림 → 조직 담당자 흐름 ①</tspan>
+  </text>
+  <g id="gap-analysis" data-screen-id="UI-12">
+    <rect x="1688" y="1008" width="340" height="140" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1704" y="1039" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="1704" dy="0">UI-12 · 갭 분석</tspan>
+    </text>
+    <text x="1704" y="1080" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1704" dy="0">조직·계정·월별 모아 보기</tspan>
+      <tspan x="1704" dy="23.25">요약 → 세부·사유 모아 보기</tspan>
+    </text>
+  </g>
+  <g id="analysis-review" data-screen-id="UI-11">
+    <rect x="2098" y="1008" width="340" height="140" rx="10" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2114" y="1039" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="2114" dy="0">UI-11 · 검토·승인</tspan>
+    </text>
+    <text x="2114" y="1080" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2114" dy="0">해당 버전 검토</tspan>
+    </text>
+  </g>
+  <path d="M 2028 1078.0 L 2098 1078.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="2033" y="1043.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="2033" dy="0">셀 선택</tspan>
+  </text>
+  <text x="48" y="1320" fill="#172033" font-size="25" font-weight="650">
+    <tspan x="48" dy="0">MVP-1 경로 · 기준 버전 지정·조회·두 버전 비교</tspan>
+  </text>
+  <g id="m1-lineage" data-screen-id="UI-05">
+    <rect x="48" y="1364" width="340" height="112" rx="10" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="64" y="1395" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="64" dy="0">UI-05 · 원장·버전 계보</tspan>
+    </text>
+    <text x="64" y="1436" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="64" dy="0">원장·계보</tspan>
+    </text>
+  </g>
+  <g id="m1-approve" data-action="true">
+    <rect x="458" y="1364" width="340" height="112" rx="10" fill="#FEF3C7" stroke="#D2AC43" stroke-width="1.5" />
+    <text x="474" y="1397" fill="#172033" font-size="18" font-weight="600">
+      <tspan x="474" dy="0">승인 = 기준 버전 지정</tspan>
+    </text>
+  </g>
+  <g id="m1-baseline" data-screen-id="UI-06">
+    <rect x="868" y="1364" width="340" height="112" rx="10" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="884" y="1395" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="884" dy="0">UI-06 · 기준 버전 조회</tspan>
+    </text>
+    <text x="884" y="1436" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="884" dy="0">기준 버전 조회</tspan>
+    </text>
+  </g>
+  <g id="m1-select" data-screen-id="UI-05">
+    <rect x="1278" y="1364" width="340" height="112" rx="10" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1294" y="1395" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="1294" dy="0">UI-05 · 원장·버전 계보</tspan>
+    </text>
+    <text x="1294" y="1436" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1294" dy="0">두 버전 선택</tspan>
+    </text>
+  </g>
+  <g id="m1-compare" data-screen-id="UI-07">
+    <rect x="1688" y="1364" width="340" height="112" rx="10" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1704" y="1395" fill="#172033" font-size="19" font-weight="650">
+      <tspan x="1704" dy="0">UI-07 · 두 버전 비교</tspan>
+    </text>
+    <text x="1704" y="1436" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1704" dy="0">두 버전 비교</tspan>
+    </text>
+  </g>
+  <path d="M 388 1420.0 L 458 1420.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="393" y="1385.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="393" dy="0">승인</tspan>
+  </text>
+  <path d="M 798 1420.0 L 868 1420.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="803" y="1385.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="803" dy="0">승인본</tspan>
+  </text>
+  <path d="M 1208 1420.0 L 1278 1420.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="1213" y="1385.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="1213" dy="0">원장·계보</tspan>
+  </text>
+  <path d="M 1618 1420.0 L 1688 1420.0" fill="none" stroke="#526174" stroke-width="2" marker-end="url(#arrow)" />
+  <text x="1623" y="1385.0" fill="#526174" font-size="13" font-weight="400">
+    <tspan x="1623" dy="0">두 버전</tspan>
+    <tspan x="1623" dy="20.150000000000002">선택</tspan>
+  </text>
+  <text x="48" y="1574" fill="#526174" font-size="19" font-weight="400">
+    <tspan x="48" dy="0">연초 기준선: 경영기획이 UI-03으로 계획 파일 업로드 → UI-05에서 승인(기준 버전 지정)</tspan>
+  </text>
+  <text x="48" y="1620" fill="#526174" font-size="19" font-weight="400">
+    <tspan x="48" dy="0">MVP-1 인식 결과 다음: UI-04 → UI-05 계보</tspan>
+  </text>
+  <text x="48" y="1730" fill="#172033" font-size="22" font-weight="650">
+    <tspan x="48" dy="0">범례</tspan>
+  </text>
+  <rect x="48" y="1760" width="28" height="22" rx="4" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="86" y="1777" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="86" dy="0">MVP-1</tspan>
+  </text>
+  <rect x="218" y="1760" width="28" height="22" rx="4" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="256" y="1777" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="256" dy="0">MVP-2</tspan>
+  </text>
+  <rect x="388" y="1760" width="28" height="22" rx="4" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="426" y="1777" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="426" dy="0">고도화</tspan>
+  </text>
+  <rect x="558" y="1760" width="28" height="22" rx="4" fill="#FEF3C7" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="596" y="1777" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="596" dy="0">동작</tspan>
+  </text>
+  <text x="48" y="1830" fill="#526174" font-size="18" font-weight="400">
+    <tspan x="48" dy="0">상자 = 화면(UI ID·화면명) / 연노랑 상자 = 사용자 동작</tspan>
+  </text>
+  <text x="48" y="1874" fill="#526174" font-size="18" font-weight="400">
+    <tspan x="48" dy="0">MVP-1·MVP-2는 기간이 아니라 구현 순서</tspan>
+  </text>
+  <text x="48" y="1918" fill="#526174" font-size="18" font-weight="400">
+    <tspan x="48" dy="0">첨부2·3은 인식 결과까지만 · 갭·소명·승인·집계 흐름 없음</tspan>
+  </text>
+</svg>
