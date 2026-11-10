@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""커밋 메시지를 docs/git-commit-convention.md 규칙으로 검사한다."""
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+TYPES = "feat|fix|docs|style|refactor|perf|test|ci|build|chore|revert"
+# 새 scope는 팀 합의 후 docs/git-commit-convention.md와 이 목록에 함께 추가한다.
+SCOPES = "parser|normalize|version|agent|eval|api|web|infra|data"
+TITLE_RE = re.compile(rf"^({TYPES})(\(({SCOPES})\))?!?: (?P<desc>\S.*)$")
+MAX_TITLE_LEN = 50
+SKIP_PREFIXES = ("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")
+AI_TOOLS = r"claude|anthropic|openai|codex|chatgpt|gpt|gemini|copilot|cursor|antigravity|agy"
+AI_SIGNATURE_RES = (
+    re.compile(rf"^co-authored-by:.*({AI_TOOLS})", re.IGNORECASE),
+    re.compile(rf"generated (with|by).*({AI_TOOLS})", re.IGNORECASE),
+    re.compile("\N{ROBOT FACE}"),
+)
+
+
+def find_errors(message: str) -> list[str]:
+    lines = [line for line in message.splitlines() if not line.startswith("#")]
+    title = next((line for line in lines if line.strip()), "")
+    if title.startswith(SKIP_PREFIXES):
+        return []
+    errors = []
+    match = TITLE_RE.match(title)
+    if not match:
+        errors.append(f"제목 형식은 '타입(범위): 설명'입니다. 타입: {TYPES} / 범위: {SCOPES}")
+    elif not re.search("[가-힣]", match.group("desc")):
+        errors.append("설명은 한글로 씁니다.")
+    if len(title) > MAX_TITLE_LEN:
+        errors.append(f"제목이 {len(title)}자입니다. {MAX_TITLE_LEN}자 이내로 씁니다.")
+    if title.rstrip().endswith((".", "。")):
+        errors.append("제목 끝에 마침표를 붙이지 않습니다.")
+    if any(rx.search(line) for line in lines for rx in AI_SIGNATURE_RES):
+        errors.append("AI 도구 공동작성자 서명·홍보 문구를 넣지 않습니다.")
+    return errors
+
+
+def main() -> int:
+    message = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+    errors = find_errors(message)
+    for error in errors:
+        print(f"[commit-msg] {error}", file=sys.stderr)
+    if errors:
+        print("[commit-msg] 규칙: docs/git-commit-convention.md", file=sys.stderr)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
