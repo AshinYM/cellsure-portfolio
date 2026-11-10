@@ -45,6 +45,7 @@ secrets.yml
 현업자료/
 CODEX_RESUME.md
 team-commit-prompt.md
+.handoff/
 
 # Source business files and generated datasets
 # Approved synthetic fixtures require a separate, reviewed exception.

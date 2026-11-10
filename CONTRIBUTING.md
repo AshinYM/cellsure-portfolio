@@ -14,7 +14,13 @@ git pull --ff-only origin main
 git switch -c feat/upload
 ```
 
-`feat/upload`는 이름 예시입니다. 작업 목적에 맞게 바꿉니다.
+`feat/upload`는 이름 예시입니다. 작업 목적에 맞게 바꿉니다. Jira 작업이 있으면 `feat/CELL-31-upload`처럼 키를 넣습니다.
+
+클론한 뒤 한 번은 공유 git 훅을 설치합니다. 커밋 형식, AI 서명, 비밀값·현업 자료 커밋, `main` 직접 커밋·push를 막습니다. 코딩 에이전트 규칙은 [AGENTS.md](AGENTS.md)에 있습니다.
+
+```bash
+git config core.hooksPath .githooks
+```
 
 | 접두사 | 용도 | 예시 |
 | --- | --- | --- |
