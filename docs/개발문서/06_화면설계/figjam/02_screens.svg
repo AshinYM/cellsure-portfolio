@@ -1,0 +1,724 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="4428" height="2853.6000000000004" viewBox="0 0 4428 2853.6000000000004" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">CellSure 화면 카드 17개</title>
+  <desc id="desc">화면 명세 4장 구성 요소를 그대로 쌓은 저충실도 카드. MVP-1, MVP-2, 고도화를 행으로 구분. 고도화·후속은 회색 점선. 모든 글자는 text 요소다.</desc>
+  <rect x="0" y="0" width="4428" height="2853.6000000000004" rx="0" fill="#F8FAFC" stroke="#F8FAFC" stroke-width="1.5" />
+  <text x="48" y="54" fill="#172033" font-size="30" font-weight="700">
+    <tspan x="48" dy="0">CellSure · 화면 카드</tspan>
+  </text>
+  <text x="48" y="90" fill="#526174" font-size="17" font-weight="400">
+    <tspan x="48" dy="0">출처: CellSure_화면목록_v0.1.md · 4장 구성 요소 · 외부 공유 금지</tspan>
+  </text>
+  <rect x="48" y="116" width="28" height="22" rx="4" fill="#DBEAFE" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="86" y="133" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="86" dy="0">MVP-1</tspan>
+  </text>
+  <rect x="218" y="116" width="28" height="22" rx="4" fill="#DCFCE7" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="256" y="133" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="256" dy="0">MVP-2</tspan>
+  </text>
+  <rect x="388" y="116" width="28" height="22" rx="4" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="426" y="133" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="426" dy="0">고도화</tspan>
+  </text>
+  <rect x="558" y="116" width="28" height="22" rx="4" fill="#FEF3C7" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="596" y="133" fill="#172033" font-size="15" font-weight="400">
+    <tspan x="596" dy="0">동작</tspan>
+  </text>
+  <text x="48" y="210" fill="#172033" font-size="26" font-weight="650">
+    <tspan x="48" dy="0">MVP-1 · 데이터 적재·조회</tspan>
+  </text>
+  <g id="cp-01" data-screen-id="CP-01">
+    <rect x="48" y="238" width="460" height="491.45" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="48" y="238" width="460" height="157.2" rx="10" fill="#DBEAFE" stroke="#DBEAFE" stroke-width="1.5" />
+    <text x="64" y="268" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="64" dy="0">CP-01 · (공용 부품) 엑셀형 격자</tspan>
+    </text>
+    <text x="64" y="307.0" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="64" dy="0">MVP-1(셀 선택·가상 스크롤) → MVP-2(갭 색칠·메모)</tspan>
+    </text>
+    <text x="64" y="338.25" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="64" dy="0">역할: -</tspan>
+    </text>
+    <text x="64" y="369.5" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="64" dy="0">FN: FN-UP-06</tspan>
+    </text>
+    <rect x="64" y="407.2" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="76" y="432.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">시트 탭(원본 시트 순서)</tspan>
+    </text>
+    <rect x="64" y="468.45" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="76" y="493.45" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">열 머리글·행 머리글</tspan>
+    </text>
+    <rect x="64" y="529.7" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="76" y="554.7" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">셀</tspan>
+    </text>
+    <rect x="64" y="590.95" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="76" y="615.95" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">범례</tspan>
+    </text>
+    <rect x="64" y="652.2" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="76" y="677.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">가상 스크롤 영역</tspan>
+    </text>
+  </g>
+  <g id="ui-01" data-screen-id="UI-01">
+    <rect x="532" y="238" width="460" height="368.95" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="532" y="238" width="460" height="157.2" rx="10" fill="#DBEAFE" stroke="#DBEAFE" stroke-width="1.5" />
+    <text x="548" y="268" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="548" dy="0">UI-01 · 로그인</tspan>
+    </text>
+    <text x="548" y="307.0" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="548" dy="0">MVP-1</tspan>
+    </text>
+    <text x="548" y="338.25" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="548" dy="0">역할: 공통</tspan>
+    </text>
+    <text x="548" y="369.5" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="548" dy="0">FN: FN-SY-01</tspan>
+    </text>
+    <rect x="548" y="407.2" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="432.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">서비스명</tspan>
+    </text>
+    <rect x="548" y="468.45" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="493.45" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">Google 로그인 버튼</tspan>
+    </text>
+    <rect x="548" y="529.7" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="554.7" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">안내 문구</tspan>
+    </text>
+  </g>
+  <g id="ui-02" data-screen-id="UI-02">
+    <rect x="1016" y="238" width="460" height="377.45" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="1016" y="238" width="460" height="157.2" rx="10" fill="#DBEAFE" stroke="#DBEAFE" stroke-width="1.5" />
+    <text x="1032" y="268" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="1032" dy="0">UI-02 · 사용자 역할·조직 지정</tspan>
+    </text>
+    <text x="1032" y="307.0" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="1032" dy="0">MVP-1</tspan>
+    </text>
+    <text x="1032" y="338.25" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1032" dy="0">역할: 경영기획</tspan>
+    </text>
+    <text x="1032" y="369.5" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="1032" dy="0">FN: FN-SY-01</tspan>
+    </text>
+    <rect x="1032" y="407.2" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1044" y="432.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(A) 사용자 목록 표: 표시명, 이메일(표시 방식 TBD(Q-</tspan>
+      <tspan x="1044" dy="23.25">I3)), 역할, 담당 조직, 책임 정·부, 활성</tspan>
+    </text>
+    <rect x="1032" y="491.7" width="428" height="95.75" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1044" y="516.7" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(B) 선택 사용자 편집 영역: 역할 선택(조직 담당자·경</tspan>
+      <tspan x="1044" dy="23.25">영기획), 담당 조직 추가·해제, 책임 정·부 구분 / 저</tspan>
+      <tspan x="1044" dy="23.25">장</tspan>
+    </text>
+  </g>
+  <g id="ui-03" data-screen-id="UI-03">
+    <rect x="1500" y="238" width="460" height="645.7" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="1500" y="238" width="460" height="157.2" rx="10" fill="#DBEAFE" stroke="#DBEAFE" stroke-width="1.5" />
+    <text x="1516" y="268" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="1516" dy="0">UI-03 · 파일 업로드</tspan>
+    </text>
+    <text x="1516" y="307.0" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="1516" dy="0">MVP-1</tspan>
+    </text>
+    <text x="1516" y="338.25" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1516" dy="0">역할: 조직 담당자, 경영기획</tspan>
+    </text>
+    <text x="1516" y="369.5" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="1516" dy="0">FN: FN-UP-01, FN-SY-03</tspan>
+    </text>
+    <rect x="1516" y="407.2" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="432.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(A) 양식 선택: 첨부1·첨부2·첨부3(수동 선택/자동 판</tspan>
+      <tspan x="1528" dy="23.25">별 TBD(C-06))</tspan>
+    </text>
+    <rect x="1516" y="491.7" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="516.7" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(B) 원장 선택: 조직, 양식, 경영계획 연도 → 원장(P 1</tspan>
+      <tspan x="1528" dy="23.25">0장 "처음에는 업로드 때 사용자가 고른다")</tspan>
+    </text>
+    <rect x="1516" y="576.2" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="601.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(C) 파일 선택</tspan>
+    </text>
+    <rect x="1516" y="637.45" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="662.45" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(D) 실적·추정 경계 월: 답안지 머리글에서 읽음(기본)</tspan>
+      <tspan x="1528" dy="23.25"> 또는 제출 때 지정(FR-M1-07). 첨부1만 해당</tspan>
+    </text>
+    <rect x="1516" y="721.95" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="746.95" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(E) 업로드 코멘트(생성 사유)</tspan>
+    </text>
+    <rect x="1516" y="783.2" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="808.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(F) 같은 원장에 검토 대기본이 있으면 대체 안내 / 업</tspan>
+      <tspan x="1528" dy="23.25">로드 버튼</tspan>
+    </text>
+  </g>
+  <g id="ui-04" data-screen-id="UI-04">
+    <rect x="1984" y="238" width="460" height="753.45" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="1984" y="238" width="460" height="157.2" rx="10" fill="#DBEAFE" stroke="#DBEAFE" stroke-width="1.5" />
+    <text x="2000" y="268" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="2000" dy="0">UI-04 · 인식 결과</tspan>
+    </text>
+    <text x="2000" y="307.0" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="2000" dy="0">MVP-1 (변동 오류 표시는 MVP-2)</tspan>
+    </text>
+    <text x="2000" y="338.25" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2000" dy="0">역할: 조직 담당자, 경영기획</tspan>
+    </text>
+    <text x="2000" y="369.5" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="2000" dy="0">FN: FN-UP-05, FN-UP-06, FN-UP-02(적용 설정 표시)</tspan>
+    </text>
+    <rect x="2000" y="407.2" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="432.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(A) 머리: 파일명, 원장, 버전 번호, 양식, 적용 양식</tspan>
+      <tspan x="2012" dy="23.25">설정 개정, 경계 월</tspan>
+    </text>
+    <rect x="2000" y="491.7" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="516.7" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(B) 요약: 인식률(조직·계정·기간·단위를 확정한 숫자</tspan>
+      <tspan x="2012" dy="23.25">칸 비율, 분자/분모 함께), 확인 필요 칸 수(유형별)</tspan>
+    </text>
+    <rect x="2000" y="576.2" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="601.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(C) 확인 필요 칸 경고 띠: "확인 필요 칸이 있어도 다</tspan>
+      <tspan x="2012" dy="23.25">음 단계로 진행할 수 있습니다"</tspan>
+    </text>
+    <rect x="2000" y="660.7" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="685.7" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(D) CP-01 격자: 시트 탭, 인식 완료·확인 필요·미확정</tspan>
+      <tspan x="2012" dy="23.25"> 표시</tspan>
+    </text>
+    <rect x="2000" y="745.2" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="770.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(E) 셀 해석: 선택 셀의 조직·계정·기간·구분·단위·정</tspan>
+      <tspan x="2012" dy="23.25">규 값·원본 표현·원본 셀(배치 미결, FN-UP-06)</tspan>
+    </text>
+    <rect x="2000" y="829.7" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="854.7" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(F) 확인 필요 칸 목록: 유형(파일·칸·값·변동), 위치,</tspan>
+      <tspan x="2012" dy="23.25"> 내용. 행 클릭 → 격자 해당 셀로 이동</tspan>
+    </text>
+    <rect x="2000" y="914.2" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="939.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(G) 다음 단계 버튼</tspan>
+    </text>
+  </g>
+  <g id="ui-05" data-screen-id="UI-05">
+    <rect x="2468" y="238" width="460" height="690.65" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="2468" y="238" width="460" height="178.9" rx="10" fill="#DBEAFE" stroke="#DBEAFE" stroke-width="1.5" />
+    <text x="2484" y="268" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="2484" dy="0">UI-05 · 원장·버전 계보</tspan>
+    </text>
+    <text x="2484" y="307.0" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="2484" dy="0">MVP-1</tspan>
+    </text>
+    <text x="2484" y="338.25" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2484" dy="0">역할: 조직 담당자, 경영기획</tspan>
+    </text>
+    <text x="2484" y="369.5" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="2484" dy="0">FN: FN-VE-01, FN-VE-02(승인 = 기준 버전 지정), FN-RV-04</tspan>
+      <tspan x="2484" dy="21.7">, FN-SY-03</tspan>
+    </text>
+    <rect x="2484" y="428.9" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="453.9" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(A) 원장 선택: 조직·양식·경영계획 연도</tspan>
+    </text>
+    <rect x="2484" y="490.15" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="515.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(B) 현재 반영 버전 표시(FN-RV-04)</tspan>
+    </text>
+    <rect x="2484" y="551.4" width="428" height="119.0" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="576.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(C) 계보 줄: 버전 노드 v1 → v2 → v3, 노드마다 버전</tspan>
+      <tspan x="2496" dy="23.25"> 번호, 상태(승인·반려·검토 대기·대체됨), 업로드 코멘</tspan>
+      <tspan x="2496" dy="23.25">트(생성 사유), 작성자, 시각, 비교 기준(업로드 때 고</tspan>
+      <tspan x="2496" dy="23.25">정한 승인본), 원본 파일</tspan>
+    </text>
+    <rect x="2484" y="682.4" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="707.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(D) 버전 두 개 선택 → "차이 표 보기"(UI-07)</tspan>
+    </text>
+    <rect x="2484" y="743.65" width="428" height="95.75" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="768.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(E) 버전 동작: 인식 결과 열기(UI-04), 기준 버전으로</tspan>
+      <tspan x="2496" dy="23.25"> 보기(UI-06, 승인본만), 검토 열기(UI-11, 경영기획·</tspan>
+      <tspan x="2496" dy="23.25">MVP-2)</tspan>
+    </text>
+    <rect x="2484" y="851.4" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="876.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(F) 경영기획 전용: [승인(기준 버전 지정)] (MVP-1)</tspan>
+    </text>
+  </g>
+  <g id="ui-06" data-screen-id="UI-06">
+    <rect x="2952" y="238" width="460" height="537.95" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="2952" y="238" width="460" height="157.2" rx="10" fill="#DBEAFE" stroke="#DBEAFE" stroke-width="1.5" />
+    <text x="2968" y="268" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="2968" dy="0">UI-06 · 기준 버전 조회</tspan>
+    </text>
+    <text x="2968" y="307.0" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="2968" dy="0">MVP-1</tspan>
+    </text>
+    <text x="2968" y="338.25" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2968" dy="0">역할: 조직 담당자, 경영기획</tspan>
+    </text>
+    <text x="2968" y="369.5" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="2968" dy="0">FN: FN-VE-02</tspan>
+    </text>
+    <rect x="2968" y="407.2" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2980" y="432.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2980" dy="0">(A) 원장 선택</tspan>
+    </text>
+    <rect x="2968" y="468.45" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2980" y="493.45" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2980" dy="0">(B) 기준 선택: 최신 승인본(기본), 버전 지정(승인본</tspan>
+      <tspan x="2980" dy="23.25">목록), 시점 지정(의미 TBD(D-14))</tspan>
+    </text>
+    <rect x="2968" y="552.95" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2980" y="577.95" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2980" dy="0">(C) 적용 중인 기준 버전 표시: 버전 번호, 승인 시각,</tspan>
+      <tspan x="2980" dy="23.25"> 승인자</tspan>
+    </text>
+    <rect x="2968" y="637.45" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2980" y="662.45" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2980" dy="0">(D) CP-01 격자(읽기 전용, 셀 선택)</tspan>
+    </text>
+    <rect x="2968" y="698.7" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2980" y="723.7" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2980" dy="0">(E) 선택 셀의 원본 위치</tspan>
+    </text>
+  </g>
+  <g id="ui-07" data-screen-id="UI-07">
+    <rect x="3436" y="238" width="460" height="476.7" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="3436" y="238" width="460" height="157.2" rx="10" fill="#DBEAFE" stroke="#DBEAFE" stroke-width="1.5" />
+    <text x="3452" y="268" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="3452" dy="0">UI-07 · 두 버전 비교</tspan>
+    </text>
+    <text x="3452" y="307.0" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="3452" dy="0">MVP-1</tspan>
+    </text>
+    <text x="3452" y="338.25" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="3452" dy="0">역할: 조직 담당자, 경영기획</tspan>
+    </text>
+    <text x="3452" y="369.5" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="3452" dy="0">FN: FN-VE-03</tspan>
+    </text>
+    <rect x="3452" y="407.2" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="3464" y="432.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="3464" dy="0">(A) 버전 A·버전 B 선택(이름·상태 표시)</tspan>
+    </text>
+    <rect x="3452" y="468.45" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="3464" y="493.45" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="3464" dy="0">(B) 필터: 항목(조직·계정), 기간</tspan>
+    </text>
+    <rect x="3452" y="529.7" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="3464" y="554.7" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="3464" dy="0">(C) 차이 표: 조직, 계정, 기간, 값 유형, A 값, B 값</tspan>
+      <tspan x="3464" dy="23.25">, 차이, 원본 출처(A·B 셀)</tspan>
+    </text>
+    <rect x="3452" y="614.2" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="3464" y="639.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="3464" dy="0">(D) 안내: "이 비교는 자동 Ping과 갭 계산의 비교 기</tspan>
+      <tspan x="3464" dy="23.25">준을 바꾸지 않습니다"(FN-VE-03)</tspan>
+    </text>
+  </g>
+  <g id="ui-08" data-screen-id="UI-08">
+    <rect x="3920" y="238" width="460" height="461.95" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="3920" y="238" width="460" height="157.2" rx="10" fill="#DBEAFE" stroke="#DBEAFE" stroke-width="1.5" />
+    <text x="3936" y="268" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="3936" dy="0">UI-08 · 검증 결과</tspan>
+    </text>
+    <text x="3936" y="307.0" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="3936" dy="0">MVP-1 (갭 재현율 행은 MVP-2)</tspan>
+    </text>
+    <text x="3936" y="338.25" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="3936" dy="0">역할: TBD(열람자 미결, FN-QA-02)</tspan>
+    </text>
+    <text x="3936" y="369.5" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="3936" dy="0">FN: FN-QA-02</tspan>
+    </text>
+    <rect x="3936" y="407.2" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="3948" y="432.2" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="3948" dy="0">(A) 데이터셋·측정 회차 선택</tspan>
+    </text>
+    <rect x="3936" y="468.45" width="428" height="119.0" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="3948" y="493.45" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="3948" dy="0">(B) 비율 표: 지표, 양식, 대상 버전, 분자, 분모, 비</tspan>
+      <tspan x="3948" dy="23.25">율, 측정 시각, MLflow 실행 ID / 지표 행: 인식률,</tspan>
+      <tspan x="3948" dy="23.25">칸 단위 판독 정확도, 단위·음수 변환 정확도(MVP-1),</tspan>
+      <tspan x="3948" dy="23.25">심은 갭 재현율(MVP-2)</tspan>
+    </text>
+    <rect x="3936" y="599.45" width="428" height="72.5" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
+    <text x="3948" y="624.45" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="3948" dy="0">(C) 고도화 자리(회색): Agent 기준 버전 응답 정확도,</tspan>
+      <tspan x="3948" dy="23.25"> 환각 숫자 건수</tspan>
+    </text>
+  </g>
+  <text x="48" y="1079.45" fill="#172033" font-size="26" font-weight="650">
+    <tspan x="48" dy="0">MVP-2 · 자동화 워크플로</tspan>
+  </text>
+  <g id="ui-09" data-screen-id="UI-09">
+    <rect x="48" y="1107.45" width="460" height="546.45" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="48" y="1107.45" width="460" height="157.2" rx="10" fill="#DCFCE7" stroke="#DCFCE7" stroke-width="1.5" />
+    <text x="64" y="1137.45" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="64" dy="0">UI-09 · 제출 현황</tspan>
+    </text>
+    <text x="64" y="1176.45" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="64" dy="0">MVP-2</tspan>
+    </text>
+    <text x="64" y="1207.7" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="64" dy="0">역할: 조직 담당자(자기 조직), 경영기획(전체)</tspan>
+    </text>
+    <text x="64" y="1238.95" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="64" dy="0">FN: FN-SY-02, FN-RS-02, FN-NT-01(수동 Ping), FN-NT-02</tspan>
+    </text>
+    <rect x="64" y="1276.65" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="76" y="1301.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">(A) 회차 선택(경영계획 연도·월)</tspan>
+    </text>
+    <rect x="64" y="1337.9" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="76" y="1362.9" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">(B) 필터: 상태, 조직</tspan>
+    </text>
+    <rect x="64" y="1399.15" width="428" height="119.0" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="76" y="1424.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">(C) 현황 표(격자 아님, GR-3): 조직, 원장(양식), 최</tspan>
+      <tspan x="76" dy="23.25">신 버전, 버전 상태, 소명(작성 중 / 검토 요청 완료),</tspan>
+      <tspan x="76" dy="23.25"> 갭 셀 수·소명 연결 수, 현재 반영 버전, 최근 Ping·</tspan>
+      <tspan x="76" dy="23.25">리마인드 시각, 동작</tspan>
+    </text>
+    <rect x="64" y="1530.15" width="428" height="95.75" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="76" y="1555.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">(D) 행 동작: 경영기획 [검토 열기 → UI-11] [수동 Pi</tspan>
+      <tspan x="76" dy="23.25">ng], 조직 담당자 [소명 작성 → UI-10] [새 버전 올리</tspan>
+      <tspan x="76" dy="23.25">기 → UI-03] [반려 사유 보기]</tspan>
+    </text>
+  </g>
+  <g id="ui-10" data-screen-id="UI-10">
+    <rect x="532" y="1107.45" width="460" height="968.95" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="532" y="1107.45" width="460" height="157.2" rx="10" fill="#DCFCE7" stroke="#DCFCE7" stroke-width="1.5" />
+    <text x="548" y="1137.45" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="548" dy="0">UI-10 · 갭 확인·소명 작성</tspan>
+    </text>
+    <text x="548" y="1176.45" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="548" dy="0">MVP-2</tspan>
+    </text>
+    <text x="548" y="1207.7" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="548" dy="0">역할: 조직 담당자</tspan>
+    </text>
+    <text x="548" y="1238.95" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="548" dy="0">FN: FN-GP-01, FN-RS-01, FN-RS-02</tspan>
+    </text>
+    <rect x="548" y="1276.65" width="428" height="119.0" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="1301.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">(A) 머리: 원장, 버전, 비교 기준(업로드 때 고정한 승</tspan>
+      <tspan x="560" dy="23.25">인본 vN), 계획 기준선(연초 승인본), 적용 갭 기준(회</tspan>
+      <tspan x="560" dy="23.25">차) — P M2-2 "갭 화면은 어느 비교 기준으로 계산했는</tspan>
+      <tspan x="560" dy="23.25">지 보여 준다"</tspan>
+    </text>
+    <rect x="548" y="1407.65" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="1432.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">(B) 요약: 계획 대비 갭 셀 수, 추정 변경 갭 셀 수,</tspan>
+      <tspan x="560" dy="23.25">소명 연결된 셀 수, 확인 필요 칸 수(갭 아님)</tspan>
+    </text>
+    <rect x="548" y="1492.15" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="1517.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">(C) 범례</tspan>
+    </text>
+    <rect x="548" y="1553.4" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="1578.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">(D) CP-01 격자: 갭 셀 무늬·표식, 소명 연결 셀, 메</tspan>
+      <tspan x="560" dy="23.25">모(셀 하나짜리 소명)</tspan>
+    </text>
+    <rect x="548" y="1637.9" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="1662.9" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">(E) 선택 도구: 클릭, 드래그, Ctrl+클릭, [전체 선택</tspan>
+      <tspan x="560" dy="23.25">], [선택 해제]</tspan>
+    </text>
+    <rect x="548" y="1722.4" width="428" height="95.75" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="1747.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">(F) 소명 작성: 선택한 셀 수, 계정별 금액 요약(자동,</tspan>
+      <tspan x="560" dy="23.25"> 입력받지 않음, FR-M3-08), 소명 글, [소명 저장(셀</tspan>
+      <tspan x="560" dy="23.25">연결)]</tspan>
+    </text>
+    <rect x="548" y="1830.15" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="1855.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">(G) 소명 목록: 소명마다 내용 요약, 연결 셀 수, 계정</tspan>
+      <tspan x="560" dy="23.25">별 금액 요약, 누르면 연결 셀 강조</tspan>
+    </text>
+    <rect x="548" y="1914.65" width="428" height="72.5" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
+    <text x="560" y="1939.65" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">(H) 증빙 첨부 자리(회색 점선, 후속·자리만, FR-M3-0</tspan>
+      <tspan x="560" dy="23.25">9)</tspan>
+    </text>
+    <rect x="548" y="1999.15" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="560" y="2024.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="560" dy="0">(I) [검토 요청]</tspan>
+    </text>
+  </g>
+  <g id="ui-11" data-screen-id="UI-11">
+    <rect x="1016" y="1107.45" width="460" height="837.95" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="1016" y="1107.45" width="460" height="157.2" rx="10" fill="#DCFCE7" stroke="#DCFCE7" stroke-width="1.5" />
+    <text x="1032" y="1137.45" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="1032" dy="0">UI-11 · 검토·승인</tspan>
+    </text>
+    <text x="1032" y="1176.45" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="1032" dy="0">MVP-2 (승인 동작 자체는 MVP-1, UI-05)</tspan>
+    </text>
+    <text x="1032" y="1207.7" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1032" dy="0">역할: 경영기획</tspan>
+    </text>
+    <text x="1032" y="1238.95" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="1032" dy="0">FN: FN-RV-01~05, FN-SY-04</tspan>
+    </text>
+    <rect x="1032" y="1276.65" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1044" y="1301.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(A) 머리: 조직, 원장, 버전, 상태, 비교 기준, 현재</tspan>
+      <tspan x="1044" dy="23.25">반영 버전(FN-RV-04)</tspan>
+    </text>
+    <rect x="1032" y="1361.15" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1044" y="1386.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(B) 확인 필요 칸 경고 띠(승인을 막지 않음. 승인 차</tspan>
+      <tspan x="1044" dy="23.25">단은 제안 C-07, FR-M3-22 — 구현하지 않음)</tspan>
+    </text>
+    <rect x="1032" y="1445.65" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1044" y="1470.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(C) 왼쪽: CP-01 격자(갭·소명 연결 표시, 읽기 전용)</tspan>
+    </text>
+    <rect x="1032" y="1506.9" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1044" y="1531.9" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(D) 오른쪽: 소명 목록 → 누르면 연결 셀이 격자에서</tspan>
+      <tspan x="1044" dy="23.25">강조(FR-M3-10)</tspan>
+    </text>
+    <rect x="1032" y="1591.4" width="428" height="95.75" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1044" y="1616.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(E) 선택 소명 상세: 소명(조직 원문, 읽기 전용), 계</tspan>
+      <tspan x="1044" dy="23.25">정별 금액 요약, 소명 정리본 편집(처음엔 소명을 기본</tspan>
+      <tspan x="1044" dy="23.25">값으로 불러옴, 따로 저장, FR-M3-11)</tspan>
+    </text>
+    <rect x="1032" y="1699.15" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1044" y="1724.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(F) 판단 영역: [승인(파일 전체)] [반려(사유 필수)]</tspan>
+      <tspan x="1044" dy="23.25">[승인 철회(승인 상태일 때만)]</tspan>
+    </text>
+    <rect x="1032" y="1783.65" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1044" y="1808.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(G) 이 버전의 판단 이력: 파일 코멘트, 반려 사유, 철</tspan>
+      <tspan x="1044" dy="23.25">회 로그, 처리자·시각(목적별 구분, FR-M3-16)</tspan>
+    </text>
+    <rect x="1032" y="1868.15" width="428" height="49.25" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
+    <text x="1044" y="1893.15" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1044" dy="0">(H) 증빙 자리(회색 점선, 후속)</tspan>
+    </text>
+  </g>
+  <g id="ui-12" data-screen-id="UI-12">
+    <rect x="1500" y="1107.45" width="460" height="654.2" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="1500" y="1107.45" width="460" height="157.2" rx="10" fill="#DCFCE7" stroke="#DCFCE7" stroke-width="1.5" />
+    <text x="1516" y="1137.45" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="1516" dy="0">UI-12 · 갭 분석</tspan>
+    </text>
+    <text x="1516" y="1176.45" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="1516" dy="0">MVP-2</tspan>
+    </text>
+    <text x="1516" y="1207.7" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1516" dy="0">역할: 경영기획</tspan>
+    </text>
+    <text x="1516" y="1238.95" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="1516" dy="0">FN: FN-GP-03</tspan>
+    </text>
+    <rect x="1516" y="1276.65" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="1301.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(A) 필터: 회차, 조직, 계정, 월, 갭 종류(계획 대비·</tspan>
+      <tspan x="1528" dy="23.25">추정 변경)</tspan>
+    </text>
+    <rect x="1516" y="1361.15" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="1386.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(B) 갭 모아 보기 표: 조직 × 월(또는 계정 × 월) 갭</tspan>
+      <tspan x="1528" dy="23.25">셀 수</tspan>
+    </text>
+    <rect x="1516" y="1445.65" width="428" height="119.0" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="1470.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(C) 요약 → 세부: 답안지 요약 격자(CP-01)에서 셀 선</tspan>
+      <tspan x="1528" dy="23.25">택 → 그 셀에 기여한 세부 줄 목록(시트, 조직, 계정,</tspan>
+      <tspan x="1528" dy="23.25">기간, 값, 갭 여부) → 행 선택 시 해당 버전 UI-11로</tspan>
+      <tspan x="1528" dy="23.25">이동</tspan>
+    </text>
+    <rect x="1516" y="1576.65" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="1528" y="1601.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(D) 사유 모아 보기: 소명·소명 정리본 목록(조직, 버</tspan>
+      <tspan x="1528" dy="23.25">전, 연결 셀 수, 글) → 누르면 연결 셀로</tspan>
+    </text>
+    <rect x="1516" y="1661.15" width="428" height="72.5" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
+    <text x="1528" y="1686.15" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="1528" dy="0">(E) 고도화 자리(회색 점선): E4 연간 갭 분석·제언 —</tspan>
+      <tspan x="1528" dy="23.25">붙는 위치 TBD</tspan>
+    </text>
+  </g>
+  <g id="ui-13" data-screen-id="UI-13">
+    <rect x="1984" y="1107.45" width="460" height="738.7" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="1984" y="1107.45" width="460" height="157.2" rx="10" fill="#DCFCE7" stroke="#DCFCE7" stroke-width="1.5" />
+    <text x="2000" y="1137.45" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="2000" dy="0">UI-13 · 전사 집계·Contingency·내보내기</tspan>
+    </text>
+    <text x="2000" y="1176.45" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="2000" dy="0">MVP-2</tspan>
+    </text>
+    <text x="2000" y="1207.7" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2000" dy="0">역할: 경영기획</tspan>
+    </text>
+    <text x="2000" y="1238.95" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="2000" dy="0">FN: FN-AG-01, FN-AG-02, FN-AG-04</tspan>
+    </text>
+    <rect x="2000" y="1276.65" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="1301.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(A) 회차·계정 선택(집계 계정 범위 TBD(D-19))</tspan>
+    </text>
+    <rect x="2000" y="1337.9" width="428" height="95.75" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="1362.9" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(B) 집계 표(격자 아님): 조직, 사용 버전(승인 시각),</tspan>
+      <tspan x="2012" dy="23.25"> 월별 금액. 행: 조직별, 조직 승인분 합계, Continge</tspan>
+      <tspan x="2012" dy="23.25">ncy, 조정 후 전사 추정</tspan>
+    </text>
+    <rect x="2000" y="1445.65" width="428" height="95.75" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="1470.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(C) 미승인 조직 표시: "새 제출 미승인 — 직전 승인값</tspan>
+      <tspan x="2012" dy="23.25"> 사용"(FR-M3-23. 추가 미반영 경고는 제안 FR-M3-24</tspan>
+      <tspan x="2012" dy="23.25">— 구현하지 않음)</tspan>
+    </text>
+    <rect x="2000" y="1553.4" width="428" height="95.75" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="1578.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(D) Contingency 관리: 월별 금액·사유·입력자·변경</tspan>
+      <tspan x="2012" dy="23.25">이력, [항목 추가] 폼(월, 금액, 사유) — 단위(전사 총</tspan>
+      <tspan x="2012" dy="23.25">액/계정별)·권한 TBD(Q-T4)</tspan>
+    </text>
+    <rect x="2000" y="1661.15" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2012" y="1686.15" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(E) 동작: [시나리오로 저장 → UI-14] [.xlsx 내보내</tspan>
+      <tspan x="2012" dy="23.25">기]</tspan>
+    </text>
+    <rect x="2000" y="1745.65" width="428" height="72.5" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
+    <text x="2012" y="1770.65" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2012" dy="0">(F) 후속 자리(회색 점선): Contingency 내보내기 방</tspan>
+      <tspan x="2012" dy="23.25">식 TBD(Q-T4)</tspan>
+    </text>
+  </g>
+  <g id="ui-14" data-screen-id="UI-14">
+    <rect x="2468" y="1107.45" width="460" height="499.95" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="2468" y="1107.45" width="460" height="157.2" rx="10" fill="#DCFCE7" stroke="#DCFCE7" stroke-width="1.5" />
+    <text x="2484" y="1137.45" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="2484" dy="0">UI-14 · 시나리오 저장·비교</tspan>
+    </text>
+    <text x="2484" y="1176.45" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="2484" dy="0">MVP-2</tspan>
+    </text>
+    <text x="2484" y="1207.7" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2484" dy="0">역할: 경영기획</tspan>
+    </text>
+    <text x="2484" y="1238.95" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="2484" dy="0">FN: FN-AG-03</tspan>
+    </text>
+    <rect x="2484" y="1276.65" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="1301.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(A) 저장된 시나리오 목록: 이름, 회차, 저장자, 시각</tspan>
+    </text>
+    <rect x="2484" y="1337.9" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="1362.9" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(B) 시나리오 구성: 조직마다 승인 버전 선택(승인본만</tspan>
+      <tspan x="2496" dy="23.25">목록에 나옴), Contingency 개정 선택, 이름, [저장]</tspan>
+    </text>
+    <rect x="2484" y="1422.4" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="1447.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(C) 비교: 시나리오 두 개 선택 → 조직 승인분 차이, C</tspan>
+      <tspan x="2496" dy="23.25">ontingency분 차이, 합계 차이를 따로 표시</tspan>
+    </text>
+    <rect x="2484" y="1506.9" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2496" y="1531.9" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2496" dy="0">(D) 재현 정보: 조직·승인 버전·Contingency 개정 구</tspan>
+      <tspan x="2496" dy="23.25">성</tspan>
+    </text>
+  </g>
+  <g id="ui-15" data-screen-id="UI-15">
+    <rect x="2952" y="1107.45" width="460" height="523.2" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="2952" y="1107.45" width="460" height="157.2" rx="10" fill="#DCFCE7" stroke="#DCFCE7" stroke-width="1.5" />
+    <text x="2968" y="1137.45" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="2968" dy="0">UI-15 · 설정(갭 기준·Ping)</tspan>
+    </text>
+    <text x="2968" y="1176.45" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="2968" dy="0">MVP-2</tspan>
+    </text>
+    <text x="2968" y="1207.7" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="2968" dy="0">역할: 경영기획</tspan>
+    </text>
+    <text x="2968" y="1238.95" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="2968" dy="0">FN: FN-GP-02, FN-NT-01, FN-NT-02</tspan>
+    </text>
+    <rect x="2968" y="1276.65" width="428" height="95.75" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2980" y="1301.65" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2980" dy="0">(A) 갭 기준: 증감률(%), 금액, 결합 방식(TBD(D-05))</tspan>
+      <tspan x="2980" dy="23.25">, 현재 회차 적용 기준(읽기 전용)과 다음 회차부터 적</tspan>
+      <tspan x="2980" dy="23.25">용할 기준(편집), 적용 예정 회차 표시</tspan>
+    </text>
+    <rect x="2968" y="1384.4" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2980" y="1409.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2980" dy="0">(B) Ping 수신자: 조직별 책임 정·부와 Ping 수신 여</tspan>
+      <tspan x="2980" dy="23.25">부</tspan>
+    </text>
+    <rect x="2968" y="1468.9" width="428" height="72.5" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2980" y="1493.9" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2980" dy="0">(C) 리마인드: Ping 후 N일(P "5일가량"), 정산 마감</tspan>
+      <tspan x="2980" dy="23.25">N일 전(P "5일가량"), 마감일(TBD(Q-C2))</tspan>
+    </text>
+    <rect x="2968" y="1553.4" width="428" height="49.25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <text x="2980" y="1578.4" fill="#172033" font-size="15" font-weight="400">
+      <tspan x="2980" dy="0">(D) 변경 이력(설정자·시각) / [저장]</tspan>
+    </text>
+  </g>
+  <text x="48" y="2164.4" fill="#172033" font-size="26" font-weight="650">
+    <tspan x="48" dy="0">고도화 · 11/18 이후</tspan>
+  </text>
+  <g id="ui-16" data-screen-id="UI-16">
+    <rect x="48" y="2192.4" width="460" height="523.2" rx="10" fill="#F3F4F6" stroke="#CBD5E1" stroke-width="1.5" />
+    <rect x="48" y="2192.4" width="460" height="157.2" rx="10" fill="#E5E7EB" stroke="#E5E7EB" stroke-width="1.5" />
+    <text x="64" y="2222.4" fill="#172033" font-size="20" font-weight="650">
+      <tspan x="64" dy="0">UI-16 · Agent 대화 (회색)</tspan>
+    </text>
+    <text x="64" y="2261.4" fill="#526174" font-size="15" font-weight="500">
+      <tspan x="64" dy="0">고도화</tspan>
+    </text>
+    <text x="64" y="2292.65" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="64" dy="0">역할: 경영기획 (조직 담당자 TBD(D-20))</tspan>
+    </text>
+    <text x="64" y="2323.9" fill="#526174" font-size="14" font-weight="400">
+      <tspan x="64" dy="0">FN: FN-AI-01, FN-AI-02</tspan>
+    </text>
+    <rect x="64" y="2361.6" width="428" height="49.25" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
+    <text x="76" y="2386.6" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">(A) 대화 목록</tspan>
+    </text>
+    <rect x="64" y="2422.85" width="428" height="72.5" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
+    <text x="76" y="2447.85" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">(B) 질문 입력(열린 대화형. 기능별 단축 버튼 없음, F</tspan>
+      <tspan x="76" dy="23.25">R-M6-01)</tspan>
+    </text>
+    <rect x="64" y="2507.35" width="428" height="95.75" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
+    <text x="76" y="2532.35" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">(C) 답변: 숫자 옆 출처 각주(조직·원장·버전·셀·조회</tspan>
+      <tspan x="76" dy="23.25">조건), 글 각주(원문 연결). "AI 초안" 표시 없음(FR-</tspan>
+      <tspan x="76" dy="23.25">M6-04)</tspan>
+    </text>
+    <rect x="64" y="2615.1" width="428" height="72.5" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
+    <text x="76" y="2640.1" fill="#526174" font-size="15" font-weight="400">
+      <tspan x="76" dy="0">(D) 각주를 누르면 UI-06(숫자 셀) 또는 UI-11/UI-12</tspan>
+      <tspan x="76" dy="23.25">(소명 원문)로 이동</tspan>
+    </text>
+  </g>
+</svg>
