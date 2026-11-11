@@ -1,0 +1,34 @@
+package com.g1_3.cellsure.global.error;
+
+import org.springframework.http.HttpStatus;
+
+/** API 명세 1.3 오류 계약 코드. 메시지에는 민감 원문을 넣지 않는다. */
+public enum ErrorCode {
+
+    INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않습니다."),
+    UNAUTHENTICATED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
+    SELF_REVIEW_FORBIDDEN(HttpStatus.FORBIDDEN, "직접 올린 파일은 승인하거나 반려할 수 없습니다."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "대상을 찾을 수 없습니다."),
+    CONFLICT(HttpStatus.CONFLICT, "다른 변경과 충돌했습니다. 새로 불러온 뒤 다시 시도하세요."),
+    UNREADABLE_FILE(HttpStatus.UNPROCESSABLE_CONTENT, "파일을 읽을 수 없습니다."),
+    PROCESSING_FAILED(HttpStatus.UNPROCESSABLE_CONTENT, "처리하지 못했습니다."),
+    DECISION_REQUIRED(HttpStatus.CONFLICT, "아직 정해지지 않은 업무 규칙이 필요합니다."),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "내부 오류가 발생했습니다.");
+
+    private final HttpStatus status;
+    private final String defaultMessage;
+
+    ErrorCode(HttpStatus status, String defaultMessage) {
+        this.status = status;
+        this.defaultMessage = defaultMessage;
+    }
+
+    public HttpStatus status() {
+        return status;
+    }
+
+    public String defaultMessage() {
+        return defaultMessage;
+    }
+}
