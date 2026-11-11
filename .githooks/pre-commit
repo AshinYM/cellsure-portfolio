@@ -15,6 +15,12 @@ SENSITIVE_PATH_RES = (
     re.compile(r"(^|/)(참고자료|현업자료|03_현업자료)/"),
     re.compile(r"^\.handoff/"),
 )
+# 개인 에이전트 설정·작업 사본. .gitignore를 git add -f로 우회해도 막는다. 팀 공유 .claude/settings.json은 허용.
+PERSONAL_AGENT_PATH_RES = (
+    re.compile(r"^\.claude/(settings\.local\.json$|worktrees/)"),
+    re.compile(r"(^|/)(CLAUDE|AGENTS)\.local\.md$"),
+    re.compile(r"^\.(codex|gemini)/"),
+)
 SECRET_RES = (
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(r"AKIA[0-9A-Z]{16}"),
@@ -35,6 +41,8 @@ def path_error(path: str) -> str | None:
         return "환경변수 실설정 파일"
     if any(rx.search(path) for rx in SENSITIVE_PATH_RES):
         return "현업 자료·인계서 경로"
+    if any(rx.search(path) for rx in PERSONAL_AGENT_PATH_RES):
+        return "개인 에이전트 설정·작업 사본"
     if pathlib.PurePosixPath(path).suffix.lower() in BUSINESS_FILE_EXTS and not path.startswith(SYNTHETIC_FIXTURES_DIR):
         return f"업무 파일 형식({SYNTHETIC_FIXTURES_DIR} 밖)"
     return None

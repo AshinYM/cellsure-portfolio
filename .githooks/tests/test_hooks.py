@@ -125,11 +125,50 @@ class PreCommitTest(RepoTestCase):
         self.write("web/a.css", ".disk-usage-monitoring-dashboard { }\n")
         self.assertEqual(self.commit(self.OK_MSG).returncode, 0)
 
+    def test_blocks_personal_agent_files(self):
+        for rel in [".claude/settings.local.json", ".claude/worktrees/wt/a.md", "CLAUDE.local.md",
+                    "be/AGENTS.local.md", ".codex/config.toml", ".gemini/settings.json"]:
+            with self.subTest(rel=rel):
+                self.assert_blocked(rel)
+                run(["git", "reset", "-q"], self.repo)
+
+    def test_allows_shared_claude_settings(self):
+        self.write(".claude/settings.json", "{}\n")
+        self.assertEqual(self.commit(self.OK_MSG).returncode, 0)
+
     def test_blocks_secret_patterns(self):
         for content in [f"key={FAKE_AWS_KEY}\n", f"{FAKE_PRIVATE_KEY}\n"]:
             with self.subTest(content=content):
                 self.assert_blocked("config.txt", content)
                 run(["git", "reset", "-q"], self.repo)
+
+
+class GitignoreTest(unittest.TestCase):
+    """저장소 .gitignore가 개인 에이전트 설정을 제외하고 팀 공유 설정은 남기는지 확인한다."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = pathlib.Path(self.tmp.name)
+        run(["git", "init", "-q"], self.repo)
+        (self.repo / ".gitignore").write_text((HOOKS_DIR.parent / ".gitignore").read_text(encoding="utf-8"), encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def ignored(self, rel):
+        # 개인 전역 ignore(core.excludesFile)를 끄고 저장소 .gitignore만 본다.
+        return run(["git", "-c", "core.excludesFile=", "check-ignore", "-q", "--no-index", rel], self.repo).returncode == 0
+
+    def test_ignores_personal_agent_files(self):
+        for rel in [".claude/settings.local.json", ".claude/worktrees/wt/a.md", "CLAUDE.local.md",
+                    "be/AGENTS.local.md", ".codex/config.toml", ".gemini/settings.json"]:
+            with self.subTest(rel=rel):
+                self.assertTrue(self.ignored(rel))
+
+    def test_keeps_shared_agent_settings(self):
+        for rel in [".claude/settings.json", "AGENTS.md", "CLAUDE.md"]:
+            with self.subTest(rel=rel):
+                self.assertFalse(self.ignored(rel))
 
 
 class PrePushTest(unittest.TestCase):

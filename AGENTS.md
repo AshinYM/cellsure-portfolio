@@ -58,7 +58,7 @@
 자동 장치(규칙을 대신하지 않고 보조합니다):
 
 - Claude Code는 `.claude/settings.json`에 따라 위 폴더를 읽기 전에 확인 창을 띄웁니다. 확인 창이 뜨지 않는 도구(Codex, agy 등)나 셸 명령(`cat` 등)으로 읽을 때도 위 질문은 똑같이 합니다.
-- `.githooks/pre-commit`이 비밀값 패턴, `.env`, 현업 자료 경로, `.handoff/`, `fixtures/synthetic/` 밖의 업무 파일 형식(엑셀·CSV·PPT·워드) 커밋을 막습니다. 오탐이면 훅을 우회하지 말고 사람에게 확인받습니다.
+- `.githooks/pre-commit`이 비밀값 패턴, `.env`, 현업 자료 경로, `.handoff/`, `fixtures/synthetic/` 밖의 업무 파일 형식(엑셀·CSV·PPT·워드), 개인 에이전트 설정·작업 사본(`.claude/settings.local.json`, `.claude/worktrees/`, `CLAUDE.local.md`, `AGENTS.local.md`, `.codex/`, `.gemini/`) 커밋을 막습니다. 팀 공유 설정 `.claude/settings.json`은 커밋합니다. 오탐이면 훅을 우회하지 말고 사람에게 확인받습니다.
 
 ## 4. 사람 확인이 필요한 작업
 
