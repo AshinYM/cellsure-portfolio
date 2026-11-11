@@ -33,6 +33,7 @@ from pathlib import Path
 import openpyxl
 from openpyxl.utils import get_column_letter as L
 
+from answer_key_columns import NEW_AGG_COLS, NEW_CSV_COLS, finish_aggregate, finish_row
 from profile_loader import load_profile
 
 # =============================================================
@@ -92,6 +93,8 @@ CSV_COLS = ["버전", "파일", "시트", "셀", "사업부코드", "팀코드",
             "gap_type", "compare_value_type", "프로파일 ID", "대조군 구분", "수기 검수", "비고"]
 AGG_COLS = ["버전", "시트", "판정 층", "사업부코드", "계정명", "기간", "값 유형", "계획 합계(천원)",
             "해당 값 합계(천원)", "변동 금액", "변동률", "구성 셀", "프로파일 ID", "역할", "갭 여부", "비고"]
+CSV_COLS += NEW_CSV_COLS          # 새 열은 뒤에만 붙인다 (I-1: 기존 열 이름·순서 유지)
+AGG_COLS += NEW_AGG_COLS
 
 
 # =============================================================
@@ -445,11 +448,11 @@ def _formula_rows(add, data, plan, ctx):
         add(시트=SH_OPEX if sheet == "opex" else SH_REV, 셀=f"{L(col_of(sheet, blk, m))}{row}",
             기간=f"{BLOCK_YEAR[blk]}-{m:02d}" if m else f"{BLOCK_YEAR[blk]}연간", **{"값 유형": BLOCK_TYPE[blk]},
             **{"칸 종류": "수식", "값": round(eok, 6), "단위": "억원", "억원 환산": round(eok, 6),
-               "기대 상태": "정상", "비고": "점검 합계 행(SUBTOTAL÷100000). 재계산 뒤 채워짐"})
+               "정규값(원)": round(eok * 100_000_000), "기대 상태": "정상", "비고": "점검 합계 행(SUBTOTAL÷100000). 재계산 뒤 채워짐"})
     for (r, c), (sheet, key, blk, m, eok) in s["ans"].items():
         add(시트=SH_ANS, 셀=f"{L(c)}{r}", 계정=key, 기간=f"{BLOCK_YEAR[blk]}-{m:02d}" if m else f"{BLOCK_YEAR[blk]}연간",
             **{"값 유형": BLOCK_TYPE[blk], "칸 종류": "수식", "값": round(eok, 6), "단위": "억원",
-               "억원 환산": round(eok, 6), "기대 상태": "정상",
+               "억원 환산": round(eok, 6), "정규값(원)": round(eok * 100_000_000), "기대 상태": "정상",
                "비고": "답안지 합계(계정·관리분류 단위)" + ("; 오류 ② 줄 제외" if excluded_lines(data) and sheet == "opex" else "")})
     add(시트=SH_ANS, 셀="A5", **{"칸 종류": "텍스트", "값": plan["bu_name"], "기대 상태": "정상"})
     for m in range(1, 13):
@@ -478,7 +481,7 @@ def records(data, plan, ctx, v1):
             if data["ver"] == "v2":
                 _gap_rows(add, data, plan, v1, sheet, ln, i, r, common, planted, controls)
     _formula_rows(add, data, plan, ctx)
-    return rows
+    return [finish_row(r) for r in rows]
 
 
 def aggregate_rows(data, plan, ctx):
@@ -498,7 +501,7 @@ def aggregate_rows(data, plan, ctx):
                     "갭 여부": "갭" if gap else "갭 아님",
                     "비고": "기준 불일치(금액만 초과)" if mism else ""})
         assert (role == "집계 갭") == gap, ("집계 갭/대조군 판정이 설계와 다름", role, d, pct)
-    return out
+    return [finish_aggregate(r) for r in out]
 
 
 # =============================================================
