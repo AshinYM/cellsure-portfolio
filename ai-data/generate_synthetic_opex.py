@@ -17,6 +17,7 @@ CellSure 합성 샘플 생성 스크립트  (규칙 문서 v0.2 통합본 기준
     {DATA_DIR}/template/  보호를 해제한 첨부1 사본 (코드표 3개 시트도 이 파일에서 읽는다)
     {DATA_DIR}/out/       결과 (git에 올리지 않는다)
 환경 변수: CELLSURE_DATA_DIR(기본 현재 폴더), CELLSURE_TEMPLATE(기본 template/첨부1_보호해제.xlsx)
+갭 임계(금액·변동률)는 이 폴더의 threshold_profile.json에서 읽는다 (B 소유, profile_loader.py).
 
     pip install openpyxl
     python generate_synthetic_opex.py
@@ -32,6 +33,9 @@ from pathlib import Path
 import openpyxl
 from openpyxl.utils import get_column_letter as L
 
+from answer_key_columns import NEW_AGG_COLS, NEW_CSV_COLS, finish_aggregate, finish_row
+from profile_loader import load_profile
+
 # =============================================================
 # 0. 설정 (금액 규칙 값은 여기 한곳에 모은다: SR-A4)
 # =============================================================
@@ -42,7 +46,8 @@ OUT_DIR = DATA_DIR / "out"
 SEED = 42                          # SR-S6: 같은 입력이면 같은 결과
 BOUNDARY = {"v1": 8, "v2": 9}      # SR-P8: 경계월(마지막 실적 월)
 AGG_MONTH = 8                      # SR-G17: 집계 시험 월 (제안: 마지막 실적 월)
-PROFILE = {"id": "SYN-01", "amount": 20_000, "pct": 0.05}   # SR-G13 (합성용 가정, 결합 any)
+PROFILE_PATH = Path(__file__).resolve().parent / "threshold_profile.json"   # I-3 (B 소유, A는 읽기만)
+PROFILE = load_profile(PROFILE_PATH)
 
 YEAR_COEF = {"25A": 1.00, "26P": 1.03, "27P": 1.06}          # SR-A3, 4.4 계수 표
 def month_coef(m): return 1 + 0.01 * (m - 1)
@@ -88,6 +93,8 @@ CSV_COLS = ["버전", "파일", "시트", "셀", "사업부코드", "팀코드",
             "gap_type", "compare_value_type", "프로파일 ID", "대조군 구분", "수기 검수", "비고"]
 AGG_COLS = ["버전", "시트", "판정 층", "사업부코드", "계정명", "기간", "값 유형", "계획 합계(천원)",
             "해당 값 합계(천원)", "변동 금액", "변동률", "구성 셀", "프로파일 ID", "역할", "갭 여부", "비고"]
+CSV_COLS += NEW_CSV_COLS          # 새 열은 뒤에만 붙인다 (I-1: 기존 열 이름·순서 유지)
+AGG_COLS += NEW_AGG_COLS
 
 
 # =============================================================
@@ -441,11 +448,11 @@ def _formula_rows(add, data, plan, ctx):
         add(시트=SH_OPEX if sheet == "opex" else SH_REV, 셀=f"{L(col_of(sheet, blk, m))}{row}",
             기간=f"{BLOCK_YEAR[blk]}-{m:02d}" if m else f"{BLOCK_YEAR[blk]}연간", **{"값 유형": BLOCK_TYPE[blk]},
             **{"칸 종류": "수식", "값": round(eok, 6), "단위": "억원", "억원 환산": round(eok, 6),
-               "기대 상태": "정상", "비고": "점검 합계 행(SUBTOTAL÷100000). 재계산 뒤 채워짐"})
+               "정규값(원)": round(eok * 100_000_000), "기대 상태": "정상", "비고": "점검 합계 행(SUBTOTAL÷100000). 재계산 뒤 채워짐"})
     for (r, c), (sheet, key, blk, m, eok) in s["ans"].items():
         add(시트=SH_ANS, 셀=f"{L(c)}{r}", 계정=key, 기간=f"{BLOCK_YEAR[blk]}-{m:02d}" if m else f"{BLOCK_YEAR[blk]}연간",
             **{"값 유형": BLOCK_TYPE[blk], "칸 종류": "수식", "값": round(eok, 6), "단위": "억원",
-               "억원 환산": round(eok, 6), "기대 상태": "정상",
+               "억원 환산": round(eok, 6), "정규값(원)": round(eok * 100_000_000), "기대 상태": "정상",
                "비고": "답안지 합계(계정·관리분류 단위)" + ("; 오류 ② 줄 제외" if excluded_lines(data) and sheet == "opex" else "")})
     add(시트=SH_ANS, 셀="A5", **{"칸 종류": "텍스트", "값": plan["bu_name"], "기대 상태": "정상"})
     for m in range(1, 13):
@@ -474,7 +481,7 @@ def records(data, plan, ctx, v1):
             if data["ver"] == "v2":
                 _gap_rows(add, data, plan, v1, sheet, ln, i, r, common, planted, controls)
     _formula_rows(add, data, plan, ctx)
-    return rows
+    return [finish_row(r) for r in rows]
 
 
 def aggregate_rows(data, plan, ctx):
@@ -494,7 +501,7 @@ def aggregate_rows(data, plan, ctx):
                     "갭 여부": "갭" if gap else "갭 아님",
                     "비고": "기준 불일치(금액만 초과)" if mism else ""})
         assert (role == "집계 갭") == gap, ("집계 갭/대조군 판정이 설계와 다름", role, d, pct)
-    return out
+    return [finish_aggregate(r) for r in out]
 
 
 # =============================================================
