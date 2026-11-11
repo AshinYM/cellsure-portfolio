@@ -15,9 +15,12 @@
 ## 1. 작업 시작 전에 읽을 것
 
 1. `git config core.hooksPath`가 `.githooks`인지 확인합니다. 아니면 사람에게 `git config core.hooksPath .githooks` 실행을 요청합니다(9장).
-2. `.handoff/<현재 브랜치명>.md`가 있으면 이 파일을 먼저 읽습니다(5장).
-3. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
-4. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
+2. `python3 .githooks/check-sync`를 실행해 로컬이 GitHub 최신 상태(`origin/main`, 원격 작업 브랜치)와 맞는지 확인합니다. `[sync]` 경고가 나오면 작업을 시작하기 전에 사람에게 그대로 알리고, 경고에 적힌 명령으로 맞출지 묻습니다. 에이전트가 직접 pull·rebase·merge하지 않습니다(4장 "이력 재작성"). 아무것도 출력되지 않으면 최신 상태입니다.
+3. `.handoff/<현재 브랜치명>.md`가 있으면 이 파일을 먼저 읽습니다(5장).
+4. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
+5. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
+
+Claude Code는 세션을 열 때 `.claude/settings.json`의 SessionStart 훅이 2번 확인을 자동으로 실행합니다. 훅이 없는 도구(Codex, agy 등)는 2번을 직접 실행합니다.
 
 ## 2. 기준 문서와 변경 범위
 
@@ -204,6 +207,7 @@ git config core.hooksPath .githooks
 | `commit-msg` | 커밋 형식 위반(타입·범위 목록, 한글 설명, 50자, 마침표), AI 공동작성자 서명·"Generated with" 문구 |
 | `pre-commit` | `main` 직접 커밋, 비밀값·현업 자료·인계서·업무 파일 커밋(3장) |
 | `pre-push` | `main`으로 직접 push |
+| `post-checkout` | 막지 않음. 브랜치를 바꾸거나 만들 때 GitHub 최신 상태보다 뒤처졌으면 `[sync]` 경고를 보여 줌(`check-sync` 호출) |
 
 - `--no-verify`로 훅을 우회하지 않습니다. 막히면 원인을 고치고, 오탐이면 사람에게 알립니다.
 - 훅 테스트: `python3 -m unittest discover -s .githooks/tests`

@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""브랜치를 바꾸거나 만들 때 GitHub 최신 상태와 맞는지 알린다(check-sync 호출, 막지 않음)."""
+import pathlib
+import subprocess
+import sys
+
+BRANCH_CHECKOUT = "1"
+
+
+def rebase_in_progress():
+    for name in ("rebase-merge", "rebase-apply"):
+        path = subprocess.run(["git", "rev-parse", "--git-path", name], capture_output=True, text=True).stdout.strip()
+        if path and pathlib.Path(path).exists():
+            return True
+    return False
+
+
+def main(argv):
+    # 파일만 체크아웃한 경우와 rebase 중 내부 체크아웃은 건너뛴다.
+    if len(argv) < 3 or argv[2] != BRANCH_CHECKOUT or rebase_in_progress():
+        return 0
+    subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("check-sync"))])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
