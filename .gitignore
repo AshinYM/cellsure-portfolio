@@ -47,6 +47,14 @@ CODEX_RESUME.md
 team-commit-prompt.md
 .handoff/
 
+# Personal agent settings and work copies (team-shared .claude/settings.json stays committed)
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+AGENTS.local.md
+.codex/
+.gemini/
+
 # Source business files and generated datasets
 # Approved synthetic fixtures require a separate, reviewed exception.
 raw/
