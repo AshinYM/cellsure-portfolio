@@ -245,10 +245,16 @@ class SyncCheckTest(unittest.TestCase):
         self.assertIn("origin/feat/x", result.stdout)
         self.assertIn("git pull --rebase", result.stdout)
 
-    def test_mentions_uncommitted_changes(self):
+    def test_silent_about_local_changes_when_up_to_date(self):
+        (self.local / "a.txt").write_text("x\n", encoding="utf-8")
+        self.assertEqual(self.check().stdout, "")
+
+    def test_ignores_local_changes_when_behind(self):
         self.push_from_other()
         (self.local / "a.txt").write_text("x\n", encoding="utf-8")
-        self.assertIn("커밋하지 않은 변경", self.check().stdout)
+        result = self.check()
+        self.assertIn("origin/main", result.stdout)
+        self.assertNotIn("커밋하지 않은 변경", result.stdout)
 
     def test_reports_when_fetch_fails(self):
         run(["git", "remote", "set-url", "origin", str(self.remote) + "-missing"], self.local)

@@ -75,8 +75,7 @@ def collect_messages(fetch=True):
     messages = [m for m in (base_message(git("branch", "--show-current")), upstream_message()) if m]
     if not messages:
         return []
-    if git("status", "--porcelain"):
-        messages.append("[sync] 커밋하지 않은 변경이 있습니다. 맞추기 전에 커밋하거나 git stash 하세요.")
+    # 로컬 작업 중 변경은 GitHub와 다른 게 당연하므로 알리지 않는다. 맞출 때 stash는 AGENTS.md 1장대로 에이전트가 한다
     messages.append("[sync] 에이전트는 사람에게 먼저 묻고, '맞추고 진행'을 고른 경우에만 위 명령을 실행합니다(AGENTS.md 1장).")
     return messages
 
