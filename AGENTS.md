@@ -15,12 +15,15 @@
 ## 1. 작업 시작 전에 읽을 것
 
 1. `git config core.hooksPath`가 `.githooks`인지 확인합니다. 아니면 사람에게 `git config core.hooksPath .githooks` 실행을 요청합니다(9장).
-2. `python3 .githooks/check-sync`를 실행해 로컬이 GitHub 최신 상태(`origin/main`, 원격 작업 브랜치)와 맞는지 확인합니다. `[sync]` 경고가 나오면 작업을 시작하기 전에 사람에게 그대로 알리고, 경고에 적힌 명령으로 맞출지 묻습니다. 에이전트가 직접 pull·rebase·merge하지 않습니다(4장 "이력 재작성"). 아무것도 출력되지 않으면 최신 상태입니다.
+2. `python3 .githooks/check-sync`를 실행해 로컬이 GitHub 최신 상태(`origin/main`, 원격 작업 브랜치)와 맞는지 확인합니다. 아무것도 출력되지 않으면 최신 상태입니다. `[sync]` 경고가 나오면 **그 응답에서 다른 작업(파일 읽기 포함)을 하지 말고 질문 하나만 하고 멈춥니다.**
+   - 질문: 경고 내용을 그대로 보여 주고 "맞추고 진행 / 이대로 진행" 중 고르게 합니다. Claude Code는 질문 도구(AskUserQuestion)에 header `동기화`를 붙여 묻습니다.
+   - "맞추고 진행"을 고르면 경고에 적힌 명령을 에이전트가 실행합니다. 커밋하지 않은 변경이 있으면 `git stash` → 맞추기 → `git stash pop` 순서로 하고, 충돌이 나면 멈추고 사람에게 알립니다. 사람이 고르기 전에는 pull·rebase·merge하지 않습니다(4장 "이력 재작성").
+   - "이대로 진행"을 고르면 맞추지 않고 작업하고, 인계서에 그 사실을 적습니다.
 3. `.handoff/<현재 브랜치명>.md`가 있으면 이 파일을 먼저 읽습니다(5장).
 4. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
 5. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
 
-Claude Code는 세션을 열 때 `.claude/settings.json`의 SessionStart 훅이 2번 확인을 자동으로 실행합니다. 훅이 없는 도구(Codex, agy 등)는 2번을 직접 실행합니다.
+Claude Code는 세션을 열 때 `.claude/settings.json`의 SessionStart 훅이 2번 확인을 자동으로 실행합니다. 뒤처져 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다(세션마다 한 번). 훅이 없는 도구(Codex, agy 등)는 2번을 직접 실행하고 위 질문 규칙을 스스로 지킵니다.
 
 ## 2. 기준 문서와 변경 범위
 
@@ -208,6 +211,7 @@ git config core.hooksPath .githooks
 | `pre-commit` | `main` 직접 커밋, 비밀값·현업 자료·인계서·업무 파일 커밋(3장) |
 | `pre-push` | `main`으로 직접 push |
 | `post-checkout` | 막지 않음. 브랜치를 바꾸거나 만들 때 GitHub 최신 상태보다 뒤처졌으면 `[sync]` 경고를 보여 줌(`check-sync` 호출) |
+| `check-sync --claude-gate` | Claude Code 전용(`.claude/settings.json`의 PreToolUse·PostToolUse). 뒤처졌는데 `동기화` 질문에 답을 받지 않았으면 질문 도구 말고는 모든 도구를 막음 |
 
 - `--no-verify`로 훅을 우회하지 않습니다. 막히면 원인을 고치고, 오탐이면 사람에게 알립니다.
 - 훅 테스트: `python3 -m unittest discover -s .githooks/tests`

@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
-"""로컬이 GitHub(origin) 최신 상태보다 뒤처졌는지 확인해 알린다. 막지 않는다(종료 코드는 늘 0).
+"""로컬이 GitHub(origin) 최신 상태보다 뒤처졌는지 확인해 알린다. 종료 코드는 늘 0.
 
-사용: python3 .githooks/check-sync          # 사람·Codex·agy, post-checkout 훅
-      python3 .githooks/check-sync --claude # Claude Code SessionStart 훅(JSON 출력)
+사용: python3 .githooks/check-sync               # 사람·Codex·agy, post-checkout 훅
+      python3 .githooks/check-sync --claude      # Claude Code SessionStart 훅(JSON 출력)
+      python3 .githooks/check-sync --claude-gate # Claude Code PreToolUse·PostToolUse 훅(stdin JSON)
+
+--claude-gate: 뒤처졌는데 아직 사람에게 동기화를 묻지 않았으면 질문 도구 말고는 모두 막는다.
+'동기화' 질문에 답을 받으면(PostToolUse) 그 세션은 연다. fetch하지 않고 로컬 refs로만 비교한다.
 """
 import json
 import os
+import pathlib
+import re
 import subprocess
 import sys
 
 REMOTE = "origin"
 BASE_BRANCH = "main"
 FETCH_TIMEOUT_SEC = 10
+QUESTION_TOOL = "AskUserQuestion"
+SYNC_KEYWORD = "동기화"
+ACK_DIR = "claude-sync-ack"
+ASK_FIRST = (f"다른 도구를 쓰기 전에 {QUESTION_TOOL}로 header '{SYNC_KEYWORD}' 질문을 하세요. "
+             "선택지: '맞추고 진행'(위 명령을 에이전트가 실행) / '이대로 진행'. 답을 받기 전에는 훅이 다른 도구를 막습니다.")
 
 
 def git(*args):
@@ -56,21 +67,59 @@ def upstream_message():
     return f"[sync] {upstream}에 로컬에 없는 커밋이 {behind}개 있습니다(같은 브랜치에 다른 push). git pull --rebase로 맞추세요."
 
 
-def collect_messages():
+def collect_messages(fetch=True):
     if git("rev-parse", "--is-inside-work-tree") != "true" or REMOTE not in git("remote").split():
         return []
-    if not fetch_ok():
+    if fetch and not fetch_ok():
         return [f"[sync] {REMOTE}에서 최신 상태를 받아오지 못해 동기화 여부를 확인하지 못했습니다(네트워크·인증 확인)."]
     messages = [m for m in (base_message(git("branch", "--show-current")), upstream_message()) if m]
     if not messages:
         return []
     if git("status", "--porcelain"):
         messages.append("[sync] 커밋하지 않은 변경이 있습니다. 맞추기 전에 커밋하거나 git stash 하세요.")
-    messages.append("[sync] 에이전트는 직접 맞추지 않고 사람에게 알린 뒤 지시를 받습니다(AGENTS.md 1장).")
+    messages.append("[sync] 에이전트는 사람에게 먼저 묻고, '맞추고 진행'을 고른 경우에만 위 명령을 실행합니다(AGENTS.md 1장).")
     return messages
 
 
+def ack_path(session_id):
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", session_id or "unknown")
+    return pathlib.Path(git("rev-parse", "--git-path", ACK_DIR)) / safe_id
+
+
+def is_sync_question(tool_input):
+    return SYNC_KEYWORD in json.dumps(tool_input, ensure_ascii=False)
+
+
+def gate(event):
+    tool = event.get("tool_name", "")
+    if tool == QUESTION_TOOL:
+        if event.get("hook_event_name") == "PostToolUse" and is_sync_question(event.get("tool_input")):
+            path = ack_path(event.get("session_id"))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        return None
+    if ack_path(event.get("session_id")).exists():
+        return None
+    messages = collect_messages(fetch=False)
+    if not messages:
+        return None
+    return {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "\n".join(messages) + "\n" + ASK_FIRST,
+    }}
+
+
 def main(argv):
+    if "--claude-gate" in argv:
+        try:
+            event = json.load(sys.stdin)
+        except json.JSONDecodeError:
+            return 0  # 입력이 깨졌으면 막지 않는다. 경고는 SessionStart가 이미 냈다
+        decision = gate(event)
+        if decision:
+            print(json.dumps(decision, ensure_ascii=False))
+        return 0
     messages = collect_messages()
     if not messages:
         return 0
@@ -80,7 +129,7 @@ def main(argv):
             "systemMessage": text,
             "hookSpecificOutput": {
                 "hookEventName": "SessionStart",
-                "additionalContext": text + "\n작업을 시작하기 전에 위 내용을 사람에게 알리고 동기화할지 물어보세요.",
+                "additionalContext": text + "\n" + ASK_FIRST,
             },
         }, ensure_ascii=False))
     else:

@@ -261,7 +261,61 @@ class SyncCheckTest(unittest.TestCase):
         data = json.loads(self.check("--claude").stdout)
         self.assertIn("origin/main", data["systemMessage"])
         self.assertEqual(data["hookSpecificOutput"]["hookEventName"], "SessionStart")
-        self.assertIn("사람에게 알리", data["hookSpecificOutput"]["additionalContext"])
+
+    def gate(self, event, tool, tool_input=None, session="s1"):
+        payload = {"hook_event_name": event, "tool_name": tool,
+                   "tool_input": tool_input or {}, "session_id": session}
+        return run(["python3", str(HOOKS_DIR / "check-sync"), "--claude-gate"],
+                   self.local, stdin=json.dumps(payload))
+
+    def fall_behind(self):
+        self.push_from_other()
+        run(["git", "fetch", "-q", "origin"], self.local)
+
+    def assert_denied(self, result):
+        data = json.loads(result.stdout)
+        self.assertEqual(data["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("AskUserQuestion", data["hookSpecificOutput"]["permissionDecisionReason"])
+
+    SYNC_QUESTION = {"questions": [{"header": "동기화", "question": "origin/main에 맞추고 진행할까요?"}]}
+
+    def test_gate_allows_tools_when_up_to_date(self):
+        result = self.gate("PreToolUse", "Bash")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+
+    def test_gate_denies_tools_when_behind_and_not_asked(self):
+        self.fall_behind()
+        for tool in ("Read", "Bash", "Edit"):
+            self.assert_denied(self.gate("PreToolUse", tool))
+
+    def test_gate_lets_sync_question_through(self):
+        self.fall_behind()
+        self.assertEqual(self.gate("PreToolUse", "AskUserQuestion", self.SYNC_QUESTION).stdout, "")
+
+    def test_gate_opens_after_sync_question_answered(self):
+        self.fall_behind()
+        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION)
+        self.assertEqual(self.gate("PreToolUse", "Bash").stdout, "")
+
+    def test_gate_stays_closed_after_unrelated_question(self):
+        self.fall_behind()
+        self.gate("PostToolUse", "AskUserQuestion", {"questions": [{"header": "범위", "question": "어디까지?"}]})
+        self.assert_denied(self.gate("PreToolUse", "Bash"))
+
+    def test_gate_answer_applies_only_to_its_session(self):
+        self.fall_behind()
+        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, session="s1")
+        self.assert_denied(self.gate("PreToolUse", "Bash", session="s2"))
+
+    def test_gate_compares_without_fetching(self):
+        self.push_from_other()  # 아직 fetch 전이라 로컬 refs로는 최신
+        self.assertEqual(self.gate("PreToolUse", "Bash").stdout, "")
+
+    def test_claude_mode_tells_agent_to_ask_first(self):
+        self.push_from_other()
+        context = json.loads(self.check("--claude").stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("AskUserQuestion", context)
 
     def test_post_checkout_warns_on_branch_switch(self):
         run(["git", "config", "core.hooksPath", str(HOOKS_DIR)], self.local)
