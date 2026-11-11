@@ -448,11 +448,11 @@ def _formula_rows(add, data, plan, ctx):
         add(시트=SH_OPEX if sheet == "opex" else SH_REV, 셀=f"{L(col_of(sheet, blk, m))}{row}",
             기간=f"{BLOCK_YEAR[blk]}-{m:02d}" if m else f"{BLOCK_YEAR[blk]}연간", **{"값 유형": BLOCK_TYPE[blk]},
             **{"칸 종류": "수식", "값": round(eok, 6), "단위": "억원", "억원 환산": round(eok, 6),
-               "정규값(원)": round(eok * 100_000_000), "기대 상태": "정상", "비고": "점검 합계 행(SUBTOTAL÷100000). 재계산 뒤 채워짐"})
+               "기대 상태": "정상", "비고": "점검 합계 행(SUBTOTAL÷100000). 재계산 뒤 채워짐"})
     for (r, c), (sheet, key, blk, m, eok) in s["ans"].items():
         add(시트=SH_ANS, 셀=f"{L(c)}{r}", 계정=key, 기간=f"{BLOCK_YEAR[blk]}-{m:02d}" if m else f"{BLOCK_YEAR[blk]}연간",
             **{"값 유형": BLOCK_TYPE[blk], "칸 종류": "수식", "값": round(eok, 6), "단위": "억원",
-               "억원 환산": round(eok, 6), "정규값(원)": round(eok * 100_000_000), "기대 상태": "정상",
+               "억원 환산": round(eok, 6), "기대 상태": "정상",
                "비고": "답안지 합계(계정·관리분류 단위)" + ("; 오류 ② 줄 제외" if excluded_lines(data) and sheet == "opex" else "")})
     add(시트=SH_ANS, 셀="A5", **{"칸 종류": "텍스트", "값": plan["bu_name"], "기대 상태": "정상"})
     for m in range(1, 13):
