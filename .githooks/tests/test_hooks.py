@@ -1,4 +1,5 @@
 """공유 git 훅 테스트. 실행: python3 -m unittest discover -s .githooks/tests"""
+import json
 import pathlib
 import subprocess
 import tempfile
@@ -145,6 +146,90 @@ class PrePushTest(unittest.TestCase):
 
     def test_allows_push_to_work_branch(self):
         self.assertEqual(self.push("refs/heads/feat/upload").returncode, 0)
+
+
+class SyncCheckTest(unittest.TestCase):
+    """check-sync: 로컬이 GitHub(origin) 최신 상태보다 뒤처졌는지 알린다. 막지 않는다."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = pathlib.Path(self.tmp.name)
+        self.remote = root / "remote.git"
+        run(["git", "init", "-q", "--bare", "-b", "main", str(self.remote)], root)
+        self.local = self.clone("local")
+        run(["git", "commit", "-q", "--allow-empty", "-m", "chore: 초기 커밋"], self.local)
+        run(["git", "push", "-q", "origin", "main"], self.local)
+        run(["git", "switch", "-q", "-c", "feat/x"], self.local)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def clone(self, name):
+        path = pathlib.Path(self.tmp.name) / name
+        run(["git", "clone", "-q", str(self.remote), str(path)], self.tmp.name)
+        run(["git", "config", "user.name", "tester"], path)
+        run(["git", "config", "user.email", "tester@example.com"], path)
+        return path
+
+    def push_from_other(self, branch="main", commits=1):
+        other = self.clone(f"other-{branch.replace('/', '-')}")
+        run(["git", "switch", "-q", branch], other)
+        for i in range(commits):
+            run(["git", "commit", "-q", "--allow-empty", "-m", f"chore: 원격 커밋 {i}"], other)
+        run(["git", "push", "-q", "origin", branch], other)
+
+    def check(self, *args):
+        return run(["python3", str(HOOKS_DIR / "check-sync"), *args], self.local)
+
+    def test_silent_when_up_to_date(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout + result.stderr, "")
+
+    def test_warns_when_main_is_ahead(self):
+        self.push_from_other(commits=2)
+        result = self.check()
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("origin/main", result.stdout)
+        self.assertIn("2개", result.stdout)
+        self.assertIn("git rebase origin/main", result.stdout)
+
+    def test_suggests_ff_pull_on_main(self):
+        run(["git", "switch", "-q", "main"], self.local)
+        self.push_from_other()
+        self.assertIn("git pull --ff-only origin main", self.check().stdout)
+
+    def test_warns_when_own_upstream_is_ahead(self):
+        run(["git", "push", "-q", "-u", "origin", "feat/x"], self.local)
+        self.push_from_other(branch="feat/x")
+        result = self.check()
+        self.assertIn("origin/feat/x", result.stdout)
+        self.assertIn("git pull --rebase", result.stdout)
+
+    def test_mentions_uncommitted_changes(self):
+        self.push_from_other()
+        (self.local / "a.txt").write_text("x\n", encoding="utf-8")
+        self.assertIn("커밋하지 않은 변경", self.check().stdout)
+
+    def test_reports_when_fetch_fails(self):
+        run(["git", "remote", "set-url", "origin", str(self.remote) + "-missing"], self.local)
+        result = self.check()
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("확인하지 못했습니다", result.stdout)
+
+    def test_claude_mode_outputs_hook_json(self):
+        self.push_from_other()
+        data = json.loads(self.check("--claude").stdout)
+        self.assertIn("origin/main", data["systemMessage"])
+        self.assertEqual(data["hookSpecificOutput"]["hookEventName"], "SessionStart")
+        self.assertIn("사람에게 알리", data["hookSpecificOutput"]["additionalContext"])
+
+    def test_post_checkout_warns_on_branch_switch(self):
+        run(["git", "config", "core.hooksPath", str(HOOKS_DIR)], self.local)
+        self.push_from_other()
+        result = run(["git", "switch", "-c", "feat/y"], self.local)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("origin/main", result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

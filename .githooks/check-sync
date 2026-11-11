@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""로컬이 GitHub(origin) 최신 상태보다 뒤처졌는지 확인해 알린다. 막지 않는다(종료 코드는 늘 0).
+
+사용: python3 .githooks/check-sync          # 사람·Codex·agy, post-checkout 훅
+      python3 .githooks/check-sync --claude # Claude Code SessionStart 훅(JSON 출력)
+"""
+import json
+import os
+import subprocess
+import sys
+
+REMOTE = "origin"
+BASE_BRANCH = "main"
+FETCH_TIMEOUT_SEC = 10
+
+
+def git(*args):
+    result = subprocess.run(["git", *args], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def fetch_ok():
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # 인증 창을 띄우지 않고 실패로 처리
+    try:
+        result = subprocess.run(["git", "fetch", "--quiet", REMOTE], capture_output=True,
+                                text=True, env=env, timeout=FETCH_TIMEOUT_SEC)
+    except subprocess.TimeoutExpired:
+        return False
+    return result.returncode == 0
+
+
+def commits_behind(ref):
+    count = git("rev-list", "--count", f"HEAD..{ref}")
+    return int(count) if count else 0
+
+
+def base_message(branch):
+    base = f"{REMOTE}/{BASE_BRANCH}"
+    behind = commits_behind(base)
+    if not behind:
+        return None
+    if branch == BASE_BRANCH:
+        fix = f"git pull --ff-only {REMOTE} {BASE_BRANCH}"
+    else:
+        fix = f"git rebase {base} (이미 push한 브랜치면 git merge {base})"
+    return f"[sync] {base}에 이 브랜치({branch or 'HEAD'})에 없는 커밋이 {behind}개 있습니다. 작업 전에 맞추세요: {fix}"
+
+
+def upstream_message():
+    upstream = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+    if not upstream or upstream == f"{REMOTE}/{BASE_BRANCH}":
+        return None
+    behind = commits_behind(upstream)
+    if not behind:
+        return None
+    return f"[sync] {upstream}에 로컬에 없는 커밋이 {behind}개 있습니다(같은 브랜치에 다른 push). git pull --rebase로 맞추세요."
+
+
+def collect_messages():
+    if git("rev-parse", "--is-inside-work-tree") != "true" or REMOTE not in git("remote").split():
+        return []
+    if not fetch_ok():
+        return [f"[sync] {REMOTE}에서 최신 상태를 받아오지 못해 동기화 여부를 확인하지 못했습니다(네트워크·인증 확인)."]
+    messages = [m for m in (base_message(git("branch", "--show-current")), upstream_message()) if m]
+    if not messages:
+        return []
+    if git("status", "--porcelain"):
+        messages.append("[sync] 커밋하지 않은 변경이 있습니다. 맞추기 전에 커밋하거나 git stash 하세요.")
+    messages.append("[sync] 에이전트는 직접 맞추지 않고 사람에게 알린 뒤 지시를 받습니다(AGENTS.md 1장).")
+    return messages
+
+
+def main(argv):
+    messages = collect_messages()
+    if not messages:
+        return 0
+    text = "\n".join(messages)
+    if "--claude" in argv:
+        print(json.dumps({
+            "systemMessage": text,
+            "hookSpecificOutput": {
+                "hookEventName": "SessionStart",
+                "additionalContext": text + "\n작업을 시작하기 전에 위 내용을 사람에게 알리고 동기화할지 물어보세요.",
+            },
+        }, ensure_ascii=False))
+    else:
+        print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

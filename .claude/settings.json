@@ -6,5 +6,19 @@
       "Read(./**/현업자료/**)",
       "Read(./**/03_현업자료/**)"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.githooks/check-sync\" --claude",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
   }
 }
