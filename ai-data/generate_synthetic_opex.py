@@ -17,6 +17,7 @@ CellSure 합성 샘플 생성 스크립트  (규칙 문서 v0.2 통합본 기준
     {DATA_DIR}/template/  보호를 해제한 첨부1 사본 (코드표 3개 시트도 이 파일에서 읽는다)
     {DATA_DIR}/out/       결과 (git에 올리지 않는다)
 환경 변수: CELLSURE_DATA_DIR(기본 현재 폴더), CELLSURE_TEMPLATE(기본 template/첨부1_보호해제.xlsx)
+갭 임계(금액·변동률)는 이 폴더의 threshold_profile.json에서 읽는다 (B 소유, profile_loader.py).
 
     pip install openpyxl
     python generate_synthetic_opex.py
@@ -32,6 +33,8 @@ from pathlib import Path
 import openpyxl
 from openpyxl.utils import get_column_letter as L
 
+from profile_loader import load_profile
+
 # =============================================================
 # 0. 설정 (금액 규칙 값은 여기 한곳에 모은다: SR-A4)
 # =============================================================
@@ -42,7 +45,8 @@ OUT_DIR = DATA_DIR / "out"
 SEED = 42                          # SR-S6: 같은 입력이면 같은 결과
 BOUNDARY = {"v1": 8, "v2": 9}      # SR-P8: 경계월(마지막 실적 월)
 AGG_MONTH = 8                      # SR-G17: 집계 시험 월 (제안: 마지막 실적 월)
-PROFILE = {"id": "SYN-01", "amount": 20_000, "pct": 0.05}   # SR-G13 (합성용 가정, 결합 any)
+PROFILE_PATH = Path(__file__).resolve().parent / "threshold_profile.json"   # I-3 (B 소유, A는 읽기만)
+PROFILE = load_profile(PROFILE_PATH)
 
 YEAR_COEF = {"25A": 1.00, "26P": 1.03, "27P": 1.06}          # SR-A3, 4.4 계수 표
 def month_coef(m): return 1 + 0.01 * (m - 1)
