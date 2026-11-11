@@ -1,0 +1,32 @@
+package com.g1_3.cellsure.global.response;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.g1_3.cellsure.global.error.ErrorCode;
+
+/**
+ * 모든 JSON 응답의 공통 envelope(API 명세 1.2).
+ * 성공: success=true, error=null / 실패: success=false, data=null, meta={}.
+ */
+public record ApiResponse<T>(boolean success, T data, ErrorBody error, Map<String, Object> meta) {
+
+    public static <T> ApiResponse<T> ok(T data) {
+        return new ApiResponse<>(true, data, null, Map.of());
+    }
+
+    /** 커서 목록 응답. 마지막 페이지면 nextCursor는 null로 내려간다. */
+    public static <T> ApiResponse<List<T>> page(List<T> data, String nextCursor) {
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("next_cursor", nextCursor);
+        return new ApiResponse<>(true, data, null, meta);
+    }
+
+    public static ApiResponse<Void> fail(ErrorCode errorCode, String message) {
+        return new ApiResponse<>(false, null, new ErrorBody(errorCode.name(), message), Map.of());
+    }
+
+    public record ErrorBody(String code, String message) {
+    }
+}
