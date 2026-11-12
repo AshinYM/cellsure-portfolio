@@ -32,7 +32,6 @@ jobs:
           --health-retries 12
     env:
       DB_HOST: 127.0.0.1
-      DB_PORT: ${{ job.services.postgres.ports[5432] }}
       DB_NAME: cellsure_ci
       DB_USERNAME: cellsure_ci
       DB_PASSWORD: cellsure_ci_only
@@ -47,4 +46,6 @@ jobs:
       - name: Verify backend build entry point
         run: python3 -m unittest discover -s infra/scripts/tests -p 'test_build_backend.py'
       - name: Gradle tests, bootJar and local runtime image
+        env:
+          DB_PORT: ${{ job.services.postgres.ports[5432] }}
         run: python3 infra/scripts/build_backend.py --tag cellsure-backend:ci
