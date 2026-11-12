@@ -75,6 +75,13 @@ class LoadProfileTest(ProfileFileCase):
         with self.assertRaisesRegex(ValueError, "KRW_THOUSAND"):
             gen.load_profile(self.write(raw))
 
+    def test_임계가_0_이하이거나_숫자가_아니면_알린다(self):
+        for key, bad in (("gap_policy_amount_threshold", 0),
+                         ("gap_policy_rate_threshold", -0.1),
+                         ("gap_policy_amount_threshold", "20000")):
+            with self.subTest(key=key, bad=bad):
+                with self.assertRaisesRegex(ValueError, key):
+                    gen.load_profile(self.write({**VALID, key: bad}))
 
 
 class JudgeUsesProfileTest(unittest.TestCase):
