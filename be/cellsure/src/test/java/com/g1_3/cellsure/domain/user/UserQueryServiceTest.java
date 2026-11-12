@@ -69,6 +69,22 @@ class UserQueryServiceTest {
     }
 
     @Test
+    void 해제된_배정은_memberships에만_남고_organizations에는_빠진다() {
+        givenUser(user(MEMBER_ID, UserRole.ORG_MEMBER, true, 1));
+        given(organizationMemberRepository.findByAppUserIdInOrderByIdAsc(List.of(MEMBER_ID)))
+                .willReturn(List.of(
+                        membership(70L, 2L, MEMBER_ID, MemberResponsibility.PRIMARY, true, 1),
+                        membership(71L, 3L, MEMBER_ID, MemberResponsibility.BACKUP, false, 2)));
+        given(organizationRepository.findAllById(List.of(2L, 3L)))
+                .willReturn(List.of(organization(2L), organization(3L)));
+
+        IdentityResponse identity = service.me(MEMBER_ID);
+
+        assertThat(identity.memberships()).extracting(m -> m.organizationId()).containsExactly(2L, 3L);
+        assertThat(identity.organizations()).extracting(OrganizationResponse::organizationId).containsExactly(2L);
+    }
+
+    @Test
     void 사용자_테이블에_없는_로그인_사용자는_UNAUTHENTICATED() {
         given(appUserRepository.findById(MEMBER_ID)).willReturn(Optional.empty());
 
