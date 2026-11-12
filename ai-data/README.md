@@ -7,9 +7,47 @@
 - 양식 구조와 코드표 해석
 - 셀 값·기간·단위의 추출과 정규화
 - 원천 위치와 확인 필요 항목 반환
+- 합성 샘플·정답표 생성과 평가(M7)
 
-언어·라이브러리·런타임과 백엔드 연결 방식은 팀에서 정합니다. 이 폴더를 분리했다고 별도 API 서버나 배포 단위를 확정한 것은 아닙니다. 현재는 역할을 구분한 폴더이며 실행 가능한 파서는 아직 없습니다.
+언어·라이브러리·런타임과 백엔드 연결 방식은 팀에서 정합니다. 이 폴더를 분리했다고 별도 API 서버나 배포 단위를 확정한 것은 아닙니다. 현재 이 폴더에는 파서 본체는 없고, 파서를 시험할 **합성 샘플·정답표 생성 코드와 평가 코드**가 있습니다.
 
 현업 원본이나 개인정보를 이 폴더에 복사하지 않습니다. 개발·검증에는 허용 범위를 확인한 합성 데이터 또는 검수 사본을 사용합니다.
+
+## 구성
+
+| 파일 | 역할 |
+| --- | --- |
+| `generate_synthetic_opex.py` | 첨부1 합성 샘플(xlsx)과 정답표(csv)를 만들고, 엑셀로 재계산한 파일을 `verify`로 대조한다 |
+| `scenario_set.py` | 시연 세트 구성: 조직 3곳 × (v1, v2) + 반려 뒤 재제출본 v2r, 파일 7개 |
+| `answer_key_columns.py` | 정답표에 덧붙이는 갭 종류 세 열(`gap_comparison_comparison_kind`, `baseline_value_type`, `current_value_type`) |
+| `profile_loader.py` | `threshold_profile.json`을 읽고 검증한다. 단위는 `KRW_THOUSAND`(천원)만 받는다 |
+| `threshold_profile.json` | 갭 임계 프로파일 `SYN-01`(역할 B 소유). **합성 샘플용 가정**이며 현업 기준이 아니다 |
+| `evaluate_parser.py` | 정답표 기준 채점. `selfcheck`(파서 없이 자기 점검), `sweep`(임계 변화에 따른 지표) |
+| `tests/` | 위 코드의 시험 |
+
+## 실행 방법
+
+준비: Python 3.10 이상, `pip install openpyxl`. 생성에는 **보호를 해제한 첨부1 사본**(템플릿)이 필요하다. 현업 코드표가 들어 있어 저장소에 없고, 허용받은 사람만 갖는다.
+
+```bash
+# 작업 폴더: CELLSURE와 데이터 폴더가 함께 있는 곳
+export CELLSURE_DATA_DIR=<데이터 폴더>          # 결과는 <데이터 폴더>/out 에 만들어진다
+export CELLSURE_TEMPLATE=<보호 해제 사본 경로>
+python3 CELLSURE/ai-data/generate_synthetic_opex.py          # 같은 입력이면 같은 결과(SEED=42)
+
+# 만든 xlsx를 엑셀에서 열고 저장(재계산)한 뒤, 파이썬으로 다시 저장하지 말고 읽기만 한다
+python3 CELLSURE/ai-data/generate_synthetic_opex.py verify <데이터 폴더>/out/합성_첨부1_조직A_v2.xlsx v2
+
+python3 CELLSURE/ai-data/evaluate_parser.py selfcheck        # 정답표 평가 자기 점검
+python3 -m unittest discover -s CELLSURE/ai-data/tests       # 시험 (엑셀·CSV 없이 돈다)
+```
+
+## 규칙과 주의
+
+- **금액 기준 단위는 천원 하나다.** 정답표의 `값`, `변동 금액`과 임계가 모두 천원이다.
+- **결과 파일(xlsx, csv)은 git에 올리지 않는다.** 합성 샘플에 현업 코드가 그대로 들어 있어 팀 안에서 직접 전달한다.
+- 만드는 규칙은 `합성 샘플 작성 규칙 v0.2 통합본`(저장소 밖 문서)에 있다. 갭·오류의 정의는 `갭 정의서`와 접점 I-1·I-3 메모가 정한다.
+- 임계(금액·증감률·결합 방식)는 합성 샘플 시험용 가정이다. 실제 값은 현업·멘토 확인 전이다(Q-C7).
+- 임계 단위를 바꾸면 로더와 평가 코드가 즉시 중단한다. 바꾸려면 정답표 열과 평가 코드를 함께 고친다.
 
 [자료 보안 규칙](../docs/security.md) · [커밋 규칙](../docs/git-commit-convention.md)

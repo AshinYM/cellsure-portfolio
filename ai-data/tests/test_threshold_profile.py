@@ -70,15 +70,10 @@ class LoadProfileTest(ProfileFileCase):
         with self.assertRaisesRegex(ValueError, "amount_unit"):
             gen.load_profile(self.write({**VALID, "amount_unit": "USD"}))
 
-    def test_원_단위_임계는_스크립트의_천원으로_환산한다(self):
+    def test_원_단위_KRW는_받지_않고_즉시_중단한다(self):
         raw = {**VALID, "amount_unit": "KRW", "gap_policy_amount_threshold": 20_000_000}
-        profile = gen.load_profile(self.write(raw))
-        self.assertEqual(profile["amount"], 20_000)
-        self.assertIsInstance(profile["amount"], int)
-
-    def test_원_단위_임계가_천원으로_나누어떨어지지_않아도_값을_보존한다(self):
-        raw = {**VALID, "amount_unit": "KRW", "gap_policy_amount_threshold": 20_500}
-        self.assertEqual(gen.load_profile(self.write(raw))["amount"], 20.5)
+        with self.assertRaisesRegex(ValueError, "KRW_THOUSAND"):
+            gen.load_profile(self.write(raw))
 
     def test_임계가_0_이하이거나_숫자가_아니면_알린다(self):
         for key, bad in (("gap_policy_amount_threshold", 0),
