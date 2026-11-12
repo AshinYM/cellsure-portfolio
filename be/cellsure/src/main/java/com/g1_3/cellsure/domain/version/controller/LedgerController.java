@@ -8,11 +8,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.g1_3.cellsure.domain.version.dto.BaselineResponse;
 import com.g1_3.cellsure.domain.version.dto.LedgerResponse;
 import com.g1_3.cellsure.domain.version.dto.LineageResponse;
+import com.g1_3.cellsure.domain.version.dto.ReviewEventResponse;
+import com.g1_3.cellsure.domain.version.service.BaselineService;
 import com.g1_3.cellsure.domain.version.service.LedgerQueryService;
 import com.g1_3.cellsure.domain.version.service.LedgerQueryService.LedgerFilter;
 import com.g1_3.cellsure.domain.version.service.LedgerQueryService.LedgerPage;
+import com.g1_3.cellsure.domain.version.service.Page;
 import com.g1_3.cellsure.global.response.ApiResponse;
 
 @RestController
@@ -20,9 +24,11 @@ import com.g1_3.cellsure.global.response.ApiResponse;
 public class LedgerController {
 
     private final LedgerQueryService ledgerQueryService;
+    private final BaselineService baselineService;
 
-    public LedgerController(LedgerQueryService ledgerQueryService) {
+    public LedgerController(LedgerQueryService ledgerQueryService, BaselineService baselineService) {
         this.ledgerQueryService = ledgerQueryService;
+        this.baselineService = baselineService;
     }
 
     /** API-VE-01 허용 원장 선택 목록 */
@@ -42,5 +48,22 @@ public class LedgerController {
     @GetMapping("/{ledgerId}/lineage")
     public ApiResponse<LineageResponse> lineage(@PathVariable Long ledgerId) {
         return ApiResponse.ok(ledgerQueryService.lineage(ledgerId));
+    }
+
+    /** API-VE-03 원장 승인 버전 목록 */
+    @GetMapping("/{ledgerId}/approvals")
+    public ApiResponse<List<ReviewEventResponse>> approvals(@PathVariable Long ledgerId,
+            @RequestParam(name = "cursor", required = false) Long cursor,
+            @RequestParam(name = "page_size", required = false) Integer pageSize) {
+        Page<ReviewEventResponse> page = baselineService.approvals(ledgerId, cursor, pageSize);
+        return ApiResponse.page(page.items(), page.nextCursor());
+    }
+
+    /** API-VE-04 최신 또는 지정 승인본 조회 */
+    @GetMapping("/{ledgerId}/baseline")
+    public ApiResponse<BaselineResponse> baseline(@PathVariable Long ledgerId,
+            @RequestParam(name = "review_event_id", required = false) Long reviewEventId,
+            @RequestParam(name = "as_of", required = false) String asOf) {
+        return ApiResponse.ok(baselineService.baseline(ledgerId, reviewEventId, asOf));
     }
 }

@@ -21,4 +21,12 @@ public interface LedgerRepository extends JpaRepository<Ledger, Long>, JpaSpecif
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select l from Ledger l where l.id = :id")
     Optional<Ledger> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * 원장 양식의 업무 범위. FULL_REVIEW(첨부1)만 상태·사건을 만들고 PARSE_ONLY(첨부2·3)는 적재까지다.
+     * templates 엔티티는 양식 domain 소관이라 컬럼 하나만 읽는다.
+     */
+    @Query(value = "select t.template_workflow_scope from templates t join ledgers l on l.template_id = t.template_id"
+            + " where l.ledger_id = :ledgerId", nativeQuery = true)
+    String findTemplateWorkflowScope(@Param("ledgerId") Long ledgerId);
 }

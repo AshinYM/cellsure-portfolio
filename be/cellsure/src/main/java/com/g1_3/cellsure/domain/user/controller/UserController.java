@@ -1,0 +1,66 @@
+package com.g1_3.cellsure.domain.user.controller;
+
+import java.util.List;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.g1_3.cellsure.domain.user.dto.IdentityResponse;
+import com.g1_3.cellsure.domain.user.dto.OrganizationResponse;
+import com.g1_3.cellsure.domain.user.dto.UserAssignmentRequest;
+import com.g1_3.cellsure.domain.user.service.UserAssignmentService;
+import com.g1_3.cellsure.domain.user.service.UserQueryService;
+import com.g1_3.cellsure.global.auth.CurrentUserId;
+import com.g1_3.cellsure.global.response.ApiResponse;
+import com.g1_3.cellsure.global.response.CursorPage;
+
+@RestController
+@RequestMapping("/api/v1")
+public class UserController {
+
+    private final UserQueryService userQueryService;
+    private final UserAssignmentService userAssignmentService;
+
+    public UserController(UserQueryService userQueryService, UserAssignmentService userAssignmentService) {
+        this.userQueryService = userQueryService;
+        this.userAssignmentService = userAssignmentService;
+    }
+
+    /** API-AUTH-03 현재 사용자·역할·담당 조직 */
+    @GetMapping("/me")
+    public ApiResponse<IdentityResponse> me(@CurrentUserId Long userId) {
+        return ApiResponse.ok(userQueryService.me(userId));
+    }
+
+    /** API-AUTH-04 사용자·배정 목록(경영기획 전용) */
+    @GetMapping("/users")
+    public ApiResponse<List<IdentityResponse>> users(
+            @RequestParam(name = "cursor", required = false) Long cursor,
+            @RequestParam(name = "page_size", required = false) Integer pageSize,
+            @CurrentUserId Long userId) {
+        CursorPage<IdentityResponse> page = userQueryService.listUsers(userId, cursor, pageSize);
+        return ApiResponse.page(page.items(), page.nextCursor());
+    }
+
+    /** API-AUTH-05 역할·조직·책임 정·부 지정(경영기획 전용) */
+    @PutMapping("/users/{appUserId}/assignment")
+    public ApiResponse<IdentityResponse> assign(@PathVariable Long appUserId,
+            @RequestBody UserAssignmentRequest request, @CurrentUserId Long userId) {
+        return ApiResponse.ok(userAssignmentService.assign(userId, appUserId, request));
+    }
+
+    /** API-AUTH-06 허용 조직 목록 */
+    @GetMapping("/organizations")
+    public ApiResponse<List<OrganizationResponse>> organizations(
+            @RequestParam(name = "cursor", required = false) Long cursor,
+            @RequestParam(name = "page_size", required = false) Integer pageSize,
+            @CurrentUserId Long userId) {
+        CursorPage<OrganizationResponse> page = userQueryService.listOrganizations(userId, cursor, pageSize);
+        return ApiResponse.page(page.items(), page.nextCursor());
+    }
+}

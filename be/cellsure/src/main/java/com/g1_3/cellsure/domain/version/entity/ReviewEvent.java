@@ -4,6 +4,8 @@ import java.time.OffsetDateTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -13,7 +15,7 @@ import org.hibernate.annotations.Immutable;
 
 /**
  * 버전 상태 변화 사건(ERD review_events). 추가만 하는 테이블이다.
- * 사건 생성은 승인·반려·철회 작업(4.7.x)이 맡고, 여기서는 계보 조회용으로 읽기만 한다.
+ * 상태 변화는 사건 행으로 남기고 고치거나 지우지 않는다(API 명세 1.4).
  */
 @Entity
 @Immutable
@@ -31,15 +33,17 @@ public class ReviewEvent {
     @Column(name = "parse_run_id")
     private Long parseRunId;
 
-    /** SUBMIT, APPROVE, REJECT, REVOKE, SUPERSEDE (설계 코드, D-04 미결) */
+    @Enumerated(EnumType.STRING)
     @Column(name = "review_event_action", nullable = false)
-    private String action;
+    private ReviewAction action;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "review_event_from_status", nullable = false)
-    private String fromStatus;
+    private WorkflowStatus fromStatus;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "review_event_to_status", nullable = false)
-    private String toStatus;
+    private WorkflowStatus toStatus;
 
     @Column(name = "previous_approval_review_event_id")
     private Long previousApprovalReviewEventId;
@@ -60,6 +64,24 @@ public class ReviewEvent {
     protected ReviewEvent() {
     }
 
+    /** 사건은 DocumentVersion의 상태 전이에서만 만든다. 상태만 바뀌고 이력이 빠지는 일을 막는다. */
+    static ReviewEvent record(Long documentVersionId, Long parseRunId, ReviewAction action,
+            WorkflowStatus fromStatus, WorkflowStatus toStatus, Long previousApprovalReviewEventId,
+            Long revokedReviewEventId, String reviewComment, Long actorId, OffsetDateTime now) {
+        ReviewEvent event = new ReviewEvent();
+        event.documentVersionId = documentVersionId;
+        event.parseRunId = parseRunId;
+        event.action = action;
+        event.fromStatus = fromStatus;
+        event.toStatus = toStatus;
+        event.previousApprovalReviewEventId = previousApprovalReviewEventId;
+        event.revokedReviewEventId = revokedReviewEventId;
+        event.reviewComment = reviewComment;
+        event.appUserId = actorId;
+        event.actedAt = now;
+        return event;
+    }
+
     public Long getId() {
         return id;
     }
@@ -72,15 +94,15 @@ public class ReviewEvent {
         return parseRunId;
     }
 
-    public String getAction() {
+    public ReviewAction getAction() {
         return action;
     }
 
-    public String getFromStatus() {
+    public WorkflowStatus getFromStatus() {
         return fromStatus;
     }
 
-    public String getToStatus() {
+    public WorkflowStatus getToStatus() {
         return toStatus;
     }
 

@@ -12,7 +12,7 @@ import jakarta.persistence.Version;
 
 /**
  * 같은 조직 + 양식 + 경영계획 연도의 제출 파일 묶음(ERD ledgers).
- * 승인 포인터는 승인·철회 작업(4.7.x)이 바꾸고, 이 작업에서는 읽기만 한다.
+ * 현재 반영 승인 포인터는 승인·철회 때 바뀌고 @Version으로 동시 수정을 막는다.
  */
 @Entity
 @Table(name = "ledgers")
@@ -51,6 +51,11 @@ public class Ledger {
     private int rowVersion;
 
     protected Ledger() {
+    }
+
+    public void changeCurrentApproval(Long reviewEventId, OffsetDateTime now) {
+        currentReviewEventId = reviewEventId;
+        updatedAt = now;
     }
 
     public Long getId() {

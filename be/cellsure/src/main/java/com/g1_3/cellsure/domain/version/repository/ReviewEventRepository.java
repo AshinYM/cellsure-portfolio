@@ -3,11 +3,30 @@ package com.g1_3.cellsure.domain.version.repository;
 import java.util.Collection;
 import java.util.List;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import com.g1_3.cellsure.domain.version.entity.ReviewAction;
 import com.g1_3.cellsure.domain.version.entity.ReviewEvent;
 
 public interface ReviewEventRepository extends JpaRepository<ReviewEvent, Long> {
 
     List<ReviewEvent> findByDocumentVersionIdInOrderByIdAsc(Collection<Long> documentVersionIds);
+
+    List<ReviewEvent> findByDocumentVersionIdOrderByIdAsc(Long documentVersionId);
+
+    boolean existsByRevokedReviewEventId(Long revokedReviewEventId);
+
+    /** 원장의 승인 사건을 최신순으로. cursor가 있으면 그보다 오래된 것만 읽는다. */
+    @Query("""
+            select e from ReviewEvent e
+            where e.action = :action
+              and e.documentVersionId in (select v.id from DocumentVersion v where v.ledgerId = :ledgerId)
+              and (:cursor is null or e.id < :cursor)
+            order by e.id desc
+            """)
+    List<ReviewEvent> findLedgerEvents(@Param("ledgerId") Long ledgerId, @Param("action") ReviewAction action,
+            @Param("cursor") Long cursor, Limit limit);
 }

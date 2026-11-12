@@ -3,6 +3,7 @@ package com.g1_3.cellsure.domain.version.dto;
 import java.time.OffsetDateTime;
 
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
+import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 
 /** API 명세 공통 스키마 Version */
 public record DocumentVersionResponse(
@@ -14,7 +15,7 @@ public record DocumentVersionResponse(
         Long comparisonBaselineReviewEventId,
         String documentVersionUploadComment,
         Integer documentVersionActualThroughMonth,
-        String documentVersionWorkflowStatus,
+        WorkflowStatus documentVersionWorkflowStatus,
         Long appUserId,
         OffsetDateTime documentVersionCreatedAt,
         Long previousDocumentVersionId,
