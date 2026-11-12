@@ -10,4 +10,6 @@ import com.g1_3.cellsure.domain.version.entity.ReviewEvent;
 public interface ReviewEventRepository extends JpaRepository<ReviewEvent, Long> {
 
     List<ReviewEvent> findByDocumentVersionIdInOrderByIdAsc(Collection<Long> documentVersionIds);
+
+    List<ReviewEvent> findByDocumentVersionIdOrderByIdAsc(Long documentVersionId);
 }

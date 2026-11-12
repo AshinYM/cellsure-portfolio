@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.g1_3.cellsure.domain.version.dto.NewDocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
-import com.g1_3.cellsure.domain.version.entity.ReviewEvent;
 import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
@@ -84,8 +83,7 @@ public class DocumentVersionService {
             if (pending.getId().equals(newVersion.getId())) {
                 continue;
             }
-            reviewEventRepository.save(ReviewEvent.supersede(pending, actorId, now));
-            pending.supersede(newVersion.getId(), now);
+            reviewEventRepository.save(pending.supersede(newVersion.getId(), actorId, now));
         }
     }
 }

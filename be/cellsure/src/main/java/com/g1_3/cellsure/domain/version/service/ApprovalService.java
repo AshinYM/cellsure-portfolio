@@ -64,8 +64,7 @@ public class ApprovalService {
 
         OffsetDateTime now = OffsetDateTime.now(clock);
         ReviewEvent event = reviewEventRepository.save(
-                ReviewEvent.approve(version, parseRunId, ledger.getCurrentReviewEventId(), actorId, now));
-        version.approve(now);
+                version.approve(parseRunId, ledger.getCurrentReviewEventId(), actorId, now));
         ledger.changeCurrentApproval(event.getId(), now);
         // 응답에 올라간 row_version을 내보내려고 먼저 반영한다.
         ledgerRepository.flush();

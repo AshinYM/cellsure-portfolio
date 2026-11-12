@@ -103,7 +103,7 @@ class ApprovalServiceTest {
 
     @Test
     void 검토_대기가_아닌_버전은_CONFLICT() {
-        version.supersede(99L, TestEntities.AT);
+        version.supersede(99L, UPLOADER_ID, TestEntities.AT);
 
         assertRejected(() -> service.approve(VERSION_ID, PARSE_RUN_ID, 1, PLANNER_ID), ErrorCode.CONFLICT);
     }
