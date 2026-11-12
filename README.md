@@ -56,7 +56,7 @@ Spring Boot·Gradle Wrapper 및 React/Vite 버전은 초기 생성 때 확정합
 
 ## 협업 규칙
 
-[협업 방법](CONTRIBUTING.md)에 따라 작업 브랜치 → PR → 다른 팀원 1명 이상 승인 → `main` 병합 순서로 진행합니다.
+[파트별 브랜치 안내](docs/branch-workflow.md)에 따라 프론트·AI/Data·백엔드는 작업 브랜치 → 파트 통합 브랜치(`frontend`·`ai-data`·`backend`) → `main` 순서로 PR을 작성합니다. 인프라는 기존 작업 브랜치 → `main` 방식을 유지합니다. 리뷰·보안 기준은 [협업 방법](CONTRIBUTING.md)을 따릅니다.
 
 커밋 전 [Git 커밋 컨벤션](docs/git-commit-convention.md)을 확인합니다.
 
