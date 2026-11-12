@@ -8,6 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
+import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.domain.version.dto.DocumentVersionResponse;
 import com.g1_3.cellsure.domain.version.dto.LedgerResponse;
@@ -44,16 +47,19 @@ public class ReviewDecisionService {
     private final ReviewEventRepository reviewEventRepository;
     private final UserQueryService userQueryService;
     private final AuditEventRepository auditEventRepository;
+    private final NotificationService notificationService;
     private final Clock clock;
 
     public ReviewDecisionService(LedgerRepository ledgerRepository,
             DocumentVersionRepository documentVersionRepository, ReviewEventRepository reviewEventRepository,
-            UserQueryService userQueryService, AuditEventRepository auditEventRepository, Clock clock) {
+            UserQueryService userQueryService, AuditEventRepository auditEventRepository,
+            NotificationService notificationService, Clock clock) {
         this.ledgerRepository = ledgerRepository;
         this.documentVersionRepository = documentVersionRepository;
         this.reviewEventRepository = reviewEventRepository;
         this.userQueryService = userQueryService;
         this.auditEventRepository = auditEventRepository;
+        this.notificationService = notificationService;
         this.clock = clock;
     }
 
@@ -72,7 +78,7 @@ public class ReviewDecisionService {
         return finish(AUDIT_APPROVED, event, version, ledger, actorId, now);
     }
 
-    /** 반려해도 원장의 현재 반영 승인은 그대로다. 반려 알림은 알림 작업(4.8.1)이 붙인다. */
+    /** 반려해도 원장의 현재 반영 승인은 그대로다. 조직 책임 정·부에게 반려 알림을 요청한다(FR-M3-13). */
     @Transactional
     public ReviewDecisionResponse reject(Long documentVersionId, Long parseRunId, String reason,
             int requestedRowVersion, Long actorId) {
@@ -83,6 +89,8 @@ public class ReviewDecisionService {
 
         OffsetDateTime now = OffsetDateTime.now(clock);
         ReviewEvent event = reviewEventRepository.save(version.reject(parseRunId, reason, actorId, now));
+        notificationService.request(new NotificationTarget(version.getId(), ledger.getOrganizationId()),
+                NotificationKind.REJECTED, actorId, event.getId(), null, now);
         return finish(AUDIT_REJECTED, event, version, ledger, actorId, now);
     }
 

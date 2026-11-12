@@ -14,4 +14,9 @@ public interface OrganizationMemberRepository extends JpaRepository<Organization
     List<OrganizationMember> findByAppUserIdInOrderByIdAsc(Collection<Long> appUserIds);
 
     List<OrganizationMember> findByAppUserIdAndActiveTrue(Long appUserId);
+
+    /** Ping·알림 수신자: 그 조직의 활성 배정 중 Ping 수신을 켠 책임 정·부 */
+    List<OrganizationMember> findByOrganizationIdAndActiveTrueAndReceivePingTrueOrderByIdAsc(Long organizationId);
+
+    List<OrganizationMember> findByOrganizationIdInOrderByIdAsc(Collection<Long> organizationIds);
 }

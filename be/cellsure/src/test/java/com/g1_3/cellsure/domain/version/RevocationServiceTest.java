@@ -24,6 +24,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.domain.version.dto.ReviewDecisionResponse;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
@@ -56,6 +57,7 @@ class RevocationServiceTest {
     @Mock ReviewEventRepository reviewEventRepository;
     @Mock UserQueryService userQueryService;
     @Mock AuditEventRepository auditEventRepository;
+    @Mock NotificationService notificationService;
 
     ReviewDecisionService service;
     Ledger ledger;
@@ -65,7 +67,7 @@ class RevocationServiceTest {
     @BeforeEach
     void setUp() {
         service = new ReviewDecisionService(ledgerRepository, documentVersionRepository, reviewEventRepository,
-                userQueryService, auditEventRepository, CLOCK);
+                userQueryService, auditEventRepository, notificationService, CLOCK);
         // v2를 승인해 원장의 현재 반영 승인이 501, 그 직전 승인이 500인 상태
         version = TestEntities.version(VERSION_ID, LEDGER_ID, 2, WorkflowStatus.PENDING_REVIEW, UPLOADER_ID);
         approval = withId(version.approve(PARSE_RUN_ID, PREVIOUS_APPROVAL_ID, PLANNER_ID, TestEntities.AT),

@@ -8,6 +8,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -34,6 +35,9 @@ import com.g1_3.cellsure.domain.gap.repository.GapCellRepository;
 import com.g1_3.cellsure.domain.gap.repository.GapComparisonRepository;
 import com.g1_3.cellsure.domain.gap.repository.GapContextQueryRepository;
 import com.g1_3.cellsure.domain.gap.service.GapCalculationService;
+import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
+import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
 import com.g1_3.cellsure.domain.version.dto.CellResponse;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
@@ -53,6 +57,7 @@ class GapCalculationServiceTest {
     static final long VERSION_ID = 23L;
     static final long LEDGER_ID = 10L;
     static final long CYCLE_TARGET_ID = 70L;
+    static final long ORG_ID = 5L;
     static final long CURRENT_RUN = 43L;
     static final long PLAN_EVENT = 400L;
     static final long PLAN_RUN = 41L;
@@ -68,6 +73,7 @@ class GapCalculationServiceTest {
     @Mock GapContextQueryRepository gapContextQueryRepository;
     @Mock GapComparisonRepository gapComparisonRepository;
     @Mock GapCellRepository gapCellRepository;
+    @Mock NotificationService notificationService;
 
     GapCalculationService service;
     DocumentVersion version;
@@ -76,7 +82,7 @@ class GapCalculationServiceTest {
     void setUp() {
         service = new GapCalculationService(documentVersionRepository, ledgerRepository, reviewEventRepository,
                 parsedDataQueryRepository, gapContextQueryRepository, gapComparisonRepository, gapCellRepository,
-                CLOCK);
+                notificationService, CLOCK);
         version = DocumentVersion.create(LEDGER_ID, 1L, CYCLE_TARGET_ID, 3, 22L, BASELINE_EVENT, "", null,
                 WorkflowStatus.PENDING_REVIEW, 7L, OffsetDateTime.now(CLOCK));
         ReflectionTestUtils.setField(version, "id", VERSION_ID);
@@ -115,6 +121,27 @@ class GapCalculationServiceTest {
     }
 
     @Test
+    void 기준을_넘은_셀이_있으면_두_비교에_걸려도_자동_Ping은_한_번이다() {
+        givenReadyToCalculate(
+                new GapPolicyResponse(1L, 1, null, BigDecimal.TEN, "OR", null, null, 8L, OffsetDateTime.now(CLOCK)));
+
+        service.calculate(VERSION_ID);
+
+        // 계획 대비 +50, 추정 변경 +10 모두 금액 기준 10 이상. 원인 비교는 먼저 걸린 계획 대비(900)
+        verify(notificationService).request(new NotificationTarget(VERSION_ID, ORG_ID), NotificationKind.PING, null,
+                null, 900L, OffsetDateTime.now(CLOCK));
+    }
+
+    @Test
+    void 기준을_넘은_셀이_없으면_자동_Ping을_보내지_않는다() {
+        givenReadyToCalculate();
+
+        service.calculate(VERSION_ID);
+
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
     void 이미_계산한_수치_실행이면_다시_계산하지_않는다() {
         given(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID)).willReturn(Optional.of(CURRENT_RUN));
         GapComparison existing = GapComparison.create(CYCLE_TARGET_ID, CURRENT_RUN, BASELINE_RUN,
@@ -123,6 +150,7 @@ class GapCalculationServiceTest {
 
         assertThat(service.calculate(VERSION_ID)).containsExactly(existing);
         verify(gapCellRepository, never()).saveAll(anyList());
+        verifyNoInteractions(notificationService);
     }
 
     @Test
@@ -159,8 +187,12 @@ class GapCalculationServiceTest {
     }
 
     private void givenReadyToCalculate() {
+        givenReadyToCalculate(policy());
+    }
+
+    private void givenReadyToCalculate(GapPolicyResponse policy) {
         given(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID)).willReturn(Optional.of(CURRENT_RUN));
-        given(gapContextQueryRepository.findPolicyForCycleTarget(CYCLE_TARGET_ID)).willReturn(Optional.of(policy()));
+        given(gapContextQueryRepository.findPolicyForCycleTarget(CYCLE_TARGET_ID)).willReturn(Optional.of(policy));
         given(reviewEventRepository.findById(PLAN_EVENT)).willReturn(Optional.of(event(PLAN_EVENT, PLAN_RUN)));
         given(reviewEventRepository.findById(BASELINE_EVENT)).willReturn(Optional.of(event(BASELINE_EVENT, BASELINE_RUN)));
         // 계획100·승인140·신규150 (FR-M2-08 예시)
@@ -179,6 +211,7 @@ class GapCalculationServiceTest {
     private static Ledger ledger(Long planReviewEventId) {
         Ledger ledger = newInstance(Ledger.class);
         ReflectionTestUtils.setField(ledger, "id", LEDGER_ID);
+        ReflectionTestUtils.setField(ledger, "organizationId", ORG_ID);
         ReflectionTestUtils.setField(ledger, "planReviewEventId", planReviewEventId);
         return ledger;
     }
