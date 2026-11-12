@@ -12,6 +12,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
+
 /**
  * 원장에 올라온 파일 하나 = 버전 하나(ERD document_versions, FR-M2-03·04).
  * 계보 두 필드(이전 버전, 비교 기준)는 생성 때 정하고 updatable=false로 고정한다.
@@ -104,16 +107,56 @@ public class DocumentVersion {
         return workflowStatus == WorkflowStatus.PENDING_REVIEW;
     }
 
-    public void approve(OffsetDateTime now) {
-        workflowStatus = WorkflowStatus.APPROVED;
-        updatedAt = now;
+    /*
+     * 상태를 바꾸는 메서드는 모두 transition을 거쳐 판단 사건을 함께 만든다(FR-M3-16, NFR-09).
+     * 돌려받은 사건은 호출한 서비스가 같은 트랜잭션에서 저장한다.
+     */
+
+    /** 파일 전체 승인 = 기준 버전 지정(FR-M3-12). */
+    public ReviewEvent approve(Long parseRunId, Long previousApprovalReviewEventId, Long actorId,
+            OffsetDateTime now) {
+        return transition(ReviewAction.APPROVE, ReviewAction.APPROVE.to(), parseRunId, previousApprovalReviewEventId,
+                null, null, actorId, now);
+    }
+
+    /** 반려. 사유가 필수다(FR-M3-13). */
+    public ReviewEvent reject(Long parseRunId, String reason, Long actorId, OffsetDateTime now) {
+        if (reason == null || reason.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "반려 사유를 입력해 주세요.");
+        }
+        return transition(ReviewAction.REJECT, ReviewAction.REJECT.to(), parseRunId, null, null, reason, actorId,
+                now);
+    }
+
+    /** 승인 철회. 철회 대상 승인 바로 이전 상태로 되돌린다(FR-M3-15). */
+    public ReviewEvent revoke(ReviewEvent approval, String reason, Long actorId, OffsetDateTime now) {
+        if (approval.getAction() != ReviewAction.APPROVE || !approval.getDocumentVersionId().equals(id)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "이 버전의 승인 사건이 아닙니다.");
+        }
+        return transition(ReviewAction.REVOKE, approval.getFromStatus(), approval.getParseRunId(), null,
+                approval.getId(), reason, actorId, now);
     }
 
     /** 같은 원장에 새 파일이 오면 검토 대기본은 큐에서 빠지고 버전으로만 남는다(FR-M3-20). */
-    public void supersede(Long newDocumentVersionId, OffsetDateTime now) {
-        workflowStatus = WorkflowStatus.SUPERSEDED;
+    public ReviewEvent supersede(Long newDocumentVersionId, Long actorId, OffsetDateTime now) {
+        ReviewEvent event = transition(ReviewAction.SUPERSEDE, ReviewAction.SUPERSEDE.to(), null, null, null, null,
+                actorId, now);
         supersededByDocumentVersionId = newDocumentVersionId;
+        return event;
+    }
+
+    private ReviewEvent transition(ReviewAction action, WorkflowStatus to, Long parseRunId,
+            Long previousApprovalReviewEventId, Long revokedReviewEventId, String comment, Long actorId,
+            OffsetDateTime now) {
+        if (!action.allowsFrom(workflowStatus)) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "현재 상태(" + workflowStatus + ")에서는 " + action + " 할 수 없습니다.");
+        }
+        ReviewEvent event = ReviewEvent.record(id, parseRunId, action, workflowStatus, to,
+                previousApprovalReviewEventId, revokedReviewEventId, comment, actorId, now);
+        workflowStatus = to;
         updatedAt = now;
+        return event;
     }
 
     public Long getId() {

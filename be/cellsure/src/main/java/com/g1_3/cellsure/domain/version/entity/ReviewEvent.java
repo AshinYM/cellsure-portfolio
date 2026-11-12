@@ -64,21 +64,10 @@ public class ReviewEvent {
     protected ReviewEvent() {
     }
 
-    public static ReviewEvent approve(DocumentVersion version, Long parseRunId, Long previousApprovalReviewEventId,
-            Long actorId, OffsetDateTime now) {
-        return create(version.getId(), parseRunId, ReviewAction.APPROVE, version.getWorkflowStatus(),
-                WorkflowStatus.APPROVED, previousApprovalReviewEventId, actorId, now);
-    }
-
-    /** 대체 사건은 판단할 수치 실행이 없어 parse_run_id가 NULL이다. */
-    public static ReviewEvent supersede(DocumentVersion version, Long actorId, OffsetDateTime now) {
-        return create(version.getId(), null, ReviewAction.SUPERSEDE, version.getWorkflowStatus(),
-                WorkflowStatus.SUPERSEDED, null, actorId, now);
-    }
-
-    private static ReviewEvent create(Long documentVersionId, Long parseRunId, ReviewAction action,
-            WorkflowStatus fromStatus, WorkflowStatus toStatus, Long previousApprovalReviewEventId, Long actorId,
-            OffsetDateTime now) {
+    /** 사건은 DocumentVersion의 상태 전이에서만 만든다. 상태만 바뀌고 이력이 빠지는 일을 막는다. */
+    static ReviewEvent record(Long documentVersionId, Long parseRunId, ReviewAction action,
+            WorkflowStatus fromStatus, WorkflowStatus toStatus, Long previousApprovalReviewEventId,
+            Long revokedReviewEventId, String reviewComment, Long actorId, OffsetDateTime now) {
         ReviewEvent event = new ReviewEvent();
         event.documentVersionId = documentVersionId;
         event.parseRunId = parseRunId;
@@ -86,6 +75,8 @@ public class ReviewEvent {
         event.fromStatus = fromStatus;
         event.toStatus = toStatus;
         event.previousApprovalReviewEventId = previousApprovalReviewEventId;
+        event.revokedReviewEventId = revokedReviewEventId;
+        event.reviewComment = reviewComment;
         event.appUserId = actorId;
         event.actedAt = now;
         return event;

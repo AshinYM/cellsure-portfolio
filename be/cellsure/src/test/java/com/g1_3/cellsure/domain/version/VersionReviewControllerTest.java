@@ -5,9 +5,12 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,9 +25,12 @@ import com.g1_3.cellsure.domain.version.dto.ApprovalResponse;
 import com.g1_3.cellsure.domain.version.dto.DocumentVersionResponse;
 import com.g1_3.cellsure.domain.version.dto.LedgerResponse;
 import com.g1_3.cellsure.domain.version.dto.ReviewEventResponse;
+import com.g1_3.cellsure.domain.version.dto.ReviewHistoryResponse;
+import com.g1_3.cellsure.domain.version.dto.ReviewReasonResponse;
 import com.g1_3.cellsure.domain.version.entity.ReviewAction;
 import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 import com.g1_3.cellsure.domain.version.service.ApprovalService;
+import com.g1_3.cellsure.domain.version.service.ReviewHistoryService;
 import com.g1_3.cellsure.global.config.JacksonConfig;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
@@ -42,6 +48,9 @@ class VersionReviewControllerTest {
 
     @MockitoBean
     ApprovalService approvalService;
+
+    @MockitoBean
+    ReviewHistoryService reviewHistoryService;
 
     @Test
     void 승인은_201과_사건_버전_원장을_돌려준다() throws Exception {
@@ -102,6 +111,32 @@ class VersionReviewControllerTest {
                         .content(BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("CONFLICT"));
+    }
+
+    @Test
+    void 판단_이력은_사건과_당시_소명_연결을_돌려준다() throws Exception {
+        var at = TestEntities.AT;
+        given(reviewHistoryService.history(21L)).willReturn(new ReviewHistoryResponse(
+                List.of(new ReviewEventResponse(600L, 21L, null, ReviewAction.SUPERSEDE,
+                        WorkflowStatus.PENDING_REVIEW, WorkflowStatus.SUPERSEDED, null, null, null, 7L, at)),
+                List.of(new ReviewReasonResponse(1L, 600L, 2L, 3L, null))));
+
+        mockMvc.perform(get("/api/v1/versions/21/review-history"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.events[0].review_event_id").value("600"))
+                .andExpect(jsonPath("$.data.events[0].review_event_action").value("SUPERSEDE"))
+                .andExpect(jsonPath("$.data.events[0].parse_run_id").isEmpty())
+                .andExpect(jsonPath("$.data.reasons[0].gap_reason_id").value("2"))
+                .andExpect(jsonPath("$.data.reasons[0].planning_reason_revision_id").isEmpty());
+    }
+
+    @Test
+    void 없는_버전의_판단_이력은_NOT_FOUND() throws Exception {
+        given(reviewHistoryService.history(999L)).willThrow(new BusinessException(ErrorCode.NOT_FOUND));
+
+        mockMvc.perform(get("/api/v1/versions/999/review-history"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
     }
 
     private static ApprovalResponse approval() {
