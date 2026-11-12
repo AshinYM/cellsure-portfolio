@@ -94,6 +94,13 @@ class JudgeUsesProfileTest(unittest.TestCase):
             self.assertTrue(gen.judge(100_000, 130_000)[2])
 
 
+class JudgeBoundaryTest(unittest.TestCase):
+    def test_임계와_같은_값은_갭이_아니고_초과해야_갭이다(self):
+        with mock.patch.dict(gen.PROFILE, {"id": "T", "amount": 20_000, "pct": 0.5}):
+            self.assertFalse(gen.judge(100_000, 120_000)[2])
+            self.assertTrue(gen.judge(100_000, 120_001)[2])
+
+
 class RepoProfileTest(unittest.TestCase):
     def test_저장소의_threshold_profile_json을_읽는다(self):
         profile = gen.load_profile(AI_DATA / "threshold_profile.json")

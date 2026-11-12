@@ -41,9 +41,16 @@ class UnitGuardTest(unittest.TestCase):
 
 
 class RowIsGapTest(unittest.TestCase):
-    def test_임계와_같은_값도_갭이다(self):
-        self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "20000", "0.001"), PROF))
-        self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "100", "0.05"), PROF))
+    def test_임계와_같은_값은_갭이_아니다(self):
+        self.assertFalse(ev.row_is_gap(cmp_row("a", "A1", "20000", "0.001"), PROF))
+        self.assertFalse(ev.row_is_gap(cmp_row("a", "A1", "100", "0.05"), PROF))
+
+    def test_임계를_초과하면_갭이다(self):
+        self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "20001", "0.001"), PROF))
+        self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "100", "0.0501"), PROF))
+
+    def test_한_기준이_임계와_같아도_다른_기준을_초과하면_OR로_갭이다(self):
+        self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "20000", "0.06"), PROF))
 
     def test_두_기준_모두_미만이면_갭이_아니다(self):
         self.assertFalse(ev.row_is_gap(cmp_row("a", "A1", "19999", "0.049"), PROF))
@@ -52,13 +59,38 @@ class RowIsGapTest(unittest.TestCase):
         self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "25000", ""), PROF))
         self.assertFalse(ev.row_is_gap(cmp_row("a", "A1", "100", ""), PROF))
 
-    def test_AND면_둘_다_넘어야_갭이다(self):
+    def test_기준값이_0이면_증감액이_금액_임계를_초과할_때만_갭이다(self):
+        self.assertFalse(ev.row_is_gap(cmp_row("a", "A1", "20000", ""), PROF))
+        self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "20001", ""), PROF))
+        self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "-20001", ""), PROF))
+
+    def test_AND여도_증감률이_없으면_금액_기준만으로_판정한다(self):
+        prof = {**PROF, "operator": "AND"}
+        self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "30000", ""), prof))
+        self.assertFalse(ev.row_is_gap(cmp_row("a", "A1", "100", ""), prof))
+
+    def test_AND면_둘_다_초과해야_갭이다(self):
         prof = {**PROF, "operator": "AND"}
         self.assertFalse(ev.row_is_gap(cmp_row("a", "A1", "30000", "0.01"), prof))
         self.assertTrue(ev.row_is_gap(cmp_row("a", "A1", "30000", "0.06"), prof))
 
     def test_비교가_없는_줄은_None이다(self):
         self.assertIsNone(ev.row_is_gap(cmp_row("a", "A1", "30000", "0.1", gap_type=""), PROF))
+
+
+class AggregateBoundaryTest(unittest.TestCase):
+    def agg_row(self, acct, amount, pct):
+        return {"버전": "v2", "판정 층": "ACCOUNT_ROLLUP", "사업부코드": "B1", "계정명": acct,
+                "기간": "2026-08", "변동 금액": amount, "변동률": pct}
+
+    def test_집계_층도_임계와_같은_값은_갭이_아니다(self):
+        rows = [self.agg_row("동일", "20000", "0.001"), self.agg_row("초과", "20001", "0.001")]
+        m = ev.evaluate_agg(rows, PROF)
+        self.assertEqual((m["집계 갭 정답 수"], m["집계 대조군 수"]), (1, 1))
+
+    def test_집계_층도_결합_방식을_따른다(self):
+        m = ev.evaluate_agg([self.agg_row("한쪽", "30000", "0.01")], {**PROF, "operator": "AND"})
+        self.assertEqual((m["집계 갭 정답 수"], m["집계 대조군 수"]), (0, 1))
 
 
 class MultiOrgTruthTest(unittest.TestCase):
