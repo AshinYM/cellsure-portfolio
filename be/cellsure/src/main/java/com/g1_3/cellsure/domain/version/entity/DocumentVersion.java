@@ -4,6 +4,8 @@ import java.time.OffsetDateTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -13,7 +15,7 @@ import jakarta.persistence.Version;
 /**
  * 원장에 올라온 파일 하나 = 버전 하나(ERD document_versions, FR-M2-03·04).
  * 계보 두 필드(이전 버전, 비교 기준)는 생성 때 정하고 updatable=false로 고정한다.
- * 바뀌는 값은 업무 상태와 대체 표시뿐이며 승인·대체 작업(4.7.x)이 다룬다.
+ * 바뀌는 값은 업무 상태와 대체 표시뿐이다(4.7.1).
  */
 @Entity
 @Table(name = "document_versions")
@@ -46,8 +48,9 @@ public class DocumentVersion {
     @Column(name = "document_version_actual_through_month", updatable = false)
     private Integer actualThroughMonth;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "document_version_workflow_status")
-    private String workflowStatus;
+    private WorkflowStatus workflowStatus;
 
     /** 작성자(업로더) */
     @Column(name = "app_user_id", nullable = false, updatable = false)
@@ -78,8 +81,9 @@ public class DocumentVersion {
 
     public static DocumentVersion create(Long ledgerId, Long fileAssetId, Long cycleTargetId, int versionNo,
             Long previousDocumentVersionId, Long comparisonBaselineReviewEventId, String uploadComment,
-            Integer actualThroughMonth, Long appUserId, OffsetDateTime now) {
+            Integer actualThroughMonth, WorkflowStatus workflowStatus, Long appUserId, OffsetDateTime now) {
         DocumentVersion version = new DocumentVersion();
+        version.workflowStatus = workflowStatus;
         version.ledgerId = ledgerId;
         version.fileAssetId = fileAssetId;
         version.cycleTargetId = cycleTargetId;
@@ -91,7 +95,25 @@ public class DocumentVersion {
         version.appUserId = appUserId;
         version.createdAt = now;
         version.updatedAt = now;
+        // JPA로 INSERT하면 DB 기본값(1) 대신 필드 값이 들어가므로 명세대로 1부터 시작한다.
+        version.rowVersion = 1;
         return version;
+    }
+
+    public boolean isPendingReview() {
+        return workflowStatus == WorkflowStatus.PENDING_REVIEW;
+    }
+
+    public void approve(OffsetDateTime now) {
+        workflowStatus = WorkflowStatus.APPROVED;
+        updatedAt = now;
+    }
+
+    /** 같은 원장에 새 파일이 오면 검토 대기본은 큐에서 빠지고 버전으로만 남는다(FR-M3-20). */
+    public void supersede(Long newDocumentVersionId, OffsetDateTime now) {
+        workflowStatus = WorkflowStatus.SUPERSEDED;
+        supersededByDocumentVersionId = newDocumentVersionId;
+        updatedAt = now;
     }
 
     public Long getId() {
@@ -126,7 +148,7 @@ public class DocumentVersion {
         return actualThroughMonth;
     }
 
-    public String getWorkflowStatus() {
+    public WorkflowStatus getWorkflowStatus() {
         return workflowStatus;
     }
 
