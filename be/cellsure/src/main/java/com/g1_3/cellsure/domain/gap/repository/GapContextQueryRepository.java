@@ -1,5 +1,7 @@
 package com.g1_3.cellsure.domain.gap.repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -41,16 +43,23 @@ public class GapContextQueryRepository {
                 where t.cycle_target_id = :cycleTargetId
                 """)
                 .param("cycleTargetId", cycleTargetId)
-                .query((rs, rowNum) -> new GapPolicyResponse(
-                        rs.getLong("gap_policy_id"),
-                        rs.getInt("gap_policy_revision_no"),
-                        rs.getBigDecimal("gap_policy_rate_threshold"),
-                        rs.getBigDecimal("gap_policy_amount_threshold"),
-                        rs.getString("gap_policy_threshold_operator"),
-                        json(rs.getString("exception_rules")),
-                        json(rs.getString("ping_rules")),
-                        rs.getLong("app_user_id"),
-                        rs.getObject("gap_policy_created_at", OffsetDateTime.class)))
+                .query((rs, rowNum) -> toPolicy(rs))
+                .optional();
+    }
+
+    /** 회차에 걸린 정책 */
+    public Optional<GapPolicyResponse> findPolicyForCycle(Long collectionCycleId) {
+        return jdbcClient.sql("""
+                select p.gap_policy_id, p.gap_policy_revision_no, p.gap_policy_rate_threshold,
+                       p.gap_policy_amount_threshold, p.gap_policy_threshold_operator,
+                       p.gap_policy_exception_rules::text as exception_rules, p.gap_policy_ping_rules::text as ping_rules,
+                       p.app_user_id, p.gap_policy_created_at
+                from collection_cycles c
+                join gap_policies p on p.gap_policy_id = c.gap_policy_id
+                where c.collection_cycle_id = :collectionCycleId
+                """)
+                .param("collectionCycleId", collectionCycleId)
+                .query((rs, rowNum) -> toPolicy(rs))
                 .optional();
     }
 
@@ -73,6 +82,19 @@ public class GapContextQueryRepository {
                         json(rs.getString("detail")),
                         rs.getObject("baseline_parse_run_id", Long.class)))
                 .list();
+    }
+
+    private GapPolicyResponse toPolicy(ResultSet rs) throws SQLException {
+        return new GapPolicyResponse(
+                rs.getLong("gap_policy_id"),
+                rs.getInt("gap_policy_revision_no"),
+                rs.getBigDecimal("gap_policy_rate_threshold"),
+                rs.getBigDecimal("gap_policy_amount_threshold"),
+                rs.getString("gap_policy_threshold_operator"),
+                json(rs.getString("exception_rules")),
+                json(rs.getString("ping_rules")),
+                rs.getLong("app_user_id"),
+                rs.getObject("gap_policy_created_at", OffsetDateTime.class));
     }
 
     private JsonNode json(String value) {

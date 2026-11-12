@@ -16,6 +16,9 @@ import com.g1_3.cellsure.domain.gap.entity.GapComparison;
 import com.g1_3.cellsure.domain.gap.repository.GapCellRepository;
 import com.g1_3.cellsure.domain.gap.repository.GapComparisonRepository;
 import com.g1_3.cellsure.domain.gap.repository.GapContextQueryRepository;
+import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
+import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
 import com.g1_3.cellsure.domain.version.entity.ReviewEvent;
@@ -31,6 +34,8 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * 파싱이 끝난 뒤 내부에서 호출하며 별도 재계산 API는 없다(API-GP-01).
  * - 계획 대비: 버전에 고정한 연초 계획 승인의 수치 실행이 기준
  * - 추정 변경: 업로드 때 고정한 비교 기준 승인의 수치 실행이 기준. 검토 중 승인이 바뀌어도 그대로다(D-13)
+ * 어느 비교든 기준을 넘은 셀이 있으면 책임 정·부에게 자동 Ping을 요청한다(FR-M3-01). 두 비교에 모두 걸려도
+ * Ping은 수신자마다 1건이다(threshold_profile.json reporting). 발송 시점은 D-10 미결이라 계산 직후로 두었다.
  */
 @Service
 public class GapCalculationService {
@@ -45,12 +50,14 @@ public class GapCalculationService {
     private final GapContextQueryRepository gapContextQueryRepository;
     private final GapComparisonRepository gapComparisonRepository;
     private final GapCellRepository gapCellRepository;
+    private final NotificationService notificationService;
     private final Clock clock;
 
     public GapCalculationService(DocumentVersionRepository documentVersionRepository,
             LedgerRepository ledgerRepository, ReviewEventRepository reviewEventRepository,
             ParsedDataQueryRepository parsedDataQueryRepository, GapContextQueryRepository gapContextQueryRepository,
-            GapComparisonRepository gapComparisonRepository, GapCellRepository gapCellRepository, Clock clock) {
+            GapComparisonRepository gapComparisonRepository, GapCellRepository gapCellRepository,
+            NotificationService notificationService, Clock clock) {
         this.documentVersionRepository = documentVersionRepository;
         this.ledgerRepository = ledgerRepository;
         this.reviewEventRepository = reviewEventRepository;
@@ -58,6 +65,7 @@ public class GapCalculationService {
         this.gapContextQueryRepository = gapContextQueryRepository;
         this.gapComparisonRepository = gapComparisonRepository;
         this.gapCellRepository = gapCellRepository;
+        this.notificationService = notificationService;
         this.clock = clock;
     }
 
@@ -93,16 +101,22 @@ public class GapCalculationService {
         version.fixPlanBaseline(ledger.getPlanReviewEventId(), now);
 
         List<GapComparison> comparisons = new ArrayList<>();
+        List<GapComparison> exceeding = new ArrayList<>();
         compare(ComparisonKind.PLAN_VS_CURRENT, version.getPlanBaselineReviewEventId(), version, currentRun,
-                policy, now, comparisons);
+                policy, now, comparisons, exceeding);
         compare(ComparisonKind.PREVIOUS_VS_CURRENT, version.getComparisonBaselineReviewEventId(), version,
-                currentRun, policy, now, comparisons);
+                currentRun, policy, now, comparisons, exceeding);
+        if (!exceeding.isEmpty()) {
+            // 묶음 발송 방식이 미결이라 원인 비교는 먼저 기준을 넘은 종류 하나만 남긴다.
+            notificationService.request(new NotificationTarget(version.getId(), ledger.getOrganizationId()),
+                    NotificationKind.PING, null, null, exceeding.getFirst().getId(), now);
+        }
         return comparisons;
     }
 
     /** 기준 승인이 없으면(최초 승인 전, D-01·D-11) 그 종류의 갭은 계산하지 않는다. */
     private void compare(ComparisonKind kind, Long baselineReviewEventId, DocumentVersion version, Long currentRun,
-            GapPolicy policy, OffsetDateTime now, List<GapComparison> out) {
+            GapPolicy policy, OffsetDateTime now, List<GapComparison> out, List<GapComparison> exceeding) {
         if (baselineReviewEventId == null) {
             return;
         }
@@ -120,5 +134,8 @@ public class GapCalculationService {
                 currentRun, baselineRun, kind, GapEngine.ENGINE_VERSION, now));
         gapCellRepository.saveAll(drafts.stream().map(d -> GapCell.of(comparison.getId(), d)).toList());
         out.add(comparison);
+        if (drafts.stream().anyMatch(GapCellDraft::exceedsThreshold)) {
+            exceeding.add(comparison);
+        }
     }
 }

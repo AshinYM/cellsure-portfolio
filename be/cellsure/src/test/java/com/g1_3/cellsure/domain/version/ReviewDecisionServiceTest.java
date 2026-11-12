@@ -7,9 +7,11 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
 
@@ -23,6 +25,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
+import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.domain.version.dto.ReviewDecisionResponse;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
@@ -64,6 +69,9 @@ class ReviewDecisionServiceTest {
     @Mock
     AuditEventRepository auditEventRepository;
 
+    @Mock
+    NotificationService notificationService;
+
     ReviewDecisionService service;
     Ledger ledger;
     DocumentVersion version;
@@ -71,7 +79,7 @@ class ReviewDecisionServiceTest {
     @BeforeEach
     void setUp() {
         service = new ReviewDecisionService(ledgerRepository, documentVersionRepository, reviewEventRepository,
-                userQueryService, auditEventRepository, CLOCK);
+                userQueryService, auditEventRepository, notificationService, CLOCK);
         ledger = TestEntities.ledger(LEDGER_ID, 3L, PREVIOUS_APPROVAL_ID);
         version = TestEntities.version(VERSION_ID, LEDGER_ID, 2, WorkflowStatus.PENDING_REVIEW, UPLOADER_ID);
         lenient().when(documentVersionRepository.findLedgerIdById(VERSION_ID)).thenReturn(Optional.of(LEDGER_ID));
@@ -123,6 +131,15 @@ class ReviewDecisionServiceTest {
         assertThat(ledger.getCurrentReviewEventId()).isEqualTo(PREVIOUS_APPROVAL_ID);
         assertThat(audit().getAction()).isEqualTo("VERSION_REJECTED");
         assertThat(audit().getTargetKey()).isEqualTo(String.valueOf(VERSION_ID));
+        verify(notificationService).request(new NotificationTarget(VERSION_ID, ledger.getOrganizationId()),
+                NotificationKind.REJECTED, PLANNER_ID, NEW_EVENT_ID, null, OffsetDateTime.now(CLOCK));
+    }
+
+    @Test
+    void 승인은_알림을_보내지_않는다() {
+        service.approve(VERSION_ID, PARSE_RUN_ID, 1, PLANNER_ID);
+
+        verifyNoInteractions(notificationService);
     }
 
     @Test
@@ -167,6 +184,7 @@ class ReviewDecisionServiceTest {
                 e -> assertThat(e.getErrorCode()).isEqualTo(expected));
         verify(reviewEventRepository, never()).save(any());
         verify(auditEventRepository, never()).save(any());
+        verifyNoInteractions(notificationService);
         assertThat(ledger.getCurrentReviewEventId()).isEqualTo(PREVIOUS_APPROVAL_ID);
     }
 
