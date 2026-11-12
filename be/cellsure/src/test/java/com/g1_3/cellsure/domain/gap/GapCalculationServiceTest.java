@@ -1,0 +1,211 @@
+package com.g1_3.cellsure.domain.gap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.g1_3.cellsure.domain.gap.dto.GapPolicyResponse;
+import com.g1_3.cellsure.domain.gap.entity.ComparisonKind;
+import com.g1_3.cellsure.domain.gap.entity.GapCell;
+import com.g1_3.cellsure.domain.gap.entity.GapComparison;
+import com.g1_3.cellsure.domain.gap.repository.GapCellRepository;
+import com.g1_3.cellsure.domain.gap.repository.GapComparisonRepository;
+import com.g1_3.cellsure.domain.gap.repository.GapContextQueryRepository;
+import com.g1_3.cellsure.domain.gap.service.GapCalculationService;
+import com.g1_3.cellsure.domain.version.dto.CellResponse;
+import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
+import com.g1_3.cellsure.domain.version.entity.Ledger;
+import com.g1_3.cellsure.domain.version.entity.ReviewEvent;
+import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
+import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
+import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
+import com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository;
+import com.g1_3.cellsure.domain.version.repository.ReviewEventRepository;
+import com.g1_3.cellsure.domain.version.service.ComparableCell;
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
+
+@ExtendWith(MockitoExtension.class)
+class GapCalculationServiceTest {
+
+    static final long VERSION_ID = 23L;
+    static final long LEDGER_ID = 10L;
+    static final long CYCLE_TARGET_ID = 70L;
+    static final long CURRENT_RUN = 43L;
+    static final long PLAN_EVENT = 400L;
+    static final long PLAN_RUN = 41L;
+    static final long BASELINE_EVENT = 501L;
+    static final long BASELINE_RUN = 42L;
+    static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+    static final LocalDate MAY = LocalDate.of(2026, 5, 1);
+
+    @Mock DocumentVersionRepository documentVersionRepository;
+    @Mock LedgerRepository ledgerRepository;
+    @Mock ReviewEventRepository reviewEventRepository;
+    @Mock ParsedDataQueryRepository parsedDataQueryRepository;
+    @Mock GapContextQueryRepository gapContextQueryRepository;
+    @Mock GapComparisonRepository gapComparisonRepository;
+    @Mock GapCellRepository gapCellRepository;
+
+    GapCalculationService service;
+    DocumentVersion version;
+
+    @BeforeEach
+    void setUp() {
+        service = new GapCalculationService(documentVersionRepository, ledgerRepository, reviewEventRepository,
+                parsedDataQueryRepository, gapContextQueryRepository, gapComparisonRepository, gapCellRepository,
+                CLOCK);
+        version = DocumentVersion.create(LEDGER_ID, 1L, CYCLE_TARGET_ID, 3, 22L, BASELINE_EVENT, "", null,
+                WorkflowStatus.PENDING_REVIEW, 7L, OffsetDateTime.now(CLOCK));
+        ReflectionTestUtils.setField(version, "id", VERSION_ID);
+        given(documentVersionRepository.findById(VERSION_ID)).willAnswer(i -> Optional.of(version));
+        given(ledgerRepository.findByIdForUpdate(LEDGER_ID)).willReturn(Optional.of(ledger(PLAN_EVENT)));
+        lenient().when(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).thenReturn("FULL_REVIEW");
+        lenient().when(gapComparisonRepository.save(any())).thenAnswer(i -> {
+            GapComparison saved = i.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", saved.getComparisonKind().ordinal() + 900L);
+            return saved;
+        });
+    }
+
+    @Test
+    void 계획_대비와_추정_변경_두_비교를_저장하고_계획_기준선을_버전에_고정한다() {
+        givenReadyToCalculate();
+
+        List<GapComparison> comparisons = service.calculate(VERSION_ID);
+
+        assertThat(comparisons).extracting(GapComparison::getComparisonKind)
+                .containsExactly(ComparisonKind.PLAN_VS_CURRENT, ComparisonKind.PREVIOUS_VS_CURRENT);
+        assertThat(comparisons).extracting(GapComparison::getBaselineParseRunId).containsExactly(PLAN_RUN, BASELINE_RUN);
+        assertThat(comparisons).allSatisfy(c -> {
+            assertThat(c.getCurrentParseRunId()).isEqualTo(CURRENT_RUN);
+            assertThat(c.getCycleTargetId()).isEqualTo(CYCLE_TARGET_ID);
+        });
+        assertThat(version.getPlanBaselineReviewEventId()).isEqualTo(PLAN_EVENT);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<GapCell>> saved = ArgumentCaptor.forClass(List.class);
+        verify(gapCellRepository, org.mockito.Mockito.times(2)).saveAll(saved.capture());
+        assertThat(saved.getAllValues().get(0)).singleElement()
+                .satisfies(c -> assertThat(c.getDeltaValue()).isEqualByComparingTo("50"));
+        assertThat(saved.getAllValues().get(1)).singleElement()
+                .satisfies(c -> assertThat(c.getDeltaValue()).isEqualByComparingTo("10"));
+    }
+
+    @Test
+    void 이미_계산한_수치_실행이면_다시_계산하지_않는다() {
+        given(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID)).willReturn(Optional.of(CURRENT_RUN));
+        GapComparison existing = GapComparison.create(CYCLE_TARGET_ID, CURRENT_RUN, BASELINE_RUN,
+                ComparisonKind.PREVIOUS_VS_CURRENT, "gap-engine-0.1", OffsetDateTime.now(CLOCK));
+        given(gapComparisonRepository.findByCurrentParseRunIdOrderByIdAsc(CURRENT_RUN)).willReturn(List.of(existing));
+
+        assertThat(service.calculate(VERSION_ID)).containsExactly(existing);
+        verify(gapCellRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void 첨부2_3이나_회차에_귀속되지_않은_버전은_계산하지_않는다() {
+        given(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).willReturn("PARSE_ONLY");
+        assertThat(service.calculate(VERSION_ID)).isEmpty();
+
+        given(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).willReturn("FULL_REVIEW");
+        ReflectionTestUtils.setField(version, "cycleTargetId", null);
+        assertThat(service.calculate(VERSION_ID)).isEmpty();
+        verify(gapComparisonRepository, never()).save(any());
+    }
+
+    @Test
+    void 기준_승인이_없는_종류는_건너뛴다() {
+        given(ledgerRepository.findByIdForUpdate(LEDGER_ID)).willReturn(Optional.of(ledger(null)));
+        given(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID)).willReturn(Optional.of(CURRENT_RUN));
+        given(gapContextQueryRepository.findPolicyForCycleTarget(CYCLE_TARGET_ID)).willReturn(Optional.of(policy()));
+        given(reviewEventRepository.findById(BASELINE_EVENT)).willReturn(Optional.of(event(BASELINE_EVENT, BASELINE_RUN)));
+        given(parsedDataQueryRepository.findCells(any(), any(), any())).willReturn(List.of());
+
+        assertThat(service.calculate(VERSION_ID)).extracting(GapComparison::getComparisonKind)
+                .containsExactly(ComparisonKind.PREVIOUS_VS_CURRENT);
+    }
+
+    @Test
+    void 성공한_파싱이_없으면_PROCESSING_FAILED_회차_정책이_없으면_DECISION_REQUIRED() {
+        given(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID)).willReturn(Optional.empty());
+        assertRejected(ErrorCode.PROCESSING_FAILED);
+
+        given(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID)).willReturn(Optional.of(CURRENT_RUN));
+        given(gapContextQueryRepository.findPolicyForCycleTarget(CYCLE_TARGET_ID)).willReturn(Optional.empty());
+        assertRejected(ErrorCode.DECISION_REQUIRED);
+    }
+
+    private void givenReadyToCalculate() {
+        given(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID)).willReturn(Optional.of(CURRENT_RUN));
+        given(gapContextQueryRepository.findPolicyForCycleTarget(CYCLE_TARGET_ID)).willReturn(Optional.of(policy()));
+        given(reviewEventRepository.findById(PLAN_EVENT)).willReturn(Optional.of(event(PLAN_EVENT, PLAN_RUN)));
+        given(reviewEventRepository.findById(BASELINE_EVENT)).willReturn(Optional.of(event(BASELINE_EVENT, BASELINE_RUN)));
+        // 계획100·승인140·신규150 (FR-M2-08 예시)
+        given(parsedDataQueryRepository.findCells(PLAN_RUN, null, null)).willReturn(List.of(cell(1L, "PLAN", "100")));
+        given(parsedDataQueryRepository.findCells(BASELINE_RUN, null, null))
+                .willReturn(List.of(cell(2L, "ESTIMATE", "140")));
+        given(parsedDataQueryRepository.findCells(CURRENT_RUN, null, null))
+                .willReturn(List.of(cell(3L, "ESTIMATE", "150")));
+    }
+
+    private void assertRejected(ErrorCode expected) {
+        assertThatThrownBy(() -> service.calculate(VERSION_ID)).isInstanceOfSatisfying(BusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+
+    private static Ledger ledger(Long planReviewEventId) {
+        Ledger ledger = newInstance(Ledger.class);
+        ReflectionTestUtils.setField(ledger, "id", LEDGER_ID);
+        ReflectionTestUtils.setField(ledger, "planReviewEventId", planReviewEventId);
+        return ledger;
+    }
+
+    private static ReviewEvent event(long id, long parseRunId) {
+        ReviewEvent event = newInstance(ReviewEvent.class);
+        ReflectionTestUtils.setField(event, "id", id);
+        ReflectionTestUtils.setField(event, "parseRunId", parseRunId);
+        return event;
+    }
+
+    private static GapPolicyResponse policy() {
+        return new GapPolicyResponse(1L, 1, null, null, "OR", null, null, 8L, OffsetDateTime.now(CLOCK));
+    }
+
+    private static ComparableCell cell(long id, String valueType, String value) {
+        return new ComparableCell("T-01", new CellResponse(id, 1L, id, "E5", MAY, MAY.withDayOfMonth(31), "MONTH",
+                valueType, "AMOUNT", "KRW_THOUSAND", new BigDecimal(value), value, BigDecimal.ONE, "RECOGNIZED"));
+    }
+
+    private static <T> T newInstance(Class<T> type) {
+        try {
+            var constructor = type.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            return constructor.newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}
