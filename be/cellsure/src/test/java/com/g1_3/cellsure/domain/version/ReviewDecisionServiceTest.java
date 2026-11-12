@@ -16,11 +16,15 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.g1_3.cellsure.domain.version.dto.ApprovalResponse;
+import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
+import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.user.service.UserQueryService;
+import com.g1_3.cellsure.domain.version.dto.ReviewDecisionResponse;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
 import com.g1_3.cellsure.domain.version.entity.ReviewAction;
@@ -29,12 +33,12 @@ import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
 import com.g1_3.cellsure.domain.version.repository.ReviewEventRepository;
-import com.g1_3.cellsure.domain.version.service.ApprovalService;
+import com.g1_3.cellsure.domain.version.service.ReviewDecisionService;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
 @ExtendWith(MockitoExtension.class)
-class ApprovalServiceTest {
+class ReviewDecisionServiceTest {
 
     static final long LEDGER_ID = 10L;
     static final long VERSION_ID = 21L;
@@ -54,18 +58,25 @@ class ApprovalServiceTest {
     @Mock
     ReviewEventRepository reviewEventRepository;
 
-    ApprovalService service;
+    @Mock
+    UserQueryService userQueryService;
+
+    @Mock
+    AuditEventRepository auditEventRepository;
+
+    ReviewDecisionService service;
     Ledger ledger;
     DocumentVersion version;
 
     @BeforeEach
     void setUp() {
-        service = new ApprovalService(ledgerRepository, documentVersionRepository, reviewEventRepository, CLOCK);
+        service = new ReviewDecisionService(ledgerRepository, documentVersionRepository, reviewEventRepository,
+                userQueryService, auditEventRepository, CLOCK);
         ledger = TestEntities.ledger(LEDGER_ID, 3L, PREVIOUS_APPROVAL_ID);
         version = TestEntities.version(VERSION_ID, LEDGER_ID, 2, WorkflowStatus.PENDING_REVIEW, UPLOADER_ID);
-        given(documentVersionRepository.findLedgerIdById(VERSION_ID)).willReturn(Optional.of(LEDGER_ID));
-        given(ledgerRepository.findByIdForUpdate(LEDGER_ID)).willReturn(Optional.of(ledger));
-        given(documentVersionRepository.findById(VERSION_ID)).willReturn(Optional.of(version));
+        lenient().when(documentVersionRepository.findLedgerIdById(VERSION_ID)).thenReturn(Optional.of(LEDGER_ID));
+        lenient().when(ledgerRepository.findByIdForUpdate(LEDGER_ID)).thenReturn(Optional.of(ledger));
+        lenient().when(documentVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
         lenient().when(documentVersionRepository.existsParseRun(VERSION_ID, PARSE_RUN_ID)).thenReturn(true);
         lenient().when(reviewEventRepository.save(any())).thenAnswer(invocation -> {
             ReviewEvent saved = invocation.getArgument(0);
@@ -76,7 +87,7 @@ class ApprovalServiceTest {
 
     @Test
     void 승인하면_사건을_남기고_버전은_승인_원장의_현재_반영_승인이_바뀐다() {
-        ApprovalResponse response = service.approve(VERSION_ID, PARSE_RUN_ID, 1, PLANNER_ID);
+        ReviewDecisionResponse response = service.approve(VERSION_ID, PARSE_RUN_ID, 1, PLANNER_ID);
 
         assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.APPROVED);
         assertThat(ledger.getCurrentReviewEventId()).isEqualTo(NEW_EVENT_ID);
@@ -88,6 +99,42 @@ class ApprovalServiceTest {
         assertThat(response.event().appUserId()).isEqualTo(PLANNER_ID);
         assertThat(response.ledger().currentReviewEventId()).isEqualTo(NEW_EVENT_ID);
         verify(ledgerRepository).flush();
+        assertThat(audit().getAction()).isEqualTo("VERSION_APPROVED");
+    }
+
+    @Test
+    void 경영기획이_아니면_승인도_반려도_FORBIDDEN() {
+        given(userQueryService.requirePlanner(UPLOADER_ID + 100))
+                .willThrow(new BusinessException(ErrorCode.FORBIDDEN));
+
+        assertRejected(() -> service.approve(VERSION_ID, PARSE_RUN_ID, 1, UPLOADER_ID + 100), ErrorCode.FORBIDDEN);
+        assertRejected(() -> service.reject(VERSION_ID, PARSE_RUN_ID, "사유", 1, UPLOADER_ID + 100),
+                ErrorCode.FORBIDDEN);
+    }
+
+    @Test
+    void 반려하면_사유와_함께_사건을_남기고_원장의_현재_반영_승인은_그대로다() {
+        ReviewDecisionResponse response = service.reject(VERSION_ID, PARSE_RUN_ID, "광고비 근거 부족", 1, PLANNER_ID);
+
+        assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.REJECTED);
+        assertThat(response.event().reviewEventAction()).isEqualTo(ReviewAction.REJECT);
+        assertThat(response.event().reviewEventReviewComment()).isEqualTo("광고비 근거 부족");
+        assertThat(response.event().parseRunId()).isEqualTo(PARSE_RUN_ID);
+        assertThat(ledger.getCurrentReviewEventId()).isEqualTo(PREVIOUS_APPROVAL_ID);
+        assertThat(audit().getAction()).isEqualTo("VERSION_REJECTED");
+        assertThat(audit().getTargetKey()).isEqualTo(String.valueOf(VERSION_ID));
+    }
+
+    @Test
+    void 반려_사유가_없으면_INVALID_REQUEST() {
+        assertRejected(() -> service.reject(VERSION_ID, PARSE_RUN_ID, " ", 1, PLANNER_ID), ErrorCode.INVALID_REQUEST);
+        assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.PENDING_REVIEW);
+    }
+
+    @Test
+    void 올린_사람이_반려하면_SELF_REVIEW_FORBIDDEN() {
+        assertRejected(() -> service.reject(VERSION_ID, PARSE_RUN_ID, "사유", 1, UPLOADER_ID),
+                ErrorCode.SELF_REVIEW_FORBIDDEN);
     }
 
     @Test
@@ -119,6 +166,13 @@ class ApprovalServiceTest {
         assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(expected));
         verify(reviewEventRepository, never()).save(any());
+        verify(auditEventRepository, never()).save(any());
         assertThat(ledger.getCurrentReviewEventId()).isEqualTo(PREVIOUS_APPROVAL_ID);
+    }
+
+    private AuditEvent audit() {
+        ArgumentCaptor<AuditEvent> audit = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditEventRepository).save(audit.capture());
+        return audit.getValue();
     }
 }

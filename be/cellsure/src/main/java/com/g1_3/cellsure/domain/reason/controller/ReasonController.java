@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.g1_3.cellsure.domain.reason.dto.PlanningRevisionRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonView;
 import com.g1_3.cellsure.domain.reason.service.ReasonService;
@@ -47,5 +48,13 @@ public class ReasonController {
     public ApiResponse<ReasonView> revise(@PathVariable Long gapReasonId, @RequestBody ReasonRequest request,
             @CurrentUserId Long userId) {
         return ApiResponse.ok(reasonService.revise(gapReasonId, userId, request));
+    }
+
+    /** API-RV-01 소명 정리본 분리 저장 */
+    @PostMapping("/reasons/{gapReasonId}/planning-revisions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<ReasonView> addPlanningRevision(@PathVariable Long gapReasonId,
+            @RequestBody PlanningRevisionRequest request, @CurrentUserId Long userId) {
+        return ApiResponse.ok(reasonService.addPlanningRevision(gapReasonId, userId, request));
     }
 }
