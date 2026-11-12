@@ -78,6 +78,15 @@ public class ReasonRevision {
         return revision;
     }
 
+    /** 경영기획의 소명 정리본 개정. 참고한 원문 개정을 가리키고 셀 연결은 만들지 않는다(원문 연결 보존). */
+    public static ReasonRevision planning(Long gapReasonId, int revisionNo, Long basedOnReasonRevisionId,
+            String content, Long appUserId, OffsetDateTime now) {
+        ReasonRevision revision = original(gapReasonId, revisionNo, content, appUserId, now);
+        revision.reasonKind = ReasonKind.PLANNING;
+        revision.basedOnReasonRevisionId = basedOnReasonRevisionId;
+        return revision;
+    }
+
     public boolean isOriginal() {
         return reasonKind == ReasonKind.ORIGINAL;
     }

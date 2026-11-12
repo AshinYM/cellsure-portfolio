@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.g1_3.cellsure.domain.reason.controller.ReasonController;
 import com.g1_3.cellsure.domain.reason.dto.AccountAmountResponse;
 import com.g1_3.cellsure.domain.reason.dto.GapReasonResponse;
+import com.g1_3.cellsure.domain.reason.dto.PlanningRevisionRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonGapResponse;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRevisionResponse;
@@ -107,6 +108,21 @@ class ReasonControllerTest {
                         .content(BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("DECISION_REQUIRED"));
+    }
+
+    @Test
+    void 정리본을_저장하면_201이다() throws Exception {
+        given(reasonService.addPlanningRevision(eq(900L), eq(8L), eq(new PlanningRevisionRequest(950L, "정리본"))))
+                .willReturn(VIEW);
+
+        mockMvc.perform(post("/api/v1/reasons/900/planning-revisions")
+                        .header("X-User-Id", "8")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"based_on_reason_revision_id": "950", "reason_revision_content": "정리본"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.reason.gap_reason_id").value("900"));
     }
 
     @Test

@@ -21,7 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.g1_3.cellsure.domain.version.controller.VersionReviewController;
-import com.g1_3.cellsure.domain.version.dto.ApprovalResponse;
+import com.g1_3.cellsure.domain.version.dto.ReviewDecisionResponse;
 import com.g1_3.cellsure.domain.version.dto.DocumentVersionResponse;
 import com.g1_3.cellsure.domain.version.dto.LedgerResponse;
 import com.g1_3.cellsure.domain.version.dto.ReviewEventResponse;
@@ -29,7 +29,7 @@ import com.g1_3.cellsure.domain.version.dto.ReviewHistoryResponse;
 import com.g1_3.cellsure.domain.version.dto.ReviewReasonResponse;
 import com.g1_3.cellsure.domain.version.entity.ReviewAction;
 import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
-import com.g1_3.cellsure.domain.version.service.ApprovalService;
+import com.g1_3.cellsure.domain.version.service.ReviewDecisionService;
 import com.g1_3.cellsure.domain.version.service.ReviewHistoryService;
 import com.g1_3.cellsure.global.config.JacksonConfig;
 import com.g1_3.cellsure.global.error.BusinessException;
@@ -47,14 +47,14 @@ class VersionReviewControllerTest {
     MockMvc mockMvc;
 
     @MockitoBean
-    ApprovalService approvalService;
+    ReviewDecisionService reviewDecisionService;
 
     @MockitoBean
     ReviewHistoryService reviewHistoryService;
 
     @Test
     void 승인은_201과_사건_버전_원장을_돌려준다() throws Exception {
-        given(approvalService.approve(21L, 40L, 1, 8L)).willReturn(approval());
+        given(reviewDecisionService.approve(21L, 40L, 1, 8L)).willReturn(approval());
 
         mockMvc.perform(post("/api/v1/versions/21/approvals")
                         .header("X-User-Id", "8")
@@ -89,7 +89,7 @@ class VersionReviewControllerTest {
 
     @Test
     void 올린_사람의_승인은_403_SELF_REVIEW_FORBIDDEN() throws Exception {
-        given(approvalService.approve(anyLong(), anyLong(), anyInt(), eq(7L)))
+        given(reviewDecisionService.approve(anyLong(), anyLong(), anyInt(), eq(7L)))
                 .willThrow(new BusinessException(ErrorCode.SELF_REVIEW_FORBIDDEN));
 
         mockMvc.perform(post("/api/v1/versions/21/approvals")
@@ -102,7 +102,7 @@ class VersionReviewControllerTest {
 
     @Test
     void row_version_충돌은_409_CONFLICT() throws Exception {
-        given(approvalService.approve(any(), any(), anyInt(), any()))
+        given(reviewDecisionService.approve(any(), any(), anyInt(), any()))
                 .willThrow(new BusinessException(ErrorCode.CONFLICT));
 
         mockMvc.perform(post("/api/v1/versions/21/approvals")
@@ -111,6 +111,37 @@ class VersionReviewControllerTest {
                         .content(BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("CONFLICT"));
+    }
+
+    @Test
+    void 반려는_사유와_함께_201이다() throws Exception {
+        given(reviewDecisionService.reject(21L, 40L, "근거 부족", 1, 8L)).willReturn(approval());
+
+        mockMvc.perform(post("/api/v1/versions/21/rejections")
+                        .header("X-User-Id", "8")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"parse_run_id": "40", "review_event_review_comment": "근거 부족",
+                                 "document_version_row_version": 1}
+                                """))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void 철회는_사유_없이도_201이고_필수_필드가_없으면_INVALID_REQUEST() throws Exception {
+        given(reviewDecisionService.revoke(21L, 501L, null, 2, 8L)).willReturn(approval());
+
+        mockMvc.perform(post("/api/v1/versions/21/revocations")
+                        .header("X-User-Id", "8")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"revoked_review_event_id\": \"501\", \"document_version_row_version\": 2}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/v1/versions/21/revocations")
+                        .header("X-User-Id", "8")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"document_version_row_version\": 2}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
     }
 
     @Test
@@ -139,9 +170,9 @@ class VersionReviewControllerTest {
                 .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
     }
 
-    private static ApprovalResponse approval() {
+    private static ReviewDecisionResponse approval() {
         var at = TestEntities.AT;
-        return new ApprovalResponse(
+        return new ReviewDecisionResponse(
                 new ReviewEventResponse(501L, 21L, 40L, ReviewAction.APPROVE, WorkflowStatus.PENDING_REVIEW,
                         WorkflowStatus.APPROVED, 500L, null, null, 8L, at),
                 new DocumentVersionResponse(21L, 10L, 1L, null, 2, 500L, "", null, WorkflowStatus.APPROVED, 7L, at,

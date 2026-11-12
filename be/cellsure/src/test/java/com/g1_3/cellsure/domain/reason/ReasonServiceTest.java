@@ -34,6 +34,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.reason.dto.PlanningRevisionRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonView;
 import com.g1_3.cellsure.domain.reason.entity.GapReason;
@@ -63,6 +64,7 @@ class ReasonServiceTest {
     static final long LEDGER_ID = 10L;
     static final long ORG_ID = 5L;
     static final long WRITER = 7L;
+    static final long PLANNER = 8L;
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
     @Mock DocumentVersionRepository documentVersionRepository;
@@ -215,6 +217,65 @@ class ReasonServiceTest {
         assertThatThrownBy(() -> service.list(VERSION_ID, 9L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    }
+
+    @Test
+    void 정리본은_원문을_가리키는_별도_개정으로_저장하고_셀_연결은_만들지_않는다() {
+        givenReasonWithRevisions(revision(950L, 900L, 1, ReasonKind.ORIGINAL));
+
+        service.addPlanningRevision(900L, PLANNER, new PlanningRevisionRequest(950L, "집행 시점 이동(정리)"));
+
+        ArgumentCaptor<ReasonRevision> revision = ArgumentCaptor.forClass(ReasonRevision.class);
+        verify(reasonRevisionRepository).save(revision.capture());
+        assertThat(revision.getValue().getReasonKind()).isEqualTo(ReasonKind.PLANNING);
+        assertThat(revision.getValue().getBasedOnReasonRevisionId()).isEqualTo(950L);
+        assertThat(revision.getValue().getRevisionNo()).isEqualTo(2);
+        assertThat(revision.getValue().getAppUserId()).isEqualTo(PLANNER);
+        verify(reasonGapRepository, never()).saveAll(anyList());
+        ArgumentCaptor<AuditEvent> audit = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditEventRepository).save(audit.capture());
+        assertThat(audit.getValue().getAction()).isEqualTo("GAP_REASON_PLANNING_REVISED");
+    }
+
+    @Test
+    void 불러온_뒤_담당자가_원문을_고쳤으면_정리본은_CONFLICT() {
+        givenReasonWithRevisions(revision(950L, 900L, 1, ReasonKind.ORIGINAL),
+                revision(951L, 900L, 2, ReasonKind.ORIGINAL));
+
+        assertPlanningRejected(new PlanningRevisionRequest(950L, "정리"), ErrorCode.CONFLICT);
+    }
+
+    @Test
+    void 정리본의_참고_개정이_이_소명의_원문이_아니면_INVALID_REQUEST() {
+        givenReasonWithRevisions(revision(950L, 900L, 1, ReasonKind.ORIGINAL),
+                revision(951L, 900L, 2, ReasonKind.PLANNING));
+
+        assertPlanningRejected(new PlanningRevisionRequest(951L, "정리"), ErrorCode.INVALID_REQUEST);
+        assertPlanningRejected(new PlanningRevisionRequest(777L, "정리"), ErrorCode.INVALID_REQUEST);
+        assertPlanningRejected(new PlanningRevisionRequest(950L, " "), ErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void 정리본은_경영기획만_쓴다() {
+        given(userQueryService.requirePlanner(WRITER)).willThrow(new BusinessException(ErrorCode.FORBIDDEN));
+
+        assertThatThrownBy(() -> service.addPlanningRevision(900L, WRITER, new PlanningRevisionRequest(950L, "정리")))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        verify(reasonRevisionRepository, never()).save(any());
+    }
+
+    private void givenReasonWithRevisions(ReasonRevision... revisions) {
+        given(gapReasonRepository.findById(900L)).willReturn(Optional.of(reason(900L, VERSION_ID)));
+        given(reasonRevisionRepository.findByGapReasonIdInOrderByGapReasonIdAscRevisionNoAsc(List.of(900L)))
+                .willReturn(List.of(revisions));
+    }
+
+    private void assertPlanningRejected(PlanningRevisionRequest request, ErrorCode code) {
+        assertThatThrownBy(() -> service.addPlanningRevision(900L, PLANNER, request))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
+        verify(reasonRevisionRepository, never()).save(any());
+        verify(auditEventRepository, never()).save(any());
     }
 
     private void assertRejected(ReasonRequest request, ErrorCode code) {
