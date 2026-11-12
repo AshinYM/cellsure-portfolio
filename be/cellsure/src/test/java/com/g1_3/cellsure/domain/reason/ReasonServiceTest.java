@@ -1,0 +1,239 @@
+package com.g1_3.cellsure.domain.reason;
+
+import static com.g1_3.cellsure.domain.gap.entity.ComparisonKind.PREVIOUS_VS_CURRENT;
+import static com.g1_3.cellsure.domain.reason.ReasonFixtures.cell;
+import static com.g1_3.cellsure.domain.reason.ReasonFixtures.ledger;
+import static com.g1_3.cellsure.domain.reason.ReasonFixtures.member;
+import static com.g1_3.cellsure.domain.reason.ReasonFixtures.reason;
+import static com.g1_3.cellsure.domain.reason.ReasonFixtures.revision;
+import static com.g1_3.cellsure.domain.reason.ReasonFixtures.user;
+import static com.g1_3.cellsure.domain.reason.ReasonFixtures.version;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
+import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.reason.dto.ReasonRequest;
+import com.g1_3.cellsure.domain.reason.dto.ReasonView;
+import com.g1_3.cellsure.domain.reason.entity.GapReason;
+import com.g1_3.cellsure.domain.reason.entity.ReasonGap;
+import com.g1_3.cellsure.domain.reason.entity.ReasonKind;
+import com.g1_3.cellsure.domain.reason.entity.ReasonRevision;
+import com.g1_3.cellsure.domain.reason.repository.GapReasonRepository;
+import com.g1_3.cellsure.domain.reason.repository.ReasonCellQueryRepository;
+import com.g1_3.cellsure.domain.reason.repository.ReasonGapRepository;
+import com.g1_3.cellsure.domain.reason.repository.ReasonRevisionRepository;
+import com.g1_3.cellsure.domain.reason.service.ReasonService;
+import com.g1_3.cellsure.domain.reason.service.ReasonViewAssembler;
+import com.g1_3.cellsure.domain.user.entity.UserRole;
+import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
+import com.g1_3.cellsure.domain.user.service.UserQueryService;
+import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
+import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
+import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
+import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
+
+@ExtendWith(MockitoExtension.class)
+class ReasonServiceTest {
+
+    static final long VERSION_ID = 23L;
+    static final long LEDGER_ID = 10L;
+    static final long ORG_ID = 5L;
+    static final long WRITER = 7L;
+    static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+
+    @Mock DocumentVersionRepository documentVersionRepository;
+    @Mock LedgerRepository ledgerRepository;
+    @Mock GapReasonRepository gapReasonRepository;
+    @Mock ReasonRevisionRepository reasonRevisionRepository;
+    @Mock ReasonGapRepository reasonGapRepository;
+    @Mock ReasonCellQueryRepository reasonCellQueryRepository;
+    @Mock ReasonViewAssembler reasonViewAssembler;
+    @Mock UserQueryService userQueryService;
+    @Mock OrganizationMemberRepository organizationMemberRepository;
+    @Mock AuditEventRepository auditEventRepository;
+
+    ReasonService service;
+    DocumentVersion version;
+
+    @BeforeEach
+    void setUp() {
+        service = new ReasonService(documentVersionRepository, ledgerRepository, gapReasonRepository,
+                reasonRevisionRepository, reasonGapRepository, reasonCellQueryRepository, reasonViewAssembler,
+                userQueryService, organizationMemberRepository, auditEventRepository, CLOCK);
+        version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
+        lenient().when(documentVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+        lenient().when(documentVersionRepository.findLedgerIdById(VERSION_ID)).thenReturn(Optional.of(LEDGER_ID));
+        lenient().when(ledgerRepository.findByIdForUpdate(LEDGER_ID)).thenReturn(Optional.of(ledger(LEDGER_ID, ORG_ID)));
+        lenient().when(ledgerRepository.findById(LEDGER_ID)).thenReturn(Optional.of(ledger(LEDGER_ID, ORG_ID)));
+        lenient().when(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).thenReturn("FULL_REVIEW");
+        lenient().when(userQueryService.requireActiveUser(WRITER)).thenReturn(user(WRITER, UserRole.ORG_MEMBER));
+        lenient().when(organizationMemberRepository.findByAppUserIdAndActiveTrue(WRITER))
+                .thenReturn(List.of(member(ORG_ID, WRITER)));
+        lenient().when(reasonCellQueryRepository.findCells(anyList())).thenReturn(List.of(
+                cell(301, VERSION_ID, PREVIOUS_VS_CURRENT, true, "25000", "광고비"),
+                cell(302, VERSION_ID, PREVIOUS_VS_CURRENT, true, "-30000", "인건비")));
+        lenient().when(reasonViewAssembler.linkedCellIds(anyList())).thenReturn(Set.of());
+        lenient().when(reasonViewAssembler.views(anyList()))
+                .thenReturn(List.of(new ReasonView(null, List.of(), List.of(), List.of())));
+        lenient().when(gapReasonRepository.save(any())).thenAnswer(invocation -> withId(invocation.getArgument(0), 900L));
+        lenient().when(reasonRevisionRepository.save(any()))
+                .thenAnswer(invocation -> withId(invocation.getArgument(0), 950L));
+    }
+
+    @Test
+    void 선택한_갭_셀을_묶어_소명_첫_원문_개정과_연결을_저장하고_감사_기록을_남긴다() {
+        service.create(VERSION_ID, WRITER, new ReasonRequest("캠페인 집행 시점 변경", List.of(301L, 302L)));
+
+        ArgumentCaptor<GapReason> reason = ArgumentCaptor.forClass(GapReason.class);
+        verify(gapReasonRepository).save(reason.capture());
+        assertThat(reason.getValue().getDocumentVersionId()).isEqualTo(VERSION_ID);
+        assertThat(reason.getValue().getAppUserId()).isEqualTo(WRITER);
+
+        ArgumentCaptor<ReasonRevision> revision = ArgumentCaptor.forClass(ReasonRevision.class);
+        verify(reasonRevisionRepository).save(revision.capture());
+        assertThat(revision.getValue().getGapReasonId()).isEqualTo(900L);
+        assertThat(revision.getValue().getRevisionNo()).isEqualTo(1);
+        assertThat(revision.getValue().getReasonKind()).isEqualTo(ReasonKind.ORIGINAL);
+        assertThat(revision.getValue().getBasedOnReasonRevisionId()).isNull();
+        assertThat(revision.getValue().getRowVersion()).isEqualTo(1);
+
+        assertThat(savedLinks()).extracting(ReasonGap::getReasonRevisionId, ReasonGap::getGapCellId)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(950L, 301L),
+                        org.assertj.core.groups.Tuple.tuple(950L, 302L));
+
+        ArgumentCaptor<AuditEvent> audit = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditEventRepository).save(audit.capture());
+        assertThat(audit.getValue().getAction()).isEqualTo("GAP_REASON_CREATED");
+        assertThat(audit.getValue().getTargetKey()).isEqualTo("900");
+    }
+
+    @Test
+    void 개정은_묶음_안의_다음_번호로_저장하고_자기_소명의_기존_연결은_다중_소명으로_보지_않는다() {
+        GapReason own = reason(900L, VERSION_ID);
+        GapReason other = reason(901L, VERSION_ID);
+        given(gapReasonRepository.findById(900L)).willReturn(Optional.of(own));
+        given(gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(VERSION_ID)).willReturn(List.of(own, other));
+        given(reasonViewAssembler.linkedCellIds(List.of(other))).willReturn(Set.of(399L));
+        given(reasonRevisionRepository.findByGapReasonIdInOrderByGapReasonIdAscRevisionNoAsc(List.of(900L)))
+                .willReturn(List.of(revision(950L, 900L, 1, ReasonKind.ORIGINAL),
+                        revision(951L, 900L, 2, ReasonKind.PLANNING)));
+
+        service.revise(900L, WRITER, new ReasonRequest("집행 시점 변경(보완)", List.of(301L)));
+
+        ArgumentCaptor<ReasonRevision> revision = ArgumentCaptor.forClass(ReasonRevision.class);
+        verify(reasonRevisionRepository).save(revision.capture());
+        assertThat(revision.getValue().getRevisionNo()).isEqualTo(3);
+        assertThat(revision.getValue().getContent()).isEqualTo("집행 시점 변경(보완)");
+        assertThat(savedLinks()).extracting(ReasonGap::getGapCellId).containsExactly(301L);
+        verify(reasonViewAssembler).linkedCellIds(List.of(other));
+    }
+
+    @Test
+    void 다른_소명에_연결된_셀은_다중_소명_미결이라_DECISION_REQUIRED다() {
+        given(reasonViewAssembler.linkedCellIds(anyList())).willReturn(Set.of(302L));
+
+        assertRejected(new ReasonRequest("사유", List.of(301L, 302L)), ErrorCode.DECISION_REQUIRED);
+    }
+
+    @Test
+    void 기준을_넘지_않은_셀_연결은_미결이라_DECISION_REQUIRED다() {
+        given(reasonCellQueryRepository.findCells(anyList()))
+                .willReturn(List.of(cell(301, VERSION_ID, PREVIOUS_VS_CURRENT, false, "100", "광고비")));
+
+        assertRejected(new ReasonRequest("사유", List.of(301L)), ErrorCode.DECISION_REQUIRED);
+    }
+
+    @Test
+    void 다른_버전이나_없는_갭_셀은_INVALID_REQUEST다() {
+        given(reasonCellQueryRepository.findCells(anyList()))
+                .willReturn(List.of(cell(301, 99L, PREVIOUS_VS_CURRENT, true, "25000", "광고비")));
+
+        assertRejected(new ReasonRequest("사유", List.of(301L)), ErrorCode.INVALID_REQUEST);
+        assertRejected(new ReasonRequest("사유", List.of(777L)), ErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void 내용이_비었거나_셀이_없거나_중복이면_INVALID_REQUEST다() {
+        assertRejected(new ReasonRequest(" ", List.of(301L)), ErrorCode.INVALID_REQUEST);
+        assertRejected(new ReasonRequest("사유", List.of()), ErrorCode.INVALID_REQUEST);
+        assertRejected(new ReasonRequest("사유", List.of(301L, 301L)), ErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void 제출_조직_담당자가_아니면_FORBIDDEN이다() {
+        given(organizationMemberRepository.findByAppUserIdAndActiveTrue(WRITER)).willReturn(List.of(member(6L, WRITER)));
+
+        assertRejected(new ReasonRequest("사유", List.of(301L)), ErrorCode.FORBIDDEN);
+    }
+
+    @Test
+    void 검토_대기가_아닌_버전은_CONFLICT다() {
+        ReflectionTestUtils.setField(version, "workflowStatus", WorkflowStatus.SUPERSEDED);
+
+        assertRejected(new ReasonRequest("사유", List.of(301L)), ErrorCode.CONFLICT);
+    }
+
+    @Test
+    void 첨부2_3에는_소명을_쓰지_않는다() {
+        given(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).willReturn("PARSE_ONLY");
+
+        assertRejected(new ReasonRequest("사유", List.of(301L)), ErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void 조회는_경영기획이면_조직과_관계없이_되고_다른_조직_담당자는_FORBIDDEN이다() {
+        given(userQueryService.requireActiveUser(8L)).willReturn(user(8L, UserRole.PLANNER));
+        given(userQueryService.requireActiveUser(9L)).willReturn(user(9L, UserRole.ORG_MEMBER));
+        given(gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(VERSION_ID))
+                .willReturn(List.of(reason(900L, VERSION_ID)));
+
+        assertThat(service.list(VERSION_ID, 8L)).hasSize(1);
+        assertThatThrownBy(() -> service.list(VERSION_ID, 9L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    }
+
+    private void assertRejected(ReasonRequest request, ErrorCode code) {
+        assertThatThrownBy(() -> service.create(VERSION_ID, WRITER, request))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
+        verify(gapReasonRepository, never()).save(any());
+        verify(reasonGapRepository, never()).saveAll(anyList());
+        verify(auditEventRepository, never()).save(any());
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<ReasonGap> savedLinks() {
+        ArgumentCaptor<List<ReasonGap>> links = ArgumentCaptor.forClass(List.class);
+        verify(reasonGapRepository).saveAll(links.capture());
+        return links.getValue();
+    }
+
+    private static <T> T withId(T entity, long id) {
+        ReflectionTestUtils.setField(entity, "id", id);
+        return entity;
+    }
+}
