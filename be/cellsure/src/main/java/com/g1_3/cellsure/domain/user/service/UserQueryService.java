@@ -116,7 +116,9 @@ public class UserQueryService {
         return new IdentityResponse(
                 UserResponse.from(user),
                 members.stream().map(MembershipResponse::from).toList(),
-                members.stream().map(m -> OrganizationResponse.from(organizationsById.get(m.getOrganizationId())))
+                // 해제된 배정은 다시 활성화할 수 있게 memberships에는 남기되, 담당 조직으로는 보여 주지 않는다.
+                members.stream().filter(OrganizationMember::isActive)
+                        .map(m -> OrganizationResponse.from(organizationsById.get(m.getOrganizationId())))
                         .toList());
     }
 
