@@ -18,12 +18,19 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.g1_3.cellsure.domain.version.controller.LedgerController;
+import com.g1_3.cellsure.domain.version.dto.BaselineResponse;
 import com.g1_3.cellsure.domain.version.dto.DocumentVersionResponse;
 import com.g1_3.cellsure.domain.version.dto.LedgerResponse;
 import com.g1_3.cellsure.domain.version.dto.LineageResponse;
+import com.g1_3.cellsure.domain.version.dto.ParseRunResponse;
+import com.g1_3.cellsure.domain.version.dto.ReviewEventResponse;
+import com.g1_3.cellsure.domain.version.entity.ReviewAction;
+import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
+import com.g1_3.cellsure.domain.version.service.BaselineService;
 import com.g1_3.cellsure.domain.version.service.LedgerQueryService;
 import com.g1_3.cellsure.domain.version.service.LedgerQueryService.LedgerFilter;
 import com.g1_3.cellsure.domain.version.service.LedgerQueryService.LedgerPage;
+import com.g1_3.cellsure.domain.version.service.Page;
 import com.g1_3.cellsure.global.config.JacksonConfig;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
@@ -40,6 +47,9 @@ class LedgerControllerTest {
 
     @MockitoBean
     LedgerQueryService ledgerQueryService;
+
+    @MockitoBean
+    BaselineService baselineService;
 
     @Test
     void 원장_목록은_필터와_커서를_넘기고_next_cursor를_meta에_싣는다() throws Exception {
@@ -84,6 +94,45 @@ class LedgerControllerTest {
         mockMvc.perform(get("/api/v1/ledgers/999/lineage"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void 기준_버전은_원장_승인_사건_버전_수치_실행을_담는다() throws Exception {
+        DocumentVersionResponse v1 = new DocumentVersionResponse(21L, 1L, 8L, null, 1, null, "", null, null,
+                7L, AT, null, null, null, AT, 2);
+        ReviewEventResponse approval = new ReviewEventResponse(501L, 21L, 40L, ReviewAction.APPROVE,
+                WorkflowStatus.PENDING_REVIEW, WorkflowStatus.APPROVED, null, null, null, 8L, AT);
+        given(baselineService.baseline(1L, null, null)).willReturn(new BaselineResponse(LEDGER, approval, v1,
+                new ParseRunResponse(40L, 21L, 3L, "0.1.0", "SUCCEEDED", 10, 9, AT, AT)));
+
+        mockMvc.perform(get("/api/v1/ledgers/1/baseline"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.review_event.review_event_id").value("501"))
+                .andExpect(jsonPath("$.data.version.document_version_id").value("21"))
+                .andExpect(jsonPath("$.data.parse_run.parse_run_id").value("40"))
+                .andExpect(jsonPath("$.data.parse_run.parse_run_recognized_cell_count").value(9));
+    }
+
+    @Test
+    void 시점_지정_기준_버전은_DECISION_REQUIRED() throws Exception {
+        given(baselineService.baseline(1L, null, "2026-05-01"))
+                .willThrow(new BusinessException(ErrorCode.DECISION_REQUIRED));
+
+        mockMvc.perform(get("/api/v1/ledgers/1/baseline").param("as_of", "2026-05-01"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DECISION_REQUIRED"));
+    }
+
+    @Test
+    void 승인_목록은_사건과_next_cursor를_돌려준다() throws Exception {
+        ReviewEventResponse approval = new ReviewEventResponse(501L, 21L, 40L, ReviewAction.APPROVE,
+                WorkflowStatus.PENDING_REVIEW, WorkflowStatus.APPROVED, null, null, null, 8L, AT);
+        given(baselineService.approvals(1L, null, 1)).willReturn(new Page<>(List.of(approval), "501"));
+
+        mockMvc.perform(get("/api/v1/ledgers/1/approvals").param("page_size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].review_event_action").value("APPROVE"))
+                .andExpect(jsonPath("$.meta.next_cursor").value("501"));
     }
 
     @Test
