@@ -145,6 +145,17 @@ public class DocumentVersion {
         return event;
     }
 
+    /**
+     * 계획 대비 갭에 쓴 연초 계획 승인을 처음 계산할 때 고정한다. 이후 원장의 계획 승인이 바뀌어도
+     * 이 버전의 계획 대비 갭은 같은 기준으로 재현된다.
+     */
+    public void fixPlanBaseline(Long planReviewEventId, OffsetDateTime now) {
+        if (planBaselineReviewEventId == null && planReviewEventId != null) {
+            planBaselineReviewEventId = planReviewEventId;
+            updatedAt = now;
+        }
+    }
+
     private ReviewEvent transition(ReviewAction action, WorkflowStatus to, Long parseRunId,
             Long previousApprovalReviewEventId, Long revokedReviewEventId, String comment, Long actorId,
             OffsetDateTime now) {
