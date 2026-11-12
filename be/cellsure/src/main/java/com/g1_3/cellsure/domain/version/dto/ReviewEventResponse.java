@@ -2,16 +2,18 @@ package com.g1_3.cellsure.domain.version.dto;
 
 import java.time.OffsetDateTime;
 
+import com.g1_3.cellsure.domain.version.entity.ReviewAction;
 import com.g1_3.cellsure.domain.version.entity.ReviewEvent;
+import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 
 /** API 명세 공통 스키마 ReviewEvent */
 public record ReviewEventResponse(
         Long reviewEventId,
         Long documentVersionId,
         Long parseRunId,
-        String reviewEventAction,
-        String reviewEventFromStatus,
-        String reviewEventToStatus,
+        ReviewAction reviewEventAction,
+        WorkflowStatus reviewEventFromStatus,
+        WorkflowStatus reviewEventToStatus,
         Long previousApprovalReviewEventId,
         Long revokedReviewEventId,
         String reviewEventReviewComment,
