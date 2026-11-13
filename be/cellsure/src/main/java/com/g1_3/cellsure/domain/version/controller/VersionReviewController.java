@@ -16,6 +16,7 @@ import com.g1_3.cellsure.domain.version.dto.ReviewHistoryResponse;
 import com.g1_3.cellsure.domain.version.dto.RevocationRequest;
 import com.g1_3.cellsure.domain.version.service.ReviewDecisionService;
 import com.g1_3.cellsure.domain.version.service.ReviewHistoryService;
+import com.g1_3.cellsure.domain.version.service.VersionAccessService;
 import com.g1_3.cellsure.global.auth.CurrentUserId;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
@@ -27,10 +28,13 @@ public class VersionReviewController {
 
     private final ReviewDecisionService reviewDecisionService;
     private final ReviewHistoryService reviewHistoryService;
+    private final VersionAccessService versionAccessService;
 
-    public VersionReviewController(ReviewDecisionService reviewDecisionService, ReviewHistoryService reviewHistoryService) {
+    public VersionReviewController(ReviewDecisionService reviewDecisionService, ReviewHistoryService reviewHistoryService,
+            VersionAccessService versionAccessService) {
         this.reviewDecisionService = reviewDecisionService;
         this.reviewHistoryService = reviewHistoryService;
+        this.versionAccessService = versionAccessService;
     }
 
     /** API-RV-02 파일 전체 승인 = 기준 버전 지정 */
@@ -74,7 +78,9 @@ public class VersionReviewController {
 
     /** API-SY-04 버전 판단 이력·당시 소명 참조 */
     @GetMapping("/review-history")
-    public ApiResponse<ReviewHistoryResponse> reviewHistory(@PathVariable Long documentVersionId) {
+    public ApiResponse<ReviewHistoryResponse> reviewHistory(@PathVariable Long documentVersionId,
+            @CurrentUserId Long userId) {
+        versionAccessService.requireVersion(userId, documentVersionId);
         return ApiResponse.ok(reviewHistoryService.history(documentVersionId));
     }
 }

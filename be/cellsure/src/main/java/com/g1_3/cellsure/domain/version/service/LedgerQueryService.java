@@ -2,6 +2,7 @@ package com.g1_3.cellsure.domain.version.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.criteria.Predicate;
 
@@ -59,6 +60,11 @@ public class LedgerQueryService {
             if (filter.organizationId() != null) {
                 predicates.add(cb.equal(root.get("organizationId"), filter.organizationId()));
             }
+            if (filter.visibleOrganizationIds() != null) {
+                // 빈 IN 절은 DB마다 다르게 해석되므로 담당 조직이 없으면 거짓 조건으로 둔다.
+                predicates.add(filter.visibleOrganizationIds().isEmpty() ? cb.disjunction()
+                        : root.get("organizationId").in(filter.visibleOrganizationIds()));
+            }
             if (filter.templateId() != null) {
                 predicates.add(cb.equal(root.get("templateId"), filter.templateId()));
             }
@@ -103,7 +109,13 @@ public class LedgerQueryService {
         return ledgers.stream().map(LedgerResponse::from).toList();
     }
 
-    public record LedgerFilter(Long organizationId, Long templateId, Integer planningYear) {
+    /** visibleOrganizationIds: 열람 범위(FR-M8-03). null이면 제한 없음(경영기획). */
+    public record LedgerFilter(Long organizationId, Long templateId, Integer planningYear,
+            Set<Long> visibleOrganizationIds) {
+
+        public LedgerFilter {
+            visibleOrganizationIds = visibleOrganizationIds == null ? null : Set.copyOf(visibleOrganizationIds);
+        }
     }
 
     public record LedgerPage(List<LedgerResponse> items, String nextCursor) {
