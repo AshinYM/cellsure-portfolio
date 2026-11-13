@@ -1,6 +1,8 @@
 package com.g1_3.cellsure.domain.gap;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -27,6 +29,7 @@ import com.g1_3.cellsure.domain.gap.entity.ChangeKind;
 import com.g1_3.cellsure.domain.gap.entity.ComparisonKind;
 import com.g1_3.cellsure.domain.gap.service.GapQueryService;
 import com.g1_3.cellsure.domain.version.dto.DocumentVersionResponse;
+import com.g1_3.cellsure.domain.version.service.VersionAccessService;
 import com.g1_3.cellsure.global.config.JacksonConfig;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
@@ -39,6 +42,9 @@ class GapControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @MockitoBean
+    VersionAccessService versionAccessService;
 
     @MockitoBean
     GapQueryService gapQueryService;
@@ -56,7 +62,7 @@ class GapControllerTest {
                         AT),
                 List.of()));
 
-        mockMvc.perform(get("/api/v1/versions/23/gaps"))
+        mockMvc.perform(get("/api/v1/versions/23/gaps").header("X-User-Id", "8"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.comparisons[0].gap_comparison_comparison_kind")
                         .value("PREVIOUS_VS_CURRENT"))
@@ -72,7 +78,17 @@ class GapControllerTest {
     void 없는_버전이면_NOT_FOUND() throws Exception {
         given(gapQueryService.gaps(999L)).willThrow(new BusinessException(ErrorCode.NOT_FOUND));
 
-        mockMvc.perform(get("/api/v1/versions/999/gaps"))
+        mockMvc.perform(get("/api/v1/versions/999/gaps").header("X-User-Id", "8"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 다른_조직_버전의_갭은_FORBIDDEN이고_조회하지_않는다() throws Exception {
+        willThrow(new BusinessException(ErrorCode.FORBIDDEN)).given(versionAccessService).requireVersion(8L, 23L);
+
+        mockMvc.perform(get("/api/v1/versions/23/gaps").header("X-User-Id", "8"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        verifyNoInteractions(gapQueryService);
     }
 }
