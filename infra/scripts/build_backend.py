@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-BACKEND = ROOT / 'be'
+BACKEND = ROOT / 'be/cellsure'
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
     if not any((BACKEND / f).is_file() for f in ['build.gradle', 'build.gradle.kts']):
         missing.append('build.gradle or build.gradle.kts')
     if missing:
-        parser.error('Backend project not ready; required in be/: ' + ', '.join(missing))
+        parser.error('Backend project not ready; required in be/cellsure/: ' + ', '.join(missing))
     version = subprocess.run(['java', '-version'], capture_output=True, text=True, check=True)
     if not re.search(r'version "21(?:\.|"|\+)', version.stderr + version.stdout):
         parser.error('Select JDK 21 via JAVA_HOME/PATH before building.')
@@ -30,7 +30,7 @@ def main():
                    cwd=BACKEND, check=True)
     jars = [p for p in (BACKEND / 'build/libs').glob('*.jar') if not p.name.endswith('-plain.jar')]
     if len(jars) != 1:
-        parser.error('Expected one executable bootJar under be/build/libs; found ' + str(len(jars)))
+        parser.error('Expected one executable bootJar under be/cellsure/build/libs; found ' + str(len(jars)))
     with tempfile.TemporaryDirectory(prefix='cellsure-backend-image-') as temp:
         context = Path(temp)
         shutil.copyfile(jars[0], context / 'app.jar')

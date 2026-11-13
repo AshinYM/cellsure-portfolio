@@ -1,10 +1,10 @@
 name: Backend Java 21 Gradle
 on:
   pull_request:
-    paths: ['be/**', 'infra/containers/backend.Dockerfile', 'infra/scripts/build_backend.py', '.github/workflows/backend.yml']
+    paths: ['be/**', 'infra/containers/backend.Dockerfile', 'infra/scripts/build_backend.py', 'infra/scripts/tests/test_build_backend.py', '.github/workflows/backend.yml']
   push:
     branches: [main]
-    paths: ['be/**', 'infra/containers/backend.Dockerfile', 'infra/scripts/build_backend.py', '.github/workflows/backend.yml']
+    paths: ['be/**', 'infra/containers/backend.Dockerfile', 'infra/scripts/build_backend.py', 'infra/scripts/tests/test_build_backend.py', '.github/workflows/backend.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,30 +12,29 @@ concurrency:
   group: backend-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  detect:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    outputs:
-      available: ${{ steps.project.outputs.available }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - id: project
-        name: Detect backend bootstrap
-        shell: bash
-        run: |
-          if [[ -f be/gradlew || -f be/build.gradle || -f be/build.gradle.kts || -d be/src ]]; then
-            echo 'available=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'available=false' >> "$GITHUB_OUTPUT"
-            echo 'Backend application is not initialized. Gradle tests and image build are SKIPPED.' >> "$GITHUB_STEP_SUMMARY"
-          fi
   build:
-    needs: detect
-    if: needs.detect.outputs.available == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17.11-bookworm@sha256:73bedc9eaa0121b92b9b26bb52e5141b3f6f37479c7ef913c0160455763ca80a
+        env:
+          POSTGRES_DB: cellsure_ci
+          POSTGRES_USER: cellsure_ci
+          # Disposable CI-only credentials; never used by a shared database.
+          POSTGRES_PASSWORD: cellsure_ci_only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U cellsure_ci -d cellsure_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DB_HOST: 127.0.0.1
+      DB_NAME: cellsure_ci
+      DB_USERNAME: cellsure_ci
+      DB_PASSWORD: cellsure_ci_only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -44,5 +43,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Verify backend build entry point
+        run: python3 -m unittest discover -s infra/scripts/tests -p 'test_build_backend.py'
       - name: Gradle tests, bootJar and local runtime image
+        env:
+          DB_PORT: ${{ job.services.postgres.ports[5432] }}
         run: python3 infra/scripts/build_backend.py --tag cellsure-backend:ci

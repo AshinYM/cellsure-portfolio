@@ -1,0 +1,171 @@
+import { useState } from 'react'
+import { api } from '../../api/endpoints'
+import type { ReasonView } from '../../api/schema'
+import { useSession } from '../../app/session'
+import { Icon } from '../../components/Icon'
+import { Dialog, Field, useAction, useToast } from '../../components/ui'
+import { label, WORKFLOW } from '../../domain/codes'
+import { formatDateTime } from '../../domain/format'
+import { splitRevisions, type GapEntry } from '../../domain/marks'
+import { amountSummary, GapList, ReasonList } from './GapList'
+import { approvalEventOf, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
+import type { Jump } from './VersionWorkspace'
+
+type Props = {
+  data: VersionData
+  entries: GapEntry[]
+  onJump: Jump
+  highlightedReasonId: string | null
+  onHighlight: (reasonId: string | null) => void
+  reload: () => void
+}
+
+type Decision = 'approve' | 'reject' | 'revoke'
+
+/** 소명 원문은 읽기 전용으로 두고, 경영기획 정리본을 따로 저장한다(FR-M3-11). */
+function ReasonDetail({ view, reload }: { view: ReasonView; reload: () => void }) {
+  const { original, planning } = splitRevisions(view)
+  const [draft, setDraft] = useState(planning?.reason_revision_content ?? original?.reason_revision_content ?? '')
+  const save = useAction()
+  const notify = useToast()
+  if (!original) return null
+  const savePlanning = () => save.run(async () => {
+    await api.savePlanningRevision(view.reason.gap_reason_id, { based_on_reason_revision_id: original.reason_revision_id, reason_revision_content: draft })
+    notify('소명 정리본을 저장했습니다. 조직 소명 원문은 그대로 남습니다.')
+    reload()
+  })
+  return (
+    <>
+      <p className="label muted" style={{ marginBottom: 4 }}>조직 소명 원문 · {amountSummary(view)}</p>
+      <p className="quote" style={{ marginBottom: 12 }}>{original.reason_revision_content}</p>
+      <Field label="소명 정리본" hint={planning ? `${formatDateTime(planning.reason_revision_written_at)} 저장본` : '처음에는 조직 소명을 불러옵니다. 고쳐서 따로 저장하세요.'} error={save.error}>
+        {(props) => <textarea {...props} value={draft} onChange={(event) => setDraft(event.target.value)} />}
+      </Field>
+      <div className="row-actions">
+        <button type="button" className="btn primary" disabled={save.busy || draft.trim() === ''} onClick={savePlanning}>{save.busy ? '저장하는 중…' : '정리본 저장'}</button>
+        <button type="button" className="btn quiet" onClick={() => setDraft(original.reason_revision_content)}>원문 다시 불러오기</button>
+      </div>
+    </>
+  )
+}
+
+function History({ data }: { data: VersionData }) {
+  const { userName } = useSession()
+  const { lineage } = data
+  const versionNo = (versionId: string) => lineage.versions.find((v) => v.document_version_id === versionId)?.document_version_version_no
+  const items = [
+    ...lineage.versions.map((v) => ({ at: v.document_version_created_at, kind: `v${v.document_version_version_no} 파일 코멘트`, text: v.document_version_upload_comment, by: v.app_user_id })),
+    ...lineage.review_events.map((e) => ({ at: e.review_event_acted_at, kind: `v${versionNo(e.document_version_id)} ${label(e.review_event_action)}`, text: e.review_event_review_comment ?? '', by: e.app_user_id })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
+  return (
+    <dl className="kv">
+      {items.map((item, index) => (
+        <div key={index} style={{ display: 'contents' }}>
+          <dt>{formatDateTime(item.at)}</dt>
+          <dd><b>{item.kind}</b> {item.text && `“${item.text}”`} <span className="muted">· {userName(item.by)}</span></dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+const DONE: Record<Decision, (organization: string, versionNo: number) => string> = {
+  approve: (organization, versionNo) => `승인했습니다. ${organization}의 현재 반영 버전은 v${versionNo}입니다.`,
+  reject: () => '반려했습니다. 책임 정·부에게 반려 알림을 보냅니다.',
+  revoke: () => '승인을 철회했습니다. 철회 기록이 남았습니다.',
+}
+
+type DecisionDialogProps = { decision: Decision; data: VersionData; organization: string; onClose: () => void; onDone: () => void }
+
+/** 판단 확인 상자. 무엇이 바뀌는지 먼저 보여 주고 확인받는다. */
+function DecisionDialog({ decision, data, organization, onClose, onDone }: DecisionDialogProps) {
+  const { recognition, lineage } = data
+  const version = recognition.version
+  const [comment, setComment] = useState('')
+  const action = useAction()
+  const notify = useToast()
+  const approval = approvalEventOf(lineage, version.document_version_id)
+  const current = versionOfEvent(lineage, lineage.ledger.current_review_event_id)
+
+  const confirm = () => action.run(async () => {
+    const base = { parse_run_id: recognition.parse_run.parse_run_id, document_version_row_version: version.document_version_row_version }
+    if (decision === 'approve') await api.approve(version.document_version_id, base)
+    if (decision === 'reject') await api.reject(version.document_version_id, { ...base, review_event_review_comment: comment })
+    if (decision === 'revoke' && approval) await api.revoke(version.document_version_id, { revoked_review_event_id: approval.review_event_id, document_version_row_version: version.document_version_row_version })
+    notify(DONE[decision](organization, version.document_version_version_no))
+    onDone()
+  })
+  const error = action.error && <p className="form-error" role="alert">{action.error}</p>
+
+  if (decision === 'approve') {
+    return (
+      <Dialog title="이 버전을 승인합니다" onClose={onClose} actions={<button type="button" className="btn primary" disabled={action.busy} onClick={confirm}>{action.busy ? '승인하는 중…' : '승인'}</button>}>
+        <p>{organization}의 현재 반영 버전이 <b>{versionLabel(current)} → v{version.document_version_version_no}</b>로 바뀝니다. 이전 버전은 이력으로 남습니다.</p>
+        {error}
+      </Dialog>
+    )
+  }
+  if (decision === 'reject') {
+    return (
+      <Dialog title="이 버전을 반려합니다" onClose={onClose} actions={<button type="button" className="btn danger" disabled={action.busy || comment.trim() === ''} onClick={confirm}>{action.busy ? '반려하는 중…' : '반려'}</button>}>
+        <Field label="반려 사유" hint={`${organization} 책임 정·부에게 반려 알림이 갑니다.`} error={action.error}>
+          {(props) => <textarea {...props} required value={comment} onChange={(event) => setComment(event.target.value)} />}
+        </Field>
+      </Dialog>
+    )
+  }
+  return (
+    <Dialog title="승인을 철회합니다" onClose={onClose} actions={<button type="button" className="btn danger" disabled={action.busy} onClick={confirm}>{action.busy ? '철회하는 중…' : '승인 철회'}</button>}>
+      <p>승인 바로 이전 상태로 되돌리고 철회 기록을 남깁니다. 저장해 둔 시나리오는 저장 시점의 스냅샷이라 바뀌지 않습니다.</p>
+      {error}
+    </Dialog>
+  )
+}
+
+/** 검토·승인(UI-11)의 오른쪽. 승인·반려·철회는 파일 전체 단위다. */
+export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHighlight, reload }: Props) {
+  const { identity, orgName } = useSession()
+  const { recognition, lineage, reasons } = data
+  const version = recognition.version
+  const [decision, setDecision] = useState<Decision | null>(null)
+  const status = version.document_version_workflow_status
+  const isOwnUpload = version.app_user_id === identity.user.app_user_id
+  const selectedReason = reasons.find((r) => r.reason.gap_reason_id === highlightedReasonId)
+  const finish = () => {
+    setDecision(null)
+    reload()
+  }
+  return (
+    <>
+      <section className="section">
+        <h2>소명<small>누르면 연결된 셀이 강조됩니다</small></h2>
+        <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
+        {selectedReason && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} /></div>}
+      </section>
+      <section className="section">
+        <h2>갭 셀</h2>
+        <GapList entries={entries} onPick={(entry) => onJump(entry.sheetId, entry.address)} />
+      </section>
+      <section className="section">
+        <h2>판단<small>파일 전체 단위</small></h2>
+        {status === WORKFLOW.PENDING && (
+          <>
+            {isOwnUpload && <p className="muted" style={{ marginBottom: 8 }}>올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다.</p>}
+            <div className="row-actions">
+              <button type="button" className="btn primary" disabled={isOwnUpload} onClick={() => setDecision('approve')}><Icon name="check" size={15} />승인</button>
+              <button type="button" className="btn danger" disabled={isOwnUpload} onClick={() => setDecision('reject')}><Icon name="close" size={15} />반려</button>
+            </div>
+          </>
+        )}
+        {status === WORKFLOW.APPROVED && approvalEventOf(lineage, version.document_version_id) && <button type="button" className="btn" onClick={() => setDecision('revoke')}>승인 철회</button>}
+        {status === WORKFLOW.REJECTED && <p className="muted">반려한 버전입니다. 조직이 새 버전을 올리면 다시 검토합니다.</p>}
+        {status === WORKFLOW.SUPERSEDED && <p className="muted">대체된 버전이라 판단할 수 없습니다.</p>}
+      </section>
+      <section className="section">
+        <h2>이 원장의 판단 이력</h2>
+        <History data={data} />
+      </section>
+      {decision && <DecisionDialog key={decision} decision={decision} data={data} organization={orgName(lineage.ledger.organization_id)} onClose={() => setDecision(null)} onDone={finish} />}
+    </>
+  )
+}
