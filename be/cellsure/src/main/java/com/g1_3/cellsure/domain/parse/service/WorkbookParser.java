@@ -1,0 +1,159 @@
+package com.g1_3.cellsure.domain.parse.service;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import com.g1_3.cellsure.domain.parse.layout.TemplateLayout;
+import com.g1_3.cellsure.domain.parse.layout.TemplateLayout.DataSheet;
+import com.g1_3.cellsure.domain.parse.model.ParseWarning;
+import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
+import com.g1_3.cellsure.domain.parse.model.ParsedCell;
+import com.g1_3.cellsure.domain.parse.model.ParsedRow;
+import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook;
+import com.g1_3.cellsure.domain.parse.model.RowAccount;
+import com.g1_3.cellsure.domain.parse.model.RowOrganization;
+import com.g1_3.cellsure.domain.parse.model.ValueType;
+import com.g1_3.cellsure.domain.parse.service.PeriodColumns.PeriodColumn;
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
+
+/**
+ * 양식 설정대로 엑셀을 읽어 줄마다 조직·계정, 칸마다 기간·값 유형을 붙인다(CELL-64, FR-M1-01·05·06·07).
+ * LLM 없이 설정(규칙)만으로 읽는다. 해석하지 못한 부분은 멈추지 않고 경고로 남긴다(업로드는 막지 않음).
+ * DB 적재·단위 정규화는 CELL-65가 한다.
+ */
+@Component
+public class WorkbookParser {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkbookParser.class);
+    private static final RowOrganization NO_ORGANIZATION = new RowOrganization(null, null, null, null, null, null);
+
+    /**
+     * @param submittedBoundary 제출할 때 사용자가 지정한 실적 마지막 월. 없으면 null.
+     *                          답안지에서 읽은 값과 다르면 지정값을 쓰고 경고한다(D-18).
+     */
+    public ParsedWorkbook parse(TemplateLayout layout, InputStream file, YearMonth submittedBoundary) {
+        try (Workbook workbook = open(file)) {
+            return parse(layout, workbook, submittedBoundary);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static ParsedWorkbook parse(TemplateLayout layout, Workbook workbook, YearMonth submittedBoundary) {
+        List<ParseWarning> warnings = new ArrayList<>();
+        YearMonth boundary = resolveBoundary(layout, BoundaryReader.read(workbook, layout.boundarySheet()),
+                submittedBoundary, warnings);
+        CodeBook codes = CodeBook.read(workbook, layout.codeSheets(), warnings);
+        List<ParsedRow> rows = new ArrayList<>();
+        for (DataSheet dataSheet : layout.dataSheets()) {
+            Sheet sheet = workbook.getSheet(dataSheet.sheet());
+            if (sheet == null) {
+                warnings.add(new ParseWarning(ParseWarningCode.SHEET_MISSING, dataSheet.sheet(), null, "시트가 없습니다."));
+                continue;
+            }
+            rows.addAll(readRows(sheet, dataSheet, codes, boundary, warnings));
+        }
+        return new ParsedWorkbook(boundary, rows, warnings);
+    }
+
+    private static Workbook open(InputStream file) {
+        try {
+            return new XSSFWorkbook(file);
+        } catch (IOException | RuntimeException e) {
+            // 파일 내용은 로그에 남기지 않는다.
+            log.info("xlsx로 열 수 없는 파일: {}", e.getClass().getSimpleName());
+            throw new BusinessException(ErrorCode.UNREADABLE_FILE);
+        }
+    }
+
+    private static YearMonth resolveBoundary(TemplateLayout layout, Optional<YearMonth> read, YearMonth submitted,
+            List<ParseWarning> warnings) {
+        String sheet = layout.boundarySheet() == null ? null : layout.boundarySheet().sheet();
+        if (submitted != null) {
+            read.filter(value -> !value.equals(submitted)).ifPresent(value -> warnings.add(new ParseWarning(
+                    ParseWarningCode.BOUNDARY_MISMATCH, sheet, null, "머리글 " + value + ", 지정 " + submitted)));
+            return submitted;
+        }
+        if (read.isEmpty()) {
+            warnings.add(new ParseWarning(ParseWarningCode.BOUNDARY_UNKNOWN, sheet, null, "실적·추정 경계 월을 알 수 없습니다."));
+        }
+        return read.orElse(null);
+    }
+
+    private static List<ParsedRow> readRows(Sheet sheet, DataSheet layout, CodeBook codes, YearMonth boundary,
+            List<ParseWarning> warnings) {
+        List<PeriodColumn> periods = PeriodColumns.read(sheet, layout, warnings);
+        List<ParsedRow> rows = new ArrayList<>();
+        for (Row row : sheet) {
+            if (row.getRowNum() < layout.firstDataRow() - 1) {
+                continue;
+            }
+            List<ParsedCell> cells = periods.stream()
+                    .map(p -> new ParsedCell(CellTexts.ref(row.getRowNum(), p.column()), p.month(),
+                            valueTypeOf(p, boundary), CellTexts.text(row.getCell(p.column()))))
+                    .toList();
+            // 양식에 미리 적힌 빈 줄은 건너뛴다. 값이 하나라도 있으면 빈 칸까지 모두 남긴다.
+            if (cells.stream().allMatch(c -> c.rawValue() == null)) {
+                continue;
+            }
+            rows.add(keyedRow(row, layout, codes, cells, warnings));
+        }
+        return rows;
+    }
+
+    /** 실적 블록에서 경계 월 뒤의 달은 추정이다. 경계를 모르면 머리글 종류 그대로 둔다. */
+    private static ValueType valueTypeOf(PeriodColumn column, YearMonth boundary) {
+        boolean estimated = column.blockKind() == ValueType.ACTUAL && boundary != null && column.month().isAfter(boundary);
+        return estimated ? ValueType.ESTIMATE : column.blockKind();
+    }
+
+    private static ParsedRow keyedRow(Row row, DataSheet layout, CodeBook codes, List<ParsedCell> cells,
+            List<ParseWarning> warnings) {
+        int rowIndex = row.getRowNum();
+        return switch (layout.rowKey()) {
+            case TEAM_BUDGET_CODE -> {
+                String teamCode = CellTexts.text(row, layout.teamCodeColumn());
+                String budgetCode = CellTexts.text(row, layout.budgetCodeColumn());
+                RowOrganization organization = teamCode == null ? NO_ORGANIZATION
+                        : codes.team(teamCode).orElseGet(() -> {
+                            warnings.add(codeNotFound(layout, rowIndex, layout.teamCodeColumn(), "팀코드"));
+                            return new RowOrganization(null, null, null, null, teamCode, null);
+                        });
+                String account = budgetCode == null ? null : codes.account(budgetCode).orElseGet(() -> {
+                    warnings.add(codeNotFound(layout, rowIndex, layout.budgetCodeColumn(), "예산코드"));
+                    return null;
+                });
+                yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, new RowAccount(budgetCode, account), cells);
+            }
+            case ORGANIZATION_ACCOUNT_LABEL -> {
+                String divisionName = CellTexts.text(row, layout.organizationNameColumn());
+                String divisionCode = divisionName == null ? null : codes.divisionCode(divisionName).orElseGet(() -> {
+                    warnings.add(codeNotFound(layout, rowIndex, layout.organizationNameColumn(), "조직명"));
+                    return null;
+                });
+                RowOrganization organization = new RowOrganization(divisionCode, divisionName, null, null, null, null);
+                RowAccount account = new RowAccount(null, CellTexts.text(row, layout.accountColumn()));
+                yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, account, cells);
+            }
+        };
+    }
+
+    private static ParseWarning codeNotFound(DataSheet layout, int rowIndex, String column, String what) {
+        return new ParseWarning(ParseWarningCode.CODE_NOT_FOUND, layout.sheet(), CellTexts.ref(rowIndex, column),
+                "코드표에 없는 " + what + "입니다.");
+    }
+}
