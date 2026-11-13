@@ -1,0 +1,136 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { errorMessage } from '../api/client'
+import { api } from '../api/endpoints'
+import type { Ledger, Lineage, Version } from '../api/schema'
+import { saveBlob } from '../app/download'
+import { useAsync } from '../app/hooks'
+import { useSession } from '../app/session'
+import { Async, Empty, Page, Status } from '../components/ui'
+import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
+import { formatDateTime } from '../domain/format'
+import { versionLabel, versionOfEvent } from './version/useVersionData'
+
+export function LedgerSelect({ ledgers, value, onChange }: { ledgers: Ledger[]; value: string; onChange: (ledgerId: string) => void }) {
+  return (
+    <label>원장
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {ledgers.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
+      </select>
+    </label>
+  )
+}
+
+function VersionDetail({ lineage, version }: { lineage: Lineage; version: Version }) {
+  const { isPlanning, userName } = useSession()
+  const [compareWith, setCompareWith] = useState('')
+  const [downloadError, setDownloadError] = useState<string | null>(null)
+  const file = lineage.files.find((f) => f.file_asset_id === version.file_asset_id)
+  const status = version.document_version_workflow_status
+  const rejection = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.REJECT).at(-1)
+  const approval = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.APPROVE).at(-1)
+  const supersededBy = lineage.versions.find((v) => v.document_version_id === version.superseded_by_document_version_id)
+  const others = lineage.versions.filter((v) => v.document_version_id !== version.document_version_id)
+  const path = `/versions/${version.document_version_id}`
+
+  const download = async () => {
+    setDownloadError(null)
+    try {
+      saveBlob(await api.source(version.document_version_id), file?.file_asset_original_name ?? 'source.xlsx')
+    } catch (error) {
+      setDownloadError(errorMessage(error))
+    }
+  }
+
+  return (
+    <section className="panel" aria-label={`v${version.document_version_version_no} 상세`}>
+      <h2>v{version.document_version_version_no} <Status status={status} /></h2>
+      <dl className="kv">
+        <dt>생성 사유</dt><dd>{version.document_version_upload_comment || '—'}</dd>
+        <dt>올린 사람</dt><dd>{userName(version.app_user_id)} · {formatDateTime(version.document_version_created_at)}</dd>
+        <dt>원본 파일</dt><dd>{file?.file_asset_original_name} <button type="button" className="btn quiet" onClick={download}>원본 엑셀 내려받기</button>{downloadError && <span className="form-error" role="alert"> {downloadError}</span>}</dd>
+        <dt>비교 기준</dt><dd>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))} <span className="muted">· 업로드 때 고정한 승인본</span></dd>
+        <dt>계획 기준선</dt><dd>{versionLabel(versionOfEvent(lineage, version.plan_baseline_review_event_id))} <span className="muted">· 연초 승인본</span></dd>
+        {approval && status === WORKFLOW.APPROVED && <><dt>승인</dt><dd>{userName(approval.app_user_id)} · {formatDateTime(approval.review_event_acted_at)}</dd></>}
+        {rejection && <><dt>반려 사유</dt><dd>{rejection.review_event_review_comment}</dd></>}
+        {supersededBy && <><dt>대체</dt><dd>v{supersededBy.document_version_version_no}이 올라와 검토 큐에서 빠졌습니다.</dd></>}
+      </dl>
+      <div className="row-actions">
+        <Link className="btn" to={`${path}/recognition`}>인식 결과 열기</Link>
+        {status != null && <Link className={status === WORKFLOW.PENDING ? 'btn primary' : 'btn'} to={`${path}/gaps`}>{isPlanning ? '갭·소명 검토하기' : '갭·소명 열기'}</Link>}
+        {approval && status === WORKFLOW.APPROVED && <Link className="btn" to={`/baseline?ledger=${lineage.ledger.ledger_id}&event=${approval.review_event_id}`}>기준 버전으로 보기</Link>}
+      </div>
+      {others.length > 0 && (
+        <div className="filters" style={{ margin: '16px 0 0' }}>
+          <label>다른 버전과 비교
+            <select value={compareWith} onChange={(event) => setCompareWith(event.target.value)}>
+              <option value="">버전을 고르세요</option>
+              {others.map((v) => <option key={v.document_version_id} value={v.document_version_id}>v{v.document_version_version_no}</option>)}
+            </select>
+          </label>
+          {compareWith && <Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}/compare?left=${compareWith}&right=${version.document_version_id}`}>차이 표 보기</Link>}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function LineageView({ lineage }: { lineage: Lineage }) {
+  const { userName } = useSession()
+  const [selectedId, setSelectedId] = useState(lineage.versions.at(-1)?.document_version_id ?? '')
+  const current = versionOfEvent(lineage, lineage.ledger.current_review_event_id)
+  const selected = lineage.versions.find((v) => v.document_version_id === selectedId) ?? lineage.versions.at(-1)
+  if (!selected) {
+    return <Empty title="이 원장에 버전이 없습니다"><Link className="btn primary" to={`/upload?ledger=${lineage.ledger.ledger_id}`}>파일 업로드</Link></Empty>
+  }
+  const statusOf = (versionId: string | null) => lineage.versions.find((v) => v.document_version_id === versionId)?.document_version_workflow_status
+  return (
+    <>
+      <p className="lede" style={{ marginBottom: 16 }}>현재 반영 버전은 <b>{versionLabel(current)}</b>입니다. 전사 집계와 다음 업로드의 비교 기준으로 쓰입니다.</p>
+      <div className="lineage">
+        <ol className="timeline" aria-label="버전 계보(최신순)">
+          {[...lineage.versions].reverse().map((version) => {
+            const isCurrent = version.document_version_id === current?.document_version_id
+            const isResubmission = statusOf(version.previous_document_version_id) === WORKFLOW.REJECTED
+            return (
+              <li key={version.document_version_id} data-current={isCurrent || undefined} data-dim={version.document_version_workflow_status === WORKFLOW.SUPERSEDED || undefined}>
+                <button type="button" aria-pressed={version.document_version_id === selected.document_version_id} onClick={() => setSelectedId(version.document_version_id)}>
+                  <span className="head">
+                    <b>v{version.document_version_version_no}</b>
+                    <Status status={version.document_version_workflow_status} />
+                    {isCurrent && <span className="tag">현재 반영</span>}
+                    {isResubmission && <span className="tag">재제출</span>}
+                  </span>
+                  <span className="comment">{version.document_version_upload_comment || '코멘트 없음'}</span>
+                  <span className="meta">{userName(version.app_user_id)} · {formatDateTime(version.document_version_created_at)} · 비교 기준 {versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+        <VersionDetail key={selected.document_version_id} lineage={lineage} version={selected} />
+      </div>
+    </>
+  )
+}
+
+/** 원장·버전 계보(UI-05). 승인은 버전의 "검토·승인"에서 하도록 한곳으로 모았다. */
+export function Ledgers() {
+  const { ledgerId } = useParams()
+  const navigate = useNavigate()
+  const ledgers = useAsync(() => api.ledgers(), [])
+  const activeId = ledgerId ?? ledgers.data?.[0]?.ledger_id
+  const lineage = useAsync(() => (activeId ? api.lineage(activeId) : Promise.resolve(null)), [activeId])
+  return (
+    <Page title="원장·버전 계보" purpose="원장(조직 + 양식 + 연도)에 올라온 버전을 시간순으로 보고, 어느 버전이 승인되어 지금 반영 중인지 확인합니다." actions={activeId && <Link className="btn" to={`/upload?ledger=${activeId}`}>새 버전 올리기</Link>}>
+      <Async state={ledgers}>
+        {(list) => (list.length === 0 ? <Empty title="볼 수 있는 원장이 없습니다" /> : (
+          <>
+            <div className="filters"><LedgerSelect ledgers={list} value={activeId ?? ''} onChange={(id) => navigate(`/ledgers/${id}`)} /></div>
+            <Async state={lineage}>{(data) => (data ? <LineageView key={data.ledger.ledger_id} lineage={data} /> : null)}</Async>
+          </>
+        ))}
+      </Async>
+    </Page>
+  )
+}
