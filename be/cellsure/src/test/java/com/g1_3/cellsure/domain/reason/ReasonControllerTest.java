@@ -2,6 +2,7 @@ package com.g1_3.cellsure.domain.reason;
 
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,8 +14,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -29,12 +28,11 @@ import com.g1_3.cellsure.domain.reason.dto.ReasonRevisionResponse;
 import com.g1_3.cellsure.domain.reason.dto.ReasonView;
 import com.g1_3.cellsure.domain.reason.entity.ReasonKind;
 import com.g1_3.cellsure.domain.reason.service.ReasonService;
-import com.g1_3.cellsure.global.config.JacksonConfig;
+import com.g1_3.cellsure.global.auth.ApiControllerTest;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
-@WebMvcTest(controllers = ReasonController.class)
-@Import(JacksonConfig.class)
+@ApiControllerTest(ReasonController.class)
 class ReasonControllerTest {
 
     static final OffsetDateTime AT = OffsetDateTime.parse("2026-11-12T09:00:00+09:00");
@@ -60,7 +58,7 @@ class ReasonControllerTest {
         given(reasonService.create(eq(23L), eq(7L),
                 eq(new ReasonRequest("캠페인 집행 시점 변경", List.of(301L, 302L))))).willReturn(VIEW);
 
-        mockMvc.perform(post("/api/v1/versions/23/reasons")
+        mockMvc.perform(post("/api/v1/versions/23/reasons").with(csrf())
                         .header("X-User-Id", "7")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
@@ -90,7 +88,7 @@ class ReasonControllerTest {
         given(reasonService.revise(eq(900L), eq(7L), eq(new ReasonRequest("캠페인 집행 시점 변경", List.of(301L, 302L)))))
                 .willReturn(VIEW);
 
-        mockMvc.perform(post("/api/v1/reasons/900/revisions")
+        mockMvc.perform(post("/api/v1/reasons/900/revisions").with(csrf())
                         .header("X-User-Id", "7")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
@@ -102,7 +100,7 @@ class ReasonControllerTest {
         given(reasonService.create(eq(23L), eq(7L), eq(new ReasonRequest("캠페인 집행 시점 변경", List.of(301L, 302L)))))
                 .willThrow(new BusinessException(ErrorCode.DECISION_REQUIRED));
 
-        mockMvc.perform(post("/api/v1/versions/23/reasons")
+        mockMvc.perform(post("/api/v1/versions/23/reasons").with(csrf())
                         .header("X-User-Id", "7")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
@@ -115,7 +113,7 @@ class ReasonControllerTest {
         given(reasonService.addPlanningRevision(eq(900L), eq(8L), eq(new PlanningRevisionRequest(950L, "정리본"))))
                 .willReturn(VIEW);
 
-        mockMvc.perform(post("/api/v1/reasons/900/planning-revisions")
+        mockMvc.perform(post("/api/v1/reasons/900/planning-revisions").with(csrf())
                         .header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,8 +14,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,11 +29,10 @@ import com.g1_3.cellsure.domain.user.entity.MemberResponsibility;
 import com.g1_3.cellsure.domain.user.entity.UserRole;
 import com.g1_3.cellsure.domain.user.service.UserAssignmentService;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
-import com.g1_3.cellsure.global.config.JacksonConfig;
+import com.g1_3.cellsure.global.auth.ApiControllerTest;
 import com.g1_3.cellsure.global.response.CursorPage;
 
-@WebMvcTest(controllers = UserController.class)
-@Import(JacksonConfig.class)
+@ApiControllerTest(UserController.class)
 class UserControllerTest {
 
     static final UserResponse USER = new UserResponse(7L, "user7@example.com", "사용자7", UserRole.ORG_MEMBER, true,
@@ -103,7 +101,7 @@ class UserControllerTest {
                 List.of(new MembershipAssignment(2L, MemberResponsibility.BACKUP, false, 1)));
         given(userAssignmentService.assign(eq(1L), eq(7L), eq(expected))).willReturn(IDENTITY);
 
-        mockMvc.perform(put("/api/v1/users/7/assignment")
+        mockMvc.perform(put("/api/v1/users/7/assignment").with(csrf())
                         .header("X-User-Id", "1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -118,7 +116,7 @@ class UserControllerTest {
 
     @Test
     void 정해진_코드가_아닌_역할은_INVALID_REQUEST() throws Exception {
-        mockMvc.perform(put("/api/v1/users/7/assignment")
+        mockMvc.perform(put("/api/v1/users/7/assignment").with(csrf())
                         .header("X-User-Id", "1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

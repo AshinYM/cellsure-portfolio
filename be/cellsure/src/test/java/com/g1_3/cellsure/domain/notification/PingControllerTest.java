@@ -1,6 +1,7 @@
 package com.g1_3.cellsure.domain.notification;
 
 import static org.mockito.BDDMockito.given;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,8 +13,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -30,10 +29,9 @@ import com.g1_3.cellsure.domain.notification.service.PingService;
 import com.g1_3.cellsure.domain.notification.service.PingSettingsService;
 import com.g1_3.cellsure.domain.user.dto.MembershipResponse;
 import com.g1_3.cellsure.domain.user.entity.MemberResponsibility;
-import com.g1_3.cellsure.global.config.JacksonConfig;
+import com.g1_3.cellsure.global.auth.ApiControllerTest;
 
-@WebMvcTest(controllers = PingController.class)
-@Import(JacksonConfig.class)
+@ApiControllerTest(PingController.class)
 class PingControllerTest {
 
     static final OffsetDateTime AT = OffsetDateTime.parse("2026-11-12T09:00:00+09:00");
@@ -52,7 +50,7 @@ class PingControllerTest {
     void 새로_요청하면_201이고_키는_내보내지_않는다() throws Exception {
         given(pingService.ping(23L, 8L)).willReturn(new Requested(List.of(notification()), 1));
 
-        mockMvc.perform(post("/api/v1/pings").header("X-User-Id", "8")
+        mockMvc.perform(post("/api/v1/pings").with(csrf()).header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data[0].notification_id").value("1"))
@@ -67,7 +65,7 @@ class PingControllerTest {
     void 모두_이미_받았으면_기존_알림과_200이다() throws Exception {
         given(pingService.ping(23L, 8L)).willReturn(new Requested(List.of(notification()), 0));
 
-        mockMvc.perform(post("/api/v1/pings").header("X-User-Id", "8")
+        mockMvc.perform(post("/api/v1/pings").with(csrf()).header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].notification_id").value("1"));
@@ -75,7 +73,7 @@ class PingControllerTest {
 
     @Test
     void 대상_버전이_없으면_INVALID_REQUEST() throws Exception {
-        mockMvc.perform(post("/api/v1/pings").header("X-User-Id", "8")
+        mockMvc.perform(post("/api/v1/pings").with(csrf()).header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
