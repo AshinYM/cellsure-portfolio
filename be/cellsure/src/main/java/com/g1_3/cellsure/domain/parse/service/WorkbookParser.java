@@ -42,32 +42,64 @@ public class WorkbookParser {
     private static final RowOrganization NO_ORGANIZATION = new RowOrganization(null, null, null, null, null, null);
 
     /**
-     * @param submittedBoundary 제출할 때 사용자가 지정한 실적 마지막 월. 없으면 null.
-     *                          답안지에서 읽은 값과 다르면 지정값을 쓰고 경고한다(D-18).
+     * @param submittedThroughMonth 제출할 때 지정한 실적 마지막 월(1~12, document_versions.actual_through_month). 없으면 null.
+     *                              연도는 파일에서 실적 블록이 있는 가장 늦은 연도로 본다(11/13 결정).
+     *                              답안지에서 읽은 값과 다르면 지정값을 쓰고 경고한다(D-18).
      */
-    public ParsedWorkbook parse(TemplateLayout layout, InputStream file, YearMonth submittedBoundary) {
+    public ParsedWorkbook parse(TemplateLayout layout, InputStream file, Integer submittedThroughMonth) {
         try (Workbook workbook = open(file)) {
-            return parse(layout, workbook, submittedBoundary);
+            return parse(layout, workbook, submittedThroughMonth);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    private static ParsedWorkbook parse(TemplateLayout layout, Workbook workbook, YearMonth submittedBoundary) {
+    /** 파일에 있는 데이터 시트와 그 기간 칸. */
+    private record SheetToRead(DataSheet layout, Sheet sheet, List<PeriodColumn> periods) {
+    }
+
+    private static ParsedWorkbook parse(TemplateLayout layout, Workbook workbook, Integer submittedThroughMonth) {
         List<ParseWarning> warnings = new ArrayList<>();
+        List<SheetToRead> sheets = sheetsToRead(layout, workbook, warnings);
+        YearMonth submitted = submittedBoundary(sheets, submittedThroughMonth);
         YearMonth boundary = resolveBoundary(layout, BoundaryReader.read(workbook, layout.boundarySheet()),
-                submittedBoundary, warnings);
+                submitted, warnings);
         CodeBook codes = CodeBook.read(workbook, layout.codeSheets(), warnings);
         List<ParsedRow> rows = new ArrayList<>();
+        for (SheetToRead sheet : sheets) {
+            rows.addAll(readRows(sheet, codes, boundary, warnings));
+        }
+        List<ParsedWorkbook.ReadSheet> readSheets = sheets.stream()
+                .map(s -> new ParsedWorkbook.ReadSheet(s.layout().sheet(), workbook.getSheetIndex(s.sheet())))
+                .toList();
+        return new ParsedWorkbook(boundary, readSheets, rows, warnings);
+    }
+
+    private static List<SheetToRead> sheetsToRead(TemplateLayout layout, Workbook workbook, List<ParseWarning> warnings) {
+        List<SheetToRead> sheets = new ArrayList<>();
         for (DataSheet dataSheet : layout.dataSheets()) {
             Sheet sheet = workbook.getSheet(dataSheet.sheet());
             if (sheet == null) {
                 warnings.add(new ParseWarning(ParseWarningCode.SHEET_MISSING, dataSheet.sheet(), null, "시트가 없습니다."));
                 continue;
             }
-            rows.addAll(readRows(sheet, dataSheet, codes, boundary, warnings));
+            sheets.add(new SheetToRead(dataSheet, sheet, PeriodColumns.read(sheet, dataSheet, warnings)));
         }
-        return new ParsedWorkbook(boundary, rows, warnings);
+        return sheets;
+    }
+
+    /** 지정 월에 파일의 마지막 실적 연도를 붙인다. 지정 월이나 실적 블록이 없으면 null. */
+    private static YearMonth submittedBoundary(List<SheetToRead> sheets, Integer submittedThroughMonth) {
+        if (submittedThroughMonth == null) {
+            return null;
+        }
+        return sheets.stream()
+                .flatMap(s -> s.periods().stream())
+                .filter(p -> p.blockKind() == ValueType.ACTUAL)
+                .map(p -> p.month().getYear())
+                .max(Integer::compare)
+                .map(year -> YearMonth.of(year, submittedThroughMonth))
+                .orElse(null);
     }
 
     private static Workbook open(InputStream file) {
@@ -94,11 +126,12 @@ public class WorkbookParser {
         return read.orElse(null);
     }
 
-    private static List<ParsedRow> readRows(Sheet sheet, DataSheet layout, CodeBook codes, YearMonth boundary,
+    private static List<ParsedRow> readRows(SheetToRead toRead, CodeBook codes, YearMonth boundary,
             List<ParseWarning> warnings) {
-        List<PeriodColumn> periods = PeriodColumns.read(sheet, layout, warnings);
+        DataSheet layout = toRead.layout();
+        List<PeriodColumn> periods = toRead.periods();
         List<ParsedRow> rows = new ArrayList<>();
-        for (Row row : sheet) {
+        for (Row row : toRead.sheet()) {
             if (row.getRowNum() < layout.firstDataRow() - 1) {
                 continue;
             }

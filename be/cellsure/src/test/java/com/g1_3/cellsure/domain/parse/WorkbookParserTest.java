@@ -73,11 +73,41 @@ class WorkbookParserTest {
                 .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "BB6", 9)
                 .bytes();
 
-        ParsedWorkbook result = parse(file, YearMonth.of(2026, 8));
+        ParsedWorkbook result = parse(file, 8);
 
         assertThat(result.boundary()).isEqualTo(YearMonth.of(2026, 8));
         assertThat(cell(result, OPEX, "BB6").valueType()).isEqualTo(ValueType.ESTIMATE);
         assertThat(warningsAt(result, ParseWarningCode.BOUNDARY_MISMATCH)).containsExactly("답안지_IFRS15後");
+    }
+
+    @Test
+    void 지정한_월의_연도는_파일에서_실적_블록이_있는_가장_늦은_연도다() {
+        byte[] file = TestWorkbook.withCodeSheets()
+                .block(OPEX, 4, 5, "I", "'25년 실적", "연간 실적")
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "BG", "'27년 계획", "연간 계획")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100")
+                .set(OPEX, "U6", 12).set(OPEX, "AW6", 4)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, 3);
+
+        assertThat(result.boundary()).isEqualTo(YearMonth.of(2026, 3));
+        assertThat(cell(result, OPEX, "AW6").valueType()).isEqualTo(ValueType.ESTIMATE);
+        assertThat(cell(result, OPEX, "U6").valueType()).isEqualTo(ValueType.ACTUAL);
+    }
+
+    @Test
+    void 읽은_시트는_파일_안의_순서와_함께_남긴다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "BB6", 9)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        // 매출 시트는 파일에 없으므로 남기지 않는다. 순서는 0부터 센 시트 위치다(코드표 2개, 답안지 다음).
+        assertThat(result.sheets()).containsExactly(new ParsedWorkbook.ReadSheet(OPEX, 3));
     }
 
     @Test
@@ -203,8 +233,8 @@ class WorkbookParserTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UNREADABLE_FILE));
     }
 
-    private ParsedWorkbook parse(byte[] file, YearMonth submittedBoundary) {
-        return parser.parse(ATTACHMENT_1, new ByteArrayInputStream(file), submittedBoundary);
+    private ParsedWorkbook parse(byte[] file, Integer submittedThroughMonth) {
+        return parser.parse(ATTACHMENT_1, new ByteArrayInputStream(file), submittedThroughMonth);
     }
 
     /** 해당 코드 경고의 위치(칸이 있으면 칸, 없으면 시트). 시험하지 않는 시트의 누락 경고와 섞이지 않게 코드로 거른다. */

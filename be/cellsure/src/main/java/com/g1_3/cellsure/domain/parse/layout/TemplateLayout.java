@@ -2,9 +2,11 @@ package com.g1_3.cellsure.domain.parse.layout;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,6 +44,15 @@ public record TemplateLayout(
         }
     }
 
+    /** template_revisions.mapping_rules에 저장된 설정을 읽는다. 형식이 틀리면 IllegalArgumentException. */
+    public static TemplateLayout fromJson(String mappingRules) {
+        try {
+            return JSON.readValue(mappingRules, TemplateLayout.class);
+        } catch (JacksonException | NullPointerException e) {
+            throw new IllegalArgumentException("양식 설정을 읽지 못했습니다.", e);
+        }
+    }
+
     /** 회색 칸을 채울 때 조회하는 코드표. 원천은 업로드 파일 안의 코드표 시트다(D-19, 파일 내장으로 결정). */
     public record CodeSheets(OrganizationCodes organization, BudgetCodes budget) {
         public CodeSheets {
@@ -71,6 +82,7 @@ public record TemplateLayout(
     /**
      * 값을 읽는 시트. blockRow의 "'26년 실적" 같은 머리글이 연도 블록의 시작(연간 칸)이고,
      * monthRow의 "1월"~"12월"이 그 블록의 월이다(FR-M1-06).
+     * unitMultiplier는 입력값을 정규 단위 천원으로 바꾸는 배수다(천원 입력 1, 억원 입력 100000). 없으면 1(AD-09).
      */
     public record DataSheet(
             String sheet,
@@ -81,11 +93,16 @@ public record TemplateLayout(
             String teamCodeColumn,
             String budgetCodeColumn,
             String organizationNameColumn,
-            String accountColumn) {
+            String accountColumn,
+            BigDecimal unitMultiplier) {
 
         public DataSheet {
             Objects.requireNonNull(sheet, "sheet");
             Objects.requireNonNull(rowKey, "row_key");
+            unitMultiplier = unitMultiplier == null ? BigDecimal.ONE : unitMultiplier;
+            if (unitMultiplier.signum() <= 0) {
+                throw new IllegalArgumentException(sheet + ": unit_multiplier는 0보다 커야 합니다.");
+            }
             boolean complete = switch (rowKey) {
                 case TEAM_BUDGET_CODE -> teamCodeColumn != null && budgetCodeColumn != null;
                 case ORGANIZATION_ACCOUNT_LABEL -> organizationNameColumn != null && accountColumn != null;
