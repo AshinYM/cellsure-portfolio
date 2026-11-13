@@ -1,0 +1,47 @@
+{
+  "template_key": "ATTACHMENT_1",
+  "code_sheets": {
+    "organization": {
+      "sheet": "조직코드",
+      "first_row": 3,
+      "division_code_column": "A",
+      "division_name_column": "B",
+      "headquarters_code_column": "C",
+      "headquarters_name_column": "D",
+      "team_code_column": "E",
+      "team_name_column": "F"
+    },
+    "budget": {
+      "sheet": "예산코드",
+      "first_row": 3,
+      "budget_code_column": "A",
+      "account_column": "C"
+    }
+  },
+  "boundary_sheet": {
+    "sheet": "답안지_IFRS15後",
+    "year_row": 5,
+    "kind_row": 6,
+    "month_row": 8
+  },
+  "data_sheets": [
+    {
+      "sheet": "OpEx_세부_IFRS15後",
+      "block_row": 4,
+      "month_row": 5,
+      "first_data_row": 6,
+      "row_key": "TEAM_BUDGET_CODE",
+      "team_code_column": "F",
+      "budget_code_column": "J"
+    },
+    {
+      "sheet": "매출_세부_IFRS15後",
+      "block_row": 3,
+      "month_row": 4,
+      "first_data_row": 5,
+      "row_key": "ORGANIZATION_ACCOUNT_LABEL",
+      "organization_name_column": "A",
+      "account_column": "B"
+    }
+  ]
+}

@@ -1,6 +1,9 @@
 package com.g1_3.cellsure.domain.version;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -21,7 +24,10 @@ import com.g1_3.cellsure.domain.version.dto.CellResponse;
 import com.g1_3.cellsure.domain.version.dto.DifferenceResponse;
 import com.g1_3.cellsure.domain.version.service.Page;
 import com.g1_3.cellsure.domain.version.service.VersionComparisonService;
+import com.g1_3.cellsure.domain.version.service.VersionAccessService;
 import com.g1_3.cellsure.global.config.JacksonConfig;
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
 
 @WebMvcTest(controllers = VersionComparisonController.class)
 @Import(JacksonConfig.class)
@@ -29,6 +35,9 @@ class VersionComparisonControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @MockitoBean
+    VersionAccessService versionAccessService;
 
     @MockitoBean
     VersionComparisonService versionComparisonService;
@@ -42,7 +51,7 @@ class VersionComparisonControllerTest {
                 .willReturn(new Page<>(List.of(
                         new DifferenceResponse(left, null, null)), "1"));
 
-        mockMvc.perform(get("/api/v1/version-comparisons")
+        mockMvc.perform(get("/api/v1/version-comparisons").header("X-User-Id", "8")
                         .param("left_document_version_id", "1")
                         .param("right_document_version_id", "2")
                         .param("period_month", "2026-04")
@@ -58,8 +67,20 @@ class VersionComparisonControllerTest {
 
     @Test
     void 두_버전은_필수다() throws Exception {
-        mockMvc.perform(get("/api/v1/version-comparisons").param("left_document_version_id", "1"))
+        mockMvc.perform(get("/api/v1/version-comparisons").header("X-User-Id", "8").param("left_document_version_id", "1"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void 한쪽이라도_다른_조직_버전이면_FORBIDDEN이고_비교하지_않는다() throws Exception {
+        willThrow(new BusinessException(ErrorCode.FORBIDDEN)).given(versionAccessService).requireVersion(8L, 2L);
+
+        mockMvc.perform(get("/api/v1/version-comparisons").header("X-User-Id", "8")
+                        .param("left_document_version_id", "1")
+                        .param("right_document_version_id", "2"))
+                .andExpect(status().isForbidden());
+        verify(versionAccessService).requireVersion(8L, 1L);
+        verifyNoInteractions(versionComparisonService);
     }
 }

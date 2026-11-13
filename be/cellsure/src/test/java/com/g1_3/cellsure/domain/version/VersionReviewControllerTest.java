@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -31,6 +33,7 @@ import com.g1_3.cellsure.domain.version.entity.ReviewAction;
 import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 import com.g1_3.cellsure.domain.version.service.ReviewDecisionService;
 import com.g1_3.cellsure.domain.version.service.ReviewHistoryService;
+import com.g1_3.cellsure.domain.version.service.VersionAccessService;
 import com.g1_3.cellsure.global.config.JacksonConfig;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
@@ -45,6 +48,9 @@ class VersionReviewControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @MockitoBean
+    VersionAccessService versionAccessService;
 
     @MockitoBean
     ReviewDecisionService reviewDecisionService;
@@ -152,7 +158,7 @@ class VersionReviewControllerTest {
                         WorkflowStatus.PENDING_REVIEW, WorkflowStatus.SUPERSEDED, null, null, null, 7L, at)),
                 List.of(new ReviewReasonResponse(1L, 600L, 2L, 3L, null))));
 
-        mockMvc.perform(get("/api/v1/versions/21/review-history"))
+        mockMvc.perform(get("/api/v1/versions/21/review-history").header("X-User-Id", "8"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.events[0].review_event_id").value("600"))
                 .andExpect(jsonPath("$.data.events[0].review_event_action").value("SUPERSEDE"))
@@ -165,9 +171,18 @@ class VersionReviewControllerTest {
     void 없는_버전의_판단_이력은_NOT_FOUND() throws Exception {
         given(reviewHistoryService.history(999L)).willThrow(new BusinessException(ErrorCode.NOT_FOUND));
 
-        mockMvc.perform(get("/api/v1/versions/999/review-history"))
+        mockMvc.perform(get("/api/v1/versions/999/review-history").header("X-User-Id", "8"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void 다른_조직_버전의_판단_이력은_FORBIDDEN이고_조회하지_않는다() throws Exception {
+        willThrow(new BusinessException(ErrorCode.FORBIDDEN)).given(versionAccessService).requireVersion(8L, 21L);
+
+        mockMvc.perform(get("/api/v1/versions/21/review-history").header("X-User-Id", "8"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(reviewHistoryService);
     }
 
     private static ReviewDecisionResponse approval() {
