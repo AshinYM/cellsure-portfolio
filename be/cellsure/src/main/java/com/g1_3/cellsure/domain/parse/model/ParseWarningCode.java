@@ -11,5 +11,11 @@ public enum ParseWarningCode {
     /** 제출 때 지정한 경계 월이 답안지 머리글과 다르다. 지정값을 썼다(D-18). */
     BOUNDARY_MISMATCH,
     /** 경계 월을 읽지도 지정받지도 못해 실적 블록을 모두 실적으로 두었다. */
-    BOUNDARY_UNKNOWN
+    BOUNDARY_UNKNOWN,
+    /** 줄의 사업부코드가 앱의 조직(organizations.organization_key)에 없다. 적재는 하되 조직은 비운다. */
+    ORGANIZATION_NOT_FOUND,
+    /** 같은 시트에 같은 줄 키가 또 있다. 뒤 줄 키에 행 번호를 붙였다(D-02). */
+    DUPLICATE_ROW_KEY,
+    /** 금액 칸에 숫자가 아닌 값이 있다(글자로 적은 숫자, 수식 오류 등). 정규값을 비웠다. */
+    VALUE_NOT_NUMERIC
 }
