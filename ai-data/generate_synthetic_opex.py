@@ -258,11 +258,11 @@ def plan_value(line, blk, m):
 
 
 def judge(prev, new):
-    """SYN-01 적용. (변동 금액, 변동률, 갭 여부, 두 기준이 갈리는지)"""
+    """SYN-01 적용. (변동 금액, 변동률, 갭 여부, 두 기준이 갈리는지). 경계는 임계를 초과해야 갭이다(`>`, GD-20)."""
     d = new - prev
     pct = d / abs(prev) if prev else None
-    a = abs(d) >= PROFILE["amount"]
-    p = pct is not None and abs(pct) >= PROFILE["pct"]
+    a = abs(d) > PROFILE["amount"]
+    p = pct is not None and abs(pct) > PROFILE["pct"]
     return d, pct, (a or p), (a != p)
 
 

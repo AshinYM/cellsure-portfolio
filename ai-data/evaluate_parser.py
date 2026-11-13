@@ -6,7 +6,8 @@
 '변동 금액'·'변동률'에서 threshold_profile.json의 임계로 다시 판정한다.
 임계를 바꿔 가며 탐지율·오탐률을 볼 수 있어야 하기 때문이다(사용자 결정 11/11).
 
-칸 단위 판정은 "어느 비교든 하나라도 임계에 닿으면 그 칸은 갭"이다(갭 정의서 GD-6).
+칸 단위 판정은 "어느 비교든 하나라도 임계를 초과하면 그 칸은 갭"이다(갭 정의서 GD-6).
+경계는 임계를 초과해야 갭(`>`)이고, 임계와 같은 값은 해당 기준에서 갭이 아니다(GD-20, PM 결정 11/12).
 
 사용법:
     python3 evaluate_parser.py selfcheck          # 파서 없이 자기 점검
@@ -81,6 +82,23 @@ def key(row) -> Key:
 # -------------------------------------------------------------------
 # 2. 정답 만들기 — (b) 재계산
 # -------------------------------------------------------------------
+def exceeds_threshold(d, pct, prof: dict) -> bool:
+    """임계를 초과해야 갭이다(`>`, 갭 정의서 GD-20). 임계와 같은 값은 해당 기준에서 갭이 아니다.
+
+    증감률이 없는 칸(기준값 0·음수, 신규·삭제 줄)은 금액 기준만 쓴다. 기준값 0은 증감액으로
+    판정한다(PM 결정 11/12, GD-13). 결합이 AND여도 증감률이 빠지면 금액 기준만 남는다.
+    줄 층과 집계 층이 같은 함수를 쓴다.
+    """
+    hits = []
+    if prof["amount"] is not None and d is not None:
+        hits.append(abs(d) > prof["amount"])
+    if prof["rate"] is not None and pct is not None:
+        hits.append(abs(pct) > prof["rate"])
+    if not hits:
+        return False
+    return all(hits) if prof["operator"].upper() == "AND" and len(hits) > 1 else any(hits)
+
+
 def row_is_gap(row: dict, prof: dict) -> bool | None:
     """비교 쌍 한 줄의 갭 여부. 비교가 없는 줄은 None."""
     if not row.get("gap_type"):
@@ -88,15 +106,7 @@ def row_is_gap(row: dict, prof: dict) -> bool | None:
     d, pct = num(row["변동 금액"]), num(row["변동률"])
     if d is None:
         return None
-    hits = []
-    if prof["amount"] is not None:
-        hits.append(abs(d) >= prof["amount"])
-    # 증감률이 없는 칸(기준값 0·음수, 신규·삭제 줄)은 금액 기준만 쓴다 — 갭 정의서 7장
-    if prof["rate"] is not None and pct is not None:
-        hits.append(abs(pct) >= prof["rate"])
-    if not hits:
-        return False
-    return all(hits) if prof["operator"].upper() == "AND" and len(hits) > 1 else any(hits)
+    return exceeds_threshold(d, pct, prof)
 
 
 @dataclass
@@ -124,7 +134,7 @@ def build_truth(rows: list[dict], prof: dict) -> Truth:
         if v is not None:
             per_cell[k].append(v)
 
-    # GD-6 ②: 어느 비교든 하나라도 닿으면 그 칸은 갭
+    # GD-6 ②: 어느 비교든 하나라도 임계를 초과하면 그 칸은 갭
     for k, verdicts in per_cell.items():
         (t.gap_cells if any(verdicts) else t.control_cells).add(k)
     return t
@@ -172,12 +182,7 @@ def evaluate_agg(rows: list[dict], prof: dict, detected: set | None = None) -> d
     for r in rows:
         k = (r["버전"], r["판정 층"], r["사업부코드"], r["계정명"], r["기간"])
         d, pct = num(r["변동 금액"]), num(r["변동률"])
-        hits = []
-        if prof["amount"] is not None and d is not None:
-            hits.append(abs(d) >= prof["amount"])
-        if prof["rate"] is not None and pct is not None:
-            hits.append(abs(pct) >= prof["rate"])
-        (truth_gap if any(hits) else truth_ctrl).add(k)
+        (truth_gap if exceeds_threshold(d, pct, prof) else truth_ctrl).add(k)
     if detected is None:          # 완벽한 출력 = 정답 갭만 집어낸 경우
         detected = truth_gap
     return {
