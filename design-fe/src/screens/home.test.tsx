@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
@@ -136,7 +136,8 @@ test('업로드하는 동안 서버가 하는 일을 알리고, 끝나면 읽은
 
     release()
     expect(await screen.findByText(/v4로 올렸습니다\. \d+칸 가운데 \d+칸을 읽었습니다/)).toBeTruthy()
-    expect(location()).toBe(`/versions/${server.db.versions.at(-1)!.document_version_id}/recognition`)
+    // 알림과 화면 이동은 따로 그려진다. 알림이 먼저 보일 수 있으므로 이동을 기다린다.
+    await waitFor(() => expect(location()).toBe(`/versions/${server.db.versions.at(-1)!.document_version_id}/recognition`))
   } finally {
     release()
     globalThis.fetch = mock
