@@ -1,16 +1,16 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
 import type { Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Dialog, Empty, Page, Status, useAction, useToast } from '../components/ui'
+import { Async, Dialog, Empty, Guide, Page, Status, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { label, REVIEW_ACTION, WORKFLOW, workflowView } from '../domain/codes'
 import { formatDateTime } from '../domain/format'
 
-type Row = {
+export type Row = {
   submission: Submission
   organization: string
   /** 책임 정·부. 경영기획에게만 보인다 */
@@ -25,7 +25,7 @@ type Row = {
   lastNotice: string
 }
 
-function toRow(submission: Submission, organization: string, members: OrgMember[]): Row {
+export function toRow(submission: Submission, organization: string, members: OrgMember[]): Row {
   const latest = submission.versions.at(-1)
   const latestEvents = submission.review_events.filter((e) => e.document_version_id === latest?.document_version_id)
   const cellOfGap = new Map(submission.gaps.map((g) => [g.gap_cell_id, g.current_cell_value_id]))
@@ -44,7 +44,7 @@ function toRow(submission: Submission, organization: string, members: OrgMember[
   }
 }
 
-const isPending = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.PENDING
+export const isPending = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.PENDING
 
 function reasonProgress(row: Row): string {
   if (!isPending(row)) return '—'
@@ -60,9 +60,20 @@ function stageOf(row: Row): string {
 }
 
 /** 지금 이 사람이 처리할 줄인지. 경영기획은 검토 요청이 들어온 제출, 조직 담당자는 소명을 써야 하거나 반려된 제출이다. */
-function needsMe(row: Row, isPlanning: boolean): boolean {
+export function needsMe(row: Row, isPlanning: boolean): boolean {
   if (isPlanning) return isPending(row) && row.requested
   return (isPending(row) && !row.requested) || row.rejection != null || !row.latest
+}
+
+/** 내 차례가 아닌 채 남아 있는 일을 한 문장으로. 내 차례가 0건이어도 일이 끝난 것처럼 보이지 않게 한다. 없으면 빈 글. */
+export function remaining(rows: Row[]): string {
+  const count = (test: (row: Row) => boolean) => rows.filter(test).length
+  const parts = [
+    [count((row) => !row.latest), '아직 파일을 내지 않은 조직이'],
+    [count((row) => isPending(row) && !row.requested), '소명을 쓰는 중인 조직이'],
+    [count((row) => row.rejection != null), '반려 뒤 새 버전을 기다리는 조직이'],
+  ].filter(([n]) => (n as number) > 0).map(([n, text]) => `${text} ${n}곳`)
+  return parts.length > 0 ? `${parts.join(', ')}입니다.` : ''
 }
 
 const MINE = 'mine'
@@ -131,28 +142,31 @@ function Filters({ rows, filter, onChange, isPlanning }: FilterProps) {
 
 function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean; onPing: (row: Row) => void }) {
   const ledgerId = row.submission.ledger.ledger_id
-  if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn primary" to={`/upload?ledger=${ledgerId}`}>업로드</Link>
+  if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn tonal" to={`/upload?ledger=${ledgerId}`}>업로드</Link>
   const versionPath = `/versions/${row.latest.document_version_id}`
   if (isPlanning) {
     if (!isPending(row)) return <Link className="btn" to={`${versionPath}/gaps`}>버전 열기</Link>
-    // 검토 요청이 들어온 제출만 그린으로 강조한다. 조직이 쓰는 중이면 들여다보기와 재촉(Ping)만 있다.
-    if (row.requested) return <Link className="btn primary" to={`${versionPath}/gaps`}><Icon name="check" size={14} />검토하기</Link>
+    // 검토 요청이 들어온 제출만 옅은 그린으로 강조한다(진한 채움은 화면의 주 동작 하나에만 쓴다). 조직이 쓰는 중이면 들여다보기와 재촉(Ping)만 있다.
+    if (row.requested) return <Link className="btn tonal" to={`${versionPath}/gaps`}><Icon name="check" size={14} />검토하기</Link>
+    // 소명이 빠진 갭이 있을 때만 재촉(Ping)을 권한다. 갭이 없거나 모두 소명이 붙었으면 조직이 검토를 요청하기만 하면 된다.
     return (
       <span className="row-actions">
         <Link className="btn" to={`${versionPath}/gaps`}>갭·소명 보기</Link>
-        <button type="button" className="btn" onClick={() => onPing(row)}><Icon name="send" size={14} />소명 요청 Ping</button>
+        {row.gapCells > row.linkedCells && <button type="button" className="btn" onClick={() => onPing(row)}><Icon name="send" size={14} />소명 요청 Ping</button>}
       </span>
     )
   }
-  if (row.rejection != null) return <Link className="btn primary" to={`/upload?ledger=${ledgerId}`}>새 버전 올리기</Link>
-  return <Link className={isPending(row) && !row.requested ? 'btn primary' : 'btn'} to={`${versionPath}/gaps`}>{isPending(row) ? '소명 작성' : '버전 열기'}</Link>
+  if (row.rejection != null) return <Link className="btn tonal" to={`/upload?ledger=${ledgerId}`}>새 버전 올리기</Link>
+  return <Link className={isPending(row) && !row.requested ? 'btn tonal' : 'btn'} to={`${versionPath}/gaps`}>{isPending(row) ? '소명 작성' : '버전 열기'}</Link>
 }
 
-/** 제출 현황(UI-09). 로그인 뒤 첫 화면이며, 내가 처리할 줄을 먼저 눈에 띄게 한다. */
+/** 제출 현황(UI-09). 조직별 제출을 한 표로 보고, 내가 처리할 줄을 먼저 눈에 띄게 한다. */
 export function Submissions() {
   const cycle = useCurrentCycle()
   const { isPlanning, orgName, orgMembers } = useSession()
-  const [filter, setFilter] = useState(NO_FILTER)
+  const [params] = useSearchParams()
+  // 업무 홈에서 "미제출 조직 보기"처럼 좁힌 채로 들어올 수 있다.
+  const [filter, setFilter] = useState(() => ({ ...NO_FILTER, status: params.get('status') ?? '' }))
   const [pingTarget, setPingTarget] = useState<Row | null>(null)
   const ping = useAction()
   const notify = useToast()
@@ -175,7 +189,12 @@ export function Submissions() {
             <>
               <Summary rows={rows} isPlanning={isPlanning} />
               <Filters rows={rows} filter={filter} onChange={setFilter} isPlanning={isPlanning} />
-              <SubmissionTable rows={rows.filter((row) => matches(row, filter, isPlanning))} isPlanning={isPlanning} onPing={setPingTarget} />
+              {filter.status === MINE && !rows.some((row) => needsMe(row, isPlanning)) ? (
+                <Guide label="안내" actions={<button type="button" className="btn" onClick={() => setFilter(NO_FILTER)}>전체 제출 보기</button>}>
+                  <p><b>{isPlanning ? '검토 요청이 들어온 제출이 없습니다.' : '지금 처리할 제출이 없습니다.'}</b></p>
+                  {isPlanning && <p>{remaining(rows)}</p>}
+                </Guide>
+              ) : <SubmissionTable rows={rows.filter((row) => matches(row, filter, isPlanning))} isPlanning={isPlanning} onPing={setPingTarget} />}
             </>
           )
         }}
@@ -217,7 +236,7 @@ function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning
   if (rows.length === 0) return <Empty title="조건에 맞는 제출이 없습니다" />
   return (
     <div className="table-wrap">
-      <table className="data">
+      <table className="data actions-last">
         <thead>
           <tr><th>조직</th>{isPlanning && <th>책임 정·부</th>}<th>원장 · 최신 버전</th><th>진행</th><th>소명 연결 / 갭 셀</th><th>최근 알림</th><th>할 일</th></tr>
         </thead>
@@ -239,7 +258,7 @@ function Rows({ row, attention, showMembers, children }: { row: Row; attention: 
     <>
       <tr className={attention ? 'attention' : undefined}>
         <th scope="row">{row.organization}</th>
-        {showMembers && <td className="muted">{memberText(row.members) || '—'}</td>}
+        {showMembers && <td className="muted wrap">{memberText(row.members) || '—'}</td>}
         <td>
           <Link to={`/ledgers/${submission.ledger.ledger_id}`}>{submission.ledger.ledger_name}</Link> {latest && <span className="tag">v{latest.document_version_version_no}</span>}
           <small>현재 반영 {row.currentNo ? `v${row.currentNo}` : '없음'}</small>

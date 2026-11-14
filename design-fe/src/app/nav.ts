@@ -8,6 +8,7 @@ export const GROUP = { START: '시작', WORK: '제출과 버전', PLANNING: '경
 
 /** 왼쪽 내비. 이름은 화면 제목과 같다. 한 줄 설명은 마우스를 올리면 보이고 낭독기에는 링크 설명으로 읽힌다. */
 export const NAV: NavGroup[] = [
+  { title: GROUP.START, items: [{ to: '/home', name: '업무 홈', about: '지금 할 일과 이번 회차 상태', icon: 'home' }] },
   {
     title: GROUP.WORK,
     items: [

@@ -33,7 +33,7 @@ export function Page({ title, purpose, context, actions, fill, children }: PageP
     hasNavigated = true
   }, [title])
   return (
-    <main className={fill ? 'main fill' : 'main'}>
+    <div className={fill ? 'main fill' : 'main'}>
       <div className="page-head">
         {icon && <span className="page-icon"><Icon name={icon} size={20} /></span>}
         <div>
@@ -44,7 +44,7 @@ export function Page({ title, purpose, context, actions, fill, children }: PageP
         {actions && <div className="actions">{actions}</div>}
       </div>
       {children}
-    </main>
+    </div>
   )
 }
 
@@ -67,6 +67,17 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
       <img src={mascot} alt="" width="72" height="47" />
       <h2>{title}</h2>
       {children}
+    </div>
+  )
+}
+
+/** 마스코트의 한마디. 지금 상황을 한두 문장으로 말하고 다음 행동으로 잇는다. 숫자를 읽는 표 안이 아니라 안내가 필요한 자리(업무 홈, 처리 중, 빈 목록)에만 쓴다. */
+export function Guide({ label, children, actions }: { label: string; children: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="guide" role="status" aria-label={label}>
+      <img src={mascot} alt="" width="72" height="47" />
+      <div className="guide-say">{children}</div>
+      {actions && <div className="row-actions">{actions}</div>}
     </div>
   )
 }
@@ -101,7 +112,7 @@ export function Async<T>({ state, children }: { state: AsyncState<T>; children: 
     <div className="state" role="alert">
       <h2>{forbidden ? '볼 수 없는 자료입니다' : '불러오지 못했습니다'}</h2>
       <p>{errorMessage(state.error)}</p>
-      {forbidden ? <Link className="btn" to="/">제출 현황으로</Link> : <button type="button" className="btn" onClick={state.reload}>다시 시도</button>}
+      {forbidden ? <Link className="btn" to="/">업무 홈으로</Link> : <button type="button" className="btn" onClick={state.reload}>다시 시도</button>}
     </div>
   )
 }
@@ -124,13 +135,13 @@ export class ErrorBoundary extends Component<{ resetKey: string; children: React
   render(): ReactNode {
     if (!this.state.failed) return this.props.children
     return (
-      <main className="main">
+      <div className="main">
         <div className="state" role="alert">
           <h2>화면을 그리지 못했습니다</h2>
           <p>받은 자료가 화면이 기대한 형태와 다릅니다. 새로 고쳐도 같으면 담당자에게 알려 주세요.</p>
           <button type="button" className="btn" onClick={() => window.location.reload()}>새로 고침</button>
         </div>
-      </main>
+      </div>
     )
   }
 }
@@ -163,7 +174,10 @@ interface DialogProps {
   actions: ReactNode
 }
 
-/** 화면 안 확인 상자. 브라우저 confirm 대신 쓴다. 포커스 가두기와 Esc는 <dialog>가 맡는다. */
+/**
+ * 화면 안 확인 상자. 브라우저 confirm 대신 쓴다. 포커스 가두기와 Esc는 <dialog>가 맡는다.
+ * close 이벤트는 늦게 도착한다. 개발 모드(StrictMode)는 효과를 한 번 더 돌려 "닫았다가 다시 연" 뒤에 첫 닫힘 신호가 오므로, 지금 열려 있으면 무시한다.
+ */
 export function Dialog({ title, onClose, children, actions }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -180,7 +194,7 @@ export function Dialog({ title, onClose, children, actions }: DialogProps) {
     }
   }, [])
   return (
-    <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={onClose} onCancel={onClose}>
+    <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={(event) => { if (!event.currentTarget.open) onClose() }} onCancel={onClose}>
       <h2 id={titleId}>{title}</h2>
       {children}
       <div className="dialog-actions">

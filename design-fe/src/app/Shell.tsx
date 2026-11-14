@@ -1,26 +1,64 @@
-import { useId, useState, type ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router'
+import { AppShell } from '@astryxdesign/core/AppShell'
+import { InternationalizationProvider } from '@astryxdesign/core/i18n'
+import { LinkProvider } from '@astryxdesign/core/Link'
+import koKR from '@astryxdesign/core/locales/ko-KR.generated.js'
+import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav'
+import { Theme as AstryxTheme } from '@astryxdesign/core/theme'
+import { TopNav } from '@astryxdesign/core/TopNav'
+import { neutralTheme } from '@astryxdesign/theme-neutral/built'
+import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router'
 import { MOCK_DB_KEY } from '../api/mock/shared'
 import mascotMark from '../assets/mascot-mark.png'
-import { Icon } from '../components/Icon'
+import { Icon, ICON_COMPONENTS, type IconName } from '../components/Icon'
 import { Dialog } from '../components/ui'
 import { label } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 import { Finder } from './Finder'
 import { useTheme, type Theme } from './hooks'
 import { MockUserSwitch } from './MockUser'
-import { crumbOf, NAV, type NavItem } from './nav'
+import { crumbOf, NAV, type NavGroup } from './nav'
 import { useCurrentCycle, useSession } from './session'
 
-/** 이름은 링크의 이름으로, 한 줄 설명은 링크의 설명(낭독기)과 말풍선(마우스)으로 읽힌다. */
-function NavEntry({ item }: { item: NavItem }) {
+/** Astryx 링크(내비 항목 등)를 라우터 링크로 그려 화면을 새로 불러오지 않고 옮긴다. */
+function RouterLink({ href, ...rest }: Omit<ComponentProps<typeof Link>, 'to'> & { href: string }) {
+  return <Link to={href} {...rest} />
+}
+
+/** 지금 주소가 이 항목의 화면(또는 그 하위 화면)인지. */
+const isCurrent = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`)
+
+/** 왼쪽 내비. 한 줄 설명은 낭독기에 링크 설명으로 읽히고, 눈으로는 화면 찾기(⌘K)에서 보인다. */
+function Navigation({ groups, pathname }: { groups: NavGroup[]; pathname: string }) {
   const id = useId()
+  const items = groups.flatMap((navGroup) => navGroup.items)
+  const aboutId = (to: string) => `${id}-${items.findIndex((item) => item.to === to)}`
   return (
-    <NavLink to={item.to} title={item.about} aria-labelledby={`${id}-name`} aria-describedby={`${id}-about`}>
-      <Icon name={item.icon} />
-      <span id={`${id}-name`}>{item.name}</span>
-      <span className="sr-only" id={`${id}-about`}>{item.about}</span>
-    </NavLink>
+    <>
+      <SideNav
+        aria-label="주 메뉴"
+        header={<SideNavHeading heading="CellSure" headingHref="/" icon={<img src={mascotMark} alt="" width="28" height="18" />} />}
+      >
+        {groups.map((navGroup) => (
+          <SideNavSection key={navGroup.title} title={navGroup.title}>
+            {navGroup.items.map((item) => (
+              <SideNavItem
+                key={item.to}
+                label={item.name}
+                href={item.to}
+                icon={ICON_COMPONENTS[item.icon]}
+                isSelected={isCurrent(pathname, item.to)}
+                aria-describedby={aboutId(item.to)}
+              />
+            ))}
+          </SideNavSection>
+        ))}
+      </SideNav>
+      {/* 숨긴 글도 aria-describedby로 가리키면 설명으로 읽힌다. */}
+      <div hidden>
+        {items.map((item) => <span key={item.to} id={aboutId(item.to)}>{item.about}</span>)}
+      </div>
+    </>
   )
 }
 
@@ -37,10 +75,22 @@ function ResetDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** 오른쪽 위 계정 메뉴: 내가 누구인지와 화면 테마. 목 서버일 때는 시연 도구(사용자 전환, 초기화)도 여기에 모은다. */
+const THEMES: Array<[code: Theme, text: string, icon: IconName]> = [['system', '시스템 설정', 'monitor'], ['light', '라이트', 'sun'], ['dark', '다크', 'moon']]
+
+/** 화면 테마. 메뉴 안에 숨기지 않고 상단 바에 늘 보이게 둔다. */
+function ThemeSwitch({ theme, setTheme }: { theme: Theme; setTheme: (theme: Theme) => void }) {
+  return (
+    <div className="seg theme-switch" role="group" aria-label="화면 테마">
+      {THEMES.map(([code, text, icon]) => (
+        <button key={code} type="button" aria-pressed={theme === code} aria-label={text} title={text} onClick={() => setTheme(code)}><Icon name={icon} size={15} /></button>
+      ))}
+    </div>
+  )
+}
+
+/** 오른쪽 위 계정 메뉴: 내가 누구인지. 목 서버일 때는 시연 도구(사용자 전환, 초기화)도 여기에 모은다. */
 function UserMenu({ mock, scope }: { mock: boolean; scope: string }) {
   const { identity } = useSession()
-  const [theme, setTheme] = useTheme()
   const [isResetting, setIsResetting] = useState(false)
   const id = useId()
   const name = identity.user.app_user_display_name
@@ -51,14 +101,7 @@ function UserMenu({ mock, scope }: { mock: boolean; scope: string }) {
         <span className="who"><b>{name}</b><span>{label(identity.user.app_user_role)} · {scope}</span></span>
       </button>
       <div id={id} popover="auto" className="menu">
-        <label>
-          <span>화면 테마</span>
-          <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
-            <option value="system">시스템 설정</option>
-            <option value="light">라이트</option>
-            <option value="dark">다크</option>
-          </select>
-        </label>
+        <p className="menu-who"><b>{name}</b>{label(identity.user.app_user_role)} · {scope}</p>
         {mock && (
           <div className="demo-tools">
             <p>시연용 목 데이터입니다. 실제 서버가 아니며, 이 탭을 닫으면 사라집니다.</p>
@@ -73,42 +116,42 @@ function UserMenu({ mock, scope }: { mock: boolean; scope: string }) {
   )
 }
 
-/** 화면 틀: 왼쪽 내비 + 상단 바(지금 어디인지 · 어느 회차인지 · 누구인지) + 본문. */
+/** 화면 틀: 왼쪽 내비 + 상단 바(지금 어디인지 · 어느 회차인지 · 누구인지) + 본문. Astryx AppShell이 본문 랜드마크(main)와 본문 바로가기를 만든다. */
 export function Shell({ children, mock }: { children: ReactNode; mock: boolean }) {
   const { identity, isPlanning, orgName } = useSession()
   const cycle = useCurrentCycle()
-  const [group, page] = crumbOf(useLocation().pathname)
+  const [theme, setTheme] = useTheme()
+  const { pathname } = useLocation()
   const groups = NAV.filter((navGroup) => isPlanning || !navGroup.planningOnly)
+  // 볼 수 없는 화면(경영기획 전용)에서는 경로에 그 화면 이름을 적지 않는다.
+  const isHidden = NAV.some((navGroup) => !groups.includes(navGroup) && navGroup.items.some((item) => isCurrent(pathname, item.to)))
+  const [group, page] = isHidden ? ['CellSure', ''] : crumbOf(pathname)
   const scope = isPlanning ? '전체 조직' : identity.memberships.filter((m) => m.organization_member_active).map((m) => orgName(m.organization_id)).join(', ')
+  const topNav = (
+    <TopNav
+      label="상단 바"
+      startContent={<p className="crumb"><span>{group}</span>{page && <><i aria-hidden="true">/</i><b>{page}</b></>}</p>}
+      endContent={
+        <div className="bar-end">
+          <Finder items={groups.flatMap((navGroup) => navGroup.items)} />
+          {mock && <span className="chip demo">시연용 목 데이터</span>}
+          {cycle && <span className="chip" title="지금 보고 있는 회차">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</span>}
+          <Link className="btn quiet" to="/welcome"><Icon name="guide" size={16} />사용 안내</Link>
+          <ThemeSwitch theme={theme} setTheme={setTheme} />
+          <UserMenu mock={mock} scope={scope} />
+        </div>
+      }
+    />
+  )
   return (
-    <div className="shell">
-      <aside className="side">
-        <Link className="brand" to="/" aria-label="CellSure 처음 화면">
-          <img src={mascotMark} alt="" width="28" height="18" />
-          <span className="wordmark">Cell<i>Sure</i></span>
-        </Link>
-        <nav aria-label="주 메뉴">
-          {groups.map((navGroup) => (
-            <div key={navGroup.title} role="group" aria-label={navGroup.title}>
-              <p className="nav-title" aria-hidden="true">{navGroup.title}</p>
-              {navGroup.items.map((item) => <NavEntry key={item.to} item={item} />)}
-            </div>
-          ))}
-        </nav>
-      </aside>
-      <div className="body">
-        <header className="topbar">
-          <p className="crumb"><span>{group}</span>{page && <><i aria-hidden="true">/</i><b>{page}</b></>}</p>
-          <div className="right">
-            <Finder items={groups.flatMap((navGroup) => navGroup.items)} />
-            {mock && <span className="chip demo">시연용 목 데이터</span>}
-            {cycle && <span className="chip" title="지금 보고 있는 회차">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</span>}
-            <Link className="btn quiet" to="/welcome"><Icon name="guide" size={16} />사용 안내</Link>
-            <UserMenu mock={mock} scope={scope} />
-          </div>
-        </header>
-        {children}
-      </div>
-    </div>
+    <InternationalizationProvider locale="ko-KR" messages={{ 'ko-KR': koKR }}>
+      <LinkProvider component={RouterLink}>
+        <AstryxTheme theme={neutralTheme} mode={theme}>
+          <AppShell topNav={topNav} sideNav={<Navigation groups={groups} pathname={pathname} />}>
+            {children}
+          </AppShell>
+        </AstryxTheme>
+      </LinkProvider>
+    </InternationalizationProvider>
   )
 }

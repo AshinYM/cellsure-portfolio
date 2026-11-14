@@ -40,11 +40,11 @@ function Composer({ versionId, inSheet, selection, onSelect, reload }: ComposerP
     <section className="section">
       <h2>소명 작성<small>선택 {selected.length}칸</small></h2>
       <div className="row-actions" style={{ marginBottom: 10 }}>
-        <button type="button" className="btn" onClick={() => onSelect(new Set(inSheet.map((e) => e.address)))}>이 시트의 갭 전체 선택</button>
+        <button type="button" className="btn" disabled={inSheet.length === 0} onClick={() => onSelect(new Set(inSheet.map((e) => e.address)))}>이 시트의 갭 전체 선택</button>
         <button type="button" className="btn quiet" onClick={() => onSelect(new Set())} disabled={selection.size === 0}>선택 해제</button>
       </div>
       {selected.length === 0 ? (
-        <p className="muted" style={{ marginBottom: 10 }}>격자에서 갭 셀을 누르거나 끌어서 고르세요. Ctrl(⌘)을 누른 채 누르면 여러 칸을 따로 고를 수 있습니다.</p>
+        <p className="muted" style={{ marginBottom: 10 }}>{inSheet.length === 0 ? '이 시트에는 갭이 없습니다.' : '격자에서 갭 셀을 누르거나 끌어서 고르세요. Ctrl(⌘)을 누른 채 누르면 여러 칸을 따로 고를 수 있습니다.'}</p>
       ) : (
         <dl className="kv" style={{ marginBottom: 10 }}>
           {selected.map((entry) => (
@@ -66,7 +66,7 @@ function Composer({ versionId, inSheet, selection, onSelect, reload }: ComposerP
 }
 
 /** 검토 요청. 모든 갭 셀이 소명에 묶여야 한다는 규칙은 확정 전이라 막지 않는다(TBD Q-T5). */
-function ReviewRequest({ data, reload }: { data: VersionData; reload: () => void }) {
+function ReviewRequest({ data, isNext, reload }: { data: VersionData; isNext: boolean; reload: () => void }) {
   const { recognition: { version }, lineage, reasons } = data
   const submit = useAction()
   const notify = useToast()
@@ -85,7 +85,7 @@ function ReviewRequest({ data, reload }: { data: VersionData; reload: () => void
       <h2>검토 요청</h2>
       {requested && <p className="muted" style={{ marginBottom: 8 }}>검토 요청 완료 · {formatDateTime(requestedAt)}</p>}
       {submit.error && <p className="form-error" role="alert">{submit.error}</p>}
-      <button type="button" className={requested ? 'btn' : 'btn primary'} disabled={submit.busy} onClick={requestReview}>
+      <button type="button" className={isNext && !requested ? 'btn primary' : 'btn'} disabled={submit.busy} onClick={requestReview}>
         {submit.busy ? '요청하는 중…' : requested ? '추가한 소명으로 다시 요청' : '검토 요청'}
       </button>
       <p className="hint muted" style={{ marginTop: 6 }}>숫자는 여기서 고칠 수 없습니다. 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.</p>
@@ -118,7 +118,8 @@ export function AuthorPanel({ data, entries, sheetId, selection, onSelect, onJum
         <h2>소명 목록<small>누르면 연결된 셀이 강조됩니다</small></h2>
         <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
       </section>
-      {editable && <ReviewRequest data={data} reload={reload} />}
+      {/* 소명이 남았으면 주 동작은 소명 저장이고, 모든 갭에 소명이 붙으면 검토 요청이 주 동작이 된다. */}
+      {editable && <ReviewRequest data={data} isNext={entries.every((entry) => entry.reasonIds.length > 0)} reload={reload} />}
     </>
   )
 }
