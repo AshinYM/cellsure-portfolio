@@ -1,0 +1,227 @@
+package com.g1_3.cellsure.domain.parse;
+
+import static com.g1_3.cellsure.domain.parse.TestWorkbook.OPEX;
+import static com.g1_3.cellsure.domain.parse.TestWorkbook.SALES;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.YearMonth;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.g1_3.cellsure.domain.parse.layout.TemplateLayout;
+import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
+import com.g1_3.cellsure.domain.parse.model.ParsedCell;
+import com.g1_3.cellsure.domain.parse.model.ParsedRow;
+import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook;
+import com.g1_3.cellsure.domain.parse.model.RowAccount;
+import com.g1_3.cellsure.domain.parse.model.RowOrganization;
+import com.g1_3.cellsure.domain.parse.model.ValueType;
+import com.g1_3.cellsure.domain.parse.service.WorkbookParser;
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
+
+class WorkbookParserTest {
+
+    static final TemplateLayout ATTACHMENT_1 = TemplateLayout.fromClasspath("template-layouts/attachment1.json");
+    static final YearMonth SEPTEMBER = YearMonth.of(2026, 9);
+
+    final WorkbookParser parser = new WorkbookParser();
+
+    @Test
+    void 연도_블록은_열_위치가_아니라_머리글의_연도와_종류로_읽고_연간_칸_라벨은_쓰지_않는다() {
+        // 실제 양식과 블록 순서를 바꾸고, 연간 칸에는 틀린 라벨을 둔다.
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'26년 계획", "연간 실적")
+                .block(OPEX, 4, 5, "AE", "'25년 실적", "연간 계획")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100")
+                .set(OPEX, "Q6", 999).set(OPEX, "R6", 100).set(OPEX, "AF6", 200)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(cell(result, OPEX, "R6")).isEqualTo(new ParsedCell("R6", YearMonth.of(2026, 1), ValueType.PLAN, "100"));
+        assertThat(cell(result, OPEX, "AF6"))
+                .isEqualTo(new ParsedCell("AF6", YearMonth.of(2025, 1), ValueType.ACTUAL, "200"));
+        assertThat(row(result, OPEX, 6).cells()).extracting(ParsedCell::cell).doesNotContain("Q6", "AE6");
+    }
+
+    @Test
+    void 실적_블록은_답안지_머리글에서_읽은_경계_월_다음부터_추정으로_본다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100")
+                .set(OPEX, "BB6", 9).set(OPEX, "BC6", 10)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.boundary()).isEqualTo(SEPTEMBER);
+        assertThat(cell(result, OPEX, "BB6").valueType()).isEqualTo(ValueType.ACTUAL);
+        assertThat(cell(result, OPEX, "BC6").valueType()).isEqualTo(ValueType.ESTIMATE);
+        assertThat(warningsAt(result, ParseWarningCode.BOUNDARY_MISMATCH)).isEmpty();
+        assertThat(warningsAt(result, ParseWarningCode.BOUNDARY_UNKNOWN)).isEmpty();
+    }
+
+    @Test
+    void 제출할_때_지정한_경계가_읽은_값과_다르면_지정값을_쓰고_경고를_남긴다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "BB6", 9)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, YearMonth.of(2026, 8));
+
+        assertThat(result.boundary()).isEqualTo(YearMonth.of(2026, 8));
+        assertThat(cell(result, OPEX, "BB6").valueType()).isEqualTo(ValueType.ESTIMATE);
+        assertThat(warningsAt(result, ParseWarningCode.BOUNDARY_MISMATCH)).containsExactly("답안지_IFRS15後");
+    }
+
+    @Test
+    void 경계를_읽지도_지정하지도_못하면_실적_블록을_실적으로_두고_경고를_남긴다() {
+        byte[] file = TestWorkbook.withCodeSheets()
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "BC6", 10)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.boundary()).isNull();
+        assertThat(cell(result, OPEX, "BC6").valueType()).isEqualTo(ValueType.ACTUAL);
+        assertThat(warningsAt(result, ParseWarningCode.BOUNDARY_UNKNOWN)).hasSize(1);
+    }
+
+    @Test
+    void 회색_칸은_엑셀에_저장된_값이_아니라_입력_코드로_파일의_코드표를_조회해_채운다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
+                .set(OPEX, "D6", "엉뚱한 사업부명").set(OPEX, "F6", "T01").set(OPEX, "J6", "B100")
+                .set(OPEX, "R6", 1)
+                .bytes();
+
+        ParsedRow row = row(parse(file, null), OPEX, 6);
+
+        assertThat(row.organization()).isEqualTo(new RowOrganization("D1", "사업부가", "H1", "본부가", "T01", "팀가"));
+        assertThat(row.account()).isEqualTo(new RowAccount("B100", "계정가"));
+    }
+
+    @Test
+    void 코드표에_없는_코드는_입력값만_남기고_경고를_남긴다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
+                .set(OPEX, "F6", "H1").set(OPEX, "J6", "B999").set(OPEX, "R6", 1)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        ParsedRow row = row(result, OPEX, 6);
+        assertThat(row.organization()).isEqualTo(new RowOrganization(null, null, null, null, "H1", null));
+        assertThat(row.account()).isEqualTo(new RowAccount("B999", null));
+        assertThat(warningsAt(result, ParseWarningCode.CODE_NOT_FOUND)).containsExactly("F6", "J6");
+    }
+
+    @Test
+    void 매출_줄은_조직명으로_사업부코드를_찾고_관리분류를_계정으로_쓴다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(SALES, 3, 4, "H", "'25년 실적", "연간 계획")
+                .set(SALES, "A16", "사업부나").set(SALES, "B16", "관리분류가").set(SALES, "I16", 500)
+                .bytes();
+
+        ParsedRow row = row(parse(file, null), SALES, 16);
+
+        assertThat(row.organization()).isEqualTo(new RowOrganization("D2", "사업부나", null, null, null, null));
+        assertThat(row.account()).isEqualTo(new RowAccount(null, "관리분류가"));
+        assertThat(row.cells()).first().isEqualTo(new ParsedCell("I16", YearMonth.of(2025, 1), ValueType.ACTUAL, "500"));
+    }
+
+    @Test
+    void 값이_하나도_없는_줄은_건너뛰고_값이_있는_줄의_빈_칸은_원본값_없이_남긴다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "R6", 1)
+                .set(OPEX, "F7", "T02").set(OPEX, "J7", "B200")
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.rows()).extracting(ParsedRow::sourceRow).containsExactly(6);
+        assertThat(cell(result, OPEX, "S6").rawValue()).isNull();
+        assertThat(row(result, OPEX, 6).cells()).hasSize(12);
+    }
+
+    @Test
+    void 수식_칸은_저장된_계산값을_원본값으로_쓰고_오류값도_그대로_남긴다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100")
+                .formula(OPEX, "R6", "1.5*2").formula(OPEX, "S6", "NA()")
+                .evaluateFormulas()
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(cell(result, OPEX, "R6").rawValue()).isEqualTo("3");
+        assertThat(cell(result, OPEX, "S6").rawValue()).isEqualTo("#N/A");
+    }
+
+    @Test
+    void 데이터_시트가_없으면_경고하고_나머지_시트는_읽는다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(SALES, 3, 4, "H", "'25년 실적", "연간 계획")
+                .set(SALES, "A16", "사업부가").set(SALES, "B16", "관리분류가").set(SALES, "I16", 1)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.rows()).extracting(ParsedRow::sheet).containsExactly(SALES);
+        assertThat(warningsAt(result, ParseWarningCode.SHEET_MISSING)).containsExactly(OPEX);
+    }
+
+    @Test
+    void 월이_12개가_아닌_블록은_읽지_않고_경고한다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
+                .set(OPEX, "AC5", "")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "R6", 1)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.rows()).isEmpty();
+        assertThat(warningsAt(result, ParseWarningCode.HEADER_UNREADABLE)).containsExactly("Q4");
+    }
+
+    @Test
+    void 엑셀이_아닌_파일은_UNREADABLE_FILE() {
+        byte[] notExcel = "이건 엑셀이 아니다".getBytes(StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> parse(notExcel, null))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UNREADABLE_FILE));
+    }
+
+    private ParsedWorkbook parse(byte[] file, YearMonth submittedBoundary) {
+        return parser.parse(ATTACHMENT_1, new ByteArrayInputStream(file), submittedBoundary);
+    }
+
+    /** 해당 코드 경고의 위치(칸이 있으면 칸, 없으면 시트). 시험하지 않는 시트의 누락 경고와 섞이지 않게 코드로 거른다. */
+    private static List<String> warningsAt(ParsedWorkbook result, ParseWarningCode code) {
+        return result.warnings().stream().filter(w -> w.code() == code)
+                .map(w -> w.cell() != null ? w.cell() : w.sheet()).toList();
+    }
+
+    private static ParsedRow row(ParsedWorkbook result, String sheet, int sourceRow) {
+        return result.rows().stream()
+                .filter(r -> r.sheet().equals(sheet) && r.sourceRow() == sourceRow)
+                .findFirst().orElseThrow();
+    }
+
+    private static ParsedCell cell(ParsedWorkbook result, String sheet, String ref) {
+        int sourceRow = Integer.parseInt(ref.replaceAll("\\D", ""));
+        List<ParsedCell> cells = row(result, sheet, sourceRow).cells();
+        return cells.stream().filter(c -> c.cell().equals(ref)).findFirst().orElseThrow();
+    }
+}

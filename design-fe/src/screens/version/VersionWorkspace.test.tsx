@@ -1,0 +1,231 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import { installMockServer } from '../../api/mock/server'
+import { MOCK_USER_KEY } from '../../api/mock/shared'
+import { api } from '../../api/endpoints'
+import { WORKFLOW } from '../../domain/codes'
+import { renderApp, versionId } from '../../test/app'
+
+const cell = (address: string) => screen.getByRole('gridcell', { name: new RegExp(`^${address} `) })
+const cellBar = () => screen.getByLabelText('셀 해석').textContent
+
+test('인식 결과는 인식률과 확인 필요 칸을 보이고, 목록을 누르면 그 셀로 간다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
+
+  expect(await screen.findByText('95.0%')).toBeTruthy()
+  expect(screen.getByText(/확인 필요 3칸은 사람이 봐야 합니다/)).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: /오타로 보이는 값/ }))
+
+  expect(cellBar()).toContain('F4')
+  expect(cellBar()).toContain('원본 “3O”')
+  expect(cell('F4').getAttribute('aria-label')).toContain('확인 필요')
+})
+
+test('격자는 읽기 전용이고 방향키로 셀을 옮긴다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
+  const grid = await screen.findByRole('grid')
+
+  fireEvent.mouseDown(cell('E1'))
+  fireEvent.keyDown(cell('E1'), { key: 'ArrowDown' })
+
+  expect(grid.getAttribute('aria-readonly')).toBe('true')
+  expect(grid.querySelector('input, textarea, [contenteditable]')).toBeNull()
+  expect(cell('E2').getAttribute('aria-selected')).toBe('true')
+  expect(cellBar()).toContain('지급수수료')
+})
+
+test('시트 탭으로 원본 시트를 바꾼다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
+
+  fireEvent.click(await screen.findByRole('tab', { name: '매출 세부(예시)' }))
+
+  expect(cell('B1').textContent).toBe('제품매출')
+})
+
+test('조직 담당자가 갭 셀을 끌어서 묶어 소명을 저장하고 검토를 요청한다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
+  await screen.findByText(/가운데/)
+  expect(cell('E1').getAttribute('aria-label')).toContain('계획 대비 갭, 추정 변경 갭')
+
+  fireEvent.mouseDown(cell('E3'))
+  fireEvent.mouseEnter(cell('F3'))
+  fireEvent.mouseUp(window)
+  expect(screen.getByText('선택 2칸')).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText('소명'), { target: { value: '5월 캠페인을 4월로 앞당김' } })
+  fireEvent.click(screen.getByRole('button', { name: '소명 저장(셀 연결)' }))
+
+  expect(await screen.findByText('소명을 저장하고 2칸에 연결했습니다.')).toBeTruthy()
+  expect(await screen.findByText('광고선전비 +50')).toBeTruthy()
+  expect(cell('F3').getAttribute('aria-label')).toContain('소명 연결')
+
+  fireEvent.click(screen.getByRole('button', { name: '검토 요청' }))
+
+  expect(await screen.findByText(/검토 요청 완료/)).toBeTruthy()
+})
+
+test('갭이 아닌 셀은 소명 대상으로 고를 수 없고, Ctrl 클릭과 키보드로 여러 칸을 고른다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
+  await screen.findByText(/가운데/)
+
+  fireEvent.mouseDown(cell('C1'))
+  expect(screen.getByText('선택 0칸')).toBeTruthy()
+
+  fireEvent.mouseDown(cell('E1'))
+  fireEvent.mouseUp(window)
+  fireEvent.mouseDown(cell('F2'), { ctrlKey: true })
+  expect(screen.getByText('선택 2칸')).toBeTruthy()
+
+  fireEvent.keyDown(cell('F2'), { key: ' ' })
+  expect(screen.getByText('선택 1칸')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '이 시트의 갭 전체 선택' }))
+  expect(screen.getByText('선택 4칸')).toBeTruthy()
+
+  fireEvent.keyDown(cell('E1'), { key: 'Escape' })
+  expect(screen.getByText('선택 0칸')).toBeTruthy()
+})
+
+test('소명을 누르면 연결된 셀이 강조된다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: /수수료율 변경/ }))
+
+  expect(cell('F2').getAttribute('aria-label')).toContain('고른 소명의 셀')
+})
+
+test('경영기획이 정리본을 따로 저장하고 파일 전체를 승인한다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  renderApp(`/versions/${id}/gaps`, 'u-p1', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: /외주 일정 앞당김/ }))
+  fireEvent.change(screen.getByLabelText('소명 정리본'), { target: { value: '일정 조정, 연간 총액 변동 없음' } })
+  fireEvent.click(screen.getByRole('button', { name: '정리본 저장' }))
+  expect(await screen.findByText(/소명 정리본을 저장했습니다/)).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '승인' }))
+  const dialog = screen.getByRole('dialog', { name: '이 버전을 승인합니다', hidden: true })
+  expect(dialog.textContent).toContain('v1 → v3')
+  fireEvent.click(within(dialog).getByRole('button', { name: '승인', hidden: true }))
+
+  expect(await screen.findByText(/승인했습니다. ORG-A의 현재 반영 버전은 v3입니다/)).toBeTruthy()
+  expect(await screen.findByRole('button', { name: '승인 철회' })).toBeTruthy()
+  expect(server.db.versions.find((v) => v.document_version_id === id)?.document_version_workflow_status).toBe(WORKFLOW.APPROVED)
+})
+
+test('반려는 사유를 적어야 하고, 승인은 철회할 수 있다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  renderApp(`/versions/${id}/gaps`, 'u-p1', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: '반려' }))
+  const dialog = screen.getByRole('dialog', { name: '이 버전을 반려합니다', hidden: true })
+  const confirm = within(dialog).getByRole('button', { name: '반려', hidden: true }) as HTMLButtonElement
+  expect(confirm.disabled).toBe(true)
+  fireEvent.change(within(dialog).getByLabelText('반려 사유'), { target: { value: '근거 보완' } })
+  fireEvent.click(confirm)
+
+  expect(await screen.findByText(/반려했습니다/)).toBeTruthy()
+  expect(await screen.findByText(/반려한 버전입니다/)).toBeTruthy()
+})
+
+test('승인된 버전은 철회 확인 뒤 검토 대기로 돌아간다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-c', 2)
+  renderApp(`/versions/${id}/gaps`, 'u-p2', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: '승인 철회' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: '승인을 철회합니다', hidden: true })).getByRole('button', { name: '승인 철회', hidden: true }))
+
+  expect(await screen.findByText(/승인을 철회했습니다/)).toBeTruthy()
+  await waitFor(() => expect(server.db.versions.find((v) => v.document_version_id === id)?.document_version_workflow_status).toBe(WORKFLOW.PENDING))
+})
+
+test('자기가 올린 파일은 승인·반려 단추가 꺼지고 이유를 알려 준다', async () => {
+  const server = installMockServer()
+  localStorage.setItem(MOCK_USER_KEY, 'u-p1')
+  const form = new FormData()
+  form.set('file', new File(['x'], 'ORG_B_회신_예시.xlsx'))
+  form.set('ledger_id', 'led-b')
+  form.set('template_id', 'tpl-1')
+  const created = await api.upload(form)
+  renderApp(`/versions/${created.version.document_version_id}/gaps`, 'u-p1', server)
+
+  expect(await screen.findByText(/올린 사람은 승인·반려할 수 없습니다/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: '승인' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: '반려' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('반려된 버전은 소명을 쓸 수 없고 새 버전 올리기를 안내한다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-b', 2)}/gaps`, 'u-b1', server)
+
+  expect(await screen.findByText(/반려된 버전입니다/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: '새 버전으로 올리세요' }).getAttribute('href')).toBe('/upload?ledger=led-b')
+  expect(screen.queryByRole('button', { name: '소명 저장(셀 연결)' })).toBeNull()
+})
+
+test('다른 조직의 버전은 권한 없음으로 보인다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-b', 2)}/recognition`, 'u-a1', server)
+
+  expect(await screen.findByText('볼 수 없는 자료입니다')).toBeTruthy()
+})
+
+test('탭 주소가 틀리면 인식 결과로 보낸다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 1)
+  renderApp(`/versions/${id}`, 'u-p1', server)
+
+  await screen.findByText(/인식률/)
+  expect(screen.getByTestId('location').textContent).toBe(`/versions/${id}/recognition`)
+})
+
+test('갭 셀을 고르면 계획 값과 고정 승인본 값을 이 버전 값 옆에 보인다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-p1', server)
+  await screen.findByText(/가운데/)
+
+  fireEvent.mouseDown(cell('E1'))
+  expect(cellBar()).toContain('계획 100')
+  expect(cellBar()).toContain('고정 승인 v1 100')
+  expect(cellBar()).toContain('정규 값 120')
+
+  // 5월 지급수수료는 계획과만 다르다. 승인본과는 같아 추정 변경 갭이 없다.
+  fireEvent.mouseDown(cell('F2'))
+  expect(cellBar()).toContain('계획 200')
+  expect(cellBar()).toContain('고정 승인 v1 대비 갭 없음')
+
+  fireEvent.mouseDown(cell('C1'))
+  expect(cellBar()).not.toContain('고정 승인')
+})
+
+test('고른 소명의 셀은 색과 함께 ◆ 표식으로도 구분한다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: /수수료율 변경/ }))
+
+  expect(cell('F2').textContent).toContain('◆')
+  expect(cell('E1').textContent).not.toContain('◆')
+})
+
+test('탭을 바꿔도 보던 셀과 시트가 유지된다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
+  await screen.findByRole('grid')
+
+  fireEvent.mouseDown(cell('E2'))
+  fireEvent.click(screen.getByRole('link', { name: '갭·소명' }))
+
+  await screen.findByText(/가운데/)
+  expect(cellBar()).toContain('E2')
+})

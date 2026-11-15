@@ -1,0 +1,534 @@
+// fetch 자리에 끼우는 목 서버. OpenAPI 경로·봉투·오류 코드를 따른다. 파일을 실제로 읽거나 만들지는 않는다.
+import { REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW } from '../../domain/codes'
+import { API_BASE } from '../client'
+import type * as S from '../schema'
+import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
+import { aggregateDifferences, aggregateOf, dec, gapsOf, reasonView } from './engine'
+import { createSeed } from './seed'
+import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
+
+const DEFAULT_USER = 'u-p1'
+const SUBSIDIARY_SAMPLE = { month: '2026-04-01', account: '외주용역비', amount: 120 } // 0.2 기준표: 자회사(첨부2) 120
+
+class MockError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message)
+  }
+}
+
+interface Ctx {
+  db: Db
+  me: S.User
+  params: string[]
+  query: URLSearchParams
+  json: Record<string, unknown>
+  form: FormData | null
+}
+type Route = [method: string, pattern: RegExp, handler: (ctx: Ctx) => unknown, status?: number]
+
+const now = () => new Date(Date.now() + 9 * 3_600_000).toISOString().replace(/\.\d+Z$/, '+09:00')
+const isPlanning = (me: S.User) => me.app_user_role === ROLE.PLANNING
+const fail = (status: number, code: string, message: string): never => {
+  throw new MockError(status, code, message)
+}
+
+function requirePlanning({ me }: Ctx): void {
+  if (!isPlanning(me)) fail(403, 'FORBIDDEN', '경영기획만 쓸 수 있는 기능입니다.')
+}
+
+function myOrgIds(db: Db, me: S.User): Set<string> {
+  return new Set(db.memberships.filter((m) => m.app_user_id === me.app_user_id && m.organization_member_active).map((m) => m.organization_id))
+}
+
+function visibleLedgers({ db, me }: Ctx): S.Ledger[] {
+  if (isPlanning(me)) return db.ledgers
+  const orgs = myOrgIds(db, me)
+  return db.ledgers.filter((l) => orgs.has(l.organization_id))
+}
+
+function ledgerOf(ctx: Ctx, ledgerId: string | null): S.Ledger {
+  const ledger = ctx.db.ledgers.find((l) => l.ledger_id === ledgerId) ?? fail(404, 'NOT_FOUND', '원장을 찾을 수 없습니다.')
+  if (!visibleLedgers(ctx).includes(ledger)) fail(403, 'FORBIDDEN', '다른 조직의 원장입니다.')
+  return ledger
+}
+
+function versionOf(ctx: Ctx, versionId: string | null): S.Version {
+  const version = ctx.db.versions.find((v) => v.document_version_id === versionId) ?? fail(404, 'NOT_FOUND', '버전을 찾을 수 없습니다.')
+  ledgerOf(ctx, version.ledger_id)
+  return version
+}
+
+function identity(db: Db, user: S.User): S.Identity {
+  const memberships = db.memberships.filter((m) => m.app_user_id === user.app_user_id)
+  return { user, memberships, organizations: db.orgs.filter((o) => memberships.some((m) => m.organization_id === o.organization_id)) }
+}
+
+function runOf(db: Db, versionId: string): S.ParseRun {
+  return db.parseRuns.find((r) => r.document_version_id === versionId)!
+}
+
+function lineage(db: Db, ledger: S.Ledger): S.Lineage {
+  const versions = db.versions.filter((v) => v.ledger_id === ledger.ledger_id)
+  const ids = new Set(versions.map((v) => v.document_version_id))
+  return { ledger, versions, review_events: db.reviewEvents.filter((e) => ids.has(e.document_version_id)), files: db.files.filter((f) => versions.some((v) => v.file_asset_id === f.file_asset_id)) }
+}
+
+function reviewResult(db: Db, event: S.ReviewEvent): S.ReviewResult {
+  const version = db.versions.find((v) => v.document_version_id === event.document_version_id)!
+  return { event, version, ledger: db.ledgers.find((l) => l.ledger_id === version.ledger_id)! }
+}
+
+/** 판단 공통 검사: 경영기획, 올린 사람 아님(P M3-10), 기대 상태, 낙관적 잠금. */
+function checkDecision(ctx: Ctx, expectedStatus: string, blockSelf: boolean): S.Version {
+  requirePlanning(ctx)
+  const version = versionOf(ctx, ctx.params[0])
+  if (blockSelf && version.app_user_id === ctx.me.app_user_id) fail(403, 'SELF_REVIEW_FORBIDDEN', '올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다.')
+  if (version.document_version_workflow_status !== expectedStatus) fail(409, 'CONFLICT', '버전 상태가 바뀌었습니다. 새로 고친 뒤 다시 확인하세요.')
+  if (ctx.json.document_version_row_version !== version.document_version_row_version) fail(409, 'CONFLICT', '다른 사람이 먼저 처리했습니다. 새로 고친 뒤 다시 확인하세요.')
+  return version
+}
+
+function notifyMembers(db: Db, version: S.Version, kind: string, eventId: string | null, senderId: string | null): S.Notification[] {
+  const ledger = db.ledgers.find((l) => l.ledger_id === version.ledger_id)!
+  const created = db.memberships.filter((m) => m.organization_id === ledger.organization_id && m.organization_member_active && m.organization_member_receive_ping).map((member): S.Notification => ({
+    notification_id: nextId(db, 'noti'), document_version_id: version.document_version_id, organization_member_id: member.organization_member_id, review_event_id: eventId, app_user_id: senderId,
+    notification_kind: kind, notification_status: 'SENT', notification_attempt_count: 1, notification_scheduled_at: now(), notification_sent_at: now(), gap_comparison_id: null,
+    notification_updated_at: now(), notification_row_version: 1,
+  }))
+  db.notifications = [...db.notifications, ...created]
+  return created
+}
+
+function latestVersion(db: Db, ledgerId: string): S.Version | undefined {
+  return db.versions.filter((v) => v.ledger_id === ledgerId).at(-1)
+}
+
+function cyclePolicy(db: Db, cycleId: string | null): { cycle: S.Cycle; policy: S.GapPolicy } {
+  const cycle = db.cycles.find((c) => c.collection_cycle_id === cycleId) ?? fail(404, 'NOT_FOUND', '회차를 찾을 수 없습니다.')
+  return { cycle, policy: db.policies.find((p) => p.gap_policy_id === cycle.gap_policy_id)! }
+}
+
+function pingSettings(db: Db, cycleId: string | null): S.PingSettings {
+  return { memberships: db.memberships, policy: cyclePolicy(db, cycleId).policy, audit_events: db.auditEvents }
+}
+
+function audit(db: Db, me: S.User, action: string, target: string, targetType = 'SETTINGS'): void {
+  db.auditEvents = [{ audit_event_id: nextId(db, 'audit'), app_user_id: me.app_user_id, audit_event_action: action, audit_event_target_type: targetType, audit_event_target_key: target, audit_event_redacted_detail: null, audit_event_occurred_at: now() }, ...db.auditEvents]
+}
+
+function upload(ctx: Ctx): S.UploadResult {
+  const { db, form, me } = ctx
+  const file = form?.get('file')
+  if (!(file instanceof File)) return fail(400, 'INVALID_REQUEST', '파일을 고르세요.')
+  if (!/\.(xlsx|xlsb)$/i.test(file.name)) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다(확장자 불일치). 업로드되지 않았습니다.')
+  if (file.size === 0) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다(파일 손상).')
+  const ledger = ledgerOf(ctx, String(form?.get('ledger_id') ?? ''))
+  const previous = latestVersion(db, ledger.ledger_id)
+  const base = applySample(specsOf(db, (previous ?? db.versions[0]).document_version_id), file.name)
+  const month = Number(form?.get('document_version_actual_through_month'))
+  const created = addVersion(db, {
+    ledgerId: ledger.ledger_id, uploaderId: me.app_user_id, comment: String(form?.get('document_version_upload_comment') ?? ''), createdAt: now(), fileName: file.name,
+    sheets: base.sheets, issues: base.issues, actualThroughMonth: month >= 1 && month <= 12 ? month : null,
+  })
+  return { version: created.version, parse_run: created.parseRun }
+}
+
+const STALE = '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 시도하세요.'
+
+/** 역할·담당 조직·책임 정·부 지정(API-AUTH-05). 입력에 없는 조직 배정은 그대로 둔다(암묵 삭제 금지). */
+function assignUser(ctx: Ctx): S.Identity {
+  requirePlanning(ctx)
+  const { db, json } = ctx
+  const user = db.users.find((u) => u.app_user_id === ctx.params[0]) ?? fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
+  if (json.app_user_row_version !== user.app_user_row_version) fail(409, 'CONFLICT', STALE)
+  const role = String(json.app_user_role ?? '')
+  const inputs = (Array.isArray(json.memberships) ? json.memberships : []) as S.RoleAssignment[]
+  const responsibilities: string[] = Object.values(RESPONSIBILITY)
+  const valid = (input: S.RoleAssignment) => db.orgs.some((o) => o.organization_id === input.organization_id) && responsibilities.includes(input.organization_member_responsibility)
+  if ((role !== ROLE.ORG && role !== ROLE.PLANNING) || !inputs.every(valid)) fail(400, 'INVALID_REQUEST', '역할과 담당 조직을 다시 확인하세요.')
+  const inputFor = (member: S.Membership) => (member.app_user_id === user.app_user_id ? inputs.find((i) => i.organization_id === member.organization_id) : undefined)
+  const assigned = db.memberships.filter((m) => inputFor(m))
+  if (assigned.some((m) => (inputFor(m)!.organization_member_row_version ?? m.organization_member_row_version) !== m.organization_member_row_version)) fail(409, 'CONFLICT', STALE)
+
+  const at = now()
+  db.users = db.users.map((u) => (u.app_user_id === user.app_user_id ? { ...u, app_user_role: role, app_user_updated_at: at, app_user_row_version: u.app_user_row_version + 1 } : u))
+  const updated = db.memberships.map((m) => {
+    const input = inputFor(m)
+    return input ? { ...m, organization_member_responsibility: input.organization_member_responsibility, organization_member_active: input.organization_member_active, organization_member_updated_at: at, organization_member_row_version: m.organization_member_row_version + 1 } : m
+  })
+  const added = inputs.filter((i) => !assigned.some((m) => m.organization_id === i.organization_id)).map((input): S.Membership => ({
+    organization_member_id: nextId(db, 'mem'), organization_id: input.organization_id, app_user_id: user.app_user_id, organization_member_responsibility: input.organization_member_responsibility,
+    organization_member_receive_ping: true, organization_member_active: input.organization_member_active, organization_member_assigned_at: at, organization_member_updated_at: at, organization_member_row_version: 1,
+  }))
+  db.memberships = [...updated, ...added]
+  audit(db, ctx.me, '역할·담당 조직 지정', user.app_user_id, 'APP_USER')
+  return identity(db, db.users.find((u) => u.app_user_id === user.app_user_id)!)
+}
+
+function compare({ db, query, ...rest }: Ctx): S.Difference[] {
+  const ctx = { db, query, ...rest }
+  const [left, right] = ['left_document_version_id', 'right_document_version_id'].map((name) => versionOf(ctx, query.get(name)))
+  const keyed = (version: S.Version) => {
+    const run = runOf(db, version.document_version_id)
+    const rows = new Map(db.rows.filter((r) => r.parse_run_id === run.parse_run_id).map((r) => [r.data_row_id, r]))
+    return new Map(db.cells.filter((c) => rows.has(c.data_row_id)).map((c) => [`${rows.get(c.data_row_id)!.data_row_business_key}|${c.cell_value_period_start}|${c.cell_value_value_type}`, c]))
+  }
+  const [a, b] = [keyed(left), keyed(right)]
+  return [...new Set([...a.keys(), ...b.keys()])].flatMap((key) => {
+    const [left_cell, right_cell] = [a.get(key) ?? null, b.get(key) ?? null]
+    if (left_cell?.cell_value_raw_value === right_cell?.cell_value_raw_value) return []
+    const numeric = left_cell?.cell_value_normalized_value != null && right_cell?.cell_value_normalized_value != null
+    return [{ left_cell, right_cell, delta: numeric ? dec(Number(right_cell!.cell_value_normalized_value) - Number(left_cell!.cell_value_normalized_value)) : null }]
+  })
+}
+
+function saveReason(ctx: Ctx): S.ReasonView {
+  const { db, me, json } = ctx
+  const version = versionOf(ctx, ctx.params[0])
+  if (isPlanning(me)) fail(403, 'FORBIDDEN', '소명은 조직 담당자가 씁니다.')
+  if (version.document_version_workflow_status !== WORKFLOW.PENDING) fail(409, 'CONFLICT', '검토 대기 버전에만 소명을 쓸 수 있습니다.')
+  const content = String(json.reason_revision_content ?? '').trim()
+  const gapIds = Array.isArray(json.gap_cell_ids) ? json.gap_cell_ids.map(String) : []
+  const known = new Set(gapsOf(db, version).gaps.map((g) => g.gap_cell_id))
+  if (!content || gapIds.length === 0 || gapIds.some((id) => !known.has(id))) fail(400, 'INVALID_REQUEST', '갭 셀을 고르고 소명을 적으세요.')
+  const reason: S.Reason = { gap_reason_id: nextId(db, 'reason'), document_version_id: version.document_version_id, app_user_id: me.app_user_id, gap_reason_created_at: now() }
+  const revision: S.ReasonRevision = {
+    reason_revision_id: nextId(db, 'rr'), gap_reason_id: reason.gap_reason_id, reason_revision_revision_no: 1, reason_revision_reason_kind: REASON_KIND.ORIGINAL, based_on_reason_revision_id: null,
+    reason_revision_content: content, app_user_id: me.app_user_id, reason_revision_written_at: now(), reason_revision_submitted_at: null, reason_revision_updated_at: now(), reason_revision_row_version: 1,
+  }
+  db.reasons = [...db.reasons, reason]
+  db.revisions = [...db.revisions, revision]
+  db.links = [...db.links, ...gapIds.map((gap_cell_id) => ({ reason_gap_id: nextId(db, 'rg'), reason_revision_id: revision.reason_revision_id, gap_cell_id }))]
+  return reasonView(db, reason)
+}
+
+function savePlanningRevision(ctx: Ctx): S.ReasonView {
+  requirePlanning(ctx)
+  const { db, me, json } = ctx
+  const reason = db.reasons.find((r) => r.gap_reason_id === ctx.params[0]) ?? fail(404, 'NOT_FOUND', '소명을 찾을 수 없습니다.')
+  const content = String(json.reason_revision_content ?? '').trim()
+  if (!content) fail(400, 'INVALID_REQUEST', '소명 정리본을 적으세요.')
+  const revisionNo = db.revisions.filter((r) => r.gap_reason_id === reason.gap_reason_id).length + 1
+  db.revisions = [...db.revisions, {
+    reason_revision_id: nextId(db, 'rr'), gap_reason_id: reason.gap_reason_id, reason_revision_revision_no: revisionNo, reason_revision_reason_kind: REASON_KIND.PLANNING,
+    based_on_reason_revision_id: String(json.based_on_reason_revision_id), reason_revision_content: content, app_user_id: me.app_user_id, reason_revision_written_at: now(),
+    reason_revision_submitted_at: null, reason_revision_updated_at: now(), reason_revision_row_version: 1,
+  }]
+  return reasonView(db, reason)
+}
+
+function requestReview(ctx: Ctx): S.ReviewResult {
+  const { db, me, json } = ctx
+  const version = versionOf(ctx, ctx.params[0])
+  if (version.document_version_workflow_status !== WORKFLOW.PENDING) fail(409, 'CONFLICT', '검토 대기 버전만 검토를 요청할 수 있습니다.')
+  if (json.document_version_row_version !== version.document_version_row_version) fail(409, 'CONFLICT', '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 시도하세요.')
+  const ids = new Set(Array.isArray(json.reason_revision_ids) ? json.reason_revision_ids.map(String) : [])
+  db.revisions = db.revisions.map((r) => (ids.has(r.reason_revision_id) ? { ...r, reason_revision_submitted_at: now() } : r))
+  return reviewResult(db, addReviewEvent(db, { versionId: version.document_version_id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: me.app_user_id, at: now() }))
+}
+
+function reject(ctx: Ctx): S.ReviewResult {
+  const version = checkDecision(ctx, WORKFLOW.PENDING, true)
+  const comment = String(ctx.json.review_event_review_comment ?? '').trim()
+  if (!comment) fail(400, 'INVALID_REQUEST', '반려 사유를 적으세요.')
+  const event = addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REJECT, toStatus: WORKFLOW.REJECTED, actorId: ctx.me.app_user_id, at: now(), comment })
+  notifyMembers(ctx.db, version, 'REJECTED_NOTICE', event.review_event_id, ctx.me.app_user_id)
+  return reviewResult(ctx.db, event)
+}
+
+function revoke(ctx: Ctx): S.ReviewResult {
+  const version = checkDecision(ctx, WORKFLOW.APPROVED, false)
+  const target = ctx.db.reviewEvents.find((e) => e.review_event_id === ctx.json.revoked_review_event_id && e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.APPROVE)
+  if (!target) fail(400, 'INVALID_REQUEST', '철회할 승인 기록을 찾을 수 없습니다.')
+  // 승인 바로 이전 상태로 되돌린다(FN-RV-05). 후속 버전 영향은 TBD(D-03).
+  return reviewResult(ctx.db, addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REVOKE, toStatus: target!.review_event_from_status || WORKFLOW.PENDING, actorId: ctx.me.app_user_id, at: now(), revokedEventId: target!.review_event_id }))
+}
+
+function savePolicy(ctx: Ctx): S.GapPolicy {
+  requirePlanning(ctx)
+  const { db, me, json, query } = ctx
+  const { policy } = cyclePolicy(db, query.get('collection_cycle_id'))
+  const threshold = (value: unknown) => (value == null || value === '' ? null : String(value))
+  const [rate, amount] = [threshold(json.gap_policy_rate_threshold), threshold(json.gap_policy_amount_threshold)]
+  if ([rate, amount].some((v) => v != null && !(Number(v) >= 0))) fail(400, 'INVALID_REQUEST', '기준값은 0 이상의 숫자로 적으세요.')
+  const planned: S.GapPolicy = { ...policy, gap_policy_id: nextId(db, 'policy'), gap_policy_revision_no: db.policies.length + 1, gap_policy_rate_threshold: rate, gap_policy_amount_threshold: amount, gap_policy_threshold_operator: String(json.gap_policy_threshold_operator ?? policy.gap_policy_threshold_operator), app_user_id: me.app_user_id, gap_policy_created_at: now() }
+  db.policies = [...db.policies, planned]
+  db.plannedPolicyId = planned.gap_policy_id
+  audit(db, me, '갭 기준 변경(다음 회차부터)', planned.gap_policy_id)
+  return planned
+}
+
+function savePingSettings(ctx: Ctx): S.PingSettings {
+  requirePlanning(ctx)
+  const { db, me, json, query } = ctx
+  const cycleId = query.get('collection_cycle_id')
+  const { policy } = cyclePolicy(db, cycleId)
+  const recipients = (Array.isArray(json.recipients) ? json.recipients : []) as S.RecipientInput[]
+  for (const recipient of recipients) {
+    const member = db.memberships.find((m) => m.organization_member_id === recipient.organization_member_id)
+    if (!member || member.organization_member_row_version !== recipient.organization_member_row_version) fail(409, 'CONFLICT', '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 시도하세요.')
+  }
+  db.memberships = db.memberships.map((m) => {
+    const input = recipients.find((r) => r.organization_member_id === m.organization_member_id)
+    return input && input.organization_member_receive_ping !== m.organization_member_receive_ping
+      ? { ...m, organization_member_receive_ping: input.organization_member_receive_ping, organization_member_row_version: m.organization_member_row_version + 1, organization_member_updated_at: now() }
+      : m
+  })
+  db.policies = db.policies.map((p) => (p.gap_policy_id === policy.gap_policy_id ? { ...p, gap_policy_ping_rules: (json.gap_policy_ping_rules ?? {}) as Record<string, unknown> } : p))
+  audit(db, me, 'Ping 수신자·리마인드 변경', String(cycleId))
+  return pingSettings(db, cycleId)
+}
+
+function saveAdjustments(ctx: Ctx): S.Adjustment {
+  requirePlanning(ctx)
+  const { db, me, json } = ctx
+  const cycleId = ctx.params[0]
+  cyclePolicy(db, cycleId)
+  const items = (Array.isArray(json.items) ? json.items : []) as S.AdjustmentItemInput[]
+  const valid = (item: S.AdjustmentItemInput) => /^\d{4}-\d{2}-01$/.test(item.adjustment_item_period_month) && /^-?\d+(\.\d+)?$/.test(item.adjustment_item_amount) && item.adjustment_item_reason.trim() !== ''
+  if (items.length === 0 || !items.every(valid)) fail(400, 'INVALID_REQUEST', '월, 금액, 근거를 모두 적으세요.')
+  const previous = db.adjustmentSets.filter((s) => s.collection_cycle_id === cycleId).at(-1)
+  const set: S.AdjustmentSet = { adjustment_set_id: nextId(db, 'adj'), collection_cycle_id: cycleId, adjustment_set_revision_no: (previous?.adjustment_set_revision_no ?? 0) + 1, app_user_id: me.app_user_id, adjustment_set_created_at: now() }
+  const months = new Set(items.map((i) => i.adjustment_item_period_month))
+  // 같은 달을 다시 넣으면 그 달의 값을 바꾼다. 다른 달은 이전 개정 값을 이어 간다.
+  const carried = db.adjustmentItems.filter((i) => i.adjustment_set_id === previous?.adjustment_set_id && !months.has(i.adjustment_item_period_month))
+  const created = [...carried, ...items].map((item): S.AdjustmentItem => ({ adjustment_item_id: nextId(db, 'adji'), adjustment_set_id: set.adjustment_set_id, adjustment_item_period_month: item.adjustment_item_period_month, adjustment_item_account_key: null, adjustment_item_amount: item.adjustment_item_amount, adjustment_item_reason: item.adjustment_item_reason }))
+  db.adjustmentSets = [...db.adjustmentSets, set]
+  db.adjustmentItems = [...db.adjustmentItems, ...created]
+  return { set, items: created }
+}
+
+function saveScenario(ctx: Ctx): S.ScenarioView {
+  requirePlanning(ctx)
+  const { db, me, json } = ctx
+  const name = String(json.scenario_name ?? '').trim()
+  const cycleId = String(json.collection_cycle_id ?? '')
+  if (!name) fail(400, 'INVALID_REQUEST', '시나리오 이름을 적으세요.')
+  if (db.scenarios.some((s) => s.scenario.scenario_name === name)) fail(409, 'CONFLICT', '같은 이름이 있습니다.')
+  const aggregate = aggregateOf(db, cycleId)
+  const id = nextId(db, 'scn')
+  const setId = aggregate.adjustment_set?.adjustment_set_id ?? null
+  const view = {
+    scenario: { scenario_id: id, collection_cycle_id: cycleId, template_id: String(json.template_id ?? ''), adjustment_set_id: setId, scenario_name: name, scenario_validity_status: 'VALID', app_user_id: me.app_user_id, scenario_created_at: now(), scenario_updated_at: now(), scenario_row_version: 1 },
+    versions: aggregate.used_versions.filter((u) => u.review_event).map((u) => ({ scenario_version_id: nextId(db, 'scv'), scenario_id: id, ledger_id: u.ledger.ledger_id, review_event_id: u.review_event!.review_event_id })),
+    adjustment: aggregate.adjustment_set ? { set: aggregate.adjustment_set, items: db.adjustmentItems.filter((i) => i.adjustment_set_id === setId) } : null,
+    aggregate,
+  }
+  db.scenarios = [...db.scenarios, view]
+  return view
+}
+
+function scenarioOf(db: Db, id: string | null) {
+  return db.scenarios.find((s) => s.scenario.scenario_id === id) ?? fail(404, 'NOT_FOUND', '시나리오를 찾을 수 없습니다.')
+}
+
+function gapOverview(ctx: Ctx): S.GapOverview {
+  requirePlanning(ctx)
+  const { db, query } = ctx
+  const empty: S.GapOverview = { comparisons: [], gaps: [], cells: [], rows: [] }
+  // 계획비 말고 다른 비교 기준(전월·전분기·전년)은 합성 데이터에 해당 블록이 없어 빈 결과다.
+  if ((query.get('comparison_basis') ?? 'PLAN') !== 'PLAN') return empty
+  const organizationId = query.get('organization_id')
+  const kind = query.get('comparison_kind')
+  return db.targets.filter((t) => t.collection_cycle_id === query.get('collection_cycle_id')).reduce((result, target) => {
+    const ledger = db.ledgers.find((l) => l.ledger_id === target.ledger_id)!
+    const version = latestVersion(db, ledger.ledger_id)
+    if (!version || (organizationId && ledger.organization_id !== organizationId)) return result
+    const { comparisons, gaps } = gapsOf(db, version)
+    const kept = comparisons.filter((c) => !kind || c.gap_comparison_comparison_kind === kind)
+    const keptGaps = gaps.filter((g) => kept.some((c) => c.gap_comparison_id === g.gap_comparison_id))
+    // 갭마다 지금 값의 셀과 견준 기준 셀을 함께 준다. 화면이 "기준 200 → 이번 260"을 계산 없이 적을 수 있다.
+    const cellIds = new Set(keptGaps.flatMap((g) => [g.current_cell_value_id, g.baseline_cell_value_id]))
+    const cells = db.cells.filter((c) => cellIds.has(c.cell_value_id))
+    const rows = db.rows.filter((r) => cells.some((c) => c.data_row_id === r.data_row_id))
+    return { comparisons: [...result.comparisons, ...kept], gaps: [...result.gaps, ...keptGaps], cells: [...result.cells, ...cells], rows: [...result.rows, ...rows] }
+  }, empty)
+}
+
+function submissions(ctx: Ctx): S.Submission[] {
+  const { db, query } = ctx
+  const visible = new Set(visibleLedgers(ctx).map((l) => l.ledger_id))
+  return db.targets.filter((t) => t.collection_cycle_id === query.get('collection_cycle_id') && visible.has(t.ledger_id)).map((target) => {
+    const base = lineage(db, db.ledgers.find((l) => l.ledger_id === target.ledger_id)!)
+    const latest = base.versions.at(-1)
+    return {
+      target, ledger: base.ledger, versions: base.versions, review_events: base.review_events,
+      reasons: latest ? db.reasons.filter((r) => r.document_version_id === latest.document_version_id).map((r) => reasonView(db, r)) : [],
+      gaps: latest ? gapsOf(db, latest).gaps : [],
+      notifications: db.notifications.filter((n) => base.versions.some((v) => v.document_version_id === n.document_version_id)),
+    }
+  })
+}
+
+function consolidated(ctx: Ctx): S.ConsolidatedAggregate {
+  requirePlanning(ctx)
+  const aggregate = aggregateOf(ctx.db, ctx.query.get('collection_cycle_id') ?? '')
+  return {
+    used_versions: aggregate.used_versions, intercompany_elimination_applied: false,
+    values: aggregate.values.map((value) => {
+      const subsidiary = value.period_month === SUBSIDIARY_SAMPLE.month && (value.account_key === SUBSIDIARY_SAMPLE.account || value.account_key === null) ? SUBSIDIARY_SAMPLE.amount : 0
+      return { period_month: value.period_month, account_key: value.account_key, separate_amount: value.approved_amount, subsidiary_amount: dec(subsidiary), consolidated_amount: dec(Number(value.approved_amount ?? 0) + subsidiary) }
+    }),
+  }
+}
+
+const ID = '([^/]+)'
+const routes: Route[] = [
+  ['GET', /^\/me$/, ({ db, me }) => identity(db, me)],
+  ['GET', /^\/users$/, (ctx) => (requirePlanning(ctx), ctx.db.users.map((u) => identity(ctx.db, u)))],
+  ['PUT', new RegExp(`^/users/${ID}/assignment$`), assignUser],
+  ['GET', /^\/organizations$/, ({ db, me }) => (isPlanning(me) ? db.orgs : db.orgs.filter((o) => myOrgIds(db, me).has(o.organization_id)))],
+  ['GET', /^\/templates$/, ({ db }) => db.templates],
+  ['POST', /^\/uploads$/, upload, 201],
+  ['GET', new RegExp(`^/versions/${ID}/recognition$`), (ctx) => {
+    const version = versionOf(ctx, ctx.params[0])
+    const parse_run = runOf(ctx.db, version.document_version_id)
+    const rate = parse_run.parse_run_candidate_cell_count === 0 ? null : String(parse_run.parse_run_recognized_cell_count / parse_run.parse_run_candidate_cell_count)
+    return { parse_run, version, template_revision_id: parse_run.template_revision_id, recognition_rate: rate, issues: ctx.db.issues.filter((i) => i.current_parse_run_id === parse_run.parse_run_id) }
+  }],
+  ['GET', new RegExp(`^/parse-runs/${ID}/grid$`), (ctx) => {
+    const run = ctx.db.parseRuns.find((r) => r.parse_run_id === ctx.params[0]) ?? fail(404, 'NOT_FOUND', '파싱 결과를 찾을 수 없습니다.')
+    versionOf(ctx, run.document_version_id)
+    const byRun = <T extends { parse_run_id: string }>(items: T[]) => items.filter((item) => item.parse_run_id === run.parse_run_id)
+    return { document_version_id: run.document_version_id, parse_run_id: run.parse_run_id, sheets: byRun(ctx.db.sheets), rows: byRun(ctx.db.rows), cells: byRun(ctx.db.cells) }
+  }],
+  ['GET', /^\/ledgers$/, (ctx) => visibleLedgers(ctx).filter((l) => ['organization_id', 'template_id'].every((key) => !ctx.query.get(key) || l[key as 'organization_id'] === ctx.query.get(key)))],
+  ['GET', new RegExp(`^/ledgers/${ID}/lineage$`), (ctx) => lineage(ctx.db, ledgerOf(ctx, ctx.params[0]))],
+  ['GET', new RegExp(`^/ledgers/${ID}/approvals$`), (ctx) => {
+    const base = lineage(ctx.db, ledgerOf(ctx, ctx.params[0]))
+    const revoked = new Set(base.review_events.map((e) => e.revoked_review_event_id))
+    return base.review_events.filter((e) => e.review_event_action === REVIEW_ACTION.APPROVE && !revoked.has(e.review_event_id))
+  }],
+  ['GET', new RegExp(`^/ledgers/${ID}/baseline$`), (ctx) => {
+    const ledger = ledgerOf(ctx, ctx.params[0])
+    const review_event = ctx.db.reviewEvents.find((e) => e.review_event_id === (ctx.query.get('review_event_id') ?? ledger.current_review_event_id)) ?? fail(404, 'NOT_FOUND', '승인된 버전이 없습니다.')
+    const version = ctx.db.versions.find((v) => v.document_version_id === review_event.document_version_id)!
+    return { ledger, review_event, version, parse_run: runOf(ctx.db, version.document_version_id) }
+  }],
+  ['GET', /^\/version-comparisons$/, compare],
+  ['GET', new RegExp(`^/versions/${ID}/gaps$`), (ctx) => {
+    const version = versionOf(ctx, ctx.params[0])
+    const cycleId = ctx.db.targets.find((t) => t.cycle_target_id === version.cycle_target_id)?.collection_cycle_id ?? ctx.db.cycles[0].collection_cycle_id
+    return { version, ...gapsOf(ctx.db, version), policy: cyclePolicy(ctx.db, cycleId).policy, issues: ctx.db.issues.filter((i) => i.current_parse_run_id === runOf(ctx.db, version.document_version_id).parse_run_id) }
+  }],
+  ['GET', /^\/gap-policies$/, ({ db, query }) => {
+    const { cycle, policy } = cyclePolicy(db, query.get('collection_cycle_id'))
+    return { current_cycle: cycle, current_policy: policy, planned_policy: db.policies.find((p) => p.gap_policy_id === db.plannedPolicyId) ?? null }
+  }],
+  ['POST', /^\/gap-policies$/, savePolicy, 201],
+  ['GET', /^\/gap-analysis$/, gapOverview],
+  ['GET', /^\/gap-analysis\/reasons$/, (ctx) => {
+    requirePlanning(ctx)
+    const latest = new Set(ctx.db.targets.filter((t) => t.collection_cycle_id === ctx.query.get('collection_cycle_id')).map((t) => latestVersion(ctx.db, t.ledger_id)?.document_version_id))
+    return ctx.db.reasons.filter((r) => latest.has(r.document_version_id)).map((r) => reasonView(ctx.db, r))
+  }],
+  ['GET', new RegExp(`^/versions/${ID}/reasons$`), (ctx) => {
+    const version = versionOf(ctx, ctx.params[0])
+    return ctx.db.reasons.filter((r) => r.document_version_id === version.document_version_id).map((r) => reasonView(ctx.db, r))
+  }],
+  ['POST', new RegExp(`^/versions/${ID}/reasons$`), saveReason, 201],
+  ['POST', new RegExp(`^/versions/${ID}/review-requests$`), requestReview, 201],
+  ['POST', new RegExp(`^/reasons/${ID}/planning-revisions$`), savePlanningRevision, 201],
+  ['POST', new RegExp(`^/versions/${ID}/approvals$`), (ctx) => {
+    const version = checkDecision(ctx, WORKFLOW.PENDING, true)
+    return reviewResult(ctx.db, addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.APPROVE, toStatus: WORKFLOW.APPROVED, actorId: ctx.me.app_user_id, at: now() }))
+  }, 201],
+  ['POST', new RegExp(`^/versions/${ID}/rejections$`), reject, 201],
+  ['POST', new RegExp(`^/versions/${ID}/revocations$`), revoke, 201],
+  ['POST', /^\/pings$/, (ctx) => (requirePlanning(ctx), notifyMembers(ctx.db, versionOf(ctx, String(ctx.json.document_version_id ?? '')), 'PING', null, ctx.me.app_user_id)), 201],
+  ['GET', /^\/ping-settings$/, (ctx) => (requirePlanning(ctx), pingSettings(ctx.db, ctx.query.get('collection_cycle_id')))],
+  ['PUT', /^\/ping-settings$/, savePingSettings],
+  ['GET', /^\/aggregates$/, (ctx) => (requirePlanning(ctx), aggregateOf(ctx.db, ctx.query.get('collection_cycle_id') ?? ''))],
+  ['GET', /^\/adjustments$/, (ctx) => {
+    requirePlanning(ctx)
+    return ctx.db.adjustmentSets.filter((s) => s.collection_cycle_id === ctx.query.get('collection_cycle_id')).reverse().map((set) => ({ set, items: ctx.db.adjustmentItems.filter((i) => i.adjustment_set_id === set.adjustment_set_id) }))
+  }],
+  ['POST', new RegExp(`^/cycles/${ID}/adjustments$`), saveAdjustments, 201],
+  ['GET', /^\/scenarios$/, (ctx) => (requirePlanning(ctx), ctx.db.scenarios.filter((s) => s.scenario.collection_cycle_id === ctx.query.get('collection_cycle_id')).map((s) => s.scenario))],
+  ['POST', /^\/scenarios$/, saveScenario, 201],
+  ['GET', /^\/scenario-comparisons$/, (ctx) => {
+    requirePlanning(ctx)
+    const [left, right] = [scenarioOf(ctx.db, ctx.query.get('left_scenario_id')), scenarioOf(ctx.db, ctx.query.get('right_scenario_id'))]
+    return { left, right, differences: aggregateDifferences(left.aggregate, right.aggregate) }
+  }],
+  ['GET', new RegExp(`^/scenarios/${ID}$`), (ctx) => (requirePlanning(ctx), scenarioOf(ctx.db, ctx.params[0]))],
+  ['POST', /^\/exports$/, () => fail(422, 'PROCESSING_FAILED', '목 서버는 .xlsx를 만들지 않습니다. 백엔드 내보내기가 연결되면 동작합니다.')],
+  ['GET', /^\/consolidated-aggregates$/, consolidated],
+  ['GET', /^\/cycles$/, ({ db }) => db.cycles],
+  ['GET', /^\/submissions$/, submissions],
+  ['GET', new RegExp(`^/versions/${ID}/source$`), (ctx) => (versionOf(ctx, ctx.params[0]), fail(404, 'NOT_FOUND', '목 서버에는 원본 파일이 없습니다.'))],
+  ['GET', /^\/validation-results$/, ({ db }) => db.metrics],
+]
+
+function respond(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+/** 탭 안에서 이어 가던 목 DB를 읽는다. 없거나 깨졌으면 시드로 시작한다. 역할을 바꿔 가며 한 흐름을 이어서 보기 위한 것이다. */
+function loadDb(): Db {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(MOCK_DB_KEY) ?? 'null') as Db | null
+    if (saved && Array.isArray(saved.versions) && typeof saved.seq === 'number') return saved
+  } catch {
+    // 깨진 기록은 아래에서 지우고 시드로 시작한다.
+  }
+  sessionStorage.removeItem(MOCK_DB_KEY)
+  return createSeed()
+}
+
+function saveDb(db: Db): void {
+  try {
+    sessionStorage.setItem(MOCK_DB_KEY, JSON.stringify(db))
+  } catch {
+    // 용량 초과 등으로 저장하지 못하면 낡은 기록이 되살아나지 않게 지운다. 이 탭의 메모리 DB는 그대로 쓴다.
+    sessionStorage.removeItem(MOCK_DB_KEY)
+  }
+}
+
+export interface MockServer {
+  db: Db
+  fetch: typeof fetch
+}
+
+/** 목 서버를 만든다. delayMs는 로딩 상태를 눈으로 확인하기 위한 지연이다. */
+export function createMockServer(delayMs = 0): MockServer {
+  const db = loadDb()
+  const handle = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(String(input instanceof Request ? input.url : input), 'http://mock.local')
+    const path = url.pathname.slice(API_BASE.length)
+    const method = (init?.method ?? 'GET').toUpperCase()
+    const me = db.users.find((u) => u.app_user_id === (localStorage.getItem(MOCK_USER_KEY) ?? DEFAULT_USER))
+    if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
+    try {
+      if (!me) fail(401, 'UNAUTHENTICATED', '로그인이 필요합니다.')
+      if (me!.app_user_role === ROLE.NONE && path !== '/me') fail(403, 'FORBIDDEN', '역할이 지정되지 않은 계정입니다.')
+      for (const [routeMethod, pattern, handler, status] of routes) {
+        const match = routeMethod === method ? pattern.exec(path) : null
+        if (!match) continue
+        const body = init?.body
+        const data = handler({
+          db, me: me!, params: match.slice(1).map(decodeURIComponent), query: url.searchParams,
+          json: typeof body === 'string' ? (JSON.parse(body) as Record<string, unknown>) : {}, form: body instanceof FormData ? body : null,
+        })
+        if (method !== 'GET') saveDb(db)
+        return respond(status ?? 200, { success: true, data, error: null, meta: {} })
+      }
+      return fail(404, 'NOT_FOUND', `목 서버에 없는 경로입니다: ${method} ${path}`)
+    } catch (error) {
+      if (error instanceof MockError) return respond(error.status, { success: false, data: null, error: { code: error.code, message: error.message }, meta: {} })
+      throw error
+    }
+  }
+  return { db, fetch: handle as typeof fetch }
+}
+
+/** 브라우저의 fetch를 바꿔 /api/v1 요청만 목 서버가 받게 한다. */
+export function installMockServer(delayMs = 0): MockServer {
+  const server = createMockServer(delayMs)
+  const real = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input)
+    return url.startsWith(API_BASE) ? server.fetch(input, init) : real(input, init)
+  }) as typeof fetch
+  return server
+}
