@@ -5,7 +5,7 @@ import { useSession } from '../app/session'
 import { Status } from '../components/ui'
 import { label, WORKFLOW } from '../domain/codes'
 
-/** 사용 안내를 한 번 봤는지. 처음 들어오면 이 화면부터 보이고, 그 뒤로는 제출 현황이 첫 화면이다. */
+/** 사용 안내를 한 번 봤는지. 처음 들어오면 어느 주소든 이 화면부터 보이고, 그 뒤로는 업무 홈이 첫 화면이다. */
 export const ONBOARDED_KEY = 'cellsure.onboarded'
 
 export function hasOnboarded(): boolean {
@@ -80,14 +80,14 @@ export function Welcome() {
     }
   }, [])
   return (
-    <main className="main welcome">
+    <div className="main welcome">
       <header className="hero">
         <div>
           <p className="eyebrow">CellSure 사용 안내</p>
           <h1 ref={heading} tabIndex={-1}>엑셀의 숫자가 어디서 왔고<br />왜 달라졌는지 끝까지 잇습니다</h1>
           <p>회신 엑셀의 숫자를 읽어 계획·승인본과 달라진 칸을 찾고, 그 이유(소명)와 승인, 전사 추정까지 한곳에서 이어 갑니다.</p>
           <p className="who">{identity.user.app_user_display_name}님은 {label(identity.user.app_user_role)}입니다. {scope}.</p>
-          <Link className="btn primary" to="/submissions">제출 현황으로 시작하기</Link>
+          <Link className="btn primary" to="/home">업무 홈으로 시작하기</Link>
         </div>
         <img src={mascot} alt="" width="200" height="131" />
       </header>
@@ -116,6 +116,6 @@ export function Welcome() {
           {TERMS.map(([term, meaning]) => <div key={term}><dt>{term}</dt><dd>{meaning}</dd></div>)}
         </dl>
       </section>
-    </main>
+    </div>
   )
 }

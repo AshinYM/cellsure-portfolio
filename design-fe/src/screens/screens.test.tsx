@@ -8,7 +8,7 @@ const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest(
 const select = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 test('경영기획은 전체 조직의 제출 현황과 반려 사유를 본다', async () => {
-  renderApp('/')
+  renderApp('/submissions')
 
   expect(await screen.findByRole('rowheader', { name: 'ORG-D' })).toBeTruthy()
   expect(within(rowOf('ORG-A')).getByText('소명 작성 중 · 조직 차례')).toBeTruthy()
@@ -249,7 +249,7 @@ test('갭 분석은 같은 칸의 두 비교를 한 줄로 묶어 차이가 큰 
   expect(detail.textContent).toContain('+60천원')
   expect(detail.textContent).toContain('추정 변경 갭 없음')
   expect(within(detail).getByText('수수료율 변경(예시)')).toBeTruthy()
-  expect(within(detail).getByRole('link', { name: '이 버전 검토하기' }).getAttribute('href')).toBe(`/versions/${versionId(server, 'led-a', 3)}/gaps`)
+  expect(within(detail).getByRole('link', { name: '이 칸 검토하기' }).getAttribute('href')).toContain(`/versions/${versionId(server, 'led-a', 3)}/gaps?sheet=`)
 })
 
 test('갭 목록에서 줄을 고르면 그 칸의 두 비교와 사유가 옆에 보이고, 소명이 없으면 없다고 적는다', async () => {
@@ -344,13 +344,12 @@ test('로그인하지 않았으면 로그인 화면을 보인다', async () => {
 
 test('화면 테마를 바꾸면 저장되고 문서에 적용된다', async () => {
   renderApp('/validation')
-  await screen.findByLabelText('화면 테마')
 
-  select('화면 테마', 'dark')
+  fireEvent.click(await screen.findByRole('button', { name: '다크' }))
   expect(document.documentElement.dataset.theme).toBe('dark')
   expect(localStorage.getItem('cellsure.theme')).toBe('dark')
 
-  select('화면 테마', 'system')
+  fireEvent.click(screen.getByRole('button', { name: '시스템 설정' }))
   expect(document.documentElement.dataset.theme).toBeUndefined()
   expect(localStorage.getItem('cellsure.theme')).toBeNull()
 })
@@ -497,8 +496,8 @@ test('처음 온 사람은 사용 안내부터 보고, 내 역할의 순서와 �
   expect(within(screen.getByRole('list')).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['회신 엑셀 올리기', '읽힌 숫자 확인하기', '달라진 칸에 소명 쓰기', '검토 요청하기'])
   expect(screen.getByText('Contingency').closest('div')?.textContent).toContain('전사 조정 금액')
 
-  fireEvent.click(screen.getByRole('link', { name: '제출 현황으로 시작하기' }))
-  expect(await screen.findByRole('rowheader', { name: 'ORG-A' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: '업무 홈으로 시작하기' }))
+  expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
   expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
 })
 
@@ -513,10 +512,8 @@ test('내비는 화면마다 이름과 무엇을 하는 곳인지를 함께 적�
   renderApp('/aggregates')
   await screen.findByRole('rowheader', { name: 'ORG-A' })
 
-  const link = screen.getByRole('link', { name: '전사 집계' })
+  const link = screen.getByRole('link', { name: '전사 집계', description: '승인분 합계와 Contingency' })
   expect(link.getAttribute('aria-current')).toBe('page')
-  expect(link.textContent).toContain('승인분 합계와 Contingency')
-  expect(link.getAttribute('title')).toBe('승인분 합계와 Contingency')
   expect(screen.getByRole('banner').textContent).toContain('경영기획/전사 집계')
   expect(screen.getByRole('banner').textContent).toContain('2026년 11월 회차')
   expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인된 숫자만 합치고')
@@ -532,7 +529,8 @@ test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 
   expect(screen.getByRole('img', { name: '제출 진행: 검토 대기 1, 반려 1, 승인 1, 미제출 1' })).toBeTruthy()
   expect(screen.getByRole('group', { name: '소명 연결' }).textContent).toContain('2/6칸')
   expect(within(rowOf('ORG-A')).getByText('검토 요청됨 · 경영기획 차례')).toBeTruthy()
-  expect(within(rowOf('ORG-A')).getByRole('link', { name: '검토하기' }).className).toContain('primary')
+  // 표 안의 내 차례 단추는 옅은 채움이다. 진한 채움은 화면의 주 동작 하나에만 쓴다.
+  expect(within(rowOf('ORG-A')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
   expect(within(rowOf('ORG-B')).getByText('새 버전을 기다리는 중 · 조직 차례')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: '내 차례 1' }))

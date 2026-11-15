@@ -26,11 +26,11 @@ function Conversation({ example }: { example: Example }) {
   const subject = `${orgName(example.ledger.organization_id)} ${example.account} ${formatMonth(example.cell.cell_value_period_start)} 추정`
   return (
     <div className="chat">
-      <nav aria-label="대화 목록">
+      <nav className="panel" aria-label="대화 목록">
         <h2>대화 목록</h2>
         <ul className="jump"><li><button type="button" aria-current="true"><span className="addr">1</span><span>기준 버전 수치 조회</span></button></li></ul>
       </nav>
-      <section aria-label="대화">
+      <section className="panel" aria-label="대화">
         <p className="quote ask">{subject}의 기준 버전 값을 알려 줘.</p>
         <p className="answer">{subject}의 기준 버전 값은 <b>{formatAmount(example.cell.cell_value_normalized_value)}</b>{example.cell.cell_value_unit_code}입니다.<sup>[1]</sup></p>
         <p className="muted">

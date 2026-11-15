@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, NavLink, Navigate, useParams } from 'react-router'
+import { Link, NavLink, Navigate, useLocation, useParams, useSearchParams } from 'react-router'
 import type { AsyncState } from '../../app/hooks'
 import { useSession } from '../../app/session'
 import { CellBar, type CellTrace } from '../../components/CellBar'
@@ -40,6 +40,22 @@ function traceOf(entry: GapEntry | undefined, { gapView, lineage, recognition: {
   ]
 }
 
+type Target = { sheetId: string; address: string }
+
+/** 주소(?sheet=&cell=)가 가리키는 칸. 갭 분석이나 업무 홈에서 보던 칸을 그대로 이어 보게 한다. 이 버전에 없는 칸이면 고르지 않는다. */
+function targetOf(grid: VersionData['grid'], params: URLSearchParams): Target | null {
+  const [sheetId, address] = [params.get('sheet'), params.get('cell')]
+  if (!sheetId || !address) return null
+  const rowIds = new Set(grid.rows.filter((r) => r.version_sheet_id === sheetId).map((r) => r.data_row_id))
+  return grid.cells.some((c) => c.cell_value_source_cell === address && rowIds.has(c.data_row_id)) ? { sheetId, address } : null
+}
+
+/** 들어온 화면이 남긴 "돌아갈 자리". 앱 안 주소만 받는다. */
+function backOf(state: unknown): { to: string; label: string } | null {
+  const back = (state as { back?: { to?: unknown; label?: unknown } } | null)?.back
+  return typeof back?.to === 'string' && typeof back.label === 'string' && back.to.startsWith('/') && !back.to.startsWith('//') ? { to: back.to, label: back.label } : null
+}
+
 function HeadContext({ data }: { data: VersionData }) {
   const { userName } = useSession()
   const { recognition: { version }, lineage, gapView } = data
@@ -75,9 +91,13 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   const { isPlanning, orgName } = useSession()
   const { recognition, lineage, grid, gapView, reasons, baselineCells } = data
   const { version, issues } = recognition
-  const [sheetId, setSheetId] = useState(grid.sheets[0]?.version_sheet_id ?? '')
-  const [active, setActive] = useState<string | null>(null)
-  const [reveal, setReveal] = useState<{ address: string; nonce: number } | null>(null)
+  const [params] = useSearchParams()
+  const { state } = useLocation()
+  const back = backOf(state)
+  const [target] = useState(() => targetOf(grid, params))
+  const [sheetId, setSheetId] = useState(target?.sheetId ?? grid.sheets[0]?.version_sheet_id ?? '')
+  const [active, setActive] = useState<string | null>(target?.address ?? null)
+  const [reveal, setReveal] = useState<{ address: string; nonce: number } | null>(target && { address: target.address, nonce: 1 })
   const [selection, setSelection] = useState<Set<string>>(new Set())
   const [highlightedReasonId, setHighlightedReasonId] = useState<string | null>(null)
 
@@ -111,11 +131,11 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       title={`${lineage.ledger.ledger_name} v${version.document_version_version_no}`}
       purpose={purposeOf(tab, isPlanning)}
       context={<HeadContext data={data} />}
-      actions={<Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보로</Link>}
+      actions={<>{back && <Link className="btn" to={back.to}>{back.label}</Link>}<Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보로</Link></>}
     >
       <nav className="tabs" aria-label="버전 작업">
-        <NavLink to={`/versions/${version.document_version_id}/recognition`}>인식 결과</NavLink>
-        {hasReviewFlow && <NavLink to={`/versions/${version.document_version_id}/gaps`}>{isPlanning ? '검토·승인' : '갭·소명'}</NavLink>}
+        <NavLink to={`/versions/${version.document_version_id}/recognition`} state={state}>인식 결과</NavLink>
+        {hasReviewFlow && <NavLink to={`/versions/${version.document_version_id}/gaps`} state={state}>{isPlanning ? '검토·승인' : '갭·소명'}</NavLink>}
       </nav>
 
       <Lede data={data} tab={tab} entries={entries} />

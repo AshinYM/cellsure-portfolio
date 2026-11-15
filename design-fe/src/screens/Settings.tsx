@@ -84,7 +84,7 @@ function PingForm({ settings, cycleId, reload }: { settings: PingSettings; cycle
         </table>
       </div>
       {save.error && <p className="form-error" role="alert">{save.error}</p>}
-      <button type="submit" className="btn primary" disabled={save.busy || !(Number(after) >= 1) || !(Number(before) >= 1)}>{save.busy ? '저장하는 중…' : 'Ping 설정 저장'}</button>
+      <button type="submit" className="btn" disabled={save.busy || !(Number(after) >= 1) || !(Number(before) >= 1)}>{save.busy ? '저장하는 중…' : 'Ping 설정 저장'}</button>
     </form>
   )
 }
