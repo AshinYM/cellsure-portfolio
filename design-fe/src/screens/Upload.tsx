@@ -6,7 +6,7 @@ import type { Ledger } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Empty, Field, Page, useAction } from '../components/ui'
+import { Async, Banner, Empty, Field, Guide, Page, useAction, useToast } from '../components/ui'
 import { WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
 
 const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1)
@@ -43,6 +43,40 @@ function SampleFiles({ onFile }: { onFile: (file: File) => void }) {
   )
 }
 
+/** 올린 뒤 서버가 하는 일과 그때 알아 둘 것. 폼 옆의 안내와 처리 중 표시가 같은 순서를 쓴다. */
+const SERVER_STEPS: Array<{ title: string; text: string; reviewOnly?: boolean }> = [
+  { title: '형식 확인', text: '확장자와 양식이 맞지 않으면 올라가지 않고 이유를 알려 줍니다.' },
+  { title: '숫자 읽기', text: '칸마다 조직·계정·기간과 값을 읽습니다. 값이 이상해 보이는 칸은 막지 않고 확인 필요로 표시합니다.' },
+  { title: '계획·승인본과 비교', text: '연초 계획, 직전 승인본과 달라진 칸(갭)을 찾습니다.', reviewOnly: true },
+]
+
+/** 폼 옆 안내: 올리면 무슨 일이 일어나는지. 폼만 덩그러니 두지 않고 다음에 벌어질 일을 미리 보인다. */
+function AfterUpload({ hasReviewFlow }: { hasReviewFlow: boolean }) {
+  return (
+    <section className="panel after-upload" aria-label="올린 뒤에 일어나는 일">
+      <h2>올린 뒤에 일어나는 일</h2>
+      <ol className="flow">
+        {SERVER_STEPS.filter((step) => hasReviewFlow || !step.reviewOnly).map((step) => <li key={step.title}><b>{step.title}</b><span>{step.text}</span></li>)}
+        <li><b>인식 결과 열림</b><span>읽힌 숫자를 원본 칸과 맞춰 보는 화면으로 넘어갑니다.{hasReviewFlow && ' 이어서 갭에 소명을 쓰고 검토를 요청합니다.'}</span></li>
+      </ol>
+      <p className="hint muted">숫자는 화면에서 고치지 않습니다. 틀렸으면 엑셀을 고쳐 새 버전으로 올립니다.</p>
+    </section>
+  )
+}
+
+/** 올리는 동안. 서버는 단계별 진행을 알려 주지 않으므로 순서만 적고 어디까지 왔는지는 꾸며 내지 않는다. */
+function UploadProgress({ hasReviewFlow }: { hasReviewFlow: boolean }) {
+  const steps = SERVER_STEPS.filter((step) => hasReviewFlow || !step.reviewOnly).map((step) => step.title)
+  return (
+    <Guide label="업로드 진행">
+      <p><b>파일을 보냈고, 서버가 읽고 있습니다.</b> 끝나면 인식 결과가 열립니다.</p>
+      <ol className="server-steps">{steps.map((step) => <li key={step}>{step}</li>)}</ol>
+      <span className="indeterminate" aria-hidden="true" />
+      <p className="muted">형식이 맞지 않으면 올라가지 않고 이유를 알려 줍니다. 값이 이상해 보이는 칸은 막지 않고 확인 필요로 표시합니다.</p>
+    </Guide>
+  )
+}
+
 type Boundary = 'header' | 'manual'
 
 /** 실적·추정 경계 월(첨부1만). 기본은 답안지 머리글에서 읽고, 필요하면 제출 때 지정한다(FR-M1-07). */
@@ -64,7 +98,7 @@ function BoundaryField({ boundary, onBoundary, month, onMonth }: { boundary: Bou
 }
 
 function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
-  const { templates, orgName, mock } = useSession()
+  const { templates, mock } = useSession()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const preset = ledgers.find((l) => l.ledger_id === params.get('ledger'))
@@ -75,6 +109,7 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
   const [month, setMonth] = useState(3)
   const [comment, setComment] = useState('')
   const upload = useAction()
+  const notify = useToast()
 
   const template = templates.find((t) => t.template_id === templateId)
   const hasReviewFlow = template?.template_workflow_scope === WORKFLOW_SCOPE.FULL
@@ -97,12 +132,16 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
       form.set('document_version_upload_comment', comment)
       if (hasReviewFlow && boundary === 'manual') form.set('document_version_actual_through_month', String(month))
       const result = await api.upload(form)
+      notify(`v${result.version.document_version_version_no}로 올렸습니다. ${result.parse_run.parse_run_candidate_cell_count}칸 가운데 ${result.parse_run.parse_run_recognized_cell_count}칸을 읽었습니다.`)
       navigate(`/versions/${result.version.document_version_id}/recognition`)
     })
   }
 
   return (
-    <form className="narrow panel" onSubmit={submit} noValidate>
+    <div className="upload-layout">
+    {/* 올리는 동안에는 입력 폼 자리에 진행 안내를 둔다. 실패하면 입력한 내용 그대로 폼이 돌아온다. */}
+    {upload.busy && <div><UploadProgress hasReviewFlow={hasReviewFlow} /></div>}
+    <form className="panel" onSubmit={submit} noValidate hidden={upload.busy}>
       <fieldset className="field" style={FIELDSET_STYLE}>
         <legend className="label" style={LEGEND_STYLE}>양식</legend>
         <div className="choice">
@@ -113,15 +152,16 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
         {!hasReviewFlow && <span className="hint">이 양식은 인식 결과까지만 다룹니다. 갭·소명·검토 흐름이 없습니다.</span>}
       </fieldset>
 
+      {/* 고를 원장이 없으면 나머지 입력은 접는다. 채워도 올릴 수 없는 칸을 보이지 않는다. */}
+      {choices.length === 0 ? <p className="muted">이 양식으로 고를 수 있는 원장이 없습니다.</p> : <>
       <Field label="원장" hint="원장은 조직 + 양식 + 경영계획 연도입니다. 새 파일은 이 원장의 다음 버전이 됩니다.">
         {(props) => (
           <select {...props} required value={ledgerId} onChange={(event) => setLedgerId(event.target.value)}>
             <option value="">원장을 고르세요</option>
-            {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{orgName(l.organization_id)} · {l.ledger_planning_year} — {l.ledger_name}</option>)}
+            {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
           </select>
         )}
       </Field>
-      {choices.length === 0 && <p className="muted" style={{ margin: '-8px 0 14px' }}>이 양식으로 고를 수 있는 원장이 없습니다.</p>}
 
       <FileDrop file={file} onFile={setFile} />
       {mock && <SampleFiles onFile={setFile} />}
@@ -134,8 +174,11 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
 
       {pending && <Banner tone="info">이 원장에 검토 대기 중인 <b>v{pending.document_version_version_no}</b>이 있습니다. 올리면 v{pending.document_version_version_no}은 <b>대체됨</b>이 되어 검토 큐에서 빠지고 버전으로만 남습니다.</Banner>}
       {upload.error && <Banner><span><b>업로드되지 않았습니다.</b> {upload.error}</span></Banner>}
-      <button type="submit" className="btn primary" disabled={upload.busy || !file || !ledgerId}><Icon name="upload" size={15} />{upload.busy ? '올리고 읽는 중…' : '업로드'}</button>
+      <button type="submit" className="btn primary" disabled={upload.busy || !file || !ledgerId}><Icon name="upload" size={15} />업로드</button>
+      </>}
     </form>
+    <AfterUpload hasReviewFlow={hasReviewFlow} />
+    </div>
   )
 }
 

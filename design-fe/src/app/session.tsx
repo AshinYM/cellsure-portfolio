@@ -76,10 +76,11 @@ function SignIn({ mock }: { mock: boolean }) {
   )
 }
 
-function Waiting({ identity, mock }: { identity: Identity; mock: boolean }) {
+function Waiting({ identity, mock, onRecheck }: { identity: Identity; mock: boolean; onRecheck: () => void }) {
   return (
     <Gate title="역할 지정을 기다리고 있습니다" mock={mock} current={identity.user.app_user_id}>
       <p>{identity.user.app_user_display_name} 계정은 아직 {label(ROLE.NONE)} 상태입니다. 경영기획 담당자가 역할과 담당 조직을 지정하면 화면이 열립니다.</p>
+      <button type="button" className="btn" onClick={onRecheck}>다시 확인</button>
     </Gate>
   )
 }
@@ -89,7 +90,7 @@ export function SessionProvider({ children, mock = false }: { children: ReactNod
   if (state.error instanceof ApiError && state.error.status === 401) return <SignIn mock={mock} />
   return (
     <Async state={state}>
-      {(session) => (hasRole(session.identity) ? <SessionContext.Provider value={{ ...session, reload: state.reload }}>{children}</SessionContext.Provider> : <Waiting identity={session.identity} mock={mock} />)}
+      {(session) => (hasRole(session.identity) ? <SessionContext.Provider value={{ ...session, reload: state.reload }}>{children}</SessionContext.Provider> : <Waiting identity={session.identity} mock={mock} onRecheck={state.reload} />)}
     </Async>
   )
 }

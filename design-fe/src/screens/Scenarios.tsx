@@ -110,7 +110,7 @@ export function Scenarios() {
             <div className="filters"><AccountSelect accounts={accounts} value={account} onChange={setAccount} /></div>
             <div className="two-col">
               <section>
-                <h2 style={{ fontSize: 13, marginBottom: 8 }}>저장된 시나리오</h2>
+                <h2 style={{ fontSize: 14, marginBottom: 8 }}>저장된 시나리오</h2>
                 {scenarios.length === 0 ? <Empty title="저장한 시나리오가 없습니다" /> : (
                   <div className="table-wrap">
                     <table className="data">
@@ -129,7 +129,7 @@ export function Scenarios() {
                 )}
               </section>
               <section>
-                <h2 style={{ fontSize: 13, marginBottom: 8 }}>현재 상태 저장</h2>
+                <h2 style={{ fontSize: 14, marginBottom: 8 }}>현재 상태 저장</h2>
                 <SaveCurrent current={current} account={account} cycleId={cycleId} templateId={current.used_versions[0]?.ledger.template_id ?? templates[0]?.template_id ?? ''} reload={state.reload} />
               </section>
             </div>

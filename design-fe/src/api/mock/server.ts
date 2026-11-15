@@ -121,7 +121,7 @@ function upload(ctx: Ctx): S.UploadResult {
   const file = form?.get('file')
   if (!(file instanceof File)) return fail(400, 'INVALID_REQUEST', '파일을 고르세요.')
   if (!/\.(xlsx|xlsb)$/i.test(file.name)) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다(확장자 불일치). 업로드되지 않았습니다.')
-  if (file.size === 0) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다(파일 손상). 업로드되지 않았습니다.')
+  if (file.size === 0) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다(파일 손상).')
   const ledger = ledgerOf(ctx, String(form?.get('ledger_id') ?? ''))
   const previous = latestVersion(db, ledger.ledger_id)
   const base = applySample(specsOf(db, (previous ?? db.versions[0]).document_version_id), file.name)

@@ -93,6 +93,22 @@ function Composition({ data, account }: { data: Loaded; account: string }) {
   )
 }
 
+type AdjustmentItem = Adjustment['items'][number]
+const sameItem = (a: AdjustmentItem, b: AdjustmentItem) => a.adjustment_item_period_month === b.adjustment_item_period_month && a.adjustment_item_amount === b.adjustment_item_amount && a.adjustment_item_reason === b.adjustment_item_reason
+
+/**
+ * 개정을 만들 때마다 손대지 않은 달도 새 개정에 그대로 복사된다. 같은 항목은 한 줄로 묶어 처음 넣은 개정(누가·언제)을 적고,
+ * 값이 바뀌어 밀려난 항목만 이력으로 남긴다. adjustments는 최신 개정이 맨 앞이다.
+ */
+function contingencyRows(adjustments: Adjustment[]): Array<{ item: AdjustmentItem; origin: Adjustment['set']; isCurrent: boolean }> {
+  return adjustments.flatMap(({ items }, index) => items.flatMap((item) => {
+    if (index > 0 && adjustments[index - 1].items.some((newer) => sameItem(newer, item))) return []
+    const carriedFrom = adjustments.slice(index).findIndex((older) => !older.items.some((x) => sameItem(x, item)))
+    const origin = adjustments[carriedFrom < 0 ? adjustments.length - 1 : index + carriedFrom - 1].set
+    return [{ item, origin, isCurrent: index === 0 }]
+  }))
+}
+
 function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment[]; cycleId: string; reload: () => void }) {
   const { userName } = useSession()
   const [month, setMonth] = useState('')
@@ -115,18 +131,18 @@ function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment
   return (
     <div className="two-col wide-first">
       <div className="table-wrap">
-        <table className="data">
+        <table className="data" aria-label="Contingency 항목">
           <thead><tr><th>월</th><th className="num">금액</th><th>근거</th><th>입력</th><th /></tr></thead>
           <tbody>
-            {adjustments.flatMap(({ set, items }, index) => items.map((item) => (
+            {contingencyRows(adjustments).map(({ item, origin, isCurrent }) => (
               <tr key={item.adjustment_item_id}>
                 <th scope="row">{formatMonth(item.adjustment_item_period_month)}</th>
                 <td className="num">{formatAmount(item.adjustment_item_amount)}</td>
                 <td className="wrap">{item.adjustment_item_reason}</td>
-                <td>{userName(set.app_user_id)} · {formatDateTime(set.adjustment_set_created_at)}</td>
-                <td>{index === 0 ? <span className="tag">현재</span> : <span className="muted">이력</span>}</td>
+                <td>{userName(origin.app_user_id)} · {formatDateTime(origin.adjustment_set_created_at)}</td>
+                <td>{isCurrent ? <span className="tag">현재</span> : <span className="muted">이력</span>}</td>
               </tr>
-            )))}
+            ))}
           </tbody>
         </table>
       </div>
@@ -136,7 +152,7 @@ function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment
           {(props) => <input {...props} type="text" inputMode="decimal" required value={amount} onChange={(event) => setAmount(event.target.value)} />}
         </Field>
         <Field label="근거" error={save.error}>{(props) => <input {...props} type="text" required value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
-        <button type="submit" className="btn primary" disabled={save.busy || !valid}>{save.busy ? '반영하는 중…' : 'Contingency 추가'}</button>
+        <button type="submit" className="btn" disabled={save.busy || !valid}>{save.busy ? '반영하는 중…' : 'Contingency 추가'}</button>
       </form>
     </div>
   )
@@ -184,7 +200,7 @@ export function Aggregates() {
       purpose="조직마다 승인된 숫자만 합치고 전사 조정(Contingency)을 더해, 지금 시점의 전사 추정을 봅니다."
       actions={state.data && <>
         <Link className="btn" to="/scenarios">이 집계를 시나리오로 저장</Link>
-        <button type="button" className="btn" disabled={exporting.busy} onClick={() => exportXlsx(state.data!.aggregate)}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
+        <button type="button" className="btn primary" disabled={exporting.busy} onClick={() => exportXlsx(state.data!.aggregate)}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
       </>}
     >
       {exporting.error && <Banner><span><b>내보내지 못했습니다.</b> {exporting.error}</span></Banner>}
@@ -202,6 +218,7 @@ export function Aggregates() {
             <p className="hint muted" style={{ marginTop: 6 }}>내보내기는 승인 숫자를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>
             <section className="section">
               <h2>Contingency<small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>
+              <p className="hint muted" style={{ marginBottom: 8 }}>Contingency는 계정 구분이 없는 전사 금액이라, 위 표에서 어느 계정을 골라도 같은 금액이 더해집니다.</p>
               <Contingency adjustments={data.adjustments} cycleId={cycleId} reload={state.reload} />
             </section>
             <section className="section">

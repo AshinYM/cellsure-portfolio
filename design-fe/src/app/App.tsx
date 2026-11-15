@@ -6,6 +6,7 @@ import { Aggregates } from '../screens/Aggregates'
 import { Baseline } from '../screens/Baseline'
 import { Compare } from '../screens/Compare'
 import { GapAnalysis } from '../screens/GapAnalysis'
+import { Home } from '../screens/Home'
 import { Ledgers } from '../screens/Ledgers'
 import { Scenarios } from '../screens/Scenarios'
 import { Settings } from '../screens/Settings'
@@ -20,13 +21,13 @@ import { Shell } from './Shell'
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="main">
+    <div className="main">
       <div className="state" role="alert">
         <h2>{title}</h2>
         <p>{children}</p>
-        <Link className="btn" to="/submissions">제출 현황으로</Link>
+        <Link className="btn" to="/">업무 홈으로</Link>
       </div>
-    </main>
+    </div>
   )
 }
 
@@ -38,11 +39,13 @@ function PlanningOnly({ children }: { children: ReactNode }) {
 export function AppRoutes() {
   // 주소가 바뀌면 오류 상태를 풀어, 한 화면의 오류가 다른 화면까지 막지 않게 한다.
   const { pathname } = useLocation()
+  // 처음 온 사람은 어느 주소로 들어와도 사용 안내를 먼저 본다.
+  if (!hasOnboarded() && pathname !== '/welcome') return <Navigate to="/welcome" replace />
   return (
     <ErrorBoundary resetKey={pathname}>
     <Routes>
-      {/* 처음 온 사람은 사용 안내부터, 그 뒤로는 제출 현황이 첫 화면이다. */}
-      <Route path="/" element={<Navigate to={hasOnboarded() ? '/submissions' : '/welcome'} replace />} />
+      <Route path="/" element={<Navigate to="/home" replace />} />
+      <Route path="/home" element={<Home />} />
       <Route path="/welcome" element={<Welcome />} />
       <Route path="/submissions" element={<Submissions />} />
       <Route path="/upload" element={<Upload />} />
