@@ -3,15 +3,16 @@
 CellSure 합성 샘플 생성 스크립트  (규칙 문서 v0.2 통합본 기준 / CELL-71)
 
 한 번 돌리면 (SR-K1: 정답표를 먼저 만들고, 그 값으로 엑셀을 만든다)
-    out/정답표_첨부1.csv           칸 단위 정답표 (v1, v2)
+    out/정답표_첨부1.csv           칸 단위 정답표 (조직 3곳 × v1, v2 + 조직B 재제출본 v2r)
     out/정답표_집계_첨부1.csv      집계(합계) 갭 정답표 (SR-K9)
-    out/합성_첨부1_v1.xlsx         경계월 8월
-    out/합성_첨부1_v2.xlsx         경계월 9월 (갭·대조군·오류 사례 포함)
-가 만들어진다.
+    out/합성_첨부1_조직{A,B,C}_v1.xlsx   경계월 8월 (연초 기준선으로 승인하는 버전)
+    out/합성_첨부1_조직{A,B,C}_v2.xlsx   경계월 9월 (갭·대조군·오류 사례 포함)
+    out/합성_첨부1_조직B_v2r.xlsx        반려 뒤 재제출본 (v2에서 오류 사례만 고침)
+가 만들어진다. 조직·파일 구성은 scenario_set.py에 있다.
 
 재계산 (SR-S10): 만든 xlsx는 openpyxl이 계산 결과를 비워 두므로, **엑셀에서 한 번 열고 저장**해야 완성본이다.
 그 뒤에는 파이썬으로 다시 저장하지 말고 읽기만 한다.
-    python generate_synthetic_opex.py verify out/합성_첨부1_v1.xlsx v1
+    python generate_synthetic_opex.py verify out/합성_첨부1_조직A_v1.xlsx v1
 
 준비물 (규칙 SR-S8: CELLSURE 저장소 밖 sk-final-project 폴더):
     {DATA_DIR}/template/  보호를 해제한 첨부1 사본 (코드표 3개 시트도 이 파일에서 읽는다)
@@ -35,6 +36,7 @@ from openpyxl.utils import get_column_letter as L
 
 from answer_key_columns import NEW_AGG_COLS, NEW_CSV_COLS, finish_aggregate, finish_row
 from profile_loader import load_profile
+from scenario_set import ORGS, org_versions
 
 # =============================================================
 # 0. 설정 (금액 규칙 값은 여기 한곳에 모은다: SR-A4)
@@ -139,14 +141,16 @@ def read_template(path):
 # =============================================================
 # 2. 줄 구성 (SR-C, SR-G17)
 # =============================================================
-def _pick_org(ctx):
-    """사업부 하나와 줄에 쓸 팀 3개를 고른다 (난수 없음)."""
+def _pick_org(ctx, k=0):
+    """k번째 사업부 하나와 줄에 쓸 팀 3개를 고른다 (난수 없음)."""
     bu = {}
     for b, bn, h, hn, t, tn in ctx["org"]:
         bu.setdefault(b, {"name": bn, "hq": defaultdict(list)})["hq"][h].append(t)
     eligible = sorted(b for b, d in bu.items() if len(d["hq"]) >= 2 and
                       sum(len(v) for v in d["hq"].values()) >= 2)           # SR-V21
-    b_code = eligible[0]
+    if k >= len(eligible):
+        raise SystemExit(f"조건을 만족하는 사업부가 {len(eligible)}개뿐이라 {k + 1}번째를 고를 수 없습니다")
+    b_code = eligible[k]
     hq = bu[b_code]["hq"]
     hq_codes = sorted(hq)
     teams = [hq[hq_codes[0]][0], hq[hq_codes[1]][0]]
@@ -188,9 +192,9 @@ def _pick_revenue_rows(ctx, rng):
     return sorted(chosen)
 
 
-def make_plan(ctx):
-    rng = random.Random(SEED)
-    b_code, bu_name, teams, team_hq, all_teams = _pick_org(ctx)
+def make_plan(ctx, k=0):
+    rng = random.Random(SEED + k)
+    b_code, bu_name, teams, team_hq, all_teams = _pick_org(ctx, k)
     codes = _pick_budget_codes(ctx, rng)
     lines = []
     for i, (role, base, size) in enumerate(OPEX_LINES):
@@ -254,19 +258,19 @@ def plan_value(line, blk, m):
 
 
 def judge(prev, new):
-    """SYN-01 적용. (변동 금액, 변동률, 갭 여부, 두 기준이 갈리는지)"""
+    """SYN-01 적용. (변동 금액, 변동률, 갭 여부, 두 기준이 갈리는지). 경계는 임계를 초과해야 갭이다(`>`, GD-20)."""
     d = new - prev
     pct = d / abs(prev) if prev else None
-    a = abs(d) >= PROFILE["amount"]
-    p = pct is not None and abs(pct) >= PROFILE["pct"]
+    a = abs(d) > PROFILE["amount"]
+    p = pct is not None and abs(pct) > PROFILE["pct"]
     return d, pct, (a or p), (a != p)
 
 
 def build_version(ver, plan, v1=None):
     vals = build_values(plan) if v1 is None else {s: [{b: dict(m) for b, m in ln.items()} for ln in v1["vals"][s]]
                                                   for s in v1["vals"]}
-    data = dict(ver=ver, boundary=BOUNDARY[ver], vals=vals, p_cell=None, team_override=None, planted=[],
-                controls=[], fixed=None)
+    data = dict(ver=ver, file=f"합성_첨부1_{ver}.xlsx", boundary=BOUNDARY[ver], vals=vals, p_cell=None,
+                team_override=None, planted=[], controls=[], fixed=None)
     if ver == "v2":
         for sheet, i, m, frac, size in GAP_CELLS:
             old = vals[sheet][i]["26AE"][m]
@@ -343,10 +347,10 @@ def sums(data, plan, ctx):
 # =============================================================
 # 5. 정답표 (SR-K)
 # =============================================================
-def _make_adder(rows, ver, bu):
+def _make_adder(rows, ver, bu, file):
     def add(**kw):
         r = {c: "" for c in CSV_COLS}
-        r.update({"버전": ver, "파일": f"합성_첨부1_{ver}.xlsx", "사업부코드": bu, "프로파일 ID": ""})
+        r.update({"버전": ver, "파일": file, "사업부코드": bu, "프로파일 ID": ""})
         r.update(kw)
         rows.append(r)
     return add
@@ -463,7 +467,7 @@ def _formula_rows(add, data, plan, ctx):
 
 def records(data, plan, ctx, v1):
     rows = []
-    add = _make_adder(rows, data["ver"], plan["bu_code"])
+    add = _make_adder(rows, data["ver"], plan["bu_code"], data["file"])
     planted = {(p["sheet"], p["i"], p["m"]): p for p in data["planted"]}
     controls = {(c["sheet"], c["i"], c["m"]): c for c in data["controls"]}
     ex_team = dict([data["team_override"]]) if data["team_override"] else {}
@@ -478,7 +482,7 @@ def records(data, plan, ctx, v1):
             else:
                 _rev_input_rows(add, plan, ln, r, common)
             _month_rows(add, data, sheet, blocks, ln, i, r, common, planted, controls)
-            if data["ver"] == "v2":
+            if data["planted"]:
                 _gap_rows(add, data, plan, v1, sheet, ln, i, r, common, planted, controls)
     _formula_rows(add, data, plan, ctx)
     return [finish_row(r) for r in rows]
@@ -703,7 +707,7 @@ def self_checks(v1, v2, plan, ctx):
 # =============================================================
 def verify(xlsx, ver):
     csv_path = OUT_DIR / "정답표_첨부1.csv"
-    rows = [r for r in csv.DictReader(open(csv_path, encoding="utf-8-sig")) if r["버전"] == ver]
+    rows = [r for r in csv.DictReader(open(csv_path, encoding="utf-8-sig")) if r["파일"] == Path(xlsx).name]
     wb = openpyxl.load_workbook(xlsx, data_only=True)
     bad, n, v17 = [], 0, 0
     for r in rows:
@@ -753,25 +757,29 @@ def verify(xlsx, ver):
 # =============================================================
 def main():
     ctx = read_template(TEMPLATE)
-    plan = make_plan(ctx)
     print(f"템플릿 읽음: 예산코드 {ctx['n_codes']}개 중 규칙상 사용 가능 {ctx['n148']}개(SR-C7), "
           f"그중 답안지 라벨 중복·구분 없음을 빼고 {len(ctx['ok'])}개에서 고름")
-    v1 = build_version("v1", plan)
-    v2 = build_version("v2", plan, v1)
-    self_checks(v1, v2, plan, ctx)
+    rows, agg, files = [], [], []
+    for k, org in enumerate(ORGS):
+        plan = make_plan(ctx, k)
+        v1 = build_version("v1", plan)
+        v2 = build_version("v2", plan, v1)
+        self_checks(v1, v2, plan, ctx)
+        for data in org_versions(org, v1, v2):
+            rows += records(data, plan, ctx, v1)                         # SR-K1: 정답표 먼저
+            agg += aggregate_rows(data, plan, ctx)
+            files.append((data, plan))
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    rows = records(v1, plan, ctx, v1) + records(v2, plan, ctx, v1)          # SR-K1: 정답표 먼저
     with open(OUT_DIR / "정답표_첨부1.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=CSV_COLS); w.writeheader(); w.writerows(rows)
-    agg = aggregate_rows(v1, plan, ctx) + aggregate_rows(v2, plan, ctx)
     with open(OUT_DIR / "정답표_집계_첨부1.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=AGG_COLS); w.writeheader(); w.writerows(agg)
-    for data in (v1, v2):
-        path = OUT_DIR / f"합성_첨부1_{data['ver']}.xlsx"
+    for data, plan in files:
+        path = OUT_DIR / data["file"]
         write_xlsx(data, plan, path)
         file_checks(data, plan, ctx, path)
-    print(f"\n정답표 {len(rows):,}행 / 집계 정답표 {len(agg)}행 / 엑셀 2개 -> {OUT_DIR}")
-    print("다음: 두 xlsx를 엑셀에서 열고 저장(재계산) -> verify 로 대조")
+    print(f"\n정답표 {len(rows):,}행 / 집계 정답표 {len(agg)}행 / 엑셀 {len(files)}개 -> {OUT_DIR}")
+    print("다음: 모든 xlsx를 엑셀에서 열고 저장(재계산) -> verify 로 대조")
 
 
 if __name__ == "__main__":
