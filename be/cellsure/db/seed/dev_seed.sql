@@ -3,6 +3,7 @@
 --
 -- 실행(be/cellsure에서, 마이그레이션을 마친 DB):
 --   psql -h localhost -d cellsure -v layout="$(cat src/main/resources/template-layouts/attachment1.json)" -f db/seed/dev_seed.sql
+-- 첨부2(연결 합산, CELL-129)도 쓰려면 -v layout2="$(cat src/main/resources/template-layouts/attachment2.json)"를 더한다.
 --
 -- 다시 실행해도 이미 있는 행은 건너뛴다(자연 키 ON CONFLICT DO NOTHING).
 -- 값은 모두 합성이다. 갭 기준은 AI/Data 합성 프로필(ai-data/threshold_profile.json, SYN-01)을 따른다.
@@ -12,10 +13,18 @@
 --
 -- organization_key는 업로드할 합성 첨부1의 조직코드 시트 사업부코드와 같아야 행마다 조직이 붙는다.
 -- 다르면 업로드·갭 계산은 되지만 조직을 못 정한 칸이 모두 확인 필요(NEEDS_REVIEW)가 되어 인식률이 0이 된다
--- (11/16 시험 DB 확인). 합성 세트의 사업부코드로 아래 organizations의 키를 바꿔 넣는다.
--- 이미 넣었으면: UPDATE organizations SET organization_key = '<사업부코드>' WHERE organization_key = 'ORG-A';
+-- (11/16 시험 DB 확인). 사업부코드는 현업 코드라 이 파일·git에 적지 않는다(AI/Data 전달 11/16, docs/security.md).
+-- psql 변수 org_a~org_e로 넘기고, 넘기지 않으면 자리표시 ORG-A~ORG-E를 쓴다. 코드는 git에서 빠지는
+-- db/seed/.env.org-keys.psql(.gitignore의 .env.*)에 \set org_a <코드> 다섯 줄로 두고 이 파일보다 먼저 읽힌다:
+--   psql ... -f db/seed/.env.org-keys.psql -f db/seed/dev_seed.sql
+-- 자리표시로 이미 넣은 DB에 다시 실행하면 자리표시 키를 넘긴 코드로 바꾼다.
 
 \set ON_ERROR_STOP on
+\if :{?org_a} \else \set org_a ORG-A \endif
+\if :{?org_b} \else \set org_b ORG-B \endif
+\if :{?org_c} \else \set org_c ORG-C \endif
+\if :{?org_d} \else \set org_d ORG-D \endif
+\if :{?org_e} \else \set org_e ORG-E \endif
 
 BEGIN;
 
@@ -29,18 +38,24 @@ VALUES ('dev-planner-1', 'planner1@example.com', '경영기획 1', 'PLANNER'),
        ('dev-org-e', 'org-e@example.com', '조직E 담당', 'ORG_MEMBER')
 ON CONFLICT (app_user_oauth_subject) DO NOTHING;
 
+UPDATE organizations o
+SET organization_key = m.org_key
+FROM (VALUES ('ORG-A', :'org_a'), ('ORG-B', :'org_b'), ('ORG-C', :'org_c'),
+             ('ORG-D', :'org_d'), ('ORG-E', :'org_e')) AS m(placeholder, org_key)
+WHERE o.organization_key = m.placeholder AND m.org_key <> m.placeholder;
+
 INSERT INTO organizations (organization_key, organization_kind, organization_name)
-VALUES ('ORG-A', 'TEAM', '조직A'),
-       ('ORG-B', 'TEAM', '조직B'),
-       ('ORG-C', 'TEAM', '조직C'),
-       ('ORG-D', 'TEAM', '조직D'),
-       ('ORG-E', 'TEAM', '조직E')
+VALUES (:'org_a', 'TEAM', '조직A'),
+       (:'org_b', 'TEAM', '조직B'),
+       (:'org_c', 'TEAM', '조직C'),
+       (:'org_d', 'TEAM', '조직D'),
+       (:'org_e', 'TEAM', '조직E')
 ON CONFLICT (organization_key) DO NOTHING;
 
 INSERT INTO organization_members (organization_id, app_user_id, organization_member_responsibility)
 SELECT o.organization_id, u.app_user_id, 'PRIMARY'
-FROM (VALUES ('ORG-A', 'dev-org-a'), ('ORG-B', 'dev-org-b'), ('ORG-C', 'dev-org-c'),
-             ('ORG-D', 'dev-org-d'), ('ORG-E', 'dev-org-e')) AS m(org_key, subject)
+FROM (VALUES (:'org_a', 'dev-org-a'), (:'org_b', 'dev-org-b'), (:'org_c', 'dev-org-c'),
+             (:'org_d', 'dev-org-d'), (:'org_e', 'dev-org-e')) AS m(org_key, subject)
 JOIN organizations o ON o.organization_key = m.org_key
 JOIN app_users u ON u.app_user_oauth_subject = m.subject
 ON CONFLICT (organization_id, app_user_id) DO NOTHING;
@@ -78,8 +93,35 @@ INSERT INTO ledgers (organization_id, template_id, ledger_planning_year, ledger_
 SELECT o.organization_id, t.template_id, 2026, o.organization_name || ' 첨부1 2026'
 FROM organizations o
 JOIN templates t ON t.template_key = 'ATTACHMENT_1'
-WHERE o.organization_key IN ('ORG-A', 'ORG-B', 'ORG-C', 'ORG-D', 'ORG-E')
+WHERE o.organization_key IN (:'org_a', :'org_b', :'org_c', :'org_d', :'org_e')
 ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
+
+-- 첨부2 양식과 시연용 투자회사 원장(2026). 승인 흐름 없이 최신 적재를 연결 합산에 더한다(PARSE_ONLY, FR-M4-07).
+\if :{?layout2}
+INSERT INTO templates (template_key, template_name, template_subject_kind, template_workflow_scope)
+VALUES ('ATTACHMENT_2', '첨부2 투자회사 Financial Target', 'COMPANY', 'PARSE_ONLY')
+ON CONFLICT (template_key) DO NOTHING;
+
+INSERT INTO template_revisions (template_id, template_revision_revision_no, template_revision_mapping_rules,
+                                template_revision_status, confirmed_by_app_user_id, template_revision_confirmed_at,
+                                template_revision_gap_error_rules, created_by_app_user_id)
+SELECT t.template_id, 1, :'layout2'::jsonb, 'CONFIRMED', u.app_user_id, now(), '{}'::jsonb, u.app_user_id
+FROM templates t
+JOIN app_users u ON u.app_user_oauth_subject = 'dev-planner-1'
+WHERE t.template_key = 'ATTACHMENT_2'
+ON CONFLICT (template_id, template_revision_revision_no) DO NOTHING;
+
+INSERT INTO organizations (organization_key, organization_kind, organization_name)
+VALUES ('SUB-A', 'COMPANY', '샘플투자회사A')
+ON CONFLICT (organization_key) DO NOTHING;
+
+INSERT INTO ledgers (organization_id, template_id, ledger_planning_year, ledger_name)
+SELECT o.organization_id, t.template_id, 2026, o.organization_name || ' 첨부2 2026'
+FROM organizations o
+JOIN templates t ON t.template_key = 'ATTACHMENT_2'
+WHERE o.organization_key = 'SUB-A'
+ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
+\endif
 
 -- 2026년 1~12월 회차. 회차 월 = manifest의 기준월(그 달까지 실적이 채워진 파일을 받는 회차)이다.
 -- S01 v2·v2r은 2026-09 회차, S02 월별 파일은 각 기준월 회차에 귀속한다. 마감은 다음 달 10일 18:00(합성 가정).

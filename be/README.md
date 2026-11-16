@@ -45,6 +45,7 @@ cd be/cellsure
 cd be/cellsure
 psql -h localhost -d cellsure \
   -v layout="$(cat src/main/resources/template-layouts/attachment1.json)" \
+  -f db/seed/.env.org-keys.psql \
   -f db/seed/dev_seed.sql
 ```
 
@@ -52,7 +53,8 @@ psql -h localhost -d cellsure \
 - 회차 월은 합성 세트 manifest의 기준월입니다. 업로드할 때 그 월 회차의 `cycle_target_id`를 넘깁니다. 원장의 첫 파일은 회차 없이 올려 승인합니다(첫 승인 = 연초 계획 기준선)
 - 사용자는 개발용 X-User-Id 인증(`CELLSURE_DEV_USER_HEADER=true`)으로 씁니다. 마지막에 출력되는 `app_user_id`를 헤더에 넣습니다
 - 다시 실행해도 이미 있는 행은 건너뜁니다
-- **조직 키(`ORG-A`~`ORG-E`)는 올릴 합성 첨부1의 사업부코드와 같아야 합니다.** 다르면 갭은 계산되지만 모든 칸이 확인 필요가 되어 인식률이 0입니다. 시드 SQL 주석의 UPDATE로 바꿉니다
+- **조직 키는 올릴 합성 첨부1의 사업부코드와 같아야 합니다.** 다르면 갭은 계산되지만 모든 칸이 확인 필요가 되어 인식률이 0입니다
+- 사업부코드는 현업 코드라 git에 넣지 않습니다. AI/Data가 직접 전달한 조직 A~E 코드를 `db/seed/.env.org-keys.psql`(git 제외)에 `\set org_a <코드>`부터 `\set org_e <코드>`까지 다섯 줄로 적습니다. 이 파일을 빼고 실행하면 자리표시 `ORG-A`~`ORG-E`가 들어가고, 나중에 파일과 함께 다시 실행하면 키가 바뀝니다
 
 실제 접속 정보와 비밀값은 소스에 넣지 않습니다. 연동 방식과 API 계약은 관련 담당자와 맞춥니다.
 
