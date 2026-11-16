@@ -26,7 +26,7 @@ function purposeOf(tab: Tab, isPlanning: boolean): string {
 
 function issueSummary(data: VersionData): string {
   const count = data.recognition.issues.length
-  return count === 0 ? '확인 필요 칸이 없습니다.' : `확인 필요 ${count}칸은 사람이 봐야 합니다. 진행은 막지 않습니다. 원본이 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.`
+  return count === 0 ? '확인 필요 칸이 없습니다.' : `확인 필요 ${count}칸은 사람이 봐야 합니다. 내용상 경고만 있으면 갭 탐지를 계속합니다. 형식 오류는 진행을 막을 수 있습니다. 원본이 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.`
 }
 
 /** 고른 갭 셀을 무엇과 견줬는지: 연초 계획 값과 업로드 때 고정한 승인본 값. 이 버전의 값은 정규 값으로 이미 보인다. */
