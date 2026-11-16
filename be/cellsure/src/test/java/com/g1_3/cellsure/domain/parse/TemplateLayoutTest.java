@@ -33,7 +33,7 @@ class TemplateLayoutTest {
 
     @Test
     void 단위_배수를_적지_않으면_1로_본다() {
-        DataSheet sheet = new DataSheet("시트", 4, 5, 6, RowKey.TEAM_BUDGET_CODE, "F", "J", null, null, null);
+        DataSheet sheet = new DataSheet("시트", 4, 5, 6, RowKey.TEAM_BUDGET_CODE, "F", "J", null, null, null, null);
 
         assertThat(sheet.unitMultiplier()).isEqualByComparingTo("1");
     }
@@ -50,7 +50,7 @@ class TemplateLayoutTest {
 
     @Test
     void 줄_구분에_필요한_열이_빠진_설정은_거부한다() {
-        assertThatThrownBy(() -> new DataSheet("시트", 4, 5, 6, RowKey.TEAM_BUDGET_CODE, "F", null, null, null, null))
+        assertThatThrownBy(() -> new DataSheet("시트", 4, 5, 6, RowKey.TEAM_BUDGET_CODE, "F", null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

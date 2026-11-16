@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -32,6 +33,8 @@ final class NormalizedRows {
 
     static final String UNIT_CODE = "KRW_THOUSAND";
     private static final String KEY_SEPARATOR = "|";
+    /** 금액 대신 적는 미확정 표시(대문자로 비교). shortcut: 현업 표기 목록이 없어 흔한 표기만 본다, 실제 사례가 모이면 늘린다. */
+    private static final List<String> UNDECIDED_MARKS = List.of("미정", "미확정", "TBD", "추후", "검토중", "검토 중", "?");
 
     record Row(String sheet, int sourceRow, Long organizationId, String businessKey, String accountKey,
             Map<String, String> dimensions, List<Cell> cells) {
@@ -111,12 +114,18 @@ final class NormalizedRows {
         return key + "#" + row.sourceRow();
     }
 
+    private static boolean undecided(String raw) {
+        String upper = raw.toUpperCase(Locale.ROOT);
+        return UNDECIDED_MARKS.stream().anyMatch(upper::contains);
+    }
+
     private static Cell normalize(String sheet, ParsedCell cell, BigDecimal multiplier, boolean rowKnown,
             List<ParseWarning> warnings) {
         BigDecimal normalized = cell.rawValue() == null ? BigDecimal.ZERO : number(cell.rawValue());
         if (normalized == null) {
-            warnings.add(new ParseWarning(ParseWarningCode.VALUE_NOT_NUMERIC, sheet, cell.cell(),
-                    "숫자가 아닌 값입니다."));
+            warnings.add(undecided(cell.rawValue())
+                    ? new ParseWarning(ParseWarningCode.VALUE_UNDECIDED, sheet, cell.cell(), "미확정 값입니다.")
+                    : new ParseWarning(ParseWarningCode.VALUE_NOT_NUMERIC, sheet, cell.cell(), "숫자가 아닌 값입니다."));
         }
         return new Cell(cell.cell(), cell.period().atDay(1), cell.period().atEndOfMonth(), cell.valueType().name(),
                 cell.rawValue(), normalized == null ? null : normalized.multiply(multiplier), multiplier,

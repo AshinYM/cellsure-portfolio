@@ -83,6 +83,8 @@ public record TemplateLayout(
      * 값을 읽는 시트. blockRow의 "'26년 실적" 같은 머리글이 연도 블록의 시작(연간 칸)이고,
      * monthRow의 "1월"~"12월"이 그 블록의 월이다(FR-M1-06).
      * unitMultiplier는 입력값을 정규 단위 천원으로 바꾸는 배수다(천원 입력 1, 억원 입력 100000). 없으면 1(AD-09).
+     * labelRow는 열 이름이 적힌 행이다. 데이터 줄에서 이 행에 이름이 없는 열에 값이 있으면 입력 칸이 아닌 곳의 입력이다(E24).
+     * 열 이름이 여러 행에 나뉜 시트는 비워 두며, 그러면 이 검사를 하지 않는다.
      */
     public record DataSheet(
             String sheet,
@@ -94,7 +96,8 @@ public record TemplateLayout(
             String budgetCodeColumn,
             String organizationNameColumn,
             String accountColumn,
-            BigDecimal unitMultiplier) {
+            BigDecimal unitMultiplier,
+            Integer labelRow) {
 
         public DataSheet {
             Objects.requireNonNull(sheet, "sheet");

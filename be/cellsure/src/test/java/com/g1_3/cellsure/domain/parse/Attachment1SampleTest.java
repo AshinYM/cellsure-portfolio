@@ -77,9 +77,34 @@ class Attachment1SampleTest {
                 .isEmpty();
         assertThat(plantedCodeErrors).isNotEmpty().allSatisfy(t -> assertThat(results.get(t.get("파일")).warnings())
                 .anySatisfy(w -> {
-                    assertThat(w.code()).isEqualTo(ParseWarningCode.CODE_NOT_FOUND);
+                    assertThat(w.code()).isEqualTo(ParseWarningCode.CODE_LEVEL_MISMATCH);
                     assertThat(w.sheet() + "!" + w.cell()).isEqualTo(cellKey(t));
                 }));
+    }
+
+    /** CELL-90 완료 조건: 심은 오류 의심 사례가 확인 필요 칸으로 표시된다. 표시가 남는 칸은 심은 칸뿐이다. */
+    @Test
+    void 합성_샘플에_심은_오류_의심_사례만_확인_필요로_표시된다() throws IOException {
+        List<Map<String, String>> truth = readTruth(sampleDir);
+        Map<String, ParsedWorkbook> results = parseAll(truth);
+        // 입력 칸의 확인 필요 후보(확정 실적 변동)는 승인본과 비교해야 드러나서 CELL-89가 본다.
+        Map<String, ParseWarningCode> codeByKind = Map.of(
+                "입력 칸이 아닌 곳", ParseWarningCode.OUTSIDE_INPUT_CELL,
+                "코드", ParseWarningCode.CODE_LEVEL_MISMATCH);
+        List<String> planted = truth.stream()
+                .filter(t -> t.get("기대 상태").startsWith("확인 필요") && codeByKind.containsKey(t.get("칸 종류")))
+                .map(t -> t.get("파일") + " " + cellKey(t) + " " + codeByKind.get(t.get("칸 종류")))
+                .toList();
+        Set<ParseWarningCode> suspects = Set.of(ParseWarningCode.OUTSIDE_INPUT_CELL, ParseWarningCode.CODE_LEVEL_MISMATCH,
+                ParseWarningCode.CODE_TYPO, ParseWarningCode.CODE_NOT_FOUND, ParseWarningCode.VALUE_NOT_NUMERIC,
+                ParseWarningCode.VALUE_UNDECIDED);
+        List<String> flagged = new ArrayList<>();
+        results.forEach((file, result) -> result.warnings().stream().filter(w -> suspects.contains(w.code()))
+                .forEach(w -> flagged.add(file + " " + w.sheet() + "!" + w.cell() + " " + w.code())));
+
+        // 조직 3곳 v2 × (P열 입력, 팀Code 칸 실본부코드)
+        assertThat(planted).hasSize(6);
+        assertThat(flagged).containsExactlyInAnyOrderElementsOf(planted);
     }
 
     private Map<String, ParsedWorkbook> parseAll(List<Map<String, String>> truth) throws IOException {
