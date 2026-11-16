@@ -1,0 +1,310 @@
+import { beforeEach, expect, test } from 'vitest'
+import { GAP_KIND, RESPONSIBILITY, ROLE, WORKFLOW } from '../../domain/codes'
+import { ApiError } from '../client'
+import { api } from '../endpoints'
+import { CYCLE_ID } from './seed'
+import { installMockServer, type MockServer } from './server'
+import { MOCK_DB_KEY, MOCK_SAMPLES, MOCK_USER_KEY } from './shared'
+
+let server: MockServer
+const as = (userId: string) => localStorage.setItem(MOCK_USER_KEY, userId)
+const versionOf = (ledgerId: string, no: number) => server.db.versions.find((v) => v.ledger_id === ledgerId && v.document_version_version_no === no)!
+const xlsx = (name = 'ORG_A_회신_예시.xlsx', content = 'x') => new File([content], name)
+
+function uploadForm(ledgerId: string, file: File): FormData {
+  const form = new FormData()
+  form.set('file', file)
+  form.set('ledger_id', ledgerId)
+  form.set('template_id', 'tpl-1')
+  form.set('document_version_upload_comment', '재제출')
+  return form
+}
+
+async function codeOf(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise
+    return 'OK'
+  } catch (error) {
+    return error instanceof ApiError ? error.code : 'UNEXPECTED'
+  }
+}
+
+beforeEach(() => {
+  server = installMockServer()
+})
+
+test('ORG-A v3의 갭은 계획 대비 4칸, 추정 변경 2칸이다', async () => {
+  const view = await api.gaps(versionOf('led-a', 3).document_version_id)
+  const kindOf = new Map(view.comparisons.map((c) => [c.gap_comparison_id, c.gap_comparison_comparison_kind]))
+  const count = (kind: string) => view.gaps.filter((g) => kindOf.get(g.gap_comparison_id) === kind).length
+
+  expect(count(GAP_KIND.PLAN)).toBe(4)
+  expect(count(GAP_KIND.ESTIMATE)).toBe(2)
+  expect(view.issues).toHaveLength(3)
+})
+
+test('시드 소명은 계정별 금액을 자동으로 요약한다', async () => {
+  const reasons = await api.reasons(versionOf('led-a', 3).document_version_id)
+
+  expect(reasons.map((r) => r.account_amounts)).toEqual([
+    [{ data_row_account_key: '외주용역비', amount: '20' }],
+    [{ data_row_account_key: '지급수수료', amount: '60' }],
+  ])
+})
+
+test('전사 집계는 승인된 조직만 새 값으로 반영한다(640, Contingency -25, 615)', async () => {
+  const aggregate = await api.aggregates(CYCLE_ID)
+  const row = aggregate.values.find((v) => v.period_month === '2026-04-01' && v.account_key === '외주용역비')
+
+  expect(row).toMatchObject({ approved_amount: '640', adjustment_amount: '-25', total_amount: '615' })
+})
+
+test('두 시나리오 비교는 승인분 +40, Contingency -5, 합계 +35다', async () => {
+  const [s1, s2] = await api.scenarios(CYCLE_ID)
+  const result = await api.scenarioComparison(s1.scenario_id, s2.scenario_id)
+  const row = result.differences.find((v) => v.period_month === '2026-04-01' && v.account_key === '외주용역비')
+
+  expect(row).toMatchObject({ approved_amount: '40', adjustment_amount: '-5', total_amount: '35' })
+})
+
+test('연결 합산은 별도 640에 자회사 120을 더한 760이고 소거는 적용하지 않는다', async () => {
+  const result = await api.consolidated(CYCLE_ID)
+  const row = result.values.find((v) => v.period_month === '2026-04-01' && v.account_key === '외주용역비')
+
+  expect(row).toMatchObject({ separate_amount: '640', subsidiary_amount: '120', consolidated_amount: '760' })
+  expect(result.intercompany_elimination_applied).toBe(false)
+})
+
+test('두 버전 비교(v1 ↔ v3)는 외주용역비 4월 +20, 광고선전비 4월 +30을 낸다', async () => {
+  const differences = await api.compare(versionOf('led-a', 1).document_version_id, versionOf('led-a', 3).document_version_id)
+  const numeric = differences.filter((d) => d.delta != null).map((d) => `${d.right_cell?.cell_value_source_cell} ${d.delta}`)
+
+  expect(numeric).toEqual(['E1 20', 'E3 30'])
+})
+
+test('조직 담당자는 자기 조직 원장만 보고 다른 조직 버전은 거부된다', async () => {
+  as('u-a1')
+
+  expect((await api.ledgers()).map((l) => l.ledger_id)).toEqual(['led-a'])
+  expect(await codeOf(api.lineage('led-b'))).toBe('FORBIDDEN')
+  expect(await codeOf(api.aggregates(CYCLE_ID))).toBe('FORBIDDEN')
+})
+
+test('새 파일을 올리면 같은 원장의 검토 대기본은 대체됨이 되고 비교 기준은 현재 승인본으로 고정된다', async () => {
+  as('u-a1')
+  const before = versionOf('led-a', 3)
+
+  const result = await api.upload(uploadForm('led-a', xlsx()))
+
+  expect(result.version.document_version_version_no).toBe(4)
+  expect(result.version.comparison_baseline_review_event_id).toBe(server.db.ledgers.find((l) => l.ledger_id === 'led-a')!.current_review_event_id)
+  expect(versionOf('led-a', 3).document_version_workflow_status).toBe(WORKFLOW.SUPERSEDED)
+  expect(versionOf('led-a', 3).superseded_by_document_version_id).toBe(result.version.document_version_id)
+  expect(before.document_version_workflow_status).toBe(WORKFLOW.PENDING)
+})
+
+test('확장자가 다르거나 빈 파일은 업로드를 받지 않는다', async () => {
+  expect(await codeOf(api.upload(uploadForm('led-a', xlsx('memo.txt'))))).toBe('UNREADABLE_FILE')
+  expect(await codeOf(api.upload(uploadForm('led-a', xlsx('empty.xlsx', ''))))).toBe('UNREADABLE_FILE')
+  expect(server.db.versions.filter((v) => v.ledger_id === 'led-a')).toHaveLength(3)
+})
+
+test('승인하면 현재 반영 버전이 바뀌고, 철회하면 직전 승인본으로 돌아간다', async () => {
+  const v3 = versionOf('led-a', 3)
+  const run = server.db.parseRuns.find((r) => r.document_version_id === v3.document_version_id)!
+
+  const approved = await api.approve(v3.document_version_id, { parse_run_id: run.parse_run_id, document_version_row_version: v3.document_version_row_version })
+  expect(approved.ledger.current_review_event_id).toBe(approved.event.review_event_id)
+
+  const revoked = await api.revoke(v3.document_version_id, { revoked_review_event_id: approved.event.review_event_id, document_version_row_version: approved.version.document_version_row_version })
+  expect(revoked.version.document_version_workflow_status).toBe(WORKFLOW.PENDING)
+  expect(revoked.ledger.current_review_event_id).toBe(approved.event.previous_approval_review_event_id)
+})
+
+test('올린 사람은 자기 파일을 승인·반려할 수 없다', async () => {
+  const created = await api.upload(uploadForm('led-b', xlsx()))
+  const input = { parse_run_id: created.parse_run.parse_run_id, document_version_row_version: created.version.document_version_row_version }
+
+  expect(await codeOf(api.approve(created.version.document_version_id, input))).toBe('SELF_REVIEW_FORBIDDEN')
+  expect(await codeOf(api.reject(created.version.document_version_id, { ...input, review_event_review_comment: '사유' }))).toBe('SELF_REVIEW_FORBIDDEN')
+
+  as('u-p2')
+  expect(await codeOf(api.approve(created.version.document_version_id, input))).toBe('OK')
+})
+
+test('반려는 사유가 있어야 하고 책임 정·부에게 알림 기록을 남긴다', async () => {
+  const v3 = versionOf('led-a', 3)
+  const input = { parse_run_id: 'x', document_version_row_version: v3.document_version_row_version }
+
+  expect(await codeOf(api.reject(v3.document_version_id, { ...input, review_event_review_comment: ' ' }))).toBe('INVALID_REQUEST')
+  const result = await api.reject(v3.document_version_id, { ...input, review_event_review_comment: '근거 보완' })
+
+  expect(result.version.document_version_workflow_status).toBe(WORKFLOW.REJECTED)
+  expect(server.db.notifications.filter((n) => n.review_event_id === result.event.review_event_id)).toHaveLength(2)
+})
+
+test('낡은 화면에서 보낸 판단은 충돌로 거부된다', async () => {
+  const v3 = versionOf('led-a', 3)
+
+  expect(await codeOf(api.approve(v3.document_version_id, { parse_run_id: 'x', document_version_row_version: 99 }))).toBe('CONFLICT')
+})
+
+test('조직 담당자가 갭 셀을 묶어 소명을 저장하고 검토를 요청한다', async () => {
+  as('u-a1')
+  const v3 = versionOf('led-a', 3)
+  const gaps = (await api.gaps(v3.document_version_id)).gaps
+  const cellId = (address: string) => server.db.cells.find((c) => c.parse_run_id === server.db.parseRuns.find((r) => r.document_version_id === v3.document_version_id)!.parse_run_id && c.cell_value_source_cell === address)!.cell_value_id
+  const ids = gaps.filter((g) => [cellId('E3'), cellId('F3')].includes(g.current_cell_value_id ?? '')).map((g) => g.gap_cell_id)
+
+  const saved = await api.saveReason(v3.document_version_id, { reason_revision_content: '5월 캠페인을 4월로 앞당김', gap_cell_ids: ids })
+  expect(saved.account_amounts).toEqual([{ data_row_account_key: '광고선전비', amount: '50' }])
+  expect(await codeOf(api.saveReason(v3.document_version_id, { reason_revision_content: '', gap_cell_ids: ids }))).toBe('INVALID_REQUEST')
+
+  const all = await api.reasons(v3.document_version_id)
+  const result = await api.requestReview(v3.document_version_id, { reason_revision_ids: all.flatMap((r) => r.revisions.map((x) => x.reason_revision_id)), document_version_row_version: v3.document_version_row_version })
+  expect(result.event.review_event_action).toBe('SUBMIT')
+  expect((await api.reasons(v3.document_version_id)).every((r) => r.revisions[0].reason_revision_submitted_at != null)).toBe(true)
+})
+
+test('소명 정리본은 조직 소명과 따로 보존된다', async () => {
+  const [first] = await api.reasons(versionOf('led-a', 3).document_version_id)
+
+  const saved = await api.savePlanningRevision(first.reason.gap_reason_id, { based_on_reason_revision_id: first.revisions[0].reason_revision_id, reason_revision_content: '일정 조정, 연간 총액 변동 없음' })
+
+  expect(saved.revisions.map((r) => r.reason_revision_content)).toEqual(['외주 일정 앞당김(예시)', '일정 조정, 연간 총액 변동 없음'])
+})
+
+test('Contingency를 같은 달에 다시 넣으면 그 달 값이 바뀌고 이력이 남는다', async () => {
+  await api.saveAdjustments(CYCLE_ID, { items: [{ adjustment_item_period_month: '2026-04-01', adjustment_item_amount: '0', adjustment_item_reason: '유보 해제' }] })
+
+  const row = (await api.aggregates(CYCLE_ID)).values.find((v) => v.period_month === '2026-04-01' && v.account_key === '외주용역비')
+  expect(row?.total_amount).toBe('640')
+  expect(await api.adjustments(CYCLE_ID)).toHaveLength(3)
+  expect(await codeOf(api.saveAdjustments(CYCLE_ID, { items: [{ adjustment_item_period_month: '2026-04', adjustment_item_amount: 'x', adjustment_item_reason: '' }] }))).toBe('INVALID_REQUEST')
+})
+
+test('시나리오 이름이 겹치면 저장하지 않는다', async () => {
+  const input = { scenario_name: 'S3 지금', collection_cycle_id: CYCLE_ID, template_id: 'tpl-1' }
+
+  expect((await api.saveScenario(input)).versions).toHaveLength(3)
+  expect(await codeOf(api.saveScenario(input))).toBe('CONFLICT')
+})
+
+test('갭 기준은 다음 회차 기준으로 따로 저장되고 현재 기준은 그대로다', async () => {
+  expect(await codeOf(api.saveGapPolicy(CYCLE_ID, { gap_policy_rate_threshold: '-1' }))).toBe('INVALID_REQUEST')
+  await api.saveGapPolicy(CYCLE_ID, { gap_policy_rate_threshold: '10', gap_policy_amount_threshold: null })
+
+  const view = await api.gapPolicies(CYCLE_ID)
+  expect(view.current_policy.gap_policy_rate_threshold).toBeNull()
+  expect(view.planned_policy?.gap_policy_rate_threshold).toBe('10')
+})
+
+test('수동 Ping과 수신자 설정은 경영기획만 할 수 있다', async () => {
+  const v2 = versionOf('led-b', 2)
+  expect(await api.ping({ document_version_id: v2.document_version_id })).toHaveLength(2)
+
+  const member = (await api.pingSettings(CYCLE_ID)).memberships.find((m) => m.organization_member_id === 'mem-u-b2')!
+  const saved = await api.savePingSettings(CYCLE_ID, { recipients: [{ organization_member_id: member.organization_member_id, organization_member_receive_ping: false, organization_member_row_version: member.organization_member_row_version }], gap_policy_ping_rules: { remind_after_days: 3, remind_before_due_days: 5 } })
+  expect(saved.memberships.find((m) => m.organization_member_id === 'mem-u-b2')?.organization_member_receive_ping).toBe(false)
+  expect(await api.ping({ document_version_id: v2.document_version_id })).toHaveLength(1)
+
+  as('u-a1')
+  expect(await codeOf(api.ping({ document_version_id: versionOf('led-a', 3).document_version_id }))).toBe('FORBIDDEN')
+})
+
+test('로그인하지 않았거나 목에 없는 기능은 실패로 알린다', async () => {
+  expect(await codeOf(api.exportXlsx({ review_event_ids: [] }))).toBe('PROCESSING_FAILED')
+  expect(await codeOf(api.source(versionOf('led-a', 1).document_version_id))).toBe('NOT_FOUND')
+  as('nobody')
+  expect(await codeOf(api.me())).toBe('UNAUTHENTICATED')
+})
+
+test('목 데이터는 같은 탭에서 서버를 다시 만들어도 이어지고, 저장 기록을 지우면 시드로 돌아간다', async () => {
+  as('u-a1')
+  await api.upload(uploadForm('led-a', xlsx()))
+
+  const resumed = installMockServer()
+  expect(resumed.db.versions.filter((v) => v.ledger_id === 'led-a')).toHaveLength(4)
+
+  sessionStorage.removeItem(MOCK_DB_KEY)
+  expect(installMockServer().db.versions.filter((v) => v.ledger_id === 'led-a')).toHaveLength(3)
+})
+
+test('깨진 저장 기록은 버리고 시드로 시작한다', () => {
+  sessionStorage.setItem(MOCK_DB_KEY, '{"versions":')
+
+  expect(installMockServer().db.versions.length).toBeGreaterThan(0)
+})
+
+test('합성 파일 이름으로 확인 필요 칸이 있는 버전과 없는 버전을 만든다', async () => {
+  as('u-b1')
+  const withIssue = await api.upload(uploadForm('led-b', xlsx(MOCK_SAMPLES[0].name)))
+  expect((await api.recognition(withIssue.version.document_version_id)).issues).toHaveLength(1)
+  expect(withIssue.parse_run.parse_run_recognized_cell_count).toBe(withIssue.parse_run.parse_run_candidate_cell_count - 1)
+
+  as('u-a1')
+  const clean = await api.upload(uploadForm('led-a', xlsx(MOCK_SAMPLES[1].name)))
+  expect((await api.recognition(clean.version.document_version_id)).issues).toHaveLength(0)
+  expect(clean.parse_run.parse_run_recognized_cell_count).toBe(clean.parse_run.parse_run_candidate_cell_count)
+})
+
+test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직을 지정하면 그 조직 원장이 보인다', async () => {
+  const target = (await api.users()).find((u) => u.user.app_user_id === 'u-n1')!
+  expect(target.user.app_user_role).toBe(ROLE.NONE)
+
+  const saved = await api.assignUser('u-n1', {
+    app_user_role: ROLE.ORG, app_user_row_version: target.user.app_user_row_version,
+    memberships: [{ organization_id: 'org-d', organization_member_responsibility: RESPONSIBILITY.PRIMARY, organization_member_active: true }],
+  })
+
+  expect(saved.user.app_user_role).toBe(ROLE.ORG)
+  expect(saved.memberships.map((m) => m.organization_id)).toEqual(['org-d'])
+  expect(server.db.auditEvents[0].audit_event_target_key).toBe('u-n1')
+  as('u-n1')
+  expect((await api.ledgers()).map((l) => l.ledger_id)).toEqual(['led-d'])
+})
+
+test('역할·조직 지정은 낡은 화면에서 보내면 충돌이고, 조직 담당자는 할 수 없다', async () => {
+  const input = { app_user_role: ROLE.ORG, app_user_row_version: 99, memberships: [] }
+  expect(await codeOf(api.assignUser('u-n1', input))).toBe('CONFLICT')
+  expect(await codeOf(api.assignUser('u-n1', { ...input, app_user_row_version: 1, app_user_role: '없는 역할' }))).toBe('INVALID_REQUEST')
+
+  as('u-a1')
+  expect(await codeOf(api.assignUser('u-n1', { ...input, app_user_row_version: 1 }))).toBe('FORBIDDEN')
+})
+
+test('담당 조직을 해제하면 배정은 지워지지 않고 비활성으로 남는다', async () => {
+  const target = (await api.users()).find((u) => u.user.app_user_id === 'u-a2')!
+  const membership = target.memberships[0]
+
+  const saved = await api.assignUser('u-a2', {
+    app_user_role: ROLE.ORG, app_user_row_version: target.user.app_user_row_version,
+    memberships: [{ organization_id: membership.organization_id, organization_member_responsibility: membership.organization_member_responsibility, organization_member_active: false, organization_member_row_version: membership.organization_member_row_version }],
+  })
+
+  expect(saved.memberships[0]).toMatchObject({ organization_member_active: false, organization_member_row_version: 2 })
+  as('u-a2')
+  expect(await api.ledgers()).toEqual([])
+})
+
+test('서버가 목록을 어떤 순서로 주든 버전·판단·개정·회차는 오래된 것부터 읽는다', async () => {
+  server.db.versions = [...server.db.versions].reverse()
+  server.db.reviewEvents = [...server.db.reviewEvents].reverse()
+  server.db.cycles = [...server.db.cycles, { ...server.db.cycles[0], collection_cycle_id: 'cycle-old', collection_cycle_collection_month: '2026-10-01', collection_cycle_status: 'CLOSED' }]
+
+  const lineage = await api.lineage('led-a')
+  expect(lineage.versions.map((v) => v.document_version_version_no)).toEqual([1, 2, 3])
+  expect(lineage.review_events.map((e) => e.review_event_acted_at)).toEqual([...lineage.review_events.map((e) => e.review_event_acted_at)].sort())
+  expect((await api.submissions(CYCLE_ID)).find((s) => s.ledger.ledger_id === 'led-a')?.versions.at(-1)?.document_version_version_no).toBe(3)
+  expect((await api.cycles()).map((c) => c.collection_cycle_id)).toEqual(['cycle-old', CYCLE_ID])
+  expect((await api.adjustments(CYCLE_ID)).map((a) => a.set.adjustment_set_revision_no)).toEqual([2, 1])
+})
+
+test('갭 분석 응답은 갭마다 비교한 기준 셀도 함께 준다', async () => {
+  const overview = await api.gapAnalysis({ collection_cycle_id: CYCLE_ID, organization_id: 'org-a', comparison_kind: GAP_KIND.PLAN })
+  const cellById = new Map(overview.cells.map((c) => [c.cell_value_id, c]))
+  const gap = overview.gaps.find((g) => g.gap_cell_delta_value === '60')!
+
+  expect(cellById.get(gap.current_cell_value_id ?? '')?.cell_value_normalized_value).toBe('260')
+  expect(cellById.get(gap.baseline_cell_value_id ?? '')?.cell_value_normalized_value).toBe('200')
+})

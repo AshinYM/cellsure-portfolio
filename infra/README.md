@@ -42,19 +42,19 @@ python3 infra/dev/manage.py backup --output infra/dev/backups/local-check.dump
 
 ## 백엔드 컨테이너와 CI
 
-BE 초기 프로젝트가 들어오면 다음 명령으로 Wrapper의 `clean test bootJar` 후 실행 JAR 1개만 들어 있는 임시 build context에서 Java 21 이미지를 만듭니다. 이미지를 Push하지 않습니다.
+백엔드 프로젝트 `be/cellsure/`의 Wrapper로 `clean test bootJar`를 실행한 뒤, 실행 JAR 1개만 들어 있는 임시 build context에서 Java 21 이미지를 만듭니다. 테스트는 실제 PostgreSQL에 연결하므로 `be/README.md`의 `DB_*` 환경변수를 먼저 설정합니다. 이미지를 Push하지 않습니다.
 
 ```sh
 python3 infra/scripts/build_backend.py --tag cellsure-backend:local
 ```
 
-현재 실제 백엔드 코드는 없으므로 이 명령의 실제 앱 빌드 완료를 주장하지 않습니다. 런타임 Dockerfile 자체는 합성 JAR로 별도 확인할 수 있습니다.
+빌드 결과는 `be/cellsure/build/libs/`에서 찾으며 plain JAR는 제외합니다. 프로젝트 파일 누락·테스트 실패는 오류로 처리합니다. 런타임 Dockerfile 자체는 합성 JAR로 별도 확인할 수 있습니다.
 
 ```sh
 python3 infra/scripts/verify_java_runtime.py
 ```
 
-`.github/workflows/infra.yml`은 로컬 DB·복구·Java 런타임을 검사하고, `backend.yml`은 앱이 생긴 뒤 Java 21/Gradle 테스트·bootJar·컨테이너 빌드를 실행합니다. 앱이 없으면 백엔드 빌드는 명시적으로 SKIPPED입니다. 읽기 권한·고정 SHA 액션을 사용하고 registry/cloud 인증·배포·실메일·유료 모델 호출은 포함하지 않습니다. Private 저장소 Actions 실행 비용은 팀이 사용량·한도를 확인합니다.
+`.github/workflows/infra.yml`은 로컬 DB·복구·Java 런타임을 검사합니다. `backend.yml`은 실제 프로젝트 `be/cellsure/`에서 Java 21/Gradle 테스트·bootJar·컨테이너 빌드를 실행합니다. 더 이상 초기 프로젝트 감지 실패를 이유로 빌드를 SKIPPED하지 않습니다. CI 실행마다 임시 PostgreSQL을 만들고 실제 앱의 `DB_*` 계약에 연결합니다. 이 DB는 작업 종료 시 폐기되며 팀 EKS·개인 개발 DB를 사용하지 않습니다. 읽기 권한·고정 SHA 액션을 사용하고 registry/cloud 인증·배포·실메일·유료 모델 호출은 포함하지 않습니다. Private 저장소 Actions 실행 비용은 팀이 사용량·한도를 확인합니다.
 
 `frontend.yml`은 앱 생성 후 Node 버전·npm/lockfile 계약을 확인하고 `npm ci`, 정의된 lint·test:ci, Vite build를 실행합니다. 앱이 없으면 빌드를 명시적으로 SKIPPED로 표시합니다. 실제 프론트 코드가 없는 상태에서 React/Vite 빌드 성공으로 보고하지 않습니다.
 

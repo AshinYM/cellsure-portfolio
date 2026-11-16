@@ -1,0 +1,178 @@
+import { useMemo, useState } from 'react'
+import { Link, NavLink, Navigate, useLocation, useParams, useSearchParams } from 'react-router'
+import type { AsyncState } from '../../app/hooks'
+import { useSession } from '../../app/session'
+import { CellBar, type CellTrace } from '../../components/CellBar'
+import { Grid, Legend } from '../../components/Grid'
+import { Async, Banner, Page, Status } from '../../components/ui'
+import { GAP_KIND, WORKFLOW } from '../../domain/codes'
+import { formatDateTime, formatRate } from '../../domain/format'
+import { buildGridModel } from '../../domain/grid'
+import { buildMarks, gapEntries, type GapEntry } from '../../domain/marks'
+import { AuthorPanel } from './AuthorPanel'
+import { RecognitionPanel } from './RecognitionPanel'
+import { ReviewPanel } from './ReviewPanel'
+import { useVersionData, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
+
+type Tab = 'recognition' | 'gaps'
+
+export type Jump = (sheetId: string, address: string) => void
+
+/** 탭마다 이 화면에서 하는 일이 다르다. */
+function purposeOf(tab: Tab, isPlanning: boolean): string {
+  if (tab === 'recognition') return '올린 엑셀이 어떤 숫자로 읽혔는지 원본 칸과 맞춰 봅니다. 숫자는 여기서 고칠 수 없습니다.'
+  return isPlanning ? '달라진 칸(갭)과 조직의 소명을 읽고, 이 파일 전체를 승인하거나 반려합니다.' : '계획이나 승인본과 달라진 칸(갭)을 묶어 이유(소명)를 적고 검토를 요청합니다.'
+}
+
+function issueSummary(data: VersionData): string {
+  const count = data.recognition.issues.length
+  return count === 0 ? '확인 필요 칸이 없습니다.' : `확인 필요 ${count}칸은 사람이 봐야 합니다. 진행은 막지 않습니다. 원본이 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.`
+}
+
+/** 고른 갭 셀을 무엇과 견줬는지: 연초 계획 값과 업로드 때 고정한 승인본 값. 이 버전의 값은 정규 값으로 이미 보인다. */
+function traceOf(entry: GapEntry | undefined, { gapView, lineage, recognition: { version } }: VersionData): CellTrace[] {
+  if (!entry || !gapView) return []
+  const approved = `고정 승인 ${versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}`
+  const comparedWithApproved = gapView.comparisons.some((c) => c.gap_comparison_comparison_kind === GAP_KIND.ESTIMATE)
+  return [
+    ...(entry.planBase != null ? [{ label: '계획', value: entry.planBase }] : []),
+    ...(entry.approvedBase != null ? [{ label: approved, value: entry.approvedBase }] : comparedWithApproved && entry.estimateDelta == null ? [{ label: `${approved} 대비 갭 없음`, value: null }] : []),
+  ]
+}
+
+type Target = { sheetId: string; address: string }
+
+/** 주소(?sheet=&cell=)가 가리키는 칸. 갭 분석이나 업무 홈에서 보던 칸을 그대로 이어 보게 한다. 이 버전에 없는 칸이면 고르지 않는다. */
+function targetOf(grid: VersionData['grid'], params: URLSearchParams): Target | null {
+  const [sheetId, address] = [params.get('sheet'), params.get('cell')]
+  if (!sheetId || !address) return null
+  const rowIds = new Set(grid.rows.filter((r) => r.version_sheet_id === sheetId).map((r) => r.data_row_id))
+  return grid.cells.some((c) => c.cell_value_source_cell === address && rowIds.has(c.data_row_id)) ? { sheetId, address } : null
+}
+
+/** 들어온 화면이 남긴 "돌아갈 자리". 앱 안 주소만 받는다. */
+function backOf(state: unknown): { to: string; label: string } | null {
+  const back = (state as { back?: { to?: unknown; label?: unknown } } | null)?.back
+  return typeof back?.to === 'string' && typeof back.label === 'string' && back.to.startsWith('/') && !back.to.startsWith('//') ? { to: back.to, label: back.label } : null
+}
+
+function HeadContext({ data }: { data: VersionData }) {
+  const { userName } = useSession()
+  const { recognition: { version }, lineage, gapView } = data
+  const file = lineage.files.find((f) => f.file_asset_id === version.file_asset_id)
+  return (
+    <>
+      <Status status={version.document_version_workflow_status} /> · {file?.file_asset_original_name} · {userName(version.app_user_id)} {formatDateTime(version.document_version_created_at)} 업로드
+      {gapView && <> · 비교 기준 <b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b>(업로드 때 고정) · 현재 반영 <b>{versionLabel(versionOfEvent(lineage, lineage.ledger.current_review_event_id))}</b></>}
+    </>
+  )
+}
+
+/** 탭마다 한 문장으로 지금 상태를 말한다. 숫자 타일을 늘어놓지 않는다. */
+function Lede({ data, tab, entries }: { data: VersionData; tab: Tab; entries: GapEntry[] }) {
+  const { recognition } = data
+  const { parse_run: run, issues } = recognition
+  if (tab === 'recognition') {
+    return (
+      <p className="lede" style={{ marginBottom: 12 }}>
+        인식률 <b>{formatRate(recognition.recognition_rate)}</b> ({run.parse_run_recognized_cell_count} / {run.parse_run_candidate_cell_count}칸). {issueSummary(data)}
+      </p>
+    )
+  }
+  return (
+    <p className="lede" style={{ marginBottom: 12 }}>
+      갭 <b>{entries.length}칸</b>(계획 대비 {entries.filter((e) => e.planDelta != null).length} · 추정 변경 {entries.filter((e) => e.estimateDelta != null).length}) 가운데 <b>{entries.filter((e) => e.reasonIds.length > 0).length}칸</b>에 소명이 연결됐습니다.
+      {issues.length > 0 && <> <span className="warn">확인 필요 {issues.length}칸</span>은 갭이 아니며 승인을 막지 않습니다.</>}
+    </p>
+  )
+}
+
+function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload: () => void }) {
+  const { isPlanning, orgName } = useSession()
+  const { recognition, lineage, grid, gapView, reasons, baselineCells } = data
+  const { version, issues } = recognition
+  const [params] = useSearchParams()
+  const { state } = useLocation()
+  const back = backOf(state)
+  const [target] = useState(() => targetOf(grid, params))
+  const [sheetId, setSheetId] = useState(target?.sheetId ?? grid.sheets[0]?.version_sheet_id ?? '')
+  const [active, setActive] = useState<string | null>(target?.address ?? null)
+  const [reveal, setReveal] = useState<{ address: string; nonce: number } | null>(target && { address: target.address, nonce: 1 })
+  const [selection, setSelection] = useState<Set<string>>(new Set())
+  const [highlightedReasonId, setHighlightedReasonId] = useState<string | null>(null)
+
+  const model = useMemo(() => buildGridModel(grid, sheetId), [grid, sheetId])
+  const entries = useMemo(() => gapEntries(grid, gapView, reasons, baselineCells), [grid, gapView, reasons, baselineCells])
+  const showGaps = tab === 'gaps'
+  const marks = useMemo(
+    () => buildMarks(sheetId, issues, showGaps ? entries : [], showGaps ? reasons : [], highlightedReasonId),
+    [sheetId, issues, entries, reasons, highlightedReasonId, showGaps],
+  )
+
+  const changeSheet = (next: string) => {
+    setSheetId(next)
+    setSelection(new Set())
+    setActive(null)
+  }
+  const jump: Jump = (nextSheetId, address) => {
+    if (nextSheetId !== sheetId) changeSheet(nextSheetId)
+    setActive(address)
+    setReveal((previous) => ({ address, nonce: (previous?.nonce ?? 0) + 1 }))
+  }
+
+  const sheet = grid.sheets.find((s) => s.version_sheet_id === sheetId)
+  const hasReviewFlow = gapView != null
+  const authoring = showGaps && !isPlanning && version.document_version_workflow_status === WORKFLOW.PENDING
+  const gapAddresses = new Set(entries.filter((e) => e.sheetId === sheetId).map((e) => e.address))
+
+  return (
+    <Page
+      fill
+      title={`${lineage.ledger.ledger_name} v${version.document_version_version_no}`}
+      purpose={purposeOf(tab, isPlanning)}
+      context={<HeadContext data={data} />}
+      actions={<>{back && <Link className="btn" to={back.to}>{back.label}</Link>}<Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보로</Link></>}
+    >
+      <nav className="tabs" aria-label="버전 작업">
+        <NavLink to={`/versions/${version.document_version_id}/recognition`} state={state}>인식 결과</NavLink>
+        {hasReviewFlow && <NavLink to={`/versions/${version.document_version_id}/gaps`} state={state}>{isPlanning ? '검토·승인' : '갭·소명'}</NavLink>}
+      </nav>
+
+      <Lede data={data} tab={tab} entries={entries} />
+      {showGaps && version.document_version_workflow_status === WORKFLOW.SUPERSEDED && <Banner tone="info">새 파일이 올라와 <b>대체됨</b>이 된 버전입니다. 검토 큐에서 빠졌고 기록으로만 남습니다.</Banner>}
+
+      <div className="split">
+        <div className="pane">
+          <CellBar
+            cell={active ? model.byAddress.get(active) : undefined} organization={orgName(lineage.ledger.organization_id)} sheetName={sheet?.version_sheet_sheet_name ?? ''}
+            trace={showGaps ? traceOf(entries.find((e) => e.sheetId === sheetId && e.address === active), data) : []}
+          />
+          <Grid
+            label={`${lineage.ledger.ledger_name} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
+            sheets={grid.sheets} sheetId={sheetId} onSheetChange={changeSheet} model={model} marks={marks}
+            active={active} onActive={setActive} reveal={reveal}
+            {...(authoring ? { selection, onSelect: setSelection, selectable: (address: string) => gapAddresses.has(address) } : {})}
+          />
+          <Legend items={showGaps ? ['plan', 'estimate', 'linked', 'check'] : ['check']} />
+        </div>
+        <aside className="pane inspector" aria-label="상세">
+          {tab === 'recognition' && <RecognitionPanel data={data} active={active} onJump={jump} />}
+          {showGaps && !isPlanning && <AuthorPanel data={data} entries={entries} sheetId={sheetId} selection={selection} onSelect={setSelection} onJump={jump} highlightedReasonId={highlightedReasonId} onHighlight={setHighlightedReasonId} reload={reload} />}
+          {showGaps && isPlanning && <ReviewPanel data={data} entries={entries} onJump={jump} highlightedReasonId={highlightedReasonId} onHighlight={setHighlightedReasonId} reload={reload} />}
+        </aside>
+      </div>
+    </Page>
+  )
+}
+
+/** 버전 작업 공간. 인식 결과(UI-04), 갭·소명(UI-10), 검토·승인(UI-11)을 한 버전 안의 탭으로 묶어 격자와 맥락을 유지한다. */
+export function VersionWorkspace() {
+  const { versionId = '', tab } = useParams()
+  const state: AsyncState<VersionData> = useVersionData(versionId)
+  if (tab !== 'recognition' && tab !== 'gaps') return <Navigate to={`/versions/${versionId}/recognition`} replace />
+  return (
+    <Async state={state}>
+      {(data) => (tab === 'gaps' && !data.gapView ? <Navigate to={`/versions/${versionId}/recognition`} replace /> : <Workspace key={data.recognition.version.document_version_id} data={data} tab={tab} reload={state.reload} />)}
+    </Async>
+  )
+}

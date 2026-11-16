@@ -1,0 +1,129 @@
+import { useState, type FormEvent } from 'react'
+import { api } from '../api/endpoints'
+import type { PingSettings, PolicyView } from '../api/schema'
+import { useAsync } from '../app/hooks'
+import { useCurrentCycle, useSession } from '../app/session'
+import { Async, Field, Page, useAction, useToast } from '../components/ui'
+import { label } from '../domain/codes'
+import { formatDateTime, formatMonthLong } from '../domain/format'
+
+type PingRules = { remind_after_days?: number; remind_before_due_days?: number }
+const THRESHOLD = /^\d+(\.\d+)?$/
+const shown = (value: string | null) => value ?? '미설정'
+
+/** 갭 기준. 바꾸면 다음 회차부터 적용하고, 현재 회차 기준은 읽기 전용이다(P M2-6). 기준값은 비워서 시작한다. */
+function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: string; reload: () => void }) {
+  const [rate, setRate] = useState(view.planned_policy?.gap_policy_rate_threshold ?? '')
+  const [amount, setAmount] = useState(view.planned_policy?.gap_policy_amount_threshold ?? '')
+  const save = useAction()
+  const notify = useToast()
+  const invalid = [rate, amount].some((value) => value !== '' && !THRESHOLD.test(value))
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    void save.run(async () => {
+      await api.saveGapPolicy(cycleId, { gap_policy_rate_threshold: rate || null, gap_policy_amount_threshold: amount || null })
+      notify('갭 기준을 저장했습니다. 다음 회차부터 적용됩니다.')
+      reload()
+    })
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <dl className="kv" style={{ marginBottom: 14 }}>
+        <dt>현재 회차</dt>
+        <dd>{formatMonthLong(view.current_cycle.collection_cycle_collection_month)} · 증감률 {shown(view.current_policy.gap_policy_rate_threshold)} · 금액 {shown(view.current_policy.gap_policy_amount_threshold)} <span className="muted">(읽기 전용)</span></dd>
+      </dl>
+      <Field label="다음 회차부터 — 증감률(%)" error={rate !== '' && !THRESHOLD.test(rate) ? '0 이상의 숫자로 적으세요.' : null}>
+        {(props) => <input {...props} type="text" inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} />}
+      </Field>
+      <Field label="다음 회차부터 — 금액" hint="두 기준을 어떻게 결합할지는 아직 정해지지 않았습니다." error={amount !== '' && !THRESHOLD.test(amount) ? '0 이상의 숫자로 적으세요.' : save.error}>
+        {(props) => <input {...props} type="text" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />}
+      </Field>
+      <button type="submit" className="btn primary" disabled={save.busy || invalid}>{save.busy ? '저장하는 중…' : '갭 기준 저장'}</button>
+    </form>
+  )
+}
+
+function PingForm({ settings, cycleId, reload }: { settings: PingSettings; cycleId: string; reload: () => void }) {
+  const { organizations, userName } = useSession()
+  const rules = settings.policy.gap_policy_ping_rules as PingRules
+  const [after, setAfter] = useState(String(rules.remind_after_days ?? ''))
+  const [before, setBefore] = useState(String(rules.remind_before_due_days ?? ''))
+  const [receive, setReceive] = useState(() => new Map(settings.memberships.map((m) => [m.organization_member_id, m.organization_member_receive_ping])))
+  const save = useAction()
+  const notify = useToast()
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    void save.run(async () => {
+      await api.savePingSettings(cycleId, {
+        recipients: settings.memberships.map((m) => ({ organization_member_id: m.organization_member_id, organization_member_receive_ping: receive.get(m.organization_member_id) ?? false, organization_member_row_version: m.organization_member_row_version })),
+        gap_policy_ping_rules: { remind_after_days: Number(after), remind_before_due_days: Number(before) },
+      })
+      notify('Ping 수신자와 리마인드를 저장했습니다.')
+      reload()
+    })
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <div className="filters">
+        <Field label="Ping 뒤 소명이 없으면 며칠 뒤 리마인드">{(props) => <input {...props} type="number" min={1} value={after} onChange={(event) => setAfter(event.target.value)} />}</Field>
+        <Field label="정산 마감 며칠 전 리마인드">{(props) => <input {...props} type="number" min={1} value={before} onChange={(event) => setBefore(event.target.value)} />}</Field>
+      </div>
+      <div className="table-wrap" style={{ marginBottom: 12 }}>
+        <table className="data">
+          <thead><tr><th>조직</th><th>담당자</th><th>책임</th><th>Ping 수신</th></tr></thead>
+          <tbody>
+            {organizations.flatMap((organization) => settings.memberships.filter((m) => m.organization_id === organization.organization_id).map((member, index) => (
+              <tr key={member.organization_member_id}>
+                <th scope="row">{index === 0 ? organization.organization_name : ''}</th>
+                <td>{userName(member.app_user_id)}</td>
+                <td>{label(member.organization_member_responsibility)}</td>
+                <td className="cell-check"><label><input type="checkbox" aria-label={`${userName(member.app_user_id)} Ping 수신`} checked={receive.get(member.organization_member_id) ?? false} onChange={(event) => setReceive(new Map(receive).set(member.organization_member_id, event.target.checked))} /></label></td>
+              </tr>
+            )))}
+          </tbody>
+        </table>
+      </div>
+      {save.error && <p className="form-error" role="alert">{save.error}</p>}
+      <button type="submit" className="btn" disabled={save.busy || !(Number(after) >= 1) || !(Number(before) >= 1)}>{save.busy ? '저장하는 중…' : 'Ping 설정 저장'}</button>
+    </form>
+  )
+}
+
+/** 설정(UI-15): 갭 기준과 Ping. */
+export function Settings() {
+  const cycle = useCurrentCycle()
+  const { userName } = useSession()
+  const cycleId = cycle?.collection_cycle_id ?? ''
+  const state = useAsync(() => Promise.all([api.gapPolicies(cycleId), api.pingSettings(cycleId)]), [cycleId])
+  return (
+    <Page title="설정" purpose="무엇을 갭으로 볼지(갭 기준)와 소명 요청 메일(Ping)을 누가 언제 받을지 정합니다. 바꾼 내용은 기록에 남습니다.">
+      <Async state={state}>
+        {([policy, ping]) => (
+          <>
+            <div className="two-col">
+              <section className="panel">
+                <h2>갭 기준</h2>
+                <GapPolicyForm key={policy.planned_policy?.gap_policy_id ?? 'none'} view={policy} cycleId={cycleId} reload={state.reload} />
+              </section>
+              <section className="panel">
+                <h2>Ping 수신자와 리마인드</h2>
+                <PingForm key={ping.memberships.map((m) => m.organization_member_row_version).join()} settings={ping} cycleId={cycleId} reload={state.reload} />
+              </section>
+            </div>
+            <section className="section">
+              <h2>변경 이력</h2>
+              <dl className="kv">
+                {ping.audit_events.map((event) => (
+                  <div key={event.audit_event_id} style={{ display: 'contents' }}>
+                    <dt>{formatDateTime(event.audit_event_occurred_at)}</dt>
+                    <dd>{event.audit_event_action} <span className="muted">· {userName(event.app_user_id)}</span></dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </>
+        )}
+      </Async>
+    </Page>
+  )
+}

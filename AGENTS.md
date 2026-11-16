@@ -12,18 +12,21 @@
 
 개인 설정이 팀 규칙과 다르면 팀 규칙을 따릅니다. 특히 커밋·PR 형식은 개인 설정의 기본값(영문 제목, AI 공동작성자 서명 등)을 쓰지 않습니다.
 
+브랜치 생성 기준·PR 대상·병합 방식은 현재 적용 중인 [파트별 브랜치 안내](docs/branch-workflow.md)와 이 문서 9장을 따릅니다. `CONTRIBUTING.md`의 모든 작업을 `main`에서 시작하고 `main`으로 PR을 보내는 예시는 프론트·백엔드·AI/Data 작업에 적용하지 않습니다. `main` 최종 병합 담당자는 이 문서 9장의 전담 규칙을 따릅니다. 리뷰·보안·커밋 규칙은 계속 따릅니다.
+
 ## 1. 작업 시작 전에 읽을 것
 
-1. `git config core.hooksPath`가 `.githooks`인지 확인합니다. 아니면 사람에게 `git config core.hooksPath .githooks` 실행을 요청합니다(9장).
-2. `python3 .githooks/check-sync`를 실행해 로컬이 GitHub 최신 상태(`origin/main`, 원격 작업 브랜치)와 맞는지 확인합니다. 아무것도 출력되지 않으면 최신 상태입니다. `[sync]` 경고가 나오면 **그 응답에서 다른 작업(파일 읽기 포함)을 하지 말고 질문 하나만 하고 멈춥니다.**
+1. 맡은 작업과 현재 브랜치를 확인하고, 9장 표에 따라 기준 브랜치와 PR 대상을 정합니다. 프론트는 `frontend`, 백엔드는 `backend`, AI/Data는 `ai-data`, 인프라·공통 운영 문서는 `main`입니다.
+2. `git config core.hooksPath`가 `.githooks`인지 확인합니다. 아니면 사람에게 `git config core.hooksPath .githooks` 실행을 요청합니다(9장).
+3. `python3 .githooks/check-sync`를 실행해 `origin/main`과 원격 작업 브랜치의 상태를 확인합니다. **현재 스크립트의 기준은 `main`으로 고정**되어 있으므로, 파트 작업에서는 `git rev-list --count HEAD..origin/<기준 브랜치>`로 해당 파트 기준도 별도로 확인합니다. 출력이 `0`이면 해당 원격 브랜치에만 있는 커밋이 없습니다. 스크립트가 조용히 끝났다는 이유만으로 파트 기준까지 최신이라고 판단하지 않습니다. `[sync]` 경고 또는 기준 브랜치의 미반영 커밋이 있으면 **그 응답에서 다른 작업(파일 읽기 포함)을 하지 말고 질문 하나만 하고 멈춥니다.**
    - 질문: 경고 내용을 그대로 보여 주고 "맞추고 진행 / 이대로 진행" 중 고르게 합니다. Claude Code는 질문 도구(AskUserQuestion)에 header `동기화`를 붙여 묻습니다.
-   - "맞추고 진행"을 고르면 경고에 적힌 명령을 에이전트가 실행합니다. 커밋하지 않은 변경이 있으면 `git stash` → 맞추기 → `git stash pop` 순서로 하고, 충돌이 나면 멈추고 사람에게 알립니다. 사람이 고르기 전에는 pull·rebase·merge하지 않습니다(4장 "이력 재작성").
+   - "맞추고 진행"을 고르면 **선택한 기준 브랜치와 이력 상태에 맞는 명령**을 에이전트가 실행합니다. 파트 작업 브랜치에 `origin/main`을 무조건 rebase·merge하지 않습니다. 개인 작업 브랜치는 해당 파트의 최신 변경을 반영하고, `main`의 공통 변경은 9장의 `main → 파트` 동기화 PR로 반영합니다. 공유·이미 push한 브랜치에는 임의 rebase·강제 push를 하지 않습니다. 커밋하지 않은 변경이 있으면 미추적 파일도 별도 백업 등으로 보존한 뒤 맞추고 복원합니다. 충돌이 나면 멈추고 사람에게 알립니다. 사람이 고르기 전에는 pull·rebase·merge하지 않습니다(4장 "이력 재작성").
    - "이대로 진행"을 고르면 맞추지 않고 작업하고, 인계서에 그 사실을 적습니다.
-3. `.handoff/<현재 브랜치명>.md`가 있으면 이 파일을 먼저 읽습니다(5장).
-4. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
-5. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
+4. `.handoff/<현재 브랜치명>.md`가 있으면 이 파일을 먼저 읽습니다(5장).
+5. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
+6. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
 
-Claude Code는 세션을 열 때 `.claude/settings.json`의 SessionStart 훅이 2번 확인을 자동으로 실행합니다. 뒤처져 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다(세션마다 한 번). 훅이 없는 도구(Codex, agy 등)는 2번을 직접 실행하고 위 질문 규칙을 스스로 지킵니다.
+Claude Code는 세션을 열 때 `.claude/settings.json`의 SessionStart 훅이 3번의 스크립트 확인을 자동으로 실행합니다. 뒤처져 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다(세션마다 한 번). 파트 기준 추가 비교는 Claude Code도 직접 합니다. 훅이 없는 도구(Codex, agy 등)는 3번을 직접 실행하고 위 질문 규칙을 스스로 지킵니다.
 
 ## 2. 기준 문서와 변경 범위
 
@@ -187,9 +190,37 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 
 ## 9. Git·PR
 
-[CONTRIBUTING.md](CONTRIBUTING.md)와 [커밋 컨벤션](docs/git-commit-convention.md)을 따릅니다. 에이전트가 자주 틀리는 부분은 다음과 같습니다.
+[파트별 브랜치 안내](docs/branch-workflow.md)에 따라 브랜치를 운영하고, 리뷰·보안은 [CONTRIBUTING.md](CONTRIBUTING.md), 커밋 형식은 [커밋 컨벤션](docs/git-commit-convention.md)을 따릅니다.
 
-- `main`에 직접 커밋하지 않습니다. 작업 브랜치(`feat/`, `fix/`, `docs/`, `chore/`)를 만듭니다.
+### 작업 브랜치와 PR 대상
+
+| 작업 | 새 작업 브랜치의 기준 | 개인 작업 PR 대상 | 최종 통합 |
+| --- | --- | --- | --- |
+| 프론트 (`design-fe/`) | `origin/frontend` | `frontend` | `frontend → main` PR |
+| 백엔드 (`be/`) | `origin/backend` | `backend` | `backend → main` PR |
+| AI/Data (`ai-data/`) | `origin/ai-data` | `ai-data` | `ai-data → main` PR |
+| 인프라 (`infra/`) | `origin/main` | `main` | 작업 브랜치 → `main` PR |
+| 공통 운영 문서·에이전트 지침 | `origin/main` | `main` | 작업 브랜치 → `main` PR |
+
+- **개인 개발은 별도 작업 브랜치에서 합니다.** `main`·`frontend`·`backend`·`ai-data`에 직접 커밋하거나 push하지 않습니다. 이 브랜치들에 변경을 반영할 때는 PR을 사용합니다.
+- 새 작업은 최신 원격 기준에서 만듭니다. 예를 들어 백엔드는 `git fetch origin` 후 `git switch --no-track -c feat/CELL-번호-backend-작업명 origin/backend`를 사용합니다. 프론트·AI/Data·인프라·공통 문서는 위 표에 맞춰 기준과 작업명을 바꿉니다. 기존 작업 브랜치는 새로 만들거나 강제로 초기화하지 않고, 기존 변경과 기준 브랜치의 차이를 먼저 확인합니다.
+- **PR 생성 시 base를 명시합니다.** 예를 들어 백엔드 개인 PR은 `gh pr create --base backend`입니다. GitHub 기본 브랜치가 `main`이라는 이유로 개인 파트 작업 PR을 `main`으로 보내지 않습니다. 기존 PR의 base 변경은 작성자와 조율합니다.
+- PR 작성자 외 팀원 한 명 이상의 승인과 해당 테스트·빌드 결과를 확인한 뒤 병합합니다. 개인 작업 → 파트는 작업 목적이 하나인 경우 squash를 권장하고, 파트 → `main` 통합 PR은 브랜치 간 이력을 보존하도록 merge commit을 사용합니다.
+- 파트 담당자가 `frontend → main`, `backend → main`, `ai-data → main` 통합 PR을 만듭니다. 해당 파트의 의도한 변경만 포함되는지 확인하고 다른 파트와의 연결도 검증합니다. PR 생성만으로 `main`에 반영되는 것은 아닙니다.
+- `main` 반영 후 공통 기준을 맞출 때는 `main → frontend/backend/ai-data` 동기화 PR을 사용합니다. 통합 브랜치를 강제 push·reset하지 않습니다.
+- 커밋·push·PR 생성·병합은 사람이 요청한 범위에서만 합니다. 문서·코드 수정 요청을 받았다는 이유로 자동 병합하지 않습니다. Actions를 실행시키는 push·PR은 4장에 따라 먼저 알립니다.
+
+### main 최종 병합 담당자
+
+- **`main`으로 들어오는 모든 PR의 최종 병합은 Infra 담당자 `@AshinYM` 한 명만 수행합니다.** `frontend/backend/ai-data → main` 통합 PR과 인프라·공통 문서 작업 브랜치 → `main` PR에 모두 적용합니다.
+- 그 전의 개인 작업 브랜치 생성·커밋·push·PR 작성·리뷰와 작업 브랜치 → 파트 통합 브랜치 병합은 기존 역할 분담대로 진행합니다. 파트 담당자는 통합 PR을 준비하고 리뷰·검증 결과를 정리해 최종 병합 담당자에게 넘깁니다.
+- 다른 팀원의 에이전트는 `main` 대상 PR을 준비하고 검증할 수 있지만 병합을 실행하지 않습니다. `main` 대상 auto-merge나 병합용 봇·워크플로를 활성화해 전담 절차를 대신하지 않습니다. `@AshinYM`의 에이전트도 본인이 해당 병합을 명시적으로 요청한 경우에만 실행합니다.
+- 최종 병합 담당자가 PR 작성자인 경우에도 작성자 외 팀원 한 명 이상의 승인과 해당 테스트·빌드 검증을 받습니다. 담당자를 한 명으로 정했다고 리뷰·검증을 생략하지 않습니다. `main → 파트` 동기화 PR은 대상이 파트 브랜치이므로 기존 담당 절차를 유지합니다.
+- 이 항목은 팀과 에이전트의 운영 규칙입니다. 현재 비공개 저장소의 요금제 제한으로 GitHub 브랜치 보호·Ruleset을 사용할 수 없어, 다른 계정의 `main` 병합 권한을 서버에서 차단한 상태는 아닙니다. 팀원의 기존 작업·파트 병합 권한은 유지합니다.
+
+### 커밋·PR 작성 규칙
+
+- 작업 브랜치는 `feat/`, `fix/`, `docs/`, `chore/` 접두사를 사용합니다.
 - Jira 작업이 있으면 브랜치명과 PR 제목 또는 본문에 키를 넣습니다(예: `feat/CELL-31-upload`). 인계서 첫 기록에도 같은 키를 적습니다.
 - 커밋 제목은 `타입(범위): 한글 명사형 설명` 형식으로, 50자 이내에 마침표 없이 씁니다.
 - **AI 공동작성자 서명(`Co-Authored-By`)과 "Generated with ..." 같은 홍보 문구를 넣지 않습니다.**
@@ -199,7 +230,7 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 
 ### 공유 git 훅
 
-`.githooks/`의 훅이 위 규칙 일부를 강제합니다. GitHub Free라 서버 쪽 브랜치 보호가 없기 때문입니다. 클론마다 한 번 설치합니다.
+`.githooks/`의 훅이 위 규칙 일부를 강제합니다. GitHub Free라 서버 쪽 브랜치 보호가 없기 때문입니다. **현재 `pre-commit`·`pre-push`가 직접 커밋·push를 막는 브랜치는 `main`뿐**입니다. 파트 통합 브랜치에 직접 커밋·push하지 않는 규칙은 에이전트가 직접 지킵니다. `check-sync`도 `main` 기준이므로 1장의 파트 기준 추가 비교가 필요합니다. 클론마다 한 번 설치합니다.
 
 ```sh
 git config core.hooksPath .githooks
