@@ -48,13 +48,25 @@ async function toError(response: Response): Promise<ApiError> {
   }
 }
 
+function requestHeaders(method: string, json: unknown): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (json !== undefined) headers['Content-Type'] = 'application/json'
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())) {
+    // CELL-133: 서버가 내려준 raw CSRF 토큰을 매 요청마다 다시 읽는다.
+    const cookie = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('XSRF-TOKEN='))
+    const token = cookie?.slice('XSRF-TOKEN='.length)
+    if (token) headers['X-XSRF-TOKEN'] = token
+  }
+  return headers
+}
+
 async function send(method: string, path: string, options: RequestOptions): Promise<Response> {
   let response: Response
   try {
     response = await fetch(buildUrl(path, options.query), {
       method,
       credentials: 'same-origin',
-      headers: options.json === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: requestHeaders(method, options.json),
       body: options.form ?? (options.json === undefined ? undefined : JSON.stringify(options.json)),
     })
   } catch {
