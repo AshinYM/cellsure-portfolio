@@ -23,9 +23,11 @@ AI_SIGNATURE_RES = (
 def find_errors(message: str) -> list[str]:
     lines = [line for line in message.splitlines() if not line.startswith("#")]
     title = next((line for line in lines if line.strip()), "")
-    if title.startswith(SKIP_PREFIXES):
-        return []
     errors = []
+    if any(rx.search(line) for line in lines for rx in AI_SIGNATURE_RES):
+        errors.append("AI 도구 공동작성자 서명·홍보 문구를 넣지 않습니다.")
+    if title.startswith(SKIP_PREFIXES):
+        return errors
     match = TITLE_RE.match(title)
     if not match:
         errors.append(f"제목 형식은 '타입(범위): 설명'입니다. 타입: {TYPES} / 범위: {SCOPES}")
@@ -35,8 +37,6 @@ def find_errors(message: str) -> list[str]:
         errors.append(f"제목이 {len(title)}자입니다. {MAX_TITLE_LEN}자 이내로 씁니다.")
     if title.rstrip().endswith((".", "。")):
         errors.append("제목 끝에 마침표를 붙이지 않습니다.")
-    if any(rx.search(line) for line in lines for rx in AI_SIGNATURE_RES):
-        errors.append("AI 도구 공동작성자 서명·홍보 문구를 넣지 않습니다.")
     return errors
 
 

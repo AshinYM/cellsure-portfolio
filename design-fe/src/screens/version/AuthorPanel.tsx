@@ -1,0 +1,125 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { api } from '../../api/endpoints'
+import { Banner, Delta, Field, useAction, useToast } from '../../components/ui'
+import { REVIEW_ACTION, WORKFLOW } from '../../domain/codes'
+import { formatDateTime } from '../../domain/format'
+import type { GapEntry } from '../../domain/marks'
+import { GapList, ReasonList } from './GapList'
+import { isReviewRequested, type VersionData } from './useVersionData'
+import type { Jump } from './VersionWorkspace'
+
+type Props = {
+  data: VersionData
+  entries: GapEntry[]
+  sheetId: string
+  selection: ReadonlySet<string>
+  onSelect: (next: Set<string>) => void
+  onJump: Jump
+  highlightedReasonId: string | null
+  onHighlight: (reasonId: string | null) => void
+  reload: () => void
+}
+
+type ComposerProps = { versionId: string; inSheet: GapEntry[]; selection: ReadonlySet<string>; onSelect: (next: Set<string>) => void; reload: () => void }
+
+/** 고른 갭 셀을 묶어 소명을 쓴다. 금액은 입력받지 않고 저장 뒤 서버가 계정별로 요약한다(FR-M3-08). */
+function Composer({ versionId, inSheet, selection, onSelect, reload }: ComposerProps) {
+  const [content, setContent] = useState('')
+  const save = useAction()
+  const notify = useToast()
+  const selected = inSheet.filter((e) => selection.has(e.address))
+  const saveReason = () => save.run(async () => {
+    await api.saveReason(versionId, { reason_revision_content: content, gap_cell_ids: selected.flatMap((e) => e.gapIds) })
+    setContent('')
+    onSelect(new Set())
+    notify(`소명을 저장하고 ${selected.length}칸에 연결했습니다.`)
+    reload()
+  })
+  return (
+    <section className="section">
+      <h2>소명 작성<small>선택 {selected.length}칸</small></h2>
+      <div className="row-actions" style={{ marginBottom: 10 }}>
+        <button type="button" className="btn" disabled={inSheet.length === 0} onClick={() => onSelect(new Set(inSheet.map((e) => e.address)))}>이 시트의 갭 전체 선택</button>
+        <button type="button" className="btn quiet" onClick={() => onSelect(new Set())} disabled={selection.size === 0}>선택 해제</button>
+      </div>
+      {selected.length === 0 ? (
+        <p className="muted" style={{ marginBottom: 10 }}>{inSheet.length === 0 ? '이 시트에는 갭이 없습니다.' : '격자에서 갭 셀을 누르거나 끌어서 고르세요. Ctrl(⌘)을 누른 채 누르면 여러 칸을 따로 고를 수 있습니다.'}</p>
+      ) : (
+        <dl className="kv" style={{ marginBottom: 10 }}>
+          {selected.map((entry) => (
+            <div key={entry.cellId} style={{ display: 'contents' }}>
+              <dt><span className="mono">{entry.address}</span> {entry.account}</dt>
+              <dd><Delta value={entry.planDelta ?? entry.estimateDelta} /></dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <Field label="소명" hint="금액은 적지 않아도 됩니다. 저장하면 계정별 금액이 자동으로 요약됩니다." error={save.error}>
+        {(props) => <textarea {...props} value={content} onChange={(event) => setContent(event.target.value)} placeholder="왜 달라졌는지 적으세요" />}
+      </Field>
+      <button type="button" className="btn primary" disabled={save.busy || selected.length === 0 || content.trim() === ''} onClick={saveReason}>
+        {save.busy ? '저장하는 중…' : '소명 저장(셀 연결)'}
+      </button>
+    </section>
+  )
+}
+
+/** 검토 요청. 모든 갭 셀이 소명에 묶여야 한다는 규칙은 확정 전이라 막지 않는다(TBD Q-T5). */
+function ReviewRequest({ data, isNext, reload }: { data: VersionData; isNext: boolean; reload: () => void }) {
+  const { recognition: { version }, lineage, reasons } = data
+  const submit = useAction()
+  const notify = useToast()
+  const requested = isReviewRequested(lineage, version.document_version_id)
+  const requestedAt = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.SUBMIT).at(-1)?.review_event_acted_at
+  const requestReview = () => submit.run(async () => {
+    await api.requestReview(version.document_version_id, {
+      reason_revision_ids: reasons.flatMap((r) => r.revisions.map((x) => x.reason_revision_id)),
+      document_version_row_version: version.document_version_row_version,
+    })
+    notify('검토를 요청했습니다. 제출 현황에서 진행 상태를 볼 수 있습니다.')
+    reload()
+  })
+  return (
+    <section className="section">
+      <h2>검토 요청</h2>
+      {requested && <p className="muted" style={{ marginBottom: 8 }}>검토 요청 완료 · {formatDateTime(requestedAt)}</p>}
+      {submit.error && <p className="form-error" role="alert">{submit.error}</p>}
+      <button type="button" className={isNext && !requested ? 'btn primary' : 'btn'} disabled={submit.busy} onClick={requestReview}>
+        {submit.busy ? '요청하는 중…' : requested ? '추가한 소명으로 다시 요청' : '검토 요청'}
+      </button>
+      <p className="hint muted" style={{ marginTop: 6 }}>숫자는 여기서 고칠 수 없습니다. 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.</p>
+    </section>
+  )
+}
+
+/** 갭 확인·소명 작성(UI-10)의 오른쪽. 조직 담당자가 갭 셀을 묶어 소명을 쓰고 검토를 요청한다. */
+export function AuthorPanel({ data, entries, sheetId, selection, onSelect, onJump, highlightedReasonId, onHighlight, reload }: Props) {
+  const { recognition: { version }, lineage, reasons } = data
+  const editable = version.document_version_workflow_status === WORKFLOW.PENDING
+  const rejection = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.REJECT).at(-1)
+  const pick = (entry: GapEntry) => {
+    onJump(entry.sheetId, entry.address)
+    if (editable) onSelect(new Set([entry.address]))
+  }
+  return (
+    <>
+      {rejection && (
+        <Banner>
+          <span><b>반려된 버전입니다.</b> {rejection.review_event_review_comment} — 숫자를 고쳐 <Link to={`/upload?ledger=${version.ledger_id}`}>새 버전으로 올리세요</Link>.</span>
+        </Banner>
+      )}
+      <section className="section">
+        <h2>갭 셀<small>누르면 격자에서 그 칸으로 갑니다</small></h2>
+        <GapList entries={entries} isSelected={(entry) => entry.sheetId === sheetId && selection.has(entry.address)} onPick={pick} />
+      </section>
+      {editable && <Composer versionId={version.document_version_id} inSheet={entries.filter((e) => e.sheetId === sheetId)} selection={selection} onSelect={onSelect} reload={reload} />}
+      <section className="section">
+        <h2>소명 목록<small>누르면 연결된 셀이 강조됩니다</small></h2>
+        <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
+      </section>
+      {/* 소명이 남았으면 주 동작은 소명 저장이고, 모든 갭에 소명이 붙으면 검토 요청이 주 동작이 된다. */}
+      {editable && <ReviewRequest data={data} isNext={entries.every((entry) => entry.reasonIds.length > 0)} reload={reload} />}
+    </>
+  )
+}

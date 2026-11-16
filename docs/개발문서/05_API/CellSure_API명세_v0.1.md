@@ -17,6 +17,18 @@
 
 ## 1. 공통 규칙
 
+### 11/13 정책 정렬 (AD-01~16)
+
+기획서 §6.3.1을 적용한다. 상부 보고의 계획→실적 탐지가 주 기능이고 추정 변경은 협업 지원이다. 기존 경로·필드·enum 구조는 유지하며 미결 표시·저장 구조를 새로 만들지 않는다.
+
+- 월별 금액 빈칸은 0 계산+사용자 알림, 원래 입력된 0과 구분 가능해야 한다. API null·행/시트/조직의 부재를 FE에서 0으로 채우지 않는다. 표시·저장 형태와 인식률 분모는 미결이다(AD-01).
+- 정규 금액·차이값·금액 임계값은 천원, Decimal 문자열로 전송한다. 원 단위 중복 필드를 추가하지 않는다. 원본 표시 단위를 추적하고 화면 억원 표시는 환산한다. 첨부2 원본 단위는 미확정이다(AD-09).
+- 형식 오류 검사(확정값 변동 확인 포함) → 내용상 규모 경고 → 갭 탐지 순서다. 형식 오류는 해석 불가 시 차단 가능, 칸/파일 범위는 PM 확인 전이다. 내용상 경고는 차단·자동 보정 없이 갭 탐지를 계속한다. 실제 오류 유형·출력 형식은 BE 확인 전이다(AD-02·15).
+- 임계 경계는 `초과(>)`, 분모는 기준값 절댓값, 활성 기준 결합은 OR(팀결정)이다. 기준값 0은 비율 NULL·증감액 판정이며 AND여도 금액만 적용한다. 실제 금액 임계값은 클라이언트 결정 대기다(AD-05·08).
+- 줄/답안지 합계 독립 판정·연간 제외는 팀결정+열림이며 층 구분은 1단계 평가용이다. 비교별 기록은 유지하되 동일 칸 소명·Ping은 중복 요청하지 않는다. 추정 변경분 집계는 승인본 대비 차이만 쓴다. 사용자 셀 묶음 사전 제안 금지와 보고 중복 제거를 구분한다(AD-06·07).
+- 추가/활용외 숨김 시트는 읽지 않으며 필수 시트 누락과 구분한다. 추정 자동 보정은 하지 않는다. 음수·신규/삭제·부호 전환·줄 키는 팀제안/미결이다. 조직·계정 임계 덮어쓰기는 잠정이며 UI·DB 필드 추가로 확정하지 않는다(AD-03·04·11·13·14).
+
+
 ### 1.1 경로·인증·권한
 
 - Base URL `/api/v1`. 아래 경로는 이를 제외한 상대 경로다.
@@ -36,7 +48,7 @@
 
 목록/격자에 `cursor`, `page_size`와 `meta.next_cursor`를 사용한다(전송 설계안). 첫 커서는 생략, 기본 건수·상한·정렬·기술 구현은 TBD(D-24); 임의 기본값 없음. 조회 중 버전/파싱 실행을 바꾸지 않는다. 페이지별 결과만으로 전체 갭 수·금액을 단정하지 않는다. 배열을 갖는 단일 결과 중 별도 커서 없는 것은 완전한 한 결과다. 큰 결과 전송 한계는 TBD(D-24).
 
-ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변환), 기간 시작/끝은 `YYYY-MM-DD`. bigint ID와 numeric/Decimal은 **문자열**로 전송한다. JS 부동소수 금액 합산 금지. DB scale·반올림·통일 단위는 TBD(D-18), 계산식은 TBD(D-05)/TBD(D-19). null을 0으로 변환하지 않으며 데이터 부재·정상 0·미확정의 업무 표시는 TBD(D-11). 정수 카운트와 row_version은 integer다.
+ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변환), 기간 시작/끝은 `YYYY-MM-DD`. bigint ID와 numeric/Decimal은 **문자열**로 전송한다. JS 부동소수 금액 합산 금지. 정규 금액은 천원(AD-09), DB scale·반올림은 TBD(D-18), 잔여 계산은 TBD(D-05)/TBD(D-19). API null과 데이터 부재를 FE에서 0으로 채우지 않는다. 월 금액 빈칸의 0 정규화는 파싱에서 수행하고 변환 사실을 사용자에게 알린다(AD-01). 정수 카운트와 row_version은 integer다.
 
 ### 1.3 오류 계약(초안 전송 코드)
 
@@ -61,7 +73,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 
 값이 바뀌는 ERD 테이블은 row_version 검사를 적용하고 불일치는 CONFLICT(409). 불변 개정은 새 행 추가다. 값이 바뀌는 ledgers 포인터·document_versions 상태·reason_revisions 제출 시각도 11/9 결정으로 row_version을 둔다(ERD README 9장). 승인·반려·철회·소명 제출 요청은 화면이 읽은 `document_version_row_version`을 보내고, 다르면 CONFLICT(409). 승인·반려·철회·업로드·소명 제출은 서버가 같은 원장(`ledgers`) 행을 잠근 트랜잭션에서 처리하므로 같은 원장의 동시 요청은 순서대로 반영된다(P 5장 "온 순서대로"). 상태 변화 이력은 review_events에 사건으로 남기며 로그를 삭제하거나 비교 기준을 재지정하지 않는다. 수동 Ping 중복은 서버가 만든 중복 방지 키로 막는다(API-NT-01). 중복 파일 판정은 TBD(D-24), 오래된 제출 승인 순서·최신 승인 선정은 TBD(D-12). 클라이언트 Idempotency-Key·잠금 헤더·재시도 횟수 없음. 승인 사건과 현재 반영 포인터의 원자성은 데이터 일관성 결과 조건이다.
 
-확인 필요 칸은 경고 후 진행. 승인 차단·전체 갭 소명 의무·추가 미반영 경고는 미채택 제안이라 강제하지 않는다(P M1-7; FR-M3-19·22·24). 첨부1의 확정 계획·마감 실적 변동은 갭 아닌 오류 의심군이다. 추정→실적 확정 차이는 추정 변경 갭에 포함한다. 자동 갭·Ping·리마인드·반려 메일·감사 기록은 해당 업무의 내부 처리로 연결하며 별도 편의/실행 API를 만들지 않는다.
+형식 오류는 차단 가능(칸/파일 범위 PM 확인 전), 내용상 경고는 갭 탐지 계속(AD-15). 승인 차단·전체 갭 소명 의무·추가 미반영 경고는 미채택 제안이라 강제하지 않는다(P M1-7; FR-M3-19·22·24). 첨부1의 확정 계획·마감 실적 변동은 갭 아닌 오류 의심군이다. 추정→실적 확정 차이는 추정 변경 갭에 포함한다. 자동 갭·Ping·리마인드·반려 메일·감사 기록은 해당 업무의 내부 처리로 연결하며 별도 편의/실행 API를 만들지 않는다.
 
 ### 1.5 내부 연동(잠정)
 
@@ -1162,7 +1174,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 }
 ```
 
-미결: 두 버전 모두 권한 검사. 행 대응·신규/삭제 TBD(D-02), 0·부호·단위 TBD(D-05). 업로드 고정 비교 기준·현재 반영본·Ping에 영향 없음.
+미결: 두 버전 모두 권한 검사. 행 대응·신규/삭제 TBD(D-02), 기준값 0 증감액·천원 단위는 확정, 음수·부호 전환은 팀제안(AD-05·09·13). 업로드 고정 비교 기준·현재 반영본·Ping에 영향 없음.
 
 ### API-GP-01 두 종류 갭·계획/고정 비교 기준
 
@@ -1245,7 +1257,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 }
 ```
 
-미결: 첨부1만. 추정→실적 확정 차이 포함. 확정 계획·마감 실적 변동은 오류 의심군으로 분리. 갭 계산은 파싱 후 내부 동작; 별도 재계산 API 없음. 식·단위 TBD(D-05), TBD(D-16).
+미결: 첨부1만. 추정→실적 확정 차이 포함. 확정 계획·마감 실적 변동은 오류 의심군으로 분리. 갭 계산은 파싱 후 내부 동작; 별도 재계산 API 없음. 초과(>)·기준값 0 증감액·천원 단위 확정. 층/예외의 제안·미결은 기획서 §6.3.1(AD-05~16).
 
 ### API-GP-02 현재·차기 회차 기준 조회
 
@@ -1339,9 +1351,9 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
-| `gap_policy_rate_threshold` | string/null | 아니오 | 증감률 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_policies.gap_policy_rate_threshold |
-| `gap_policy_amount_threshold` | string/null | 아니오 | 정규 단위 금액 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_policies.gap_policy_amount_threshold |
-| `gap_policy_threshold_operator` | string | 아니오 | AND 또는 OR 설정 · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | gap_policies.gap_policy_threshold_operator |
+| `gap_policy_rate_threshold` | string/null | 아니오 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
+| `gap_policy_amount_threshold` | string/null | 아니오 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3) | gap_policies.gap_policy_amount_threshold |
+| `gap_policy_threshold_operator` | string | 아니오 | 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08) | gap_policies.gap_policy_threshold_operator |
 
 응답: HTTP 201. 공통 envelope의 data 필드:
 
@@ -1349,9 +1361,9 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | --- | --- | --- | --- | --- |
 | `gap_policy_id` | string | 예 | 불변 정책 식별자 · bigint를 정밀도 손실 없이 문자열 전송 | gap_policies.gap_policy_id |
 | `gap_policy_revision_no` | integer | 예 | 정책 개정 번호 | gap_policies.gap_policy_revision_no |
-| `gap_policy_rate_threshold` | string/null | 예 | 증감률 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_policies.gap_policy_rate_threshold |
-| `gap_policy_amount_threshold` | string/null | 예 | 정규 단위 금액 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_policies.gap_policy_amount_threshold |
-| `gap_policy_threshold_operator` | string | 예 | AND 또는 OR 설정 · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | gap_policies.gap_policy_threshold_operator |
+| `gap_policy_rate_threshold` | string/null | 예 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
+| `gap_policy_amount_threshold` | string/null | 예 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3) | gap_policies.gap_policy_amount_threshold |
+| `gap_policy_threshold_operator` | string | 예 | 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08) | gap_policies.gap_policy_threshold_operator |
 | `gap_policy_exception_rules` | object | 예 | 0 신규 삭제 부호전환 처리 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | gap_policies.gap_policy_exception_rules |
 | `gap_policy_ping_rules` | object | 예 | 알림 대상과 리마인드 설정 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | gap_policies.gap_policy_ping_rules |
 | `app_user_id` | string | 예 | 설정자 / app_users PK · bigint를 정밀도 손실 없이 문자열 전송 | gap_policies.app_user_id |
@@ -1382,7 +1394,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 }
 ```
 
-미결: 금액·증감률 기준값 TBD(Q-C7), 결합·경계·0/부호 예외 TBD(D-05). AI/Data1(안)은 WBS 4.2.5 규칙 협업. 예외 규칙 편집 API는 근거 없음.
+미결: 금액·증감률 기준값 TBD(Q-C7), 초과(>)·기준값 0 증감액은 확정, OR·절대 분모는 팀결정, 나머지 예외는 팀제안(AD-05·08·13). AI/Data1(안)은 WBS 4.2.5 규칙 협업. 예외 규칙 편집 API는 근거 없음.
 
 ### API-GP-04 조직·계정·월 갭 모아 보기
 
@@ -3329,9 +3341,9 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `cell_value_value_type` | string/null | 예 | PLAN ACTUAL ESTIMATE / NULL · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | cell_values.cell_value_value_type |
 | `cell_value_value_kind` | string/null | 예 | AMOUNT RATIO COUNT PER_SHARE / NULL · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | cell_values.cell_value_value_kind |
 | `cell_value_unit_code` | string/null | 예 | 정규화 단위 / NULL | cell_values.cell_value_unit_code |
-| `cell_value_normalized_value` | string/null | 예 | 논리적 정밀 수치 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | cell_values.cell_value_normalized_value |
-| `cell_value_raw_value` | string/null | 예 | 원본 표현 / NULL | cell_values.cell_value_raw_value |
-| `cell_value_unit_multiplier` | string/null | 예 | 단위 변환 배수 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | cell_values.cell_value_unit_multiplier |
+| `cell_value_normalized_value` | string/null | 예 | 논리적 정밀 수치 / NULL · 금액은 천원 기준 Decimal 문자열. 원 단위 중복 필드 미추가. DB scale·반올림 TBD(D-18). 빈칸 변환 알림 AD-01·09 | cell_values.cell_value_normalized_value |
+| `cell_value_raw_value` | string/null | 예 | 원본 값 / NULL · 원래 0과 빈칸에서 변환된 0의 구분을 추적한다. 구체 저장·표시 방식은 BE·FE 확인 전(AD-01) | cell_values.cell_value_raw_value |
+| `cell_value_unit_multiplier` | string/null | 예 | 원본 표시 단위를 천원으로 맞추는 환산 배수 / NULL · Decimal 문자열. 첨부2 원본 단위 미확정(AD-09) | cell_values.cell_value_unit_multiplier |
 | `cell_value_recognition_status` | string | 예 | RECOGNIZED 또는 NEEDS_REVIEW · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | cell_values.cell_value_recognition_status |
 
 ### Contribution
@@ -3355,7 +3367,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `current_parse_run_id` | string | 예 | 발생 실행 / parse_runs PK · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.current_parse_run_id |
 | `version_sheet_id` | string/null | 예 | 문제 시트 / version_sheets PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.version_sheet_id |
 | `parse_issue_source_range` | string/null | 예 | 문제 셀 또는 범위 / NULL | parse_issues.parse_issue_source_range |
-| `parse_issue_issue_type` | string | 예 | 누락 입력범위 위치 코드 합계 오타 확정값변동 · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | parse_issues.parse_issue_issue_type |
+| `parse_issue_issue_type` | string | 예 | 검사 결과 유형. 형식 오류·확정값 변동·내용상 경고를 구분하며 실제 저장 코드명은 BE 확인 전. E/F는 검토용 후보 번호(AD-15). 내용상 Alert의 저장 위치는 별도 미결 | parse_issues.parse_issue_issue_type |
 | `parse_issue_severity` | string | 예 | 경고 수준 | parse_issues.parse_issue_severity |
 | `parse_issue_detail` | object | 예 | 판정 근거 및 미확정 차원 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | parse_issues.parse_issue_detail |
 | `baseline_parse_run_id` | string/null | 예 | 확정 계획 실적 변동 검증의 비교 실행 / parse_runs PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.baseline_parse_run_id |
@@ -3368,9 +3380,9 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | --- | --- | --- | --- | --- |
 | `gap_policy_id` | string | 예 | 불변 정책 식별자 · bigint를 정밀도 손실 없이 문자열 전송 | gap_policies.gap_policy_id |
 | `gap_policy_revision_no` | integer | 예 | 정책 개정 번호 | gap_policies.gap_policy_revision_no |
-| `gap_policy_rate_threshold` | string/null | 예 | 증감률 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_policies.gap_policy_rate_threshold |
-| `gap_policy_amount_threshold` | string/null | 예 | 정규 단위 금액 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_policies.gap_policy_amount_threshold |
-| `gap_policy_threshold_operator` | string | 예 | AND 또는 OR 설정 · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | gap_policies.gap_policy_threshold_operator |
+| `gap_policy_rate_threshold` | string/null | 예 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
+| `gap_policy_amount_threshold` | string/null | 예 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3) | gap_policies.gap_policy_amount_threshold |
+| `gap_policy_threshold_operator` | string | 예 | 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08) | gap_policies.gap_policy_threshold_operator |
 | `gap_policy_exception_rules` | object | 예 | 0 신규 삭제 부호전환 처리 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | gap_policies.gap_policy_exception_rules |
 | `gap_policy_ping_rules` | object | 예 | 알림 대상과 리마인드 설정 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | gap_policies.gap_policy_ping_rules |
 | `app_user_id` | string | 예 | 설정자 / app_users PK · bigint를 정밀도 손실 없이 문자열 전송 | gap_policies.app_user_id |
@@ -3426,11 +3438,11 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `gap_comparison_id` | string | 예 | 비교 실행 / gap_comparisons PK · bigint를 정밀도 손실 없이 문자열 전송 | gap_cells.gap_comparison_id |
 | `baseline_cell_value_id` | string/null | 예 | 기준 셀 신규행이면 없음 / cell_values PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | gap_cells.baseline_cell_value_id |
 | `current_cell_value_id` | string/null | 예 | 신규 셀 삭제행이면 없음 / cell_values PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | gap_cells.current_cell_value_id |
-| `gap_cell_match_key` | string | 예 | 행 의미 기간 단위 비교 키 | gap_cells.gap_cell_match_key |
+| `gap_cell_match_key` | string | 예 | 행 의미·기간·비교 키. 코드 조합은 후보이며 구성·중복 처리 TBD(D-02, M13). 행 번호로 확정하지 않음(AD-14) | gap_cells.gap_cell_match_key |
 | `gap_cell_change_kind` | string | 예 | CHANGED ADDED REMOVED SIGN_CHANGED · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | gap_cells.gap_cell_change_kind |
-| `gap_cell_delta_value` | string/null | 예 | 차이 금액 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_cells.gap_cell_delta_value |
-| `gap_cell_delta_rate` | string/null | 예 | 증감률 0 기준이면 없음 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_cells.gap_cell_delta_rate |
-| `gap_cell_exceeds_threshold` | boolean | 예 | 정책 초과 여부 | gap_cells.gap_cell_exceeds_threshold |
+| `gap_cell_delta_value` | string/null | 예 | 차이 금액 / NULL · 현재값−기준값, 천원 기준 Decimal 문자열(AD-09) | gap_cells.gap_cell_delta_value |
+| `gap_cell_delta_rate` | string/null | 예 | 증감률 / NULL · 차이/기준값 절댓값. 기준값 0이면 NULL·금액 판정. 다른 예외는 팀제안(AD-05·13) | gap_cells.gap_cell_delta_rate |
+| `gap_cell_exceeds_threshold` | boolean | 예 | 정책 임계 초과(>) 여부. 임계와 같은 값은 해당 기준에서 갭 아님(AD-08) | gap_cells.gap_cell_exceeds_threshold |
 
 ### Reason
 
@@ -3523,7 +3535,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `adjustment_set_id` | string | 예 | 전사 조정 개정 / adjustment_sets PK · bigint를 정밀도 손실 없이 문자열 전송 | adjustment_items.adjustment_set_id |
 | `adjustment_item_period_month` | string | 예 | 적용 월 · API는 YYYY-MM, ERD date와 변환 | adjustment_items.adjustment_item_period_month |
 | `adjustment_item_account_key` | string/null | 예 | 계정별 조정은 두지 않는다(11/9): 항상 NULL | adjustment_items.adjustment_item_account_key |
-| `adjustment_item_amount` | string | 예 | 정규 단위 가감 금액 · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | adjustment_items.adjustment_item_amount |
+| `adjustment_item_amount` | string | 예 | 가감 금액 · 천원 기준 Decimal 문자열(AD-09). DB scale·반올림은 TBD(D-18) | adjustment_items.adjustment_item_amount |
 | `adjustment_item_reason` | string | 예 | 조정 사유 | adjustment_items.adjustment_item_reason |
 
 ### Scenario
@@ -3759,13 +3771,13 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 
 ### PolicyInput
 
-두 기준 모두 설정 가능. 필수 조합·AND/OR 채택·예외 규칙은 TBD(D-05). 값을 추정해 보충하지 않음.
+두 기준 모두 설정 가능. OR은 팀결정, 경계는 초과(>), 기준값 0은 금액만 적용. 실제 임계값·나머지 예외는 미결/제안(AD-05·08·13). 값을 추정해 보충하지 않음.
 
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
-| `gap_policy_rate_threshold` | string/null | 아니오 | 증감률 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_policies.gap_policy_rate_threshold |
-| `gap_policy_amount_threshold` | string/null | 아니오 | 정규 단위 금액 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | gap_policies.gap_policy_amount_threshold |
-| `gap_policy_threshold_operator` | string | 아니오 | AND 또는 OR 설정 · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | gap_policies.gap_policy_threshold_operator |
+| `gap_policy_rate_threshold` | string/null | 아니오 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
+| `gap_policy_amount_threshold` | string/null | 아니오 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3) | gap_policies.gap_policy_amount_threshold |
+| `gap_policy_threshold_operator` | string | 아니오 | 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08) | gap_policies.gap_policy_threshold_operator |
 
 ### GapOverview
 
@@ -3971,7 +3983,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `adjustment_item_period_month` | string | 예 | 적용 월 · API는 YYYY-MM, ERD date와 변환 | adjustment_items.adjustment_item_period_month |
-| `adjustment_item_amount` | string | 예 | 정규 단위 가감 금액 · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | adjustment_items.adjustment_item_amount |
+| `adjustment_item_amount` | string | 예 | 가감 금액 · 천원 기준 Decimal 문자열(AD-09). DB scale·반올림은 TBD(D-18) | adjustment_items.adjustment_item_amount |
 | `adjustment_item_reason` | string | 예 | 조정 사유 | adjustment_items.adjustment_item_reason |
 
 ### AdjustmentInput

@@ -12,18 +12,21 @@
 
 개인 설정이 팀 규칙과 다르면 팀 규칙을 따릅니다. 특히 커밋·PR 형식은 개인 설정의 기본값(영문 제목, AI 공동작성자 서명 등)을 쓰지 않습니다.
 
+브랜치 생성 기준·PR 대상·병합 방식은 현재 적용 중인 [파트별 브랜치 안내](docs/branch-workflow.md)와 이 문서 9장을 따릅니다. `CONTRIBUTING.md`의 모든 작업을 `main`에서 시작하고 `main`으로 PR을 보내는 예시는 프론트·백엔드·AI/Data 작업에 적용하지 않습니다. `main` 최종 병합 담당자는 이 문서 9장의 전담 규칙을 따릅니다. 리뷰·보안·커밋 규칙은 계속 따릅니다.
+
 ## 1. 작업 시작 전에 읽을 것
 
-1. `git config core.hooksPath`가 `.githooks`인지 확인합니다. 아니면 사람에게 `git config core.hooksPath .githooks` 실행을 요청합니다(9장).
-2. `python3 .githooks/check-sync`를 실행해 로컬이 GitHub 최신 상태(`origin/main`, 원격 작업 브랜치)와 맞는지 확인합니다. 아무것도 출력되지 않으면 최신 상태입니다. `[sync]` 경고가 나오면 **그 응답에서 다른 작업(파일 읽기 포함)을 하지 말고 질문 하나만 하고 멈춥니다.**
+1. 맡은 작업과 현재 브랜치를 확인하고, 9장 표에 따라 기준 브랜치와 PR 대상을 정합니다. 프론트는 `frontend`, 백엔드는 `backend`, AI/Data는 `ai-data`, 인프라·공통 운영 문서는 `main`입니다.
+2. `git config core.hooksPath`가 `.githooks`인지 확인합니다. 아니면 사람에게 `git config core.hooksPath .githooks` 실행을 요청합니다(9장).
+3. `python3 .githooks/check-sync`를 실행해 `origin/main`, 파트 기준 브랜치, 원격 작업 브랜치의 상태를 확인합니다. 파트는 통합 브랜치명 또는 `feat/CELL-번호-frontend-작업명`처럼 파트가 들어간 작업 브랜치명에서 읽습니다. 규칙 밖 이름이면 파트 기준이 자동 선택되지 않으므로 해당 파트와도 별도로 비교합니다. 원격에 로컬에 없는 변경이 있으면 **그 응답에서 다른 작업(파일 읽기 포함)을 하지 말고 질문 하나만 하고 멈춥니다.** 로컬만 앞선 경우·미커밋 변경·내용이 같은 병합 또는 squash 커밋 차이만으로는 묻지 않습니다. 조회 실패는 확인하지 못한 사실을 알리되 차단하지 않으며, 최신이라고 기록하지 않습니다.
    - 질문: 경고 내용을 그대로 보여 주고 "맞추고 진행 / 이대로 진행" 중 고르게 합니다. Claude Code는 질문 도구(AskUserQuestion)에 header `동기화`를 붙여 묻습니다.
-   - "맞추고 진행"을 고르면 경고에 적힌 명령을 에이전트가 실행합니다. 커밋하지 않은 변경이 있으면 `git stash` → 맞추기 → `git stash pop` 순서로 하고, 충돌이 나면 멈추고 사람에게 알립니다. 사람이 고르기 전에는 pull·rebase·merge하지 않습니다(4장 "이력 재작성").
+   - "맞추고 진행"을 고르면 **선택한 기준 브랜치와 이력 상태에 맞는 명령**을 에이전트가 실행합니다. 파트 작업 브랜치에 `origin/main`을 무조건 rebase·merge하지 않습니다. 개인 작업 브랜치는 해당 파트의 최신 변경을 반영하고, `main`의 공통 변경은 9장의 `main → 파트` 동기화 PR로 반영합니다. 공유·이미 push한 브랜치에는 임의 rebase·강제 push를 하지 않습니다. 커밋하지 않은 변경이 있으면 미추적 파일도 별도 백업 등으로 보존한 뒤 맞추고 복원합니다. 충돌이 나면 멈추고 사람에게 알립니다. 사람이 고르기 전에는 pull·rebase·merge하지 않습니다(4장 "이력 재작성").
    - "이대로 진행"을 고르면 맞추지 않고 작업하고, 인계서에 그 사실을 적습니다.
-3. `.handoff/<현재 브랜치명>.md`가 있으면 이 파일을 먼저 읽습니다(5장).
-4. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
-5. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
+4. `.handoff/<현재 브랜치명>.md`가 있으면 이 파일을 먼저 읽습니다(5장).
+5. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
+6. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
 
-Claude Code는 세션을 열 때 `.claude/settings.json`의 SessionStart 훅이 2번 확인을 자동으로 실행합니다. 뒤처져 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다(세션마다 한 번). 훅이 없는 도구(Codex, agy 등)는 2번을 직접 실행하고 위 질문 규칙을 스스로 지킵니다.
+Claude Code는 `.claude/settings.json`의 SessionStart 훅으로 시작·재개·새 대화(`/clear`)·압축·분기 때 3번을 확인합니다. 원격에 로컬에 없는 변경이 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다. 답변은 확인한 원격 ref·커밋별로 같은 세션의 재개·압축 후에도 유지되며, 원격에 새 변경이 생기면 다시 묻습니다. PreToolUse에서는 10분마다 원격을 다시 조회합니다. 조회·입력·상태 확인 실패는 알리되 도구를 막지 않습니다. 브랜치명 규칙 밖 파트의 추가 비교는 Claude Code도 직접 합니다. `--claude-gate`는 Claude Code의 `AskUserQuestion` 전용이므로 Codex(`.codex/hooks.json`)·agy 등 다른 도구는 게이트 훅을 이관·복사하지 말고, `python3 .githooks/check-sync`를 직접 실행해(또는 `SessionStart` 경고만 두고) 위 질문 규칙을 스스로 지킵니다.
 
 ## 2. 기준 문서와 변경 범위
 
@@ -82,6 +85,7 @@ Claude Code는 세션을 열 때 `.claude/settings.json`의 SessionStart 훅이 
 이 저장소는 Private이라 Actions 사용량과 artifact·캐시 저장 용량(무료 0.5GB)을 팀이 함께 씁니다. 다음 작업은 **하기 전에** 알립니다.
 
 - 워크플로를 실행시키는 push·PR
+- 수동 워크플로 실행(`workflow_dispatch`)
 - 워크플로 파일의 추가·수정
 - artifact 업로드나 캐시 추가
 
@@ -96,10 +100,12 @@ gh api repos/SKALA4-YS/CELLSURE/actions/cache/usage
 
 | 워크플로 | 실행 조건 |
 | --- | --- |
-| `backend.yml` | PR·main push 중 `be/**`, 백엔드 Dockerfile·빌드 스크립트 변경 |
-| `frontend.yml` | PR·main push 중 `design-fe/**`, 프론트 빌드 스크립트 변경 |
-| `infra.yml` | PR·main push 중 `infra/**`, `.gitignore` 변경 |
-| `hello-deploy.yml` | `chore/CELL-23-cloud-onboarding` push 중 hello 컨테이너 변경 |
+| `backend.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `be/**`, `infra/containers/backend.Dockerfile`, `infra/scripts/build_backend.py`, `infra/scripts/tests/test_build_backend.py`, `.github/workflows/backend.yml` 변경 |
+| `frontend.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `design-fe/**`, `infra/scripts/build_frontend.py`, `.github/workflows/frontend.yml` 변경 |
+| `infra.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `infra/**`, `.github/workflows/infra.yml`, `.gitignore` 변경 |
+| `hello-deploy.yml` | `chore/CELL-23-cloud-onboarding` push 중 `infra/containers/hello/**`, `.github/workflows/hello-deploy.yml` 변경 |
+
+네 워크플로 모두 `workflow_dispatch` 수동 실행을 지원합니다. `hello-deploy.yml`의 배포 job은 수동 실행도 `chore/CELL-23-cloud-onboarding` 브랜치에서만 실행됩니다. 실행 전 사용량·저장량 고지는 수동 실행에도 적용합니다.
 
 CI가 필요 없는 변경이면 커밋 메시지 **본문**에 `[skip ci]`를 넣을지 제안합니다(제목 50자 규칙 때문에 제목에는 넣지 않습니다).
 
@@ -143,14 +149,15 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 ### 영역별
 
 - **BE (`be/`, Java 21 + Spring Boot + Gradle)**: 값 타입과 DTO는 `record`를 쓰고 필드는 기본적으로 `final`로 둡니다. 공개 API는 `List.copyOf()` 같은 방어 복사본을 반환합니다. 금액·수치는 `double`이 아니라 `BigDecimal`로 다룹니다.
-- **FE (`design-fe/`, React + Vite)**: 브라우저 코드와 환경변수에 비밀값을 넣지 않습니다. TypeScript 여부와 세부 규칙은 앱을 처음 만들 때 정합니다.
-- **AI/Data (`ai-data/`)**: 언어와 런타임이 아직 정해지지 않았습니다. 정해지면 이 절에 추가합니다.
+- **FE (`design-fe/`, TypeScript + React + Vite, Node 24.22.2)**: 브라우저 코드와 환경변수에 비밀값을 넣지 않습니다. 세부 설정·Astryx 기준·`npm run test:ci` 커버리지 기준은 `design-fe/README.md`를 따릅니다.
+- **AI/Data (`ai-data/`, Python)**: 현재 합성 데이터·임계 프로필 등 Python 스크립트와 `unittest` 테스트(`python3 -m unittest discover -s ai-data/tests`)가 있습니다. 구성·자료 취급은 `ai-data/README.md`를 따릅니다. 첨부1 양식 파서는 `be/cellsure/`의 Java 코드이며, AI/Data 폴더를 별도 API 서버로 정한 것은 아닙니다.
 
 ### LLM API 사용
 
 팀 LLM API 예산은 **월 $350**입니다(코딩 에이전트 비용과 별개).
 
-- 값은 코드로 읽고, LLM은 구조 인식(머리글·계정 계층 해석 등)에만 씁니다. 셀 값·금액을 LLM이 만들거나 고치게 하지 않습니다.
+- MVP의 엑셀 구조 인식·값 판독·정규화·갭·승인 업무는 LLM 없이 양식 설정과 코드로 구현합니다(기획서 GR-4·5, 11.1).
+- LLM은 기획서 8·9장의 허용 범위인 개발용 합성 데이터의 산출근거·사유 문구(M7-1), 고도화 Agent의 질문 해석·조회·글 검색·요약(M6)과 연간 갭 분석·제언(E4)에 씁니다. 셀 값·금액을 LLM이 만들거나 고치게 하지 않으며, Agent가 답하는 숫자는 DB 조회 결과만 씁니다. 실제 데이터가 닿는 운영은 로컬 모델 원칙을 따릅니다.
 - 테스트와 CI에서는 실제 LLM API를 부르지 않습니다. 녹화한 응답이나 목(mock)을 씁니다.
 - 모델을 바꾸거나 LLM 호출을 새로 추가하면 PR 본문에 호출 위치, 모델, 호출 1회 예상 토큰·비용을 적습니다.
 - API 키는 환경변수로만 받고, 프롬프트·응답 로그에 현업 원본이나 개인정보를 남기지 않습니다.
@@ -187,9 +194,37 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 
 ## 9. Git·PR
 
-[CONTRIBUTING.md](CONTRIBUTING.md)와 [커밋 컨벤션](docs/git-commit-convention.md)을 따릅니다. 에이전트가 자주 틀리는 부분은 다음과 같습니다.
+[파트별 브랜치 안내](docs/branch-workflow.md)에 따라 브랜치를 운영하고, 리뷰·보안은 [CONTRIBUTING.md](CONTRIBUTING.md), 커밋 형식은 [커밋 컨벤션](docs/git-commit-convention.md)을 따릅니다.
 
-- `main`에 직접 커밋하지 않습니다. 작업 브랜치(`feat/`, `fix/`, `docs/`, `chore/`)를 만듭니다.
+### 작업 브랜치와 PR 대상
+
+| 작업 | 새 작업 브랜치의 기준 | 개인 작업 PR 대상 | 최종 통합 |
+| --- | --- | --- | --- |
+| 프론트 (`design-fe/`) | `origin/frontend` | `frontend` | `frontend → main` PR |
+| 백엔드 (`be/`) | `origin/backend` | `backend` | `backend → main` PR |
+| AI/Data (`ai-data/`) | `origin/ai-data` | `ai-data` | `ai-data → main` PR |
+| 인프라 (`infra/`) | `origin/main` | `main` | 작업 브랜치 → `main` PR |
+| 공통 운영 문서·에이전트 지침 | `origin/main` | `main` | 작업 브랜치 → `main` PR |
+
+- **개인 개발은 별도 작업 브랜치에서 합니다.** `main`·`frontend`·`backend`·`ai-data`에 직접 커밋하거나 push하지 않습니다. 이 브랜치들에 변경을 반영할 때는 PR을 사용합니다.
+- 새 작업은 최신 원격 기준에서 만듭니다. 예를 들어 백엔드는 `git fetch origin` 후 `git switch --no-track -c feat/CELL-번호-backend-작업명 origin/backend`를 사용합니다. 프론트·AI/Data·인프라·공통 문서는 위 표에 맞춰 기준과 작업명을 바꿉니다. 기존 작업 브랜치는 새로 만들거나 강제로 초기화하지 않고, 기존 변경과 기준 브랜치의 차이를 먼저 확인합니다.
+- **PR 생성 시 base를 명시합니다.** 예를 들어 백엔드 개인 PR은 `gh pr create --base backend`입니다. GitHub 기본 브랜치가 `main`이라는 이유로 개인 파트 작업 PR을 `main`으로 보내지 않습니다. 기존 PR의 base 변경은 작성자와 조율합니다.
+- PR 작성자 외 팀원 한 명 이상의 승인과 해당 테스트·빌드 결과를 확인한 뒤 병합합니다. 개인 작업 → 파트는 작업 목적이 하나인 경우 squash를 권장하고, 파트 → `main` 통합 PR은 브랜치 간 이력을 보존하도록 merge commit을 사용합니다.
+- 파트 담당자가 `frontend → main`, `backend → main`, `ai-data → main` 통합 PR을 만듭니다. 해당 파트의 의도한 변경만 포함되는지 확인하고 다른 파트와의 연결도 검증합니다. PR 생성만으로 `main`에 반영되는 것은 아닙니다.
+- `main` 반영 후 공통 기준을 맞출 때는 `main → frontend/backend/ai-data` 동기화 PR을 사용합니다. 통합 브랜치를 강제 push·reset하지 않습니다.
+- 커밋·push·PR 생성·병합은 사람이 요청한 범위에서만 합니다. 문서·코드 수정 요청을 받았다는 이유로 자동 병합하지 않습니다. Actions를 실행시키는 push·PR은 4장에 따라 먼저 알립니다.
+
+### main 최종 병합 담당자
+
+- **`main`으로 들어오는 모든 PR의 최종 병합은 Infra 담당자 `@AshinYM` 한 명만 수행합니다.** `frontend/backend/ai-data → main` 통합 PR과 인프라·공통 문서 작업 브랜치 → `main` PR에 모두 적용합니다.
+- 그 전의 개인 작업 브랜치 생성·커밋·push·PR 작성·리뷰와 작업 브랜치 → 파트 통합 브랜치 병합은 기존 역할 분담대로 진행합니다. 파트 담당자는 통합 PR을 준비하고 리뷰·검증 결과를 정리해 최종 병합 담당자에게 넘깁니다.
+- 다른 팀원의 에이전트는 `main` 대상 PR을 준비하고 검증할 수 있지만 병합을 실행하지 않습니다. `main` 대상 auto-merge나 병합용 봇·워크플로를 활성화해 전담 절차를 대신하지 않습니다. `@AshinYM`의 에이전트도 본인이 해당 병합을 명시적으로 요청한 경우에만 실행합니다.
+- 최종 병합 담당자가 PR 작성자인 경우에도 작성자 외 팀원 한 명 이상의 승인과 해당 테스트·빌드 검증을 받습니다. 담당자를 한 명으로 정했다고 리뷰·검증을 생략하지 않습니다. `main → 파트` 동기화 PR은 대상이 파트 브랜치이므로 기존 담당 절차를 유지합니다.
+- 이 항목은 팀과 에이전트의 운영 규칙입니다. 현재 비공개 저장소의 요금제 제한으로 GitHub 브랜치 보호·Ruleset을 사용할 수 없어, 다른 계정의 `main` 병합 권한을 서버에서 차단한 상태는 아닙니다. 팀원의 기존 작업·파트 병합 권한은 유지합니다.
+
+### 커밋·PR 작성 규칙
+
+- 작업 브랜치는 `feat/`, `fix/`, `docs/`, `chore/` 접두사를 사용합니다.
 - Jira 작업이 있으면 브랜치명과 PR 제목 또는 본문에 키를 넣습니다(예: `feat/CELL-31-upload`). 인계서 첫 기록에도 같은 키를 적습니다.
 - 커밋 제목은 `타입(범위): 한글 명사형 설명` 형식으로, 50자 이내에 마침표 없이 씁니다.
 - **AI 공동작성자 서명(`Co-Authored-By`)과 "Generated with ..." 같은 홍보 문구를 넣지 않습니다.**
@@ -199,7 +234,7 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 
 ### 공유 git 훅
 
-`.githooks/`의 훅이 위 규칙 일부를 강제합니다. GitHub Free라 서버 쪽 브랜치 보호가 없기 때문입니다. 클론마다 한 번 설치합니다.
+`.githooks/`의 훅이 위 규칙 일부를 강제합니다. GitHub Free라 서버 쪽 브랜치 보호가 없기 때문입니다. **현재 `pre-commit`·`pre-push`가 직접 커밋·push를 막는 브랜치는 `main`뿐**입니다. 파트 통합 브랜치에 직접 커밋·push하지 않는 규칙은 에이전트가 직접 지킵니다. `check-sync`는 `main`·브랜치명에서 읽은 파트 기준·추적 중인 원격 작업 브랜치를 비교하며, 이름 규칙 밖 파트는 1장에 따라 별도로 확인합니다. 클론마다 한 번 설치합니다.
 
 ```sh
 git config core.hooksPath .githooks
@@ -210,8 +245,8 @@ git config core.hooksPath .githooks
 | `commit-msg` | 커밋 형식 위반(타입·범위 목록, 한글 설명, 50자, 마침표), AI 공동작성자 서명·"Generated with" 문구 |
 | `pre-commit` | `main` 직접 커밋, 비밀값·현업 자료·인계서·업무 파일 커밋(3장) |
 | `pre-push` | `main`으로 직접 push |
-| `post-checkout` | 막지 않음. 브랜치를 바꾸거나 만들 때 GitHub 최신 상태보다 뒤처졌으면 `[sync]` 경고를 보여 줌(`check-sync` 호출) |
-| `check-sync --claude-gate` | Claude Code 전용(`.claude/settings.json`의 PreToolUse·PostToolUse). 뒤처졌는데 `동기화` 질문에 답을 받지 않았으면 질문 도구 말고는 모든 도구를 막음 |
+| `post-checkout` | 막지 않음. 브랜치를 바꾸거나 만들 때 원격에 로컬에 없는 변경이 있으면 `[sync]` 경고를 보여 줌(`check-sync` 호출). 내용이 같은 커밋 차이는 제외 |
+| `check-sync --claude-gate` | Claude Code 전용(`.claude/settings.json`의 PreToolUse·PostToolUse). 원격의 새 변경에 `동기화` 답변을 받기 전까지 질문 도구 말고는 모두 막음. 답변은 ref·커밋별 유지, 10분마다 원격 재조회. 확인 실패는 안내만 함 |
 
 - `--no-verify`로 훅을 우회하지 않습니다. 막히면 원인을 고치고, 오탐이면 사람에게 알립니다.
 - 훅 테스트: `python3 -m unittest discover -s .githooks/tests`

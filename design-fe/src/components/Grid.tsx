@@ -1,0 +1,266 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import type { Sheet } from '../api/schema'
+import { spokenAmount } from '../domain/format'
+import { rectangle, step, tabStopOf, visibleRange, type CellMarks, type GridCellView, type GridModel } from '../domain/grid'
+
+const ROW_HEIGHT = 28
+const FALLBACK_VIEWPORT = 560
+const NO_MARKS: CellMarks = {}
+
+export type GridProps = {
+  label: string
+  sheets: Sheet[]
+  sheetId: string
+  onSheetChange: (sheetId: string) => void
+  model: GridModel
+  marks?: ReadonlyMap<string, CellMarks>
+  /** 지금 보고 있는 셀(셀 해석 바에 뜨는 셀) */
+  active: string | null
+  onActive: (address: string) => void
+  /** 여러 셀 선택 모드(갭 확인·소명 작성). 조건에 맞는 셀만 고를 수 있다 */
+  selection?: ReadonlySet<string>
+  onSelect?: (next: Set<string>) => void
+  selectable?: (address: string) => boolean
+  /** 목록에서 고른 셀로 스크롤한다. 같은 셀을 다시 고를 수 있게 nonce를 함께 받는다 */
+  reveal?: { address: string; nonce: number } | null
+}
+
+function markWords(marks: CellMarks): string {
+  return [marks.planGap && '계획 대비 갭', marks.estimateGap && '추정 변경 갭', marks.needsReview && '확인 필요', marks.reasonLinked && '소명 연결', marks.highlighted && '고른 소명의 셀']
+    .filter(Boolean)
+    .join(', ')
+}
+
+function cellClass(cell: GridCellView, marks: CellMarks, isCursor: boolean): string | undefined {
+  const names = [
+    cell.numeric && 'num', cell.autoFilled && 'auto', marks.planGap && 'plan', marks.estimateGap && 'est', marks.needsReview && 'check',
+    marks.reasonLinked && 'linked', marks.memo && 'memo', marks.highlighted && 'hl', isCursor && 'cursor',
+  ].filter(Boolean)
+  return names.length > 0 ? names.join(' ') : undefined
+}
+
+type Selection = Pick<GridProps, 'model' | 'selection' | 'onSelect' | 'selectable'>
+
+/** 여러 셀 선택: 클릭은 한 칸, Ctrl(⌘) 클릭은 더하기·빼기, 끌기는 직사각형. 행·월 머리글 일괄 선택은 두지 않는다(P M3-4). */
+function useMultiSelect({ model, selection, onSelect, selectable }: Selection) {
+  const dragAnchor = useRef<string | null>(null)
+  const enabled = selection !== undefined && onSelect !== undefined
+  const canSelect = (address: string) => enabled && (selectable?.(address) ?? true)
+
+  useEffect(() => {
+    const stop = () => (dragAnchor.current = null)
+    window.addEventListener('mouseup', stop)
+    return () => window.removeEventListener('mouseup', stop)
+  }, [])
+
+  const toggle = (address: string) => {
+    if (!enabled || !canSelect(address)) return
+    const next = new Set(selection)
+    if (next.has(address)) next.delete(address)
+    else next.add(address)
+    onSelect(next)
+  }
+  const press = (event: MouseEvent, address: string) => {
+    if (!enabled || !canSelect(address)) return
+    if (event.ctrlKey || event.metaKey) return toggle(address)
+    dragAnchor.current = address
+    onSelect(new Set([address]))
+  }
+  const dragOver = (address: string) => {
+    if (enabled && dragAnchor.current) onSelect(new Set(rectangle(model, dragAnchor.current, address).filter(canSelect)))
+  }
+  const clear = () => enabled && onSelect(new Set())
+  return { enabled, toggle, press, dragOver, clear, isSelected: (address: string) => enabled && selection.has(address) }
+}
+
+function GridHead({ model }: { model: GridModel }) {
+  return (
+    <thead>
+      <tr aria-rowindex={1}>
+        <th className="corner" style={{ top: 0 }} aria-hidden="true" />
+        {model.columns.map((column) => <th key={column} scope="col" style={{ top: 0 }}>{column}</th>)}
+      </tr>
+      {model.headerRows.map((headerRow, index) => (
+        <tr key={index} aria-rowindex={index + 2}>
+          <th className="corner" style={{ top: (index + 1) * ROW_HEIGHT }} aria-hidden="true" />
+          {headerRow.map((header, position) => <th key={position} colSpan={header.span ?? 1} style={{ top: (index + 1) * ROW_HEIGHT }}>{header.label}</th>)}
+        </tr>
+      ))}
+    </thead>
+  )
+}
+
+function Spacer({ rows, columns }: { rows: number; columns: number }) {
+  if (rows <= 0) return null
+  return <tr aria-hidden="true"><td colSpan={columns} style={{ height: rows * ROW_HEIGHT, padding: 0, border: 0 }} /></tr>
+}
+
+type CellProps = {
+  cell: GridCellView
+  marks: CellMarks
+  isSelected: boolean
+  isCursor: boolean
+  isTabStop: boolean
+  onMouseDown: (event: MouseEvent, address: string) => void
+  onMouseEnter: (address: string) => void
+  onFocus: (address: string) => void
+  onKeyDown: (event: KeyboardEvent, address: string) => void
+}
+
+function GridCell({ cell, marks, isSelected, isCursor, isTabStop, onMouseDown, onMouseEnter, onFocus, onKeyDown }: CellProps) {
+  const words = markWords(marks)
+  return (
+    <td
+      role="gridcell"
+      data-address={cell.address}
+      className={cellClass(cell, marks, isCursor)}
+      aria-selected={isSelected}
+      aria-label={`${cell.address} ${cell.text ? spokenAmount(cell.text) : '빈 칸'}${words ? ', ' + words : ''}`}
+      tabIndex={isTabStop ? 0 : -1}
+      onMouseDown={(event) => onMouseDown(event, cell.address)}
+      onMouseEnter={() => onMouseEnter(cell.address)}
+      onFocus={() => onFocus(cell.address)}
+      onKeyDown={(event) => onKeyDown(event, cell.address)}
+    >
+      {words && (
+        <span className="marks" aria-hidden="true">
+          {marks.planGap && <span className="mark">계</span>}
+          {marks.estimateGap && <span className="mark">추</span>}
+          {marks.needsReview && <span className="mark">!</span>}
+          {marks.reasonLinked && <span className="mark neutral">소</span>}
+          {marks.highlighted && <span className="mark on">◆</span>}
+        </span>
+      )}
+      {cell.text}
+    </td>
+  )
+}
+
+/** 스크롤 위치와 보이는 높이를 재고, 주어진 셀이 보이도록 스크롤한다. */
+function useViewport(model: GridModel) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [scrollTop, setScrollTop] = useState(0)
+  const [height, setHeight] = useState(FALLBACK_VIEWPORT)
+
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => setHeight(element.clientHeight || FALLBACK_VIEWPORT))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const scrollToCell = (address: string) => {
+    const index = model.rows.findIndex((row) => row.cells.some((cell) => cell.address === address))
+    const element = scroller.current
+    if (index < 0 || !element) return
+    const visibleHeight = (element.clientHeight || FALLBACK_VIEWPORT) - (model.headerRows.length + 1) * ROW_HEIGHT
+    const top = index * ROW_HEIGHT
+    if (top < element.scrollTop || top + ROW_HEIGHT > element.scrollTop + visibleHeight) element.scrollTop = Math.max(0, top - visibleHeight / 2)
+  }
+  return { scroller, scrollTop, setScrollTop, range: visibleRange(scrollTop, height, ROW_HEIGHT, model.rows.length), scrollToCell }
+}
+
+/** CP-01 엑셀형 격자. 읽기 전용이며 값 편집·붙여넣기·행 추가가 없다(GR-1). */
+export function Grid({ label, sheets, sheetId, onSheetChange, model, marks, active, onActive, selection, onSelect, selectable, reveal }: GridProps) {
+  const multi = useMultiSelect({ model, selection, onSelect, selectable })
+  const { scroller, scrollTop, setScrollTop, range, scrollToCell } = useViewport(model)
+  const wantsFocus = useRef(false)
+
+  // 목록에서 셀을 고를 때(nonce)만 스크롤한다. 저장 뒤 다시 불러와 모델이 바뀌어도 보던 자리를 지킨다.
+  useEffect(() => {
+    if (reveal) scrollToCell(reveal.address)
+  }, [reveal?.address, reveal?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 방향키로 옮긴 셀이 가상 스크롤로 새로 그려진 뒤에 포커스를 준다.
+  useEffect(() => {
+    if (!wantsFocus.current || !active) return
+    wantsFocus.current = false
+    scroller.current?.querySelector<HTMLElement>(`[data-address="${active}"]`)?.focus()
+  }, [active, scrollTop, scroller])
+
+  const handleMouseDown = (event: MouseEvent, address: string) => {
+    onActive(address)
+    multi.press(event, address)
+  }
+  const handleKeyDown = (event: KeyboardEvent, address: string) => {
+    if (event.key.startsWith('Arrow')) {
+      event.preventDefault()
+      const next = step(model, address, event.key)
+      wantsFocus.current = next !== address // 끝 칸에서는 옮길 곳이 없어 포커스를 다시 줄 일도 없다.
+      scrollToCell(next)
+      onActive(next)
+    } else if ((event.key === ' ' || event.key === 'Enter') && multi.enabled) {
+      event.preventDefault()
+      multi.toggle(address)
+    } else if (event.key === 'Escape') {
+      multi.clear()
+    }
+  }
+
+  const tabStop = tabStopOf(model, range, active)
+  const panelId = useId()
+  const sheetKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    const move = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    const next = sheets[sheets.findIndex((s) => s.version_sheet_id === sheetId) + move]
+    if (move === 0 || !next) return
+    event.preventDefault()
+    onSheetChange(next.version_sheet_id)
+    event.currentTarget.querySelector<HTMLElement>(`[data-sheet="${next.version_sheet_id}"]`)?.focus()
+  }
+  const columnCount = model.columns.length + 1
+  // 낭독기가 읽는 행 번호는 머리글(열 이름 한 줄 + 양식 머리글)을 포함해 1부터 센다.
+  const headRows = model.headerRows.length + 1
+  return (
+    <div className="grid">
+      <div className="grid-scroll" id={panelId} role="tabpanel" aria-label={label} ref={scroller} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
+        <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || undefined} aria-rowcount={headRows + model.rows.length}>
+          <GridHead model={model} />
+          <tbody>
+            <Spacer rows={range.start} columns={columnCount} />
+            {model.rows.slice(range.start, range.end).map((row, offset) => (
+              <tr key={row.rowNo} aria-rowindex={headRows + range.start + offset + 1}>
+                <th scope="row">{row.rowNo}</th>
+                {row.cells.map((cell) => (
+                  <GridCell
+                    key={cell.address} cell={cell} marks={marks?.get(cell.address) ?? NO_MARKS}
+                    isSelected={multi.enabled ? multi.isSelected(cell.address) : cell.address === active}
+                    isCursor={multi.enabled && cell.address === active} isTabStop={cell.address === tabStop}
+                    onMouseDown={handleMouseDown} onMouseEnter={multi.dragOver} onFocus={(address) => address !== active && onActive(address)} onKeyDown={handleKeyDown}
+                  />
+                ))}
+              </tr>
+            ))}
+            <Spacer rows={model.rows.length - range.end} columns={columnCount} />
+          </tbody>
+        </table>
+      </div>
+      <div className="sheet-tabs" role="tablist" aria-label="시트" onKeyDown={sheetKeys}>
+        {sheets.map((sheet) => (
+          <button key={sheet.version_sheet_id} type="button" role="tab" data-sheet={sheet.version_sheet_id} aria-controls={panelId} aria-selected={sheet.version_sheet_id === sheetId} tabIndex={sheet.version_sheet_id === sheetId ? 0 : -1} onClick={() => onSheetChange(sheet.version_sheet_id)}>
+            {sheet.version_sheet_sheet_name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export type LegendItem = 'plan' | 'estimate' | 'check' | 'linked'
+const LEGEND: Record<LegendItem, { mark: string; text: string; neutral?: boolean }> = {
+  plan: { mark: '계', text: '계획 대비 갭(빗금)' },
+  estimate: { mark: '추', text: '추정 변경 갭(점)' },
+  check: { mark: '!', text: '확인 필요(점선, 소명 대상 아님)' },
+  linked: { mark: '소', text: '소명 연결', neutral: true },
+}
+
+export function Legend({ items }: { items: LegendItem[] }) {
+  return (
+    <ul className="legend" aria-label="격자 표식">
+      {items.map((item) => (
+        <li key={item}><span className={LEGEND[item].neutral ? 'mark neutral' : 'mark'}>{LEGEND[item].mark}</span>{LEGEND[item].text}</li>
+      ))}
+      <li>회색 칸은 코드표로 자동 채운 칸</li>
+    </ul>
+  )
+}

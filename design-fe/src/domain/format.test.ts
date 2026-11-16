@@ -1,0 +1,79 @@
+import { expect, test } from 'vitest'
+import { deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, spokenAmount } from './format'
+
+test('음수 금액을 괄호로 적는다', () => {
+  expect(formatAmount('-25')).toBe('(25)')
+})
+
+test('천 단위 구분 기호를 넣고 소수부는 그대로 둔다', () => {
+  expect(formatAmount('1234567.50')).toBe('1,234,567.50')
+  expect(formatAmount('100')).toBe('100')
+})
+
+test('값이 없으면 줄표, 숫자가 아니면 원문을 보인다', () => {
+  expect(formatAmount(null)).toBe('—')
+  expect(formatAmount('')).toBe('—')
+  expect(formatAmount('3O')).toBe('3O')
+})
+
+test('음의 영은 괄호 없이 0으로 적는다', () => {
+  expect(formatAmount('-0')).toBe('0')
+})
+
+test('차이는 부호를 항상 붙이고 0은 부호 없이 적는다', () => {
+  expect(formatDelta('20')).toBe('+20')
+  expect(formatDelta('-5')).toBe('−5')
+  expect(formatDelta('0')).toBe('0')
+  expect(formatDelta(null)).toBe('—')
+  expect(formatDelta('n/a')).toBe('n/a')
+})
+
+test('차이의 방향을 알려 준다', () => {
+  expect(deltaTone('20')).toBe('up')
+  expect(deltaTone('-5')).toBe('down')
+  expect(deltaTone('0')).toBe('flat')
+})
+
+test('비율을 소수 첫째 자리 백분율로 적는다', () => {
+  expect(formatRate('0.96')).toBe('96.0%')
+  expect(formatRate('0.9375')).toBe('93.8%')
+  expect(formatRate(null)).toBe('—')
+  expect(formatRate('abc')).toBe('—')
+})
+
+test('월과 시각을 짧게 적는다', () => {
+  expect(formatMonth('2026-04-01')).toBe('2026-04')
+  expect(formatMonth(null)).toBe('—')
+  expect(formatMonthLong('2026-04-01')).toBe('2026년 4월')
+  expect(formatMonthLong(null)).toBe('—')
+  expect(formatDateTime('2026-11-08T14:20:00+09:00')).toBe('11-08 14:20')
+  expect(formatDateTime(null)).toBe('—')
+  expect(formatDate('2026-11-01T09:00:00+09:00')).toBe('2026-11-01')
+  expect(formatDate(null)).toBe('—')
+})
+
+test('시각은 서버가 어느 시간대로 주든 한국 시간으로 적는다', () => {
+  expect(formatDateTime('2026-11-08T14:20:00+09:00')).toBe('11-08 14:20')
+  expect(formatDateTime('2026-11-08T05:20:00Z')).toBe('11-08 14:20')
+  expect(formatDateTime('2026-11-08T20:30:00Z')).toBe('11-09 05:30')
+  expect(formatDateTime('날짜 아님')).toBe('날짜 아님')
+})
+
+test('1에 못 미치는 비율은 반올림해도 100.0%로 적지 않는다', () => {
+  expect(formatRate('0.9996')).toBe('99.9%')
+  expect(formatRate('1')).toBe('100.0%')
+  expect(formatRate('0.57')).toBe('57.0%')
+})
+
+test('괄호로 적은 음수는 읽을 때 음수라고 말한다', () => {
+  expect(spokenAmount('(25)')).toBe('음수 25')
+  expect(spokenAmount('1,200')).toBe('1,200')
+  expect(spokenAmount('(조회 실패)')).toBe('(조회 실패)')
+})
+
+test('증감률은 부호를 붙여 백분율로 적는다', () => {
+  expect(formatDeltaRate('0.3')).toBe('+30.0%')
+  expect(formatDeltaRate('-0.075')).toBe('−7.5%')
+  expect(formatDeltaRate('0')).toBe('0.0%')
+  expect(formatDeltaRate(null)).toBe('—')
+})
