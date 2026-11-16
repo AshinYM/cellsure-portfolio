@@ -10,3 +10,39 @@ spring:
       ddl-auto: validate
   jackson:
     property-naming-strategy: SNAKE_CASE
+  # 업로드 허용 크기는 TBD(D-24). 첨부1 한 파일이 들어가도록 잠정값을 둔다.
+  servlet:
+    multipart:
+      max-file-size: ${CELLSURE_UPLOAD_MAX_FILE_SIZE:20MB}
+      max-request-size: ${CELLSURE_UPLOAD_MAX_FILE_SIZE:20MB}
+  # Google 로그인(CELL-133). 실제 값은 환경변수·Secret으로만 넣는다. 기본값은 앱 기동용 자리표시자라 이 값으로는 로그인되지 않는다.
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:not-configured}
+            client-secret: ${GOOGLE_CLIENT_SECRET:not-configured}
+            scope: openid,email,profile
+            redirect-uri: "{baseUrl}/api/v1/auth/{registrationId}/callback"
+
+server:
+  # Ingress가 TLS를 끝내도 callback 주소({baseUrl})가 https·실제 도메인으로 만들어지게 X-Forwarded-* 를 따른다.
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        # 로컬 http에서 Secure 쿠키를 못 받는 브라우저면 SESSION_COOKIE_SECURE=false로 끈다.
+        secure: ${SESSION_COOKIE_SECURE:true}
+        same-site: lax
+
+cellsure:
+  auth:
+    # 첫 로그인 때 경영기획으로 만들 Google 이메일(쉼표 구분, D-20 11/13 결정). 비우면 모두 역할 미지정으로 시작한다.
+    initial-planner-emails: ${CELLSURE_INITIAL_PLANNER_EMAILS:}
+    # 개발·테스트 전용 X-User-Id 인증. 운영에서는 반드시 false.
+    dev-user-header: ${CELLSURE_DEV_USER_HEADER:false}
+  storage:
+    # 업로드 원본 보관 디렉터리. S3 연동(Infra CELL-77)이 정해지기 전까지 로컬·PVC 경로를 쓴다.
+    local-dir: ${CELLSURE_STORAGE_DIR:${java.io.tmpdir}/cellsure-uploads}

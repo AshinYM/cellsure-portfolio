@@ -10,6 +10,12 @@ Spring Boot 기반 업무 API를 개발하는 영역입니다.
 
 **Java 21 + Gradle**을 사용합니다. Spring Boot 프로젝트는 `be/cellsure`에 있습니다. 자세한 [실행 조건](../infra/docs/runtime-contract.md)을 확인합니다.
 
+## 구현과 문서 기준
+
+첨부1 파서는 `be/cellsure/` 내부 Java 컴포넌트입니다. AI/Data의 Python 합성·평가 도구와 별도이며 FastAPI 파서 서버를 전제로 두지 않습니다. 첨부2·3은 양식 설정·업로드·정규화·적재·인식 결과까지 MVP-1 범위지만, 공통 업로드 기반만으로 양식별 구현·합성 파일 검증 완료로 판단하지 않습니다(FR-E1-01·04, CELL-80·91).
+
+정책은 [기획서](../docs/개발문서/01_기획/CellSure_기획서_261107.md)·[OpenAPI](../docs/개발문서/05_API/cellsure-openapi.yaml)를 따릅니다. 11/16 최신 MVP 정책과 실제 구현 차이는 [갭 정의서 GD-26](../ai-data/docs/CellSure_갭정의서_v0.2_261112.md)·[오류 정의서 9장](../ai-data/docs/CellSure_오류정의서_v0.1_261112.md)에 남겼습니다.
+
 ## 로컬 PostgreSQL 연결
 
 기본값은 `localhost:5432/cellsure`이며, DB 사용자명은 실행 중인 OS 사용자명, 비밀번호는 빈 값입니다. DBeaver에서 만든 DB의 접속 정보가 다르면 다음 환경변수를 지정합니다.
@@ -30,6 +36,23 @@ cd be/cellsure
 비밀번호를 사용하는 DB라면 실행 환경에 `DB_PASSWORD`를 설정합니다. 저장소에 비밀번호를 기록하지 않습니다. `./gradlew test`도 실제 DB에 접속하므로 같은 접속 정보가 필요합니다.
 
 첫 실행 때 Flyway가 `src/main/resources/db/migration/V1__initial_schema.sql`을 적용해 32개 업무 테이블과 제약조건·인덱스를 생성합니다. 이후에는 `flyway_schema_history`를 확인해 재실행하지 않습니다. 이미 테이블이 있는 DB에는 이 초기 마이그레이션을 바로 적용할 수 없으므로 먼저 기존 스키마와 이 DDL의 차이를 확인해야 합니다. JPA는 스키마를 자동 변경하지 않고 검증만 합니다.
+
+## 시연용 합성 시드(로컬·개발 DB 전용)
+
+업로드는 원장·확인된 양식 개정이 있어야 받고, 갭 계산은 회차·갭 기준이 있어야 합니다. 이 데이터를 만드는 API는 명세에 없으므로 `cellsure/db/seed/dev_seed.sql`로 넣습니다. Flyway 경로 밖이라 앱이 자동으로 적용하지 않습니다. 운영 DB에는 넣지 않습니다.
+
+```sh
+cd be/cellsure
+psql -h localhost -d cellsure \
+  -v layout="$(cat src/main/resources/template-layouts/attachment1.json)" \
+  -f db/seed/dev_seed.sql
+```
+
+- 경영기획 2명, 조직 담당자 5명(조직 A~E), 첨부1 양식과 CONFIRMED 개정, 갭 기준(합성 프로필 SYN-01), 2026 원장 5개, 2026-01~12 회차와 원장마다 제출 대상을 넣습니다
+- 회차 월은 합성 세트 manifest의 기준월입니다. 업로드할 때 그 월 회차의 `cycle_target_id`를 넘깁니다. 원장의 첫 파일은 회차 없이 올려 승인합니다(첫 승인 = 연초 계획 기준선)
+- 사용자는 개발용 X-User-Id 인증(`CELLSURE_DEV_USER_HEADER=true`)으로 씁니다. 마지막에 출력되는 `app_user_id`를 헤더에 넣습니다
+- 다시 실행해도 이미 있는 행은 건너뜁니다
+- **조직 키(`ORG-A`~`ORG-E`)는 올릴 합성 첨부1의 사업부코드와 같아야 합니다.** 다르면 갭은 계산되지만 모든 칸이 확인 필요가 되어 인식률이 0입니다. 시드 SQL 주석의 UPDATE로 바꿉니다
 
 실제 접속 정보와 비밀값은 소스에 넣지 않습니다. 연동 방식과 API 계약은 관련 담당자와 맞춥니다.
 
