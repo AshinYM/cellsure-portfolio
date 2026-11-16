@@ -27,7 +27,15 @@ import com.g1_3.cellsure.domain.reason.dto.ReasonRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRevisionResponse;
 import com.g1_3.cellsure.domain.reason.dto.ReasonView;
 import com.g1_3.cellsure.domain.reason.entity.ReasonKind;
+import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
 import com.g1_3.cellsure.domain.reason.service.ReasonService;
+import com.g1_3.cellsure.domain.reason.service.ReviewRequestService;
+import com.g1_3.cellsure.domain.version.dto.DocumentVersionResponse;
+import com.g1_3.cellsure.domain.version.dto.LedgerResponse;
+import com.g1_3.cellsure.domain.version.dto.ReviewDecisionResponse;
+import com.g1_3.cellsure.domain.version.dto.ReviewEventResponse;
+import com.g1_3.cellsure.domain.version.entity.ReviewAction;
+import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 import com.g1_3.cellsure.global.auth.ApiControllerTest;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
@@ -52,6 +60,9 @@ class ReasonControllerTest {
 
     @MockitoBean
     ReasonService reasonService;
+
+    @MockitoBean
+    ReviewRequestService reviewRequestService;
 
     @Test
     void 소명을_저장하면_201과_개정_연결_계정별_금액을_돌려준다() throws Exception {
@@ -121,6 +132,29 @@ class ReasonControllerTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.reason.gap_reason_id").value("900"));
+    }
+
+    @Test
+    void 검토_요청을_하면_201과_제출_사건_버전_원장을_돌려준다() throws Exception {
+        given(reviewRequestService.submit(eq(23L), eq(7L), eq(new ReviewSubmitRequest(List.of(950L, 960L), 1))))
+                .willReturn(new ReviewDecisionResponse(
+                        new ReviewEventResponse(700L, 23L, 61L, ReviewAction.SUBMIT, WorkflowStatus.PENDING_REVIEW,
+                                WorkflowStatus.PENDING_REVIEW, null, null, null, 7L, AT),
+                        new DocumentVersionResponse(23L, 10L, 1L, null, 3, 501L, "", null,
+                                WorkflowStatus.PENDING_REVIEW, 7L, AT, 22L, null, null, AT, 2),
+                        new LedgerResponse(10L, 5L, 3L, 2026, null, 501L, "ORG-A OpEx 2026", AT, 2)));
+
+        mockMvc.perform(post("/api/v1/versions/23/review-requests").with(csrf())
+                        .header("X-User-Id", "7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"reason_revision_ids": ["950", "960"], "document_version_row_version": 1}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.event.review_event_id").value("700"))
+                .andExpect(jsonPath("$.data.event.review_event_action").value("SUBMIT"))
+                .andExpect(jsonPath("$.data.version.document_version_row_version").value(2))
+                .andExpect(jsonPath("$.data.ledger.ledger_id").value("10"));
     }
 
     @Test
