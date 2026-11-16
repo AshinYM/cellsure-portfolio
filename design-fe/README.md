@@ -39,7 +39,7 @@ npm run build      # 타입 검사 후 dist/ 생성
 ```
 
 - **목 서버**: 개발 서버는 기본으로 `src/api/mock/`의 메모리 목 서버를 씁니다. 값은 모두 합성입니다([화면 명세](../docs/개발문서/06_화면설계/CellSure_화면목록_v0.1.md) 0.2 기준표). 목 DB는 탭의 `sessionStorage`에 이어 두므로, 왼쪽 아래 "목 사용자 전환"으로 역할을 바꾸거나 새로 고쳐도 올린 버전·소명·승인이 남습니다(조직 담당자로 소명 → 경영기획으로 승인 → 전사 집계 확인을 한 흐름으로 볼 수 있습니다). "목 데이터 초기화"로 처음 상태로 되돌립니다. 사용자 전환에서 "로그인 전"을 고르면 로그인 화면, "신규 사용자1"을 고르면 역할 지정 대기 화면이 보입니다. 목은 엑셀을 실제로 읽지 못해 업로드하면 직전 버전 값을 복제합니다. 업로드 화면의 "합성 파일 넣기"로 확인 필요 칸이 있는 파일·정상 파일·손상 파일을 골라 넣을 수 있습니다. 원본 내려받기와 .xlsx 내보내기는 실패로 응답합니다.
-- **실제 API로 보기**: `VITE_API_MOCK=0 npm run dev`. `/api` 요청은 `CELLSURE_API_PROXY`(기본 `http://localhost:8080`)로 넘깁니다. 백엔드 주소·쿠키 정책은 아직 미정입니다([실행 조건](../infra/docs/runtime-contract.md)).
+- **실제 API로 보기**: `VITE_API_MOCK=0 npm run dev`. `/api` 요청은 `CELLSURE_API_PROXY`(기본 `http://localhost:8080`)로 넘깁니다. 운영 백엔드 주소·세션 쿠키 배포 정책은 별도 확인합니다([실행 조건](../infra/docs/runtime-contract.md)).
 - **빌드 결과**에는 목 서버가 들어가지 않습니다. 목을 넣어 시연용으로 빌드하려면 `VITE_API_MOCK=1 npm run build`.
 
 Google 로그인 연동(CELL-133)은 쓰기 요청(POST·PUT·PATCH·DELETE)에 `XSRF-TOKEN` 쿠키 값을 그대로 `X-XSRF-TOKEN` 헤더로 보냅니다. 세션은 `credentials: 'same-origin'`을 사용합니다. 경영기획의 서버 역할 코드는 `PLANNER`이며 목 계정 u-p1·u-p2도 같습니다. 이전 역할 값으로 목 데이터를 저장한 탭은 "목 데이터 초기화" 후 사용합니다.
