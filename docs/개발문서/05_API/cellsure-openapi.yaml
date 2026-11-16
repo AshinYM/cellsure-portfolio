@@ -4,6 +4,7 @@ info:
   version: 0.1.0
   description: 외부 공유 금지. 기획서 최우선. 전송 계약 초안; 미결은 description의 TBD로 남김. Google OAuth 기반이나 세션/토큰 및 securityScheme은 TBD(D-20).
     인증 생략을 의미하지 않음. 고도화 부록 제외. 2026-11-09 정렬은 시나리오 현재 상태 스냅샷, 자기 파일 승인·반려 금지(SELF_REVIEW_FORBIDDEN), 갭 분석 비교 기준 5종, Contingency 규칙 확정, 연결 합산 조회(API-AG-09) 반영.
+    2026-11-13 AD-01~16 정렬 — 정규 금액 천원, 월 금액 빈칸 0 계산과 사용자 알림, 형식 오류 차단 범위 미결/내용상 경고 후 갭 지속, 임계 초과(>), 기준값 0 증감액, 칸 단위 요청 중복 방지. 나머지 제안·미결은 기획서 §6.3.1 유지.
 servers:
 - url: /api/v1
 paths:
@@ -1752,7 +1753,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 두 버전 모두 권한 검사. 행 대응·신규/삭제 TBD(D-02), 0·부호·단위 TBD(D-05). 업로드 고정 비교 기준·현재 반영본·Ping에 영향 없음.'
+        미결: 두 버전 모두 권한 검사. 행 대응·신규/삭제 TBD(D-02), 기준값 0 증감액·천원 단위는 확정, 음수·부호 전환은 팀제안(AD-05·09·13). 업로드 고정 비교 기준·현재 반영본·Ping에 영향 없음.'
       tags:
       - VE
       x-api-id: API-VE-05
@@ -1873,7 +1874,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 첨부1만. 추정→실적 확정 차이 포함. 확정 계획·마감 실적 변동은 오류 의심군으로 분리. 갭 계산은 파싱 후 내부 동작; 별도 재계산 API 없음. 식·단위 TBD(D-05), TBD(D-16).'
+        미결: 첨부1만. 추정→실적 확정 차이 포함. 확정 계획·마감 실적 변동은 오류 의심군으로 분리. 갭 계산은 파싱 후 내부 동작; 별도 재계산 API 없음. 초과(>)·기준값 0 증감액·천원 단위 확정. 층/예외의 제안·미결은 기획서 §6.3.1(AD-05~16).'
       tags:
       - GP
       x-api-id: API-GP-01
@@ -2113,7 +2114,7 @@ paths:
         상태 변화: gap_policies 불변 개정 추가, audit_events 추가. 이미 시작한 collection_cycles.gap_policy_id와 기존 갭은 변경하지 않음. 차기 회차 적용
         연결은 TBD(D-14).
 
-        미결: 금액·증감률 기준값 TBD(Q-C7), 결합·경계·0/부호 예외 TBD(D-05). AI/Data1(안)은 WBS 4.2.5 규칙 협업. 예외 규칙 편집 API는 근거 없음.'
+        미결: 금액·증감률 기준값 TBD(Q-C7), 초과(>)·기준값 0 증감액은 확정, OR·절대 분모는 팀결정, 나머지 예외는 팀제안(AD-05·08·13). AI/Data1(안)은 WBS 4.2.5 규칙 협업. 예외 규칙 편집 API는 근거 없음.'
       tags:
       - GP
       x-api-id: API-GP-03
@@ -5968,20 +5969,20 @@ components:
           type:
           - string
           - 'null'
-          description: 논리적 정밀 수치 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 논리적 정밀 수치 / NULL · 금액은 천원 기준 Decimal 문자열. 원 단위 중복 필드 미추가. DB scale·반올림 TBD(D-18). 빈칸 변환 알림 AD-01·09
           x-erd: cell_values.cell_value_normalized_value
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         cell_value_raw_value:
           type:
           - string
           - 'null'
-          description: 원본 표현 / NULL
+          description: 원본 값 / NULL · 원래 0과 빈칸에서 변환된 0의 구분을 추적한다. 구체 저장·표시 방식은 BE·FE 확인 전(AD-01)
           x-erd: cell_values.cell_value_raw_value
         cell_value_unit_multiplier:
           type:
           - string
           - 'null'
-          description: 단위 변환 배수 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 원본 표시 단위를 천원으로 맞추는 환산 배수 / NULL · Decimal 문자열. 첨부2 원본 단위 미확정(AD-09)
           x-erd: cell_values.cell_value_unit_multiplier
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         cell_value_recognition_status:
@@ -6063,7 +6064,7 @@ components:
           x-erd: parse_issues.parse_issue_source_range
         parse_issue_issue_type:
           type: string
-          description: 누락 입력범위 위치 코드 합계 오타 확정값변동 · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조
+          description: 검사 결과 유형. 형식 오류·확정값 변동·내용상 경고를 구분하며 실제 저장 코드명은 BE 확인 전. E/F는 검토용 후보 번호(AD-15). 내용상 Alert의 저장 위치는 별도 미결
           x-erd: parse_issues.parse_issue_issue_type
         parse_issue_severity:
           type: string
@@ -6108,19 +6109,19 @@ components:
           type:
           - string
           - 'null'
-          description: 증감률 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05)
           x-erd: gap_policies.gap_policy_rate_threshold
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         gap_policy_amount_threshold:
           type:
           - string
           - 'null'
-          description: 정규 단위 금액 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3)
           x-erd: gap_policies.gap_policy_amount_threshold
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         gap_policy_threshold_operator:
           type: string
-          description: AND 또는 OR 설정 · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조
+          description: 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08)
           x-erd: gap_policies.gap_policy_threshold_operator
         gap_policy_exception_rules:
           type: object
@@ -6312,7 +6313,7 @@ components:
           pattern: ^[0-9]+$
         gap_cell_match_key:
           type: string
-          description: 행 의미 기간 단위 비교 키
+          description: 행 의미·기간·비교 키. 코드 조합은 후보이며 구성·중복 처리 TBD(D-02, M13). 행 번호로 확정하지 않음(AD-14)
           x-erd: gap_cells.gap_cell_match_key
         gap_cell_change_kind:
           type: string
@@ -6322,19 +6323,19 @@ components:
           type:
           - string
           - 'null'
-          description: 차이 금액 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 차이 금액 / NULL · 현재값−기준값, 천원 기준 Decimal 문자열(AD-09)
           x-erd: gap_cells.gap_cell_delta_value
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         gap_cell_delta_rate:
           type:
           - string
           - 'null'
-          description: 증감률 0 기준이면 없음 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 증감률 / NULL · 차이/기준값 절댓값. 기준값 0이면 NULL·금액 판정. 다른 예외는 팀제안(AD-05·13)
           x-erd: gap_cells.gap_cell_delta_rate
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         gap_cell_exceeds_threshold:
           type: boolean
-          description: 정책 초과 여부
+          description: 정책 임계 초과(>) 여부. 임계와 같은 값은 해당 기준에서 갭 아님(AD-08)
           x-erd: gap_cells.gap_cell_exceeds_threshold
       additionalProperties: false
       description: ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TBD를 따른다. 필드 존재와 null 허용을 구분한다.
@@ -6650,7 +6651,7 @@ components:
           x-erd: adjustment_items.adjustment_item_account_key
         adjustment_item_amount:
           type: string
-          description: 정규 단위 가감 금액 · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 가감 금액 · 천원 기준 Decimal 문자열(AD-09). DB scale·반올림은 TBD(D-18)
           x-erd: adjustment_items.adjustment_item_amount
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         adjustment_item_reason:
@@ -7282,22 +7283,22 @@ components:
           type:
           - string
           - 'null'
-          description: 증감률 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05)
           x-erd: gap_policies.gap_policy_rate_threshold
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         gap_policy_amount_threshold:
           type:
           - string
           - 'null'
-          description: 정규 단위 금액 기준 / NULL · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3)
           x-erd: gap_policies.gap_policy_amount_threshold
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         gap_policy_threshold_operator:
           type: string
-          description: AND 또는 OR 설정 · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조
+          description: 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08)
           x-erd: gap_policies.gap_policy_threshold_operator
       additionalProperties: false
-      description: 두 기준 모두 설정 가능. 필수 조합·AND/OR 채택·예외 규칙은 TBD(D-05). 값을 추정해 보충하지 않음.
+      description: 두 기준 모두 설정 가능. OR은 팀결정, 경계는 초과(>), 기준값 0은 금액만 적용. 실제 임계값·나머지 예외는 미결/제안(AD-05·08·13). 값을 추정해 보충하지 않음.
     GapOverview:
       type: object
       properties:
@@ -7799,7 +7800,7 @@ components:
           pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
         adjustment_item_amount:
           type: string
-          description: 정규 단위 가감 금액 · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 가감 금액 · 천원 기준 Decimal 문자열(AD-09). DB scale·반올림은 TBD(D-18)
           x-erd: adjustment_items.adjustment_item_amount
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         adjustment_item_reason:

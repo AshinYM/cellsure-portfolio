@@ -1,0 +1,558 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import { api } from '../api/endpoints'
+import { installMockServer } from '../api/mock/server'
+import { renderApp, versionId } from '../test/app'
+
+const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!
+const select = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+test('경영기획은 전체 조직의 제출 현황과 반려 사유를 본다', async () => {
+  renderApp('/submissions')
+
+  expect(await screen.findByRole('rowheader', { name: 'ORG-D' })).toBeTruthy()
+  expect(within(rowOf('ORG-A')).getByText('소명 작성 중 · 조직 차례')).toBeTruthy()
+  expect(within(rowOf('ORG-D')).getByText('미제출')).toBeTruthy()
+  expect(screen.getByText(/반려 사유 · 4월 외주용역비 근거 보완/)).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '승인 1' }))
+  expect(screen.queryByRole('rowheader', { name: 'ORG-A' })).toBeNull()
+  expect(screen.getByRole('rowheader', { name: 'ORG-C' })).toBeTruthy()
+})
+
+test('조직 담당자는 자기 조직 줄과 자기 할 일만 본다', async () => {
+  renderApp('/submissions', 'u-a1')
+
+  expect(within(await screen.findByRole('group', { name: '내 차례' })).getByText('1')).toBeTruthy()
+  expect(screen.getByText('소명을 쓰거나 새 버전을 올려야 하는 제출입니다.')).toBeTruthy()
+  expect(screen.queryByRole('rowheader', { name: 'ORG-B' })).toBeNull()
+  expect(screen.getByRole('link', { name: '소명 작성' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '소명 요청 Ping' })).toBeNull()
+  expect(screen.queryByRole('link', { name: '전사 집계' })).toBeNull()
+})
+
+test('경영기획이 소명이 늦은 조직에 Ping을 보낸다', async () => {
+  const server = renderApp('/submissions')
+  const before = server.db.notifications.length
+
+  fireEvent.click(await screen.findByRole('button', { name: '소명 요청 Ping' }))
+  fireEvent.click(within(screen.getByRole('dialog', { hidden: true })).getByRole('button', { name: 'Ping 보내기', hidden: true }))
+
+  expect(await screen.findByText('ORG-A 책임 정·부 2명에게 Ping을 보냈습니다.')).toBeTruthy()
+  expect(server.db.notifications.length).toBe(before + 2)
+})
+
+test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될 버전을 미리 알린다', async () => {
+  const server = renderApp('/upload?ledger=led-a', 'u-a1')
+
+  expect(await screen.findByText(/검토 대기 중인/)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], 'ORG_A_회신_2.xlsx')] } })
+  fireEvent.click(screen.getByLabelText('직접 지정'))
+  select('실적 마감 월', '8')
+  fireEvent.change(screen.getByLabelText('업로드 코멘트'), { target: { value: '재제출' } })
+  fireEvent.click(screen.getByRole('button', { name: '업로드' }))
+
+  expect(await screen.findByText(/인식률/)).toBeTruthy()
+  const created = server.db.versions.at(-1)!
+  expect(screen.getByTestId('location').textContent).toBe(`/versions/${created.document_version_id}/recognition`)
+  expect(created).toMatchObject({ document_version_version_no: 4, document_version_upload_comment: '재제출', document_version_actual_through_month: 8 })
+})
+
+test('읽을 수 없는 파일은 받지 않고 이유를 보인다', async () => {
+  const server = renderApp('/upload?ledger=led-a', 'u-a1')
+
+  fireEvent.change(await screen.findByLabelText('회신 파일'), { target: { files: [new File(['x'], 'memo.txt')] } })
+  fireEvent.click(screen.getByRole('button', { name: '업로드' }))
+
+  expect(await screen.findByText(/확장자 불일치/)).toBeTruthy()
+  expect(server.db.versions.filter((v) => v.ledger_id === 'led-a')).toHaveLength(3)
+})
+
+test('검토 흐름이 없는 양식은 고를 원장이 없다고 알린다', async () => {
+  renderApp('/upload', 'u-a1')
+
+  fireEvent.click(await screen.findByLabelText('첨부2'))
+
+  expect(screen.getByText('이 양식으로 고를 수 있는 원장이 없습니다.')).toBeTruthy()
+  expect(screen.getByText(/인식 결과까지만 다룹니다/)).toBeTruthy()
+})
+
+test('계보는 최신순으로 버전을 보이고 재제출과 현재 반영 버전을 표시한다', async () => {
+  renderApp('/ledgers/led-a')
+
+  const timeline = await screen.findByRole('list', { name: '버전 계보(최신순)' })
+  const items = within(timeline).getAllByRole('button')
+  expect(items.map((item) => item.textContent?.slice(0, 2))).toEqual(['v3', 'v2', 'v1'])
+  expect(within(items[0]).getByText('재제출')).toBeTruthy()
+  expect(within(items[2]).getByText('현재 반영')).toBeTruthy()
+
+  fireEvent.click(items[1])
+  expect(screen.getByText('5월 지급수수료 근거 부족(예시)')).toBeTruthy()
+
+  select('다른 버전과 비교', versionId(installMockServer(), 'led-a', 1))
+  expect(screen.getByRole('link', { name: '차이 표 보기' }).getAttribute('href')).toContain('/ledgers/led-a/compare?left=')
+})
+
+test('원본 파일을 받지 못하면 실패를 알린다', async () => {
+  renderApp('/ledgers/led-a')
+
+  fireEvent.click(await screen.findByRole('button', { name: '원본 엑셀 내려받기' }))
+
+  expect(await screen.findByText(/목 서버에는 원본 파일이 없습니다/)).toBeTruthy()
+})
+
+test('버전이 없는 원장은 업로드로 안내한다', async () => {
+  renderApp('/ledgers/led-d')
+
+  expect(await screen.findByText('이 원장에 버전이 없습니다')).toBeTruthy()
+})
+
+test('기준 버전 조회는 승인본만 보이고, 승인본이 없으면 없다고 알린다', async () => {
+  renderApp('/baseline?ledger=led-a')
+
+  expect(await screen.findByText(/적용 중인 기준 버전은/)).toBeTruthy()
+  expect(screen.getByRole('gridcell', { name: /^E1 / }).textContent).toBe('100')
+
+  select('원장', 'led-d')
+  expect(await screen.findByText('승인된 버전이 없습니다')).toBeTruthy()
+})
+
+test('두 버전 비교는 항목·기간별 차이를 표로 보인다', async () => {
+  const server = installMockServer()
+  renderApp(`/ledgers/led-a/compare?left=${versionId(server, 'led-a', 1)}&right=${versionId(server, 'led-a', 3)}`, 'u-p1', server)
+
+  expect(await screen.findByRole('rowheader', { name: '외주용역비' })).toBeTruthy()
+  expect(within(rowOf('외주용역비')).getByText('+20')).toBeTruthy()
+  expect(within(rowOf('광고선전비')).getByText('+30')).toBeTruthy()
+  expect(screen.getByText(/비교 기준을 바꾸지 않습니다/)).toBeTruthy()
+
+  select('계정', '광고선전비')
+  expect(screen.queryByRole('rowheader', { name: '외주용역비' })).toBeNull()
+
+  select('버전 A', versionId(server, 'led-a', 3))
+  expect(await screen.findByText('서로 다른 두 버전을 고르세요')).toBeTruthy()
+})
+
+test('같은 값의 두 버전은 차이가 없다고 알린다', async () => {
+  const server = installMockServer()
+  renderApp(`/ledgers/led-a/compare?left=${versionId(server, 'led-a', 2)}&right=${versionId(server, 'led-a', 2)}`, 'u-p1', server)
+
+  expect(await screen.findByText('서로 다른 두 버전을 고르세요')).toBeTruthy()
+})
+
+test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 줄로 보인다', async () => {
+  renderApp('/aggregates')
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+
+  // 처음에는 가장 많은 조직이 쓰는 계정(외주용역비)이 골라져 있다.
+  expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('외주용역비')
+  expect(within(rowOf('조직 승인분 합계')).getByText('640')).toBeTruthy()
+  expect(within(rowOf('Contingency · 전사 조정')).getByText('(25)')).toBeTruthy()
+  expect(rowOf('조정 후 전사 추정').textContent).toBe('조정 후 전사 추정615600')
+  expect(within(rowOf('ORG-A')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
+  expect(within(rowOf('ORG-D')).getByText(/승인본 없음/)).toBeTruthy()
+  expect(within(rowOf('연결 합산 (내부거래 소거 전)')).getByText('760')).toBeTruthy()
+})
+
+test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
+  renderApp('/aggregates')
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  select('계정', '외주용역비')
+
+  fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
+  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '-40' } })
+  fireEvent.change(screen.getByLabelText('근거'), { target: { value: '추가 유보' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
+
+  expect(await screen.findByText(/Contingency를 반영했습니다/)).toBeTruthy()
+  // 4월만 640 − 40 = 600으로 바뀐다(5월은 원래 600). 줄 전체를 본다.
+  await waitFor(() => expect(rowOf('조정 후 전사 추정').textContent).toBe('조정 후 전사 추정600600'))
+  expect(within(rowOf('Contingency · 전사 조정')).getByText('(40)')).toBeTruthy()
+})
+
+test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 새 개정으로 보낸다', async () => {
+  renderApp('/aggregates')
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  const mock = globalThis.fetch
+  const sent: unknown[] = []
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === 'POST' && String(input).includes('/adjustments')) sent.push(JSON.parse(String(init.body)))
+    return mock(input, init)
+  }) as typeof fetch
+
+  fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-05' } })
+  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '10' } })
+  fireEvent.change(screen.getByLabelText('근거'), { target: { value: '5월 유보' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
+  await screen.findByText(/Contingency를 반영했습니다/)
+  globalThis.fetch = mock
+
+  expect(sent).toEqual([{ items: [
+    { adjustment_item_period_month: '2026-04-01', adjustment_item_amount: '-25', adjustment_item_reason: '(예시) 전사 유보' },
+    { adjustment_item_period_month: '2026-05-01', adjustment_item_amount: '10', adjustment_item_reason: '5월 유보' },
+  ] }])
+})
+
+test('내보내기에 실패하면 완료처럼 보이지 않고 실패를 알린다', async () => {
+  renderApp('/aggregates')
+
+  fireEvent.click(await screen.findByRole('button', { name: '.xlsx 내보내기' }))
+
+  expect(await screen.findByText('내보내지 못했습니다.')).toBeTruthy()
+})
+
+test('시점이 다른 두 시나리오를 승인분과 Contingency로 나눠 비교한다', async () => {
+  renderApp('/scenarios')
+  await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
+  select('계정', '외주용역비')
+
+  fireEvent.click(screen.getByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
+  fireEvent.click(screen.getByLabelText('S2 11-08 시점(예시) 비교에 넣기'))
+
+  expect(await screen.findByText('+40')).toBeTruthy()
+  expect(screen.getByText('−5')).toBeTruthy()
+  expect(screen.getByText('+35')).toBeTruthy()
+  expect(screen.getByText(/ORG-A v1 · ORG-B v1 · ORG-C v1$/)).toBeTruthy()
+})
+
+test('현재 상태를 시나리오로 저장하고, 같은 이름은 거절한다', async () => {
+  renderApp('/scenarios')
+  await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
+
+  fireEvent.change(screen.getByLabelText('시나리오 이름'), { target: { value: 'S3 지금' } })
+  fireEvent.click(screen.getByRole('button', { name: '현재 상태 저장' }))
+  expect(await screen.findByRole('rowheader', { name: 'S3 지금' })).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText('시나리오 이름'), { target: { value: 'S3 지금' } })
+  fireEvent.click(screen.getByRole('button', { name: '현재 상태 저장' }))
+  expect(await screen.findByText('같은 이름이 있습니다.')).toBeTruthy()
+})
+
+test('갭 분석은 같은 칸의 두 비교를 한 줄로 묶어 차이가 큰 칸부터 보이고, 가장 큰 칸을 먼저 펼쳐 둔다', async () => {
+  const server = renderApp('/gap-analysis')
+  const list = await screen.findByRole('table', { name: '갭 목록' })
+  const rows = within(list).getAllByRole('row').slice(1)
+
+  // ORG-A 4칸 + ORG-B 1칸 + ORG-C 1칸. 한 칸에 계획 대비와 추정 변경이 함께 있어도 한 줄이다.
+  expect(rows).toHaveLength(6)
+  expect(rows[0].textContent).toMatch(/ORG-A · 지급수수료.*2026-05.*260.*\+60.*\+30\.0%.*계획 200/)
+  expect(rows[1].textContent).toMatch(/ORG-C · 외주용역비.*340.*\+40.*계획 300.*\+40.*직전 승인본 300/)
+
+  expect(within(screen.getByRole('group', { name: '갭이 있는 칸' })).getByText('6')).toBeTruthy()
+  expect(within(screen.getByRole('group', { name: '소명이 없는 칸' })).getByText('4')).toBeTruthy()
+  expect(screen.getByRole('group', { name: '가장 큰 차이' }).textContent).toContain('+60천원')
+
+  const detail = screen.getByRole('region', { name: '선택한 갭' })
+  expect(detail.textContent).toContain('ORG-A · 지급수수료')
+  expect(detail.textContent).toMatch(/계획\s?200/)
+  expect(detail.textContent).toMatch(/이번 제출\s?260/)
+  expect(detail.textContent).toContain('+60천원')
+  expect(detail.textContent).toContain('추정 변경 갭 없음')
+  expect(within(detail).getByText('수수료율 변경(예시)')).toBeTruthy()
+  expect(within(detail).getByRole('link', { name: '이 칸 검토하기' }).getAttribute('href')).toContain(`/versions/${versionId(server, 'led-a', 3)}/gaps?sheet=`)
+})
+
+test('갭 목록에서 줄을 고르면 그 칸의 두 비교와 사유가 옆에 보이고, 소명이 없으면 없다고 적는다', async () => {
+  renderApp('/gap-analysis')
+  const list = await screen.findByRole('table', { name: '갭 목록' })
+
+  fireEvent.click(within(list).getByRole('button', { name: 'ORG-B · 외주용역비 2026-04' }))
+
+  const detail = screen.getByRole('region', { name: '선택한 갭' })
+  expect(detail.textContent).toMatch(/계획\s?200/)
+  expect(detail.textContent).toMatch(/직전 승인본\s?200/)
+  expect(detail.textContent).toContain('−15천원')
+  expect(detail.textContent).toContain('−7.5%')
+  expect(within(detail).getByText('이 칸에 연결된 소명이 없습니다.')).toBeTruthy()
+})
+
+test('갭 분석은 비교 종류로 좁히고, 조회용 비교에는 갭 탐지에 쓰이지 않는다고 알린다', async () => {
+  renderApp('/gap-analysis')
+  await screen.findByRole('table', { name: '갭 목록' })
+
+  fireEvent.click(screen.getByRole('button', { name: '추정 변경' }))
+  // 추정 변경 갭이 있는 칸은 ORG-A 2칸, ORG-B 1칸, ORG-C 1칸(+ 머리글 줄).
+  await waitFor(() => expect(within(screen.getByRole('table', { name: '갭 목록' })).getAllByRole('row')).toHaveLength(5))
+  expect(within(screen.getByRole('table', { name: '갭 목록' })).queryByRole('columnheader', { name: '계획 대비' })).toBeNull()
+
+  select('조회용 비교', 'YOY_MONTH')
+  expect(await screen.findByText('조건에 맞는 갭이 없습니다')).toBeTruthy()
+  expect(screen.getByText(/비교 기준은 조회용입니다/)).toBeTruthy()
+})
+
+test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 함께 적는다', async () => {
+  renderApp('/gap-analysis')
+
+  const reasons = await screen.findByRole('table', { name: '사유 모아 보기' })
+  const row = within(reasons).getByText('수수료율 변경(예시)').closest('tr')!
+  expect(row.textContent).toContain('지급수수료 2026-05 +60')
+  expect(row.textContent).toContain('ORG-A v3')
+})
+
+test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 값은 막는다', async () => {
+  const server = renderApp('/settings')
+  const rate = await screen.findByLabelText('다음 회차부터 — 증감률(%)')
+
+  fireEvent.change(rate, { target: { value: '-3' } })
+  expect(screen.getByText('0 이상의 숫자로 적으세요.')).toBeTruthy()
+  expect((screen.getByRole('button', { name: '갭 기준 저장' }) as HTMLButtonElement).disabled).toBe(true)
+
+  fireEvent.change(rate, { target: { value: '10' } })
+  fireEvent.click(screen.getByRole('button', { name: '갭 기준 저장' }))
+
+  expect(await screen.findByText(/다음 회차부터 적용됩니다/)).toBeTruthy()
+  expect(server.db.policies.at(-1)?.gap_policy_rate_threshold).toBe('10')
+  expect(server.db.policies[0].gap_policy_rate_threshold).toBeNull()
+})
+
+test('Ping 수신자와 리마인드 일수를 저장한다', async () => {
+  const server = renderApp('/settings')
+
+  fireEvent.click(await screen.findByLabelText('담당자B2 Ping 수신'))
+  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드'), { target: { value: '3' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
+
+  expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
+  expect(server.db.memberships.find((m) => m.app_user_id === 'u-b2')?.organization_member_receive_ping).toBe(false)
+  expect(server.db.policies[0].gap_policy_ping_rules).toMatchObject({ remind_after_days: 3 })
+})
+
+test('검증 결과는 비율을 분자·분모와 함께 보인다', async () => {
+  renderApp('/validation')
+
+  expect(await screen.findByRole('rowheader', { name: '인식률' })).toBeTruthy()
+  expect(within(rowOf('인식률')).getByText('96.0%')).toBeTruthy()
+  expect(within(rowOf('인식률')).getByText('480')).toBeTruthy()
+})
+
+test('조직 담당자가 경영기획 화면 주소로 들어오면 막는다', async () => {
+  renderApp('/aggregates', 'u-a1')
+
+  expect(await screen.findByText('볼 수 없는 화면입니다')).toBeTruthy()
+})
+
+test('없는 주소는 없는 화면이라고 알린다', async () => {
+  renderApp('/nowhere')
+  expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
+})
+
+test('로그인하지 않았으면 로그인 화면을 보인다', async () => {
+  renderApp('/', 'nobody')
+
+  expect(await screen.findByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
+})
+
+test('화면 테마를 바꾸면 저장되고 문서에 적용된다', async () => {
+  renderApp('/validation')
+
+  fireEvent.click(await screen.findByRole('button', { name: '다크' }))
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(localStorage.getItem('cellsure.theme')).toBe('dark')
+
+  fireEvent.click(screen.getByRole('button', { name: '시스템 설정' }))
+  expect(document.documentElement.dataset.theme).toBeUndefined()
+  expect(localStorage.getItem('cellsure.theme')).toBeNull()
+})
+
+test('제출 현황을 조직, 소명 단계, 검색어로 좁히고 책임 정·부를 함께 본다', async () => {
+  renderApp('/submissions')
+  await screen.findByRole('rowheader', { name: /ORG-D/ })
+  expect(within(rowOf('ORG-A')).getByText('정 담당자A1 · 부 담당자A2')).toBeTruthy()
+
+  select('조직', 'org-b')
+  expect(screen.queryByRole('rowheader', { name: /ORG-A/ })).toBeNull()
+  expect(screen.getByRole('rowheader', { name: /ORG-B/ })).toBeTruthy()
+
+  select('조직', '')
+  select('소명', '작성 중')
+  expect(screen.getAllByRole('rowheader').map((row) => row.textContent?.slice(0, 5))).toEqual(['ORG-A'])
+
+  select('소명', '')
+  fireEvent.change(screen.getByLabelText('검색'), { target: { value: '담당자c' } })
+  expect(screen.getAllByRole('rowheader').map((row) => row.textContent?.slice(0, 5))).toEqual(['ORG-C'])
+
+  fireEvent.change(screen.getByLabelText('검색'), { target: { value: '없는 조직' } })
+  expect(screen.getByText('조건에 맞는 제출이 없습니다')).toBeTruthy()
+})
+
+test('전사 집계 비고는 이번 회차에 승인된 조직을 구분해 적는다', async () => {
+  renderApp('/aggregates')
+  await screen.findByRole('rowheader', { name: 'ORG-C' })
+
+  expect(within(rowOf('ORG-C')).getByText('이번 회차 승인')).toBeTruthy()
+  expect(rowOf('조직 승인분 합계').closest('tfoot')).toBeTruthy()
+})
+
+test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직을 지정한다', async () => {
+  const server = renderApp('/users')
+
+  fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
+  fireEvent.click(screen.getByLabelText('조직 담당자'))
+  select('담당 조직 추가', 'org-d')
+  fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))
+  select('ORG-D 책임 구분', 'SECONDARY')
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+
+  expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+  expect(server.db.users.find((u) => u.app_user_id === 'u-n1')?.app_user_role).toBe('ORG_MEMBER')
+  expect(server.db.memberships.find((m) => m.app_user_id === 'u-n1')).toMatchObject({ organization_id: 'org-d', organization_member_responsibility: 'SECONDARY' })
+  await waitFor(() => expect(within(rowOf('신규 사용자1')).getByText('ORG-D (책임 부)')).toBeTruthy())
+
+  // 다른 화면도 새로 고치지 않고 바뀐 배정을 안다.
+  fireEvent.click(screen.getByRole('link', { name: '제출 현황' }))
+  expect(await screen.findByText('정 담당자D1 · 부 담당자D2 · 부 신규 사용자1')).toBeTruthy()
+})
+
+test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진다', async () => {
+  const server = renderApp('/users')
+
+  fireEvent.click(await screen.findByRole('button', { name: '담당자A2' }))
+  fireEvent.click(screen.getByRole('button', { name: 'ORG-A 담당 해제' }))
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+
+  expect(await screen.findByText('담당자A2의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+  expect(server.db.memberships.find((m) => m.app_user_id === 'u-a2')?.organization_member_active).toBe(false)
+})
+
+test('조직 담당자는 사용자 관리와 Agent 미리보기를 볼 수 없다', async () => {
+  renderApp('/users', 'u-a1')
+
+  expect(await screen.findByText('볼 수 없는 화면입니다')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: '사용자 관리' })).toBeNull()
+})
+
+test('Agent 미리보기는 승인본 숫자에 출처 각주를 달고, 질문은 아직 받지 않는다', async () => {
+  renderApp('/agent')
+
+  const footnote = await screen.findByRole('link', { name: /ORG-A · 첨부1 · 2026 · 승인본 v1 · OpEx 세부\(예시\) E1/ })
+  expect(footnote.getAttribute('href')).toBe('/baseline?ledger=led-a')
+  expect(screen.getByText(/기준 버전 값은/).textContent).toContain('100')
+  expect((screen.getByLabelText('질문') as HTMLTextAreaElement).disabled).toBe(true)
+})
+
+test('목 서버에서는 로그인 화면에서 사용자를 골라 들어간다', async () => {
+  renderApp('/', '')
+
+  expect(await screen.findByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
+  select('목 사용자 전환', 'u-a1')
+  expect(localStorage.getItem('cellsure.mock.user')).toBe('u-a1')
+})
+
+test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 보지 못한다', async () => {
+  renderApp('/submissions', 'u-n1')
+
+  expect(await screen.findByText('역할 지정을 기다리고 있습니다')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: '제출 현황' })).toBeNull()
+})
+
+test('목 데이터 초기화는 확인을 받은 뒤 저장 기록을 지운다', async () => {
+  renderApp('/validation')
+  sessionStorage.setItem('cellsure.mock.db.v1', '{}')
+
+  // 계정 메뉴(팝오버) 안에 있어 닫힌 상태에서는 접근성 트리에 없다.
+  fireEvent.click(await screen.findByRole('button', { name: '목 데이터 초기화', hidden: true }))
+  expect(sessionStorage.getItem('cellsure.mock.db.v1')).toBe('{}')
+  fireEvent.click(within(screen.getByRole('dialog', { hidden: true })).getByRole('button', { name: '초기화', hidden: true }))
+
+  expect(sessionStorage.getItem('cellsure.mock.db.v1')).toBeNull()
+})
+
+test('목 서버에서는 합성 파일을 골라 넣어 업로드한다', async () => {
+  const server = renderApp('/upload?ledger=led-b', 'u-b1')
+
+  fireEvent.click(await screen.findByRole('button', { name: '확인 필요 칸이 있는 파일' }))
+  expect(screen.getByText('합성_확인필요.xlsx')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '업로드' }))
+
+  expect(await screen.findByText(/확인 필요 1칸은 사람이 봐야 합니다/)).toBeTruthy()
+  expect(server.db.versions.filter((v) => v.ledger_id === 'led-b')).toHaveLength(3)
+})
+
+test('경영기획은 자기 역할을 스스로 바꿀 수 없다', async () => {
+  renderApp('/users')
+
+  fireEvent.click(await screen.findByRole('button', { name: '경영기획 담당자1' }))
+
+  expect((screen.getByLabelText('조직 담당자') as HTMLInputElement).disabled).toBe(true)
+  expect(screen.getByText(/자기 역할은 스스로 바꿀 수 없습니다/)).toBeTruthy()
+})
+
+test('쓰는 도중 로그인이 풀리면 다시 로그인하라고 알린다', async () => {
+  renderApp('/validation')
+  await screen.findByRole('rowheader', { name: '인식률' })
+
+  localStorage.setItem('cellsure.mock.user', '')
+  fireEvent.click(screen.getByRole('link', { name: /제출 현황/ }))
+
+  expect(await screen.findByText('로그인이 풀렸습니다')).toBeTruthy()
+  expect(screen.getByRole('link', { name: '다시 로그인' }).getAttribute('href')).toBe('/api/v1/auth/google')
+})
+
+test('처음 온 사람은 사용 안내부터 보고, 내 역할의 순서와 용어를 읽는다', async () => {
+  renderApp('/', 'u-a1', undefined, true)
+
+  expect(await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
+  expect(screen.getByText(/담당자A1님은 조직 담당자입니다. ORG-A의 파일을 올리고 소명을 씁니다/)).toBeTruthy()
+  expect(within(screen.getByRole('list')).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['회신 엑셀 올리기', '읽힌 숫자 확인하기', '달라진 칸에 소명 쓰기', '검토 요청하기'])
+  expect(screen.getByText('Contingency').closest('div')?.textContent).toContain('전사 조정 금액')
+
+  fireEvent.click(screen.getByRole('link', { name: '업무 홈으로 시작하기' }))
+  expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
+  expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
+})
+
+test('경영기획의 사용 안내는 검토와 전사 집계 순서를 보인다', async () => {
+  renderApp('/welcome')
+
+  expect(await screen.findByRole('heading', { level: 3, name: '갭과 소명 검토하기' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: '전사 집계 열기 →' }).getAttribute('href')).toBe('/aggregates')
+})
+
+test('내비는 화면마다 이름과 무엇을 하는 곳인지를 함께 적고, 화면 머리글은 묶음·제목·목적을 보인다', async () => {
+  renderApp('/aggregates')
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+
+  const link = screen.getByRole('link', { name: '전사 집계', description: '승인분 합계와 Contingency' })
+  expect(link.getAttribute('aria-current')).toBe('page')
+  expect(screen.getByRole('banner').textContent).toContain('경영기획/전사 집계')
+  expect(screen.getByRole('banner').textContent).toContain('2026년 11월 회차')
+  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인된 숫자만 합치고')
+})
+
+test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 있다', async () => {
+  const server = installMockServer()
+  localStorage.setItem('cellsure.mock.user', 'u-a1')
+  await api.requestReview(versionId(server, 'led-a', 3), { reason_revision_ids: [], document_version_row_version: server.db.versions.find((v) => v.document_version_id === versionId(server, 'led-a', 3))!.document_version_row_version })
+  renderApp('/submissions', 'u-p1', server)
+
+  expect(within(await screen.findByRole('group', { name: '내 차례' })).getByText('1')).toBeTruthy()
+  expect(screen.getByRole('img', { name: '제출 진행: 검토 대기 1, 반려 1, 승인 1, 미제출 1' })).toBeTruthy()
+  expect(screen.getByRole('group', { name: '소명 연결' }).textContent).toContain('2/6칸')
+  expect(within(rowOf('ORG-A')).getByText('검토 요청됨 · 경영기획 차례')).toBeTruthy()
+  // 표 안의 내 차례 단추는 옅은 채움이다. 진한 채움은 화면의 주 동작 하나에만 쓴다.
+  expect(within(rowOf('ORG-A')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
+  expect(within(rowOf('ORG-B')).getByText('새 버전을 기다리는 중 · 조직 차례')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '내 차례 1' }))
+  expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])
+})
+
+test('화면 찾기에서 이름이나 설명으로 화면을 찾아 바로 옮겨 간다', async () => {
+  renderApp('/validation')
+  fireEvent.click(await screen.findByRole('button', { name: /화면 찾기/ }))
+
+  const input = screen.getByRole('combobox', { name: '화면 찾기', hidden: true })
+  fireEvent.change(input, { target: { value: 'conting' } })
+  expect(within(screen.getByRole('listbox', { name: '화면', hidden: true })).getAllByRole('option', { hidden: true }).map((o) => o.textContent)).toEqual(['전사 집계승인분 합계와 Contingency'])
+
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(await screen.findByRole('heading', { level: 1, name: '전사 집계' })).toBeTruthy()
+})
+
+test('전사 집계는 월마다 어느 조직이 얼마를 차지하는지 구성 막대로도 보인다', async () => {
+  renderApp('/aggregates')
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+
+  expect(screen.getByRole('img', { name: '2026-04 조직별 구성: ORG-A 100, ORG-B 200, ORG-C 340' })).toBeTruthy()
+  expect(within(screen.getByRole('group', { name: '집계에 반영된 조직' })).getByText('3')).toBeTruthy()
+})

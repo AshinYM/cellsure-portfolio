@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 백엔드 | **Java 21 + Gradle 확정** | Spring Boot 버전·Gradle Wrapper 버전은 BE 확인 |
 | 백엔드 빌드 | `be/`의 Wrapper로 `clean test bootJar` | BE가 초기 프로젝트와 Wrapper 4개 파일 제공 |
-| 실행 JAR | `be/build/libs/`의 실행 JAR 1개. plain JAR 제외 | 다중 모듈이면 BE와 경로 조정 |
+| 실행 JAR | `be/cellsure/build/libs/`의 실행 JAR 1개. plain JAR 제외 | 백엔드 프로젝트 경로는 `be/cellsure/` |
 | 백엔드 런타임 | Temurin Java 21 JRE, 비루트 UID 10001 | 실제 앱 기동·종료·상태 확인은 앱 코드 도착 후 검증 |
 | 백엔드 포트 | 예시 8080 | BE 확인 후 앱·Compose·Service·probe 통일 |
 | 프론트 | **React + Vite / Node 24.22.2 LTS / npm 11.19.1 확정** | TypeScript·React/Vite 버전·실제 앱 초기 생성은 PM과 진행. package-lock.json 관리 |
@@ -26,12 +26,12 @@
 
 ## 백엔드가 제공할 파일
 
-- `be/build.gradle` 또는 `be/build.gradle.kts`, `settings.gradle(.kts)`
-- `be/gradlew`, `be/gradlew.bat`, `be/gradle/wrapper/gradle-wrapper.jar`, `gradle-wrapper.properties`
+- `be/cellsure/build.gradle` 또는 `be/cellsure/build.gradle.kts`, `settings.gradle(.kts)`
+- `be/cellsure/gradlew`, `be/cellsure/gradlew.bat`, `be/cellsure/gradle/wrapper/gradle-wrapper.jar`, `gradle-wrapper.properties`
 - Java toolchain 21 설정과 선택한 Gradle/Boot 버전의 호환성 확인. 가능하면 Wrapper 배포 checksum 고정.
 - 기본 테스트·상태 확인 경로·실행 포트·필수 설정 목록. 샘플에는 비밀값을 넣지 않음.
 
-현재 `build_backend.py`는 단일 Gradle 프로젝트를 전제로 합니다. 일부 프로젝트 파일만 들어오면 성공으로 건너뛰지 않고 누락 오류를 냅니다. 앱이 전혀 없을 때만 백엔드 CI의 빌드 job이 명시적으로 SKIPPED입니다.
+현재 `build_backend.py`는 `be/cellsure/`의 단일 Gradle 프로젝트를 빌드합니다. 파일 누락·테스트 실패는 오류로 처리하며 CI가 조용히 SKIPPED하지 않습니다. 테스트의 `DB_HOST`·`DB_PORT`·`DB_NAME`·`DB_USERNAME`·`DB_PASSWORD`는 CI 임시 PostgreSQL을 가리킵니다. 앱 코드·업무 스키마를 이 설정 변경으로 수정하지 않습니다.
 
 ## 프론트 실행 기준
 
