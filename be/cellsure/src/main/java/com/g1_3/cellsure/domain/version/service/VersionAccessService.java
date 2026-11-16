@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.user.entity.AppUser;
 import com.g1_3.cellsure.domain.user.entity.OrganizationMember;
+import com.g1_3.cellsure.domain.user.entity.UserRole;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
@@ -45,6 +46,10 @@ public class VersionAccessService {
         AppUser actor = userQueryService.requireActiveUser(actorId);
         if (actor.isPlanner()) {
             return Optional.empty();
+        }
+        // 역할을 해제한 계정에 배정이 남아 있어도 자료는 보이지 않는다(UI-01 역할 지정 대기).
+        if (actor.getRole() == UserRole.UNASSIGNED) {
+            return Optional.of(Set.of());
         }
         return Optional.of(organizationMemberRepository.findByAppUserIdAndActiveTrue(actorId).stream()
                 .map(OrganizationMember::getOrganizationId)

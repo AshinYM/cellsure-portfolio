@@ -13,8 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 /**
- * 로그인 사용자(ERD app_users). 계정 생성은 Google 로그인(CELL-68)이 하고, 이 작업은 조회와 역할 변경만 한다.
- * app_user_oauth_subject는 로그인 작업이 필요할 때 매핑한다.
+ * 로그인 사용자(ERD app_users). 계정은 첫 Google 로그인 때 만들고(CELL-133), Google sub로 다시 찾는다.
  */
 @Entity
 @Table(name = "app_users")
@@ -24,6 +23,9 @@ public class AppUser {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "app_user_id")
     private Long id;
+
+    @Column(name = "app_user_oauth_subject", nullable = false, unique = true, updatable = false)
+    private String oauthSubject;
 
     @Column(name = "app_user_email", nullable = false)
     private String email;
@@ -49,6 +51,20 @@ public class AppUser {
     private int rowVersion;
 
     protected AppUser() {
+    }
+
+    /** 첫 Google 로그인으로 계정을 만든다. 역할은 호출하는 쪽이 정한다(기본 UNASSIGNED). */
+    public static AppUser signUp(String oauthSubject, String email, String displayName, UserRole role,
+            OffsetDateTime now) {
+        AppUser user = new AppUser();
+        user.oauthSubject = oauthSubject;
+        user.email = email;
+        user.displayName = displayName;
+        user.role = role;
+        user.active = true;
+        user.createdAt = now;
+        user.updatedAt = now;
+        return user;
     }
 
     /** 역할이 같으면 아무것도 바꾸지 않는다(row_version도 그대로). */

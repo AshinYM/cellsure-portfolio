@@ -54,7 +54,7 @@ public class OrganizationMember {
     protected OrganizationMember() {
     }
 
-    /** Ping 수신은 DB 기본값과 같이 켜 둔다. 수신 설정 변경은 이 작업 범위 밖이다. */
+    /** Ping 수신은 DB 기본값과 같이 켜 둔다. 수신 설정 변경은 changeReceivePing(API-NT-03)이 한다. */
     public static OrganizationMember create(Long organizationId, Long appUserId,
             MemberResponsibility responsibility, boolean active, OffsetDateTime now) {
         OrganizationMember member = new OrganizationMember();
@@ -68,6 +68,15 @@ public class OrganizationMember {
         // Hibernate는 0부터 세므로 DB 기본값(1)과 맞춘다.
         member.rowVersion = 1;
         return member;
+    }
+
+    /** Ping 수신 여부(API-NT-03). 그대로면 아무것도 바꾸지 않는다(row_version도 그대로). */
+    public void changeReceivePing(boolean newReceivePing, OffsetDateTime now) {
+        if (receivePing == newReceivePing) {
+            return;
+        }
+        receivePing = newReceivePing;
+        updatedAt = now;
     }
 
     /** 책임 구분·활성 여부가 그대로면 아무것도 바꾸지 않는다(row_version도 그대로). */

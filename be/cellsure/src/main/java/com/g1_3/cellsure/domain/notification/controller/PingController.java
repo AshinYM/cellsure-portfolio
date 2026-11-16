@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.g1_3.cellsure.domain.notification.dto.NotificationResponse;
 import com.g1_3.cellsure.domain.notification.dto.PingRequest;
+import com.g1_3.cellsure.domain.notification.dto.PingSettingsRequest;
 import com.g1_3.cellsure.domain.notification.dto.PingSettingsResponse;
 import com.g1_3.cellsure.domain.notification.service.NotificationService.Requested;
 import com.g1_3.cellsure.domain.notification.service.PingService;
@@ -52,5 +54,13 @@ public class PingController {
     public ApiResponse<PingSettingsResponse> settings(@RequestParam(name = "collection_cycle_id") Long collectionCycleId,
             @CurrentUserId Long userId) {
         return ApiResponse.ok(pingSettingsService.settings(collectionCycleId, userId));
+    }
+
+    /** API-NT-03 Ping 수신·리마인드 설정 저장 */
+    @PutMapping("/ping-settings")
+    public ApiResponse<PingSettingsResponse> saveSettings(
+            @RequestParam(name = "collection_cycle_id") Long collectionCycleId,
+            @RequestBody PingSettingsRequest request, @CurrentUserId Long userId) {
+        return ApiResponse.ok(pingSettingsService.save(collectionCycleId, userId, request));
     }
 }

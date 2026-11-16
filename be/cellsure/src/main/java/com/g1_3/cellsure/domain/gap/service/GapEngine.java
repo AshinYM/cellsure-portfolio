@@ -23,7 +23,7 @@ import com.g1_3.cellsure.domain.version.service.ComparableCell;
  * - delta = 새 값 - 기준 값. 새로 생긴 줄은 새 값, 없어진 줄은 -기준 값(금액 기준은 적용)
  * - 증감률 = delta / 기준 값. 기준이 0 이하이거나 새로 생기거나 없어진 줄이면 계산하지 않는다
  * - 부호가 바뀐 칸은 증감률을 기록만 하고 판정에는 쓰지 않는다
- * - 판정: 켜진 기준을 AND·OR로 결합한다. 증감률을 쓸 수 없는 칸은 금액 기준만 본다. 경계는 이상(>=)
+ * - 판정: 켜진 기준을 AND·OR로 결합한다. 증감률을 쓸 수 없는 칸은 금액 기준만 본다. 경계는 초과(>, PM 결정 11/12)
  * - 바뀌지 않은 칸(delta 0)은 갭 데이터에 남기지 않는다
  */
 public final class GapEngine {
@@ -99,11 +99,12 @@ public final class GapEngine {
                 current == null ? null : current.cellValueId(), changeKind, delta, rate, exceeds);
     }
 
+    /** 경계는 초과(>)다. 임계와 같은 값은 그 기준에서 갭이 아니다(PM 결정 11/12). */
     private static boolean exceeds(GapPolicy policy, BigDecimal delta, BigDecimal usableRate) {
         Boolean amountHit = policy.amountThreshold() == null ? null
-                : delta.abs().compareTo(policy.amountThreshold()) >= 0;
+                : delta.abs().compareTo(policy.amountThreshold()) > 0;
         Boolean rateHit = policy.rateThreshold() == null || usableRate == null ? null
-                : usableRate.abs().compareTo(policy.rateThreshold()) >= 0;
+                : usableRate.abs().compareTo(policy.rateThreshold()) > 0;
         if (amountHit == null && rateHit == null) {
             return false;
         }

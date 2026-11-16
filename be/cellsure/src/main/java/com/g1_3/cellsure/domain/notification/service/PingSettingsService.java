@@ -1,20 +1,31 @@
 package com.g1_3.cellsure.domain.notification.service;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.audit.dto.AuditEventResponse;
+import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.gap.dto.GapPolicyResponse;
 import com.g1_3.cellsure.domain.gap.repository.GapContextQueryRepository;
+import com.g1_3.cellsure.domain.gap.service.GapPolicyService;
+import com.g1_3.cellsure.domain.notification.dto.PingSettingsRequest;
+import com.g1_3.cellsure.domain.notification.dto.PingSettingsRequest.RecipientRequest;
 import com.g1_3.cellsure.domain.notification.dto.PingSettingsResponse;
 import com.g1_3.cellsure.domain.notification.repository.PingQueryRepository;
 import com.g1_3.cellsure.domain.user.dto.MembershipResponse;
 import com.g1_3.cellsure.domain.user.entity.OrganizationMember;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
+import com.g1_3.cellsure.global.entity.RowVersions;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
@@ -30,21 +41,28 @@ public class PingSettingsService {
     /** CELL-131 UserAssignmentService의 감사 코드 */
     static final String ASSIGNMENT_AUDIT_ACTION = "USER_ASSIGNMENT_UPDATED";
     static final String ASSIGNMENT_AUDIT_TARGET_TYPE = "APP_USER";
+    /** 감사 사건 코드는 확정 enum 아님 TBD(D-04) */
+    static final String AUDIT_PING_SETTINGS_UPDATED = "PING_SETTINGS_UPDATED";
+    static final String AUDIT_CYCLE_TARGET_TYPE = "COLLECTION_CYCLE";
 
     private final UserQueryService userQueryService;
     private final GapContextQueryRepository gapContextQueryRepository;
     private final PingQueryRepository pingQueryRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
     private final AuditEventRepository auditEventRepository;
+    private final GapPolicyService gapPolicyService;
+    private final Clock clock;
 
     public PingSettingsService(UserQueryService userQueryService, GapContextQueryRepository gapContextQueryRepository,
             PingQueryRepository pingQueryRepository, OrganizationMemberRepository organizationMemberRepository,
-            AuditEventRepository auditEventRepository) {
+            AuditEventRepository auditEventRepository, GapPolicyService gapPolicyService, Clock clock) {
         this.userQueryService = userQueryService;
         this.gapContextQueryRepository = gapContextQueryRepository;
         this.pingQueryRepository = pingQueryRepository;
         this.organizationMemberRepository = organizationMemberRepository;
         this.auditEventRepository = auditEventRepository;
+        this.gapPolicyService = gapPolicyService;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -52,10 +70,66 @@ public class PingSettingsService {
         userQueryService.requirePlanner(actorId);
         GapPolicyResponse policy = gapContextQueryRepository.findPolicyForCycle(collectionCycleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return view(cycleMembers(collectionCycleId), policy);
+    }
+
+    /**
+     * API-NT-03. 수신 여부는 화면이 읽은 row_version을 검사해 바꾸고, Ping 규칙은 새 정책 개정으로 남긴다.
+     * 새 개정을 어느 회차에 적용할지(D-14)는 미결이라 회차 연결은 바꾸지 않는다. 응답 policy는 새 개정이다.
+     */
+    @Transactional
+    public PingSettingsResponse save(Long collectionCycleId, long actorId, PingSettingsRequest request) {
+        userQueryService.requirePlanner(actorId);
+        if (request.recipients() == null || request.gapPolicyPingRules() == null
+                || !request.gapPolicyPingRules().isObject()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "recipients와 gap_policy_ping_rules 객체는 필수입니다.");
+        }
+        validateRecipients(request.recipients());
+        gapContextQueryRepository.findPolicyForCycle(collectionCycleId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        List<OrganizationMember> members = cycleMembers(collectionCycleId);
+        Map<Long, OrganizationMember> byId = members.stream()
+                .collect(Collectors.toMap(OrganizationMember::getId, Function.identity()));
+
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        for (RecipientRequest recipient : request.recipients()) {
+            OrganizationMember member = byId.get(recipient.organizationMemberId());
+            if (member == null) {
+                throw new BusinessException(ErrorCode.INVALID_REQUEST,
+                        "이 회차 조직의 담당자가 아닙니다: " + recipient.organizationMemberId());
+            }
+            RowVersions.verify(recipient.organizationMemberRowVersion(), member.getRowVersion());
+            member.changeReceivePing(recipient.organizationMemberReceivePing(), now);
+        }
+        GapPolicyResponse policy = gapPolicyService.revisePingRules(actorId, request.gapPolicyPingRules());
+        auditEventRepository.save(AuditEvent.record(actorId, AUDIT_PING_SETTINGS_UPDATED, AUDIT_CYCLE_TARGET_TYPE,
+                String.valueOf(collectionCycleId), now));
+        // 응답에 올라간 row_version을 내보내려고 먼저 반영한다.
+        organizationMemberRepository.flush();
+        return view(members, policy);
+    }
+
+    private static void validateRecipients(List<RecipientRequest> recipients) {
+        boolean incomplete = recipients.stream().anyMatch(r -> r == null || r.organizationMemberId() == null
+                || r.organizationMemberReceivePing() == null || r.organizationMemberRowVersion() == null);
+        if (incomplete) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST,
+                    "수신자마다 organization_member_id, receive_ping, row_version이 필요합니다.");
+        }
+        if (new HashSet<>(recipients.stream().map(RecipientRequest::organizationMemberId).toList()).size()
+                != recipients.size()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "같은 담당자를 두 번 보냈습니다.");
+        }
+    }
+
+    private List<OrganizationMember> cycleMembers(Long collectionCycleId) {
         List<Long> organizationIds = pingQueryRepository.findCycleOrganizationIds(collectionCycleId);
-        List<OrganizationMember> members = organizationIds.isEmpty()
+        return organizationIds.isEmpty()
                 ? List.of()
                 : organizationMemberRepository.findByOrganizationIdInOrderByIdAsc(organizationIds);
+    }
+
+    private PingSettingsResponse view(List<OrganizationMember> members, GapPolicyResponse policy) {
         List<String> userKeys = members.stream().map(member -> String.valueOf(member.getAppUserId()))
                 .distinct().toList();
         List<AuditEventResponse> audits = userKeys.isEmpty()

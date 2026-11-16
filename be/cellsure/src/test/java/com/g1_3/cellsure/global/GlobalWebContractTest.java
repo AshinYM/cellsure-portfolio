@@ -9,6 +9,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,6 +23,7 @@ import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 import com.g1_3.cellsure.global.response.ApiResponse;
 
+@AutoConfigureMockMvc(addFilters = false)
 @WebMvcTest(controllers = GlobalWebContractTest.ContractTestController.class)
 @Import({JacksonConfig.class, GlobalWebContractTest.ContractTestController.class})
 class GlobalWebContractTest {

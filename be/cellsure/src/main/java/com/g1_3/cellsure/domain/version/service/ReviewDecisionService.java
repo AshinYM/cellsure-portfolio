@@ -75,6 +75,7 @@ public class ReviewDecisionService {
         ReviewEvent event = reviewEventRepository.save(
                 version.approve(parseRunId, ledger.getCurrentReviewEventId(), actorId, now));
         ledger.changeCurrentApproval(event.getId(), now);
+        ledger.fixPlanApprovalIfAbsent(event.getId(), now);
         return finish(AUDIT_APPROVED, event, version, ledger, actorId, now);
     }
 

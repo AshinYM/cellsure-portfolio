@@ -17,6 +17,8 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     List<AppUser> findByIdGreaterThanOrderByIdAsc(long cursor, Limit limit);
 
+    Optional<AppUser> findByOauthSubject(String oauthSubject);
+
     /** 같은 사용자의 배정 변경 요청이 동시에 와도 온 순서대로 반영되도록 사용자 행을 잠근다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from AppUser u where u.id = :id")
