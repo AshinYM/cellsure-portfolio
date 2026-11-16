@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -185,6 +186,27 @@ public class ParseViewQueryRepository {
                 .param("parseRunId", parseRunId)
                 .param("rowIds", dataRowIds)
                 .query((rs, rowNum) -> toCell(rs))
+                .list();
+    }
+
+    /** 갭 분석·기여 조회가 가리키는 셀들(API-GP-04·05) */
+    public List<CellResponse> findCellsByIds(Collection<Long> cellValueIds) {
+        if (cellValueIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient.sql("select " + CELL_COLUMNS + " from cell_values where cell_value_id in (:ids) order by cell_value_id")
+                .param("ids", List.copyOf(cellValueIds))
+                .query((rs, rowNum) -> toCell(rs))
+                .list();
+    }
+
+    public List<DataRowResponse> findRowsByIds(Collection<Long> dataRowIds) {
+        if (dataRowIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient.sql("select " + ROW_COLUMNS + " from data_rows where data_row_id in (:ids) order by data_row_id")
+                .param("ids", List.copyOf(dataRowIds))
+                .query((rs, rowNum) -> toRow(rs))
                 .list();
     }
 
