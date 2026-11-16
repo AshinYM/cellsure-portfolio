@@ -53,6 +53,17 @@ public class Ledger {
     protected Ledger() {
     }
 
+    /**
+     * 연초 계획 기준선이 아직 없으면 이 승인으로 정한다. 선택 절차는 D-14 미결이라 원장의 첫 승인을 잠정 기준선으로 둔다.
+     * 한 번 정한 기준선은 바꾸지 않는다(계획 승인 철회도 D-14로 막혀 있다).
+     */
+    public void fixPlanApprovalIfAbsent(Long reviewEventId, OffsetDateTime now) {
+        if (planReviewEventId == null) {
+            planReviewEventId = reviewEventId;
+            updatedAt = now;
+        }
+    }
+
     public void changeCurrentApproval(Long reviewEventId, OffsetDateTime now) {
         currentReviewEventId = reviewEventId;
         updatedAt = now;

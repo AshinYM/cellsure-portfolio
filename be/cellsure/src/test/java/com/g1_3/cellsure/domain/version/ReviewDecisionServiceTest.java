@@ -111,6 +111,23 @@ class ReviewDecisionServiceTest {
     }
 
     @Test
+    void 계획_기준선이_없는_원장의_첫_승인은_연초_계획_기준선이_된다() {
+        service.approve(VERSION_ID, PARSE_RUN_ID, 1, PLANNER_ID);
+
+        assertThat(ledger.getPlanReviewEventId()).isEqualTo(NEW_EVENT_ID);
+    }
+
+    @Test
+    void 계획_기준선이_있으면_다음_승인은_기준선을_바꾸지_않는다() {
+        ReflectionTestUtils.setField(ledger, "planReviewEventId", 300L);
+
+        ReviewDecisionResponse response = service.approve(VERSION_ID, PARSE_RUN_ID, 1, PLANNER_ID);
+
+        assertThat(ledger.getPlanReviewEventId()).isEqualTo(300L);
+        assertThat(response.ledger().planReviewEventId()).isEqualTo(300L);
+    }
+
+    @Test
     void 경영기획이_아니면_승인도_반려도_FORBIDDEN() {
         given(userQueryService.requirePlanner(UPLOADER_ID + 100))
                 .willThrow(new BusinessException(ErrorCode.FORBIDDEN));

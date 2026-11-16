@@ -37,18 +37,20 @@ Claude Code는 `.claude/settings.json`의 SessionStart 훅으로 시작·재개�
 
 - 맡은 영역 폴더(`be/`, `ai-data/`, `design-fe/`, `infra/`) 안에서만 수정합니다.
 - 다른 영역을 고쳐야 하면 먼저 사람에게 알리고, PR 본문 "영향 및 주의사항"에 그 영역과 이유를 따로 적습니다.
-- DB 스키마는 `docs/개발문서/04_ERD/`를 직접 고치지 않고 BE의 마이그레이션 파일로만 바꿉니다. ERD 반영이 필요하면 [변경요청.md](docs/개발문서/변경요청.md)에 적습니다.
-- API 요청·응답은 [OpenAPI](docs/개발문서/05_API/cellsure-openapi.yaml)가 기준입니다. 명세와 다르게 구현해야 하면 구현을 바꾸기 전에 변경 요청을 남깁니다.
+- DB 스키마는 `docs/개발문서/04_ERD/`를 직접 고치지 않고 BE의 마이그레이션 파일로만 바꿉니다. ERD 반영이 필요하면 PM에게 전달하고 필요시 Notion의 변경요청에 업데이트합니다.
+- API 요청·응답은 [OpenAPI](docs/개발문서/05_API/cellsure-openapi.yaml)가 기준입니다. 명세와 다르게 구현해야 하면 구현을 바꾸기 전에 PM에게 전달하고 필요시 Notion의 변경요청에 업데이트합니다.
 
 ### 공통 문서는 PM만 수정
 
 다음 파일은 PM만 수정합니다.
 
-- `docs/개발문서/` 아래 전체(기획서·WBS·명세·ERD·API·화면). 단, `변경요청.md`는 예외
+- `docs/개발문서/` 아래 전체(기획서·WBS·명세·ERD·API·화면)
 - `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/security.md`, `docs/git-commit-convention.md`
 - `.githooks/`, `.claude/settings.json`
 
-작업 중인 사람이 PM인지 모르면 묻습니다. PM이 아니면 위 파일을 고치지 않고, [변경요청.md](docs/개발문서/변경요청.md)에 한 줄을 추가해 같은 PR에 넣습니다. PM은 PR을 리뷰하면서 요청을 반영하거나 반려합니다.
+작업 중인 사람이 PM인지 모르면 묻습니다. PM이 아니면 위 파일을 직접 고치지 않고 변경이 필요한 내용을 PM에게 전달합니다. PM은 요청을 검토해 반영하거나 반려합니다.
+
+**변경요청은 Git에 올리지 않으며, 필요시 Notion에 업데이트합니다.** 변경요청 대장을 커밋하거나 같은 PR에 추가하지 않습니다. 기존 문서의 `변경요청.md` 등록 안내도 이 규칙으로 대체합니다. Notion에 실제로 쓰는 작업은 4장의 사람 확인 규칙과 대화에서 지정한 담당을 따릅니다.
 
 ## 3. 보안: 자료를 읽기 전에 묻기
 

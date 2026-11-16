@@ -43,7 +43,7 @@ class Attachment1SampleTest {
 
     @Test
     void 합성_샘플_7개의_입력_칸_조직_계정_기간_값_유형이_정답표와_일치한다() throws IOException {
-        List<Map<String, String>> truth = readTruth();
+        List<Map<String, String>> truth = readTruth(sampleDir);
         Map<String, ParsedWorkbook> results = parseAll(truth);
         // 팀Code 칸에 실본부코드를 넣은 오류 줄(README 오류 ②). 정답표는 원래 의도한 팀을 적어 두었으므로
         // 이 줄은 필드 비교에서 빼고, 파서가 그 칸을 코드표에 없는 코드로 경고했는지 본다.
@@ -77,9 +77,34 @@ class Attachment1SampleTest {
                 .isEmpty();
         assertThat(plantedCodeErrors).isNotEmpty().allSatisfy(t -> assertThat(results.get(t.get("파일")).warnings())
                 .anySatisfy(w -> {
-                    assertThat(w.code()).isEqualTo(ParseWarningCode.CODE_NOT_FOUND);
+                    assertThat(w.code()).isEqualTo(ParseWarningCode.CODE_LEVEL_MISMATCH);
                     assertThat(w.sheet() + "!" + w.cell()).isEqualTo(cellKey(t));
                 }));
+    }
+
+    /** CELL-90 완료 조건: 심은 오류 의심 사례가 확인 필요 칸으로 표시된다. 표시가 남는 칸은 심은 칸뿐이다. */
+    @Test
+    void 합성_샘플에_심은_오류_의심_사례만_확인_필요로_표시된다() throws IOException {
+        List<Map<String, String>> truth = readTruth(sampleDir);
+        Map<String, ParsedWorkbook> results = parseAll(truth);
+        // 입력 칸의 확인 필요 후보(확정 실적 변동)는 승인본과 비교해야 드러나서 CELL-89가 본다.
+        Map<String, ParseWarningCode> codeByKind = Map.of(
+                "입력 칸이 아닌 곳", ParseWarningCode.OUTSIDE_INPUT_CELL,
+                "코드", ParseWarningCode.CODE_LEVEL_MISMATCH);
+        List<String> planted = truth.stream()
+                .filter(t -> t.get("기대 상태").startsWith("확인 필요") && codeByKind.containsKey(t.get("칸 종류")))
+                .map(t -> t.get("파일") + " " + cellKey(t) + " " + codeByKind.get(t.get("칸 종류")))
+                .toList();
+        Set<ParseWarningCode> suspects = Set.of(ParseWarningCode.OUTSIDE_INPUT_CELL, ParseWarningCode.CODE_LEVEL_MISMATCH,
+                ParseWarningCode.CODE_TYPO, ParseWarningCode.CODE_NOT_FOUND, ParseWarningCode.VALUE_NOT_NUMERIC,
+                ParseWarningCode.VALUE_UNDECIDED);
+        List<String> flagged = new ArrayList<>();
+        results.forEach((file, result) -> result.warnings().stream().filter(w -> suspects.contains(w.code()))
+                .forEach(w -> flagged.add(file + " " + w.sheet() + "!" + w.cell() + " " + w.code())));
+
+        // 조직 3곳 v2 × (P열 입력, 팀Code 칸 실본부코드)
+        assertThat(planted).hasSize(6);
+        assertThat(flagged).containsExactlyInAnyOrderElementsOf(planted);
     }
 
     private Map<String, ParsedWorkbook> parseAll(List<Map<String, String>> truth) throws IOException {
@@ -112,7 +137,7 @@ class Attachment1SampleTest {
         return byCell;
     }
 
-    private List<Map<String, String>> readTruth() throws IOException {
+    static List<Map<String, String>> readTruth(Path sampleDir) throws IOException {
         List<String> lines = Files.readAllLines(sampleDir.resolve("정답표_첨부1.csv"), StandardCharsets.UTF_8);
         String[] header = lines.getFirst().replace("﻿", "").split(",", -1);
         // shortcut: 따옴표 안 쉼표를 처리하지 않는다. 비교하는 앞쪽 열에는 쉼표가 없다.
@@ -126,11 +151,11 @@ class Attachment1SampleTest {
         }).toList();
     }
 
-    private static String cellKey(Map<String, String> t) {
+    static String cellKey(Map<String, String> t) {
         return t.get("시트") + "!" + t.get("셀");
     }
 
-    private static String rowKey(Map<String, String> t) {
+    static String rowKey(Map<String, String> t) {
         return t.get("파일") + " " + t.get("시트") + " " + t.get("셀").replaceAll("\\D", "");
     }
 

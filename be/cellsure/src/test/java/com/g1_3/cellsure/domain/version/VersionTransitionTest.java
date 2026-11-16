@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -119,8 +120,16 @@ class VersionTransitionTest {
     }
 
     @Test
-    void 소명_제출은_상태_전이_규칙이_미결이라_허용_출발_상태가_없다() {
-        for (WorkflowStatus status : WorkflowStatus.values()) {
+    void 소명_제출은_검토_대기에서만_하고_상태를_그대로_둔다() {
+        DocumentVersion version = version(WorkflowStatus.PENDING_REVIEW);
+
+        ReviewEvent event = version.submit(61L, 7L, TestEntities.AT);
+
+        assertEvent(event, ReviewAction.SUBMIT, WorkflowStatus.PENDING_REVIEW, WorkflowStatus.PENDING_REVIEW);
+        assertThat(event.getParseRunId()).isEqualTo(61L);
+        assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.PENDING_REVIEW);
+        for (WorkflowStatus status : List.of(WorkflowStatus.APPROVED, WorkflowStatus.REJECTED,
+                WorkflowStatus.SUPERSEDED)) {
             assertThat(ReviewAction.SUBMIT.allowsFrom(status)).isFalse();
         }
     }

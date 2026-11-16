@@ -19,8 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -39,12 +37,11 @@ import com.g1_3.cellsure.domain.version.service.LedgerQueryService.LedgerFilter;
 import com.g1_3.cellsure.domain.version.service.LedgerQueryService.LedgerPage;
 import com.g1_3.cellsure.domain.version.service.Page;
 import com.g1_3.cellsure.domain.version.service.VersionAccessService;
-import com.g1_3.cellsure.global.config.JacksonConfig;
+import com.g1_3.cellsure.global.auth.ApiControllerTest;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
-@WebMvcTest(controllers = LedgerController.class)
-@Import(JacksonConfig.class)
+@ApiControllerTest(LedgerController.class)
 class LedgerControllerTest {
 
     static final OffsetDateTime AT = OffsetDateTime.parse("2026-11-12T09:00:00+09:00");

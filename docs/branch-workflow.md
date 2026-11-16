@@ -52,4 +52,4 @@ gh pr create --base backend
 
 ## 공통 규칙 반영
 
-CONTRIBUTING.md·AGENTS.md·공유 훅은 PM 관리 대상이다. 파트 통합 경로, merge 방식, 통합 브랜치 직접 push 방지 및 동기화 기준의 정렬 요청은 [공통 문서 변경 요청](개발문서/변경요청.md)에 남겼다. 현재 공유 pre-commit·pre-push 훅이 직접 커밋·push를 막는 대상은 main뿐이다. 문서 경로·동기화 안내 정렬은 반영했고, 파트 통합 브랜치의 직접 커밋·push 자동 차단은 미구현인 잔여 요청이다.
+CONTRIBUTING.md·AGENTS.md·공유 훅은 PM 관리 대상이다. 파트 통합 경로·merge 방식·동기화 기준과 통합 브랜치 직접 커밋·push 방지의 변경요청은 Git에 올리지 않으며 필요시 Notion에 업데이트한다. 현재 공유 pre-commit·pre-push 훅이 직접 커밋·push를 막는 대상은 main뿐이다. 문서 경로·동기화 안내 정렬은 반영했고, 파트 통합 브랜치의 직접 커밋·push 자동 차단은 미구현인 잔여 요청이다.

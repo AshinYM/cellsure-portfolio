@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.domain.version.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,6 +16,9 @@ public interface DocumentVersionRepository extends JpaRepository<DocumentVersion
     Optional<DocumentVersion> findTopByLedgerIdOrderByVersionNoDesc(Long ledgerId);
 
     List<DocumentVersion> findByLedgerIdOrderByVersionNoAsc(Long ledgerId);
+
+    /** 회차 제출 대상에 귀속된 버전(API-SY-02) */
+    List<DocumentVersion> findByCycleTargetIdInOrderByVersionNoAsc(Collection<Long> cycleTargetIds);
 
     List<DocumentVersion> findByLedgerIdAndWorkflowStatus(Long ledgerId, WorkflowStatus workflowStatus);
 

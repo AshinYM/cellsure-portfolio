@@ -1,0 +1,77 @@
+package com.g1_3.cellsure.global.auth;
+
+import java.io.IOException;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+
+import com.g1_3.cellsure.global.error.ErrorCode;
+import com.g1_3.cellsure.global.response.ApiResponse;
+
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 인증(CELL-133, FR-M8-01, API-AUTH-01·02). 같은 도메인 서버 세션 쿠키 + Google OIDC 로그인, CSRF는 쿠키(XSRF-TOKEN)→헤더(X-XSRF-TOKEN).
+ * 로그인 시작·콜백만 미인증으로 열고, 나머지 API는 인증이 없으면 로그인 화면으로 보내지 않고 401 JSON을 준다.
+ * 세션 쿠키 속성(HttpOnly·Secure·SameSite=Lax)은 application.yml의 server.servlet.session.cookie에 있다.
+ */
+@Configuration
+public class SecurityConfig {
+
+    static final String AUTH_BASE = "/api/v1/auth";
+    /** 로그인 성공·실패 뒤 돌아갈 FE 경로. 외부 주소로 보내지 않도록 고정 경로만 쓴다. */
+    static final String AFTER_LOGIN = "/";
+    static final String AFTER_LOGIN_FAILURE = "/?login=failed";
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http, GoogleOidcUserService googleOidcUserService,
+            JsonMapper jsonMapper, @Value("${cellsure.auth.dev-user-header:false}") boolean devUserHeader) {
+        http
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(AUTH_BASE + "/**").permitAll()
+                        .anyRequest().authenticated())
+                .oauth2Login(login -> login
+                        // 명세 경로: GET /api/v1/auth/google, GET /api/v1/auth/google/callback
+                        // loginPage를 지정해야 Spring 기본 /login 화면이 생기지 않는다.
+                        .loginPage(AUTH_BASE + "/google")
+                        .authorizationEndpoint(endpoint -> endpoint.baseUri(AUTH_BASE))
+                        .redirectionEndpoint(endpoint -> endpoint.baseUri(AUTH_BASE + "/*/callback"))
+                        .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
+                        .defaultSuccessUrl(AFTER_LOGIN, true)
+                        .failureUrl(AFTER_LOGIN_FAILURE))
+                .csrf(csrf -> csrf.spa())
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, e) ->
+                                writeError(response, jsonMapper, ErrorCode.UNAUTHENTICATED))
+                        .accessDeniedHandler((request, response, e) ->
+                                writeError(response, jsonMapper, ErrorCode.FORBIDDEN)))
+                // 명세에 없는 기본 화면·경로는 열지 않는다.
+                .logout(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable);
+        if (devUserHeader) {
+            log.warn("cellsure.auth.dev-user-header가 켜져 있습니다. X-User-Id 헤더로 아무 사용자나 될 수 있으니 운영에서는 끄세요.");
+            http.addFilterBefore(new DevUserHeaderFilter(), AnonymousAuthenticationFilter.class);
+        }
+        return http.build();
+    }
+
+    private static void writeError(HttpServletResponse response, JsonMapper jsonMapper, ErrorCode code)
+            throws IOException {
+        response.setStatus(code.status().value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+        jsonMapper.writeValue(response.getOutputStream(), ApiResponse.fail(code, code.defaultMessage()));
+    }
+}

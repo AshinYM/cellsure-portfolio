@@ -15,6 +15,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.g1_3.cellsure.domain.user.entity.AppUser;
 import com.g1_3.cellsure.domain.user.entity.MemberResponsibility;
 import com.g1_3.cellsure.domain.user.entity.OrganizationMember;
+import com.g1_3.cellsure.domain.user.entity.UserRole;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
@@ -78,6 +79,18 @@ class VersionAccessServiceTest {
 
         assertThat(access.visibleOrganizationIds(3L)).contains(Set.of());
         assertErrorCode(() -> access.requireLedger(3L, OWN_LEDGER), ErrorCode.FORBIDDEN);
+    }
+
+    @Test
+    void 역할_미지정_계정은_조직_배정이_남아_있어도_어떤_원장도_볼_수_없다() {
+        AppUser unassigned = mock(AppUser.class);
+        given(unassigned.getRole()).willReturn(UserRole.UNASSIGNED);
+        given(userQueryService.requireActiveUser(4L)).willReturn(unassigned);
+        given(memberRepository.findByAppUserIdAndActiveTrue(4L)).willReturn(List.of(
+                OrganizationMember.create(OWN_ORG, 4L, MemberResponsibility.PRIMARY, true, TestEntities.AT)));
+
+        assertThat(access.visibleOrganizationIds(4L)).contains(Set.of());
+        assertErrorCode(() -> access.requireLedger(4L, OWN_LEDGER), ErrorCode.FORBIDDEN);
     }
 
     @Test
