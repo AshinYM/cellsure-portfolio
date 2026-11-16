@@ -64,7 +64,9 @@ python3 infra/scripts/verify_java_runtime.py
 
 [EKS 확인 목록·순서](docs/monday-checklist.md) · [Jira 등록 초안](docs/jira-tasks.md)
 
-`infra/k8s/backend.yaml.example`은 검토용이며 실제 클러스터에 적용하지 않았습니다. namespace/image와 제공 환경의 quota·네트워크·서비스 계정 정책을 확인한 뒤 사용합니다. 클러스터·Secret·S3·Gmail·OAuth에는 아직 연결하지 않았습니다.
+`infra/k8s/backend.yaml.example`은 검토용이며 실제 클러스터에 적용하지 않았습니다. namespace/image와 제공 환경의 quota·네트워크·서비스 계정 정책을 확인한 뒤 사용합니다.
+
+2026-11-16 기준 제공 Namespace의 RDS·S3 설정 리소스와 Google OAuth Secret을 준비했습니다. RDS 읽기 전용 접속은 확인했고, 템플릿에는 Secret·ConfigMap·ServiceAccount 참조를 반영했습니다. 제품앱 배포·S3 저장 구현·로그인 통합 검증은 남아 있습니다. [RDS·S3 연결 안내](docs/cloud-connections.md) · [Google 로그인 설정](docs/google-oauth.md)을 확인합니다.
 
 원본 파일은 S3 보관 방향입니다. 실제 클러스터 접속 파일·클라우드 키·비밀값은 저장소에 넣지 않습니다. 비밀값이 없는 설정 예시와 실제 설정을 구분합니다.
 
