@@ -26,7 +26,7 @@
 5. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
 6. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
 
-Claude Code는 세션을 열 때 `.claude/settings.json`의 SessionStart 훅이 3번의 스크립트 확인을 자동으로 실행합니다. 뒤처져 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다(세션마다 한 번). 파트 기준 추가 비교는 Claude Code도 직접 합니다. 훅이 없는 도구(Codex, agy 등)는 3번을 직접 실행하고 위 질문 규칙을 스스로 지킵니다.
+Claude Code는 `.claude/settings.json`의 SessionStart 훅으로 시작·재개·새 대화(`/clear`)·압축·분기 때 3번을 확인합니다. 새 세션에는 검사 상태를 만들고, 같은 세션에서 이미 받은 동기화 답변은 재개·압축 후에도 유지합니다. 뒤처져 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다. 파트 기준 추가 비교는 Claude Code도 직접 합니다. `--claude-gate`는 Claude Code의 `AskUserQuestion` 전용이므로 Codex(`.codex/hooks.json`)·agy 등 다른 도구는 게이트 훅을 이관·복사하지 말고, `python3 .githooks/check-sync`를 직접 실행해(또는 `SessionStart` 경고만 두고) 위 질문 규칙을 스스로 지킵니다.
 
 ## 2. 기준 문서와 변경 범위
 
@@ -85,6 +85,7 @@ Claude Code는 세션을 열 때 `.claude/settings.json`의 SessionStart 훅이 
 이 저장소는 Private이라 Actions 사용량과 artifact·캐시 저장 용량(무료 0.5GB)을 팀이 함께 씁니다. 다음 작업은 **하기 전에** 알립니다.
 
 - 워크플로를 실행시키는 push·PR
+- 수동 워크플로 실행(`workflow_dispatch`)
 - 워크플로 파일의 추가·수정
 - artifact 업로드나 캐시 추가
 
@@ -99,10 +100,12 @@ gh api repos/SKALA4-YS/CELLSURE/actions/cache/usage
 
 | 워크플로 | 실행 조건 |
 | --- | --- |
-| `backend.yml` | PR·main push 중 `be/**`, 백엔드 Dockerfile·빌드 스크립트 변경 |
-| `frontend.yml` | PR·main push 중 `design-fe/**`, 프론트 빌드 스크립트 변경 |
-| `infra.yml` | PR·main push 중 `infra/**`, `.gitignore` 변경 |
-| `hello-deploy.yml` | `chore/CELL-23-cloud-onboarding` push 중 hello 컨테이너 변경 |
+| `backend.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `be/**`, `infra/containers/backend.Dockerfile`, `infra/scripts/build_backend.py`, `infra/scripts/tests/test_build_backend.py`, `.github/workflows/backend.yml` 변경 |
+| `frontend.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `design-fe/**`, `infra/scripts/build_frontend.py`, `.github/workflows/frontend.yml` 변경 |
+| `infra.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `infra/**`, `.github/workflows/infra.yml`, `.gitignore` 변경 |
+| `hello-deploy.yml` | `chore/CELL-23-cloud-onboarding` push 중 `infra/containers/hello/**`, `.github/workflows/hello-deploy.yml` 변경 |
+
+네 워크플로 모두 `workflow_dispatch` 수동 실행을 지원합니다. `hello-deploy.yml`의 배포 job은 수동 실행도 `chore/CELL-23-cloud-onboarding` 브랜치에서만 실행됩니다. 실행 전 사용량·저장량 고지는 수동 실행에도 적용합니다.
 
 CI가 필요 없는 변경이면 커밋 메시지 **본문**에 `[skip ci]`를 넣을지 제안합니다(제목 50자 규칙 때문에 제목에는 넣지 않습니다).
 
@@ -146,14 +149,15 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 ### 영역별
 
 - **BE (`be/`, Java 21 + Spring Boot + Gradle)**: 값 타입과 DTO는 `record`를 쓰고 필드는 기본적으로 `final`로 둡니다. 공개 API는 `List.copyOf()` 같은 방어 복사본을 반환합니다. 금액·수치는 `double`이 아니라 `BigDecimal`로 다룹니다.
-- **FE (`design-fe/`, React + Vite)**: 브라우저 코드와 환경변수에 비밀값을 넣지 않습니다. TypeScript 여부와 세부 규칙은 앱을 처음 만들 때 정합니다.
-- **AI/Data (`ai-data/`)**: 언어와 런타임이 아직 정해지지 않았습니다. 정해지면 이 절에 추가합니다.
+- **FE (`design-fe/`, TypeScript + React + Vite, Node 24.22.2)**: 브라우저 코드와 환경변수에 비밀값을 넣지 않습니다. 세부 설정·Astryx 기준·`npm run test:ci` 커버리지 기준은 `design-fe/README.md`를 따릅니다.
+- **AI/Data (`ai-data/`, Python)**: 현재 합성 데이터·임계 프로필 등 Python 스크립트와 `unittest` 테스트(`python3 -m unittest discover -s ai-data/tests`)가 있습니다. 구성·자료 취급은 `ai-data/README.md`를 따릅니다. 첨부1 양식 파서는 `be/cellsure/`의 Java 코드이며, AI/Data 폴더를 별도 API 서버로 정한 것은 아닙니다.
 
 ### LLM API 사용
 
 팀 LLM API 예산은 **월 $350**입니다(코딩 에이전트 비용과 별개).
 
-- 값은 코드로 읽고, LLM은 구조 인식(머리글·계정 계층 해석 등)에만 씁니다. 셀 값·금액을 LLM이 만들거나 고치게 하지 않습니다.
+- MVP의 엑셀 구조 인식·값 판독·정규화·갭·승인 업무는 LLM 없이 양식 설정과 코드로 구현합니다(기획서 GR-4·5, 11.1).
+- LLM은 기획서 8·9장의 허용 범위인 개발용 합성 데이터의 산출근거·사유 문구(M7-1), 고도화 Agent의 질문 해석·조회·글 검색·요약(M6)과 연간 갭 분석·제언(E4)에 씁니다. 셀 값·금액을 LLM이 만들거나 고치게 하지 않으며, Agent가 답하는 숫자는 DB 조회 결과만 씁니다. 실제 데이터가 닿는 운영은 로컬 모델 원칙을 따릅니다.
 - 테스트와 CI에서는 실제 LLM API를 부르지 않습니다. 녹화한 응답이나 목(mock)을 씁니다.
 - 모델을 바꾸거나 LLM 호출을 새로 추가하면 PR 본문에 호출 위치, 모델, 호출 1회 예상 토큰·비용을 적습니다.
 - API 키는 환경변수로만 받고, 프롬프트·응답 로그에 현업 원본이나 개인정보를 남기지 않습니다.
