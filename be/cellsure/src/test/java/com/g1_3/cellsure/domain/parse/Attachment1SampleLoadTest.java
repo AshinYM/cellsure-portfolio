@@ -23,8 +23,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.gap.entity.ComparisonKind;
+import com.g1_3.cellsure.domain.gap.service.ConfirmedValueCheck;
+import com.g1_3.cellsure.domain.gap.service.ConfirmedValueCheck.Change;
+import com.g1_3.cellsure.domain.gap.service.GapCellDraft;
+import com.g1_3.cellsure.domain.gap.service.GapEngine;
+import com.g1_3.cellsure.domain.gap.service.GapPolicy;
+import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository;
+import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.ConfirmedValueChange;
 import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService;
 import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService.LoadResult;
+import com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository;
+import com.g1_3.cellsure.domain.version.service.ComparableCell;
 
 /**
  * CELL-65 완료 조건을 합성 샘플 7개로 확인한다: 정답표의 입력·빈 칸이 모두 같은 시트·셀로 적재되고,
@@ -45,6 +55,12 @@ class Attachment1SampleLoadTest {
 
     @Autowired
     WorkbookLoadService loadService;
+
+    @Autowired
+    ParsedDataQueryRepository parsedDataQueryRepository;
+
+    @Autowired
+    ParseResultRepository parseResultRepository;
 
     @Test
     void 합성_샘플_7개의_입력_칸이_정답_값으로_추적_가능하게_적재된다() throws IOException {
@@ -79,6 +95,55 @@ class Attachment1SampleLoadTest {
         assertThat(compared).isGreaterThan(4000);
         assertThat(mismatches).as(mismatches.size() + "칸 불일치\n" + String.join("\n", mismatches.stream().limit(20).toList()))
                 .isEmpty();
+    }
+
+    /**
+     * CELL-89 완료 조건: 심은 확정값 변동(v2의 '25년 실적 한 칸)이 갭이 아니라 확인 필요 칸으로 표시된다.
+     * 비교 기준은 같은 조직의 v1(직전 승인본)이고, 오류를 고친 v2r은 변동이 없어야 한다.
+     */
+    @Test
+    void 심은_확정값_변동만_승인본_대비_확인_필요로_남고_갭이_아니다() throws IOException {
+        List<Map<String, String>> truth = Attachment1SampleTest.readTruth(sampleDir);
+        Map<String, Long> runByFile = loadAll(truth, insertTemplateRevision());
+        List<String> planted = truth.stream()
+                .filter(t -> t.get("사례 종류").startsWith("확정값 변동"))
+                .map(t -> t.get("파일") + " " + Attachment1SampleTest.cellKey(t) + " " + t.get("비교 기준 값") + "→" + t.get("값"))
+                .toList();
+        GapPolicy syn01 = new GapPolicy(new BigDecimal("0.05"), new BigDecimal("20000"), "OR");
+
+        List<String> flagged = new ArrayList<>();
+        for (String file : runByFile.keySet().stream().filter(f -> !f.endsWith("_v1.xlsx")).sorted().toList()) {
+            long current = runByFile.get(file);
+            long baseline = runByFile.get(file.replaceFirst("_v2r?\\.xlsx$", "_v1.xlsx"));
+            List<ComparableCell> baselineCells = parsedDataQueryRepository.findCells(baseline, null, null);
+            List<ComparableCell> currentCells = parsedDataQueryRepository.findCells(current, null, null);
+            List<Change> changes = ConfirmedValueCheck.compare(baselineCells, currentCells);
+            Set<Long> gapCells = GapEngine.compare(ComparisonKind.PREVIOUS_VS_CURRENT, baselineCells, currentCells, syn01)
+                    .stream().map(GapCellDraft::currentCellValueId).collect(Collectors.toSet());
+            assertThat(changes).allSatisfy(c -> assertThat(gapCells).doesNotContain(c.current().cellValueId()));
+
+            parseResultRepository.insertConfirmedValueChanges(current, baseline, changes.stream()
+                    .map(c -> new ConfirmedValueChange(c.current().dataRowId(), c.current().cellValueSourceCell(),
+                            Map.of("message", "확정값 변동")))
+                    .toList());
+            Map<String, String> sheetByRange = new HashMap<>();
+            jdbc.query("""
+                    select i.parse_issue_source_range, s.version_sheet_sheet_name from parse_issues i
+                    join version_sheets s on s.version_sheet_id = i.version_sheet_id
+                    where i.current_parse_run_id = ? and i.baseline_parse_run_id = ?
+                      and i.parse_issue_issue_type = 'CONFIRMED_VALUE_CHANGED'
+                    """, rs -> {
+                sheetByRange.put(rs.getString(1), rs.getString(2));
+            }, current, baseline);
+            changes.forEach(c -> flagged.add(file + " " + sheetByRange.get(c.current().cellValueSourceCell()) + "!"
+                    + c.current().cellValueSourceCell() + " "
+                    + c.baseline().cellValueNormalizedValue().stripTrailingZeros().toPlainString() + "→"
+                    + c.current().cellValueNormalizedValue().stripTrailingZeros().toPlainString()));
+        }
+
+        // 조직 3곳의 v2마다 1칸. v2r은 0칸
+        assertThat(planted).hasSize(3);
+        assertThat(flagged).containsExactlyInAnyOrderElementsOf(planted);
     }
 
     private Map<String, Long> loadAll(List<Map<String, String>> truth, long revision) throws IOException {

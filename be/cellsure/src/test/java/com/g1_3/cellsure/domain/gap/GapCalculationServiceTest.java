@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,8 @@ import com.g1_3.cellsure.domain.gap.service.GapCalculationService;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
+import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository;
+import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.ConfirmedValueChange;
 import com.g1_3.cellsure.domain.version.dto.CellResponse;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
@@ -74,6 +77,7 @@ class GapCalculationServiceTest {
     @Mock GapComparisonRepository gapComparisonRepository;
     @Mock GapCellRepository gapCellRepository;
     @Mock NotificationService notificationService;
+    @Mock ParseResultRepository parseResultRepository;
 
     GapCalculationService service;
     DocumentVersion version;
@@ -82,7 +86,7 @@ class GapCalculationServiceTest {
     void setUp() {
         service = new GapCalculationService(documentVersionRepository, ledgerRepository, reviewEventRepository,
                 parsedDataQueryRepository, gapContextQueryRepository, gapComparisonRepository, gapCellRepository,
-                notificationService, CLOCK);
+                notificationService, parseResultRepository, CLOCK);
         version = DocumentVersion.create(LEDGER_ID, 1L, CYCLE_TARGET_ID, 3, 22L, BASELINE_EVENT, "", null,
                 WorkflowStatus.PENDING_REVIEW, 7L, OffsetDateTime.now(CLOCK));
         ReflectionTestUtils.setField(version, "id", VERSION_ID);
@@ -135,6 +139,42 @@ class GapCalculationServiceTest {
         assertThat(saved.getAllValues()).flatExtracting(cells -> cells).allMatch(GapCell::isExceedsThreshold);
         verify(notificationService).request(new NotificationTarget(VERSION_ID, ORG_ID), NotificationKind.PING, null,
                 null, 900L, OffsetDateTime.now(CLOCK));
+    }
+
+    @Test
+    void 직전_승인본_대비_마감_실적_변동은_갭이_아니라_확인_필요로_남긴다() {
+        givenReadyToCalculate();
+        // 같은 줄의 '25년 3월 실적이 승인본 500에서 520으로 바뀜(오류 정의서 F3)
+        given(parsedDataQueryRepository.findCells(BASELINE_RUN, null, null))
+                .willReturn(List.of(cell(2L, "ESTIMATE", "140"), actual(4L, "500")));
+        given(parsedDataQueryRepository.findCells(CURRENT_RUN, null, null))
+                .willReturn(List.of(cell(3L, "ESTIMATE", "150"), actual(5L, "520")));
+
+        service.calculate(VERSION_ID);
+
+        verify(parseResultRepository).insertConfirmedValueChanges(CURRENT_RUN, BASELINE_RUN, List.of(
+                new ConfirmedValueChange(5L, "U11", Map.of(
+                        "message", "마감된 실적이 승인본과 다릅니다: 500 → 520",
+                        "period", "2025-03", "baseline_value", "500", "current_value", "520"))));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<GapCell>> saved = ArgumentCaptor.forClass(List.class);
+        verify(gapCellRepository, org.mockito.Mockito.times(2)).saveAll(saved.capture());
+        assertThat(saved.getAllValues().get(1)).singleElement()
+                .satisfies(c -> assertThat(c.getDeltaValue()).isEqualByComparingTo("10"));
+    }
+
+    @Test
+    void 직전_승인본이_없으면_확정값_변동을_보지_않는다() {
+        given(ledgerRepository.findByIdForUpdate(LEDGER_ID)).willReturn(Optional.of(ledger(PLAN_EVENT)));
+        ReflectionTestUtils.setField(version, "comparisonBaselineReviewEventId", null);
+        given(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID)).willReturn(Optional.of(CURRENT_RUN));
+        given(gapContextQueryRepository.findPolicyForCycleTarget(CYCLE_TARGET_ID)).willReturn(Optional.of(policy()));
+        given(reviewEventRepository.findById(PLAN_EVENT)).willReturn(Optional.of(event(PLAN_EVENT, PLAN_RUN)));
+        given(parsedDataQueryRepository.findCells(any(), any(), any())).willReturn(List.of());
+
+        service.calculate(VERSION_ID);
+
+        verifyNoInteractions(parseResultRepository);
     }
 
     @Test
@@ -235,6 +275,12 @@ class GapCalculationServiceTest {
     private static ComparableCell cell(long id, String valueType, String value) {
         return new ComparableCell("T-01", new CellResponse(id, 1L, id, "E5", MAY, MAY.withDayOfMonth(31), "MONTH",
                 valueType, "AMOUNT", "KRW_THOUSAND", new BigDecimal(value), value, BigDecimal.ONE, "RECOGNIZED"));
+    }
+
+    private static ComparableCell actual(long id, String value) {
+        LocalDate march = LocalDate.of(2025, 3, 1);
+        return new ComparableCell("T-02", new CellResponse(id, 1L, id, "U11", march, march.withDayOfMonth(31), "MONTH",
+                "ACTUAL", "AMOUNT", "KRW_THOUSAND", new BigDecimal(value), value, BigDecimal.ONE, "RECOGNIZED"));
     }
 
     private static <T> T newInstance(Class<T> type) {
