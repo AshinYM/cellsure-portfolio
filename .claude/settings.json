@@ -10,11 +10,11 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup|resume",
+        "matcher": "startup|resume|clear|compact|fork",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.githooks/check-sync\" --claude",
+            "command": "python3 -c 'import json, os, subprocess, sys; data = sys.stdin.read(); event = json.loads(data or \"{}\"); root = os.environ.get(\"CLAUDE_PROJECT_DIR\") or subprocess.run([\"git\", \"-C\", event.get(\"cwd\") or os.getcwd(), \"rev-parse\", \"--show-toplevel\"], capture_output=True, text=True, check=True).stdout.strip(); sys.exit(subprocess.run([sys.executable, os.path.join(root, \".githooks/check-sync\"), *sys.argv[1:]], input=data, text=True, cwd=root).returncode)' --claude",
             "timeout": 20
           }
         ]
@@ -26,8 +26,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.githooks/check-sync\" --claude-gate",
-            "timeout": 10
+            "command": "python3 -c 'import json, os, subprocess, sys; data = sys.stdin.read(); event = json.loads(data or \"{}\"); root = os.environ.get(\"CLAUDE_PROJECT_DIR\") or subprocess.run([\"git\", \"-C\", event.get(\"cwd\") or os.getcwd(), \"rev-parse\", \"--show-toplevel\"], capture_output=True, text=True, check=True).stdout.strip(); sys.exit(subprocess.run([sys.executable, os.path.join(root, \".githooks/check-sync\"), *sys.argv[1:]], input=data, text=True, cwd=root).returncode)' --claude-gate",
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       }
@@ -38,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.githooks/check-sync\" --claude-gate",
+            "command": "python3 -c 'import json, os, subprocess, sys; data = sys.stdin.read(); event = json.loads(data or \"{}\"); root = os.environ.get(\"CLAUDE_PROJECT_DIR\") or subprocess.run([\"git\", \"-C\", event.get(\"cwd\") or os.getcwd(), \"rev-parse\", \"--show-toplevel\"], capture_output=True, text=True, check=True).stdout.strip(); sys.exit(subprocess.run([sys.executable, os.path.join(root, \".githooks/check-sync\"), *sys.argv[1:]], input=data, text=True, cwd=root).returncode)' --claude-gate",
             "timeout": 10
           }
         ]

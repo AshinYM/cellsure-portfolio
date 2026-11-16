@@ -8,10 +8,10 @@
 --claude-gate: 뒤처졌는데 아직 사람에게 동기화를 묻지 않았으면 질문 도구 말고는 모두 막는다.
 '동기화' 질문에 답을 받으면(PostToolUse) 그 세션은 연다. fetch하지 않고 로컬 refs로만 비교한다.
 """
+import hashlib
 import json
 import os
 import pathlib
-import re
 import subprocess
 import sys
 
@@ -20,13 +20,14 @@ BASE_BRANCH = "main"
 FETCH_TIMEOUT_SEC = 10
 QUESTION_TOOL = "AskUserQuestion"
 SYNC_KEYWORD = "동기화"
+SYNC_CHOICES = {"맞추고 진행", "이대로 진행"}
 ACK_DIR = "claude-sync-ack"
 ASK_FIRST = (f"다른 도구를 쓰기 전에 {QUESTION_TOOL}로 header '{SYNC_KEYWORD}' 질문을 하세요. "
-             "선택지: '맞추고 진행'(위 명령을 에이전트가 실행) / '이대로 진행'. 답을 받기 전에는 훅이 다른 도구를 막습니다.")
+             "선택지: '맞추고 진행'(기준 브랜치·이력에 맞춰 동기화) / '이대로 진행'. 답을 받기 전에는 훅이 다른 도구를 막습니다.")
 
 
-def git(*args):
-    result = subprocess.run(["git", *args], capture_output=True, text=True)
+def git(*args, cwd=None):
+    result = subprocess.run(["git", *args], capture_output=True, text=True, cwd=cwd)
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
@@ -42,7 +43,9 @@ def fetch_ok():
 
 def commits_behind(ref):
     count = git("rev-list", "--count", f"HEAD..{ref}")
-    return int(count) if count else 0
+    if not count.isdigit():
+        raise ValueError(f"[sync] {ref}의 동기화 여부를 확인하지 못했습니다(원격 ref·이력 확인).")
+    return int(count)
 
 
 def base_message(branch):
@@ -53,7 +56,7 @@ def base_message(branch):
     if branch == BASE_BRANCH:
         fix = f"git pull --ff-only {REMOTE} {BASE_BRANCH}"
     else:
-        fix = f"git rebase {base} (이미 push한 브랜치면 git merge {base})"
+        fix = "작업 기준 브랜치·분기 이력을 확인하고 공유 이력을 보존해 반영(AGENTS.md 1·9장)"
     return f"[sync] {base}에 이 브랜치({branch or 'HEAD'})에 없는 커밋이 {behind}개 있습니다. 작업 전에 맞추세요: {fix}"
 
 
@@ -64,44 +67,69 @@ def upstream_message():
     behind = commits_behind(upstream)
     if not behind:
         return None
-    return f"[sync] {upstream}에 로컬에 없는 커밋이 {behind}개 있습니다(같은 브랜치에 다른 push). git pull --rebase로 맞추세요."
+    return f"[sync] {upstream}에 로컬에 없는 커밋이 {behind}개 있습니다(같은 브랜치에 다른 push). fast-forward 가능 여부·분기 이력 확인 후 공유 이력 보존 방식으로 맞추세요."
 
 
 def collect_messages(fetch=True):
     if git("rev-parse", "--is-inside-work-tree") != "true" or REMOTE not in git("remote").split():
-        return []
+        return [f"[sync] {REMOTE} 저장소의 동기화 여부를 확인하지 못했습니다(작업 경로·원격 설정 확인)."]
     if fetch and not fetch_ok():
         return [f"[sync] {REMOTE}에서 최신 상태를 받아오지 못해 동기화 여부를 확인하지 못했습니다(네트워크·인증 확인)."]
-    messages = [m for m in (base_message(git("branch", "--show-current")), upstream_message()) if m]
+    try:
+        messages = [m for m in (base_message(git("branch", "--show-current")), upstream_message()) if m]
+    except ValueError as error:
+        return [str(error)]
     if not messages:
         return []
     # 로컬 작업 중 변경은 GitHub와 다른 게 당연하므로 알리지 않는다. 맞출 때 stash는 AGENTS.md 1장대로 에이전트가 한다
-    messages.append("[sync] 에이전트는 사람에게 먼저 묻고, '맞추고 진행'을 고른 경우에만 위 명령을 실행합니다(AGENTS.md 1장).")
+    messages.append("[sync] 에이전트는 사람에게 먼저 묻고, '맞추고 진행'을 고른 경우에만 기준 브랜치·이력에 맞춰 동기화합니다(AGENTS.md 1장).")
     return messages
 
 
 def ack_path(session_id):
-    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", session_id or "unknown")
-    return pathlib.Path(git("rev-parse", "--git-path", ACK_DIR)) / safe_id
+    if not isinstance(session_id, str) or not session_id.strip():
+        raise ValueError("세션 ID가 없습니다.")
+    directory = git("rev-parse", "--git-path", ACK_DIR)
+    if not directory:
+        raise ValueError("저장소를 확인할 수 없습니다.")
+    return pathlib.Path(directory) / hashlib.sha256(session_id.encode()).hexdigest()
 
 
-def is_sync_question(tool_input):
-    return SYNC_KEYWORD in json.dumps(tool_input, ensure_ascii=False)
+def acknowledged(path):
+    try:
+        return path.read_text(encoding="utf-8").strip() in SYNC_CHOICES
+    except FileNotFoundError:
+        return False
 
 
-def gate(event):
-    tool = event.get("tool_name", "")
-    if tool == QUESTION_TOOL:
-        if event.get("hook_event_name") == "PostToolUse" and is_sync_question(event.get("tool_input")):
-            path = ack_path(event.get("session_id"))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch()
+def sync_answer(event):
+    tool_input, response = event.get("tool_input"), event.get("tool_response")
+    if not isinstance(tool_input, dict) or not isinstance(response, dict):
         return None
-    if ack_path(event.get("session_id")).exists():
+    if response.get("afkTimeoutMs") is not None:
         return None
-    messages = collect_messages(fetch=False)
-    if not messages:
+    questions, answers = tool_input.get("questions"), response.get("answers")
+    if not isinstance(questions, list) or not isinstance(answers, dict):
         return None
+    annotations = response.get("annotations", {})
+    if not isinstance(annotations, dict):
+        return None
+    for question in questions:
+        if not isinstance(question, dict) or question.get("header") != SYNC_KEYWORD:
+            continue
+        text = question.get("question")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        annotation = annotations.get(text, {})
+        if not isinstance(annotation, dict) or annotation.get("unanswered") in ("skipped", "dismissed", "replied_in_chat"):
+            continue
+        answer = answers.get(text)
+        if isinstance(answer, str) and answer.strip() in SYNC_CHOICES:
+            return answer.strip()
+    return None
+
+
+def deny(messages):
     return {"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
@@ -109,30 +137,93 @@ def gate(event):
     }}
 
 
-def main(argv):
-    if "--claude-gate" in argv:
-        try:
-            event = json.load(sys.stdin)
-        except json.JSONDecodeError:
-            return 0  # 입력이 깨졌으면 막지 않는다. 경고는 SessionStart가 이미 냈다
-        decision = gate(event)
-        if decision:
-            print(json.dumps(decision, ensure_ascii=False))
-        return 0
-    messages = collect_messages()
+def gate(event):
+    path = ack_path(event.get("session_id"))
+    tool = event.get("tool_name", "")
+    if tool == QUESTION_TOOL:
+        answer = sync_answer(event)
+        if event.get("hook_event_name") == "PostToolUse" and answer:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(answer, encoding="utf-8")
+        return None
+    if acknowledged(path):
+        return None
+    pending = path.with_suffix(".pending")
+    if not pending.exists():
+        return deny(["[sync] 이 세션의 시작 검사를 확인하지 못했습니다. SessionStart 훅을 확인하세요."])
+    messages = json.loads(pending.read_text(encoding="utf-8"))
+    if not isinstance(messages, list) or any(not isinstance(message, str) for message in messages):
+        raise ValueError("세션 검사 상태가 유효하지 않습니다.")
+    messages = messages or collect_messages(fetch=False)
     if not messages:
-        return 0
+        return None
+    return deny(messages)
+
+
+def read_event():
+    event = json.load(sys.stdin)
+    if not isinstance(event, dict):
+        raise ValueError("훅 입력은 JSON 객체여야 합니다.")
+    return event
+
+
+def select_repository(event):
+    directory = event.get("cwd")
+    if directory is None:
+        return
+    if not isinstance(directory, str) or not pathlib.Path(directory).is_dir():
+        raise ValueError("훅 작업 경로가 유효하지 않습니다.")
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not common:
+        raise ValueError("프로젝트 저장소를 확인할 수 없습니다.")
+    # 같은 저장소의 worktree만 따라가고, 저장소 밖으로 cd해도 원래 프로젝트를 검사한다.
+    if git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=directory) == common:
+        os.chdir(directory)
+
+
+def session_output(messages):
     text = "\n".join(messages)
-    if "--claude" in argv:
-        print(json.dumps({
-            "systemMessage": text,
-            "hookSpecificOutput": {
-                "hookEventName": "SessionStart",
-                "additionalContext": text + "\n" + ASK_FIRST,
-            },
-        }, ensure_ascii=False))
+    return {
+        "systemMessage": text,
+        "hookSpecificOutput": {
+            "hookEventName": "SessionStart",
+            "additionalContext": text + "\n" + ASK_FIRST,
+        },
+    }
+
+
+def session_start(event):
+    path = ack_path(event.get("session_id"))
+    if acknowledged(path):
+        return None
+    messages = collect_messages()
+    # 성공도 기록하고, 아직 답하지 않은 경고는 재개 후에도 보존한다.
+    pending = path.with_suffix(".pending")
+    if messages or not pending.exists():
+        pending.parent.mkdir(parents=True, exist_ok=True)
+        pending.write_text(json.dumps(messages, ensure_ascii=False), encoding="utf-8")
+    return session_output(messages) if messages else None
+
+
+def main(argv):
+    if "--claude-gate" in argv or "--claude" in argv:
+        is_gate = "--claude-gate" in argv
+        event = {}
+        try:
+            event = read_event()
+            select_repository(event)
+            output = gate(event) if is_gate else session_start(event)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            messages = ["[sync] 훅 입력·저장소·상태를 확인하지 못했습니다. 설정과 파일 접근 권한을 확인하세요."]
+            output = deny(messages) if is_gate else session_output(messages)
+            if is_gate and event.get("hook_event_name") == "PostToolUse":
+                output = {"systemMessage": "\n".join(messages)}
+        if output:
+            print(json.dumps(output, ensure_ascii=False))
     else:
-        print(text)
+        messages = collect_messages()
+        if messages:
+            print("\n".join(messages))
     return 0
 
 
