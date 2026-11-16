@@ -1,11 +1,13 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
 import { renderApp, versionId } from '../test/app'
 
 const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!
+
+afterEach(() => vi.restoreAllMocks())
 
 test('Contingency 목록은 이어 온 달을 한 번만 보이고, 처음 넣은 사람과 때를 그대로 적는다', async () => {
   renderApp('/aggregates')
@@ -17,16 +19,28 @@ test('Contingency 목록은 이어 온 달을 한 번만 보이고, 처음 넣�
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
   await screen.findByText(/Contingency를 반영했습니다/)
 
-  const list = screen.getByRole('table', { name: 'Contingency 항목' })
-  await waitFor(() => expect(within(list).getAllByRole('row').slice(1).map((row) => row.textContent)).toHaveLength(2))
-  const [april, may] = within(list).getAllByRole('row').slice(1)
-  expect(april.textContent).toMatch(/2026-04\(25\).*11-08.*현재/)
-  expect(may.textContent).toMatch(/2026-05.*15.*5월 유보.*현재/)
+  await waitFor(() => {
+    const list = screen.getByRole('table', { name: 'Contingency 항목' })
+    const rows = within(list).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(3)
+    expect(rows[0].textContent).toMatch(/2026-04\(25\).*11-08.*현재/)
+    expect(rows[1].textContent).toMatch(/2026-05.*15.*5월 유보.*현재/)
+    expect(rows[2].textContent).toMatch(/2026-04\(20\).*이력/)
+  })
 })
 
 test('Contingency의 같은 달 값을 바꾸면 이전 값은 이력으로 남는다', async () => {
   renderApp('/aggregates')
   await screen.findByRole('rowheader', { name: 'ORG-A' })
+
+  // 저장 안내가 떠도 재조회가 끝나기 전에는 기존 표가 남는다.
+  const adjustments = api.adjustments
+  let finishReload!: () => void
+  const reload = new Promise<void>((resolve) => { finishReload = resolve })
+  vi.spyOn(api, 'adjustments').mockImplementation(async (cycleId) => {
+    await reload
+    return adjustments(cycleId)
+  })
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
   fireEvent.change(screen.getByLabelText('금액'), { target: { value: '-40' } })
@@ -35,8 +49,16 @@ test('Contingency의 같은 달 값을 바꾸면 이전 값은 이력으로 남�
   await screen.findByText(/Contingency를 반영했습니다/)
 
   const list = screen.getByRole('table', { name: 'Contingency 항목' })
-  await waitFor(() => expect(within(list).getAllByRole('row').slice(1).map((row) => row.textContent?.includes('현재'))).toEqual([true, false]))
-  expect(within(list).getAllByRole('row')[2].textContent).toMatch(/\(25\).*이력/)
+  expect(within(list).getAllByRole('row')[1].textContent).toMatch(/\(25\).*현재/)
+  finishReload()
+  await waitFor(() => {
+    const refreshed = screen.getByRole('table', { name: 'Contingency 항목' })
+    const rows = within(refreshed).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(3)
+    expect(rows[0].textContent).toMatch(/2026-04\(40\).*추가 유보.*현재/)
+    expect(rows[1].textContent).toMatch(/2026-04\(25\).*이력/)
+    expect(rows[2].textContent).toMatch(/2026-04\(20\).*이력/)
+  })
   expect(screen.getByText(/어느 계정을 골라도 같은 금액이 더해집니다/)).toBeTruthy()
 })
 

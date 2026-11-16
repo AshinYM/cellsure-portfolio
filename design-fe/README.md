@@ -42,6 +42,8 @@ npm run build      # 타입 검사 후 dist/ 생성
 - **실제 API로 보기**: `VITE_API_MOCK=0 npm run dev`. `/api` 요청은 `CELLSURE_API_PROXY`(기본 `http://localhost:8080`)로 넘깁니다. 백엔드 주소·쿠키 정책은 아직 미정입니다([실행 조건](../infra/docs/runtime-contract.md)).
 - **빌드 결과**에는 목 서버가 들어가지 않습니다. 목을 넣어 시연용으로 빌드하려면 `VITE_API_MOCK=1 npm run build`.
 
+Google 로그인 연동(CELL-133)은 쓰기 요청(POST·PUT·PATCH·DELETE)에 `XSRF-TOKEN` 쿠키 값을 그대로 `X-XSRF-TOKEN` 헤더로 보냅니다. 세션은 `credentials: 'same-origin'`을 사용합니다. 경영기획의 서버 역할 코드는 `PLANNER`이며 목 계정 u-p1·u-p2도 같습니다. 이전 역할 값으로 목 데이터를 저장한 탭은 "목 데이터 초기화" 후 사용합니다.
+
 ## 구조
 
 | 경로 | 내용 |

@@ -1,8 +1,8 @@
 // 전송 코드는 아직 확정 전이다(TBD D-04·D-05·D-17·D-20). ERD 설계 코드를 쓰고, 바뀌면 이 파일만 고친다.
 
 export const WORKFLOW = { PENDING: 'PENDING_REVIEW', APPROVED: 'APPROVED', REJECTED: 'REJECTED', SUPERSEDED: 'SUPERSEDED' } as const
-/** NONE은 로그인만 하고 역할을 받지 못한 계정이다. 처리 방식은 TBD(D-20). */
-export const ROLE = { ORG: 'ORG_MEMBER', PLANNING: 'PLANNING', NONE: 'UNASSIGNED' } as const
+/** CELL-133: 서버 역할 코드. NONE은 로그인만 하고 역할을 받지 못한 계정이다. */
+export const ROLE = { ORG: 'ORG_MEMBER', PLANNING: 'PLANNER', NONE: 'UNASSIGNED' } as const
 export const GAP_KIND = { PLAN: 'PLAN_VS_CURRENT', ESTIMATE: 'PREVIOUS_VS_CURRENT' } as const
 export const REASON_KIND = { ORIGINAL: 'ORIGINAL', PLANNING: 'PLANNING' } as const
 export const REVIEW_ACTION = { SUBMIT: 'SUBMIT', APPROVE: 'APPROVE', REJECT: 'REJECT', REVOKE: 'REVOKE', SUPERSEDE: 'SUPERSEDE' } as const
