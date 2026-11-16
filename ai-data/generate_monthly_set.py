@@ -80,7 +80,8 @@ def records(data, plan, ctx, truth, controls, sizes):
             common = dict(시트=sname, 팀코드=ln.get("team", ""), 예산코드=ln.get("budget", ""),
                           계정=ln["acct"] if sheet == "opex" else ln["cat"])
             if sheet == "opex":
-                gen._opex_input_rows(add, data, ln, i, r, common, {})
+                gen._opex_input_rows(add, data, ln, i, r, common,
+                                     dict([data["team_override"]]) if data.get("team_override") else {})
             else:
                 gen._rev_input_rows(add, plan, ln, r, common)
                 for col, text in zip((2, 3, 4), ln["texts"]):          # 관리분류·중분류·소분류 원문(분리·정규화하지 않음)
