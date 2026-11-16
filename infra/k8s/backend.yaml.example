@@ -1,5 +1,7 @@
 # REVIEW TEMPLATE ONLY. Do not apply until image/namespace/quota/port are confirmed.
-# Database deployment, PVC, Ingress, GPU and IAM are intentionally not chosen here.
+# Uses pre-provisioned RDS/OAuth Secrets and S3 ConfigMap/IRSA ServiceAccount.
+# S3 environment variables require a storage implementation in the backend image.
+# This template does not deploy a database, PVC, Ingress, GPU or IAM resources.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,6 +17,9 @@ spec:
       labels:
         app: cellsure-backend
     spec:
+      serviceAccountName: s3-access
+      imagePullSecrets:
+        - name: harbor-cred
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -30,6 +35,53 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          # CELL-77 / FR-M8-05: values stay in the provided namespace resources.
+          env:
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rds-credentials
+                  key: SPRING_DATASOURCE_URL
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: rds-credentials
+                  key: SPRING_DATASOURCE_USERNAME
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: rds-credentials
+                  key: SPRING_DATASOURCE_PASSWORD
+            - name: S3_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: s3-config
+                  key: S3_BUCKET
+            - name: AWS_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: s3-config
+                  key: AWS_REGION
+            # CELL-133 / FR-M8-01·02: requires the Google login implementation.
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-google-oauth
+                  key: GOOGLE_CLIENT_ID
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-google-oauth
+                  key: GOOGLE_CLIENT_SECRET
+            - name: CELLSURE_INITIAL_PLANNER_EMAILS
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-google-oauth
+                  key: CELLSURE_INITIAL_PLANNER_EMAILS
+            - name: SESSION_COOKIE_SECURE
+              value: "true"
+            - name: CELLSURE_DEV_USER_HEADER
+              value: "false"
           resources:
             requests:
               cpu: 100m
