@@ -108,7 +108,8 @@ public class WorkbookParser {
         } catch (IOException | RuntimeException e) {
             // 파일 내용은 로그에 남기지 않는다.
             log.info("xlsx로 열 수 없는 파일: {}", e.getClass().getSimpleName());
-            throw new BusinessException(ErrorCode.UNREADABLE_FILE);
+            throw new BusinessException(ErrorCode.UNREADABLE_FILE,
+                    ErrorCode.UNREADABLE_FILE.defaultMessage() + " 파일이 손상되었습니다.");
         }
     }
 

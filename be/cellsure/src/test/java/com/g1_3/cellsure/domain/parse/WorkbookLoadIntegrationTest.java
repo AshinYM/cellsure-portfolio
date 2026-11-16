@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +22,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.gap.dto.ParseIssueResponse;
+import com.g1_3.cellsure.domain.gap.repository.GapContextQueryRepository;
 import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
 import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService;
 import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService.LoadResult;
@@ -42,6 +45,10 @@ class WorkbookLoadIntegrationTest {
 
     @Autowired
     WorkbookLoadService loadService;
+
+    /** 인식 결과 조회(API-UP-04)가 확인 필요 목록을 읽는 곳 */
+    @Autowired
+    GapContextQueryRepository issueReader;
 
     long organizationId;
     long templateRevisionId;
@@ -204,6 +211,41 @@ class WorkbookLoadIntegrationTest {
                 new ByteArrayInputStream("not excel".getBytes(StandardCharsets.UTF_8))), ErrorCode.UNREADABLE_FILE);
         assertThat(jdbc.queryForObject("select count(*) from parse_runs where document_version_id = ?",
                 Integer.class, versionId)).isZero();
+    }
+
+    @Test
+    void 경고는_시트_위치_종류와_함께_parse_issues에_남는다() {
+        LoadResult result = load();
+
+        List<Map<String, Object>> issues = jdbc.queryForList("""
+                select s.version_sheet_sheet_name, i.parse_issue_source_range, i.parse_issue_issue_type,
+                       i.parse_issue_severity, i.parse_issue_detail::text as detail
+                from parse_issues i left join version_sheets s on s.version_sheet_id = i.version_sheet_id
+                where i.current_parse_run_id = ? order by i.parse_issue_id
+                """, result.parseRunId());
+        assertThat(issues).hasSize(result.warnings().size());
+        assertThat(issues).anySatisfy(issue -> assertThat(issue)
+                .containsEntry("version_sheet_sheet_name", OPEX)
+                .containsEntry("parse_issue_source_range", "F7")
+                .containsEntry("parse_issue_issue_type", "CODE_NOT_FOUND")
+                .containsEntry("parse_issue_severity", "WARNING")
+                .satisfies(found -> assertThat((String) found.get("detail")).contains("\"sheet\": \"" + OPEX + "\"")));
+        assertThat(issues).allSatisfy(issue -> assertThat((String) issue.get("detail")).contains("message"));
+    }
+
+    @Test
+    void 인식_결과_조회는_저장된_경고를_확인_필요_목록으로_읽는다() {
+        LoadResult result = load();
+
+        List<ParseIssueResponse> issues = issueReader.findIssues(result.parseRunId());
+
+        assertThat(issues).hasSize(result.warnings().size());
+        assertThat(issues).anySatisfy(issue -> {
+            assertThat(issue.parseIssueIssueType()).isEqualTo("VALUE_NOT_NUMERIC");
+            assertThat(issue.parseIssueSourceRange()).isEqualTo("AT9");
+            assertThat(issue.versionSheetId()).isNotNull();
+            assertThat(issue.parseIssueDetail().get("message").asString()).isNotBlank();
+        });
     }
 
     private LoadResult load() {

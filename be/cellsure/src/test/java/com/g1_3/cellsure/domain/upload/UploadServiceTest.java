@@ -173,6 +173,10 @@ class UploadServiceTest {
         assertRejected(command("a.xlsx", "not a zip".getBytes(StandardCharsets.UTF_8), null, null),
                 ErrorCode.UNREADABLE_FILE);
         assertRejected(command("a.xlsx", new byte[0], null, null), ErrorCode.INVALID_REQUEST);
+        // CELL-76: 구형 xls(OLE2)를 이름만 바꾼 파일은 이유를 구분해 알린다
+        byte[] ole2 = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1};
+        assertThatThrownBy(() -> service.upload(ACTOR, command("매출분류코드.xlsx", ole2, null, null)))
+                .hasMessageContaining("확장자와 내용이 다릅니다");
     }
 
     @Test
