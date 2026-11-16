@@ -7,7 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import com.g1_3.cellsure.domain.gap.entity.ChangeKind;
 import com.g1_3.cellsure.domain.gap.entity.ComparisonKind;
@@ -20,6 +22,7 @@ import com.g1_3.cellsure.domain.version.service.ComparableCell;
  * 규칙은 ai-data/threshold_profile.json(SYN-01, CELL-85)을 따른다. 정식 규칙은 D-05 미결이다.
  * - 대상: 금액(AMOUNT) 칸. 짝짓기 키는 행 의미 키 + 기간(D-02 잠정, 버전 비교와 같은 기준)
  * - 짝짓지 않는 칸: 의미 키가 없거나, 한쪽에서 키가 중복되거나, 값이 없거나, 단위가 다른 칸
+ * - 계획 대비에서 계획이 없는 기간(첨부1의 전년 실적 블록 등)의 칸은 짝이 없어도 새로 생긴 줄로 보지 않는다
  * - delta = 새 값 - 기준 값. 새로 생긴 줄은 새 값, 없어진 줄은 -기준 값(금액 기준은 적용)
  * - 증감률 = delta / 기준 값. 기준이 0 이하이거나 새로 생기거나 없어진 줄이면 계산하지 않는다
  * - 부호가 바뀐 칸은 증감률을 기록만 하고 판정에는 쓰지 않는다
@@ -40,6 +43,8 @@ public final class GapEngine {
         Map<String, List<CellResponse>> baselineByKey = groupByKey(baseline, true, kind);
         Map<String, List<CellResponse>> currentByKey = groupByKey(current, false, kind);
 
+        Set<String> baselinePeriods = baselineByKey.values().stream().flatMap(List::stream)
+                .map(GapEngine::period).collect(Collectors.toSet());
         TreeSet<String> keys = new TreeSet<>(baselineByKey.keySet());
         keys.addAll(currentByKey.keySet());
         List<GapCellDraft> drafts = new ArrayList<>();
@@ -47,6 +52,9 @@ public final class GapEngine {
             List<CellResponse> b = baselineByKey.getOrDefault(key, List.of());
             List<CellResponse> c = currentByKey.getOrDefault(key, List.of());
             if (b.size() > 1 || c.size() > 1) {
+                continue;
+            }
+            if (b.isEmpty() && kind.limitsToBaselinePeriods() && !baselinePeriods.contains(period(c.getFirst()))) {
                 continue;
             }
             CellResponse baselineCell = b.isEmpty() ? null : b.getFirst();
@@ -138,6 +146,10 @@ public final class GapEngine {
             return null;
         }
         CellResponse c = cell.cell();
-        return cell.businessKey() + "|" + c.cellValuePeriodStart() + "|" + c.cellValuePeriodEnd();
+        return cell.businessKey() + "|" + period(c);
+    }
+
+    private static String period(CellResponse c) {
+        return c.cellValuePeriodStart() + "|" + c.cellValuePeriodEnd();
     }
 }
