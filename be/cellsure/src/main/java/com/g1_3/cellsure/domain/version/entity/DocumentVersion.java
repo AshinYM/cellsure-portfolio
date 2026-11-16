@@ -119,6 +119,11 @@ public class DocumentVersion {
                 null, null, actorId, now);
     }
 
+    /** 소명 제출·검토 요청(FR-M3-03). 검토 대기를 유지하고 제출 사건만 남긴다. */
+    public ReviewEvent submit(Long parseRunId, Long actorId, OffsetDateTime now) {
+        return transition(ReviewAction.SUBMIT, ReviewAction.SUBMIT.to(), parseRunId, null, null, null, actorId, now);
+    }
+
     /** 반려. 사유가 필수다(FR-M3-13). */
     public ReviewEvent reject(Long parseRunId, String reason, Long actorId, OffsetDateTime now) {
         if (reason == null || reason.isBlank()) {

@@ -8,10 +8,10 @@ import java.util.Set;
  * 기획서로 확정된 전이만 둔다.
  * - 승인·반려·대체: 검토 대기에서만(FR-M3-12·13, FR-M3-20)
  * - 철회: 승인에서 승인 바로 이전 상태로(FR-M3-15). 도착 상태는 철회 대상 승인 사건이 정한다
- * 소명 제출(SUBMIT)은 상태를 바꾸는 시점이 미결이라 허용 출발 상태가 없다.
+ * - 소명 제출: 검토 대기에서 검토 대기로. 상태를 바꾸는 시점(D-04)이 미결이라 사건과 참고 소명만 남긴다
  */
 public enum ReviewAction {
-    SUBMIT(EnumSet.noneOf(WorkflowStatus.class), null),
+    SUBMIT(EnumSet.of(WorkflowStatus.PENDING_REVIEW), WorkflowStatus.PENDING_REVIEW),
     APPROVE(EnumSet.of(WorkflowStatus.PENDING_REVIEW), WorkflowStatus.APPROVED),
     REJECT(EnumSet.of(WorkflowStatus.PENDING_REVIEW), WorkflowStatus.REJECTED),
     REVOKE(EnumSet.of(WorkflowStatus.APPROVED), null),
