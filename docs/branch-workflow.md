@@ -20,12 +20,10 @@
 
 ```sh
 git fetch origin
-git switch --track origin/backend
-git pull --ff-only origin backend
-git switch -c feat/CELL-번호-backend-작업명
+git switch --no-track -c feat/CELL-번호-backend-작업명 origin/backend
 ```
 
-로컬 backend가 이미 있으면 `git switch backend`를 사용한다. 개인 작업은 통합 브랜치에 직접 커밋하지 않고 별도 작업 브랜치에서 한다.
+기존 개인 작업 브랜치는 새로 만들거나 초기화하지 않고 차이·변경을 보존한 뒤 기준을 반영한다. 개인 작업은 통합 브랜치에 직접 커밋하지 않고 별도 작업 브랜치에서 한다.
 
 ```sh
 git push -u origin feat/CELL-번호-backend-작업명
@@ -41,7 +39,8 @@ gh pr create --base backend
 3. 연결 규격을 바꾸는 작업은 상대 파트와 API·필드·자료형·오류 형식을 먼저 합의한다. DB 스키마 변경은 BE 마이그레이션에서 관리한다.
 4. 파트 담당자가 `frontend → main`, `ai-data → main`, `backend → main` 통합 PR을 만든다. PR이 해당 파트에서 의도한 변경만 포함하는지 확인하고, main과 다른 파트의 최신 변경도 함께 검증한다.
 5. 통합 PR도 되돌리기 쉬운 크기로 유지한다. 브랜치 간 이력을 유지하려면 파트 → main 통합은 merge commit을 사용한다. 개인 작업 → 파트는 기존 squash 권장안을 사용할 수 있다.
-6. main 반영 후 `main → frontend/ai-data/backend` 동기화 PR로 공통 기준을 맞춘다. 강제 push·reset으로 기존 작업을 지우지 않는다.
+6. main 최종 병합은 작성자 외 승인·검증 후 전담 Infra @AshinYM이 본인의 명시적 요청이 있을 때만 수행한다. auto-merge로 대신하지 않는다.
+7. main 반영 후 `main → frontend/ai-data/backend` 동기화 PR로 공통 기준을 맞춘다. 강제 push·reset으로 기존 작업을 지우지 않는다.
 
 ## 변경 범위와 되돌리기
 
@@ -53,4 +52,4 @@ gh pr create --base backend
 
 ## 공통 규칙 반영
 
-CONTRIBUTING.md·AGENTS.md·공유 훅은 PM 관리 대상이다. 파트 통합 경로, merge 방식, 통합 브랜치 직접 push 방지 및 동기화 기준의 정렬 요청은 [공통 문서 변경 요청](개발문서/변경요청.md)에 남겼다. 현재 공유 pre-push 훅이 직접 push를 막는 대상은 main뿐이다.
+CONTRIBUTING.md·AGENTS.md·공유 훅은 PM 관리 대상이다. 파트 통합 경로, merge 방식, 통합 브랜치 직접 push 방지 및 동기화 기준의 정렬 요청은 [공통 문서 변경 요청](개발문서/변경요청.md)에 남겼다. 현재 공유 pre-commit·pre-push 훅이 직접 커밋·push를 막는 대상은 main뿐이다. 문서 경로·동기화 안내 정렬은 반영했고, 파트 통합 브랜치의 직접 커밋·push 자동 차단은 미구현인 잔여 요청이다.

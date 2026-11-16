@@ -2,19 +2,18 @@
 
 ## 기본 흐름
 
-`main`에서 작업 브랜치를 만들고, 변경을 PR로 제출한 뒤 작성자 외 팀원 한 명 이상의 승인을 받아 병합합니다. `main`에는 검토를 마친 변경을 모읍니다. 현재는 `develop` 브랜치를 따로 두지 않습니다.
+프론트·백엔드·AI/Data는 해당 파트 원격 브랜치에서 작업 브랜치를 만들고 파트로 PR을 제출합니다. 인프라·공통 문서는 main 기준·main 대상입니다. 작성자 외 한 명 이상의 승인과 검증 후 병합하며, 파트 통합은 파트 → main PR로 진행합니다. 상세는 [파트별 브랜치 안내](docs/branch-workflow.md)를 따릅니다.
 
 ## 1. 작업 시작
 
-작업 중인 변경을 정리한 뒤 최신 `main`에서 새 브랜치를 만듭니다.
+작업 중인 변경을 정리한 뒤 맡은 파트의 최신 원격 기준에서 새 브랜치를 만듭니다. 아래는 백엔드 예시입니다. 프론트는 frontend, AI/Data는 ai-data, 인프라·공통 문서는 main을 기준으로 합니다.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git switch -c feat/upload
+git fetch origin
+git switch --no-track -c feat/CELL-번호-backend-작업명 origin/backend
 ```
 
-`feat/upload`는 이름 예시입니다. 작업 목적에 맞게 바꿉니다. Jira 작업이 있으면 `feat/CELL-31-upload`처럼 키를 넣습니다.
+위 브랜치명은 이름 예시입니다. 작업 목적에 맞게 바꿉니다. Jira 작업이 있으면 `feat/CELL-31-upload`처럼 키를 넣습니다.
 
 클론한 뒤 한 번은 공유 git 훅을 설치합니다. 커밋 형식, AI 서명, 비밀값·현업 자료 커밋, `main` 직접 커밋·push를 막습니다. 코딩 에이전트 규칙은 [AGENTS.md](AGENTS.md)에 있습니다.
 
@@ -36,10 +35,11 @@ git config core.hooksPath .githooks
 커밋한 뒤 해당 작업 브랜치를 푸시합니다.
 
 ```bash
-git push -u origin feat/upload
+git push -u origin feat/CELL-번호-backend-작업명
+gh pr create --base backend
 ```
 
-GitHub에서 대상 브랜치를 `main`, 소스 브랜치를 자신의 작업 브랜치로 선택해 PR을 만듭니다.
+PR base를 명시합니다. 개인 프론트 → frontend, 백엔드 → backend, AI/Data → ai-data, 인프라·공통 문서 → main입니다. main 최종 통합은 별도 PR로 준비하며, 승인·검증 후 전담 Infra 담당자 @AshinYM만 명시적 병합 요청에 따라 실행합니다. 파트 → main은 merge commit을 사용합니다.
 
 - PR 제목은 팀 커밋 규칙에 맞춥니다.
 - [PR 템플릿](.github/pull_request_template.md)에 변경 목적·내용·검증 결과·호환성 영향을 적습니다.
@@ -66,7 +66,7 @@ GitHub에서 대상 브랜치를 `main`, 소스 브랜치를 자신의 작업 �
 
 ## 5. 현재 보호 기능의 범위
 
-2026-11-05 확인 결과, 현재 조직은 GitHub Free이며 이 Private 저장소의 브랜치 보호·Ruleset API는 403으로 제한됩니다. 따라서 위의 PR·리뷰 규칙은 **팀이 지키는 운영 원칙**이고, 직접 푸시나 승인 없는 병합을 GitHub가 자동 차단하도록 설정된 상태는 아닙니다.
+2026-11-05 확인 결과, 현재 조직은 GitHub Free이며 이 Private 저장소의 브랜치 보호·Ruleset API는 403으로 제한됩니다. 따라서 위의 PR·리뷰 규칙은 **팀이 지키는 운영 원칙**이고, 직접 푸시나 승인 없는 병합을 GitHub가 자동 차단하도록 설정된 상태는 아닙니다. 로컬 훅의 직접 커밋·push 차단은 main에만 적용되며, 파트 통합 브랜치에도 직접 커밋·push하지 않는 팀 규칙은 별도로 지킵니다.
 
 저장소는 Private으로 유지합니다. 유료 플랜 전환과 공개 전환은 하지 않았습니다. 이후 지원 환경이 바뀌면 다음을 확인해 보호 규칙으로 적용합니다.
 
@@ -77,7 +77,7 @@ GitHub에서 대상 브랜치를 `main`, 소스 브랜치를 자신의 작업 �
 - 강제 푸시와 브랜치 삭제 제한
 - 실제 CI가 생긴 뒤 통과한 검사 이름을 필수 조건에 추가
 
-인프라·프론트엔드·백엔드 CI 워크플로우를 준비했습니다. 실제 앱 초기 생성 전에는 앱 빌드가 명시적으로 SKIPPED이며, 실행 결과는 해당 PR의 Checks에서 확인합니다. 필수 상태 검사와 브랜치 보호 강제는 별도 설정 사항입니다.
+인프라·프론트엔드·백엔드 CI 워크플로우를 준비했습니다. 현재 앱이 있는 프론트·백엔드는 테스트·빌드를 실행하며, 앱 초기 생성 전의 SKIPPED 기록과 구분합니다. 실행 결과는 해당 PR의 Checks에서 확인합니다. 필수 상태 검사와 브랜치 보호 강제는 별도 설정 사항입니다.
 
 참고: [GitHub 브랜치 보호 지원 범위](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches).
 
