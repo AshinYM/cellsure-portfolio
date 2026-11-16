@@ -11,7 +11,9 @@
 -- 경영기획은 두 명이다. 자기가 올린 파일은 다른 경영기획 담당자가 승인한다(FR-M3-10).
 --
 -- organization_key는 업로드할 합성 첨부1의 조직코드 시트 사업부코드와 같아야 행마다 조직이 붙는다.
--- 다르면 업로드는 되지만 행의 organization_id가 비고 경고가 남는다. 그때는 아래 organizations만 고쳐 다시 넣는다.
+-- 다르면 업로드·갭 계산은 되지만 조직을 못 정한 칸이 모두 확인 필요(NEEDS_REVIEW)가 되어 인식률이 0이 된다
+-- (11/16 시험 DB 확인). 합성 세트의 사업부코드로 아래 organizations의 키를 바꿔 넣는다.
+-- 이미 넣었으면: UPDATE organizations SET organization_key = '<사업부코드>' WHERE organization_key = 'ORG-A';
 
 \set ON_ERROR_STOP on
 
