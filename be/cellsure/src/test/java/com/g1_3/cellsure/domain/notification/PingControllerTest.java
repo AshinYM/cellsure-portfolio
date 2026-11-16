@@ -1,9 +1,12 @@
 package com.g1_3.cellsure.domain.notification;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -92,6 +95,27 @@ class PingControllerTest {
                 .andExpect(jsonPath("$.data.policy.gap_policy_id").value("1"))
                 .andExpect(jsonPath("$.data.audit_events[0].audit_event_target_key").value("7"))
                 .andExpect(jsonPath("$.data.audit_events[0].audit_event_redacted_detail").isEmpty());
+    }
+
+    @Test
+    void 설정을_저장하면_새_정책_개정과_배정을_돌려준다() throws Exception {
+        given(pingSettingsService.save(eq(3L), eq(8L), any())).willReturn(new PingSettingsResponse(
+                List.of(new MembershipResponse(61L, 5L, 7L, MemberResponsibility.PRIMARY, false, true, AT, AT, 3)),
+                new GapPolicyResponse(2L, 2, new BigDecimal("0.05"), new BigDecimal("20000"), "OR", null, null, 8L, AT),
+                List.of()));
+
+        mockMvc.perform(put("/api/v1/ping-settings").with(csrf()).param("collection_cycle_id", "3")
+                        .header("X-User-Id", "8")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"recipients": [{"organization_member_id": "61",
+                                                 "organization_member_receive_ping": false,
+                                                 "organization_member_row_version": 2}],
+                                 "gap_policy_ping_rules": {"remind_after_ping_days": 2}}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberships[0].organization_member_receive_ping").value(false))
+                .andExpect(jsonPath("$.data.policy.gap_policy_revision_no").value(2));
     }
 
     private static Notification notification() {
