@@ -12,10 +12,18 @@
 --
 -- organization_key는 업로드할 합성 첨부1의 조직코드 시트 사업부코드와 같아야 행마다 조직이 붙는다.
 -- 다르면 업로드·갭 계산은 되지만 조직을 못 정한 칸이 모두 확인 필요(NEEDS_REVIEW)가 되어 인식률이 0이 된다
--- (11/16 시험 DB 확인). 합성 세트의 사업부코드로 아래 organizations의 키를 바꿔 넣는다.
--- 이미 넣었으면: UPDATE organizations SET organization_key = '<사업부코드>' WHERE organization_key = 'ORG-A';
+-- (11/16 시험 DB 확인). 사업부코드는 현업 코드라 이 파일·git에 적지 않는다(AI/Data 전달 11/16, docs/security.md).
+-- psql 변수 org_a~org_e로 넘기고, 넘기지 않으면 자리표시 ORG-A~ORG-E를 쓴다. 코드는 git에서 빠지는
+-- db/seed/.env.org-keys.psql(.gitignore의 .env.*)에 \set org_a <코드> 다섯 줄로 두고 이 파일보다 먼저 읽힌다:
+--   psql ... -f db/seed/.env.org-keys.psql -f db/seed/dev_seed.sql
+-- 자리표시로 이미 넣은 DB에 다시 실행하면 자리표시 키를 넘긴 코드로 바꾼다.
 
 \set ON_ERROR_STOP on
+\if :{?org_a} \else \set org_a ORG-A \endif
+\if :{?org_b} \else \set org_b ORG-B \endif
+\if :{?org_c} \else \set org_c ORG-C \endif
+\if :{?org_d} \else \set org_d ORG-D \endif
+\if :{?org_e} \else \set org_e ORG-E \endif
 
 BEGIN;
 
@@ -29,18 +37,24 @@ VALUES ('dev-planner-1', 'planner1@example.com', '경영기획 1', 'PLANNER'),
        ('dev-org-e', 'org-e@example.com', '조직E 담당', 'ORG_MEMBER')
 ON CONFLICT (app_user_oauth_subject) DO NOTHING;
 
+UPDATE organizations o
+SET organization_key = m.org_key
+FROM (VALUES ('ORG-A', :'org_a'), ('ORG-B', :'org_b'), ('ORG-C', :'org_c'),
+             ('ORG-D', :'org_d'), ('ORG-E', :'org_e')) AS m(placeholder, org_key)
+WHERE o.organization_key = m.placeholder AND m.org_key <> m.placeholder;
+
 INSERT INTO organizations (organization_key, organization_kind, organization_name)
-VALUES ('ORG-A', 'TEAM', '조직A'),
-       ('ORG-B', 'TEAM', '조직B'),
-       ('ORG-C', 'TEAM', '조직C'),
-       ('ORG-D', 'TEAM', '조직D'),
-       ('ORG-E', 'TEAM', '조직E')
+VALUES (:'org_a', 'TEAM', '조직A'),
+       (:'org_b', 'TEAM', '조직B'),
+       (:'org_c', 'TEAM', '조직C'),
+       (:'org_d', 'TEAM', '조직D'),
+       (:'org_e', 'TEAM', '조직E')
 ON CONFLICT (organization_key) DO NOTHING;
 
 INSERT INTO organization_members (organization_id, app_user_id, organization_member_responsibility)
 SELECT o.organization_id, u.app_user_id, 'PRIMARY'
-FROM (VALUES ('ORG-A', 'dev-org-a'), ('ORG-B', 'dev-org-b'), ('ORG-C', 'dev-org-c'),
-             ('ORG-D', 'dev-org-d'), ('ORG-E', 'dev-org-e')) AS m(org_key, subject)
+FROM (VALUES (:'org_a', 'dev-org-a'), (:'org_b', 'dev-org-b'), (:'org_c', 'dev-org-c'),
+             (:'org_d', 'dev-org-d'), (:'org_e', 'dev-org-e')) AS m(org_key, subject)
 JOIN organizations o ON o.organization_key = m.org_key
 JOIN app_users u ON u.app_user_oauth_subject = m.subject
 ON CONFLICT (organization_id, app_user_id) DO NOTHING;
@@ -78,7 +92,7 @@ INSERT INTO ledgers (organization_id, template_id, ledger_planning_year, ledger_
 SELECT o.organization_id, t.template_id, 2026, o.organization_name || ' 첨부1 2026'
 FROM organizations o
 JOIN templates t ON t.template_key = 'ATTACHMENT_1'
-WHERE o.organization_key IN ('ORG-A', 'ORG-B', 'ORG-C', 'ORG-D', 'ORG-E')
+WHERE o.organization_key IN (:'org_a', :'org_b', :'org_c', :'org_d', :'org_e')
 ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 
 -- 2026년 1~12월 회차. 회차 월 = manifest의 기준월(그 달까지 실적이 채워진 파일을 받는 회차)이다.
