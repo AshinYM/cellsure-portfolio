@@ -10,6 +10,12 @@ Spring Boot 기반 업무 API를 개발하는 영역입니다.
 
 **Java 21 + Gradle**을 사용합니다. Spring Boot 프로젝트는 `be/cellsure`에 있습니다. 자세한 [실행 조건](../infra/docs/runtime-contract.md)을 확인합니다.
 
+## 구현과 문서 기준
+
+첨부1 파서는 `be/cellsure/` 내부 Java 컴포넌트입니다. AI/Data의 Python 합성·평가 도구와 별도이며 FastAPI 파서 서버를 전제로 두지 않습니다. 첨부2·3은 양식 설정·업로드·정규화·적재·인식 결과까지 MVP-1 범위지만, 공통 업로드 기반만으로 양식별 구현·합성 파일 검증 완료로 판단하지 않습니다(FR-E1-01·04, CELL-80·91).
+
+정책은 [기획서](../docs/개발문서/01_기획/CellSure_기획서_261107.md)·[OpenAPI](../docs/개발문서/05_API/cellsure-openapi.yaml)를 따릅니다. 11/16 최신 MVP 정책과 실제 구현 차이는 [갭 정의서 GD-26](../ai-data/docs/CellSure_갭정의서_v0.2_261112.md)·[오류 정의서 9장](../ai-data/docs/CellSure_오류정의서_v0.1_261112.md)에 남겼습니다.
+
 ## 로컬 PostgreSQL 연결
 
 기본값은 `localhost:5432/cellsure`이며, DB 사용자명은 실행 중인 OS 사용자명, 비밀번호는 빈 값입니다. DBeaver에서 만든 DB의 접속 정보가 다르면 다음 환경변수를 지정합니다.
