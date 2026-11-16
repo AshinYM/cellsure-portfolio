@@ -124,7 +124,7 @@ public class WorkbookParser {
                 .orElse(null);
     }
 
-    private static Workbook open(InputStream file) {
+    static Workbook open(InputStream file) {
         try {
             return new XSSFWorkbook(file);
         } catch (IOException | RuntimeException e) {

@@ -66,12 +66,25 @@ public class AggregateService {
         userQueryService.requirePlanner(actorId);
         CycleResponse cycle = cycleQueryRepository.findCycle(collectionCycleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        List<Ledger> ledgers = ledgerRepository.findAllById(
-                aggregateQueryRepository.findLedgerIds(cycle.collectionCyclePlanningYear()));
-        Map<Long, Long> approvals = ledgers.stream().filter(ledger -> ledger.getCurrentReviewEventId() != null)
-                .collect(Collectors.toMap(Ledger::getId, Ledger::getCurrentReviewEventId));
-        return compose(ledgers, approvals, adjustmentService.latest(collectionCycleId).orElse(null), accountKey,
-                periodMonth);
+        CurrentApprovals current = currentApprovals(cycle.collectionCyclePlanningYear());
+        return compose(current.ledgers(), current.approvals(),
+                adjustmentService.latest(collectionCycleId).orElse(null), accountKey, periodMonth);
+    }
+
+    /** 그 해 첨부1 원장 전체와, 승인본이 있는 원장의 현재 반영 승인 사건(원장 id → 승인 사건 id). */
+    public record CurrentApprovals(List<Ledger> ledgers, Map<Long, Long> approvals) {
+
+        public CurrentApprovals {
+            ledgers = List.copyOf(ledgers);
+            approvals = Map.copyOf(approvals);
+        }
+    }
+
+    public CurrentApprovals currentApprovals(int planningYear) {
+        List<Ledger> ledgers = ledgerRepository.findAllById(aggregateQueryRepository.findLedgerIds(planningYear));
+        return new CurrentApprovals(ledgers, ledgers.stream()
+                .filter(ledger -> ledger.getCurrentReviewEventId() != null)
+                .collect(Collectors.toMap(Ledger::getId, Ledger::getCurrentReviewEventId)));
     }
 
     /**
@@ -95,7 +108,8 @@ public class AggregateService {
                 adjustment == null ? null : adjustment.set());
     }
 
-    private List<UsedVersionResponse> usedVersions(List<Ledger> ledgers, Map<Long, Long> approvals) {
+    /** 원장별 사용 승인본. 승인 사건이 없는 원장은 reviewEvent·version이 null이다(D-11). */
+    public List<UsedVersionResponse> usedVersions(List<Ledger> ledgers, Map<Long, Long> approvals) {
         Map<Long, ReviewEvent> events = byId(reviewEventRepository.findAllById(approvals.values()),
                 ReviewEvent::getId);
         Map<Long, DocumentVersion> versions = byId(documentVersionRepository.findAllById(events.values().stream()
