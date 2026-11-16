@@ -70,6 +70,10 @@ python3 infra/scripts/verify_java_runtime.py
 
 원본 파일은 S3 보관 방향입니다. 실제 클러스터 접속 파일·클라우드 키·비밀값은 저장소에 넣지 않습니다. 비밀값이 없는 설정 예시와 실제 설정을 구분합니다.
 
+## 제품 배포 준비
+
+[FE·BE 배포 검토 예시](k8s/product/README.md)에 프론트 Nginx 런타임, `/`·`/api` 경로와 기존 Secret 연결, 이미지·RDS·S3 검증 후 기동할 순서를 정리했습니다. 예시의 복제본 수는0이며 실제 기동 전에 이미지 digest·마이그레이션·원본 저장 조건을 확인합니다. 로컬에서 실제 API용 프론트 이미지를 만들려면 `python3 infra/scripts/build_frontend.py --image-tag cellsure-frontend:local`을 실행합니다. 이 명령은 테스트·운영 빌드·로컬 이미지 생성까지 수행합니다.
+
 [자료 보안 규칙](../docs/security.md) · [커밋 규칙](../docs/git-commit-convention.md)
 
 공식 참고: [Compose secrets](https://docs.docker.com/reference/compose-file/secrets/), [PostgreSQL 공식 이미지](https://hub.docker.com/_/postgres), [GitHub Actions 보안](https://docs.github.com/en/actions/reference/security/secure-use), [kubectl](https://kubernetes.io/docs/reference/generated/kubectl/kubectl-commands).
