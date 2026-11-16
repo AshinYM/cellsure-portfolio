@@ -2,6 +2,7 @@ package com.g1_3.cellsure.domain.parse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -15,6 +16,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.util.CellReference;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +27,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.export.repository.ExportQueryRepository;
+import com.g1_3.cellsure.domain.export.service.ApprovedWorkbookWriter;
+import com.g1_3.cellsure.domain.export.service.ApprovedWorkbookWriter.ApprovedCell;
 import com.g1_3.cellsure.domain.gap.entity.ComparisonKind;
 import com.g1_3.cellsure.domain.gap.service.ConfirmedValueCheck;
 import com.g1_3.cellsure.domain.gap.service.ConfirmedValueCheck.Change;
@@ -59,6 +67,9 @@ class Attachment1SampleLoadTest {
 
     @Autowired
     ParseResultRepository parseResultRepository;
+
+    @Autowired
+    ExportQueryRepository exportQueryRepository;
 
     @Test
     void 합성_샘플의_입력_칸이_정답_값으로_추적_가능하게_적재된다() throws IOException {
@@ -147,6 +158,51 @@ class Attachment1SampleLoadTest {
         }
 
         assertThat(flagged).containsExactlyInAnyOrderElementsOf(planted);
+    }
+
+    /** CELL-95 완료 조건: 내려받은 파일의 값이 정답표와 같고, 원본의 수식은 모두 그대로다. */
+    @Test
+    void 승인_숫자를_원본_사본에_다시_쓰면_값은_정답과_같고_수식은_그대로다() throws IOException {
+        List<Map<String, String>> truth = Attachment1SampleTest.readTruth(sampleDir);
+        Map<String, Long> runByFile = loadAll(truth, insertTemplateRevision());
+        String file = SampleManifest.read(sampleDir).firstWithBaseline().orElseThrow().file();
+        byte[] original = Files.readAllBytes(sampleDir.resolve(file));
+        List<ApprovedCell> cells = exportQueryRepository.findCells(runByFile.get(file)).stream()
+                .map(c -> new ApprovedCell(c.sheet(), c.cell(), c.normalizedValue().divide(c.unitMultiplier())))
+                .toList();
+
+        byte[] exported = ApprovedWorkbookWriter.write(original, cells);
+
+        try (XSSFWorkbook before = new XSSFWorkbook(new ByteArrayInputStream(original));
+                XSSFWorkbook after = new XSSFWorkbook(new ByteArrayInputStream(exported))) {
+            List<String> mismatches = new ArrayList<>();
+            int compared = 0;
+            for (Map<String, String> t : truth) {
+                if (!t.get("파일").equals(file) || !t.get("칸 종류").equals("입력")) {
+                    continue;
+                }
+                compared++;
+                CellReference ref = new CellReference(t.get("셀"));
+                Cell cell = after.getSheet(t.get("시트")).getRow(ref.getRow()).getCell(ref.getCol());
+                if (new BigDecimal(t.get("값")).compareTo(BigDecimal.valueOf(cell.getNumericCellValue())) != 0) {
+                    mismatches.add(t.get("셀") + " 기대=" + t.get("값") + " 실제=" + cell.getNumericCellValue());
+                }
+            }
+            assertThat(compared).isGreaterThan(500);
+            assertThat(mismatches).isEmpty();
+            assertThat(formulas(after)).isNotEmpty().isEqualTo(formulas(before));
+        }
+    }
+
+    /** 시트!칸 → 수식 */
+    private static Map<String, String> formulas(XSSFWorkbook workbook) {
+        Map<String, String> byCell = new HashMap<>();
+        workbook.forEach(sheet -> sheet.forEach(row -> row.forEach(cell -> {
+            if (cell.getCellType() == CellType.FORMULA) {
+                byCell.put(sheet.getSheetName() + "!" + cell.getAddress(), cell.getCellFormula());
+            }
+        })));
+        return byCell;
     }
 
     private Map<String, Long> loadAll(List<Map<String, String>> truth, long revision) throws IOException {
