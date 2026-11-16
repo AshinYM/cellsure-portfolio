@@ -14,6 +14,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
+
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -160,6 +162,33 @@ public class ParseResultRepository {
                     cell_value_recognition_status)
                 values (:parseRunId, :dataRowId, :sourceCell, :periodStart, :periodEnd, :periodKind, :valueType,
                     :valueKind, :unitCode, :normalized, :raw, :multiplier, :status)
+                """, batch);
+    }
+
+    /** 승인본과 달라진 확정값 칸. 시트는 새 제출 줄(data_rows)에서 찾는다. */
+    public record ConfirmedValueChange(long dataRowId, String sourceRange, Map<String, String> detail) {
+
+        public ConfirmedValueChange {
+            detail = Map.copyOf(detail);
+        }
+    }
+
+    /** 확정값 변동을 확인 필요(WARNING)로 남긴다. baseline_parse_run_id는 비교한 승인본의 실행이다(CELL-89). */
+    public void insertConfirmedValueChanges(long currentParseRunId, long baselineParseRunId,
+            List<ConfirmedValueChange> changes) {
+        MapSqlParameterSource[] batch = changes.stream().map(change -> new MapSqlParameterSource()
+                .addValue("currentRun", currentParseRunId)
+                .addValue("baselineRun", baselineParseRunId)
+                .addValue("dataRowId", change.dataRowId())
+                .addValue("range", change.sourceRange())
+                .addValue("type", ParseWarningCode.CONFIRMED_VALUE_CHANGED.name())
+                .addValue("detail", jsonMapper.writeValueAsString(change.detail())))
+                .toArray(MapSqlParameterSource[]::new);
+        namedJdbc.batchUpdate("""
+                insert into parse_issues (current_parse_run_id, version_sheet_id, parse_issue_source_range,
+                    parse_issue_issue_type, parse_issue_severity, parse_issue_detail, baseline_parse_run_id)
+                select :currentRun, r.version_sheet_id, :range, :type, 'WARNING', cast(:detail as jsonb), :baselineRun
+                from data_rows r where r.data_row_id = :dataRowId
                 """, batch);
     }
 

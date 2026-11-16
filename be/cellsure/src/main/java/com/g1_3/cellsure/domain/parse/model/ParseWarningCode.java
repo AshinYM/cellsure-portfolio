@@ -28,5 +28,7 @@ public enum ParseWarningCode {
     /** 금액 칸에 숫자 대신 "미정"·"TBD" 같은 미확정 표시가 있다. 정규값을 비웠다. */
     VALUE_UNDECIDED,
     /** 머리글이 없는 열(입력 칸이 아닌 곳)에 값이 있다(E24). 그 값은 읽지 않는다. */
-    OUTSIDE_INPUT_CELL
+    OUTSIDE_INPUT_CELL,
+    /** 확정 계획·마감 실적이 업로드 때 고정한 승인본과 다르다(F1~F3, FR-M2-18). 갭 계산 때 남기며 갭으로 보지 않는다. */
+    CONFIRMED_VALUE_CHANGED
 }
