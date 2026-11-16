@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-AMOUNT_UNIT_DIVISOR = {"KRW_THOUSAND": 1, "KRW": 1000}   # 파일의 단위 → 스크립트의 금액 단위(천원)로 나누는 수
+AMOUNT_UNIT = "KRW_THOUSAND"      # 정규값·임계 기준 단위는 천원 하나다(11/11 합의). 다른 단위는 받지 않는다
 PROFILE_FIELDS = ("profile_id", "gap_policy_amount_threshold", "gap_policy_rate_threshold",
                   "gap_policy_threshold_operator", "amount_unit")
 
@@ -27,12 +27,11 @@ def load_profile(path):
     missing = [k for k in PROFILE_FIELDS if k not in raw]
     if missing:
         raise ValueError(f"임계 프로파일에 필드가 없습니다: {', '.join(missing)} ({path})")
-    if raw["amount_unit"] not in AMOUNT_UNIT_DIVISOR:
-        raise ValueError(f"amount_unit은 {'·'.join(AMOUNT_UNIT_DIVISOR)}만 지원합니다: {raw['amount_unit']!r}")
+    if raw["amount_unit"] != AMOUNT_UNIT:
+        raise ValueError(f"amount_unit은 {AMOUNT_UNIT}만 지원합니다: {raw['amount_unit']!r}")
     if raw["gap_policy_threshold_operator"] != "OR":
         raise ValueError("gap_policy_threshold_operator는 OR만 지원합니다 "
                          f"(AND 등은 미지원): {raw['gap_policy_threshold_operator']!r}")
-    amount = _positive_number(raw, "gap_policy_amount_threshold") / AMOUNT_UNIT_DIVISOR[raw["amount_unit"]]
     return {"id": raw["profile_id"],
-            "amount": int(amount) if amount == int(amount) else amount,
+            "amount": _positive_number(raw, "gap_policy_amount_threshold"),
             "pct": _positive_number(raw, "gap_policy_rate_threshold")}

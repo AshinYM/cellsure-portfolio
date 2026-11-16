@@ -1,3 +1,8 @@
+-- 2026-11-13 문서 정렬(AD-01·05·08·09·15, FR-M1-08·12, FR-M2-10·12·13)
+-- 정규 금액/차이값은 천원. 기존 필드를 활용하고 원 단위 중복 열을 추가하지 않는다.
+-- 임계 경계는 >, 기본 결합은 OR(팀결정). 기준값 0은 비율 NULL 및 금액 판정.
+-- 형식 오류는 차단 가능하나 범위는 PM 확인 전, 내용상 경고는 갭 탐지 계속.
+-- 빈칸 0 변환 사실의 표시/저장·오류 enum·줄 키 구성은 미결. 스키마 구조 변경 없음.
 -- =====================================================================
 -- CellSure ERD — PostgreSQL DDL (논리 설계 검증용)
 -- 원본: 04_ERD/CellSure_ERD 'Mermaid 전체 ERD' (11/9 기준, 32개 테이블)
@@ -238,7 +243,7 @@ CREATE TABLE gap_policies (
     gap_policy_revision_no        integer     NOT NULL UNIQUE,
     gap_policy_rate_threshold     numeric,
     gap_policy_amount_threshold   numeric,
-    gap_policy_threshold_operator text        NOT NULL,     -- AND 또는 OR (D-02 미결)
+    gap_policy_threshold_operator text        NOT NULL,     -- AND/OR 저장값. 기본 OR 팀결정; 경계 >; 나머지 설정 D-05
     gap_policy_exception_rules    jsonb       NOT NULL,
     gap_policy_ping_rules         jsonb       NOT NULL,
     app_user_id                   bigint      NOT NULL,     -- 설정자
