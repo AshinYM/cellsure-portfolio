@@ -18,7 +18,10 @@
 | 파일 | 역할 |
 | --- | --- |
 | `generate_synthetic_opex.py` | 첨부1 합성 샘플(xlsx)과 정답표(csv)를 만들고, 엑셀로 재계산한 파일을 `verify`로 대조한다 |
-| `scenario_set.py` | 시연 세트 S01 구성: 조직 3곳 × (v1, v2) + 반려 뒤 재제출본 v2r, 파일 7개. 월별 연간 세트 S02와 오류 변형본(E)·갭(G) 세트는 규칙 문서 4.9에서 정했고 코드는 아직 없다 |
+| `scenario_set.py` | 시연 세트 S01 구성: 조직 3곳 × (v1, v2) + 반려 뒤 재제출본 v2r, 파일 7개. 월별 연간 세트 S02는 `generate_monthly_set.py`가 만들고, 오류 변형본(E)·갭(G) 세트는 규칙 문서 4.9에서 정했으며 코드는 아직 없다 |
+| `monthly_set.py` | 월별 연간 세트 S02의 12개월 체인 계산(순수 계산, 엑셀·CSV 없음): 값 규칙, 변경 선택, 갭 정답 행 |
+| `generate_monthly_set.py` | S02 생성: 5조직 × 12개월 = xlsx 60개, 정답표 2개, `manifest.csv`, `변경목록.csv`. `verify`로 재계산한 파일을 대조 |
+| `recalc_excel.py` | 만든 xlsx를 엑셀(macOS)에서 열어 재계산·저장하고 작성자를 `synthetic`으로 되돌린다 |
 | `answer_key_columns.py` | 정답표에 덧붙이는 갭 종류 세 열(`gap_comparison_comparison_kind`, `baseline_value_type`, `current_value_type`) |
 | `profile_loader.py` | `threshold_profile.json`을 읽고 검증한다. 단위는 `KRW_THOUSAND`(천원)만 받는다 |
 | `threshold_profile.json` | 갭 임계 프로파일 `SYN-01`(역할 B 소유). **합성 샘플용 가정**이며 현업 기준이 아니다 |
@@ -45,12 +48,12 @@ python3 -m unittest discover -s CELLSURE/ai-data/tests       # 시험 (엑셀·C
 
 ## 샘플 세트 구조
 
-전달하는 샘플 묶음(zip)은 세트별 폴더로 나눈다. 규칙은 [합성 샘플 작성 규칙](docs/CellSure_합성샘플_작성규칙_v0_2_통합본_261110.md) 4.9(SR-M)에 있다. S02 규칙은 11/16에 정했고 지금 만들어져 있는 것은 S01뿐이다.
+전달하는 샘플 묶음(zip)은 세트별 폴더로 나눈다. 규칙은 [합성 샘플 작성 규칙](docs/CellSure_합성샘플_작성규칙_v0_2_통합본_261110.md) 4.9(SR-M)에 있다. S02 규칙은 11/16에 정했고 같은 날 S01과 S02를 모두 만들었다.
 
 | 세트 | 내용 | 상태 |
 | --- | --- | --- |
 | `S01_시연7` | 조직 3곳 × (v1, v2) + 재제출본 v2r, 파일 7개와 정답표 2개. 한 번 공유한 뒤 바꾸지 않는다 | 있음(11/12) |
-| `S02_연간60` | 5조직 × 2026년 1~12월 = 60파일 + 파일별 정답표 | 규칙 확정(11/16), 생성 코드는 아직 없다 |
+| `S02_연간60` | 5조직 × 2026년 1~12월 = 60파일 + 파일별 정답표 | 있음(11/16, `generate_monthly_set.py`) |
 | `E01_…` | 오류 정의서의 오류 유형별 변형본. 월별 기본 세트와 별개의 독립 파일 | 구성 미정(U-39) |
 | `G01_…` | 갭 시나리오 세트 | 필요할 때 |
 
