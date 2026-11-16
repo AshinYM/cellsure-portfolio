@@ -197,12 +197,13 @@ class PrePushTest(unittest.TestCase):
 
 
 class SyncCheckTest(unittest.TestCase):
-    """check-sync: 로컬이 GitHub(origin) 최신 상태보다 뒤처졌는지 알린다. 막지 않는다."""
+    """check-sync: GitHub(origin)이 로컬보다 앞서 있을 때만 알리고, Claude Code에서는 답을 받을 때까지 막는다."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = pathlib.Path(self.tmp.name)
         self.remote = root / "remote.git"
+        self.clones = 0
         run(["git", "init", "-q", "--bare", "-b", "main", str(self.remote)], root)
         self.local = self.clone("local")
         run(["git", "commit", "-q", "--allow-empty", "-m", "chore: 초기 커밋"], self.local)
@@ -220,12 +221,27 @@ class SyncCheckTest(unittest.TestCase):
         run(["git", "config", "user.email", "tester@example.com"], path)
         return path
 
-    def push_from_other(self, branch="main", commits=1):
-        other = self.clone(f"other-{branch.replace('/', '-')}")
+    def push_from_other(self, branch="main", commits=1, files=None):
+        """다른 팀원의 push. 커밋마다 새 파일을 넣는다. files를 주면 그 파일만 넣는다({}이면 내용 없는 커밋)."""
+        self.clones += 1
+        other = self.clone(f"other-{self.clones}")
         run(["git", "switch", "-q", branch], other)
         for i in range(commits):
+            added = {f"remote-{self.clones}-{i}.txt": "x\n"} if files is None else files
+            for name, content in added.items():
+                (other / name).write_text(content, encoding="utf-8")
+                run(["git", "add", name], other)
             run(["git", "commit", "-q", "--allow-empty", "-m", f"chore: 원격 커밋 {i}"], other)
         run(["git", "push", "-q", "origin", branch], other)
+
+    def commit_local(self, name="a.txt", content="x\n"):
+        (self.local / name).write_text(content, encoding="utf-8")
+        run(["git", "add", name], self.local)
+        run(["git", "commit", "-q", "-m", "chore: 로컬 커밋"], self.local)
+
+    def start_part_work(self, branch="feat/CELL-1-frontend-x", part="frontend"):
+        run(["git", "push", "-q", "origin", f"main:{part}"], self.local)
+        run(["git", "switch", "-q", "--no-track", "-c", branch, f"origin/{part}"], self.local)
 
     def check(self, *args, event=None):
         if "--claude" in args and event is None:
@@ -238,18 +254,50 @@ class SyncCheckTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout + result.stderr, "")
 
+    def test_silent_when_only_local_is_ahead(self):
+        self.commit_local()
+        self.assertEqual(self.check().stdout, "")
+
+    def test_silent_when_remote_commits_bring_no_new_content(self):
+        self.commit_local("a.txt")
+        self.push_from_other(files={})  # 병합 커밋처럼 내용이 없는 커밋
+        self.push_from_other(files={"a.txt": "x\n"})  # 내 변경이 squash 병합으로 먼저 들어간 경우
+        self.assertEqual(self.check().stdout, "")
+
     def test_warns_when_main_is_ahead(self):
         self.push_from_other(commits=2)
         result = self.check()
         self.assertEqual(result.returncode, 0)
         self.assertIn("origin/main", result.stdout)
         self.assertIn("2개", result.stdout)
-        self.assertIn("기준 브랜치", result.stdout)
 
     def test_suggests_ff_pull_on_main(self):
         run(["git", "switch", "-q", "main"], self.local)
         self.push_from_other()
         self.assertIn("git pull --ff-only origin main", self.check().stdout)
+
+    def test_part_branch_warns_when_its_part_branch_is_ahead(self):
+        self.start_part_work()
+        self.push_from_other(branch="frontend")
+        result = self.check()
+        self.assertIn("origin/frontend", result.stdout)
+        self.assertNotIn("origin/main", result.stdout)
+
+    def test_part_branch_waits_for_sync_pr_when_main_is_ahead(self):
+        self.start_part_work()
+        self.push_from_other()
+        result = self.check()
+        self.assertIn("origin/main", result.stdout)
+        self.assertIn("main → frontend", result.stdout)
+        self.assertNotIn("git pull", result.stdout)
+
+    def test_branch_outside_naming_rule_is_compared_with_main_only(self):
+        run(["git", "push", "-q", "origin", "main:backend"], self.local)
+        self.push_from_other(branch="backend")
+        for branch in ("feat/y", "fix/infra-backend-ci-path"):
+            with self.subTest(branch=branch):
+                run(["git", "switch", "-q", "-c", branch], self.local)
+                self.assertEqual(self.check().stdout, "")
 
     def test_warns_when_own_upstream_is_ahead(self):
         run(["git", "push", "-q", "-u", "origin", "feat/x"], self.local)
@@ -279,17 +327,22 @@ class SyncCheckTest(unittest.TestCase):
         self.assertIn("origin/main", result.stdout)
         self.assertNotIn("커밋하지 않은 변경", result.stdout)
 
-    def test_reports_when_fetch_fails(self):
-        run(["git", "remote", "set-url", "origin", str(self.remote) + "-missing"], self.local)
-        result = self.check()
-        self.assertEqual(result.returncode, 0)
-        self.assertIn("확인하지 못했습니다", result.stdout)
+    def test_missing_remote_base_ref_is_reported_as_unverifiable(self):
+        run(["git", "push", "-q", "-u", "origin", "feat/x"], self.local)
+        run(["git", "update-ref", "-d", "refs/heads/main"], self.remote)
+        run(["git", "update-ref", "-d", "refs/remotes/origin/main"], self.local)
+        self.assertIn("확인하지 못했습니다", self.check().stdout)
 
     def test_claude_mode_outputs_hook_json(self):
         self.push_from_other()
         data = json.loads(self.check("--claude").stdout)
         self.assertIn("origin/main", data["systemMessage"])
         self.assertEqual(data["hookSpecificOutput"]["hookEventName"], "SessionStart")
+
+    def test_claude_mode_tells_agent_to_ask_first(self):
+        self.push_from_other()
+        context = json.loads(self.check("--claude").stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("AskUserQuestion", context)
 
     def gate(self, event, tool, tool_input=None, session="s1", response=None):
         payload = {"hook_event_name": event, "tool_name": tool,
@@ -302,12 +355,25 @@ class SyncCheckTest(unittest.TestCase):
         self.push_from_other()
         run(["git", "fetch", "-q", "origin"], self.local)
 
+    def answer_sync_question(self, session="s1"):
+        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, session=session, response=self.SYNC_ANSWER)
+
+    def state_file(self):
+        (path,) = (self.local / ".git/claude-sync-ack").iterdir()
+        return path
+
     def assert_denied(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stdout, "차단 JSON 없이 도구가 허용됐습니다")
         data = json.loads(result.stdout)
         self.assertEqual(data["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertIn("AskUserQuestion", data["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def assert_notice_without_block(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertNotIn("hookSpecificOutput", data)
+        self.assertIn("확인하지 못", data["systemMessage"])
 
     SYNC_QUESTION = {"questions": [{"header": "동기화", "question": "origin/main에 맞추고 진행할까요?"}]}
     SYNC_ANSWER = {"answers": {"origin/main에 맞추고 진행할까요?": "맞추고 진행"}}
@@ -328,8 +394,53 @@ class SyncCheckTest(unittest.TestCase):
 
     def test_gate_opens_after_sync_question_answered(self):
         self.fall_behind()
-        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, response=self.SYNC_ANSWER)
+        self.answer_sync_question()
         self.assertEqual(self.gate("PreToolUse", "Bash").stdout, "")
+
+    def test_gate_accepts_choice_to_continue_without_syncing(self):
+        self.fall_behind()
+        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION,
+                  response={"answers": {"origin/main에 맞추고 진행할까요?": "이대로 진행"}})
+        self.assertEqual(self.gate("PreToolUse", "Read").stdout, "")
+
+    def test_asks_again_when_remote_advances_after_answer(self):
+        self.fall_behind()
+        self.answer_sync_question()
+        self.assertEqual(self.gate("PreToolUse", "Bash").stdout, "")
+        self.fall_behind()
+        self.assert_denied(self.gate("PreToolUse", "Bash"))
+        self.assertIn("origin/main", self.check("--claude").stdout)
+
+    def test_gate_compares_without_fetching_between_refetches(self):
+        self.push_from_other()  # 세션 시작 때 방금 조회했으므로 다시 조회하지 않는다
+        self.assertEqual(self.gate("PreToolUse", "Bash").stdout, "")
+
+    def test_gate_refetches_after_interval(self):
+        self.push_from_other()
+        self.state_file().write_text(json.dumps({"acked": [], "checked_at": 0}), encoding="utf-8")
+        self.assert_denied(self.gate("PreToolUse", "Bash"))
+
+    def test_gate_checks_by_itself_without_session_start_record(self):
+        self.assertEqual(self.gate("PreToolUse", "Read", session="never-started").stdout, "")
+        self.push_from_other()
+        self.assert_denied(self.gate("PreToolUse", "Read", session="started-later"))
+
+    def test_fetch_failure_is_reported_without_blocking(self):
+        run(["git", "remote", "set-url", "origin", str(self.remote) + "-missing"], self.local)
+        self.assertIn("확인하지 못했습니다", self.check().stdout)
+        self.assert_notice_without_block(self.check("--claude"))
+        for session in ("s1", "s2"):
+            self.assertEqual(self.gate("PreToolUse", "Read", session=session).stdout, "")
+
+    def test_unusable_hook_input_is_reported_without_blocking(self):
+        self.fall_behind()
+        for session in (None, "", [], 123):
+            with self.subTest(session=session):
+                self.assert_notice_without_block(self.gate("PreToolUse", "Read", session=session))
+        for payload in ("{broken", "[]", "null"):
+            with self.subTest(payload=payload):
+                result = run(["python3", str(HOOKS_DIR / "check-sync"), "--claude-gate"], self.local, payload)
+                self.assert_notice_without_block(result)
 
     def test_gate_stays_closed_after_unrelated_question(self):
         self.fall_behind()
@@ -338,7 +449,7 @@ class SyncCheckTest(unittest.TestCase):
 
     def test_gate_answer_applies_only_to_its_session(self):
         self.fall_behind()
-        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, session="s1", response=self.SYNC_ANSWER)
+        self.answer_sync_question()
         self.assert_denied(self.gate("PreToolUse", "Bash", session="s2"))
 
     def test_gate_stays_closed_when_sync_word_is_in_unrelated_question(self):
@@ -355,12 +466,6 @@ class SyncCheckTest(unittest.TestCase):
                 response = {"answers": {}} if answer is None else {"answers": {"origin/main에 맞추고 진행할까요?": answer}}
                 self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, response=response)
                 self.assert_denied(self.gate("PreToolUse", "Read"))
-
-    def test_gate_accepts_choice_to_continue_without_syncing(self):
-        self.fall_behind()
-        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION,
-                  response={"answers": {"origin/main에 맞추고 진행할까요?": "이대로 진행"}})
-        self.assertEqual(self.gate("PreToolUse", "Read").stdout, "")
 
     def test_gate_stays_closed_after_automatic_or_dismissed_answer(self):
         self.fall_behind()
@@ -383,64 +488,29 @@ class SyncCheckTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assert_denied(self.gate("PreToolUse", "Read"))
 
-    def test_gate_rejects_missing_or_invalid_session_without_sharing_acknowledgement(self):
-        self.fall_behind()
-        for session in (None, "", [], 123):
-            with self.subTest(session=session):
-                self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION,
-                          session=session, response=self.SYNC_ANSWER)
-                self.assert_denied(self.gate("PreToolUse", "Read", session=session))
-
     def test_different_session_ids_cannot_collide_in_ack_filename(self):
         self.fall_behind()
-        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION,
-                  session="a/b", response=self.SYNC_ANSWER)
+        self.answer_sync_question(session="a/b")
         self.assert_denied(self.gate("PreToolUse", "Read", session="a?b"))
 
-    def test_empty_ack_file_does_not_authorize_tools(self):
+    def test_unreadable_answer_record_does_not_authorize_tools(self):
         self.fall_behind()
-        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, response=self.SYNC_ANSWER)
-        directory = self.local / ".git/claude-sync-ack"
-        for path in directory.iterdir():
-            if path.suffix != ".pending":
-                path.write_text("")
-        self.assert_denied(self.gate("PreToolUse", "Read"))
-
-    def test_gate_requires_session_start_check_even_if_cached_refs_are_current(self):
-        self.assert_denied(self.gate("PreToolUse", "Read", session="never-started"))
-
-    def test_gate_blocks_corrupted_session_state(self):
-        self.check("--claude", event={"session_id": "s1"})
-        directory = self.local / ".git/claude-sync-ack"
-        pending = list(directory.glob("*.pending"))
-        self.assertTrue(pending, "정상 시작에도 검사 완료 상태를 남겨야 합니다")
-        for value in (b"", b"null", b"[123]", b"\xff"):
+        self.answer_sync_question()
+        for value in (b"", b"null", b"[123]", b"\xff", b'{"acked": "x"}'):
             with self.subTest(value=value):
-                pending[0].write_bytes(value)
+                self.state_file().write_bytes(value)
                 self.assert_denied(self.gate("PreToolUse", "Read"))
 
     def test_resume_does_not_repeat_answered_sync_question(self):
         self.fall_behind()
-        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, response=self.SYNC_ANSWER)
+        self.answer_sync_question()
         result = self.check("--claude", event={"session_id": "s1"})
         self.assertEqual(result.stdout, "")
 
-    def test_gate_blocks_malformed_event_input(self):
-        for payload in ("{broken", "[]", "null"):
-            with self.subTest(payload=payload):
-                result = run(["python3", str(HOOKS_DIR / "check-sync"), "--claude-gate"], self.local, payload)
-                self.assert_denied(result)
-
-    def test_missing_remote_base_ref_is_reported_as_unverifiable(self):
-        run(["git", "push", "-q", "-u", "origin", "feat/x"], self.local)
-        run(["git", "update-ref", "-d", "refs/heads/main"], self.remote)
-        run(["git", "update-ref", "-d", "refs/remotes/origin/main"], self.local)
-        self.assertIn("확인하지 못했습니다", self.check().stdout)
-
-    def test_configured_pre_tool_hook_blocks_command_failures(self):
+    def test_configured_pre_tool_hook_does_not_block_when_the_hook_itself_fails(self):
         settings = json.loads((HOOKS_DIR.parent / ".claude/settings.json").read_text())
         hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]
-        self.assertEqual(hook.get("onFailure"), "block")
+        self.assertNotIn("onFailure", hook)
 
     def configured(self, event, project_env=True):
         (self.local / ".githooks").mkdir(exist_ok=True)
@@ -457,7 +527,7 @@ class SyncCheckTest(unittest.TestCase):
         return subprocess.run(command, shell=True, cwd=self.tmp.name, env=env,
                               input=json.dumps(event), capture_output=True, text=True)
 
-    def test_configured_clear_and_fork_initialize_new_sessions_before_tools(self):
+    def test_configured_clear_and_fork_do_not_block_up_to_date_sessions(self):
         for source in ("clear", "fork"):
             with self.subTest(source=source):
                 event = {"session_id": f"new-{source}", "cwd": str(self.local),
@@ -467,11 +537,11 @@ class SyncCheckTest(unittest.TestCase):
                 self.assertEqual(start.stdout, "")
                 pre = self.configured({**event, "hook_event_name": "PreToolUse", "tool_name": "Read"})
                 self.assertEqual(pre.returncode, 0, pre.stderr)
-                self.assertEqual(pre.stdout, "", "새 세션의 시작 검사 누락으로 도구가 차단됐습니다")
+                self.assertEqual(pre.stdout, "")
 
     def test_configured_clear_and_fork_require_their_own_sync_answer_when_behind(self):
         self.fall_behind()
-        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, response=self.SYNC_ANSWER)
+        self.answer_sync_question()
         for source in ("clear", "fork"):
             with self.subTest(source=source):
                 event = {"session_id": f"behind-{source}", "cwd": str(self.local),
@@ -487,7 +557,7 @@ class SyncCheckTest(unittest.TestCase):
 
     def test_configured_compaction_preserves_an_acknowledged_sync_choice(self):
         self.fall_behind()
-        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, response=self.SYNC_ANSWER)
+        self.answer_sync_question()
         event = {"session_id": "s1", "cwd": str(self.local),
                  "hook_event_name": "SessionStart", "source": "compact"}
         start = self.configured(event)
@@ -498,11 +568,11 @@ class SyncCheckTest(unittest.TestCase):
         self.assertEqual(pre.stdout, "")
 
     def test_configured_hooks_preserve_full_session_lifecycle(self):
-        run(["git", "remote", "set-url", "origin", str(self.remote) + "-missing"], self.local)
+        self.push_from_other()
         event = {"session_id": "full-session", "cwd": str(self.local), "hook_event_name": "SessionStart"}
         start = self.configured(event)
         self.assertEqual(start.returncode, 0, start.stderr)
-        self.assertIn("확인하지 못했습니다", start.stdout)
+        self.assertIn("origin/main", start.stdout)
         pre = {**event, "hook_event_name": "PreToolUse", "tool_name": "Read"}
         self.assert_denied(self.configured(pre))
         post = {**event, "hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion",
@@ -532,54 +602,21 @@ class SyncCheckTest(unittest.TestCase):
         self.configured(post)
         self.assertEqual(self.configured(event).stdout, "")
 
-    def test_configured_hook_checks_active_worktree_instead_of_main_checkout(self):
+    def test_configured_hook_does_not_block_up_to_date_worktree_entered_mid_session(self):
         self.fall_behind()
         worktree = pathlib.Path(self.tmp.name) / "worktree"
         result = run(["git", "worktree", "add", "--detach", str(worktree), "origin/main"], self.local)
         self.assertEqual(result.returncode, 0, result.stderr)
-        event = {"session_id": "worktree", "cwd": str(worktree), "hook_event_name": "PreToolUse", "tool_name": "Read"}
-        start = self.configured({**event, "hook_event_name": "SessionStart"})
-        self.assertEqual(start.returncode, 0, start.stderr)
-        self.assertEqual(start.stdout, "")
+        # 세션은 뒤처진 원래 폴더에서 열렸고, worktree에서는 시작 검사를 한 적이 없다.
+        event = {"session_id": "s1", "cwd": str(worktree), "hook_event_name": "PreToolUse", "tool_name": "Read"}
         result = self.configured(event)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "")
 
-    def test_gate_preserves_session_start_fetch_failure_until_answered(self):
-        run(["git", "remote", "set-url", "origin", str(self.remote) + "-missing"], self.local)
-        result = self.check("--claude", event={"session_id": "s1"})
-        self.assertIn("확인하지 못했습니다", result.stdout)
-        self.assert_denied(self.gate("PreToolUse", "Read"))
-        other = self.gate("PreToolUse", "Read", session="s2")
-        self.assert_denied(other)
-        self.assertNotIn("네트워크·인증 확인", other.stdout)
-        run(["git", "remote", "set-url", "origin", str(self.remote)], self.local)
-        self.check("--claude", event={"session_id": "s1"})
-        self.assert_denied(self.gate("PreToolUse", "Read"))
-        self.gate("PostToolUse", "AskUserQuestion", self.SYNC_QUESTION, response=self.SYNC_ANSWER)
-        self.assertEqual(self.gate("PreToolUse", "Read").stdout, "")
-
     def test_configured_gate_checks_project_when_process_cwd_is_outside(self):
         self.fall_behind()
-        (self.local / ".githooks").mkdir()
-        shutil.copy2(HOOKS_DIR / "check-sync", self.local / ".githooks/check-sync")
-        settings = json.loads((HOOKS_DIR.parent / ".claude/settings.json").read_text())
-        command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-        payload = {"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "s1", "cwd": str(self.local)}
-        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.local)}
-        result = subprocess.run(command, shell=True, cwd=self.tmp.name, env=env,
-                                input=json.dumps(payload), capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assert_denied(result)
-
-    def test_gate_compares_without_fetching(self):
-        self.push_from_other()  # 아직 fetch 전이라 로컬 refs로는 최신
-        self.assertEqual(self.gate("PreToolUse", "Bash").stdout, "")
-
-    def test_claude_mode_tells_agent_to_ask_first(self):
-        self.push_from_other()
-        context = json.loads(self.check("--claude").stdout)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("AskUserQuestion", context)
+        event = {"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "s1", "cwd": str(self.local)}
+        self.assert_denied(self.configured(event))
 
     def test_post_checkout_warns_on_branch_switch(self):
         run(["git", "config", "core.hooksPath", str(HOOKS_DIR)], self.local)

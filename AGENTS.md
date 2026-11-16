@@ -18,7 +18,7 @@
 
 1. 맡은 작업과 현재 브랜치를 확인하고, 9장 표에 따라 기준 브랜치와 PR 대상을 정합니다. 프론트는 `frontend`, 백엔드는 `backend`, AI/Data는 `ai-data`, 인프라·공통 운영 문서는 `main`입니다.
 2. `git config core.hooksPath`가 `.githooks`인지 확인합니다. 아니면 사람에게 `git config core.hooksPath .githooks` 실행을 요청합니다(9장).
-3. `python3 .githooks/check-sync`를 실행해 `origin/main`과 원격 작업 브랜치의 상태를 확인합니다. **현재 스크립트의 기준은 `main`으로 고정**되어 있으므로, 파트 작업에서는 `git rev-list --count HEAD..origin/<기준 브랜치>`로 해당 파트 기준도 별도로 확인합니다. 출력이 `0`이면 해당 원격 브랜치에만 있는 커밋이 없습니다. 스크립트가 조용히 끝났다는 이유만으로 파트 기준까지 최신이라고 판단하지 않습니다. `[sync]` 경고 또는 기준 브랜치의 미반영 커밋이 있으면 **그 응답에서 다른 작업(파일 읽기 포함)을 하지 말고 질문 하나만 하고 멈춥니다.**
+3. `python3 .githooks/check-sync`를 실행해 `origin/main`, 파트 기준 브랜치, 원격 작업 브랜치의 상태를 확인합니다. 파트는 통합 브랜치명 또는 `feat/CELL-번호-frontend-작업명`처럼 파트가 들어간 작업 브랜치명에서 읽습니다. 규칙 밖 이름이면 파트 기준이 자동 선택되지 않으므로 해당 파트와도 별도로 비교합니다. 원격에 로컬에 없는 변경이 있으면 **그 응답에서 다른 작업(파일 읽기 포함)을 하지 말고 질문 하나만 하고 멈춥니다.** 로컬만 앞선 경우·미커밋 변경·내용이 같은 병합 또는 squash 커밋 차이만으로는 묻지 않습니다. 조회 실패는 확인하지 못한 사실을 알리되 차단하지 않으며, 최신이라고 기록하지 않습니다.
    - 질문: 경고 내용을 그대로 보여 주고 "맞추고 진행 / 이대로 진행" 중 고르게 합니다. Claude Code는 질문 도구(AskUserQuestion)에 header `동기화`를 붙여 묻습니다.
    - "맞추고 진행"을 고르면 **선택한 기준 브랜치와 이력 상태에 맞는 명령**을 에이전트가 실행합니다. 파트 작업 브랜치에 `origin/main`을 무조건 rebase·merge하지 않습니다. 개인 작업 브랜치는 해당 파트의 최신 변경을 반영하고, `main`의 공통 변경은 9장의 `main → 파트` 동기화 PR로 반영합니다. 공유·이미 push한 브랜치에는 임의 rebase·강제 push를 하지 않습니다. 커밋하지 않은 변경이 있으면 미추적 파일도 별도 백업 등으로 보존한 뒤 맞추고 복원합니다. 충돌이 나면 멈추고 사람에게 알립니다. 사람이 고르기 전에는 pull·rebase·merge하지 않습니다(4장 "이력 재작성").
    - "이대로 진행"을 고르면 맞추지 않고 작업하고, 인계서에 그 사실을 적습니다.
@@ -26,7 +26,7 @@
 5. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
 6. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
 
-Claude Code는 `.claude/settings.json`의 SessionStart 훅으로 시작·재개·새 대화(`/clear`)·압축·분기 때 3번을 확인합니다. 새 세션에는 검사 상태를 만들고, 같은 세션에서 이미 받은 동기화 답변은 재개·압축 후에도 유지합니다. 뒤처져 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다. 파트 기준 추가 비교는 Claude Code도 직접 합니다. `--claude-gate`는 Claude Code의 `AskUserQuestion` 전용이므로 Codex(`.codex/hooks.json`)·agy 등 다른 도구는 게이트 훅을 이관·복사하지 말고, `python3 .githooks/check-sync`를 직접 실행해(또는 `SessionStart` 경고만 두고) 위 질문 규칙을 스스로 지킵니다.
+Claude Code는 `.claude/settings.json`의 SessionStart 훅으로 시작·재개·새 대화(`/clear`)·압축·분기 때 3번을 확인합니다. 원격에 로컬에 없는 변경이 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다. 답변은 확인한 원격 ref·커밋별로 같은 세션의 재개·압축 후에도 유지되며, 원격에 새 변경이 생기면 다시 묻습니다. PreToolUse에서는 10분마다 원격을 다시 조회합니다. 조회·입력·상태 확인 실패는 알리되 도구를 막지 않습니다. 브랜치명 규칙 밖 파트의 추가 비교는 Claude Code도 직접 합니다. `--claude-gate`는 Claude Code의 `AskUserQuestion` 전용이므로 Codex(`.codex/hooks.json`)·agy 등 다른 도구는 게이트 훅을 이관·복사하지 말고, `python3 .githooks/check-sync`를 직접 실행해(또는 `SessionStart` 경고만 두고) 위 질문 규칙을 스스로 지킵니다.
 
 ## 2. 기준 문서와 변경 범위
 
@@ -234,7 +234,7 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 
 ### 공유 git 훅
 
-`.githooks/`의 훅이 위 규칙 일부를 강제합니다. GitHub Free라 서버 쪽 브랜치 보호가 없기 때문입니다. **현재 `pre-commit`·`pre-push`가 직접 커밋·push를 막는 브랜치는 `main`뿐**입니다. 파트 통합 브랜치에 직접 커밋·push하지 않는 규칙은 에이전트가 직접 지킵니다. `check-sync`도 `main` 기준이므로 1장의 파트 기준 추가 비교가 필요합니다. 클론마다 한 번 설치합니다.
+`.githooks/`의 훅이 위 규칙 일부를 강제합니다. GitHub Free라 서버 쪽 브랜치 보호가 없기 때문입니다. **현재 `pre-commit`·`pre-push`가 직접 커밋·push를 막는 브랜치는 `main`뿐**입니다. 파트 통합 브랜치에 직접 커밋·push하지 않는 규칙은 에이전트가 직접 지킵니다. `check-sync`는 `main`·브랜치명에서 읽은 파트 기준·추적 중인 원격 작업 브랜치를 비교하며, 이름 규칙 밖 파트는 1장에 따라 별도로 확인합니다. 클론마다 한 번 설치합니다.
 
 ```sh
 git config core.hooksPath .githooks
@@ -245,8 +245,8 @@ git config core.hooksPath .githooks
 | `commit-msg` | 커밋 형식 위반(타입·범위 목록, 한글 설명, 50자, 마침표), AI 공동작성자 서명·"Generated with" 문구 |
 | `pre-commit` | `main` 직접 커밋, 비밀값·현업 자료·인계서·업무 파일 커밋(3장) |
 | `pre-push` | `main`으로 직접 push |
-| `post-checkout` | 막지 않음. 브랜치를 바꾸거나 만들 때 GitHub 최신 상태보다 뒤처졌으면 `[sync]` 경고를 보여 줌(`check-sync` 호출) |
-| `check-sync --claude-gate` | Claude Code 전용(`.claude/settings.json`의 PreToolUse·PostToolUse). 뒤처졌는데 `동기화` 질문에 답을 받지 않았으면 질문 도구 말고는 모든 도구를 막음 |
+| `post-checkout` | 막지 않음. 브랜치를 바꾸거나 만들 때 원격에 로컬에 없는 변경이 있으면 `[sync]` 경고를 보여 줌(`check-sync` 호출). 내용이 같은 커밋 차이는 제외 |
+| `check-sync --claude-gate` | Claude Code 전용(`.claude/settings.json`의 PreToolUse·PostToolUse). 원격의 새 변경에 `동기화` 답변을 받기 전까지 질문 도구 말고는 모두 막음. 답변은 ref·커밋별 유지, 10분마다 원격 재조회. 확인 실패는 안내만 함 |
 
 - `--no-verify`로 훅을 우회하지 않습니다. 막히면 원인을 고치고, 오탐이면 사람에게 알립니다.
 - 훅 테스트: `python3 -m unittest discover -s .githooks/tests`
