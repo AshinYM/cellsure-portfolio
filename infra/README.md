@@ -8,7 +8,7 @@
 - 제공 EKS 환경의 배포 설정
 - 설정값 주입·상태 확인·영속 저장·복구 구성
 
-백엔드는 **Java 21 + Gradle**, 프론트는 **React + Vite / Node 24.22.2 LTS + npm 11.19.1** 기준입니다. 앱 소스와 배포 설정을 구분합니다. Spring Boot/Gradle Wrapper와 React/Vite 버전, 서비스 분할, registry, 운영 DB, 스토리지와 외부 접속 방식은 추가 확인합니다. [실행 조건·담당 경계](docs/runtime-contract.md) · [준비·검증 상태](docs/pre-monday-status.md)를 확인합니다.
+백엔드는 **Java 21 + Gradle**, 프론트는 **TypeScript + React + Vite / Node 24.22.2 LTS + npm 11.19.1** 기준입니다. Spring Boot·Gradle Wrapper와 React·Vite 버전은 `be/cellsure/build.gradle`·Gradle Wrapper, `design-fe/package.json`·lockfile에 정의되어 있습니다. 앱 소스와 배포 설정을 구분하며 서비스 분할·운영 DB·스토리지·외부 접속 방식은 별도 확인합니다. [실행 조건·담당 경계](docs/runtime-contract.md) · [준비·검증 상태](docs/pre-monday-status.md)를 확인합니다.
 
 ## 로컬 개발 DB
 
