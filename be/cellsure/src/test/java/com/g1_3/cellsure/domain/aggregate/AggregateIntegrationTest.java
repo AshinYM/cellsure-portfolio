@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,15 +16,23 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.aggregate.dto.AdjustmentRequest;
+import com.g1_3.cellsure.domain.aggregate.dto.AdjustmentResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateValueResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.UsedVersionResponse;
+import com.g1_3.cellsure.domain.aggregate.dto.ScenarioDifferenceResponse;
+import com.g1_3.cellsure.domain.aggregate.dto.ScenarioRequest;
+import com.g1_3.cellsure.domain.aggregate.dto.ScenarioViewResponse;
+import com.g1_3.cellsure.domain.aggregate.service.AdjustmentService;
 import com.g1_3.cellsure.domain.aggregate.service.AggregateService;
+import com.g1_3.cellsure.domain.aggregate.service.ScenarioService;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
 /**
  * CELL-93 완료 조건: 승인된 조직만 반영된 합계(FR-M4-01, FR-M3-23).
+ * CELL-94 완료 조건: Contingency 개정이 집계에 반영되고, 시점이 다른 시나리오 2개를 저장해 비교·재현한다(FR-M4-02·03·04).
  * 개발 시드와 섞이지 않게 계획 연도를 2099로 둔다. 실제 DB에 넣고 롤백한다.
  */
 @SpringBootTest
@@ -39,6 +48,12 @@ class AggregateIntegrationTest {
 
     @Autowired
     AggregateService aggregateService;
+
+    @Autowired
+    AdjustmentService adjustmentService;
+
+    @Autowired
+    ScenarioService scenarioService;
 
     long planner;
     long member;
@@ -113,6 +128,114 @@ class AggregateIntegrationTest {
     void 경영기획만_볼_수_있고_없는_회차는_NOT_FOUND다() {
         assertRejected(() -> aggregateService.aggregate(member, cycle, null, null), ErrorCode.FORBIDDEN);
         assertRejected(() -> aggregateService.aggregate(planner, -1L, null, null), ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void Contingency는_저장마다_새_개정이_되고_최신_개정만_별도_줄로_집계에_더한다() {
+        long a = ledger(fullReview, YEAR);
+        approve(a, cells(a, 100, 140));
+
+        AdjustmentResponse first = adjustmentService.save(planner, cycle, adjust("2099-05", "30", "환율 대비"));
+        AdjustmentResponse second = adjustmentService.save(planner, cycle,
+                new AdjustmentRequest(List.of(item("2099-05", "-10.5", "축소"), item("2099-06", "0", "유지"))));
+
+        assertThat(List.of(first.set().adjustmentSetRevisionNo(), second.set().adjustmentSetRevisionNo()))
+                .containsExactly(1, 2);
+        assertThat(adjustmentService.history(planner, cycle)).extracting(h -> h.set().adjustmentSetRevisionNo(),
+                h -> h.items().size()).containsExactly(tuple(1, 1), tuple(2, 2));
+        AggregateResponse result = aggregateService.aggregate(planner, cycle, null, null);
+        assertThat(result.adjustmentSet().adjustmentSetId()).isEqualTo(second.set().adjustmentSetId());
+        assertThat(result.values()).extracting(AggregateValueResponse::periodMonth, AggregateValueResponse::accountKey,
+                AggregateValueResponse::valueType, v -> plain(v.approvedAmount()), v -> plain(v.adjustmentAmount()),
+                v -> plain(v.totalAmount()))
+                .containsExactly(
+                        tuple("2099-05", ACCOUNT, "ESTIMATE", "140", null, "140"),
+                        tuple("2099-05", ACCOUNT, "PLAN", "100", null, "100"),
+                        tuple("2099-05", null, null, null, "-10.5", "-10.5"),
+                        tuple("2099-06", null, null, null, "0", "0"));
+        // 계정으로 거르면 전사 총액인 Contingency 줄은 빠진다
+        assertThat(aggregateService.aggregate(planner, cycle, ACCOUNT, null).values()).hasSize(2);
+        assertThat(aggregateService.aggregate(planner, cycle, null, YearMonth.of(YEAR, 6)).values()).hasSize(1);
+    }
+
+    @Test
+    void Contingency는_경영기획만_넣고_형식이_틀리면_거부한다() {
+        assertRejected(() -> adjustmentService.save(member, cycle, adjust("2099-05", "1", "r")), ErrorCode.FORBIDDEN);
+        assertRejected(() -> adjustmentService.save(planner, -1L, adjust("2099-05", "1", "r")), ErrorCode.NOT_FOUND);
+        assertRejected(() -> adjustmentService.save(planner, cycle, adjust("2099-5", "1", "r")),
+                ErrorCode.INVALID_REQUEST);
+        assertRejected(() -> adjustmentService.save(planner, cycle, adjust("2099-05", "1e3", "r")),
+                ErrorCode.INVALID_REQUEST);
+        assertRejected(() -> adjustmentService.save(planner, cycle, adjust("2099-05", "1", " ")),
+                ErrorCode.INVALID_REQUEST);
+        assertRejected(() -> adjustmentService.save(planner, cycle,
+                new AdjustmentRequest(List.of(item("2099-05", "1", "r"), item("2099-05", "2", "r")))),
+                ErrorCode.INVALID_REQUEST);
+        assertThat(adjustmentService.history(planner, cycle)).isEmpty();
+    }
+
+    @Test
+    void 시점이_다른_시나리오_2개를_저장해_비교하고_이후_변경과_무관하게_재현한다() {
+        long a = ledger(fullReview, YEAR);
+        approve(a, cells(a, 100, 140));
+        long b = ledger(fullReview, YEAR);
+        adjustmentService.save(planner, cycle, adjust("2099-05", "30", "1차"));
+        ScenarioViewResponse first = scenarioService.save(planner, new ScenarioRequest("1차", cycle, fullReview));
+
+        approve(b, cells(b, 50, 60));
+        adjustmentService.save(planner, cycle, adjust("2099-05", "-10", "2차"));
+        ScenarioViewResponse second = scenarioService.save(planner, new ScenarioRequest("2차", cycle, fullReview));
+
+        // 저장 뒤 승인 포인터와 Contingency가 또 바뀌어도 저장된 시나리오는 그대로다
+        approve(a, cells(a, 0, 999));
+        adjustmentService.save(planner, cycle, adjust("2099-05", "500", "3차"));
+
+        ScenarioViewResponse replay = scenarioService.get(planner, first.scenario().scenarioId());
+        assertThat(replay.versions()).extracting(v -> v.ledgerId()).containsExactly(a);
+        assertThat(replay.adjustment().set().adjustmentSetRevisionNo()).isEqualTo(1);
+        assertThat(replay.aggregate().values()).extracting(v -> plain(v.totalAmount()))
+                .containsExactly("140", "100", "30");
+        assertThat(replay.aggregate()).isEqualTo(first.aggregate());
+        assertThat(second.versions()).extracting(v -> v.ledgerId()).containsExactly(a, b);
+        assertThat(scenarioService.list(planner, cycle)).extracting(s -> s.scenarioName())
+                .containsExactly("1차", "2차");
+
+        ScenarioDifferenceResponse diff = scenarioService.compare(planner, first.scenario().scenarioId(),
+                second.scenario().scenarioId());
+        assertThat(diff.differences()).extracting(AggregateValueResponse::accountKey,
+                AggregateValueResponse::valueType, v -> plain(v.approvedAmount()), v -> plain(v.adjustmentAmount()),
+                v -> plain(v.totalAmount()))
+                .containsExactly(
+                        tuple(ACCOUNT, "ESTIMATE", "60", null, "60"),
+                        tuple(ACCOUNT, "PLAN", "50", null, "50"),
+                        tuple(null, null, null, "-40", "-40"));
+    }
+
+    @Test
+    void 시나리오는_경영기획이_첨부1_양식으로만_저장한다() {
+        assertRejected(() -> scenarioService.save(member, new ScenarioRequest("x", cycle, fullReview)),
+                ErrorCode.FORBIDDEN);
+        assertRejected(() -> scenarioService.save(planner, new ScenarioRequest("x", cycle, parseOnly)),
+                ErrorCode.INVALID_REQUEST);
+        assertRejected(() -> scenarioService.save(planner, new ScenarioRequest(" ", cycle, fullReview)),
+                ErrorCode.INVALID_REQUEST);
+        assertRejected(() -> scenarioService.get(planner, -1L), ErrorCode.NOT_FOUND);
+        ScenarioViewResponse empty = scenarioService.save(planner, new ScenarioRequest("빈 회차", cycle, fullReview));
+        assertThat(empty.scenario().adjustmentSetId()).isNull();
+        assertThat(empty.adjustment()).isNull();
+        assertThat(empty.aggregate().values()).isEmpty();
+    }
+
+    private static AdjustmentRequest adjust(String month, String amount, String reason) {
+        return new AdjustmentRequest(List.of(item(month, amount, reason)));
+    }
+
+    private static AdjustmentRequest.Item item(String month, String amount, String reason) {
+        return new AdjustmentRequest.Item(month, amount, reason);
+    }
+
+    private static String plain(BigDecimal value) {
+        return value == null ? null : value.toPlainString();
     }
 
     private long user(String role) {

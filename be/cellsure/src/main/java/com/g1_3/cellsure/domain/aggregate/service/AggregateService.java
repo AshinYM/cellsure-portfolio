@@ -3,13 +3,14 @@ package com.g1_3.cellsure.domain.aggregate.service;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.aggregate.dto.AdjustmentResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateValueResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.UsedVersionResponse;
@@ -34,6 +35,7 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * 회차의 계획 연도에 속한 첨부1 원장 전체가 대상이다(이번 회차 제출 대상이 아니어도, 11/16 사용자 결정).
  * 원장마다 현재 반영 승인 하나만 더하므로, 승인 전 새 제출이나 반려본은 들어가지 않고 직전 승인값이 남는다.
  * 승인본이 한 번도 없는 원장은 used_versions에만 나오고 합계에는 없다(최초 승인본 부재 D-11 미결).
+ * 회차의 최신 Contingency 개정을 별도 줄로 더한다(CELL-94, FR-M4-02).
  */
 @Service
 @Transactional(readOnly = true)
@@ -45,41 +47,63 @@ public class AggregateService {
     private final LedgerRepository ledgerRepository;
     private final ReviewEventRepository reviewEventRepository;
     private final DocumentVersionRepository documentVersionRepository;
+    private final AdjustmentService adjustmentService;
 
     public AggregateService(UserQueryService userQueryService, CycleQueryRepository cycleQueryRepository,
             AggregateQueryRepository aggregateQueryRepository, LedgerRepository ledgerRepository,
-            ReviewEventRepository reviewEventRepository, DocumentVersionRepository documentVersionRepository) {
+            ReviewEventRepository reviewEventRepository, DocumentVersionRepository documentVersionRepository,
+            AdjustmentService adjustmentService) {
         this.userQueryService = userQueryService;
         this.cycleQueryRepository = cycleQueryRepository;
         this.aggregateQueryRepository = aggregateQueryRepository;
         this.ledgerRepository = ledgerRepository;
         this.reviewEventRepository = reviewEventRepository;
         this.documentVersionRepository = documentVersionRepository;
+        this.adjustmentService = adjustmentService;
     }
 
     public AggregateResponse aggregate(long actorId, long collectionCycleId, String accountKey, YearMonth periodMonth) {
         userQueryService.requirePlanner(actorId);
         CycleResponse cycle = cycleQueryRepository.findCycle(collectionCycleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        int year = cycle.collectionCyclePlanningYear();
-        List<AggregateValueResponse> values = aggregateQueryRepository.sumApproved(year, accountKey, periodMonth)
-                .stream()
-                .map(sum -> new AggregateValueResponse(sum.periodMonth().toString(), sum.accountKey(), sum.valueType(),
-                        sum.amount(), null, sum.amount()))
-                .toList();
-        return new AggregateResponse(usedVersions(aggregateQueryRepository.findLedgerIds(year)), values, null);
+        List<Ledger> ledgers = ledgerRepository.findAllById(
+                aggregateQueryRepository.findLedgerIds(cycle.collectionCyclePlanningYear()));
+        Map<Long, Long> approvals = ledgers.stream().filter(ledger -> ledger.getCurrentReviewEventId() != null)
+                .collect(Collectors.toMap(Ledger::getId, Ledger::getCurrentReviewEventId));
+        return compose(ledgers, approvals, adjustmentService.latest(collectionCycleId).orElse(null), accountKey,
+                periodMonth);
     }
 
-    private List<UsedVersionResponse> usedVersions(List<Long> ledgerIds) {
-        List<Ledger> ledgers = ledgerRepository.findAllById(ledgerIds);
-        Map<Long, ReviewEvent> events = byId(reviewEventRepository.findAllById(ledgers.stream()
-                .map(Ledger::getCurrentReviewEventId).filter(Objects::nonNull).toList()), ReviewEvent::getId);
+    /**
+     * 원장별 승인 사건과 Contingency 개정으로 집계를 만든다. 현재 집계와 시나리오 재현(FR-M4-04)이 함께 쓴다.
+     * Contingency는 월별 전사 총액이라 계정 없는 별도 줄로 붙이고, 계정으로 거르면 뺀다(11/9).
+     */
+    public AggregateResponse compose(List<Ledger> ledgers, Map<Long, Long> approvals, AdjustmentResponse adjustment,
+            String accountKey, YearMonth periodMonth) {
+        Stream<AggregateValueResponse> approved = aggregateQueryRepository
+                .sumApproved(List.copyOf(approvals.values()), accountKey, periodMonth).stream()
+                .map(sum -> new AggregateValueResponse(sum.periodMonth().toString(), sum.accountKey(), sum.valueType(),
+                        sum.amount(), null, sum.amount()));
+        Stream<AggregateValueResponse> contingency = adjustment == null || accountKey != null
+                ? Stream.empty()
+                : adjustment.items().stream()
+                        .filter(item -> periodMonth == null
+                                || periodMonth.toString().equals(item.adjustmentItemPeriodMonth()))
+                        .map(item -> new AggregateValueResponse(item.adjustmentItemPeriodMonth(), null, null, null,
+                                item.adjustmentItemAmount(), item.adjustmentItemAmount()));
+        return new AggregateResponse(usedVersions(ledgers, approvals), Stream.concat(approved, contingency).toList(),
+                adjustment == null ? null : adjustment.set());
+    }
+
+    private List<UsedVersionResponse> usedVersions(List<Ledger> ledgers, Map<Long, Long> approvals) {
+        Map<Long, ReviewEvent> events = byId(reviewEventRepository.findAllById(approvals.values()),
+                ReviewEvent::getId);
         Map<Long, DocumentVersion> versions = byId(documentVersionRepository.findAllById(events.values().stream()
                 .map(ReviewEvent::getDocumentVersionId).toList()), DocumentVersion::getId);
         return ledgers.stream()
                 .sorted((x, y) -> x.getId().compareTo(y.getId()))
                 .map(ledger -> {
-                    ReviewEvent event = events.get(ledger.getCurrentReviewEventId());
+                    ReviewEvent event = events.get(approvals.get(ledger.getId()));
                     DocumentVersion version = event == null ? null : versions.get(event.getDocumentVersionId());
                     return new UsedVersionResponse(LedgerResponse.from(ledger),
                             event == null ? null : ReviewEventResponse.from(event),
