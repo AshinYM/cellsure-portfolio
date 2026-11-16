@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -16,8 +17,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,12 +33,11 @@ import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 import com.g1_3.cellsure.domain.version.service.ReviewDecisionService;
 import com.g1_3.cellsure.domain.version.service.ReviewHistoryService;
 import com.g1_3.cellsure.domain.version.service.VersionAccessService;
-import com.g1_3.cellsure.global.config.JacksonConfig;
+import com.g1_3.cellsure.global.auth.ApiControllerTest;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
-@WebMvcTest(controllers = VersionReviewController.class)
-@Import(JacksonConfig.class)
+@ApiControllerTest(VersionReviewController.class)
 class VersionReviewControllerTest {
 
     static final String BODY = """
@@ -62,7 +60,7 @@ class VersionReviewControllerTest {
     void 승인은_201과_사건_버전_원장을_돌려준다() throws Exception {
         given(reviewDecisionService.approve(21L, 40L, 1, 8L)).willReturn(approval());
 
-        mockMvc.perform(post("/api/v1/versions/21/approvals")
+        mockMvc.perform(post("/api/v1/versions/21/approvals").with(csrf())
                         .header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
@@ -76,7 +74,7 @@ class VersionReviewControllerTest {
 
     @Test
     void 사용자_정보가_없으면_UNAUTHENTICATED() throws Exception {
-        mockMvc.perform(post("/api/v1/versions/21/approvals")
+        mockMvc.perform(post("/api/v1/versions/21/approvals").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
                 .andExpect(status().isUnauthorized())
@@ -85,7 +83,7 @@ class VersionReviewControllerTest {
 
     @Test
     void 필수_필드가_없으면_INVALID_REQUEST() throws Exception {
-        mockMvc.perform(post("/api/v1/versions/21/approvals")
+        mockMvc.perform(post("/api/v1/versions/21/approvals").with(csrf())
                         .header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"parse_run_id\": \"40\"}"))
@@ -98,7 +96,7 @@ class VersionReviewControllerTest {
         given(reviewDecisionService.approve(anyLong(), anyLong(), anyInt(), eq(7L)))
                 .willThrow(new BusinessException(ErrorCode.SELF_REVIEW_FORBIDDEN));
 
-        mockMvc.perform(post("/api/v1/versions/21/approvals")
+        mockMvc.perform(post("/api/v1/versions/21/approvals").with(csrf())
                         .header("X-User-Id", "7")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
@@ -111,7 +109,7 @@ class VersionReviewControllerTest {
         given(reviewDecisionService.approve(any(), any(), anyInt(), any()))
                 .willThrow(new BusinessException(ErrorCode.CONFLICT));
 
-        mockMvc.perform(post("/api/v1/versions/21/approvals")
+        mockMvc.perform(post("/api/v1/versions/21/approvals").with(csrf())
                         .header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
@@ -123,7 +121,7 @@ class VersionReviewControllerTest {
     void 반려는_사유와_함께_201이다() throws Exception {
         given(reviewDecisionService.reject(21L, 40L, "근거 부족", 1, 8L)).willReturn(approval());
 
-        mockMvc.perform(post("/api/v1/versions/21/rejections")
+        mockMvc.perform(post("/api/v1/versions/21/rejections").with(csrf())
                         .header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -137,12 +135,12 @@ class VersionReviewControllerTest {
     void 철회는_사유_없이도_201이고_필수_필드가_없으면_INVALID_REQUEST() throws Exception {
         given(reviewDecisionService.revoke(21L, 501L, null, 2, 8L)).willReturn(approval());
 
-        mockMvc.perform(post("/api/v1/versions/21/revocations")
+        mockMvc.perform(post("/api/v1/versions/21/revocations").with(csrf())
                         .header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"revoked_review_event_id\": \"501\", \"document_version_row_version\": 2}"))
                 .andExpect(status().isCreated());
-        mockMvc.perform(post("/api/v1/versions/21/revocations")
+        mockMvc.perform(post("/api/v1/versions/21/revocations").with(csrf())
                         .header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"document_version_row_version\": 2}"))

@@ -14,7 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.g1_3.cellsure.domain.reason.dto.PlanningRevisionRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonView;
+import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
 import com.g1_3.cellsure.domain.reason.service.ReasonService;
+import com.g1_3.cellsure.domain.reason.service.ReviewRequestService;
+import com.g1_3.cellsure.domain.version.dto.ReviewDecisionResponse;
 import com.g1_3.cellsure.global.auth.CurrentUserId;
 import com.g1_3.cellsure.global.response.ApiResponse;
 
@@ -23,9 +26,11 @@ import com.g1_3.cellsure.global.response.ApiResponse;
 public class ReasonController {
 
     private final ReasonService reasonService;
+    private final ReviewRequestService reviewRequestService;
 
-    public ReasonController(ReasonService reasonService) {
+    public ReasonController(ReasonService reasonService, ReviewRequestService reviewRequestService) {
         this.reasonService = reasonService;
+        this.reviewRequestService = reviewRequestService;
     }
 
     /** API-RS-01 소명·연결 셀·자동 요약 조회. 한 버전의 소명은 많지 않아 한 페이지로 돌려준다. */
@@ -48,6 +53,14 @@ public class ReasonController {
     public ApiResponse<ReasonView> revise(@PathVariable Long gapReasonId, @RequestBody ReasonRequest request,
             @CurrentUserId Long userId) {
         return ApiResponse.ok(reasonService.revise(gapReasonId, userId, request));
+    }
+
+    /** API-RS-04 소명 제출·검토 요청 */
+    @PostMapping("/versions/{documentVersionId}/review-requests")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<ReviewDecisionResponse> requestReview(@PathVariable Long documentVersionId,
+            @RequestBody ReviewSubmitRequest request, @CurrentUserId Long userId) {
+        return ApiResponse.ok(reviewRequestService.submit(documentVersionId, userId, request));
     }
 
     /** API-RV-01 소명 정리본 분리 저장 */

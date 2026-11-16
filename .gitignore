@@ -167,3 +167,6 @@ mlartifacts/
 *.7z
 *.dmg
 *.exe
+
+# Change-request ledgers stay local; update Notion when needed
+**/변경요청.md

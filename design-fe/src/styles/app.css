@@ -59,6 +59,17 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-2)/1.
 h1, h2, h3, p { margin: 0; }
 h1, h2 { text-wrap: balance; }
 a { color: var(--brand-strong); text-decoration: none; }
+/* Astryx 강조 토큰을 브랜드 색에 잇는다. 테마는 래퍼와 모드 요소에 직접 값을 걸어서 :root로는 덮이지 않는다 */
+[data-astryx-theme], [data-astryx-media] {
+  --color-accent: var(--brand);
+  --color-on-accent: var(--on-brand);
+  --color-accent-muted: var(--sage);
+  --color-text-accent: var(--brand-strong);
+  --color-icon-accent: var(--brand);
+}
+/* 내비 링크는 위 a 규칙을 받지 않고, 지금 화면만 세이지로 표시한다 */
+.astryx-side-nav-item { color: var(--ink-2); }
+.astryx-side-nav-item[aria-current='page'] { background: var(--sage); color: var(--sage-ink); }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -106,8 +117,8 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .main.fill .page-head h1 { font-size: var(--fs-4); }
 .main.fill .page-head .purpose { font-size: var(--fs-2); }
 .section { margin-top: 32px; }
-.section > h2 { margin-bottom: 8px; font-size: var(--fs-3); font-weight: 650; letter-spacing: -0.015em; }
-.section > h2 small { margin-left: 8px; font-weight: 400; font-size: var(--fs-1); letter-spacing: 0; color: var(--muted); }
+.section > :is(h1, h2) { margin-bottom: 8px; font-size: var(--fs-3); font-weight: 650; letter-spacing: -0.015em; }
+.section > :is(h1, h2) small { margin-left: 8px; font-weight: 400; font-size: var(--fs-1); letter-spacing: 0; color: var(--muted); }
 /* 화면의 한 줄 요약. 숫자만 굵고 진하게 두어 먼저 읽히게 한다 */
 .lede { max-width: 64ch; font-size: var(--fs-3); color: var(--ink-2); text-wrap: pretty; }
 .lede b { font-weight: 700; color: var(--ink); }
@@ -403,7 +414,11 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: center; padding: 28px 32px; border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); border-radius: 14px; background: var(--sage); color: var(--sage-ink); }
 .hero .eyebrow { font-size: var(--fs-1); font-weight: 650; }
 .hero h1 { margin: 8px 0 8px; font: 800 var(--fs-6)/1.3 var(--serif); letter-spacing: -0.015em; color: light-dark(#16301f, #e4f3e8); }
-.hero h1:focus { outline: none; }
+.hero h1:focus, .welcome .section > h1:focus { outline: none; }
+/* 사용 안내 마법사: 단계 표시 아래 한 단계씩, 이동 단추는 오른쪽 끝 */
+.welcome { display: grid; gap: 24px; align-content: start; }
+.welcome .section { margin-top: 0; }
+.wizard-nav { display: flex; justify-content: flex-end; gap: 8px; }
 .hero p { max-width: 60ch; font-size: var(--fs-2); }
 .hero .who { margin-top: 8px; font-size: var(--fs-2); font-weight: 600; }
 .hero img { width: 150px; height: auto; }

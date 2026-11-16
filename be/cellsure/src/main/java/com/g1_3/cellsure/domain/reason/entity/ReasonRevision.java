@@ -12,6 +12,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
+
 /**
  * 소명·소명 정리본의 개정(ERD reason_revisions). 내용은 덮어쓰지 않고 새 개정으로만 바꾼다.
  * 제출 시각만 나중에 채워지므로 row_version을 둔다(ERD README 9장).
@@ -85,6 +88,19 @@ public class ReasonRevision {
         revision.reasonKind = ReasonKind.PLANNING;
         revision.basedOnReasonRevisionId = basedOnReasonRevisionId;
         return revision;
+    }
+
+    /** 검토 요청에 실은 시각. 한 번만 기록한다. */
+    public void markSubmitted(OffsetDateTime now) {
+        if (submittedAt != null) {
+            throw new BusinessException(ErrorCode.CONFLICT, "이미 제출한 소명 개정입니다: " + id);
+        }
+        submittedAt = now;
+        updatedAt = now;
+    }
+
+    public boolean isSubmitted() {
+        return submittedAt != null;
     }
 
     public boolean isOriginal() {

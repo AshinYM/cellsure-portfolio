@@ -13,6 +13,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.g1_3.cellsure.domain.parse.layout.TemplateLayout;
+import com.g1_3.cellsure.domain.parse.model.ParseWarning;
 import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
 import com.g1_3.cellsure.domain.parse.model.ParsedCell;
 import com.g1_3.cellsure.domain.parse.model.ParsedRow;
@@ -73,11 +74,41 @@ class WorkbookParserTest {
                 .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "BB6", 9)
                 .bytes();
 
-        ParsedWorkbook result = parse(file, YearMonth.of(2026, 8));
+        ParsedWorkbook result = parse(file, 8);
 
         assertThat(result.boundary()).isEqualTo(YearMonth.of(2026, 8));
         assertThat(cell(result, OPEX, "BB6").valueType()).isEqualTo(ValueType.ESTIMATE);
         assertThat(warningsAt(result, ParseWarningCode.BOUNDARY_MISMATCH)).containsExactly("답안지_IFRS15後");
+    }
+
+    @Test
+    void 지정한_월의_연도는_파일에서_실적_블록이_있는_가장_늦은_연도다() {
+        byte[] file = TestWorkbook.withCodeSheets()
+                .block(OPEX, 4, 5, "I", "'25년 실적", "연간 실적")
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "BG", "'27년 계획", "연간 계획")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100")
+                .set(OPEX, "U6", 12).set(OPEX, "AW6", 4)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, 3);
+
+        assertThat(result.boundary()).isEqualTo(YearMonth.of(2026, 3));
+        assertThat(cell(result, OPEX, "AW6").valueType()).isEqualTo(ValueType.ESTIMATE);
+        assertThat(cell(result, OPEX, "U6").valueType()).isEqualTo(ValueType.ACTUAL);
+    }
+
+    @Test
+    void 읽은_시트는_파일_안의_순서와_함께_남긴다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "BB6", 9)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        // 매출 시트는 파일에 없으므로 남기지 않는다. 순서는 0부터 센 시트 위치다(코드표 2개, 답안지 다음).
+        assertThat(result.sheets()).containsExactly(new ParsedWorkbook.ReadSheet(OPEX, 3));
     }
 
     @Test
@@ -112,15 +143,69 @@ class WorkbookParserTest {
     void 코드표에_없는_코드는_입력값만_남기고_경고를_남긴다() {
         byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
                 .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
-                .set(OPEX, "F6", "H1").set(OPEX, "J6", "B999").set(OPEX, "R6", 1)
+                .set(OPEX, "F6", "T99").set(OPEX, "J6", "B999").set(OPEX, "R6", 1)
                 .bytes();
 
         ParsedWorkbook result = parse(file, null);
 
         ParsedRow row = row(result, OPEX, 6);
-        assertThat(row.organization()).isEqualTo(new RowOrganization(null, null, null, null, "H1", null));
+        assertThat(row.organization()).isEqualTo(new RowOrganization(null, null, null, null, "T99", null));
         assertThat(row.account()).isEqualTo(new RowAccount("B999", null));
         assertThat(warningsAt(result, ParseWarningCode.CODE_NOT_FOUND)).containsExactly("F6", "J6");
+    }
+
+    @Test
+    void 팀코드_칸에_상위_조직_코드가_있으면_코드표에_없는_코드가_아니라_계층_불일치로_경고한다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
+                .set(OPEX, "F6", "H1").set(OPEX, "J6", "B100").set(OPEX, "R6", 1)
+                .set(OPEX, "F7", "D2").set(OPEX, "J7", "B100").set(OPEX, "R7", 1)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(warningsAt(result, ParseWarningCode.CODE_LEVEL_MISMATCH)).containsExactly("F6", "F7");
+        assertThat(warningsAt(result, ParseWarningCode.CODE_NOT_FOUND)).isEmpty();
+        assertThat(result.warnings()).filteredOn(w -> w.code() == ParseWarningCode.CODE_LEVEL_MISMATCH)
+                .extracting(ParseWarning::detail)
+                .containsExactly("팀코드 칸에 실본부코드가 있습니다: H1", "팀코드 칸에 사업부코드가 있습니다: D2");
+        assertThat(row(result, OPEX, 6).organization()).isEqualTo(new RowOrganization(null, null, null, null, "H1", null));
+    }
+
+    @Test
+    void 공백_전각_대소문자만_다른_코드는_오타로_경고하고_고쳐_읽지_않는다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
+                .set(OPEX, "F6", "t 01").set(OPEX, "J6", "Ｂ100").set(OPEX, "R6", 1)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(warningsAt(result, ParseWarningCode.CODE_TYPO)).containsExactly("F6", "J6");
+        assertThat(warningsAt(result, ParseWarningCode.CODE_NOT_FOUND)).isEmpty();
+        assertThat(result.warnings()).filteredOn(w -> w.code() == ParseWarningCode.CODE_TYPO && "F6".equals(w.cell()))
+                .extracting(ParseWarning::detail).containsExactly("오타로 보입니다. 코드표의 T01과 공백·전각·대소문자만 다릅니다: t 01");
+        ParsedRow row = row(result, OPEX, 6);
+        assertThat(row.organization().teamCode()).isEqualTo("t 01");
+        assertThat(row.organization().divisionCode()).isNull();
+        assertThat(row.account()).isEqualTo(new RowAccount("Ｂ100", null));
+    }
+
+    @Test
+    void 머리글이_없는_열에_값이_있으면_입력_칸이_아닌_곳의_입력으로_경고한다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
+                .set(OPEX, "F5", "팀Code").set(OPEX, "J5", "예산Code").set(OPEX, "O5", "산출근거")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "O6", "근거").set(OPEX, "R6", 1)
+                .set(OPEX, "P6", "메모")
+                // 월 값이 없는 줄도, 마지막 머리글보다 오른쪽 열도 본다
+                .set(OPEX, "P9", 3).set(OPEX, "AZ7", "끝")
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(warningsAt(result, ParseWarningCode.OUTSIDE_INPUT_CELL)).containsExactlyInAnyOrder("P6", "AZ7", "P9");
+        assertThat(row(result, OPEX, 6).cells()).extracting(ParsedCell::cell).doesNotContain("P6");
     }
 
     @Test
@@ -203,8 +288,8 @@ class WorkbookParserTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UNREADABLE_FILE));
     }
 
-    private ParsedWorkbook parse(byte[] file, YearMonth submittedBoundary) {
-        return parser.parse(ATTACHMENT_1, new ByteArrayInputStream(file), submittedBoundary);
+    private ParsedWorkbook parse(byte[] file, Integer submittedThroughMonth) {
+        return parser.parse(ATTACHMENT_1, new ByteArrayInputStream(file), submittedThroughMonth);
     }
 
     /** 해당 코드 경고의 위치(칸이 있으면 칸, 없으면 시트). 시험하지 않는 시트의 누락 경고와 섞이지 않게 코드로 거른다. */

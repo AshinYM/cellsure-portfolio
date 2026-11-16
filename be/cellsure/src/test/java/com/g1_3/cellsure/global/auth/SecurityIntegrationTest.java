@@ -1,0 +1,128 @@
+package com.g1_3.cellsure.global.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 실제 보안 설정(개발용 헤더 꺼짐)으로 로그인 경로·401·CSRF·로그인 사용자 인식을 확인한다. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class SecurityIntegrationTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Test
+    void 로그인하지_않은_API_요청은_로그인_화면으로_보내지_않고_401_JSON이다() throws Exception {
+        mockMvc.perform(get("/api/v1/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void 운영_설정에서는_개발용_X_User_Id_헤더로_로그인할_수_없다() throws Exception {
+        long userId = insertUser("sub-header", "PLANNER");
+
+        mockMvc.perform(get("/api/v1/me").header("X-User-Id", String.valueOf(userId)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 로그인_시작은_state를_붙여_Google로_보낸다() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/google"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", allOf(
+                        startsWith("https://accounts.google.com/"),
+                        containsString("state="),
+                        containsString("redirect_uri=http://localhost/api/v1/auth/google/callback"))));
+    }
+
+    @Test
+    void 로그인한_사용자는_세션의_사용자로_API를_부른다() throws Exception {
+        long userId = insertUser("sub-me", "ORG_MEMBER");
+
+        mockMvc.perform(get("/api/v1/me").with(loggedIn(userId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.app_user_id").value(String.valueOf(userId)));
+    }
+
+    @Test
+    void 역할_미지정_계정도_자기_정보는_볼_수_있다() throws Exception {
+        long userId = insertUser("sub-none", "UNASSIGNED");
+
+        mockMvc.perform(get("/api/v1/me").with(loggedIn(userId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.app_user_role").value("UNASSIGNED"));
+    }
+
+    @Test
+    void Spring_기본_로그인_화면은_열지_않는다() throws Exception {
+        mockMvc.perform(get("/login"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 새_계정의_역할_기본값은_역할_미지정이다() {
+        String role = jdbc.queryForObject("""
+                insert into app_users (app_user_oauth_subject, app_user_email, app_user_display_name)
+                values ('sub-default', 'd@example.com', 'd') returning app_user_role
+                """, String.class);
+
+        assertThat(role).isEqualTo("UNASSIGNED");
+    }
+
+    @Test
+    void 변경_요청은_CSRF_토큰이_없으면_403_JSON이다() throws Exception {
+        long userId = insertUser("sub-csrf", "PLANNER");
+
+        mockMvc.perform(put("/api/v1/users/" + userId + "/assignment").with(loggedIn(userId))
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        mockMvc.perform(put("/api/v1/users/" + userId + "/assignment").with(loggedIn(userId)).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private long insertUser(String subject, String role) {
+        return jdbc.queryForObject("""
+                insert into app_users (app_user_oauth_subject, app_user_email, app_user_display_name, app_user_role)
+                values (?, ?, ?, ?) returning app_user_id
+                """, Long.class, subject, subject + "@example.com", subject, role);
+    }
+
+    private static RequestPostProcessor loggedIn(long appUserId) {
+        OidcIdToken idToken = new OidcIdToken("token", Instant.now(), Instant.now().plusSeconds(60),
+                Map.of("sub", "sub-" + appUserId));
+        CellsureOidcUser user = new CellsureOidcUser(appUserId, List.of(), idToken, null);
+        return authentication(new OAuth2AuthenticationToken(user, List.of(), "google"));
+    }
+}
