@@ -1,4 +1,4 @@
--- 로컬·개발 DB 전용 합성 시드(기획서 11.2 시연 시나리오). 운영 DB에 넣지 않는다.
+-- 로컬·개발 DB 전용 합성 시드(기획서 11.2 시연 시나리오, 합성 세트 S01 시연7·S02 연간60). 운영 DB에 넣지 않는다.
 -- Flyway 경로(src/main/resources/db/migration) 밖에 두어 앱이 자동으로 적용하지 않는다.
 --
 -- 실행(be/cellsure에서, 마이그레이션을 마친 DB):
@@ -22,18 +22,23 @@ VALUES ('dev-planner-1', 'planner1@example.com', '경영기획 1', 'PLANNER'),
        ('dev-planner-2', 'planner2@example.com', '경영기획 2', 'PLANNER'),
        ('dev-org-a', 'org-a@example.com', '조직A 담당', 'ORG_MEMBER'),
        ('dev-org-b', 'org-b@example.com', '조직B 담당', 'ORG_MEMBER'),
-       ('dev-org-c', 'org-c@example.com', '조직C 담당', 'ORG_MEMBER')
+       ('dev-org-c', 'org-c@example.com', '조직C 담당', 'ORG_MEMBER'),
+       ('dev-org-d', 'org-d@example.com', '조직D 담당', 'ORG_MEMBER'),
+       ('dev-org-e', 'org-e@example.com', '조직E 담당', 'ORG_MEMBER')
 ON CONFLICT (app_user_oauth_subject) DO NOTHING;
 
 INSERT INTO organizations (organization_key, organization_kind, organization_name)
 VALUES ('ORG-A', 'TEAM', '조직A'),
        ('ORG-B', 'TEAM', '조직B'),
-       ('ORG-C', 'TEAM', '조직C')
+       ('ORG-C', 'TEAM', '조직C'),
+       ('ORG-D', 'TEAM', '조직D'),
+       ('ORG-E', 'TEAM', '조직E')
 ON CONFLICT (organization_key) DO NOTHING;
 
 INSERT INTO organization_members (organization_id, app_user_id, organization_member_responsibility)
 SELECT o.organization_id, u.app_user_id, 'PRIMARY'
-FROM (VALUES ('ORG-A', 'dev-org-a'), ('ORG-B', 'dev-org-b'), ('ORG-C', 'dev-org-c')) AS m(org_key, subject)
+FROM (VALUES ('ORG-A', 'dev-org-a'), ('ORG-B', 'dev-org-b'), ('ORG-C', 'dev-org-c'),
+             ('ORG-D', 'dev-org-d'), ('ORG-E', 'dev-org-e')) AS m(org_key, subject)
 JOIN organizations o ON o.organization_key = m.org_key
 JOIN app_users u ON u.app_user_oauth_subject = m.subject
 ON CONFLICT (organization_id, app_user_id) DO NOTHING;
@@ -71,15 +76,18 @@ INSERT INTO ledgers (organization_id, template_id, ledger_planning_year, ledger_
 SELECT o.organization_id, t.template_id, 2026, o.organization_name || ' 첨부1 2026'
 FROM organizations o
 JOIN templates t ON t.template_key = 'ATTACHMENT_1'
-WHERE o.organization_key IN ('ORG-A', 'ORG-B', 'ORG-C')
+WHERE o.organization_key IN ('ORG-A', 'ORG-B', 'ORG-C', 'ORG-D', 'ORG-E')
 ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 
--- 합성 세트의 v2(9월 마감 회신)를 받는 회차. 연초 계획(v1)은 회차 없이 올려 승인한다.
+-- 2026년 1~12월 회차. 회차 월 = manifest의 기준월(그 달까지 실적이 채워진 파일을 받는 회차)이다.
+-- S01 v2·v2r은 2026-09 회차, S02 월별 파일은 각 기준월 회차에 귀속한다. 마감은 다음 달 10일 18:00(합성 가정).
+-- 원장의 첫 파일(S01 v1, S02 첫 달)은 회차 없이 올려 승인한다. 원장의 첫 승인이 연초 계획 기준선이 된다.
 INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
                                collection_cycle_due_at, collection_cycle_status)
-SELECT 2026, DATE '2026-09-01', p.gap_policy_id, TIMESTAMPTZ '2026-10-10 18:00:00+09', 'OPEN'
-FROM gap_policies p
-WHERE p.gap_policy_revision_no = 1
+SELECT 2026, m::date, p.gap_policy_id,
+       (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul', 'OPEN'
+FROM generate_series(TIMESTAMP '2026-01-01', TIMESTAMP '2026-12-01', INTERVAL '1 month') AS m
+JOIN gap_policies p ON p.gap_policy_revision_no = 1
 ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) DO NOTHING;
 
 INSERT INTO cycle_targets (collection_cycle_id, ledger_id)
@@ -87,7 +95,7 @@ SELECT c.collection_cycle_id, l.ledger_id
 FROM collection_cycles c
 JOIN ledgers l ON l.ledger_planning_year = c.collection_cycle_planning_year
 JOIN templates t ON t.template_id = l.template_id AND t.template_key = 'ATTACHMENT_1'
-WHERE c.collection_cycle_planning_year = 2026 AND c.collection_cycle_collection_month = DATE '2026-09-01'
+WHERE c.collection_cycle_planning_year = 2026
 ON CONFLICT (collection_cycle_id, ledger_id) DO NOTHING;
 
 COMMIT;
@@ -95,7 +103,8 @@ COMMIT;
 -- 개발용 X-User-Id 값과 업로드에 쓸 ID를 확인한다.
 SELECT app_user_id, app_user_display_name, app_user_role FROM app_users
 WHERE app_user_oauth_subject LIKE 'dev-%' ORDER BY app_user_id;
-SELECT l.ledger_id, l.ledger_name, l.template_id, t.cycle_target_id
+SELECT l.ledger_id, l.ledger_name, l.template_id, c.collection_cycle_collection_month, t.cycle_target_id
 FROM ledgers l
 LEFT JOIN cycle_targets t ON t.ledger_id = l.ledger_id
-ORDER BY l.ledger_id;
+LEFT JOIN collection_cycles c ON c.collection_cycle_id = t.collection_cycle_id
+ORDER BY l.ledger_id, c.collection_cycle_collection_month;
