@@ -144,11 +144,11 @@ test('업로드하는 동안 서버가 하는 일을 알리고, 끝나면 읽은
   }
 })
 
-test('처음 온 사람은 어느 주소로 들어와도 사용 안내부터 보고, 마치면 업무 홈으로 간다', async () => {
+test('처음 온 사람은 어느 주소로 들어와도 사용 안내부터 보고, 건너뛰면 업무 홈으로 간다', async () => {
   renderApp('/submissions', 'u-a1', undefined, true)
 
   expect(await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
-  fireEvent.click(screen.getByRole('link', { name: '업무 홈으로 시작하기' }))
+  fireEvent.click(screen.getByRole('link', { name: '건너뛰기' }))
 
   expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
   expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
