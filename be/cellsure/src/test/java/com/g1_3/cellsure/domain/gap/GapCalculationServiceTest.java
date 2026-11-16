@@ -122,12 +122,17 @@ class GapCalculationServiceTest {
 
     @Test
     void 기준을_넘은_셀이_있으면_두_비교에_걸려도_자동_Ping은_한_번이다() {
+        // 경계는 초과(>)라서 +10이 걸리려면 기준이 10 미만이어야 한다(GD-20)
         givenReadyToCalculate(
-                new GapPolicyResponse(1L, 1, null, BigDecimal.TEN, "OR", null, null, 8L, OffsetDateTime.now(CLOCK)));
+                new GapPolicyResponse(1L, 1, null, new BigDecimal("9"), "OR", null, null, 8L, OffsetDateTime.now(CLOCK)));
 
         service.calculate(VERSION_ID);
 
-        // 계획 대비 +50, 추정 변경 +10 모두 금액 기준 10 이상. 원인 비교는 먼저 걸린 계획 대비(900)
+        // 계획 대비 +50, 추정 변경 +10 모두 금액 기준 9 초과. 원인 비교는 먼저 걸린 계획 대비(900)
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<GapCell>> saved = ArgumentCaptor.forClass(List.class);
+        verify(gapCellRepository, org.mockito.Mockito.times(2)).saveAll(saved.capture());
+        assertThat(saved.getAllValues()).flatExtracting(cells -> cells).allMatch(GapCell::isExceedsThreshold);
         verify(notificationService).request(new NotificationTarget(VERSION_ID, ORG_ID), NotificationKind.PING, null,
                 null, 900L, OffsetDateTime.now(CLOCK));
     }
