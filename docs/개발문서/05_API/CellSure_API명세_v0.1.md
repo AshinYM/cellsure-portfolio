@@ -3367,7 +3367,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `current_parse_run_id` | string | 예 | 발생 실행 / parse_runs PK · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.current_parse_run_id |
 | `version_sheet_id` | string/null | 예 | 문제 시트 / version_sheets PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.version_sheet_id |
 | `parse_issue_source_range` | string/null | 예 | 문제 셀 또는 범위 / NULL | parse_issues.parse_issue_source_range |
-| `parse_issue_issue_type` | string | 예 | 검사 결과 유형. 형식 오류·확정값 변동·내용상 경고를 구분하며 실제 저장 코드명은 BE 확인 전. E/F는 검토용 후보 번호(AD-15) | parse_issues.parse_issue_issue_type |
+| `parse_issue_issue_type` | string | 예 | 검사 결과 유형. 형식 오류·확정값 변동·내용상 경고를 구분하며 실제 저장 코드명은 BE 확인 전. E/F는 검토용 후보 번호(AD-15). 내용상 Alert의 저장 위치는 별도 미결 | parse_issues.parse_issue_issue_type |
 | `parse_issue_severity` | string | 예 | 경고 수준 | parse_issues.parse_issue_severity |
 | `parse_issue_detail` | object | 예 | 판정 근거 및 미확정 차원 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | parse_issues.parse_issue_detail |
 | `baseline_parse_run_id` | string/null | 예 | 확정 계획 실적 변동 검증의 비교 실행 / parse_runs PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.baseline_parse_run_id |
@@ -3535,7 +3535,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `adjustment_set_id` | string | 예 | 전사 조정 개정 / adjustment_sets PK · bigint를 정밀도 손실 없이 문자열 전송 | adjustment_items.adjustment_set_id |
 | `adjustment_item_period_month` | string | 예 | 적용 월 · API는 YYYY-MM, ERD date와 변환 | adjustment_items.adjustment_item_period_month |
 | `adjustment_item_account_key` | string/null | 예 | 계정별 조정은 두지 않는다(11/9): 항상 NULL | adjustment_items.adjustment_item_account_key |
-| `adjustment_item_amount` | string | 예 | 정규 단위 가감 금액 · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | adjustment_items.adjustment_item_amount |
+| `adjustment_item_amount` | string | 예 | 가감 금액 · 천원 기준 Decimal 문자열(AD-09). DB scale·반올림은 TBD(D-18) | adjustment_items.adjustment_item_amount |
 | `adjustment_item_reason` | string | 예 | 조정 사유 | adjustment_items.adjustment_item_reason |
 
 ### Scenario
@@ -3771,7 +3771,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 
 ### PolicyInput
 
-두 기준 모두 설정 가능. 필수 조합·AND/OR 채택·예외 규칙은 TBD(D-05). 값을 추정해 보충하지 않음.
+두 기준 모두 설정 가능. OR은 팀결정, 경계는 초과(>), 기준값 0은 금액만 적용. 실제 임계값·나머지 예외는 미결/제안(AD-05·08·13). 값을 추정해 보충하지 않음.
 
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
@@ -3983,7 +3983,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `adjustment_item_period_month` | string | 예 | 적용 월 · API는 YYYY-MM, ERD date와 변환 | adjustment_items.adjustment_item_period_month |
-| `adjustment_item_amount` | string | 예 | 정규 단위 가감 금액 · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18) | adjustment_items.adjustment_item_amount |
+| `adjustment_item_amount` | string | 예 | 가감 금액 · 천원 기준 Decimal 문자열(AD-09). DB scale·반올림은 TBD(D-18) | adjustment_items.adjustment_item_amount |
 | `adjustment_item_reason` | string | 예 | 조정 사유 | adjustment_items.adjustment_item_reason |
 
 ### AdjustmentInput
