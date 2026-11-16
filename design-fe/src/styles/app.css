@@ -59,6 +59,17 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-2)/1.
 h1, h2, h3, p { margin: 0; }
 h1, h2 { text-wrap: balance; }
 a { color: var(--brand-strong); text-decoration: none; }
+/* Astryx 강조 토큰을 브랜드 색에 잇는다. 테마는 래퍼와 모드 요소에 직접 값을 걸어서 :root로는 덮이지 않는다 */
+[data-astryx-theme], [data-astryx-media] {
+  --color-accent: var(--brand);
+  --color-on-accent: var(--on-brand);
+  --color-accent-muted: var(--sage);
+  --color-text-accent: var(--brand-strong);
+  --color-icon-accent: var(--brand);
+}
+/* 내비 링크는 위 a 규칙을 받지 않고, 지금 화면만 세이지로 표시한다 */
+.astryx-side-nav-item { color: var(--ink-2); }
+.astryx-side-nav-item[aria-current='page'] { background: var(--sage); color: var(--sage-ink); }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
