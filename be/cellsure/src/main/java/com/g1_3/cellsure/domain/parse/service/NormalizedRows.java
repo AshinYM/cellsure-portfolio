@@ -129,7 +129,7 @@ final class NormalizedRows {
         return UNDECIDED_MARKS.stream().anyMatch(upper::contains);
     }
 
-    private static Cell normalize(String sheet, ParsedCell cell, BigDecimal multiplier, boolean rowKnown,
+    static Cell normalize(String sheet, ParsedCell cell, BigDecimal multiplier, boolean rowKnown,
             List<ParseWarning> warnings) {
         BigDecimal normalized = cell.rawValue() == null ? BigDecimal.ZERO : number(cell.rawValue());
         if (normalized == null) {

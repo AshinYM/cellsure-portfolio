@@ -4,11 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.util.CellReference;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,18 +30,25 @@ import com.g1_3.cellsure.domain.aggregate.dto.AdjustmentResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateValueResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.UsedVersionResponse;
+import com.g1_3.cellsure.domain.aggregate.dto.ConsolidatedResponse;
+import com.g1_3.cellsure.domain.aggregate.dto.ConsolidatedValueResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.ScenarioDifferenceResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.ScenarioRequest;
 import com.g1_3.cellsure.domain.aggregate.dto.ScenarioViewResponse;
 import com.g1_3.cellsure.domain.aggregate.service.AdjustmentService;
 import com.g1_3.cellsure.domain.aggregate.service.AggregateService;
+import com.g1_3.cellsure.domain.aggregate.service.ConsolidatedService;
 import com.g1_3.cellsure.domain.aggregate.service.ScenarioService;
+import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
+import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService;
+import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService.LoadResult;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
 /**
  * CELL-93 완료 조건: 승인된 조직만 반영된 합계(FR-M4-01, FR-M3-23).
  * CELL-94 완료 조건: Contingency 개정이 집계에 반영되고, 시점이 다른 시나리오 2개를 저장해 비교·재현한다(FR-M4-02·03·04).
+ * CELL-129 완료 조건: 별도 합계에 첨부2 값이 더해지고 내부거래 소거 전으로 나온다(FR-M4-07).
  * 개발 시드와 섞이지 않게 계획 연도를 2099로 둔다. 실제 DB에 넣고 롤백한다.
  */
 @SpringBootTest
@@ -54,6 +70,15 @@ class AggregateIntegrationTest {
 
     @Autowired
     ScenarioService scenarioService;
+
+    @Autowired
+    ConsolidatedService consolidatedService;
+
+    @Autowired
+    WorkbookLoadService workbookLoadService;
+
+    static final String SALES_SHEET = "매출_세부_IFRS15後";
+    static final String OPEX_SHEET = "OpEx_세부_IFRS15後";
 
     long planner;
     long member;
@@ -226,6 +251,158 @@ class AggregateIntegrationTest {
         assertThat(empty.aggregate().values()).isEmpty();
     }
 
+    @Test
+    void 연결_합산은_별도_승인분에_첨부2_최신_적재의_연결_블록을_단순_합산한다() {
+        long a = ledger(fullReview, YEAR);
+        approve(a, cells(a, SALES_SHEET, 100, 140));
+        long b = ledger(fullReview, YEAR);
+        approve(b, cells(b, OPEX_SHEET, 40, 60));
+        long company = ledger(attachment2Template(), YEAR);
+        loadAttachment2(company, attachment2(9, 0.5));
+        // 같은 원장에 다시 올리면 최신 적재를 쓴다(매출액 5월 9 → 1억원)
+        loadAttachment2(company, attachment2(1, 0.5));
+
+        ConsolidatedResponse result = consolidatedService.consolidated(planner, cycle, null, null);
+
+        assertThat(result.intercompanyEliminationApplied()).isFalse();
+        assertThat(result.usedVersions()).extracting(u -> u.ledger().ledgerId()).containsExactly(a, b);
+        assertThat(result.values()).extracting(ConsolidatedValueResponse::periodMonth,
+                ConsolidatedValueResponse::accountKey, ConsolidatedValueResponse::valueType,
+                v -> plain(v.separateAmount()), v -> plain(v.subsidiaryAmount()), v -> plain(v.consolidatedAmount()))
+                .containsExactly(
+                        tuple("2099-05", "매출액", "ESTIMATE", "140", null, "140"),
+                        tuple("2099-05", "매출액", "PLAN", "100", "100000", "100100"),
+                        tuple("2099-05", "영업비용", "ESTIMATE", "60", null, "60"),
+                        tuple("2099-05", "영업비용", "PLAN", "40", "50000", "50040"),
+                        tuple("2099-06", "매출액", "PLAN", null, "200000", "200000"),
+                        tuple("2099-06", "영업비용", "PLAN", null, "100000", "100000"));
+        assertThat(consolidatedService.consolidated(planner, cycle, "매출액", YearMonth.of(YEAR, 6)).values())
+                .extracting(v -> plain(v.consolidatedAmount())).containsExactly("200000");
+        assertRejected(() -> consolidatedService.consolidated(member, cycle, null, null), ErrorCode.FORBIDDEN);
+    }
+
+    @Test
+    void 첨부2는_머리글로_월_칸을_찾고_연간_빈칸은_빼며_글자_금액은_확인_필요로_적재한다() {
+        long company = ledger(attachment2Template(), YEAR);
+
+        LoadResult result = loadAttachment2(company, attachment2(1, 0.5));
+
+        // 연결 매출액·영업비용·내부거래 매출 각 2칸(5·6월, 연간 제외) + 자회사1 매출액 글자 1칸(빈 6월 제외)
+        assertThat(result.candidateCellCount()).isEqualTo(7);
+        assertThat(result.recognizedCellCount()).isEqualTo(6);
+        assertThat(result.warnings()).extracting(w -> w.code(), w -> w.cell())
+                .containsExactly(tuple(ParseWarningCode.VALUE_NOT_NUMERIC, "H12"));
+        assertThat(jdbc.queryForList("""
+                select r.data_row_business_key from data_rows r where r.parse_run_id = ? order by r.data_row_source_row
+                """, String.class, result.parseRunId())).containsExactly(
+                "1.연결PL|연결|매출액", "1.연결PL|연결|영업비용", "1.연결PL|연결|매출", "1.연결PL|자회사1|매출액");
+
+        LoadResult missing = loadAttachment2(company, emptyWorkbook());
+        assertThat(missing.candidateCellCount()).isZero();
+        assertThat(missing.warnings()).extracting(w -> w.code()).containsExactly(ParseWarningCode.SHEET_MISSING);
+    }
+
+    private long attachment2Template() {
+        return jdbc.queryForObject("""
+                insert into templates (template_key, template_name, template_subject_kind, template_workflow_scope)
+                values ('ATTACHMENT_2', '첨부2', 'COMPANY', 'PARSE_ONLY')
+                on conflict (template_key) do update set template_name = templates.template_name
+                returning template_id
+                """, Long.class);
+    }
+
+    /** 첨부2 설정으로 새 버전을 만들고 업로드와 같은 적재를 돌린다. */
+    private LoadResult loadAttachment2(long ledger, byte[] file) {
+        long template = jdbc.queryForObject("select template_id from ledgers where ledger_id = ?", Long.class, ledger);
+        long revision = jdbc.queryForObject("""
+                insert into template_revisions (template_id, template_revision_revision_no,
+                    template_revision_mapping_rules, template_revision_status, template_revision_gap_error_rules,
+                    created_by_app_user_id)
+                select ?, coalesce(max(template_revision_revision_no), 0) + 1, ?::jsonb, 'CONFIRMED', '{}'::jsonb, ?
+                from template_revisions where template_id = ? returning template_revision_id
+                """, Long.class, template, attachment2Rules(), planner, template);
+        long fileAsset = jdbc.queryForObject("""
+                insert into file_assets (file_asset_storage_key, file_asset_original_name, file_asset_file_format,
+                    file_asset_sha256, file_asset_size_bytes, file_asset_data_origin, app_user_id)
+                values (?, 'a2.xlsx', 'XLSX', 'sha', 1, 'SYNTHETIC', ?) returning file_asset_id
+                """, Long.class, "it/a2-" + (++nextKey) + ".xlsx", planner);
+        long version = jdbc.queryForObject("""
+                insert into document_versions (ledger_id, file_asset_id, document_version_version_no,
+                    document_version_upload_comment, app_user_id)
+                select ?, ?, count(*) + 1, '', ? from document_versions where ledger_id = ?
+                returning document_version_id
+                """, Long.class, ledger, fileAsset, planner, ledger);
+        return workbookLoadService.load(version, revision, new ByteArrayInputStream(file));
+    }
+
+    private static String attachment2Rules() {
+        try (InputStream in = AggregateIntegrationTest.class.getClassLoader()
+                .getResourceAsStream("template-layouts/attachment2.json")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * 첨부2 1.연결PL 축소판(억원). G열 연간, H·I열 2099년 계획 5·6월. 연결 블록 매출액(5월 salesMay, 6월 2),
+     * 영업비용(5월 opexMay, 6월 1), 내부거래 매출, 자회사1 블록 매출액(5월 글자 "△12", 6월 빈칸).
+     */
+    private static byte[] attachment2(double salesMay, double opexMay) {
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            workbook.createSheet("작성방법");
+            Sheet sheet = workbook.createSheet("1.연결PL");
+            for (String column : List.of("G", "H", "I")) {
+                put(sheet, column + "2", YEAR + "년");
+                put(sheet, column + "3", "계획");
+            }
+            put(sheet, "G4", "연간");
+            put(sheet, "H4", "5월");
+            put(sheet, "I4", "6월");
+            put(sheet, "A5", "연결");
+            put(sheet, "B6", "  총액 기준");
+            put(sheet, "C7", "매출액");
+            put(sheet, "G7", salesMay + 2);
+            put(sheet, "H7", salesMay);
+            put(sheet, "I7", 2);
+            put(sheet, "C8", "영업비용");
+            put(sheet, "H8", opexMay);
+            put(sheet, "I8", 1);
+            put(sheet, "B9", "  내부 거래");
+            put(sheet, "C10", "매출");
+            put(sheet, "H10", 7);
+            put(sheet, "I10", 7);
+            put(sheet, "A11", "자회사1");
+            put(sheet, "C12", "매출액");
+            put(sheet, "H12", "△12");
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static byte[] emptyWorkbook() {
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            workbook.createSheet("다른 시트");
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void put(Sheet sheet, String ref, Object value) {
+        CellReference at = new CellReference(ref);
+        var row = sheet.getRow(at.getRow()) == null ? sheet.createRow(at.getRow()) : sheet.getRow(at.getRow());
+        var cell = row.createCell(at.getCol());
+        if (value instanceof Number number) {
+            cell.setCellValue(number.doubleValue());
+        } else {
+            cell.setCellValue((String) value);
+        }
+    }
+
     private static AdjustmentRequest adjust(String month, String amount, String reason) {
         return new AdjustmentRequest(List.of(item(month, amount, reason)));
     }
@@ -235,7 +412,7 @@ class AggregateIntegrationTest {
     }
 
     private static String plain(BigDecimal value) {
-        return value == null ? null : value.toPlainString();
+        return value == null ? null : value.stripTrailingZeros().toPlainString();
     }
 
     private long user(String role) {
@@ -267,6 +444,10 @@ class AggregateIntegrationTest {
 
     /** 원장에 새 버전을 올리고 5월 계획·추정 두 칸을 적재한다. 돌려주는 값은 [버전, 파싱 실행]. */
     private long[] cells(long ledger, int plan, int estimate) {
+        return cells(ledger, "OpEx", plan, estimate);
+    }
+
+    private long[] cells(long ledger, String sheetName, int plan, int estimate) {
         long template = jdbc.queryForObject("select template_id from ledgers where ledger_id = ?", Long.class, ledger);
         long revision = jdbc.queryForObject("""
                 insert into template_revisions (template_id, template_revision_revision_no,
@@ -295,8 +476,8 @@ class AggregateIntegrationTest {
         long sheet = jdbc.queryForObject("""
                 insert into version_sheets (parse_run_id, version_sheet_sheet_name, version_sheet_sheet_order,
                     version_sheet_sheet_role, version_sheet_layout_snapshot)
-                values (?, 'OpEx', 0, 'DETAIL', '{}'::jsonb) returning version_sheet_id
-                """, Long.class, run);
+                values (?, ?, 0, 'DETAIL', '{}'::jsonb) returning version_sheet_id
+                """, Long.class, run, sheetName);
         long row = jdbc.queryForObject("""
                 insert into data_rows (parse_run_id, version_sheet_id, data_row_source_row, data_row_business_key,
                     data_row_account_key, data_row_row_role, data_row_dimensions)

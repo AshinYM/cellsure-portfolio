@@ -19,6 +19,7 @@ import com.g1_3.cellsure.domain.aggregate.controller.AggregateController;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateValueResponse;
 import com.g1_3.cellsure.domain.aggregate.service.AggregateService;
+import com.g1_3.cellsure.domain.aggregate.service.ConsolidatedService;
 import com.g1_3.cellsure.global.auth.ApiControllerTest;
 
 /** API-AG-01 전사 집계(CELL-93). */
@@ -30,6 +31,9 @@ class AggregateControllerTest {
 
     @MockitoBean
     AggregateService aggregateService;
+
+    @MockitoBean
+    ConsolidatedService consolidatedService;
 
     @Test
     void 승인분_합계를_명세_필드_이름과_Decimal_문자열로_돌려준다() throws Exception {

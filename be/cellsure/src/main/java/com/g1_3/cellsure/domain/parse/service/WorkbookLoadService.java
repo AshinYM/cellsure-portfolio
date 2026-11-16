@@ -1,20 +1,29 @@
 package com.g1_3.cellsure.domain.parse.service;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.LongFunction;
+import java.util.stream.Collectors;
+
+import org.apache.poi.ss.usermodel.Workbook;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.parse.layout.Attachment2Layout;
 import com.g1_3.cellsure.domain.parse.layout.TemplateLayout;
 import com.g1_3.cellsure.domain.parse.layout.TemplateLayout.DataSheet;
 import com.g1_3.cellsure.domain.parse.model.ParseWarning;
 import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook;
+import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook.ReadSheet;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewCellValue;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewDataRow;
@@ -68,21 +77,46 @@ public class WorkbookLoadService {
         Integer throughMonth = repository.findVersion(documentVersionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
                 .actualThroughMonth();
-        TemplateLayout layout = repository.findMappingRules(templateRevisionId)
-                .map(TemplateLayout::fromJson)
+        String mappingRules = repository.findMappingRules(templateRevisionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         OffsetDateTime startedAt = OffsetDateTime.now(clock);
+        Optional<Attachment2Layout> attachment2 = Attachment2Layout.fromJsonIfAttachment2(mappingRules);
+        if (attachment2.isPresent()) {
+            return loadAttachment2(documentVersionId, templateRevisionId, attachment2.get(), file, startedAt);
+        }
+        TemplateLayout layout = TemplateLayout.fromJson(mappingRules);
 
         ParsedWorkbook parsed = parser.parse(layout, file, throughMonth);
         List<ParseWarning> warnings = new ArrayList<>(parsed.warnings());
         Map<String, Long> organizationIds = repository.findOrganizationIds(NormalizedRows.divisionCodes(parsed.rows()));
         List<NormalizedRows.Row> rows = NormalizedRows.of(layout, parsed.rows(), organizationIds, warnings);
 
+        return store(documentVersionId, templateRevisionId, startedAt, rows, warnings,
+                parseRunId -> insertSheets(parseRunId, layout, parsed));
+    }
+
+    /** 첨부2는 승인 흐름이 없어 조직 대조 없이 시트의 법인 블록·계정 줄을 그대로 적재한다(CELL-91·129). */
+    private LoadResult loadAttachment2(long documentVersionId, long templateRevisionId, Attachment2Layout layout,
+            InputStream file, OffsetDateTime startedAt) {
+        List<ParseWarning> warnings = new ArrayList<>();
+        Attachment2Reader.Result read;
+        try (Workbook workbook = WorkbookParser.open(file)) {
+            read = Attachment2Reader.read(layout, workbook, warnings);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return store(documentVersionId, templateRevisionId, startedAt, read.rows(), warnings,
+                parseRunId -> read.sheets().stream().collect(Collectors.toMap(ReadSheet::name, sheet -> repository
+                        .insertVersionSheet(parseRunId, sheet.name(), sheet.order(), DETAIL, layout))));
+    }
+
+    private LoadResult store(long documentVersionId, long templateRevisionId, OffsetDateTime startedAt,
+            List<NormalizedRows.Row> rows, List<ParseWarning> warnings, LongFunction<Map<String, Long>> insertSheets) {
         List<NormalizedRows.Cell> cells = rows.stream().flatMap(row -> row.cells().stream()).toList();
         int recognized = (int) cells.stream().filter(NormalizedRows.Cell::recognized).count();
         long parseRunId = repository.insertParseRun(documentVersionId, templateRevisionId, PARSER_VERSION, SUCCEEDED,
                 cells.size(), recognized, startedAt, OffsetDateTime.now(clock));
-        Map<String, Long> sheetIds = insertSheets(parseRunId, layout, parsed);
+        Map<String, Long> sheetIds = insertSheets.apply(parseRunId);
         insertRows(parseRunId, rows, sheetIds);
         repository.insertParseIssues(parseRunId, warnings.stream().map(w -> new NewParseIssue(sheetIds.get(w.sheet()),
                 w.cell(), w.code().name(), WARNING, detail(w))).toList());
