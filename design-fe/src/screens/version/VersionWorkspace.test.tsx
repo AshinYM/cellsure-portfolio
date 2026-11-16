@@ -15,6 +15,7 @@ test('인식 결과는 인식률과 확인 필요 칸을 보이고, 목록을 �
 
   expect(await screen.findByText('95.0%')).toBeTruthy()
   expect(screen.getByText(/확인 필요 3칸은 사람이 봐야 합니다/)).toBeTruthy()
+  expect(screen.getByText(/내용상 경고만 있으면 갭 탐지를 계속합니다/)).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: /오타로 보이는 값/ }))
 

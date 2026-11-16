@@ -108,6 +108,7 @@ export function Scenarios() {
           return (
           <>
             <div className="filters"><AccountSelect accounts={accounts} value={account} onChange={setAccount} /></div>
+            <p className="hint muted" style={{ marginBottom: 8 }}>금액 단위는 천원입니다.</p>
             <div className="two-col">
               <section>
                 <h2 style={{ fontSize: 14, marginBottom: 8 }}>저장된 시나리오</h2>

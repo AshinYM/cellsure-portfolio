@@ -157,10 +157,11 @@ test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 �
 test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   renderApp('/aggregates')
   await screen.findByRole('rowheader', { name: 'ORG-A' })
+  expect(screen.getByText(/금액 단위는 천원입니다/)).toBeTruthy()
   select('계정', '외주용역비')
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
-  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '-40' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '-40' } })
   fireEvent.change(screen.getByLabelText('근거'), { target: { value: '추가 유보' } })
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
 
@@ -181,7 +182,7 @@ test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 
   }) as typeof fetch
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-05' } })
-  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '10' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '10' } })
   fireEvent.change(screen.getByLabelText('근거'), { target: { value: '5월 유보' } })
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
   await screen.findByText(/Contingency를 반영했습니다/)
@@ -218,6 +219,7 @@ test('시점이 다른 두 시나리오를 승인분과 Contingency로 나눠 �
 test('현재 상태를 시나리오로 저장하고, 같은 이름은 거절한다', async () => {
   renderApp('/scenarios')
   await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
+  expect(screen.getByText(/금액 단위는 천원입니다/)).toBeTruthy()
 
   fireEvent.change(screen.getByLabelText('시나리오 이름'), { target: { value: 'S3 지금' } })
   fireEvent.click(screen.getByRole('button', { name: '현재 상태 저장' }))
@@ -292,6 +294,8 @@ test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 
 test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 값은 막는다', async () => {
   const server = renderApp('/settings')
   const rate = await screen.findByLabelText('다음 회차부터 — 증감률(%)')
+  // 결합 방식은 기획서 M2-6·M2-7(AD-05·08)
+  expect(screen.getByText(/하나라도 기준을 초과하면 갭/)).toBeTruthy()
 
   fireEvent.change(rate, { target: { value: '-3' } })
   expect(screen.getByText('0 이상의 숫자로 적으세요.')).toBeTruthy()

@@ -35,7 +35,7 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
       <Field label="다음 회차부터 — 증감률(%)" error={rate !== '' && !THRESHOLD.test(rate) ? '0 이상의 숫자로 적으세요.' : null}>
         {(props) => <input {...props} type="text" inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} />}
       </Field>
-      <Field label="다음 회차부터 — 금액" hint="두 기준을 어떻게 결합할지는 아직 정해지지 않았습니다." error={amount !== '' && !THRESHOLD.test(amount) ? '0 이상의 숫자로 적으세요.' : save.error}>
+      <Field label="다음 회차부터 — 금액" hint="증감률과 금액 중 하나라도 기준을 초과하면 갭으로 봅니다. 기준값이 0이면 금액 기준만 봅니다." error={amount !== '' && !THRESHOLD.test(amount) ? '0 이상의 숫자로 적으세요.' : save.error}>
         {(props) => <input {...props} type="text" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />}
       </Field>
       <button type="submit" className="btn primary" disabled={save.busy || invalid}>{save.busy ? '저장하는 중…' : '갭 기준 저장'}</button>
