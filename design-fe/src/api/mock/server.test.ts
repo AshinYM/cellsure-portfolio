@@ -33,6 +33,13 @@ beforeEach(() => {
   server = installMockServer()
 })
 
+test.each(['u-p1', 'u-p2'])('%s는 백엔드와 같은 PLANNER 역할로 로그인한다', async (userId) => {
+  as(userId)
+
+  expect((await api.me()).user.app_user_role).toBe('PLANNER')
+  expect(await codeOf(api.users())).toBe('OK')
+})
+
 test('ORG-A v3의 갭은 계획 대비 4칸, 추정 변경 2칸이다', async () => {
   const view = await api.gaps(versionOf('led-a', 3).document_version_id)
   const kindOf = new Map(view.comparisons.map((c) => [c.gap_comparison_id, c.gap_comparison_comparison_kind]))

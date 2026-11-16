@@ -6064,7 +6064,7 @@ components:
           x-erd: parse_issues.parse_issue_source_range
         parse_issue_issue_type:
           type: string
-          description: 검사 결과 유형. 형식 오류·확정값 변동·내용상 경고를 구분하며 실제 저장 코드명은 BE 확인 전. E/F는 검토용 후보 번호(AD-15)
+          description: 검사 결과 유형. 형식 오류·확정값 변동·내용상 경고를 구분하며 실제 저장 코드명은 BE 확인 전. E/F는 검토용 후보 번호(AD-15). 내용상 Alert의 저장 위치는 별도 미결
           x-erd: parse_issues.parse_issue_issue_type
         parse_issue_severity:
           type: string
@@ -6651,7 +6651,7 @@ components:
           x-erd: adjustment_items.adjustment_item_account_key
         adjustment_item_amount:
           type: string
-          description: 정규 단위 가감 금액 · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 가감 금액 · 천원 기준 Decimal 문자열(AD-09). DB scale·반올림은 TBD(D-18)
           x-erd: adjustment_items.adjustment_item_amount
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         adjustment_item_reason:
@@ -7800,7 +7800,7 @@ components:
           pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
         adjustment_item_amount:
           type: string
-          description: 정규 단위 가감 금액 · Decimal 문자열; 임계값·반올림·저장 단위는 TBD(D-05), TBD(D-18)
+          description: 가감 금액 · 천원 기준 Decimal 문자열(AD-09). DB scale·반올림은 TBD(D-18)
           x-erd: adjustment_items.adjustment_item_amount
           pattern: ^-?[0-9]+(\.[0-9]+)?$
         adjustment_item_reason:
