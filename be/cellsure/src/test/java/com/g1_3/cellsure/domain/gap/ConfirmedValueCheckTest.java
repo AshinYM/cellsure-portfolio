@@ -1,0 +1,68 @@
+package com.g1_3.cellsure.domain.gap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.g1_3.cellsure.domain.gap.service.ConfirmedValueCheck;
+import com.g1_3.cellsure.domain.gap.service.ConfirmedValueCheck.Change;
+import com.g1_3.cellsure.domain.version.dto.CellResponse;
+import com.g1_3.cellsure.domain.version.service.ComparableCell;
+
+/** CELL-89: 승인본 대비 확정 계획·마감 실적 변동(FR-M2-18, 오류 정의서 F1~F3). 수치는 합성이다. */
+class ConfirmedValueCheckTest {
+
+    static final LocalDate MAY = LocalDate.of(2026, 5, 1);
+
+    @Test
+    void 확정_계획과_마감_실적이_승인본과_다르면_변동이다() {
+        List<Change> changes = ConfirmedValueCheck.compare(
+                List.of(cell(1, "T-01", "PLAN", "100"), cell(2, "T-02", "ACTUAL", "200")),
+                List.of(cell(11, "T-01", "PLAN", "120"), cell(12, "T-02", "ACTUAL", "-180")));
+
+        assertThat(changes).extracting(c -> c.baseline().cellValueId(), c -> c.current().cellValueId())
+                .containsExactly(tuple(1L, 11L), tuple(2L, 12L));
+    }
+
+    @Test
+    void 추정_변경_새로_실적이_된_달_같은_값_한쪽에만_있는_줄은_변동이_아니다() {
+        List<Change> changes = ConfirmedValueCheck.compare(
+                List.of(cell(1, "T-01", "ESTIMATE", "100"), cell(2, "T-02", "ESTIMATE", "100"),
+                        cell(3, "T-03", "ACTUAL", "100"), cell(4, "T-04", "ACTUAL", "100")),
+                List.of(cell(11, "T-01", "ESTIMATE", "130"), cell(12, "T-02", "ACTUAL", "150"),
+                        cell(13, "T-03", "ACTUAL", "100.00"), cell(15, "T-05", "ACTUAL", "100")));
+
+        assertThat(changes).isEmpty();
+    }
+
+    @Test
+    void 값을_읽지_못했거나_단위가_다르거나_키가_겹치거나_없으면_비교하지_않는다() {
+        List<Change> changes = ConfirmedValueCheck.compare(
+                List.of(cell(1, "T-01", "ACTUAL", "100"), cell(2, "T-02", "ACTUAL", "100"),
+                        cell(3, "T-03", "ACTUAL", "100"), cell(4, "T-03", "ACTUAL", "100"),
+                        cell(5, null, "ACTUAL", "100")),
+                List.of(cell(11, "T-01", "ACTUAL", null), withUnit(cell(12, "T-02", "ACTUAL", "200"), "KRW"),
+                        cell(13, "T-03", "ACTUAL", "200"), cell(15, null, "ACTUAL", "200")));
+
+        assertThat(changes).isEmpty();
+    }
+
+    private static ComparableCell cell(long id, String businessKey, String valueType, String value) {
+        return new ComparableCell(businessKey, new CellResponse(id, 1L, id, "E" + id, MAY, MAY.withDayOfMonth(31),
+                "MONTH", valueType, "AMOUNT", "KRW_THOUSAND", value == null ? null : new BigDecimal(value), value,
+                BigDecimal.ONE, value == null ? "NEEDS_REVIEW" : "RECOGNIZED"));
+    }
+
+    private static ComparableCell withUnit(ComparableCell cell, String unit) {
+        CellResponse c = cell.cell();
+        return new ComparableCell(cell.businessKey(), new CellResponse(c.cellValueId(), c.parseRunId(), c.dataRowId(),
+                c.cellValueSourceCell(), c.cellValuePeriodStart(), c.cellValuePeriodEnd(), c.cellValuePeriodKind(),
+                c.cellValueValueType(), c.cellValueValueKind(), unit, c.cellValueNormalizedValue(),
+                c.cellValueRawValue(), c.cellValueUnitMultiplier(), c.cellValueRecognitionStatus()));
+    }
+}

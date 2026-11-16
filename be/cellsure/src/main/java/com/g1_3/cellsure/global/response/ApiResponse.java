@@ -23,6 +23,13 @@ public record ApiResponse<T>(boolean success, T data, ErrorBody error, Map<Strin
         return new ApiResponse<>(true, data, null, meta);
     }
 
+    /** 한 객체를 잘라 내려보내는 응답(격자 등). 마지막 쪽이면 nextCursor는 null이다. */
+    public static <T> ApiResponse<T> withCursor(T data, String nextCursor) {
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("next_cursor", nextCursor);
+        return new ApiResponse<>(true, data, null, meta);
+    }
+
     public static ApiResponse<Void> fail(ErrorCode errorCode, String message) {
         return new ApiResponse<>(false, null, new ErrorBody(errorCode.name(), message), Map.of());
     }

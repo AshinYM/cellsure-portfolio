@@ -1,8 +1,12 @@
 package com.g1_3.cellsure.domain.notification;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,8 +16,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -30,10 +32,9 @@ import com.g1_3.cellsure.domain.notification.service.PingService;
 import com.g1_3.cellsure.domain.notification.service.PingSettingsService;
 import com.g1_3.cellsure.domain.user.dto.MembershipResponse;
 import com.g1_3.cellsure.domain.user.entity.MemberResponsibility;
-import com.g1_3.cellsure.global.config.JacksonConfig;
+import com.g1_3.cellsure.global.auth.ApiControllerTest;
 
-@WebMvcTest(controllers = PingController.class)
-@Import(JacksonConfig.class)
+@ApiControllerTest(PingController.class)
 class PingControllerTest {
 
     static final OffsetDateTime AT = OffsetDateTime.parse("2026-11-12T09:00:00+09:00");
@@ -52,7 +53,7 @@ class PingControllerTest {
     void 새로_요청하면_201이고_키는_내보내지_않는다() throws Exception {
         given(pingService.ping(23L, 8L)).willReturn(new Requested(List.of(notification()), 1));
 
-        mockMvc.perform(post("/api/v1/pings").header("X-User-Id", "8")
+        mockMvc.perform(post("/api/v1/pings").with(csrf()).header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data[0].notification_id").value("1"))
@@ -67,7 +68,7 @@ class PingControllerTest {
     void 모두_이미_받았으면_기존_알림과_200이다() throws Exception {
         given(pingService.ping(23L, 8L)).willReturn(new Requested(List.of(notification()), 0));
 
-        mockMvc.perform(post("/api/v1/pings").header("X-User-Id", "8")
+        mockMvc.perform(post("/api/v1/pings").with(csrf()).header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].notification_id").value("1"));
@@ -75,7 +76,7 @@ class PingControllerTest {
 
     @Test
     void 대상_버전이_없으면_INVALID_REQUEST() throws Exception {
-        mockMvc.perform(post("/api/v1/pings").header("X-User-Id", "8")
+        mockMvc.perform(post("/api/v1/pings").with(csrf()).header("X-User-Id", "8")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
@@ -94,6 +95,27 @@ class PingControllerTest {
                 .andExpect(jsonPath("$.data.policy.gap_policy_id").value("1"))
                 .andExpect(jsonPath("$.data.audit_events[0].audit_event_target_key").value("7"))
                 .andExpect(jsonPath("$.data.audit_events[0].audit_event_redacted_detail").isEmpty());
+    }
+
+    @Test
+    void 설정을_저장하면_새_정책_개정과_배정을_돌려준다() throws Exception {
+        given(pingSettingsService.save(eq(3L), eq(8L), any())).willReturn(new PingSettingsResponse(
+                List.of(new MembershipResponse(61L, 5L, 7L, MemberResponsibility.PRIMARY, false, true, AT, AT, 3)),
+                new GapPolicyResponse(2L, 2, new BigDecimal("0.05"), new BigDecimal("20000"), "OR", null, null, 8L, AT),
+                List.of()));
+
+        mockMvc.perform(put("/api/v1/ping-settings").with(csrf()).param("collection_cycle_id", "3")
+                        .header("X-User-Id", "8")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"recipients": [{"organization_member_id": "61",
+                                                 "organization_member_receive_ping": false,
+                                                 "organization_member_row_version": 2}],
+                                 "gap_policy_ping_rules": {"remind_after_ping_days": 2}}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberships[0].organization_member_receive_ping").value(false))
+                .andExpect(jsonPath("$.data.policy.gap_policy_revision_no").value(2));
     }
 
     private static Notification notification() {

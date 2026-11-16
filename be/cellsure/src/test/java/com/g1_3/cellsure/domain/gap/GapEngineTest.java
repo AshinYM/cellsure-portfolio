@@ -67,9 +67,13 @@ class GapEngineTest {
     }
 
     @Test
-    void 경계값은_이상으로_판정한다() {
-        assertThat(only(previous("1000000", "1020000")).exceedsThreshold()).isTrue(); // 정확히 20,000천원
-        assertThat(only(previous("100", "105")).exceedsThreshold()).isTrue(); // 정확히 5%
+    void 경계값은_초과로_판정해_임계와_같으면_갭이_아니다() {
+        // PM 결정 11/12(AI/Data 형식확정메모 v0.2 1장 8): abs(변동) > 임계
+        assertThat(only(previous("1000000", "1020000")).exceedsThreshold()).isFalse(); // 정확히 20,000천원, 2%
+        assertThat(only(previous("1000000", "1020001")).exceedsThreshold()).isTrue(); // 20,001천원
+        assertThat(only(previous("100", "105")).exceedsThreshold()).isFalse(); // 정확히 5%
+        assertThat(only(previous("1000", "1051")).exceedsThreshold()).isTrue(); // 5.1%
+        assertThat(only(previous("1000000", "980000")).exceedsThreshold()).isFalse(); // -20,000천원도 같음
     }
 
     @Test

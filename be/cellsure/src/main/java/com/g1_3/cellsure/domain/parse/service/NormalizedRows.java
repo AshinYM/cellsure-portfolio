@@ -1,0 +1,158 @@
+package com.g1_3.cellsure.domain.parse.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import com.g1_3.cellsure.domain.parse.layout.TemplateLayout;
+import com.g1_3.cellsure.domain.parse.layout.TemplateLayout.DataSheet;
+import com.g1_3.cellsure.domain.parse.model.ParseWarning;
+import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
+import com.g1_3.cellsure.domain.parse.model.ParsedCell;
+import com.g1_3.cellsure.domain.parse.model.ParsedRow;
+import com.g1_3.cellsure.domain.parse.model.RowAccount;
+import com.g1_3.cellsure.domain.parse.model.RowOrganization;
+
+/**
+ * 해석 결과를 적재할 값으로 바꾼다(FR-M1-08·13, DR-01, AD-01·09).
+ * - 금액은 셀의 실제 값을 읽고(음수 그대로) 시트의 단위 배수로 천원에 맞춘다.
+ * - 값이 있는 줄의 빈 칸은 0으로 두되 원본값은 비워 원래 0과 구분한다. 값이 없는 줄은 파서가 이미 뺐다.
+ * - 조직은 줄의 사업부코드로 찾고(11/13 결정), 코드는 차원(dimensions)에 남긴다.
+ * - 조직·계정·숫자 중 하나라도 정하지 못한 칸은 확인 필요(NEEDS_REVIEW)다.
+ */
+final class NormalizedRows {
+
+    static final String UNIT_CODE = "KRW_THOUSAND";
+    private static final String KEY_SEPARATOR = "|";
+    /** 금액 대신 적는 미확정 표시(대문자로 비교). shortcut: 현업 표기 목록이 없어 흔한 표기만 본다, 실제 사례가 모이면 늘린다. */
+    private static final List<String> UNDECIDED_MARKS = List.of("미정", "미확정", "TBD", "추후", "검토중", "검토 중", "?");
+
+    record Row(String sheet, int sourceRow, Long organizationId, String businessKey, String accountKey,
+            Map<String, String> dimensions, List<Cell> cells) {
+
+        Row {
+            dimensions = Map.copyOf(dimensions);
+            cells = List.copyOf(cells);
+        }
+    }
+
+    record Cell(String sourceCell, LocalDate periodStart, LocalDate periodEnd, String valueType, String rawValue,
+            BigDecimal normalizedValue, BigDecimal unitMultiplier, boolean recognized) {
+    }
+
+    private NormalizedRows() {
+    }
+
+    /** organizationIdsByKey: organizations.organization_key → organization_id. warnings에 적재 경고를 더한다. */
+    static List<Row> of(TemplateLayout layout, List<ParsedRow> parsedRows, Map<String, Long> organizationIdsByKey,
+            List<ParseWarning> warnings) {
+        Map<String, DataSheet> sheets = layout.dataSheets().stream()
+                .collect(Collectors.toMap(DataSheet::sheet, sheet -> sheet));
+        Set<String> seenKeys = new HashSet<>();
+        Set<String> missingOrganizations = new HashSet<>();
+        List<Row> rows = new ArrayList<>();
+        for (ParsedRow parsed : parsedRows) {
+            DataSheet sheet = sheets.get(parsed.sheet());
+            Long organizationId = organizationId(parsed, organizationIdsByKey, missingOrganizations, warnings);
+            String businessKey = uniqueKey(parsed, sheet, seenKeys, warnings);
+            String accountKey = parsed.account().accountName();
+            boolean rowKnown = organizationId != null && accountKey != null;
+            List<Cell> cells = parsed.cells().stream()
+                    .map(cell -> normalize(parsed.sheet(), cell, sheet.unitMultiplier(), rowKnown, warnings))
+                    .toList();
+            rows.add(new Row(parsed.sheet(), parsed.sourceRow(), organizationId, businessKey, accountKey,
+                    dimensions(parsed.organization(), parsed.account()), cells));
+        }
+        return List.copyOf(rows);
+    }
+
+    /** 줄의 사업부코드 목록. 조직을 한 번에 찾을 때 쓴다. */
+    static Set<String> divisionCodes(List<ParsedRow> rows) {
+        return rows.stream().map(row -> row.organization().divisionCode()).filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static Long organizationId(ParsedRow row, Map<String, Long> organizationIdsByKey,
+            Set<String> missingOrganizations, List<ParseWarning> warnings) {
+        String divisionCode = row.organization().divisionCode();
+        if (divisionCode == null) {
+            return null;
+        }
+        Long id = organizationIdsByKey.get(divisionCode);
+        if (id == null && missingOrganizations.add(divisionCode)) {
+            warnings.add(new ParseWarning(ParseWarningCode.ORGANIZATION_NOT_FOUND, row.sheet(), null,
+                    "등록되지 않은 조직입니다: " + divisionCode));
+        }
+        return id;
+    }
+
+    /** OpEx는 시트|팀코드|예산코드, 매출은 시트|조직명|관리분류(11/13 결정). 시트 안에서 겹치면 뒤 줄에 #행번호. */
+    private static String uniqueKey(ParsedRow row, DataSheet sheet, Set<String> seenKeys, List<ParseWarning> warnings) {
+        String key = switch (sheet.rowKey()) {
+            case TEAM_BUDGET_CODE -> String.join(KEY_SEPARATOR, row.sheet(),
+                    Objects.toString(row.organization().teamCode(), ""),
+                    Objects.toString(row.account().budgetCode(), ""));
+            case ORGANIZATION_ACCOUNT_LABEL -> String.join(KEY_SEPARATOR, row.sheet(),
+                    Objects.toString(row.organization().divisionName(), ""),
+                    Objects.toString(row.account().accountName(), ""));
+        };
+        if (seenKeys.add(key)) {
+            return key;
+        }
+        String keyColumn = sheet.teamCodeColumn() != null ? sheet.teamCodeColumn() : sheet.organizationNameColumn();
+        warnings.add(new ParseWarning(ParseWarningCode.DUPLICATE_ROW_KEY, row.sheet(),
+                CellTexts.ref(row.sourceRow() - 1, keyColumn), "같은 줄 키가 위에 있습니다: " + key));
+        return key + "#" + row.sourceRow();
+    }
+
+    private static boolean undecided(String raw) {
+        String upper = raw.toUpperCase(Locale.ROOT);
+        return UNDECIDED_MARKS.stream().anyMatch(upper::contains);
+    }
+
+    private static Cell normalize(String sheet, ParsedCell cell, BigDecimal multiplier, boolean rowKnown,
+            List<ParseWarning> warnings) {
+        BigDecimal normalized = cell.rawValue() == null ? BigDecimal.ZERO : number(cell.rawValue());
+        if (normalized == null) {
+            warnings.add(undecided(cell.rawValue())
+                    ? new ParseWarning(ParseWarningCode.VALUE_UNDECIDED, sheet, cell.cell(), "미확정 값입니다.")
+                    : new ParseWarning(ParseWarningCode.VALUE_NOT_NUMERIC, sheet, cell.cell(), "숫자가 아닌 값입니다."));
+        }
+        return new Cell(cell.cell(), cell.period().atDay(1), cell.period().atEndOfMonth(), cell.valueType().name(),
+                cell.rawValue(), normalized == null ? null : normalized.multiply(multiplier), multiplier,
+                rowKnown && normalized != null);
+    }
+
+    /** 셀에 저장된 숫자만 숫자로 본다. "(1,000)"처럼 글자로 적은 값은 표시 서식이 아니라 글자라 숫자로 바꾸지 않는다. */
+    private static BigDecimal number(String raw) {
+        try {
+            return new BigDecimal(raw);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Map<String, String> dimensions(RowOrganization organization, RowAccount account) {
+        Map<String, String> dimensions = new LinkedHashMap<>();
+        Stream.of(
+                Map.entry("division_code", Objects.toString(organization.divisionCode(), "")),
+                Map.entry("division_name", Objects.toString(organization.divisionName(), "")),
+                Map.entry("headquarters_code", Objects.toString(organization.headquartersCode(), "")),
+                Map.entry("headquarters_name", Objects.toString(organization.headquartersName(), "")),
+                Map.entry("team_code", Objects.toString(organization.teamCode(), "")),
+                Map.entry("team_name", Objects.toString(organization.teamName(), "")),
+                Map.entry("budget_code", Objects.toString(account.budgetCode(), "")))
+                .filter(entry -> !entry.getValue().isEmpty())
+                .forEach(entry -> dimensions.put(entry.getKey(), entry.getValue()));
+        return dimensions;
+    }
+}

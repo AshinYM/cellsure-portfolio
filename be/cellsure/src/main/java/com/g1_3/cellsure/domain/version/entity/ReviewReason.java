@@ -2,14 +2,16 @@ package com.g1_3.cellsure.domain.version.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import org.hibernate.annotations.Immutable;
 
 /**
- * 판단 당시 참고한 소명 개정(ERD review_reasons). 판단 이력 조회용으로 읽기만 한다.
- * 연결 생성은 소명·검토 작업(4.7.3·4.7.4, MVP-2)이 맡는다.
+ * 판단 당시 참고한 소명 개정(ERD review_reasons). 추가만 하고 고치지 않는다.
+ * 소명 제출(API-RS-04)이 원문 개정을 연결한다.
  */
 @Entity
 @Immutable
@@ -17,6 +19,7 @@ import org.hibernate.annotations.Immutable;
 public class ReviewReason {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "review_reason_id")
     private Long id;
 
@@ -35,6 +38,16 @@ public class ReviewReason {
     private Long planningReasonRevisionId;
 
     protected ReviewReason() {
+    }
+
+    public static ReviewReason of(Long reviewEventId, Long gapReasonId, Long originalReasonRevisionId,
+            Long planningReasonRevisionId) {
+        ReviewReason link = new ReviewReason();
+        link.reviewEventId = reviewEventId;
+        link.gapReasonId = gapReasonId;
+        link.originalReasonRevisionId = originalReasonRevisionId;
+        link.planningReasonRevisionId = planningReasonRevisionId;
+        return link;
     }
 
     public Long getId() {

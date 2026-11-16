@@ -157,10 +157,11 @@ test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 �
 test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   renderApp('/aggregates')
   await screen.findByRole('rowheader', { name: 'ORG-A' })
+  expect(screen.getByText(/금액 단위는 천원입니다/)).toBeTruthy()
   select('계정', '외주용역비')
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
-  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '-40' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '-40' } })
   fireEvent.change(screen.getByLabelText('근거'), { target: { value: '추가 유보' } })
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
 
@@ -181,7 +182,7 @@ test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 
   }) as typeof fetch
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-05' } })
-  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '10' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '10' } })
   fireEvent.change(screen.getByLabelText('근거'), { target: { value: '5월 유보' } })
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
   await screen.findByText(/Contingency를 반영했습니다/)
@@ -218,6 +219,7 @@ test('시점이 다른 두 시나리오를 승인분과 Contingency로 나눠 �
 test('현재 상태를 시나리오로 저장하고, 같은 이름은 거절한다', async () => {
   renderApp('/scenarios')
   await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
+  expect(screen.getByText(/금액 단위는 천원입니다/)).toBeTruthy()
 
   fireEvent.change(screen.getByLabelText('시나리오 이름'), { target: { value: 'S3 지금' } })
   fireEvent.click(screen.getByRole('button', { name: '현재 상태 저장' }))
@@ -292,6 +294,8 @@ test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 
 test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 값은 막는다', async () => {
   const server = renderApp('/settings')
   const rate = await screen.findByLabelText('다음 회차부터 — 증감률(%)')
+  // 결합 방식은 기획서 M2-6·M2-7(AD-05·08)
+  expect(screen.getByText(/하나라도 기준을 초과하면 갭/)).toBeTruthy()
 
   fireEvent.change(rate, { target: { value: '-3' } })
   expect(screen.getByText('0 이상의 숫자로 적으세요.')).toBeTruthy()
@@ -488,23 +492,52 @@ test('쓰는 도중 로그인이 풀리면 다시 로그인하라고 알린다',
   expect(screen.getByRole('link', { name: '다시 로그인' }).getAttribute('href')).toBe('/api/v1/auth/google')
 })
 
-test('처음 온 사람은 사용 안내부터 보고, 내 역할의 순서와 용어를 읽는다', async () => {
+test('처음 온 사람은 사용 안내를 서비스 소개부터 한 단계씩 넘기며 내 역할의 순서와 용어를 읽는다', async () => {
   renderApp('/', 'u-a1', undefined, true)
 
   expect(await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
   expect(screen.getByText(/담당자A1님은 조직 담당자입니다. ORG-A의 파일을 올리고 소명을 씁니다/)).toBeTruthy()
-  expect(within(screen.getByRole('list')).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['회신 엑셀 올리기', '읽힌 숫자 확인하기', '달라진 칸에 소명 쓰기', '검토 요청하기'])
+  expect(screen.queryByRole('heading', { level: 3, name: '회신 엑셀 올리기' })).toBeNull()
+  expect(screen.queryByRole('link', { name: '업무 홈으로 시작하기' })).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+  expect(screen.getByRole('heading', { level: 1, name: /내가 할 일/ })).toBeTruthy()
+  expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['회신 엑셀 올리기', '읽힌 숫자 확인하기', '달라진 칸에 소명 쓰기', '검토 요청하기'])
+
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+  expect(screen.getByRole('heading', { level: 1, name: /화면 읽는 법/ })).toBeTruthy()
+  expect(screen.getByLabelText('격자 표식')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+  expect(screen.getByRole('heading', { level: 1, name: '용어' })).toBeTruthy()
   expect(screen.getByText('Contingency').closest('div')?.textContent).toContain('전사 조정 금액')
+  expect(screen.queryByRole('button', { name: '다음' })).toBeNull()
 
   fireEvent.click(screen.getByRole('link', { name: '업무 홈으로 시작하기' }))
   expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
   expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
 })
 
+test('사용 안내는 이전 단계로 돌아가고, 단계 표시를 눌러 바로 건너간다', async () => {
+  renderApp('/welcome')
+  await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })
+  expect(screen.queryByRole('button', { name: '이전' })).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+  fireEvent.click(screen.getByRole('button', { name: '이전' }))
+  expect(screen.getByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
+
+  fireEvent.click(within(screen.getByRole('list', { name: '사용 안내 단계' })).getByRole('button', { name: /용어/ }))
+  expect(screen.getByRole('heading', { level: 1, name: '용어' })).toBeTruthy()
+})
+
 test('경영기획의 사용 안내는 검토와 전사 집계 순서를 보인다', async () => {
   renderApp('/welcome')
+  await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })
 
-  expect(await screen.findByRole('heading', { level: 3, name: '갭과 소명 검토하기' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+
+  expect(screen.getByRole('heading', { level: 3, name: '갭과 소명 검토하기' })).toBeTruthy()
   expect(screen.getByRole('link', { name: '전사 집계 열기 →' }).getAttribute('href')).toBe('/aggregates')
 })
 

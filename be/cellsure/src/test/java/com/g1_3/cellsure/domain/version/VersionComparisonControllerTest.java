@@ -14,8 +14,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -25,12 +23,11 @@ import com.g1_3.cellsure.domain.version.dto.DifferenceResponse;
 import com.g1_3.cellsure.domain.version.service.Page;
 import com.g1_3.cellsure.domain.version.service.VersionComparisonService;
 import com.g1_3.cellsure.domain.version.service.VersionAccessService;
-import com.g1_3.cellsure.global.config.JacksonConfig;
+import com.g1_3.cellsure.global.auth.ApiControllerTest;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
-@WebMvcTest(controllers = VersionComparisonController.class)
-@Import(JacksonConfig.class)
+@ApiControllerTest(VersionComparisonController.class)
 class VersionComparisonControllerTest {
 
     @Autowired
