@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 파싱 결과(parse_runs·version_sheets·data_rows·cell_values)를 쓴다(CELL-65).
+ * 파싱 결과(parse_runs·version_sheets·data_rows·cell_values·parse_issues)를 쓴다(CELL-65·76).
  * 읽는 쪽(ParsedDataQueryRepository 등)과 같이 엔티티 없이 필요한 컬럼만 다룬다.
  */
 @Repository
@@ -160,6 +160,26 @@ public class ParseResultRepository {
                     cell_value_recognition_status)
                 values (:parseRunId, :dataRowId, :sourceCell, :periodStart, :periodEnd, :periodKind, :valueType,
                     :valueKind, :unitCode, :normalized, :raw, :multiplier, :status)
+                """, batch);
+    }
+
+    public record NewParseIssue(Long versionSheetId, String sourceRange, String issueType, String severity,
+            Map<String, String> detail) {
+    }
+
+    public void insertParseIssues(long parseRunId, List<NewParseIssue> issues) {
+        MapSqlParameterSource[] batch = issues.stream().map(issue -> new MapSqlParameterSource()
+                .addValue("parseRunId", parseRunId)
+                .addValue("sheetId", issue.versionSheetId())
+                .addValue("range", issue.sourceRange())
+                .addValue("type", issue.issueType())
+                .addValue("severity", issue.severity())
+                .addValue("detail", jsonMapper.writeValueAsString(issue.detail())))
+                .toArray(MapSqlParameterSource[]::new);
+        namedJdbc.batchUpdate("""
+                insert into parse_issues (current_parse_run_id, version_sheet_id, parse_issue_source_range,
+                    parse_issue_issue_type, parse_issue_severity, parse_issue_detail)
+                values (:parseRunId, :sheetId, :range, :type, :severity, cast(:detail as jsonb))
                 """, batch);
     }
 }

@@ -18,13 +18,15 @@ import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewCellValue;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewDataRow;
+import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewParseIssue;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
 /**
  * 업로드한 파일을 양식 설정대로 해석해 한 실행(parse_runs)으로 적재한다(CELL-65, API-UP-03의 "파싱 시작" 뒤 단계).
  * 숫자마다 파일(버전→file_assets)·시트(version_sheets)·셀(cell_value_source_cell)로 원본을 추적할 수 있다(NFR-03).
- * 해석하지 못한 파일은 아무것도 남기지 않고 UNREADABLE_FILE이다. 확인 필요 칸은 적재하고 경고로 돌려준다(FR-M1-12).
+ * 해석하지 못한 파일은 아무것도 남기지 않고 UNREADABLE_FILE이다. 확장자·내용 검사는 업로드 때 한다(WorkbookFileCheck).
+ * 확인 필요 칸은 적재하고 경고를 parse_issues에 남긴다(FR-M1-12).
  */
 @Service
 public class WorkbookLoadService {
@@ -36,6 +38,11 @@ public class WorkbookLoadService {
     static final String AMOUNT = "AMOUNT";
     static final String RECOGNIZED = "RECOGNIZED";
     static final String NEEDS_REVIEW = "NEEDS_REVIEW";
+    /** 확인 필요 칸은 경고만 하고 적재를 막지 않는다(FR-M1-12). 차단할 형식 오류 판정은 CELL-90이 한다. */
+    static final String WARNING = "WARNING";
+    static final String DETAIL_MESSAGE = "message";
+    /** 시트 누락처럼 저장된 시트가 없는 경고도 어느 시트인지 알 수 있게 이름을 남긴다. */
+    static final String DETAIL_SHEET = "sheet";
 
     private final WorkbookParser parser;
     private final ParseResultRepository repository;
@@ -47,7 +54,7 @@ public class WorkbookLoadService {
         this.clock = clock;
     }
 
-    /** warnings는 파서와 적재가 남긴 경고다. 저장·확인 필요 판정은 CELL-76·90이 이어서 한다. */
+    /** warnings는 파서와 적재가 남긴 경고이며 parse_issues에 같은 내용이 저장된다. */
     public record LoadResult(long parseRunId, int candidateCellCount, int recognizedCellCount,
             List<ParseWarning> warnings) {
 
@@ -77,7 +84,15 @@ public class WorkbookLoadService {
                 cells.size(), recognized, startedAt, OffsetDateTime.now(clock));
         Map<String, Long> sheetIds = insertSheets(parseRunId, layout, parsed);
         insertRows(parseRunId, rows, sheetIds);
+        repository.insertParseIssues(parseRunId, warnings.stream().map(w -> new NewParseIssue(sheetIds.get(w.sheet()),
+                w.cell(), w.code().name(), WARNING, detail(w))).toList());
         return new LoadResult(parseRunId, cells.size(), recognized, warnings);
+    }
+
+    private static Map<String, String> detail(ParseWarning warning) {
+        return warning.sheet() == null
+                ? Map.of(DETAIL_MESSAGE, warning.detail())
+                : Map.of(DETAIL_MESSAGE, warning.detail(), DETAIL_SHEET, warning.sheet());
     }
 
     private Map<String, Long> insertSheets(long parseRunId, TemplateLayout layout, ParsedWorkbook parsed) {
