@@ -7,14 +7,14 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -28,21 +28,20 @@ import com.g1_3.cellsure.domain.parse.service.WorkbookParser;
 
 /**
  * CELL-64 완료 조건: 합성 샘플(AI/Data 제공)의 조직·계정·기간이 정답표와 일치.
+ * CELLSURE_SAMPLE_DIR는 세트 폴더 하나(S01_시연7, S02_연간60)이고 파일 목록은 manifest.csv에서 읽는다.
  * 샘플에는 현업 코드가 있어 저장소에 없다. CELLSURE_SAMPLE_DIR(샘플 out 폴더)이 있을 때만 돈다.
  */
 @EnabledIfEnvironmentVariable(named = "CELLSURE_SAMPLE_DIR", matches = ".+")
 class Attachment1SampleTest {
 
     static final List<String> COMPARED_KINDS = List.of("입력", "빈 칸");
-    static final Map<String, YearMonth> BOUNDARY_BY_VERSION = Map.of(
-            "v1", YearMonth.of(2026, 8), "v2", YearMonth.of(2026, 9), "v2r", YearMonth.of(2026, 9));
 
     final Path sampleDir = Path.of(System.getenv("CELLSURE_SAMPLE_DIR"));
     final TemplateLayout layout = TemplateLayout.fromClasspath("template-layouts/attachment1.json");
     final WorkbookParser parser = new WorkbookParser();
 
     @Test
-    void 합성_샘플_7개의_입력_칸_조직_계정_기간_값_유형이_정답표와_일치한다() throws IOException {
+    void 합성_샘플의_입력_칸_조직_계정_기간_값_유형이_정답표와_일치한다() throws IOException {
         List<Map<String, String>> truth = readTruth(sampleDir);
         Map<String, ParsedWorkbook> results = parseAll(truth);
         // 팀Code 칸에 실본부코드를 넣은 오류 줄(README 오류 ②). 정답표는 원래 의도한 팀을 적어 두었으므로
@@ -71,11 +70,11 @@ class Attachment1SampleTest {
             }
         }
 
-        // 샘플 7개의 입력·빈 칸은 약 4,900개다. 비교가 통째로 빠지는 실수를 막는 하한이다.
+        // S01의 입력·빈 칸은 약 4,900개, S02는 약 9만 5천 개다. 비교가 통째로 빠지는 실수를 막는 하한이다.
         assertThat(compared).isGreaterThan(4000);
         assertThat(mismatches).as(mismatches.size() + "칸 불일치\n" + String.join("\n", mismatches.stream().limit(20).toList()))
                 .isEmpty();
-        assertThat(plantedCodeErrors).isNotEmpty().allSatisfy(t -> assertThat(results.get(t.get("파일")).warnings())
+        assertThat(plantedCodeErrors).allSatisfy(t -> assertThat(results.get(t.get("파일")).warnings())
                 .anySatisfy(w -> {
                     assertThat(w.code()).isEqualTo(ParseWarningCode.CODE_LEVEL_MISMATCH);
                     assertThat(w.sheet() + "!" + w.cell()).isEqualTo(cellKey(t));
@@ -102,24 +101,24 @@ class Attachment1SampleTest {
         results.forEach((file, result) -> result.warnings().stream().filter(w -> suspects.contains(w.code()))
                 .forEach(w -> flagged.add(file + " " + w.sheet() + "!" + w.cell() + " " + w.code())));
 
-        // 조직 3곳 v2 × (P열 입력, 팀Code 칸 실본부코드)
-        assertThat(planted).hasSize(6);
+        // S01은 조직 3곳 v2 × (P열 입력, 팀Code 칸 실본부코드) 6칸, 오류가 없는 S02는 0칸이다. 정답표와 정확히 같아야 한다.
         assertThat(flagged).containsExactlyInAnyOrderElementsOf(planted);
     }
 
     private Map<String, ParsedWorkbook> parseAll(List<Map<String, String>> truth) throws IOException {
-        Map<String, String> versionByFile = new LinkedHashMap<>();
-        truth.forEach(t -> versionByFile.putIfAbsent(t.get("파일"), t.get("버전")));
+        SampleManifest manifest = SampleManifest.read(sampleDir);
         Map<String, ParsedWorkbook> results = new HashMap<>();
-        for (Map.Entry<String, String> entry : versionByFile.entrySet()) {
-            try (InputStream in = Files.newInputStream(sampleDir.resolve(entry.getKey()))) {
+        for (SampleManifest.Entry entry : manifest.entries()) {
+            try (InputStream in = Files.newInputStream(sampleDir.resolve(entry.file()))) {
                 ParsedWorkbook result = parser.parse(layout, in, null);
-                assertThat(result.boundary()).as(entry.getKey() + " 경계 월")
-                        .isEqualTo(BOUNDARY_BY_VERSION.get(entry.getValue()));
-                results.put(entry.getKey(), result);
+                // 지정 월 없이 답안지 머리글에서 읽은 경계가 manifest의 기준월과 같아야 한다
+                assertThat(result.boundary()).as(entry.file() + " 경계 월").isEqualTo(entry.baseMonth());
+                results.put(entry.file(), result);
             }
         }
-        assertThat(results).hasSize(7);
+        assertThat(results).isNotEmpty().hasSize(manifest.entries().size());
+        assertThat(results.keySet()).containsExactlyInAnyOrderElementsOf(
+                truth.stream().map(t -> t.get("파일")).distinct().toList());
         return results;
     }
 
@@ -137,18 +136,29 @@ class Attachment1SampleTest {
         return byCell;
     }
 
+    /** 시험이 읽는 정답표 열. S02 정답표는 19만 행이라 나머지 열은 버리고 같은 값 문자열은 하나만 둔다. */
+    static final Set<String> TRUTH_COLUMNS = Set.of("파일", "시트", "셀", "사업부코드", "팀코드", "예산코드", "계정", "기간",
+            "값 유형", "칸 종류", "값", "기대 상태", "사례 종류", "비교 기준 값");
+
     static List<Map<String, String>> readTruth(Path sampleDir) throws IOException {
-        List<String> lines = Files.readAllLines(sampleDir.resolve("정답표_첨부1.csv"), StandardCharsets.UTF_8);
-        String[] header = lines.getFirst().replace("﻿", "").split(",", -1);
-        // shortcut: 따옴표 안 쉼표를 처리하지 않는다. 비교하는 앞쪽 열에는 쉼표가 없다.
-        return lines.stream().skip(1).map(line -> {
-            String[] values = line.split(",", -1);
-            Map<String, String> row = new HashMap<>();
-            for (int i = 0; i < header.length && i < values.length; i++) {
-                row.put(header[i], values[i]);
-            }
-            return row;
-        }).toList();
+        List<String> header = new ArrayList<>();
+        try (Stream<String> lines = Files.lines(sampleDir.resolve("정답표_첨부1.csv"), StandardCharsets.UTF_8)) {
+            // shortcut: 따옴표 안 쉼표를 처리하지 않는다. 읽는 앞쪽 열에는 쉼표가 없다.
+            return lines.map(line -> {
+                String[] values = line.split(",", -1);
+                if (header.isEmpty()) {
+                    header.addAll(List.of(line.replace("\uFEFF", "").split(",", -1)));
+                    return null;
+                }
+                Map<String, String> row = new HashMap<>();
+                for (int i = 0; i < header.size() && i < values.length; i++) {
+                    if (TRUTH_COLUMNS.contains(header.get(i))) {
+                        row.put(header.get(i), values[i].intern());
+                    }
+                }
+                return Map.copyOf(row);
+            }).filter(Objects::nonNull).toList();
+        }
     }
 
     static String cellKey(Map<String, String> t) {

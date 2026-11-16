@@ -10,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,7 +36,7 @@ import com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository;
 import com.g1_3.cellsure.domain.version.service.ComparableCell;
 
 /**
- * CELL-65 완료 조건을 합성 샘플 7개로 확인한다: 정답표의 입력·빈 칸이 모두 같은 시트·셀로 적재되고,
+ * CELL-65 완료 조건을 합성 샘플 세트(manifest.csv의 파일 전체)로 확인한다: 정답표의 입력·빈 칸이 모두 같은 시트·셀로 적재되고,
  * 정규값(천원)이 정답 값과 같으며(빈 칸은 0, 원본값 없음), 심은 코드 오류 줄만 확인 필요다.
  * 샘플에는 현업 코드가 있어 저장소에 없다. CELLSURE_SAMPLE_DIR이 있을 때만 돈다. 실제 DB에 넣고 롤백한다.
  */
@@ -46,7 +45,6 @@ import com.g1_3.cellsure.domain.version.service.ComparableCell;
 @Transactional
 class Attachment1SampleLoadTest {
 
-    static final Map<String, Integer> THROUGH_MONTH_BY_VERSION = Map.of("v1", 8, "v2", 9, "v2r", 9);
 
     final Path sampleDir = Path.of(System.getenv("CELLSURE_SAMPLE_DIR"));
 
@@ -63,7 +61,7 @@ class Attachment1SampleLoadTest {
     ParseResultRepository parseResultRepository;
 
     @Test
-    void 합성_샘플_7개의_입력_칸이_정답_값으로_추적_가능하게_적재된다() throws IOException {
+    void 합성_샘플의_입력_칸이_정답_값으로_추적_가능하게_적재된다() throws IOException {
         List<Map<String, String>> truth = Attachment1SampleTest.readTruth(sampleDir);
         long revision = insertTemplateRevision();
         Map<String, Long> runByFile = loadAll(truth, revision);
@@ -74,13 +72,16 @@ class Attachment1SampleLoadTest {
                 .collect(Collectors.toSet());
         List<String> mismatches = new ArrayList<>();
         int compared = 0;
+        Map<String, Map<String, Map<String, Object>>> loadedByFile = new HashMap<>();
         for (Map<String, String> t : truth) {
             String kind = t.get("칸 종류");
             if (!kind.equals("입력") && !kind.equals("빈 칸")) {
                 continue;
             }
             compared++;
-            Map<String, Object> loaded = loadedCell(runByFile.get(t.get("파일")), t.get("시트"), t.get("셀"));
+            Map<String, Object> loaded = loadedByFile
+                    .computeIfAbsent(t.get("파일"), file -> loadedCells(runByFile.get(file)))
+                    .get(Attachment1SampleTest.cellKey(t));
             String expected = describe(kind.equals("빈 칸") ? "0" : t.get("값"),
                     kind.equals("빈 칸") ? null : t.get("값"),
                     plantedCodeRows.contains(Attachment1SampleTest.rowKey(t)) ? "NEEDS_REVIEW" : "RECOGNIZED");
@@ -98,8 +99,8 @@ class Attachment1SampleLoadTest {
     }
 
     /**
-     * CELL-89 완료 조건: 심은 확정값 변동(v2의 '25년 실적 한 칸)이 갭이 아니라 확인 필요 칸으로 표시된다.
-     * 비교 기준은 같은 조직의 v1(직전 승인본)이고, 오류를 고친 v2r은 변동이 없어야 한다.
+     * CELL-89 완료 조건: 심은 확정값 변동이 갭이 아니라 확인 필요 칸으로 표시된다. 비교 기준은 manifest의 비교 기준 파일
+     * (직전 승인본)이다. S01은 v2마다 '25년 실적 1칸이고 오류를 고친 v2r은 0칸, S02는 확정값을 바꾸지 않아 0칸이다.
      */
     @Test
     void 심은_확정값_변동만_승인본_대비_확인_필요로_남고_갭이_아니다() throws IOException {
@@ -112,9 +113,13 @@ class Attachment1SampleLoadTest {
         GapPolicy syn01 = new GapPolicy(new BigDecimal("0.05"), new BigDecimal("20000"), "OR");
 
         List<String> flagged = new ArrayList<>();
-        for (String file : runByFile.keySet().stream().filter(f -> !f.endsWith("_v1.xlsx")).sorted().toList()) {
+        for (SampleManifest.Entry entry : SampleManifest.read(sampleDir).entries()) {
+            if (entry.baselineFile() == null) {
+                continue;
+            }
+            String file = entry.file();
             long current = runByFile.get(file);
-            long baseline = runByFile.get(file.replaceFirst("_v2r?\\.xlsx$", "_v1.xlsx"));
+            long baseline = runByFile.get(entry.baselineFile());
             List<ComparableCell> baselineCells = parsedDataQueryRepository.findCells(baseline, null, null);
             List<ComparableCell> currentCells = parsedDataQueryRepository.findCells(current, null, null);
             List<Change> changes = ConfirmedValueCheck.compare(baselineCells, currentCells);
@@ -141,14 +146,10 @@ class Attachment1SampleLoadTest {
                     + c.current().cellValueNormalizedValue().stripTrailingZeros().toPlainString()));
         }
 
-        // 조직 3곳의 v2마다 1칸. v2r은 0칸
-        assertThat(planted).hasSize(3);
         assertThat(flagged).containsExactlyInAnyOrderElementsOf(planted);
     }
 
     private Map<String, Long> loadAll(List<Map<String, String>> truth, long revision) throws IOException {
-        Map<String, String> versionByFile = new LinkedHashMap<>();
-        truth.forEach(t -> versionByFile.putIfAbsent(t.get("파일"), t.get("버전")));
         Map<String, String> divisionByFile = new HashMap<>();
         truth.forEach(t -> divisionByFile.putIfAbsent(t.get("파일"), t.get("사업부코드")));
         long user = jdbc.queryForObject("""
@@ -156,15 +157,16 @@ class Attachment1SampleLoadTest {
                 values ('sub-sample', 'sample@example.com', 'sample', 'ORG_MEMBER') returning app_user_id
                 """, Long.class);
         Map<String, Long> runByFile = new HashMap<>();
-        for (Map.Entry<String, String> entry : versionByFile.entrySet()) {
-            long version = insertVersion(entry.getKey(), divisionByFile.get(entry.getKey()),
-                    THROUGH_MONTH_BY_VERSION.get(entry.getValue()), revision, user);
-            try (InputStream in = Files.newInputStream(sampleDir.resolve(entry.getKey()))) {
+        SampleManifest manifest = SampleManifest.read(sampleDir);
+        for (SampleManifest.Entry entry : manifest.inUploadOrder()) {
+            long version = insertVersion(entry.file(), divisionByFile.get(entry.file()),
+                    entry.baseMonth().getMonthValue(), revision, user);
+            try (InputStream in = Files.newInputStream(sampleDir.resolve(entry.file()))) {
                 LoadResult result = loadService.load(version, revision, in);
-                runByFile.put(entry.getKey(), result.parseRunId());
+                runByFile.put(entry.file(), result.parseRunId());
             }
         }
-        assertThat(runByFile).hasSize(7);
+        assertThat(runByFile).isNotEmpty().hasSize(manifest.entries().size());
         return runByFile;
     }
 
@@ -218,14 +220,17 @@ class Attachment1SampleLoadTest {
                 """, Long.class, ledger, fileAsset, versionNo, throughMonth, user);
     }
 
-    private Map<String, Object> loadedCell(long parseRunId, String sheet, String cell) {
-        List<Map<String, Object>> rows = jdbc.queryForList("""
-                select c.cell_value_normalized_value, c.cell_value_raw_value, c.cell_value_recognition_status
+    /** 한 실행의 적재 칸 전체(시트!칸 → 정규값·원본값·인식 상태). S02는 칸이 많아 칸마다 조회하지 않고 실행마다 한 번 읽는다. */
+    private Map<String, Map<String, Object>> loadedCells(long parseRunId) {
+        Map<String, Map<String, Object>> byCell = new HashMap<>();
+        jdbc.queryForList("""
+                select s.version_sheet_sheet_name || '!' || c.cell_value_source_cell as cell_key,
+                       c.cell_value_normalized_value, c.cell_value_raw_value, c.cell_value_recognition_status
                 from cell_values c join data_rows r on r.data_row_id = c.data_row_id
                 join version_sheets s on s.version_sheet_id = r.version_sheet_id
-                where c.parse_run_id = ? and s.version_sheet_sheet_name = ? and c.cell_value_source_cell = ?
-                """, parseRunId, sheet, cell);
-        return rows.isEmpty() ? null : rows.getFirst();
+                where c.parse_run_id = ?
+                """, parseRunId).forEach(row -> byCell.put((String) row.get("cell_key"), row));
+        return byCell;
     }
 
     /** 정규값|원본값|인식 상태. 정규값은 끝의 0을 뗀 십진수 문자열로 비교한다. */
