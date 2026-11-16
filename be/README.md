@@ -31,6 +31,21 @@ cd be/cellsure
 
 첫 실행 때 Flyway가 `src/main/resources/db/migration/V1__initial_schema.sql`을 적용해 32개 업무 테이블과 제약조건·인덱스를 생성합니다. 이후에는 `flyway_schema_history`를 확인해 재실행하지 않습니다. 이미 테이블이 있는 DB에는 이 초기 마이그레이션을 바로 적용할 수 없으므로 먼저 기존 스키마와 이 DDL의 차이를 확인해야 합니다. JPA는 스키마를 자동 변경하지 않고 검증만 합니다.
 
+## 시연용 합성 시드(로컬·개발 DB 전용)
+
+업로드는 원장·확인된 양식 개정이 있어야 받고, 갭 계산은 회차·갭 기준이 있어야 합니다. 이 데이터를 만드는 API는 명세에 없으므로 `cellsure/db/seed/dev_seed.sql`로 넣습니다. Flyway 경로 밖이라 앱이 자동으로 적용하지 않습니다. 운영 DB에는 넣지 않습니다.
+
+```sh
+cd be/cellsure
+psql -h localhost -d cellsure \
+  -v layout="$(cat src/main/resources/template-layouts/attachment1.json)" \
+  -f db/seed/dev_seed.sql
+```
+
+- 경영기획 2명, 조직 담당자 3명(조직 A·B·C), 첨부1 양식과 CONFIRMED 개정, 갭 기준(합성 프로필 SYN-01), 2026 원장 3개, 2026-09 회차와 제출 대상을 넣습니다
+- 사용자는 개발용 X-User-Id 인증(`CELLSURE_DEV_USER_HEADER=true`)으로 씁니다. 마지막에 출력되는 `app_user_id`를 헤더에 넣습니다
+- 다시 실행해도 이미 있는 행은 건너뜁니다
+
 실제 접속 정보와 비밀값은 소스에 넣지 않습니다. 연동 방식과 API 계약은 관련 담당자와 맞춥니다.
 
 [자료 보안 규칙](../docs/security.md) · [커밋 규칙](../docs/git-commit-convention.md)
