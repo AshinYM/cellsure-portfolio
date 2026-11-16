@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -84,8 +85,29 @@ public class WorkbookParser {
                 continue;
             }
             sheets.add(new SheetToRead(dataSheet, sheet, PeriodColumns.read(sheet, dataSheet, warnings)));
+            warnOutsideInputCells(sheet, dataSheet, warnings);
         }
         return sheets;
+    }
+
+    /** 데이터 줄 전체(월 값이 없는 줄 포함)에서 열 이름이 없는 열의 값을 찾는다(E24). 읽지는 않는다. */
+    private static void warnOutsideInputCells(Sheet sheet, DataSheet layout, List<ParseWarning> warnings) {
+        if (layout.labelRow() == null) {
+            return;
+        }
+        Row labels = sheet.getRow(layout.labelRow() - 1);
+        for (Row row : sheet) {
+            if (row.getRowNum() < layout.firstDataRow() - 1) {
+                continue;
+            }
+            for (Cell cell : row) {
+                boolean labeled = labels != null && CellTexts.text(labels.getCell(cell.getColumnIndex())) != null;
+                if (!labeled && CellTexts.text(cell) != null) {
+                    warnings.add(new ParseWarning(ParseWarningCode.OUTSIDE_INPUT_CELL, layout.sheet(),
+                            CellTexts.ref(row.getRowNum(), cell.getColumnIndex()), "입력 칸이 아닌 곳(이름 없는 열)에 값이 있습니다."));
+                }
+            }
+        }
     }
 
     /** 지정 월에 파일의 마지막 실적 연도를 붙인다. 지정 월이나 실적 블록이 없으면 null. */
@@ -164,11 +186,13 @@ public class WorkbookParser {
                 String budgetCode = CellTexts.text(row, layout.budgetCodeColumn());
                 RowOrganization organization = teamCode == null ? NO_ORGANIZATION
                         : codes.team(teamCode).orElseGet(() -> {
-                            warnings.add(codeNotFound(layout, rowIndex, layout.teamCodeColumn(), "팀코드"));
+                            warnings.add(unknownCode(layout, rowIndex, layout.teamCodeColumn(), "팀코드", teamCode,
+                                    codes.upperLevel(teamCode).orElse(null), codes.similarTeamCode(teamCode).orElse(null)));
                             return new RowOrganization(null, null, null, null, teamCode, null);
                         });
                 String account = budgetCode == null ? null : codes.account(budgetCode).orElseGet(() -> {
-                    warnings.add(codeNotFound(layout, rowIndex, layout.budgetCodeColumn(), "예산코드"));
+                    warnings.add(unknownCode(layout, rowIndex, layout.budgetCodeColumn(), "예산코드", budgetCode,
+                            null, codes.similarBudgetCode(budgetCode).orElse(null)));
                     return null;
                 });
                 yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, new RowAccount(budgetCode, account), cells);
@@ -184,6 +208,25 @@ public class WorkbookParser {
                 yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, account, cells);
             }
         };
+    }
+
+    /**
+     * 한 칸에 하나의 원인만 남긴다: 다른 계층 코드 → 오타 → 코드표에 없음 순서.
+     * @param upperLevel 값이 상위 조직 코드이면 그 계층 이름, 아니면 null
+     * @param similar 공백·전각·대소문자만 다른 코드표의 코드, 없으면 null
+     */
+    private static ParseWarning unknownCode(DataSheet layout, int rowIndex, String column, String what, String value,
+            String upperLevel, String similar) {
+        String cell = CellTexts.ref(rowIndex, column);
+        if (upperLevel != null) {
+            return new ParseWarning(ParseWarningCode.CODE_LEVEL_MISMATCH, layout.sheet(), cell,
+                    what + " 칸에 " + upperLevel + "가 있습니다: " + value);
+        }
+        if (similar != null) {
+            return new ParseWarning(ParseWarningCode.CODE_TYPO, layout.sheet(), cell,
+                    "오타로 보입니다. 코드표의 " + similar + "과 공백·전각·대소문자만 다릅니다: " + value);
+        }
+        return codeNotFound(layout, rowIndex, column, what);
     }
 
     private static ParseWarning codeNotFound(DataSheet layout, int rowIndex, String column, String what) {

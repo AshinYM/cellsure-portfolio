@@ -1,13 +1,20 @@
 package com.g1_3.cellsure.domain.parse.model;
 
-/** 해석은 계속하되 사람이 확인해야 하는 사항. 확인 필요 칸 판정(CELL-90)이 이어서 쓴다. */
+/**
+ * 해석은 계속하되 사람이 확인해야 하는 사항(오류 의심군, FR-M1-10·11). 이름은 parse_issue_issue_type에 그대로 저장된다.
+ * 후보 번호(E·F)는 오류 정의서 v0.1의 검토용 식별자다. 확정 enum은 미결(D-04).
+ */
 public enum ParseWarningCode {
     /** 설정에 있는 시트가 파일에 없다. */
     SHEET_MISSING,
     /** 연도 블록 머리글을 해석하지 못해 그 블록을 읽지 않았다. */
     HEADER_UNREADABLE,
-    /** 입력 코드가 파일의 코드표에 없다. */
+    /** 입력 코드가 파일의 코드표에 없다(E6). */
     CODE_NOT_FOUND,
+    /** 팀코드 칸에 사업부·실본부 같은 다른 계층의 코드가 있다(E25). 코드표에는 있지만 그 칸에서는 유효하지 않다. */
+    CODE_LEVEL_MISMATCH,
+    /** 코드표의 코드와 공백·전각·대소문자만 다르다(오타, FR-M1-11). 추정해 고쳐 읽지 않는다. */
+    CODE_TYPO,
     /** 제출 때 지정한 경계 월이 답안지 머리글과 다르다. 지정값을 썼다(D-18). */
     BOUNDARY_MISMATCH,
     /** 경계 월을 읽지도 지정받지도 못해 실적 블록을 모두 실적으로 두었다. */
@@ -16,6 +23,10 @@ public enum ParseWarningCode {
     ORGANIZATION_NOT_FOUND,
     /** 같은 시트에 같은 줄 키가 또 있다. 뒤 줄 키에 행 번호를 붙였다(D-02). */
     DUPLICATE_ROW_KEY,
-    /** 금액 칸에 숫자가 아닌 값이 있다(글자로 적은 숫자, 수식 오류 등). 정규값을 비웠다. */
-    VALUE_NOT_NUMERIC
+    /** 금액 칸에 숫자가 아닌 값이 있다(글자로 적은 숫자, 수식 오류 등, E3). 정규값을 비웠다. */
+    VALUE_NOT_NUMERIC,
+    /** 금액 칸에 숫자 대신 "미정"·"TBD" 같은 미확정 표시가 있다. 정규값을 비웠다. */
+    VALUE_UNDECIDED,
+    /** 머리글이 없는 열(입력 칸이 아닌 곳)에 값이 있다(E24). 그 값은 읽지 않는다. */
+    OUTSIDE_INPUT_CELL
 }

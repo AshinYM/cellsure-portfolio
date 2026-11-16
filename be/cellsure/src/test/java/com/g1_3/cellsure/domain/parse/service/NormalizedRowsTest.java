@@ -51,6 +51,20 @@ class NormalizedRowsTest {
     }
 
     @Test
+    void 금액_대신_미확정_표시가_있으면_숫자가_아닌_값과_구분해_경고한다() {
+        List<ParseWarning> warnings = new ArrayList<>();
+        ParsedRow row = new ParsedRow(SHEET, 6, ORGANIZATION, new RowAccount("B100", "계정가"), List.of(
+                new ParsedCell("R6", YearMonth.of(2026, 1), ValueType.PLAN, "미정"),
+                new ParsedCell("S6", YearMonth.of(2026, 2), ValueType.PLAN, "tbd"),
+                new ParsedCell("T6", YearMonth.of(2026, 3), ValueType.PLAN, "1,200원")));
+
+        NormalizedRows.of(layout(BigDecimal.ONE), List.of(row), Map.of("D1", 1L), warnings);
+
+        assertThat(warnings).extracting(ParseWarning::code).containsExactly(ParseWarningCode.VALUE_UNDECIDED,
+                ParseWarningCode.VALUE_UNDECIDED, ParseWarningCode.VALUE_NOT_NUMERIC);
+    }
+
+    @Test
     void 앱에_없는_조직은_한_번만_경고하고_그_줄은_확인_필요다() {
         List<ParseWarning> warnings = new ArrayList<>();
         List<NormalizedRows.Row> rows = NormalizedRows.of(layout(BigDecimal.ONE),
@@ -77,6 +91,6 @@ class NormalizedRowsTest {
                 new CodeSheets(new OrganizationCodes("조직코드", 3, "A", "B", "C", "D", "E", "F"),
                         new BudgetCodes("예산코드", 3, "A", "C")),
                 null,
-                List.of(new DataSheet(SHEET, 4, 5, 6, RowKey.TEAM_BUDGET_CODE, "F", "J", null, null, multiplier)));
+                List.of(new DataSheet(SHEET, 4, 5, 6, RowKey.TEAM_BUDGET_CODE, "F", "J", null, null, multiplier, null)));
     }
 }

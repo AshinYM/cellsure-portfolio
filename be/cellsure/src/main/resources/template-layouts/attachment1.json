@@ -33,7 +33,8 @@
       "row_key": "TEAM_BUDGET_CODE",
       "team_code_column": "F",
       "budget_code_column": "J",
-      "unit_multiplier": 1
+      "unit_multiplier": 1,
+      "label_row": 5
     },
     {
       "sheet": "매출_세부_IFRS15後",
