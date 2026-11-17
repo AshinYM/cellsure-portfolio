@@ -14,6 +14,7 @@ BACKEND = ROOT / 'be/cellsure'
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--tag', default='cellsure-backend:local')
+    parser.add_argument('--platform', default='linux/amd64')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-z0-9][a-z0-9._/:-]*', args.tag):
         parser.error('Invalid local image tag')
@@ -35,7 +36,7 @@ def main():
         context = Path(temp)
         shutil.copyfile(jars[0], context / 'app.jar')
         subprocess.run(['docker', 'build', '--file', str(ROOT / 'infra/containers/backend.Dockerfile'),
-                        '--tag', args.tag, str(context)], check=True)
+                        '--platform', args.platform, '--tag', args.tag, str(context)], check=True)
     print('Gradle test/bootJar and local image build completed. No image pushed.')
 
 

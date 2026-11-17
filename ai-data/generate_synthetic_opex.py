@@ -36,6 +36,7 @@ import openpyxl
 from openpyxl.styles.colors import Color
 from openpyxl.utils import get_column_letter as L
 
+from basis_text import make_basis
 from answer_key_columns import NEW_AGG_COLS, NEW_CSV_COLS, finish_aggregate, finish_row
 from profile_loader import load_profile
 from scenario_set import ORGS, org_versions
@@ -77,7 +78,6 @@ SPECIAL = {                                        # '25 실적 블록의 특수
 }
 ERR_P_LINE = 2        # 오류 ①: P열 입력을 넣는 OpEx 줄
 ERR_TEAM_LINE = 7     # 오류 ②: 팀Code 칸에 실본부코드를 넣는 OpEx 줄
-TEMP_BASIS = "합성 산출근거(임시)"   # SR-T2 미결: 임시 고정 문장
 
 # 시트·열 구조 (규칙 3.2)
 SH_ANS, SH_REV, SH_OPEX = "답안지_IFRS15後", "매출_세부_IFRS15後", "OpEx_세부_IFRS15後"
@@ -115,10 +115,12 @@ def read_template(path):
             org.append(tuple("" if x is None else str(x) for x in v))     # 사업부코드·명, 실본부코드·명, 팀코드·명
     bud = wb[SH_BUD]
     first = {}                                         # VLOOKUP은 코드의 첫 줄만 쓴다
+    names = {}                                         # 예산코드 → 예산명칭 (산출근거 문장용, CELL-73)
     for r in range(3, 319):
         a = bud.cell(r, 1).value
         if isinstance(a, int) or (isinstance(a, str) and a.isdigit()):
             first.setdefault(int(a), (bud.cell(r, 3).value, str(bud.cell(r, 4).value or "").strip()))
+            names.setdefault(int(a), str(bud.cell(r, 2).value or "").strip())
     hdr = next(r for r in range(300, bud.max_row + 1) if bud.cell(r, 1).value == "소분류")
     tier = {bud.cell(r, 1).value for r in range(hdr + 1, bud.max_row + 1) if bud.cell(r, 1).value}
     ans = wb[SH_ANS]
@@ -137,7 +139,7 @@ def read_template(path):
     ok = {c: (a, g) for c, (a, g) in first.items()                                          # 그중 추가 안전 장치
           if a in tier and len(e_rows.get(a, [])) == 1 and g}
     return dict(org=org, ok=ok, e_rows=e_rows, d_rows=d_rows, tasks=tasks, rev_cats=rev_cats,
-                n_codes=len(first), n148=n148)
+                names=names, n_codes=len(first), n148=n148)
 
 
 # =============================================================
@@ -201,6 +203,7 @@ def make_plan(ctx, k=0):
     lines = []
     for i, (role, base, size) in enumerate(OPEX_LINES):
         lines.append(dict(role=role, base=base, size=size, budget=codes[i], acct=ctx["ok"][codes[i]][0],
+                          name=ctx["names"].get(codes[i]) or ctx["ok"][codes[i]][0],
                           gubun=ctx["ok"][codes[i]][1], team=teams[i % len(teams)],
                           task=rng.choice(ctx["tasks"]), mgr=f"담당자{i + 1}"))
     chosen = _pick_revenue_rows(ctx, rng)
@@ -257,6 +260,12 @@ def build_values(plan):
 
 def plan_value(line, blk, m):
     return round(line["base"] * YEAR_COEF[blk] * month_coef(m))
+
+
+def basis_of(line):
+    """줄의 산출근거 문장 (CELL-73). 계획 블록만 보므로 버전·월에 무관하다(SR-P10, SR-T3)."""
+    annual = sum(plan_value(line, "26P", m) for m in range(1, 13))
+    return make_basis(line.get("name") or line.get("cat"), line.get("gubun"), annual)
 
 
 def judge(prev, new):
@@ -379,8 +388,8 @@ def _opex_input_rows(add, data, ln, i, r, common, ex_team):
     add(**{**common, "셀": f"{L(OPEX_INPUT_COLS['budget'])}{r}", "칸 종류": "코드", "값": ln["budget"],
            "비고": f"역할 {ln['role']}"})
     add(**{**common, "셀": f"{L(OPEX_INPUT_COLS['mgr'])}{r}", "칸 종류": "텍스트", "값": ln["mgr"]})
-    add(**{**common, "셀": f"{L(OPEX_INPUT_COLS['basis'])}{r}", "칸 종류": "텍스트", "값": TEMP_BASIS,
-           "비고": "SR-T2 미결: 임시 고정 문장"})
+    add(**{**common, "셀": f"{L(OPEX_INPUT_COLS['basis'])}{r}", "칸 종류": "텍스트", "값": basis_of(ln),
+           "비고": "SR-T2 결정: 수량 × 단가 + 조정 (양식 O4 지시, CELL-73)"})
     if data["p_cell"] and data["p_cell"][0] == r:
         add(**{**common, "셀": f"{L(ERR_P_COL)}{r}", "칸 종류": "입력 칸이 아닌 곳", "값": data["p_cell"][1],
                "기대 상태": "확인 필요 후보", "사례 종류": "입력 오류: 입력 칸이 아닌 곳의 입력(P열)"})
@@ -389,7 +398,7 @@ def _opex_input_rows(add, data, ln, i, r, common, ex_team):
 def _rev_input_rows(add, plan, ln, r, common):
     add(**{**common, "셀": f"{L(REV_INPUT_COLS['org'])}{r}", "칸 종류": "텍스트", "값": plan["bu_name"]})
     add(**{**common, "셀": f"{L(REV_INPUT_COLS['mgr'])}{r}", "칸 종류": "텍스트", "값": ln["mgr"]})
-    add(**{**common, "셀": f"{L(REV_INPUT_COLS['basis'])}{r}", "칸 종류": "텍스트", "값": TEMP_BASIS})
+    add(**{**common, "셀": f"{L(REV_INPUT_COLS['basis'])}{r}", "칸 종류": "텍스트", "값": basis_of(ln)})
 
 
 def _month_rows(add, data, sheet, blocks, ln, i, r, common, planted, controls):
@@ -549,7 +558,7 @@ def write_xlsx(data, plan, path):
         ox.cell(r, OPEX_INPUT_COLS["task"]).value = ln["task"]
         ox.cell(r, OPEX_INPUT_COLS["budget"]).value = ln["budget"]
         ox.cell(r, OPEX_INPUT_COLS["mgr"]).value = ln["mgr"]
-        ox.cell(r, OPEX_INPUT_COLS["basis"]).value = TEMP_BASIS
+        ox.cell(r, OPEX_INPUT_COLS["basis"]).value = basis_of(ln)
         for blk in blocks_of(data, "opex"):
             for m in range(1, 13):
                 v = data["vals"]["opex"][i][blk][m]
@@ -561,7 +570,7 @@ def write_xlsx(data, plan, path):
         r = ln["row"]
         rv.cell(r, REV_INPUT_COLS["org"]).value = plan["bu_name"]
         rv.cell(r, REV_INPUT_COLS["mgr"]).value = ln["mgr"]
-        rv.cell(r, REV_INPUT_COLS["basis"]).value = TEMP_BASIS
+        rv.cell(r, REV_INPUT_COLS["basis"]).value = basis_of(ln)
         for blk in blocks_of(data, "rev"):
             for m in range(1, 13):
                 v = data["vals"]["rev"][i][blk][m]
