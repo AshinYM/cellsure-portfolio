@@ -9,7 +9,8 @@ const devUserId = process.env.CELLSURE_DEV_USER_ID
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { '/api': { target: apiProxyTarget, ...(devUserId ? { headers: { 'X-User-Id': devUserId } } : {}) } } },
+  // 브라우저의 console.log·warn·error와 처리되지 않은 오류를 개발 서버 터미널에도 찍는다(개발 단계, 11/17 PM 결정).
+  server: { forwardConsole: { logLevels: ['error', 'warn', 'info', 'log', 'debug'] }, proxy: { '/api': { target: apiProxyTarget, ...(devUserId ? { headers: { 'X-User-Id': devUserId } } : {}) } } },
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',

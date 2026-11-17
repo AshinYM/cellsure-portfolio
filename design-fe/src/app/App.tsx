@@ -67,14 +67,14 @@ export function AppRoutes() {
   )
 }
 
-export function App({ mock }: { mock: boolean }) {
+export function App() {
   return (
     <BrowserRouter>
       {/* 틀이나 세션에서 난 오류도 흰 화면 대신 안내로 보인다. */}
       <ErrorBoundary resetKey="app">
       <ToastProvider>
-        <SessionProvider mock={mock}>
-          <Shell mock={mock}>
+        <SessionProvider>
+          <Shell>
             <AppRoutes />
           </Shell>
         </SessionProvider>
