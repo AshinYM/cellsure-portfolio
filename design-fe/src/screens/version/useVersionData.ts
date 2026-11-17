@@ -1,5 +1,5 @@
 import { api } from '../../api/endpoints'
-import type { Cell, GapView, Grid, Lineage, ReasonView, Recognition, Version } from '../../api/schema'
+import type { Cell, DataRow, GapView, Grid, Lineage, ReasonView, Recognition, Version } from '../../api/schema'
 import { useAsync, type AsyncState } from '../../app/hooks'
 import { REVIEW_ACTION } from '../../domain/codes'
 
@@ -12,6 +12,8 @@ export type VersionData = {
   reasons: ReasonView[]
   /** 갭을 잰 기준 버전들의 셀. 고른 갭 셀 옆에 계획 값·승인본 값을 보이는 데 쓴다 */
   baselineCells: Cell[]
+  /** 기준 버전들의 줄. 이번 버전에서 없어진 줄의 계정을 적는 데 쓴다 */
+  baselineRows: DataRow[]
 }
 
 async function loadVersion(versionId: string): Promise<VersionData> {
@@ -26,7 +28,7 @@ async function loadVersion(versionId: string): Promise<VersionData> {
   const baselineRunIds = [...new Set(gapView?.comparisons.map((c) => c.baseline_parse_run_id) ?? [])]
   // 기준 값은 보조 정보다. 기준 격자를 받지 못해도 갭·소명 작업은 막지 않고 비교 값만 비운다.
   const baselineGrids = await Promise.all(baselineRunIds.map((id) => api.grid(id).catch(() => null)))
-  return { recognition, lineage, grid, gapView, reasons, baselineCells: baselineGrids.flatMap((g) => g?.cells ?? []) }
+  return { recognition, lineage, grid, gapView, reasons, baselineCells: baselineGrids.flatMap((g) => g?.cells ?? []), baselineRows: baselineGrids.flatMap((g) => g?.rows ?? []) }
 }
 
 export function useVersionData(versionId: string): AsyncState<VersionData> {

@@ -33,7 +33,7 @@ function Card({ title, note, children }: { title: string; note?: string; childre
 function ToDecide({ rows }: { rows: Row[] }) {
   return (
     <Card title="내가 판단할 일" note="검토 요청이 들어온 제출">
-      {rows.length === 0 && <p className="muted">검토 요청이 들어온 제출이 없습니다.</p>}
+      {rows.length === 0 && <><p className="muted">검토 요청이 들어온 제출이 없습니다.</p><Link className="more" to="/submissions">제출 현황에서 진행 상태 보기 →</Link></>}
       <ul className="todo">
         {rows.map((row, index) => (
           <li key={row.submission.target.cycle_target_id} data-mine="">

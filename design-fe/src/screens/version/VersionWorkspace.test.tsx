@@ -16,6 +16,8 @@ test('인식 결과는 인식률과 확인 필요 칸을 보이고, 목록을 �
   expect(await screen.findByText('95.0%')).toBeTruthy()
   expect(screen.getByText(/확인 필요 3칸은 사람이 봐야 합니다/)).toBeTruthy()
   expect(screen.getByText(/내용상 경고만 있으면 갭 탐지를 계속합니다/)).toBeTruthy()
+  expect(screen.getByText(/정상 해석이 안 되는 형식 오류는 제출 파일 전체를 막습니다/)).toBeTruthy()
+  expect(screen.getByText(/중복 키 의심은 확인 필요로 알리고 업로드를 계속합니다/)).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: /오타로 보이는 값/ }))
 

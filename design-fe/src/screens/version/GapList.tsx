@@ -18,8 +18,9 @@ export function GapList({ entries, isSelected, onPick }: GapListProps) {
     <ul className="jump">
       {entries.map((entry) => (
         <li key={entry.cellId}>
-          <button type="button" aria-pressed={isSelected?.(entry) ?? false} onClick={() => onPick(entry)}>
-            <span className="addr">{entry.address}</span>
+          {/* 없어진 줄은 이번 버전 격자에 칸이 없어 옮겨 갈 곳이 없다. 목록에만 보인다. */}
+          <button type="button" aria-pressed={isSelected?.(entry) ?? false} aria-disabled={entry.removed} onClick={() => { if (!entry.removed) onPick(entry) }}>
+            <span className="addr">{entry.removed ? '삭제' : entry.address}</span>
             <span>
               {entry.account ?? '계정 미확정'} <small>{formatMonth(entry.periodStart)}</small><br />
               <small>

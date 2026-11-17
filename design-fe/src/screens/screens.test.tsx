@@ -305,15 +305,25 @@ test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 �
   fireEvent.click(screen.getByRole('button', { name: '갭 기준 저장' }))
 
   expect(await screen.findByText(/다음 회차부터 적용됩니다/)).toBeTruthy()
-  expect(server.db.policies.at(-1)?.gap_policy_rate_threshold).toBe('10')
+  // 화면은 %로 받고 API에는 비율로 보낸다(10% → 0.1, API-GP-03).
+  expect(server.db.policies.at(-1)?.gap_policy_rate_threshold).toBe('0.1')
   expect(server.db.policies[0].gap_policy_rate_threshold).toBeNull()
+})
+
+test('설정은 저장된 비율 기준을 %로, 금액 기준을 천원 단위로 보인다', async () => {
+  const server = installMockServer()
+  server.db.policies[0] = { ...server.db.policies[0], gap_policy_rate_threshold: '0.05', gap_policy_amount_threshold: '20000' }
+  renderApp('/settings', 'u-p1', server)
+
+  expect(await screen.findByText(/증감률 5% · 금액 20,000천원/)).toBeTruthy()
+  expect(screen.getByLabelText('다음 회차부터 — 금액(천원)')).toBeTruthy()
 })
 
 test('Ping 수신자와 리마인드 일수를 저장한다', async () => {
   const server = renderApp('/settings')
 
   fireEvent.click(await screen.findByLabelText('담당자B2 Ping 수신'))
-  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드'), { target: { value: '3' } })
+  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '3' } })
   fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
 
   expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
