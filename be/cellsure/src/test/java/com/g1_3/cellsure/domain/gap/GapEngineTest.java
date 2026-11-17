@@ -166,6 +166,23 @@ class GapEngineTest {
     }
 
     @Test
+    void 계획_대비는_계획이_없는_기간의_칸을_새로_생긴_줄로_잡지_않는다() {
+        // 첨부1의 '25 실적 블록: 연초 계획은 '26만 있어 '25 실적 칸은 짝이 없다(AI/Data 확인 11/16).
+        // 같은 기간 안에서 새로 생긴 줄은 그대로 ADDED다.
+        LocalDate lastYear = MAY.minusYears(1);
+        List<GapCellDraft> drafts = GapEngine.compare(ComparisonKind.PLAN_VS_CURRENT,
+                List.of(cell("T-01", "PLAN", "100")),
+                List.of(cell("T-01", "ACTUAL", "100"), cellIn("T-01", lastYear, "ACTUAL", "90000"),
+                        cell("T-NEW", "ESTIMATE", "30000")),
+                SYN_01);
+
+        assertThat(drafts).singleElement().satisfies(d -> {
+            assertThat(d.matchKey()).startsWith("T-NEW|");
+            assertThat(d.changeKind()).isEqualTo(ChangeKind.ADDED);
+        });
+    }
+
+    @Test
     void 추정_변경은_마감_실적끼리의_변동을_갭으로_보지_않는다() {
         // 확정 실적 변동은 오류 의심군이다(FR-M2-18). 추정 → 실적 확정 차이만 갭이다.
         List<GapCellDraft> drafts = GapEngine.compare(ComparisonKind.PREVIOUS_VS_CURRENT,
@@ -219,8 +236,13 @@ class GapEngineTest {
     }
 
     private ComparableCell cell(String businessKey, String valueType, String value) {
+        return cellIn(businessKey, MAY, valueType, value);
+    }
+
+    private ComparableCell cellIn(String businessKey, LocalDate month, String valueType, String value) {
         long id = nextId++;
-        return new ComparableCell(businessKey, new CellResponse(id, 1L, id, "E" + id, MAY, MAY.withDayOfMonth(31),
+        return new ComparableCell(businessKey, new CellResponse(id, 1L, id, "E" + id, month,
+                month.withDayOfMonth(month.lengthOfMonth()),
                 "MONTH", valueType, "AMOUNT", "KRW_THOUSAND", value == null ? null : new BigDecimal(value), value,
                 BigDecimal.ONE, "RECOGNIZED"));
     }

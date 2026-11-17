@@ -57,13 +57,15 @@ final class NormalizedRows {
             List<ParseWarning> warnings) {
         Map<String, DataSheet> sheets = layout.dataSheets().stream()
                 .collect(Collectors.toMap(DataSheet::sheet, sheet -> sheet));
-        Set<String> seenKeys = new HashSet<>();
+        Map<String, List<ParsedRow>> rowsByKey = parsedRows.stream().collect(Collectors.groupingBy(
+                parsed -> rowKey(parsed, sheets.get(parsed.sheet())), LinkedHashMap::new, Collectors.toList()));
         Set<String> missingOrganizations = new HashSet<>();
         List<Row> rows = new ArrayList<>();
         for (ParsedRow parsed : parsedRows) {
             DataSheet sheet = sheets.get(parsed.sheet());
             Long organizationId = organizationId(parsed, organizationIdsByKey, missingOrganizations, warnings);
-            String businessKey = uniqueKey(parsed, sheet, seenKeys, warnings);
+            String businessKey = rowKey(parsed, sheet);
+            warnDuplicate(parsed, sheet, businessKey, rowsByKey.get(businessKey), warnings);
             String accountKey = parsed.account().accountName();
             boolean rowKnown = organizationId != null && accountKey != null;
             List<Cell> cells = parsed.cells().stream()
@@ -95,9 +97,9 @@ final class NormalizedRows {
         return id;
     }
 
-    /** OpEx는 시트|팀코드|예산코드, 매출은 시트|조직명|관리분류(11/13 결정). 시트 안에서 겹치면 뒤 줄에 #행번호. */
-    private static String uniqueKey(ParsedRow row, DataSheet sheet, Set<String> seenKeys, List<ParseWarning> warnings) {
-        String key = switch (sheet.rowKey()) {
+    /** OpEx는 시트|팀코드|예산코드, 매출은 시트|조직명|관리분류(11/13 결정). */
+    private static String rowKey(ParsedRow row, DataSheet sheet) {
+        return switch (sheet.rowKey()) {
             case TEAM_BUDGET_CODE -> String.join(KEY_SEPARATOR, row.sheet(),
                     Objects.toString(row.organization().teamCode(), ""),
                     Objects.toString(row.account().budgetCode(), ""));
@@ -105,13 +107,21 @@ final class NormalizedRows {
                     Objects.toString(row.organization().divisionName(), ""),
                     Objects.toString(row.account().accountName(), ""));
         };
-        if (seenKeys.add(key)) {
-            return key;
+    }
+
+    /**
+     * 시트 안에서 키가 겹치면 겹친 줄마다 위치와 키를 확인 필요로 남긴다(AI/Data 결정 11/16).
+     * 키는 그대로 두어 버전 비교·갭 계산이 모호한 줄을 짝짓지 않게 한다. 비교용 키 구성은 D-02 미결이다.
+     */
+    private static void warnDuplicate(ParsedRow row, DataSheet sheet, String key, List<ParsedRow> sameKey,
+            List<ParseWarning> warnings) {
+        if (sameKey.size() < 2) {
+            return;
         }
+        String sourceRows = sameKey.stream().map(r -> String.valueOf(r.sourceRow())).collect(Collectors.joining("·"));
         String keyColumn = sheet.teamCodeColumn() != null ? sheet.teamCodeColumn() : sheet.organizationNameColumn();
         warnings.add(new ParseWarning(ParseWarningCode.DUPLICATE_ROW_KEY, row.sheet(),
-                CellTexts.ref(row.sourceRow() - 1, keyColumn), "같은 줄 키가 위에 있습니다: " + key));
-        return key + "#" + row.sourceRow();
+                CellTexts.ref(row.sourceRow() - 1, keyColumn), "같은 줄 키가 " + sourceRows + "행에 겹칩니다: " + key));
     }
 
     private static boolean undecided(String raw) {
@@ -119,7 +129,7 @@ final class NormalizedRows {
         return UNDECIDED_MARKS.stream().anyMatch(upper::contains);
     }
 
-    private static Cell normalize(String sheet, ParsedCell cell, BigDecimal multiplier, boolean rowKnown,
+    static Cell normalize(String sheet, ParsedCell cell, BigDecimal multiplier, boolean rowKnown,
             List<ParseWarning> warnings) {
         BigDecimal normalized = cell.rawValue() == null ? BigDecimal.ZERO : number(cell.rawValue());
         if (normalized == null) {

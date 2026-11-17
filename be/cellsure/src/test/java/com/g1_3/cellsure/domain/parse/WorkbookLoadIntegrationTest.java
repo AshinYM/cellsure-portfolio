@@ -175,12 +175,17 @@ class WorkbookLoadIntegrationTest {
     }
 
     @Test
-    void 같은_시트에서_줄_키가_겹치면_뒤_줄에_행_번호를_붙이고_경고한다() {
+    void 같은_시트에서_줄_키가_겹치면_두_줄_모두_같은_키로_두고_각각_확인_필요로_경고한다() {
+        // AI/Data 결정 11/16: 겹친 두 줄의 위치와 키를 확인 필요로 남기고, 임의로 짝짓지 않는다.
+        // 두 줄이 같은 키를 가지면 버전 비교·갭 계산이 그 키를 짝짓지 않는다.
         LoadResult result = load();
 
-        assertThat(cellRow(result, "AT8")).containsEntry("data_row_business_key", OPEX + "|T01|B100#8");
-        assertThat(result.warnings()).extracting(w -> w.code() + "@" + w.cell())
-                .contains(ParseWarningCode.DUPLICATE_ROW_KEY + "@F8");
+        assertThat(cellRow(result, "BB6")).containsEntry("data_row_business_key", OPEX + "|T01|B100");
+        assertThat(cellRow(result, "AT8")).containsEntry("data_row_business_key", OPEX + "|T01|B100");
+        assertThat(result.warnings()).filteredOn(w -> w.code() == ParseWarningCode.DUPLICATE_ROW_KEY)
+                .extracting(w -> w.cell() + ":" + w.detail())
+                .containsExactly("F6:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100",
+                        "F8:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100");
     }
 
     @Test
