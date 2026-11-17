@@ -1,0 +1,36 @@
+# REVIEW ONLY: copy to a staging directory as kustomization.yaml for validation.
+# Confirm image digests, RDS migrations and S3 storage before enabling replicas.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: g1-3
+resources:
+  - frontend.yaml.example
+  - backend.yaml.example
+  - ingress.yaml.example
+images:
+  - name: REPLACE_WITH_REGISTRY_IMAGE_AT_SHA256_DIGEST
+    newName: harbor.skala-gj.com/g1-3/backend
+    newTag: REPLACE_WITH_COMMIT_TAG
+replicas:
+  - name: cellsure-frontend
+    count: 0
+  - name: cellsure-backend
+    count: 0
+patches:
+  - target:
+      kind: Deployment
+      name: cellsure-backend
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cellsure-backend
+      spec:
+        revisionHistoryLimit: 3
+        template:
+          spec:
+            containers:
+              - name: backend
+                resources:
+                  requests: {cpu: 300m, memory: 768Mi}
+                  limits: {cpu: 700m, memory: 1Gi}

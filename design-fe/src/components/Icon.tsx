@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
 
-export type IconName = 'home' | 'guide' | 'submissions' | 'upload' | 'ledgers' | 'baseline' | 'gap' | 'aggregates' | 'scenarios' | 'settings' | 'users' | 'agent' | 'validation' | 'search' | 'check' | 'close' | 'download' | 'send' | 'monitor' | 'sun' | 'moon'
+export type IconName = 'home' | 'guide' | 'submissions' | 'upload' | 'ledgers' | 'baseline' | 'gap' | 'aggregates' | 'scenarios' | 'settings' | 'users' | 'validation' | 'search' | 'check' | 'close' | 'download' | 'send' | 'monitor' | 'sun' | 'moon'
 
 // 24 격자, 선 굵기 1.7. 글자 옆에서 뜻을 거드는 용도라 장식 없이 한 가지 굵기만 쓴다.
 const SHAPES: Record<IconName, ReactNode> = {
@@ -15,7 +15,6 @@ const SHAPES: Record<IconName, ReactNode> = {
   scenarios: <path d="m12 4 8 4-8 4-8-4 8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4" />,
   settings: <><path d="M4 7h9m4 0h3M4 17h3m4 0h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
   users: <><circle cx="9" cy="8" r="3" /><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5m1-13.5a3 3 0 0 1 0 5m2 4c1.8.6 3 2.1 3 4.5" /></>,
-  agent: <path d="M5 6h14v9H10l-5 4V6Z" />,
   validation: <><circle cx="12" cy="12" r="8" /><path d="m8.5 12 2.5 2.5 4.5-5" /></>,
   search: <><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></>,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,

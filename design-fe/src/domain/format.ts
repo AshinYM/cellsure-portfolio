@@ -45,6 +45,22 @@ export function formatRate(ratio: string | null | undefined): string {
   return (percent === '100.0' && Number(ratio) < 1 ? '99.9' : percent) + '%'
 }
 
+/** 소수점을 옮긴다. 임계값은 Decimal 문자열이라 부동소수로 곱하지 않는다(0.07 × 100 = 7.000000000000001). */
+function shiftDecimal(value: string, places: number): string {
+  const [whole, fraction = ''] = value.split('.')
+  const point = whole.length + places
+  const digits = (point <= 0 ? '0'.repeat(1 - point) : '') + (whole + fraction).padEnd(point, '0')
+  const at = Math.max(point, 1)
+  const head = digits.slice(0, at).replace(/^0+(?=\d)/, '')
+  const tail = digits.slice(at).replace(/0+$/, '')
+  return tail ? `${head}.${tail}` : head
+}
+
+/** 화면의 백분율 입력을 API의 비율로. "5" → "0.05" (API-GP-03: 증감률 임계는 비율 Decimal 문자열) */
+export const percentToRatio = (percent: string): string => shiftDecimal(percent, -2)
+/** API의 비율을 화면의 백분율 숫자로. "0.05" → "5" */
+export const ratioToPercent = (ratio: string): string => shiftDecimal(ratio, 2)
+
 /** 증감률(0.3 = 30%)을 부호와 함께. "0.3" → "+30.0%", "-0.075" → "−7.5%" */
 export function formatDeltaRate(ratio: string | null | undefined): string {
   if (ratio == null || ratio === '' || Number.isNaN(Number(ratio))) return EMPTY

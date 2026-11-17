@@ -1,20 +1,30 @@
 package com.g1_3.cellsure.domain.parse.service;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.LongFunction;
+import java.util.stream.Collectors;
+
+import org.apache.poi.ss.usermodel.Workbook;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.parse.layout.Attachment2Layout;
+import com.g1_3.cellsure.domain.parse.layout.Attachment3Layout;
 import com.g1_3.cellsure.domain.parse.layout.TemplateLayout;
 import com.g1_3.cellsure.domain.parse.layout.TemplateLayout.DataSheet;
 import com.g1_3.cellsure.domain.parse.model.ParseWarning;
 import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook;
+import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook.ReadSheet;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewCellValue;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewDataRow;
@@ -34,8 +44,6 @@ public class WorkbookLoadService {
     public static final String PARSER_VERSION = "workbook-parser/1";
     static final String SUCCEEDED = "SUCCEEDED";
     static final String DETAIL = "DETAIL";
-    static final String MONTH = "MONTH";
-    static final String AMOUNT = "AMOUNT";
     static final String RECOGNIZED = "RECOGNIZED";
     static final String NEEDS_REVIEW = "NEEDS_REVIEW";
     /** 확인 필요 칸은 경고만 하고 적재를 막지 않는다(FR-M1-12). 차단할 형식 오류 판정은 CELL-90이 한다. */
@@ -68,21 +76,70 @@ public class WorkbookLoadService {
         Integer throughMonth = repository.findVersion(documentVersionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
                 .actualThroughMonth();
-        TemplateLayout layout = repository.findMappingRules(templateRevisionId)
-                .map(TemplateLayout::fromJson)
+        String mappingRules = repository.findMappingRules(templateRevisionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         OffsetDateTime startedAt = OffsetDateTime.now(clock);
+        return switch (TemplateLayout.templateKey(mappingRules)) {
+            case Attachment2Layout.TEMPLATE_KEY -> {
+                Attachment2Layout layout = Attachment2Layout.fromJson(mappingRules);
+                yield loadParseOnly(documentVersionId, templateRevisionId, file, startedAt, layout,
+                        (workbook, warnings) -> Attachment2Reader.read(layout, workbook, warnings));
+            }
+            case Attachment3Layout.TEMPLATE_KEY -> {
+                Attachment3Layout layout = Attachment3Layout.fromJson(mappingRules);
+                yield loadParseOnly(documentVersionId, templateRevisionId, file, startedAt, layout,
+                        (workbook, warnings) -> Attachment3Reader.read(layout, workbook, warnings));
+            }
+            default -> loadAttachment1(documentVersionId, templateRevisionId, file, startedAt,
+                    TemplateLayout.fromJson(mappingRules), throughMonth);
+        };
+    }
 
+    private LoadResult loadAttachment1(long documentVersionId, long templateRevisionId, InputStream file,
+            OffsetDateTime startedAt, TemplateLayout layout, Integer throughMonth) {
         ParsedWorkbook parsed = parser.parse(layout, file, throughMonth);
+        requireTemplateSheets(parsed.sheets());
         List<ParseWarning> warnings = new ArrayList<>(parsed.warnings());
         Map<String, Long> organizationIds = repository.findOrganizationIds(NormalizedRows.divisionCodes(parsed.rows()));
         List<NormalizedRows.Row> rows = NormalizedRows.of(layout, parsed.rows(), organizationIds, warnings);
+        return store(documentVersionId, templateRevisionId, startedAt, rows, warnings,
+                parseRunId -> insertSheets(parseRunId, layout, parsed));
+    }
 
+    /** 첨부2·3은 승인 흐름이 없어 조직 대조 없이 시트의 줄을 그대로 적재한다(CELL-91, FR-E1-01·04). */
+    private LoadResult loadParseOnly(long documentVersionId, long templateRevisionId, InputStream file,
+            OffsetDateTime startedAt, Object layout, BiFunction<Workbook, List<ParseWarning>, FormCells.Read> reader) {
+        List<ParseWarning> warnings = new ArrayList<>();
+        FormCells.Read read;
+        try (Workbook workbook = WorkbookParser.open(file)) {
+            read = reader.apply(workbook, warnings);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        requireTemplateSheets(read.sheets());
+        return store(documentVersionId, templateRevisionId, startedAt, read.rows(), warnings,
+                parseRunId -> read.sheets().stream().collect(Collectors.toMap(ReadSheet::name, sheet -> repository
+                        .insertVersionSheet(parseRunId, sheet.name(), sheet.order(), DETAIL, layout))));
+    }
+
+    /**
+     * 양식 판별(FR-E1-02): 업로드 때 고른 양식의 데이터 시트가 파일에 하나도 없으면 다른 양식 파일로 보고 거부한다.
+     * 일부만 없으면 시트 누락 경고로 적재한다. 자동 판별 여부는 미결(C-06)이라 사용자가 고른 양식을 확인만 한다.
+     */
+    private static void requireTemplateSheets(List<ReadSheet> sheets) {
+        if (sheets.isEmpty()) {
+            throw new BusinessException(ErrorCode.UNREADABLE_FILE,
+                    "선택한 양식의 시트가 파일에 없습니다. 양식 종류를 확인하세요.");
+        }
+    }
+
+    private LoadResult store(long documentVersionId, long templateRevisionId, OffsetDateTime startedAt,
+            List<NormalizedRows.Row> rows, List<ParseWarning> warnings, LongFunction<Map<String, Long>> insertSheets) {
         List<NormalizedRows.Cell> cells = rows.stream().flatMap(row -> row.cells().stream()).toList();
         int recognized = (int) cells.stream().filter(NormalizedRows.Cell::recognized).count();
         long parseRunId = repository.insertParseRun(documentVersionId, templateRevisionId, PARSER_VERSION, SUCCEEDED,
                 cells.size(), recognized, startedAt, OffsetDateTime.now(clock));
-        Map<String, Long> sheetIds = insertSheets(parseRunId, layout, parsed);
+        Map<String, Long> sheetIds = insertSheets.apply(parseRunId);
         insertRows(parseRunId, rows, sheetIds);
         repository.insertParseIssues(parseRunId, warnings.stream().map(w -> new NewParseIssue(sheetIds.get(w.sheet()),
                 w.cell(), w.code().name(), WARNING, detail(w))).toList());
@@ -110,11 +167,11 @@ public class WorkbookLoadService {
         List<NewCellValue> cellValues = new ArrayList<>();
         for (NormalizedRows.Row row : rows) {
             long dataRowId = repository.insertDataRow(parseRunId, new NewDataRow(sheetIds.get(row.sheet()),
-                    row.organizationId(), row.sourceRow(), row.businessKey(), row.accountKey(), DETAIL,
+                    row.organizationId(), row.sourceRow(), row.businessKey(), row.accountKey(), row.rowRole(),
                     row.dimensions()));
             for (NormalizedRows.Cell cell : row.cells()) {
                 cellValues.add(new NewCellValue(dataRowId, cell.sourceCell(), cell.periodStart(), cell.periodEnd(),
-                        MONTH, cell.valueType(), AMOUNT, NormalizedRows.UNIT_CODE, cell.normalizedValue(),
+                        cell.periodKind(), cell.valueType(), cell.valueKind(), cell.unitCode(), cell.normalizedValue(),
                         cell.rawValue(), cell.unitMultiplier(), cell.recognized() ? RECOGNIZED : NEEDS_REVIEW));
             }
         }

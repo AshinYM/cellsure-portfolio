@@ -542,16 +542,16 @@
     <div class="body">
       <div class="area"><span class="lbl">(A) 데이터셋·측정 회차</span><select><option>합성 세트 S1 · 1차 측정(예시)</option></select></div>
       <table class="t" aria-label="정답 표 대비 비율 표">
-        <thead><tr><th>지표</th><th>양식</th><th>대상 버전</th><th class="num">분자</th><th class="num">분모</th><th class="num">비율</th><th>측정 시각</th><th>MLflow 실행</th></tr></thead>
+        <thead><tr><th>지표</th><th>양식</th><th>대상 버전</th><th class="num">분자</th><th class="num">분모</th><th class="num">비율</th><th>측정 시각</th><th>MLflow 실행<br>(통합 이후)</th></tr></thead>
         <tbody>
-          <tr><td>인식률</td><td>첨부1</td><td>합성 v1~v3</td><td class="num">480</td><td class="num">500</td><td class="num">96.0%</td><td>11-10</td><td>run-001</td></tr>
-          <tr><td>칸 단위 판독 정확도</td><td>첨부1</td><td>합성 v1~v3</td><td class="num">495</td><td class="num">500</td><td class="num">99.0%</td><td>11-10</td><td>run-001</td></tr>
-          <tr><td>단위·음수 변환 정확도</td><td>첨부1</td><td>합성 v1~v3</td><td class="num">100</td><td class="num">100</td><td class="num">100%</td><td>11-10</td><td>run-001</td></tr>
+          <tr><td>인식률</td><td>첨부1</td><td>합성 v1~v3</td><td class="num">480</td><td class="num">500</td><td class="num">96.0%</td><td>11-10</td><td>미기록</td></tr>
+          <tr><td>칸 단위 판독 정확도</td><td>첨부1</td><td>합성 v1~v3</td><td class="num">495</td><td class="num">500</td><td class="num">99.0%</td><td>11-10</td><td>미기록</td></tr>
+          <tr><td>단위·음수 변환 정확도</td><td>첨부1</td><td>합성 v1~v3</td><td class="num">100</td><td class="num">100</td><td class="num">100%</td><td>11-10</td><td>미기록</td></tr>
           <tr><td>인식률</td><td>첨부2</td><td>합성 v1</td><td class="num">…</td><td class="num">…</td><td class="num">…</td><td>…</td><td>…</td></tr>
           <tr><td>심은 갭 재현율 <span class="badge mvp2">MVP-2</span></td><td>첨부1</td><td>합성 v1~v3</td><td class="num">…</td><td class="num">…</td><td class="num">…</td><td>…</td><td>…</td></tr>
         </tbody>
       </table>
-      <p class="note">목표 수치는 표시하지 않음 <span class="tbd">TBD(D-22)</span> · 인식률 분모 <span class="tbd">TBD(D-08)</span> · 데이터 출처(MLflow 직접/BE 경유) 확인 필요</p>
+      <p class="note">목표 수치는 표시하지 않음 <span class="tbd">TBD(D-22)</span> · 인식률 분모 <span class="tbd">TBD(D-08)</span> · MVP 출처: 측정 결과 파일 · MLflow 기록은 MVP 통합 이후(11/17 PM 결정) · 파일 형식·조회 연결 TBD(D-22)</p>
       <div class="future" data-label="고도화 · 11/18 이후">Agent 기준 버전 응답 정확도 · 환각 숫자 건수 행</div>
     </div>
     <div class="body states"><h4>상태별 표시</h4><div class="stategrid">

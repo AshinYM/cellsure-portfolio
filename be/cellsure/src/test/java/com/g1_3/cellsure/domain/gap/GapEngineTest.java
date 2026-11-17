@@ -166,6 +166,43 @@ class GapEngineTest {
     }
 
     @Test
+    void 계획_대비는_계획이_없는_기간의_칸을_새로_생긴_줄로_잡지_않는다() {
+        // 첨부1의 '25 실적 블록: 연초 계획은 '26만 있어 '25 실적 칸은 짝이 없다(AI/Data 확인 11/16).
+        // 같은 기간 안에서 새로 생긴 줄은 그대로 ADDED다.
+        LocalDate lastYear = MAY.minusYears(1);
+        List<GapCellDraft> drafts = GapEngine.compare(ComparisonKind.PLAN_VS_CURRENT,
+                List.of(cell("T-01", "PLAN", "100")),
+                List.of(cell("T-01", "ACTUAL", "100"), cellIn("T-01", lastYear, "ACTUAL", "90000"),
+                        cell("T-NEW", "ESTIMATE", "30000")),
+                SYN_01);
+
+        assertThat(drafts).singleElement().satisfies(d -> {
+            assertThat(d.matchKey()).startsWith("T-NEW|");
+            assertThat(d.changeKind()).isEqualTo(ChangeKind.ADDED);
+        });
+    }
+
+    @Test
+    void 계획_대비는_새_제출에_없는_기간의_계획_칸을_없어진_줄로_잡지_않는다() {
+        // 첨부1의 '27 계획 블록: 새 제출에 '27 추정·실적이 없으면 짝이 없다(S01 시연 확인 11/17).
+        // 같은 기간 안에서 없어진 줄은 그대로 REMOVED다.
+        LocalDate nextYear = MAY.plusYears(1);
+        // 다른 시트(T-02)에 '27 추정이 있어도 T-01 줄의 '27 계획은 짝이 없다(줄 단위로 본다).
+        List<GapCellDraft> drafts = GapEngine.compare(ComparisonKind.PLAN_VS_CURRENT,
+                List.of(cell("T-01", "PLAN", "100"), cellIn("T-01", nextYear, "PLAN", "90000"),
+                        cell("T-02", "PLAN", "100"), cellIn("T-02", nextYear, "PLAN", "100"),
+                        cell("T-OLD", "PLAN", "30000")),
+                List.of(cell("T-01", "ESTIMATE", "100"), cell("T-02", "ESTIMATE", "100"),
+                        cellIn("T-02", nextYear, "ESTIMATE", "100")),
+                SYN_01);
+
+        assertThat(drafts).singleElement().satisfies(d -> {
+            assertThat(d.matchKey()).startsWith("T-OLD|");
+            assertThat(d.changeKind()).isEqualTo(ChangeKind.REMOVED);
+        });
+    }
+
+    @Test
     void 추정_변경은_마감_실적끼리의_변동을_갭으로_보지_않는다() {
         // 확정 실적 변동은 오류 의심군이다(FR-M2-18). 추정 → 실적 확정 차이만 갭이다.
         List<GapCellDraft> drafts = GapEngine.compare(ComparisonKind.PREVIOUS_VS_CURRENT,
@@ -219,8 +256,13 @@ class GapEngineTest {
     }
 
     private ComparableCell cell(String businessKey, String valueType, String value) {
+        return cellIn(businessKey, MAY, valueType, value);
+    }
+
+    private ComparableCell cellIn(String businessKey, LocalDate month, String valueType, String value) {
         long id = nextId++;
-        return new ComparableCell(businessKey, new CellResponse(id, 1L, id, "E" + id, MAY, MAY.withDayOfMonth(31),
+        return new ComparableCell(businessKey, new CellResponse(id, 1L, id, "E" + id, month,
+                month.withDayOfMonth(month.lengthOfMonth()),
                 "MONTH", valueType, "AMOUNT", "KRW_THOUSAND", value == null ? null : new BigDecimal(value), value,
                 BigDecimal.ONE, "RECOGNIZED"));
     }

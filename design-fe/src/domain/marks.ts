@@ -1,4 +1,4 @@
-import type { Cell, GapView, Grid, ParseIssue, ReasonView } from '../api/schema'
+import type { Cell, DataRow, GapView, Grid, ParseIssue, ReasonView } from '../api/schema'
 import { GAP_KIND, REASON_KIND } from './codes'
 import type { CellMarks } from './grid'
 
@@ -16,7 +16,12 @@ export interface GapEntry {
   gapIds: string[]
   /** 이 셀에 연결된 소명 ID */
   reasonIds: string[]
+  /** 이번 버전에서 없어진 줄. 격자에 칸이 없어 sheetId는 빈 값이고 주소는 기준 버전의 칸이다 */
+  removed?: true
 }
+
+/** 소명 대상으로 고른 갭의 키. 없어진 줄은 격자에 칸이 없어, 이번 버전의 같은 주소 칸과 섞이지 않게 따로 적는다. */
+export const selectionKey = (entry: GapEntry): string => (entry.removed ? `removed:${entry.cellId}` : entry.address)
 
 /** 소명 원문(조직 담당자가 쓴 최신 개정)과 경영기획 정리본(최신). */
 export function splitRevisions(view: ReasonView) {
@@ -25,10 +30,15 @@ export function splitRevisions(view: ReasonView) {
   return { original, planning }
 }
 
-/** 갭을 셀 단위로 모은다. 한 셀에 두 종류 갭이 겹치면 한 줄에 함께 적는다. */
-export function gapEntries(grid: Grid, gapView: GapView | null, reasons: ReasonView[], baselineCells: Cell[] = []): GapEntry[] {
+/**
+ * 갭을 셀 단위로 모은다. 한 셀에 두 종류 갭이 겹치면 한 줄에 함께 적는다.
+ * 서버는 임계를 넘지 않은 변동도 돌려주므로 넘은 것만 갭으로 센다(M2-6, 넘지 않은 칸은 소명 연결이 거부된다).
+ * 이번 버전에서 없어진 줄은 현재 셀이 없어 기준 셀로 계정·기간을 적는다(M2-7).
+ */
+export function gapEntries(grid: Grid, gapView: GapView | null, reasons: ReasonView[], baselineCells: Cell[] = [], baselineRows: DataRow[] = []): GapEntry[] {
   if (!gapView) return []
-  const baseValue = new Map(baselineCells.map((c) => [c.cell_value_id, c.cell_value_normalized_value]))
+  const baseCellById = new Map(baselineCells.map((c) => [c.cell_value_id, c]))
+  const baseRowById = new Map(baselineRows.map((r) => [r.data_row_id, r]))
   const kindOf = new Map(gapView.comparisons.map((c) => [c.gap_comparison_id, c.gap_comparison_comparison_kind]))
   const cellById = new Map(grid.cells.map((c) => [c.cell_value_id, c]))
   const rowById = new Map(grid.rows.map((r) => [r.data_row_id, r]))
@@ -39,15 +49,20 @@ export function gapEntries(grid: Grid, gapView: GapView | null, reasons: ReasonV
 
   const entries = new Map<string, GapEntry>()
   for (const gap of gapView.gaps) {
-    const cell = cellById.get(gap.current_cell_value_id ?? '')
-    const row = rowById.get(cell?.data_row_id ?? '')
+    if (!gap.gap_cell_exceeds_threshold) continue
+    const baseCell = baseCellById.get(gap.baseline_cell_value_id ?? '')
+    const current = cellById.get(gap.current_cell_value_id ?? '')
+    const removed = gap.current_cell_value_id == null
+    const cell = current ?? (removed ? baseCell : undefined)
+    const row = removed ? baseRowById.get(cell?.data_row_id ?? '') : rowById.get(cell?.data_row_id ?? '')
     if (!cell || !row) continue
     const entry = entries.get(cell.cell_value_id) ?? {
-      address: cell.cell_value_source_cell, cellId: cell.cell_value_id, sheetId: row.version_sheet_id, account: row.data_row_account_key,
+      address: cell.cell_value_source_cell, cellId: cell.cell_value_id, sheetId: removed ? '' : row.version_sheet_id, account: row.data_row_account_key,
       periodStart: cell.cell_value_period_start, planDelta: null, estimateDelta: null, planBase: null, approvedBase: null, gapIds: [], reasonIds: [],
+      ...(removed ? { removed: true as const } : {}),
     }
     const isPlan = kindOf.get(gap.gap_comparison_id) === GAP_KIND.PLAN
-    const base = baseValue.get(gap.baseline_cell_value_id ?? '') ?? null
+    const base = baseCell?.cell_value_normalized_value ?? null
     entries.set(cell.cell_value_id, {
       ...entry,
       planDelta: isPlan ? gap.gap_cell_delta_value : entry.planDelta,

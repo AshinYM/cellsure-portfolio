@@ -7,7 +7,6 @@ import { aggregateDifferences, aggregateOf, dec, gapsOf, reasonView } from './en
 import { createSeed } from './seed'
 import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
 
-const DEFAULT_USER = 'u-p1'
 const SUBSIDIARY_SAMPLE = { month: '2026-04-01', account: '외주용역비', amount: 120 } // 0.2 기준표: 자회사(첨부2) 120
 
 class MockError extends Error {
@@ -497,7 +496,8 @@ export function createMockServer(delayMs = 0): MockServer {
     const url = new URL(String(input instanceof Request ? input.url : input), 'http://mock.local')
     const path = url.pathname.slice(API_BASE.length)
     const method = (init?.method ?? 'GET').toUpperCase()
-    const me = db.users.find((u) => u.app_user_id === (localStorage.getItem(MOCK_USER_KEY) ?? DEFAULT_USER))
+    // 고른 사용자가 없으면 로그인 전이다. 처음 열면 실제처럼 로그인 화면부터 본다.
+    const me = db.users.find((u) => u.app_user_id === localStorage.getItem(MOCK_USER_KEY))
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
     try {
       if (!me) fail(401, 'UNAUTHENTICATED', '로그인이 필요합니다.')

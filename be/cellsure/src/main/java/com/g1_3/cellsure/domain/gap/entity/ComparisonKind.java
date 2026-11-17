@@ -12,17 +12,28 @@ import java.util.Set;
  * 짝짓기에서 빠지면, 새 제출의 같은 칸이 "새로 생긴 줄"로 잘못 잡히기 때문이다.
  */
 public enum ComparisonKind {
-    PLAN_VS_CURRENT(Set.of("PLAN"), Set.of("PLAN"), Set.of("ESTIMATE", "ACTUAL")),
-    PREVIOUS_VS_CURRENT(Set.of("ESTIMATE", "ACTUAL"), Set.of("ESTIMATE"), Set.of("ESTIMATE", "ACTUAL"));
+    PLAN_VS_CURRENT(Set.of("PLAN"), Set.of("PLAN"), Set.of("ESTIMATE", "ACTUAL"), true),
+    PREVIOUS_VS_CURRENT(Set.of("ESTIMATE", "ACTUAL"), Set.of("ESTIMATE"), Set.of("ESTIMATE", "ACTUAL"), false);
 
     private final Set<String> baselineScope;
     private final Set<String> baselineAccepted;
     private final Set<String> currentTypes;
+    private final boolean limitsToSharedPeriods;
 
-    ComparisonKind(Set<String> baselineScope, Set<String> baselineAccepted, Set<String> currentTypes) {
+    ComparisonKind(Set<String> baselineScope, Set<String> baselineAccepted, Set<String> currentTypes,
+            boolean limitsToSharedPeriods) {
         this.baselineScope = baselineScope;
         this.baselineAccepted = baselineAccepted;
         this.currentTypes = currentTypes;
+        this.limitsToSharedPeriods = limitsToSharedPeriods;
+    }
+
+    /**
+     * 두 쪽에 모두 있는 기간만 비교한다. 계획 대비만 해당한다: 새 제출의 전년 실적 블록은 계획에 짝이 없고
+     * (AI/Data 확인 11/16), 계획 쪽 다음 해 계획 블록은 새 제출의 추정·실적에 짝이 없다(S01 시연 확인 11/17).
+     */
+    public boolean limitsToSharedPeriods() {
+        return limitsToSharedPeriods;
     }
 
     /** 짝짓기에 넣을 기준 쪽 칸 */

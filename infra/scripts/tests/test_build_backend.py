@@ -53,6 +53,8 @@ class BackendBuildTests(unittest.TestCase):
         commands = [call.args[0] for call in run.call_args_list]
         self.assertEqual(commands[1], ['bash', './gradlew', '--no-daemon', 'clean', 'test', 'bootJar'])
         self.assertEqual(commands[2][:2], ['docker', 'build'])
+        self.assertIn('--platform', commands[2])
+        self.assertEqual(commands[2][commands[2].index('--platform') + 1], 'linux/amd64')
 
     def test_missing_nested_wrapper_fails_before_tool_invocation(self):
         (self.project / 'gradlew').unlink()

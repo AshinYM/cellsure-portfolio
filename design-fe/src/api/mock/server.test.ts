@@ -31,6 +31,8 @@ async function codeOf(promise: Promise<unknown>): Promise<string> {
 
 beforeEach(() => {
   server = installMockServer()
+  // 목은 고른 사용자가 없으면 로그인 전이다. 따로 고르지 않은 시험은 경영기획 담당자1로 본다.
+  as('u-p1')
 })
 
 test.each(['u-p1', 'u-p2'])('%s는 백엔드와 같은 PLANNER 역할로 로그인한다', async (userId) => {
@@ -217,6 +219,11 @@ test('수동 Ping과 수신자 설정은 경영기획만 할 수 있다', async 
 
   as('u-a1')
   expect(await codeOf(api.ping({ document_version_id: versionOf('led-a', 3).document_version_id }))).toBe('FORBIDDEN')
+})
+
+test('저장된 목 사용자가 없으면 로그인 전으로 보아 로그인 화면부터 시작한다', async () => {
+  localStorage.removeItem(MOCK_USER_KEY)
+  expect(await codeOf(api.me())).toBe('UNAUTHENTICATED')
 })
 
 test('로그인하지 않았거나 목에 없는 기능은 실패로 알린다', async () => {

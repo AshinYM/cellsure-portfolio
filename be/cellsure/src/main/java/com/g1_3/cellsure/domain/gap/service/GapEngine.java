@@ -7,7 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import com.g1_3.cellsure.domain.gap.entity.ChangeKind;
 import com.g1_3.cellsure.domain.gap.entity.ComparisonKind;
@@ -20,6 +22,8 @@ import com.g1_3.cellsure.domain.version.service.ComparableCell;
  * 규칙은 ai-data/threshold_profile.json(SYN-01, CELL-85)을 따른다. 정식 규칙은 D-05 미결이다.
  * - 대상: 금액(AMOUNT) 칸. 짝짓기 키는 행 의미 키 + 기간(D-02 잠정, 버전 비교와 같은 기준)
  * - 짝짓지 않는 칸: 의미 키가 없거나, 한쪽에서 키가 중복되거나, 값이 없거나, 단위가 다른 칸
+ * - 계획 대비는 두 쪽에 모두 있는 기간만 본다. 계획이 없는 기간(전년 실적 블록)의 칸은 새로 생긴 줄이,
+ *   새 제출에 추정·실적이 없는 기간(다음 해 계획 블록)의 계획 칸은 없어진 줄이 아니다
  * - delta = 새 값 - 기준 값. 새로 생긴 줄은 새 값, 없어진 줄은 -기준 값(금액 기준은 적용)
  * - 증감률 = delta / 기준 값. 기준이 0 이하이거나 새로 생기거나 없어진 줄이면 계산하지 않는다
  * - 부호가 바뀐 칸은 증감률을 기록만 하고 판정에는 쓰지 않는다
@@ -40,6 +44,10 @@ public final class GapEngine {
         Map<String, List<CellResponse>> baselineByKey = groupByKey(baseline, true, kind);
         Map<String, List<CellResponse>> currentByKey = groupByKey(current, false, kind);
 
+        Map<String, Set<String>> baselineRowPeriods = rowPeriods(baselineByKey.keySet());
+        Map<String, Set<String>> currentRowPeriods = rowPeriods(currentByKey.keySet());
+        Set<String> baselinePeriods = allPeriods(baselineRowPeriods);
+        Set<String> currentPeriods = allPeriods(currentRowPeriods);
         TreeSet<String> keys = new TreeSet<>(baselineByKey.keySet());
         keys.addAll(currentByKey.keySet());
         List<GapCellDraft> drafts = new ArrayList<>();
@@ -47,6 +55,10 @@ public final class GapEngine {
             List<CellResponse> b = baselineByKey.getOrDefault(key, List.of());
             List<CellResponse> c = currentByKey.getOrDefault(key, List.of());
             if (b.size() > 1 || c.size() > 1) {
+                continue;
+            }
+            if (kind.limitsToSharedPeriods() && (b.isEmpty() ? unmatchedPeriod(key, baselinePeriods, baselineRowPeriods)
+                    : c.isEmpty() && unmatchedPeriod(key, currentPeriods, currentRowPeriods))) {
                 continue;
             }
             CellResponse baselineCell = b.isEmpty() ? null : b.getFirst();
@@ -138,6 +150,39 @@ public final class GapEngine {
             return null;
         }
         CellResponse c = cell.cell();
-        return cell.businessKey() + "|" + c.cellValuePeriodStart() + "|" + c.cellValuePeriodEnd();
+        return cell.businessKey() + "|" + period(c);
+    }
+
+    /**
+     * 짝이 없는 칸의 기간을 반대쪽이 다루지 않는다. 반대쪽 파일 어디에도 없는 기간이거나,
+     * 같은 줄이 반대쪽에 있는데 그 줄에 그 기간 칸이 없으면 그렇다(시트마다 연도 블록이 달라 줄 단위로 본다).
+     */
+    private static boolean unmatchedPeriod(String matchKey, Set<String> otherPeriods,
+            Map<String, Set<String>> otherRowPeriods) {
+        String period = periodOf(matchKey);
+        Set<String> sameRow = otherRowPeriods.get(rowOf(matchKey));
+        return !otherPeriods.contains(period) || (sameRow != null && !sameRow.contains(period));
+    }
+
+    /** 짝짓기 키(행 의미 키|기간 시작|기간 끝) → 행 의미 키별 기간 */
+    private static Map<String, Set<String>> rowPeriods(Set<String> matchKeys) {
+        return matchKeys.stream().collect(Collectors.groupingBy(GapEngine::rowOf,
+                Collectors.mapping(GapEngine::periodOf, Collectors.toSet())));
+    }
+
+    private static Set<String> allPeriods(Map<String, Set<String>> rowPeriods) {
+        return rowPeriods.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+    }
+
+    private static String rowOf(String matchKey) {
+        return matchKey.substring(0, matchKey.lastIndexOf('|', matchKey.lastIndexOf('|') - 1));
+    }
+
+    private static String periodOf(String matchKey) {
+        return matchKey.substring(rowOf(matchKey).length() + 1);
+    }
+
+    private static String period(CellResponse c) {
+        return c.cellValuePeriodStart() + "|" + c.cellValuePeriodEnd();
     }
 }

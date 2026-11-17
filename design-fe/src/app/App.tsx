@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { ErrorBoundary, ToastProvider } from '../components/ui'
-import { Agent } from '../screens/Agent'
 import { Aggregates } from '../screens/Aggregates'
 import { Baseline } from '../screens/Baseline'
 import { Compare } from '../screens/Compare'
@@ -38,9 +37,10 @@ function PlanningOnly({ children }: { children: ReactNode }) {
 
 export function AppRoutes() {
   // 주소가 바뀌면 오류 상태를 풀어, 한 화면의 오류가 다른 화면까지 막지 않게 한다.
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   // 처음 온 사람은 어느 주소로 들어와도 사용 안내를 먼저 본다.
-  if (!hasOnboarded() && pathname !== '/welcome') return <Navigate to="/welcome" replace />
+  // 메일 링크처럼 특정 화면을 보러 왔다면 안내 뒤에 그 화면으로 돌려보낸다(UI-01).
+  if (!hasOnboarded() && pathname !== '/welcome') return <Navigate to="/welcome" replace state={{ from: pathname + search }} />
   return (
     <ErrorBoundary resetKey={pathname}>
     <Routes>
@@ -59,21 +59,20 @@ export function AppRoutes() {
       <Route path="/scenarios" element={<PlanningOnly><Scenarios /></PlanningOnly>} />
       <Route path="/settings" element={<PlanningOnly><Settings /></PlanningOnly>} />
       <Route path="/users" element={<PlanningOnly><Users /></PlanningOnly>} />
-      <Route path="/agent" element={<PlanningOnly><Agent /></PlanningOnly>} />
       <Route path="*" element={<Notice title="없는 화면입니다">주소를 다시 확인하세요.</Notice>} />
     </Routes>
     </ErrorBoundary>
   )
 }
 
-export function App({ mock }: { mock: boolean }) {
+export function App() {
   return (
     <BrowserRouter>
       {/* 틀이나 세션에서 난 오류도 흰 화면 대신 안내로 보인다. */}
       <ErrorBoundary resetKey="app">
       <ToastProvider>
-        <SessionProvider mock={mock}>
-          <Shell mock={mock}>
+        <SessionProvider>
+          <Shell>
             <AppRoutes />
           </Shell>
         </SessionProvider>

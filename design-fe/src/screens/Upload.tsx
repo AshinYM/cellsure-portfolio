@@ -1,7 +1,6 @@
 import { useState, type DragEvent, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
-import { MOCK_SAMPLES } from '../api/mock/shared'
 import type { Ledger } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
@@ -29,16 +28,6 @@ function FileDrop({ file, onFile }: { file: File | null; onFile: (file: File | n
         <input className="sr-only" type="file" accept={ACCEPT} aria-label="회신 파일" onChange={(event) => onFile(event.target.files?.[0] ?? null)} />
         {file ? <><b>{file.name}</b><span className="muted">다른 파일로 바꾸려면 누르거나 끌어 놓으세요</span></> : <><b>회신 엑셀을 끌어 놓거나 눌러서 고르세요</b><span className="muted">.xlsx · .xlsb</span></>}
       </label>
-    </div>
-  )
-}
-
-/** 목 서버에서만 보인다. 실제 엑셀 없이 합성 파일을 넣어 인식 결과·오류 흐름을 확인한다. */
-function SampleFiles({ onFile }: { onFile: (file: File) => void }) {
-  return (
-    <div className="row-actions" style={{ margin: '-6px 0 14px' }}>
-      <span className="muted">합성 파일 넣기</span>
-      {MOCK_SAMPLES.map((sample) => <button key={sample.name} type="button" className="btn" onClick={() => onFile(new File([sample.content], sample.name))}>{sample.text}</button>)}
     </div>
   )
 }
@@ -98,7 +87,7 @@ function BoundaryField({ boundary, onBoundary, month, onMonth }: { boundary: Bou
 }
 
 function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
-  const { templates, mock } = useSession()
+  const { templates } = useSession()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const preset = ledgers.find((l) => l.ledger_id === params.get('ledger'))
@@ -164,7 +153,6 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
       </Field>
 
       <FileDrop file={file} onFile={setFile} />
-      {mock && <SampleFiles onFile={setFile} />}
 
       {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} />}
 
