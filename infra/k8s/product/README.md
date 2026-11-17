@@ -54,7 +54,8 @@ dry-run 결과는 스키마·admission 검증이며 실제 이미지 pull·앱 �
 
 ## 실제 기동 전 조건
 
-1. 검증된 FE·BE amd64 이미지를 Harbor에 push하고 이미지 digest를 확정한다.
+1. [제품 이미지 CI](../../docs/product-images.md)의 성공한 main 실행에서 FE·BE amd64 이미지의
+   Harbor 게시와 Summary의 digest를 확인한다.
    GitOps에 등록할 경로와 revision을 검토하고 자리표시자를 digest 참조로 교체한다.
 2. 별도 테스트 DB에서 PostgreSQL18·Flyway·앱 기동을 검증하고, 운영 RDS의 기존 데이터·
    백업/복구·스키마 초기화 및 마이그레이션 적용 절차를 확정한다. Secret만 연결하고
