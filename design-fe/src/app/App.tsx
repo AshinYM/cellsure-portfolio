@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { ErrorBoundary, ToastProvider } from '../components/ui'
-import { Agent } from '../screens/Agent'
 import { Aggregates } from '../screens/Aggregates'
 import { Baseline } from '../screens/Baseline'
 import { Compare } from '../screens/Compare'
@@ -60,21 +59,20 @@ export function AppRoutes() {
       <Route path="/scenarios" element={<PlanningOnly><Scenarios /></PlanningOnly>} />
       <Route path="/settings" element={<PlanningOnly><Settings /></PlanningOnly>} />
       <Route path="/users" element={<PlanningOnly><Users /></PlanningOnly>} />
-      <Route path="/agent" element={<PlanningOnly><Agent /></PlanningOnly>} />
       <Route path="*" element={<Notice title="없는 화면입니다">주소를 다시 확인하세요.</Notice>} />
     </Routes>
     </ErrorBoundary>
   )
 }
 
-export function App({ mock }: { mock: boolean }) {
+export function App() {
   return (
     <BrowserRouter>
       {/* 틀이나 세션에서 난 오류도 흰 화면 대신 안내로 보인다. */}
       <ErrorBoundary resetKey="app">
       <ToastProvider>
-        <SessionProvider mock={mock}>
-          <Shell mock={mock}>
+        <SessionProvider>
+          <Shell>
             <AppRoutes />
           </Shell>
         </SessionProvider>
