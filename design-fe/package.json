@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:api": "vite --mode api",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest",
