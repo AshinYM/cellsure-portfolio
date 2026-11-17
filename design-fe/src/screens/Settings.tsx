@@ -5,15 +5,17 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Async, Field, Page, useAction, useToast } from '../components/ui'
 import { label } from '../domain/codes'
-import { formatDateTime, formatMonthLong } from '../domain/format'
+import { formatAmount, formatDateTime, formatMonthLong, percentToRatio, ratioToPercent } from '../domain/format'
 
 type PingRules = { remind_after_days?: number; remind_before_due_days?: number }
 const THRESHOLD = /^\d+(\.\d+)?$/
-const shown = (value: string | null) => value ?? '미설정'
+/** 증감률은 API에서 비율(0.05)로 오가고 화면에서는 %(5)로 읽고 쓴다. 금액 임계는 천원이다(화면 명세 0.2, AD-09). */
+const shownRate = (ratio: string | null) => (ratio == null ? '미설정' : `${ratioToPercent(ratio)}%`)
+const shownAmount = (amount: string | null) => (amount == null ? '미설정' : `${formatAmount(amount)}천원`)
 
 /** 갭 기준. 바꾸면 다음 회차부터 적용하고, 현재 회차 기준은 읽기 전용이다(P M2-6). 기준값은 비워서 시작한다. */
 function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: string; reload: () => void }) {
-  const [rate, setRate] = useState(view.planned_policy?.gap_policy_rate_threshold ?? '')
+  const [rate, setRate] = useState(() => { const ratio = view.planned_policy?.gap_policy_rate_threshold; return ratio == null ? '' : ratioToPercent(ratio) })
   const [amount, setAmount] = useState(view.planned_policy?.gap_policy_amount_threshold ?? '')
   const save = useAction()
   const notify = useToast()
@@ -21,7 +23,7 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void save.run(async () => {
-      await api.saveGapPolicy(cycleId, { gap_policy_rate_threshold: rate || null, gap_policy_amount_threshold: amount || null })
+      await api.saveGapPolicy(cycleId, { gap_policy_rate_threshold: rate ? percentToRatio(rate) : null, gap_policy_amount_threshold: amount || null })
       notify('갭 기준을 저장했습니다. 다음 회차부터 적용됩니다.')
       reload()
     })
@@ -30,12 +32,12 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
     <form onSubmit={submit} noValidate>
       <dl className="kv" style={{ marginBottom: 14 }}>
         <dt>현재 회차</dt>
-        <dd>{formatMonthLong(view.current_cycle.collection_cycle_collection_month)} · 증감률 {shown(view.current_policy.gap_policy_rate_threshold)} · 금액 {shown(view.current_policy.gap_policy_amount_threshold)} <span className="muted">(읽기 전용)</span></dd>
+        <dd>{formatMonthLong(view.current_cycle.collection_cycle_collection_month)} · 증감률 {shownRate(view.current_policy.gap_policy_rate_threshold)} · 금액 {shownAmount(view.current_policy.gap_policy_amount_threshold)} <span className="muted">(읽기 전용)</span></dd>
       </dl>
       <Field label="다음 회차부터 — 증감률(%)" error={rate !== '' && !THRESHOLD.test(rate) ? '0 이상의 숫자로 적으세요.' : null}>
         {(props) => <input {...props} type="text" inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} />}
       </Field>
-      <Field label="다음 회차부터 — 금액" hint="증감률과 금액 중 하나라도 기준을 초과하면 갭으로 봅니다. 기준값이 0이면 금액 기준만 봅니다." error={amount !== '' && !THRESHOLD.test(amount) ? '0 이상의 숫자로 적으세요.' : save.error}>
+      <Field label="다음 회차부터 — 금액(천원)" hint="증감률과 금액 중 하나라도 기준을 초과하면 갭으로 봅니다. 기준값이 0이면 금액 기준만 봅니다." error={amount !== '' && !THRESHOLD.test(amount) ? '0 이상의 숫자로 적으세요.' : save.error}>
         {(props) => <input {...props} type="text" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />}
       </Field>
       <button type="submit" className="btn primary" disabled={save.busy || invalid}>{save.busy ? '저장하는 중…' : '갭 기준 저장'}</button>
@@ -65,8 +67,8 @@ function PingForm({ settings, cycleId, reload }: { settings: PingSettings; cycle
   return (
     <form onSubmit={submit} noValidate>
       <div className="filters">
-        <Field label="Ping 뒤 소명이 없으면 며칠 뒤 리마인드">{(props) => <input {...props} type="number" min={1} value={after} onChange={(event) => setAfter(event.target.value)} />}</Field>
-        <Field label="정산 마감 며칠 전 리마인드">{(props) => <input {...props} type="number" min={1} value={before} onChange={(event) => setBefore(event.target.value)} />}</Field>
+        <Field label="Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)">{(props) => <input {...props} type="number" min={1} value={after} onChange={(event) => setAfter(event.target.value)} />}</Field>
+        <Field label="정산 마감 며칠 전 리마인드(일)">{(props) => <input {...props} type="number" min={1} value={before} onChange={(event) => setBefore(event.target.value)} />}</Field>
       </div>
       <div className="table-wrap" style={{ marginBottom: 12 }}>
         <table className="data">

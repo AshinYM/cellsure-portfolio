@@ -324,7 +324,7 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .cellbar .reading b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* CP-01 엑셀형 격자(읽기 전용) */
-.grid { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
+.grid { flex: 0 1 auto; width: fit-content; max-width: 100%; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
 .grid-scroll { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .grid table { border-collapse: separate; border-spacing: 0; font-size: var(--fs-1); }
 .grid th, .grid td { height: var(--row); padding: 0 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); white-space: nowrap; position: relative; }
@@ -394,6 +394,8 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .compare dd.path b { color: var(--ink); font-weight: 650; }
 .detail blockquote { margin: 0 0 8px; padding-left: 12px; border-left: 2px solid var(--brand); }
 .dropzone { display: grid; place-items: center; gap: 4px; padding: 32px; border: 1.5px dashed var(--line-strong); border-radius: 10px; background: var(--surface); text-align: center; cursor: pointer; transition: border-color 120ms var(--ease), background-color 120ms var(--ease); }
+/* label 안의 b는 '한 단계 더 굵게'로 900이 된다. 다른 강조와 같은 굵기로 맞춘다. */
+.dropzone b { font-weight: 650; }
 .dropzone:hover, .dropzone[data-over] { border-color: var(--brand); background: var(--sage); }
 .dropzone:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 28px; align-items: start; }
@@ -539,8 +541,9 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 /* 갭 분석: 표 옆에 상세. 자리가 모자라면 상세가 표 아래로 내려가고, 그래도 좁으면 표 안에서 가로로 민다(글자를 자르지 않는다) */
 .gap-layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
 .gap-layout > .gaps-wrap { flex: 1000 1 720px; min-width: 0; overflow-x: auto; }
-.gap-layout > .detail { flex: 1 1 320px; }
-.gaps-wrap > .gaps { min-width: 720px; }
+.gap-layout > .detail { flex: 1 1 340px; }
+/* Astryx 표는 스크롤 래퍼 안에 table을 두므로 직계 자식(>)으로는 걸리지 않는다. */
+.gaps-wrap .gaps { min-width: 720px; }
 /* 할 일 칸은 표를 가로로 밀어도 오른쪽에 붙어 있다 */
 table.data.actions-last tr:not(.note) > :last-child { position: sticky; right: 0; background: var(--card); box-shadow: -1px 0 0 var(--line); }
 table.data.actions-last thead tr > :last-child { background: var(--surface); }

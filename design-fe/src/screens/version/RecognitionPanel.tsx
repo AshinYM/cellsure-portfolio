@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useSession } from '../../app/session'
-import { label } from '../../domain/codes'
+import { issueKindLabel } from '../../domain/codes'
 import type { VersionData } from './useVersionData'
 import type { Jump } from './VersionWorkspace'
 
@@ -32,7 +32,7 @@ export function RecognitionPanel({ data, active, onJump }: Props) {
                   <button type="button" aria-current={address != null && address === active} disabled={!address || !issue.version_sheet_id} onClick={() => address && issue.version_sheet_id && onJump(issue.version_sheet_id, address)}>
                     <span className="addr">{address ?? '—'}</span>
                     <span>{message}<br /><small>{sheetName(issue.version_sheet_id)}</small></span>
-                    <span className="tag">{label(issue.parse_issue_issue_type)}</span>
+                    <span className="tag">{issueKindLabel(issue.parse_issue_issue_type)}</span>
                   </button>
                 </li>
               )
