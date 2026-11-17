@@ -6,7 +6,8 @@ import mascot from '../assets/mascot.png'
 import { Async } from '../components/ui'
 import { CYCLE_STATUS, label, ROLE } from '../domain/codes'
 import { useAsync } from './hooks'
-import { MockUserSwitch } from './MockUser'
+import { MOCK_SIGN_IN_USER } from '../api/mock/shared'
+import { MockUserSwitch, switchMockUser } from './MockUser'
 
 export type OrgMember = { name: string; responsibility: string }
 
@@ -70,7 +71,10 @@ function SignIn({ mock }: { mock: boolean }) {
   return (
     <Gate title="로그인이 필요합니다" mock={mock} current="">
       <p>고정 양식 엑셀의 숫자를 읽고, 갭 소명·파일 승인·전사 추정 관리를 연결합니다.</p>
-      <a className="btn primary" href="/api/v1/auth/google">Google로 로그인</a>
+      {/* 목에는 Google 로그인 서버가 없어, 누르면 경영기획 담당자1로 들어간다. 다른 사용자는 아래 전환으로 고른다. */}
+      {mock
+        ? <button type="button" className="btn primary" onClick={() => switchMockUser(MOCK_SIGN_IN_USER)}>Google로 로그인</button>
+        : <a className="btn primary" href="/api/v1/auth/google">Google로 로그인</a>}
       <p className="muted">로그인하면 지정된 역할과 조직에 맞는 화면이 열립니다.</p>
     </Gate>
   )

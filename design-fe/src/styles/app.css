@@ -202,7 +202,7 @@ table.data td.cell-check input { margin: 0; }
 .tag.warn { background: var(--gap-soft); color: var(--gap-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gap) 40%, transparent); }
 
 /* 요약 지표 띠: 그 화면에서 판단에 쓰는 숫자만. 가장 큰 글자는 숫자, 그 아래에 무엇의 몇인지 */
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .stat { position: relative; display: grid; align-content: start; gap: 8px; padding: 16px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: var(--shadow-card); overflow: hidden; }
 .stat[data-tone]::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--brand); }
 .stat[data-tone='gap']::before { background: var(--gap); }
@@ -300,6 +300,9 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .tabs a[aria-current='page'] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: var(--shadow-sm); }
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 62fr) minmax(320px, 38fr); gap: 16px; }
 .split > .pane { min-height: 0; display: flex; flex-direction: column; min-width: 0; }
+/* 짧은 시트에서 격자만 줄면 셀 해석 줄과 범례가 오른쪽으로 삐져나오므로, 왼쪽 판을 격자 너비에 맞춘다 */
+.split > .pane:first-child { width: fit-content; max-width: 100%; min-width: min(100%, 480px); }
+.split > .pane:first-child > :is(.cellbar, .legend) { width: 0; min-width: 100%; }
 .split > .inspector { overflow-y: auto; padding-left: 16px; border-left: 1px solid var(--line); font-size: var(--fs-2); }
 .inspector .section { margin-top: 24px; }
 .inspector .section:first-child { margin-top: 0; }
@@ -324,7 +327,7 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .cellbar .reading b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* CP-01 엑셀형 격자(읽기 전용) */
-.grid { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
+.grid { flex: 0 1 auto; width: fit-content; max-width: 100%; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
 .grid-scroll { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .grid table { border-collapse: separate; border-spacing: 0; font-size: var(--fs-1); }
 .grid th, .grid td { height: var(--row); padding: 0 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); white-space: nowrap; position: relative; }
@@ -347,6 +350,8 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 /* 키보드 포커스는 선택(그린 테두리)과 구분되게 글자색 굵은 테두리로 */
 .grid td:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; z-index: 1; }
 .grid .marks { float: left; margin-right: 8px; }
+/* 글자 칸은 표식을 글자와 한 줄로 두어, 열이 좁아져도 표식 너비만큼 글자가 칸 밖으로 밀리지 않는다(뜬 요소는 열 최소 너비에 안 잡힌다) */
+.grid td:not(.num) .marks { float: none; }
 .mark { display: inline-block; min-width: 15px; margin-right: 2px; padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; font: 700 10px/13px var(--sans); text-align: center; color: var(--gap-ink); background: var(--card); vertical-align: 1px; }
 .mark.neutral { color: var(--ink-2); }
 .mark.on { color: var(--sage-ink); }
@@ -392,8 +397,12 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .compare dd { margin: 0; font-variant-numeric: tabular-nums; }
 .compare dd.path { color: var(--muted); }
 .compare dd.path b { color: var(--ink); font-weight: 650; }
+/* 좁아져 줄이 바뀌어도 "이번 제출"과 그 숫자는 떨어지지 않는다 */
+.compare dd.path > span { white-space: nowrap; }
 .detail blockquote { margin: 0 0 8px; padding-left: 12px; border-left: 2px solid var(--brand); }
 .dropzone { display: grid; place-items: center; gap: 4px; padding: 32px; border: 1.5px dashed var(--line-strong); border-radius: 10px; background: var(--surface); text-align: center; cursor: pointer; transition: border-color 120ms var(--ease), background-color 120ms var(--ease); }
+/* label 안의 b는 '한 단계 더 굵게'로 900이 된다. 다른 강조와 같은 굵기로 맞춘다. */
+.dropzone b { font-weight: 650; }
 .dropzone:hover, .dropzone[data-over] { border-color: var(--brand); background: var(--sage); }
 .dropzone:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 28px; align-items: start; }
@@ -539,20 +548,27 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 /* 갭 분석: 표 옆에 상세. 자리가 모자라면 상세가 표 아래로 내려가고, 그래도 좁으면 표 안에서 가로로 민다(글자를 자르지 않는다) */
 .gap-layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
 .gap-layout > .gaps-wrap { flex: 1000 1 720px; min-width: 0; overflow-x: auto; }
-.gap-layout > .detail { flex: 1 1 320px; }
-.gaps-wrap > .gaps { min-width: 720px; }
+.gap-layout > .detail { flex: 1 1 340px; }
+/* Astryx 표는 스크롤 래퍼 안에 table을 두므로 직계 자식(>)으로는 걸리지 않는다. */
+.gaps-wrap .gaps { min-width: 720px; }
+/* 상세가 표 아래로 내려간 폭에서는 표를 더 넓게 밀어 기간·소명 칸 글자가 칸 밖으로 나가지 않게 한다 */
+@media (max-width: 1080px) { .gaps-wrap .gaps { min-width: 820px; } }
+/* 막대는 고정 폭 대신 칸 너비를 따라가 좁은 열에서 잘리지 않는다 */
+.gaps .delta-bar { width: 100%; }
 /* 할 일 칸은 표를 가로로 밀어도 오른쪽에 붙어 있다 */
 table.data.actions-last tr:not(.note) > :last-child { position: sticky; right: 0; background: var(--card); box-shadow: -1px 0 0 var(--line); }
 table.data.actions-last thead tr > :last-child { background: var(--surface); }
 table.data.actions-last tbody tr:not(.note):hover > :last-child { background: var(--surface); }
+/* 표가 화면보다 훨씬 넓어지는 폭부터는 붙여 둔 할 일 칸이 진행·소명 칸을 가리므로 푼다 */
+@media (max-width: 1080px) {
+  table.data.actions-last tr:not(.note) > :last-child { position: static; box-shadow: none; }
+}
 table.data td.wrap.muted { min-width: 120px; }
 
 /* 좁은 화면: 상단 바는 화면 찾기와 계정만 남겨 메뉴 단추가 밀려나지 않게 한다 */
 @media (max-width: 767px) {
   .bar-end .chip, .bar-end > .btn, .bar-end kbd { display: none; }
   .bar-end { gap: 4px; min-width: 0; }
-  /* 좁은 화면에서는 붙여 둔 할 일 칸이 표를 가리므로 푼다 */
-  table.data.actions-last tr:not(.note) > :last-child { position: static; box-shadow: none; }
 }
 
 /* Astryx 표(갭 목록). 표 자체는 Astryx 기본값을 쓰고, 줄 고르기와 보조 숫자만 더한다. */

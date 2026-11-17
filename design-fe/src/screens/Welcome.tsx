@@ -1,6 +1,6 @@
 import { Step, Stepper } from '@astryxdesign/core/Stepper'
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import mascot from '../assets/mascot.png'
 import { useSession } from '../app/session'
 import { Status } from '../components/ui'
@@ -37,7 +37,7 @@ const TERMS: Array<[term: string, meaning: string]> = [
   ['원장', '조직 + 양식 + 경영계획 연도로 정해지는 한 묶음입니다. 회신 파일은 이 원장에 버전으로 쌓입니다.'],
   ['버전', '원장에 올린 회신 파일 하나입니다. 숫자가 틀렸으면 화면에서 고치지 않고 새 버전을 올립니다.'],
   ['현재 반영 버전', '그 원장에서 가장 최근에 승인된 버전입니다. 전사 집계에 쓰이고, 다음 업로드의 비교 기준이 됩니다.'],
-  ['갭', '달라진 칸입니다. 연초 계획과 다르면 계획 대비 갭, 직전 승인본의 추정과 다르면 추정 변경 갭입니다.'],
+  ['갭', '설정한 기준을 넘게 달라진 칸입니다. 연초 계획과 견주면 계획 대비 갭, 직전 승인본의 추정과 견주면 추정 변경 갭입니다.'],
   ['확인 필요', '오타로 보이는 값처럼 사람이 한 번 봐야 하는 칸입니다. 갭이 아니며 승인을 막지 않습니다.'],
   ['소명', '조직 담당자가 갭 셀을 묶어 적는 이유입니다. 경영기획은 원문을 그대로 두고 소명 정리본을 따로 남깁니다.'],
   ['Ping', '소명이 늦을 때 경영기획이 조직의 책임 정·부에게 보내는 소명 요청 메일입니다.'],
@@ -67,6 +67,13 @@ function ReadingGuide() {
 }
 
 const STEP_NAMES = ['서비스 소개', '내가 할 일', '화면 읽는 법', '용어']
+const HOME = '/home'
+
+/** 안내를 마치고 갈 곳. 처음 들어오려던 앱 안의 주소가 있으면 그곳, 없으면 업무 홈이다. */
+function destinationOf(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from
+  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && from !== '/' ? from : HOME
+}
 
 /**
  * 사용 안내(온보딩). 서비스가 무엇인지 → 내 역할로 무엇을 어떤 순서로 하는지 → 화면의 표식과 상태 → 용어, 네 단계로 넘겨 본다.
@@ -75,6 +82,7 @@ const STEP_NAMES = ['서비스 소개', '내가 할 일', '화면 읽는 법', '
 export function Welcome() {
   const { identity, isPlanning, orgName } = useSession()
   const [step, setStep] = useState(0)
+  const destination = destinationOf(useLocation().state)
   const heading = useRef<HTMLHeadingElement>(null)
   const isLast = step === STEP_NAMES.length - 1
   const scope = isPlanning ? '전체 조직의 제출을 검토하고 전사 추정을 관리합니다' : `${identity.memberships.filter((m) => m.organization_member_active).map((m) => orgName(m.organization_id)).join(', ')}의 파일을 올리고 소명을 씁니다`
@@ -139,10 +147,10 @@ export function Welcome() {
       )}
 
       <div className="wizard-nav">
-        {!isLast && <Link className="btn quiet" to="/home">건너뛰기</Link>}
+        {!isLast && <Link className="btn quiet" to={destination}>건너뛰기</Link>}
         {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>이전</button>}
         {isLast
-          ? <Link className="btn primary" to="/home">업무 홈으로 시작하기</Link>
+          ? <Link className="btn primary" to={destination}>{destination === HOME ? '업무 홈으로 시작하기' : '보려던 화면으로 시작하기'}</Link>
           : <button type="button" className="btn primary" onClick={() => setStep(step + 1)}>다음</button>}
       </div>
     </div>

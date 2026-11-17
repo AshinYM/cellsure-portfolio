@@ -4,6 +4,8 @@
 export const MOCK_USER_KEY = 'cellsure.mock.user'
 
 /** 목 DB를 탭 안에서 이어 가는 sessionStorage 키. 시드 구조가 바뀌면 끝 번호를 올린다. */
+/** 목에서 "Google로 로그인"을 누르면 들어가는 사용자 */
+export const MOCK_SIGN_IN_USER = 'u-p1'
 export const MOCK_DB_KEY = 'cellsure.mock.db.v1'
 
 export const MOCK_USERS: ReadonlyArray<readonly [id: string, name: string]> = [

@@ -1,0 +1,23 @@
+import { expect, test } from 'vitest'
+import type { Cell, DataRow, GapCell, GapOverview } from '../api/schema'
+import { GAP_KIND } from '../domain/codes'
+import { toGaps } from './GapAnalysis'
+
+const row = { data_row_id: 'r1', version_sheet_id: 'sheet-1', organization_id: 'org-a', data_row_account_key: '외주용역비' } as DataRow
+const cell = (id: string, value: string) => ({ cell_value_id: id, data_row_id: 'r1', cell_value_source_cell: 'E1', cell_value_period_start: '2026-04-01', cell_value_unit_code: '천원', cell_value_normalized_value: value }) as Cell
+const gap = (patch: Partial<GapCell>) => ({ gap_cell_id: 'g1', gap_comparison_id: 'cmp-plan', baseline_cell_value_id: 'base', current_cell_value_id: 'cur', gap_cell_delta_value: '20', gap_cell_delta_rate: '0.2', gap_cell_exceeds_threshold: true, ...patch }) as GapCell
+const overview = (gaps: GapCell[], cells: Cell[]) => ({ comparisons: [{ gap_comparison_id: 'cmp-plan', gap_comparison_comparison_kind: GAP_KIND.PLAN }], gaps, cells, rows: [row] }) as GapOverview
+
+test('임계를 넘지 않은 변동은 갭 분석 목록에 넣지 않는다', () => {
+  const result = toGaps(overview([gap({ gap_cell_exceeds_threshold: false })], [cell('cur', '120'), cell('base', '100')]), [])
+
+  expect(result).toEqual([])
+})
+
+test('이번 제출에서 없어진 줄의 갭도 기준 셀의 조직·계정·기간으로 목록에 넣는다', () => {
+  const result = toGaps(overview([gap({ current_cell_value_id: null, gap_cell_delta_value: '-100', gap_cell_delta_rate: null })], [cell('base', '100')]), [])
+
+  expect(result).toHaveLength(1)
+  expect(result[0]).toMatchObject({ organizationId: 'org-a', account: '외주용역비', periodStart: '2026-04-01', current: null, removed: true })
+  expect(result[0].plan).toMatchObject({ baseline: '100', delta: '-100' })
+})

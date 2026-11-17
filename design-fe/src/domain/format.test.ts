@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, spokenAmount } from './format'
+import { deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, percentToRatio, ratioToPercent, spokenAmount } from './format'
 
 test('음수 금액을 괄호로 적는다', () => {
   expect(formatAmount('-25')).toBe('(25)')
@@ -76,4 +76,21 @@ test('증감률은 부호를 붙여 백분율로 적는다', () => {
   expect(formatDeltaRate('-0.075')).toBe('−7.5%')
   expect(formatDeltaRate('0')).toBe('0.0%')
   expect(formatDeltaRate(null)).toBe('—')
+})
+
+test('백분율 입력을 비율 문자열로 바꾼다(부동소수 오차 없이)', () => {
+  expect(percentToRatio('5')).toBe('0.05')
+  expect(percentToRatio('10')).toBe('0.1')
+  expect(percentToRatio('12.5')).toBe('0.125')
+  expect(percentToRatio('150')).toBe('1.5')
+  expect(percentToRatio('0')).toBe('0')
+  expect(percentToRatio('0.1')).toBe('0.001')
+})
+
+test('비율 문자열을 백분율 숫자로 바꾼다', () => {
+  expect(ratioToPercent('0.05')).toBe('5')
+  expect(ratioToPercent('0.125')).toBe('12.5')
+  expect(ratioToPercent('1')).toBe('100')
+  expect(ratioToPercent('0.001')).toBe('0.1')
+  expect(ratioToPercent('0')).toBe('0')
 })

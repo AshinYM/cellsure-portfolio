@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
+import { MOCK_USER_KEY } from '../api/mock/shared'
+import { SessionProvider } from '../app/session'
 import { renderApp, versionId } from '../test/app'
 
 const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!
@@ -305,15 +307,25 @@ test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 �
   fireEvent.click(screen.getByRole('button', { name: '갭 기준 저장' }))
 
   expect(await screen.findByText(/다음 회차부터 적용됩니다/)).toBeTruthy()
-  expect(server.db.policies.at(-1)?.gap_policy_rate_threshold).toBe('10')
+  // 화면은 %로 받고 API에는 비율로 보낸다(10% → 0.1, API-GP-03).
+  expect(server.db.policies.at(-1)?.gap_policy_rate_threshold).toBe('0.1')
   expect(server.db.policies[0].gap_policy_rate_threshold).toBeNull()
+})
+
+test('설정은 저장된 비율 기준을 %로, 금액 기준을 천원 단위로 보인다', async () => {
+  const server = installMockServer()
+  server.db.policies[0] = { ...server.db.policies[0], gap_policy_rate_threshold: '0.05', gap_policy_amount_threshold: '20000' }
+  renderApp('/settings', 'u-p1', server)
+
+  expect(await screen.findByText(/증감률 5% · 금액 20,000천원/)).toBeTruthy()
+  expect(screen.getByLabelText('다음 회차부터 — 금액(천원)')).toBeTruthy()
 })
 
 test('Ping 수신자와 리마인드 일수를 저장한다', async () => {
   const server = renderApp('/settings')
 
   fireEvent.click(await screen.findByLabelText('담당자B2 Ping 수신'))
-  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드'), { target: { value: '3' } })
+  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '3' } })
   fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
 
   expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
@@ -343,7 +355,16 @@ test('없는 주소는 없는 화면이라고 알린다', async () => {
 test('로그인하지 않았으면 로그인 화면을 보인다', async () => {
   renderApp('/', 'nobody')
 
-  expect(await screen.findByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
+  expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
+})
+
+test('실제 서버로 띄우면 Google로 로그인은 백엔드의 로그인 시작 주소로 간다', async () => {
+  installMockServer()
+  localStorage.setItem(MOCK_USER_KEY, 'nobody')
+  render(<SessionProvider><p>업무 화면</p></SessionProvider>)
+
+  expect((await screen.findByRole('link', { name: 'Google로 로그인' })).getAttribute('href')).toBe('/api/v1/auth/google')
+  expect(screen.queryByLabelText('목 사용자 전환')).toBeNull()
 })
 
 test('화면 테마를 바꾸면 저장되고 문서에 적용된다', async () => {
@@ -437,9 +458,17 @@ test('Agent 미리보기는 승인본 숫자에 출처 각주를 달고, 질문�
 test('목 서버에서는 로그인 화면에서 사용자를 골라 들어간다', async () => {
   renderApp('/', '')
 
-  expect(await screen.findByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Google로 로그인' })).toBeTruthy()
   select('목 사용자 전환', 'u-a1')
   expect(localStorage.getItem('cellsure.mock.user')).toBe('u-a1')
+})
+
+test('목 서버에서 Google로 로그인을 누르면 경영기획 담당자1로 들어간다', async () => {
+  renderApp('/', '')
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Google로 로그인' }))
+
+  expect(localStorage.getItem('cellsure.mock.user')).toBe('u-p1')
 })
 
 test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 보지 못한다', async () => {

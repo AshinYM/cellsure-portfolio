@@ -68,3 +68,8 @@ export function label(code: string | null | undefined): string {
   if (code == null) return '—'
   return LABELS[code] ?? code
 }
+
+/** 확인 필요 칸의 유형 표기. 서버의 유형 목록은 확정이 아니어서(CELL-90), 모르는 값은 코드 대신 "확인 필요"로 적고 문구는 detail.message에 맡긴다. */
+export function issueKindLabel(issueType: string): string {
+  return LABELS[issueType] ?? '확인 필요'
+}

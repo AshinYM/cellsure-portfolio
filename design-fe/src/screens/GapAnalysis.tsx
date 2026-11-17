@@ -43,6 +43,8 @@ export type Gap = {
   plan?: Comparison
   estimate?: Comparison
   reasons: ReasonView[]
+  /** 이번 제출에서 없어진 줄. 현재 값이 없고 조직·계정·기간은 기준 셀에서 읽는다 */
+  removed?: true
 }
 
 const amount = (comparison: Comparison | undefined) => Math.abs(Number(comparison?.delta ?? 0))
@@ -60,12 +62,17 @@ export function toGaps(overview: GapOverview, reasons: ReasonView[]): Gap[] {
   const rowById = new Map(overview.rows.map((r) => [r.data_row_id, r]))
   const byCell = new Map<string, Gap>()
   for (const gap of overview.gaps) {
-    const cell = cellById.get(gap.current_cell_value_id ?? '')
+    // 서버는 임계를 넘지 않은 변동도 돌려준다. 넘은 것만 갭이다(M2-6).
+    if (!gap.gap_cell_exceeds_threshold) continue
+    // 없어진 줄은 현재 셀이 없어 기준 셀로 조직·계정·기간을 읽는다(M2-7).
+    const removed = gap.current_cell_value_id == null
+    const cell = cellById.get((removed ? gap.baseline_cell_value_id : gap.current_cell_value_id) ?? '')
     const row = rowById.get(cell?.data_row_id ?? '')
     if (!cell || !row) continue
     const known = byCell.get(cell.cell_value_id) ?? {
       id: cell.cell_value_id, organizationId: row.organization_id ?? '', sheetId: row.version_sheet_id, account: row.data_row_account_key ?? '계정 미확정', periodStart: cell.cell_value_period_start,
-      unit: cell.cell_value_unit_code ?? '', address: cell.cell_value_source_cell, current: cell.cell_value_normalized_value, reasons: [],
+      unit: cell.cell_value_unit_code ?? '', address: cell.cell_value_source_cell, current: removed ? null : cell.cell_value_normalized_value, reasons: [],
+      ...(removed ? { removed: true as const } : {}),
     }
     const comparison: Comparison = { gapId: gap.gap_cell_id, baseline: cellById.get(gap.baseline_cell_value_id ?? '')?.cell_value_normalized_value ?? null, delta: gap.gap_cell_delta_value, rate: gap.gap_cell_delta_rate }
     const linked = reasons.filter((view) => view.links.some((link) => link.gap_cell_id === gap.gap_cell_id))
@@ -80,6 +87,8 @@ export type Back = { to: string; label: string }
 /** 이 칸이 선택된 채로 열리는 검토 화면 주소. 그 조직이 이번 회차에 낸 최신 버전을 연다. */
 export function reviewPath(gap: Gap, submissions: Submission[]): string | undefined {
   const versionId = submissions.find((s) => s.ledger.organization_id === gap.organizationId)?.versions.at(-1)?.document_version_id
+  // 없어진 줄은 이번 버전 격자에 칸이 없어 고를 셀이 없다.
+  if (gap.removed) return versionId && `/versions/${versionId}/gaps`
   return versionId && `/versions/${versionId}/gaps?sheet=${encodeURIComponent(gap.sheetId)}&cell=${encodeURIComponent(gap.address)}`
 }
 
@@ -107,7 +116,7 @@ function ComparisonCell({ kind, comparison }: { kind: string; comparison: Compar
 }
 
 /** 열 너비(%). Astryx 표는 열을 똑같이 나누므로, 조직·계정과 비교 열에 자리를 더 준다. 비교 열은 보이는 수만큼 나눈다. */
-const COLUMN_WIDTH = { label: 19, period: 10, current: 10, comparisons: 39, bar: 12, reason: 10 }
+const COLUMN_WIDTH = { label: 22, period: 10, current: 10, comparisons: 39, bar: 9, reason: 10 }
 
 function GapTable({ gaps, selectedId, onSelect, kind }: { gaps: Gap[]; selectedId: string; onSelect: (id: string) => void; kind: string }) {
   const { orgName } = useSession()
@@ -131,7 +140,7 @@ function GapTable({ gaps, selectedId, onSelect, kind }: { gaps: Gap[]; selectedI
             <TableHeaderCell>기간</TableHeaderCell>
             <TableHeaderCell className="num">이번 제출</TableHeaderCell>
             {kinds.map((k) => <TableHeaderCell key={k} className="num">{kindOf(k).name}</TableHeaderCell>)}
-            <TableHeaderCell aria-label="차이의 크기" />
+            <TableHeaderCell>차이 폭</TableHeaderCell>
             <TableHeaderCell>소명</TableHeaderCell>
           </TableRow>
         </TableHeader>
@@ -140,7 +149,7 @@ function GapTable({ gaps, selectedId, onSelect, kind }: { gaps: Gap[]; selectedI
             <TableRow key={gap.id} className={gap.id === selectedId ? 'picked' : undefined}>
               <TableHeaderCell scope="row" className="cell-btn"><button type="button" aria-pressed={gap.id === selectedId} aria-label={`${orgName(gap.organizationId)} · ${gap.account} ${formatMonth(gap.periodStart)}`} onClick={() => onSelect(gap.id)}>{orgName(gap.organizationId)} · {gap.account}</button></TableHeaderCell>
               <TableCell>{formatMonth(gap.periodStart)}</TableCell>
-              <TableCell className="num strong">{formatAmount(gap.current)}</TableCell>
+              <TableCell className="num strong">{gap.removed ? <span className="muted">없어진 줄</span> : formatAmount(gap.current)}</TableCell>
               {kinds.map((k) => <ComparisonCell key={k} kind={k} comparison={k === GAP_KIND.PLAN ? gap.plan : gap.estimate} />)}
               <TableCell><DeltaBar value={Number(widest(gap)[1].delta ?? 0)} max={max} /></TableCell>
               <TableCell>{gap.reasons.length > 0 ? <span className="tag ok">소명 있음</span> : <span className="tag warn">소명 없음</span>}</TableCell>
@@ -159,7 +168,7 @@ function GapDetail({ gap, reviewTo, back }: { gap: Gap; reviewTo: string | undef
   const line = (code: string, found: Comparison | undefined) => (
     <div key={code} style={{ display: 'contents' }}>
       <dt>{kindOf(code).name}</dt>
-      {found ? <><dd className="path">{kindOf(code).base} <b>{formatAmount(found.baseline)}</b> → 이번 제출 <b>{formatAmount(gap.current)}</b></dd><dd><Delta value={found.delta} /> <span className="muted">{formatDeltaRate(found.rate)}</span></dd></> : <dd className="path" style={{ gridColumn: 'span 2' }}>{kindOf(code).name} 갭 없음</dd>}
+      {found ? <><dd className="path">{kindOf(code).base} <b>{formatAmount(found.baseline)}</b> → <span>이번 제출 <b>{gap.removed ? '없음' : formatAmount(gap.current)}</b></span></dd><dd><Delta value={found.delta} /> <span className="muted">{formatDeltaRate(found.rate)}</span></dd></> : <dd className="path" style={{ gridColumn: 'span 2' }}>{kindOf(code).name} 갭 없음</dd>}
     </div>
   )
   return (
