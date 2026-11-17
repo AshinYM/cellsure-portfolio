@@ -27,8 +27,6 @@ export const NAV: NavGroup[] = [
       { to: '/scenarios', name: '시나리오', about: '시점별 집계를 저장하고 비교', icon: 'scenarios' },
       { to: '/settings', name: '설정', about: '갭 기준과 Ping 수신자', icon: 'settings' },
       { to: '/users', name: '사용자 관리', about: '역할과 담당 조직 지정', icon: 'users' },
-      // 고도화 화면(UI-16). 지금은 화면 구성만 보인다.
-      { to: '/agent', name: 'Agent 미리보기', about: '고도화 화면의 구성 예시', icon: 'agent' },
     ],
   },
   // 열람자 미결(FN-QA-02)이라 우선 모두에게 보인다.

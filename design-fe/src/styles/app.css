@@ -444,13 +444,6 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .terms dt { font-size: var(--fs-2); font-weight: 650; }
 .terms dd { margin: 0; font-size: var(--fs-2); color: var(--ink-2); }
 
-/* Agent 미리보기: 대화 목록 + 대화 */
-.chat { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
-.chat h2 { margin-bottom: 8px; font-size: var(--fs-1); font-weight: 600; color: var(--muted); }
-.chat .ask { width: fit-content; margin: 0 0 16px auto; border-radius: 12px 12px 3px 12px; background: var(--sage); color: var(--sage-ink); }
-.chat .answer { margin-bottom: 8px; font-size: var(--fs-3); color: var(--ink); }
-.chat .answer b { font-weight: 750; font-variant-numeric: tabular-nums; }
-
 /* 마스코트의 한마디: 업무 홈, 처리 중, 빈 목록처럼 안내가 필요한 자리에만 쓴다. 숫자를 읽는 표 안에는 넣지 않는다 */
 .guide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 16px 16px; margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); border-radius: 12px; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-2); }
 .guide > img { width: 64px; height: auto; animation: nod 600ms var(--ease) 120ms both; }
@@ -511,7 +504,6 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .flow li::before { content: counter(flow); grid-row: span 2; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-1); font-weight: 700; }
 .flow b { font-weight: 650; }
 .flow span { font-size: var(--fs-2); color: var(--ink-2); text-wrap: pretty; }
-.chat > .panel p { max-width: 64ch; }
 
 /* 움직임은 "무엇이 바뀌었는지"를 알리는 데만 쓴다: 화면이 바뀜, 고른 줄의 상세가 바뀜 */
 .main { animation: enter 200ms var(--ease); }
@@ -523,7 +515,7 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
   .split > .inspector { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   .main.fill { height: auto; overflow: visible; }
   .grid-scroll { max-height: 60dvh; }
-  .lineage, .chat, .wide-first, .home, .upload-layout { grid-template-columns: 1fr; }
+  .lineage, .wide-first, .home, .upload-layout { grid-template-columns: 1fr; }
   .hero { grid-template-columns: 1fr; }
   .hero img { width: 110px; order: -1; }
 }

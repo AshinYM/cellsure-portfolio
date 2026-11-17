@@ -56,7 +56,7 @@ Google 로그인 연동(CELL-133)은 쓰기 요청(POST·PUT·PATCH·DELETE)에 
 | `src/screens/` | 화면. `version/`은 한 버전의 인식 결과·갭·소명·검토를 탭으로 묶은 작업 공간(UI-04·10·11) |
 | `src/styles/app.css` | 디자인 토큰(라이트·다크)과 전체 스타일 |
 
-화면과 주소: 업무 홈 `/home`(화면 명세에 없는 화면. `/`가 여기로 옵니다) · 제출 현황 `/submissions`(UI-09) · 업로드 `/upload`(UI-03) · 원장·계보 `/ledgers/:id`(UI-05) · 두 버전 비교 `/ledgers/:id/compare`(UI-07) · 기준 버전 조회 `/baseline`(UI-06) · 버전 작업 공간 `/versions/:id/recognition|gaps`(UI-04·10·11) · 갭 분석 `/gap-analysis`(UI-12) · 전사 집계 `/aggregates`(UI-13) · 시나리오 `/scenarios`(UI-14) · 설정 `/settings`(UI-15) · 검증 결과 `/validation`(UI-08) · 사용 안내 `/welcome`(온보딩, 처음 들어오면 먼저 보임) · 사용자 관리 `/users`(UI-02) · Agent 미리보기 `/agent`(UI-16, 고도화. 답변을 만들지 않고 화면 구성만 보입니다). 로그인(UI-01)은 주소가 따로 없고, 로그인하지 않았거나 역할이 없는 계정에 틀 대신 보입니다.
+화면과 주소: 업무 홈 `/home`(화면 명세에 없는 화면. `/`가 여기로 옵니다) · 제출 현황 `/submissions`(UI-09) · 업로드 `/upload`(UI-03) · 원장·계보 `/ledgers/:id`(UI-05) · 두 버전 비교 `/ledgers/:id/compare`(UI-07) · 기준 버전 조회 `/baseline`(UI-06) · 버전 작업 공간 `/versions/:id/recognition|gaps`(UI-04·10·11) · 갭 분석 `/gap-analysis`(UI-12) · 전사 집계 `/aggregates`(UI-13) · 시나리오 `/scenarios`(UI-14) · 설정 `/settings`(UI-15) · 검증 결과 `/validation`(UI-08) · 사용 안내 `/welcome`(온보딩, 처음 들어오면 먼저 보임) · 사용자 관리 `/users`(UI-02)
 
 ## 디자인 기준
 

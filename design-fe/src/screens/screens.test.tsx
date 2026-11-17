@@ -439,20 +439,18 @@ test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진�
   expect(server.db.memberships.find((m) => m.app_user_id === 'u-a2')?.organization_member_active).toBe(false)
 })
 
-test('조직 담당자는 사용자 관리와 Agent 미리보기를 볼 수 없다', async () => {
+test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
   renderApp('/users', 'u-a1')
 
   expect(await screen.findByText('볼 수 없는 화면입니다')).toBeTruthy()
   expect(screen.queryByRole('link', { name: '사용자 관리' })).toBeNull()
 })
 
-test('Agent 미리보기는 승인본 숫자에 출처 각주를 달고, 질문은 아직 받지 않는다', async () => {
+test('목업이던 Agent 미리보기 화면은 없다', async () => {
   renderApp('/agent')
 
-  const footnote = await screen.findByRole('link', { name: /ORG-A · 첨부1 · 2026 · 승인본 v1 · OpEx 세부\(예시\) E1/ })
-  expect(footnote.getAttribute('href')).toBe('/baseline?ledger=led-a')
-  expect(screen.getByText(/기준 버전 값은/).textContent).toContain('100')
-  expect((screen.getByLabelText('질문') as HTMLTextAreaElement).disabled).toBe(true)
+  expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Agent 미리보기' })).toBeNull()
 })
 
 test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 보지 못한다', async () => {
