@@ -1,0 +1,37 @@
+{
+  "template_key": "ATTACHMENT_3",
+  "unit_multiplier": 100000,
+  "project_sheets": [
+    {
+      "sheet": "투자사업 총괄표",
+      "title_column": "B",
+      "title_prefix": "▣",
+      "header_rows": 2,
+      "label_column": "I",
+      "total_label": "합계",
+      "amount_columns": ["AL"]
+    },
+    {
+      "sheet": "이월사업 총괄표",
+      "title_column": "B",
+      "title_prefix": "▣",
+      "header_rows": 1,
+      "label_column": "I",
+      "total_label": "합계",
+      "amount_columns": ["N", "O", "P", "Q", "R"]
+    }
+  ],
+  "asset_sheets": [
+    {
+      "sheet": "고정자산 취득계획",
+      "year_row": 9,
+      "month_row": 10,
+      "division_column": "B",
+      "project_column": "C",
+      "class_column": "D",
+      "label_column": "E",
+      "total_label": "Total",
+      "summary_label": "합계"
+    }
+  ]
+}

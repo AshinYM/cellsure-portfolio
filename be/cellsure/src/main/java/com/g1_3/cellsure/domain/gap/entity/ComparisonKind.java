@@ -18,22 +18,22 @@ public enum ComparisonKind {
     private final Set<String> baselineScope;
     private final Set<String> baselineAccepted;
     private final Set<String> currentTypes;
-    private final boolean limitsToBaselinePeriods;
+    private final boolean limitsToSharedPeriods;
 
     ComparisonKind(Set<String> baselineScope, Set<String> baselineAccepted, Set<String> currentTypes,
-            boolean limitsToBaselinePeriods) {
+            boolean limitsToSharedPeriods) {
         this.baselineScope = baselineScope;
         this.baselineAccepted = baselineAccepted;
         this.currentTypes = currentTypes;
-        this.limitsToBaselinePeriods = limitsToBaselinePeriods;
+        this.limitsToSharedPeriods = limitsToSharedPeriods;
     }
 
     /**
-     * 기준에 없는 기간의 칸을 새로 생긴 줄로 보지 않는다. 계획 대비만 해당한다:
-     * 연초 계획은 그해 기간만 있어 새 제출의 전년 실적 블록은 늘 짝이 없다(AI/Data 확인 11/16).
+     * 두 쪽에 모두 있는 기간만 비교한다. 계획 대비만 해당한다: 새 제출의 전년 실적 블록은 계획에 짝이 없고
+     * (AI/Data 확인 11/16), 계획 쪽 다음 해 계획 블록은 새 제출의 추정·실적에 짝이 없다(S01 시연 확인 11/17).
      */
-    public boolean limitsToBaselinePeriods() {
-        return limitsToBaselinePeriods;
+    public boolean limitsToSharedPeriods() {
+        return limitsToSharedPeriods;
     }
 
     /** 짝짓기에 넣을 기준 쪽 칸 */
