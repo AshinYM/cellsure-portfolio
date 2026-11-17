@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
+import { MOCK_USER_KEY } from '../api/mock/shared'
+import { SessionProvider } from '../app/session'
 import { renderApp, versionId } from '../test/app'
 
 const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!
@@ -353,7 +355,16 @@ test('없는 주소는 없는 화면이라고 알린다', async () => {
 test('로그인하지 않았으면 로그인 화면을 보인다', async () => {
   renderApp('/', 'nobody')
 
-  expect(await screen.findByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
+  expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
+})
+
+test('실제 서버로 띄우면 Google로 로그인은 백엔드의 로그인 시작 주소로 간다', async () => {
+  installMockServer()
+  localStorage.setItem(MOCK_USER_KEY, 'nobody')
+  render(<SessionProvider><p>업무 화면</p></SessionProvider>)
+
+  expect((await screen.findByRole('link', { name: 'Google로 로그인' })).getAttribute('href')).toBe('/api/v1/auth/google')
+  expect(screen.queryByLabelText('목 사용자 전환')).toBeNull()
 })
 
 test('화면 테마를 바꾸면 저장되고 문서에 적용된다', async () => {
@@ -447,9 +458,17 @@ test('Agent 미리보기는 승인본 숫자에 출처 각주를 달고, 질문�
 test('목 서버에서는 로그인 화면에서 사용자를 골라 들어간다', async () => {
   renderApp('/', '')
 
-  expect(await screen.findByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Google로 로그인' })).toBeTruthy()
   select('목 사용자 전환', 'u-a1')
   expect(localStorage.getItem('cellsure.mock.user')).toBe('u-a1')
+})
+
+test('목 서버에서 Google로 로그인을 누르면 경영기획 담당자1로 들어간다', async () => {
+  renderApp('/', '')
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Google로 로그인' }))
+
+  expect(localStorage.getItem('cellsure.mock.user')).toBe('u-p1')
 })
 
 test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 보지 못한다', async () => {
