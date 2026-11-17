@@ -22,7 +22,7 @@ import generate_synthetic_opex as gen
 import monthly_set as ms
 
 SET_DIR = Path(os.environ.get("CELLSURE_SET_DIR", gen.DATA_DIR / "sets" / "E01_오류3"))
-TEAM_COL = "F"                                                   # OpEx 팀Code 열 (정답표 F13 등)
+TEAM_COL = "F"                                                   # OpEx 팀Code 열 (정답표 셀 주소의 열 글자)
 NAME = {"E24": "입력 칸이 아닌 곳의 입력(P열)", "E25": "팀코드 칸에 실본부코드", "F1": "'25 마감 실적 변동"}
 
 
