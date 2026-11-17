@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import tools.jackson.core.JacksonException;
@@ -22,7 +23,7 @@ public record TemplateLayout(
         BoundarySheet boundarySheet,
         List<DataSheet> dataSheets) {
 
-    static final JsonMapper JSON = JsonMapper.builder()
+    private static final JsonMapper JSON = JsonMapper.builder()
             .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
@@ -41,6 +42,24 @@ public record TemplateLayout(
             return JSON.readValue(in, TemplateLayout.class);
         } catch (IOException e) {
             throw new IllegalStateException("양식 설정 파일을 읽지 못했습니다: " + resource, e);
+        }
+    }
+
+    /** mapping_rules의 template_key(ATTACHMENT_1·2·3). 형식이 틀리면 IllegalArgumentException. */
+    public static String templateKey(String mappingRules) {
+        try {
+            return String.valueOf(JSON.readValue(mappingRules, Map.class).get("template_key"));
+        } catch (JacksonException | NullPointerException e) {
+            throw new IllegalArgumentException("양식 설정을 읽지 못했습니다.", e);
+        }
+    }
+
+    /** 첨부1 외 양식 설정(Attachment2Layout 등)을 같은 규칙(snake_case, 모르는 필드 거부)으로 읽는다. */
+    static <T> T read(String mappingRules, Class<T> type) {
+        try {
+            return JSON.readValue(mappingRules, type);
+        } catch (JacksonException | NullPointerException e) {
+            throw new IllegalArgumentException("양식 설정을 읽지 못했습니다.", e);
         }
     }
 

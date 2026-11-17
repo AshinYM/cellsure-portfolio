@@ -28,6 +28,7 @@ import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService.LoadResult;
  * CELL-91·129: AI/Data 첨부2 합성 샘플(CELL-80, 자회사 없음·2개)이 원본 양식 그대로 읽히는지 정합 조건으로 확인한다.
  * - 경고 없이 전부 인식, 법인 블록 4개(연결·별도·자회사1·2)
  * - 총액 기준 6줄의 모든 월·값 유형에서 연결 = 별도 + 자회사1 + 자회사2(파싱 가이드 6절 조건 2)
+ * - 상세PL 매출·영업비용·영업이익 월별 값 = 연결PL 별도 블록(조건 1)
  * - 2027 계획 연결 매출액 12개월 합 = 1,620억원(자회사 2개) / 1,370억원(자회사 없음, = 별도)
  * 샘플은 현업 양식 사본이라 저장소에 없다. CELLSURE_ATTACHMENT2_SAMPLE_DIR(샘플 xlsx 폴더)이 있을 때만 돈다.
  */
@@ -37,6 +38,8 @@ import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService.LoadResult;
 class Attachment2SampleLoadTest {
 
     static final List<String> GROSS_LINES = List.of("매출액", "영업비용", "영업이익", "EBITDA", "영업외손익", "세전이익");
+    /** 상세PL 줄 → 같은 값이어야 하는 연결PL 별도 블록 줄(파싱 가이드 6절 조건 1) */
+    static final Map<String, String> SAME_LINES = Map.of("매출(A)", "매출액", "영업비용(B)", "영업비용", "영업이익(A-B)", "영업이익");
     /** 1억원 = 100,000천원 */
     static final BigDecimal HUNDRED_MILLION = new BigDecimal("100000");
 
@@ -58,15 +61,7 @@ class Attachment2SampleLoadTest {
     private void assertLoaded(LoadResult result, String consolidatedSales2027Plan) {
         assertThat(result.warnings()).isEmpty();
         assertThat(result.recognizedCellCount()).isEqualTo(result.candidateCellCount()).isGreaterThan(1000);
-        Map<String, BigDecimal> amounts = jdbc.queryForList("""
-                select r.data_row_dimensions ->> 'entity' as entity, r.data_row_account_key as line,
-                       c.cell_value_period_start as month, c.cell_value_value_type as type,
-                       c.cell_value_normalized_value as amount
-                from cell_values c join data_rows r on r.data_row_id = c.data_row_id
-                where c.parse_run_id = ?
-                """, result.parseRunId()).stream()
-                .collect(Collectors.toMap(row -> row.get("entity") + "|" + row.get("line") + "|" + row.get("month")
-                        + "|" + row.get("type"), row -> (BigDecimal) row.get("amount")));
+        Map<String, BigDecimal> amounts = amounts(result, "1.연결PL");
         assertThat(amounts.keySet().stream().map(key -> key.split("\\|")[0]).distinct().sorted())
                 .containsExactly("별도", "연결", "자회사1", "자회사2");
 
@@ -86,6 +81,35 @@ class Attachment2SampleLoadTest {
                 .filter(e -> e.getKey().startsWith("연결|매출액|2027-") && e.getKey().endsWith("|PLAN"))
                 .map(Map.Entry::getValue).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(sales2027Plan).isEqualByComparingTo(new BigDecimal(consolidatedSales2027Plan).multiply(HUNDRED_MILLION));
+
+        // 정합 조건 1: 상세PL(별도) 주요 줄의 월별 계획 = 연결PL 별도 블록. 실적·추정은 2026 10~12월 성격 표기가 시트마다
+        // 달라(가이드 함정 3) 계획만 대조한다.
+        Map<String, BigDecimal> detail = amounts(result, "2.상세PL");
+        List<String> crossMismatches = detail.entrySet().stream()
+                .filter(e -> SAME_LINES.containsKey(e.getKey().split("\\|")[1]) && e.getKey().endsWith("|PLAN"))
+                .filter(e -> {
+                    String[] key = e.getKey().split("\\|");
+                    BigDecimal separate = amounts.get("별도|" + SAME_LINES.get(key[1]) + "|" + key[2] + "|" + key[3]);
+                    return separate == null || separate.compareTo(e.getValue()) != 0;
+                })
+                .map(Map.Entry::getKey).toList();
+        assertThat(detail.keySet()).anyMatch(key -> key.startsWith("별도|매출(A)|"));
+        assertThat(crossMismatches).isEmpty();
+    }
+
+    /** 시트의 금액 칸. 키는 구역|계정 경로|월|값 유형이다(상세PL은 "기타1"처럼 같은 라벨이 여러 부모 아래 있다). */
+    private Map<String, BigDecimal> amounts(LoadResult result, String sheet) {
+        return jdbc.queryForList("""
+                select r.data_row_dimensions ->> 'section' as section, r.data_row_dimensions ->> 'path' as line,
+                       c.cell_value_period_start as month, c.cell_value_value_type as type,
+                       c.cell_value_normalized_value as amount
+                from cell_values c
+                join data_rows r on r.data_row_id = c.data_row_id
+                join version_sheets s on s.version_sheet_id = r.version_sheet_id
+                where c.parse_run_id = ? and s.version_sheet_sheet_name = ? and c.cell_value_value_kind = 'AMOUNT'
+                """, result.parseRunId(), sheet).stream()
+                .collect(Collectors.toMap(row -> row.get("section") + "|" + row.get("line") + "|" + row.get("month")
+                        + "|" + row.get("type"), row -> (BigDecimal) row.get("amount")));
     }
 
     private LoadResult load(String fileNamePart, long revision) throws IOException {
