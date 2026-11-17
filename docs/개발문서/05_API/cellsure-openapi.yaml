@@ -6,6 +6,7 @@ info:
     인증 생략을 의미하지 않음. 고도화 부록 제외. 2026-11-09 정렬은 시나리오 현재 상태 스냅샷, 자기 파일 승인·반려 금지(SELF_REVIEW_FORBIDDEN), 갭 분석 비교 기준 5종, Contingency 규칙 확정, 연결 합산 조회(API-AG-09) 반영.
     2026-11-13 AD-01~16 정렬 — 정규 금액 천원, 월 금액 빈칸 0 계산과 사용자 알림, 형식 오류 제출 파일 단위 차단·중복 키 의심 비차단/내용상 경고 후 갭 지속, 임계 초과(>), 기준값 0 증감액, 칸 단위 요청 중복 방지. 나머지 제안·미결은 기획서 §6.3.1 유지.
     2026-11-16 정렬 — 사용자 설정 공통 임계, MVP 예외 금액 판정, 중복 비교 키 비차단 확인 필요. 전송 구조와 미결 저장 규격은 유지.
+    2026-11-17 PM 결정 — MLflow 기록은 MVP 통합 이후. MVP 평가 측정·결과 파일 기록 유지. Metric.mlflow_run_id는 null 허용.
 servers:
 - url: /api/v1
 paths:
@@ -5106,7 +5107,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: ERD 평가 테이블 없음. MLflow 연동·필드 연결 TBD(D-22), 인식률 분모 TBD(D-08). MVP-2 갭 재현율만 추가; Agent 지표 제외.'
+        11/17 PM 결정: MVP 평가 측정은 유지하고 결과 파일로 기록하며, MLflow 기록은 MVP 통합 이후로 미룬다. MVP의 Metric.mlflow_run_id는 null이고 MLflow 조회 필터는 생략한다. 미결: ERD 평가 테이블 없음. 결과 파일 형식·조회 연결과 통합 이후 MLflow 연동·필드 연결 TBD(D-22), 인식률 분모 TBD(D-08). MVP-2 갭 재현율만 추가; Agent 지표 제외.'
       tags:
       - QA
       x-api-id: API-QA-01
@@ -5130,16 +5131,16 @@ paths:
         schema:
           type: string
           description: 합성 데이터셋 선택
-          x-erd: MLflow
+          x-erd: MVP 결과 파일; 통합 이후 MLflow
         description: 합성 데이터셋 선택
       - name: mlflow_run_id
         in: query
         required: false
         schema:
           type: string
-          description: 측정 회차 선택
-          x-erd: MLflow
-        description: 측정 회차 선택
+          description: MLflow 측정 실행 선택. MVP 기간에는 생략, 통합 이후 연동
+          x-erd: MVP 통합 이후 MLflow
+        description: MLflow 측정 실행 선택. MVP 기간에는 생략, 통합 이후 연동
       - *id001
       - *id002
       responses:
@@ -7978,47 +7979,49 @@ components:
         dataset_id:
           type: string
           description: 합성 데이터셋 식별자
-          x-erd: MLflow; ERD 테이블 없음
+          x-erd: MVP 결과 파일; 통합 이후 MLflow; ERD 테이블 없음
         mlflow_run_id:
-          type: string
-          description: 측정 실행
-          x-erd: MLflow
+          type:
+          - string
+          - 'null'
+          description: MLflow 측정 실행. MVP 기간에는 null, 통합 이후 연동. 로컬 측정 회차 ID로 대체하지 않음
+          x-erd: MVP 통합 이후 MLflow
         metric_name:
           type: string
           description: MVP-1 인식률·칸 판독·단위/음수 변환 정확도, MVP-2 심은 갭 재현율. 전송 코드 TBD(D-22)
-          x-erd: MLflow
+          x-erd: MVP 결과 파일; 통합 이후 MLflow
         template_id:
           type: string
           description: 양식 · bigint를 정밀도 손실 없이 문자열 전송
-          x-erd: templates.template_id; MLflow 태그 연결 미결
+          x-erd: templates.template_id; 결과 파일·통합 이후 MLflow 연결 미결
           pattern: ^[0-9]+$
         document_version_id:
           type: string
           description: 대상 버전 · bigint를 정밀도 손실 없이 문자열 전송
-          x-erd: document_versions.document_version_id; MLflow 태그 연결 미결
+          x-erd: document_versions.document_version_id; 결과 파일·통합 이후 MLflow 연결 미결
           pattern: ^[0-9]+$
         numerator:
           type:
           - integer
           - 'null'
           description: 측정 분자. 분모·평가 정의 TBD(D-08), TBD(D-22)
-          x-erd: MLflow
+          x-erd: MVP 결과 파일; 통합 이후 MLflow
         denominator:
           type:
           - integer
           - 'null'
           description: 측정 분모
-          x-erd: MLflow
+          x-erd: MVP 결과 파일; 통합 이후 MLflow
         ratio:
           type:
           - string
           - 'null'
           description: 실측 비율 Decimal 문자열; 목표값 없음
-          x-erd: MLflow 파생
+          x-erd: 결과 파일 측정값 파생; 통합 이후 MLflow
         measured_at:
           type: string
           description: 측정 시각
-          x-erd: MLflow
+          x-erd: MVP 결과 파일; 통합 이후 MLflow
           format: date-time
       additionalProperties: false
       description: ''
