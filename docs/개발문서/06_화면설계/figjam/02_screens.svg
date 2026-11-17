@@ -352,9 +352,9 @@
     </text>
     <rect x="3936" y="468.45" width="428" height="119.0" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
     <text x="3948" y="493.45" fill="#172033" font-size="15" font-weight="400">
-      <tspan x="3948" dy="0">(B) 비율 표: 지표, 양식, 대상 버전, 분자, 분모, 비</tspan>
-      <tspan x="3948" dy="23.25">율, 측정 시각, MLflow 실행 ID / 지표 행: 인식률,</tspan>
-      <tspan x="3948" dy="23.25">칸 단위 판독 정확도, 단위·음수 변환 정확도(MVP-1),</tspan>
+      <tspan x="3948" dy="0">(B) 결과 파일: 지표·양식·대상 버전·분자·분모·비율</tspan>
+      <tspan x="3948" dy="23.25">측정 시각 / MLflow는 MVP 통합 이후</tspan>
+      <tspan x="3948" dy="23.25">인식률·칸 판독·단위/음수 변환 정확도(MVP-1)</tspan>
       <tspan x="3948" dy="23.25">심은 갭 재현율(MVP-2)</tspan>
     </text>
     <rect x="3936" y="599.45" width="428" height="72.5" rx="6" fill="#E5E7EB" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="7 5" />
