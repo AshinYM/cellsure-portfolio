@@ -22,6 +22,7 @@
 | `monthly_set.py` | 월별 연간 세트 S02의 12개월 체인 계산(순수 계산, 엑셀·CSV 없음): 값 규칙, 변경 선택, 갭 정답 행 |
 | `generate_monthly_set.py` | S02 생성: 5조직 × 12개월 = xlsx 60개, 정답표 2개, `manifest.csv`, `변경목록.csv`. `verify`로 재계산한 파일을 대조 |
 | `recalc_excel.py` | 만든 xlsx를 엑셀(macOS)에서 열어 재계산·저장하고 작성자를 `synthetic`으로 되돌린다 |
+| `basis_text.py` | 산출근거 문장 생성(CELL-73). 계정별 수량·단가 표와 `make_basis()`. 수량 × 단가 × 12개월 + 조정의 합이 그 줄의 연간 계획과 정확히 맞는다(SR-T2) |
 | `answer_key_columns.py` | 정답표에 덧붙이는 갭 종류 세 열(`gap_comparison_comparison_kind`, `baseline_value_type`, `current_value_type`) |
 | `profile_loader.py` | `threshold_profile.json`을 읽고 검증한다. 단위는 `KRW_THOUSAND`(천원)만 받는다 |
 | `threshold_profile.json` | 갭 임계 프로파일 `SYN-01`(역할 B 소유). **합성 샘플용 가정**이며 현업 기준이 아니다 |
