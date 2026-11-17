@@ -89,7 +89,7 @@ test('갭이 없는 시트에서는 갭 전체 선택을 누를 수 없다', asy
 test('올리지 못한 이유는 한 번만 말한다', async () => {
   renderApp('/upload?ledger=led-b', 'u-b1')
 
-  fireEvent.click(await screen.findByRole('button', { name: '손상된 파일' }))
+  fireEvent.change(await screen.findByLabelText('회신 파일'), { target: { files: [new File([''], '합성_손상.xlsx')] } })
   fireEvent.click(screen.getByRole('button', { name: '업로드' }))
 
   const alert = (await screen.findByText(/파일을 읽을 수 없습니다/)).closest('[role="alert"]')!

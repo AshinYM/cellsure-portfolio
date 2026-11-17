@@ -358,7 +358,7 @@ test('로그인하지 않았으면 로그인 화면을 보인다', async () => {
   expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
 })
 
-test('실제 서버로 띄우면 Google로 로그인은 백엔드의 로그인 시작 주소로 간다', async () => {
+test('Google로 로그인은 백엔드의 로그인 시작 주소로 간다', async () => {
   installMockServer()
   localStorage.setItem(MOCK_USER_KEY, 'nobody')
   render(<SessionProvider><p>업무 화면</p></SessionProvider>)
@@ -439,36 +439,18 @@ test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진�
   expect(server.db.memberships.find((m) => m.app_user_id === 'u-a2')?.organization_member_active).toBe(false)
 })
 
-test('조직 담당자는 사용자 관리와 Agent 미리보기를 볼 수 없다', async () => {
+test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
   renderApp('/users', 'u-a1')
 
   expect(await screen.findByText('볼 수 없는 화면입니다')).toBeTruthy()
   expect(screen.queryByRole('link', { name: '사용자 관리' })).toBeNull()
 })
 
-test('Agent 미리보기는 승인본 숫자에 출처 각주를 달고, 질문은 아직 받지 않는다', async () => {
+test('목업이던 Agent 미리보기 화면은 없다', async () => {
   renderApp('/agent')
 
-  const footnote = await screen.findByRole('link', { name: /ORG-A · 첨부1 · 2026 · 승인본 v1 · OpEx 세부\(예시\) E1/ })
-  expect(footnote.getAttribute('href')).toBe('/baseline?ledger=led-a')
-  expect(screen.getByText(/기준 버전 값은/).textContent).toContain('100')
-  expect((screen.getByLabelText('질문') as HTMLTextAreaElement).disabled).toBe(true)
-})
-
-test('목 서버에서는 로그인 화면에서 사용자를 골라 들어간다', async () => {
-  renderApp('/', '')
-
-  expect(await screen.findByRole('button', { name: 'Google로 로그인' })).toBeTruthy()
-  select('목 사용자 전환', 'u-a1')
-  expect(localStorage.getItem('cellsure.mock.user')).toBe('u-a1')
-})
-
-test('목 서버에서 Google로 로그인을 누르면 경영기획 담당자1로 들어간다', async () => {
-  renderApp('/', '')
-
-  fireEvent.click(await screen.findByRole('button', { name: 'Google로 로그인' }))
-
-  expect(localStorage.getItem('cellsure.mock.user')).toBe('u-p1')
+  expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Agent 미리보기' })).toBeNull()
 })
 
 test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 보지 못한다', async () => {
@@ -476,29 +458,6 @@ test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 
 
   expect(await screen.findByText('역할 지정을 기다리고 있습니다')).toBeTruthy()
   expect(screen.queryByRole('link', { name: '제출 현황' })).toBeNull()
-})
-
-test('목 데이터 초기화는 확인을 받은 뒤 저장 기록을 지운다', async () => {
-  renderApp('/validation')
-  sessionStorage.setItem('cellsure.mock.db.v1', '{}')
-
-  // 계정 메뉴(팝오버) 안에 있어 닫힌 상태에서는 접근성 트리에 없다.
-  fireEvent.click(await screen.findByRole('button', { name: '목 데이터 초기화', hidden: true }))
-  expect(sessionStorage.getItem('cellsure.mock.db.v1')).toBe('{}')
-  fireEvent.click(within(screen.getByRole('dialog', { hidden: true })).getByRole('button', { name: '초기화', hidden: true }))
-
-  expect(sessionStorage.getItem('cellsure.mock.db.v1')).toBeNull()
-})
-
-test('목 서버에서는 합성 파일을 골라 넣어 업로드한다', async () => {
-  const server = renderApp('/upload?ledger=led-b', 'u-b1')
-
-  fireEvent.click(await screen.findByRole('button', { name: '확인 필요 칸이 있는 파일' }))
-  expect(screen.getByText('합성_확인필요.xlsx')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '업로드' }))
-
-  expect(await screen.findByText(/확인 필요 1칸은 사람이 봐야 합니다/)).toBeTruthy()
-  expect(server.db.versions.filter((v) => v.ledger_id === 'led-b')).toHaveLength(3)
 })
 
 test('경영기획은 자기 역할을 스스로 바꿀 수 없다', async () => {

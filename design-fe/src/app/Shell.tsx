@@ -6,17 +6,14 @@ import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdes
 import { Theme as AstryxTheme } from '@astryxdesign/core/theme'
 import { TopNav } from '@astryxdesign/core/TopNav'
 import { neutralTheme } from '@astryxdesign/theme-neutral/built'
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { MOCK_DB_KEY } from '../api/mock/shared'
 import mascotMark from '../assets/mascot-mark.png'
 import { Icon, ICON_COMPONENTS, type IconName } from '../components/Icon'
-import { Dialog } from '../components/ui'
 import { label } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 import { Finder } from './Finder'
 import { useTheme, type Theme } from './hooks'
-import { MockUserSwitch } from './MockUser'
 import { crumbOf, NAV, type NavGroup } from './nav'
 import { useCurrentCycle, useSession } from './session'
 
@@ -62,19 +59,6 @@ function Navigation({ groups, pathname }: { groups: NavGroup[]; pathname: string
   )
 }
 
-/** 목 DB를 시드로 되돌린다. 이 탭에서 올린 버전·소명·판단이 모두 사라지므로 확인을 받는다. */
-function ResetDialog({ onClose }: { onClose: () => void }) {
-  const reset = () => {
-    sessionStorage.removeItem(MOCK_DB_KEY)
-    window.location.assign('/')
-  }
-  return (
-    <Dialog title="목 데이터를 처음 상태로 되돌립니다" onClose={onClose} actions={<button type="button" className="btn danger" onClick={reset}>초기화</button>}>
-      <p>이 탭에서 올린 버전, 쓴 소명, 승인·반려 기록이 모두 사라지고 합성 시드로 돌아갑니다.</p>
-    </Dialog>
-  )
-}
-
 const THEMES: Array<[code: Theme, text: string, icon: IconName]> = [['system', '시스템 설정', 'monitor'], ['light', '라이트', 'sun'], ['dark', '다크', 'moon']]
 
 /** 화면 테마. 메뉴 안에 숨기지 않고 상단 바에 늘 보이게 둔다. */
@@ -88,10 +72,9 @@ function ThemeSwitch({ theme, setTheme }: { theme: Theme; setTheme: (theme: Them
   )
 }
 
-/** 오른쪽 위 계정 메뉴: 내가 누구인지. 목 서버일 때는 시연 도구(사용자 전환, 초기화)도 여기에 모은다. */
-function UserMenu({ mock, scope }: { mock: boolean; scope: string }) {
+/** 오른쪽 위 계정 메뉴: 내가 누구인지. */
+function UserMenu({ scope }: { scope: string }) {
   const { identity } = useSession()
-  const [isResetting, setIsResetting] = useState(false)
   const id = useId()
   const name = identity.user.app_user_display_name
   return (
@@ -102,22 +85,13 @@ function UserMenu({ mock, scope }: { mock: boolean; scope: string }) {
       </button>
       <div id={id} popover="auto" className="menu">
         <p className="menu-who"><b>{name}</b>{label(identity.user.app_user_role)} · {scope}</p>
-        {mock && (
-          <div className="demo-tools">
-            <p>시연용 목 데이터입니다. 실제 서버가 아니며, 이 탭을 닫으면 사라집니다.</p>
-            <MockUserSwitch current={identity.user.app_user_id} />
-            <button type="button" className="btn" onClick={() => setIsResetting(true)}>목 데이터 초기화</button>
-          </div>
-        )}
       </div>
-      {/* 확인 상자는 메뉴 밖에 둔다. 메뉴 안에 두면 메뉴가 닫힐 때 함께 가려진다. */}
-      {isResetting && <ResetDialog onClose={() => setIsResetting(false)} />}
     </>
   )
 }
 
 /** 화면 틀: 왼쪽 내비 + 상단 바(지금 어디인지 · 어느 회차인지 · 누구인지) + 본문. Astryx AppShell이 본문 랜드마크(main)와 본문 바로가기를 만든다. */
-export function Shell({ children, mock }: { children: ReactNode; mock: boolean }) {
+export function Shell({ children }: { children: ReactNode }) {
   const { identity, isPlanning, orgName } = useSession()
   const cycle = useCurrentCycle()
   const [theme, setTheme] = useTheme()
@@ -134,11 +108,10 @@ export function Shell({ children, mock }: { children: ReactNode; mock: boolean }
       endContent={
         <div className="bar-end">
           <Finder items={groups.flatMap((navGroup) => navGroup.items)} />
-          {mock && <span className="chip demo">시연용 목 데이터</span>}
           {cycle && <span className="chip" title="지금 보고 있는 회차">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</span>}
           <Link className="btn quiet" to="/welcome"><Icon name="guide" size={16} />사용 안내</Link>
           <ThemeSwitch theme={theme} setTheme={setTheme} />
-          <UserMenu mock={mock} scope={scope} />
+          <UserMenu scope={scope} />
         </div>
       }
     />

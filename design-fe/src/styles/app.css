@@ -87,7 +87,6 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .crumb i { font-style: normal; opacity: 0.5; }
 .bar-end { display: flex; align-items: center; gap: 8px; }
 .chip { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-1); font-weight: 550; color: var(--ink-2); white-space: nowrap; }
-.chip.demo { border-color: color-mix(in srgb, var(--gap) 45%, transparent); background: var(--gap-soft); color: var(--gap-ink); }
 .userbtn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 4px; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; cursor: pointer; text-align: left; transition: background-color 120ms var(--ease); }
 .userbtn:hover { background: var(--surface); }
 .avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-1); font-weight: 700; }
@@ -98,8 +97,6 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .menu:popover-open { display: grid; gap: 12px; animation: rise 140ms var(--ease); }
 .menu label { display: grid; gap: 4px; font-size: var(--fs-1); font-weight: 600; color: var(--muted); }
 .menu select { width: 100%; }
-.menu .demo-tools { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
-.menu .demo-tools > p { font-size: var(--fs-1); color: var(--muted); }
 .main { min-width: 0; min-height: 100%; background: var(--bg); padding: 24px 28px 64px; }
 .main.fill { height: calc(100dvh - var(--bar)); display: flex; flex-direction: column; padding: 16px 28px 16px; overflow: hidden; }
 
@@ -416,8 +413,6 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .gate h1 { font-size: var(--fs-4); font-weight: 700; letter-spacing: -0.02em; }
 .gate p { font-size: var(--fs-2); color: var(--ink-2); text-wrap: pretty; }
 .gate .btn { min-height: 38px; padding: 0 16px; font-size: var(--fs-2); }
-.gate-mock { width: 100%; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: var(--fs-1); }
-.gate-mock label { display: grid; gap: 4px; color: var(--muted); font-weight: 600; }
 
 /* 사용 안내(온보딩): 서비스 한 문장 → 내가 할 일 순서 → 화면 읽는 법 → 용어 */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: center; padding: 28px 32px; border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); border-radius: 14px; background: var(--sage); color: var(--sage-ink); }
@@ -448,13 +443,6 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .terms > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .terms dt { font-size: var(--fs-2); font-weight: 650; }
 .terms dd { margin: 0; font-size: var(--fs-2); color: var(--ink-2); }
-
-/* Agent 미리보기: 대화 목록 + 대화 */
-.chat { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
-.chat h2 { margin-bottom: 8px; font-size: var(--fs-1); font-weight: 600; color: var(--muted); }
-.chat .ask { width: fit-content; margin: 0 0 16px auto; border-radius: 12px 12px 3px 12px; background: var(--sage); color: var(--sage-ink); }
-.chat .answer { margin-bottom: 8px; font-size: var(--fs-3); color: var(--ink); }
-.chat .answer b { font-weight: 750; font-variant-numeric: tabular-nums; }
 
 /* 마스코트의 한마디: 업무 홈, 처리 중, 빈 목록처럼 안내가 필요한 자리에만 쓴다. 숫자를 읽는 표 안에는 넣지 않는다 */
 .guide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 16px 16px; margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); border-radius: 12px; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-2); }
@@ -516,7 +504,6 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .flow li::before { content: counter(flow); grid-row: span 2; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-1); font-weight: 700; }
 .flow b { font-weight: 650; }
 .flow span { font-size: var(--fs-2); color: var(--ink-2); text-wrap: pretty; }
-.chat > .panel p { max-width: 64ch; }
 
 /* 움직임은 "무엇이 바뀌었는지"를 알리는 데만 쓴다: 화면이 바뀜, 고른 줄의 상세가 바뀜 */
 .main { animation: enter 200ms var(--ease); }
@@ -528,7 +515,7 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
   .split > .inspector { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   .main.fill { height: auto; overflow: visible; }
   .grid-scroll { max-height: 60dvh; }
-  .lineage, .chat, .wide-first, .home, .upload-layout { grid-template-columns: 1fr; }
+  .lineage, .wide-first, .home, .upload-layout { grid-template-columns: 1fr; }
   .hero { grid-template-columns: 1fr; }
   .hero img { width: 110px; order: -1; }
 }
