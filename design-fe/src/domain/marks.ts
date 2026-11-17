@@ -20,6 +20,9 @@ export interface GapEntry {
   removed?: true
 }
 
+/** 소명 대상으로 고른 갭의 키. 없어진 줄은 격자에 칸이 없어, 이번 버전의 같은 주소 칸과 섞이지 않게 따로 적는다. */
+export const selectionKey = (entry: GapEntry): string => (entry.removed ? `removed:${entry.cellId}` : entry.address)
+
 /** 소명 원문(조직 담당자가 쓴 최신 개정)과 경영기획 정리본(최신). */
 export function splitRevisions(view: ReasonView) {
   const original = view.revisions.filter((r) => r.reason_revision_reason_kind === REASON_KIND.ORIGINAL).at(-1)

@@ -168,7 +168,7 @@ function GapDetail({ gap, reviewTo, back }: { gap: Gap; reviewTo: string | undef
   const line = (code: string, found: Comparison | undefined) => (
     <div key={code} style={{ display: 'contents' }}>
       <dt>{kindOf(code).name}</dt>
-      {found ? <><dd className="path">{kindOf(code).base} <b>{formatAmount(found.baseline)}</b> → 이번 제출 <b>{gap.removed ? '없음' : formatAmount(gap.current)}</b></dd><dd><Delta value={found.delta} /> <span className="muted">{formatDeltaRate(found.rate)}</span></dd></> : <dd className="path" style={{ gridColumn: 'span 2' }}>{kindOf(code).name} 갭 없음</dd>}
+      {found ? <><dd className="path">{kindOf(code).base} <b>{formatAmount(found.baseline)}</b> → <span>이번 제출 <b>{gap.removed ? '없음' : formatAmount(gap.current)}</b></span></dd><dd><Delta value={found.delta} /> <span className="muted">{formatDeltaRate(found.rate)}</span></dd></> : <dd className="path" style={{ gridColumn: 'span 2' }}>{kindOf(code).name} 갭 없음</dd>}
     </div>
   )
   return (

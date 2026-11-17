@@ -4,7 +4,7 @@ import { api } from '../../api/endpoints'
 import { Banner, Delta, Field, useAction, useToast } from '../../components/ui'
 import { REVIEW_ACTION, WORKFLOW } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
-import type { GapEntry } from '../../domain/marks'
+import { selectionKey, type GapEntry } from '../../domain/marks'
 import { GapList, ReasonList } from './GapList'
 import { isReviewRequested, type VersionData } from './useVersionData'
 import type { Jump } from './VersionWorkspace'
@@ -21,14 +21,16 @@ type Props = {
   reload: () => void
 }
 
-type ComposerProps = { versionId: string; inSheet: GapEntry[]; selection: ReadonlySet<string>; onSelect: (next: Set<string>) => void; reload: () => void }
+/** candidates: 이 시트의 갭과, 시트에 속하지 않는 없어진 줄의 갭 */
+type ComposerProps = { versionId: string; candidates: GapEntry[]; selection: ReadonlySet<string>; onSelect: (next: Set<string>) => void; reload: () => void }
 
 /** 고른 갭 셀을 묶어 소명을 쓴다. 금액은 입력받지 않고 저장 뒤 서버가 계정별로 요약한다(FR-M3-08). */
-function Composer({ versionId, inSheet, selection, onSelect, reload }: ComposerProps) {
+function Composer({ versionId, candidates, selection, onSelect, reload }: ComposerProps) {
   const [content, setContent] = useState('')
   const save = useAction()
   const notify = useToast()
-  const selected = inSheet.filter((e) => selection.has(e.address))
+  const inSheet = candidates.filter((e) => !e.removed)
+  const selected = candidates.filter((e) => selection.has(selectionKey(e)))
   const saveReason = () => save.run(async () => {
     await api.saveReason(versionId, { reason_revision_content: content, gap_cell_ids: selected.flatMap((e) => e.gapIds) })
     setContent('')
@@ -40,16 +42,16 @@ function Composer({ versionId, inSheet, selection, onSelect, reload }: ComposerP
     <section className="section">
       <h2>소명 작성<small>선택 {selected.length}칸</small></h2>
       <div className="row-actions" style={{ marginBottom: 10 }}>
-        <button type="button" className="btn" disabled={inSheet.length === 0} onClick={() => onSelect(new Set(inSheet.map((e) => e.address)))}>이 시트의 갭 전체 선택</button>
+        <button type="button" className="btn" disabled={inSheet.length === 0} onClick={() => onSelect(new Set([...selection, ...inSheet.map((e) => e.address)]))}>이 시트의 갭 전체 선택</button>
         <button type="button" className="btn quiet" onClick={() => onSelect(new Set())} disabled={selection.size === 0}>선택 해제</button>
       </div>
       {selected.length === 0 ? (
-        <p className="muted" style={{ marginBottom: 10 }}>{inSheet.length === 0 ? '이 시트에는 갭이 없습니다.' : '격자에서 갭 셀을 누르거나 끌어서 고르세요. Ctrl(⌘)을 누른 채 누르면 여러 칸을 따로 고를 수 있습니다.'}</p>
+        <p className="muted" style={{ marginBottom: 10 }}>{inSheet.length === 0 ? '이 시트에는 갭이 없습니다.' : '격자에서 갭 셀을 누르거나 끌어서 고르세요. Ctrl(⌘)을 누른 채 누르면 여러 칸을 따로 고를 수 있습니다.'}{candidates.length > inSheet.length && ' 없어진 줄은 위 갭 셀 목록에서 눌러 고릅니다.'}</p>
       ) : (
         <dl className="kv" style={{ marginBottom: 10 }}>
           {selected.map((entry) => (
             <div key={entry.cellId} style={{ display: 'contents' }}>
-              <dt><span className="mono">{entry.address}</span> {entry.account}</dt>
+              <dt><span className="mono">{entry.removed ? '삭제' : entry.address}</span> {entry.account}</dt>
               <dd><Delta value={entry.planDelta ?? entry.estimateDelta} /></dd>
             </div>
           ))}
@@ -99,6 +101,12 @@ export function AuthorPanel({ data, entries, sheetId, selection, onSelect, onJum
   const editable = version.document_version_workflow_status === WORKFLOW.PENDING
   const rejection = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.REJECT).at(-1)
   const pick = (entry: GapEntry) => {
+    if (entry.removed) {
+      // 격자에 칸이 없어 옮겨 가지 않고, 이미 고른 칸에 더하거나 뺀다.
+      const key = selectionKey(entry)
+      onSelect(new Set(selection.has(key) ? [...selection].filter((k) => k !== key) : [...selection, key]))
+      return
+    }
     onJump(entry.sheetId, entry.address)
     if (editable) onSelect(new Set([entry.address]))
   }
@@ -111,9 +119,9 @@ export function AuthorPanel({ data, entries, sheetId, selection, onSelect, onJum
       )}
       <section className="section">
         <h2>갭 셀<small>누르면 격자에서 그 칸으로 갑니다</small></h2>
-        <GapList entries={entries} isSelected={(entry) => entry.sheetId === sheetId && selection.has(entry.address)} onPick={pick} />
+        <GapList entries={entries} isSelected={(entry) => (entry.removed || entry.sheetId === sheetId) && selection.has(selectionKey(entry))} canPickRemoved={editable} onPick={pick} />
       </section>
-      {editable && <Composer versionId={version.document_version_id} inSheet={entries.filter((e) => e.sheetId === sheetId)} selection={selection} onSelect={onSelect} reload={reload} />}
+      {editable && <Composer versionId={version.document_version_id} candidates={entries.filter((e) => e.removed || e.sheetId === sheetId)} selection={selection} onSelect={onSelect} reload={reload} />}
       <section className="section">
         <h2>소명 목록<small>누르면 연결된 셀이 강조됩니다</small></h2>
         <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
