@@ -282,7 +282,7 @@ class AggregateIntegrationTest {
     }
 
     @Test
-    void 첨부2는_머리글로_월_칸을_찾고_연간_빈칸은_빼며_글자_금액은_확인_필요로_적재한다() {
+    void 첨부2는_머리글로_월_칸을_찾고_연간은_월_합계와_대조하며_글자_금액은_확인_필요로_적재한다() {
         long company = ledger(attachment2Template(), YEAR);
 
         LoadResult result = loadAttachment2(company, attachment2(1, 0.5));
@@ -290,16 +290,17 @@ class AggregateIntegrationTest {
         // 연결 매출액·영업비용·내부거래 매출 각 2칸(5·6월, 연간 제외) + 자회사1 매출액 글자 1칸(빈 6월 제외)
         assertThat(result.candidateCellCount()).isEqualTo(7);
         assertThat(result.recognizedCellCount()).isEqualTo(6);
-        assertThat(result.warnings()).extracting(w -> w.code(), w -> w.cell())
-                .containsExactly(tuple(ParseWarningCode.VALUE_NOT_NUMERIC, "H12"));
+        assertThat(result.warnings()).extracting(w -> w.code(), w -> w.cell()).containsExactly(
+                tuple(ParseWarningCode.SUM_MISMATCH, "G10"),
+                tuple(ParseWarningCode.VALUE_NOT_NUMERIC, "H12"),
+                tuple(ParseWarningCode.SHEET_MISSING, null));
         assertThat(jdbc.queryForList("""
                 select r.data_row_business_key from data_rows r where r.parse_run_id = ? order by r.data_row_source_row
                 """, String.class, result.parseRunId())).containsExactly(
                 "1.연결PL|연결|매출액", "1.연결PL|연결|영업비용", "1.연결PL|연결|매출", "1.연결PL|자회사1|매출액");
 
-        LoadResult missing = loadAttachment2(company, emptyWorkbook());
-        assertThat(missing.candidateCellCount()).isZero();
-        assertThat(missing.warnings()).extracting(w -> w.code()).containsExactly(ParseWarningCode.SHEET_MISSING);
+        // 양식 판별(FR-E1-02): 고른 양식의 시트가 하나도 없으면 다른 양식 파일로 보고 거부한다
+        assertRejected(() -> loadAttachment2(company, emptyWorkbook()), ErrorCode.UNREADABLE_FILE);
     }
 
     private long attachment2Template() {
@@ -346,7 +347,8 @@ class AggregateIntegrationTest {
 
     /**
      * 첨부2 1.연결PL 축소판(억원). G열 연간, H·I열 2099년 계획 5·6월. 연결 블록 매출액(5월 salesMay, 6월 2),
-     * 영업비용(5월 opexMay, 6월 1), 내부거래 매출, 자회사1 블록 매출액(5월 글자 "△12", 6월 빈칸).
+     * 영업비용(5월 opexMay, 6월 1), 내부거래 매출(연간 15 ≠ 7+7), 자회사1 블록 매출액(5월 글자 "△12", 6월 빈칸).
+     * 2.상세PL 시트는 없다.
      */
     private static byte[] attachment2(double salesMay, double opexMay) {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -366,10 +368,12 @@ class AggregateIntegrationTest {
             put(sheet, "H7", salesMay);
             put(sheet, "I7", 2);
             put(sheet, "C8", "영업비용");
+            put(sheet, "G8", opexMay + 1);
             put(sheet, "H8", opexMay);
             put(sheet, "I8", 1);
             put(sheet, "B9", "  내부 거래");
             put(sheet, "C10", "매출");
+            put(sheet, "G10", 15);
             put(sheet, "H10", 7);
             put(sheet, "I10", 7);
             put(sheet, "A11", "자회사1");

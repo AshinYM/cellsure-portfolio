@@ -4,6 +4,7 @@
 -- 실행(be/cellsure에서, 마이그레이션을 마친 DB):
 --   psql -h localhost -d cellsure -v layout="$(cat src/main/resources/template-layouts/attachment1.json)" -f db/seed/dev_seed.sql
 -- 첨부2(연결 합산, CELL-129)도 쓰려면 -v layout2="$(cat src/main/resources/template-layouts/attachment2.json)"를 더한다.
+-- 첨부3(CELL-91)도 쓰려면 -v layout3="$(cat src/main/resources/template-layouts/attachment3.json)"를 더한다.
 --
 -- 다시 실행해도 이미 있는 행은 건너뛴다(자연 키 ON CONFLICT DO NOTHING).
 -- 값은 모두 합성이다. 갭 기준은 AI/Data 합성 프로필(ai-data/threshold_profile.json, SYN-01)을 따른다.
@@ -120,6 +121,29 @@ SELECT o.organization_id, t.template_id, 2026, o.organization_name || ' 첨부2 
 FROM organizations o
 JOIN templates t ON t.template_key = 'ATTACHMENT_2'
 WHERE o.organization_key = 'SUB-A'
+ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
+\endif
+
+-- 첨부3 양식과 조직A의 첨부3 원장(2027 CapEx 경영계획). 승인 흐름 없이 업로드·적재·인식 결과까지만 쓴다(PARSE_ONLY, FR-E1-04).
+\if :{?layout3}
+INSERT INTO templates (template_key, template_name, template_subject_kind, template_workflow_scope)
+VALUES ('ATTACHMENT_3', '첨부3 CapEx 경영계획', 'TEAM', 'PARSE_ONLY')
+ON CONFLICT (template_key) DO NOTHING;
+
+INSERT INTO template_revisions (template_id, template_revision_revision_no, template_revision_mapping_rules,
+                                template_revision_status, confirmed_by_app_user_id, template_revision_confirmed_at,
+                                template_revision_gap_error_rules, created_by_app_user_id)
+SELECT t.template_id, 1, :'layout3'::jsonb, 'CONFIRMED', u.app_user_id, now(), '{}'::jsonb, u.app_user_id
+FROM templates t
+JOIN app_users u ON u.app_user_oauth_subject = 'dev-planner-1'
+WHERE t.template_key = 'ATTACHMENT_3'
+ON CONFLICT (template_id, template_revision_revision_no) DO NOTHING;
+
+INSERT INTO ledgers (organization_id, template_id, ledger_planning_year, ledger_name)
+SELECT o.organization_id, t.template_id, 2027, o.organization_name || ' 첨부3 2027'
+FROM organizations o
+JOIN templates t ON t.template_key = 'ATTACHMENT_3'
+WHERE o.organization_key = :'org_a'
 ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 \endif
 

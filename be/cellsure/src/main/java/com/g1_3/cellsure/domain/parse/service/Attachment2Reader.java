@@ -1,13 +1,17 @@
 package com.g1_3.cellsure.domain.parse.service;
 
+import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -16,119 +20,159 @@ import org.apache.poi.ss.usermodel.Workbook;
 import com.g1_3.cellsure.domain.parse.layout.Attachment2Layout;
 import com.g1_3.cellsure.domain.parse.model.ParseWarning;
 import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
-import com.g1_3.cellsure.domain.parse.model.ParsedCell;
 import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook.ReadSheet;
 import com.g1_3.cellsure.domain.parse.model.ValueType;
 
 /**
- * 첨부2 한 시트를 줄(법인 블록 × 계정)과 월 칸으로 읽는다(CELL-91·129). 승인 흐름이 없어 조직·코드표 대조는 하지 않는다.
- * 연간·YoY 열과 빈 칸은 읽지 않는다. 글자로 적은 금액("△12")은 적재하되 확인 필요로 남긴다(파싱 가이드 5절).
+ * 첨부2 시트들을 줄(구역 × 계정 계층)과 월 칸으로 읽는다(CELL-91·129). 승인 흐름이 없어 조직·코드표 대조는 하지 않는다.
+ * 빈 칸은 읽지 않고, 글자로 적은 금액("△12")은 적재하되 확인 필요로 남긴다(파싱 가이드 5절).
+ * 연간 칸은 적재하지 않고 월 합계와 맞는지만 본다(연간에 수식이 없는 블록이 있다, 가이드 7절 함정 1).
  */
 final class Attachment2Reader {
 
-    static final String KEY_SEPARATOR = "|";
-    static final String ENTITY = "entity";
-    private static final Pattern YEAR = Pattern.compile("(\\d{4})");
-    private static final Pattern MONTH = Pattern.compile("^(\\d{1,2})월$");
+    static final String SECTION = "section";
+    static final String PATH = "path";
+    private static final String ANNUAL = "연간";
 
     private Attachment2Reader() {
-    }
-
-    record Result(List<ReadSheet> sheets, List<NormalizedRows.Row> rows) {
-
-        Result {
-            sheets = List.copyOf(sheets);
-            rows = List.copyOf(rows);
-        }
     }
 
     private record PeriodColumn(int index, YearMonth month, ValueType valueType) {
     }
 
-    /** warnings에 읽기 경고를 더한다. 시트가 없거나 월 머리글을 못 찾으면 줄 없이 돌려준다. */
-    static Result read(Attachment2Layout layout, Workbook workbook, List<ParseWarning> warnings) {
-        Sheet sheet = workbook.getSheet(layout.sheet());
-        if (sheet == null) {
-            warnings.add(new ParseWarning(ParseWarningCode.SHEET_MISSING, layout.sheet(), null,
-                    "첨부2 시트가 없습니다: " + layout.sheet()));
-            return new Result(List.of(), List.of());
-        }
-        List<ReadSheet> sheets = List.of(new ReadSheet(sheet.getSheetName(), workbook.getSheetIndex(sheet)));
-        List<PeriodColumn> columns = periodColumns(layout, sheet);
-        if (columns.isEmpty()) {
-            warnings.add(new ParseWarning(ParseWarningCode.HEADER_UNREADABLE, layout.sheet(), null,
-                    "연도·성격·월 머리글을 찾지 못했습니다."));
-            return new Result(sheets, List.of());
-        }
-        return new Result(sheets, rows(layout, sheet, columns, warnings));
+    /** 연간 칸과 그 오른쪽 월 칸들 */
+    private record SumGroup(int totalColumn, List<Integer> monthColumns) {
     }
 
-    private static List<PeriodColumn> periodColumns(Attachment2Layout layout, Sheet sheet) {
-        Row years = sheet.getRow(layout.yearRow() - 1);
-        Row kinds = sheet.getRow(layout.kindRow() - 1);
-        Row months = sheet.getRow(layout.monthRow() - 1);
-        if (years == null || kinds == null || months == null) {
-            return List.of();
-        }
-        List<PeriodColumn> columns = new ArrayList<>();
-        for (int index = 0; index < months.getLastCellNum(); index++) {
-            periodColumn(index, CellTexts.text(years.getCell(index)), CellTexts.text(kinds.getCell(index)),
-                    CellTexts.text(months.getCell(index))).ifPresent(columns::add);
-        }
-        return columns;
+    private record Header(List<PeriodColumn> periods, List<SumGroup> groups) {
     }
 
-    private static Optional<PeriodColumn> periodColumn(int index, String year, String kind, String month) {
-        if (year == null || kind == null || month == null) {
-            return Optional.empty();
-        }
-        Matcher y = YEAR.matcher(year);
-        Matcher m = MONTH.matcher(month);
-        Optional<ValueType> type = Arrays.stream(ValueType.values()).filter(t -> t.label().equals(kind)).findFirst();
-        if (!y.find() || !m.matches() || type.isEmpty()) {
-            return Optional.empty();
-        }
-        int monthNo = Integer.parseInt(m.group(1));
-        if (monthNo < 1 || monthNo > 12) {
-            return Optional.empty();
-        }
-        return Optional.of(new PeriodColumn(index, YearMonth.of(Integer.parseInt(y.group(1)), monthNo), type.get()));
-    }
-
-    /** 법인 칸(A열)이 나오면 그 아래 줄들이 그 법인 블록이다. 계정 라벨이 없는 소제목 줄(총액 기준 등)은 건너뛴다. */
-    private static List<NormalizedRows.Row> rows(Attachment2Layout layout, Sheet sheet, List<PeriodColumn> columns,
-            List<ParseWarning> warnings) {
+    /** warnings에 읽기 경고를 더한다. 없는 시트·머리글을 못 찾은 시트는 경고하고 건너뛴다. */
+    static FormCells.Read read(Attachment2Layout layout, Workbook workbook, List<ParseWarning> warnings) {
+        List<ReadSheet> sheets = new ArrayList<>();
         List<NormalizedRows.Row> rows = new ArrayList<>();
-        String entity = null;
-        for (int index = layout.firstDataRow() - 1; index <= sheet.getLastRowNum(); index++) {
+        for (Attachment2Layout.Sheet config : layout.sheets()) {
+            Optional<Sheet> found = FormCells.sheet(workbook, config.sheet());
+            if (found.isEmpty()) {
+                warnings.add(new ParseWarning(ParseWarningCode.SHEET_MISSING, config.sheet(), null,
+                        "시트가 없습니다: " + config.sheet()));
+                continue;
+            }
+            Sheet sheet = found.get();
+            sheets.add(new ReadSheet(sheet.getSheetName(), workbook.getSheetIndex(sheet)));
+            Header header = header(config, sheet);
+            if (header.periods().isEmpty()) {
+                warnings.add(new ParseWarning(ParseWarningCode.HEADER_UNREADABLE, sheet.getSheetName(), null,
+                        "연도·성격·월 머리글을 찾지 못했습니다."));
+                continue;
+            }
+            rows.addAll(rows(layout.unitMultiplier(), config, sheet, header, warnings));
+        }
+        return new FormCells.Read(sheets, rows);
+    }
+
+    /** 연도·성격은 블록 첫 칸에만 있을 수 있어 오른쪽으로 이어 쓴다. 글자를 못 읽으면 그 블록은 기간이 아니다. */
+    private static Header header(Attachment2Layout.Sheet config, Sheet sheet) {
+        Row years = sheet.getRow(config.yearRow() - 1);
+        Row kinds = sheet.getRow(config.kindRow() - 1);
+        Row months = sheet.getRow(config.monthRow() - 1);
+        if (years == null || kinds == null || months == null) {
+            return new Header(List.of(), List.of());
+        }
+        List<PeriodColumn> periods = new ArrayList<>();
+        List<SumGroup> groups = new ArrayList<>();
+        Integer year = null;
+        ValueType kind = null;
+        for (int index = 0; index < months.getLastCellNum(); index++) {
+            String yearText = CellTexts.text(years.getCell(index));
+            String kindText = CellTexts.text(kinds.getCell(index));
+            String monthText = CellTexts.text(months.getCell(index));
+            year = yearText == null ? year : FormCells.year(yearText).orElse(null);
+            kind = kindText == null ? kind : valueType(kindText);
+            if (ANNUAL.equals(monthText)) {
+                groups.add(new SumGroup(index, new ArrayList<>()));
+                continue;
+            }
+            Optional<Integer> month = FormCells.month(monthText);
+            if (month.isPresent() && year != null && kind != null) {
+                periods.add(new PeriodColumn(index, YearMonth.of(year, month.get()), kind));
+                if (!groups.isEmpty()) {
+                    groups.getLast().monthColumns().add(index);
+                }
+            }
+        }
+        // YoY처럼 월 칸이 없는 "연간" 열은 합계 검사 대상이 아니다.
+        return new Header(periods, groups.stream().filter(group -> !group.monthColumns().isEmpty())
+                .map(group -> new SumGroup(group.totalColumn(), List.copyOf(group.monthColumns()))).toList());
+    }
+
+    private static ValueType valueType(String label) {
+        return Arrays.stream(ValueType.values()).filter(type -> type.label().equals(label)).findFirst().orElse(null);
+    }
+
+    /** 구역 칸이 나오면 그 아래가 그 구역이다. 계정 라벨이 없고 기간 값도 없는 줄(소제목·빈 줄)은 건너뛴다. */
+    private static List<NormalizedRows.Row> rows(BigDecimal multiplier, Attachment2Layout.Sheet config, Sheet sheet,
+            Header header, List<ParseWarning> warnings) {
+        String name = sheet.getSheetName();
+        List<NormalizedRows.Row> rows = new ArrayList<>();
+        Set<String> seenKeys = new HashSet<>();
+        String section = config.defaultSection();
+        String[] ancestors = new String[config.lineColumns().size()];
+        for (int index = config.firstDataRow() - 1; index <= sheet.getLastRowNum(); index++) {
             Row row = sheet.getRow(index);
             if (row == null) {
                 continue;
             }
-            String entityText = CellTexts.text(row, layout.entityColumn());
-            entity = entityText != null ? entityText : entity;
-            String label = layout.lineColumns().stream().map(column -> CellTexts.text(row, column))
-                    .filter(text -> text != null).findFirst().orElse(null);
-            if (entity == null || label == null) {
+            String sectionText = CellTexts.text(row, config.sectionColumn());
+            if (sectionText != null && (config.sectionPrefix() == null || sectionText.startsWith(config.sectionPrefix()))) {
+                section = config.sectionPrefix() == null ? sectionText
+                        : sectionText.substring(config.sectionPrefix().length()).strip();
+                Arrays.fill(ancestors, null);
                 continue;
             }
-            rows.add(new NormalizedRows.Row(layout.sheet(), index + 1, null,
-                    String.join(KEY_SEPARATOR, layout.sheet(), entity, label), label, Map.of(ENTITY, entity),
-                    cells(layout, row, columns, warnings)));
+            String label = label(config, row, ancestors);
+            String path = Arrays.stream(ancestors).filter(Objects::nonNull).collect(Collectors.joining(FormCells.PATH_SEPARATOR));
+            boolean ratio = label != null && config.ratioLabels().contains(label);
+            List<NormalizedRows.Cell> cells = header.periods().stream()
+                    .map(period -> ratio
+                            ? FormCells.ratio(name, row, period.index(), period.month().atDay(1),
+                                    period.month().atEndOfMonth(), period.valueType().name(), warnings)
+                            : FormCells.amount(name, row, period.index(), period.month().atDay(1),
+                                    period.month().atEndOfMonth(), NormalizedRows.MONTH, period.valueType().name(),
+                                    multiplier, warnings))
+                    .filter(Objects::nonNull)
+                    .toList();
+            if (label == null && cells.isEmpty()) {
+                continue;
+            }
+            if (!ratio) {
+                header.groups().forEach(group -> FormCells.checkSum(name, row, group.totalColumn(),
+                        group.monthColumns(), warnings));
+            }
+            String keyPath = label != null ? path : path + (path.isEmpty() ? "" : FormCells.PATH_SEPARATOR) + "행" + (index + 1);
+            String key = String.join(FormCells.KEY_SEPARATOR, name, Objects.toString(section, ""), keyPath);
+            Map<String, String> dimensions = new LinkedHashMap<>();
+            if (section != null) {
+                dimensions.put(SECTION, section);
+            }
+            dimensions.put(PATH, keyPath);
+            rows.add(new NormalizedRows.Row(name, index + 1, null,
+                    FormCells.uniqueKey(name, key, index + 1, seenKeys, warnings), label, NormalizedRows.DETAIL,
+                    dimensions, cells));
         }
         return rows;
     }
 
-    private static List<NormalizedRows.Cell> cells(Attachment2Layout layout, Row row, List<PeriodColumn> columns,
-            List<ParseWarning> warnings) {
-        return columns.stream()
-                .map(column -> {
-                    String raw = CellTexts.text(row.getCell(column.index()));
-                    return raw == null ? null : NormalizedRows.normalize(layout.sheet(),
-                            new ParsedCell(CellTexts.ref(row.getRowNum(), column.index()), column.month(),
-                                    column.valueType(), raw), layout.unitMultiplier(), true, warnings);
-                })
-                .filter(cell -> cell != null)
-                .toList();
+    /** 가장 왼쪽 라벨이 그 줄의 계층 깊이다. 같은 깊이 이하의 조상은 새 라벨로 바뀐다. 라벨이 없으면 null(조상 유지). */
+    private static String label(Attachment2Layout.Sheet config, Row row, String[] ancestors) {
+        for (int depth = 0; depth < ancestors.length; depth++) {
+            String text = CellTexts.text(row, config.lineColumns().get(depth));
+            if (text != null) {
+                ancestors[depth] = text;
+                Arrays.fill(ancestors, depth + 1, ancestors.length, null);
+                return text;
+            }
+        }
+        return null;
     }
 }
