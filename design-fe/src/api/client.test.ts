@@ -110,7 +110,7 @@ test('응답이 봉투 형식이 아니거나 오류 본문이 JSON이 아니어
   globalThis.fetch = (async () => reply('Bad Gateway', 502)) as typeof fetch
   const error = await request('GET', '/me').catch((caught: unknown) => caught)
   expect(error).toBeInstanceOf(ApiError)
-  expect((error as ApiError).message).toBe('요청을 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.')
+  expect((error as ApiError).message).toBe('백엔드 서버에 연결하지 못했습니다. 백엔드가 켜져 있는지 확인하세요.')
 })
 
 test('내려받은 파일은 이름을 붙여 저장하고, 저장이 시작된 뒤에 주소를 푼다', () => {

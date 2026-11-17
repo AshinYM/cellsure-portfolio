@@ -6,9 +6,9 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-11-09 (11/9 정렬. 기획서 11/9 변경 이력 반영: 시나리오 현재 상태 스냅샷(API-AG-05), 자기 파일 승인·반려 금지(`SELF_REVIEW_FORBIDDEN`), 갭 분석 비교 기준 5종(API-GP-04 `comparison_basis`), Contingency 규칙 확정(Q-T4·Q-C10 닫힘), 연결 합산 조회 신설(API-AG-09, FR-M4-07)) |
+| 수정일 | 2026-11-17 (PM 결정: MLflow 기록은 MVP 통합 이후. MVP 측정·결과 파일 기록 유지, Metric.mlflow_run_id에 null 허용) |
 | 범위 | MVP-1 + MVP-2. 기획서 11.1·11.3 최우선 |
-| 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(본문 v0.6, 이력 v0.6.1) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(이력 v0.6.2) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
+| 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.1, 11/16) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.2, 11/16) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
 | 화면 | `06_화면설계/CellSure_화면목록_v0.1.md` |
 | 취급 | 외부 공유 금지. 예시는 합성. 보호 폴더·원본 양식 미열람 |
@@ -23,10 +23,10 @@
 
 - 월별 금액 빈칸은 0 계산+사용자 알림, 원래 입력된 0과 구분 가능해야 한다. API null·행/시트/조직의 부재를 FE에서 0으로 채우지 않는다. 표시·저장 형태와 인식률 분모는 미결이다(AD-01).
 - 정규 금액·차이값·금액 임계값은 천원, Decimal 문자열로 전송한다. 원 단위 중복 필드를 추가하지 않는다. 원본 표시 단위를 추적하고 화면 억원 표시는 환산한다. 첨부2 원본 단위는 미확정이다(AD-09).
-- 형식 오류 검사(확정값 변동 확인 포함) → 내용상 규모 경고 → 갭 탐지 순서다. 형식 오류는 해석 불가 시 차단 가능, 칸/파일 범위는 PM 확인 전이다. 내용상 경고는 차단·자동 보정 없이 갭 탐지를 계속한다. 실제 오류 유형·출력 형식은 BE 확인 전이다(AD-02·15).
-- 임계 경계는 `초과(>)`, 분모는 기준값 절댓값, 활성 기준 결합은 OR(팀결정)이다. 기준값 0은 비율 NULL·증감액 판정이며 AND여도 금액만 적용한다. 실제 금액 임계값은 클라이언트 결정 대기다(AD-05·08).
+- 형식 오류 검사(확정값 변동 확인 포함) → 내용상 규모 경고 → 갭 탐지 순서다. 정상 해석 불가 형식 오류는 제출 파일 전체의 파싱·적재를 차단하고, 중복 비교 키 의심은 비차단 확인 필요로 표시한다. 내용상 경고는 차단·자동 보정 없이 갭 탐지를 계속한다. 실제 오류 유형·출력 형식은 BE 확인 전이다(AD-02·15).
+- 임계 경계는 `초과(>)`, 분모는 기준값 절댓값, 활성 기준 결합은 OR(팀결정)이다. 기준값 0은 비율 NULL·증감액 판정이며 AND여도 금액만 적용한다. 금액·증감률 임계값은 사용자가 설정한다(11/16, GD-26)(AD-05·08).
 - 줄/답안지 합계 독립 판정·연간 제외는 팀결정+열림이며 층 구분은 1단계 평가용이다. 비교별 기록은 유지하되 동일 칸 소명·Ping은 중복 요청하지 않는다. 추정 변경분 집계는 승인본 대비 차이만 쓴다. 사용자 셀 묶음 사전 제안 금지와 보고 중복 제거를 구분한다(AD-06·07).
-- 추가/활용외 숨김 시트는 읽지 않으며 필수 시트 누락과 구분한다. 추정 자동 보정은 하지 않는다. 음수·신규/삭제·부호 전환·줄 키는 팀제안/미결이다. 조직·계정 임계 덮어쓰기는 잠정이며 UI·DB 필드 추가로 확정하지 않는다(AD-03·04·11·13·14).
+- 추가/활용외 숨김 시트는 읽지 않으며 필수 시트 누락과 구분한다. 추정 자동 보정은 하지 않는다. 기준값 0·음수·신규/삭제·부호 전환은 MVP에서 금액으로 판정하고 비율은 판정에서 제외한다(부호 전환의 비율은 기록만). 비교 키 구성·모호한 갭 저장은 미결이다. 조직·계정 임계 덮어쓰기는 후속 제안이며 MVP는 사용자 설정 공통 정책 한 벌을 쓴다(AD-03·04·11·13·14).
 
 
 ### 1.1 경로·인증·권한
@@ -73,11 +73,11 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 
 값이 바뀌는 ERD 테이블은 row_version 검사를 적용하고 불일치는 CONFLICT(409). 불변 개정은 새 행 추가다. 값이 바뀌는 ledgers 포인터·document_versions 상태·reason_revisions 제출 시각도 11/9 결정으로 row_version을 둔다(ERD README 9장). 승인·반려·철회·소명 제출 요청은 화면이 읽은 `document_version_row_version`을 보내고, 다르면 CONFLICT(409). 승인·반려·철회·업로드·소명 제출은 서버가 같은 원장(`ledgers`) 행을 잠근 트랜잭션에서 처리하므로 같은 원장의 동시 요청은 순서대로 반영된다(P 5장 "온 순서대로"). 상태 변화 이력은 review_events에 사건으로 남기며 로그를 삭제하거나 비교 기준을 재지정하지 않는다. 수동 Ping 중복은 서버가 만든 중복 방지 키로 막는다(API-NT-01). 중복 파일 판정은 TBD(D-24), 오래된 제출 승인 순서·최신 승인 선정은 TBD(D-12). 클라이언트 Idempotency-Key·잠금 헤더·재시도 횟수 없음. 승인 사건과 현재 반영 포인터의 원자성은 데이터 일관성 결과 조건이다.
 
-형식 오류는 차단 가능(칸/파일 범위 PM 확인 전), 내용상 경고는 갭 탐지 계속(AD-15). 승인 차단·전체 갭 소명 의무·추가 미반영 경고는 미채택 제안이라 강제하지 않는다(P M1-7; FR-M3-19·22·24). 첨부1의 확정 계획·마감 실적 변동은 갭 아닌 오류 의심군이다. 추정→실적 확정 차이는 추정 변경 갭에 포함한다. 자동 갭·Ping·리마인드·반려 메일·감사 기록은 해당 업무의 내부 처리로 연결하며 별도 편의/실행 API를 만들지 않는다.
+정상 해석 불가 형식 오류는 제출 파일 전체의 파싱·적재를 차단하고 중복 비교 키 의심은 비차단 확인 필요로 표시하며, 내용상 경고는 갭 탐지 계속(AD-15). 승인 차단·전체 갭 소명 의무·추가 미반영 경고는 미채택 제안이라 강제하지 않는다(P M1-7; FR-M3-19·22·24). 첨부1의 확정 계획·마감 실적 변동은 갭 아닌 오류 의심군이다. 추정→실적 확정 차이는 추정 변경 갭에 포함한다. 자동 갭·Ping·리마인드·반려 메일·감사 기록은 해당 업무의 내부 처리로 연결하며 별도 편의/실행 API를 만들지 않는다.
 
 ### 1.5 내부 연동(잠정)
 
-11/9 스택회의 전 잠정: React+Vite+TS / Spring Boot(업무 API·DB 쓰기) + Python FastAPI(엑셀 파서) / PostgreSQL 16(+pgvector) / S3 / Docker Compose. 파서 호출은 업무 API의 내부 연동이며 외부 공개 경로가 아니다. 코드로 판독·정규화하고 업무 API가 권한·버전·적재 일관성을 보장한다. 내부 프로토콜·재처리·타임아웃은 TBD(D-24)/TBD(D-09). 이 잠정 스택은 계약 필드를 확정하는 근거가 아니다.
+현행 MVP는 TypeScript·React·Vite / Spring Boot·Java 21 / Backend 내부 Java 첨부1 파서다. Python은 AI/Data 합성 샘플·평가 스크립트에 사용하며 별도 FastAPI 파서 서비스를 운영 전제로 두지 않는다. DB·S3 배포 연결 상태는 infra/docs/runtime-contract.md와 cloud-connections.md를 따른다. 구현 상태와 API 전송 계약은 구분한다.
 
 ## 2. 엔드포인트 목록
 
@@ -132,7 +132,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-SY-02 | GET | `/submissions` | 제출 대상·소명 요청·반영본·알림 현황 | FN-SY-02, FN-RS-02, FN-NT-01, FN-NT-02 | FR-M2-17, FR-M3-03, FR-M3-13, FR-M3-17, FR-M3-20, FR-M5-04, FR-E5-01 | MVP-2 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-SY-03 | GET | `/versions/{document_version_id}/source` | 권한 내 원본 파일 열람 | FN-SY-03 | FR-M8-05 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-SY-04 | GET | `/versions/{document_version_id}/review-history` | 버전 판단 이력·당시 소명 참조 | FN-SY-04 | FR-M3-16, FR-M8-06 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-QA-01 | GET | `/validation-results` | 정답표 대비 평가 비율 조회 | FN-QA-02 | FR-M7-04, FR-M7-05, FR-M7-06 | MVP-1 | 평가 결과 열람자 미결. TBD(D-20); 일반 사용자 실행 API 없음 | AI/Data1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-QA-01 | GET | `/validation-results` | 정답표 대비 평가 비율 조회 | FN-QA-02 | FR-M7-04, FR-M7-05, FR-M7-06 | MVP-1 (MLflow 기록은 MVP 통합 이후) | 평가 결과 열람자 미결. TBD(D-20); 일반 사용자 실행 API 없음 | AI/Data1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 
 ## 3. 엔드포인트 상세
 
@@ -1174,7 +1174,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 }
 ```
 
-미결: 두 버전 모두 권한 검사. 행 대응·신규/삭제 TBD(D-02), 기준값 0 증감액·천원 단위는 확정, 음수·부호 전환은 팀제안(AD-05·09·13). 업로드 고정 비교 기준·현재 반영본·Ping에 영향 없음.
+미결: 두 버전 모두 권한 검사. 행 대응·비교 키 구성·모호한 중복 저장은 TBD(D-02). 기준값 0·음수·신규/삭제·부호 전환은 MVP에서 금액 판정·비율 제외(부호 전환 비율은 기록만), 단위는 천원이다(AD-05·09·13). 업로드 고정 비교 기준·현재 반영본·Ping에 영향 없음.
 
 ### API-GP-01 두 종류 갭·계획/고정 비교 기준
 
@@ -1257,7 +1257,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 }
 ```
 
-미결: 첨부1만. 추정→실적 확정 차이 포함. 확정 계획·마감 실적 변동은 오류 의심군으로 분리. 갭 계산은 파싱 후 내부 동작; 별도 재계산 API 없음. 초과(>)·기준값 0 증감액·천원 단위 확정. 층/예외의 제안·미결은 기획서 §6.3.1(AD-05~16).
+미결: 첨부1만. 추정→실적 확정 차이 포함. 확정 계획·마감 실적 변동은 오류 의심군으로 분리. 갭 계산은 파싱 후 내부 동작; 별도 재계산 API 없음. 초과(>)·기준값 0 증감액·천원 단위 확정. 집계 층·비교 키·금액 임계 비활성 시 처리는 기획서 §6.3.1의 미결이고 MVP 예외 금액 판정은 11/16 결정.
 
 ### API-GP-02 현재·차기 회차 기준 조회
 
@@ -1351,8 +1351,8 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
-| `gap_policy_rate_threshold` | string/null | 아니오 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
-| `gap_policy_amount_threshold` | string/null | 아니오 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3) | gap_policies.gap_policy_amount_threshold |
+| `gap_policy_rate_threshold` | string/null | 아니오 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 값은 사용자 설정이며 허용 입력 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
+| `gap_policy_amount_threshold` | string/null | 아니오 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 값은 사용자 설정이며 허용 입력 범위는 미결(Q-C7, GQ-1) | gap_policies.gap_policy_amount_threshold |
 | `gap_policy_threshold_operator` | string | 아니오 | 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08) | gap_policies.gap_policy_threshold_operator |
 
 응답: HTTP 201. 공통 envelope의 data 필드:
@@ -1361,8 +1361,8 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | --- | --- | --- | --- | --- |
 | `gap_policy_id` | string | 예 | 불변 정책 식별자 · bigint를 정밀도 손실 없이 문자열 전송 | gap_policies.gap_policy_id |
 | `gap_policy_revision_no` | integer | 예 | 정책 개정 번호 | gap_policies.gap_policy_revision_no |
-| `gap_policy_rate_threshold` | string/null | 예 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
-| `gap_policy_amount_threshold` | string/null | 예 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3) | gap_policies.gap_policy_amount_threshold |
+| `gap_policy_rate_threshold` | string/null | 예 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 값은 사용자 설정이며 허용 입력 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
+| `gap_policy_amount_threshold` | string/null | 예 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 값은 사용자 설정이며 허용 입력 범위는 미결(Q-C7, GQ-1) | gap_policies.gap_policy_amount_threshold |
 | `gap_policy_threshold_operator` | string | 예 | 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08) | gap_policies.gap_policy_threshold_operator |
 | `gap_policy_exception_rules` | object | 예 | 0 신규 삭제 부호전환 처리 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | gap_policies.gap_policy_exception_rules |
 | `gap_policy_ping_rules` | object | 예 | 알림 대상과 리마인드 설정 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | gap_policies.gap_policy_ping_rules |
@@ -1394,7 +1394,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 }
 ```
 
-미결: 금액·증감률 기준값 TBD(Q-C7), 초과(>)·기준값 0 증감액은 확정, OR·절대 분모는 팀결정, 나머지 예외는 팀제안(AD-05·08·13). AI/Data1(안)은 WBS 4.2.5 규칙 협업. 예외 규칙 편집 API는 근거 없음.
+미결: 금액·증감률 기준값은 사용자 설정·MVP 공통 정책 한 벌이며 입력 허용 범위는 TBD(Q-C7), 초과(>)·기준값 0 증감액은 확정, OR·절대 분모는 팀결정, MVP 예외는 금액 판정(11/16, GD-14·15·18); 키 구성·금액 임계 비활성 시 처리는 미결. AI/Data1(안)은 WBS 4.2.5 규칙 협업. 예외 규칙 편집 API는 근거 없음.
 
 ### API-GP-04 조직·계정·월 갭 모아 보기
 
@@ -3083,7 +3083,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 
 - 목적: 정답표 대비 평가 비율 조회
 - FN·FR: FN-QA-02 / FR-M7-04, FR-M7-05, FR-M7-06
-- 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
+- 단계: MVP-1 (평가 측정·조회 유지; MLflow 기록은 MVP 통합 이후. 후속 지표 확장은 상태 변화/미결 참조)
 - 권한·열람 범위: 평가 결과 열람자 미결. TBD(D-20); 일반 사용자 실행 API 없음
 - 경로: `GET /api/v1/validation-results`
 - 담당(안): AI/Data1(안)
@@ -3094,8 +3094,8 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 
 | 필드 | 위치 | 타입 | 필수 | 설명·ERD 대응 |
 | --- | --- | --- | --- | --- |
-| `dataset_id` | query | string | 아니오 | 합성 데이터셋 선택 · MLflow |
-| `mlflow_run_id` | query | string | 아니오 | 측정 회차 선택 · MLflow |
+| `dataset_id` | query | string | 아니오 | 합성 데이터셋 선택 · MVP 결과 파일, 통합 이후 MLflow |
+| `mlflow_run_id` | query | string | 아니오 | MLflow 측정 실행 선택 · MVP 기간에는 생략, 통합 이후 연동 |
 | `cursor` | query | string | 아니오 | 직전 응답 meta.next_cursor. 첫 요청은 생략 · 파생·전송 전용(저장 컬럼 없음) |
 | `page_size` | query | integer | 아니오 | 요청 건수. 기본값·상한 TBD(D-24) · 파생·전송 전용(저장 컬럼 없음) |
 
@@ -3128,7 +3128,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 }
 ```
 
-미결: ERD 평가 테이블 없음. MLflow 연동·필드 연결 TBD(D-22), 인식률 분모 TBD(D-08). MVP-2 갭 재현율만 추가; Agent 지표 제외.
+11/17 PM 결정: MVP 평가 측정은 유지하고 결과 파일로 기록하며, MLflow 기록은 MVP 통합 이후로 미룬다. MVP의 Metric.mlflow_run_id는 null이고 MLflow 조회 필터는 생략한다. 미결: ERD 평가 테이블 없음. 결과 파일 형식·조회 연결과 통합 이후 MLflow 연동·필드 연결 TBD(D-22), 인식률 분모 TBD(D-08). MVP-2 갭 재현율만 추가; Agent 지표 제외.
 
 ## 4. 공통 스키마와 ERD 대응
 
@@ -3380,8 +3380,8 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | --- | --- | --- | --- | --- |
 | `gap_policy_id` | string | 예 | 불변 정책 식별자 · bigint를 정밀도 손실 없이 문자열 전송 | gap_policies.gap_policy_id |
 | `gap_policy_revision_no` | integer | 예 | 정책 개정 번호 | gap_policies.gap_policy_revision_no |
-| `gap_policy_rate_threshold` | string/null | 예 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
-| `gap_policy_amount_threshold` | string/null | 예 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3) | gap_policies.gap_policy_amount_threshold |
+| `gap_policy_rate_threshold` | string/null | 예 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 값은 사용자 설정이며 허용 입력 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
+| `gap_policy_amount_threshold` | string/null | 예 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 값은 사용자 설정이며 허용 입력 범위는 미결(Q-C7, GQ-1) | gap_policies.gap_policy_amount_threshold |
 | `gap_policy_threshold_operator` | string | 예 | 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08) | gap_policies.gap_policy_threshold_operator |
 | `gap_policy_exception_rules` | object | 예 | 0 신규 삭제 부호전환 처리 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | gap_policies.gap_policy_exception_rules |
 | `gap_policy_ping_rules` | object | 예 | 알림 대상과 리마인드 설정 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | gap_policies.gap_policy_ping_rules |
@@ -3441,7 +3441,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `gap_cell_match_key` | string | 예 | 행 의미·기간·비교 키. 코드 조합은 후보이며 구성·중복 처리 TBD(D-02, M13). 행 번호로 확정하지 않음(AD-14) | gap_cells.gap_cell_match_key |
 | `gap_cell_change_kind` | string | 예 | CHANGED ADDED REMOVED SIGN_CHANGED · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | gap_cells.gap_cell_change_kind |
 | `gap_cell_delta_value` | string/null | 예 | 차이 금액 / NULL · 현재값−기준값, 천원 기준 Decimal 문자열(AD-09) | gap_cells.gap_cell_delta_value |
-| `gap_cell_delta_rate` | string/null | 예 | 증감률 / NULL · 차이/기준값 절댓값. 기준값 0이면 NULL·금액 판정. 다른 예외는 팀제안(AD-05·13) | gap_cells.gap_cell_delta_rate |
+| `gap_cell_delta_rate` | string/null | 예 | 증감률 / NULL · 차이/기준값 절댓값. 기준값 0이면 NULL·금액 판정. MVP에서 음수·신규/삭제·부호 바뀜은 금액만 판정(11/16) | gap_cells.gap_cell_delta_rate |
 | `gap_cell_exceeds_threshold` | boolean | 예 | 정책 임계 초과(>) 여부. 임계와 같은 값은 해당 기준에서 갭 아님(AD-08) | gap_cells.gap_cell_exceeds_threshold |
 
 ### Reason
@@ -3771,12 +3771,12 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 
 ### PolicyInput
 
-두 기준 모두 설정 가능. OR은 팀결정, 경계는 초과(>), 기준값 0은 금액만 적용. 실제 임계값·나머지 예외는 미결/제안(AD-05·08·13). 값을 추정해 보충하지 않음.
+두 기준 모두 설정 가능. OR은 팀결정, 경계는 초과(>), 기준값 0은 금액만 적용. 임계값은 사용자 설정, MVP 예외는 금액 판정, 비교 키·금액 임계 비활성 시 처리는 미결(11/16, GD-26). 값을 추정해 보충하지 않음.
 
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
-| `gap_policy_rate_threshold` | string/null | 아니오 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 실제값·허용 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
-| `gap_policy_amount_threshold` | string/null | 아니오 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 실제값은 클라이언트 결정 대기(Q-C7, M3) | gap_policies.gap_policy_amount_threshold |
+| `gap_policy_rate_threshold` | string/null | 아니오 | 증감률 임계값 / NULL · 비율 Decimal 문자열. 기준값 절댓값 분모·초과(>) 경계. 값은 사용자 설정이며 허용 입력 범위는 미결(D-05) | gap_policies.gap_policy_rate_threshold |
+| `gap_policy_amount_threshold` | string/null | 아니오 | 금액 임계값 / NULL · 천원 기준 Decimal 문자열. 초과(>) 경계. 값은 사용자 설정이며 허용 입력 범위는 미결(Q-C7, GQ-1) | gap_policies.gap_policy_amount_threshold |
 | `gap_policy_threshold_operator` | string | 아니오 | 활성 기준 결합. OR은 팀결정이며 AND/OR 전송 가능성과 구분한다. 기준값 0 등 비율 제외 시 금액만 적용(AD-05·08) | gap_policies.gap_policy_threshold_operator |
 
 ### GapOverview
@@ -4063,15 +4063,15 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
-| `dataset_id` | string | 예 | 합성 데이터셋 식별자 | MLflow; ERD 테이블 없음 |
-| `mlflow_run_id` | string | 예 | 측정 실행 | MLflow |
-| `metric_name` | string | 예 | MVP-1 인식률·칸 판독·단위/음수 변환 정확도, MVP-2 심은 갭 재현율. 전송 코드 TBD(D-22) | MLflow |
-| `template_id` | string | 예 | 양식 · bigint를 정밀도 손실 없이 문자열 전송 | templates.template_id; MLflow 태그 연결 미결 |
-| `document_version_id` | string | 예 | 대상 버전 · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.document_version_id; MLflow 태그 연결 미결 |
-| `numerator` | integer/null | 예 | 측정 분자. 분모·평가 정의 TBD(D-08), TBD(D-22) | MLflow |
-| `denominator` | integer/null | 예 | 측정 분모 | MLflow |
-| `ratio` | string/null | 예 | 실측 비율 Decimal 문자열; 목표값 없음 | MLflow 파생 |
-| `measured_at` | string | 예 | 측정 시각 | MLflow |
+| `dataset_id` | string | 예 | 합성 데이터셋 식별자 | MVP 결과 파일; 통합 이후 MLflow; ERD 테이블 없음 |
+| `mlflow_run_id` | string/null | 예 | MLflow 측정 실행. MVP 기간에는 null, 통합 이후 연동. 로컬 측정 회차 ID로 대체하지 않음 | MVP 통합 이후 MLflow |
+| `metric_name` | string | 예 | MVP-1 인식률·칸 판독·단위/음수 변환 정확도, MVP-2 심은 갭 재현율. 전송 코드 TBD(D-22) | MVP 결과 파일; 통합 이후 MLflow |
+| `template_id` | string | 예 | 양식 · bigint를 정밀도 손실 없이 문자열 전송 | templates.template_id; 결과 파일·통합 이후 MLflow 연결 미결 |
+| `document_version_id` | string | 예 | 대상 버전 · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.document_version_id; 결과 파일·통합 이후 MLflow 연결 미결 |
+| `numerator` | integer/null | 예 | 측정 분자. 분모·평가 정의 TBD(D-08), TBD(D-22) | MVP 결과 파일; 통합 이후 MLflow |
+| `denominator` | integer/null | 예 | 측정 분모 | MVP 결과 파일; 통합 이후 MLflow |
+| `ratio` | string/null | 예 | 실측 비율 Decimal 문자열; 목표값 없음 | 결과 파일 측정값 파생; 통합 이후 MLflow |
+| `measured_at` | string | 예 | 측정 시각 | MVP 결과 파일; 통합 이후 MLflow |
 
 ## 5. 추적표
 
@@ -4206,7 +4206,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-19) | 코드표 원천·부모/자식·연간/월 중복 제외·집계 계정/손익 산식 | API-UP-*, API-AG-*, API-VE-* | P M1·M4; DR-03; C-09은 이 쟁점에 연결 |
 | TBD(D-11) | 최초 승인 전 비교와 승인본 없는 조직 집계 | API-VE-*, API-GP-*, API-AG-* | P 5장 1단계; FN-VE-02/AG-01 |
 | TBD(D-09) | 양식/코드표 변경 뒤 재현, 운영 재처리·이력 범위 미정. 운영 재처리 API 없음 | API-UP-*, API-AG-* | FN-UP-02·04/AG-03 |
-| TBD(D-22) | MLflow API 연동·분자/분모 태그·평가 열람자·목표값·통과 기준 | API-QA-*, API-UP-* | P M7; FN-QA-02; 화면 6장9 |
+| TBD(D-22) | MVP 결과 파일 형식·조회 연결, 통합 이후 MLflow API 연동·분자/분모 태그·평가 열람자·목표값·통과 기준 | API-QA-*, API-UP-* | P M7; FN-QA-02; 화면 6장9 |
 | TBD(D-23) | MVP IFRS 한 벌 선택·양식 블록 차이·요약 세부 출처 | API-UP-*, API-GP-*, API-AG-* | FR-M1-17·M2-16; 화면 6장 |
 | TBD(D-24) | 파일 형식/크기·암호 파일·중복·처리시간·페이지 상한·다운로드·보관/백업 | API-UP-*, API-SY-*, API-AUTH-*, API-VE-* | NFR-11; FN-SY-03 |
 | TBD(D-25) | Google OAuth·Gmail 개발/운영 한도 | API-AUTH-*, API-NT-* | P 9.3; FN-SY-01 |
@@ -4221,7 +4221,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-14) | UI-03 선택 가능한 원장/회차가 없을 때 생성 주체·방법, 연초 계획 승인 식별 입력은 근거 없음. 임의 원장·회차 CRUD나 기준선 플래그를 추가하지 않음 | API-VE-01, API-UP-03, API-RV-02, API-SY-01 | P 5장/10장; 화면 6장13 |
 | TBD(D-20) | UI-04 후 첨부2·3의 UI-05 복귀는 내비게이션만. 첨부2·3 계보 제공은 미결이며 업무 흐름 없음 | API-VE-02, API-UP-03 | 화면 6장11; P 11.1 |
 | TBD(D-10), TBD(D-14) | gap_policy_ping_rules 저장 근거는 ERD 상세 모델에 있으나 README에서 생략. Ping만 저장할 때 정책 개정과 회차 기준 고정의 결합 방식·적용 시점 확정 필요 | API-NT-02/03, API-GP-02/03 | P M3-3; ERD gap_policies; 화면 UI-15 |
-| TBD(D-22) | UI-08 MLflow 출처는 정해져 있으나 저장 결과를 BE가 중계할지 평가 서비스가 조회할지 미결. 데이터셋·회차·버전 연결 키는 계약 제안이며 구현 구조 미확정 | API-QA-01 | P M7-4; 화면 6장9 |
+| TBD(D-22) | UI-08의 MVP 출처는 측정 결과 파일이며 형식·조회 연결 방식은 미결. MLflow 기록은 MVP 통합 이후이고 조회 경로·필드 연결은 미결. 데이터셋·회차·버전 연결 키는 계약 제안이며 구현 구조 미확정 | API-QA-01 | P M7-4; 화면 6장9 |
 | TBD(D-20) | UI-05 MVP-2 이후 승인 진입점 유지·UI-11 중복은 화면 판단 미결. 두 화면은 동일 승인 API 사용 | API-RV-02 | 화면 6장4 |
 | TBD(D-05) | UI-15에 0/신규/삭제/부호 예외 규칙 편집 UI/API를 추가할지는 근거 없음. 기준 정책 내부 정의는 유지 | API-GP-03 | P M2-7; 화면 6장3 |
 
@@ -4263,3 +4263,7 @@ API-AUTH-06·API-VE-04·API-GP-04·API-AG-01의 조직/시점 해석에 FC·CC �
 ### 7.5 자리만 유지하는 후속
 
 증빙은 UI-10/11 소명 영역에 후속 연결(P M3-7). 기존 gap_reasons 연결 후보이나 증빙 테이블·업로드 API 근거 없음. 파일 보관 API를 증빙에 임의 재사용하지 않는다. Contingency는 내보내기에 넣지 않는다(11/9 확정, API-AG-08). E1은 MVP의 첨부2·3 적재/인식으로 이미 포함, E5는 공동 작업 흐름 자체이므로 새 API 없음. 운영 재처리는 범위 미결이며 고도화 확정 기능으로 옮기지 않는다.
+
+## 11/16 문서 정렬 이력
+
+기획서·FR v0.7.2·FN v0.7.1과 동기화했다. 제출 파일 단위 형식 오류 차단, 중복 키 비차단 확인 필요, 사용자 설정 공통 임계·MVP 예외 금액 판정을 설명에 반영했다. URL·요청/응답 필드·타입·enum·제약은 변경하지 않았다.

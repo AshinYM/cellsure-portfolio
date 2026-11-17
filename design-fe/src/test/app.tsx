@@ -20,8 +20,8 @@ export function renderApp(path: string, userId = 'u-p1', server: MockServer = in
   render(
     <MemoryRouter initialEntries={[path]}>
       <ToastProvider>
-        <SessionProvider mock>
-          <Shell mock>
+        <SessionProvider>
+          <Shell>
             <AppRoutes />
           </Shell>
           <Location />

@@ -8,18 +8,21 @@ type GapListProps = {
   entries: GapEntry[]
   /** 선택 표시할 셀(시트 ID + 주소) */
   isSelected?: (entry: GapEntry) => boolean
+  /** 없어진 줄도 누를 수 있는지. 격자에 옮겨 갈 칸이 없어, 소명 대상으로 고를 때만 켠다 */
+  canPickRemoved?: boolean
   onPick: (entry: GapEntry) => void
 }
 
 /** 갭 셀 점프 목록. 수천 행 격자를 스크롤해 찾지 않고 갭으로 바로 간다. */
-export function GapList({ entries, isSelected, onPick }: GapListProps) {
+export function GapList({ entries, isSelected, canPickRemoved = false, onPick }: GapListProps) {
   if (entries.length === 0) return <p className="muted">갭이 없습니다.</p>
   return (
     <ul className="jump">
       {entries.map((entry) => (
         <li key={entry.cellId}>
-          <button type="button" aria-pressed={isSelected?.(entry) ?? false} onClick={() => onPick(entry)}>
-            <span className="addr">{entry.address}</span>
+          {/* 없어진 줄은 이번 버전 격자에 칸이 없어 옮겨 갈 곳이 없다. 소명을 쓸 때만 목록에서 고른다. */}
+          <button type="button" aria-pressed={isSelected?.(entry) ?? false} aria-disabled={entry.removed && !canPickRemoved} onClick={() => { if (!entry.removed || canPickRemoved) onPick(entry) }}>
+            <span className="addr">{entry.removed ? '삭제' : entry.address}</span>
             <span>
               {entry.account ?? '계정 미확정'} <small>{formatMonth(entry.periodStart)}</small><br />
               <small>
@@ -57,8 +60,9 @@ export function ReasonList({ reasons, entries, highlightedReasonId, onHighlight,
         const cells = entries.filter((e) => e.reasonIds.includes(id))
         const pick = () => {
           const next = highlightedReasonId === id ? null : id
+          const first = cells.find((cell) => !cell.removed)
           onHighlight(next)
-          if (next && cells[0]) onJump(cells[0].sheetId, cells[0].address)
+          if (next && first) onJump(first.sheetId, first.address)
         }
         return (
           <li key={id}>

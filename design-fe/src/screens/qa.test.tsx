@@ -14,7 +14,7 @@ test('Contingency 목록은 이어 온 달을 한 번만 보이고, 처음 넣�
   await screen.findByRole('rowheader', { name: 'ORG-A' })
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-05' } })
-  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '15' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '15' } })
   fireEvent.change(screen.getByLabelText('근거'), { target: { value: '5월 유보' } })
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
   await screen.findByText(/Contingency를 반영했습니다/)
@@ -43,7 +43,7 @@ test('Contingency의 같은 달 값을 바꾸면 이전 값은 이력으로 남�
   })
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
-  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '-40' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '-40' } })
   fireEvent.change(screen.getByLabelText('근거'), { target: { value: '추가 유보' } })
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
   await screen.findByText(/Contingency를 반영했습니다/)
@@ -89,7 +89,7 @@ test('갭이 없는 시트에서는 갭 전체 선택을 누를 수 없다', asy
 test('올리지 못한 이유는 한 번만 말한다', async () => {
   renderApp('/upload?ledger=led-b', 'u-b1')
 
-  fireEvent.click(await screen.findByRole('button', { name: '손상된 파일' }))
+  fireEvent.change(await screen.findByLabelText('회신 파일'), { target: { files: [new File([''], '합성_손상.xlsx')] } })
   fireEvent.click(screen.getByRole('button', { name: '업로드' }))
 
   const alert = (await screen.findByText(/파일을 읽을 수 없습니다/)).closest('[role="alert"]')!

@@ -1,10 +1,10 @@
 name: Backend Java 21 Gradle
 on:
   pull_request:
-    paths: ['be/**', 'infra/containers/backend.Dockerfile', 'infra/scripts/build_backend.py', 'infra/scripts/tests/test_build_backend.py', '.github/workflows/backend.yml']
+    paths: ['be/**', 'infra/containers/backend.Dockerfile', 'infra/scripts/build_backend.py', 'infra/scripts/tests/test_build_backend.py', 'infra/scripts/publish_image.py', 'infra/scripts/tests/test_publish_image.py', '.github/workflows/backend.yml']
   push:
     branches: [main]
-    paths: ['be/**', 'infra/containers/backend.Dockerfile', 'infra/scripts/build_backend.py', 'infra/scripts/tests/test_build_backend.py', '.github/workflows/backend.yml']
+    paths: ['be/**', 'infra/containers/backend.Dockerfile', 'infra/scripts/build_backend.py', 'infra/scripts/tests/test_build_backend.py', 'infra/scripts/publish_image.py', 'infra/scripts/tests/test_publish_image.py', '.github/workflows/backend.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,8 +44,19 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Verify backend build entry point
-        run: python3 -m unittest discover -s infra/scripts/tests -p 'test_build_backend.py'
+        run: |
+          python3 -m unittest discover -s infra/scripts/tests -p 'test_build_backend.py'
+          python3 -m unittest discover -s infra/scripts/tests -p 'test_publish_image.py'
       - name: Gradle tests, bootJar and local runtime image
         env:
-          DB_PORT: ${{ job.services.postgres.ports[5432] }}
-        run: python3 infra/scripts/build_backend.py --tag cellsure-backend:ci
+          DB_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: python3 infra/scripts/build_backend.py --tag cellsure-backend:ci --platform linux/amd64
+      - name: Publish reviewed main image to Harbor
+        if: >-
+          github.repository == 'SKALA4-YS/CELLSURE' &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+        run: python3 infra/scripts/publish_image.py --service backend

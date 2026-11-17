@@ -132,7 +132,7 @@ function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment
     <div className="two-col wide-first">
       <div className="table-wrap">
         <table className="data" aria-label="Contingency 항목">
-          <thead><tr><th>월</th><th className="num">금액</th><th>근거</th><th>입력</th><th /></tr></thead>
+          <thead><tr><th>월</th><th className="num">금액(천원)</th><th>근거</th><th>입력</th><th /></tr></thead>
           <tbody>
             {contingencyRows(adjustments).map(({ item, origin, isCurrent }) => (
               <tr key={item.adjustment_item_id}>
@@ -148,7 +148,7 @@ function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment
       </div>
       <form className="panel" onSubmit={submit} noValidate>
         <Field label="월">{(props) => <input {...props} type="month" required value={month} onChange={(event) => setMonth(event.target.value)} />}</Field>
-        <Field label="금액" hint="전사 총액입니다. 줄이려면 음수, 없애려면 0을 넣습니다. 같은 달을 다시 넣으면 그 달 값이 바뀝니다.">
+        <Field label="금액(천원)" hint="전사 총액입니다. 줄이려면 음수, 없애려면 0을 넣습니다. 같은 달을 다시 넣으면 그 달 값이 바뀝니다.">
           {(props) => <input {...props} type="text" inputMode="decimal" required value={amount} onChange={(event) => setAmount(event.target.value)} />}
         </Field>
         <Field label="근거" error={save.error}>{(props) => <input {...props} type="text" required value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
@@ -215,7 +215,7 @@ export function Aggregates() {
             <Composition data={data} account={account} />
             <div style={{ height: 12 }} />
             <AggregateTable data={data} account={account} />
-            <p className="hint muted" style={{ marginTop: 6 }}>내보내기는 승인 숫자를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>
+            <p className="hint muted" style={{ marginTop: 6 }}>금액 단위는 천원입니다. 내보내기는 승인 숫자를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>
             <section className="section">
               <h2>Contingency<small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>
               <p className="hint muted" style={{ marginBottom: 8 }}>Contingency는 계정 구분이 없는 전사 금액이라, 위 표에서 어느 계정을 골라도 같은 금액이 더해집니다.</p>

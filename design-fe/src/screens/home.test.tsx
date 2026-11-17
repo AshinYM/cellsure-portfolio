@@ -144,14 +144,25 @@ test('업로드하는 동안 서버가 하는 일을 알리고, 끝나면 읽은
   }
 })
 
-test('처음 온 사람은 어느 주소로 들어와도 사용 안내부터 보고, 마치면 업무 홈으로 간다', async () => {
-  renderApp('/submissions', 'u-a1', undefined, true)
+test('처음 온 사람이 업무 홈으로 들어오면 사용 안내부터 보고, 건너뛰면 업무 홈으로 간다', async () => {
+  renderApp('/home', 'u-a1', undefined, true)
 
   expect(await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
-  fireEvent.click(screen.getByRole('link', { name: '업무 홈으로 시작하기' }))
+  fireEvent.click(screen.getByRole('link', { name: '건너뛰기' }))
 
   expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
   expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
+})
+
+test('처음 온 사람이 업무 링크로 들어오면 사용 안내 뒤에 보려던 화면으로 돌아간다', async () => {
+  // Ping 메일의 링크처럼 특정 화면·조건을 가리키는 주소(UI-01)
+  renderApp('/submissions?status=rejected', 'u-a1', undefined, true)
+
+  expect(await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: '건너뛰기' }))
+
+  expect(await screen.findByRole('heading', { level: 1, name: '제출 현황' })).toBeTruthy()
+  expect(screen.getByTestId('location').textContent).toBe('/submissions?status=rejected')
 })
 
 test('내 차례가 없으면 빈 목록 대신 남은 일을 알려 준다', async () => {

@@ -1,10 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { installMockServer } from '../../api/mock/server'
 import { MOCK_USER_KEY } from '../../api/mock/shared'
 import { api } from '../../api/endpoints'
 import { WORKFLOW } from '../../domain/codes'
 import { renderApp, versionId } from '../../test/app'
+
+afterEach(() => { vi.restoreAllMocks() })
 
 const cell = (address: string) => screen.getByRole('gridcell', { name: new RegExp(`^${address} `) })
 const cellBar = () => screen.getByLabelText('셀 해석').textContent
@@ -15,6 +17,9 @@ test('인식 결과는 인식률과 확인 필요 칸을 보이고, 목록을 �
 
   expect(await screen.findByText('95.0%')).toBeTruthy()
   expect(screen.getByText(/확인 필요 3칸은 사람이 봐야 합니다/)).toBeTruthy()
+  expect(screen.getByText(/내용상 경고만 있으면 갭 탐지를 계속합니다/)).toBeTruthy()
+  expect(screen.getByText(/정상 해석이 안 되는 형식 오류는 제출 파일 전체를 막습니다/)).toBeTruthy()
+  expect(screen.getByText(/중복 키 의심은 확인 필요로 알리고 업로드를 계속합니다/)).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: /오타로 보이는 값/ }))
 
@@ -228,4 +233,41 @@ test('탭을 바꿔도 보던 셀과 시트가 유지된다', async () => {
 
   await screen.findByText(/가운데/)
   expect(cellBar()).toContain('E2')
+})
+
+test('이번 버전에서 없어진 줄의 갭도 목록에서 골라 소명을 연결한다', async () => {
+  const server = installMockServer()
+  const gaps = api.gaps
+  // 목 서버는 없어진 줄의 갭을 만들지 않아, 기준 셀만 있는 갭을 응답에 붙인다.
+  vi.spyOn(api, 'gaps').mockImplementation(async (id) => {
+    const view = await gaps(id)
+    return { ...view, gaps: [...view.gaps, { ...view.gaps[0], gap_cell_id: 'gap-removed', current_cell_value_id: null, gap_cell_change_kind: 'REMOVED', gap_cell_delta_value: '-100' }] }
+  })
+  const saveReason = vi.spyOn(api, 'saveReason').mockResolvedValue({} as never)
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
+
+  const removed = await screen.findByRole('button', { name: /^삭제/ })
+  expect(removed.getAttribute('aria-disabled')).not.toBe('true')
+  fireEvent.click(removed)
+
+  expect(removed.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText('선택 1칸')).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText('소명'), { target: { value: '해당 사업을 접어 줄을 지움' } })
+  fireEvent.click(screen.getByRole('button', { name: '소명 저장(셀 연결)' }))
+
+  expect(await screen.findByText('소명을 저장하고 1칸에 연결했습니다.')).toBeTruthy()
+  expect(saveReason.mock.calls[0][1].gap_cell_ids).toEqual(['gap-removed'])
+})
+
+test('검토하는 경영기획에게 없어진 줄의 갭은 옮겨 갈 칸이 없어 눌리지 않는다', async () => {
+  const server = installMockServer()
+  const gaps = api.gaps
+  vi.spyOn(api, 'gaps').mockImplementation(async (id) => {
+    const view = await gaps(id)
+    return { ...view, gaps: [...view.gaps, { ...view.gaps[0], gap_cell_id: 'gap-removed', current_cell_value_id: null, gap_cell_change_kind: 'REMOVED', gap_cell_delta_value: '-100' }] }
+  })
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-p1', server)
+
+  expect((await screen.findByRole('button', { name: /^삭제/ })).getAttribute('aria-disabled')).toBe('true')
 })

@@ -29,11 +29,14 @@ import os
 import random
 import sys
 from collections import defaultdict
+from copy import copy
 from pathlib import Path
 
 import openpyxl
+from openpyxl.styles.colors import Color
 from openpyxl.utils import get_column_letter as L
 
+from basis_text import make_basis
 from answer_key_columns import NEW_AGG_COLS, NEW_CSV_COLS, finish_aggregate, finish_row
 from profile_loader import load_profile
 from scenario_set import ORGS, org_versions
@@ -75,7 +78,6 @@ SPECIAL = {                                        # '25 실적 블록의 특수
 }
 ERR_P_LINE = 2        # 오류 ①: P열 입력을 넣는 OpEx 줄
 ERR_TEAM_LINE = 7     # 오류 ②: 팀Code 칸에 실본부코드를 넣는 OpEx 줄
-TEMP_BASIS = "합성 산출근거(임시)"   # SR-T2 미결: 임시 고정 문장
 
 # 시트·열 구조 (규칙 3.2)
 SH_ANS, SH_REV, SH_OPEX = "답안지_IFRS15後", "매출_세부_IFRS15後", "OpEx_세부_IFRS15後"
@@ -113,10 +115,12 @@ def read_template(path):
             org.append(tuple("" if x is None else str(x) for x in v))     # 사업부코드·명, 실본부코드·명, 팀코드·명
     bud = wb[SH_BUD]
     first = {}                                         # VLOOKUP은 코드의 첫 줄만 쓴다
+    names = {}                                         # 예산코드 → 예산명칭 (산출근거 문장용, CELL-73)
     for r in range(3, 319):
         a = bud.cell(r, 1).value
         if isinstance(a, int) or (isinstance(a, str) and a.isdigit()):
             first.setdefault(int(a), (bud.cell(r, 3).value, str(bud.cell(r, 4).value or "").strip()))
+            names.setdefault(int(a), str(bud.cell(r, 2).value or "").strip())
     hdr = next(r for r in range(300, bud.max_row + 1) if bud.cell(r, 1).value == "소분류")
     tier = {bud.cell(r, 1).value for r in range(hdr + 1, bud.max_row + 1) if bud.cell(r, 1).value}
     ans = wb[SH_ANS]
@@ -135,7 +139,7 @@ def read_template(path):
     ok = {c: (a, g) for c, (a, g) in first.items()                                          # 그중 추가 안전 장치
           if a in tier and len(e_rows.get(a, [])) == 1 and g}
     return dict(org=org, ok=ok, e_rows=e_rows, d_rows=d_rows, tasks=tasks, rev_cats=rev_cats,
-                n_codes=len(first), n148=n148)
+                names=names, n_codes=len(first), n148=n148)
 
 
 # =============================================================
@@ -199,6 +203,7 @@ def make_plan(ctx, k=0):
     lines = []
     for i, (role, base, size) in enumerate(OPEX_LINES):
         lines.append(dict(role=role, base=base, size=size, budget=codes[i], acct=ctx["ok"][codes[i]][0],
+                          name=ctx["names"].get(codes[i]) or ctx["ok"][codes[i]][0],
                           gubun=ctx["ok"][codes[i]][1], team=teams[i % len(teams)],
                           task=rng.choice(ctx["tasks"]), mgr=f"담당자{i + 1}"))
     chosen = _pick_revenue_rows(ctx, rng)
@@ -216,13 +221,13 @@ def pat(line_no, month):                 # 줄 번호와 월로 정해지는 -1�
     return ((line_no + month) % 3) - 1
 
 
-def deviation(line, idx, month, sheet):
+def deviation(line, idx, month, sheet, agg_months=(AGG_MONTH,)):
     """'26 실적·추정(및 '27 추정)의 같은 달 계획 대비 편차율. 집계 시험 줄은 월별 부호를 직접 지정(SR-A13 예외)."""
     role = line["role"]
     if role == "AGG_GAP":
-        return line["size"] if month == AGG_MONTH else 0.0
+        return line["size"] if month in agg_months else 0.0
     if role == "AGG_CTRL":
-        return (line["size"] if idx == 3 else -line["size"]) if month == AGG_MONTH else 0.0
+        return (line["size"] if idx == 3 else -line["size"]) if month in agg_months else 0.0
     return pat(idx + 1, month) * line["size"]
 
 
@@ -255,6 +260,12 @@ def build_values(plan):
 
 def plan_value(line, blk, m):
     return round(line["base"] * YEAR_COEF[blk] * month_coef(m))
+
+
+def basis_of(line):
+    """줄의 산출근거 문장 (CELL-73). 계획 블록만 보므로 버전·월에 무관하다(SR-P10, SR-T3)."""
+    annual = sum(plan_value(line, "26P", m) for m in range(1, 13))
+    return make_basis(line.get("name") or line.get("cat"), line.get("gubun"), annual)
 
 
 def judge(prev, new):
@@ -297,6 +308,11 @@ def col_of(sheet, blk, m):                   # m=0이면 연간 칸
     return (OPEX_COL0 if sheet == "opex" else REV_COL0) + WIDTH * k + m
 
 
+def blocks_of(data, sheet):
+    """파일에 쓰는 연도 블록. 월별 세트(S02)는 data["blocks"]로 '27 블록을 뺀다(SR-M6)"""
+    return data.get("blocks", {}).get(sheet) or (OPEX_BLOCKS if sheet == "opex" else REV_BLOCKS)
+
+
 def line_row(sheet, plan, i):
     return OPEX_ROWS[0] + i if sheet == "opex" else plan["rev"][i]["row"]
 
@@ -314,7 +330,8 @@ def excluded_lines(data):                    # 오류 ②: D열이 #N/A라 답�
 def sums(data, plan, ctx):
     """정답표용 기대값: 점검 합계 행, 답안지 리프 행 (억원)"""
     out = {"check": {}, "ans": {}}
-    for sheet, blocks, row in (("opex", OPEX_BLOCKS[:4], 3), ("rev", REV_BLOCKS, 2)):
+    for sheet, blocks, row in (("opex", [b for b in blocks_of(data, "opex") if b != "27E"], 3),
+                               ("rev", blocks_of(data, "rev"), 2)):
         for blk in blocks:
             tot_year = 0
             for m in range(1, 13):
@@ -323,7 +340,7 @@ def sums(data, plan, ctx):
                 out["check"][(sheet, blk, m)] = s / 100_000
             out["check"][(sheet, blk, 0)] = tot_year / 100_000
     ex = excluded_lines(data)
-    for k, blk in enumerate(REV_BLOCKS):
+    for k, blk in enumerate(blocks_of(data, "rev")):
         base = ANS_COL0 + WIDTH * k
         for sheet, lines, keyf in (("opex", plan["lines"], lambda ln: ln["acct"]),
                                    ("rev", plan["rev"], lambda ln: ln["cat"])):
@@ -333,7 +350,10 @@ def sums(data, plan, ctx):
                     continue
                 groups[keyf(ln)].append(i)
             for key, idxs in groups.items():
-                rows = ctx["e_rows"][key] if sheet == "opex" else ctx["d_rows"][key]
+                row_map = ctx["e_rows"] if sheet == "opex" else ctx["d_rows"]
+                if key not in row_map:                       # 답안지에 없는 관리분류는 합계에 나오지 않는다
+                    continue
+                rows = row_map[key]
                 r = rows[0]
                 tot = 0
                 for m in range(1, 13):
@@ -368,8 +388,8 @@ def _opex_input_rows(add, data, ln, i, r, common, ex_team):
     add(**{**common, "셀": f"{L(OPEX_INPUT_COLS['budget'])}{r}", "칸 종류": "코드", "값": ln["budget"],
            "비고": f"역할 {ln['role']}"})
     add(**{**common, "셀": f"{L(OPEX_INPUT_COLS['mgr'])}{r}", "칸 종류": "텍스트", "값": ln["mgr"]})
-    add(**{**common, "셀": f"{L(OPEX_INPUT_COLS['basis'])}{r}", "칸 종류": "텍스트", "값": TEMP_BASIS,
-           "비고": "SR-T2 미결: 임시 고정 문장"})
+    add(**{**common, "셀": f"{L(OPEX_INPUT_COLS['basis'])}{r}", "칸 종류": "텍스트", "값": basis_of(ln),
+           "비고": "SR-T2 결정: 수량 × 단가 + 조정 (양식 O4 지시, CELL-73)"})
     if data["p_cell"] and data["p_cell"][0] == r:
         add(**{**common, "셀": f"{L(ERR_P_COL)}{r}", "칸 종류": "입력 칸이 아닌 곳", "값": data["p_cell"][1],
                "기대 상태": "확인 필요 후보", "사례 종류": "입력 오류: 입력 칸이 아닌 곳의 입력(P열)"})
@@ -378,7 +398,7 @@ def _opex_input_rows(add, data, ln, i, r, common, ex_team):
 def _rev_input_rows(add, plan, ln, r, common):
     add(**{**common, "셀": f"{L(REV_INPUT_COLS['org'])}{r}", "칸 종류": "텍스트", "값": plan["bu_name"]})
     add(**{**common, "셀": f"{L(REV_INPUT_COLS['mgr'])}{r}", "칸 종류": "텍스트", "값": ln["mgr"]})
-    add(**{**common, "셀": f"{L(REV_INPUT_COLS['basis'])}{r}", "칸 종류": "텍스트", "값": TEMP_BASIS})
+    add(**{**common, "셀": f"{L(REV_INPUT_COLS['basis'])}{r}", "칸 종류": "텍스트", "값": basis_of(ln)})
 
 
 def _month_rows(add, data, sheet, blocks, ln, i, r, common, planted, controls):
@@ -398,7 +418,7 @@ def _month_rows(add, data, sheet, blocks, ln, i, r, common, planted, controls):
                     kw["기대 상태"] = "갭 후보"
                 elif key in controls:
                     kw["대조군 구분"] = "의도"
-                elif deviation(ln, i, m, sheet) != 0:
+                elif data.get("dev", deviation)(ln, i, m, sheet) != 0:
                     kw["대조군 구분"] = "자연"
             if fx and (sheet, i, blk, m) == (fx["sheet"], fx["i"], fx["blk"], fx["m"]):
                 kw.update({"기대 상태": "확인 필요 후보", "사례 종류": "확정값 변동: 마감 실적('25) 변동",
@@ -447,18 +467,23 @@ def _formula_rows(add, data, plan, ctx):
     """수식 칸: 점검 합계 행, 답안지 (값은 억원)"""
     b = data["boundary"]
     s = sums(data, plan, ctx)
+    # S02: 월별 수식 칸은 경계월에 맞춰 실적·추정으로 나누고 연간 칸만 혼합 값 `실적·추정`으로 둔다(SR-M18)
+    vt = lambda blk, m: val_type(blk, m, b) if (m and data.get("monthly_types")) else BLOCK_TYPE[blk]
     for (sheet, blk, m), eok in s["check"].items():
         row = 3 if sheet == "opex" else 2
         add(시트=SH_OPEX if sheet == "opex" else SH_REV, 셀=f"{L(col_of(sheet, blk, m))}{row}",
-            기간=f"{BLOCK_YEAR[blk]}-{m:02d}" if m else f"{BLOCK_YEAR[blk]}연간", **{"값 유형": BLOCK_TYPE[blk]},
+            기간=f"{BLOCK_YEAR[blk]}-{m:02d}" if m else f"{BLOCK_YEAR[blk]}연간", **{"값 유형": vt(blk, m)},
             **{"칸 종류": "수식", "값": round(eok, 6), "단위": "억원", "억원 환산": round(eok, 6),
                "기대 상태": "정상", "비고": "점검 합계 행(SUBTOTAL÷100000). 재계산 뒤 채워짐"})
     for (r, c), (sheet, key, blk, m, eok) in s["ans"].items():
         add(시트=SH_ANS, 셀=f"{L(c)}{r}", 계정=key, 기간=f"{BLOCK_YEAR[blk]}-{m:02d}" if m else f"{BLOCK_YEAR[blk]}연간",
-            **{"값 유형": BLOCK_TYPE[blk], "칸 종류": "수식", "값": round(eok, 6), "단위": "억원",
+            **{"값 유형": vt(blk, m), "칸 종류": "수식", "값": round(eok, 6), "단위": "억원",
                "억원 환산": round(eok, 6), "기대 상태": "정상",
                "비고": "답안지 합계(계정·관리분류 단위)" + ("; 오류 ② 줄 제외" if excluded_lines(data) and sheet == "opex" else "")})
     add(시트=SH_ANS, 셀="A5", **{"칸 종류": "텍스트", "값": plan["bu_name"], "기대 상태": "정상"})
+    if data.get("org_label"):                                  # S02: A2는 라벨 뒤에 조직 이름 (SR-M10)
+        add(시트=SH_ANS, 셀="A2", **{"칸 종류": "텍스트", "값": f"▣ 조직명: {data['org_label']}", "기대 상태": "정상",
+                                  "비고": "라벨 뒤에 파일의 조직 이름. 합계 수식은 A5를 쓴다(SR-M10)"})
     for m in range(1, 13):
         add(시트=SH_ANS, 셀=f"{L(ANS_COL0 + WIDTH * 2 + m)}6", 기간=f"2026-{m:02d}",
             **{"값 유형": val_type("26AE", m, b), "칸 종류": "텍스트", "값": val_type("26AE", m, b), "기대 상태": "정상",
@@ -471,8 +496,8 @@ def records(data, plan, ctx, v1):
     planted = {(p["sheet"], p["i"], p["m"]): p for p in data["planted"]}
     controls = {(c["sheet"], c["i"], c["m"]): c for c in data["controls"]}
     ex_team = dict([data["team_override"]]) if data["team_override"] else {}
-    for sheet, lines, blocks, sname in (("opex", plan["lines"], OPEX_BLOCKS, SH_OPEX),
-                                        ("rev", plan["rev"], REV_BLOCKS, SH_REV)):
+    for sheet, lines, blocks, sname in (("opex", plan["lines"], blocks_of(data, "opex"), SH_OPEX),
+                                        ("rev", plan["rev"], blocks_of(data, "rev"), SH_REV)):
         for i, ln in enumerate(lines):
             r = line_row(sheet, plan, i)
             acct = ln["acct"] if sheet == "opex" else ln["cat"]
@@ -488,23 +513,24 @@ def records(data, plan, ctx, v1):
     return [finish_row(r) for r in rows]
 
 
-def aggregate_rows(data, plan, ctx):
-    """SR-K9: 집계 갭 1건·집계 대조군 1건"""
+def aggregate_rows(data, plan, ctx, months=None):
+    """SR-K9: 집계 갭 1건·집계 대조군 1건 (월별 세트는 months마다 한 쌍, SR-M16 ④)"""
     out = []
     lines = plan["lines"]
-    for role_key, idxs, role in (("AGG_GAP", [0, 1, 2], "집계 갭"), ("AGG_CTRL", [3, 4], "집계 대조군")):
-        plan_sum = sum(plan_value(lines[i], "26P", AGG_MONTH) for i in idxs)
-        act_sum = sum(data["vals"]["opex"][i]["26AE"][AGG_MONTH] for i in idxs)
-        d, pct, gap, mism = judge(plan_sum, act_sum)
-        cells = ";".join(f"{L(col_of('opex', '26AE', AGG_MONTH))}{line_row('opex', plan, i)}" for i in idxs)
-        out.append({"버전": data["ver"], "시트": SH_OPEX, "판정 층": "실적집계기준", "사업부코드": plan["bu_code"],
-                    "계정명": lines[idxs[0]]["acct"], "기간": f"2026-{AGG_MONTH:02d}",
-                    "값 유형": val_type("26AE", AGG_MONTH, data["boundary"]), "계획 합계(천원)": plan_sum,
-                    "해당 값 합계(천원)": act_sum, "변동 금액": d, "변동률": round(pct, 6) if pct is not None else "",
-                    "구성 셀": cells, "프로파일 ID": PROFILE["id"], "역할": role,
-                    "갭 여부": "갭" if gap else "갭 아님",
-                    "비고": "기준 불일치(금액만 초과)" if mism else ""})
-        assert (role == "집계 갭") == gap, ("집계 갭/대조군 판정이 설계와 다름", role, d, pct)
+    for month in ([AGG_MONTH] if months is None else months):
+        for role_key, idxs, role in (("AGG_GAP", [0, 1, 2], "집계 갭"), ("AGG_CTRL", [3, 4], "집계 대조군")):
+            plan_sum = sum(plan_value(lines[i], "26P", month) for i in idxs)
+            act_sum = sum(data["vals"]["opex"][i]["26AE"][month] for i in idxs)
+            d, pct, gap, mism = judge(plan_sum, act_sum)
+            cells = ";".join(f"{L(col_of('opex', '26AE', month))}{line_row('opex', plan, i)}" for i in idxs)
+            out.append({"버전": data["ver"], "시트": SH_OPEX, "판정 층": "실적집계기준", "사업부코드": plan["bu_code"],
+                        "계정명": lines[idxs[0]]["acct"], "기간": f"2026-{month:02d}",
+                        "값 유형": val_type("26AE", month, data["boundary"]), "계획 합계(천원)": plan_sum,
+                        "해당 값 합계(천원)": act_sum, "변동 금액": d, "변동률": round(pct, 6) if pct is not None else "",
+                        "구성 셀": cells, "프로파일 ID": PROFILE["id"], "역할": role,
+                        "갭 여부": "갭" if gap else "갭 아님",
+                        "비고": "기준 불일치(금액만 초과)" if mism else ""})
+            assert (role == "집계 갭") == gap, ("집계 갭/대조군 판정이 설계와 다름", role, d, pct)
     return [finish_aggregate(r) for r in out]
 
 
@@ -532,8 +558,8 @@ def write_xlsx(data, plan, path):
         ox.cell(r, OPEX_INPUT_COLS["task"]).value = ln["task"]
         ox.cell(r, OPEX_INPUT_COLS["budget"]).value = ln["budget"]
         ox.cell(r, OPEX_INPUT_COLS["mgr"]).value = ln["mgr"]
-        ox.cell(r, OPEX_INPUT_COLS["basis"]).value = TEMP_BASIS
-        for blk in OPEX_BLOCKS:
+        ox.cell(r, OPEX_INPUT_COLS["basis"]).value = basis_of(ln)
+        for blk in blocks_of(data, "opex"):
             for m in range(1, 13):
                 v = data["vals"]["opex"][i][blk][m]
                 if v is not None:
@@ -544,15 +570,22 @@ def write_xlsx(data, plan, path):
         r = ln["row"]
         rv.cell(r, REV_INPUT_COLS["org"]).value = plan["bu_name"]
         rv.cell(r, REV_INPUT_COLS["mgr"]).value = ln["mgr"]
-        rv.cell(r, REV_INPUT_COLS["basis"]).value = TEMP_BASIS
-        for blk in REV_BLOCKS:
+        rv.cell(r, REV_INPUT_COLS["basis"]).value = basis_of(ln)
+        for blk in blocks_of(data, "rev"):
             for m in range(1, 13):
                 v = data["vals"]["rev"][i][blk][m]
                 if v is not None:
                     rv.cell(r, col_of("rev", blk, m)).value = v
     an["A5"].value = plan["bu_name"]
+    if data.get("org_label"):                              # S02: A2는 라벨 뒤에 파일의 조직 이름 (SR-M10)
+        an["A2"].value = f"{an['A2'].value}: {data['org_label']}"
     for m in range(1, 13):                                  # 경계월 표시 (SR-P4)
-        an.cell(6, ANS_COL0 + WIDTH * 2 + m).value = val_type("26AE", m, data["boundary"])
+        cell = an.cell(6, ANS_COL0 + WIDTH * 2 + m)
+        cell.value = val_type("26AE", m, data["boundary"])
+        if data.get("label_colors"):                        # S02: 추정은 빨강, 실적은 검정 글자 (SR-M5)
+            font = copy(cell.font)
+            font.color = Color(indexed=2) if cell.value == "추정" else Color(theme=1)
+            cell.font = font
     wb.properties.creator = "synthetic"                    # SR-S2 ②, SR-S12 ①
     wb.properties.lastModifiedBy = "synthetic"
     wb.calculation.fullCalcOnLoad = True                   # 열 때 전체 재계산(엑셀에서 확인 필요)
@@ -599,7 +632,8 @@ def file_checks(data, plan, ctx, path):
                     ok = (REV_ROWS[0] <= c.row <= REV_ROWS[1] and (c.column in REV_INPUT_COLS.values()
                           or any(REV_COL0 + WIDTH * k + 1 <= c.column <= REV_COL0 + WIDTH * k + 12 for k in range(4))))
                 elif ws.title == SH_ANS:
-                    ok = (c.coordinate == "A5") or (c.row == 6 and ANS_COL0 + WIDTH * 2 + 1 <= c.column <= ANS_COL0 + WIDTH * 2 + 12)
+                    ok = (c.coordinate == "A5") or (c.coordinate == "A2" and bool(data.get("org_label"))) or \
+                        (c.row == 6 and ANS_COL0 + WIDTH * 2 + 1 <= c.column <= ANS_COL0 + WIDTH * 2 + 12)
                 assert ok, f"허용 칸 밖 변경(정답표에 없음) {ws.title}!{c.coordinate} (SR-V6)"
                 allowed_changed += 1
     print(f"  [{data['ver']}] 수식 {nform:,}개 문장 동일, 변경 칸 {allowed_changed:,}개 모두 허용 칸 (SR-V6, V16)")
@@ -705,8 +739,8 @@ def self_checks(v1, v2, plan, ctx):
 # =============================================================
 # 8. 재계산 뒤 대조 (엑셀에서 열고 저장한 파일을 읽기만 한다)
 # =============================================================
-def verify(xlsx, ver):
-    csv_path = OUT_DIR / "정답표_첨부1.csv"
+def verify(xlsx, ver, csv_path=None):
+    csv_path = Path(csv_path) if csv_path else OUT_DIR / "정답표_첨부1.csv"
     rows = [r for r in csv.DictReader(open(csv_path, encoding="utf-8-sig")) if r["파일"] == Path(xlsx).name]
     wb = openpyxl.load_workbook(xlsx, data_only=True)
     bad, n, v17 = [], 0, 0
@@ -784,6 +818,6 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) >= 4 and sys.argv[1] == "verify":
-        verify(sys.argv[2], sys.argv[3])
+        verify(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
     else:
         main()

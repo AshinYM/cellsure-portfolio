@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
+import { MOCK_USER_KEY } from '../api/mock/shared'
+import { SessionProvider } from '../app/session'
 import { renderApp, versionId } from '../test/app'
 
 const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!
@@ -157,10 +159,11 @@ test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 �
 test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   renderApp('/aggregates')
   await screen.findByRole('rowheader', { name: 'ORG-A' })
+  expect(screen.getByText(/금액 단위는 천원입니다/)).toBeTruthy()
   select('계정', '외주용역비')
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
-  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '-40' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '-40' } })
   fireEvent.change(screen.getByLabelText('근거'), { target: { value: '추가 유보' } })
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
 
@@ -181,7 +184,7 @@ test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 
   }) as typeof fetch
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-05' } })
-  fireEvent.change(screen.getByLabelText('금액'), { target: { value: '10' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '10' } })
   fireEvent.change(screen.getByLabelText('근거'), { target: { value: '5월 유보' } })
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
   await screen.findByText(/Contingency를 반영했습니다/)
@@ -218,6 +221,7 @@ test('시점이 다른 두 시나리오를 승인분과 Contingency로 나눠 �
 test('현재 상태를 시나리오로 저장하고, 같은 이름은 거절한다', async () => {
   renderApp('/scenarios')
   await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
+  expect(screen.getByText(/금액 단위는 천원입니다/)).toBeTruthy()
 
   fireEvent.change(screen.getByLabelText('시나리오 이름'), { target: { value: 'S3 지금' } })
   fireEvent.click(screen.getByRole('button', { name: '현재 상태 저장' }))
@@ -292,6 +296,8 @@ test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 
 test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 값은 막는다', async () => {
   const server = renderApp('/settings')
   const rate = await screen.findByLabelText('다음 회차부터 — 증감률(%)')
+  // 결합 방식은 기획서 M2-6·M2-7(AD-05·08)
+  expect(screen.getByText(/하나라도 기준을 초과하면 갭/)).toBeTruthy()
 
   fireEvent.change(rate, { target: { value: '-3' } })
   expect(screen.getByText('0 이상의 숫자로 적으세요.')).toBeTruthy()
@@ -301,15 +307,25 @@ test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 �
   fireEvent.click(screen.getByRole('button', { name: '갭 기준 저장' }))
 
   expect(await screen.findByText(/다음 회차부터 적용됩니다/)).toBeTruthy()
-  expect(server.db.policies.at(-1)?.gap_policy_rate_threshold).toBe('10')
+  // 화면은 %로 받고 API에는 비율로 보낸다(10% → 0.1, API-GP-03).
+  expect(server.db.policies.at(-1)?.gap_policy_rate_threshold).toBe('0.1')
   expect(server.db.policies[0].gap_policy_rate_threshold).toBeNull()
+})
+
+test('설정은 저장된 비율 기준을 %로, 금액 기준을 천원 단위로 보인다', async () => {
+  const server = installMockServer()
+  server.db.policies[0] = { ...server.db.policies[0], gap_policy_rate_threshold: '0.05', gap_policy_amount_threshold: '20000' }
+  renderApp('/settings', 'u-p1', server)
+
+  expect(await screen.findByText(/증감률 5% · 금액 20,000천원/)).toBeTruthy()
+  expect(screen.getByLabelText('다음 회차부터 — 금액(천원)')).toBeTruthy()
 })
 
 test('Ping 수신자와 리마인드 일수를 저장한다', async () => {
   const server = renderApp('/settings')
 
   fireEvent.click(await screen.findByLabelText('담당자B2 Ping 수신'))
-  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드'), { target: { value: '3' } })
+  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '3' } })
   fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
 
   expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
@@ -339,7 +355,16 @@ test('없는 주소는 없는 화면이라고 알린다', async () => {
 test('로그인하지 않았으면 로그인 화면을 보인다', async () => {
   renderApp('/', 'nobody')
 
-  expect(await screen.findByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
+  expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
+})
+
+test('Google로 로그인은 백엔드의 로그인 시작 주소로 간다', async () => {
+  installMockServer()
+  localStorage.setItem(MOCK_USER_KEY, 'nobody')
+  render(<SessionProvider><p>업무 화면</p></SessionProvider>)
+
+  expect((await screen.findByRole('link', { name: 'Google로 로그인' })).getAttribute('href')).toBe('/api/v1/auth/google')
+  expect(screen.queryByLabelText('목 사용자 전환')).toBeNull()
 })
 
 test('화면 테마를 바꾸면 저장되고 문서에 적용된다', async () => {
@@ -414,28 +439,18 @@ test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진�
   expect(server.db.memberships.find((m) => m.app_user_id === 'u-a2')?.organization_member_active).toBe(false)
 })
 
-test('조직 담당자는 사용자 관리와 Agent 미리보기를 볼 수 없다', async () => {
+test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
   renderApp('/users', 'u-a1')
 
   expect(await screen.findByText('볼 수 없는 화면입니다')).toBeTruthy()
   expect(screen.queryByRole('link', { name: '사용자 관리' })).toBeNull()
 })
 
-test('Agent 미리보기는 승인본 숫자에 출처 각주를 달고, 질문은 아직 받지 않는다', async () => {
+test('목업이던 Agent 미리보기 화면은 없다', async () => {
   renderApp('/agent')
 
-  const footnote = await screen.findByRole('link', { name: /ORG-A · 첨부1 · 2026 · 승인본 v1 · OpEx 세부\(예시\) E1/ })
-  expect(footnote.getAttribute('href')).toBe('/baseline?ledger=led-a')
-  expect(screen.getByText(/기준 버전 값은/).textContent).toContain('100')
-  expect((screen.getByLabelText('질문') as HTMLTextAreaElement).disabled).toBe(true)
-})
-
-test('목 서버에서는 로그인 화면에서 사용자를 골라 들어간다', async () => {
-  renderApp('/', '')
-
-  expect(await screen.findByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
-  select('목 사용자 전환', 'u-a1')
-  expect(localStorage.getItem('cellsure.mock.user')).toBe('u-a1')
+  expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Agent 미리보기' })).toBeNull()
 })
 
 test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 보지 못한다', async () => {
@@ -443,29 +458,6 @@ test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 
 
   expect(await screen.findByText('역할 지정을 기다리고 있습니다')).toBeTruthy()
   expect(screen.queryByRole('link', { name: '제출 현황' })).toBeNull()
-})
-
-test('목 데이터 초기화는 확인을 받은 뒤 저장 기록을 지운다', async () => {
-  renderApp('/validation')
-  sessionStorage.setItem('cellsure.mock.db.v1', '{}')
-
-  // 계정 메뉴(팝오버) 안에 있어 닫힌 상태에서는 접근성 트리에 없다.
-  fireEvent.click(await screen.findByRole('button', { name: '목 데이터 초기화', hidden: true }))
-  expect(sessionStorage.getItem('cellsure.mock.db.v1')).toBe('{}')
-  fireEvent.click(within(screen.getByRole('dialog', { hidden: true })).getByRole('button', { name: '초기화', hidden: true }))
-
-  expect(sessionStorage.getItem('cellsure.mock.db.v1')).toBeNull()
-})
-
-test('목 서버에서는 합성 파일을 골라 넣어 업로드한다', async () => {
-  const server = renderApp('/upload?ledger=led-b', 'u-b1')
-
-  fireEvent.click(await screen.findByRole('button', { name: '확인 필요 칸이 있는 파일' }))
-  expect(screen.getByText('합성_확인필요.xlsx')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '업로드' }))
-
-  expect(await screen.findByText(/확인 필요 1칸은 사람이 봐야 합니다/)).toBeTruthy()
-  expect(server.db.versions.filter((v) => v.ledger_id === 'led-b')).toHaveLength(3)
 })
 
 test('경영기획은 자기 역할을 스스로 바꿀 수 없다', async () => {
@@ -488,23 +480,52 @@ test('쓰는 도중 로그인이 풀리면 다시 로그인하라고 알린다',
   expect(screen.getByRole('link', { name: '다시 로그인' }).getAttribute('href')).toBe('/api/v1/auth/google')
 })
 
-test('처음 온 사람은 사용 안내부터 보고, 내 역할의 순서와 용어를 읽는다', async () => {
+test('처음 온 사람은 사용 안내를 서비스 소개부터 한 단계씩 넘기며 내 역할의 순서와 용어를 읽는다', async () => {
   renderApp('/', 'u-a1', undefined, true)
 
   expect(await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
   expect(screen.getByText(/담당자A1님은 조직 담당자입니다. ORG-A의 파일을 올리고 소명을 씁니다/)).toBeTruthy()
-  expect(within(screen.getByRole('list')).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['회신 엑셀 올리기', '읽힌 숫자 확인하기', '달라진 칸에 소명 쓰기', '검토 요청하기'])
+  expect(screen.queryByRole('heading', { level: 3, name: '회신 엑셀 올리기' })).toBeNull()
+  expect(screen.queryByRole('link', { name: '업무 홈으로 시작하기' })).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+  expect(screen.getByRole('heading', { level: 1, name: /내가 할 일/ })).toBeTruthy()
+  expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['회신 엑셀 올리기', '읽힌 숫자 확인하기', '달라진 칸에 소명 쓰기', '검토 요청하기'])
+
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+  expect(screen.getByRole('heading', { level: 1, name: /화면 읽는 법/ })).toBeTruthy()
+  expect(screen.getByLabelText('격자 표식')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+  expect(screen.getByRole('heading', { level: 1, name: '용어' })).toBeTruthy()
   expect(screen.getByText('Contingency').closest('div')?.textContent).toContain('전사 조정 금액')
+  expect(screen.queryByRole('button', { name: '다음' })).toBeNull()
 
   fireEvent.click(screen.getByRole('link', { name: '업무 홈으로 시작하기' }))
   expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
   expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
 })
 
+test('사용 안내는 이전 단계로 돌아가고, 단계 표시를 눌러 바로 건너간다', async () => {
+  renderApp('/welcome')
+  await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })
+  expect(screen.queryByRole('button', { name: '이전' })).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+  fireEvent.click(screen.getByRole('button', { name: '이전' }))
+  expect(screen.getByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
+
+  fireEvent.click(within(screen.getByRole('list', { name: '사용 안내 단계' })).getByRole('button', { name: /용어/ }))
+  expect(screen.getByRole('heading', { level: 1, name: '용어' })).toBeTruthy()
+})
+
 test('경영기획의 사용 안내는 검토와 전사 집계 순서를 보인다', async () => {
   renderApp('/welcome')
+  await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })
 
-  expect(await screen.findByRole('heading', { level: 3, name: '갭과 소명 검토하기' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+
+  expect(screen.getByRole('heading', { level: 3, name: '갭과 소명 검토하기' })).toBeTruthy()
   expect(screen.getByRole('link', { name: '전사 집계 열기 →' }).getAttribute('href')).toBe('/aggregates')
 })
 
