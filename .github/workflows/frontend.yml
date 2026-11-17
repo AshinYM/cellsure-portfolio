@@ -1,10 +1,10 @@
 name: Frontend React Vite
 on:
   pull_request:
-    paths: ['design-fe/**', 'infra/scripts/build_frontend.py', '.github/workflows/frontend.yml']
+    paths: ['design-fe/**', 'infra/containers/frontend/**', 'infra/scripts/build_frontend.py', 'infra/scripts/verify_frontend_runtime.py', 'infra/scripts/publish_image.py', 'infra/scripts/tests/test_frontend_image.py', 'infra/scripts/tests/test_publish_image.py', '.github/workflows/frontend.yml']
   push:
     branches: [main]
-    paths: ['design-fe/**', 'infra/scripts/build_frontend.py', '.github/workflows/frontend.yml']
+    paths: ['design-fe/**', 'infra/containers/frontend/**', 'infra/scripts/build_frontend.py', 'infra/scripts/verify_frontend_runtime.py', 'infra/scripts/publish_image.py', 'infra/scripts/tests/test_frontend_image.py', 'infra/scripts/tests/test_publish_image.py', '.github/workflows/frontend.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,8 +42,23 @@ jobs:
           persist-credentials: false
       - name: Validate frontend contract
         run: python3 infra/scripts/build_frontend.py --check-only
+      - name: Verify image build and publication guards
+        run: |
+          python3 -m unittest discover -s infra/scripts/tests -p 'test_frontend_image.py'
+          python3 -m unittest discover -s infra/scripts/tests -p 'test_publish_image.py'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: design-fe/.node-version
-      - name: Install locked dependencies and build
-        run: python3 infra/scripts/build_frontend.py
+      - name: Test and build linux amd64 runtime image
+        run: python3 infra/scripts/build_frontend.py --image-tag cellsure-frontend:ci --platform linux/amd64
+      - name: Verify non-root read-only frontend runtime
+        run: python3 infra/scripts/verify_frontend_runtime.py
+      - name: Publish reviewed main image to Harbor
+        if: >-
+          github.repository == 'SKALA4-YS/CELLSURE' &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+        run: python3 infra/scripts/publish_image.py --service frontend
