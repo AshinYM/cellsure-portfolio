@@ -104,21 +104,30 @@ final class NormalizedRows {
         return id;
     }
 
-    /** OpEx는 시트|팀코드|예산코드, 매출은 시트|조직명|관리분류(11/13 결정). */
+    /**
+     * OpEx는 시트|팀코드|예산코드, 매출은 시트|조직명|관리분류에 extra_key_columns 원문을 붙인다.
+     * 첨부1 양식 설정으로는 OpEx 시트|팀Code|예산Code|실행과제Code, 매출 시트|A|B|C|D다(GD-9, 11/18 PM 결정).
+     */
     private static String rowKey(ParsedRow row, DataSheet sheet) {
-        return switch (sheet.rowKey()) {
-            case TEAM_BUDGET_CODE -> String.join(KEY_SEPARATOR, row.sheet(),
-                    Objects.toString(row.organization().teamCode(), ""),
-                    Objects.toString(row.account().budgetCode(), ""));
-            case ORGANIZATION_ACCOUNT_LABEL -> String.join(KEY_SEPARATOR, row.sheet(),
-                    Objects.toString(row.organization().divisionName(), ""),
-                    Objects.toString(row.account().accountName(), ""));
-        };
+        List<String> parts = new ArrayList<>();
+        parts.add(row.sheet());
+        switch (sheet.rowKey()) {
+            case TEAM_BUDGET_CODE -> {
+                parts.add(Objects.toString(row.organization().teamCode(), ""));
+                parts.add(Objects.toString(row.account().budgetCode(), ""));
+            }
+            case ORGANIZATION_ACCOUNT_LABEL -> {
+                parts.add(Objects.toString(row.organization().divisionName(), ""));
+                parts.add(Objects.toString(row.account().accountName(), ""));
+            }
+        }
+        parts.addAll(row.keyTexts());
+        return String.join(KEY_SEPARATOR, parts);
     }
 
     /**
      * 시트 안에서 키가 겹치면 겹친 줄마다 위치와 키를 확인 필요로 남긴다(AI/Data 결정 11/16).
-     * 키는 그대로 두어 버전 비교·갭 계산이 모호한 줄을 짝짓지 않게 한다. 비교용 키 구성은 D-02 미결이다.
+     * 키는 그대로 두어 버전 비교·갭 계산이 모호한 줄을 짝짓지 않게 한다. 확정 키(GD-9)로도 겹치면 E11이다.
      */
     private static void warnDuplicate(ParsedRow row, DataSheet sheet, String key, List<ParsedRow> sameKey,
             List<ParseWarning> warnings) {

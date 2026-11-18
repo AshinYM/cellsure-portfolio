@@ -1,6 +1,7 @@
 package com.g1_3.cellsure.domain.parse.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
@@ -77,6 +78,33 @@ class NormalizedRowsTest {
         assertThat(warnings).extracting(ParseWarning::code).containsExactly(ParseWarningCode.ORGANIZATION_NOT_FOUND);
     }
 
+    @Test
+    void 줄_키는_두_칸_뒤에_더할_칸의_원문을_붙이고_그것까지_같아야_겹친다() {
+        List<ParseWarning> warnings = new ArrayList<>();
+        List<NormalizedRows.Row> rows = NormalizedRows.of(layout(BigDecimal.ONE, List.of("H")),
+                List.of(keyed(6, "P-1"), keyed(7, "P-2"), keyed(8, ""), keyed(9, "")), Map.of("D1", 1L), warnings);
+
+        assertThat(rows).extracting(NormalizedRows.Row::businessKey).containsExactly(SHEET + "|T01|B100|P-1",
+                SHEET + "|T01|B100|P-2", SHEET + "|T01|B100|", SHEET + "|T01|B100|");
+        assertThat(warnings).extracting(ParseWarning::code, ParseWarning::cell).containsExactly(
+                tuple(ParseWarningCode.DUPLICATE_ROW_KEY, "F8"), tuple(ParseWarningCode.DUPLICATE_ROW_KEY, "F9"));
+    }
+
+    @Test
+    void 더할_칸이_없는_예전_양식_개정은_두_칸만으로_키를_만든다() {
+        // 그 개정으로 읽은 줄에는 더할 칸 원문이 없다.
+        NormalizedRows.Row row = NormalizedRows.of(layout(BigDecimal.ONE), List.of(row("1")),
+                Map.of("D1", 1L), new ArrayList<>()).getFirst();
+
+        assertThat(row.businessKey()).isEqualTo(SHEET + "|T01|B100");
+    }
+
+    private static ParsedRow keyed(int sourceRow, String executionCode) {
+        return new ParsedRow(SHEET, sourceRow, ORGANIZATION, new RowAccount("B100", "계정가"),
+                List.of(new ParsedCell("R" + sourceRow, YearMonth.of(2026, 1), ValueType.PLAN, "1")),
+                List.of(executionCode));
+    }
+
     private static NormalizedRows.Row normalize(BigDecimal multiplier, String raw) {
         return NormalizedRows.of(layout(multiplier), List.of(row(raw)), Map.of("D1", 1L), new ArrayList<>()).getFirst();
     }
@@ -87,10 +115,15 @@ class NormalizedRowsTest {
     }
 
     private static TemplateLayout layout(BigDecimal multiplier) {
+        return layout(multiplier, null);
+    }
+
+    private static TemplateLayout layout(BigDecimal multiplier, List<String> extraKeyColumns) {
         return new TemplateLayout("TEST",
                 new CodeSheets(new OrganizationCodes("조직코드", 3, "A", "B", "C", "D", "E", "F"),
                         new BudgetCodes("예산코드", 3, "A", "C")),
                 null,
-                List.of(new DataSheet(SHEET, 4, 5, 6, RowKey.TEAM_BUDGET_CODE, "F", "J", null, null, multiplier, null)));
+                List.of(new DataSheet(SHEET, 4, 5, 6, RowKey.TEAM_BUDGET_CODE, "F", "J", null, null, multiplier, null,
+                        extraKeyColumns)));
     }
 }

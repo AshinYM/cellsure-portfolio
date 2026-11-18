@@ -104,6 +104,8 @@ public record TemplateLayout(
      * unitMultiplier는 입력값을 정규 단위 천원으로 바꾸는 배수다(천원 입력 1, 억원 입력 100000). 없으면 1(AD-09).
      * labelRow는 열 이름이 적힌 행이다. 데이터 줄에서 이 행에 이름이 없는 열에 값이 있으면 입력 칸이 아닌 곳의 입력이다(E24).
      * 열 이름이 여러 행에 나뉜 시트는 비워 두며, 그러면 이 검사를 하지 않는다.
+     * extraKeyColumns는 rowKey의 두 칸 뒤에 원문 그대로 더해 줄 키를 만드는 열이다(GD-9, 11/18 PM 결정).
+     * 첨부1은 OpEx 실행과제Code(H), 매출 중분류·소분류(C·D). 없으면 rowKey의 두 칸만 쓴다(그 전에 확정한 양식 개정).
      */
     public record DataSheet(
             String sheet,
@@ -116,11 +118,13 @@ public record TemplateLayout(
             String organizationNameColumn,
             String accountColumn,
             BigDecimal unitMultiplier,
-            Integer labelRow) {
+            Integer labelRow,
+            List<String> extraKeyColumns) {
 
         public DataSheet {
             Objects.requireNonNull(sheet, "sheet");
             Objects.requireNonNull(rowKey, "row_key");
+            extraKeyColumns = extraKeyColumns == null ? List.of() : List.copyOf(extraKeyColumns);
             unitMultiplier = unitMultiplier == null ? BigDecimal.ONE : unitMultiplier;
             if (unitMultiplier.signum() <= 0) {
                 throw new IllegalArgumentException(sheet + ": unit_multiplier는 0보다 커야 합니다.");
@@ -132,6 +136,13 @@ public record TemplateLayout(
             if (!complete) {
                 throw new IllegalArgumentException(sheet + ": " + rowKey + "에 필요한 열이 설정되지 않았습니다.");
             }
+        }
+
+        public DataSheet(String sheet, int blockRow, int monthRow, int firstDataRow, RowKey rowKey,
+                String teamCodeColumn, String budgetCodeColumn, String organizationNameColumn, String accountColumn,
+                BigDecimal unitMultiplier, Integer labelRow) {
+            this(sheet, blockRow, monthRow, firstDataRow, rowKey, teamCodeColumn, budgetCodeColumn,
+                    organizationNameColumn, accountColumn, unitMultiplier, labelRow, null);
         }
     }
 
