@@ -91,8 +91,19 @@ function Comparison({ result, account }: { result: ScenarioDifference; account: 
 /** 시나리오 저장·비교(UI-14). 시나리오는 저장 시점의 스냅샷이다. */
 export function Scenarios() {
   const cycle = useCurrentCycle()
+  return (
+    <Page
+      title="시나리오"
+      purpose="지금의 전사 집계를 이름 붙여 저장해 두고, 시점이 다른 두 시나리오에서 무엇이 달라졌는지 승인분과 Contingency로 나눠 비교합니다."
+      actions={cycle && <Link className="btn" to="/aggregates">전사 집계 열기</Link>}
+    >
+      {cycle ? <ScenarioWorkspace cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}
+    </Page>
+  )
+}
+
+function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
   const { templates, userName } = useSession()
-  const cycleId = cycle?.collection_cycle_id ?? ''
   const [chosenAccount, setAccount] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const state = useAsync(() => Promise.all([api.scenarios(cycleId), api.aggregates(cycleId)]), [cycleId])
@@ -100,8 +111,7 @@ export function Scenarios() {
   // 두 개까지만 고른다. 세 번째를 고르면 가장 먼저 고른 것이 빠진다.
   const toggle = (scenario: Scenario) => setPicked((previous) => (previous.includes(scenario.scenario_id) ? previous.filter((id) => id !== scenario.scenario_id) : [...previous, scenario.scenario_id].slice(-2)))
   return (
-    <Page title="시나리오" purpose="지금의 전사 집계를 이름 붙여 저장해 두고, 시점이 다른 두 시나리오에서 무엇이 달라졌는지 승인분과 Contingency로 나눠 비교합니다." actions={<Link className="btn" to="/aggregates">전사 집계 열기</Link>}>
-      <Async state={state}>
+    <Async state={state}>
         {([scenarios, current]) => {
           const accounts = accountsOf(current.values)
           const account = chosenAccount || defaultAccount(current)
@@ -141,7 +151,6 @@ export function Scenarios() {
           </>
           )
         }}
-      </Async>
-    </Page>
+    </Async>
   )
 }
