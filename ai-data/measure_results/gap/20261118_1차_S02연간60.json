@@ -1,0 +1,41 @@
+{
+  "run": {
+    "measured_at": "2026-11-18",
+    "be_commit": "3c728cd",
+    "threshold_profile": "SYN-01",
+    "method": "BE 적재 서비스·갭 엔진 로컬 실행 후 evaluate_parser 채점(인증·API 경로 미경유)",
+    "format_status": "임시 제안(D-22 미합의)",
+    "round": "1차",
+    "dataset_id": "S02_연간60"
+  },
+  "metrics": [
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "gap_recall",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 850,
+      "denominator": 1840,
+      "ratio": "0.461957",
+      "measured_at": "2026-11-18",
+      "status": "measured",
+      "note": "OpEx 145/145, 매출 705/1695. 미탐 990칸은 모두 매출 시트 줄 키 겹침 줄(짝짓기 제외, D-02)"
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "gap_false_positive_rate",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 0,
+      "denominator": 660,
+      "ratio": "0.000000",
+      "measured_at": "2026-11-18",
+      "status": "measured",
+      "note": ""
+    }
+  ],
+  "cause": "매출 줄 키(시트|조직명|관리분류) 겹침 30개 키가 갭 엔진에서 짝짓기 제외됨(코드 주석 D-02 잠정)",
+  "follow_up": "PM 결정 11/18(매출 A~D, OpEx 팀·예산·실행과제Code). BE 키 변경·재파싱 후 CELL-109(2차)에서 재측정"
+}

@@ -1,0 +1,66 @@
+{
+  "run": {
+    "measured_at": "2026-11-18",
+    "be_commit": "3c728cd",
+    "threshold_profile": "SYN-01",
+    "method": "BE 적재 서비스·갭 엔진 로컬 실행 후 evaluate_parser 채점(인증·API 경로 미경유)",
+    "format_status": "임시 제안(D-22 미합의)",
+    "round": "1차",
+    "dataset_id": "G01_경계1"
+  },
+  "metrics": [
+    {
+      "dataset_id": "G01_경계1",
+      "mlflow_run_id": null,
+      "metric_name": "boundary_match",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 4,
+      "denominator": 6,
+      "ratio": "0.666667",
+      "measured_at": "2026-11-18",
+      "status": "measured",
+      "note": "정상 4칸 일치, 갭 후보 2칸(AS23·AS32) 미탐. 두 칸 모두 매출 시트 키 겹침 줄"
+    },
+    {
+      "dataset_id": "G01_경계1",
+      "mlflow_run_id": null,
+      "metric_name": "gap_recall",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 21,
+      "denominator": 47,
+      "ratio": "0.446809",
+      "measured_at": "2026-11-18",
+      "status": "measured",
+      "note": ""
+    },
+    {
+      "dataset_id": "G01_경계1",
+      "mlflow_run_id": null,
+      "metric_name": "gap_false_positive_rate",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 0,
+      "denominator": 20,
+      "ratio": "0.000000",
+      "measured_at": "2026-11-18",
+      "status": "measured",
+      "note": ""
+    },
+    {
+      "dataset_id": "G01_경계1",
+      "mlflow_run_id": null,
+      "metric_name": "read_accuracy",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 1547,
+      "denominator": 1547,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-18",
+      "status": "measured",
+      "note": ""
+    }
+  ],
+  "reference_estimate": "매출 키 A~D 로컬 실험: 경계 6/6 일치, 갭 47/47, 오탐 0/20(실측 아님)"
+}
