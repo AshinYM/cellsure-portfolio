@@ -15,8 +15,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
+import com.g1_3.cellsure.domain.parse.model.SheetDisplay;
 
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 파싱 결과(parse_runs·version_sheets·data_rows·cell_values·parse_issues)를 쓴다(CELL-65·76).
@@ -92,8 +94,14 @@ public class ParseResultRepository {
                 .single();
     }
 
+    /**
+     * 스냅샷은 그 시트를 읽은 양식 설정에 화면용 격자 모양(columns·header_rows·labels·auto_filled)을 더한 것이다.
+     * 두 쪽 키는 겹치지 않는다(양식 설정은 sheet·block_row·template_key 등).
+     */
     public long insertVersionSheet(long parseRunId, String sheetName, int sheetOrder, String sheetRole,
-            Object layoutSnapshot) {
+            Object layout, SheetDisplay display) {
+        ObjectNode layoutSnapshot = layout == null ? jsonMapper.createObjectNode() : jsonMapper.valueToTree(layout);
+        layoutSnapshot.setAll((ObjectNode) jsonMapper.valueToTree(display));
         return jdbcClient.sql("""
                 insert into version_sheets (parse_run_id, version_sheet_sheet_name, version_sheet_sheet_order,
                     version_sheet_sheet_role, version_sheet_layout_snapshot)

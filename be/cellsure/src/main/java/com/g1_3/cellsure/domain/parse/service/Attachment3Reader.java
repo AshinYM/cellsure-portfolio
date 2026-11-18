@@ -59,20 +59,24 @@ final class Attachment3Reader {
         List<ReadSheet> sheets = new ArrayList<>();
         List<NormalizedRows.Row> rows = new ArrayList<>();
         for (ProjectSheet config : layout.projectSheets()) {
-            find(workbook, config.sheet(), sheets, warnings)
+            // 블록마다 머리글이 시트 중간에 있어 따로 떼지 않고 모든 행을 본문으로 둔다.
+            find(workbook, config.sheet(), 1, 1, sheets, warnings)
                     .ifPresent(sheet -> rows.addAll(projectRows(layout.unitMultiplier(), config, sheet, warnings)));
         }
         for (AssetSheet config : layout.assetSheets()) {
-            find(workbook, config.sheet(), sheets, warnings)
+            find(workbook, config.sheet(), Math.min(config.yearRow(), config.monthRow()),
+                    Math.max(config.yearRow(), config.monthRow()) + 1, sheets, warnings)
                     .ifPresent(sheet -> rows.addAll(assetRows(layout.unitMultiplier(), config, sheet, warnings)));
         }
         return new FormCells.Read(sheets, rows);
     }
 
-    private static Optional<Sheet> find(Workbook workbook, String name, List<ReadSheet> sheets,
-            List<ParseWarning> warnings) {
+    /** headerFirstRow·bodyFirstRow는 화면 격자의 머리글·본문 시작 행이다(SheetDisplays). */
+    private static Optional<Sheet> find(Workbook workbook, String name, int headerFirstRow, int bodyFirstRow,
+            List<ReadSheet> sheets, List<ParseWarning> warnings) {
         Optional<Sheet> found = FormCells.sheet(workbook, name);
-        found.ifPresentOrElse(sheet -> sheets.add(new ReadSheet(sheet.getSheetName(), workbook.getSheetIndex(sheet))),
+        found.ifPresentOrElse(sheet -> sheets.add(new ReadSheet(sheet.getSheetName(), workbook.getSheetIndex(sheet),
+                        SheetDisplays.read(sheet, headerFirstRow, bodyFirstRow))),
                 () -> warnings.add(new ParseWarning(ParseWarningCode.SHEET_MISSING, name, null, "시트가 없습니다: " + name)));
         return found;
     }

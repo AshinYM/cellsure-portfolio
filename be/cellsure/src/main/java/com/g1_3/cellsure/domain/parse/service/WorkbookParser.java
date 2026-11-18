@@ -71,9 +71,16 @@ public class WorkbookParser {
             rows.addAll(readRows(sheet, codes, boundary, warnings));
         }
         List<ParsedWorkbook.ReadSheet> readSheets = sheets.stream()
-                .map(s -> new ParsedWorkbook.ReadSheet(s.layout().sheet(), workbook.getSheetIndex(s.sheet())))
+                .map(s -> new ParsedWorkbook.ReadSheet(s.layout().sheet(), workbook.getSheetIndex(s.sheet()),
+                        SheetDisplays.read(s.sheet(), headerFirstRow(s.layout()), s.layout().firstDataRow())))
                 .toList();
         return new ParsedWorkbook(boundary, readSheets, rows, warnings);
+    }
+
+    /** 블록·월·열 이름 행 가운데 가장 위가 머리글의 시작이다. */
+    private static int headerFirstRow(DataSheet layout) {
+        int first = Math.min(layout.blockRow(), layout.monthRow());
+        return layout.labelRow() == null ? first : Math.min(first, layout.labelRow());
     }
 
     private static List<SheetToRead> sheetsToRead(TemplateLayout layout, Workbook workbook, List<ParseWarning> warnings) {

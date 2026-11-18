@@ -209,6 +209,28 @@ class WorkbookLoadIntegrationTest {
     }
 
     @Test
+    void 시트_스냅샷에는_양식_설정과_화면_격자_모양이_같이_남는다() {
+        LoadResult result = load();
+
+        Map<String, Object> snapshot = jdbc.queryForMap("""
+                select version_sheet_layout_snapshot ->> 'sheet' as sheet,
+                       version_sheet_layout_snapshot ->> 'first_data_row' as first_data_row,
+                       version_sheet_layout_snapshot -> 'columns' ->> 0 as first_column,
+                       jsonb_array_length(version_sheet_layout_snapshot -> 'header_rows') as header_rows,
+                       version_sheet_layout_snapshot -> 'labels' ->> 'F6' as f6,
+                       version_sheet_layout_snapshot -> 'labels' ->> 'J9' as j9,
+                       version_sheet_layout_snapshot -> 'auto_filled' is not null as has_auto_filled
+                from version_sheets where parse_run_id = ? and version_sheet_sheet_name = ?
+                """, result.parseRunId(), OPEX);
+
+        // OpEx 머리글은 블록(4행)·월(5행) 두 행이고, 6행부터 본문이다.
+        assertThat(snapshot).containsEntry("sheet", OPEX).containsEntry("first_data_row", "6")
+                .containsEntry("header_rows", 2).containsEntry("f6", "T01").containsEntry("j9", "B200")
+                .containsEntry("has_auto_filled", true);
+        assertThat(snapshot.get("first_column")).isNotNull();
+    }
+
+    @Test
     void 없는_버전이나_양식_설정이면_NOT_FOUND이고_엑셀이_아니면_UNREADABLE_FILE이다() {
         assertErrorCode(() -> loadService.load(-1L, templateRevisionId, workbook()), ErrorCode.NOT_FOUND);
         assertErrorCode(() -> loadService.load(versionId, -1L, workbook()), ErrorCode.NOT_FOUND);
