@@ -35,6 +35,26 @@ class FirstReleaseTests(unittest.TestCase):
         self.assertEqual('infra/k8s/product/first-release', spec['source']['path'])
         self.assertNotIn('automated', spec.get('syncPolicy', {}))
 
+    @unittest.skipUnless(shutil.which('kubectl'), 'kubectl is required for Kustomize rendering')
+    def test_production_routes_tls_traffic_to_the_running_product(self):
+        rendered = subprocess.check_output(
+            ['kubectl', 'kustomize', str(PRODUCT / 'production')], text=True, timeout=15,
+        )
+        resources = rendered.split('\n---\n')
+        kinds = sorted(re.search(r'^kind: (\S+)', resource, re.MULTILINE).group(1) for resource in resources)
+        self.assertEqual(['Deployment', 'Deployment', 'Ingress', 'Service', 'Service'], kinds)
+        self.assertEqual(5, rendered.count('namespace: g1-3\n'))
+        self.assertEqual(2, rendered.count('replicas: 1\n'))
+        ingress = next(resource for resource in resources if '\nkind: Ingress\n' in resource)
+        self.assertRegex(ingress, r'(?m)^  - host: g1-3\.skala-gj\.com$')
+        self.assertIn('secretName: team-tls', ingress)
+        routes = re.findall(
+            r'\n          service:\n            name: (\S+)\n            port:\n'
+            r'              number: (\d+)\n        path: (\S+)\n        pathType: Prefix',
+            ingress,
+        )
+        self.assertEqual([('cellsure-backend', '8080', '/api'), ('cellsure-frontend', '80', '/')], routes)
+
 
 if __name__ == '__main__':
     unittest.main()

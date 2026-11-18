@@ -1,0 +1,27 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cellsure-web
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [g1-3.skala-gj.com]
+      secretName: team-tls
+  rules:
+    - host: g1-3.skala-gj.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: cellsure-backend
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cellsure-frontend
+                port:
+                  number: 80
