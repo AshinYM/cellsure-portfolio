@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -32,6 +33,7 @@ public class SecurityConfig {
     /** 로그인 성공·실패 뒤 돌아갈 FE 경로. 외부 주소로 보내지 않도록 고정 경로만 쓴다. */
     static final String AFTER_LOGIN = "/";
     static final String AFTER_LOGIN_FAILURE = "/?login=failed";
+    static final String[] HEALTH_PROBES = {"/actuator/health/readiness", "/actuator/health/liveness"};
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
@@ -41,6 +43,8 @@ public class SecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(AUTH_BASE + "/**").permitAll()
+                        // Kubernetes probe는 로그인 없이 부른다. 응답에 상세 정보는 없다(application.yaml management).
+                        .requestMatchers(HttpMethod.GET, HEALTH_PROBES).permitAll()
                         .anyRequest().authenticated())
                 .oauth2Login(login -> login
                         // 명세 경로: GET /api/v1/auth/google, GET /api/v1/auth/google/callback
