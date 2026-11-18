@@ -33,6 +33,7 @@
       "row_key": "TEAM_BUDGET_CODE",
       "team_code_column": "F",
       "budget_code_column": "J",
+      "extra_key_columns": ["H"],
       "unit_multiplier": 1,
       "label_row": 5
     },
@@ -44,6 +45,7 @@
       "row_key": "ORGANIZATION_ACCOUNT_LABEL",
       "organization_name_column": "A",
       "account_column": "B",
+      "extra_key_columns": ["C", "D"],
       "unit_multiplier": 1
     }
   ]

@@ -113,7 +113,7 @@ class WorkbookLoadIntegrationTest {
                 .containsEntry("version_sheet_sheet_name", OPEX)
                 .containsEntry("organization_id", organizationId)
                 .containsEntry("data_row_account_key", "계정가")
-                .containsEntry("data_row_business_key", OPEX + "|T01|B100")
+                .containsEntry("data_row_business_key", OPEX + "|T01|B100|")
                 .containsEntry("data_row_source_row", 6)
                 .containsEntry("cell_value_period_kind", "MONTH")
                 .containsEntry("cell_value_value_type", "ACTUAL")
@@ -157,7 +157,7 @@ class WorkbookLoadIntegrationTest {
                 where r.parse_run_id = ? and s.version_sheet_sheet_name = ?
                 """, result.parseRunId(), SALES);
         assertThat(sales).containsEntry("organization_id", organizationId)
-                .containsEntry("data_row_business_key", SALES + "|사업부가|제품매출")
+                .containsEntry("data_row_business_key", SALES + "|사업부가|제품매출||")
                 .containsEntry("data_row_account_key", "제품매출");
     }
 
@@ -180,12 +180,13 @@ class WorkbookLoadIntegrationTest {
         // 두 줄이 같은 키를 가지면 버전 비교·갭 계산이 그 키를 짝짓지 않는다.
         LoadResult result = load();
 
-        assertThat(cellRow(result, "BB6")).containsEntry("data_row_business_key", OPEX + "|T01|B100");
-        assertThat(cellRow(result, "AT8")).containsEntry("data_row_business_key", OPEX + "|T01|B100");
+        // 실행과제Code(H)가 둘 다 비어 있어 확정 키(GD-9)로도 같다.
+        assertThat(cellRow(result, "BB6")).containsEntry("data_row_business_key", OPEX + "|T01|B100|");
+        assertThat(cellRow(result, "AT8")).containsEntry("data_row_business_key", OPEX + "|T01|B100|");
         assertThat(result.warnings()).filteredOn(w -> w.code() == ParseWarningCode.DUPLICATE_ROW_KEY)
                 .extracting(w -> w.cell() + ":" + w.detail())
-                .containsExactly("F6:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100",
-                        "F8:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100");
+                .containsExactly("F6:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100|",
+                        "F8:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100|");
     }
 
     @Test
