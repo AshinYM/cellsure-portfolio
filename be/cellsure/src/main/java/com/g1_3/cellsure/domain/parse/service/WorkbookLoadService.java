@@ -119,7 +119,7 @@ public class WorkbookLoadService {
         requireTemplateSheets(read.sheets());
         return store(documentVersionId, templateRevisionId, startedAt, read.rows(), warnings,
                 parseRunId -> read.sheets().stream().collect(Collectors.toMap(ReadSheet::name, sheet -> repository
-                        .insertVersionSheet(parseRunId, sheet.name(), sheet.order(), DETAIL, layout))));
+                        .insertVersionSheet(parseRunId, sheet.name(), sheet.order(), DETAIL, layout, sheet.display()))));
     }
 
     /**
@@ -158,7 +158,7 @@ public class WorkbookLoadService {
         Map<String, Long> ids = new HashMap<>();
         for (ParsedWorkbook.ReadSheet sheet : parsed.sheets()) {
             ids.put(sheet.name(), repository.insertVersionSheet(parseRunId, sheet.name(), sheet.order(), DETAIL,
-                    layouts.get(sheet.name())));
+                    layouts.get(sheet.name()), sheet.display()));
         }
         return ids;
     }
