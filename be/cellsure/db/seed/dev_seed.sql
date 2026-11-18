@@ -19,9 +19,14 @@
 -- db/seed/.env.org-keys.psql(.gitignore의 .env.*)에 \set org_a <코드> 다섯 줄로 두고 이 파일보다 먼저 읽힌다:
 --   psql ... -f db/seed/.env.org-keys.psql -f db/seed/dev_seed.sql
 -- 자리표시로 이미 넣은 DB에 다시 실행하면 자리표시 키를 넘긴 코드로 바꾼다.
+--
+-- 열린 회차는 open_month 하나다(기본 2026-09-01, S01 시연 기준월). FE는 열린 회차 가운데 가장 늦은 것을
+-- 지금 회차로 보므로(D-14 전 잠정) 12개를 다 열면 빈 12월 회차가 보인다. 닫힌 회차도 업로드·갭 계산은 되고,
+-- 리마인드만 열린 회차에 간다. S02처럼 다른 달을 볼 때는 -v open_month=2026-02-01처럼 넘기고 다시 실행한다.
 
 \set ON_ERROR_STOP on
 \if :{?org_a} \else \set org_a ORG-A \endif
+\if :{?open_month} \else \set open_month 2026-09-01 \endif
 \if :{?org_b} \else \set org_b ORG-B \endif
 \if :{?org_c} \else \set org_c ORG-C \endif
 \if :{?org_d} \else \set org_d ORG-D \endif
@@ -153,10 +158,21 @@ ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
                                collection_cycle_due_at, collection_cycle_status)
 SELECT 2026, m::date, p.gap_policy_id,
-       (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul', 'OPEN'
+       (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul',
+       CASE WHEN m::date = :'open_month'::date THEN 'OPEN' ELSE 'CLOSED' END
 FROM generate_series(TIMESTAMP '2026-01-01', TIMESTAMP '2026-12-01', INTERVAL '1 month') AS m
 JOIN gap_policies p ON p.gap_policy_revision_no = 1
 ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) DO NOTHING;
+
+-- 이미 넣은 DB에 다른 open_month로 다시 실행하면 그 달만 연다.
+UPDATE collection_cycles c
+SET collection_cycle_status = s.status,
+    collection_cycle_updated_at = now(),
+    collection_cycle_row_version = c.collection_cycle_row_version + 1
+FROM (SELECT collection_cycle_id,
+             CASE WHEN collection_cycle_collection_month = :'open_month'::date THEN 'OPEN' ELSE 'CLOSED' END AS status
+      FROM collection_cycles WHERE collection_cycle_planning_year = 2026) s
+WHERE c.collection_cycle_id = s.collection_cycle_id AND c.collection_cycle_status <> s.status;
 
 INSERT INTO cycle_targets (collection_cycle_id, ledger_id)
 SELECT c.collection_cycle_id, l.ledger_id
