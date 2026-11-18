@@ -18,9 +18,11 @@ FE·BE의 Linux amd64 이미지는 Harbor digest로 고정했다.
 [BE 이미지 CI](https://github.com/SKALA4-YS/CELLSURE/actions/runs/44258002547)의 게시 결과를 사용한다.
 저장소 루트에서 `kubectl kustomize infra/k8s/product/first-release`로 첫 revision을 확인할 수 있다.
 
-기동 조건이 충족되면 검토한 다음 revision에서 두 복제본 수를 각각 1로 바꾼다. 내부 Service로
-FE·BE 응답과 rollout을 확인한 뒤 [Ingress 예시](ingress.yaml.example)를 GitOps 경로에 추가한다.
-공개 주소에서 FE, `/api`, 운영 Google 로그인 흐름을 확인한 뒤 사용자에게 연다.
+초기 기동은 동일한 앱에서 `spec.source.kustomize.replicas`로 FE·BE를 각각 1개씩 올리고
+내부 Service 응답과 rollout을 확인한다. 이후 운영 전환 revision을 `main`에 반영하고
+앱 소스를 [`infra/k8s/product/production`](production/)으로 전환한다. 운영 경로가 두 복제본 수를
+선언하므로 앱의 임시 복제본 설정을 함께 제거한다. 동기화 차이에서 Ingress 생성만 남았는지
+확인하고 수동 Sync한다. 공개 주소에서 FE, `/api`, 운영 Google 로그인 흐름을 확인한다.
 
 ## 구성
 
@@ -80,12 +82,13 @@ dry-run 결과는 스키마·admission 검증이며 실제 이미지 pull·앱 �
 2. 별도 테스트 DB에서 PostgreSQL18·Flyway·앱 기동을 검증하고, 운영 RDS의 기존 데이터·
    백업/복구·스키마 초기화 및 마이그레이션 적용 절차를 확정한다. Secret만 연결하고
    앱을 기동해도 Flyway가 DB를 변경할 수 있으므로 사전 확인 없이 기동하지 않는다.
-3. 현재 백엔드의 원본 저장은 LocalFileStorage다. S3 구현·IRSA·버킷 접근과 DB 버전 연결을
-   합성 파일로 확인한 이미지로 전환한다. `/tmp`·emptyDir에 원본을 보관한 채 업무 업로드를 운영하지 않는다.
+3. 현재 백엔드의 원본 저장은 LocalFileStorage다. 업무 업로드를 받기 전 S3 구현 이미지로
+   전환하고, IRSA·버킷 접근과 DB 버전 연결을 합성 파일로 확인한다. 실제 업무 데이터 수용 전
+   운영 RDS의 팀 단위 복구 조건도 확정한다.
 4. Google callback·운영 세션·CSRF·초기 역할 설정을 확인한다. 비밀값은 기존 Secret에서 주입한다.
 5. `hello` 앱·Ingress 제거를 확인하고 위 조건을 충족한 revision에서 복제본을 각각 1로 바꾼다.
-   제품 FE·BE rollout·로그·probe·내부 API 응답을 확인하고 Ingress를 반영한다. 이어 로그인→합성 파일 업로드→
-   S3원본/RDS버전·파싱→갭·소명·승인→전사 집계를 검증한다.
+   제품 FE·BE rollout·로그·probe·내부 API 응답을 확인하고 Ingress와 로그인을 검증한다.
+   S3 연동 이미지를 배포한 뒤 합성 파일 업로드부터 S3 원본·RDS 버전·파싱·갭·소명·승인·전사 집계까지 검증한다.
 
 기존 PostgreSQL·PVC와 TLS·Secret·ConfigMap은 유지한다. 이 예시는 Namespace·RBAC·IAM·
 RDS·버킷·인증서를 만들거나 삭제하지 않는다. 현재 준비 단계는 CELL-24 전체 완료가 아니다.
