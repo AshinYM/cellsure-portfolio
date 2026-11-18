@@ -3,9 +3,24 @@
 이미지 변경안 생성, 배포 후 상태 확인, 헬스체크 연결, 감시와 롤백은
 [배포 점검과 복구 리허설](../../docs/deployment-operations.md)을 참고한다.
 
-CELL-24·CELL-123 / FR-M8-01·05의 제품 배포 검토 예시다.
-현재 이 디렉터리는 ArgoCD에 등록하지 않았으며 실제 클러스터에 적용하지 않았다.
-`*.example`에는 이미지 자리표시자가 있고 FE·BE 복제본 수는 모두 0이다.
+CELL-24·CELL-123 / FR-M8-01·05의 제품 배포 설정이다.
+
+## Argo CD 첫 동기화
+
+[Application 설정 예시](application.first-release.yaml.example)의 프로젝트와 대상 네임스페이스는 `g1-3`이며
+소스는 `main`의 [`infra/k8s/product/first-release`](first-release/) 경로다.
+등록 시 Argo CD 관리 네임스페이스와 프로젝트 권한을 확인한다. 이 경로가 병합된 뒤
+검토한 커밋 SHA로 수동 Sync한다. 이 revision은 FE·BE Deployment와 내부 Service를 만들며
+복제본은 각각 0개다. 외부 라우팅은 별도 변경으로 반영한다.
+
+FE·BE의 Linux amd64 이미지는 Harbor digest로 고정했다.
+[FE 이미지 CI](https://github.com/SKALA4-YS/CELLSURE/actions/runs/44045185466)와
+[BE 이미지 CI](https://github.com/SKALA4-YS/CELLSURE/actions/runs/44258002547)의 게시 결과를 사용한다.
+저장소 루트에서 `kubectl kustomize infra/k8s/product/first-release`로 첫 revision을 확인할 수 있다.
+
+기동 조건이 충족되면 검토한 다음 revision에서 두 복제본 수를 각각 1로 바꾼다. 내부 Service로
+FE·BE 응답과 rollout을 확인한 뒤 [Ingress 예시](ingress.yaml.example)를 GitOps 경로에 추가한다.
+공개 주소에서 FE, `/api`, 운영 Google 로그인 흐름을 확인한 뒤 사용자에게 연다.
 
 ## 구성
 
@@ -61,15 +76,15 @@ dry-run 결과는 스키마·admission 검증이며 실제 이미지 pull·앱 �
 
 1. [제품 이미지 CI](../../docs/product-images.md)의 성공한 main 실행에서 FE·BE amd64 이미지의
    Harbor 게시와 Summary의 digest를 확인한다.
-   GitOps에 등록할 경로와 revision을 검토하고 자리표시자를 digest 참조로 교체한다.
+   첫 동기화 경로에는 확인한 digest를 고정한다. 이미지가 바뀌면 새 digest와 CI를 확인한다.
 2. 별도 테스트 DB에서 PostgreSQL18·Flyway·앱 기동을 검증하고, 운영 RDS의 기존 데이터·
    백업/복구·스키마 초기화 및 마이그레이션 적용 절차를 확정한다. Secret만 연결하고
    앱을 기동해도 Flyway가 DB를 변경할 수 있으므로 사전 확인 없이 기동하지 않는다.
 3. 현재 백엔드의 원본 저장은 LocalFileStorage다. S3 구현·IRSA·버킷 접근과 DB 버전 연결을
    합성 파일로 확인한 이미지로 전환한다. `/tmp`·emptyDir에 원본을 보관한 채 업무 업로드를 운영하지 않는다.
 4. Google callback·운영 세션·CSRF·초기 역할 설정을 확인한다. 비밀값은 기존 Secret에서 주입한다.
-5. `hello` 앱·Ingress 제거를 확인하고 위 조건을 충족한 revision에서 replica를1로 바꾼다.
-   제품 FE·BE rollout·로그·probe·실제 API를 확인한 뒤 로그인→합성 파일 업로드→
+5. `hello` 앱·Ingress 제거를 확인하고 위 조건을 충족한 revision에서 복제본을 각각 1로 바꾼다.
+   제품 FE·BE rollout·로그·probe·내부 API 응답을 확인하고 Ingress를 반영한다. 이어 로그인→합성 파일 업로드→
    S3원본/RDS버전·파싱→갭·소명·승인→전사 집계를 검증한다.
 
 기존 PostgreSQL·PVC와 TLS·Secret·ConfigMap은 유지한다. 이 예시는 Namespace·RBAC·IAM·
