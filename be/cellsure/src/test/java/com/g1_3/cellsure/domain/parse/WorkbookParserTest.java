@@ -4,6 +4,7 @@ import static com.g1_3.cellsure.domain.parse.TestWorkbook.OPEX;
 import static com.g1_3.cellsure.domain.parse.TestWorkbook.SALES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -108,7 +109,8 @@ class WorkbookParserTest {
         ParsedWorkbook result = parse(file, null);
 
         // 매출 시트는 파일에 없으므로 남기지 않는다. 순서는 0부터 센 시트 위치다(코드표 2개, 답안지 다음).
-        assertThat(result.sheets()).containsExactly(new ParsedWorkbook.ReadSheet(OPEX, 3));
+        assertThat(result.sheets()).extracting(ParsedWorkbook.ReadSheet::name, ParsedWorkbook.ReadSheet::order)
+                .containsExactly(tuple(OPEX, 3));
     }
 
     @Test

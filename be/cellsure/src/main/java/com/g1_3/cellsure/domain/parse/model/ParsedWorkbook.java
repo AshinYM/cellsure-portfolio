@@ -16,7 +16,7 @@ public record ParsedWorkbook(YearMonth boundary, List<ReadSheet> sheets, List<Pa
         warnings = List.copyOf(warnings);
     }
 
-    /** order는 파일 안 시트 위치(0부터)다. */
-    public record ReadSheet(String name, int order) {
+    /** order는 파일 안 시트 위치(0부터)다. display는 화면 격자용 시트 모양이다. */
+    public record ReadSheet(String name, int order, SheetDisplay display) {
     }
 }

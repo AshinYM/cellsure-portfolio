@@ -59,7 +59,9 @@ final class Attachment2Reader {
                 continue;
             }
             Sheet sheet = found.get();
-            sheets.add(new ReadSheet(sheet.getSheetName(), workbook.getSheetIndex(sheet)));
+            int headerFirstRow = Math.min(config.yearRow(), Math.min(config.kindRow(), config.monthRow()));
+            sheets.add(new ReadSheet(sheet.getSheetName(), workbook.getSheetIndex(sheet),
+                    SheetDisplays.read(sheet, headerFirstRow, config.firstDataRow())));
             Header header = header(config, sheet);
             if (header.periods().isEmpty()) {
                 warnings.add(new ParseWarning(ParseWarningCode.HEADER_UNREADABLE, sheet.getSheetName(), null,
