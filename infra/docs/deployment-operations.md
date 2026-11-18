@@ -24,37 +24,26 @@ python3 infra/scripts/deployment_check.py \
 Kubernetes에서 배포 세대와 Ready 개수, 선언 및 실행 중인 이미지 digest, Service와 Ingress를 읽는다.
 HTTP GET은 프론트 `/healthz`의 200/ok와 미인증 `/api/v1/me`의 401/UNAUTHENTICATED를 확인한다.
 비밀값과 HTTP 응답 원문은 보고서에 포함하지 않는다.
-Argo 세션, 배포 설정 SHA, BE 헬스 계약이 없으면 해당 확인은 `UNKNOWN`으로 남는다.
+Argo 세션, 배포 설정 SHA, 외부에서 접근 가능한 BE 헬스 경로가 없으면 해당 확인은 `UNKNOWN`으로 남는다.
 실패 또는 미확인이 하나라도 있으면 `NOT_READY`와 종료 코드 2를 반환한다.
 `/api/v1/me` 점검 범위는 API 라우팅과 미인증 처리다. 실제 Google 로그인과 업무 흐름은 별도로 검증한다.
 
 ## 2. BE 헬스체크 연결
 
-BE와 readiness용 GET의 경로, 포트, 정상 200과 미준비 503 계약을 합의한다.
-헬스 응답에는 자격증명이나 내부 장애 상세를 넣지 않는다.
-liveness는 앱 자체의 회복 불가 상태를 나타내는 독립 계약이 있을 때 사용한다.
-DB 일시 장애로 앱이 반복 재시작하지 않게 한다. 운영 전 합성 테스트에서 정상과 미준비 응답을 모두 확인한다.
+[백엔드 배포 예시](../k8s/backend.yaml.example)는 8080 포트에서 두 Actuator 경로를 사용한다.
 
-```sh
-python3 infra/scripts/probe_patch.py --readiness-path "$BE_READY_PATH" \
-  --output .cache/infra/backend-probes.json
-```
+| 프로브 | GET 경로 | 판정 |
+| --- | --- | --- |
+| Readiness | `/actuator/health/readiness` | 앱과 DB가 준비되면 200. 준비되지 않으면 503으로 트래픽을 중단 |
+| Startup·liveness | `/actuator/health/liveness` | 앱 자체 상태 확인. DB 연결 일시 장애는 재시작 조건에서 제외 |
 
-생성물은 strategic merge 패치다. 검토본의 Kustomize `patches`에 다음과 같이 연결한다.
+정상 응답은 `{"status":"UP"}`이며 상세 정보는 노출하지 않는다. Kubernetes는 Pod에 직접 GET을 요청한다.
+제품 Ingress는 기존 `/api` 라우팅을 유지한다. 배포 후 Pod Ready 상태와 이벤트로 내부 probe를 확인한다.
+외부 배포 점검의 `--readiness-path`에는 공개 주소에서 접근 가능한 별도 계약이 있을 때만 그 경로를 지정한다.
 
-```yaml
-patches:
-  - path: backend-probes.json
-    target:
-      kind: Deployment
-      name: cellsure-backend
-```
-
-기존 TCP readiness를 HTTP로 교체하고, 별도 liveness 경로를 명시한 경우에만 startup과 liveness를 구성한다.
-BE 경로 합의 전에는 기존 예시의 TCP 설정을 유지한다.
-배포 점검 도구에는 외부에서 확인 가능한 경로가 있을 때만
-`--readiness-path`와 `--readiness-format ok` 또는 `status-up`을 넘긴다.
-내부 전용 프로브라면 Deployment와 Pod에서 동작을 확인하고 공개 Ingress 경로를 따로 추가할 필요는 없다.
+이 설정은 헬스 API가 포함된 승인 이미지와 짝을 이룬다.
+롤백할 때는 이전 이미지 digest와 당시의 배포 설정을 함께 선택한다.
+다른 헬스 계약의 검토용 패치가 필요하면 `infra/scripts/probe_patch.py`를 사용한다.
 
 ## 3. 상태 감시
 

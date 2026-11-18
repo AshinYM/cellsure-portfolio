@@ -99,7 +99,7 @@ def create_review(output, images, main_sha):
     write_new(output / 'kustomization.yaml', json.dumps(kustomization, indent=2) + '\n')
     review = {'status': 'REVIEW_ONLY', 'created_at': datetime.now(timezone.utc).isoformat(),
               'main_baseline': main_sha, 'images': images, 'kustomization': kustomization,
-              'blockers': ['Operational DB first-start/backup approval', 'BE health contract',
+              'blockers': ['Operational DB first-start/backup approval', 'Verify BE Pod probes after rollout',
                            'S3 integration before business uploads', 'GitOps revision and manual deployment approval']}
     write_new(output / 'release.json', json.dumps(review, indent=2) + '\n')
     write_new(output / 'PR_BODY.md', review_body(images, main_sha))
@@ -133,7 +133,7 @@ def review_body(images, main_sha):
 
 - FE/BE replicas=0인 로컬 검토본이다. 생성기가 Git commit/push/PR/Argo sync를 하지 않는다.
 - Secret은 기존 참조만 사용한다. 실제 인증값·업무 데이터·원문 CI 로그는 포함하지 않는다.
-- 실제 배포 전 RDS/Flyway/백업, BE 헬스 계약, S3 연결, quota, GitOps 경로/리뷰를 확인한다.
+- 실제 배포 전 RDS/Flyway/백업, BE 이미지의 헬스 API 포함 여부, S3 연결, quota, GitOps 경로/리뷰를 확인한다.
 - 단순 이미지 이전 버전 복귀는 DB 스키마·데이터 복구를 대신하지 않는다.
 - 다음 단계에서 kubectl kustomize 렌더 결과와 기존 셀슈어 배포 준비 조건을 검토한다.
 

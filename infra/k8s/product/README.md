@@ -15,7 +15,9 @@ CELL-24·CELL-123 / FR-M8-01·05의 제품 배포 검토 예시다.
 - 백엔드는 [기존 템플릿](../backend.yaml.example)의 RDS·OAuth Secret 및 S3 ConfigMap·IRSA 참조를 재사용한다.
 - FE requests50m/64Mi·limits200m/128Mi, BE requests300m/768Mi·limits700m/1Gi가 검토 시작값이다.
   실제 사용량·동시 기동·롤링 업데이트와 기존 DB를 포함해 쿼터를 확인한다.
-- 프론트 probe는 `/healthz`다. 백엔드 예시는 TCP probe이므로 업무 API·DB의 정상 동작은 별도 검증한다.
+- 프론트 probe는 `/healthz`다. 백엔드는 같은 8080 포트에서 `/actuator/health/readiness`와
+  `/actuator/health/liveness`를 사용한다. 이 설정은 [헬스체크가 main에 반영된 버전](https://github.com/SKALA4-YS/CELLSURE/pull/156) 이상의 백엔드 이미지와 함께 사용한다.
+  Ingress의 백엔드 경로는 `/api`를 유지하고, Kubernetes가 Pod에 직접 헬스를 확인한다.
 
 ## 프론트 이미지 로컬 검증
 
