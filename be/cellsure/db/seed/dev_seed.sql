@@ -70,15 +70,20 @@ INSERT INTO templates (template_key, template_name, template_subject_kind, templ
 VALUES ('ATTACHMENT_1', '첨부1 OpEx·매출', 'TEAM', 'FULL_REVIEW')
 ON CONFLICT (template_key) DO NOTHING;
 
--- 업로드는 CONFIRMED 개정만 받는다(API-UP-03).
+-- 업로드는 가장 최근 CONFIRMED 개정을 쓴다(API-UP-03). 넘긴 설정과 같은 개정이 없으면 다음 번호로 새 개정을 더한다.
+-- 설정이 바뀐 뒤(11/18 줄 키 확정, GD-9) 다시 실행하면 새 개정이 생기고, 이미 올린 버전은 읽은 때의 개정을 그대로 가진다.
 INSERT INTO template_revisions (template_id, template_revision_revision_no, template_revision_mapping_rules,
                                 template_revision_status, confirmed_by_app_user_id, template_revision_confirmed_at,
                                 template_revision_gap_error_rules, created_by_app_user_id)
-SELECT t.template_id, 1, :'layout'::jsonb, 'CONFIRMED', u.app_user_id, now(), '{}'::jsonb, u.app_user_id
+SELECT t.template_id,
+       COALESCE((SELECT max(r.template_revision_revision_no) FROM template_revisions r
+                 WHERE r.template_id = t.template_id), 0) + 1,
+       :'layout'::jsonb, 'CONFIRMED', u.app_user_id, now(), '{}'::jsonb, u.app_user_id
 FROM templates t
 JOIN app_users u ON u.app_user_oauth_subject = 'dev-planner-1'
 WHERE t.template_key = 'ATTACHMENT_1'
-ON CONFLICT (template_id, template_revision_revision_no) DO NOTHING;
+  AND NOT EXISTS (SELECT 1 FROM template_revisions r
+                  WHERE r.template_id = t.template_id AND r.template_revision_mapping_rules = :'layout'::jsonb);
 
 -- 합성 프로필 SYN-01: 금액 20,000천원 초과 OR 증감률 5% 초과. Ping 규칙은 기본값이 없어 비운다(Q-C2, D-10).
 INSERT INTO gap_policies (gap_policy_revision_no, gap_policy_rate_threshold, gap_policy_amount_threshold,

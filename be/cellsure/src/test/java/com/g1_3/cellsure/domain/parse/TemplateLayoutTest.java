@@ -2,8 +2,10 @@ package com.g1_3.cellsure.domain.parse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +31,14 @@ class TemplateLayoutTest {
 
         assertThat(layout.dataSheets()).extracting(DataSheet::unitMultiplier)
                 .allSatisfy(multiplier -> assertThat(multiplier).isEqualByComparingTo("1"));
+    }
+
+    @Test
+    void 첨부1_줄_키는_OpEx_실행과제Code와_매출_중분류_소분류를_더한다() {
+        TemplateLayout layout = TemplateLayout.fromClasspath("template-layouts/attachment1.json");
+
+        assertThat(layout.dataSheets()).extracting(DataSheet::sheet, DataSheet::extraKeyColumns).containsExactly(
+                tuple("OpEx_세부_IFRS15後", List.of("H")), tuple("매출_세부_IFRS15後", List.of("C", "D")));
     }
 
     @Test

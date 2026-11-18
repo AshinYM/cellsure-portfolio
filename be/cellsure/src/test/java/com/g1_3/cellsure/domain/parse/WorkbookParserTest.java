@@ -225,6 +225,23 @@ class WorkbookParserTest {
     }
 
     @Test
+    void 줄_키에_더할_칸은_A_B열처럼_앞뒤_공백만_빼고_읽고_빈_칸은_빈_글자로_둔다() {
+        // GD-9(11/18 PM 결정): 매출은 중분류·소분류(C·D), OpEx는 실행과제Code(H)를 줄 키에 더한다.
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(SALES, 3, 4, "H", "'25년 실적", "연간 계획")
+                .set(SALES, "A16", "사업부나").set(SALES, "B16", "관리분류가").set(SALES, "C16", " 중분류 ")
+                .set(SALES, "I16", 500)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "H6", "P-1").set(OPEX, "J6", "B100").set(OPEX, "AT6", 10)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(row(result, SALES, 16).keyTexts()).containsExactly("중분류", "");
+        assertThat(row(result, OPEX, 6).keyTexts()).containsExactly("P-1");
+    }
+
+    @Test
     void 값이_하나도_없는_줄은_건너뛰고_값이_있는_줄의_빈_칸은_원본값_없이_남긴다() {
         byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
                 .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
