@@ -115,6 +115,21 @@ class Truth:
     gap_cells: set = field(default_factory=set)      # 갭인 칸
     control_cells: set = field(default_factory=set)  # 비교는 있으나 임계 미달 (오탐 시험)
     issue_cells: dict = field(default_factory=dict)  # 확인 필요 칸 → 사례 종류
+    negative_cells: dict = field(default_factory=dict)  # 음수 입력 칸 → 기대 값 (부호 유지 채점용)
+    blank_cells: set = field(default_factory=set)    # 빈칸→0 변환 칸 (정규값 0, 원본값 없음)
+    unit_cells: dict = field(default_factory=dict)   # 천원이 아닌 단위로 입력된 칸 → 기대 값 (단위 변환 채점용)
+
+
+def _collect_conversion_cells(t: "Truth", k: Key, r: dict) -> None:
+    """변환 채점 대상: 음수 입력, 빈칸→0, 천원이 아닌 단위로 입력된 칸."""
+    if r["칸 종류"] == "빈 칸":
+        t.blank_cells.add(k)
+    elif r["칸 종류"] == "입력":
+        v = num(r["값"])
+        if v is not None and v < 0:
+            t.negative_cells[k] = r["값"]
+        if r.get("단위") not in (None, "", "천원"):
+            t.unit_cells[k] = r["값"]
 
 
 def build_truth(rows: list[dict], prof: dict) -> Truth:
@@ -127,6 +142,7 @@ def build_truth(rows: list[dict], prof: dict) -> Truth:
             # 비교가 아닌 줄 = 칸 자체. 판독 채점 대상
             if r["칸 종류"] not in ("빈 칸",):
                 t.values[k] = r["값"]
+            _collect_conversion_cells(t, k, r)
             if r["기대 상태"] == "확인 필요 후보":
                 t.issue_cells[k] = r.get("사례 종류", "")
             continue
@@ -149,6 +165,7 @@ class SystemOutput:
     values: dict = field(default_factory=dict)
     gap_cells: set = field(default_factory=set)
     issue_cells: set = field(default_factory=set)
+    raw_values: dict = field(default_factory=dict)   # 칸 → 원본값. 빈칸→0이 원래 입력된 0과 구별되는지 채점용
 
 
 # -------------------------------------------------------------------
@@ -158,11 +175,27 @@ def rate(hit: int, total: int) -> float:
     return hit / total if total else 0.0
 
 
+def same_number(a, b) -> bool:
+    """표기(-50, -50.0)가 달라도 같은 수면 같다."""
+    if str(a) == str(b):
+        return True
+    x, y = num(str(a)), num(str(b))
+    return x is not None and y is not None and x == y
+
+
+def rate_or_none(hit: int, total: int):
+    return hit / total if total else None
+
+
 def evaluate(t: Truth, s: SystemOutput) -> dict:
     read_hit = sum(1 for k, v in t.values.items() if k in s.values and str(s.values[k]) == str(v))
     gap_hit = len(t.gap_cells & s.gap_cells)
     false_pos = len(t.control_cells & s.gap_cells)
     issue_hit = len(set(t.issue_cells) & s.issue_cells)
+    neg_hit = sum(1 for k, v in t.negative_cells.items() if k in s.values and same_number(s.values[k], v))
+    blank_hit = sum(1 for k in t.blank_cells
+                    if k in s.values and same_number(s.values[k], 0) and s.raw_values.get(k) in (None, ""))
+    unit_hit = sum(1 for k, v in t.unit_cells.items() if k in s.values and same_number(s.values[k], v))
     return {
         "판독 정확도": rate(read_hit, len(t.values)),
         "판독 분모": len(t.values),
@@ -173,6 +206,12 @@ def evaluate(t: Truth, s: SystemOutput) -> dict:
         "대조군 수": len(t.control_cells),
         "오류 탐지율": rate(issue_hit, len(t.issue_cells)),
         "오류 정답 수": len(t.issue_cells),
+        "음수 변환 정확도": rate_or_none(neg_hit, len(t.negative_cells)),
+        "음수 분모": len(t.negative_cells),
+        "빈칸→0 정확도": rate_or_none(blank_hit, len(t.blank_cells)),
+        "빈칸 분모": len(t.blank_cells),
+        "단위 변환 정확도": rate_or_none(unit_hit, len(t.unit_cells)),
+        "단위 변환 분모": len(t.unit_cells),
     }
 
 
@@ -197,7 +236,10 @@ def evaluate_agg(rows: list[dict], prof: dict, detected: set | None = None) -> d
 # 5. 자기 점검 — 파서가 없어도 돌아간다
 # -------------------------------------------------------------------
 def perfect_output(t: Truth) -> SystemOutput:
-    return SystemOutput(values=dict(t.values), gap_cells=set(t.gap_cells), issue_cells=set(t.issue_cells))
+    values = dict(t.values)
+    values.update({k: "0" for k in t.blank_cells})   # 빈칸은 0으로 읽고 원본값은 없다
+    return SystemOutput(values=values, gap_cells=set(t.gap_cells), issue_cells=set(t.issue_cells),
+                        raw_values={k: None for k in t.blank_cells})
 
 
 def degrade(t: Truth, drop_read=0.1, drop_gap=0.3, add_fp=1) -> SystemOutput:
@@ -219,7 +261,7 @@ def degrade(t: Truth, drop_read=0.1, drop_gap=0.3, add_fp=1) -> SystemOutput:
 def show(title: str, m: dict):
     print(f"\n[{title}]")
     for k, v in m.items():
-        print(f"  {k:<14} {v:.1%}" if isinstance(v, float) else f"  {k:<14} {v}")
+        print(f"  {k:<14} {v:.1%}" if isinstance(v, float) else f"  {k:<14} {'해당 사례 없음' if v is None else v}")
 
 
 def selfcheck():
@@ -233,6 +275,7 @@ def selfcheck():
     m1 = evaluate(t, perfect_output(t))
     show("완벽한 출력 — 전부 100%여야 한다", m1)
     ok = all(m1[k] == 1.0 for k in ("판독 정확도", "갭 탐지율", "오류 탐지율")) and m1["대조군 오탐률"] == 0.0
+    ok = ok and all(m1[k] in (1.0, None) for k in ("음수 변환 정확도", "빈칸→0 정확도", "단위 변환 정확도"))
     print(f"  → 자기 점검 {'통과 ✅' if ok else '실패 ❌'}")
 
     m2 = evaluate(t, degrade(t))
