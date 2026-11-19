@@ -3,7 +3,7 @@ import { api } from '../api/endpoints'
 import type { PingSettings, PolicyView } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
-import { Async, Field, Page, useAction, useToast } from '../components/ui'
+import { Async, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { label } from '../domain/codes'
 import { formatAmount, formatDateTime, formatMonthLong, percentToRatio, ratioToPercent } from '../domain/format'
 
@@ -94,12 +94,18 @@ function PingForm({ settings, cycleId, reload }: { settings: PingSettings; cycle
 /** 설정(UI-15): 갭 기준과 Ping. */
 export function Settings() {
   const cycle = useCurrentCycle()
-  const { userName } = useSession()
-  const cycleId = cycle?.collection_cycle_id ?? ''
-  const state = useAsync(() => Promise.all([api.gapPolicies(cycleId), api.pingSettings(cycleId)]), [cycleId])
   return (
     <Page title="설정" purpose="무엇을 갭으로 볼지(갭 기준)와 소명 요청 메일(Ping)을 누가 언제 받을지 정합니다. 바꾼 내용은 기록에 남습니다.">
-      <Async state={state}>
+      {cycle ? <CycleSettings cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}
+    </Page>
+  )
+}
+
+function CycleSettings({ cycleId }: { cycleId: string }) {
+  const { userName } = useSession()
+  const state = useAsync(() => Promise.all([api.gapPolicies(cycleId), api.pingSettings(cycleId)]), [cycleId])
+  return (
+    <Async state={state}>
         {([policy, ping]) => (
           <>
             <div className="two-col">
@@ -125,7 +131,6 @@ export function Settings() {
             </section>
           </>
         )}
-      </Async>
-    </Page>
+    </Async>
   )
 }

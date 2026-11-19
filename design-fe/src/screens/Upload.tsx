@@ -1,12 +1,14 @@
 import { useState, type DragEvent, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Ledger } from '../api/schema'
 import { useAsync } from '../app/hooks'
-import { useSession } from '../app/session'
+import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Guide, Page, useAction, useToast } from '../components/ui'
 import { WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
+import { formatMonthLong } from '../domain/format'
 
 const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1)
 const ACCEPT = '.xlsx,.xlsb'
@@ -88,6 +90,7 @@ function BoundaryField({ boundary, onBoundary, month, onMonth }: { boundary: Bou
 
 function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
   const { templates } = useSession()
+  const cycle = useCurrentCycle()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const preset = ledgers.find((l) => l.ledger_id === params.get('ledger'))
@@ -103,16 +106,24 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
   const template = templates.find((t) => t.template_id === templateId)
   const hasReviewFlow = template?.template_workflow_scope === WORKFLOW_SCOPE.FULL
   const choices = ledgers.filter((l) => l.template_id === templateId)
+  const ledger = choices.find((l) => l.ledger_id === ledgerId)
+  // 연초 계획 기준선이 승인되기 전에는 최초 제출과 정정본 모두 회차 없이 올린다.
+  const monthly = hasReviewFlow && ledger?.plan_review_event_id != null
+  const cycleId = monthly ? cycle?.collection_cycle_id : undefined
+  const submissions = useAsync(() => (cycleId ? api.submissions(cycleId) : Promise.resolve([])), [cycleId])
+  const target = submissions.data?.find(({ target }) => target.ledger_id === ledgerId && target.collection_cycle_id === cycleId)?.target
+  const canSubmit = !!file && !!ledger && (!monthly || (!!target && !submissions.loading && !submissions.error))
   const lineage = useAsync(() => (ledgerId ? api.lineage(ledgerId) : Promise.resolve(null)), [ledgerId])
   const pending = lineage.data?.versions.find((v) => v.document_version_workflow_status === WORKFLOW.PENDING)
 
   const changeTemplate = (next: string) => {
     setTemplateId(next)
     setLedgerId('')
+    upload.clear()
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (!file || !ledgerId) return
+    if (!canSubmit || !file || upload.busy) return
     void upload.run(async () => {
       const form = new FormData()
       form.set('file', file)
@@ -120,7 +131,13 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
       form.set('template_id', templateId)
       form.set('document_version_upload_comment', comment)
       if (hasReviewFlow && boundary === 'manual') form.set('document_version_actual_through_month', String(month))
-      const result = await api.upload(form)
+      if (monthly && target) form.set('cycle_target_id', target.cycle_target_id)
+      const result = await api.upload(form).catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === 'DECISION_REQUIRED') {
+          throw new Error('확정된 양식 설정이 없습니다. 경영기획 담당자에게 이 양식의 확정을 요청하세요.')
+        }
+        throw error
+      })
       notify(`v${result.version.document_version_version_no}로 올렸습니다. ${result.parse_run.parse_run_candidate_cell_count}칸 가운데 ${result.parse_run.parse_run_recognized_cell_count}칸을 읽었습니다.`)
       navigate(`/versions/${result.version.document_version_id}/recognition`)
     })
@@ -145,12 +162,20 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
       {choices.length === 0 ? <p className="muted">이 양식으로 고를 수 있는 원장이 없습니다.</p> : <>
       <Field label="원장" hint="원장은 조직 + 양식 + 경영계획 연도입니다. 새 파일은 이 원장의 다음 버전이 됩니다.">
         {(props) => (
-          <select {...props} required value={ledgerId} onChange={(event) => setLedgerId(event.target.value)}>
+          <select {...props} required value={ledgerId} onChange={(event) => { setLedgerId(event.target.value); upload.clear() }}>
             <option value="">원장을 고르세요</option>
             {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
           </select>
         )}
       </Field>
+
+      {hasReviewFlow && ledger && (monthly ? (
+        cycle ? <Async state={submissions}>
+          {() => target
+            ? <p className="hint muted">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차에 제출합니다.</p>
+            : <Banner tone="info">이 원장은 {formatMonthLong(cycle.collection_cycle_collection_month)} 회차의 제출 대상에 등록되어 있지 않습니다. 경영기획 담당자에게 확인하세요.</Banner>}
+        </Async> : <Banner tone="info">등록된 회차가 없어 월별 회신을 올릴 수 없습니다. 경영기획 담당자에게 회차 등록을 요청하세요.</Banner>
+      ) : <p className="hint muted">연초 계획 기준선을 만들기 위한 파일입니다. 회차 없이 올립니다.</p>)}
 
       <FileDrop file={file} onFile={setFile} />
 
@@ -162,7 +187,7 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
 
       {pending && <Banner tone="info">이 원장에 검토 대기 중인 <b>v{pending.document_version_version_no}</b>이 있습니다. 올리면 v{pending.document_version_version_no}은 <b>대체됨</b>이 되어 검토 큐에서 빠지고 버전으로만 남습니다.</Banner>}
       {upload.error && <Banner><span><b>업로드되지 않았습니다.</b> {upload.error}</span></Banner>}
-      <button type="submit" className="btn primary" disabled={upload.busy || !file || !ledgerId}><Icon name="upload" size={15} />업로드</button>
+      <button type="submit" className="btn primary" disabled={upload.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
       </>}
     </form>
     <AfterUpload hasReviewFlow={hasReviewFlow} />
@@ -172,12 +197,26 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
 
 /** 파일 업로드(UI-03). 올리면 인식 결과로 넘어간다. */
 export function Upload() {
-  const state = useAsync(() => api.ledgers(), [])
+  const { identity, isPlanning, templates } = useSession()
+  const hasOrganization = isPlanning || identity.memberships.some((membership) => membership.organization_member_active)
   return (
     <Page title="파일 업로드" purpose="숫자를 채운 회신 엑셀을 원장의 새 버전으로 올립니다. 숫자는 화면에서 고치지 않고, 엑셀을 고쳐 다시 올립니다.">
-      <Async state={state}>
-        {(ledgers) => (ledgers.length === 0 ? <Empty title="올릴 수 있는 원장이 없습니다"><p>담당 조직이 지정되어 있는지 경영기획에 확인하세요.</p></Empty> : <UploadForm ledgers={ledgers} />)}
-      </Async>
+      {!hasOrganization
+        ? <Empty title="담당 조직이 배정되지 않았습니다"><p>경영기획 담당자에게 조직 배정을 요청하세요.</p></Empty>
+        : templates.length === 0
+          ? <Empty title="등록된 양식이 없습니다"><p>경영기획 담당자에게 업로드에 사용할 양식의 등록과 확정을 요청하세요.</p></Empty>
+          : <UploadWorkspace />}
     </Page>
+  )
+}
+
+function UploadWorkspace() {
+  const state = useAsync(() => api.ledgers(), [])
+  return (
+    <Async state={state}>
+      {(ledgers) => (ledgers.length === 0
+        ? <Empty title="올릴 수 있는 원장이 없습니다"><p>경영기획 담당자에게 사용할 조직·양식·연도의 원장 등록을 확인하세요.</p></Empty>
+        : <UploadForm ledgers={ledgers} />)}
+    </Async>
   )
 }

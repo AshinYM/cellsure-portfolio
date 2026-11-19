@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
+import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
@@ -57,7 +58,7 @@ test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될
   expect(await screen.findByText(/인식률/)).toBeTruthy()
   const created = server.db.versions.at(-1)!
   expect(screen.getByTestId('location').textContent).toBe(`/versions/${created.document_version_id}/recognition`)
-  expect(created).toMatchObject({ document_version_version_no: 4, document_version_upload_comment: '재제출', document_version_actual_through_month: 8 })
+  expect(created).toMatchObject({ document_version_version_no: 4, cycle_target_id: 'target-led-a', document_version_upload_comment: '재제출', document_version_actual_through_month: 8 })
 })
 
 test('읽을 수 없는 파일은 받지 않고 이유를 보인다', async () => {
@@ -77,6 +78,113 @@ test('검토 흐름이 없는 양식은 고를 원장이 없다고 알린다', a
 
   expect(screen.getByText('이 양식으로 고를 수 있는 원장이 없습니다.')).toBeTruthy()
   expect(screen.getByText(/인식 결과까지만 다룹니다/)).toBeTruthy()
+})
+
+test.each(['/home', '/gap-analysis', '/aggregates', '/settings'])('회차가 없으면 %s는 회차별 조회를 보내지 않는다', async (path) => {
+  const server = installMockServer()
+  server.db.cycles = []
+  const fetch = vi.spyOn(globalThis, 'fetch')
+  try {
+    renderApp(path, 'u-p1', server)
+
+    expect(await screen.findByRole('heading', { name: '등록된 회차가 없습니다' })).toBeTruthy()
+    expect(fetch.mock.calls.map(([url]) => String(url))).not.toContainEqual(expect.stringMatching(/\/api\/v1\/(submissions|gap-analysis|aggregates|adjustments|consolidated-aggregates|gap-policies|ping-settings)(?:[/?]|$)/))
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
+test.each([true, false])('연초 기준선은 회차 유무(%s)와 관계없이 제출 대상 없이 올린다', async (hasCycle) => {
+  const server = installMockServer()
+  if (!hasCycle) {
+    server.db.cycles = []
+    server.db.targets = []
+  }
+  const upload = vi.spyOn(api, 'upload')
+  try {
+    renderApp('/upload?ledger=led-d', 'u-p1', server)
+    await screen.findByText(/회차 없이 올립니다/)
+    fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], '기준선.xlsx')] } })
+    fireEvent.click(screen.getByRole('button', { name: '업로드' }))
+
+    expect(await screen.findByText(/인식률/)).toBeTruthy()
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(upload.mock.calls[0][0].has('cycle_target_id')).toBe(false)
+    expect(server.db.versions.at(-1)?.cycle_target_id).toBeNull()
+  } finally {
+    upload.mockRestore()
+  }
+})
+
+test('월별 회신은 현재 회차에서 선택한 원장의 제출 대상 ID를 보낸다', async () => {
+  const upload = vi.spyOn(api, 'upload')
+  try {
+    renderApp('/upload?ledger=led-a')
+    await screen.findByText(/회차에 제출합니다/)
+    select('원장', 'led-b')
+    fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], '월별.xlsx')] } })
+    fireEvent.click(screen.getByRole('button', { name: '업로드' }))
+
+    expect(await screen.findByText(/인식률/)).toBeTruthy()
+    const form = upload.mock.calls[0][0]
+    expect(form.get('ledger_id')).toBe('led-b')
+    expect(form.get('cycle_target_id')).toBe('target-led-b')
+  } finally {
+    upload.mockRestore()
+  }
+})
+
+test.each([
+  [true, /등록된 회차가 없어 월별 회신을 올릴 수 없습니다/],
+  [false, /회차의 제출 대상에 등록되어 있지 않습니다/],
+] as const)('월별 회신을 연결할 수 없으면 이유를 안내하고 막는다 (%s)', async (noCycle, reason) => {
+  const server = installMockServer()
+  if (noCycle) server.db.cycles = []
+  else server.db.targets = server.db.targets.filter((target) => target.ledger_id !== 'led-a')
+  const upload = vi.spyOn(api, 'upload')
+  try {
+    renderApp('/upload?ledger=led-a', 'u-a1', server)
+    expect(await screen.findByText(reason)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], '월별.xlsx')] } })
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: '업로드' })
+    expect(button.disabled).toBe(true)
+    fireEvent.submit(button.form!)
+    expect(upload).not.toHaveBeenCalled()
+  } finally {
+    upload.mockRestore()
+  }
+})
+
+test('업로드 화면은 조직 미배정을 원장 미등록과 구분한다', async () => {
+  const server = installMockServer()
+  server.db.memberships = server.db.memberships.filter((membership) => membership.app_user_id !== 'u-a1')
+  renderApp('/upload', 'u-a1', server)
+
+  expect(await screen.findByRole('heading', { name: '담당 조직이 배정되지 않았습니다' })).toBeTruthy()
+})
+
+test.each([
+  ['templates', '등록된 양식이 없습니다'],
+  ['ledgers', '올릴 수 있는 원장이 없습니다'],
+] as const)('업로드 화면은 비어 있는 %s의 등록을 안내한다', async (field, message) => {
+  const server = installMockServer()
+  server.db[field] = []
+  renderApp('/upload', 'u-p1', server)
+
+  expect(await screen.findByRole('heading', { name: message })).toBeTruthy()
+})
+
+test('서버에 확정 양식이 없으면 사용자가 다음에 할 일을 안내한다', async () => {
+  const upload = vi.spyOn(api, 'upload').mockRejectedValueOnce(new ApiError('DECISION_REQUIRED', '확인을 마친 양식 설정이 없습니다.', 409))
+  try {
+    renderApp('/upload?ledger=led-d')
+    fireEvent.change(await screen.findByLabelText('회신 파일'), { target: { files: [new File(['x'], '기준선.xlsx')] } })
+    fireEvent.click(screen.getByRole('button', { name: '업로드' }))
+
+    expect(await screen.findByText(/확정된 양식 설정이 없습니다.*이 양식의 확정을 요청하세요/)).toBeTruthy()
+  } finally {
+    upload.mockRestore()
+  }
 })
 
 test('계보는 최신순으로 버전을 보이고 재제출과 현재 반영 버전을 표시한다', async () => {
