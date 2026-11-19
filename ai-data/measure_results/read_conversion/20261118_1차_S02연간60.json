@@ -1,0 +1,78 @@
+{
+  "run": {
+    "measured_at": "2026-11-18",
+    "be_commit": "3c728cd",
+    "threshold_profile": "SYN-01",
+    "method": "BE 적재 서비스·갭 엔진 로컬 실행 후 evaluate_parser 채점(인증·API 경로 미경유)",
+    "format_status": "임시 제안(D-22 미합의)",
+    "round": "1차",
+    "dataset_id": "S02_연간60"
+  },
+  "metrics": [
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "recognition_rate",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": null,
+      "denominator": null,
+      "ratio": null,
+      "measured_at": "2026-11-18",
+      "status": "unmeasured",
+      "note": "분모 범위 미결(D-08)"
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "read_accuracy",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 92820,
+      "denominator": 92820,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-18",
+      "status": "measured",
+      "note": ""
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "negative_conversion_accuracy",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 120,
+      "denominator": 120,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-18",
+      "status": "measured",
+      "note": ""
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "blank_to_zero_accuracy",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 60,
+      "denominator": 60,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-18",
+      "status": "measured",
+      "note": "정규값 0이고 원본값 없음"
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "unit_conversion_accuracy",
+      "template_id": null,
+      "document_version_id": null,
+      "numerator": 0,
+      "denominator": 0,
+      "ratio": null,
+      "measured_at": "2026-11-18",
+      "status": "no_case",
+      "note": "모든 세트의 숫자 입력 칸이 천원 단위라 해당 사례 없음"
+    }
+  ]
+}
