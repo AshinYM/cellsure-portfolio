@@ -127,7 +127,10 @@ public class ParseViewService {
         return run;
     }
 
-    /** 인식률 = 인식 칸 / 후보 칸. 후보가 없으면 분모가 없어 null이다(TBD(D-08)). */
+    /**
+     * 인식률 = BE가 조직·계정·기간·단위를 확정한 후보 칸 / 후보 칸(D-08, AI/Data 11/19). 후보는 판독 대상 월 금액 칸이며
+     * 추정 머리글 블록(OpEx '27년 추정)은 빼고, 줄 키가 있는 빈 줄은 넣는다(WorkbookParser). 후보가 없으면 null이다.
+     */
     private static BigDecimal rate(ParseRunResponse run) {
         if (run.parseRunCandidateCellCount() == 0) {
             return null;

@@ -135,7 +135,7 @@ class WorkbookLoadIntegrationTest {
                 .containsEntry("cell_value_raw_value", null)
                 .containsEntry("cell_value_recognition_status", "RECOGNIZED");
         assertThat((BigDecimal) cellRow(result, "BC6").get("cell_value_normalized_value")).isEqualByComparingTo("0");
-        // 값이 하나도 없는 줄(10행)은 0으로 채우지 않는다.
+        // 값도 예산코드도 없는 줄(10행)은 0으로 채우지 않는다(D-08: 예산코드가 있으면 빈 줄도 남긴다).
         assertThat(jdbc.queryForObject("select count(*) from data_rows where parse_run_id = ? and data_row_source_row = 10",
                 Integer.class, result.parseRunId())).isZero();
     }
@@ -232,6 +232,26 @@ class WorkbookLoadIntegrationTest {
     }
 
     @Test
+    void 인식률_후보는_추정_머리글_블록을_빼고_예산코드가_있는_빈_줄을_넣어_센다() {
+        // D-08(AI/Data 11/19): OpEx '27년 추정 블록은 후보에서 빼되 칸은 그대로 적재한다. 예산코드가 있는 빈 줄은 0으로 후보에 넣는다.
+        byte[] bytes = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "BU", "'27년 추정", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AT6", 10).set(OPEX, "BV6", 20)
+                .set(OPEX, "F7", "T01").set(OPEX, "J7", "B200")
+                .bytes();
+
+        LoadResult result = loadService.load(versionId, templateRevisionId, new ByteArrayInputStream(bytes));
+
+        // 6행 '26년 12칸 + 7행 빈 줄 12칸. 6행 '27년 추정 12칸은 후보가 아니다.
+        assertThat(result.candidateCellCount()).isEqualTo(24);
+        assertThat(result.recognizedCellCount()).isEqualTo(24);
+        assertThat(cellRow(result, "BV6")).containsEntry("cell_value_raw_value", "20");
+        assertThat(cellRow(result, "AT7")).containsEntry("cell_value_raw_value", null)
+                .containsEntry("cell_value_recognition_status", "RECOGNIZED");
+    }
+
+    @Test
     void 없는_버전이나_양식_설정이면_NOT_FOUND이고_엑셀이_아니면_UNREADABLE_FILE이다() {
         assertErrorCode(() -> loadService.load(-1L, templateRevisionId, workbook()), ErrorCode.NOT_FOUND);
         assertErrorCode(() -> loadService.load(versionId, -1L, workbook()), ErrorCode.NOT_FOUND);
@@ -298,7 +318,7 @@ class WorkbookLoadIntegrationTest {
                 .set(OPEX, "F7", "T99").set(OPEX, "J7", "B100").set(OPEX, "AT7", 10)
                 .set(OPEX, "F8", "T01").set(OPEX, "J8", "B100").set(OPEX, "AT8", 20)
                 .set(OPEX, "F9", "T01").set(OPEX, "J9", "B200").set(OPEX, "AT9", "(1,000)")
-                .set(OPEX, "F10", "T01").set(OPEX, "J10", "B200")
+                .set(OPEX, "F10", "T01")
                 .block(SALES, 3, 4, "H", "'26년 계획", "연간 계획")
                 .set(SALES, "A5", "사업부가").set(SALES, "B5", "제품매출").set(SALES, "I5", 500)
                 .bytes();

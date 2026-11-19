@@ -135,15 +135,17 @@ public class WorkbookLoadService {
 
     private LoadResult store(long documentVersionId, long templateRevisionId, OffsetDateTime startedAt,
             List<NormalizedRows.Row> rows, List<ParseWarning> warnings, LongFunction<Map<String, Long>> insertSheets) {
-        List<NormalizedRows.Cell> cells = rows.stream().flatMap(row -> row.cells().stream()).toList();
-        int recognized = (int) cells.stream().filter(NormalizedRows.Cell::recognized).count();
+        // 인식률(D-08) = 후보 칸 가운데 조직·계정·기간·단위를 확정한 칸 / 후보 칸. 후보가 아닌 칸도 적재는 한다.
+        List<NormalizedRows.Cell> candidates = rows.stream().flatMap(row -> row.cells().stream())
+                .filter(NormalizedRows.Cell::candidate).toList();
+        int recognized = (int) candidates.stream().filter(NormalizedRows.Cell::recognized).count();
         long parseRunId = repository.insertParseRun(documentVersionId, templateRevisionId, PARSER_VERSION, SUCCEEDED,
-                cells.size(), recognized, startedAt, OffsetDateTime.now(clock));
+                candidates.size(), recognized, startedAt, OffsetDateTime.now(clock));
         Map<String, Long> sheetIds = insertSheets.apply(parseRunId);
         insertRows(parseRunId, rows, sheetIds);
         repository.insertParseIssues(parseRunId, warnings.stream().map(w -> new NewParseIssue(sheetIds.get(w.sheet()),
                 w.cell(), w.code().name(), WARNING, detail(w))).toList());
-        return new LoadResult(parseRunId, cells.size(), recognized, warnings);
+        return new LoadResult(parseRunId, candidates.size(), recognized, warnings);
     }
 
     private static Map<String, String> detail(ParseWarning warning) {

@@ -168,15 +168,31 @@ public class WorkbookParser {
             }
             List<ParsedCell> cells = periods.stream()
                     .map(p -> new ParsedCell(CellTexts.ref(row.getRowNum(), p.column()), p.month(),
-                            valueTypeOf(p, boundary), CellTexts.text(row.getCell(p.column()))))
+                            valueTypeOf(p, boundary), CellTexts.text(row.getCell(p.column())), isCandidate(p)))
                     .toList();
-            // 양식에 미리 적힌 빈 줄은 건너뛴다. 값이 하나라도 있으면 빈 칸까지 모두 남긴다.
-            if (cells.stream().allMatch(c -> c.rawValue() == null)) {
+            // 양식에 미리 적힌 빈 줄은 건너뛴다. 값이 하나라도 있거나 줄 키가 적힌 줄은 빈 칸까지 모두 남긴다(D-08).
+            boolean blank = cells.stream().allMatch(c -> c.rawValue() == null);
+            if (cells.isEmpty() || blank && !hasRowKey(row, layout)) {
                 continue;
             }
-            rows.add(keyedRow(row, layout, codes, cells, warnings));
+            // 값이 없는 줄은 고칠 값이 없어 코드 조회 경고를 남기지 않는다. 코드를 못 찾으면 미인식 후보로만 센다.
+            rows.add(keyedRow(row, layout, codes, cells, blank ? new ArrayList<>() : warnings));
         }
         return rows;
+    }
+
+    /** D-08: 머리글이 "추정"인 블록(OpEx '27년 추정)은 쓰지 않는 칸이라 읽어 두되 인식률 후보에서 뺀다. */
+    private static boolean isCandidate(PeriodColumn column) {
+        return column.blockKind() != ValueType.ESTIMATE;
+    }
+
+    /** D-08: 값이 비어도 후보로 볼 줄. OpEx는 예산코드, 매출은 조직명·관리분류가 모두 적힌 줄이다. */
+    private static boolean hasRowKey(Row row, DataSheet layout) {
+        return switch (layout.rowKey()) {
+            case TEAM_BUDGET_CODE -> CellTexts.text(row, layout.budgetCodeColumn()) != null;
+            case ORGANIZATION_ACCOUNT_LABEL -> CellTexts.text(row, layout.organizationNameColumn()) != null
+                    && CellTexts.text(row, layout.accountColumn()) != null;
+        };
     }
 
     /** 실적 블록에서 경계 월 뒤의 달은 추정이다. 경계를 모르면 머리글 종류 그대로 둔다. */
