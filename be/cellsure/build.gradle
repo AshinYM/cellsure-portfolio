@@ -28,6 +28,10 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
     // 첨부1 등 업로드 엑셀 읽기(CELL-64)
     implementation 'org.apache.poi:poi-ooxml:5.4.1'
+    // 업로드 원본 S3 보관(CELL-77). sts는 EKS IRSA(웹 자격 증명) 인증에 필요하다
+    implementation platform('software.amazon.awssdk:bom:2.56.0')
+    implementation 'software.amazon.awssdk:s3'
+    runtimeOnly 'software.amazon.awssdk:sts'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'

@@ -8,13 +8,15 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
-/** 로컬 디렉터리에 원본을 둔다. 같은 키로 덮어쓰지 않는다(원본 불변, FR-M2-03). */
+/** 로컬 디렉터리에 원본을 둔다. 같은 키로 덮어쓰지 않는다(원본 불변, FR-M2-03). S3_BUCKET이 있으면 S3FileStorage를 쓴다. */
 @Component
+@ConditionalOnExpression("'${cellsure.storage.s3-bucket:}'.isBlank()")
 public class LocalFileStorage implements FileStorage {
 
     private final Path root;
