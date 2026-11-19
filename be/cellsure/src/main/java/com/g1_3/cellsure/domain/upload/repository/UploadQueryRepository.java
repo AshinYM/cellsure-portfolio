@@ -30,10 +30,36 @@ public class UploadQueryRepository {
                 .optional();
     }
 
-    public Optional<Long> findCycleTargetLedgerId(Long cycleTargetId) {
-        return jdbcClient.sql("select ledger_id from cycle_targets where cycle_target_id = :id")
+    /** 회차 귀속 검사에 쓰는 원장 정보. 계획 기준선은 원장의 첫 승인으로 정해진다(Ledger.fixPlanApprovalIfAbsent). */
+    public record LedgerAttribution(Long templateId, int planningYear, boolean planApproved, String workflowScope) {
+    }
+
+    /** 제출 대상이 속한 원장과 회차의 계획 연도. */
+    public record TargetAttribution(Long ledgerId, int planningYear) {
+    }
+
+    public Optional<LedgerAttribution> findLedgerAttribution(Long ledgerId) {
+        return jdbcClient.sql("""
+                select l.template_id, l.ledger_planning_year, l.plan_review_event_id is not null as plan_approved,
+                       t.template_workflow_scope
+                from ledgers l join templates t on t.template_id = l.template_id
+                where l.ledger_id = :id
+                """)
+                .param("id", ledgerId)
+                .query((rs, row) -> new LedgerAttribution(rs.getLong("template_id"), rs.getInt("ledger_planning_year"),
+                        rs.getBoolean("plan_approved"), rs.getString("template_workflow_scope")))
+                .optional();
+    }
+
+    public Optional<TargetAttribution> findTargetAttribution(Long cycleTargetId) {
+        return jdbcClient.sql("""
+                select t.ledger_id, c.collection_cycle_planning_year
+                from cycle_targets t join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
+                where t.cycle_target_id = :id
+                """)
                 .param("id", cycleTargetId)
-                .query(Long.class)
+                .query((rs, row) -> new TargetAttribution(rs.getLong("ledger_id"),
+                        rs.getInt("collection_cycle_planning_year")))
                 .optional();
     }
 }
