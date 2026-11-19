@@ -929,7 +929,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 인식률 분모 TBD(D-08). 변동 오류(M2-8)는 MVP-2에서 같은 응답에 추가. 업무 상태와 기술 처리 상태 분리.'
+        인식률은 FR-M1-09의 후보·확정 칸 수로 계산하며 후보가 없으면 null. 변동 오류(M2-8)는 MVP-2에서 같은 응답에 추가한다. 업무 상태와 기술 처리 상태를 구분한다.'
       tags:
       - UP
       x-api-id: API-UP-04
@@ -5102,14 +5102,16 @@ paths:
   /validation-results:
     get:
       operationId: apiQa01
-      summary: 정답표 대비 평가 비율 조회
-      description: '평가 결과 열람자는 TBD(D-20, CELL-139). 이 API의 범위는 결과 조회다.
+      summary: 인식률과 평가 지표 조회
+      description: '경영기획만 열람(D-20, CELL-139). 로그인한 조직 담당자와 미지정 계정은 403(FORBIDDEN)으로 응답한다.
 
         연동 검증(CELL-144). 운영 검증은 결과 파일 기반의 실제 응답에서 측정 대상·분자·분모·비율을 확인한다.
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        11/17 PM 결정: MVP 평가 측정은 유지하고 결과 파일로 기록하며, MLflow 기록은 MVP 통합 이후로 미룬다. MVP의 Metric.mlflow_run_id는 null이고 MLflow 조회 필터는 생략한다. 미결: ERD 평가 테이블 없음. 결과 파일 형식·조회 연결과 통합 이후 MLflow 연동·필드 연결 TBD(D-22), 인식률 분모 TBD(D-08). MVP-2 갭 재현율만 추가; Agent 지표 제외.'
+        MVP에서 AI/Data는 ai-data/measure_results/의 지표 유형 폴더에 회차별 JSON(날짜_회차_세트.json)을 추가한다. JSON의 run은 회차 메타데이터, metrics 배열은 지표다. BE는 데이터셋·지표별 measured_at 기준 최신 실측 결과만 읽기 전용으로 반환한다. API는 기존 Metric 9개 필드를 쓴다. 원본 status는 measured, no_case, unmeasured, reference이며 조회에는 measured만 사용한다. status와 note는 원본에 보존한다. 실측이 없으면 빈 목록을 반환한다. 추가 지표 코드는 원본의 진단 기록에 둘 수 있다. 실제 대응 ID가 없으면 template_id·document_version_id는 null이다. 결과 이력은 원본 파일에 보존한다. 평가 DB 테이블은 두지 않는다. MVP의 mlflow_run_id는 null이며 조회 필터를 생략한다. 통합 이후 MLflow 연결·목표·통과 기준은 TBD(D-22)다.
+
+        인식률 = 후보 칸 중 BE가 조직·계정·기간·단위를 확정한 칸 수 ÷ 후보 칸 수(D-08). 판독·변환 정확도와 갭 재현율에는 기존 정답표를 사용한다.'
       tags:
       - QA
       x-api-id: API-QA-01
@@ -5120,11 +5122,11 @@ paths:
       - FR-M7-05
       - FR-M7-06
       x-mvp-stage: MVP-1
-      x-owner: AI/Data1(안)
-      x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
+      x-owner: AI/Data 결과 관리 · BE 조회
+      x-decision-status: MVP 파일 조회(D-22)와 경영기획 전용 열람(D-20) 확정
       x-ui-ids:
       - UI-08
-      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 및 경영기획 역할 필수(D-20).
       x-erd-tables: []
       parameters:
       - name: dataset_id
@@ -7104,7 +7106,7 @@ components:
           type:
           - string
           - 'null'
-          description: 분자/분모에서 계산한 비율. 분모 미정이면 null. TBD(D-08)
+          description: BE가 확정한 칸 수를 월별 직접 입력 금액 후보 칸 수로 나눈 비율(FR-M1-09, D-08). 후보 칸이 없으면 null
           x-erd: parse_runs 두 count 파생
         issues:
           type: array
@@ -7990,29 +7992,33 @@ components:
           x-erd: MVP 통합 이후 MLflow
         metric_name:
           type: string
-          description: MVP-1 인식률·칸 판독·단위/음수 변환 정확도, MVP-2 심은 갭 재현율. 전송 코드 TBD(D-22)
+          description: MVP-1 recognition_rate, read_accuracy, negative_conversion_accuracy, blank_to_zero_accuracy, unit_conversion_accuracy. MVP-2 gap_recall
           x-erd: MVP 결과 파일; 통합 이후 MLflow
         template_id:
-          type: string
-          description: 양식 · bigint를 정밀도 손실 없이 문자열 전송
-          x-erd: templates.template_id; 결과 파일·통합 이후 MLflow 연결 미결
+          type:
+          - string
+          - 'null'
+          description: 실제 대응 양식 ID가 있으면 bigint 문자열. 양식 미연결 집계는 null
+          x-erd: templates.template_id
           pattern: ^[0-9]+$
         document_version_id:
-          type: string
-          description: 대상 버전 · bigint를 정밀도 손실 없이 문자열 전송
-          x-erd: document_versions.document_version_id; 결과 파일·통합 이후 MLflow 연결 미결
+          type:
+          - string
+          - 'null'
+          description: 실제 대응 버전 ID가 있으면 bigint 문자열. 단일 버전 미연결 집계는 null
+          x-erd: document_versions.document_version_id
           pattern: ^[0-9]+$
         numerator:
           type:
           - integer
           - 'null'
-          description: 측정 분자. 분모·평가 정의 TBD(D-08), TBD(D-22)
+          description: 인식률은 후보 중 BE가 확정한 칸 수. 판독·변환 정확도와 갭 재현율은 기존 정답표 기준의 일치·탐지 건수
           x-erd: MVP 결과 파일; 통합 이후 MLflow
         denominator:
           type:
           - integer
           - 'null'
-          description: 측정 분모
+          description: 인식률은 FR-M1-09의 후보 칸 수. 판독·변환 정확도와 갭 재현율은 기존 정답표 기준으로 센 대상 수
           x-erd: MVP 결과 파일; 통합 이후 MLflow
         ratio:
           type:
