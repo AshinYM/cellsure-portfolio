@@ -22,7 +22,7 @@ $('#role').onchange=e=>{state.role=e.target.value;save();guard()};
 $$('table.t').forEach(t=>{const w=document.createElement('div');w.className='scroll-table';t.before(w);w.append(t)});
 $$('section .frame').forEach(f=>{const strip=document.createElement('div');strip.className='live-strip';strip.innerHTML='<span>합성 시연 · 브라우저 탭 안에만 저장</span><span>실제 파일을 선택하지 마세요</span>';f.before(strip)});
 const deny=document.createElement('div');deny.className='denied';deny.hidden=true;deny.innerHTML='<h3>접근 권한이 없습니다</h3><p>조직 담당자는 자기 조직 데이터만 확인할 수 있습니다.</p><a class="btn primary" href="#ui-09">제출 현황으로</a>';$('#main').append(deny);
-function guard(){const id=location.hash.slice(1),section=document.getElementById(id);const allowed=state.role==='mp'||!['ui-02','ui-11','ui-12','ui-13','ui-14','ui-15','ui-16'].includes(id);deny.hidden=allowed;if(section)section.hidden=!allowed;$$('#nav a').forEach(a=>{const forbidden=state.role==='org'&&['#ui-02','#ui-11','#ui-12','#ui-13','#ui-14','#ui-15','#ui-16'].includes(a.hash);a.hidden=forbidden});if(section?.dataset.roles==='tbd'){toast('평가 결과 열람자는 미결입니다. 이 화면은 개발 검수용 예시입니다.')}update()}
+function guard(){const id=location.hash.slice(1),section=document.getElementById(id);const allowed=state.role==='mp'||!['ui-02','ui-08','ui-11','ui-12','ui-13','ui-14','ui-15','ui-16'].includes(id);deny.hidden=allowed;if(section)section.hidden=!allowed;$$('#nav a').forEach(a=>{const forbidden=state.role==='org'&&['#ui-02','#ui-08','#ui-11','#ui-12','#ui-13','#ui-14','#ui-15','#ui-16'].includes(a.hash);a.hidden=forbidden});if(section?.dataset.roles==='tbd'){toast('평가 결과 열람자는 미결입니다. 이 화면은 개발 검수용 예시입니다.')}update()}
 window.addEventListener('hashchange',guard);
 function event(action){state.events.push({action,time:new Date().toLocaleTimeString('ko-KR'),version:state.version});save()}
 const values={r1:'외주 일정 앞당김',r2:'수수료율 변경',r3:'5월 캠페인을 4월로 앞당김'};
@@ -154,7 +154,7 @@ function layoutFlow(){
  const id=location.hash.slice(1);$$('.flow-steps').forEach(x=>x.remove());const section=document.getElementById(id);if(!section)return;
  const path=['ui-03','ui-04','ui-10'].includes(id)?stepPaths.submit:['ui-05','ui-06','ui-07'].includes(id)?stepPaths.query:stepPaths.review;
  if(!['ui-01','ui-02','ui-08','ui-15','ui-16','overview','cp-01'].includes(id)){const steps=document.createElement('div');steps.className='flow-steps';steps.setAttribute('aria-label','업무 진행 단계');steps.innerHTML=path.map(([target,label],i)=>`<a href="#${target}" class="${target===id?'current':''}"><span>${String(i+1).padStart(2,'0')}</span>${label}</a>`).join('<i>→</i>');$('.page-description',section).after(steps)}
- $$('#nav a').forEach(a=>{a.classList.toggle('active',a.hash==='#'+id||(id==='ui-04'||id==='ui-10')&&a.hash==='#ui-03'||id==='ui-07'&&a.hash==='#ui-05');a.hidden=state.role==='org'&&['#ui-02','#ui-11','#ui-12','#ui-13','#ui-14','#ui-15','#ui-16'].includes(a.hash)});
+ $$('#nav a').forEach(a=>{a.classList.toggle('active',a.hash==='#'+id||(id==='ui-04'||id==='ui-10')&&a.hash==='#ui-03'||id==='ui-07'&&a.hash==='#ui-05');a.hidden=state.role==='org'&&['#ui-02','#ui-08','#ui-11','#ui-12','#ui-13','#ui-14','#ui-15','#ui-16'].includes(a.hash)});
  const upload=$('#ui-09 .page-action');if(upload)upload.remove();if(id==='ui-09'){const a=document.createElement('a');a.href='#ui-03';a.className='btn primary page-action';a.textContent='+ 새 버전 제출';$('.screen-head',section).append(a)}
  document.body.dataset.page=id;
 }
@@ -203,7 +203,7 @@ const pageGuides={
 'ui-05':['이전 제출과 현재 반영본을 구분하세요',['조직·양식·연도로 원장을 선택합니다.','버전 노드에서 상태와 업로드 당시 비교 기준을 확인합니다.','승인본을 조회하거나 버전 두 개를 골라 변경 내용을 비교합니다.'],'이전 버전은 직전 업로드이며, 갭 비교 기준은 업로드 당시 승인본으로 고정됩니다.'],
 'ui-06':['승인된 숫자의 근거를 확인하세요',['원장을 선택하고 최신 승인본 또는 특정 승인 버전을 고릅니다.','원본 순서의 격자에서 필요한 수치를 찾습니다.','셀을 선택해 파일·시트·위치와 값의 해석을 확인합니다.'],'승인본이 없으면 미승인 파일로 대신 표시하지 않습니다.'],
 'ui-07':['두 버전의 차이를 대조하세요',['원장 이력에서 비교할 두 버전을 선택합니다.','계정과 기간 조건을 확인합니다.','A·B 값과 차이, 양쪽의 원본 출처를 함께 읽습니다.'],'이 비교는 갭 계산 기준이나 현재 반영본을 변경하지 않습니다.'],
-'ui-08':['측정값과 정답표를 함께 확인하세요',['합성 데이터셋과 측정 회차를 선택합니다.','지표별 분자·분모·비율과 대상 버전을 확인합니다.','측정 시각과 실험 기록을 대조합니다.'],'표의 수치는 합성 화면 예시이며 실제 측정 결과가 아닙니다.'],
+'ui-08':['데이터셋의 최신 실측을 확인하세요',['합성 데이터셋을 선택합니다.','지표별 분자·분모·비율과 대상 버전을 확인합니다.','측정 시각과 실험 기록을 대조합니다.'],'표의 수치는 합성 화면 예시이며 실제 측정 결과가 아닙니다.'],
 'ui-09':['현재 처리할 제출본을 찾으세요',['회차와 조직·상태 조건을 선택합니다.','최신 제출본의 상태와 현재 집계에 반영된 버전을 구분합니다.','조직 담당자는 소명을 작성하고, 경영기획은 검토 화면으로 이동합니다.'],'새 파일을 제출해도 승인 전까지 집계는 직전 승인값을 유지합니다.'],
 'ui-10':['변경된 셀에 소명을 연결하세요',['계·추 표식이 있는 갭 셀을 클릭하거나 드래그해 선택합니다. Ctrl+클릭으로 추가 선택할 수 있습니다.','선택한 셀 묶음의 사유를 적고 소명을 저장합니다.','저장한 소명과 연결 셀을 확인한 뒤 검토를 요청합니다.'],'! 표시는 갭이 아닌 확인 필요 칸입니다. 소명 금액은 직접 입력하지 않습니다.'],
 'ui-11':['숫자와 원문을 함께 검토하세요',['소명 목록을 선택해 왼쪽 격자의 연결 셀을 확인합니다.','조직 원문을 읽고 필요하면 별도의 소명 정리본을 작성합니다.','파일 전체를 승인하거나 사유를 적어 반려합니다. 승인 후에는 철회 동작을 확인할 수 있습니다.'],'조직 소명 원문은 보존됩니다. 승인은 현재 반영본을 바꾸며, 반려는 기존 승인값을 유지합니다.'],
