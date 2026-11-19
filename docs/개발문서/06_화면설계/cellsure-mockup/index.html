@@ -273,7 +273,7 @@
     <div class="body states"><h4>상태별 표시</h4><div class="stategrid">
       <div class="state"><b>로딩</b>인증 중…</div>
       <div class="state"><b>오류</b>로그인에 실패했습니다. [다시 시도]</div>
-      <div class="state"><b>역할 미지정</b>경영기획이 역할과 조직을 지정하면 쓸 수 있습니다. 데이터 접근 없음 <span class="tbd">TBD(D-20)</span></div>
+      <div class="state"><b>역할 미지정</b>경영기획이 역할과 조직을 지정하면 쓸 수 있습니다. 업무 데이터 접근은 제한됩니다(CELL-133).</div>
     </div></div>
   </div>
 </section>
@@ -314,6 +314,7 @@
 <section id="ui-03" data-stage="mvp1" data-ui="UI-03" data-roles="org mp" data-fn="FN-UP-01 FN-SY-03" data-fr="FR-M2-01 FR-M2-02 FR-M1-07 FR-M1-12 FR-M3-20 FR-E1-02 FR-M8-05" aria-labelledby="ui-03-h">
   <div class="screen-head"><span class="uidbig">UI-03</span><h2 id="ui-03-h" tabindex="-1">파일 업로드</h2><span class="badge mvp1">MVP-1</span></div>
   <dl class="meta"><dt>사용 역할</dt><dd>조직 담당자(자기 조직 원장), 경영기획(전체, 직접 업로드)</dd><dt>FN</dt><dd>FN-UP-01, FN-SY-03 · FR-M2-01·02, FR-M1-07·12, FR-M3-20, FR-E1-02, FR-M8-05</dd></dl>
+  <p class="note">합성 기준선용 파일은 회차 없이 올립니다. 월별 회신의 제출 대상 표시·선택과 대상 0건·복수 처리 방식은 TBD(D-14, CELL-138)입니다. 현재 실서버는 .xlsx를 받습니다.</p>
   <div class="frame">
     <div class="chrome"><span>로그인: 담당자A1 · 조직 담당자 · ORG-A</span><span class="sample">예시 데이터(합성)</span></div>
     <div class="body"><div class="row">
@@ -537,6 +538,7 @@
 <section id="ui-08" data-stage="mvp1" data-ui="UI-08" data-roles="tbd" data-fn="FN-QA-02" data-fr="FR-M7-04 FR-M7-06" data-deliverable="검증 결과" aria-labelledby="ui-08-h">
   <div class="screen-head"><span class="uidbig">UI-08</span><h2 id="ui-08-h" tabindex="-1">검증 결과</h2><span class="badge mvp1">MVP-1</span><span class="badge info">발의안 산출물</span></div>
   <dl class="meta"><dt>사용 역할</dt><dd><span class="tbd">열람자 미결(FN-QA-02)</span></dd><dt>FN</dt><dd>FN-QA-02 · FR-M7-04, FR-M7-06</dd></dl>
+  <p class="note">MVP-1 산출물입니다. 예시 표의 값은 합성입니다. 운영 화면의 열람자는 TBD(D-20), 실제 측정 결과 연결은 TBD(D-22)입니다.</p>
   <div class="frame">
     <div class="chrome"><span>로그인: (열람자 미정)</span><span class="sample">예시 데이터(합성)</span></div>
     <div class="body">
@@ -594,7 +596,8 @@
       </div>
     </div>
     <div class="body states"><h4>상태별 표시</h4><div class="stategrid">
-      <div class="state"><b>빈 상태</b>이 회차의 제출 대상이 없습니다.</div>
+      <div class="state"><b>회차 없음</b>조회할 회차가 없습니다.</div>
+      <div class="state"><b>제출 대상 없음</b>선택한 회차의 제출 대상이 없습니다.</div>
       <div class="state"><b>반려 행</b>반려 사유를 행에 펼쳐 보임</div>
       <div class="state"><b>Ping 발송 실패</b>"발송 실패" 표시(갭 발생과 발송 성공은 다른 사건)</div>
       <div class="state"><b>구분</b>업로드 실패 · 반려 · 확인 필요 칸을 같은 표시로 섞지 않음(FN-RV-04)</div>
