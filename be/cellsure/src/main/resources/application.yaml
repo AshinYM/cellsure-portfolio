@@ -66,5 +66,8 @@ cellsure:
     # 개발·테스트 전용 X-User-Id 인증. 운영에서는 반드시 false.
     dev-user-header: ${CELLSURE_DEV_USER_HEADER:false}
   storage:
-    # 업로드 원본 보관 디렉터리. S3 연동(Infra CELL-77)이 정해지기 전까지 로컬·PVC 경로를 쓴다.
+    # 운영(EKS)은 S3에 원본을 둔다(CELL-77). 값은 ConfigMap s3-config, 인증은 ServiceAccount s3-access(IRSA)다.
+    s3-bucket: ${S3_BUCKET:}
+    s3-region: ${AWS_REGION:}
+    # S3_BUCKET이 비어 있으면(로컬·테스트) 이 디렉터리에 둔다. Pod 안 /tmp는 재시작하면 지워지므로 운영에 쓰지 않는다.
     local-dir: ${CELLSURE_STORAGE_DIR:${java.io.tmpdir}/cellsure-uploads}
