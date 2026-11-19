@@ -6,7 +6,7 @@ import { saveBlob } from '../app/download'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Field, Page, useAction, useToast } from '../components/ui'
+import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats } from '../components/viz'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
 import { AccountSelect, accountsOf, defaultAccount, monthsOf, pick } from './aggregateShared'
@@ -183,7 +183,16 @@ function Consolidated({ consolidated, account }: { consolidated: ConsolidatedAgg
 /** 전사 집계·Contingency·내보내기(UI-13). 주인공은 아래 세 줄 합계다. */
 export function Aggregates() {
   const cycle = useCurrentCycle()
-  const cycleId = cycle?.collection_cycle_id ?? ''
+  if (cycle) return <AggregateWorkspace cycleId={cycle.collection_cycle_id} />
+  return <Page {...AGGREGATE_PAGE}><Empty title="등록된 회차가 없습니다" /></Page>
+}
+
+const AGGREGATE_PAGE = {
+  title: '전사 집계',
+  purpose: '조직마다 승인된 숫자만 합치고 전사 조정(Contingency)을 더해, 지금 시점의 전사 추정을 봅니다.',
+}
+
+function AggregateWorkspace({ cycleId }: { cycleId: string }) {
   const [chosenAccount, setAccount] = useState('')
   const exporting = useAction()
   const state = useAsync<Loaded>(async () => {
@@ -196,8 +205,7 @@ export function Aggregates() {
   })
   return (
     <Page
-      title="전사 집계"
-      purpose="조직마다 승인된 숫자만 합치고 전사 조정(Contingency)을 더해, 지금 시점의 전사 추정을 봅니다."
+      {...AGGREGATE_PAGE}
       actions={state.data && <>
         <Link className="btn" to="/scenarios">이 집계를 시나리오로 저장</Link>
         <button type="button" className="btn primary" disabled={exporting.busy} onClick={() => exportXlsx(state.data!.aggregate)}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>

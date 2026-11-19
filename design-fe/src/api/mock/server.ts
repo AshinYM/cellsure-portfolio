@@ -122,11 +122,15 @@ function upload(ctx: Ctx): S.UploadResult {
   if (!/\.(xlsx|xlsb)$/i.test(file.name)) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다(확장자 불일치). 업로드되지 않았습니다.')
   if (file.size === 0) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다(파일 손상).')
   const ledger = ledgerOf(ctx, String(form?.get('ledger_id') ?? ''))
+  const cycleTargetId = String(form?.get('cycle_target_id') ?? '') || null
+  if (cycleTargetId && !db.targets.some((target) => target.cycle_target_id === cycleTargetId && target.ledger_id === ledger.ledger_id)) {
+    fail(400, 'INVALID_REQUEST', '회차 제출 대상이 선택한 원장의 것이 아닙니다.')
+  }
   const previous = latestVersion(db, ledger.ledger_id)
   const base = applySample(specsOf(db, (previous ?? db.versions[0]).document_version_id), file.name)
   const month = Number(form?.get('document_version_actual_through_month'))
   const created = addVersion(db, {
-    ledgerId: ledger.ledger_id, uploaderId: me.app_user_id, comment: String(form?.get('document_version_upload_comment') ?? ''), createdAt: now(), fileName: file.name,
+    ledgerId: ledger.ledger_id, cycleTargetId, uploaderId: me.app_user_id, comment: String(form?.get('document_version_upload_comment') ?? ''), createdAt: now(), fileName: file.name,
     sheets: base.sheets, issues: base.issues, actualThroughMonth: month >= 1 && month <= 12 ? month : null,
   })
   return { version: created.version, parse_run: created.parseRun }
@@ -407,8 +411,10 @@ const routes: Route[] = [
   ['GET', /^\/version-comparisons$/, compare],
   ['GET', new RegExp(`^/versions/${ID}/gaps$`), (ctx) => {
     const version = versionOf(ctx, ctx.params[0])
-    const cycleId = ctx.db.targets.find((t) => t.cycle_target_id === version.cycle_target_id)?.collection_cycle_id ?? ctx.db.cycles[0].collection_cycle_id
-    return { version, ...gapsOf(ctx.db, version), policy: cyclePolicy(ctx.db, cycleId).policy, issues: ctx.db.issues.filter((i) => i.current_parse_run_id === runOf(ctx.db, version.document_version_id).parse_run_id) }
+    const cycleId = ctx.db.targets.find((t) => t.cycle_target_id === version.cycle_target_id)?.collection_cycle_id
+    const policy = cycleId ? cyclePolicy(ctx.db, cycleId).policy : null
+    const gaps = cycleId ? gapsOf(ctx.db, version) : { comparisons: [], gaps: [] }
+    return { version, ...gaps, policy, issues: ctx.db.issues.filter((i) => i.current_parse_run_id === runOf(ctx.db, version.document_version_id).parse_run_id) }
   }],
   ['GET', /^\/gap-policies$/, ({ db, query }) => {
     const { cycle, policy } = cyclePolicy(db, query.get('collection_cycle_id'))

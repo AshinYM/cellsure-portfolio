@@ -132,6 +132,7 @@ export interface NewVersionInput {
   comment: string
   createdAt: string
   fileName: string
+  cycleTargetId: string | null
   sheets: SheetSpec[]
   issues?: IssueSpec[]
   actualThroughMonth?: number | null
@@ -151,7 +152,7 @@ export function addVersion(db: Db, input: NewVersionInput): { version: S.Version
   }
   const version: S.Version = {
     document_version_id: nextId(db, 'ver'), ledger_id: ledger.ledger_id, file_asset_id: file.file_asset_id,
-    cycle_target_id: db.targets.find((t) => t.ledger_id === ledger.ledger_id)?.cycle_target_id ?? null,
+    cycle_target_id: input.cycleTargetId,
     document_version_version_no: siblings.length + 1, comparison_baseline_review_event_id: ledger.current_review_event_id,
     document_version_upload_comment: input.comment, document_version_actual_through_month: input.actualThroughMonth ?? null,
     document_version_workflow_status: fullReview ? WORKFLOW.PENDING : null, app_user_id: input.uploaderId, document_version_created_at: input.createdAt,

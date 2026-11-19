@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: frontend
-          image: harbor.skala-gj.com/g1-3/frontend@sha256:c8d0e5648a33ab077513d8d1c3d99345aa28dded78de3ae3d7969e5f943e0199
+          image: harbor.skala-gj.com/g1-3/frontend@sha256:74f9d5f1a9301a4b114658f8ca4a1de85f49ca756be3c8c3d1ca631bb9085e49
           ports:
             - name: http
               containerPort: 8080
