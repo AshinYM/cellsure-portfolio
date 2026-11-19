@@ -2,8 +2,8 @@ openapi: 3.1.0
 info:
   title: CellSure MVP-1 + MVP-2 API
   version: 0.1.0
-  description: 외부 공유 금지. 기획서 최우선. 전송 계약 초안; 미결은 description의 TBD로 남김. Google OAuth 기반이나 세션/토큰 및 securityScheme은 TBD(D-20).
-    인증 생략을 의미하지 않음. 고도화 부록 제외. 2026-11-09 정렬은 시나리오 현재 상태 스냅샷, 자기 파일 승인·반려 금지(SELF_REVIEW_FORBIDDEN), 갭 분석 비교 기준 5종, Contingency 규칙 확정, 연결 합산 조회(API-AG-09) 반영.
+  description: 외부 공유 금지. 기획서 최우선. 전송 계약 초안; 미결은 description의 TBD로 남김. Google OAuth와 서버 세션을 사용하며 인증 요구 사항은 operation의 x-authentication에 기록한다(CELL-133).
+    고도화 부록 제외. 2026-11-09 정렬은 시나리오 현재 상태 스냅샷, 자기 파일 승인·반려 금지(SELF_REVIEW_FORBIDDEN), 갭 분석 비교 기준 5종, Contingency 규칙 확정, 연결 합산 조회(API-AG-09) 반영.
     2026-11-13 AD-01~16 정렬 — 정규 금액 천원, 월 금액 빈칸 0 계산과 사용자 알림, 형식 오류 제출 파일 단위 차단·중복 키 의심 비차단/내용상 경고 후 갭 지속, 임계 초과(>), 기준값 0 증감액, 칸 단위 요청 중복 방지. 나머지 제안·미결은 기획서 §6.3.1 유지.
     2026-11-16 정렬 — 사용자 설정 공통 임계, MVP 예외 금액 판정, 중복 비교 키 비차단 확인 필요. 전송 구조와 미결 저장 규격은 유지.
     2026-11-17 PM 결정 — MLflow 기록은 MVP 통합 이후. MVP 평가 측정·결과 파일 기록 유지. Metric.mlflow_run_id는 null 허용.
@@ -18,7 +18,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 세션/토큰 TBD(D-20), 11/9 스택회의. OAuth state 검증 및 반환 경로 검증 필수.'
+        OAuth state와 반환 경로를 검증한다(CELL-133).'
       tags:
       - AUTH
       x-api-id: API-AUTH-01
@@ -91,9 +91,9 @@ paths:
       summary: Google 로그인 결과 처리
       description: 'Google 인증 응답 검증
 
-        상태 변화: Google 검증 후 app_users 식별·최초 계정 기록, 인증 컨텍스트 생성. 로그인으로 역할·조직 권한을 자동 부여하지 않음.
+        상태 변화: Google 검증 후 app_users 식별·최초 계정 기록, 서버 세션 생성. 신규 계정은 UNASSIGNED이며 최초 로그인에서 운영 설정 목록과 일치하는 Google 확인 이메일에만 PLANNER를 부여해 감사 기록을 남긴다(CELL-133).
 
-        미결: 세션/토큰·역할 미지정·첫 경영기획 지정 TBD(D-20), 운영 한도 TBD(D-25).'
+        미지정 계정은 현재 사용자(/me)를 조회할 수 있으며 업무 API 접근은 제한된다. 운영 초기 역할 부여는 CELL-148·149에서 검증한다. 운영 인증 한도는 TBD(D-25)다.'
       tags:
       - AUTH
       x-api-id: API-AUTH-02
@@ -199,7 +199,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-01
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - app_users
       - organization_members
@@ -292,7 +292,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-02
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - app_users
       - organization_members
@@ -396,7 +396,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-02
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - app_users
       - organization_members
@@ -509,7 +509,7 @@ paths:
       - UI-05
       - UI-09
       - UI-15
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - organizations
       - organization_members
@@ -593,7 +593,7 @@ paths:
       x-ui-ids:
       - UI-03
       - UI-04
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - templates
       parameters: []
@@ -659,7 +659,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 설정 작성·확인 방식은 API인지 설정 파일인지 근거 없음. TBD(D-20), TBD(D-18). 이 operation은 읽기 전용.'
+        양식 설정 개정과 코드표의 읽기 전용 조회다. 초기 등록 방식은 CELL-137, 설정 작성·확인 권한은 TBD(D-20, CELL-139), 경계 월 충돌은 TBD(D-18)다.'
       tags:
       - UP
       x-api-id: API-UP-02
@@ -679,7 +679,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-04
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - templates
       - template_revisions
@@ -788,7 +788,7 @@ paths:
         승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본은 대체됨으로 큐 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
         적재, 오류 의심은 parse_issues. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
-        미결: 동시 처리는 원장 단위 잠금. 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 회차 TBD(D-14), 경계 월 충돌 TBD(D-18), 첨부2·3 원장 식별·열람 TBD(D-20),
+        미결: 동시 처리는 원장 단위 잠금. 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 월별 회신의 제출 대상 연결과 대상 0건·복수 처리 TBD(D-14, CELL-138), 경계 월 충돌 TBD(D-18), 첨부2·3 원장 식별·열람 TBD(D-20),
         .xlsb 변환 TBD(Q-I1).'
       tags:
       - UP
@@ -821,7 +821,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-03
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - file_assets
       - document_versions
@@ -954,7 +954,7 @@ paths:
       - UI-05
       - UI-10
       - UI-11
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - parse_runs
       - document_versions
@@ -1082,7 +1082,7 @@ paths:
       - UI-10
       - UI-11
       - UI-12
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - parse_runs
       - version_sheets
@@ -1197,7 +1197,7 @@ paths:
       - UI-10
       - UI-11
       - UI-12
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - cell_values
       - data_rows
@@ -1280,7 +1280,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 원장 생성 주체·절차 TBD(D-14); 근거 없는 원장 CRUD 없음. 첨부2·3 계보 공개 범위 TBD(D-20).'
+        운영 원장 최초 등록 주체·절차는 CELL-137에서 정한다. 이 API는 조회 전용이다. 첨부2·3 계보 공개 범위 TBD(D-20).'
       tags:
       - VE
       x-api-id: API-VE-01
@@ -1297,7 +1297,7 @@ paths:
       - UI-03
       - UI-05
       - UI-06
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - ledgers
       - organizations
@@ -1413,7 +1413,7 @@ paths:
       x-ui-ids:
       - UI-05
       - UI-07
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - ledgers
       - document_versions
@@ -1518,7 +1518,7 @@ paths:
       x-ui-ids:
       - UI-05
       - UI-06
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - review_events
       - document_versions
@@ -1610,7 +1610,7 @@ paths:
       x-ui-ids:
       - UI-05
       - UI-06
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - ledgers
       - review_events
@@ -1769,7 +1769,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-07
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - document_versions
       - data_rows
@@ -1896,7 +1896,7 @@ paths:
       x-ui-ids:
       - UI-10
       - UI-11
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - document_versions
       - gap_comparisons
@@ -2019,7 +2019,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-15
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - gap_policies
       - collection_cycles
@@ -2133,7 +2133,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-15
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - gap_policies
       - collection_cycles
@@ -2232,7 +2232,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-12
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - gap_comparisons
       - gap_cells
@@ -2347,7 +2347,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-12
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - cell_contributions
       - cell_values
@@ -2442,7 +2442,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-12
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - gap_reasons
       - reason_revisions
@@ -2535,7 +2535,7 @@ paths:
       x-ui-ids:
       - UI-10
       - UI-11
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - gap_reasons
       - reason_revisions
@@ -2632,7 +2632,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-10
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - gap_reasons
       - reason_revisions
@@ -2743,7 +2743,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-10
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - reason_revisions
       - reason_gaps
@@ -2855,7 +2855,7 @@ paths:
       x-ui-ids:
       - UI-10
       - UI-09
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - document_versions
       - review_events
@@ -2997,7 +2997,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-11
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - reason_revisions
       - reason_gaps
@@ -3108,7 +3108,7 @@ paths:
       x-ui-ids:
       - UI-05
       - UI-11
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - review_events
       - review_reasons
@@ -3254,7 +3254,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-11
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - review_events
       - document_versions
@@ -3393,7 +3393,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-11
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - review_events
       - document_versions
@@ -3534,7 +3534,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-09
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - notifications
       - organization_members
@@ -3630,7 +3630,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-15
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - organization_members
       - gap_policies
@@ -3728,7 +3728,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-15
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - organization_members
       - gap_policies
@@ -3832,7 +3832,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-13
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - ledgers
       - review_events
@@ -3924,7 +3924,7 @@ paths:
       x-ui-ids:
       - UI-13
       - UI-14
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - adjustment_sets
       - adjustment_items
@@ -4010,7 +4010,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-13
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - adjustment_sets
       - adjustment_items
@@ -4113,7 +4113,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-14
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - scenarios
       parameters:
@@ -4198,7 +4198,7 @@ paths:
       x-ui-ids:
       - UI-14
       - UI-13
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - scenarios
       - scenario_versions
@@ -4304,7 +4304,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-14
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - scenarios
       - scenario_versions
@@ -4416,7 +4416,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-14
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - scenarios
       - scenario_versions
@@ -4555,7 +4555,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-13
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - review_events
       - cell_values
@@ -4645,7 +4645,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-13
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - ledgers
       - review_events
@@ -4720,7 +4720,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 조직 담당자에게도 허용 대상 회차만 반환. 회차 생성·종료 API는 주체 근거 없어 제외. TBD(D-14).'
+        조직 담당자에게는 허용 대상 회차만 반환한다. 회차를 읽기 전용으로 제공하며 운영 최초 등록은 CELL-137, 이후 회차 생성·종료 주체와 지연 제출은 TBD(D-14, CELL-138)에서 다룬다.'
       tags:
       - SY
       x-api-id: API-SY-01
@@ -4739,7 +4739,7 @@ paths:
       - UI-13
       - UI-14
       - UI-15
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - collection_cycles
       - cycle_targets
@@ -4831,7 +4831,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-09
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - cycle_targets
       - collection_cycles
@@ -4936,7 +4936,7 @@ paths:
       - UI-07
       - UI-10
       - UI-11
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - file_assets
       - document_versions
@@ -5029,7 +5029,7 @@ paths:
       - UI-05
       - UI-09
       - UI-11
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables:
       - review_events
       - review_reasons
@@ -5103,7 +5103,9 @@ paths:
     get:
       operationId: apiQa01
       summary: 정답표 대비 평가 비율 조회
-      description: '평가 결과 열람자 미결. TBD(D-20); 일반 사용자 실행 API 없음
+      description: '평가 결과 열람자는 TBD(D-20, CELL-139). 이 API의 범위는 결과 조회다.
+
+        연동 검증(CELL-144). 운영 검증은 결과 파일 기반의 실제 응답에서 측정 대상·분자·분모·비율을 확인한다.
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
@@ -5122,7 +5124,7 @@ paths:
       x-decision-status: 확정·일부 미결(기능); 전송 계약 초안
       x-ui-ids:
       - UI-08
-      x-authentication: 인증 필수. 세션/토큰 TBD(D-20). 역할·조직 범위는 description 참조.
+      x-authentication: 서버 세션 인증 필수(CELL-133). 역할·조직 범위는 description 참조.
       x-erd-tables: []
       parameters:
       - name: dataset_id
@@ -7065,7 +7067,7 @@ components:
           x-erd: document_versions.document_version_actual_through_month
         cycle_target_id:
           type: string
-          description: MVP-2 회차 귀속; 제출 대상과 원장 일치 검사. 귀속 규칙 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송
+          description: 월별 회신의 제출 대상 식별자. 주어진 대상과 원장의 일치를 검사한다. 합성 기준선 업로드는 생략한다(P 11.2). 월별 필수 조건·대상 0건/복수 처리는 TBD(D-14, CELL-138) · bigint를 정밀도 손실 없이 문자열 전송
           x-erd: document_versions.cycle_target_id
           pattern: ^[0-9]+$
       additionalProperties: false

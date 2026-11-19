@@ -79,7 +79,9 @@ function seedStructure(db: Db): void {
 }
 
 function upload(db: Db, org: string, day: string, comment: string, sheets: SheetSpec[], issues = [] as typeof A_V3_ISSUES): string {
-  return addVersion(db, { ledgerId: `led-${org}`, uploaderId: `u-${org}1`, comment, createdAt: at(day, '09:00'), fileName: `ORG_${org.toUpperCase()}_회신_예시.xlsx`, sheets, issues, actualThroughMonth: 3 }).version.document_version_id
+  const ledgerId = `led-${org}`
+  const cycleTargetId = db.targets.find((target) => target.ledger_id === ledgerId)?.cycle_target_id ?? null
+  return addVersion(db, { ledgerId, cycleTargetId, uploaderId: `u-${org}1`, comment, createdAt: at(day, '09:00'), fileName: `ORG_${org.toUpperCase()}_회신_예시.xlsx`, sheets, issues, actualThroughMonth: 3 }).version.document_version_id
 }
 
 function review(db: Db, versionId: string, action: string, toStatus: string, day: string, comment?: string): S.ReviewEvent {

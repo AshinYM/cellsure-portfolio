@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: g1-3
+resources:
+  - frontend.yaml
+  - backend.yaml
+patches:
+  - target:
+      kind: Deployment
+      name: cellsure-backend
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cellsure-backend
+      spec:
+        revisionHistoryLimit: 3
+        template:
+          spec:
+            containers:
+              - name: backend
+                resources:
+                  requests: {cpu: 300m, memory: 768Mi}
+                  limits: {cpu: 700m, memory: 1Gi}

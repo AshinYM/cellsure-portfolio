@@ -111,6 +111,59 @@ class MultiOrgTruthTest(unittest.TestCase):
         self.assertEqual(sorted(t.values.values()), ["111", "222"])
 
 
+def cell_row(file, cell, kind, value, unit="천원"):
+    return {"버전": "v1", "파일": file, "시트": "OpEx", "셀": cell, "gap_type": "", "칸 종류": kind, "값": value,
+            "단위": unit, "기대 상태": "", "사례 종류": ""}
+
+
+class ConversionMetricTest(unittest.TestCase):
+    """변환 정확도: 음수 부호 유지, 빈칸→0(원본값 없음), 단위 변환. 판독과 따로 센다."""
+
+    def setUp(self):
+        self.rows = [cell_row("A.xlsx", "J6", "입력", "100"),
+                     cell_row("A.xlsx", "J7", "입력", "-50"),
+                     cell_row("A.xlsx", "J8", "입력", "-70"),
+                     cell_row("A.xlsx", "J9", "빈 칸", "0")]
+        self.t = ev.build_truth(self.rows, PROF)
+
+    def perfect(self):
+        return ev.perfect_output(self.t)
+
+    def test_정답표에서_음수_빈칸_단위_칸을_따로_모은다(self):
+        rows = self.rows + [cell_row("A.xlsx", "J10", "입력", "3", unit="억원")]
+        t = ev.build_truth(rows, PROF)
+        self.assertEqual(set(t.negative_cells), {("A.xlsx", "OpEx", "J7"), ("A.xlsx", "OpEx", "J8")})
+        self.assertEqual(t.blank_cells, {("A.xlsx", "OpEx", "J9")})
+        self.assertEqual(set(t.unit_cells), {("A.xlsx", "OpEx", "J10")})
+
+    def test_완벽한_출력은_변환_지표가_모두_100퍼센트다(self):
+        m = ev.evaluate(self.t, self.perfect())
+        self.assertEqual((m["음수 변환 정확도"], m["음수 분모"]), (1.0, 2))
+        self.assertEqual((m["빈칸→0 정확도"], m["빈칸 분모"]), (1.0, 1))
+
+    def test_단위_변환_사례가_없으면_정확도는_없음이다(self):
+        m = ev.evaluate(self.t, self.perfect())
+        self.assertIsNone(m["단위 변환 정확도"])
+        self.assertEqual(m["단위 변환 분모"], 0)
+
+    def test_부호가_바뀐_음수는_틀린_것으로_센다(self):
+        s = self.perfect()
+        s.values[("A.xlsx", "OpEx", "J7")] = "50"
+        m = ev.evaluate(self.t, s)
+        self.assertEqual(m["음수 변환 정확도"], 0.5)
+
+    def test_빈칸이_원래_입력된_0과_구별되지_않으면_틀린_것이다(self):
+        s = self.perfect()
+        s.raw_values[("A.xlsx", "OpEx", "J9")] = "0"
+        m = ev.evaluate(self.t, s)
+        self.assertEqual(m["빈칸→0 정확도"], 0.0)
+
+    def test_숫자_표기가_달라도_값이_같으면_맞다(self):
+        s = self.perfect()
+        s.values[("A.xlsx", "OpEx", "J7")] = "-50.0"
+        self.assertEqual(ev.evaluate(self.t, s)["음수 변환 정확도"], 1.0)
+
+
 class PathTest(unittest.TestCase):
     def tearDown(self):
         importlib.reload(ev)

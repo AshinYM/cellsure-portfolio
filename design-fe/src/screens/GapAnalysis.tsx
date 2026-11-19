@@ -261,6 +261,14 @@ function Filters({ query, onChange }: { query: Query; onChange: (next: Query) =>
 /** 갭 분석(UI-12). 차이가 큰 칸부터 보고, 고른 칸의 기준·차이·사유를 한자리에서 읽는다. */
 export function GapAnalysis() {
   const cycle = useCurrentCycle()
+  return (
+    <Page title="갭 분석" purpose="계획이나 직전 승인본과 달라진 금액을 큰 것부터 보고, 기준 값·차이·사유를 한자리에서 읽습니다.">
+      {cycle ? <GapAnalysisWorkspace cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}
+    </Page>
+  )
+}
+
+function GapAnalysisWorkspace({ cycleId }: { cycleId: string }) {
   // 조건과 고른 칸을 주소에 둔다. 검토 화면에 다녀와도 보던 목록과 칸이 그대로다.
   const [params, setParams] = useSearchParams()
   const query: Query = { organizationId: params.get('org') ?? '', kind: params.get('kind') ?? '', basis: params.get('basis') ?? 'PLAN' }
@@ -272,11 +280,10 @@ export function GapAnalysis() {
   }, { replace: true })
   const setQuery = (next: Query) => update({ org: next.organizationId, kind: next.kind, basis: next.basis === 'PLAN' ? '' : next.basis })
   const setSelectedId = (id: string) => update({ gap: id })
-  const cycleId = cycle?.collection_cycle_id ?? ''
   const overview = useAsync(() => api.gapAnalysis({ collection_cycle_id: cycleId, organization_id: query.organizationId, comparison_kind: query.kind, comparison_basis: query.basis }), [cycleId, query.organizationId, query.kind, query.basis])
   const context = useAsync(() => Promise.all([api.gapAnalysisReasons(cycleId), api.submissions(cycleId)]), [cycleId])
   return (
-    <Page title="갭 분석" purpose="계획이나 직전 승인본과 달라진 금액을 큰 것부터 보고, 기준 값·차이·사유를 한자리에서 읽습니다.">
+    <>
       <Filters query={query} onChange={setQuery} />
       {query.basis !== 'PLAN' && <Banner tone="info">비교 기준은 조회용입니다. 갭 탐지와 Ping은 계획 대비·추정 변경 두 갭만 씁니다.</Banner>}
       <Async state={context}>
@@ -310,6 +317,6 @@ export function GapAnalysis() {
           </Async>
         )}
       </Async>
-    </Page>
+    </>
   )
 }
