@@ -95,14 +95,26 @@ spec:
             capabilities:
               drop: [ALL]
           startupProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health/liveness
               port: http
             failureThreshold: 30
             periodSeconds: 5
+            timeoutSeconds: 2
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health/readiness
               port: http
+            failureThreshold: 3
             periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 2
           volumeMounts:
             - name: temporary
               mountPath: /tmp

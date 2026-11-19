@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.apache.poi.ss.usermodel.Cell;
@@ -71,9 +72,16 @@ public class WorkbookParser {
             rows.addAll(readRows(sheet, codes, boundary, warnings));
         }
         List<ParsedWorkbook.ReadSheet> readSheets = sheets.stream()
-                .map(s -> new ParsedWorkbook.ReadSheet(s.layout().sheet(), workbook.getSheetIndex(s.sheet())))
+                .map(s -> new ParsedWorkbook.ReadSheet(s.layout().sheet(), workbook.getSheetIndex(s.sheet()),
+                        SheetDisplays.read(s.sheet(), headerFirstRow(s.layout()), s.layout().firstDataRow())))
                 .toList();
         return new ParsedWorkbook(boundary, readSheets, rows, warnings);
+    }
+
+    /** 블록·월·열 이름 행 가운데 가장 위가 머리글의 시작이다. */
+    private static int headerFirstRow(DataSheet layout) {
+        int first = Math.min(layout.blockRow(), layout.monthRow());
+        return layout.labelRow() == null ? first : Math.min(first, layout.labelRow());
     }
 
     private static List<SheetToRead> sheetsToRead(TemplateLayout layout, Workbook workbook, List<ParseWarning> warnings) {
@@ -195,7 +203,8 @@ public class WorkbookParser {
                             null, codes.similarBudgetCode(budgetCode).orElse(null)));
                     return null;
                 });
-                yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, new RowAccount(budgetCode, account), cells);
+                yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, new RowAccount(budgetCode, account), cells,
+                        keyTexts(row, layout));
             }
             case ORGANIZATION_ACCOUNT_LABEL -> {
                 String divisionName = CellTexts.text(row, layout.organizationNameColumn());
@@ -205,9 +214,14 @@ public class WorkbookParser {
                 });
                 RowOrganization organization = new RowOrganization(divisionCode, divisionName, null, null, null, null);
                 RowAccount account = new RowAccount(null, CellTexts.text(row, layout.accountColumn()));
-                yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, account, cells);
+                yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, account, cells, keyTexts(row, layout));
             }
         };
+    }
+
+    private static List<String> keyTexts(Row row, DataSheet layout) {
+        return layout.extraKeyColumns().stream().map(column -> Objects.toString(CellTexts.text(row, column), ""))
+                .toList();
     }
 
     /**

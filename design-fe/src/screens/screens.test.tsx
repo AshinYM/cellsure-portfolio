@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
@@ -202,6 +202,25 @@ test('내보내기에 실패하면 완료처럼 보이지 않고 실패를 알�
   fireEvent.click(await screen.findByRole('button', { name: '.xlsx 내보내기' }))
 
   expect(await screen.findByText('내보내지 못했습니다.')).toBeTruthy()
+})
+
+test('회차가 없으면 시나리오와 집계를 요청하지 않고 안내를 보여준다', async () => {
+  const server = installMockServer()
+  server.db.cycles = []
+  const scenarios = vi.spyOn(api, 'scenarios')
+  const aggregates = vi.spyOn(api, 'aggregates')
+
+  try {
+    renderApp('/scenarios', 'u-p1', server)
+
+    expect(await screen.findByText('등록된 회차가 없습니다')).toBeTruthy()
+    expect(scenarios).not.toHaveBeenCalled()
+    expect(aggregates).not.toHaveBeenCalled()
+    expect(screen.queryByRole('link', { name: '전사 집계 열기' })).toBeNull()
+  } finally {
+    scenarios.mockRestore()
+    aggregates.mockRestore()
+  }
 })
 
 test('시점이 다른 두 시나리오를 승인분과 Contingency로 나눠 비교한다', async () => {

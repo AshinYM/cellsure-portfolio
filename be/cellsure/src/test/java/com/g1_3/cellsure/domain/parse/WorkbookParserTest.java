@@ -4,6 +4,7 @@ import static com.g1_3.cellsure.domain.parse.TestWorkbook.OPEX;
 import static com.g1_3.cellsure.domain.parse.TestWorkbook.SALES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -108,7 +109,8 @@ class WorkbookParserTest {
         ParsedWorkbook result = parse(file, null);
 
         // 매출 시트는 파일에 없으므로 남기지 않는다. 순서는 0부터 센 시트 위치다(코드표 2개, 답안지 다음).
-        assertThat(result.sheets()).containsExactly(new ParsedWorkbook.ReadSheet(OPEX, 3));
+        assertThat(result.sheets()).extracting(ParsedWorkbook.ReadSheet::name, ParsedWorkbook.ReadSheet::order)
+                .containsExactly(tuple(OPEX, 3));
     }
 
     @Test
@@ -220,6 +222,23 @@ class WorkbookParserTest {
         assertThat(row.organization()).isEqualTo(new RowOrganization("D2", "사업부나", null, null, null, null));
         assertThat(row.account()).isEqualTo(new RowAccount(null, "관리분류가"));
         assertThat(row.cells()).first().isEqualTo(new ParsedCell("I16", YearMonth.of(2025, 1), ValueType.ACTUAL, "500"));
+    }
+
+    @Test
+    void 줄_키에_더할_칸은_A_B열처럼_앞뒤_공백만_빼고_읽고_빈_칸은_빈_글자로_둔다() {
+        // GD-9(11/18 PM 결정): 매출은 중분류·소분류(C·D), OpEx는 실행과제Code(H)를 줄 키에 더한다.
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(SALES, 3, 4, "H", "'25년 실적", "연간 계획")
+                .set(SALES, "A16", "사업부나").set(SALES, "B16", "관리분류가").set(SALES, "C16", " 중분류 ")
+                .set(SALES, "I16", 500)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "H6", "P-1").set(OPEX, "J6", "B100").set(OPEX, "AT6", 10)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(row(result, SALES, 16).keyTexts()).containsExactly("중분류", "");
+        assertThat(row(result, OPEX, 6).keyTexts()).containsExactly("P-1");
     }
 
     @Test
