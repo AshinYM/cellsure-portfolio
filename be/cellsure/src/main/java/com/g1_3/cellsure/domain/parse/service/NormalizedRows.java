@@ -53,7 +53,15 @@ final class NormalizedRows {
     /** periodKind(MONTH·YEAR)·valueKind(AMOUNT·RATIO)·unitCode는 ERD cell_values 같은 이름 컬럼이다. 기간 없는 금액은 기간이 null이다. */
     record Cell(String sourceCell, LocalDate periodStart, LocalDate periodEnd, String periodKind, String valueType,
             String valueKind, String unitCode, String rawValue, BigDecimal normalizedValue, BigDecimal unitMultiplier,
-            boolean recognized) {
+            boolean recognized, boolean candidate) {
+
+        /** 첨부2·3 칸은 모두 인식률 후보다. */
+        Cell(String sourceCell, LocalDate periodStart, LocalDate periodEnd, String periodKind, String valueType,
+                String valueKind, String unitCode, String rawValue, BigDecimal normalizedValue,
+                BigDecimal unitMultiplier, boolean recognized) {
+            this(sourceCell, periodStart, periodEnd, periodKind, valueType, valueKind, unitCode, rawValue,
+                    normalizedValue, unitMultiplier, recognized, true);
+        }
     }
 
     private NormalizedRows() {
@@ -152,7 +160,7 @@ final class NormalizedRows {
                 warnings);
         return new Cell(normalized.sourceCell(), normalized.periodStart(), normalized.periodEnd(), MONTH,
                 normalized.valueType(), AMOUNT, UNIT_CODE, cell.rawValue(), normalized.normalizedValue(), multiplier,
-                rowKnown && normalized.recognized());
+                rowKnown && normalized.recognized(), cell.candidate());
     }
 
     /** 칸 하나를 정규값으로 바꾼다. 숫자가 아니면 정규값을 비우고 확인 필요로 경고한다. raw는 null이 아니다. */
