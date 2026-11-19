@@ -15,18 +15,18 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
  * 첨부1 설정(template-layouts/attachment1.json)과 같은 위치에 칸을 채운 작은 가짜 엑셀.
  * 현업 코드 대신 가짜 코드(D1, T01, B100 등)만 쓴다.
  */
-final class TestWorkbook {
+public final class TestWorkbook {
 
-    static final String OPEX = "OpEx_세부_IFRS15後";
-    static final String SALES = "매출_세부_IFRS15後";
-    static final String ANSWER = "답안지_IFRS15後";
-    static final String ORGANIZATION_CODES = "조직코드";
-    static final String BUDGET_CODES = "예산코드";
+    public static final String OPEX = "OpEx_세부_IFRS15後";
+    public static final String SALES = "매출_세부_IFRS15後";
+    public static final String ANSWER = "답안지_IFRS15後";
+    public static final String ORGANIZATION_CODES = "조직코드";
+    public static final String BUDGET_CODES = "예산코드";
 
     private final XSSFWorkbook workbook = new XSSFWorkbook();
 
     /** 코드표 두 개만 있는 빈 첨부1. */
-    static TestWorkbook withCodeSheets() {
+    public static TestWorkbook withCodeSheets() {
         return new TestWorkbook()
                 .set(ORGANIZATION_CODES, "A3", "D1").set(ORGANIZATION_CODES, "B3", "사업부가")
                 .set(ORGANIZATION_CODES, "C3", "H1").set(ORGANIZATION_CODES, "D3", "본부가")
@@ -41,7 +41,7 @@ final class TestWorkbook {
     }
 
     /** 답안지 머리글: 2026년 1월부터 boundary까지 실적, 이후 12월까지 추정. I열부터 쓴다. */
-    TestWorkbook answerBoundary(YearMonth boundary) {
+    public TestWorkbook answerBoundary(YearMonth boundary) {
         for (int month = 1; month <= 12; month++) {
             String column = CellReference.convertNumToColString(CellReference.convertColStringToIndex("I") + month);
             set(ANSWER, column + "5", "2026년");
@@ -52,7 +52,7 @@ final class TestWorkbook {
     }
 
     /** firstColumn에 블록 머리글(연간 칸), 그 오른쪽 12칸에 1월~12월 머리글을 쓴다. */
-    TestWorkbook block(String sheet, int blockRow, int monthRow, String firstColumn, String blockLabel,
+    public TestWorkbook block(String sheet, int blockRow, int monthRow, String firstColumn, String blockLabel,
             String annualLabel) {
         set(sheet, firstColumn + blockRow, blockLabel);
         set(sheet, firstColumn + monthRow, annualLabel);
@@ -65,7 +65,7 @@ final class TestWorkbook {
         return this;
     }
 
-    TestWorkbook set(String sheetName, String ref, Object value) {
+    public TestWorkbook set(String sheetName, String ref, Object value) {
         Cell cell = cell(sheetName, ref);
         if (value instanceof Number number) {
             cell.setCellValue(number.doubleValue());
@@ -86,7 +86,7 @@ final class TestWorkbook {
         return this;
     }
 
-    byte[] bytes() {
+    public byte[] bytes() {
         try (workbook; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             workbook.write(out);
             return out.toByteArray();

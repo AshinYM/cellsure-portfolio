@@ -3,8 +3,8 @@ package com.g1_3.cellsure.global.storage;
 import java.io.InputStream;
 
 /**
- * 업로드 원본 보관소(FR-M8-05). 운영은 S3 원본 보관 방향이지만 버킷·IAM이 정해지지 않아(Infra CELL-77)
- * 지금은 로컬 디렉터리 구현만 둔다. 키는 file_assets.file_asset_storage_key에 그대로 저장한다.
+ * 업로드 원본 보관소(FR-M8-05). 운영(EKS)은 S3FileStorage, S3_BUCKET이 없는 로컬·테스트는 LocalFileStorage다(CELL-77).
+ * 키는 file_assets.file_asset_storage_key에 그대로 저장한다.
  */
 public interface FileStorage {
 

@@ -21,6 +21,8 @@ import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService;
 import com.g1_3.cellsure.domain.upload.dto.UploadCommand;
 import com.g1_3.cellsure.domain.upload.dto.UploadResponse;
 import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository;
+import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository.LedgerAttribution;
+import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository.TargetAttribution;
 import com.g1_3.cellsure.domain.version.dto.DocumentVersionResponse;
 import com.g1_3.cellsure.domain.version.dto.NewDocumentVersion;
 import com.g1_3.cellsure.domain.version.dto.ParseRunResponse;
@@ -53,6 +55,8 @@ public class UploadService {
     /** 감사 사건 코드는 확정 enum 아님 TBD(D-04) */
     static final String AUDIT_UPLOADED = "VERSION_UPLOADED";
     static final String AUDIT_TARGET_TYPE = "DOCUMENT_VERSION";
+    /** 상태·사건을 만드는 첨부1 양식 범위. 계획 기준선과 월별 회신을 나누는 대상이다. */
+    static final String FULL_REVIEW = "FULL_REVIEW";
 
     private final VersionAccessService versionAccessService;
     private final UploadQueryRepository uploadQueryRepository;
@@ -90,12 +94,9 @@ public class UploadService {
     public UploadResponse upload(long actorId, UploadCommand command) {
         validate(command);
         versionAccessService.requireLedger(actorId, command.ledgerId());
+        checkAttribution(command);
         Long templateRevisionId = uploadQueryRepository.findLatestConfirmedTemplateRevisionId(command.templateId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.DECISION_REQUIRED, "확인을 마친 양식 설정이 없습니다."));
-        if (command.cycleTargetId() != null && !uploadQueryRepository.findCycleTargetLedgerId(command.cycleTargetId())
-                .map(command.ledgerId()::equals).orElse(false)) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST, "회차 제출 대상이 선택한 원장의 것이 아닙니다.");
-        }
 
         String storageKey = "ledgers/" + command.ledgerId() + "/" + UUID.randomUUID() + WorkbookFileCheck.EXTENSION;
         Accepted accepted = acceptInTransaction(actorId, command, templateRevisionId, storageKey);
@@ -141,6 +142,48 @@ public class UploadService {
         } catch (RuntimeException e) {
             log.warn("업로드 뒤 갭 계산 실패: document_version_id={}, 원인={}", documentVersionId, e.getMessage());
         }
+    }
+
+    /**
+     * 회차 귀속(CELL-136, D-14는 11/19 PM 확인). 첨부1 원장의 첫 파일은 회차 없이 올려 승인하면 계획 기준선이 되고(기준선 업로드),
+     * 그 뒤의 월별 회신은 같은 원장·같은 연도 회차의 제출 대상으로만 받는다. 회차 없는 버전은 제출 현황·갭 계산에 잡히지 않고,
+     * 기준선 전에 받은 회신이 먼저 승인되면 계획 기준선이 되어 버리기 때문이다. 첨부2·3은 기준선이 없어 제출 대상만 확인한다.
+     * shortcut: 원장 잠금 밖에서 읽어 기준선 승인과 동시에 들어온 업로드는 이전 상태로 판정된다. 동시 처리 규칙(D-12)이 정해지면 잠금 안으로 옮긴다.
+     */
+    private void checkAttribution(UploadCommand command) {
+        LedgerAttribution ledger = uploadQueryRepository.findLedgerAttribution(command.ledgerId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (!ledger.templateId().equals(command.templateId())) {
+            throw invalid("선택한 양식이 원장의 양식과 다릅니다.");
+        }
+        Long cycleTargetId = command.cycleTargetId();
+        if (cycleTargetId != null) {
+            checkCycleTarget(cycleTargetId, command.ledgerId(), ledger.planningYear());
+        }
+        if (!FULL_REVIEW.equals(ledger.workflowScope())) {
+            return;
+        }
+        if (cycleTargetId == null && ledger.planApproved()) {
+            throw invalid("계획 기준선이 이미 승인된 원장입니다. 월별 회신은 회차 제출 대상을 지정해 올립니다.");
+        }
+        if (cycleTargetId != null && !ledger.planApproved()) {
+            throw invalid("계획 기준선이 승인되기 전에는 월별 회신을 받지 않습니다. 원장의 첫 파일은 회차 없이 올려 승인합니다.");
+        }
+    }
+
+    private void checkCycleTarget(Long cycleTargetId, Long ledgerId, int ledgerYear) {
+        TargetAttribution target = uploadQueryRepository.findTargetAttribution(cycleTargetId)
+                .orElseThrow(() -> invalid("회차 제출 대상을 찾을 수 없습니다."));
+        if (!target.ledgerId().equals(ledgerId)) {
+            throw invalid("회차 제출 대상이 같은 원장의 것이 아닙니다.");
+        }
+        if (target.planningYear() != ledgerYear) {
+            throw invalid("회차 제출 대상의 회차 연도가 원장의 계획 연도와 다릅니다.");
+        }
+    }
+
+    private static BusinessException invalid(String message) {
+        return new BusinessException(ErrorCode.INVALID_REQUEST, message);
     }
 
     private void discard(String storageKey) {
