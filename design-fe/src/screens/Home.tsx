@@ -5,7 +5,7 @@ import type { Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Delta, Guide, Page } from '../components/ui'
+import { Async, Delta, Empty, Guide, Page } from '../components/ui'
 import { StackBar } from '../components/viz'
 import { GAP_KIND, WORKFLOW } from '../domain/codes'
 import { formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
@@ -172,24 +172,24 @@ function situation(rows: Row[], isPlanning: boolean): string {
 export function Home() {
   const cycle = useCurrentCycle()
   const { identity, isPlanning, orgName, orgMembers } = useSession()
-  const cycleId = cycle?.collection_cycle_id ?? ''
+  const cycleId = cycle?.collection_cycle_id
   const state = useAsync(() => (cycleId ? api.submissions(cycleId) : Promise.resolve([])), [cycleId])
   return (
     <Page title="업무 홈" purpose={isPlanning ? '이번 회차에 내가 판단할 일, 조직을 기다리는 일, 보고에 쓸 숫자가 어디까지 왔는지 봅니다.' : '내 조직이 이번 회차에 지금 무엇을 해야 하는지 봅니다.'}>
-      <Async state={state}>
+      {cycle ? <Async state={state}>
         {(submissions) => {
           const rows = submissions.map((s) => toRow(s, orgName(s.ledger.organization_id), orgMembers(s.ledger.organization_id)))
           return (
             <>
               <Guide label="지금 상황">
-                <p className="guide-lead">{identity.user.app_user_display_name}님, {cycle ? `${formatMonthLong(cycle.collection_cycle_collection_month)} 회차입니다.` : '열린 회차가 없습니다.'}{cycle?.collection_cycle_due_at && <span className="muted"> 마감 {formatDate(cycle.collection_cycle_due_at)}</span>}</p>
+                <p className="guide-lead">{identity.user.app_user_display_name}님, {formatMonthLong(cycle.collection_cycle_collection_month)} 회차입니다.{cycle.collection_cycle_due_at && <span className="muted"> 마감 {formatDate(cycle.collection_cycle_due_at)}</span>}</p>
                 <p>{situation(rows, isPlanning)}</p>
               </Guide>
-              {isPlanning ? <PlanningHome submissions={submissions} rows={rows} cycleId={cycleId} /> : <OrgHome rows={rows} />}
+              {isPlanning ? <PlanningHome submissions={submissions} rows={rows} cycleId={cycle.collection_cycle_id} /> : <OrgHome rows={rows} />}
             </>
           )
         }}
-      </Async>
+      </Async> : <Empty title="등록된 회차가 없습니다" />}
     </Page>
   )
 }
