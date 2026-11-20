@@ -98,6 +98,41 @@ kubectl --context g1-3 -n g1-3 describe quota team-gpu
 롤백할 때는 이전 이미지 digest와 당시의 배포 설정을 함께 선택한다.
 다른 헬스 계약의 검토용 패치가 필요하면 `infra/scripts/probe_patch.py`를 사용한다.
 
+### 환경변수 설정 갱신과 백엔드 재시작
+
+운영 `cellsure-backend`는 `cellsure-google-oauth`와 `rds-credentials` Secret,
+`s3-config` ConfigMap의 값을 환경변수로 읽는다. 이 리소스의 값을 바꿔도 기존 Pod의
+환경변수에는 반영되지 않는다. 설정을 실제로 바꾼 경우에만 아래 절차로 새 Pod를 띄운다.
+
+1. 캠퍼스 네트워크에서 작업한다. 업로드가 없는 시간대를 잡고 사용 중인 팀원에게
+   작업 시간과 재로그인 가능성을 알린다. 격리 리허설에서는 Pod 교체 후 기존 Google 세션으로
+   호출한 `/api/v1/me`가 401을 반환했다. 실행 중인 업로드가 있으면 완료된 뒤 진행한다.
+   변경 담당자는 대상 리소스와 복구 가능한 이전 설정을 확인한다. 실제 값은 승인된 비밀 관리
+   경로에서 관리하며, 작업 기록에는 리소스 이름과 변경 시각만 적는다.
+2. 승인된 설정을 반영한 뒤 `g1-3`의 백엔드만 재시작한다. 새 Pod가 Ready가 되고
+   기존에 승인한 이미지 digest로 기동했는지 확인한다.
+
+   ```sh
+   kubectl --context g1-3 -n g1-3 rollout restart deployment/cellsure-backend
+   kubectl --context g1-3 -n g1-3 rollout status deployment/cellsure-backend --timeout=180s
+   kubectl --context g1-3 -n g1-3 get pods -l app=cellsure-backend \
+     -o 'custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,IMAGEID:.status.containerStatuses[*].imageID'
+   ```
+
+3. 교체가 끝나면 변경한 설정에 맞는 기능을 확인한다. 미인증 `/api/v1/me`의 HTTP 401은 라우팅을
+   확인하는 결과이며 로그인 성공은 브라우저에서 별도로 확인한다.
+
+   | 변경 대상 | 정상 기준 |
+   | --- | --- |
+   | Google OAuth | 실제 Google 로그인 후 `/api/v1/me`가 HTTP 200이고 예상 역할로 화면에 접근할 수 있다. |
+   | RDS | 새 Pod의 readiness가 정상이며, 읽기 전용 업무 조회가 성공한다. 접속 대상 자체도 바꿨다면 사전에 승인한 DB와 마이그레이션 상태를 대조한다. |
+   | S3 | 변경된 설정을 적용한 승인된 검증 환경에서 합성 파일을 같은 문서 버전에서 내려받아 원본과 SHA-256을 비교한다. |
+
+4. rollout이 시간 내 끝나지 않거나 기능 확인이 실패하면 Pod 이벤트와 변경한 설정의 참조를 확인한다.
+   설정을 되돌릴 때는 리소스 담당자가 유효한 이전 Secret·ConfigMap 값을 복구한 뒤
+   같은 재시작·검증 절차를 반복한다. `kubectl rollout undo`로 Deployment를 되돌려도
+   별도 리소스인 Secret·ConfigMap 값은 복구되지 않는다. 이미 폐기한 OAuth 키라면 유효한 키로 복구한다.
+
 ## 3. 상태 감시
 
 `ops_watch.py`에 context, namespace, HTTPS origin, FE·BE 이미지 digest와
