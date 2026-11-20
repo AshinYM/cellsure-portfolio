@@ -664,59 +664,59 @@ test('쓰는 도중 로그인이 풀리면 다시 로그인하라고 알린다',
 test('처음 온 사람은 사용 안내를 서비스 소개부터 한 단계씩 넘기며 내 역할의 순서와 용어를 읽는다', async () => {
   renderApp('/', 'u-a1', undefined, true)
 
-  expect(await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
+  expect(await screen.findByRole('heading', { level: 3, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
   expect(screen.getByText(/담당자A1님은 조직 담당자입니다. ORG-A의 파일을 올리고 소명을 씁니다/)).toBeTruthy()
-  expect(screen.queryByRole('heading', { level: 3, name: '회신 엑셀 올리기' })).toBeNull()
-  expect(screen.queryByRole('link', { name: '업무 홈으로 시작하기' })).toBeNull()
+  expect(screen.queryByRole('heading', { level: 4, name: '회신 엑셀 올리기' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '완료' })).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: '다음' }))
-  expect(screen.getByRole('heading', { level: 1, name: /내가 할 일/ })).toBeTruthy()
-  expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['회신 엑셀 올리기', '읽힌 숫자 확인하기', '달라진 칸에 소명 쓰기', '검토 요청하기'])
+  expect(screen.getByRole('heading', { level: 3, name: /내가 할 일/ })).toBeTruthy()
+  expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['회신 엑셀 올리기', '읽힌 숫자 확인하기', '달라진 칸에 소명 쓰기', '검토 요청하기'])
 
   fireEvent.click(screen.getByRole('button', { name: '다음' }))
-  expect(screen.getByRole('heading', { level: 1, name: /화면 읽는 법/ })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: /화면 읽는 법/ })).toBeTruthy()
   expect(screen.getByLabelText('격자 표식')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: '다음' }))
-  expect(screen.getByRole('heading', { level: 1, name: '용어' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: '용어' })).toBeTruthy()
   expect(screen.getByText('Contingency').closest('div')?.textContent).toContain('전사 조정 금액')
   expect(screen.queryByRole('button', { name: '다음' })).toBeNull()
 
-  fireEvent.click(screen.getByRole('link', { name: '업무 홈으로 시작하기' }))
+  fireEvent.click(screen.getByRole('button', { name: '완료' }))
   expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
   expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
 })
 
 test('사용 안내는 이전 단계로 돌아가고, 단계 표시를 눌러 바로 건너간다', async () => {
   renderApp('/welcome')
-  await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })
+  await screen.findByRole('heading', { level: 3, name: /엑셀의 숫자가 어디서 왔고/ })
   expect(screen.queryByRole('button', { name: '이전' })).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: '다음' }))
   fireEvent.click(screen.getByRole('button', { name: '이전' }))
-  expect(screen.getByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
 
   fireEvent.click(within(screen.getByRole('list', { name: '사용 안내 단계' })).getByRole('button', { name: /용어/ }))
-  expect(screen.getByRole('heading', { level: 1, name: '용어' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: '용어' })).toBeTruthy()
 })
 
 test('경영기획의 사용 안내는 검토와 전사 집계 순서를 보인다', async () => {
   renderApp('/welcome')
-  await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })
+  await screen.findByRole('heading', { level: 3, name: /엑셀의 숫자가 어디서 왔고/ })
 
   fireEvent.click(screen.getByRole('button', { name: '다음' }))
 
-  expect(screen.getByRole('heading', { level: 3, name: '갭과 소명 검토하기' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 4, name: '갭과 소명 검토하기' })).toBeTruthy()
   expect(screen.getByRole('link', { name: '전사 집계 열기 →' }).getAttribute('href')).toBe('/aggregates')
 })
 
-test('내비는 화면마다 이름과 무엇을 하는 곳인지를 함께 적고, 화면 머리글은 묶음·제목·목적을 보인다', async () => {
+test('내비는 화면마다 이름과 무엇을 하는 곳인지를 함께 적고, 상단 바에서 중복 경로를 빼고 화면 제목과 목적을 본문에 둔다', async () => {
   renderApp('/aggregates')
   await screen.findByRole('rowheader', { name: 'ORG-A' })
 
   const link = screen.getByRole('link', { name: '전사 집계', description: '승인분 합계와 Contingency' })
   expect(link.getAttribute('aria-current')).toBe('page')
-  expect(screen.getByRole('banner').textContent).toContain('경영기획/전사 집계')
+  expect(screen.getByRole('banner').textContent).not.toContain('경영기획/전사 집계')
   expect(screen.getByRole('banner').textContent).toContain('2026년 11월 회차')
   expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인된 숫자만 합치고')
 })
@@ -739,16 +739,15 @@ test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 
   expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])
 })
 
-test('화면 찾기에서 이름이나 설명으로 화면을 찾아 바로 옮겨 간다', async () => {
+test('화면 찾기를 제거하고 상단의 사용 안내 단추에서 모달을 다시 연다', async () => {
   renderApp('/validation')
-  fireEvent.click(await screen.findByRole('button', { name: /화면 찾기/ }))
-
-  const input = screen.getByRole('combobox', { name: '화면 찾기', hidden: true })
-  fireEvent.change(input, { target: { value: 'conting' } })
-  expect(within(screen.getByRole('listbox', { name: '화면', hidden: true })).getAllByRole('option', { hidden: true }).map((o) => o.textContent)).toEqual(['전사 집계승인분 합계와 Contingency'])
-
-  fireEvent.keyDown(input, { key: 'Enter' })
-  expect(await screen.findByRole('heading', { level: 1, name: '전사 집계' })).toBeTruthy()
+  const banner = await screen.findByRole('banner')
+  expect(within(banner).queryByRole('button', { name: /화면 찾기/ })).toBeNull()
+  fireEvent.click(within(banner).getByRole('button', { name: '사용 안내' }))
+  const guide = await screen.findByRole('dialog', { name: '사용 안내' })
+  expect(screen.getByTestId('location').textContent).toBe('/validation')
+  fireEvent.click(within(guide).getByRole('button', { name: '닫기' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('전사 집계는 월마다 어느 조직이 얼마를 차지하는지 구성 막대로도 보인다', async () => {

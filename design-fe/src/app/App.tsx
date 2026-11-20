@@ -13,7 +13,6 @@ import { Submissions } from '../screens/Submissions'
 import { Upload } from '../screens/Upload'
 import { Users } from '../screens/Users'
 import { Validation } from '../screens/Validation'
-import { hasOnboarded, Welcome } from '../screens/Welcome'
 import { VersionWorkspace } from '../screens/version/VersionWorkspace'
 import { SessionProvider, useSession } from './session'
 import { Shell } from './Shell'
@@ -37,16 +36,13 @@ function PlanningOnly({ children }: { children: ReactNode }) {
 
 export function AppRoutes() {
   // 주소가 바뀌면 오류 상태를 풀어, 한 화면의 오류가 다른 화면까지 막지 않게 한다.
-  const { pathname, search } = useLocation()
-  // 처음 온 사람은 어느 주소로 들어와도 사용 안내를 먼저 본다.
-  // 메일 링크처럼 특정 화면을 보러 왔다면 안내 뒤에 그 화면으로 돌려보낸다(UI-01).
-  if (!hasOnboarded() && pathname !== '/welcome') return <Navigate to="/welcome" replace state={{ from: pathname + search }} />
+  const { pathname } = useLocation()
   return (
     <ErrorBoundary resetKey={pathname}>
     <Routes>
       <Route path="/" element={<Navigate to="/home" replace />} />
       <Route path="/home" element={<Home />} />
-      <Route path="/welcome" element={<Welcome />} />
+      <Route path="/welcome" element={<Home />} />
       <Route path="/submissions" element={<Submissions />} />
       <Route path="/upload" element={<Upload />} />
       <Route path="/ledgers/:ledgerId/compare" element={<Compare />} />

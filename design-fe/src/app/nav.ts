@@ -6,9 +6,9 @@ export type NavGroup = { title: string; planningOnly?: boolean; items: NavItem[]
 /** 화면 묶음 이름. 내비와 상단 바의 경로가 같은 말을 쓴다. */
 export const GROUP = { START: '시작', WORK: '제출과 버전', PLANNING: '경영기획', CHECK: '점검' } as const
 
-/** 왼쪽 내비. 이름은 화면 제목과 같다. 한 줄 설명은 마우스를 올리면 보이고 낭독기에는 링크 설명으로 읽힌다. */
+/** 왼쪽 내비. 한 줄 설명은 낭독기에 링크 설명으로 읽힌다. */
 export const NAV: NavGroup[] = [
-  { title: GROUP.START, items: [{ to: '/home', name: '업무 홈', about: '지금 할 일과 이번 회차 상태', icon: 'home' }] },
+  { title: GROUP.START, items: [{ to: '/home', name: '업무 홈', about: '이번 회차의 금액과 검토할 제출', icon: 'home' }] },
   {
     title: GROUP.WORK,
     items: [
@@ -35,16 +35,4 @@ export const NAV: NavGroup[] = [
 /** 지금 주소의 내비 항목. 화면 제목 옆 아이콘에 쓴다. */
 export function navItemOf(pathname: string): NavItem | undefined {
   return NAV.flatMap((group) => group.items).find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))
-}
-
-/** 상단 바에 적는 경로: [묶음, 화면]. 내비에 없는 화면(버전 작업 공간 등)은 따로 정한다. */
-export function crumbOf(pathname: string): [group: string, page: string] {
-  if (pathname.startsWith('/versions/')) return [GROUP.WORK, '버전 작업 공간']
-  if (pathname.endsWith('/compare')) return [GROUP.WORK, '두 버전 비교']
-  if (pathname === '/welcome') return [GROUP.START, '사용 안내']
-  for (const group of NAV) {
-    const item = group.items.find((i) => pathname === i.to || pathname.startsWith(`${i.to}/`))
-    if (item) return [group.title, item.name]
-  }
-  return ['CellSure', '']
 }

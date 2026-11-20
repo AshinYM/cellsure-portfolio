@@ -1,140 +1,122 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/endpoints'
-import type { Submission } from '../api/schema'
+import type { Cycle, Grid, Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
-import { Icon } from '../components/Icon'
-import { Async, Delta, Empty, Page } from '../components/ui'
-import { StackBar } from '../components/viz'
-import { GAP_KIND, WORKFLOW } from '../domain/codes'
-import { formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
+import { Async, Delta, Empty, Page, Status } from '../components/ui'
+import { GAP_KIND, label, WORKFLOW } from '../domain/codes'
+import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from './GapAnalysis'
-import { isPending, needsMe, remaining, submissionUploadPath, toRow, type Row } from './Submissions'
+import { isPending, needsMe, submissionUploadPath, toRow, type Row } from './Submissions'
+import { monthsOf } from './aggregateShared'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
-/** 업무 홈에 보이는 계획 대비 갭의 수. 전체는 갭 분석에서 본다. */
-const TOP_GAPS = 3
-
+const PLAN_GAP_LIMIT = 5
 const unexplained = (row: Row) => row.gapCells - row.linkedCells
-const names = (rows: Row[], detail: (row: Row) => string = () => '') => rows.map((row) => `${row.organization}${detail(row)}`).join(', ')
 const isApproved = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED
 
-function Card({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function AmountMonth({ months, preferred, children }: { months: string[]; preferred: string; children: (month: string) => ReactNode }) {
+  const [selected, setSelected] = useState('')
+  const current = months.find((month) => formatMonth(month) === formatMonth(preferred))
+  const month = months.includes(selected) ? selected : current ?? months.at(-1) ?? ''
   return (
-    <section className="panel home-card" aria-label={title}>
-      <h2>{title}{note && <small>{note}</small>}</h2>
-      {children}
+    <>
+      <div className="amount-period">
+        <label>금액 기준월 <select value={month} onChange={(event) => setSelected(event.target.value)}>
+          {months.map((value) => <option key={value} value={value}>{formatMonthLong(value)}</option>)}
+        </select></label>
+      </div>
+      {children(month)}
+    </>
+  )
+}
+
+function Forecast({ cycle }: { cycle: Cycle }) {
+  const id = cycle.collection_cycle_id
+  const state = useAsync(() => api.aggregates(id), [id])
+  return (
+    <section className="home-section" aria-labelledby="home-forecast">
+      <header className="home-section-head">
+        <div><h2 id="home-forecast">계정별 전사 추정</h2><p>승인된 버전 기준 · 단위 천원</p></div>
+        <Link className="btn" to="/aggregates">전사 집계 열기</Link>
+      </header>
+      <Async state={state}>{(aggregate) => {
+        const values = aggregate.values.filter((value) => value.account_key != null)
+        if (!values.length) return <Empty title="조회된 계정별 추정 금액이 없습니다" />
+        return <AmountMonth months={monthsOf(values)} preferred={cycle.collection_cycle_collection_month}>{(month) => (
+          <>
+            <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="계정별 추정 금액">
+              <table className="data" aria-labelledby="home-forecast">
+                <thead><tr><th scope="col">계정</th><th scope="col" className="num">승인 합계</th><th scope="col" className="num">전사 조정</th><th scope="col" className="num amount-focus">조정 후 추정</th></tr></thead>
+                <tbody>{values.filter((value) => value.period_month === month).map((value) => (
+                  <tr key={value.account_key}><th scope="row">{value.account_key}</th><td className="num">{formatAmount(value.approved_amount)}</td><td className="num">{formatAmount(value.adjustment_amount)}</td><td className="num amount-focus">{formatAmount(value.total_amount)}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <p className="amount-note">전사 조정액은 계정 구분 없이 같은 금액을 적용합니다.</p>
+          </>
+        )}</AmountMonth>
+      }}</Async>
     </section>
   )
 }
 
-/** 경영기획이 직접 판단해야 끝나는 일: 검토 요청이 들어온 제출. 화면에서 가장 먼저, 가장 진하게 보인다. */
-function ToDecide({ rows }: { rows: Row[] }) {
-  return (
-    <Card title="내가 판단할 일" note="검토 요청이 들어온 제출">
-      {rows.length === 0 && <><p className="muted">검토 요청이 들어온 제출이 없습니다.</p><Link className="more" to="/submissions">제출 현황에서 진행 상태 보기 →</Link></>}
-      <ul className="todo">
-        {rows.map((row, index) => (
-          <li key={row.submission.target.cycle_target_id} data-mine="">
-            <b>{row.organization} v{row.latest!.document_version_version_no}</b>
-            <span>갭 {row.gapCells}칸 가운데 {row.linkedCells}칸에 소명이 붙었습니다.</span>
-            <Link className={index === 0 ? 'btn primary' : 'btn tonal'} to={`/versions/${row.latest!.document_version_id}/gaps`} state={{ back: BACK }} aria-label={`${row.organization} 검토하기`}><Icon name="check" size={14} />검토하기</Link>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  )
-}
-
-/** 조직의 차례라 기다리는 일. 내 차례가 0건이어도 일이 끝난 것처럼 보이지 않게 따로 적는다. */
-function Waiting({ rows }: { rows: Row[] }) {
-  const writing = rows.filter((row) => isPending(row) && !row.requested)
-  const rejected = rows.filter((row) => row.rejection != null)
-  const missing = rows.filter((row) => !row.latest)
-  const items = [
-    { rows: writing, title: '소명 작성 중', detail: names(writing, (row) => ` · 소명이 없는 갭 ${unexplained(row)}칸`), to: '/submissions?status=검토 대기', link: '소명 요청 Ping 보내러 가기' },
-    { rows: rejected, title: '반려 후 새 버전 대기', detail: names(rejected), to: '/submissions?status=반려', link: '반려된 제출 보기' },
-    { rows: missing, title: '미제출', detail: names(missing), to: '/submissions?status=미제출', link: '미제출 조직 보기' },
-  ].filter((item) => item.rows.length > 0)
-  return (
-    <Card title="조직을 기다리는 일" note="조직 차례인 제출">
-      {items.length === 0 && <p className="muted">조직을 기다리는 제출이 없습니다.</p>}
-      <ul className="todo">
-        {items.map((item) => (
-          <li key={item.title}>
-            <b>{item.title} {item.rows.length}곳</b>
-            <span>{item.detail}</span>
-            <Link className="btn" to={item.to}>{item.link}</Link>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  )
-}
-
-/** 보고의 재료: 연초 계획과 가장 크게 벌어진 칸. 누르면 그 칸이 선택된 검토 화면이 열린다. */
 function TopGaps({ gaps, submissions }: { gaps: Gap[]; submissions: Submission[] }) {
   const { orgName } = useSession()
   return (
-    <Card title="계획 대비 큰 차이" note="연초 계획과 가장 크게 벌어진 칸">
-      {gaps.length === 0 && <p className="muted">조회된 계획 대비 갭이 없습니다.</p>}
-      <ol className="rank">
-        {gaps.slice(0, TOP_GAPS).map((gap) => (
-          <li key={gap.id}>
-            <Link to={reviewPath(gap, submissions) ?? '/gap-analysis'} state={{ back: BACK }}>
-              <span className="what"><b>{orgName(gap.organizationId)} · {gap.account}</b> {formatMonth(gap.periodStart)}</span>
-              <span className="num"><Delta value={gap.plan?.delta} /> <small>{gap.unit} · {formatDeltaRate(gap.plan?.rate)}</small></span>
-              <span className={gap.reasons.length > 0 ? 'tag ok' : 'tag warn'}>{gap.reasons.length > 0 ? '소명 있음' : '소명 없음'}</span>
-            </Link>
-          </li>
-        ))}
-      </ol>
-      {gaps.length > 0 && <Link className="more" to={`/gap-analysis?kind=${GAP_KIND.PLAN}`}>계획 대비 갭 {gaps.length}칸 모두 보기 →</Link>}
-    </Card>
+    <section className="home-section" aria-labelledby="home-variance">
+      <header className="home-section-head">
+        <div><h2 id="home-variance">계획 대비 큰 차이</h2><p>금액 차이가 큰 순서 · 최신 제출 기준</p></div>
+        <Link className="btn" to={`/gap-analysis?kind=${GAP_KIND.PLAN}`}>전체 갭 분석</Link>
+      </header>
+      {gaps.length === 0 ? <p className="amount-note">조회된 계획 대비 갭이 없습니다.</p> : (
+        <div className="table-wrap amount-table variance-table" tabIndex={0} role="region" aria-label="계획과 제출값 비교">
+          <table className="data" aria-labelledby="home-variance">
+            <thead><tr><th scope="col">계정 · 원본</th><th scope="col" className="num">계획</th><th scope="col" className="num">제출</th><th scope="col" className="num">차이</th></tr></thead>
+            <tbody>{gaps.slice(0, PLAN_GAP_LIMIT).map((gap) => (
+              <tr key={gap.id}>
+                <th scope="row"><Link to={reviewPath(gap, submissions) ?? '/gap-analysis'} state={{ back: BACK }}>{gap.account}<small>{orgName(gap.organizationId)} · {formatMonth(gap.periodStart)} · {gap.address}</small></Link><small>소명 {gap.reasons.length ? '있음' : '없음'}</small></th>
+                <td className="num">{formatAmount(gap.plan?.baseline)}</td>
+                <td className="num">{gap.removed ? '없어진 줄' : formatAmount(gap.current)}</td>
+                <td className="num"><Delta value={gap.plan?.delta} /><small>{[gap.unit, formatDeltaRate(gap.plan?.rate)].filter(Boolean).join(' · ')}</small></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
 
-/** 보고에 쓸 숫자가 어디까지 모였는지. 전사 집계는 승인된 숫자만 쓴다. */
-function ReportReadiness({ rows }: { rows: Row[] }) {
-  const approved = rows.filter(isApproved).length
-  const left = rows.length - approved
+function ReviewQueue({ rows }: { rows: Row[] }) {
+  const waiting = rows.filter((row) => needsMe(row, true))
   return (
-    <Card title="보고 준비 상태" note="전사 집계에 쓸 수 있는 숫자">
-      <p className="figure">{approved}/{rows.length}<span className="unit">곳 승인</span></p>
-      <StackBar label="이번 회차 제출 승인" hideLegend segments={[{ label: '승인', value: approved, tone: 'approved' }, { label: '승인 전', value: left, tone: 'muted' }]} />
-      <p className="muted">{left > 0 ? `이번 회차 제출이 승인되지 않은 ${left}곳은 직전 승인본이 있으면 그 숫자로 집계됩니다.` : '모든 조직의 이번 회차 제출이 승인됐습니다.'}</p>
-      <Link className="btn" to="/aggregates">전사 집계 열기</Link>
-    </Card>
+    <section className="home-section" aria-labelledby="home-review">
+      <header className="home-section-head"><h2 id="home-review">검토 대기</h2></header>
+      <nav className="submission-links" aria-label="제출 상태">
+        <Link to="/submissions?status=mine">검토 대기 {waiting.length}건</Link>
+        <Link to="/submissions?status=미제출">미제출 {rows.filter((row) => !row.latest).length}건</Link>
+        <Link to="/submissions">전체 제출 현황</Link>
+      </nav>
+      {waiting.length > 0 && <ul className="todo">{waiting.map((row) => (
+        <li key={row.submission.target.cycle_target_id}>
+          <b>{row.organization} · v{row.latest!.document_version_version_no}</b>
+          <span>소명 {row.linkedCells}/{row.gapCells}칸</span>
+          <Link className="btn" to={`/versions/${row.latest!.document_version_id}/gaps`} state={{ back: BACK }} aria-label={`${row.organization} 검토하기`}>검토하기</Link>
+        </li>
+      ))}</ul>}
+    </section>
   )
 }
 
-function PlanningHome({ submissions, rows, cycleId }: { submissions: Submission[]; rows: Row[]; cycleId: string }) {
-  const gaps = useAsync(() => Promise.all([api.gapAnalysis({ collection_cycle_id: cycleId, comparison_kind: GAP_KIND.PLAN }), api.gapAnalysisReasons(cycleId)]), [cycleId])
-  const totals = [
-    { label: '전체 제출 대상', count: rows.length, to: '/submissions' },
-    { label: '검토 요청', count: rows.filter((row) => needsMe(row, true)).length, to: '/submissions?status=mine' },
-    { label: '미제출', count: rows.filter((row) => !row.latest).length, to: '/submissions?status=미제출' },
-    { label: '승인 완료', count: rows.filter(isApproved).length, to: '/submissions?status=승인' },
-  ]
+function PlanningHome({ cycle, submissions, rows }: { cycle: Cycle; submissions: Submission[]; rows: Row[] }) {
+  const id = cycle.collection_cycle_id
+  const gaps = useAsync(() => Promise.all([api.gapAnalysis({ collection_cycle_id: id, comparison_kind: GAP_KIND.PLAN }), api.gapAnalysisReasons(id)]), [id])
   return (
     <>
-      <nav className="cycle-summary" aria-label="회차 업무 요약">
-        {totals.map(({ label, count, to }) => (
-          <Link key={to} to={to}><span>{label}</span><strong>{count}<small>건</small></strong></Link>
-        ))}
-      </nav>
-      <div className="home">
-        {/* 왼쪽은 내가 보고 판단하는 것, 오른쪽은 남이 움직여야 하는 것과 그 결과다. */}
-        <div>
-          <ToDecide rows={rows.filter((row) => needsMe(row, true))} />
-          <Async state={gaps}>{([overview, reasons]) => <TopGaps gaps={toGaps(overview, reasons)} submissions={submissions} />}</Async>
-        </div>
-        <div>
-          <Waiting rows={rows} />
-          <ReportReadiness rows={rows} />
-        </div>
-      </div>
+      <Async state={gaps}>{([overview, reasons]) => <TopGaps gaps={toGaps(overview, reasons)} submissions={submissions} />}</Async>
+      <ReviewQueue rows={rows} />
     </>
   )
 }
@@ -149,12 +131,59 @@ function taskOf(row: Row): { text: ReactNode; to: string; link: string } {
   return { text: isApproved(row) ? '승인되어 전사 집계에 반영됐습니다.' : '지금 할 일이 없습니다.', to: version, link: '버전 열기' }
 }
 
+function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) {
+  const rows = new Map(grid.rows.map((row) => [row.data_row_id, row]))
+  const sheets = new Map(grid.sheets.map((sheet) => [sheet.version_sheet_id, sheet.version_sheet_sheet_name]))
+  const amounts = grid.cells.flatMap((cell) => (
+    cell.cell_value_period_kind === 'MONTH' && cell.cell_value_value_kind === 'AMOUNT' && cell.cell_value_period_start
+      ? [{ cell, period_month: cell.cell_value_period_start, row: rows.get(cell.data_row_id) }] : []
+  ))
+  if (!amounts.length) return <Empty title="조회된 월별 금액이 없습니다" />
+  return (
+    <AmountMonth months={monthsOf(amounts)} preferred={preferred}>{(month) => (
+      <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="제출 파일의 월별 금액">
+        <table className="data" aria-labelledby="home-submitted">
+          <thead><tr><th scope="col">계정 · 원본 위치</th><th scope="col">구분</th><th scope="col" className="num amount-focus">금액</th></tr></thead>
+          <tbody>{amounts.filter((entry) => entry.period_month === month).map(({ cell, row }) => (
+            <tr key={cell.cell_value_id}>
+              <th scope="row">{row?.data_row_account_key ?? '계정 미확정'}<small>{sheets.get(row?.version_sheet_id ?? '')} · {cell.cell_value_source_cell}</small></th>
+              <td>{label(cell.cell_value_value_type)}</td>
+              <td className="num amount-focus">{formatAmount(cell.cell_value_normalized_value)} <small>{cell.cell_value_unit_code}</small></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    )}</AmountMonth>
+  )
+}
+
+function SubmittedAmounts({ rows, preferred }: { rows: Row[]; preferred: string }) {
+  const submitted = rows.filter((row) => row.latest != null)
+  const [selected, setSelected] = useState('')
+  const row = submitted.find(({ submission }) => submission.target.cycle_target_id === selected) ?? submitted[0]
+  const version = row?.latest
+  const id = version?.document_version_id
+  const state = useAsync(async () => id ? api.grid((await api.recognition(id)).parse_run.parse_run_id) : null, [id])
+  return (
+    <section className="home-section">
+      <header className="home-section-head">
+        <div><h2 id="home-submitted">이번 회차 제출 금액</h2>{version && <p>{row.submission.ledger.ledger_name} · v{version.document_version_version_no} <Status status={version.document_version_workflow_status} /></p>}</div>
+        {id && <Link className="btn" to={`/versions/${id}/recognition`} state={{ back: BACK }}>인식 결과 열기</Link>}
+      </header>
+      {submitted.length > 1 && <div className="amount-period"><label>제출 원장 <select value={row.submission.target.cycle_target_id} onChange={(event) => setSelected(event.target.value)}>
+        {submitted.map(({ submission }) => <option key={submission.target.cycle_target_id} value={submission.target.cycle_target_id}>{submission.ledger.ledger_name}</option>)}
+      </select></label></div>}
+      {version ? <Async state={state}>{(grid) => grid && <SubmittedTable key={id} grid={grid} preferred={preferred} />}</Async> : <p className="amount-note">이번 회차에 제출한 파일이 없습니다.</p>}
+    </section>
+  )
+}
+
 function OrgHome({ rows }: { rows: Row[] }) {
   // 진한 채움은 가장 먼저 할 일 하나에만 쓴다.
   const first = rows.find((row) => needsMe(row, false))
   return (
-    <div className="home single">
-      <Card title="내가 할 일" note="내 조직의 이번 회차 제출">
+    <section className="home-section panel" aria-label="내가 할 일">
+      <h2>내가 할 일</h2>
         <ul className="todo">
           {rows.map((row) => {
             const task = taskOf(row)
@@ -168,41 +197,27 @@ function OrgHome({ rows }: { rows: Row[] }) {
             )
           })}
         </ul>
-      </Card>
-    </div>
+    </section>
   )
 }
 
-/** 지금 상황 한마디. 내 차례가 몇 건인지 먼저 말하고, 0건이어도 남은 일을 이어서 말한다. */
-function situation(rows: Row[], isPlanning: boolean): string {
-  const mine = rows.filter((row) => needsMe(row, isPlanning)).length
-  if (!isPlanning) return mine > 0 ? `지금 할 일이 ${mine}건 있습니다.` : '지금 할 일이 없습니다.'
-  return `${mine > 0 ? `검토를 기다리는 제출이 ${mine}건 있습니다.` : '검토를 기다리는 제출은 없습니다.'} ${remaining(rows)}`
-}
-
-/** 업무 홈. 매일 들어와서 "지금 무엇부터 할지"를 먼저 보는 화면이다. 화면 명세에 없는 화면이다(제출 현황 UI-09의 자료를 할 일 순서로 다시 묶었다). */
+/** 금액은 원장·회차와 함께 표시한다(UI-04·09·12·13). */
 export function Home() {
   const cycle = useCurrentCycle()
   const { isPlanning, orgName, orgMembers } = useSession()
   const cycleId = cycle?.collection_cycle_id
-  const state = useAsync(() => (cycleId ? api.submissions(cycleId) : Promise.resolve([])), [cycleId])
+  const state = useAsync(() => cycleId ? api.submissions(cycleId) : Promise.resolve([]), [cycleId])
+  const context = cycle && <>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차{cycle.collection_cycle_due_at && <> · 마감 {formatDate(cycle.collection_cycle_due_at)}</>}</>
   return (
-    <Page title="업무 홈" purpose={isPlanning ? '제출 현황과 계획 대비 차이를 확인하고 검토 요청을 처리합니다.' : '내 조직이 이번 회차에 지금 무엇을 해야 하는지 봅니다.'}>
-      {cycle ? <Async state={state}>
-        {(submissions) => {
-          const rows = submissions.map((s) => toRow(s, orgName(s.ledger.organization_id), orgMembers(s.ledger.organization_id)))
-          if (!rows.length) return <Empty title="이 회차의 제출 대상이 없습니다"><Link to="/submissions">제출 현황 보기</Link></Empty>
-          return (
-            <>
-              <section className="cycle-heading" role="status" aria-label="지금 상황">
-                <h2>{formatMonthLong(cycle.collection_cycle_collection_month)} 마감{cycle.collection_cycle_due_at && <span className="muted"> 마감일 {formatDate(cycle.collection_cycle_due_at)}</span>}</h2>
-                <p>{situation(rows, isPlanning)}</p>
-              </section>
-              {isPlanning ? <PlanningHome submissions={submissions} rows={rows} cycleId={cycle.collection_cycle_id} /> : <OrgHome rows={rows} />}
-            </>
-          )
-        }}
-      </Async> : <Empty title="등록된 회차가 없습니다" />}
+    <Page title="업무 홈" context={context}>
+      {cycle ? <div className="finance-home">
+        {isPlanning && <Forecast cycle={cycle} />}
+        <Async state={state}>{(submissions) => {
+        const rows = submissions.map((submission) => toRow(submission, orgName(submission.ledger.organization_id), orgMembers(submission.ledger.organization_id)))
+        if (!rows.length) return <Empty title="이 회차의 제출 대상이 없습니다"><Link to="/submissions">제출 현황 보기</Link></Empty>
+        return isPlanning ? <PlanningHome cycle={cycle} submissions={submissions} rows={rows} /> : <><SubmittedAmounts rows={rows} preferred={cycle.collection_cycle_collection_month} /><OrgHome rows={rows} /></>
+        }}</Async>
+      </div> : <Empty title="등록된 회차가 없습니다" />}
     </Page>
   )
 }
