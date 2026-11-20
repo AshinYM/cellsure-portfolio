@@ -78,9 +78,11 @@ export function Welcome({ onClose }: { onClose: () => void }) {
     heading.current?.focus({ preventScroll: true })
   }, [step])
   return (
-    <Dialog title="사용 안내" className="welcome" onClose={onClose} cancelLabel={isLast ? '완료' : '닫기'} actions={<>
+    <Dialog title="사용 안내" className="welcome" onClose={onClose} cancelLabel={isLast ? null : '닫기'} actions={<>
       {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>이전</button>}
-      {!isLast && <button type="button" className="btn primary" onClick={() => setStep(step + 1)}>다음</button>}
+      {isLast
+        ? <button type="button" className="btn primary" onClick={onClose}>완료</button>
+        : <button type="button" className="btn primary" onClick={() => setStep(step + 1)}>다음</button>}
     </>}>
       <Stepper activeStep={step} label="사용 안내 단계" onStepClick={setStep} horizontalOptions={{ minimumStepWidth: 112, collapsedVariant: 'withLabel' }}>
         {STEP_NAMES.map((name, index) => <Step key={name} step={index} label={name} />)}

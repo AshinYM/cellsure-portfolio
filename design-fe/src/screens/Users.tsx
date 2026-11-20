@@ -123,10 +123,10 @@ export function Users() {
           const selected = users.find((u) => u.user.app_user_id === selectedId)
           return (
             <>
-              <p className="lede" style={{ marginBottom: 16 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'} 이름을 누르면 오른쪽에서 고칩니다.</p>
+              <p className="lede" style={{ marginBottom: 16 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'} 이름을 누르면 상세 영역에서 고칩니다.</p>
               <div className="lineage wide-first">
                 <UserTable users={users} selectedId={selectedId} onSelect={setSelectedId} />
-                {selected ? <AssignmentForm key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} reload={state.reload} /> : <div className="panel"><h2>역할·조직 지정</h2><p className="muted">왼쪽 목록에서 이름을 누르면 그 사용자의 역할과 소속 조직을 여기서 바꿉니다.</p></div>}
+                {selected ? <AssignmentForm key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} reload={state.reload} /> : <div className="panel"><h2>역할·조직 지정</h2><p className="muted">목록에서 이름을 누르면 그 사용자의 역할과 소속 조직을 여기서 바꿉니다.</p></div>}
               </div>
             </>
           )

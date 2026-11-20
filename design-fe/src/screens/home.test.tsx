@@ -29,6 +29,37 @@ test('경영기획 홈은 계정별 월별 집계를 먼저 보여 주고 금액
   expect(screen.getAllByRole('table')[0]).toBe(summary)
 })
 
+test('기준월 화살표는 제공된 월 사이에서만 이동하며 금액을 바로 갱신한다', async () => {
+  renderApp('/home')
+  const table = await screen.findByRole('table', { name: '계정별 전사 추정' })
+  const month = screen.getByLabelText('금액 기준월') as HTMLSelectElement
+  const prev = screen.getByRole('button', { name: '이전 기준월' }) as HTMLButtonElement
+  const next = screen.getByRole('button', { name: '다음 기준월' }) as HTMLButtonElement
+  expect(next.disabled).toBe(true)
+
+  fireEvent.click(prev)
+  expect(month.value).toBe(month.options[month.options.length - 2].value)
+  fireEvent.click(next)
+  expect(month.value).toBe(month.options[month.options.length - 1].value)
+  fireEvent.change(month, { target: { value: month.options[0].value } })
+  expect(month.value).toBe(month.options[0].value)
+  expect(prev.disabled).toBe(true)
+  expect(within(table).getByText('640')).toBeTruthy()
+})
+
+test('엑셀을 놓을 때 파일 선택을 확인하고 파일이 없는 드롭은 선행 선택을 유지한다', async () => {
+  renderApp('/upload?ledger=led-a', 'u-a1')
+  const input = await screen.findByLabelText('회신 파일')
+  const target = input.closest('label')!
+  const file = new File(['가상'], '회신.xlsx')
+  fireEvent.dragOver(target, { dataTransfer: { types: ['Files'] } })
+  expect(screen.getByText('놓아서 파일 선택')).toBeTruthy()
+  fireEvent.drop(target, { dataTransfer: { files: [file] } })
+  expect(screen.getByRole('status', { name: '파일 선택' }).textContent).toContain('회신.xlsx')
+  fireEvent.drop(target, { dataTransfer: { files: [] } })
+  expect(screen.getByRole('status', { name: '파일 선택' }).textContent).toContain('회신.xlsx')
+})
+
 test('업무 홈은 계획과 가장 크게 벌어진 칸을 보이고, 누르면 그 칸이 선택된 검토 화면이 열린다', async () => {
   renderApp('/home')
 
@@ -127,7 +158,7 @@ test('업로드하는 동안 서버가 하는 일을 알리고, 끝나면 읽은
     fireEvent.click(screen.getByRole('button', { name: '업로드' }))
 
     const progress = await screen.findByRole('status', { name: '업로드 진행' })
-    expect(progress.textContent).toContain('파일을 보냈고, 서버가 읽고 있습니다')
+    expect(progress.textContent).toContain('파일을 전송하고 처리 결과를 기다리는 중입니다')
     expect(within(progress).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['형식 확인', '숫자 읽기', '계획·승인본과 비교'])
 
     release()
