@@ -47,7 +47,7 @@ function AggregateTable({ data, account }: { data: Loaded; account: string }) {
           </tbody>
           <tfoot>
             <tr className="total"><th scope="row">{typed ? '계정별 승인 추정' : '조직 승인분 합계'}</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.approved_amount)}</td>)}<td colSpan={2} /></tr>
-            <tr><th scope="row">Contingency <span className="muted">· 전사 조정</span></th>{months.map((m) => <td key={m} className="num">{formatAmount(adjustment(m))}</td>)}<td colSpan={2} /></tr>
+            <tr><th scope="row">전사 조정</th>{months.map((m) => <td key={m} className="num">{formatAmount(adjustment(m))}</td>)}<td colSpan={2} /></tr>
             {!typed && <tr className="grand"><th scope="row">조정 후 전사 추정</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.total_amount)}</td>)}<td colSpan={2} /></tr>}
           </tfoot>
         </table>

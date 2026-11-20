@@ -76,6 +76,7 @@ a { color: var(--brand-strong); text-decoration: none; }
 /* 내비 링크는 위 a 규칙을 받지 않고, 지금 화면만 세이지로 표시한다 */
 .astryx-side-nav-item { color: var(--ink-2); }
 .astryx-side-nav-item[aria-current='page'] { background: var(--sage); color: var(--sage-ink); }
+.astryx-mobile-nav:not([open]) { visibility: hidden; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
