@@ -59,7 +59,7 @@ test('Contingency의 같은 달 값을 바꾸면 이전 값은 이력으로 남�
     expect(rows[1].textContent).toMatch(/2026-04\(25\).*이력/)
     expect(rows[2].textContent).toMatch(/2026-04\(20\).*이력/)
   })
-  expect(screen.getByText(/어느 계정을 골라도 같은 금액이 더해집니다/)).toBeTruthy()
+  expect(screen.getByText(/월별 전사 조정은 따로 표시합니다/)).toBeTruthy()
 })
 
 test('모든 갭에 소명이 붙은 제출에는 소명 요청 Ping을 권하지 않는다', async () => {
@@ -90,7 +90,9 @@ test('올리지 못한 이유는 한 번만 말한다', async () => {
   renderApp('/upload?ledger=led-b', 'u-b1')
 
   fireEvent.change(await screen.findByLabelText('회신 파일'), { target: { files: [new File([''], '합성_손상.xlsx')] } })
-  fireEvent.click(screen.getByRole('button', { name: '업로드' }))
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: '업로드' })
+  await waitFor(() => expect(submit.disabled).toBe(false))
+  fireEvent.click(submit)
 
   const alert = (await screen.findByText(/업로드할 파일이 비어 있습니다/)).closest('[role="alert"]')!
   expect(alert.textContent!.match(/업로드되지 않았습니다/g)).toHaveLength(1)

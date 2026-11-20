@@ -32,11 +32,14 @@ type Comparison = { gapId: string; baseline: string | null; delta: string | null
 /** 갭 목록의 한 줄 = 한 칸. 같은 칸의 계획 대비와 추정 변경을 한 줄에 묶어, 같은 내용을 두 번 읽지 않게 한다. */
 export type Gap = {
   id: string
+  targetId: string
   organizationId: string
   /** 원본 시트. 검토 화면에서 이 칸을 바로 고르는 데 쓴다 */
   sheetId: string
   account: string
   periodStart: string | null
+  periodKind: string | null
+  valueKind: string | null
   unit: string
   address: string
   current: string | null
@@ -57,7 +60,7 @@ export function widest({ plan, estimate }: Gap): [kind: string, comparison: Comp
 
 /** 차이가 큰 칸부터 늘어놓는다. 금액은 계정을 넘어 더하지 않는다(매출과 비용을 한 숫자로 합치면 뜻이 없다, D-16·D-19). */
 export function toGaps(overview: GapOverview, reasons: ReasonView[]): Gap[] {
-  const kindByComparison = new Map(overview.comparisons.map((c) => [c.gap_comparison_id, c.gap_comparison_comparison_kind]))
+  const comparisons = new Map(overview.comparisons.map((c) => [c.gap_comparison_id, c]))
   const cellById = new Map(overview.cells.map((c) => [c.cell_value_id, c]))
   const rowById = new Map(overview.rows.map((r) => [r.data_row_id, r]))
   const byCell = new Map<string, Gap>()
@@ -68,15 +71,18 @@ export function toGaps(overview: GapOverview, reasons: ReasonView[]): Gap[] {
     const removed = gap.current_cell_value_id == null
     const cell = cellById.get((removed ? gap.baseline_cell_value_id : gap.current_cell_value_id) ?? '')
     const row = rowById.get(cell?.data_row_id ?? '')
-    if (!cell || !row) continue
+    const comparisonOfGap = comparisons.get(gap.gap_comparison_id)
+    if (!cell || !row || !comparisonOfGap) continue
     const known = byCell.get(cell.cell_value_id) ?? {
-      id: cell.cell_value_id, organizationId: row.organization_id ?? '', sheetId: row.version_sheet_id, account: row.data_row_account_key ?? '계정 미확정', periodStart: cell.cell_value_period_start,
-      unit: cell.cell_value_unit_code ?? '', address: cell.cell_value_source_cell, current: removed ? null : cell.cell_value_normalized_value, reasons: [],
+      id: cell.cell_value_id, targetId: comparisonOfGap.cycle_target_id, organizationId: row.organization_id ?? '',
+      sheetId: row.version_sheet_id, account: row.data_row_account_key ?? '계정 미확정', periodStart: cell.cell_value_period_start,
+      periodKind: cell.cell_value_period_kind, valueKind: cell.cell_value_value_kind, unit: cell.cell_value_unit_code ?? '',
+      address: cell.cell_value_source_cell, current: removed ? null : cell.cell_value_normalized_value, reasons: [],
       ...(removed ? { removed: true as const } : {}),
     }
     const comparison: Comparison = { gapId: gap.gap_cell_id, baseline: cellById.get(gap.baseline_cell_value_id ?? '')?.cell_value_normalized_value ?? null, delta: gap.gap_cell_delta_value, rate: gap.gap_cell_delta_rate }
     const linked = reasons.filter((view) => view.links.some((link) => link.gap_cell_id === gap.gap_cell_id))
-    byCell.set(cell.cell_value_id, { ...known, [kindByComparison.get(gap.gap_comparison_id) === GAP_KIND.PLAN ? 'plan' : 'estimate']: comparison, reasons: [...new Set([...known.reasons, ...linked])] })
+    byCell.set(cell.cell_value_id, { ...known, [comparisonOfGap.gap_comparison_comparison_kind === GAP_KIND.PLAN ? 'plan' : 'estimate']: comparison, reasons: [...new Set([...known.reasons, ...linked])] })
   }
   return [...byCell.values()].sort((a, b) => sizeOf(b) - sizeOf(a))
 }
@@ -84,9 +90,9 @@ export function toGaps(overview: GapOverview, reasons: ReasonView[]): Gap[] {
 /** 돌아올 자리. 검토 화면이 "○○으로 돌아가기"를 보이는 데 쓴다. */
 export type Back = { to: string; label: string }
 
-/** 이 칸이 선택된 채로 열리는 검토 화면 주소. 그 조직이 이번 회차에 낸 최신 버전을 연다. */
+/** 이 칸을 낸 제출 대상의 최신 버전과 원본 위치를 연다. */
 export function reviewPath(gap: Gap, submissions: Submission[]): string | undefined {
-  const versionId = submissions.find((s) => s.ledger.organization_id === gap.organizationId)?.versions.at(-1)?.document_version_id
+  const versionId = submissions.find((s) => s.target.cycle_target_id === gap.targetId)?.versions.at(-1)?.document_version_id
   // 없어진 줄은 이번 버전 격자에 칸이 없어 고를 셀이 없다.
   if (gap.removed) return versionId && `/versions/${versionId}/gaps`
   return versionId && `/versions/${versionId}/gaps?sheet=${encodeURIComponent(gap.sheetId)}&cell=${encodeURIComponent(gap.address)}`
@@ -111,8 +117,8 @@ function Overview({ gaps }: { gaps: Gap[] }) {
 
 /** 한 비교의 칸: 차이를 크게, 그 아래에 증감률과 기준 값. */
 function ComparisonCell({ kind, comparison }: { kind: string; comparison: Comparison | undefined }) {
-  if (!comparison) return <TableCell className="num muted">—</TableCell>
-  return <TableCell className="num"><Delta value={comparison.delta} /><small>{formatDeltaRate(comparison.rate)} · {kindOf(kind).base} {formatAmount(comparison.baseline)}</small></TableCell>
+  if (!comparison) return <TableCell className="num muted" data-label={kindOf(kind).name}>—</TableCell>
+  return <TableCell className="num" data-label={kindOf(kind).name}><Delta value={comparison.delta} /><small>{formatDeltaRate(comparison.rate)} · {kindOf(kind).base} {formatAmount(comparison.baseline)}</small></TableCell>
 }
 
 /** 열 너비(%). Astryx 표는 열을 똑같이 나누므로, 조직·계정과 비교 열에 자리를 더 준다. 비교 열은 보이는 수만큼 나눈다. */
@@ -148,16 +154,16 @@ function GapTable({ gaps, selectedId, onSelect, kind }: { gaps: Gap[]; selectedI
           {gaps.map((gap) => (
             <TableRow key={gap.id} className={gap.id === selectedId ? 'picked' : undefined}>
               <TableHeaderCell scope="row" className="cell-btn"><button type="button" aria-pressed={gap.id === selectedId} aria-label={`${orgName(gap.organizationId)} · ${gap.account} ${formatMonth(gap.periodStart)}`} onClick={() => onSelect(gap.id)}>{orgName(gap.organizationId)} · {gap.account}</button></TableHeaderCell>
-              <TableCell>{formatMonth(gap.periodStart)}</TableCell>
-              <TableCell className="num strong">{gap.removed ? <span className="muted">없어진 줄</span> : formatAmount(gap.current)}</TableCell>
+              <TableCell data-label="기간">{formatMonth(gap.periodStart)}</TableCell>
+              <TableCell className="num strong" data-label="이번 제출">{gap.removed ? <span className="muted">없어진 줄</span> : formatAmount(gap.current)}</TableCell>
               {kinds.map((k) => <ComparisonCell key={k} kind={k} comparison={k === GAP_KIND.PLAN ? gap.plan : gap.estimate} />)}
-              <TableCell><DeltaBar value={Number(widest(gap)[1].delta ?? 0)} max={max} /></TableCell>
-              <TableCell>{gap.reasons.length > 0 ? <span className="tag ok">소명 있음</span> : <span className="tag warn">소명 없음</span>}</TableCell>
+              <TableCell className="gap-bar-cell"><DeltaBar value={Number(widest(gap)[1].delta ?? 0)} max={max} /></TableCell>
+              <TableCell data-label="소명">{gap.reasons.length > 0 ? <span className="tag ok">소명 있음</span> : <span className="tag warn">소명 없음</span>}</TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
-      <p className="hint muted" style={{ marginTop: 6 }}>차이가 큰 칸부터입니다. 금액 단위는 {units.join(', ') || '—'}이고, 막대는 가운데가 0입니다.</p>
+      <p className="hint muted" style={{ marginTop: 6 }}>차이가 큰 칸부터 · 금액 단위 {units.join(', ') || '—'}<span className="gap-bar-key"> · 막대 중앙이 0</span></p>
     </div>
   )
 }
@@ -203,9 +209,9 @@ function GapDetail({ gap, reviewTo, back }: { gap: Gap; reviewTo: string | undef
   )
 }
 
-function Reasons({ reasons, gaps, submissions }: { reasons: ReasonView[]; gaps: Gap[]; submissions: Submission[] }) {
+function Reasons({ reasons, gaps, submissions, month }: { reasons: ReasonView[]; gaps: Gap[]; submissions: Submission[]; month: string }) {
   const { orgName } = useSession()
-  if (reasons.length === 0) return <p className="muted">이 회차에 쓴 소명이 없습니다.</p>
+  if (reasons.length === 0) return <p className="muted">{month ? '선택한 기준월에 소명이 없습니다.' : '이 회차에 쓴 소명이 없습니다.'}</p>
   const origin = (versionId: string) => {
     const submission = submissions.find((s) => s.versions.some((v) => v.document_version_id === versionId))
     const version = submission?.versions.find((v) => v.document_version_id === versionId)
@@ -235,7 +241,7 @@ function Reasons({ reasons, gaps, submissions }: { reasons: ReasonView[]; gaps: 
   )
 }
 
-type Query = { organizationId: string; kind: string; basis: string }
+type Query = { organizationId: string; kind: string; basis: string; month: string }
 
 function Filters({ query, onChange }: { query: Query; onChange: (next: Query) => void }) {
   const { organizations } = useSession()
@@ -252,6 +258,10 @@ function Filters({ query, onChange }: { query: Query; onChange: (next: Query) =>
           {organizations.map((o) => <option key={o.organization_id} value={o.organization_id}>{o.organization_name}</option>)}
         </select>
       </label>
+      <label>기준월
+        <input type="month" value={query.month} onChange={(event) => onChange({ ...query, month: event.target.value })} />
+      </label>
+      {query.month && <button type="button" className="btn" onClick={() => onChange({ ...query, month: '' })}>전체 기간</button>}
       <label>조회용 비교
         <select value={query.basis} onChange={(event) => onChange({ ...query, basis: event.target.value })}>
           {BASES.map((b) => <option key={b.code} value={b.code}>{b.text}</option>)}
@@ -265,7 +275,7 @@ function Filters({ query, onChange }: { query: Query; onChange: (next: Query) =>
 export function GapAnalysis() {
   const cycle = useCurrentCycle()
   return (
-    <Page title="갭 분석" purpose="계획이나 직전 승인본과 달라진 금액을 큰 것부터 보고, 기준 값·차이·사유를 한자리에서 읽습니다.">
+    <Page title="갭 분석">
       {cycle ? <GapAnalysisWorkspace cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}
     </Page>
   )
@@ -274,51 +284,59 @@ export function GapAnalysis() {
 function GapAnalysisWorkspace({ cycleId }: { cycleId: string }) {
   // 조건과 고른 칸을 주소에 둔다. 검토 화면에 다녀와도 보던 목록과 칸이 그대로다.
   const [params, setParams] = useSearchParams()
-  const query: Query = { organizationId: params.get('org') ?? '', kind: params.get('kind') ?? '', basis: params.get('basis') ?? 'PLAN' }
+  const query: Query = {
+    organizationId: params.get('org') ?? '', kind: params.get('kind') ?? '', basis: params.get('basis') ?? 'PLAN',
+    month: params.get('month') ?? '',
+  }
   const selectedId = params.get('gap') ?? ''
   const update = (changes: Record<string, string>) => setParams((previous) => {
     const next = new URLSearchParams(previous)
     for (const [key, value] of Object.entries(changes)) (value ? next.set(key, value) : next.delete(key))
     return next
   }, { replace: true })
-  const setQuery = (next: Query) => update({ org: next.organizationId, kind: next.kind, basis: next.basis === 'PLAN' ? '' : next.basis })
+  const setQuery = (next: Query) => update({ org: next.organizationId, kind: next.kind, basis: next.basis === 'PLAN' ? '' : next.basis, month: next.month, gap: '' })
   const setSelectedId = (id: string) => update({ gap: id })
-  const overview = useAsync(() => api.gapAnalysis({ collection_cycle_id: cycleId, organization_id: query.organizationId, comparison_kind: query.kind, comparison_basis: query.basis }), [cycleId, query.organizationId, query.kind, query.basis])
-  const context = useAsync(() => Promise.all([api.gapAnalysisReasons(cycleId), api.submissions(cycleId)]), [cycleId])
+  const overview = useAsync(() => api.gapAnalysis({
+    collection_cycle_id: cycleId, organization_id: query.organizationId, period_month: query.month,
+    comparison_kind: query.kind, comparison_basis: query.basis,
+  }), [cycleId, query.organizationId, query.kind, query.basis, query.month])
+  const reasons = useAsync(() => api.gapAnalysisReasons(cycleId, query.month), [cycleId, query.month])
+  const submissions = useAsync(() => api.submissions(cycleId), [cycleId])
   return (
     <>
       <Filters query={query} onChange={setQuery} />
       {query.basis !== 'PLAN' && <Banner tone="info">비교 기준은 조회용입니다. 갭 탐지와 Ping은 계획 대비·추정 변경 두 갭만 씁니다.</Banner>}
-      <Async state={context}>
-        {([reasons, submissions]) => (
+      <Async state={submissions}>
+        {(entries) => <Async state={reasons}>{(notes) => (
           <Async state={overview}>
             {(data) => {
-              const gaps = toGaps(data, reasons)
+              const gaps = toGaps(data, notes)
               const selected = gaps.find((g) => g.id === selectedId) ?? gaps[0]
               return (
                 <>
                   {!selected ? (
                     <Empty title="조건에 맞는 갭이 없습니다">
                       {query.basis !== 'PLAN' && <p>{BASES.find((b) => b.code === query.basis)?.text}로 견줄 과거 자료가 없습니다. 조회용 비교를 “쓰지 않음”으로 돌리면 계획 대비·추정 변경 갭이 보입니다.</p>}
+                      {query.month && <button type="button" className="btn" onClick={() => setQuery({ ...query, month: '' })}>전체 기간 보기</button>}
                     </Empty>
                   ) : (
                     <>
                       <Overview gaps={gaps} />
                       <div className="gap-layout">
                         <GapTable gaps={gaps} selectedId={selected.id} onSelect={setSelectedId} kind={query.kind} />
-                        <GapDetail key={selected.id} gap={selected} reviewTo={reviewPath(selected, submissions)} back={{ to: `/gap-analysis?${params}`, label: '갭 분석으로 돌아가기' }} />
+                        <GapDetail key={selected.id} gap={selected} reviewTo={reviewPath(selected, entries)} back={{ to: `/gap-analysis?${params}`, label: '갭 분석으로 돌아가기' }} />
                       </div>
                     </>
                   )}
                   <section className="section">
-                    <h2>사유 모아 보기<small>이 회차에 조직이 쓴 소명과 그 소명이 붙은 갭</small></h2>
-                    <Reasons reasons={reasons} gaps={gaps} submissions={submissions} />
+                    <h2>사유 모아 보기</h2>
+                    <Reasons reasons={notes} gaps={gaps} submissions={entries} month={query.month} />
                   </section>
                 </>
               )
             }}
           </Async>
-        )}
+        )}</Async>}
       </Async>
     </>
   )

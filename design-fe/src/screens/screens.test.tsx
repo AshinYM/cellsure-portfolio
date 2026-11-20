@@ -311,7 +311,7 @@ test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 �
   // 처음에는 가장 많은 조직이 쓰는 계정(외주용역비)이 골라져 있다.
   expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('외주용역비')
   expect(within(rowOf('조직 승인분 합계')).getByText('640')).toBeTruthy()
-  expect(within(rowOf('Contingency · 전사 조정')).getByText('(25)')).toBeTruthy()
+  expect(within(rowOf('전사 조정')).getByText('(25)')).toBeTruthy()
   expect(rowOf('조정 후 전사 추정').textContent).toBe('조정 후 전사 추정615600')
   expect(within(rowOf('ORG-A')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
   expect(within(rowOf('ORG-D')).getByText(/승인본 없음/)).toBeTruthy()
@@ -332,7 +332,7 @@ test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   expect(await screen.findByText(/Contingency를 반영했습니다/)).toBeTruthy()
   // 4월만 640 − 40 = 600으로 바뀐다(5월은 원래 600). 줄 전체를 본다.
   await waitFor(() => expect(rowOf('조정 후 전사 추정').textContent).toBe('조정 후 전사 추정600600'))
-  expect(within(rowOf('Contingency · 전사 조정')).getByText('(40)')).toBeTruthy()
+  expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy()
 })
 
 test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 새 개정으로 보낸다', async () => {
@@ -592,7 +592,9 @@ test('전사 집계 비고는 이번 회차에 승인된 조직을 구분해 적
 test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직을 지정한다', async () => {
   const server = renderApp('/users')
 
-  fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
+  const newUser = await screen.findByRole('button', { name: '신규 사용자1' })
+  expect(screen.getAllByRole('rowheader')[0].contains(newUser)).toBe(true)
+  fireEvent.click(newUser)
   fireEvent.click(screen.getByLabelText('조직 담당자'))
   select('담당 조직 추가', 'org-d')
   fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))
@@ -729,12 +731,14 @@ test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 
   const server = installMockServer()
   localStorage.setItem('cellsure.mock.user', 'u-a1')
   await api.requestReview(versionId(server, 'led-a', 3), { reason_revision_ids: [], document_version_row_version: server.db.versions.find((v) => v.document_version_id === versionId(server, 'led-a', 3))!.document_version_row_version })
+  server.db.targets = [...server.db.targets].reverse()
   renderApp('/submissions', 'u-p1', server)
 
   expect(within(await screen.findByRole('group', { name: '내 차례' })).getByText('1')).toBeTruthy()
   expect(screen.getByRole('img', { name: '제출 진행: 검토 대기 1, 반려 1, 승인 1, 미제출 1' })).toBeTruthy()
   expect(screen.getByRole('group', { name: '소명 연결' }).textContent).toContain('2/6칸')
   expect(within(rowOf('ORG-A')).getByText('검토 요청됨 · 경영기획 차례')).toBeTruthy()
+  expect(screen.getAllByRole('rowheader')[0].textContent).toBe('ORG-A')
   // 표 안의 내 차례 단추는 옅은 채움이다. 진한 채움은 화면의 주 동작 하나에만 쓴다.
   expect(within(rowOf('ORG-A')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
   expect(within(rowOf('ORG-B')).getByText('새 버전을 기다리는 중 · 조직 차례')).toBeTruthy()

@@ -96,6 +96,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const cycle = useCurrentCycle()
   const [theme, setTheme] = useTheme()
   const { pathname } = useLocation()
+  const showCycleBadge = cycle && pathname !== '/home' && pathname !== '/submissions'
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   useEffect(() => setMobileNavOpen(false), [pathname])
   const groups = NAV.filter((navGroup) => isPlanning || !navGroup.planningOnly)
@@ -116,7 +117,7 @@ export function Shell({ children }: { children: ReactNode }) {
       label="상단 바"
       endContent={
         <div className="bar-end">
-          {cycle && <span className="chip" title="지금 보고 있는 회차">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</span>}
+          {showCycleBadge && <span className="chip" title="지금 보고 있는 회차">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</span>}
           <button type="button" className="btn quiet guide-trigger" onClick={(event) => { event.currentTarget.focus(); setShowGuide(true) }}><Icon name="guide" size={16} />사용 안내</button>
           <ThemeSwitch theme={theme} setTheme={setTheme} />
           <UserMenu scope={scope} />
@@ -128,7 +129,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <InternationalizationProvider locale="ko-KR" messages={{ 'ko-KR': koKR }}>
       <LinkProvider component={RouterLink}>
         <AstryxTheme theme={neutralTheme} mode={theme}>
-          <AppShell topNav={topNav} mobileNav={{ isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} />}>
+          <AppShell topNav={topNav} mobileNav={{ breakpoint: 'lg', isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} />}>
             {children}
             {(showGuide || pathname === '/welcome') && <Welcome onClose={closeGuide} />}
           </AppShell>
