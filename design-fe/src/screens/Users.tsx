@@ -17,7 +17,7 @@ function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selecte
   const assignments = (identity: Identity) => identity.memberships.filter((m) => m.organization_member_active).map((m) => `${orgName(m.organization_id)} (${label(m.organization_member_responsibility)})`).join(', ')
   return (
     <div className="table-wrap">
-      <table className="data">
+      <table className="data users-table">
         <thead><tr><th>표시명</th><th>이메일</th><th>역할</th><th>담당 조직</th><th>활성</th></tr></thead>
         <tbody>
           {users.map((identity) => (

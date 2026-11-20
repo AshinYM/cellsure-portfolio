@@ -51,3 +51,25 @@ test('실서버가 조직별 금액을 제공하지 않으면 집계 금액과 �
     spy.mockRestore()
   }
 })
+
+test('전사 집계는 값 유형이 있는 응답에서 승인 추정과 월별 조정을 따로 보인다', async () => {
+  const server = installMockServer()
+  const original = api.aggregates
+  const response = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => ({
+    ...await original(id),
+    values: [
+      { period_month: '2026-04', account_key: '외주용역비', value_type: 'PLAN', approved_amount: '100', adjustment_amount: null, total_amount: '100' },
+      { period_month: '2026-04', account_key: '외주용역비', value_type: 'ESTIMATE', approved_amount: '110', adjustment_amount: null, total_amount: '110' },
+      { period_month: '2026-04', account_key: null, value_type: null, approved_amount: null, adjustment_amount: '-25', total_amount: '-25' },
+    ],
+  }))
+  try {
+    renderApp('/aggregates', 'u-p1', server)
+    const row = (await screen.findByRole('rowheader', { name: '계정별 승인 추정' })).closest('tr')!
+    expect(within(row).getByText('110')).toBeTruthy()
+    const adjustment = screen.getByRole('rowheader', { name: 'Contingency · 전사 조정' }).closest('tr')!
+    expect(within(adjustment).getByText('(25)')).toBeTruthy()
+  } finally {
+    response.mockRestore()
+  }
+})

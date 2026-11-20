@@ -1,91 +1,96 @@
 import { useId, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
-import type { Cycle, Grid, Submission } from '../api/schema'
+import type { AggregateValue, Cycle, Grid, Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Delta, Empty, Page, Status } from '../components/ui'
-import { GAP_KIND, label, WORKFLOW } from '../domain/codes'
+import { GAP_KIND, label, VALUE_TYPE, WORKFLOW } from '../domain/codes'
 import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from './GapAnalysis'
 import { isPending, needsMe, submissionUploadPath, toRow, type Row } from './Submissions'
-import { monthsOf } from './aggregateShared'
+import { accountsOf, adjustmentOf, monthsOf, pick } from './aggregateShared'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
 const PLAN_GAP_LIMIT = 5
 const unexplained = (row: Row) => row.gapCells - row.linkedCells
 const isApproved = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED
 
-function AmountMonth({ months, preferred, children }: { months: string[]; preferred: string; children: (month: string) => ReactNode }) {
-  const [selected, setSelected] = useState('')
-  const selectId = useId()
+function useAmountMonth(months: string[], preferred: string, initial = '') {
+  const [selected, setSelected] = useState(initial)
   const current = months.find((month) => formatMonth(month) === formatMonth(preferred))
-  const month = months.includes(selected) ? selected : current ?? months.at(-1) ?? ''
+  const chosen = selected && months.find((month) => formatMonth(month) === formatMonth(selected))
+  const defaultMonth = current ?? months.at(-1) ?? ''
+  const month = chosen || defaultMonth
+  return { month, defaultMonth, setSelected }
+}
+
+function AmountMonth({ months, month, onChange }: { months: string[]; month: string; onChange: (month: string) => void }) {
+  const selectId = useId()
   const index = months.indexOf(month)
   return (
-    <>
-      <div className="amount-period">
-        <label htmlFor={selectId}>금액 기준월</label>
-        <div className="month-controls">
-          <button type="button" className="btn" aria-label="이전 기준월" disabled={index <= 0} onClick={() => setSelected(months[index - 1])}><Icon name="chevron-left" size={16} /></button>
-          <select id={selectId} value={month} onChange={(event) => setSelected(event.target.value)}>
-            {months.map((value) => <option key={value} value={value}>{formatMonthLong(value)}</option>)}
-          </select>
-          <button type="button" className="btn" aria-label="다음 기준월" disabled={index >= months.length - 1} onClick={() => setSelected(months[index + 1])}><Icon name="chevron-right" size={16} /></button>
-        </div>
+    <div className="amount-period">
+      <label htmlFor={selectId}>금액 기준월</label>
+      <div className="month-controls">
+        <button type="button" className="btn" aria-label="이전 기준월" disabled={index <= 0} onClick={() => onChange(months[index - 1])}><Icon name="chevron-left" size={16} /></button>
+        <select id={selectId} value={month} onChange={(event) => onChange(event.target.value)}>
+          {months.map((value) => <option key={value} value={value}>{formatMonthLong(value)}</option>)}
+        </select>
+        <button type="button" className="btn" aria-label="다음 기준월" disabled={index >= months.length - 1} onClick={() => onChange(months[index + 1])}><Icon name="chevron-right" size={16} /></button>
       </div>
       <span className="sr-only" role="status">{formatMonthLong(month)} 금액</span>
-      {children(month)}
-    </>
+    </div>
   )
 }
 
-function Forecast({ cycle }: { cycle: Cycle }) {
-  const id = cycle.collection_cycle_id
-  const state = useAsync(() => api.aggregates(id), [id])
+function Forecast({ values, month }: { values: AggregateValue[]; month: string }) {
+  const amounts = values.filter((value) => formatMonth(value.period_month) === formatMonth(month))
+  const accounts = accountsOf(amounts)
+  const adjustment = adjustmentOf(amounts, month)
+  const approved = (account: string, type: string) => formatAmount(pick(amounts, account, month, type)?.approved_amount)
   return (
     <section className="home-section" aria-labelledby="home-forecast">
       <header className="home-section-head">
-        <div><h2 id="home-forecast">계정별 전사 추정</h2><p>승인된 버전 기준 · 단위 천원</p></div>
+        <div><h2 id="home-forecast">계정별 전사 추정</h2><p>승인본 기준 · 천원</p></div>
         <Link className="btn" to="/aggregates">전사 집계 열기</Link>
       </header>
-      <Async state={state}>{(aggregate) => {
-        const values = aggregate.values.filter((value) => value.account_key != null)
-        if (!values.length) return <Empty title="조회된 계정별 추정 금액이 없습니다" />
-        return <AmountMonth months={monthsOf(values)} preferred={cycle.collection_cycle_collection_month}>{(month) => (
-          <>
-            <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="계정별 추정 금액">
-              <table className="data" aria-labelledby="home-forecast">
-                <thead><tr><th scope="col">계정</th><th scope="col" className="num">승인 합계</th><th scope="col" className="num">전사 조정</th><th scope="col" className="num amount-focus">조정 후 추정</th></tr></thead>
-                <tbody key={month}>{values.filter((value) => value.period_month === month).map((value) => (
-                  <tr key={value.account_key}><th scope="row">{value.account_key}</th><td className="num">{formatAmount(value.approved_amount)}</td><td className="num">{formatAmount(value.adjustment_amount)}</td><td className="num amount-focus">{formatAmount(value.total_amount)}</td></tr>
-                ))}</tbody>
-              </table>
-            </div>
-            <p className="amount-note">전사 조정액은 계정 구분 없이 같은 금액을 적용합니다.</p>
-          </>
-        )}</AmountMonth>
-      }}</Async>
+      {accounts.length === 0 ? <p className="amount-note">선택한 월의 승인 금액이 없습니다.</p> : (
+        <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="계정별 추정 금액">
+          <table className="data" aria-labelledby="home-forecast">
+            <thead><tr><th scope="col">계정</th><th scope="col" className="num">계획</th><th scope="col" className="num">실적</th><th scope="col" className="num amount-focus">추정</th></tr></thead>
+            <tbody key={month}>{accounts.map((account) => (
+              <tr key={account}>
+                <th scope="row">{account}</th>
+                <td className="num">{approved(account, VALUE_TYPE.PLAN)}</td>
+                <td className="num">{approved(account, VALUE_TYPE.ACTUAL)}</td>
+                <td className="num amount-focus">{approved(account, VALUE_TYPE.ESTIMATE)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {adjustment != null && <dl className="month-adjustment"><dt>전사 조정</dt><dd>{formatAmount(adjustment)} <small>천원</small></dd></dl>}
     </section>
   )
 }
 
-function TopGaps({ gaps, submissions }: { gaps: Gap[]; submissions: Submission[] }) {
+function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions: Submission[]; month: string; back: Back }) {
   const { orgName } = useSession()
+  const analysis = `/gap-analysis?kind=${GAP_KIND.PLAN}&month=${formatMonth(month)}`
   return (
     <section className="home-section" aria-labelledby="home-variance">
       <header className="home-section-head">
-        <div><h2 id="home-variance">계획 대비 큰 차이</h2><p>금액 차이가 큰 순서 · 최신 제출 기준</p></div>
-        <Link className="btn" to={`/gap-analysis?kind=${GAP_KIND.PLAN}`}>전체 갭 분석</Link>
+        <div><h2 id="home-variance">계획 대비 큰 차이</h2><p>최신 제출본 기준 · 차이 금액순</p></div>
+        <Link className="btn" to={analysis}>전체 갭 분석</Link>
       </header>
-      {gaps.length === 0 ? <p className="amount-note">조회된 계획 대비 갭이 없습니다.</p> : (
+      {gaps.length === 0 ? <p className="amount-note">선택한 월의 계획 대비 갭이 없습니다.</p> : (
         <div className="table-wrap amount-table variance-table" tabIndex={0} role="region" aria-label="계획과 제출값 비교">
           <table className="data" aria-labelledby="home-variance">
             <thead><tr><th scope="col">계정 · 원본</th><th scope="col" className="num">계획</th><th scope="col" className="num">제출</th><th scope="col" className="num">차이</th></tr></thead>
             <tbody>{gaps.slice(0, PLAN_GAP_LIMIT).map((gap, index) => (
               <tr key={gap.id} data-largest={index === 0 || undefined}>
-                <th scope="row"><Link to={reviewPath(gap, submissions) ?? '/gap-analysis'} state={{ back: BACK }}>{gap.account}<small>{orgName(gap.organizationId)} · {formatMonth(gap.periodStart)} · {gap.address}</small></Link><small>소명 {gap.reasons.length ? '있음' : '없음'}</small></th>
+                <th scope="row"><Link to={reviewPath(gap, submissions) ?? `${analysis}&gap=${encodeURIComponent(gap.id)}`} state={{ back }}>{gap.account}<small>{orgName(gap.organizationId)} · {formatMonth(gap.periodStart)} · {gap.address}</small></Link><small>소명 {gap.reasons.length ? '있음' : '없음'}</small></th>
                 <td className="num">{formatAmount(gap.plan?.baseline)}</td>
                 <td className="num">{gap.removed ? '없어진 줄' : formatAmount(gap.current)}</td>
                 <td className="num"><Delta value={gap.plan?.delta} /><small>{[gap.unit, formatDeltaRate(gap.plan?.rate)].filter(Boolean).join(' · ')}</small></td>
@@ -98,35 +103,62 @@ function TopGaps({ gaps, submissions }: { gaps: Gap[]; submissions: Submission[]
   )
 }
 
-function ReviewQueue({ rows }: { rows: Row[] }) {
+function ReviewQueue({ rows, back }: { rows: Row[]; back: Back }) {
   const waiting = rows.filter((row) => needsMe(row, true))
   return (
     <section className="home-section" aria-labelledby="home-review">
-      <header className="home-section-head"><h2 id="home-review">검토 대기</h2></header>
+      <header className="home-section-head"><h2 id="home-review">제출 검토</h2></header>
       <nav className="submission-links" aria-label="제출 상태">
-        <Link to="/submissions?status=mine">검토 대기 {waiting.length}건</Link>
-        <Link to="/submissions?status=미제출">미제출 {rows.filter((row) => !row.latest).length}건</Link>
-        <Link to="/submissions">전체 제출 현황</Link>
+        <Link to="/submissions?status=mine"><span>검토 대기</span><strong>{waiting.length}건</strong><Icon name="chevron-right" size={16} /></Link>
+        <Link to="/submissions?status=미제출"><span>미제출</span><strong>{rows.filter((row) => !row.latest).length}건</strong><Icon name="chevron-right" size={16} /></Link>
       </nav>
-      {waiting.length > 0 && <ul className="todo">{waiting.map((row) => (
-        <li key={row.submission.target.cycle_target_id}>
-          <b>{row.organization} · v{row.latest!.document_version_version_no}</b>
-          <span>소명 {row.linkedCells}/{row.gapCells}칸</span>
-          <Link className="btn" to={`/versions/${row.latest!.document_version_id}/gaps`} state={{ back: BACK }} aria-label={`${row.organization} 검토하기`}>검토하기</Link>
+      {waiting.length > 0 && <ul className="review-queue">{waiting.map((row) => {
+        const version = row.latest!
+        return <li key={row.submission.target.cycle_target_id}>
+          <Link to={`/versions/${version.document_version_id}/gaps`} state={{ back }} aria-label={`${row.organization} 검토하기`}>
+            <span><b>{row.organization}</b><small>{row.submission.ledger.ledger_name} · v{version.document_version_version_no} · 소명 {row.linkedCells}/{row.gapCells}칸</small></span>
+            <span className="review-queue-action">검토하기 <Icon name="chevron-right" size={16} /></span>
+          </Link>
         </li>
-      ))}</ul>}
+      })}</ul>}
+      <div className="queue-footer">
+        <Link to="/submissions">전체 제출 현황</Link>
+      </div>
     </section>
   )
 }
 
-function PlanningHome({ cycle, submissions, rows }: { cycle: Cycle; submissions: Submission[]; rows: Row[] }) {
+function PlanningHome({ cycle }: { cycle: Cycle }) {
+  const { orgName, orgMembers } = useSession()
+  const [params] = useSearchParams()
   const id = cycle.collection_cycle_id
-  const gaps = useAsync(() => Promise.all([api.gapAnalysis({ collection_cycle_id: id, comparison_kind: GAP_KIND.PLAN }), api.gapAnalysisReasons(id)]), [id])
+  const aggregate = useAsync(() => api.aggregates(id), [id])
+  const gaps = useAsync(async () => {
+    const [overview, reasons] = await Promise.all([api.gapAnalysis({ collection_cycle_id: id, comparison_kind: GAP_KIND.PLAN }), api.gapAnalysisReasons(id)])
+    return toGaps(overview, reasons).filter((gap) => gap.plan && gap.periodKind === 'MONTH' && gap.valueKind === 'AMOUNT')
+  }, [id])
+  const submissions = useAsync(() => api.submissions(id), [id])
+  const preferred = cycle.collection_cycle_collection_month
+  const availableMonths = monthsOf([
+    ...(aggregate.data?.values ?? []).map(({ period_month }) => ({ period_month: `${formatMonth(period_month)}-01` })),
+    ...(gaps.data ?? []).flatMap(({ periodStart }) => periodStart ? [{ period_month: `${formatMonth(periodStart)}-01` }] : []),
+  ])
+  const months = availableMonths.length ? availableMonths : [preferred]
+  const { month, defaultMonth, setSelected } = useAmountMonth(months, preferred, params.get('month') ?? '')
+  const back = month === defaultMonth ? BACK : { ...BACK, to: `/home?month=${formatMonth(month)}` }
   return (
-    <>
-      <Async state={gaps}>{([overview, reasons]) => <TopGaps gaps={toGaps(overview, reasons)} submissions={submissions} />}</Async>
-      <ReviewQueue rows={rows} />
-    </>
+    <div className="finance-home planning-home">
+      <div className="finance-analysis">
+        <AmountMonth months={months} month={month} onChange={setSelected} />
+        <Async state={aggregate}>{({ values }) => <Forecast values={values} month={month} />}</Async>
+        <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month))} submissions={submissions.data ?? []} month={month} back={back} />}</Async>
+      </div>
+      <aside className="finance-review">
+        <Async state={submissions}>{(data) => data.length
+          ? <ReviewQueue rows={data.map((submission) => toRow(submission, orgName(submission.ledger.organization_id), orgMembers(submission.ledger.organization_id)))} back={back} />
+          : <NoTargets />}</Async>
+      </aside>
+    </div>
   )
 }
 
@@ -147,9 +179,12 @@ function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) 
     cell.cell_value_period_kind === 'MONTH' && cell.cell_value_value_kind === 'AMOUNT' && cell.cell_value_period_start
       ? [{ cell, period_month: cell.cell_value_period_start, row: rows.get(cell.data_row_id) }] : []
   ))
+  const months = monthsOf(amounts)
+  const { month, setSelected } = useAmountMonth(months, preferred)
   if (!amounts.length) return <Empty title="조회된 월별 금액이 없습니다" />
   return (
-    <AmountMonth months={monthsOf(amounts)} preferred={preferred}>{(month) => (
+    <>
+      <AmountMonth months={months} month={month} onChange={setSelected} />
       <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="제출 파일의 월별 금액">
         <table className="data" aria-labelledby="home-submitted">
           <thead><tr><th scope="col">계정 · 원본 위치</th><th scope="col">구분</th><th scope="col" className="num amount-focus">금액</th></tr></thead>
@@ -162,7 +197,7 @@ function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) 
           ))}</tbody>
         </table>
       </div>
-    )}</AmountMonth>
+    </>
   )
 }
 
@@ -210,23 +245,32 @@ function OrgHome({ rows }: { rows: Row[] }) {
   )
 }
 
+function NoTargets() {
+  return <Empty title="이 회차의 제출 대상이 없습니다"><Link to="/submissions">제출 현황 보기</Link></Empty>
+}
+
+function OrganizationHome({ cycle }: { cycle: Cycle }) {
+  const { orgName, orgMembers } = useSession()
+  const id = cycle.collection_cycle_id
+  const state = useAsync(() => api.submissions(id), [id])
+  return <div className="finance-home">
+    <Async state={state}>{(submissions) => {
+      const rows = submissions.map((submission) => toRow(submission, orgName(submission.ledger.organization_id), orgMembers(submission.ledger.organization_id)))
+      return rows.length ? <><SubmittedAmounts rows={rows} preferred={cycle.collection_cycle_collection_month} /><OrgHome rows={rows} /></> : <NoTargets />
+    }}</Async>
+  </div>
+}
+
 /** 금액은 원장·회차와 함께 표시한다(UI-04·09·12·13). */
 export function Home() {
   const cycle = useCurrentCycle()
-  const { isPlanning, orgName, orgMembers } = useSession()
-  const cycleId = cycle?.collection_cycle_id
-  const state = useAsync(() => cycleId ? api.submissions(cycleId) : Promise.resolve([]), [cycleId])
+  const { isPlanning } = useSession()
   const context = cycle && <>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차{cycle.collection_cycle_due_at && <> · 마감 {formatDate(cycle.collection_cycle_due_at)}</>}</>
   return (
     <Page title="업무 홈" context={context}>
-      {cycle ? <div className="finance-home">
-        {isPlanning && <Forecast cycle={cycle} />}
-        <Async state={state}>{(submissions) => {
-        const rows = submissions.map((submission) => toRow(submission, orgName(submission.ledger.organization_id), orgMembers(submission.ledger.organization_id)))
-        if (!rows.length) return <Empty title="이 회차의 제출 대상이 없습니다"><Link to="/submissions">제출 현황 보기</Link></Empty>
-        return isPlanning ? <PlanningHome cycle={cycle} submissions={submissions} rows={rows} /> : <><SubmittedAmounts rows={rows} preferred={cycle.collection_cycle_collection_month} /><OrgHome rows={rows} /></>
-        }}</Async>
-      </div> : <Empty title="등록된 회차가 없습니다" />}
+      {cycle
+        ? isPlanning ? <PlanningHome key={cycle.collection_cycle_id} cycle={cycle} /> : <OrganizationHome cycle={cycle} />
+        : <Empty title="등록된 회차가 없습니다" />}
     </Page>
   )
 }

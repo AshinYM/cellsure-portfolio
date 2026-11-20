@@ -341,13 +341,20 @@ function gapOverview(ctx: Ctx): S.GapOverview {
   if ((query.get('comparison_basis') ?? 'PLAN') !== 'PLAN') return empty
   const organizationId = query.get('organization_id')
   const kind = query.get('comparison_kind')
+  const month = query.get('period_month')
+  const cellById = new Map(db.cells.map((cell) => [cell.cell_value_id, cell]))
   return db.targets.filter((t) => t.collection_cycle_id === query.get('collection_cycle_id')).reduce((result, target) => {
     const ledger = db.ledgers.find((l) => l.ledger_id === target.ledger_id)!
     const version = latestVersion(db, ledger.ledger_id)
     if (!version || (organizationId && ledger.organization_id !== organizationId)) return result
     const { comparisons, gaps } = gapsOf(db, version)
     const kept = comparisons.filter((c) => !kind || c.gap_comparison_comparison_kind === kind)
-    const keptGaps = gaps.filter((g) => kept.some((c) => c.gap_comparison_id === g.gap_comparison_id))
+    const keptGaps = gaps.filter((g) => {
+      if (!kept.some((c) => c.gap_comparison_id === g.gap_comparison_id)) return false
+      if (!month) return true
+      const cell = cellById.get(g.current_cell_value_id ?? g.baseline_cell_value_id ?? '')
+      return cell?.cell_value_period_kind === 'MONTH' && cell.cell_value_period_start?.slice(0, 7) === month
+    })
     // 갭마다 지금 값의 셀과 견준 기준 셀을 함께 준다. 화면이 "기준 200 → 이번 260"을 계산 없이 적을 수 있다.
     const cellIds = new Set(keptGaps.flatMap((g) => [g.current_cell_value_id, g.baseline_cell_value_id]))
     const cells = db.cells.filter((c) => cellIds.has(c.cell_value_id))
@@ -435,7 +442,10 @@ const routes: Route[] = [
   ['GET', /^\/gap-analysis\/reasons$/, (ctx) => {
     requirePlanning(ctx)
     const latest = new Set(ctx.db.targets.filter((t) => t.collection_cycle_id === ctx.query.get('collection_cycle_id')).map((t) => latestVersion(ctx.db, t.ledger_id)?.document_version_id))
-    return ctx.db.reasons.filter((r) => latest.has(r.document_version_id)).map((r) => reasonView(ctx.db, r))
+    const reasons = ctx.db.reasons.filter((r) => latest.has(r.document_version_id)).map((r) => reasonView(ctx.db, r))
+    if (!ctx.query.get('period_month')) return reasons
+    const gaps = new Set(gapOverview(ctx).gaps.map((g) => g.gap_cell_id))
+    return reasons.filter(({ links }) => links.some((link) => gaps.has(link.gap_cell_id)))
   }],
   ['GET', new RegExp(`^/versions/${ID}/reasons$`), (ctx) => {
     const version = versionOf(ctx, ctx.params[0])
