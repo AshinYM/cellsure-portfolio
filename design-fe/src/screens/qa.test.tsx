@@ -90,7 +90,9 @@ test('올리지 못한 이유는 한 번만 말한다', async () => {
   renderApp('/upload?ledger=led-b', 'u-b1')
 
   fireEvent.change(await screen.findByLabelText('회신 파일'), { target: { files: [new File([''], '합성_손상.xlsx')] } })
-  fireEvent.click(screen.getByRole('button', { name: '업로드' }))
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: '업로드' })
+  await waitFor(() => expect(submit.disabled).toBe(false))
+  fireEvent.click(submit)
 
   const alert = (await screen.findByText(/업로드할 파일이 비어 있습니다/)).closest('[role="alert"]')!
   expect(alert.textContent!.match(/업로드되지 않았습니다/g)).toHaveLength(1)
