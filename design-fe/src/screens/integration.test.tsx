@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
@@ -31,8 +31,15 @@ test('검증 지표의 미연결 양식과 실행을 구분한다', async () => 
 test('경영기획은 회차 요약에서 검토 요청과 미제출 건을 바로 연다', async () => {
   renderApp('/home')
   const summary = await screen.findByRole('navigation', { name: '제출 상태' })
-  expect(within(summary).getByRole('link', { name: /검토 대기/ }).getAttribute('href')).toBe('/submissions?status=mine')
+  expect(within(summary).getByRole('link', { name: '검토 요청 0건' }).getAttribute('href')).toBe('/submissions?status=mine')
   expect(within(summary).getByRole('link', { name: /미제출/ }).getAttribute('href')).toBe('/submissions?status=미제출')
+})
+
+test('갭이 없는 월의 빈 화면에서 전체 기간을 복원한다', async () => {
+  renderApp('/gap-analysis?month=2026-06')
+  expect(await screen.findByText('선택한 기준월에 소명이 없습니다.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '전체 기간 보기' }))
+  expect(await screen.findByRole('table', { name: '갭 목록' })).toBeTruthy()
 })
 
 test('실서버가 조직별 금액을 제공하지 않으면 집계 금액과 출처만 표시한다', async () => {
@@ -49,5 +56,27 @@ test('실서버가 조직별 금액을 제공하지 않으면 집계 금액과 �
     expect(screen.queryByRole('img', { name: /조직별 구성/ })).toBeNull()
   } finally {
     spy.mockRestore()
+  }
+})
+
+test('전사 집계는 값 유형이 있는 응답에서 승인 추정과 월별 조정을 따로 보인다', async () => {
+  const server = installMockServer()
+  const original = api.aggregates
+  const response = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => ({
+    ...await original(id),
+    values: [
+      { period_month: '2026-04', account_key: '외주용역비', value_type: 'PLAN', approved_amount: '100', adjustment_amount: null, total_amount: '100' },
+      { period_month: '2026-04', account_key: '외주용역비', value_type: 'ESTIMATE', approved_amount: '110', adjustment_amount: null, total_amount: '110' },
+      { period_month: '2026-04', account_key: null, value_type: null, approved_amount: null, adjustment_amount: '-25', total_amount: '-25' },
+    ],
+  }))
+  try {
+    renderApp('/aggregates', 'u-p1', server)
+    const row = (await screen.findByRole('rowheader', { name: '계정별 승인 추정' })).closest('tr')!
+    expect(within(row).getByText('110')).toBeTruthy()
+    const adjustment = screen.getByRole('rowheader', { name: 'Contingency · 전사 조정' }).closest('tr')!
+    expect(within(adjustment).getByText('(25)')).toBeTruthy()
+  } finally {
+    response.mockRestore()
   }
 })

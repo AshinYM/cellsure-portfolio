@@ -592,7 +592,9 @@ test('전사 집계 비고는 이번 회차에 승인된 조직을 구분해 적
 test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직을 지정한다', async () => {
   const server = renderApp('/users')
 
-  fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
+  const newUser = await screen.findByRole('button', { name: '신규 사용자1' })
+  expect(screen.getAllByRole('rowheader')[0].contains(newUser)).toBe(true)
+  fireEvent.click(newUser)
   fireEvent.click(screen.getByLabelText('조직 담당자'))
   select('담당 조직 추가', 'org-d')
   fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))
@@ -729,12 +731,14 @@ test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 
   const server = installMockServer()
   localStorage.setItem('cellsure.mock.user', 'u-a1')
   await api.requestReview(versionId(server, 'led-a', 3), { reason_revision_ids: [], document_version_row_version: server.db.versions.find((v) => v.document_version_id === versionId(server, 'led-a', 3))!.document_version_row_version })
+  server.db.targets = [...server.db.targets].reverse()
   renderApp('/submissions', 'u-p1', server)
 
   expect(within(await screen.findByRole('group', { name: '내 차례' })).getByText('1')).toBeTruthy()
   expect(screen.getByRole('img', { name: '제출 진행: 검토 대기 1, 반려 1, 승인 1, 미제출 1' })).toBeTruthy()
   expect(screen.getByRole('group', { name: '소명 연결' }).textContent).toContain('2/6칸')
   expect(within(rowOf('ORG-A')).getByText('검토 요청됨 · 경영기획 차례')).toBeTruthy()
+  expect(screen.getAllByRole('rowheader')[0].textContent).toBe('ORG-A')
   // 표 안의 내 차례 단추는 옅은 채움이다. 진한 채움은 화면의 주 동작 하나에만 쓴다.
   expect(within(rowOf('ORG-A')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
   expect(within(rowOf('ORG-B')).getByText('새 버전을 기다리는 중 · 조직 차례')).toBeTruthy()

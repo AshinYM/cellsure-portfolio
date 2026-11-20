@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
@@ -21,7 +21,9 @@ test('경영기획 홈은 계정별 월별 집계를 먼저 보여 주고 금액
   renderApp('/')
   const summary = await screen.findByRole('table', { name: '계정별 전사 추정' })
   expect(location()).toBe('/home')
-  expect(within(summary).getByRole('columnheader', { name: '조정 후 추정' })).toBeTruthy()
+  expect(within(summary).getByRole('columnheader', { name: '추정' })).toBeTruthy()
+  expect(within(summary).queryByRole('columnheader', { name: '실적' })).toBeNull()
+  expect(within(summary).getAllByRole('rowheader').at(-1)?.textContent).toBe('미확정 계정')
   const month = screen.getByLabelText('금액 기준월')
   fireEvent.change(month, { target: { value: '2026-04-01' } })
   const account = within(summary).getByRole('rowheader', { name: '외주용역비' }).closest('tr')!
@@ -74,9 +76,49 @@ test('업무 홈은 계획과 가장 크게 벌어진 칸을 보이고, 누르�
   expect(cellBar()).toContain('계획 200')
 })
 
+test('경영기획 홈은 전사 추정과 계획 대비 갭을 같은 기준월로 바꾼다', async () => {
+  renderApp('/home')
+  const forecast = await screen.findByRole('table', { name: '계정별 전사 추정' })
+  const gaps = await screen.findByRole('table', { name: '계획 대비 큰 차이' })
+  expect(within(gaps).getByRole('link', { name: /지급수수료.*2026-05/ })).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText('금액 기준월'), { target: { value: '2026-04-01' } })
+
+  expect(within(forecast).getByText('640')).toBeTruthy()
+  expect(within(gaps).getByRole('link', { name: /외주용역비.*ORG-C.*2026-04/ })).toBeTruthy()
+  expect(within(gaps).queryAllByRole('link', { name: /2026-05/ })).toHaveLength(0)
+
+  fireEvent.click(screen.getByRole('link', { name: '전체 갭 분석' }))
+  const details = await screen.findByRole('table', { name: '갭 목록' })
+  expect((screen.getByLabelText('기준월') as HTMLInputElement).value).toBe('2026-04')
+  expect(within(details).queryAllByRole('button', { name: /2026-05/ })).toHaveLength(0)
+})
+
+test('승인본의 계획·실적·추정은 한 계정에서 비교하고 전사 조정은 별도로 보인다', async () => {
+  const aggregates = api.aggregates
+  const response = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => ({
+    ...await aggregates(id),
+    values: [
+      { period_month: '2026-05', account_key: '제품매출', value_type: 'PLAN', approved_amount: '100', adjustment_amount: null, total_amount: '100' },
+      { period_month: '2026-05', account_key: '제품매출', value_type: 'ACTUAL', approved_amount: '90', adjustment_amount: null, total_amount: '90' },
+      { period_month: '2026-05', account_key: '제품매출', value_type: 'ESTIMATE', approved_amount: '110', adjustment_amount: null, total_amount: '110' },
+      { period_month: '2026-05', account_key: null, value_type: null, approved_amount: null, adjustment_amount: '-25', total_amount: '-25' },
+    ],
+  }))
+  try {
+    renderApp('/home')
+    const table = await screen.findByRole('table', { name: '계정별 전사 추정' })
+    expect(within(table).getAllByRole('rowheader', { name: '제품매출' })).toHaveLength(1)
+    expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['100', '90', '110'])
+    expect(screen.getByText('전사 조정').parentElement?.textContent).toContain('(25)')
+  } finally {
+    response.mockRestore()
+  }
+})
+
 test('검토 요청이 들어오면 검토 대기 목록에서 제출 버전으로 이동할 수 있다', async () => {
   renderApp('/home', 'u-p1', await withReviewRequest())
-  const queue = await screen.findByRole('region', { name: '검토 대기' })
+  const queue = await screen.findByRole('region', { name: '제출 검토' })
   expect(within(queue).getByRole('link', { name: 'ORG-A 검토하기' }).getAttribute('href')).toMatch(/^\/versions\/.+\/gaps$/)
 })
 

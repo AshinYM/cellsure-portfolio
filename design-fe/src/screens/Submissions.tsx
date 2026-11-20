@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon'
 import { Async, Dialog, Empty, Guide, Page, Status, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { label, REVIEW_ACTION, WORKFLOW, workflowView } from '../domain/codes'
-import { formatDateTime } from '../domain/format'
+import { formatDateTime, formatMonthLong } from '../domain/format'
 
 export type Row = {
   submission: Submission
@@ -188,7 +188,7 @@ export function Submissions() {
   })
 
   return (
-    <Page title="제출 현황" purpose={isPlanning ? '이번 회차에 어느 조직이 파일을 냈는지, 어떤 제출이 검토를 기다리는지 봅니다.' : '내 조직이 이번 회차에 낸 파일의 상태와 지금 내가 할 일을 봅니다.'}>
+    <Page title="제출 현황" context={cycle && `${formatMonthLong(cycle.collection_cycle_collection_month)} 회차`}>
       {cycle ? <Async state={state}>
         {(submissions) => {
           const rows = submissions.map((s) => toRow(s, orgName(s.ledger.organization_id), orgMembers(s.ledger.organization_id)))
@@ -224,16 +224,14 @@ function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
   const mine = rows.filter((row) => needsMe(row, isPlanning)).length
   const submitted = rows.filter((row) => row.latest).length
   const [gapCells, linkedCells] = [rows.reduce((sum, row) => sum + row.gapCells, 0), rows.reduce((sum, row) => sum + row.linkedCells, 0)]
-  const note = mine > 0
-    ? (isPlanning ? '검토 요청이 들어와 판단을 기다리는 제출입니다.' : '소명을 쓰거나 새 버전을 올려야 하는 제출입니다.')
-    : undefined
+  const actionNote = isPlanning ? '검토 요청 접수' : '소명을 쓰거나 새 버전을 올려야 하는 제출입니다.'
   return (
     <Stats>
-      <Stat label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={note} />
-      <Stat label="제출 진행" value={`${submitted}/${rows.length}`} unit="곳 제출">
+      <Stat label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={mine > 0 ? actionNote : undefined} />
+      <Stat label="제출 진행" value={`${submitted}/${rows.length}`} unit="건">
         <StackBar label="제출 진행" segments={STATUSES.map((status) => ({ label: status, value: rows.filter((row) => row.status === status).length, tone: TONE[status] ?? 'muted' }))} />
       </Stat>
-      <Stat label="소명 연결" value={`${linkedCells}/${gapCells}`} unit="칸" note="갭이 있는 칸 가운데 소명이 붙은 칸입니다.">
+      <Stat label="소명 연결" value={`${linkedCells}/${gapCells}`} unit="칸" note="소명 있는 칸 / 전체 갭">
         <Progress ratio={gapCells > 0 ? linkedCells / gapCells : 0} />
       </Stat>
     </Stats>
@@ -242,6 +240,7 @@ function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
 
 function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning: boolean; onPing: (row: Row) => void }) {
   if (rows.length === 0) return <Empty title="조건에 맞는 제출이 없습니다" />
+  const orderedRows = isPlanning ? rows.toSorted((a, b) => Number(needsMe(b, true)) - Number(needsMe(a, true))) : rows
   return (
     <div className="table-wrap">
       <table className="data actions-last submission-table" aria-label="회차별 제출 현황">
@@ -249,7 +248,7 @@ function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning
           <tr><th>조직</th>{isPlanning && <th>책임 정·부</th>}<th>원장 · 최신 버전</th><th>진행</th><th>소명 연결 / 갭 셀</th><th>최근 알림</th><th>할 일</th></tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {orderedRows.map((row) => (
             <Rows key={row.submission.target.cycle_target_id} row={row} attention={needsMe(row, isPlanning)} showMembers={isPlanning}>
               <RowActions row={row} isPlanning={isPlanning} onPing={onPing} />
             </Rows>
