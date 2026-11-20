@@ -592,7 +592,9 @@ test('전사 집계 비고는 이번 회차에 승인된 조직을 구분해 적
 test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직을 지정한다', async () => {
   const server = renderApp('/users')
 
-  fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
+  const newUser = await screen.findByRole('button', { name: '신규 사용자1' })
+  expect(screen.getAllByRole('rowheader')[0].contains(newUser)).toBe(true)
+  fireEvent.click(newUser)
   fireEvent.click(screen.getByLabelText('조직 담당자'))
   select('담당 조직 추가', 'org-d')
   fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
@@ -31,8 +31,15 @@ test('검증 지표의 미연결 양식과 실행을 구분한다', async () => 
 test('경영기획은 회차 요약에서 검토 요청과 미제출 건을 바로 연다', async () => {
   renderApp('/home')
   const summary = await screen.findByRole('navigation', { name: '제출 상태' })
-  expect(within(summary).getByRole('link', { name: /검토 대기/ }).getAttribute('href')).toBe('/submissions?status=mine')
+  expect(within(summary).getByRole('link', { name: '검토 요청 0건' }).getAttribute('href')).toBe('/submissions?status=mine')
   expect(within(summary).getByRole('link', { name: /미제출/ }).getAttribute('href')).toBe('/submissions?status=미제출')
+})
+
+test('갭이 없는 월의 빈 화면에서 전체 기간을 복원한다', async () => {
+  renderApp('/gap-analysis?month=2026-06')
+  expect(await screen.findByText('선택한 기준월에 소명이 없습니다.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '전체 기간 보기' }))
+  expect(await screen.findByRole('table', { name: '갭 목록' })).toBeTruthy()
 })
 
 test('실서버가 조직별 금액을 제공하지 않으면 집계 금액과 출처만 표시한다', async () => {

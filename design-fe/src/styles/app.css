@@ -477,10 +477,13 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 
 .finance-home { display: grid; gap: 24px; min-width: 0; }
 .finance-analysis { display: grid; gap: 16px; min-width: 0; }
+.planning-period { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+.planning-review-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
 .planning-home .amount-period { margin: 0; }
 .finance-review { min-width: 0; }
 @media (min-width: 1120px) {
   .planning-home { grid-template-columns: minmax(0, 1fr) minmax(260px, 27%); align-items: start; }
+  .planning-review-link { display: none; }
 }
 .home-section { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 .home-section-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
@@ -514,10 +517,11 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .month-adjustment dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
 .month-adjustment small { font-weight: 400; color: var(--muted); }
 .submission-links, .review-queue { display: grid; }
-.submission-links a, .review-queue a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 8px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
-.submission-links a { grid-template-columns: minmax(0, 1fr) auto auto; }
+.submission-links a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 8px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.submission-links > a { grid-template-columns: minmax(0, 1fr) auto auto; }
 .submission-links strong { font-variant-numeric: tabular-nums; color: var(--brand-strong); }
-.review-queue { margin: 14px 0 0; padding: 0; list-style: none; }
+.review-queue { margin: 0; padding: 0; list-style: none; }
+.review-queue a { padding-inline-start: 16px; background: var(--surface); }
 .review-queue small { display: block; margin-top: 3px; color: var(--muted); overflow-wrap: anywhere; }
 .review-queue-action { display: inline-flex; align-items: center; gap: 2px; color: var(--brand-strong); white-space: nowrap; }
 .submission-links a:hover, .review-queue a:hover { background: var(--surface); }
@@ -586,12 +590,10 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 
 /* 갭 분석: 표 옆에 상세. 자리가 모자라면 상세가 표 아래로 내려가고, 그래도 좁으면 표 안에서 가로로 민다(글자를 자르지 않는다) */
 .gap-layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
-.gap-layout > .gaps-wrap { flex: 1000 1 720px; min-width: 0; overflow-x: auto; }
+.gap-layout > .gaps-wrap { flex: 1000 1 720px; min-width: 0; container-type: inline-size; }
 .gap-layout > .detail { flex: 1 1 340px; }
 /* Astryx 표는 스크롤 래퍼 안에 table을 두므로 직계 자식(>)으로는 걸리지 않는다. */
 .gaps-wrap .gaps { min-width: 720px; }
-/* 상세가 표 아래로 내려간 폭에서는 표를 더 넓게 밀어 기간·소명 칸 글자가 칸 밖으로 나가지 않게 한다 */
-@media (max-width: 1080px) { .gaps-wrap .gaps { min-width: 820px; } }
 /* 막대는 고정 폭 대신 칸 너비를 따라가 좁은 열에서 잘리지 않는다 */
 .gaps .delta-bar { width: 100%; }
 /* 할 일 칸은 표를 가로로 밀어도 오른쪽에 붙어 있다 */
@@ -633,6 +635,8 @@ table.data td.wrap.muted { min-width: 120px; }
   .composition > div + div > dt { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
   .composition .sum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
   .composition .sum b { margin-left: auto; }
+}
+@media (max-width: 1080px) {
   :is(.submission-table, .reason-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   :is(.submission-table, .reason-table), :is(.submission-table, .reason-table) tbody { display: block; }
   :is(.submission-table, .reason-table) tr { display: grid; padding: 12px 16px; border-bottom: 1px solid var(--line); }
@@ -647,6 +651,29 @@ table.data td.wrap.muted { min-width: 120px; }
   table:is(.submission-table, .reason-table) tr.attention > :first-child { box-shadow: none; }
 }
 
+@media (min-width: 701px) and (max-width: 1080px) {
+  .submission-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  .submission-table :is(th, td:last-child) { grid-column: 1 / -1; }
+}
+
 @media (max-width: 700px) {
   .reason-table td[data-label] { overflow-wrap: anywhere; }
+  .prime-amount-table :is(th, td):is(:first-child, .num) { padding-inline: 8px; }
+  .prime-amount-table th:first-child { white-space: normal; }
+}
+
+@container (width < 720px) {
+  .gaps-wrap .gaps { min-width: 0; }
+  .gaps colgroup, .gaps .gap-bar-cell, .gap-bar-key { display: none; }
+  .gaps thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .gaps, .gaps tbody { display: block; }
+  .gaps tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+  .gaps tbody tr.picked { background: var(--sage); }
+  .gaps tbody tr:last-child { border-bottom: 0; }
+  /* Astryx measures the hidden column headers. The compact rows use grid tracks instead. */
+  .gaps tbody :is(th, td) { width: auto !important; max-width: none !important; }
+  .gaps tbody th { grid-column: 1 / -1; }
+  .gaps tbody th button { min-height: 44px; white-space: normal; }
+  .gaps tbody td[data-label] { min-width: 0; padding: 6px 12px; border: 0; text-align: start; white-space: normal; }
+  .gaps tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: var(--fs-1); }
 }

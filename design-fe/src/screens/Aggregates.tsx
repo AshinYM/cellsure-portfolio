@@ -31,24 +31,24 @@ function AggregateTable({ data, account }: { data: Loaded; account: string }) {
     <>
       {!aggregate.organization_values && <p className="hint muted">조직별 금액 상세는 제공되지 않습니다.</p>}
       <div className="table-wrap tall">
-        <table className="data">
+        <table className="data prime-amount-table">
           <thead>
-            <tr><th>조직</th><th>사용 버전</th><th>비고</th>{months.map((m) => <th key={m} className="num">{formatMonth(m)}</th>)}</tr>
+            <tr><th>조직</th>{months.map((m) => <th key={m} className="num">{formatMonth(m)}</th>)}<th>사용 버전</th><th>비고</th></tr>
           </thead>
           <tbody>
             {aggregate.used_versions.map((used) => (
               <tr key={used.ledger.ledger_id}>
                 <th scope="row">{orgName(used.ledger.organization_id)}</th>
+                {months.map((m) => <td key={m} className="num">{used.version ? formatAmount(orgAmount(used.ledger.ledger_id, m)) : '—'}</td>)}
                 <td>{used.version ? <Link to={`/ledgers/${used.ledger.ledger_id}`}>v{used.version.document_version_version_no}</Link> : '—'}{used.review_event && <span className="muted"> · {formatDateTime(used.review_event.review_event_acted_at)} 승인</span>}</td>
                 <td className="muted">{usedNote(used, submissions)}</td>
-                {months.map((m) => <td key={m} className="num">{used.version ? formatAmount(orgAmount(used.ledger.ledger_id, m)) : '—'}</td>)}
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr className="total"><th scope="row" colSpan={3}>{typed ? '계정별 승인 추정' : '조직 승인분 합계'}</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.approved_amount)}</td>)}</tr>
-            <tr><th scope="row" colSpan={3}>Contingency <span className="muted">· 전사 조정</span></th>{months.map((m) => <td key={m} className="num">{formatAmount(adjustment(m))}</td>)}</tr>
-            {!typed && <tr className="grand"><th scope="row" colSpan={3}>조정 후 전사 추정</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.total_amount)}</td>)}</tr>}
+            <tr className="total"><th scope="row">{typed ? '계정별 승인 추정' : '조직 승인분 합계'}</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.approved_amount)}</td>)}<td colSpan={2} /></tr>
+            <tr><th scope="row">Contingency <span className="muted">· 전사 조정</span></th>{months.map((m) => <td key={m} className="num">{formatAmount(adjustment(m))}</td>)}<td colSpan={2} /></tr>
+            {!typed && <tr className="grand"><th scope="row">조정 후 전사 추정</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.total_amount)}</td>)}<td colSpan={2} /></tr>}
           </tfoot>
         </table>
       </div>

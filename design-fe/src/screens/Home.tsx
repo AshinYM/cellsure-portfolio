@@ -14,6 +14,12 @@ import { accountsOf, adjustmentOf, monthsOf, pick } from './aggregateShared'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
 const PLAN_GAP_LIMIT = 5
+const UNMAPPED_ACCOUNT = '(조회 실패)'
+const FORECAST_COLUMNS = [
+  { code: VALUE_TYPE.PLAN, label: '계획' },
+  { code: VALUE_TYPE.ACTUAL, label: '실적' },
+  { code: VALUE_TYPE.ESTIMATE, label: '추정' },
+]
 const unexplained = (row: Row) => row.gapCells - row.linkedCells
 const isApproved = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED
 
@@ -46,7 +52,8 @@ function AmountMonth({ months, month, onChange }: { months: string[]; month: str
 
 function Forecast({ values, month }: { values: AggregateValue[]; month: string }) {
   const amounts = values.filter((value) => formatMonth(value.period_month) === formatMonth(month))
-  const accounts = accountsOf(amounts)
+  const accounts = accountsOf(amounts).toSorted((a, b) => Number(a === UNMAPPED_ACCOUNT) - Number(b === UNMAPPED_ACCOUNT))
+  const columns = FORECAST_COLUMNS.filter(({ code }) => code === VALUE_TYPE.ESTIMATE || amounts.some((value) => value.value_type === code && value.approved_amount != null))
   const adjustment = adjustmentOf(amounts, month)
   const approved = (account: string, type: string) => formatAmount(pick(amounts, account, month, type)?.approved_amount)
   return (
@@ -58,13 +65,13 @@ function Forecast({ values, month }: { values: AggregateValue[]; month: string }
       {accounts.length === 0 ? <p className="amount-note">선택한 월의 승인 금액이 없습니다.</p> : (
         <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="계정별 추정 금액">
           <table className="data" aria-labelledby="home-forecast">
-            <thead><tr><th scope="col">계정</th><th scope="col" className="num">계획</th><th scope="col" className="num">실적</th><th scope="col" className="num amount-focus">추정</th></tr></thead>
+            <thead><tr><th scope="col">계정</th>{columns.map(({ code, label }) => (
+              <th key={code} scope="col" className={code === VALUE_TYPE.ESTIMATE ? 'num amount-focus' : 'num'}>{label}</th>
+            ))}</tr></thead>
             <tbody key={month}>{accounts.map((account) => (
               <tr key={account}>
-                <th scope="row">{account}</th>
-                <td className="num">{approved(account, VALUE_TYPE.PLAN)}</td>
-                <td className="num">{approved(account, VALUE_TYPE.ACTUAL)}</td>
-                <td className="num amount-focus">{approved(account, VALUE_TYPE.ESTIMATE)}</td>
+                <th scope="row">{account === UNMAPPED_ACCOUNT ? '미확정 계정' : account}</th>
+                {columns.map(({ code }) => <td key={code} className={code === VALUE_TYPE.ESTIMATE ? 'num amount-focus' : 'num'}>{approved(account, code)}</td>)}
               </tr>
             ))}</tbody>
           </table>
@@ -109,18 +116,18 @@ function ReviewQueue({ rows, back }: { rows: Row[]; back: Back }) {
     <section className="home-section" aria-labelledby="home-review">
       <header className="home-section-head"><h2 id="home-review">제출 검토</h2></header>
       <nav className="submission-links" aria-label="제출 상태">
-        <Link to="/submissions?status=mine"><span>검토 대기</span><strong>{waiting.length}건</strong><Icon name="chevron-right" size={16} /></Link>
-        <Link to="/submissions?status=미제출"><span>미제출</span><strong>{rows.filter((row) => !row.latest).length}건</strong><Icon name="chevron-right" size={16} /></Link>
+        <Link to="/submissions?status=mine"><span>검토 요청</span>{' '}<strong>{waiting.length}건</strong><Icon name="chevron-right" size={16} /></Link>
+        {waiting.length > 0 && <ul className="review-queue">{waiting.map((row) => {
+          const version = row.latest!
+          return <li key={row.submission.target.cycle_target_id}>
+            <Link to={`/versions/${version.document_version_id}/gaps`} state={{ back }} aria-label={`${row.organization} 검토하기`}>
+              <span><b>{row.submission.ledger.ledger_name}</b><small>v{version.document_version_version_no} · 소명 {row.linkedCells}/{row.gapCells}칸</small></span>
+              <span className="review-queue-action">검토하기 <Icon name="chevron-right" size={16} /></span>
+            </Link>
+          </li>
+        })}</ul>}
+        <Link to="/submissions?status=미제출"><span>미제출</span>{' '}<strong>{rows.filter((row) => !row.latest).length}건</strong><Icon name="chevron-right" size={16} /></Link>
       </nav>
-      {waiting.length > 0 && <ul className="review-queue">{waiting.map((row) => {
-        const version = row.latest!
-        return <li key={row.submission.target.cycle_target_id}>
-          <Link to={`/versions/${version.document_version_id}/gaps`} state={{ back }} aria-label={`${row.organization} 검토하기`}>
-            <span><b>{row.organization}</b><small>{row.submission.ledger.ledger_name} · v{version.document_version_version_no} · 소명 {row.linkedCells}/{row.gapCells}칸</small></span>
-            <span className="review-queue-action">검토하기 <Icon name="chevron-right" size={16} /></span>
-          </Link>
-        </li>
-      })}</ul>}
       <div className="queue-footer">
         <Link to="/submissions">전체 제출 현황</Link>
       </div>
@@ -146,17 +153,20 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
   const months = availableMonths.length ? availableMonths : [preferred]
   const { month, defaultMonth, setSelected } = useAmountMonth(months, preferred, params.get('month') ?? '')
   const back = month === defaultMonth ? BACK : { ...BACK, to: `/home?month=${formatMonth(month)}` }
+  const rows = (submissions.data ?? []).map((submission) => toRow(submission, orgName(submission.ledger.organization_id), orgMembers(submission.ledger.organization_id)))
+  const reviewCount = rows.filter((row) => needsMe(row, true)).length
   return (
     <div className="finance-home planning-home">
       <div className="finance-analysis">
-        <AmountMonth months={months} month={month} onChange={setSelected} />
+        <div className="planning-period">
+          <AmountMonth months={months} month={month} onChange={setSelected} />
+          {reviewCount > 0 && <Link to="/submissions?status=mine" className="planning-review-link">검토 요청 {reviewCount}건 보기</Link>}
+        </div>
         <Async state={aggregate}>{({ values }) => <Forecast values={values} month={month} />}</Async>
         <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month))} submissions={submissions.data ?? []} month={month} back={back} />}</Async>
       </div>
       <aside className="finance-review">
-        <Async state={submissions}>{(data) => data.length
-          ? <ReviewQueue rows={data.map((submission) => toRow(submission, orgName(submission.ledger.organization_id), orgMembers(submission.ledger.organization_id)))} back={back} />
-          : <NoTargets />}</Async>
+        <Async state={submissions}>{() => rows.length ? <ReviewQueue rows={rows} back={back} /> : <NoTargets />}</Async>
       </aside>
     </div>
   )

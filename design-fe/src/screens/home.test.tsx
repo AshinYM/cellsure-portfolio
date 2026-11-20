@@ -22,6 +22,8 @@ test('경영기획 홈은 계정별 월별 집계를 먼저 보여 주고 금액
   const summary = await screen.findByRole('table', { name: '계정별 전사 추정' })
   expect(location()).toBe('/home')
   expect(within(summary).getByRole('columnheader', { name: '추정' })).toBeTruthy()
+  expect(within(summary).queryByRole('columnheader', { name: '실적' })).toBeNull()
+  expect(within(summary).getAllByRole('rowheader').at(-1)?.textContent).toBe('미확정 계정')
   const month = screen.getByLabelText('금액 기준월')
   fireEvent.change(month, { target: { value: '2026-04-01' } })
   const account = within(summary).getByRole('rowheader', { name: '외주용역비' }).closest('tr')!

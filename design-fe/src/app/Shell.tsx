@@ -129,7 +129,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <InternationalizationProvider locale="ko-KR" messages={{ 'ko-KR': koKR }}>
       <LinkProvider component={RouterLink}>
         <AstryxTheme theme={neutralTheme} mode={theme}>
-          <AppShell topNav={topNav} mobileNav={{ isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} />}>
+          <AppShell topNav={topNav} mobileNav={{ breakpoint: 'lg', isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} />}>
             {children}
             {(showGuide || pathname === '/welcome') && <Welcome onClose={closeGuide} />}
           </AppShell>
