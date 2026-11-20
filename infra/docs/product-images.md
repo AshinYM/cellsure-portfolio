@@ -56,12 +56,12 @@ harbor.skala-gj.com/g1-3/backend:<전체커밋SHA>-<run_id>-<run_attempt>
 1. 두 서비스의 성공한 main 실행과 이미지 digest를 확인한다.
 2. [배포 예시](../k8s/product/README.md)의 검토 경로에서 해당 서비스를 digest 참조로
    교체한다. 같은 이미지의 태그만 다시 덮어쓰지 않는다.
-3. 배포 설정 PR에 이미지 source SHA·digest·CI 링크와 RDS/S3 준비 상태를 적고 리뷰한다.
-4. 최종 main 병합 후 캠퍼스 네트워크에서 승인한 커밋을 체크아웃하고
+3. 배포 설정 PR에 이미지 source SHA·digest·CI 링크와 RDS/S3 준비 상태를 적고 변경 내용과 검사 결과를 확인한다.
+4. 최종 main 병합 후 캠퍼스 네트워크에서 해당 배포 커밋을 체크아웃하고
    [kubectl 배포 절차](deployment-operations.md#1-배포-전후-점검)에 따라 production overlay를 적용한다.
 
 이미지 게시 도구는 Harbor 이미지 게시와 검증을 담당한다.
-main 병합 전담·작성자 외 리뷰 절차를 그대로 유지한다.
+main 최종 병합과 테스트·빌드 검증은 [저장소 협업 규칙](../../CONTRIBUTING.md)을 따른다.
 
 ## 확인과 문제 해결
 
