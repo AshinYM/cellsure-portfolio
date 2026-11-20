@@ -1,6 +1,8 @@
 package com.g1_3.cellsure.global;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -8,14 +10,22 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.g1_3.cellsure.global.config.JacksonConfig;
 import com.g1_3.cellsure.global.entity.RowVersions;
@@ -23,6 +33,7 @@ import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 import com.g1_3.cellsure.global.response.ApiResponse;
 
+@ExtendWith(OutputCaptureExtension.class)
 @AutoConfigureMockMvc(addFilters = false)
 @WebMvcTest(controllers = GlobalWebContractTest.ContractTestController.class)
 @Import({JacksonConfig.class, GlobalWebContractTest.ContractTestController.class})
@@ -90,6 +101,38 @@ class GlobalWebContractTest {
                 .andExpect(jsonPath("$.error.message").value(ErrorCode.INTERNAL_ERROR.defaultMessage()));
     }
 
+    @Test
+    void 업로드에_file_파트가_없으면_INVALID_REQUEST다() throws Exception {
+        mockMvc.perform(multipart("/test/upload").param("ledger_id", "1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void 업로드_크기를_넘으면_INVALID_REQUEST와_크기_안내다() throws Exception {
+        mockMvc.perform(get("/test/too-large"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.error.message").value("업로드 파일이 허용 크기를 넘었습니다."));
+    }
+
+    @Test
+    void 업무_예외는_요청_경로와_코드를_서버_로그에_남긴다(CapturedOutput output) throws Exception {
+        mockMvc.perform(get("/test/self-review"));
+
+        assertThat(output).contains("GET /test/self-review").contains("403 SELF_REVIEW_FORBIDDEN");
+    }
+
+    @Test
+    void 잘못된_요청은_예외_종류를_서버_로그에_남기고_예외_원문은_남기지_않는다(CapturedOutput output) throws Exception {
+        mockMvc.perform(get("/test/items/secret-value"));
+
+        assertThat(output).contains("GET /test/items/secret-value")
+                .contains("400 INVALID_REQUEST")
+                .contains("MethodArgumentTypeMismatchException")
+                .doesNotContain("Failed to convert");
+    }
+
     record Sample(Long sampleId, BigDecimal amount, int rowVersion) {
     }
 
@@ -125,6 +168,16 @@ class GlobalWebContractTest {
         @GetMapping("/test/boom")
         ApiResponse<Void> boom() {
             throw new IllegalStateException("민감 원문");
+        }
+
+        @PostMapping(value = "/test/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        ApiResponse<String> upload(@RequestPart("file") MultipartFile file) {
+            return ApiResponse.ok(file.getOriginalFilename());
+        }
+
+        @GetMapping("/test/too-large")
+        ApiResponse<Void> tooLarge() {
+            throw new MaxUploadSizeExceededException(1);
         }
     }
 }

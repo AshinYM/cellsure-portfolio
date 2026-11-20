@@ -18,14 +18,14 @@ docker push harbor.skala-gj.com/g1-3/postgres:17.11-amd64
 
 ## 배포
 
-EKS 적용 전 사용자 작업 브랜치에서 manifest 렌더링 및 server-side dry-run을 확인한다. 검증 후 ArgoCD 앱이 이 디렉터리를 포함하도록 배포 저장소 설정을 연결한다. 이 예시는 실제 클러스터에 자동 적용하지 않는다.
+이 경로는 RDS를 사용하는 제품 배포와 별도로 관리한다. PostgreSQL 변경이 승인되면 캠퍼스 네트워크에서 승인된 Git 커밋을 체크아웃하고, 매니페스트 렌더링과 서버 측 dry-run을 확인한다.
 
 ```sh
 kubectl kustomize infra/k8s/postgres
 kubectl --context g1-3 --namespace g1-3 apply --dry-run=server -k infra/k8s/postgres
 ```
 
-운영자에게 다음을 확인한 후 실제 동기화한다.
+운영자에게 아래 조건을 확인한 뒤 승인 범위에 맞춰 이 경로에 `kubectl apply -k`를 사용한다.
 
 - namespace의 `ebs-sc` StorageClass가 사용 가능하고 EBS/PVC 사용이 허용됨
 - `harbor-cred` Secret이 있고 위 PostgreSQL 이미지가 Harbor에 push됨
@@ -44,7 +44,7 @@ Backend Deployment에 다음 비밀 없는 환경 설정을 연결한다. 비밀
 | User | `cellsure` |
 | Password | Secret `cellsure-postgres-credentials`, key `POSTGRES_PASSWORD` |
 
-이 설정을 ArgoCD로 실제 반영한 뒤 다음을 점검한다.
+캠퍼스에서 설정을 적용한 뒤 다음을 점검한다.
 
 ```sh
 kubectl --context g1-3 --namespace g1-3 rollout status statefulset/cellsure-postgres --timeout=180s
@@ -53,6 +53,6 @@ kubectl --context g1-3 --namespace g1-3 get statefulset,pod,service,pvc -l app.k
 
 ## 데이터와 복구
 
-StatefulSet/PVC를 GitOps에서 제거하지 않는다. Pod 재생성은 PVC를 재부착하지만 PVC는 백업이 아니다. 앱 합성 데이터로 DB dump를 별도 보관하고, 새 빈 DB로 restore 후 행/값이 일치하는지 확인한다. EKS 노드 일일 중지와 재기동 뒤에도 PVC가 다시 연결되는지 검증한다. 8Gi 초과가 예상되면 사용량 근거로 운영진과 조정하고 임의로 PVC 크기를 늘리지 않는다.
+StatefulSet과 PVC의 설정은 Git에서 관리한다. Pod 재생성 때 PVC가 다시 붙는다. 백업은 앱 합성 데이터의 DB dump를 별도로 보관하고, 새 빈 DB에 복원해 행과 값이 일치하는지 확인하는 방식으로 검증한다. EKS 노드 일일 중지와 재기동 뒤에도 PVC가 다시 연결되는지 검증한다. 8Gi 초과가 예상되면 사용량 근거로 운영진과 조정하고 임의로 PVC 크기를 늘리지 않는다.
 
 이 설정은 StatefulSet 단일 복제본과 PVC를 포함한다. 자동 백업·고가용성·시점 복구를 제공하지 않는다. pgvector 확장은 이번 MVP DB에 설치하지 않는다. AI/Data가 고도화에서 필요성을 확인하면 별도 확장·이미지·마이그레이션 검토를 한다.
