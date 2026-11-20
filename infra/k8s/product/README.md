@@ -5,33 +5,27 @@
 
 CELL-24·CELL-123 / FR-M8-01·05의 제품 배포 설정이다.
 
-## Argo CD 첫 동기화
+## 캠퍼스 kubectl 배포
 
-[Application 설정 예시](application.first-release.yaml.example)의 프로젝트와 대상 네임스페이스는 `g1-3`이며
-소스는 `main`의 [`infra/k8s/product/first-release`](first-release/) 경로다.
-등록 시 Argo CD 관리 네임스페이스와 프로젝트 권한을 확인한다. 이 경로가 병합된 뒤
-검토한 커밋 SHA로 수동 Sync한다. 이 revision은 FE·BE Deployment와 내부 Service를 만들며
-복제본은 각각 0개다. 외부 라우팅은 별도 변경으로 반영한다.
+2026-11-19부터 캠퍼스 네트워크에서 `kubectl`로 운영 워크로드를 관리한다.
+기존 워크로드는 [운영 Kustomize](production/)의 동일한 이름과 네임스페이스로 이어서 관리한다.
+운영 overlay는 FE·BE Deployment와 Service, Ingress를 묶고 FE·BE의 복제본을 각각 1개로 선언한다.
+배포 순서와 확인 명령은 [배포 점검과 복구 리허설](../../docs/deployment-operations.md)을 따른다.
 
-FE·BE의 Linux amd64 이미지는 Harbor digest로 고정했다.
-[FE 이미지 CI](https://github.com/SKALA4-YS/CELLSURE/actions/runs/44045185466)와
-[BE 이미지 CI](https://github.com/SKALA4-YS/CELLSURE/actions/runs/44258002547)의 게시 결과를 사용한다.
-저장소 루트에서 `kubectl kustomize infra/k8s/product/first-release`로 첫 revision을 확인할 수 있다.
-
-초기 기동은 동일한 앱에서 `spec.source.kustomize.replicas`로 FE·BE를 각각 1개씩 올리고
-내부 Service 응답과 rollout을 확인한다. 이후 운영 전환 revision을 `main`에 반영하고
-앱 소스를 [`infra/k8s/product/production`](production/)으로 전환한다. 운영 경로가 두 복제본 수를
-선언하므로 앱의 임시 복제본 설정을 함께 제거한다. 동기화 차이에서 Ingress 생성만 남았는지
-확인하고 수동 Sync한다. 공개 주소에서 FE, `/api`, 운영 Google 로그인 흐름을 확인한다.
+[`first-release`](first-release/)는 운영 구성의 공통 기반이다. 이미지 digest는 이 경로의 FE·BE 매니페스트에서
+갱신한다. 이 기반을 단독으로 적용하면 복제본이 0개가 되므로 운영에는 `production` 경로를 사용한다.
 
 ## 구성
 
 - `/` → `cellsure-frontend:80` → Nginx 컨테이너8080. SPA 새로고침을 지원한다.
 - `/api` → `cellsure-backend:8080`. `/api`를 떼거나 callback 경로를 rewrite하지 않는다.
 - `g1-3.skala-gj.com`, 기존 인증서 Secret `team-tls`를 사용한다.
+- FE·BE는 내부 `ClusterIP` Service를 사용한다. 이미지 pull에는 `harbor-cred`를 사용한다.
 - 백엔드는 [기존 템플릿](../backend.yaml.example)의 RDS·OAuth Secret 및 S3 ConfigMap·IRSA 참조를 재사용한다.
-- FE requests50m/64Mi·limits200m/128Mi, BE requests300m/768Mi·limits700m/1Gi가 검토 시작값이다.
-  실제 사용량·동시 기동·롤링 업데이트와 기존 DB를 포함해 쿼터를 확인한다.
+- 현재 FE requests는 50m/64Mi, limits는 200m/128Mi이며 BE requests는 300m/768Mi,
+  limits는 700m/1Gi이다. 롤링 배포 전에는 [팀 쿼터](../../docs/deployment-operations.md#배포-전에-확인할-팀-쿼터)를 확인한다.
+- BE 이미지의 JVM은 `MaxRAMPercentage=70.0`을 사용한다. 캠퍼스 안내의 75%는 예시값이다.
+- Spring multipart 파일과 요청 크기의 코드 기본값은 20MB다. 운영에서 재정의할 경우 Ingress와 앱 양쪽을 확인한다.
 - 프론트 probe는 `/healthz`다. 백엔드는 같은 8080 포트에서 `/actuator/health/readiness`와
   `/actuator/health/liveness`를 사용한다. 이 설정은 [헬스체크가 main에 반영된 버전](https://github.com/SKALA4-YS/CELLSURE/pull/156) 이상의 백엔드 이미지와 함께 사용한다.
   Ingress의 백엔드 경로는 `/api`를 유지하고, Kubernetes가 Pod에 직접 헬스를 확인한다.
@@ -82,8 +76,8 @@ dry-run 결과는 스키마·admission 검증이며 실제 이미지 pull·앱 �
 2. 별도 테스트 DB에서 PostgreSQL18·Flyway·앱 기동을 검증하고, 운영 RDS의 기존 데이터·
    백업/복구·스키마 초기화 및 마이그레이션 적용 절차를 확정한다. Secret만 연결하고
    앱을 기동해도 Flyway가 DB를 변경할 수 있으므로 사전 확인 없이 기동하지 않는다.
-3. 현재 백엔드의 원본 저장은 LocalFileStorage다. 업무 업로드를 받기 전 S3 구현 이미지로
-   전환하고, IRSA·버킷 접근과 DB 버전 연결을 합성 파일로 확인한다. 실제 업무 데이터 수용 전
+3. 업무 업로드를 받기 전 S3 연동 이미지에서 IRSA·버킷 접근과 DB 버전 연결을 합성 파일로
+   확인한다. 실제 업무 데이터 수용 전
    운영 RDS의 팀 단위 복구 조건도 확정한다.
 4. Google callback·운영 세션·CSRF·초기 역할 설정을 확인한다. 비밀값은 기존 Secret에서 주입한다.
 5. `hello` 앱·Ingress 제거를 확인하고 위 조건을 충족한 revision에서 복제본을 각각 1로 바꾼다.
@@ -95,9 +89,8 @@ RDS·버킷·인증서를 만들거나 삭제하지 않는다. 현재 준비 단
 
 ## 운영과 종료
 
-실제 앱 등록 시 처음에는 수동 Sync로 검증한다. 포털에서 일반 자원을 끄기 전에
-ArgoCD 자동 동기화·selfHeal이 replica를 복구하지 않는지 확인한다. GPU는 별도로 끈다.
-변경한 이미지·설정은 Git에 남기고 롤백은 검증된 이전 revision으로 한다. 이전 이미지로
+다음 `kubectl apply -k`에서 Git에 선언된 설정이 반영된다. 운영 설정 변경은 Git에 남긴다.
+롤백에는 검증된 이전 배포 커밋을 사용한다. 이전 이미지로
 되돌리는 것만으로 DB 마이그레이션까지 되돌려졌다고 가정하지 않는다.
 
 참고: [RDS·S3 연결](../../docs/cloud-connections.md) · [Google 설정](../../docs/google-oauth.md) ·

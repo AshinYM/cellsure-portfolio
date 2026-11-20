@@ -1,5 +1,7 @@
 # 첫 배포 경로 확인
 
+> 2026-11-19 이전 초기 실험 기록입니다. GitHub의 `Hello deployment check`는 비활성화했습니다. 현재 제품 배포는 [캠퍼스 kubectl 절차](../../docs/deployment-operations.md)를 따릅니다.
+
 CELL-23/24의 사전 점검용 nginx입니다. 제품 앱·DB·S3·Harbor 이미지 Push 검증을 대신하지 않습니다.
 
 - ArgoCD project: `g1-3`
