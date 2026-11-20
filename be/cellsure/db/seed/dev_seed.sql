@@ -4,6 +4,7 @@
 -- 실행(be/cellsure에서, 마이그레이션을 마친 DB):
 --   psql -h localhost -d cellsure -v layout="$(cat src/main/resources/template-layouts/attachment1.json)" -f db/seed/dev_seed.sql
 -- 첨부2(연결 합산, CELL-129)도 쓰려면 -v layout2="$(cat src/main/resources/template-layouts/attachment2.json)"를 더한다.
+-- 첨부3(CELL-91)도 쓰려면 -v layout3="$(cat src/main/resources/template-layouts/attachment3.json)"를 더한다.
 --
 -- 다시 실행해도 이미 있는 행은 건너뛴다(자연 키 ON CONFLICT DO NOTHING).
 -- 값은 모두 합성이다. 갭 기준은 AI/Data 합성 프로필(ai-data/threshold_profile.json, SYN-01)을 따른다.
@@ -18,9 +19,14 @@
 -- db/seed/.env.org-keys.psql(.gitignore의 .env.*)에 \set org_a <코드> 다섯 줄로 두고 이 파일보다 먼저 읽힌다:
 --   psql ... -f db/seed/.env.org-keys.psql -f db/seed/dev_seed.sql
 -- 자리표시로 이미 넣은 DB에 다시 실행하면 자리표시 키를 넘긴 코드로 바꾼다.
+--
+-- 열린 회차는 open_month 하나다(기본 2026-09-01, S01 시연 기준월). FE는 열린 회차 가운데 가장 늦은 것을
+-- 지금 회차로 보므로(D-14 전 잠정) 12개를 다 열면 빈 12월 회차가 보인다. 닫힌 회차도 업로드·갭 계산은 되고,
+-- 리마인드만 열린 회차에 간다. S02처럼 다른 달을 볼 때는 -v open_month=2026-02-01처럼 넘기고 다시 실행한다.
 
 \set ON_ERROR_STOP on
 \if :{?org_a} \else \set org_a ORG-A \endif
+\if :{?open_month} \else \set open_month 2026-09-01 \endif
 \if :{?org_b} \else \set org_b ORG-B \endif
 \if :{?org_c} \else \set org_c ORG-C \endif
 \if :{?org_d} \else \set org_d ORG-D \endif
@@ -64,15 +70,20 @@ INSERT INTO templates (template_key, template_name, template_subject_kind, templ
 VALUES ('ATTACHMENT_1', '첨부1 OpEx·매출', 'TEAM', 'FULL_REVIEW')
 ON CONFLICT (template_key) DO NOTHING;
 
--- 업로드는 CONFIRMED 개정만 받는다(API-UP-03).
+-- 업로드는 가장 최근 CONFIRMED 개정을 쓴다(API-UP-03). 넘긴 설정과 같은 개정이 없으면 다음 번호로 새 개정을 더한다.
+-- 설정이 바뀐 뒤(11/18 줄 키 확정, GD-9) 다시 실행하면 새 개정이 생기고, 이미 올린 버전은 읽은 때의 개정을 그대로 가진다.
 INSERT INTO template_revisions (template_id, template_revision_revision_no, template_revision_mapping_rules,
                                 template_revision_status, confirmed_by_app_user_id, template_revision_confirmed_at,
                                 template_revision_gap_error_rules, created_by_app_user_id)
-SELECT t.template_id, 1, :'layout'::jsonb, 'CONFIRMED', u.app_user_id, now(), '{}'::jsonb, u.app_user_id
+SELECT t.template_id,
+       COALESCE((SELECT max(r.template_revision_revision_no) FROM template_revisions r
+                 WHERE r.template_id = t.template_id), 0) + 1,
+       :'layout'::jsonb, 'CONFIRMED', u.app_user_id, now(), '{}'::jsonb, u.app_user_id
 FROM templates t
 JOIN app_users u ON u.app_user_oauth_subject = 'dev-planner-1'
 WHERE t.template_key = 'ATTACHMENT_1'
-ON CONFLICT (template_id, template_revision_revision_no) DO NOTHING;
+  AND NOT EXISTS (SELECT 1 FROM template_revisions r
+                  WHERE r.template_id = t.template_id AND r.template_revision_mapping_rules = :'layout'::jsonb);
 
 -- 합성 프로필 SYN-01: 금액 20,000천원 초과 OR 증감률 5% 초과. Ping 규칙은 기본값이 없어 비운다(Q-C2, D-10).
 INSERT INTO gap_policies (gap_policy_revision_no, gap_policy_rate_threshold, gap_policy_amount_threshold,
@@ -123,16 +134,50 @@ WHERE o.organization_key = 'SUB-A'
 ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 \endif
 
+-- 첨부3 양식과 조직A의 첨부3 원장(2027 CapEx 경영계획). 승인 흐름 없이 업로드·적재·인식 결과까지만 쓴다(PARSE_ONLY, FR-E1-04).
+\if :{?layout3}
+INSERT INTO templates (template_key, template_name, template_subject_kind, template_workflow_scope)
+VALUES ('ATTACHMENT_3', '첨부3 CapEx 경영계획', 'TEAM', 'PARSE_ONLY')
+ON CONFLICT (template_key) DO NOTHING;
+
+INSERT INTO template_revisions (template_id, template_revision_revision_no, template_revision_mapping_rules,
+                                template_revision_status, confirmed_by_app_user_id, template_revision_confirmed_at,
+                                template_revision_gap_error_rules, created_by_app_user_id)
+SELECT t.template_id, 1, :'layout3'::jsonb, 'CONFIRMED', u.app_user_id, now(), '{}'::jsonb, u.app_user_id
+FROM templates t
+JOIN app_users u ON u.app_user_oauth_subject = 'dev-planner-1'
+WHERE t.template_key = 'ATTACHMENT_3'
+ON CONFLICT (template_id, template_revision_revision_no) DO NOTHING;
+
+INSERT INTO ledgers (organization_id, template_id, ledger_planning_year, ledger_name)
+SELECT o.organization_id, t.template_id, 2027, o.organization_name || ' 첨부3 2027'
+FROM organizations o
+JOIN templates t ON t.template_key = 'ATTACHMENT_3'
+WHERE o.organization_key = :'org_a'
+ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
+\endif
+
 -- 2026년 1~12월 회차. 회차 월 = manifest의 기준월(그 달까지 실적이 채워진 파일을 받는 회차)이다.
 -- S01 v2·v2r은 2026-09 회차, S02 월별 파일은 각 기준월 회차에 귀속한다. 마감은 다음 달 10일 18:00(합성 가정).
 -- 원장의 첫 파일(S01 v1, S02 첫 달)은 회차 없이 올려 승인한다. 원장의 첫 승인이 연초 계획 기준선이 된다.
 INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
                                collection_cycle_due_at, collection_cycle_status)
 SELECT 2026, m::date, p.gap_policy_id,
-       (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul', 'OPEN'
+       (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul',
+       CASE WHEN m::date = :'open_month'::date THEN 'OPEN' ELSE 'CLOSED' END
 FROM generate_series(TIMESTAMP '2026-01-01', TIMESTAMP '2026-12-01', INTERVAL '1 month') AS m
 JOIN gap_policies p ON p.gap_policy_revision_no = 1
 ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) DO NOTHING;
+
+-- 이미 넣은 DB에 다른 open_month로 다시 실행하면 그 달만 연다.
+UPDATE collection_cycles c
+SET collection_cycle_status = s.status,
+    collection_cycle_updated_at = now(),
+    collection_cycle_row_version = c.collection_cycle_row_version + 1
+FROM (SELECT collection_cycle_id,
+             CASE WHEN collection_cycle_collection_month = :'open_month'::date THEN 'OPEN' ELSE 'CLOSED' END AS status
+      FROM collection_cycles WHERE collection_cycle_planning_year = 2026) s
+WHERE c.collection_cycle_id = s.collection_cycle_id AND c.collection_cycle_status <> s.status;
 
 INSERT INTO cycle_targets (collection_cycle_id, ledger_id)
 SELECT c.collection_cycle_id, l.ledger_id

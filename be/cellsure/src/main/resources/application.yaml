@@ -37,6 +37,28 @@ server:
         secure: ${SESSION_COOKIE_SECURE:true}
         same-site: lax
 
+# Kubernetes probe(Infra 요청). 앱과 같은 포트의 /actuator/health/readiness·liveness만 연다.
+# Ingress는 /api만 넘기므로 외부에는 노출되지 않는다. 응답은 {"status":"UP"} 한 줄이고 구성 요소·상세는 내보내지 않는다.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      # Kubernetes 밖(로컬·Compose)에서도 같은 경로가 열리게 켠다.
+      probes:
+        enabled: true
+      show-components: never
+      show-details: never
+      group:
+        # readiness: 기동 완료 + DB 연결. 실패하면 503이라 요청만 끊기고 재시작하지 않는다.
+        readiness:
+          include: readinessState,db
+        # liveness: 앱 자체 상태만 본다. DB 장애가 Pod 재시작으로 이어지지 않게 db를 넣지 않는다.
+        liveness:
+          include: livenessState
+
 cellsure:
   auth:
     # 첫 로그인 때 경영기획으로 만들 Google 이메일(쉼표 구분, D-20 11/13 결정). 비우면 모두 역할 미지정으로 시작한다.
@@ -44,5 +66,8 @@ cellsure:
     # 개발·테스트 전용 X-User-Id 인증. 운영에서는 반드시 false.
     dev-user-header: ${CELLSURE_DEV_USER_HEADER:false}
   storage:
-    # 업로드 원본 보관 디렉터리. S3 연동(Infra CELL-77)이 정해지기 전까지 로컬·PVC 경로를 쓴다.
+    # 운영(EKS)은 S3에 원본을 둔다(CELL-77). 값은 ConfigMap s3-config, 인증은 ServiceAccount s3-access(IRSA)다.
+    s3-bucket: ${S3_BUCKET:}
+    s3-region: ${AWS_REGION:}
+    # S3_BUCKET이 비어 있으면(로컬·테스트) 이 디렉터리에 둔다. Pod 안 /tmp는 재시작하면 지워지므로 운영에 쓰지 않는다.
     local-dir: ${CELLSURE_STORAGE_DIR:${java.io.tmpdir}/cellsure-uploads}

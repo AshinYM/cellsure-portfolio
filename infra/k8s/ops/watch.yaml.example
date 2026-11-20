@@ -1,0 +1,60 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "v1", "kind": "ServiceAccount",
+      "metadata": {"name": "cellsure-ops-watch", "namespace": "g1-3"}
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role",
+      "metadata": {"name": "cellsure-ops-watch", "namespace": "g1-3"},
+      "rules": [
+        {"apiGroups": [""], "resources": ["pods", "services"], "verbs": ["get", "list"]},
+        {"apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["get", "list"]},
+        {"apiGroups": ["networking.k8s.io"], "resources": ["ingresses"], "verbs": ["get", "list"]}
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding",
+      "metadata": {"name": "cellsure-ops-watch", "namespace": "g1-3"},
+      "subjects": [{"kind": "ServiceAccount", "name": "cellsure-ops-watch", "namespace": "g1-3"}],
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "cellsure-ops-watch"}
+    },
+    {
+      "apiVersion": "apps/v1", "kind": "Deployment",
+      "metadata": {"name": "cellsure-ops-watch", "namespace": "g1-3"},
+      "spec": {
+        "replicas": 0,
+        "revisionHistoryLimit": 2,
+        "strategy": {"type": "Recreate"},
+        "selector": {"matchLabels": {"app": "cellsure-ops-watch"}},
+        "template": {
+          "metadata": {"labels": {"app": "cellsure-ops-watch"}},
+          "spec": {
+            "serviceAccountName": "cellsure-ops-watch",
+            "automountServiceAccountToken": true,
+            "imagePullSecrets": [{"name": "harbor-cred"}],
+            "securityContext": {"runAsNonRoot": true, "runAsUser": 10001, "runAsGroup": 10001,
+                                "fsGroup": 10001, "seccompProfile": {"type": "RuntimeDefault"}},
+            "containers": [{
+              "name": "watch",
+              "image": "REPLACE_WITH_OPS_WATCH_DIGEST_REFERENCE",
+              "args": ["--watch", "--interval", "60", "--state", "/state/watch.json",
+                       "--in-cluster", "--context", "in-cluster", "--namespace", "g1-3",
+                       "--base-url", "https://g1-3.skala-gj.com",
+                       "--frontend-image", "REPLACE_WITH_FRONTEND_DIGEST_REFERENCE",
+                       "--backend-image", "REPLACE_WITH_BACKEND_DIGEST_REFERENCE"],
+              "securityContext": {"readOnlyRootFilesystem": true, "allowPrivilegeEscalation": false,
+                                  "capabilities": {"drop": ["ALL"]}},
+              "resources": {"requests": {"cpu": "20m", "memory": "32Mi"},
+                            "limits": {"cpu": "100m", "memory": "128Mi"}},
+              "volumeMounts": [{"name": "state", "mountPath": "/state"}]
+            }],
+            "volumes": [{"name": "state", "emptyDir": {"sizeLimit": "16Mi"}}]
+          }
+        }
+      }
+    }
+  ]
+}

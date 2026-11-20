@@ -29,6 +29,8 @@ public enum ParseWarningCode {
     VALUE_UNDECIDED,
     /** 머리글이 없는 열(입력 칸이 아닌 곳)에 값이 있다(E24). 그 값은 읽지 않는다. */
     OUTSIDE_INPUT_CELL,
+    /** 연간·합계 칸이 그 줄 월 칸의 합과 다르거나, 월 값이 있는데 비어 있다(합계 수식 누락, 첨부2·3 파싱 가이드). */
+    SUM_MISMATCH,
     /** 확정 계획·마감 실적이 업로드 때 고정한 승인본과 다르다(F1~F3, FR-M2-18). 갭 계산 때 남기며 갭으로 보지 않는다. */
     CONFIRMED_VALUE_CHANGED
 }

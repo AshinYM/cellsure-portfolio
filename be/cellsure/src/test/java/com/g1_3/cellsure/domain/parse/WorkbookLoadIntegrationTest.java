@@ -113,7 +113,7 @@ class WorkbookLoadIntegrationTest {
                 .containsEntry("version_sheet_sheet_name", OPEX)
                 .containsEntry("organization_id", organizationId)
                 .containsEntry("data_row_account_key", "계정가")
-                .containsEntry("data_row_business_key", OPEX + "|T01|B100")
+                .containsEntry("data_row_business_key", OPEX + "|T01|B100|")
                 .containsEntry("data_row_source_row", 6)
                 .containsEntry("cell_value_period_kind", "MONTH")
                 .containsEntry("cell_value_value_type", "ACTUAL")
@@ -135,7 +135,7 @@ class WorkbookLoadIntegrationTest {
                 .containsEntry("cell_value_raw_value", null)
                 .containsEntry("cell_value_recognition_status", "RECOGNIZED");
         assertThat((BigDecimal) cellRow(result, "BC6").get("cell_value_normalized_value")).isEqualByComparingTo("0");
-        // 값이 하나도 없는 줄(10행)은 0으로 채우지 않는다.
+        // 값도 예산코드도 없는 줄(10행)은 0으로 채우지 않는다(D-08: 예산코드가 있으면 빈 줄도 남긴다).
         assertThat(jdbc.queryForObject("select count(*) from data_rows where parse_run_id = ? and data_row_source_row = 10",
                 Integer.class, result.parseRunId())).isZero();
     }
@@ -157,7 +157,7 @@ class WorkbookLoadIntegrationTest {
                 where r.parse_run_id = ? and s.version_sheet_sheet_name = ?
                 """, result.parseRunId(), SALES);
         assertThat(sales).containsEntry("organization_id", organizationId)
-                .containsEntry("data_row_business_key", SALES + "|사업부가|제품매출")
+                .containsEntry("data_row_business_key", SALES + "|사업부가|제품매출||")
                 .containsEntry("data_row_account_key", "제품매출");
     }
 
@@ -180,12 +180,13 @@ class WorkbookLoadIntegrationTest {
         // 두 줄이 같은 키를 가지면 버전 비교·갭 계산이 그 키를 짝짓지 않는다.
         LoadResult result = load();
 
-        assertThat(cellRow(result, "BB6")).containsEntry("data_row_business_key", OPEX + "|T01|B100");
-        assertThat(cellRow(result, "AT8")).containsEntry("data_row_business_key", OPEX + "|T01|B100");
+        // 실행과제Code(H)가 둘 다 비어 있어 확정 키(GD-9)로도 같다.
+        assertThat(cellRow(result, "BB6")).containsEntry("data_row_business_key", OPEX + "|T01|B100|");
+        assertThat(cellRow(result, "AT8")).containsEntry("data_row_business_key", OPEX + "|T01|B100|");
         assertThat(result.warnings()).filteredOn(w -> w.code() == ParseWarningCode.DUPLICATE_ROW_KEY)
                 .extracting(w -> w.cell() + ":" + w.detail())
-                .containsExactly("F6:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100",
-                        "F8:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100");
+                .containsExactly("F6:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100|",
+                        "F8:같은 줄 키가 6·8행에 겹칩니다: " + OPEX + "|T01|B100|");
     }
 
     @Test
@@ -206,6 +207,48 @@ class WorkbookLoadIntegrationTest {
                 select version_sheet_sheet_name || ':' || version_sheet_sheet_order || ':' || version_sheet_sheet_role
                 from version_sheets where parse_run_id = ? order by version_sheet_sheet_order
                 """, String.class, result.parseRunId())).containsExactly(OPEX + ":3:DETAIL", SALES + ":4:DETAIL");
+    }
+
+    @Test
+    void 시트_스냅샷에는_양식_설정과_화면_격자_모양이_같이_남는다() {
+        LoadResult result = load();
+
+        Map<String, Object> snapshot = jdbc.queryForMap("""
+                select version_sheet_layout_snapshot ->> 'sheet' as sheet,
+                       version_sheet_layout_snapshot ->> 'first_data_row' as first_data_row,
+                       version_sheet_layout_snapshot -> 'columns' ->> 0 as first_column,
+                       jsonb_array_length(version_sheet_layout_snapshot -> 'header_rows') as header_rows,
+                       version_sheet_layout_snapshot -> 'labels' ->> 'F6' as f6,
+                       version_sheet_layout_snapshot -> 'labels' ->> 'J9' as j9,
+                       version_sheet_layout_snapshot -> 'auto_filled' is not null as has_auto_filled
+                from version_sheets where parse_run_id = ? and version_sheet_sheet_name = ?
+                """, result.parseRunId(), OPEX);
+
+        // OpEx 머리글은 블록(4행)·월(5행) 두 행이고, 6행부터 본문이다.
+        assertThat(snapshot).containsEntry("sheet", OPEX).containsEntry("first_data_row", "6")
+                .containsEntry("header_rows", 2).containsEntry("f6", "T01").containsEntry("j9", "B200")
+                .containsEntry("has_auto_filled", true);
+        assertThat(snapshot.get("first_column")).isNotNull();
+    }
+
+    @Test
+    void 인식률_후보는_추정_머리글_블록을_빼고_예산코드가_있는_빈_줄을_넣어_센다() {
+        // D-08(AI/Data 11/19): OpEx '27년 추정 블록은 후보에서 빼되 칸은 그대로 적재한다. 예산코드가 있는 빈 줄은 0으로 후보에 넣는다.
+        byte[] bytes = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "BU", "'27년 추정", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AT6", 10).set(OPEX, "BV6", 20)
+                .set(OPEX, "F7", "T01").set(OPEX, "J7", "B200")
+                .bytes();
+
+        LoadResult result = loadService.load(versionId, templateRevisionId, new ByteArrayInputStream(bytes));
+
+        // 6행 '26년 12칸 + 7행 빈 줄 12칸. 6행 '27년 추정 12칸은 후보가 아니다.
+        assertThat(result.candidateCellCount()).isEqualTo(24);
+        assertThat(result.recognizedCellCount()).isEqualTo(24);
+        assertThat(cellRow(result, "BV6")).containsEntry("cell_value_raw_value", "20");
+        assertThat(cellRow(result, "AT7")).containsEntry("cell_value_raw_value", null)
+                .containsEntry("cell_value_recognition_status", "RECOGNIZED");
     }
 
     @Test
@@ -275,7 +318,7 @@ class WorkbookLoadIntegrationTest {
                 .set(OPEX, "F7", "T99").set(OPEX, "J7", "B100").set(OPEX, "AT7", 10)
                 .set(OPEX, "F8", "T01").set(OPEX, "J8", "B100").set(OPEX, "AT8", 20)
                 .set(OPEX, "F9", "T01").set(OPEX, "J9", "B200").set(OPEX, "AT9", "(1,000)")
-                .set(OPEX, "F10", "T01").set(OPEX, "J10", "B200")
+                .set(OPEX, "F10", "T01")
                 .block(SALES, 3, 4, "H", "'26년 계획", "연간 계획")
                 .set(SALES, "A5", "사업부가").set(SALES, "B5", "제품매출").set(SALES, "I5", 500)
                 .bytes();

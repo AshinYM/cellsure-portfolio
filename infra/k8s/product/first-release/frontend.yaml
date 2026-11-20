@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cellsure-frontend
+spec:
+  replicas: 0
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: cellsure-frontend
+  template:
+    metadata:
+      labels:
+        app: cellsure-frontend
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: harbor-cred
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: frontend
+          image: harbor.skala-gj.com/g1-3/frontend@sha256:74f9d5f1a9301a4b114658f8ca4a1de85f49ca756be3c8c3d1ca631bb9085e49
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+          volumeMounts:
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: temporary
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cellsure-frontend
+spec:
+  type: ClusterIP
+  selector:
+    app: cellsure-frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -137,7 +137,7 @@ public class AggregateQueryRepository {
                 from latest
                 join cell_values c on c.parse_run_id = latest.parse_run_id
                 join data_rows r on r.data_row_id = c.data_row_id and r.parse_run_id = c.parse_run_id
-                where r.data_row_dimensions ->> 'entity' = :entity and r.data_row_account_key in (:lines)
+                where r.data_row_dimensions ->> 'section' = :entity and r.data_row_account_key in (:lines)
                 """ + AMOUNT_CELLS + (periodMonth == null ? "" : " and c.cell_value_period_start = :monthStart") + """
                  group by 1, 2, 3
                 """;

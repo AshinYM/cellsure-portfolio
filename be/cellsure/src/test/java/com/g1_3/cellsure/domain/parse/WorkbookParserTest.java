@@ -4,6 +4,7 @@ import static com.g1_3.cellsure.domain.parse.TestWorkbook.OPEX;
 import static com.g1_3.cellsure.domain.parse.TestWorkbook.SALES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -108,7 +109,8 @@ class WorkbookParserTest {
         ParsedWorkbook result = parse(file, null);
 
         // 매출 시트는 파일에 없으므로 남기지 않는다. 순서는 0부터 센 시트 위치다(코드표 2개, 답안지 다음).
-        assertThat(result.sheets()).containsExactly(new ParsedWorkbook.ReadSheet(OPEX, 3));
+        assertThat(result.sheets()).extracting(ParsedWorkbook.ReadSheet::name, ParsedWorkbook.ReadSheet::order)
+                .containsExactly(tuple(OPEX, 3));
     }
 
     @Test
@@ -223,18 +225,76 @@ class WorkbookParserTest {
     }
 
     @Test
-    void 값이_하나도_없는_줄은_건너뛰고_값이_있는_줄의_빈_칸은_원본값_없이_남긴다() {
+    void 줄_키에_더할_칸은_A_B열처럼_앞뒤_공백만_빼고_읽고_빈_칸은_빈_글자로_둔다() {
+        // GD-9(11/18 PM 결정): 매출은 중분류·소분류(C·D), OpEx는 실행과제Code(H)를 줄 키에 더한다.
         byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
-                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
-                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "R6", 1)
-                .set(OPEX, "F7", "T02").set(OPEX, "J7", "B200")
+                .block(SALES, 3, 4, "H", "'25년 실적", "연간 계획")
+                .set(SALES, "A16", "사업부나").set(SALES, "B16", "관리분류가").set(SALES, "C16", " 중분류 ")
+                .set(SALES, "I16", 500)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "H6", "P-1").set(OPEX, "J6", "B100").set(OPEX, "AT6", 10)
                 .bytes();
 
         ParsedWorkbook result = parse(file, null);
 
-        assertThat(result.rows()).extracting(ParsedRow::sourceRow).containsExactly(6);
+        assertThat(row(result, SALES, 16).keyTexts()).containsExactly("중분류", "");
+        assertThat(row(result, OPEX, 6).keyTexts()).containsExactly("P-1");
+    }
+
+    @Test
+    void 값이_하나도_없는_줄은_건너뛰되_줄_키가_있으면_빈_칸까지_남긴다() {
+        // D-08(AI/Data 11/19): OpEx는 예산코드(J), 매출은 조직명·관리분류(A·B)가 있는 줄을 값이 비어도 인식률 후보로 본다.
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 계획")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "R6", 1)
+                .set(OPEX, "F7", "T02").set(OPEX, "J7", "B200")
+                .set(OPEX, "F8", "T01")
+                .block(SALES, 3, 4, "H", "'25년 실적", "연간 계획")
+                .set(SALES, "A16", "사업부나").set(SALES, "B16", "관리분류가")
+                .set(SALES, "A17", "사업부나")
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.rows()).extracting(ParsedRow::sheet, ParsedRow::sourceRow)
+                .containsExactly(tuple(OPEX, 6), tuple(OPEX, 7), tuple(SALES, 16));
         assertThat(cell(result, OPEX, "S6").rawValue()).isNull();
         assertThat(row(result, OPEX, 6).cells()).hasSize(12);
+        assertThat(row(result, OPEX, 7).cells()).hasSize(12).allMatch(c -> c.rawValue() == null && c.candidate());
+        assertThat(row(result, SALES, 16).cells()).hasSize(12).allMatch(c -> c.rawValue() == null);
+    }
+
+    @Test
+    void 값이_없는_줄은_코드표에_없는_코드라도_경고하지_않는다() {
+        // 양식에 조직명·관리분류만 미리 적힌 빈 줄은 고칠 값이 없다. 후보로는 세되 확인 필요 경고는 남기지 않는다.
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(SALES, 3, 4, "H", "'25년 실적", "연간 계획")
+                .set(SALES, "A16", "없는사업부").set(SALES, "B16", "관리분류가")
+                .set(SALES, "A17", "없는사업부").set(SALES, "B17", "관리분류가").set(SALES, "I17", 5)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.rows()).extracting(ParsedRow::sourceRow).containsExactly(16, 17);
+        assertThat(warningsAt(result, ParseWarningCode.CODE_NOT_FOUND)).containsExactly("A17");
+    }
+
+    @Test
+    void 추정_머리글_블록의_칸은_읽되_인식률_후보에서_뺀다() {
+        // D-08: OpEx '27년 추정 블록은 쓰지 않는 칸이라 후보가 아니다. '26년 실적 블록의 경계 뒤 추정 칸은 후보다.
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "BU", "'27년 추정", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "BC6", 10).set(OPEX, "BV6", 20)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(cell(result, OPEX, "BC6"))
+                .isEqualTo(new ParsedCell("BC6", YearMonth.of(2026, 10), ValueType.ESTIMATE, "10"));
+        assertThat(cell(result, OPEX, "BV6"))
+                .isEqualTo(new ParsedCell("BV6", YearMonth.of(2027, 1), ValueType.ESTIMATE, "20", false));
+        assertThat(row(result, OPEX, 6).cells()).hasSize(24).filteredOn(ParsedCell::candidate).hasSize(12);
     }
 
     @Test
