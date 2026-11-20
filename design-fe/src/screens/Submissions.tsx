@@ -140,9 +140,17 @@ function Filters({ rows, filter, onChange, isPlanning }: FilterProps) {
   )
 }
 
+export function submissionUploadPath({ ledger, target }: Submission): string {
+  const query = new URLSearchParams({ ledger: ledger.ledger_id })
+  if (ledger.plan_review_event_id != null) {
+    query.set('cycle', target.collection_cycle_id)
+    query.set('target', target.cycle_target_id)
+  }
+  return `/upload?${query}`
+}
+
 function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean; onPing: (row: Row) => void }) {
-  const ledgerId = row.submission.ledger.ledger_id
-  if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn tonal" to={`/upload?ledger=${ledgerId}`}>업로드</Link>
+  if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn tonal" to={submissionUploadPath(row.submission)}>업로드</Link>
   const versionPath = `/versions/${row.latest.document_version_id}`
   if (isPlanning) {
     if (!isPending(row)) return <Link className="btn" to={`${versionPath}/gaps`}>버전 열기</Link>
@@ -156,7 +164,7 @@ function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean
       </span>
     )
   }
-  if (row.rejection != null) return <Link className="btn tonal" to={`/upload?ledger=${ledgerId}`}>새 버전 올리기</Link>
+  if (row.rejection != null) return <Link className="btn tonal" to={submissionUploadPath(row.submission)}>새 버전 올리기</Link>
   return <Link className={isPending(row) && !row.requested ? 'btn tonal' : 'btn'} to={`${versionPath}/gaps`}>{isPending(row) ? '소명 작성' : '버전 열기'}</Link>
 }
 
@@ -181,7 +189,7 @@ export function Submissions() {
 
   return (
     <Page title="제출 현황" purpose={isPlanning ? '이번 회차에 어느 조직이 파일을 냈는지, 어떤 제출이 검토를 기다리는지 봅니다.' : '내 조직이 이번 회차에 낸 파일의 상태와 지금 내가 할 일을 봅니다.'}>
-      <Async state={state}>
+      {cycle ? <Async state={state}>
         {(submissions) => {
           const rows = submissions.map((s) => toRow(s, orgName(s.ledger.organization_id), orgMembers(s.ledger.organization_id)))
           if (rows.length === 0) return <Empty title="이 회차의 제출 대상이 없습니다" />
@@ -198,7 +206,7 @@ export function Submissions() {
             </>
           )
         }}
-      </Async>
+      </Async> : <Empty title={isPlanning ? '등록된 회차가 없습니다' : '조회할 수 있는 회차가 없습니다'} />}
       {pingTarget && (
         <Dialog title={`${pingTarget.organization}에 Ping을 보냅니다`} onClose={() => setPingTarget(null)} actions={<button type="button" className="btn primary" disabled={ping.busy} onClick={sendPing}>{ping.busy ? '보내는 중…' : 'Ping 보내기'}</button>}>
           <p>{pingTarget.organization} 책임 정·부 가운데 Ping 수신으로 설정된 사람에게 소명 요청 메일을 보냅니다.</p>
@@ -236,7 +244,7 @@ function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning
   if (rows.length === 0) return <Empty title="조건에 맞는 제출이 없습니다" />
   return (
     <div className="table-wrap">
-      <table className="data actions-last">
+      <table className="data actions-last submission-table" aria-label="회차별 제출 현황">
         <thead>
           <tr><th>조직</th>{isPlanning && <th>책임 정·부</th>}<th>원장 · 최신 버전</th><th>진행</th><th>소명 연결 / 갭 셀</th><th>최근 알림</th><th>할 일</th></tr>
         </thead>
@@ -258,14 +266,14 @@ function Rows({ row, attention, showMembers, children }: { row: Row; attention: 
     <>
       <tr className={attention ? 'attention' : undefined}>
         <th scope="row">{row.organization}</th>
-        {showMembers && <td className="muted wrap">{memberText(row.members) || '—'}</td>}
-        <td>
+        {showMembers && <td className="muted wrap" data-label="책임 정·부">{memberText(row.members) || '—'}</td>}
+        <td data-label="원장 · 최신 버전">
           <Link to={`/ledgers/${submission.ledger.ledger_id}`}>{submission.ledger.ledger_name}</Link> {latest && <span className="tag">v{latest.document_version_version_no}</span>}
-          <small>현재 반영 {row.currentNo ? `v${row.currentNo}` : '없음'}</small>
+          <small>현재 반영 {row.currentNo ? `v${row.currentNo}` : submission.ledger.current_review_event_id != null ? '이전 승인본' : '없음'}</small>
         </td>
-        <td><Status status={latest?.document_version_workflow_status} hasVersion={latest != null} /><small style={{ marginTop: 3 }}>{stageOf(row)}</small></td>
-        <td>{latest && row.gapCells > 0 ? <><span className="meter" aria-hidden="true"><i style={{ width: `${(row.linkedCells / row.gapCells) * 100}%` }} /></span>{row.linkedCells} / {row.gapCells}칸</> : <span className="muted">{latest ? '갭 없음' : '—'}</span>}</td>
-        <td className="muted">{row.lastNotice}</td>
+        <td data-label="진행"><Status status={latest?.document_version_workflow_status} hasVersion={latest != null} /><small style={{ marginTop: 3 }}>{stageOf(row)}</small></td>
+        <td data-label="소명 연결">{latest && row.gapCells > 0 ? <><span className="meter" aria-hidden="true"><i style={{ width: `${(row.linkedCells / row.gapCells) * 100}%` }} /></span>{row.linkedCells} / {row.gapCells}칸</> : <span className="muted">{latest ? '갭 없음' : '—'}</span>}</td>
+        <td className="muted" data-label="최근 알림">{row.lastNotice}</td>
         <td>{children}</td>
       </tr>
       {row.rejection != null && <tr className="note"><td colSpan={showMembers ? 7 : 6}>반려 사유 · {row.rejection}</td></tr>}

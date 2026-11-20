@@ -6,15 +6,15 @@ import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdes
 import { Theme as AstryxTheme } from '@astryxdesign/core/theme'
 import { TopNav } from '@astryxdesign/core/TopNav'
 import { neutralTheme } from '@astryxdesign/theme-neutral/built'
-import { useId, type ComponentProps, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
 import mascotMark from '../assets/mascot-mark.png'
 import { Icon, ICON_COMPONENTS, type IconName } from '../components/Icon'
 import { label } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
-import { Finder } from './Finder'
 import { useTheme, type Theme } from './hooks'
-import { crumbOf, NAV, type NavGroup } from './nav'
+import { NAV, type NavGroup } from './nav'
+import { hasOnboarded, ONBOARDED_KEY, Welcome } from '../screens/Welcome'
 import { useCurrentCycle, useSession } from './session'
 
 /** Astryx 링크(내비 항목 등)를 라우터 링크로 그려 화면을 새로 불러오지 않고 옮긴다. */
@@ -25,7 +25,7 @@ function RouterLink({ href, ...rest }: Omit<ComponentProps<typeof Link>, 'to'> &
 /** 지금 주소가 이 항목의 화면(또는 그 하위 화면)인지. */
 const isCurrent = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`)
 
-/** 왼쪽 내비. 한 줄 설명은 낭독기에 링크 설명으로 읽히고, 눈으로는 화면 찾기(⌘K)에서 보인다. */
+/** 왼쪽 내비. 한 줄 설명은 낭독기에 링크 설명으로 읽힌다. */
 function Navigation({ groups, pathname }: { groups: NavGroup[]; pathname: string }) {
   const id = useId()
   const items = groups.flatMap((navGroup) => navGroup.items)
@@ -90,26 +90,32 @@ function UserMenu({ scope }: { scope: string }) {
   )
 }
 
-/** 화면 틀: 왼쪽 내비 + 상단 바(지금 어디인지 · 어느 회차인지 · 누구인지) + 본문. Astryx AppShell이 본문 랜드마크(main)와 본문 바로가기를 만든다. */
+/** 화면 틀: 왼쪽 내비 + 상단 바(회차와 계정) + 본문. Astryx AppShell이 본문 랜드마크(main)와 본문 바로가기를 만든다. */
 export function Shell({ children }: { children: ReactNode }) {
   const { identity, isPlanning, orgName } = useSession()
   const cycle = useCurrentCycle()
   const [theme, setTheme] = useTheme()
   const { pathname } = useLocation()
   const groups = NAV.filter((navGroup) => isPlanning || !navGroup.planningOnly)
-  // 볼 수 없는 화면(경영기획 전용)에서는 경로에 그 화면 이름을 적지 않는다.
-  const isHidden = NAV.some((navGroup) => !groups.includes(navGroup) && navGroup.items.some((item) => isCurrent(pathname, item.to)))
-  const [group, page] = isHidden ? ['CellSure', ''] : crumbOf(pathname)
+  const navigate = useNavigate()
+  const [showGuide, setShowGuide] = useState(() => !hasOnboarded())
+  function closeGuide() {
+    setShowGuide(false)
+    try {
+      localStorage.setItem(ONBOARDED_KEY, '1')
+    } catch {
+      // 브라우저가 저장을 차단해도 현재 안내는 닫힌다.
+    }
+    if (pathname === '/welcome') navigate('/home', { replace: true })
+  }
   const scope = isPlanning ? '전체 조직' : identity.memberships.filter((m) => m.organization_member_active).map((m) => orgName(m.organization_id)).join(', ')
   const topNav = (
     <TopNav
       label="상단 바"
-      startContent={<p className="crumb"><span>{group}</span>{page && <><i aria-hidden="true">/</i><b>{page}</b></>}</p>}
       endContent={
         <div className="bar-end">
-          <Finder items={groups.flatMap((navGroup) => navGroup.items)} />
           {cycle && <span className="chip" title="지금 보고 있는 회차">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</span>}
-          <Link className="btn quiet" to="/welcome"><Icon name="guide" size={16} />사용 안내</Link>
+          <button type="button" className="btn quiet guide-trigger" onClick={() => setShowGuide(true)}><Icon name="guide" size={16} />사용 안내</button>
           <ThemeSwitch theme={theme} setTheme={setTheme} />
           <UserMenu scope={scope} />
         </div>
@@ -122,6 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <AstryxTheme theme={neutralTheme} mode={theme}>
           <AppShell topNav={topNav} sideNav={<Navigation groups={groups} pathname={pathname} />}>
             {children}
+            {(showGuide || pathname === '/welcome') && <Welcome onClose={closeGuide} />}
           </AppShell>
         </AstryxTheme>
       </LinkProvider>
