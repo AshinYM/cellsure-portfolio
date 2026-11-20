@@ -195,7 +195,10 @@ function GapDetail({ gap, reviewTo, back }: { gap: Gap; reviewTo: string | undef
           )
         })}
       </div>
-      {reviewTo && <div><Link className="btn primary" to={reviewTo} state={{ back }}><Icon name="check" size={15} />이 칸 검토하기</Link><p className="hint muted">검토 화면이 이 칸을 고른 채로 열립니다.</p></div>}
+      {reviewTo && <div>
+        <Link className="btn primary" to={reviewTo} state={{ back }}><Icon name="check" size={15} />{gap.removed ? '버전 검토하기' : '이 칸 검토하기'}</Link>
+        <p className="hint muted">{gap.removed ? '없어진 줄은 검토 화면의 갭 셀 목록에서 확인할 수 있습니다.' : '검토 화면이 이 칸을 고른 채로 열립니다.'}</p>
+      </div>}
     </section>
   )
 }

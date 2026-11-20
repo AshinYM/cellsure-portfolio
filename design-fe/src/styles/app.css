@@ -295,10 +295,10 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .inspector .section > h2 { font-size: var(--fs-2); }
 .inspector .section > h2 small { display: block; margin: 1px 0 0; }
 .jump { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
-.jump button { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; min-height: 36px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; text-align: left; cursor: pointer; transition: background-color 120ms var(--ease); }
+.jump button { display: grid; grid-template-columns: minmax(4ch, max-content) minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; min-height: 36px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; text-align: left; cursor: pointer; transition: background-color 120ms var(--ease); }
 .jump button:hover { background: var(--surface); }
 .jump button[aria-pressed='true'], .jump button[aria-current='true'] { background: var(--sage); color: var(--sage-ink); }
-.jump .addr { font-family: var(--mono); font-size: var(--fs-1); color: var(--muted); }
+.jump .addr { white-space: nowrap; font-family: var(--mono); font-size: var(--fs-1); color: var(--muted); }
 .jump small { font-size: var(--fs-1); color: var(--muted); }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: var(--fs-2); }
 .kv dt { color: var(--muted); }
@@ -307,7 +307,7 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* 셀 해석 바: 엑셀의 이름 상자 + 수식 입력줄 자리에 "이 숫자가 무엇인지"를 둔다. */
-.cellbar { display: flex; align-items: stretch; min-height: 32px; margin-bottom: 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--card); overflow: hidden; font-size: var(--fs-1); }
+.cellbar { flex: none; display: flex; align-items: stretch; min-height: 32px; margin-bottom: 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--card); overflow: hidden; font-size: var(--fs-1); }
 .cellbar .addr { flex: none; display: grid; place-items: center; min-width: 52px; padding: 0 8px; border-right: 1px solid var(--line-strong); background: var(--surface); font-family: var(--mono); font-weight: 700; }
 .cellbar .reading { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; padding: 4px 8px; color: var(--ink-2); }
 .cellbar .reading b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -341,7 +341,7 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .mark { display: inline-block; min-width: 15px; margin-right: 2px; padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; font: 700 10px/13px var(--sans); text-align: center; color: var(--gap-ink); background: var(--card); vertical-align: 1px; }
 .mark.neutral { color: var(--ink-2); }
 .mark.on { color: var(--sage-ink); }
-.sheet-tabs { display: flex; border-top: 1px solid var(--line-strong); background: var(--surface); overflow-x: auto; }
+.sheet-tabs { flex: none; display: flex; border-top: 1px solid var(--line-strong); background: var(--surface); overflow-x: auto; }
 .sheet-tabs button { padding: 8px 16px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--muted); font-size: var(--fs-1); cursor: pointer; white-space: nowrap; }
 .sheet-tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: inset 0 2px 0 var(--brand); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--fs-1); color: var(--muted); }
@@ -489,7 +489,7 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .month-controls { display: flex; align-items: center; gap: 4px; }
 .month-controls .btn { width: 44px; padding-inline: 0; }
 .month-controls .btn svg { margin-left: 0; }
-.month-controls :is(.btn, select), .home-section .btn, .dialog-actions .btn, .upload-layout button[type='submit'] { min-height: 44px; }
+.month-controls .btn, .amount-period select, .home-section .btn, .dialog-actions .btn, .upload-layout button[type='submit'] { min-height: 44px; }
 .amount-table tbody td.amount-focus { animation: amount-update var(--motion-fast) var(--ease); }
 .amount-table tbody tr:nth-child(2) td.amount-focus { animation-delay: var(--motion-stagger); }
 .amount-table tbody tr:nth-child(3) td.amount-focus { animation-delay: calc(2 * var(--motion-stagger)); }
