@@ -291,8 +291,12 @@ def evaluate(t: Truth, s: SystemOutput) -> dict:
     }
 
 
-def recognition_metric(dataset_id: str, m: dict, measured_at: str, extra_note: str = "") -> dict:
-    """결과 파일의 recognition_rate 항목(OpenAPI Metric 9필드 + status·note, 임시 제안).
+DEFAULT_TEMPLATE_KEY = "ATTACHMENT_1"
+
+
+def recognition_metric(dataset_id: str, m: dict, measured_at: str, extra_note: str = "",
+                       template_key: str = DEFAULT_TEMPLATE_KEY) -> dict:
+    """결과 파일의 recognition_rate 항목(OpenAPI Metric 9필드 + template_key·status·note, D-22 확정 11/20).
 
     분모 기준을 note에 적는다. 인식 판정이 없으면 미측정으로 두고 수치를 비운다.
     """
@@ -302,6 +306,7 @@ def recognition_metric(dataset_id: str, m: dict, measured_at: str, extra_note: s
         "mlflow_run_id": None,
         "metric_name": "recognition_rate",
         "template_id": None,
+        "template_key": template_key,
         "document_version_id": None,
         "numerator": m["인식률 분자"] if measured else None,
         "denominator": m["인식률 분모"] if measured else None,
