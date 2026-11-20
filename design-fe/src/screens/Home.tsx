@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/endpoints'
 import type { Cycle, Grid, Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
+import { Icon } from '../components/Icon'
 import { Async, Delta, Empty, Page, Status } from '../components/ui'
 import { GAP_KIND, label, WORKFLOW } from '../domain/codes'
 import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
@@ -18,15 +19,23 @@ const isApproved = (row: Row) => row.latest?.document_version_workflow_status ==
 
 function AmountMonth({ months, preferred, children }: { months: string[]; preferred: string; children: (month: string) => ReactNode }) {
   const [selected, setSelected] = useState('')
+  const selectId = useId()
   const current = months.find((month) => formatMonth(month) === formatMonth(preferred))
   const month = months.includes(selected) ? selected : current ?? months.at(-1) ?? ''
+  const index = months.indexOf(month)
   return (
     <>
       <div className="amount-period">
-        <label>금액 기준월 <select value={month} onChange={(event) => setSelected(event.target.value)}>
-          {months.map((value) => <option key={value} value={value}>{formatMonthLong(value)}</option>)}
-        </select></label>
+        <label htmlFor={selectId}>금액 기준월</label>
+        <div className="month-controls">
+          <button type="button" className="btn" aria-label="이전 기준월" disabled={index <= 0} onClick={() => setSelected(months[index - 1])}><Icon name="chevron-left" size={16} /></button>
+          <select id={selectId} value={month} onChange={(event) => setSelected(event.target.value)}>
+            {months.map((value) => <option key={value} value={value}>{formatMonthLong(value)}</option>)}
+          </select>
+          <button type="button" className="btn" aria-label="다음 기준월" disabled={index >= months.length - 1} onClick={() => setSelected(months[index + 1])}><Icon name="chevron-right" size={16} /></button>
+        </div>
       </div>
+      <span className="sr-only" role="status">{formatMonthLong(month)} 금액</span>
       {children(month)}
     </>
   )
@@ -49,7 +58,7 @@ function Forecast({ cycle }: { cycle: Cycle }) {
             <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="계정별 추정 금액">
               <table className="data" aria-labelledby="home-forecast">
                 <thead><tr><th scope="col">계정</th><th scope="col" className="num">승인 합계</th><th scope="col" className="num">전사 조정</th><th scope="col" className="num amount-focus">조정 후 추정</th></tr></thead>
-                <tbody>{values.filter((value) => value.period_month === month).map((value) => (
+                <tbody key={month}>{values.filter((value) => value.period_month === month).map((value) => (
                   <tr key={value.account_key}><th scope="row">{value.account_key}</th><td className="num">{formatAmount(value.approved_amount)}</td><td className="num">{formatAmount(value.adjustment_amount)}</td><td className="num amount-focus">{formatAmount(value.total_amount)}</td></tr>
                 ))}</tbody>
               </table>
@@ -74,8 +83,8 @@ function TopGaps({ gaps, submissions }: { gaps: Gap[]; submissions: Submission[]
         <div className="table-wrap amount-table variance-table" tabIndex={0} role="region" aria-label="계획과 제출값 비교">
           <table className="data" aria-labelledby="home-variance">
             <thead><tr><th scope="col">계정 · 원본</th><th scope="col" className="num">계획</th><th scope="col" className="num">제출</th><th scope="col" className="num">차이</th></tr></thead>
-            <tbody>{gaps.slice(0, PLAN_GAP_LIMIT).map((gap) => (
-              <tr key={gap.id}>
+            <tbody>{gaps.slice(0, PLAN_GAP_LIMIT).map((gap, index) => (
+              <tr key={gap.id} data-largest={index === 0 || undefined}>
                 <th scope="row"><Link to={reviewPath(gap, submissions) ?? '/gap-analysis'} state={{ back: BACK }}>{gap.account}<small>{orgName(gap.organizationId)} · {formatMonth(gap.periodStart)} · {gap.address}</small></Link><small>소명 {gap.reasons.length ? '있음' : '없음'}</small></th>
                 <td className="num">{formatAmount(gap.plan?.baseline)}</td>
                 <td className="num">{gap.removed ? '없어진 줄' : formatAmount(gap.current)}</td>
@@ -144,7 +153,7 @@ function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) 
       <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="제출 파일의 월별 금액">
         <table className="data" aria-labelledby="home-submitted">
           <thead><tr><th scope="col">계정 · 원본 위치</th><th scope="col">구분</th><th scope="col" className="num amount-focus">금액</th></tr></thead>
-          <tbody>{amounts.filter((entry) => entry.period_month === month).map(({ cell, row }) => (
+          <tbody key={month}>{amounts.filter((entry) => entry.period_month === month).map(({ cell, row }) => (
             <tr key={cell.cell_value_id}>
               <th scope="row">{row?.data_row_account_key ?? '계정 미확정'}<small>{sheets.get(row?.version_sheet_id ?? '')} · {cell.cell_value_source_cell}</small></th>
               <td>{label(cell.cell_value_value_type)}</td>

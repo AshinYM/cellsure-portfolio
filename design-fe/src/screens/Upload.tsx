@@ -16,19 +16,33 @@ const ACCEPT = '.xlsx'
 const LEGEND_STYLE = { padding: 0, marginBottom: 4, fontSize: 12, fontWeight: 600 }
 const FIELDSET_STYLE = { border: 0, padding: 0, margin: '0 0 14px' }
 
-function FileDrop({ file, onFile }: { file: File | null; onFile: (file: File | null) => void }) {
+function FileDrop({ file, invalid, onFile }: { file: File | null; invalid: boolean; onFile: (file: File) => void }) {
   const [isOver, setIsOver] = useState(false)
-  const drop = (event: DragEvent) => {
+  function dragOver(event: DragEvent) {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    setIsOver(true)
+  }
+  function drop(event: DragEvent) {
     event.preventDefault()
     setIsOver(false)
-    onFile(event.dataTransfer.files[0] ?? null)
+    const next = event.dataTransfer.files[0]
+    if (next) onFile(next)
   }
   return (
     <div className="field">
       <span className="label">파일</span>
-      <label className="dropzone" data-over={isOver || undefined} onDragOver={(event) => { event.preventDefault(); setIsOver(true) }} onDragLeave={() => setIsOver(false)} onDrop={drop}>
-        <input className="sr-only" type="file" accept={ACCEPT} aria-label="회신 파일" onChange={(event) => onFile(event.target.files?.[0] ?? null)} />
-        {file ? <><b>{file.name}</b><span className="muted">다른 파일로 바꾸려면 누르거나 끌어 놓으세요</span></> : <><b>회신 엑셀을 끌어 놓거나 눌러서 고르세요</b><span className="muted">{ACCEPT}</span></>}
+      <label className="dropzone" data-over={isOver || undefined} data-selected={!!file && !invalid || undefined} onDragOver={dragOver} onDragLeave={() => setIsOver(false)} onDrop={drop}>
+        <input className="sr-only" type="file" accept={ACCEPT} aria-label="회신 파일" onChange={(event) => {
+          const next = event.target.files?.[0]
+          if (next) onFile(next)
+        }} />
+        <span className="dropzone-mark" aria-hidden="true"><Icon name={file && !isOver ? (invalid ? 'close' : 'check') : 'upload'} size={20} /></span>
+        <span className="dropzone-message" role="status" aria-label="파일 선택">
+          <b>{isOver ? '놓아서 파일 선택' : file?.name ?? '회신 엑셀을 끌어 놓거나 눌러서 고르세요'}</b>
+          <span className="muted">{file && !isOver ? '눌러서 파일 바꾸기' : ACCEPT}</span>
+        </span>
       </label>
     </div>
   )
@@ -56,11 +70,12 @@ function AfterUpload({ hasReviewFlow, monthly }: { hasReviewFlow: boolean; month
 }
 
 /** 올리는 동안. 서버는 단계별 진행을 알려 주지 않으므로 순서만 적고 어디까지 왔는지는 꾸며 내지 않는다. */
-function UploadProgress({ monthly }: { monthly: boolean }) {
+function UploadProgress({ monthly, filename }: { monthly: boolean; filename: string }) {
   const steps = SERVER_STEPS.filter((step) => monthly || !step.reviewOnly).map((step) => step.title)
   return (
     <Guide label="업로드 진행">
-      <p><b>파일을 보냈고, 서버가 읽고 있습니다.</b> 끝나면 인식 결과가 열립니다.</p>
+      <p><b>파일을 전송하고 처리 결과를 기다리는 중입니다.</b> 완료되면 인식 결과가 열립니다.</p>
+      <p className="upload-filename">{filename}</p>
       <ol className="server-steps">{steps.map((step) => <li key={step}>{step}</li>)}</ol>
       <span className="indeterminate" aria-hidden="true" />
       <p className="muted">형식이 맞지 않으면 올라가지 않고 이유를 알려 줍니다. 값이 이상해 보이는 칸은 막지 않고 확인 필요로 표시합니다.</p>
@@ -153,7 +168,7 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
   return (
     <div className="upload-layout">
     {/* 올리는 동안에는 입력 폼 자리에 진행 안내를 둔다. 실패하면 입력한 내용 그대로 폼이 돌아온다. */}
-    {upload.busy && <div><UploadProgress monthly={monthly} /></div>}
+    {upload.busy && <div><UploadProgress monthly={monthly} filename={file?.name ?? ''} /></div>}
     <form className="panel" onSubmit={submit} noValidate hidden={upload.busy}>
       <fieldset className="field" style={FIELDSET_STYLE}>
         <legend className="label" style={LEGEND_STYLE}>양식</legend>
@@ -184,7 +199,7 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
         </Async> : <Banner tone="info">{requestedTarget ? targetUnavailable : '이 원장의 계획 연도에 조회할 수 있는 회차가 없어 월별 회신을 올릴 수 없습니다. 경영기획 담당자에게 회차와 제출 대상 등록을 확인하세요.'}</Banner>
       ) : requestedTarget ? <Banner tone="info">{targetUnavailable}</Banner> : hasReviewFlow && <p className="hint muted">연초 계획 기준선을 만들기 위한 파일입니다. 회차 없이 올립니다.</p>)}
 
-      <FileDrop file={file} onFile={setFile} />
+      <FileDrop file={file} invalid={invalidFile} onFile={setFile} />
       {invalidFile && <Banner>.xlsx 파일만 올릴 수 있습니다.</Banner>}
 
       {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} />}

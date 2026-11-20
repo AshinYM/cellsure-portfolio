@@ -115,7 +115,7 @@ export function Shell({ children }: { children: ReactNode }) {
       endContent={
         <div className="bar-end">
           {cycle && <span className="chip" title="지금 보고 있는 회차">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</span>}
-          <button type="button" className="btn quiet guide-trigger" onClick={() => setShowGuide(true)}><Icon name="guide" size={16} />사용 안내</button>
+          <button type="button" className="btn quiet guide-trigger" onClick={(event) => { event.currentTarget.focus(); setShowGuide(true) }}><Icon name="guide" size={16} />사용 안내</button>
           <ThemeSwitch theme={theme} setTheme={setTheme} />
           <UserMenu scope={scope} />
         </div>

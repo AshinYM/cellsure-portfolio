@@ -190,6 +190,15 @@ export function Dialog({ title, onClose, children, actions, className, cancelLab
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     if (typeof element.showModal === 'function') element.showModal()
     else element.setAttribute('open', '')
+    if (opener?.matches('button, a[href]')) {
+      const anchor = opener.getBoundingClientRect()
+      const panel = element.getBoundingClientRect()
+      if (panel.width && panel.height) {
+        const x = Math.min(panel.width, Math.max(0, anchor.left + anchor.width / 2 - panel.left))
+        const y = Math.min(panel.height, Math.max(0, anchor.top + anchor.height / 2 - panel.top))
+        element.style.transformOrigin = `${x}px ${y}px`
+      }
+    }
     return () => {
       if (element.open && typeof element.close === 'function') element.close()
       if (opener?.isConnected) opener.focus()
@@ -222,7 +231,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={notify}>
       {children}
-      <div role="status" aria-live="polite">{message && <div className="toast">{message}</div>}</div>
+      <div role="status" aria-live="polite" aria-atomic="true">{message && <div className="toast" key={message}><span className="toast-icon"><Icon name="check" size={16} /></span><span>{message}</span></div>}</div>
     </ToastContext.Provider>
   )
 }
