@@ -224,9 +224,9 @@ function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
   const mine = rows.filter((row) => needsMe(row, isPlanning)).length
   const submitted = rows.filter((row) => row.latest).length
   const [gapCells, linkedCells] = [rows.reduce((sum, row) => sum + row.gapCells, 0), rows.reduce((sum, row) => sum + row.linkedCells, 0)]
-  const note = isPlanning
-    ? (mine > 0 ? '검토 요청이 들어와 판단을 기다리는 제출입니다.' : '검토 요청이 들어온 제출이 없습니다.')
-    : (mine > 0 ? '소명을 쓰거나 새 버전을 올려야 하는 제출입니다.' : '지금 처리할 제출이 없습니다.')
+  const note = mine > 0
+    ? (isPlanning ? '검토 요청이 들어와 판단을 기다리는 제출입니다.' : '소명을 쓰거나 새 버전을 올려야 하는 제출입니다.')
+    : undefined
   return (
     <Stats>
       <Stat label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={note} />

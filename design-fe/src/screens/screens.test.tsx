@@ -682,7 +682,11 @@ test('처음 온 사람은 사용 안내를 서비스 소개부터 한 단계씩
   expect(screen.getByText('Contingency').closest('div')?.textContent).toContain('전사 조정 금액')
   expect(screen.queryByRole('button', { name: '다음' })).toBeNull()
 
-  fireEvent.click(screen.getByRole('button', { name: '완료' }))
+  const guide = screen.getByRole('dialog', { name: '사용 안내' })
+  const [back, done] = within(guide).getAllByRole('button').slice(-2)
+  expect(back.textContent).toBe('이전')
+  expect(done.className).toContain('primary')
+  fireEvent.click(done)
   expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
   expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
 })

@@ -6,7 +6,7 @@ import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdes
 import { Theme as AstryxTheme } from '@astryxdesign/core/theme'
 import { TopNav } from '@astryxdesign/core/TopNav'
 import { neutralTheme } from '@astryxdesign/theme-neutral/built'
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import mascotMark from '../assets/mascot-mark.png'
 import { Icon, ICON_COMPONENTS, type IconName } from '../components/Icon'
@@ -96,6 +96,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const cycle = useCurrentCycle()
   const [theme, setTheme] = useTheme()
   const { pathname } = useLocation()
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  useEffect(() => setMobileNavOpen(false), [pathname])
   const groups = NAV.filter((navGroup) => isPlanning || !navGroup.planningOnly)
   const navigate = useNavigate()
   const [showGuide, setShowGuide] = useState(() => !hasOnboarded())
@@ -126,7 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <InternationalizationProvider locale="ko-KR" messages={{ 'ko-KR': koKR }}>
       <LinkProvider component={RouterLink}>
         <AstryxTheme theme={neutralTheme} mode={theme}>
-          <AppShell topNav={topNav} sideNav={<Navigation groups={groups} pathname={pathname} />}>
+          <AppShell topNav={topNav} mobileNav={{ isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} />}>
             {children}
             {(showGuide || pathname === '/welcome') && <Welcome onClose={closeGuide} />}
           </AppShell>

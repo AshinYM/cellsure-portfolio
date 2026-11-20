@@ -208,7 +208,7 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
         {(props) => <textarea {...props} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="예: 4월 추정 수정 반영" />}
       </Field>
 
-      {pending && <Banner tone="info">이 원장에 검토 대기 중인 <b>v{pending.document_version_version_no}</b>이 있습니다. 올리면 v{pending.document_version_version_no}은 <b>대체됨</b>이 되어 검토 큐에서 빠지고 버전으로만 남습니다.</Banner>}
+      {pending && <Banner tone="info"><span>이 원장에 검토 대기 중인 <b>v{pending.document_version_version_no}</b>이 있습니다. 올리면 v{pending.document_version_version_no}은 <b>대체됨</b>이 되어 검토 큐에서 빠지고 버전으로만 남습니다.</span></Banner>}
       {upload.error && <Banner><span><b>업로드되지 않았습니다.</b> {upload.error}</span></Banner>}
       <button type="submit" className="btn primary" disabled={upload.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
       </>}

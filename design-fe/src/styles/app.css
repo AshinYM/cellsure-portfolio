@@ -117,8 +117,8 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .main.fill .page-head h1 { font-size: var(--fs-4); }
 .main.fill .page-head .purpose { font-size: var(--fs-2); }
 .section { margin-top: 32px; }
-.section > :is(h1, h2) { margin-bottom: 8px; font-size: var(--fs-3); font-weight: 650; letter-spacing: -0.015em; }
-.section > :is(h1, h2) small { margin-left: 8px; font-weight: 400; font-size: var(--fs-1); letter-spacing: 0; color: var(--muted); }
+.section > :is(h1, h2, h3) { margin-bottom: 8px; font-size: var(--fs-3); font-weight: 650; letter-spacing: -0.015em; }
+.section > :is(h1, h2, h3) small { margin-left: 8px; font-weight: 400; font-size: var(--fs-1); letter-spacing: 0; color: var(--muted); }
 /* 화면의 한 줄 요약. 숫자만 굵고 진하게 두어 먼저 읽히게 한다 */
 .lede { max-width: 64ch; font-size: var(--fs-3); color: var(--ink-2); text-wrap: pretty; }
 .lede b { font-weight: 700; color: var(--ink); }
@@ -225,6 +225,8 @@ table.data td.cell-check input { margin: 0; }
 .progress { display: block; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .progress i { display: block; height: 100%; border-radius: 4px; background: var(--brand); transition: width 300ms var(--ease); }
 .progress[data-tone='gap'] i { background: var(--gap); }
+.meter { display: inline-block; width: 48px; height: 6px; margin-right: 8px; border-radius: 3px; background: var(--surface-2); vertical-align: middle; overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 3px; background: var(--brand); }
 /* 증감 막대: 가운데가 0 */
 .delta-bar { position: relative; display: inline-block; width: 72px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--surface-2), var(--surface-2)); vertical-align: middle; }
 .delta-bar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--line-strong); }
@@ -250,7 +252,8 @@ table.data td.cell-check input { margin: 0; }
 .status[data-tone='muted']::before { border-style: dashed; }
 .tag { display: inline-block; padding: 0 8px; border-radius: 5px; background: var(--surface-2); font-size: var(--fs-1); font-weight: 600; line-height: 20px; color: var(--ink-2); white-space: nowrap; }
 
-.banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 12px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--gap) 35%, transparent); border-radius: var(--r-md); background: var(--gap-soft); color: var(--ink); font-size: var(--fs-2); }
+.banner { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 8px 12px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--gap) 35%, transparent); border-radius: var(--r-md); background: var(--gap-soft); color: var(--ink); font-size: var(--fs-2); }
+.banner > :first-child { min-width: 0; flex: 1 1 200px; }
 .banner.info { border-color: var(--line); background: var(--card); }
 .banner b { font-weight: 650; }
 .state { display: grid; justify-items: center; gap: 4px; padding: 48px 16px; text-align: center; color: var(--muted); }
@@ -435,7 +438,12 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .welcome .hero .who { margin-top: 10px; font-weight: 600; }
 .welcome h3:focus { outline: none; }
 .welcome .two-col { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 20px; }
-.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 600px) {
+  .steps { grid-template-columns: 1fr; }
+  .welcome .hero { flex-direction: column-reverse; align-items: flex-start; }
+  .welcome .section > h3 small { display: block; margin: 2px 0 0; }
+}
 .steps li { display: grid; gap: 4px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .steps h4 { margin: 0; font-size: var(--fs-2); font-weight: 650; }
 .steps p { color: var(--muted); }
@@ -481,7 +489,7 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .month-controls { display: flex; align-items: center; gap: 4px; }
 .month-controls .btn { width: 44px; padding-inline: 0; }
 .month-controls .btn svg { margin-left: 0; }
-.month-controls :is(.btn, select), .home-section .btn, .wizard-nav .btn, .dialog-actions .btn, .upload-layout button[type='submit'] { min-height: 44px; }
+.month-controls :is(.btn, select), .home-section .btn, .dialog-actions .btn, .upload-layout button[type='submit'] { min-height: 44px; }
 .amount-table tbody td.amount-focus { animation: amount-update var(--motion-fast) var(--ease); }
 .amount-table tbody tr:nth-child(2) td.amount-focus { animation-delay: var(--motion-stagger); }
 .amount-table tbody tr:nth-child(3) td.amount-focus { animation-delay: calc(2 * var(--motion-stagger)); }
@@ -584,6 +592,14 @@ table.data td.wrap.muted { min-width: 120px; }
 @media (max-width: 767px) {
   .bar-end .chip { display: none; }
   .bar-end { gap: 4px; min-width: 0; }
+  .guide-trigger { min-height: 44px; }
+  .userbtn { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .theme-switch button { width: 34px; height: 34px; }
+  .btn.primary, .btn.danger, .btn.tonal, button[type='submit'], .page-head .btn, .filters :is(select, input), .field :is(input:not([type='radio'], [type='checkbox'], [type='file']), select), .seg button, .tabs a, .sheet-tabs button { min-height: 44px; }
+  .filters .grow { margin-left: 0; }
+  .filters > label { flex: 1 1 140px; }
+  .filters > label :is(select, input) { width: 100%; }
+  table.data td.wrap { min-width: 150px; }
 }
 
 /* Astryx 표(갭 목록). 표 자체는 Astryx 기본값을 쓰고, 줄 고르기와 보조 숫자만 더한다. */
@@ -594,18 +610,26 @@ table.data td.wrap.muted { min-width: 120px; }
 .gaps tr.picked > * { background: var(--sage); }
 .gaps tr.picked > :first-child { box-shadow: inset 3px 0 0 var(--brand); }
 
-/* 좁은 화면에서 제출 한 건을 위에서 아래로 읽고 바로 처리한다. */
+/* 모바일의 제출과 소명은 한 건씩 세로로 읽고 처리한다. */
 @media (max-width: 700px) {
-  .submission-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .submission-table, .submission-table tbody { display: block; }
-  .submission-table tr { display: grid; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-  .submission-table tr:last-child { border-bottom: 0; }
-  table.submission-table tbody :is(th, td) { height: auto; min-width: 0; padding: 4px 0; border: 0; white-space: normal; }
-  table.submission-table th[scope='row'] { font-size: var(--fs-3); }
-  table.submission-table td[data-label] { display: block; padding-left: 96px; position: relative; }
-  .submission-table td[data-label]::before { content: attr(data-label); position: absolute; left: 0; color: var(--muted); font-size: var(--fs-1); }
-  .submission-table td:last-child .btn { min-height: 44px; }
-  .submission-table tr.note { padding-block: 0; background: var(--gap-soft); }
-  .submission-table tr.attention { border-inline-start: 3px solid var(--brand); }
-  table.submission-table tr.attention > :first-child { box-shadow: none; }
+  .composition { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 14px; }
+  .composition > div + div > dt { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .composition .sum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+  .composition .sum b { margin-left: auto; }
+  :is(.submission-table, .reason-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :is(.submission-table, .reason-table), :is(.submission-table, .reason-table) tbody { display: block; }
+  :is(.submission-table, .reason-table) tr { display: grid; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  :is(.submission-table, .reason-table) tr:last-child { border-bottom: 0; }
+  table:is(.submission-table, .reason-table) tbody :is(th, td) { height: auto; min-width: 0; padding: 4px 0; border: 0; white-space: normal; }
+  table:is(.submission-table, .reason-table) th[scope='row'] { font-size: var(--fs-3); }
+  table:is(.submission-table, .reason-table) td[data-label] { display: block; padding-left: 96px; position: relative; }
+  :is(.submission-table, .reason-table) td[data-label]::before { content: attr(data-label); position: absolute; left: 0; color: var(--muted); font-size: var(--fs-1); }
+  :is(.submission-table, .reason-table) td:last-child .btn { min-height: 44px; }
+  :is(.submission-table, .reason-table) tr.note { padding-block: 0; background: var(--gap-soft); }
+  :is(.submission-table, .reason-table) tr.attention { border-inline-start: 3px solid var(--brand); }
+  table:is(.submission-table, .reason-table) tr.attention > :first-child { box-shadow: none; }
+}
+
+@media (max-width: 700px) {
+  .reason-table td[data-label] { overflow-wrap: anywhere; }
 }

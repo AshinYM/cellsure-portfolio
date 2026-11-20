@@ -173,7 +173,7 @@ interface DialogProps {
   children: ReactNode
   actions?: ReactNode
   className?: string
-  cancelLabel?: string
+  cancelLabel?: string | null
 }
 
 /**
@@ -209,7 +209,7 @@ export function Dialog({ title, onClose, children, actions, className, cancelLab
       <h2 id={titleId}>{title}</h2>
       {children}
       <div className="dialog-actions">
-        <button type="button" className="btn quiet" onClick={onClose}>{cancelLabel}</button>
+        {cancelLabel != null && <button type="button" className="btn quiet" onClick={onClose}>{cancelLabel}</button>}
         {actions}
       </div>
     </dialog>

@@ -211,17 +211,17 @@ function Reasons({ reasons, gaps, submissions }: { reasons: ReasonView[]; gaps: 
   const linked = (view: ReasonView) => gaps.filter((g) => g.reasons.includes(view))
   return (
     <div className="table-wrap">
-      <table className="data" aria-label="사유 모아 보기">
-        <thead><tr><th>조직·버전</th><th>붙은 갭</th><th>조직 소명</th><th>경영기획 정리본</th><th /></tr></thead>
+      <table className="data reason-table" aria-label="사유 모아 보기">
+        <thead><tr><th>조직·버전</th><th>붙은 갭</th><th>조직 소명</th><th>경영기획 정리본</th><th scope="col">버전</th></tr></thead>
         <tbody>
           {reasons.map((view) => {
             const { original, planning } = splitRevisions(view)
             return (
               <tr key={view.reason.gap_reason_id}>
                 <th scope="row">{origin(view.reason.document_version_id)}</th>
-                <td>{linked(view).map((g) => <span key={g.id} style={{ display: 'block' }}>{g.account} {formatMonth(g.periodStart)} <Delta value={widest(g)[1].delta} /></span>)}{linked(view).length === 0 && <span className="muted">지금 조건에 없음</span>}</td>
-                <td className="wrap">{original?.reason_revision_content}</td>
-                <td className="wrap">{planning?.reason_revision_content ?? <span className="muted">아직 없음</span>}</td>
+                <td data-label="붙은 갭">{linked(view).map((g) => <span key={g.id} style={{ display: 'block' }}>{g.account} {formatMonth(g.periodStart)} <Delta value={widest(g)[1].delta} /></span>)}{linked(view).length === 0 && <span className="muted">지금 조건에 없음</span>}</td>
+                <td className="wrap" data-label="조직 소명">{original?.reason_revision_content}</td>
+                <td className="wrap" data-label="경영기획 정리본">{planning?.reason_revision_content ?? <span className="muted">아직 없음</span>}</td>
                 <td><Link className="btn" to={`/versions/${view.reason.document_version_id}/gaps`}>이 버전 열기</Link></td>
               </tr>
             )
