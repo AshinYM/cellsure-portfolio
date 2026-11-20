@@ -164,6 +164,173 @@ class ConversionMetricTest(unittest.TestCase):
         self.assertEqual(ev.evaluate(self.t, s)["음수 변환 정확도"], 1.0)
 
 
+OPEX, REV, ANS = "OpEx_세부_IFRS15後", "매출_세부_IFRS15後", "답안지_IFRS15後"
+
+
+def amount_row(file, sheet, cell, kind="입력", value="100", period="2026-01", vtype="계획"):
+    """월별 금액 칸 한 줄(비교 줄 아님)."""
+    return {"버전": "v1", "파일": file, "시트": sheet, "셀": cell, "gap_type": "", "칸 종류": kind, "값": value,
+            "단위": "천원", "기간": period, "값 유형": vtype, "기대 상태": "", "사례 종류": ""}
+
+
+def budget_row(file, row, value="62430"):
+    """OpEx 예산Code(J) 칸. 이 값이 있는 행만 인식률 분모의 대상 행이다."""
+    return amount_row(file, OPEX, f"J{row}", kind="코드", value=value, period="", vtype="")
+
+
+class RecognitionScopeTest(unittest.TestCase):
+    """인식률 분모(D-08, 2026-11-19 AI/Data 확정): 대상 행의 월별 직접 입력 칸. 빈칸·명시적 0 포함."""
+
+    def cells(self, rows):
+        return ev.build_truth(rows, PROF).recognition_cells
+
+    def test_월별_입력_칸과_빈칸과_명시적_0을_분모에_넣는다(self):
+        rows = [budget_row("A.xlsx", 6),
+                amount_row("A.xlsx", OPEX, "N6", "입력", "100"),
+                amount_row("A.xlsx", OPEX, "O6", "빈 칸", "0"),
+                amount_row("A.xlsx", OPEX, "P6", "입력", "0")]
+        self.assertEqual(self.cells(rows), {("A.xlsx", OPEX, c) for c in ("N6", "O6", "P6")})
+
+    def test_수식_코드_텍스트_칸은_분모에_넣지_않는다(self):
+        rows = [budget_row("A.xlsx", 6),
+                amount_row("A.xlsx", OPEX, "AB6", "수식", "1.5", vtype="실적"),
+                amount_row("A.xlsx", OPEX, "N6", "텍스트", "메모"),
+                amount_row("A.xlsx", OPEX, "N7", "입력 칸이 아닌 곳", "x")]
+        self.assertEqual(self.cells(rows), set())
+
+    def test_답안지_시트_칸은_분모에_넣지_않는다(self):
+        self.assertEqual(self.cells([amount_row("A.xlsx", ANS, "AL8", "입력", "5")]), set())
+
+    def test_OpEx_2027년_추정_블록은_뺀다(self):
+        rows = [budget_row("A.xlsx", 6),
+                amount_row("A.xlsx", OPEX, "BF6", "입력", "10", period="2027-01", vtype="추정"),
+                amount_row("A.xlsx", OPEX, "AZ6", "입력", "10", period="2027-01", vtype="계획")]
+        self.assertEqual(self.cells(rows), {("A.xlsx", OPEX, "AZ6")})
+
+    def test_매출은_예산코드_없이도_대상이고_2027년_계획도_남긴다(self):
+        rows = [amount_row("A.xlsx", REV, "AZ5", "입력", "10", period="2027-01", vtype="계획")]
+        self.assertEqual(self.cells(rows), {("A.xlsx", REV, "AZ5")})
+
+    def test_예산코드_없는_OpEx_행의_칸은_분모에서_빼고_미결_칸으로_따로_센다(self):
+        rows = [budget_row("A.xlsx", 6),
+                amount_row("A.xlsx", OPEX, "N6", "입력", "100"),
+                amount_row("A.xlsx", OPEX, "N7", "입력", "200"),                 # 7행은 J 코드가 없다
+                budget_row("A.xlsx", 8, value=""),
+                amount_row("A.xlsx", OPEX, "N8", "입력", "300")]                 # 8행은 J 코드가 비어 있다
+        t = ev.build_truth(rows, PROF)
+        self.assertEqual(t.recognition_cells, {("A.xlsx", OPEX, "N6")})
+        self.assertEqual(t.recognition_pending_cells, {("A.xlsx", OPEX, "N7"), ("A.xlsx", OPEX, "N8")})
+
+    def test_같은_칸이_비교_줄로_다시_나와도_한_번만_센다(self):
+        rows = [budget_row("A.xlsx", 6),
+                amount_row("A.xlsx", OPEX, "N6", "입력", "100"),
+                cmp_row("A.xlsx", "N6", "30000", "0.1", 시트=OPEX)]
+        self.assertEqual(self.cells(rows), {("A.xlsx", OPEX, "N6")})
+
+    def test_같은_셀_주소라도_파일이_다르면_따로_센다(self):
+        rows = [budget_row("A.xlsx", 6), budget_row("B.xlsx", 6),
+                amount_row("A.xlsx", OPEX, "N6"), amount_row("B.xlsx", OPEX, "N6")]
+        self.assertEqual(len(self.cells(rows)), 2)
+
+    def test_대상_행_수를_파일_시트별로_센다(self):
+        rows = [amount_row("A.xlsx", REV, f"AS{r}") for r in (5, 6, 7)] + \
+               [amount_row("A.xlsx", REV, f"AT{r}") for r in (5, 6, 7)]
+        self.assertEqual(ev.scope_row_counts(self.cells(rows)), {("A.xlsx", REV): 3})
+
+
+class RecognitionRateTest(unittest.TestCase):
+    """분자는 BE가 확정한 칸이다. 정답 값과 맞는지는 판독 정확도에서 따로 본다."""
+
+    def setUp(self):
+        self.rows = [budget_row("A.xlsx", 6)] + \
+                    [amount_row("A.xlsx", OPEX, f"{c}6", "입력", str(i + 1)) for i, c in enumerate("NOPQ")]
+        self.t = ev.build_truth(self.rows, PROF)
+        self.cell = lambda c: ("A.xlsx", OPEX, f"{c}6")
+
+    def test_완벽한_출력은_인식률_100퍼센트다(self):
+        m = ev.evaluate(self.t, ev.perfect_output(self.t))
+        self.assertEqual((m["인식률"], m["인식률 분자"], m["인식률 분모"]), (1.0, 4, 4))
+
+    def test_BE가_확정하지_못한_칸만큼_인식률이_내려간다(self):
+        s = ev.perfect_output(self.t)
+        s.recognized_cells.discard(self.cell("Q"))
+        self.assertEqual(ev.evaluate(self.t, s)["인식률"], 0.75)
+
+    def test_분모_밖의_칸을_확정해도_분자에_넣지_않는다(self):
+        s = ev.perfect_output(self.t)
+        s.recognized_cells.add(("A.xlsx", OPEX, "BF6"))      # 예: OpEx 2027년 추정 칸
+        m = ev.evaluate(self.t, s)
+        self.assertEqual((m["인식률"], m["인식률 분자"]), (1.0, 4))
+
+    def test_확정했지만_값이_틀리면_인식률은_그대로고_판독_정확도만_내려간다(self):
+        s = ev.perfect_output(self.t)
+        s.values[self.cell("N")] = "9999"
+        m = ev.evaluate(self.t, s)
+        self.assertEqual(m["인식률"], 1.0)
+        self.assertLess(m["판독 정확도"], 1.0)       # 판독 분모에는 예산코드(J) 칸도 들어 있다
+
+    def test_인식_판정이_없으면_인식률은_없음이다(self):
+        s = ev.perfect_output(self.t)
+        s.recognized_cells = None
+        m = ev.evaluate(self.t, s)
+        self.assertIsNone(m["인식률"])
+        self.assertEqual(m["인식률 분모"], 4)
+
+    def test_분모가_0이면_인식률은_없음이다(self):
+        t = ev.build_truth([], PROF)
+        self.assertIsNone(ev.evaluate(t, ev.perfect_output(t))["인식률"])
+
+    def test_차단된_파일의_칸은_분모와_분자에서_뺀다(self):
+        rows = self.rows + [budget_row("B.xlsx", 6), amount_row("B.xlsx", OPEX, "N6")]
+        t = ev.build_truth(rows, PROF)
+        s = ev.perfect_output(t)
+        s.blocked_files = {"B.xlsx"}
+        m = ev.evaluate(t, s)
+        self.assertEqual((m["인식률 분자"], m["인식률 분모"]), (4, 4))
+
+    def test_누락된_시트의_칸은_분모와_분자에서_뺀다(self):
+        rows = self.rows + [amount_row("A.xlsx", REV, "AS5")]
+        t = ev.build_truth(rows, PROF)
+        s = ev.perfect_output(t)
+        s.missing_sheets = {("A.xlsx", REV)}
+        m = ev.evaluate(t, s)
+        self.assertEqual((m["인식률 분자"], m["인식률 분모"]), (4, 4))
+
+    def test_분모_미결_칸_수를_함께_보고한다(self):
+        t = ev.build_truth(self.rows + [amount_row("A.xlsx", OPEX, "N9", "입력", "5")], PROF)
+        self.assertEqual(ev.evaluate(t, ev.perfect_output(t))["분모 미결 칸"], 1)
+
+
+class RecognitionMetricTest(unittest.TestCase):
+    """결과 파일의 recognition_rate 항목. 분모 기준을 note에 적는다."""
+
+    def test_측정한_인식률은_분자_분모_비율과_분모_기준을_적는다(self):
+        m = {"인식률": 0.9, "인식률 분자": 9, "인식률 분모": 10}
+        e = ev.recognition_metric("S02_연간60", m, "2026-11-19")
+        self.assertEqual((e["metric_name"], e["status"], e["numerator"], e["denominator"], e["ratio"]),
+                         ("recognition_rate", "measured", 9, 10, "0.900000"))
+        self.assertIn("D-08", e["note"])
+        self.assertIsNone(e["mlflow_run_id"])
+
+    def test_인식_판정이_없으면_미측정이고_비율은_비운다(self):
+        e = ev.recognition_metric("S02_연간60", {"인식률": None, "인식률 분자": 0, "인식률 분모": 10}, "2026-11-19")
+        self.assertEqual((e["status"], e["numerator"], e["ratio"]), ("unmeasured", None, None))
+
+    def test_분모_기준에_27_계획은_정답표에_있는_칸만_센다고_적는다(self):
+        # '27 계획 빈 칸은 정의상 대상이지만 S02는 만들지 않았다(SR-M6). 정답표에 없는 칸은 분모에 못 들므로
+        # BE 후보 칸 수와의 차이가 이 때문임을 결과 파일에서 알 수 있어야 한다(2026-11-20 결정)
+        m = {"인식률": 1.0, "인식률 분자": 1, "인식률 분모": 1}
+        e = ev.recognition_metric("S02", m, "2026-11-20")
+        self.assertIn("'27 계획", e["note"])
+        self.assertIn("정답표에", e["note"])
+        self.assertIn("SR-M6", e["note"])
+
+    def test_덧붙인_설명을_분모_기준_뒤에_붙인다(self):
+        m = {"인식률": 1.0, "인식률 분자": 1, "인식률 분모": 1}
+        e = ev.recognition_metric("S02", m, "2026-11-19", extra_note="BE 수정 반영 전 임시값")
+        self.assertTrue(e["note"].endswith("BE 수정 반영 전 임시값"))
+
+
 class PathTest(unittest.TestCase):
     def tearDown(self):
         importlib.reload(ev)
