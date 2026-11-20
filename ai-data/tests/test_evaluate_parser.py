@@ -330,6 +330,12 @@ class RecognitionMetricTest(unittest.TestCase):
         e = ev.recognition_metric("S02", m, "2026-11-19", extra_note="BE 수정 반영 전 임시값")
         self.assertTrue(e["note"].endswith("BE 수정 반영 전 임시값"))
 
+    def test_결과_항목에_기본_template_key_ATTACHMENT_1을_넣는다(self):
+        m = {"인식률": 1.0, "인식률 분자": 1, "인식률 분모": 1}
+        self.assertEqual(ev.recognition_metric("S02", m, "2026-11-20")["template_key"], "ATTACHMENT_1")
+        self.assertEqual(ev.recognition_metric("S03", m, "2026-11-20", template_key="ATTACHMENT_2")["template_key"],
+                         "ATTACHMENT_2")
+
 
 class PathTest(unittest.TestCase):
     def tearDown(self):
