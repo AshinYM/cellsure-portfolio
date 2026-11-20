@@ -74,7 +74,7 @@ test('전사 집계는 값 유형이 있는 응답에서 승인 추정과 월별
     renderApp('/aggregates', 'u-p1', server)
     const row = (await screen.findByRole('rowheader', { name: '계정별 승인 추정' })).closest('tr')!
     expect(within(row).getByText('110')).toBeTruthy()
-    const adjustment = screen.getByRole('rowheader', { name: 'Contingency · 전사 조정' }).closest('tr')!
+    const adjustment = screen.getByRole('rowheader', { name: '전사 조정' }).closest('tr')!
     expect(within(adjustment).getByText('(25)')).toBeTruthy()
   } finally {
     response.mockRestore()

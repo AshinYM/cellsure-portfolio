@@ -311,7 +311,7 @@ test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 �
   // 처음에는 가장 많은 조직이 쓰는 계정(외주용역비)이 골라져 있다.
   expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('외주용역비')
   expect(within(rowOf('조직 승인분 합계')).getByText('640')).toBeTruthy()
-  expect(within(rowOf('Contingency · 전사 조정')).getByText('(25)')).toBeTruthy()
+  expect(within(rowOf('전사 조정')).getByText('(25)')).toBeTruthy()
   expect(rowOf('조정 후 전사 추정').textContent).toBe('조정 후 전사 추정615600')
   expect(within(rowOf('ORG-A')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
   expect(within(rowOf('ORG-D')).getByText(/승인본 없음/)).toBeTruthy()
@@ -332,7 +332,7 @@ test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   expect(await screen.findByText(/Contingency를 반영했습니다/)).toBeTruthy()
   // 4월만 640 − 40 = 600으로 바뀐다(5월은 원래 600). 줄 전체를 본다.
   await waitFor(() => expect(rowOf('조정 후 전사 추정').textContent).toBe('조정 후 전사 추정600600'))
-  expect(within(rowOf('Contingency · 전사 조정')).getByText('(40)')).toBeTruthy()
+  expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy()
 })
 
 test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 새 개정으로 보낸다', async () => {
