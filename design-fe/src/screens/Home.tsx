@@ -5,12 +5,12 @@ import type { Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Delta, Empty, Guide, Page } from '../components/ui'
+import { Async, Delta, Empty, Page } from '../components/ui'
 import { StackBar } from '../components/viz'
 import { GAP_KIND, WORKFLOW } from '../domain/codes'
 import { formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from './GapAnalysis'
-import { isPending, needsMe, remaining, toRow, type Row } from './Submissions'
+import { isPending, needsMe, remaining, submissionUploadPath, toRow, type Row } from './Submissions'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
 /** 업무 홈에 보이는 계획 대비 갭의 수. 전체는 갭 분석에서 본다. */
@@ -78,7 +78,7 @@ function TopGaps({ gaps, submissions }: { gaps: Gap[]; submissions: Submission[]
   const { orgName } = useSession()
   return (
     <Card title="계획 대비 큰 차이" note="연초 계획과 가장 크게 벌어진 칸">
-      {gaps.length === 0 && <p className="muted">계획과 달라진 칸이 없습니다.</p>}
+      {gaps.length === 0 && <p className="muted">조회된 계획 대비 갭이 없습니다.</p>}
       <ol className="rank">
         {gaps.slice(0, TOP_GAPS).map((gap) => (
           <li key={gap.id}>
@@ -111,27 +111,39 @@ function ReportReadiness({ rows }: { rows: Row[] }) {
 
 function PlanningHome({ submissions, rows, cycleId }: { submissions: Submission[]; rows: Row[]; cycleId: string }) {
   const gaps = useAsync(() => Promise.all([api.gapAnalysis({ collection_cycle_id: cycleId, comparison_kind: GAP_KIND.PLAN }), api.gapAnalysisReasons(cycleId)]), [cycleId])
+  const totals = [
+    { label: '전체 제출 대상', count: rows.length, to: '/submissions' },
+    { label: '검토 요청', count: rows.filter((row) => needsMe(row, true)).length, to: '/submissions?status=mine' },
+    { label: '미제출', count: rows.filter((row) => !row.latest).length, to: '/submissions?status=미제출' },
+    { label: '승인 완료', count: rows.filter(isApproved).length, to: '/submissions?status=승인' },
+  ]
   return (
-    <div className="home">
-      {/* 왼쪽은 내가 보고 판단하는 것, 오른쪽은 남이 움직여야 하는 것과 그 결과다. */}
-      <div>
-        <ToDecide rows={rows.filter((row) => needsMe(row, true))} />
-        <Async state={gaps}>{([overview, reasons]) => <TopGaps gaps={toGaps(overview, reasons)} submissions={submissions} />}</Async>
+    <>
+      <nav className="cycle-summary" aria-label="회차 업무 요약">
+        {totals.map(({ label, count, to }) => (
+          <Link key={to} to={to}><span>{label}</span><strong>{count}<small>건</small></strong></Link>
+        ))}
+      </nav>
+      <div className="home">
+        {/* 왼쪽은 내가 보고 판단하는 것, 오른쪽은 남이 움직여야 하는 것과 그 결과다. */}
+        <div>
+          <ToDecide rows={rows.filter((row) => needsMe(row, true))} />
+          <Async state={gaps}>{([overview, reasons]) => <TopGaps gaps={toGaps(overview, reasons)} submissions={submissions} />}</Async>
+        </div>
+        <div>
+          <Waiting rows={rows} />
+          <ReportReadiness rows={rows} />
+        </div>
       </div>
-      <div>
-        <Waiting rows={rows} />
-        <ReportReadiness rows={rows} />
-      </div>
-    </div>
+    </>
   )
 }
 
 /** 조직 담당자의 한 줄: 지금 상태를 문장으로, 다음 행동 하나를 단추로. */
 function taskOf(row: Row): { text: ReactNode; to: string; link: string } {
-  const ledgerId = row.submission.ledger.ledger_id
-  if (!row.latest) return { text: '이번 회차 파일을 아직 내지 않았습니다.', to: `/upload?ledger=${ledgerId}`, link: '업로드' }
+  if (!row.latest) return { text: '이번 회차 파일을 아직 내지 않았습니다.', to: submissionUploadPath(row.submission), link: '업로드' }
   const version = `/versions/${row.latest.document_version_id}/gaps`
-  if (row.rejection != null) return { text: <>반려되었습니다. 엑셀을 고쳐 새 버전으로 올리세요. <span className="warn">반려 사유 · {row.rejection}</span></>, to: `/upload?ledger=${ledgerId}`, link: '새 버전 올리기' }
+  if (row.rejection != null) return { text: <>반려되었습니다. 엑셀을 고쳐 새 버전으로 올리세요. <span className="warn">반려 사유 · {row.rejection}</span></>, to: submissionUploadPath(row.submission), link: '새 버전 올리기' }
   if (isPending(row) && !row.requested) return { text: unexplained(row) > 0 ? `소명이 없는 갭이 ${unexplained(row)}칸 남았습니다. 이유를 적고 검토를 요청하세요.` : '모든 갭에 소명을 썼습니다. 검토를 요청하세요.', to: version, link: '소명 작성' }
   if (isPending(row)) return { text: '검토를 요청했습니다. 경영기획의 판단을 기다립니다.', to: version, link: '버전 열기' }
   return { text: isApproved(row) ? '승인되어 전사 집계에 반영됐습니다.' : '지금 할 일이 없습니다.', to: version, link: '버전 열기' }
@@ -171,20 +183,21 @@ function situation(rows: Row[], isPlanning: boolean): string {
 /** 업무 홈. 매일 들어와서 "지금 무엇부터 할지"를 먼저 보는 화면이다. 화면 명세에 없는 화면이다(제출 현황 UI-09의 자료를 할 일 순서로 다시 묶었다). */
 export function Home() {
   const cycle = useCurrentCycle()
-  const { identity, isPlanning, orgName, orgMembers } = useSession()
+  const { isPlanning, orgName, orgMembers } = useSession()
   const cycleId = cycle?.collection_cycle_id
   const state = useAsync(() => (cycleId ? api.submissions(cycleId) : Promise.resolve([])), [cycleId])
   return (
-    <Page title="업무 홈" purpose={isPlanning ? '이번 회차에 내가 판단할 일, 조직을 기다리는 일, 보고에 쓸 숫자가 어디까지 왔는지 봅니다.' : '내 조직이 이번 회차에 지금 무엇을 해야 하는지 봅니다.'}>
+    <Page title="업무 홈" purpose={isPlanning ? '제출 현황과 계획 대비 차이를 확인하고 검토 요청을 처리합니다.' : '내 조직이 이번 회차에 지금 무엇을 해야 하는지 봅니다.'}>
       {cycle ? <Async state={state}>
         {(submissions) => {
           const rows = submissions.map((s) => toRow(s, orgName(s.ledger.organization_id), orgMembers(s.ledger.organization_id)))
+          if (!rows.length) return <Empty title="이 회차의 제출 대상이 없습니다"><Link to="/submissions">제출 현황 보기</Link></Empty>
           return (
             <>
-              <Guide label="지금 상황">
-                <p className="guide-lead">{identity.user.app_user_display_name}님, {formatMonthLong(cycle.collection_cycle_collection_month)} 회차입니다.{cycle.collection_cycle_due_at && <span className="muted"> 마감 {formatDate(cycle.collection_cycle_due_at)}</span>}</p>
+              <section className="cycle-heading" role="status" aria-label="지금 상황">
+                <h2>{formatMonthLong(cycle.collection_cycle_collection_month)} 마감{cycle.collection_cycle_due_at && <span className="muted"> 마감일 {formatDate(cycle.collection_cycle_due_at)}</span>}</h2>
                 <p>{situation(rows, isPlanning)}</p>
-              </Guide>
+              </section>
               {isPlanning ? <PlanningHome submissions={submissions} rows={rows} cycleId={cycle.collection_cycle_id} /> : <OrgHome rows={rows} />}
             </>
           )

@@ -54,10 +54,18 @@ async function loadSession(): Promise<Omit<Session, 'reload'>> {
 function Gate({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="gate">
-      <img src={mascot} alt="" width="132" height="87" />
-      <p className="wordmark">Cell<i>Sure</i></p>
-      <h1>{title}</h1>
-      {children}
+      <div className="gate-brand">
+        <div className="gate-wordmark"><img src={mascot} alt="" width="54" height="35" /><span>CellSure</span></div>
+        <div className="gate-intro">
+          <p>경영계획 · 월별 마감</p>
+          <h2>제출부터 승인까지,<br />월별 추정을 한곳에서</h2>
+          <ol aria-label="월별 마감 흐름"><li>회신 접수</li><li>갭 소명</li><li>승인·집계</li></ol>
+        </div>
+      </div>
+      <section className="gate-entry">
+        <h1>{title}</h1>
+        {children}
+      </section>
     </main>
   )
 }
@@ -65,9 +73,8 @@ function Gate({ title, children }: { title: string; children: ReactNode }) {
 function SignIn() {
   return (
     <Gate title="로그인이 필요합니다">
-      <p>고정 양식 엑셀의 숫자를 읽고, 갭 소명·파일 승인·전사 추정 관리를 연결합니다.</p>
+      <p>배정된 조직의 제출과 검토 업무를 시작하세요.</p>
       <a className="btn primary" href="/api/v1/auth/google">Google로 로그인</a>
-      <p className="muted">로그인하면 지정된 역할과 조직에 맞는 화면이 열립니다.</p>
     </Gate>
   )
 }
@@ -98,7 +105,8 @@ export function useSession(): Session {
 }
 
 /** 지금 회차. 회차 선택·개폐 규칙은 TBD(D-14)라 열린 회차 가운데 가장 늦은 것을 쓰고, 열린 회차가 없으면 가장 늦은 회차를 쓴다. */
-export function useCurrentCycle(): Cycle | undefined {
+export function useCurrentCycle(planningYear?: number): Cycle | undefined {
   const { cycles } = useSession()
-  return cycles.filter((c) => c.collection_cycle_status === CYCLE_STATUS.OPEN).at(-1) ?? cycles.at(-1)
+  const candidates = planningYear === undefined ? cycles : cycles.filter((cycle) => cycle.collection_cycle_planning_year === planningYear)
+  return candidates.filter((c) => c.collection_cycle_status === CYCLE_STATUS.OPEN).at(-1) ?? candidates.at(-1)
 }

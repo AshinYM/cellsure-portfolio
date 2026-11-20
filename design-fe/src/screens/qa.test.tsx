@@ -92,7 +92,7 @@ test('올리지 못한 이유는 한 번만 말한다', async () => {
   fireEvent.change(await screen.findByLabelText('회신 파일'), { target: { files: [new File([''], '합성_손상.xlsx')] } })
   fireEvent.click(screen.getByRole('button', { name: '업로드' }))
 
-  const alert = (await screen.findByText(/파일을 읽을 수 없습니다/)).closest('[role="alert"]')!
+  const alert = (await screen.findByText(/업로드할 파일이 비어 있습니다/)).closest('[role="alert"]')!
   expect(alert.textContent!.match(/업로드되지 않았습니다/g)).toHaveLength(1)
 })
 
@@ -137,6 +137,8 @@ test('업로드는 올린 뒤에 일어나는 일을 옆에 적고, 고를 원�
   renderApp('/upload', 'u-a1')
 
   const after = await screen.findByRole('region', { name: '올린 뒤에 일어나는 일' })
+  expect(within(after).queryByText('계획·승인본과 비교')).toBeNull()
+  fireEvent.change(screen.getByLabelText('원장'), { target: { value: 'led-a' } })
   expect(within(after).getAllByRole('listitem').map((item) => item.querySelector('b')?.textContent)).toEqual(['형식 확인', '숫자 읽기', '계획·승인본과 비교', '인식 결과 열림'])
   expect(within(screen.getByLabelText('원장')).getByRole('option', { name: 'ORG-A · 첨부1 · 2026' })).toBeTruthy()
 

@@ -79,7 +79,7 @@ test('반려된 조직의 업무 홈은 반려 사유와 새 버전 올리기를
 
   const mine = await screen.findByRole('region', { name: '내가 할 일' })
   expect(mine.textContent).toContain('4월 외주용역비 근거 보완')
-  expect(within(mine).getByRole('link', { name: '새 버전 올리기' }).getAttribute('href')).toBe('/upload?ledger=led-b')
+  expect(within(mine).getByRole('link', { name: '새 버전 올리기' }).getAttribute('href')).toMatch(/^\/upload\?ledger=led-b&cycle=.+&target=target-led-b$/)
 })
 
 test('갭 분석에서 고른 칸은 검토 화면에서도 선택되어 있고, 고른 칸과 조건은 주소에 남는다', async () => {

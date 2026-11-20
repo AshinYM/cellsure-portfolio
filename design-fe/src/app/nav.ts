@@ -29,8 +29,7 @@ export const NAV: NavGroup[] = [
       { to: '/users', name: '사용자 관리', about: '역할과 담당 조직 지정', icon: 'users' },
     ],
   },
-  // 열람자 미결(FN-QA-02)이라 우선 모두에게 보인다.
-  { title: GROUP.CHECK, items: [{ to: '/validation', name: '검증 결과', about: '인식 정확도 측정 기록', icon: 'validation' }] },
+  { title: GROUP.CHECK, planningOnly: true, items: [{ to: '/validation', name: '검증 결과', about: '인식 정확도 측정 기록', icon: 'validation' }] },
 ]
 
 /** 지금 주소의 내비 항목. 화면 제목 옆 아이콘에 쓴다. */

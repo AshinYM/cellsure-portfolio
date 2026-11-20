@@ -26,29 +26,32 @@ function AggregateTable({ data, account }: { data: Loaded; account: string }) {
   const months = monthsOf(aggregate.values)
   const orgAmount = (ledgerId: string, month: string) => aggregate.organization_values?.find((v) => v.ledger_id === ledgerId && v.period_month === month && (v.account_key ?? '') === account)?.approved_amount
   return (
-    <div className="table-wrap tall">
-      <table className="data">
-        <thead>
-          <tr><th>조직</th><th>사용 버전</th><th>비고</th>{months.map((m) => <th key={m} className="num">{formatMonth(m)}</th>)}</tr>
-        </thead>
-        <tbody>
-          {aggregate.used_versions.map((used) => (
-            <tr key={used.ledger.ledger_id}>
-              <th scope="row">{orgName(used.ledger.organization_id)}</th>
-              <td>{used.version ? <Link to={`/ledgers/${used.ledger.ledger_id}`}>v{used.version.document_version_version_no}</Link> : '—'}{used.review_event && <span className="muted"> · {formatDateTime(used.review_event.review_event_acted_at)} 승인</span>}</td>
-              <td className="muted">{usedNote(used, submissions)}</td>
-              {months.map((m) => <td key={m} className="num">{used.version ? formatAmount(orgAmount(used.ledger.ledger_id, m)) : '—'}</td>)}
-            </tr>
-          ))}
-        </tbody>
-        {/* 조직이 많아져도 세 줄 합계는 표 아래에 붙어 있다. */}
-        <tfoot>
-          <tr className="total"><th scope="row" colSpan={3}>조직 승인분 합계</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.approved_amount)}</td>)}</tr>
-          <tr><th scope="row" colSpan={3}>Contingency <span className="muted">· 전사 조정</span></th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.adjustment_amount)}</td>)}</tr>
-          <tr className="grand"><th scope="row" colSpan={3}>조정 후 전사 추정</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.total_amount)}</td>)}</tr>
-        </tfoot>
-      </table>
-    </div>
+    <>
+      {!aggregate.organization_values && <p className="hint muted">조직별 금액 상세는 제공되지 않습니다.</p>}
+      <div className="table-wrap tall">
+        <table className="data">
+          <thead>
+            <tr><th>조직</th><th>사용 버전</th><th>비고</th>{months.map((m) => <th key={m} className="num">{formatMonth(m)}</th>)}</tr>
+          </thead>
+          <tbody>
+            {aggregate.used_versions.map((used) => (
+              <tr key={used.ledger.ledger_id}>
+                <th scope="row">{orgName(used.ledger.organization_id)}</th>
+                <td>{used.version ? <Link to={`/ledgers/${used.ledger.ledger_id}`}>v{used.version.document_version_version_no}</Link> : '—'}{used.review_event && <span className="muted"> · {formatDateTime(used.review_event.review_event_acted_at)} 승인</span>}</td>
+                <td className="muted">{usedNote(used, submissions)}</td>
+                {months.map((m) => <td key={m} className="num">{used.version ? formatAmount(orgAmount(used.ledger.ledger_id, m)) : '—'}</td>)}
+              </tr>
+            ))}
+          </tbody>
+          {/* 조직이 많아져도 세 줄 합계는 표 아래에 붙어 있다. */}
+          <tfoot>
+            <tr className="total"><th scope="row" colSpan={3}>조직 승인분 합계</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.approved_amount)}</td>)}</tr>
+            <tr><th scope="row" colSpan={3}>Contingency <span className="muted">· 전사 조정</span></th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.adjustment_amount)}</td>)}</tr>
+            <tr className="grand"><th scope="row" colSpan={3}>조정 후 전사 추정</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.total_amount)}</td>)}</tr>
+          </tfoot>
+        </table>
+      </div>
+    </>
   )
 }
 
@@ -220,7 +223,7 @@ function AggregateWorkspace({ cycleId }: { cycleId: string }) {
           <>
             <Overview data={data} />
             <div className="filters"><AccountSelect accounts={accounts} value={account} onChange={setAccount} /></div>
-            <Composition data={data} account={account} />
+            {data.aggregate.organization_values?.length ? <Composition data={data} account={account} /> : null}
             <div style={{ height: 12 }} />
             <AggregateTable data={data} account={account} />
             <p className="hint muted" style={{ marginTop: 6 }}>금액 단위는 천원입니다. 내보내기는 승인 숫자를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>

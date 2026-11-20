@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { expect, test, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
+import { CYCLE_ID } from '../api/mock/seed'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
 import { SessionProvider } from '../app/session'
@@ -61,14 +62,22 @@ test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될
   expect(created).toMatchObject({ document_version_version_no: 4, cycle_target_id: 'target-led-a', document_version_upload_comment: '재제출', document_version_actual_through_month: 8 })
 })
 
-test('읽을 수 없는 파일은 받지 않고 이유를 보인다', async () => {
+test.each(['memo.txt', '월별.xlsb'])('지원하지 않는 파일(%s)은 요청을 보내지 않고 이유를 보인다', async (name) => {
   const server = renderApp('/upload?ledger=led-a', 'u-a1')
+  const upload = vi.spyOn(api, 'upload')
+  try {
+    await screen.findByText(/회차에 제출합니다/)
+    const picker = screen.getByLabelText('회신 파일')
+    expect(picker.getAttribute('accept')).toBe('.xlsx')
+    fireEvent.change(picker, { target: { files: [new File(['x'], name)] } })
 
-  fireEvent.change(await screen.findByLabelText('회신 파일'), { target: { files: [new File(['x'], 'memo.txt')] } })
-  fireEvent.click(screen.getByRole('button', { name: '업로드' }))
-
-  expect(await screen.findByText(/확장자 불일치/)).toBeTruthy()
-  expect(server.db.versions.filter((v) => v.ledger_id === 'led-a')).toHaveLength(3)
+    expect(screen.getByText(/\.xlsx 파일만/)).toBeTruthy()
+    fireEvent.submit(screen.getByRole<HTMLButtonElement>('button', { name: '업로드' }).form!)
+    expect(upload).not.toHaveBeenCalled()
+    expect(server.db.versions.filter((v) => v.ledger_id === 'led-a')).toHaveLength(3)
+  } finally {
+    upload.mockRestore()
+  }
 })
 
 test('검토 흐름이 없는 양식은 고를 원장이 없다고 알린다', async () => {
@@ -80,7 +89,7 @@ test('검토 흐름이 없는 양식은 고를 원장이 없다고 알린다', a
   expect(screen.getByText(/인식 결과까지만 다룹니다/)).toBeTruthy()
 })
 
-test.each(['/home', '/gap-analysis', '/aggregates', '/settings'])('회차가 없으면 %s는 회차별 조회를 보내지 않는다', async (path) => {
+test.each(['/home', '/submissions', '/gap-analysis', '/aggregates', '/settings'])('회차가 없으면 %s는 회차별 조회를 보내지 않는다', async (path) => {
   const server = installMockServer()
   server.db.cycles = []
   const fetch = vi.spyOn(globalThis, 'fetch')
@@ -92,6 +101,15 @@ test.each(['/home', '/gap-analysis', '/aggregates', '/settings'])('회차가 없
   } finally {
     fetch.mockRestore()
   }
+})
+
+test('회차에 대상이 없으면 미제출 행 없이 등록을 안내한다', async () => {
+  const server = installMockServer()
+  server.db.targets = []
+  renderApp('/submissions', 'u-p1', server)
+
+  expect(await screen.findByRole('heading', { name: '이 회차의 제출 대상이 없습니다' })).toBeTruthy()
+  expect(screen.queryByText('미제출')).toBeNull()
 })
 
 test.each([true, false])('연초 기준선은 회차 유무(%s)와 관계없이 제출 대상 없이 올린다', async (hasCycle) => {
@@ -119,7 +137,7 @@ test.each([true, false])('연초 기준선은 회차 유무(%s)와 관계없이 
 test('월별 회신은 현재 회차에서 선택한 원장의 제출 대상 ID를 보낸다', async () => {
   const upload = vi.spyOn(api, 'upload')
   try {
-    renderApp('/upload?ledger=led-a')
+    const server = renderApp('/upload?ledger=led-a')
     await screen.findByText(/회차에 제출합니다/)
     select('원장', 'led-b')
     fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], '월별.xlsx')] } })
@@ -129,13 +147,49 @@ test('월별 회신은 현재 회차에서 선택한 원장의 제출 대상 ID�
     const form = upload.mock.calls[0][0]
     expect(form.get('ledger_id')).toBe('led-b')
     expect(form.get('cycle_target_id')).toBe('target-led-b')
+    const submission = (await api.submissions(CYCLE_ID)).find(({ target }) => target.cycle_target_id === 'target-led-b')
+    expect(submission?.versions.at(-1)?.document_version_id).toBe(server.db.versions.at(-1)?.document_version_id)
+  } finally {
+    upload.mockRestore()
+  }
+})
+
+test('제출 현황 링크의 회차와 제출 대상이 현재 회차가 바뀌어도 유지된다', async () => {
+  const server = installMockServer()
+  const oldCycle = { ...server.db.cycles[0], collection_cycle_id: 'cycle-old', collection_cycle_collection_month: '2026-10-01' }
+  const oldTarget = { ...server.db.targets[0], collection_cycle_id: 'cycle-old', cycle_target_id: 'target-old' }
+  server.db.cycles = [oldCycle, ...server.db.cycles]
+  server.db.targets = [oldTarget, ...server.db.targets]
+  const upload = vi.spyOn(api, 'upload')
+  try {
+    renderApp('/upload?ledger=led-a&cycle=cycle-old&target=target-old', 'u-a1', server)
+    await screen.findByText(/10월 회차에 제출합니다/)
+    fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], '월별.xlsx')] } })
+    fireEvent.click(screen.getByRole('button', { name: '업로드' }))
+
+    expect(await screen.findByText(/인식률/)).toBeTruthy()
+    expect(upload.mock.calls[0][0].get('cycle_target_id')).toBe('target-old')
+    expect((await api.submissions('cycle-old'))[0].versions.map((version) => version.document_version_id)).toEqual([server.db.versions.at(-1)?.document_version_id])
+  } finally {
+    upload.mockRestore()
+  }
+})
+
+test('전달된 제출 대상이 원장에 없으면 같은 회차의 다른 대상에 올리지 않는다', async () => {
+  const upload = vi.spyOn(api, 'upload')
+  try {
+    renderApp(`/upload?ledger=led-a&cycle=${CYCLE_ID}&target=target-led-b`, 'u-p1')
+    expect(await screen.findByText(/선택한 제출 대상을 확인할 수 없습니다/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], '월별.xlsx')] } })
+    fireEvent.submit(screen.getByRole<HTMLButtonElement>('button', { name: '업로드' }).form!)
+    expect(upload).not.toHaveBeenCalled()
   } finally {
     upload.mockRestore()
   }
 })
 
 test.each([
-  [true, /등록된 회차가 없어 월별 회신을 올릴 수 없습니다/],
+  [true, /조회할 수 있는 회차가 없어 월별 회신을 올릴 수 없습니다/],
   [false, /회차의 제출 대상에 등록되어 있지 않습니다/],
 ] as const)('월별 회신을 연결할 수 없으면 이유를 안내하고 막는다 (%s)', async (noCycle, reason) => {
   const server = installMockServer()

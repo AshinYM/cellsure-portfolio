@@ -53,7 +53,7 @@ export function AppRoutes() {
       <Route path="/ledgers/:ledgerId?" element={<Ledgers />} />
       <Route path="/baseline" element={<Baseline />} />
       <Route path="/versions/:versionId/:tab?" element={<VersionWorkspace />} />
-      <Route path="/validation" element={<Validation />} />
+      <Route path="/validation" element={<PlanningOnly><Validation /></PlanningOnly>} />
       <Route path="/gap-analysis" element={<PlanningOnly><GapAnalysis /></PlanningOnly>} />
       <Route path="/aggregates" element={<PlanningOnly><Aggregates /></PlanningOnly>} />
       <Route path="/scenarios" element={<PlanningOnly><Scenarios /></PlanningOnly>} />
