@@ -1,0 +1,53 @@
+import { screen, within } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import { api } from '../api/endpoints'
+import { installMockServer } from '../api/mock/server'
+import { renderApp } from '../test/app'
+
+test('조직 담당자에게 검증 결과 링크와 실측을 제공하지 않는다', async () => {
+  renderApp('/validation', 'u-a1')
+  expect(await screen.findByText('볼 수 없는 화면입니다')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: '검증 결과' })).toBeNull()
+  await expect(api.validationResults()).rejects.toMatchObject({ status: 403 })
+})
+
+test('제출 대상이 비어 있으면 전부 승인됐다는 보고를 표시하지 않는다', async () => {
+  const server = installMockServer()
+  server.db.targets = []
+  renderApp('/home', 'u-p1', server)
+  expect(await screen.findByRole('heading', { name: '이 회차의 제출 대상이 없습니다' })).toBeTruthy()
+  expect(screen.queryByText(/모든 조직의 이번 회차 제출이 승인/)).toBeNull()
+})
+
+test('검증 지표의 미연결 양식과 실행을 구분한다', async () => {
+  const server = installMockServer()
+  server.db.metrics = [{ ...server.db.metrics[0], metric_name: 'read_accuracy', template_id: null, mlflow_run_id: null, document_version_id: null }]
+  renderApp('/validation', 'u-p1', server)
+  const row = (await screen.findByRole('rowheader', { name: '판독 정확도' })).closest('tr')!
+  expect(within(row).getByText('미연결')).toBeTruthy()
+  expect(within(row).getByText('—')).toBeTruthy()
+})
+
+test('경영기획은 회차 요약에서 검토 요청과 미제출 건을 바로 연다', async () => {
+  renderApp('/home')
+  const summary = await screen.findByRole('navigation', { name: '제출 상태' })
+  expect(within(summary).getByRole('link', { name: /검토 대기/ }).getAttribute('href')).toBe('/submissions?status=mine')
+  expect(within(summary).getByRole('link', { name: /미제출/ }).getAttribute('href')).toBe('/submissions?status=미제출')
+})
+
+test('실서버가 조직별 금액을 제공하지 않으면 집계 금액과 출처만 표시한다', async () => {
+  const server = installMockServer()
+  const original = api.aggregates
+  const spy = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => {
+    const { organization_values: _details, ...aggregate } = await original(id)
+    return aggregate
+  })
+  try {
+    renderApp('/aggregates', 'u-p1', server)
+    expect(await screen.findByText('조직별 금액 상세는 제공되지 않습니다.')).toBeTruthy()
+    expect(screen.getByRole('rowheader', { name: '조정 후 전사 추정' })).toBeTruthy()
+    expect(screen.queryByRole('img', { name: /조직별 구성/ })).toBeNull()
+  } finally {
+    spy.mockRestore()
+  }
+})

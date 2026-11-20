@@ -161,6 +161,7 @@ test('자기가 올린 파일은 승인·반려 단추가 꺼지고 이유를 �
   form.set('file', new File(['x'], 'ORG_B_회신_예시.xlsx'))
   form.set('ledger_id', 'led-b')
   form.set('template_id', 'tpl-1')
+  form.set('cycle_target_id', 'target-led-b')
   const created = await api.upload(form)
   renderApp(`/versions/${created.version.document_version_id}/gaps`, 'u-p1', server)
 
