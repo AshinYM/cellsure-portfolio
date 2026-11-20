@@ -34,6 +34,13 @@ def cleanup(*args):
         print('Test resource cleanup failed: docker ' + ' '.join(args))
 
 
+def check_security_headers(headers, path):
+    assert headers.get('X-Content-Type-Options') == 'nosniff', path
+    assert headers.get('X-Frame-Options') == 'DENY', path
+    policy = {rule.strip() for rule in headers.get('Content-Security-Policy', '').split(';')}
+    assert {"script-src 'self'", "frame-ancestors 'none'", "object-src 'none'"} <= policy, path
+
+
 def check_http(base):
     deadline = time.monotonic() + 30
     while True:
@@ -49,12 +56,15 @@ def check_http(base):
         status, headers, body = request(base, path)
         assert status == 200 and 'CELLSURE_SYNTHETIC_RUNTIME' in body, path
         assert headers.get('Cache-Control') == 'no-cache', path
+        check_security_headers(headers, path)
     status, headers, body = request(base, '/assets/app-a1b2c3d4.js')
     assert status == 200 and body == '/* synthetic asset */'
     assert 'immutable' in headers.get('Cache-Control', '')
+    check_security_headers(headers, '/assets/app-a1b2c3d4.js')
     for path in ['/assets/missing.js', '/api', '/api/v1/me', '/.env']:
-        status, _, body = request(base, path)
+        status, headers, body = request(base, path)
         assert status == 404 and 'CELLSURE_SYNTHETIC_RUNTIME' not in body, path
+        check_security_headers(headers, path)
 
 
 def main():
@@ -77,7 +87,7 @@ def main():
         check_http('http://' + address)
         assert docker('exec', name, 'id', '-u') == '101'
         docker('exec', name, 'test', '!', '-e', '/usr/share/nginx/html/.env')
-        print('PASS: amd64, uid101, read-only, health, SPA refresh, cache, missing assets/API, env exclusion.')
+        print('PASS: amd64, uid101, read-only, health, SPA refresh, cache, security headers, API and env exclusion.')
     finally:
         cleanup('rm', '--force', name)
         cleanup('image', 'rm', image)
