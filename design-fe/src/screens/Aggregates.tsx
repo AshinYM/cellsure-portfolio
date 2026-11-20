@@ -168,7 +168,7 @@ function Consolidated({ consolidated, account }: { consolidated: ConsolidatedAgg
   )
   return (
     <>
-      <Banner tone="info"><b>내부거래 소거 전</b> — 소거 자료가 없어 별도 합계에 자회사(첨부2) 값을 그대로 더했습니다. Contingency는 넣지 않았습니다.</Banner>
+      <Banner tone="info"><span><b>내부거래 소거 전</b> — 소거 자료가 없어 별도 합계에 자회사(첨부2) 값을 그대로 더했습니다. Contingency는 넣지 않았습니다.</span></Banner>
       <div className="table-wrap">
         <table className="data">
           <thead><tr><th>구분</th>{months.map((m) => <th key={m} className="num">{formatMonth(m)}</th>)}</tr></thead>

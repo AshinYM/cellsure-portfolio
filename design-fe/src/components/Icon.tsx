@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
 
-export type IconName = 'home' | 'guide' | 'submissions' | 'upload' | 'ledgers' | 'baseline' | 'gap' | 'aggregates' | 'scenarios' | 'settings' | 'users' | 'validation' | 'search' | 'check' | 'close' | 'download' | 'send' | 'monitor' | 'sun' | 'moon'
+export type IconName = 'home' | 'guide' | 'submissions' | 'upload' | 'ledgers' | 'baseline' | 'gap' | 'aggregates' | 'scenarios' | 'settings' | 'users' | 'validation' | 'search' | 'check' | 'close' | 'download' | 'send' | 'monitor' | 'sun' | 'moon' | 'chevron-left' | 'chevron-right'
 
 // 24 격자, 선 굵기 1.7. 글자 옆에서 뜻을 거드는 용도라 장식 없이 한 가지 굵기만 쓴다.
 const SHAPES: Record<IconName, ReactNode> = {
@@ -22,6 +22,8 @@ const SHAPES: Record<IconName, ReactNode> = {
   download: <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />,
   monitor: <path d="M4 5h16v11H4V5Zm5 15h6m-3-4v4" />,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4" /></>,
+  'chevron-left': <path d="m15 6-6 6 6 6" />,
+  'chevron-right': <path d="m9 6 6 6-6 6" />,
   moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />,
   send: <path d="M20 4 3 11l6 3m11-10-8 16-3-6m11-10L9 14" />,
 }
