@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 갭 기준 개정. 추가만 한다. -->
+<mapper namespace="com.g1_3.cellsure.domain.gap.repository.GapPolicyRepository">
+
+    <sql id="policyColumns">
+        gap_policy_id, gap_policy_revision_no, gap_policy_rate_threshold, gap_policy_amount_threshold,
+        gap_policy_threshold_operator, gap_policy_exception_rules::text as gap_policy_exception_rules,
+        gap_policy_ping_rules::text as gap_policy_ping_rules, app_user_id, gap_policy_created_at
+    </sql>
+
+    <select id="findPolicy" resultType="com.g1_3.cellsure.domain.gap.dto.GapPolicyResponse">
+        select <include refid="policyColumns"/> from gap_policies where gap_policy_id = #{id}
+    </select>
+
+    <select id="findLatestPolicy" resultType="com.g1_3.cellsure.domain.gap.dto.GapPolicyResponse">
+        select <include refid="policyColumns"/> from gap_policies order by gap_policy_revision_no desc limit 1
+    </select>
+
+    <select id="findLatestPolicyAfter" resultType="com.g1_3.cellsure.domain.gap.dto.GapPolicyResponse">
+        select <include refid="policyColumns"/>
+        from gap_policies where gap_policy_revision_no &gt; #{revisionNo}
+        order by gap_policy_revision_no desc limit 1
+    </select>
+
+    <!-- insert ... returning은 결과를 돌려받으려고 select로 둔다. flushCache로 같은 입력의 두 번째 호출도 실제로 넣게 한다. -->
+    <select id="insert" resultType="long" flushCache="true" useCache="false">
+        insert into gap_policies (gap_policy_revision_no, gap_policy_rate_threshold,
+               gap_policy_amount_threshold, gap_policy_threshold_operator, gap_policy_exception_rules,
+               gap_policy_ping_rules, app_user_id, gap_policy_created_at)
+        values (#{policy.revisionNo}, #{policy.rateThreshold,jdbcType=NUMERIC}, #{policy.amountThreshold,jdbcType=NUMERIC},
+                #{policy.thresholdOperator}, cast(#{policy.exceptionRulesJson} as jsonb),
+                cast(#{policy.pingRulesJson} as jsonb), #{policy.appUserId}, #{policy.createdAt})
+        returning gap_policy_id
+    </select>
+</mapper>

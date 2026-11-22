@@ -26,6 +26,17 @@ spring:
             scope: openid,email,profile
             redirect-uri: "{baseUrl}/api/v1/auth/{registrationId}/callback"
 
+# SQL 직접 작성 조회·적재(CELL-154). 컬럼 snake_case를 record 구성요소 camelCase에 이름으로 맞춘다.
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+    # 같은 트랜잭션의 같은 조회를 캐시하지 않는다. JPA로 바꾼 값을 MyBatis가 몰라 옛 값을 돌려주는 일을 막는다(JdbcClient와 같은 동작).
+    local-cache-scope: STATEMENT
+    # 행이 있으면 모든 칸이 null이어도 객체를 만든다(JdbcClient와 같은 동작). 예: 버전은 있고 실적 월만 비었을 때.
+    return-instance-for-empty-row: true
+
 server:
   # Ingress가 TLS를 끝내도 callback 주소({baseUrl})가 https·실제 도메인으로 만들어지게 X-Forwarded-* 를 따른다.
   forward-headers-strategy: framework

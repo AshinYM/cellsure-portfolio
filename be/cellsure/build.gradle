@@ -24,6 +24,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     // Kubernetes readiness·liveness 헬스체크(/actuator/health/readiness·liveness)
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // SQL 직접 작성 조회·적재(CELL-154). JPA 엔티티 저장은 그대로 두고 JdbcClient 자리를 mapper XML로 옮긴다
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
     // Google 로그인·세션·CSRF(CELL-133). Boot 4에서 spring-boot-starter-oauth2-client의 새 이름이며 security 스타터를 포함한다
     implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
     // 첨부1 등 업로드 엑셀 읽기(CELL-64)

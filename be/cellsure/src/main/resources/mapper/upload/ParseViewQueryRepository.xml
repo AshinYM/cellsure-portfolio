@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 양식 설정과 파싱 결과의 화면용 조회. jsonb는 ::text로 바꿔 JsonNodeTypeHandler가 읽는다. -->
+<mapper namespace="com.g1_3.cellsure.domain.upload.repository.ParseViewQueryRepository">
+
+    <sql id="cellColumns">
+        cell_value_id, parse_run_id, data_row_id, cell_value_source_cell, cell_value_period_start,
+        cell_value_period_end, cell_value_period_kind, cell_value_value_type, cell_value_value_kind,
+        cell_value_unit_code, cell_value_normalized_value, cell_value_raw_value, cell_value_unit_multiplier,
+        cell_value_recognition_status
+    </sql>
+
+    <sql id="rowColumns">
+        data_row_id, parse_run_id, version_sheet_id, organization_id, data_row_source_row,
+        data_row_business_key, data_row_account_key, data_row_account_path, data_row_row_role,
+        data_row_dimensions::text as data_row_dimensions, data_row_calculation_basis
+    </sql>
+
+    <sql id="templateColumns">
+        template_id, template_key, template_name, template_subject_kind, template_active,
+        template_workflow_scope, template_updated_at, template_row_version
+    </sql>
+
+    <select id="findTemplates" resultType="com.g1_3.cellsure.domain.upload.dto.TemplateResponse">
+        select <include refid="templateColumns"/> from templates order by template_id
+    </select>
+
+    <select id="findTemplate" resultType="com.g1_3.cellsure.domain.upload.dto.TemplateResponse">
+        select <include refid="templateColumns"/> from templates where template_id = #{id}
+    </select>
+
+    <select id="findTemplateRevision" resultType="com.g1_3.cellsure.domain.upload.dto.TemplateRevisionResponse">
+        select template_revision_id, template_id, template_revision_revision_no,
+               template_revision_mapping_rules::text as template_revision_mapping_rules, template_revision_status,
+               confirmed_by_app_user_id, template_revision_confirmed_at,
+               template_revision_gap_error_rules::text as template_revision_gap_error_rules, created_by_app_user_id,
+               template_revision_created_at
+        from template_revisions where template_revision_id = #{id}
+    </select>
+
+    <select id="findReferenceCodes" resultType="com.g1_3.cellsure.domain.upload.dto.ReferenceCodeResponse">
+        select reference_code_id, template_revision_id, reference_code_code_kind, reference_code_code_value,
+               reference_code_label, parent_reference_code_id,
+               reference_code_attributes::text as reference_code_attributes
+        from reference_codes where template_revision_id = #{id}
+        order by reference_code_code_kind, reference_code_id
+    </select>
+
+    <select id="findLatestParseRunId" resultType="long">
+        select parse_run_id from parse_runs where document_version_id = #{id}
+        order by parse_run_id desc limit 1
+    </select>
+
+    <select id="findSheets" resultType="com.g1_3.cellsure.domain.upload.dto.SheetResponse">
+        select version_sheet_id, parse_run_id, version_sheet_sheet_name, version_sheet_sheet_order,
+               version_sheet_sheet_role, version_sheet_layout_snapshot::text as version_sheet_layout_snapshot
+        from version_sheets where parse_run_id = #{parseRunId}
+        <if test="sheetId != null">
+            and version_sheet_id = #{sheetId}
+        </if>
+        order by version_sheet_sheet_order
+    </select>
+
+    <select id="findRows" resultType="com.g1_3.cellsure.domain.upload.dto.DataRowResponse">
+        select <include refid="rowColumns"/> from data_rows where parse_run_id = #{parseRunId}
+        <if test="sheetId != null">
+            and version_sheet_id = #{sheetId}
+        </if>
+        <if test="after != null">
+            and data_row_id &gt; #{after}
+        </if>
+        order by data_row_id
+        <if test="limit != null">
+            limit #{limit}
+        </if>
+    </select>
+
+    <select id="findRow" resultType="com.g1_3.cellsure.domain.upload.dto.DataRowResponse">
+        select <include refid="rowColumns"/> from data_rows where data_row_id = #{id}
+    </select>
+
+    <select id="selectCellsOfRows" resultType="com.g1_3.cellsure.domain.version.dto.CellResponse">
+        select <include refid="cellColumns"/>
+        from cell_values where parse_run_id = #{parseRunId} and data_row_id in
+        <foreach collection="rowIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by data_row_id, cell_value_id
+    </select>
+
+    <select id="selectCellsByIds" resultType="com.g1_3.cellsure.domain.version.dto.CellResponse">
+        select <include refid="cellColumns"/>
+        from cell_values where cell_value_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by cell_value_id
+    </select>
+
+    <select id="selectRowsByIds" resultType="com.g1_3.cellsure.domain.upload.dto.DataRowResponse">
+        select <include refid="rowColumns"/>
+        from data_rows where data_row_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by data_row_id
+    </select>
+
+    <select id="findCell" resultType="com.g1_3.cellsure.domain.version.dto.CellResponse">
+        select <include refid="cellColumns"/> from cell_values where cell_value_id = #{id}
+    </select>
+</mapper>
