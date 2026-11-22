@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 월 수집 회차 조회(ERD collection_cycles·cycle_targets). 컬럼 이름은 record 구성요소에 camelCase로 맞춘다. -->
+<mapper namespace="com.g1_3.cellsure.domain.cycle.repository.CycleQueryRepository">
+
+    <sql id="cycleColumns">
+        c.collection_cycle_id, c.collection_cycle_planning_year, c.collection_cycle_collection_month,
+        c.gap_policy_id, c.collection_cycle_due_at, c.collection_cycle_status, c.collection_cycle_updated_at,
+        c.collection_cycle_row_version
+    </sql>
+
+    <select id="findCycle" resultType="com.g1_3.cellsure.domain.cycle.dto.CycleResponse">
+        select <include refid="cycleColumns"/>
+        from collection_cycles c
+        where c.collection_cycle_id = #{id}
+    </select>
+
+    <select id="selectCycles" resultType="com.g1_3.cellsure.domain.cycle.dto.CycleResponse">
+        select <include refid="cycleColumns"/>
+        from collection_cycles c
+        <where>
+            <if test="organizationIds != null">
+                exists (select 1 from cycle_targets t join ledgers l on l.ledger_id = t.ledger_id
+                        where t.collection_cycle_id = c.collection_cycle_id
+                          and l.organization_id in
+                          <foreach collection="organizationIds" item="id" open="(" separator="," close=")">#{id}</foreach>)
+            </if>
+            <if test="cursor != null">
+                and c.collection_cycle_id &gt; #{cursor}
+            </if>
+        </where>
+        order by c.collection_cycle_id
+        <if test="limit != null">
+            limit #{limit}
+        </if>
+    </select>
+
+    <select id="selectTargets" resultType="com.g1_3.cellsure.domain.cycle.dto.CycleTargetResponse">
+        select t.cycle_target_id, t.collection_cycle_id, t.ledger_id, t.cycle_target_requested_at
+        from cycle_targets t join ledgers l on l.ledger_id = t.ledger_id
+        where t.collection_cycle_id = #{cycleId}
+        <if test="visible != null">
+            and l.organization_id in
+            <foreach collection="visible" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </if>
+        <if test="organizationId != null">
+            and l.organization_id = #{organizationId}
+        </if>
+        <if test="cursor != null">
+            and t.cycle_target_id &gt; #{cursor}
+        </if>
+        order by t.cycle_target_id
+        <if test="limit != null">
+            limit #{limit}
+        </if>
+    </select>
+</mapper>

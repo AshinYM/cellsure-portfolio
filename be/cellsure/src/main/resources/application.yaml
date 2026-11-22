@@ -26,6 +26,13 @@ spring:
             scope: openid,email,profile
             redirect-uri: "{baseUrl}/api/v1/auth/{registrationId}/callback"
 
+# SQL 직접 작성 조회·적재(CELL-154). 컬럼 snake_case를 record 구성요소 camelCase에 이름으로 맞춘다.
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+
 server:
   # Ingress가 TLS를 끝내도 callback 주소({baseUrl})가 https·실제 도메인으로 만들어지게 X-Forwarded-* 를 따른다.
   forward-headers-strategy: framework
