@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  파싱 결과 적재(parse_runs·version_sheets·data_rows·cell_values·parse_issues).
+  insert ... returning은 id를 돌려받으려고 select(flushCache)로 둔다.
+  여러 행 넣기는 BATCH 실행기 대신 다중 VALUES로 한다. 이미 열린 트랜잭션에서 실행기 종류를 바꿀 수 없기 때문이다.
+-->
+<mapper namespace="com.g1_3.cellsure.domain.parse.repository.ParseResultMapper">
+
+    <select id="findVersion" resultType="com.g1_3.cellsure.domain.parse.repository.ParseResultRepository$VersionMonth">
+        select document_version_actual_through_month as actual_through_month from document_versions
+        where document_version_id = #{id}
+    </select>
+
+    <select id="findMappingRules" resultType="string">
+        select template_revision_mapping_rules::text from template_revisions
+        where template_revision_id = #{id}
+    </select>
+
+    <select id="findOrganizationIds"
+            resultType="com.g1_3.cellsure.domain.parse.repository.ParseResultMapper$OrganizationKey">
+        select organization_key, organization_id from organizations where organization_key in
+        <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
+    </select>
+
+    <select id="insertParseRun" resultType="long" flushCache="true" useCache="false">
+        insert into parse_runs (document_version_id, template_revision_id, parse_run_parser_version,
+            parse_run_status, parse_run_candidate_cell_count, parse_run_recognized_cell_count,
+            parse_run_started_at, parse_run_completed_at)
+        values (#{versionId}, #{revisionId}, #{parserVersion}, #{status}, #{candidate}, #{recognized},
+            #{startedAt}, #{completedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})
+        returning parse_run_id
+    </select>
+
+    <select id="insertVersionSheet" resultType="long" flushCache="true" useCache="false">
+        insert into version_sheets (parse_run_id, version_sheet_sheet_name, version_sheet_sheet_order,
+            version_sheet_sheet_role, version_sheet_layout_snapshot)
+        values (#{parseRunId}, #{name}, #{order}, #{role}, cast(#{snapshot} as jsonb))
+        returning version_sheet_id
+    </select>
+
+    <select id="insertDataRow" resultType="long" flushCache="true" useCache="false">
+        insert into data_rows (parse_run_id, version_sheet_id, organization_id, data_row_source_row,
+            data_row_business_key, data_row_account_key, data_row_row_role, data_row_dimensions)
+        values (#{parseRunId}, #{sheetId}, #{organizationId,jdbcType=BIGINT}, #{sourceRow},
+            #{businessKey,jdbcType=VARCHAR}, #{accountKey,jdbcType=VARCHAR}, #{rowRole,jdbcType=VARCHAR},
+            cast(#{dimensions} as jsonb))
+        returning data_row_id
+    </select>
+
+    <insert id="insertCellValues">
+        insert into cell_values (parse_run_id, data_row_id, cell_value_source_cell, cell_value_period_start,
+            cell_value_period_end, cell_value_period_kind, cell_value_value_type, cell_value_value_kind,
+            cell_value_unit_code, cell_value_normalized_value, cell_value_raw_value, cell_value_unit_multiplier,
+            cell_value_recognition_status)
+        values
+        <foreach collection="cells" item="c" separator=",">
+            (#{parseRunId}, #{c.dataRowId}, #{c.sourceCell,jdbcType=VARCHAR}, #{c.periodStart,jdbcType=DATE},
+             #{c.periodEnd,jdbcType=DATE}, #{c.periodKind,jdbcType=VARCHAR}, #{c.valueType,jdbcType=VARCHAR},
+             #{c.valueKind,jdbcType=VARCHAR}, #{c.unitCode,jdbcType=VARCHAR}, #{c.normalizedValue,jdbcType=NUMERIC},
+             #{c.rawValue,jdbcType=VARCHAR}, #{c.unitMultiplier,jdbcType=NUMERIC}, #{c.recognitionStatus,jdbcType=VARCHAR})
+        </foreach>
+    </insert>
+
+    <!-- 넘긴 순서대로 넣는다(ordinality). 없는 줄의 변동은 넣지 않는다(줄과 join). -->
+    <insert id="insertConfirmedValueChanges">
+        insert into parse_issues (current_parse_run_id, version_sheet_id, parse_issue_source_range,
+            parse_issue_issue_type, parse_issue_severity, parse_issue_detail, baseline_parse_run_id)
+        select #{currentRun}, r.version_sheet_id, v.source_range, #{type}, 'WARNING', cast(v.detail as jsonb),
+               #{baselineRun}
+        from (values
+        <foreach collection="changes" item="c" index="i" separator=",">
+            (#{i}, cast(#{c.dataRowId} as bigint), cast(#{c.sourceRange,jdbcType=VARCHAR} as text),
+             cast(#{c.detailJson} as text))
+        </foreach>
+        ) as v(ord, data_row_id, source_range, detail)
+        join data_rows r on r.data_row_id = v.data_row_id
+        order by v.ord
+    </insert>
+
+    <insert id="insertParseIssues">
+        insert into parse_issues (current_parse_run_id, version_sheet_id, parse_issue_source_range,
+            parse_issue_issue_type, parse_issue_severity, parse_issue_detail)
+        values
+        <foreach collection="issues" item="i" separator=",">
+            (#{parseRunId}, #{i.versionSheetId,jdbcType=BIGINT}, #{i.sourceRange,jdbcType=VARCHAR}, #{i.issueType},
+             #{i.severity}, cast(#{i.detailJson} as jsonb))
+        </foreach>
+    </insert>
+</mapper>
