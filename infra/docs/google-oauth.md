@@ -25,12 +25,11 @@ https://g1-3.skala-gj.com/api/v1/auth/google/callback
 
 ## 백엔드 연결
 
-[백엔드 검토 템플릿](../k8s/backend.yaml.example)의 `env`가 이 Secret을 참조한다.
-이 파일은 namespace·image가 미확정인 템플릿이므로 그대로 배포하지 않는다.
-실제 백엔드의 GitOps 매니페스트에 참조를 반영하고, Google 로그인 구현이 포함된
-이미지를 배포해야 한다. Secret 저장만으로 로그인 기능이 동작하지는 않는다.
+[운영 백엔드 매니페스트](../k8s/product/first-release/backend.yaml)의 `env`가 이 Secret을 참조한다.
+Google 로그인 구현이 포함된 이미지는 [제품의 운영 Kustomize 경로](../k8s/product/production/)에서 배포한다.
 
 Ingress의 `/api`는 백엔드 Service로 경로를 보존해서 전달한다. 앱은
 `server.forward-headers-strategy=framework`로 외부 HTTPS 주소를 인식해야 한다.
 배포 뒤 `/api/v1/auth/google`의 Google 이동, callback, 세션, 최초 역할을 확인한다.
-Secret 값을 갱신한 경우 환경변수를 사용하는 백엔드 Pod를 재시작해야 반영된다.
+Secret 값을 갱신한 뒤 [백엔드 재시작 절차](deployment-operations.md#환경변수-설정-갱신과-백엔드-재시작)에 따라
+새 Pod의 준비 상태와 실제 Google 로그인을 확인한다.

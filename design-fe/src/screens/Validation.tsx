@@ -9,7 +9,7 @@ import { formatDateTime, formatRate } from '../domain/format'
 export function Validation() {
   const { templates } = useSession()
   const state = useAsync(() => api.validationResults(), [])
-  const templateName = (id: string) => templates.find((t) => t.template_id === id)?.template_name ?? id
+  const templateName = (id: string | null) => templates.find((t) => t.template_id === id)?.template_name ?? id ?? '미연결'
   return (
     <Page title="검증 결과" purpose="엑셀을 얼마나 정확히 읽는지, 합성 데이터의 정답 표와 견줘 잰 기록입니다. 비율은 분자·분모와 함께 봅니다.">
       <Async state={state}>
@@ -21,7 +21,7 @@ export function Validation() {
               </thead>
               <tbody>
                 {metrics.map((m) => (
-                  <tr key={`${m.mlflow_run_id}-${m.metric_name}-${m.template_id}`}>
+                  <tr key={`${m.dataset_id}-${m.metric_name}`}>
                     <th scope="row">{label(m.metric_name)}</th>
                     <td>{templateName(m.template_id)}</td>
                     <td>{m.dataset_id}</td>
@@ -29,7 +29,7 @@ export function Validation() {
                     <td className="num">{m.denominator ?? '—'}</td>
                     <td className="num strong"><span className="meter" aria-hidden="true" style={{ width: 72 }}><i style={{ width: `${Number(m.ratio ?? 0) * 100}%` }} /></span>{formatRate(m.ratio)}</td>
                     <td>{formatDateTime(m.measured_at)}</td>
-                    <td className="mono">{m.mlflow_run_id}</td>
+                    <td className="mono">{m.mlflow_run_id ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

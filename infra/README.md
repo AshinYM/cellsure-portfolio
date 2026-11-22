@@ -74,7 +74,7 @@ python3 infra/scripts/verify_java_runtime.py
 
 [FE·BE 배포 검토 예시](k8s/product/README.md)에 프론트 Nginx 런타임, `/`·`/api` 경로와 기존 Secret 연결, 이미지·RDS·S3 검증 후 기동할 순서를 정리했습니다. 예시의 복제본 수는0이며 실제 기동 전에 이미지 digest·마이그레이션·원본 저장 조건을 확인합니다. 로컬에서 실제 API용 프론트 이미지를 만들려면 `python3 infra/scripts/build_frontend.py --image-tag cellsure-frontend:local`을 실행합니다. 이 명령은 테스트·운영 빌드·로컬 이미지 생성까지 수행합니다.
 
-[제품 이미지 CI·Harbor 안내](docs/product-images.md)에 main 전용 자동 push, 재실행별 태그·digest 확인과 수동 GitOps 반영 절차를 정리했습니다. 이미지 게시와 실제 배포를 구분합니다.
+[제품 이미지 CI·Harbor 안내](docs/product-images.md)에서 main 이미지 게시와 태그·digest 확인 방법을 볼 수 있습니다. 운영 매니페스트는 [캠퍼스 kubectl 배포 절차](docs/deployment-operations.md)에 따라 적용합니다.
 
 [자료 보안 규칙](../docs/security.md) · [커밋 규칙](../docs/git-commit-convention.md)
 

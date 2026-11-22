@@ -1,12 +1,12 @@
 import { Step, Stepper } from '@astryxdesign/core/Stepper'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import mascot from '../assets/mascot.png'
 import { useSession } from '../app/session'
-import { Status } from '../components/ui'
+import { Dialog, Status } from '../components/ui'
 import { label, WORKFLOW } from '../domain/codes'
 
-/** 사용 안내를 한 번 봤는지. 처음 들어오면 어느 주소든 이 화면부터 보이고, 그 뒤로는 업무 홈이 첫 화면이다. */
+/** 사용 안내를 한 번 봤는지. 처음 들어오면 처음 들어온 화면 위에서 안내가 열린다. */
 export const ONBOARDED_KEY = 'cellsure.onboarded'
 
 export function hasOnboarded(): boolean {
@@ -67,47 +67,31 @@ function ReadingGuide() {
 }
 
 const STEP_NAMES = ['서비스 소개', '내가 할 일', '화면 읽는 법', '용어']
-const HOME = '/home'
 
-/** 안내를 마치고 갈 곳. 처음 들어오려던 앱 안의 주소가 있으면 그곳, 없으면 업무 홈이다. */
-function destinationOf(state: unknown): string {
-  const from = (state as { from?: unknown } | null)?.from
-  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && from !== '/' ? from : HOME
-}
-
-/**
- * 사용 안내(온보딩). 서비스가 무엇인지 → 내 역할로 무엇을 어떤 순서로 하는지 → 화면의 표식과 상태 → 용어, 네 단계로 넘겨 본다.
- * 단계 표시를 눌러 바로 건너갈 수 있고, 단계가 바뀌면 제목으로 초점을 옮겨 낭독기가 새 단계를 읽는다.
- */
-export function Welcome() {
+export function Welcome({ onClose }: { onClose: () => void }) {
   const { identity, isPlanning, orgName } = useSession()
   const [step, setStep] = useState(0)
-  const destination = destinationOf(useLocation().state)
   const heading = useRef<HTMLHeadingElement>(null)
   const isLast = step === STEP_NAMES.length - 1
   const scope = isPlanning ? '전체 조직의 제출을 검토하고 전사 추정을 관리합니다' : `${identity.memberships.filter((m) => m.organization_member_active).map((m) => orgName(m.organization_id)).join(', ')}의 파일을 올리고 소명을 씁니다`
   useEffect(() => {
-    document.title = '사용 안내 · CellSure'
-    try {
-      localStorage.setItem(ONBOARDED_KEY, '1')
-    } catch {
-      // 저장하지 못하면 다음에도 안내가 먼저 보일 뿐이다.
-    }
-  }, [])
-  useEffect(() => {
     heading.current?.focus({ preventScroll: true })
   }, [step])
   return (
-    <div className="main welcome">
-      <Stepper activeStep={step} label="사용 안내 단계" onStepClick={setStep}>
+    <Dialog title="사용 안내" className="welcome" onClose={onClose} cancelLabel={isLast ? null : '닫기'} actions={<>
+      {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>이전</button>}
+      {isLast
+        ? <button type="button" className="btn primary" onClick={onClose}>완료</button>
+        : <button type="button" className="btn primary" onClick={() => setStep(step + 1)}>다음</button>}
+    </>}>
+      <Stepper activeStep={step} label="사용 안내 단계" onStepClick={setStep} horizontalOptions={{ minimumStepWidth: 112, collapsedVariant: 'withLabel' }}>
         {STEP_NAMES.map((name, index) => <Step key={name} step={index} label={name} />)}
       </Stepper>
 
       {step === 0 && (
         <header className="hero">
           <div>
-            <p className="eyebrow">CellSure 사용 안내</p>
-            <h1 ref={heading} tabIndex={-1}>엑셀의 숫자가 어디서 왔고<br />왜 달라졌는지 끝까지 잇습니다</h1>
+            <h3 ref={heading} tabIndex={-1}>엑셀의 숫자가 어디서 왔고<br />왜 달라졌는지 끝까지 잇습니다</h3>
             <p>회신 엑셀의 숫자를 읽어 계획·승인본과 달라진 칸을 찾고, 그 이유(소명)와 승인, 전사 추정까지 한곳에서 이어 갑니다.</p>
             <p className="who">{identity.user.app_user_display_name}님은 {label(identity.user.app_user_role)}입니다. {scope}.</p>
           </div>
@@ -117,13 +101,13 @@ export function Welcome() {
 
       {step === 1 && (
         <section className="section">
-          <h1 ref={heading} tabIndex={-1}>내가 할 일<small>{label(identity.user.app_user_role)}의 순서입니다</small></h1>
+          <h3 ref={heading} tabIndex={-1}>내가 할 일<small>{label(identity.user.app_user_role)}의 순서입니다</small></h3>
           <ol className="steps">
             {(isPlanning ? PLANNING_TASKS : ORG_TASKS).map((task) => (
               <li key={task.title}>
-                <h3>{task.title}</h3>
+                <h4>{task.title}</h4>
                 <p>{task.text}</p>
-                <Link to={task.to}>{task.link} →</Link>
+                <Link to={task.to} onClick={onClose}>{task.link} →</Link>
               </li>
             ))}
           </ol>
@@ -132,27 +116,20 @@ export function Welcome() {
 
       {step === 2 && (
         <section className="section">
-          <h1 ref={heading} tabIndex={-1}>화면 읽는 법<small>색만이 아니라 무늬와 글자 표식으로 구분합니다</small></h1>
+          <h3 ref={heading} tabIndex={-1}>화면 읽는 법<small>색만이 아니라 무늬와 글자 표식으로 구분합니다</small></h3>
           <ReadingGuide />
         </section>
       )}
 
       {step === 3 && (
         <section className="section">
-          <h1 ref={heading} tabIndex={-1}>용어</h1>
+          <h3 ref={heading} tabIndex={-1}>용어</h3>
           <dl className="terms">
             {TERMS.map(([term, meaning]) => <div key={term}><dt>{term}</dt><dd>{meaning}</dd></div>)}
           </dl>
         </section>
       )}
 
-      <div className="wizard-nav">
-        {!isLast && <Link className="btn quiet" to={destination}>건너뛰기</Link>}
-        {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>이전</button>}
-        {isLast
-          ? <Link className="btn primary" to={destination}>{destination === HOME ? '업무 홈으로 시작하기' : '보려던 화면으로 시작하기'}</Link>
-          : <button type="button" className="btn primary" onClick={() => setStep(step + 1)}>다음</button>}
-      </div>
-    </div>
+    </Dialog>
   )
 }

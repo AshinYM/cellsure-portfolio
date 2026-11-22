@@ -1,4 +1,4 @@
-<!-- 개인 작업 PR 대상: FE→frontend, AI/Data→ai-data, BE→backend, Infra/공통 문서→main. 파트 통합 PR은 파트 브랜치→main. docs/branch-workflow.md 참조. 작성자 외 팀원 한 명 이상의 승인을 받은 뒤 병합합니다. -->
+<!-- 개인 작업 PR 대상: FE→frontend, AI/Data→ai-data, BE→backend, Infra/공통 문서→main. 파트 통합 PR은 파트 브랜치→main. docs/branch-workflow.md 참조. 병합 전 변경 내용과 해당 테스트·빌드 결과를 확인합니다. -->
 
 ## 대상 브랜치와 수정 범위
 

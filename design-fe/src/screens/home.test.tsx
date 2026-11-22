@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
@@ -17,28 +17,58 @@ async function withReviewRequest() {
   return server
 }
 
-test('경영기획의 업무 홈은 판단할 일과 조직을 기다리는 일을 나눠 보이고, 검토할 것이 없어도 남은 일을 말해 준다', async () => {
+test('경영기획 홈은 계정별 월별 집계를 먼저 보여 주고 금액 기준월을 바꿀 수 있다', async () => {
   renderApp('/')
-
-  expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
+  const summary = await screen.findByRole('table', { name: '계정별 전사 추정' })
   expect(location()).toBe('/home')
-  const guide = await screen.findByRole('status', { name: '지금 상황' })
-  expect(guide.textContent).toContain('검토를 기다리는 제출은 없습니다')
-  expect(guide.textContent).toContain('아직 파일을 내지 않은 조직이 1곳')
+  expect(within(summary).getByRole('columnheader', { name: '추정' })).toBeTruthy()
+  expect(within(summary).queryByRole('columnheader', { name: '실적' })).toBeNull()
+  expect(within(summary).getAllByRole('rowheader').at(-1)?.textContent).toBe('미확정 계정')
+  const month = screen.getByLabelText('금액 기준월')
+  fireEvent.change(month, { target: { value: '2026-04-01' } })
+  const account = within(summary).getByRole('rowheader', { name: '외주용역비' }).closest('tr')!
+  expect(within(account).getByText('640')).toBeTruthy()
+  expect(screen.getAllByRole('table')[0]).toBe(summary)
+})
 
-  expect(within(screen.getByRole('region', { name: '내가 판단할 일' })).getByText('검토 요청이 들어온 제출이 없습니다.')).toBeTruthy()
-  const waiting = screen.getByRole('region', { name: '조직을 기다리는 일' })
-  expect(within(waiting).getAllByRole('listitem').map((item) => item.querySelector('b')?.textContent)).toEqual(['소명 작성 중 1곳', '반려 후 새 버전 대기 1곳', '미제출 1곳'])
-  expect(within(waiting).getByText(/ORG-A · 소명이 없는 갭 \d칸/)).toBeTruthy()
-  expect(within(waiting).getByRole('link', { name: '미제출 조직 보기' }).getAttribute('href')).toBe('/submissions?status=미제출')
+test('기준월 화살표는 제공된 월 사이에서만 이동하며 금액을 바로 갱신한다', async () => {
+  renderApp('/home')
+  const table = await screen.findByRole('table', { name: '계정별 전사 추정' })
+  const month = screen.getByLabelText('금액 기준월') as HTMLSelectElement
+  const prev = screen.getByRole('button', { name: '이전 기준월' }) as HTMLButtonElement
+  const next = screen.getByRole('button', { name: '다음 기준월' }) as HTMLButtonElement
+  expect(next.disabled).toBe(true)
+
+  fireEvent.click(prev)
+  expect(month.value).toBe(month.options[month.options.length - 2].value)
+  fireEvent.click(next)
+  expect(month.value).toBe(month.options[month.options.length - 1].value)
+  fireEvent.change(month, { target: { value: month.options[0].value } })
+  expect(month.value).toBe(month.options[0].value)
+  expect(prev.disabled).toBe(true)
+  expect(within(table).getByText('640')).toBeTruthy()
+})
+
+test('엑셀을 놓을 때 파일 선택을 확인하고 파일이 없는 드롭은 선행 선택을 유지한다', async () => {
+  renderApp('/upload?ledger=led-a', 'u-a1')
+  const input = await screen.findByLabelText('회신 파일')
+  const target = input.closest('label')!
+  const file = new File(['가상'], '회신.xlsx')
+  fireEvent.dragOver(target, { dataTransfer: { types: ['Files'] } })
+  expect(screen.getByText('놓아서 파일 선택')).toBeTruthy()
+  fireEvent.drop(target, { dataTransfer: { files: [file] } })
+  expect(screen.getByRole('status', { name: '파일 선택' }).textContent).toContain('회신.xlsx')
+  fireEvent.drop(target, { dataTransfer: { files: [] } })
+  expect(screen.getByRole('status', { name: '파일 선택' }).textContent).toContain('회신.xlsx')
 })
 
 test('업무 홈은 계획과 가장 크게 벌어진 칸을 보이고, 누르면 그 칸이 선택된 검토 화면이 열린다', async () => {
   renderApp('/home')
 
   const top = await screen.findByRole('region', { name: '계획 대비 큰 차이' })
-  const first = within(top).getAllByRole('link')[0]
-  expect(first.textContent).toMatch(/ORG-A · 지급수수료.*2026-05.*\+60/)
+  const first = within(top).getByRole('link', { name: /지급수수료/ })
+  const gap = first.closest('tr')!
+  expect(gap.textContent).toMatch(/2026-05.*200.*260.*\+60/)
 
   fireEvent.click(first)
   await screen.findByText(/가운데/)
@@ -46,22 +76,50 @@ test('업무 홈은 계획과 가장 크게 벌어진 칸을 보이고, 누르�
   expect(cellBar()).toContain('계획 200')
 })
 
-test('업무 홈은 보고에 쓸 수 있는 숫자가 어디까지 모였는지 알린다', async () => {
+test('경영기획 홈은 전사 추정과 계획 대비 갭을 같은 기준월로 바꾼다', async () => {
   renderApp('/home')
+  const forecast = await screen.findByRole('table', { name: '계정별 전사 추정' })
+  const gaps = await screen.findByRole('table', { name: '계획 대비 큰 차이' })
+  expect(within(gaps).getByRole('link', { name: /지급수수료.*2026-05/ })).toBeTruthy()
 
-  const report = await screen.findByRole('region', { name: '보고 준비 상태' })
-  expect(report.textContent).toContain('1/4곳 승인')
-  expect(within(report).getByRole('link', { name: '전사 집계 열기' }).getAttribute('href')).toBe('/aggregates')
+  fireEvent.change(screen.getByLabelText('금액 기준월'), { target: { value: '2026-04-01' } })
+
+  expect(within(forecast).getByText('640')).toBeTruthy()
+  expect(within(gaps).getByRole('link', { name: /외주용역비.*ORG-C.*2026-04/ })).toBeTruthy()
+  expect(within(gaps).queryAllByRole('link', { name: /2026-05/ })).toHaveLength(0)
+
+  fireEvent.click(screen.getByRole('link', { name: '전체 갭 분석' }))
+  const details = await screen.findByRole('table', { name: '갭 목록' })
+  expect((screen.getByLabelText('기준월') as HTMLInputElement).value).toBe('2026-04')
+  expect(within(details).queryAllByRole('button', { name: /2026-05/ })).toHaveLength(0)
 })
 
-test('검토 요청이 들어오면 업무 홈 맨 위에 검토하기가 주 동작으로 보인다', async () => {
-  renderApp('/home', 'u-p1', await withReviewRequest())
+test('승인본의 계획·실적·추정은 한 계정에서 비교하고 전사 조정은 별도로 보인다', async () => {
+  const aggregates = api.aggregates
+  const response = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => ({
+    ...await aggregates(id),
+    values: [
+      { period_month: '2026-05', account_key: '제품매출', value_type: 'PLAN', approved_amount: '100', adjustment_amount: null, total_amount: '100' },
+      { period_month: '2026-05', account_key: '제품매출', value_type: 'ACTUAL', approved_amount: '90', adjustment_amount: null, total_amount: '90' },
+      { period_month: '2026-05', account_key: '제품매출', value_type: 'ESTIMATE', approved_amount: '110', adjustment_amount: null, total_amount: '110' },
+      { period_month: '2026-05', account_key: null, value_type: null, approved_amount: null, adjustment_amount: '-25', total_amount: '-25' },
+    ],
+  }))
+  try {
+    renderApp('/home')
+    const table = await screen.findByRole('table', { name: '계정별 전사 추정' })
+    expect(within(table).getAllByRole('rowheader', { name: '제품매출' })).toHaveLength(1)
+    expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['100', '90', '110'])
+    expect(screen.getByText('전사 조정').parentElement?.textContent).toContain('(25)')
+  } finally {
+    response.mockRestore()
+  }
+})
 
-  const mine = await screen.findByRole('region', { name: '내가 판단할 일' })
-  expect(screen.getByRole('status', { name: '지금 상황' }).textContent).toContain('검토를 기다리는 제출이 1건')
-  const review = within(mine).getByRole('link', { name: 'ORG-A 검토하기' })
-  expect(review.className).toContain('primary')
-  expect(review.getAttribute('href')).toMatch(/^\/versions\/.+\/gaps$/)
+test('검토 요청이 들어오면 검토 대기 목록에서 제출 버전으로 이동할 수 있다', async () => {
+  renderApp('/home', 'u-p1', await withReviewRequest())
+  const queue = await screen.findByRole('region', { name: '제출 검토' })
+  expect(within(queue).getByRole('link', { name: 'ORG-A 검토하기' }).getAttribute('href')).toMatch(/^\/versions\/.+\/gaps$/)
 })
 
 test('조직 담당자의 업무 홈은 내 조직의 다음 할 일 하나를 주 동작으로 보인다', async () => {
@@ -74,12 +132,23 @@ test('조직 담당자의 업무 홈은 내 조직의 다음 할 일 하나를 �
   expect(screen.queryByRole('region', { name: '보고 준비 상태' })).toBeNull()
 })
 
+test('조직 담당자의 홈은 자기 제출 파일의 원본 위치와 월별 금액을 보여 준다', async () => {
+  renderApp('/home', 'u-a1')
+  const table = await screen.findByRole('table', { name: '이번 회차 제출 금액' })
+  fireEvent.change(screen.getByLabelText('금액 기준월'), { target: { value: '2026-05-01' } })
+  const row = within(table).getAllByRole('rowheader', { name: /지급수수료/ }).find((heading) => heading.textContent?.includes('F2'))?.closest('tr')
+  expect(row).toBeTruthy()
+  expect(within(row!).getByText('260')).toBeTruthy()
+  expect(row!.textContent).toContain('추정')
+  expect(screen.queryByRole('table', { name: '계정별 전사 추정' })).toBeNull()
+})
+
 test('반려된 조직의 업무 홈은 반려 사유와 새 버전 올리기를 보인다', async () => {
   renderApp('/home', 'u-b1')
 
   const mine = await screen.findByRole('region', { name: '내가 할 일' })
   expect(mine.textContent).toContain('4월 외주용역비 근거 보완')
-  expect(within(mine).getByRole('link', { name: '새 버전 올리기' }).getAttribute('href')).toBe('/upload?ledger=led-b')
+  expect(within(mine).getByRole('link', { name: '새 버전 올리기' }).getAttribute('href')).toMatch(/^\/upload\?ledger=led-b&cycle=.+&target=target-led-b$/)
 })
 
 test('갭 분석에서 고른 칸은 검토 화면에서도 선택되어 있고, 고른 칸과 조건은 주소에 남는다', async () => {
@@ -131,7 +200,7 @@ test('업로드하는 동안 서버가 하는 일을 알리고, 끝나면 읽은
     fireEvent.click(screen.getByRole('button', { name: '업로드' }))
 
     const progress = await screen.findByRole('status', { name: '업로드 진행' })
-    expect(progress.textContent).toContain('파일을 보냈고, 서버가 읽고 있습니다')
+    expect(progress.textContent).toContain('파일을 전송하고 처리 결과를 기다리는 중입니다')
     expect(within(progress).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['형식 확인', '숫자 읽기', '계획·승인본과 비교'])
 
     release()
@@ -144,25 +213,15 @@ test('업로드하는 동안 서버가 하는 일을 알리고, 끝나면 읽은
   }
 })
 
-test('처음 온 사람이 업무 홈으로 들어오면 사용 안내부터 보고, 건너뛰면 업무 홈으로 간다', async () => {
-  renderApp('/home', 'u-a1', undefined, true)
-
-  expect(await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
-  fireEvent.click(screen.getByRole('link', { name: '건너뛰기' }))
-
-  expect(await screen.findByRole('heading', { level: 1, name: '업무 홈' })).toBeTruthy()
-  expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
-})
-
-test('처음 온 사람이 업무 링크로 들어오면 사용 안내 뒤에 보려던 화면으로 돌아간다', async () => {
-  // Ping 메일의 링크처럼 특정 화면·조건을 가리키는 주소(UI-01)
+test('첫 사용 안내는 주소를 바꾸지 않고 모달로 열리며 닫아도 업무 링크를 유지한다', async () => {
   renderApp('/submissions?status=rejected', 'u-a1', undefined, true)
-
-  expect(await screen.findByRole('heading', { level: 1, name: /엑셀의 숫자가 어디서 왔고/ })).toBeTruthy()
-  fireEvent.click(screen.getByRole('link', { name: '건너뛰기' }))
-
+  const guide = await screen.findByRole('dialog', { name: '사용 안내' })
+  expect(location()).toBe('/submissions?status=rejected')
+  fireEvent.click(within(guide).getByRole('button', { name: '닫기' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(await screen.findByRole('heading', { level: 1, name: '제출 현황' })).toBeTruthy()
-  expect(screen.getByTestId('location').textContent).toBe('/submissions?status=rejected')
+  expect(location()).toBe('/submissions?status=rejected')
+  expect(localStorage.getItem('cellsure.onboarded')).toBe('1')
 })
 
 test('내 차례가 없으면 빈 목록 대신 남은 일을 알려 준다', async () => {

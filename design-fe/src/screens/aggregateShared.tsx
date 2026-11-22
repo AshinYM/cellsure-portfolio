@@ -1,5 +1,7 @@
 import type { AggregateView } from '../api/endpoints'
 import type { AggregateValue } from '../api/schema'
+import { VALUE_TYPE } from '../domain/codes'
+import { formatMonth } from '../domain/format'
 
 /**
  * 집계 값에서 고를 수 있는 계정. 성격이 다른 계정(매출·비용)을 한 숫자로 더한 값은 뜻이 없어
@@ -20,9 +22,16 @@ export function monthsOf(values: Array<{ period_month: string }>): string[] {
   return [...new Set(values.map((v) => v.period_month))].sort()
 }
 
-/** 고른 계정의 월별 값. */
-export function pick<T extends { period_month: string; account_key: string | null }>(values: T[], account: string, month: string): T | undefined {
-  return values.find((v) => v.period_month === month && (v.account_key ?? '') === account)
+/** 값 유형이 없는 이전 응답의 계정 금액은 추정이다. */
+export function pick<T extends { period_month: string; account_key: string | null; value_type?: string | null }>(
+  values: T[], account: string, month: string, type: string = VALUE_TYPE.ESTIMATE,
+): T | undefined {
+  return values.find((v) => formatMonth(v.period_month) === formatMonth(month) && (v.account_key ?? '') === account
+    && (v.value_type === type || (v.value_type === undefined && type === VALUE_TYPE.ESTIMATE)))
+}
+
+export function adjustmentOf(values: AggregateValue[], month: string) {
+  return values.find((value) => value.account_key == null && formatMonth(value.period_month) === formatMonth(month))?.adjustment_amount
 }
 
 export function AccountSelect({ accounts, value, onChange }: { accounts: string[]; value: string; onChange: (account: string) => void }) {

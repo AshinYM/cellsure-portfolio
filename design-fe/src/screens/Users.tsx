@@ -14,14 +14,16 @@ const FIELDSET_STYLE = { border: 0, padding: 0, margin: '0 0 14px' }
 
 function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selectedId: string; onSelect: (userId: string) => void }) {
   const { orgName } = useSession()
+  const waitingForRole = ({ user }: Identity) => user.app_user_role === ROLE.NONE
+  const orderedUsers = users.toSorted((a, b) => Number(waitingForRole(b)) - Number(waitingForRole(a)))
   const assignments = (identity: Identity) => identity.memberships.filter((m) => m.organization_member_active).map((m) => `${orgName(m.organization_id)} (${label(m.organization_member_responsibility)})`).join(', ')
   return (
     <div className="table-wrap">
-      <table className="data">
+      <table className="data users-table">
         <thead><tr><th>표시명</th><th>이메일</th><th>역할</th><th>담당 조직</th><th>활성</th></tr></thead>
         <tbody>
-          {users.map((identity) => (
-            <tr key={identity.user.app_user_id} className={identity.user.app_user_role === ROLE.NONE ? 'attention' : undefined}>
+          {orderedUsers.map((identity) => (
+            <tr key={identity.user.app_user_id} className={waitingForRole(identity) ? 'attention' : undefined}>
               <th scope="row"><button type="button" className="btn quiet" aria-pressed={identity.user.app_user_id === selectedId} onClick={() => onSelect(identity.user.app_user_id)}>{identity.user.app_user_display_name}</button></th>
               <td className="muted">{identity.user.app_user_email}</td>
               <td>{label(identity.user.app_user_role)}</td>
@@ -123,10 +125,10 @@ export function Users() {
           const selected = users.find((u) => u.user.app_user_id === selectedId)
           return (
             <>
-              <p className="lede" style={{ marginBottom: 16 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'} 이름을 누르면 오른쪽에서 고칩니다.</p>
+              <p className="lede" style={{ marginBottom: 16 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'} 이름을 누르면 상세 영역에서 고칩니다.</p>
               <div className="lineage wide-first">
                 <UserTable users={users} selectedId={selectedId} onSelect={setSelectedId} />
-                {selected ? <AssignmentForm key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} reload={state.reload} /> : <div className="panel"><h2>역할·조직 지정</h2><p className="muted">왼쪽 목록에서 이름을 누르면 그 사용자의 역할과 소속 조직을 여기서 바꿉니다.</p></div>}
+                {selected ? <AssignmentForm key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} reload={state.reload} /> : <div className="panel"><h2>역할·조직 지정</h2><p className="muted">목록에서 이름을 누르면 그 사용자의 역할과 소속 조직을 여기서 바꿉니다.</p></div>}
               </div>
             </>
           )

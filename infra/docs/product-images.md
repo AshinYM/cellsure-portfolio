@@ -34,7 +34,7 @@ Actions 사용량 고지를 따른다.
 
 실제 값은 저장소·명령 인자·로그에 넣지 않는다. 게시 단계에서만 Secret을 주입하고
 비밀번호는 Docker 로그인 표준입력으로 전달한다. 별도 임시 DOCKER_CONFIG를 쓰고
-실패 시에도 폴더를 정리한다. 팀 로그인 계정이나 ARGOCD_CI_TOKEN은 사용하지 않는다.
+실패 시에도 폴더를 정리한다. Harbor 게시 인증에는 팀 CI robot 계정을 사용한다.
 
 게시 도구는 팀 저장소·main·push/workflow_dispatch를 확인하고, checkout SHA와 실행 SHA,
 이미지 linux/amd64·비루트 UID를 확인한다. PR·fork·다른 ref는 게시 전에 거부한다.
@@ -51,17 +51,17 @@ harbor.skala-gj.com/g1-3/backend:<전체커밋SHA>-<run_id>-<run_attempt>
 성공 실행의 Summary에는 tag·digest·불변 참조·source SHA가 남는다. 새 artifact·캐시를
 업로드하지 않는다. CI 내부 Docker 이미지·빌드 레이어는 해당 runner 안에서만 사용한다.
 
-## GitOps에 반영하기
+## 캠퍼스에서 제품 배포하기
 
 1. 두 서비스의 성공한 main 실행과 이미지 digest를 확인한다.
 2. [배포 예시](../k8s/product/README.md)의 검토 경로에서 해당 서비스를 digest 참조로
    교체한다. 같은 이미지의 태그만 다시 덮어쓰지 않는다.
-3. 배포 설정 PR에 이미지 source SHA·digest·CI 링크와 RDS/S3 준비 상태를 적고 리뷰한다.
-4. 최종 main 병합 후 ArgoCD에서 검토된 경로·revision을 수동 Sync한다.
-   초기화·마이그레이션·실제 기동 조건은 배포 준비 문서의 확인 순서를 따른다.
+3. 배포 설정 PR에 이미지 source SHA·digest·CI 링크와 RDS/S3 준비 상태를 적고 변경 내용과 검사 결과를 확인한다.
+4. 최종 main 병합 후 캠퍼스 네트워크에서 해당 배포 커밋을 체크아웃하고
+   [kubectl 배포 절차](deployment-operations.md#1-배포-전후-점검)에 따라 production overlay를 적용한다.
 
-이미지 게시 도구는 Git을 커밋하거나 push하지 않으며 ArgoCD sync·replica 변경도 하지 않는다.
-main 병합 전담·작성자 외 리뷰 절차를 그대로 유지한다.
+이미지 게시 도구는 Harbor 이미지 게시와 검증을 담당한다.
+main 최종 병합과 테스트·빌드 검증은 [저장소 협업 규칙](../../CONTRIBUTING.md)을 따른다.
 
 ## 확인과 문제 해결
 
