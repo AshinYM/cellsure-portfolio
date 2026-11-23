@@ -2,6 +2,7 @@ package com.g1_3.cellsure.domain.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.g1_3.cellsure.domain.upload.dto.TemplateResponse;
+import com.g1_3.cellsure.domain.upload.repository.ParseViewQueryRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.domain.validation.dto.MetricResponse;
 import com.g1_3.cellsure.domain.validation.service.ValidationResultService;
@@ -37,11 +40,14 @@ class ValidationResultServiceTest {
 
     UserQueryService userQueryService = mock(UserQueryService.class);
 
+    ParseViewQueryRepository parseViewQueryRepository = mock(ParseViewQueryRepository.class);
+
     ValidationResultService service;
 
     @BeforeEach
     void setUp() {
-        service = new ValidationResultService(userQueryService, dir.toString(), JsonMapper.builder().build(), SEOUL);
+        service = new ValidationResultService(userQueryService, parseViewQueryRepository, dir.toString(),
+                JsonMapper.builder().build(), SEOUL);
     }
 
     @Test
@@ -127,8 +133,32 @@ class ValidationResultServiceTest {
     }
 
     @Test
+    void 공통_계약의_지표_6개만_반환하고_나머지_진단_지표는_내보내지_않는다() throws IOException {
+        write("gap/a.json", metric("S02", "gap_recall", "2026-11-18", "measured", "1", "1", "\"1.000000\"", "\"\""));
+        write("gap/b.json", metric("S02", "gap_false_positive_rate", "2026-11-18", "measured", "0", "1",
+                "\"0.000000\"", "\"\""));
+        write("error_detection/c.json", metric("E01", "file_block_applied", "2026-11-18", "measured", "0", "1",
+                "\"0.000000\"", "\"\""));
+
+        assertThat(service.list(PLANNER, null)).extracting(MetricResponse::metricName).containsExactly("gap_recall");
+    }
+
+    @Test
+    void 양식_ID가_없으면_양식_키로_등록된_양식의_ID를_채운다() throws IOException {
+        given(parseViewQueryRepository.findTemplates()).willReturn(List.of(template(3L, "ATTACHMENT_1")));
+        write("gap/a.json", withTemplateKey("ATTACHMENT_1"));
+        write("gap/b.json", withTemplateKey("ATTACHMENT_9").replace("\"S02\"", "\"E01\""));
+
+        List<MetricResponse> result = service.list(PLANNER, null);
+
+        assertThat(result).extracting(MetricResponse::datasetId, MetricResponse::templateId)
+                .containsExactly(tuple("E01", null),
+                        tuple("S02", 3L));
+    }
+
+    @Test
     void 결과_폴더가_없으면_빈_목록이다() {
-        ValidationResultService missing = new ValidationResultService(userQueryService,
+        ValidationResultService missing = new ValidationResultService(userQueryService, parseViewQueryRepository,
                 dir.resolve("none").toString(), JsonMapper.builder().build(), SEOUL);
 
         assertThat(missing.list(PLANNER, null)).isEmpty();
@@ -148,6 +178,19 @@ class ValidationResultServiceTest {
         given(userQueryService.requirePlanner(9L)).willThrow(new BusinessException(ErrorCode.FORBIDDEN));
 
         assertThatThrownBy(() -> service.list(9L, null)).isInstanceOf(BusinessException.class);
+    }
+
+    private static TemplateResponse template(long id, String key) {
+        return new TemplateResponse(id, key, key, "TEAM", true, "FULL_REVIEW", null, 1);
+    }
+
+    private static String withTemplateKey(String templateKey) {
+        return """
+                {"run": {}, "metrics": [{"dataset_id": "S02", "mlflow_run_id": null, "metric_name": "gap_recall",
+                  "template_id": null, "template_key": "%s", "document_version_id": null,
+                  "numerator": 1, "denominator": 1, "ratio": "1.000000", "measured_at": "2026-11-18",
+                  "status": "measured", "note": ""}]}
+                """.formatted(templateKey);
     }
 
     private void write(String relative, String content) throws IOException {
