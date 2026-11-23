@@ -63,6 +63,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | NOT_FOUND | 404 | 허용 범위 내 대상 없음 |
 | CONFLICT | 409 | row_version 충돌·확정된 상태 조건 충돌 |
 | UNREADABLE_FILE | 422 | 손상·확장자 불일치로 수락 불가 |
+| UPLOAD_BLOCKED | 422 | 첨부1 파일 검증에서 차단 오류 발견. `error.details`에 위치별 사유를 반환(API-UP-03, FN-UP-05) |
 | PROCESSING_FAILED | 422 | 파싱 또는 출력 실패. 정상 완료와 구별 |
 | DECISION_REQUIRED | 409 | 필요 업무 규칙 미결. 값을 추정하지 않고 해당 TBD 참조 |
 | INTERNAL_ERROR | 500 | 내부 처리 실패. 민감 상세 미노출 |
@@ -95,7 +96,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-AUTH-06 | GET | `/organizations` | 허용 조직 목록 | FN-SY-01 | FR-M8-02, FR-M8-03 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-01 | GET | `/templates` | 양식 목록·MVP 처리 범위 | FN-UP-01, FN-UP-02 | FR-E1-02 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-02 | GET | `/templates/{template_id}/revisions/{template_revision_id}` | 적용 양식 설정 개정·코드표 조회 | FN-UP-02 | FR-M1-01, FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-13, FR-M2-14, FR-E1-01, FR-E1-04 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-UP-03 | POST | `/uploads` | 파일 수락·새 버전 생성·파싱 시작 | FN-UP-01, FN-UP-04, FN-VE-01, FN-SY-03, FN-SY-04 | FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-UP-03 | POST | `/uploads` | 파일 수락·새 버전 생성·파싱 시작 | FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 | FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-04 | GET | `/versions/{document_version_id}/recognition` | 처리 상태·인식률·확인 필요 목록 | FN-UP-04, FN-UP-05, FN-RV-04 | FR-M1-09, FR-M1-10, FR-M1-11, FR-M1-12, FR-M2-13, FR-M2-18, FR-M5-05 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-05 | GET | `/parse-runs/{parse_run_id}/grid` | 원본형 격자 데이터 페이지 | FN-UP-06 | FR-M5-01, FR-M5-02, FR-M5-03, FR-M5-05 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-06 | GET | `/cells/{cell_value_id}` | 셀 해석·원천 추적 | FN-UP-06, FN-SY-03 | FR-M5-01, FR-M5-03, FR-M8-05 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
@@ -577,7 +578,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 ### API-UP-03 파일 수락·새 버전 생성·파싱 시작
 
 - 목적: 파일 수락·새 버전 생성·파싱 시작
-- FN·FR: FN-UP-01, FN-UP-04, FN-VE-01, FN-SY-03, FN-SY-04 / FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04
+- FN·FR: FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 / FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
 - 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
 - 경로: `POST /api/v1/uploads`
@@ -611,9 +612,33 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 
 상태 변화: 수락 전 손상·확장자 검사. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신 승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본은 대체됨으로 큐 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리, 1.4). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에 적재, 오류 의심은 parse_issues. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
-에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
+에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, UPLOAD_BLOCKED, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-예시 JSON(합성):
+첨부1에서 FN-UP-05의 차단 오류가 발견되면 파일 전체의 적재를 중단하고 HTTP 422를 반환한다. `error.code`는 `UPLOAD_BLOCKED`이며 `error.details[]`에는 위치별 오류가 최대 100건 들어간다. 전체 차단 오류 건수는 `error.message`에 포함한다. 연간 합계 수식 훼손(E14)은 비차단이며, 월별 합계와 다르면 `SUM_MISMATCH` 확인 필요로 표시한다.
+
+HTTP 422 `UPLOAD_BLOCKED` 예시(합성)
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "UPLOAD_BLOCKED",
+    "message": "파일 형식 오류 1건으로 받지 않았습니다. 표시된 위치를 고친 뒤 다시 올리세요.",
+    "details": [
+      {
+        "issue_type": "CODE_NOT_FOUND",
+        "sheet": "OpEx",
+        "cell": "J7",
+        "message": "코드표에 없는 예산코드입니다."
+      }
+    ]
+  },
+  "meta": {}
+}
+```
+
+HTTP 201 예시 JSON(합성)
 
 ```json
 {
@@ -1176,7 +1201,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 }
 ```
 
-미결: 두 버전 모두 권한 검사. 행 대응·비교 키 구성·모호한 중복 저장은 TBD(D-02). 기준값 0·음수·신규/삭제·부호 전환은 MVP에서 금액 판정·비율 제외(부호 전환 비율은 기록만), 단위는 천원이다(AD-05·09·13). 업로드 고정 비교 기준·현재 반영본·Ping에 영향 없음.
+미결: 두 버전 모두 권한 검사. 첨부1 줄 키는 FN-VE-03의 11/18 확정안을 따른다. 원장이 다른 버전 사이 항목 대응과 모호한 중복 행 저장은 TBD(D-02). 기준값 0·음수·신규/삭제·부호 전환은 MVP에서 금액 판정·비율 제외(부호 전환 비율은 기록만), 단위는 천원이다(AD-05·09·13). 업로드 고정 비교 기준·현재 반영본·Ping에 영향 없음.
 
 ### API-GP-01 두 종류 갭·계획/고정 비교 기준
 
@@ -3083,7 +3108,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 
 ### API-QA-01 인식률과 평가 지표 조회
 
-- 목적: 인식률과 평가 지표 조회. 인식률 = 후보 칸 중 BE가 조직·계정·기간·단위를 확정한 칸 수 ÷ 후보 칸 수(D-08). 판독·변환 정확도와 갭 재현율에는 기존 정답표를 사용한다.
+- 목적: UI-08의 인식률과 판독·단위 변환·음수 변환 정확도 조회. 인식률 = 후보 칸 중 BE가 조직·계정·기간·단위를 확정한 칸 수 ÷ 후보 칸 수(D-08). 판독·단위 변환·음수 변환 정확도는 기존 정답표와 대조한다.
 - FN·FR: FN-QA-02 / FR-M7-04, FR-M7-05, FR-M7-06
 - 단계: MVP-1 (평가 측정·조회 유지; MLflow 기록은 MVP 통합 이후. 후속 지표 확장은 상태 변화/미결 참조)
 - 권한·열람 범위: 경영기획만 열람(D-20, CELL-139). 로그인한 조직 담당자와 미지정 계정은 403(FORBIDDEN)으로 응답한다
@@ -3131,7 +3156,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 }
 ```
 
-MVP에서 AI/Data는 `ai-data/measure_results/`의 지표 유형 폴더에 회차별 JSON(`날짜_회차_세트.json`)을 추가하고 파일 형식을 관리한다. JSON의 `run`은 회차 메타데이터이며 `metrics[]`에 지표를 기록한다. BE는 데이터셋·지표별 `measured_at` 기준 최신 기록을 읽기 전용으로 반환한다. API는 기존 `Metric` 9개 필드와 `status`·`note`를 반환한다. `status`는 `measured`(실측), `no_case`(해당 사례 없음), `unmeasured`(미측정), `reference`(참고값)이며 원본 상태와 설명을 보존한다. `no_case`·`unmeasured`의 `ratio`는 null이고 0%로 바꾸지 않는다. `reference`는 실측과 구분한다. 기록이 없으면 빈 목록을 반환한다. 추가 지표 코드는 원본의 진단 기록에 둘 수 있다. 실제 대응 ID가 없으면 template_id·document_version_id는 null이다. 결과 이력은 원본 파일에 보존한다. 평가 DB 테이블은 두지 않는다. MVP의 mlflow_run_id는 null이며 조회 필터를 생략한다. 통합 이후 MLflow 연결·목표·통과 기준은 TBD(D-22)다.
+MVP에서 AI/Data는 `ai-data/measure_results/`의 지표 유형 폴더에 회차별 JSON(`날짜_회차_세트.json`)을 추가하고 파일 형식을 관리한다. JSON의 `run`은 회차 메타데이터이며 `metrics[]`에 지표를 기록한다. BE는 데이터셋·지표별 `measured_at` 기준 최신 기록을 읽기 전용으로 반환한다. API는 기존 `Metric` 9개 필드와 `status`·`note`를 반환한다. `status`는 `measured`(실측), `no_case`(해당 사례 없음), `unmeasured`(미측정), `reference`(참고값)이며 원본 상태와 설명을 보존한다. `no_case`·`unmeasured`의 `ratio`는 null이고 0%로 바꾸지 않는다. `reference`는 실측과 구분한다. 기록이 없으면 빈 목록을 반환한다. API는 Metric 표의 지표 4종을 제공한다. 내부 평가 지표 6종은 원본 결과 파일에 기록하며 목록과 용도는 [FN-QA-02](../03_명세/CellSure_기능명세서_초안_v0.1_261107.md#fn-qa-02-평가-지표실험-기록과-결과-제시)를 따른다. 실제 대응 ID가 없으면 template_id·document_version_id는 null이다. 결과 이력은 원본 파일에 보존한다. 평가 DB 테이블은 두지 않는다. MVP의 mlflow_run_id는 null이며 조회 필터를 생략한다. 통합 이후 MLflow 연결·목표·통과 기준은 TBD(D-22)다.
 
 ## 4. 공통 스키마와 ERD 대응
 
@@ -3450,7 +3475,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `gap_comparison_id` | string | 예 | 비교 실행 / gap_comparisons PK · bigint를 정밀도 손실 없이 문자열 전송 | gap_cells.gap_comparison_id |
 | `baseline_cell_value_id` | string/null | 예 | 기준 셀 신규행이면 없음 / cell_values PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | gap_cells.baseline_cell_value_id |
 | `current_cell_value_id` | string/null | 예 | 신규 셀 삭제행이면 없음 / cell_values PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | gap_cells.current_cell_value_id |
-| `gap_cell_match_key` | string | 예 | 행 의미·기간·비교 키. 코드 조합은 후보이며 구성·중복 처리 TBD(D-02, M13). 행 번호로 확정하지 않음(AD-14) | gap_cells.gap_cell_match_key |
+| `gap_cell_match_key` | string | 예 | 행 의미·기간·비교 키. 첨부1 줄 키는 FN-VE-03의 11/18 확정안을 따른다. 모호한 중복 행의 저장·집계 확정은 TBD(D-02). 행 번호로 확정하지 않음(AD-14) | gap_cells.gap_cell_match_key |
 | `gap_cell_change_kind` | string | 예 | CHANGED ADDED REMOVED SIGN_CHANGED · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | gap_cells.gap_cell_change_kind |
 | `gap_cell_delta_value` | string/null | 예 | 차이 금액 / NULL · 현재값−기준값, 천원 기준 Decimal 문자열(AD-09) | gap_cells.gap_cell_delta_value |
 | `gap_cell_delta_rate` | string/null | 예 | 증감률 / NULL · 차이/기준값 절댓값. 기준값 0이면 NULL·금액 판정. MVP에서 음수·신규/삭제·부호 바뀜은 금액만 판정(11/16) | gap_cells.gap_cell_delta_rate |
@@ -3628,6 +3653,16 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | --- | --- | --- | --- | --- |
 | `code` | string | 예 | 1.3 오류 표의 계약 코드 | 파생·전송 전용(저장 컬럼 없음) |
 | `message` | string | 예 | 민감 원문을 포함하지 않는 오류 안내 | 파생·전송 전용(저장 컬럼 없음) |
+| `details` | array<UploadBlockDetail> | `UPLOAD_BLOCKED`일 때 필수 | 위치별 오류 1~100건. 다른 오류 응답은 이 필드를 생략한다 | 파생·전송 전용(저장 컬럼 없음) |
+
+### UploadBlockDetail
+
+| 필드 | 타입 | 필수 | 설명 | ERD 대응 |
+| --- | --- | --- | --- | --- |
+| `issue_type` | string | 예 | 차단 오류 유형 코드 | 파생·전송 전용 |
+| `sheet` | string/null | 예 | 시트명. 위치가 특정되지 않으면 null | 파생·전송 전용 |
+| `cell` | string/null | 예 | 셀 주소. 위치가 특정되지 않으면 null | 파생·전송 전용 |
+| `message` | string | 예 | 해당 위치의 차단 사유 | 파생·전송 전용 |
 
 ### ErrorEnvelope
 
@@ -3757,7 +3792,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | --- | --- | --- | --- | --- |
 | `left_cell` | Cell / null | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `right_cell` | Cell / null | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
-| `delta` | string/null | 예 | 두 값 차이의 Decimal 문자열. 결측을 0으로 채우지 않음. 대응·계산식 TBD(D-02), TBD(D-05) | cell_values 두 실행의 파생 |
+| `delta` | string/null | 예 | 두 값 차이의 Decimal 문자열. 결측을 0으로 채우지 않음. 원장이 다른 버전 사이 항목 대응 TBD(D-02), 잔여 계산 규칙 TBD(D-05) | cell_values 두 실행의 파생 |
 
 ### GapView
 
@@ -4079,11 +4114,11 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | --- | --- | --- | --- | --- |
 | `dataset_id` | string | 예 | 합성 데이터셋 식별자 | MVP 결과 파일; 통합 이후 MLflow; ERD 테이블 없음 |
 | `mlflow_run_id` | string/null | 예 | MLflow 측정 실행. MVP 기간에는 null, 통합 이후 연동. 로컬 측정 회차 ID로 대체하지 않음 | MVP 통합 이후 MLflow |
-| `metric_name` | string | 예 | MVP-1 recognition_rate, read_accuracy, negative_conversion_accuracy, blank_to_zero_accuracy, unit_conversion_accuracy. MVP-2 gap_recall | MVP 결과 파일; 통합 이후 MLflow |
+| `metric_name` | string | 예 | `recognition_rate`(인식률), `read_accuracy`(칸 단위 판독 정확도), `unit_conversion_accuracy`(단위 변환 정확도), `negative_conversion_accuracy`(음수 변환 정확도) 4종 | MVP 결과 파일; 통합 이후 MLflow |
 | `template_id` | string/null | 예 | 실제 대응 양식 ID가 있으면 bigint 문자열. 양식 미연결 집계는 null | templates.template_id |
 | `document_version_id` | string/null | 예 | 실제 대응 버전 ID가 있으면 bigint 문자열. 단일 버전 미연결 집계는 null | document_versions.document_version_id |
-| `numerator` | integer/null | 예 | 인식률은 후보 중 BE가 확정한 칸 수. 판독·변환 정확도와 갭 재현율은 기존 정답표 기준의 일치·탐지 건수 | MVP 결과 파일; 통합 이후 MLflow |
-| `denominator` | integer/null | 예 | 인식률은 FR-M1-09의 후보 칸 수. 판독·변환 정확도와 갭 재현율은 기존 정답표 기준으로 센 대상 수 | MVP 결과 파일; 통합 이후 MLflow |
+| `numerator` | integer/null | 예 | 인식률은 후보 중 BE가 확정한 칸 수. 판독·단위 변환·음수 변환 정확도는 기존 정답표와 일치한 칸 수 | MVP 결과 파일; 통합 이후 MLflow |
+| `denominator` | integer/null | 예 | 인식률은 FR-M1-09의 후보 칸 수. 판독·단위 변환·음수 변환 정확도는 기존 정답표를 기준으로 센 대상 칸 수 | MVP 결과 파일; 통합 이후 MLflow |
 | `ratio` | string/null | 예 | 비율 Decimal 문자열. no_case·unmeasured는 null이며 0%로 바꾸지 않는다. reference는 참고 비율이며 실측과 구분. 목표값 없음 | 결과 파일 측정값 파생; 통합 이후 MLflow |
 | `measured_at` | string | 예 | 측정 시각 | MVP 결과 파일; 통합 이후 MLflow |
 | `status` | string | 예 | measured(실측), no_case(해당 사례 없음), unmeasured(미측정), reference(참고값). 사례 없음·미측정은 0%와 구분 | MVP 결과 파일; ERD 테이블 없음 |
@@ -4098,7 +4133,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | FN-UP-01 양식 구분과 파일 업로드 | API-UP-01, API-UP-03, API-VE-01 |
 | FN-UP-02 양식 설정 관리 | API-UP-01, API-UP-02 |
 | FN-UP-04 수치 추출·정규화·적재 | API-UP-03, API-UP-04 |
-| FN-UP-05 인식률·확인 필요 칸 표시 | API-UP-04 |
+| FN-UP-05 인식률·확인 필요 칸 표시 | API-UP-03, API-UP-04 |
 | FN-UP-06 원본과 파싱 결과 확인 | API-UP-05, API-UP-06 |
 | FN-VE-01 원장·제출 버전과 계보 보관 | API-UP-03, API-VE-01, API-VE-02 |
 | FN-VE-02 계획 기준선·승인본 조회 | API-VE-03, API-VE-04, API-RV-02 |
@@ -4205,7 +4240,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(Q-C7) | 실제 갭 기준값 미결. 비율/금액 기본값 없음 | API-GP-* | P M2-6; 질문사항 |
 | TBD(D-14) | 기준선 식별, 회차 생성·종료·지연 제출, 월별 회신에 사용할 제출 대상과 0건·복수 처리, 연도·시점 의미(CELL-138). 운영 원장 최초 등록은 CELL-137 | API-VE-*, API-UP-*, API-GP-*, API-NT-*, API-AG-*, API-SY-*, API-RV-* | P 5장 1단계·M2-3; FN 9장 |
 | TBD(D-03) | 철회 뒤 현재 승인 포인터·후속 버전 파급(저장 시나리오는 저장 시점 스냅샷이라 철회가 바꾸지 않음, 11/9); 철회 상태 복귀·로그는 확정 | API-RV-*, API-AG-*, API-VE-* | P M3-11; ERD README 5·6장 |
-| TBD(D-02) | 버전 간 의미 키·행 이동·신규/삭제·중복·원장이 다른 버전 대응 | API-VE-*, API-GP-* | P M2-9; DR-02 |
+| TBD(D-02) | 원장이 다른 버전 사이 항목 대응과 모호한 중복 행의 저장·집계 확정 | API-VE-*, API-GP-* | P M2-9; DR-02 |
 | TBD(D-16) | 세부/요약·연간/월 탐지 단위·중복 합산; UI-12 금액 합계는 근거 없어 미제공 | API-GP-*, API-SY-* | P M2-10; FR-M2-09·16; 화면 6장 |
 | TBD(D-06) | 소명 계정별 요약 금액 원값/차액·상쇄·두 갭 중복 | API-RS-*, API-RV-*, API-GP-* | P M3-6; FR-M3-08 |
 | TBD(D-17) | 다중 소명·전체 선택 범위·개정·승인 시점 고정; 소명만 보완 분기 미정 | API-RS-*, API-RV-*, API-GP-* | P M3-4·9; FN-RS/RV; R-04·Q-C13 질문 후보 |
@@ -4246,7 +4281,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | 충돌 | 적용 |
 | --- | --- |
 | Q-T6·Q-C6 열림, Q-T5의 합성 데이터/품의서 항목이 옛 상태 | P 11/6이 우선: LLM 설정 초안·품의서 폐기, 합성 데이터 필수. 해당 API 없음 |
-| WBS v4 검증 화면 [MVP-2] vs P 11.3·세부 WBS MVP-1 | 인식/판독/변환 지표는 MVP-1, 갭 재현율만 MVP-2 |
+| WBS v4 검증 화면 [MVP-2] vs P 11.3·세부 WBS MVP-1 | UI-08의 지표 4종은 MVP-1이며 MVP-2의 갭 재현율은 내부 평가 결과 파일에 기록한다 |
 | WBS 암호화 구현 일정이 피드백 기간 vs P M8·11.3 기반 MVP-1 요구 | 요구는 유지, 구현 완료로 주장하지 않음. 방식 TBD(Q-I3) |
 | FR-M3-17 최소 상태 vs P M3-14 제안 전체 상태 | 확정 최소 구분만 명시, 전송 코드·전체 전이 TBD(D-04)/TBD(Q-T5) |
 | 화면 인용 v0.6.1/v0.6.2 vs FN·FR 본문 머리의 v0.6 | 실제 파일 본문과 변경 이력을 기준으로 ID 추적; 원천은 수정하지 않음 |
