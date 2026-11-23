@@ -14,7 +14,7 @@ BE 결과를 정답표와 비교한 측정 결과 요약을 지표 유형별로 
 - 파일 이름: `날짜_회차_세트.json` (예: `20261118_1차_S02연간60.json`). 실측이 아닌 참고값은 `참고예상치`를 이름에 넣고 `run.kind`를 `reference_estimate`로 한다.
 - 내용: 요약 수치만. 현업 코드 형태의 값(팀코드·예산코드 등)과 줄 키가 든 덤프·CSV는 이 폴더에 두지 않는다. 덤프는 저장소 밖(`synthetic-data/measure_*`)에서 팀 안 직접 전달만 한다.
 - **JSON 스키마 임의 변경 금지:** BE가 이 폴더의 JSON을 직접 읽어 `GET /validation-results`(검증 결과 화면 UI-08)로 제공하므로, `run.round`, `metric_name`, `template_key`, `status`, `note` 등 약속된 키 이름·구조를 임의로 바꾸거나 삭제하지 않는다.
-- **`template_key` 규칙:** 합성 측정으로 운영 DB `template_id`가 `null`일 때 화면 양식 이름을 표시하기 위해 각 metric에 BE 기준 양식 키 `"template_key": "ATTACHMENT_1"`을 함께 기록한다(`dev_seed.sql`·`attachment1.json`과 동일).
+- **`template_key` 규칙:** 합성 측정으로 운영 DB `template_id`가 `null`일 때 화면 양식 이름을 표시하기 위해 각 metric에 BE 기준 양식 키(`"ATTACHMENT_1"`, `"ATTACHMENT_2"`, `"ATTACHMENT_3"`)를 함께 기록한다(`dev_seed.sql`·`attachment1~3.json`과 동일).
 - `mlflow_run_id`는 null이다(MVP 기간, PM 11/17 결정).
 - `status`: `measured`(측정), `no_case`(해당 사례 없음), `unmeasured`(미측정), `reference`(참고값).
 - **공식 인식률 평가에서 `S01` 제외:** `S01`은 매출 35줄 중 5줄만 사용한 초기 시연 샘플이므로 공식 인식률 평가 대상에서 제외한다(인식률에 한함).
