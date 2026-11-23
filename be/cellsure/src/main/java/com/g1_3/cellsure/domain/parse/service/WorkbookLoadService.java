@@ -31,23 +31,28 @@ import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewDataRo
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewParseIssue;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
+import com.g1_3.cellsure.global.error.ErrorDetail;
 
 /**
  * 업로드한 파일을 양식 설정대로 해석해 한 실행(parse_runs)으로 적재한다(CELL-65, API-UP-03의 "파싱 시작" 뒤 단계).
  * 숫자마다 파일(버전→file_assets)·시트(version_sheets)·셀(cell_value_source_cell)로 원본을 추적할 수 있다(NFR-03).
  * 해석하지 못한 파일은 아무것도 남기지 않고 UNREADABLE_FILE이다. 확장자·내용 검사는 업로드 때 한다(WorkbookFileCheck).
- * 확인 필요 칸은 적재하고 경고를 parse_issues에 남긴다(FR-M1-12).
+ * 첨부1은 형식 오류(FileBlockPolicy)가 하나라도 있으면 아무것도 적재하지 않고 UPLOAD_BLOCKED로 위치·사유를 알린다(FN-UP-05).
+ * 그 밖의 확인 필요 칸은 적재하고 경고를 parse_issues에 남긴다(FR-M1-12).
  */
 @Service
 public class WorkbookLoadService {
 
-    public static final String PARSER_VERSION = "workbook-parser/1";
+    /** 2: 인식률 분모(D-08) 정렬·빈 줄 E6 경고·파일 단위 차단 뒤의 적재. 이전 적재본과 구분한다(AI/Data BE-03). */
+    public static final String PARSER_VERSION = "workbook-parser/2";
     static final String SUCCEEDED = "SUCCEEDED";
     static final String DETAIL = "DETAIL";
     static final String RECOGNIZED = "RECOGNIZED";
     static final String NEEDS_REVIEW = "NEEDS_REVIEW";
-    /** 확인 필요 칸은 경고만 하고 적재를 막지 않는다(FR-M1-12). 차단할 형식 오류 판정은 CELL-90이 한다. */
+    /** 적재까지 간 경고는 모두 확인 필요(WARNING)다. 막는 형식 오류는 적재 전에 UPLOAD_BLOCKED로 끝난다. */
     static final String WARNING = "WARNING";
+    /** 차단 응답에 담는 위치 수 한도. 넘으면 앞에서부터 이만큼만 담고 전체 건수는 메시지로 알린다. */
+    static final int MAX_BLOCK_DETAILS = 100;
     static final String DETAIL_MESSAGE = "message";
     /** 시트 누락처럼 저장된 시트가 없는 경고도 어느 시트인지 알 수 있게 이름을 남긴다. */
     static final String DETAIL_SHEET = "sheet";
@@ -102,6 +107,7 @@ public class WorkbookLoadService {
         List<ParseWarning> warnings = new ArrayList<>(parsed.warnings());
         Map<String, Long> organizationIds = repository.findOrganizationIds(NormalizedRows.divisionCodes(parsed.rows()));
         List<NormalizedRows.Row> rows = NormalizedRows.of(layout, parsed.rows(), organizationIds, warnings);
+        requireNotBlocked(warnings);
         return store(documentVersionId, templateRevisionId, startedAt, rows, warnings,
                 parseRunId -> insertSheets(parseRunId, layout, parsed));
     }
@@ -146,6 +152,22 @@ public class WorkbookLoadService {
         repository.insertParseIssues(parseRunId, warnings.stream().map(w -> new NewParseIssue(sheetIds.get(w.sheet()),
                 w.cell(), w.code().name(), WARNING, detail(w))).toList());
         return new LoadResult(parseRunId, candidates.size(), recognized, warnings);
+    }
+
+    /**
+     * FN-UP-05: 형식 오류가 있으면 부분 적재·갭 계산·인식률 측정 없이 끝낸다. 업로드 트랜잭션도 함께 되돌린다.
+     * 차단 기준(오류정의서 E 번호)은 첨부1 양식 기준이라 첨부1에만 적용한다. 첨부2·3은 경고 후 적재를 유지한다.
+     */
+    private static void requireNotBlocked(List<ParseWarning> warnings) {
+        List<ParseWarning> blocking = FileBlockPolicy.blocking(warnings);
+        if (blocking.isEmpty()) {
+            return;
+        }
+        List<ErrorDetail> details = blocking.stream().limit(MAX_BLOCK_DETAILS)
+                .map(w -> new ErrorDetail(w.code().name(), w.sheet(), w.cell(), w.detail()))
+                .toList();
+        throw new BusinessException(ErrorCode.UPLOAD_BLOCKED,
+                "파일 형식 오류 " + blocking.size() + "건으로 받지 않았습니다. 표시된 위치를 고친 뒤 다시 올리세요.", details);
     }
 
     private static Map<String, String> detail(ParseWarning warning) {

@@ -35,7 +35,13 @@
       "budget_code_column": "J",
       "extra_key_columns": ["H"],
       "unit_multiplier": 1,
-      "label_row": 5
+      "label_row": 5,
+      "last_data_row": 375,
+      "lookups": [
+        {"code_column": "F", "result_columns": ["D", "E", "G"]},
+        {"code_column": "H", "result_columns": ["I"]},
+        {"code_column": "J", "result_columns": ["K", "L", "M"]}
+      ]
     },
     {
       "sheet": "매출_세부_IFRS15後",
