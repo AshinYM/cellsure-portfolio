@@ -19,8 +19,8 @@ public interface UploadQueryRepository {
     record LedgerAttribution(Long templateId, int planningYear, boolean planApproved, String workflowScope) {
     }
 
-    /** 제출 대상이 속한 원장과 회차의 계획 연도. */
-    record TargetAttribution(Long ledgerId, int planningYear) {
+    /** 제출 대상이 속한 원장, 회차의 계획 연도와 열림 여부. */
+    record TargetAttribution(Long ledgerId, int planningYear, boolean cycleOpen) {
     }
 
     Optional<LedgerAttribution> findLedgerAttribution(@Param("id") Long ledgerId);
