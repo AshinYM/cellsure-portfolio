@@ -4,6 +4,7 @@ import static com.g1_3.cellsure.domain.parse.TestWorkbook.OPEX;
 import static com.g1_3.cellsure.domain.parse.TestWorkbook.SALES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -24,11 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.gap.dto.ParseIssueResponse;
 import com.g1_3.cellsure.domain.gap.repository.GapContextQueryRepository;
+import com.g1_3.cellsure.domain.parse.model.ParseWarning;
 import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
 import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService;
 import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService.LoadResult;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
+import com.g1_3.cellsure.global.error.ErrorDetail;
 
 /**
  * CELL-65 완료 조건: 적재된 숫자마다 파일·시트·셀을 추적할 수 있다(FR-M1-08·13, DR-01, NFR-03).
@@ -162,16 +165,59 @@ class WorkbookLoadIntegrationTest {
     }
 
     @Test
-    void 코드표에_없는_코드와_숫자가_아닌_값은_확인_필요로_적재하고_경고한다() {
+    void 앱에_없는_조직은_확인_필요로_적재하고_경고한다() {
+        // ORGANIZATION_NOT_FOUND는 파일을 막지 않는다. 확인 후 적재 보류 흐름(FN-UP-05)은 아직 없다.
         LoadResult result = load();
 
         assertThat(cellRow(result, "AT7")).containsEntry("organization_id", null)
                 .containsEntry("cell_value_recognition_status", "NEEDS_REVIEW");
-        assertThat(cellRow(result, "AT9")).containsEntry("cell_value_raw_value", "(1,000)")
-                .containsEntry("cell_value_normalized_value", null)
-                .containsEntry("cell_value_recognition_status", "NEEDS_REVIEW");
-        assertThat(result.warnings()).extracting(w -> w.code() + "@" + w.cell())
-                .contains(ParseWarningCode.CODE_NOT_FOUND + "@F7", ParseWarningCode.VALUE_NOT_NUMERIC + "@AT9");
+        assertThat(result.warnings()).extracting(ParseWarning::code).contains(ParseWarningCode.ORGANIZATION_NOT_FOUND);
+    }
+
+    @Test
+    void 형식_오류가_있으면_UPLOAD_BLOCKED로_막고_아무것도_적재하지_않는다() {
+        // FN-UP-05: 차단 유형이 하나라도 있으면 본 파싱·적재·인식률 측정 없이 위치와 사유를 알린다.
+        byte[] bytes = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AT6", 10)
+                .set(OPEX, "F7", "T99").set(OPEX, "J7", "B100").set(OPEX, "AT7", 10)
+                .set(OPEX, "F8", "T01").set(OPEX, "J8", "B200").set(OPEX, "AT8", "(1,000)")
+                .bytes();
+
+        assertThatThrownBy(() -> loadService.load(versionId, templateRevisionId, new ByteArrayInputStream(bytes)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
+                    assertThat(e.getDetails()).extracting(ErrorDetail::issueType, ErrorDetail::sheet, ErrorDetail::cell)
+                            .contains(tuple("CODE_NOT_FOUND", OPEX, "F7"), tuple("VALUE_NOT_NUMERIC", OPEX, "AT8"));
+                });
+        assertThat(jdbc.queryForObject("select count(*) from parse_runs where document_version_id = ?",
+                Integer.class, versionId)).isZero();
+    }
+
+    @Test
+    void 값이_없는_빈_줄의_코드_경고는_막지_않고_확인_필요로_남긴다() {
+        byte[] bytes = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AT6", 10)
+                .set(OPEX, "F7", "T01").set(OPEX, "J7", "B999")
+                .block(SALES, 3, 4, "H", "'26년 계획", "연간 계획")
+                .set(SALES, "A5", "사업부가").set(SALES, "B5", "제품매출").set(SALES, "I5", 500)
+                .bytes();
+
+        LoadResult result = loadService.load(versionId, templateRevisionId, new ByteArrayInputStream(bytes));
+
+        assertThat(jdbc.queryForList("""
+                select parse_issue_source_range from parse_issues
+                where current_parse_run_id = ? and parse_issue_issue_type = 'CODE_NOT_FOUND'
+                """, String.class, result.parseRunId())).containsExactly("J7");
+    }
+
+    @Test
+    void 파서_버전은_인식률_분모_변경_뒤의_2다() {
+        LoadResult result = load();
+
+        assertThat(jdbc.queryForObject("select parse_run_parser_version from parse_runs where parse_run_id = ?",
+                String.class, result.parseRunId())).isEqualTo("workbook-parser/2");
     }
 
     @Test
@@ -193,16 +239,16 @@ class WorkbookLoadIntegrationTest {
     void 실행_기록에_시트와_인식_칸_수가_남는다() {
         LoadResult result = load();
 
-        // OpEx 4줄 + 매출 1줄, 줄마다 12개월. 7행 12칸과 9행 숫자가 아닌 1칸은 확인 필요.
+        // OpEx 4줄 + 매출 1줄, 줄마다 12개월. 앱에 없는 조직인 7행 12칸은 확인 필요.
         assertThat(result.candidateCellCount()).isEqualTo(60);
-        assertThat(result.recognizedCellCount()).isEqualTo(47);
+        assertThat(result.recognizedCellCount()).isEqualTo(48);
         Map<String, Object> run = jdbc.queryForMap(
                 "select * from parse_runs where parse_run_id = ?", result.parseRunId());
         assertThat(run).containsEntry("document_version_id", versionId)
                 .containsEntry("template_revision_id", templateRevisionId)
                 .containsEntry("parse_run_status", "SUCCEEDED")
                 .containsEntry("parse_run_candidate_cell_count", 60)
-                .containsEntry("parse_run_recognized_cell_count", 47);
+                .containsEntry("parse_run_recognized_cell_count", 48);
         assertThat(jdbc.queryForList("""
                 select version_sheet_sheet_name || ':' || version_sheet_sheet_order || ':' || version_sheet_sheet_role
                 from version_sheets where parse_run_id = ? order by version_sheet_sheet_order
@@ -235,17 +281,20 @@ class WorkbookLoadIntegrationTest {
     void 인식률_후보는_추정_머리글_블록을_빼고_예산코드가_있는_빈_줄을_넣어_센다() {
         // D-08(AI/Data 11/19): OpEx '27년 추정 블록은 후보에서 빼되 칸은 그대로 적재한다. 예산코드가 있는 빈 줄은 0으로 후보에 넣는다.
         byte[] bytes = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
-                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
                 .block(OPEX, 4, 5, "BU", "'27년 추정", "연간 추정")
                 .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AT6", 10).set(OPEX, "BV6", 20)
                 .set(OPEX, "F7", "T01").set(OPEX, "J7", "B200")
+                // 매출 시트가 없으면 필수 시트 누락(E20)으로 막히므로 한 줄 둔다.
+                .block(SALES, 3, 4, "H", "'26년 계획", "연간 계획")
+                .set(SALES, "A5", "사업부가").set(SALES, "B5", "제품매출").set(SALES, "I5", 500)
                 .bytes();
 
         LoadResult result = loadService.load(versionId, templateRevisionId, new ByteArrayInputStream(bytes));
 
-        // 6행 '26년 12칸 + 7행 빈 줄 12칸. 6행 '27년 추정 12칸은 후보가 아니다.
-        assertThat(result.candidateCellCount()).isEqualTo(24);
-        assertThat(result.recognizedCellCount()).isEqualTo(24);
+        // 6행 '26년 12칸 + 7행 빈 줄 12칸 + 매출 12칸. 6행 '27년 추정 12칸은 후보가 아니다.
+        assertThat(result.candidateCellCount()).isEqualTo(36);
+        assertThat(result.recognizedCellCount()).isEqualTo(36);
         assertThat(cellRow(result, "BV6")).containsEntry("cell_value_raw_value", "20");
         assertThat(cellRow(result, "AT7")).containsEntry("cell_value_raw_value", null)
                 .containsEntry("cell_value_recognition_status", "RECOGNIZED");
@@ -274,8 +323,8 @@ class WorkbookLoadIntegrationTest {
         assertThat(issues).hasSize(result.warnings().size());
         assertThat(issues).anySatisfy(issue -> assertThat(issue)
                 .containsEntry("version_sheet_sheet_name", OPEX)
-                .containsEntry("parse_issue_source_range", "F7")
-                .containsEntry("parse_issue_issue_type", "CODE_NOT_FOUND")
+                .containsEntry("parse_issue_source_range", "F6")
+                .containsEntry("parse_issue_issue_type", "DUPLICATE_ROW_KEY")
                 .containsEntry("parse_issue_severity", "WARNING")
                 .satisfies(found -> assertThat((String) found.get("detail")).contains("\"sheet\": \"" + OPEX + "\"")));
         assertThat(issues).allSatisfy(issue -> assertThat((String) issue.get("detail")).contains("message"));
@@ -289,8 +338,8 @@ class WorkbookLoadIntegrationTest {
 
         assertThat(issues).hasSize(result.warnings().size());
         assertThat(issues).anySatisfy(issue -> {
-            assertThat(issue.parseIssueIssueType()).isEqualTo("VALUE_NOT_NUMERIC");
-            assertThat(issue.parseIssueSourceRange()).isEqualTo("AT9");
+            assertThat(issue.parseIssueIssueType()).isEqualTo("DUPLICATE_ROW_KEY");
+            assertThat(issue.parseIssueSourceRange()).isEqualTo("F8");
             assertThat(issue.versionSheetId()).isNotNull();
             assertThat(issue.parseIssueDetail().get("message").asString()).isNotBlank();
         });
@@ -310,14 +359,17 @@ class WorkbookLoadIntegrationTest {
                 """, result.parseRunId(), OPEX, sourceCell);
     }
 
-    /** OpEx '26년 실적 블록(AS 연간, AT=1월 … BB=9월, BC=10월), 매출 '26년 계획 블록(H 연간, I=1월). 답안지 없음. */
+    /**
+     * OpEx '26년 실적 블록(AS 연간, AT=1월 … BB=9월, BC=10월), 매출 '26년 계획 블록(H 연간, I=1월).
+     * 파일 차단 유형은 없다. 7행은 앱에 없는 사업부(D2)의 팀이라 조직 미등록 확인 필요, 6·8행은 줄 키가 겹친다.
+     */
     private static InputStream workbook() {
         byte[] bytes = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
-                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
                 .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "BB6", -1500).set(OPEX, "BD6", 1000)
-                .set(OPEX, "F7", "T99").set(OPEX, "J7", "B100").set(OPEX, "AT7", 10)
+                .set(OPEX, "F7", "T02").set(OPEX, "J7", "B100").set(OPEX, "AT7", 10)
                 .set(OPEX, "F8", "T01").set(OPEX, "J8", "B100").set(OPEX, "AT8", 20)
-                .set(OPEX, "F9", "T01").set(OPEX, "J9", "B200").set(OPEX, "AT9", "(1,000)")
+                .set(OPEX, "F9", "T01").set(OPEX, "J9", "B200").set(OPEX, "AT9", -1000)
                 .set(OPEX, "F10", "T01")
                 .block(SALES, 3, 4, "H", "'26년 계획", "연간 계획")
                 .set(SALES, "A5", "사업부가").set(SALES, "B5", "제품매출").set(SALES, "I5", 500)

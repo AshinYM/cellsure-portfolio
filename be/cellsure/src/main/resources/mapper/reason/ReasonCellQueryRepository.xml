@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 소명에 묶을 갭 셀과 그 셀의 계정·단위 -->
+<mapper namespace="com.g1_3.cellsure.domain.reason.repository.ReasonCellQueryRepository">
+
+    <select id="selectCells" resultType="com.g1_3.cellsure.domain.reason.service.ReasonCell">
+        select g.gap_cell_id, p.document_version_id, m.gap_comparison_comparison_kind as comparison_kind,
+               g.gap_cell_exceeds_threshold as exceeds_threshold, g.gap_cell_delta_value as delta_value,
+               coalesce(cr.data_row_account_key, br.data_row_account_key) as account_key,
+               coalesce(cc.cell_value_unit_code, bc.cell_value_unit_code) as unit_code
+        from gap_cells g
+        join gap_comparisons m on m.gap_comparison_id = g.gap_comparison_id
+        join parse_runs p on p.parse_run_id = m.current_parse_run_id
+        left join cell_values cc on cc.cell_value_id = g.current_cell_value_id
+        left join data_rows cr on cr.data_row_id = cc.data_row_id
+        left join cell_values bc on bc.cell_value_id = g.baseline_cell_value_id
+        left join data_rows br on br.data_row_id = bc.data_row_id
+        where g.gap_cell_id in
+        <foreach collection="gapCellIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by g.gap_cell_id
+    </select>
+</mapper>

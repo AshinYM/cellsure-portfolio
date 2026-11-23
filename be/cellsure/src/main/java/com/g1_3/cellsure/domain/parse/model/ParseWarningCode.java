@@ -31,6 +31,11 @@ public enum ParseWarningCode {
     OUTSIDE_INPUT_CELL,
     /** 연간·합계 칸이 그 줄 월 칸의 합과 다르거나, 월 값이 있는데 비어 있다(합계 수식 누락, 첨부2·3 파싱 가이드). */
     SUM_MISMATCH,
+    /**
+     * OpEx 입력 코드(팀Code·실행과제Code·예산Code)로 조회한 수식 칸이 일부 줄에서만 #N/A다. 누락·오입력으로 본다.
+     * 모든 줄이 #N/A이면 양식의 기본 동작이라 경고하지 않는다(11/18 PM 합의, 오류정의서 E9 종결).
+     */
+    LOOKUP_PARTIAL_NA,
     /** 확정 계획·마감 실적이 업로드 때 고정한 승인본과 다르다(F1~F3, FR-M2-18). 갭 계산 때 남기며 갭으로 보지 않는다. */
     CONFIRMED_VALUE_CHANGED
 }

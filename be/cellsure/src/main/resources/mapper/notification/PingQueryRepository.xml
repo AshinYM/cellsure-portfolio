@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- Ping·리마인드 판단에 필요한 갭·소명·회차 조회 -->
+<mapper namespace="com.g1_3.cellsure.domain.notification.repository.PingQueryRepository">
+
+    <select id="hasExceedingGap" resultType="_boolean">
+        select exists (
+            select 1 from gap_cells g
+            join gap_comparisons m on m.gap_comparison_id = g.gap_comparison_id
+            join parse_runs p on p.parse_run_id = m.current_parse_run_id
+            where p.document_version_id = #{documentVersionId} and g.gap_cell_exceeds_threshold)
+    </select>
+
+    <select id="findReminderCandidates"
+            resultType="com.g1_3.cellsure.domain.notification.repository.PingQueryRepository$ReminderCandidate">
+        select v.document_version_id, l.ledger_id, l.organization_id, c.collection_cycle_due_at as due_at,
+               p.gap_policy_ping_rules::text as ping_rules,
+               (select min(n.notification_scheduled_at) from notifications n
+                where n.document_version_id = v.document_version_id and n.notification_kind = 'PING')
+                   as first_ping_at
+        from document_versions v
+        join ledgers l on l.ledger_id = v.ledger_id
+        join cycle_targets t on t.cycle_target_id = v.cycle_target_id
+        join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
+        join gap_policies p on p.gap_policy_id = c.gap_policy_id
+        where v.document_version_workflow_status = 'PENDING_REVIEW'
+          and c.collection_cycle_status = 'OPEN'
+          and exists (select 1 from notifications n
+                      where n.document_version_id = v.document_version_id
+                        and n.notification_kind = 'PING')
+          and not exists (select 1 from gap_reasons r
+                          join reason_revisions rv on rv.gap_reason_id = r.gap_reason_id
+                          where r.document_version_id = v.document_version_id
+                            and rv.reason_revision_submitted_at is not null)
+        order by v.document_version_id
+    </select>
+
+    <select id="findCycleOrganizationIds" resultType="long">
+        select distinct l.organization_id from cycle_targets t
+        join ledgers l on l.ledger_id = t.ledger_id
+        where t.collection_cycle_id = #{collectionCycleId}
+        order by l.organization_id
+    </select>
+</mapper>

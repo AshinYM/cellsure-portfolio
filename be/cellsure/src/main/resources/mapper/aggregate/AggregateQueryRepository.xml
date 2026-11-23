@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 전사 집계(API-AG-01·06·09). 월 칸(cell_value_period_start)은 YearMonthDateTypeHandler가 YearMonth로 읽는다. -->
+<mapper namespace="com.g1_3.cellsure.domain.aggregate.repository.AggregateQueryRepository">
+
+    <!-- 월별 금액 칸만. 값을 읽지 못한 칸(정규값 null)은 빠진다. -->
+    <sql id="amountCells">
+          and c.cell_value_value_kind = 'AMOUNT' and c.cell_value_period_kind = 'MONTH'
+          and c.cell_value_unit_code = 'KRW_THOUSAND' and c.cell_value_normalized_value is not null
+        <if test="monthStart != null">
+          and c.cell_value_period_start = #{monthStart}
+        </if>
+    </sql>
+
+    <select id="findLedgerIds" resultType="long">
+        select l.ledger_id from ledgers l join templates t on t.template_id = l.template_id
+        where l.ledger_planning_year = #{year} and t.template_workflow_scope = 'FULL_REVIEW'
+        order by l.ledger_id
+    </select>
+
+    <select id="selectApprovedSums"
+            resultType="com.g1_3.cellsure.domain.aggregate.repository.AggregateQueryRepository$ApprovedSum">
+        select c.cell_value_period_start as period_month, r.data_row_account_key as account_key,
+               c.cell_value_value_type as value_type, sum(c.cell_value_normalized_value) as amount
+        from review_events e
+        join cell_values c on c.parse_run_id = e.parse_run_id
+        join data_rows r on r.data_row_id = c.data_row_id and r.parse_run_id = c.parse_run_id
+        where e.review_event_id in
+        <foreach collection="reviewEventIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        <include refid="amountCells"/>
+        <if test="accountKey != null">
+          and r.data_row_account_key = #{accountKey}
+        </if>
+        group by c.cell_value_period_start, r.data_row_account_key, c.cell_value_value_type
+        order by c.cell_value_period_start, r.data_row_account_key, c.cell_value_value_type
+    </select>
+
+    <select id="selectApprovedSumsBySheet"
+            resultType="com.g1_3.cellsure.domain.aggregate.repository.AggregateQueryRepository$LineSum">
+        select c.cell_value_period_start as period_month, s.version_sheet_sheet_name as line,
+               c.cell_value_value_type as value_type, sum(c.cell_value_normalized_value) as amount
+        from review_events e
+        join cell_values c on c.parse_run_id = e.parse_run_id
+        join data_rows r on r.data_row_id = c.data_row_id and r.parse_run_id = c.parse_run_id
+        join version_sheets s on s.version_sheet_id = r.version_sheet_id
+        where e.review_event_id in
+        <foreach collection="reviewEventIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        <include refid="amountCells"/>
+        group by 1, 2, 3
+    </select>
+
+    <select id="selectLatestAttachment2Sums"
+            resultType="com.g1_3.cellsure.domain.aggregate.repository.AggregateQueryRepository$LineSum">
+        with latest as (
+            select distinct on (l.ledger_id) p.parse_run_id
+            from ledgers l
+            join templates t on t.template_id = l.template_id
+            join document_versions v on v.ledger_id = l.ledger_id
+            join parse_runs p on p.document_version_id = v.document_version_id
+            where t.template_key = #{templateKey} and l.ledger_planning_year = #{year}
+              and p.parse_run_status = 'SUCCEEDED'
+            order by l.ledger_id, v.document_version_version_no desc, p.parse_run_id desc
+        )
+        select c.cell_value_period_start as period_month, r.data_row_account_key as line,
+               c.cell_value_value_type as value_type, sum(c.cell_value_normalized_value) as amount
+        from latest
+        join cell_values c on c.parse_run_id = latest.parse_run_id
+        join data_rows r on r.data_row_id = c.data_row_id and r.parse_run_id = c.parse_run_id
+        where r.data_row_dimensions -&gt;&gt; 'section' = #{entity} and r.data_row_account_key in
+        <foreach collection="lines" item="line" open="(" separator="," close=")">#{line}</foreach>
+        <include refid="amountCells"/>
+        group by 1, 2, 3
+    </select>
+</mapper>

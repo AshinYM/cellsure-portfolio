@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.time.YearMonth;
 
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.util.CellReference;
@@ -72,6 +73,22 @@ public final class TestWorkbook {
         } else {
             cell.setCellValue((String) value);
         }
+        return this;
+    }
+
+    /**
+     * 실제 양식처럼 OpEx 5행에 입력 열 이름을 적는다. 없으면 F·H·J 입력이 "이름 없는 열의 입력(E24)"으로 막힌다.
+     * 이름 없는 열(P) 검사를 시험할 때는 쓰지 않는다.
+     */
+    public TestWorkbook opexLabels() {
+        return set(OPEX, "D5", "조직명").set(OPEX, "E5", "본부명").set(OPEX, "F5", "팀Code").set(OPEX, "G5", "팀명")
+                .set(OPEX, "H5", "실행과제Code").set(OPEX, "I5", "실행과제명").set(OPEX, "J5", "예산Code")
+                .set(OPEX, "K5", "예산명칭").set(OPEX, "L5", "실적집계기준").set(OPEX, "M5", "비용구분");
+    }
+
+    /** 조회 수식이 실패한 칸처럼 #N/A 오류값을 둔다(OpEx 조회 결과 열). */
+    public TestWorkbook notAvailable(String sheetName, String ref) {
+        cell(sheetName, ref).setCellErrorValue(FormulaError.NA.getCode());
         return this;
     }
 

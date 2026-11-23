@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 시나리오와 원장별 승인 사건. insert ... returning은 결과를 돌려받으려고 select(flushCache)로 둔다. -->
+<mapper namespace="com.g1_3.cellsure.domain.aggregate.repository.ScenarioRepository">
+
+    <sql id="columns">
+        scenario_id, collection_cycle_id, template_id, adjustment_set_id, scenario_name, scenario_validity_status,
+        app_user_id, scenario_created_at, scenario_updated_at, scenario_row_version
+    </sql>
+
+    <select id="findTemplateWorkflowScope" resultType="string">
+        select template_workflow_scope from templates where template_id = #{id}
+    </select>
+
+    <select id="insert" resultType="com.g1_3.cellsure.domain.aggregate.dto.ScenarioResponse"
+            flushCache="true" useCache="false">
+        insert into scenarios (collection_cycle_id, template_id, adjustment_set_id, scenario_name,
+            scenario_validity_status, app_user_id, scenario_created_at, scenario_updated_at)
+        values (#{cycle}, #{template}, #{set,jdbcType=BIGINT}, #{name}, #{status}, #{actor}, #{now}, #{now})
+        returning <include refid="columns"/>
+    </select>
+
+    <insert id="insertCurrentVersions">
+        insert into scenario_versions (scenario_id, ledger_id, review_event_id)
+        select #{scenario}, ledger_id, current_review_event_id from ledgers
+        where template_id = #{template} and ledger_planning_year = #{year} and current_review_event_id is not null
+    </insert>
+
+    <select id="find" resultType="com.g1_3.cellsure.domain.aggregate.dto.ScenarioResponse">
+        select <include refid="columns"/> from scenarios where scenario_id = #{id}
+    </select>
+
+    <select id="findByCycle" resultType="com.g1_3.cellsure.domain.aggregate.dto.ScenarioResponse">
+        select <include refid="columns"/> from scenarios where collection_cycle_id = #{cycle} order by scenario_id
+    </select>
+
+    <select id="findVersions" resultType="com.g1_3.cellsure.domain.aggregate.dto.ScenarioVersionResponse">
+        select scenario_version_id, scenario_id, ledger_id, review_event_id
+        from scenario_versions where scenario_id = #{scenario} order by ledger_id
+    </select>
+</mapper>
