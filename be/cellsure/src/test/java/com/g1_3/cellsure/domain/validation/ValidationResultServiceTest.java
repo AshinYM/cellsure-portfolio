@@ -2,6 +2,7 @@ package com.g1_3.cellsure.domain.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.g1_3.cellsure.domain.upload.dto.TemplateResponse;
+import com.g1_3.cellsure.domain.upload.repository.ParseViewQueryRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.domain.validation.dto.MetricResponse;
 import com.g1_3.cellsure.domain.validation.service.ValidationResultService;
@@ -37,11 +40,14 @@ class ValidationResultServiceTest {
 
     UserQueryService userQueryService = mock(UserQueryService.class);
 
+    ParseViewQueryRepository parseViewQueryRepository = mock(ParseViewQueryRepository.class);
+
     ValidationResultService service;
 
     @BeforeEach
     void setUp() {
-        service = new ValidationResultService(userQueryService, dir.toString(), JsonMapper.builder().build(), SEOUL);
+        service = new ValidationResultService(userQueryService, parseViewQueryRepository, dir.toString(),
+                JsonMapper.builder().build(), SEOUL);
     }
 
     @Test
@@ -50,12 +56,12 @@ class ValidationResultServiceTest {
                 "90", "100", "\"0.900000\"", "\"\""));
         write("read_conversion/20261120_2차_S02.json", metric("S02", "read_accuracy", "2026-11-20T10:00:00+09:00",
                 "measured", "99", "100", "\"0.990000\"", "\"재측정\""));
-        write("gap/20261118_1차_S02.json", metric("S02", "gap_recall", "2026-11-18", "no_case", "null", "null",
+        write("gap/20261118_1차_S02.json", metric("S02", "negative_conversion_accuracy", "2026-11-18", "no_case", "null", "null",
                 "null", "\"해당 사례 없음\""));
 
         List<MetricResponse> result = service.list(PLANNER, null);
 
-        assertThat(result).extracting(MetricResponse::metricName).containsExactly("gap_recall", "read_accuracy");
+        assertThat(result).extracting(MetricResponse::metricName).containsExactly("negative_conversion_accuracy", "read_accuracy");
         MetricResponse read = result.get(1);
         assertThat(read.ratio()).isEqualTo("0.990000");
         assertThat(read.numerator()).isEqualTo(99);
@@ -68,9 +74,9 @@ class ValidationResultServiceTest {
 
     @Test
     void 참고값은_실측_기록이_있으면_더_늦어도_실측을_덮지_않는다() throws IOException {
-        write("gap/20261118_1차_S02.json", metric("S02", "gap_recall", "2026-11-18", "measured", "85", "184",
+        write("gap/20261118_1차_S02.json", metric("S02", "negative_conversion_accuracy", "2026-11-18", "measured", "85", "184",
                 "\"0.461957\"", "\"\""));
-        write("gap/20261119_참고예상치_S02.json", metric("S02", "gap_recall", "2026-11-19", "reference", "184",
+        write("gap/20261119_참고예상치_S02.json", metric("S02", "negative_conversion_accuracy", "2026-11-19", "reference", "184",
                 "184", "\"1.000000\"", "\"예상치\""));
 
         MetricResponse only = service.list(PLANNER, null).getFirst();
@@ -81,7 +87,7 @@ class ValidationResultServiceTest {
 
     @Test
     void 참고값만_있으면_참고값을_반환한다() throws IOException {
-        write("gap/a.json", metric("S02", "gap_recall", "2026-11-18", "reference", "1", "1", "\"1.000000\"",
+        write("gap/a.json", metric("S02", "negative_conversion_accuracy", "2026-11-18", "reference", "1", "1", "\"1.000000\"",
                 "\"예상치\""));
 
         assertThat(service.list(PLANNER, null)).extracting(MetricResponse::status).containsExactly("reference");
@@ -89,7 +95,7 @@ class ValidationResultServiceTest {
 
     @Test
     void 날짜만_있는_측정_시각은_서버_시간대의_그날_0시로_본다() throws IOException {
-        write("gap/a.json", metric("S02", "gap_recall", "2026-11-18", "measured", "1", "1", "\"1.000000\"", "\"\""));
+        write("gap/a.json", metric("S02", "negative_conversion_accuracy", "2026-11-18", "measured", "1", "1", "\"1.000000\"", "\"\""));
 
         MetricResponse only = service.list(PLANNER, null).getFirst();
 
@@ -98,15 +104,15 @@ class ValidationResultServiceTest {
 
     @Test
     void 빈_설명은_null로_내보낸다() throws IOException {
-        write("gap/a.json", metric("S02", "gap_recall", "2026-11-18", "measured", "1", "1", "\"1.000000\"", "\"\""));
+        write("gap/a.json", metric("S02", "negative_conversion_accuracy", "2026-11-18", "measured", "1", "1", "\"1.000000\"", "\"\""));
 
         assertThat(service.list(PLANNER, null).getFirst().note()).isNull();
     }
 
     @Test
     void 데이터셋을_지정하면_그_데이터셋만_반환한다() throws IOException {
-        write("gap/a.json", metric("S02", "gap_recall", "2026-11-18", "measured", "1", "1", "\"1.000000\"", "\"\""));
-        write("gap/b.json", metric("E01", "gap_recall", "2026-11-18", "measured", "1", "2", "\"0.500000\"", "\"\""));
+        write("gap/a.json", metric("S02", "negative_conversion_accuracy", "2026-11-18", "measured", "1", "1", "\"1.000000\"", "\"\""));
+        write("gap/b.json", metric("E01", "negative_conversion_accuracy", "2026-11-18", "measured", "1", "2", "\"0.500000\"", "\"\""));
 
         assertThat(service.list(PLANNER, "E01")).extracting(MetricResponse::datasetId).containsExactly("E01");
     }
@@ -114,7 +120,7 @@ class ValidationResultServiceTest {
     @Test
     void 양식과_버전_ID가_있으면_그대로_두고_목록에_없는_필드는_버린다() throws IOException {
         write("gap/a.json", """
-                {"run": {}, "metrics": [{"dataset_id": "S02", "mlflow_run_id": null, "metric_name": "gap_recall",
+                {"run": {}, "metrics": [{"dataset_id": "S02", "mlflow_run_id": null, "metric_name": "negative_conversion_accuracy",
                   "template_id": "7", "template_key": "ATTACHMENT_1", "document_version_id": 31,
                   "numerator": 1, "denominator": 1, "ratio": "1.000000", "measured_at": "2026-11-18",
                   "status": "measured", "note": null}]}
@@ -127,8 +133,36 @@ class ValidationResultServiceTest {
     }
 
     @Test
+    void 화면에_보일_지표_4개만_반환하고_나머지_검증_지표는_내보내지_않는다() throws IOException {
+        write("read_conversion/a.json", metric("S02", "unit_conversion_accuracy", "2026-11-18", "measured", "1",
+                "1", "\"1.000000\"", "\"\""));
+        write("read_conversion/b.json", metric("S02", "blank_to_zero_accuracy", "2026-11-18", "measured", "1",
+                "1", "\"1.000000\"", "\"\""));
+        write("gap/c.json", metric("S02", "gap_recall", "2026-11-18", "measured", "1", "1", "\"1.000000\"",
+                "\"\""));
+        write("error_detection/d.json", metric("E01", "file_block_applied", "2026-11-18", "measured", "0", "1",
+                "\"0.000000\"", "\"\""));
+
+        assertThat(service.list(PLANNER, null)).extracting(MetricResponse::metricName)
+                .containsExactly("unit_conversion_accuracy");
+    }
+
+    @Test
+    void 양식_ID가_없으면_양식_키로_등록된_양식의_ID를_채운다() throws IOException {
+        given(parseViewQueryRepository.findTemplates()).willReturn(List.of(template(3L, "ATTACHMENT_1")));
+        write("gap/a.json", withTemplateKey("ATTACHMENT_1"));
+        write("gap/b.json", withTemplateKey("ATTACHMENT_9").replace("\"S02\"", "\"E01\""));
+
+        List<MetricResponse> result = service.list(PLANNER, null);
+
+        assertThat(result).extracting(MetricResponse::datasetId, MetricResponse::templateId)
+                .containsExactly(tuple("E01", null),
+                        tuple("S02", 3L));
+    }
+
+    @Test
     void 결과_폴더가_없으면_빈_목록이다() {
-        ValidationResultService missing = new ValidationResultService(userQueryService,
+        ValidationResultService missing = new ValidationResultService(userQueryService, parseViewQueryRepository,
                 dir.resolve("none").toString(), JsonMapper.builder().build(), SEOUL);
 
         assertThat(missing.list(PLANNER, null)).isEmpty();
@@ -138,7 +172,7 @@ class ValidationResultServiceTest {
     void JSON이_아닌_파일과_읽을_수_없는_파일은_건너뛴다() throws IOException {
         write("README.md", "# 측정 결과");
         write("gap/broken.json", "{not json");
-        write("gap/a.json", metric("S02", "gap_recall", "2026-11-18", "measured", "1", "1", "\"1.000000\"", "\"\""));
+        write("gap/a.json", metric("S02", "negative_conversion_accuracy", "2026-11-18", "measured", "1", "1", "\"1.000000\"", "\"\""));
 
         assertThat(service.list(PLANNER, null)).hasSize(1);
     }
@@ -148,6 +182,19 @@ class ValidationResultServiceTest {
         given(userQueryService.requirePlanner(9L)).willThrow(new BusinessException(ErrorCode.FORBIDDEN));
 
         assertThatThrownBy(() -> service.list(9L, null)).isInstanceOf(BusinessException.class);
+    }
+
+    private static TemplateResponse template(long id, String key) {
+        return new TemplateResponse(id, key, key, "TEAM", true, "FULL_REVIEW", null, 1);
+    }
+
+    private static String withTemplateKey(String templateKey) {
+        return """
+                {"run": {}, "metrics": [{"dataset_id": "S02", "mlflow_run_id": null, "metric_name": "negative_conversion_accuracy",
+                  "template_id": null, "template_key": "%s", "document_version_id": null,
+                  "numerator": 1, "denominator": 1, "ratio": "1.000000", "measured_at": "2026-11-18",
+                  "status": "measured", "note": ""}]}
+                """.formatted(templateKey);
     }
 
     private void write(String relative, String content) throws IOException {
