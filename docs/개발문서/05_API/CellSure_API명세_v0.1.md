@@ -3083,7 +3083,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 
 ### API-QA-01 인식률과 평가 지표 조회
 
-- 목적: 인식률과 평가 지표 조회. 인식률 = 후보 칸 중 BE가 조직·계정·기간·단위를 확정한 칸 수 ÷ 후보 칸 수(D-08). 판독·변환 정확도와 갭 재현율에는 기존 정답표를 사용한다.
+- 목적: UI-08의 인식률과 판독·단위 변환·음수 변환 정확도 조회. 인식률 = 후보 칸 중 BE가 조직·계정·기간·단위를 확정한 칸 수 ÷ 후보 칸 수(D-08). 판독·단위 변환·음수 변환 정확도는 기존 정답표와 대조한다.
 - FN·FR: FN-QA-02 / FR-M7-04, FR-M7-05, FR-M7-06
 - 단계: MVP-1 (평가 측정·조회 유지; MLflow 기록은 MVP 통합 이후. 후속 지표 확장은 상태 변화/미결 참조)
 - 권한·열람 범위: 경영기획만 열람(D-20, CELL-139). 로그인한 조직 담당자와 미지정 계정은 403(FORBIDDEN)으로 응답한다
@@ -3131,7 +3131,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 }
 ```
 
-MVP에서 AI/Data는 `ai-data/measure_results/`의 지표 유형 폴더에 회차별 JSON(`날짜_회차_세트.json`)을 추가하고 파일 형식을 관리한다. JSON의 `run`은 회차 메타데이터이며 `metrics[]`에 지표를 기록한다. BE는 데이터셋·지표별 `measured_at` 기준 최신 기록을 읽기 전용으로 반환한다. API는 기존 `Metric` 9개 필드와 `status`·`note`를 반환한다. `status`는 `measured`(실측), `no_case`(해당 사례 없음), `unmeasured`(미측정), `reference`(참고값)이며 원본 상태와 설명을 보존한다. `no_case`·`unmeasured`의 `ratio`는 null이고 0%로 바꾸지 않는다. `reference`는 실측과 구분한다. 기록이 없으면 빈 목록을 반환한다. 추가 지표 코드는 원본의 진단 기록에 둘 수 있다. 실제 대응 ID가 없으면 template_id·document_version_id는 null이다. 결과 이력은 원본 파일에 보존한다. 평가 DB 테이블은 두지 않는다. MVP의 mlflow_run_id는 null이며 조회 필터를 생략한다. 통합 이후 MLflow 연결·목표·통과 기준은 TBD(D-22)다.
+MVP에서 AI/Data는 `ai-data/measure_results/`의 지표 유형 폴더에 회차별 JSON(`날짜_회차_세트.json`)을 추가하고 파일 형식을 관리한다. JSON의 `run`은 회차 메타데이터이며 `metrics[]`에 지표를 기록한다. BE는 데이터셋·지표별 `measured_at` 기준 최신 기록을 읽기 전용으로 반환한다. API는 기존 `Metric` 9개 필드와 `status`·`note`를 반환한다. `status`는 `measured`(실측), `no_case`(해당 사례 없음), `unmeasured`(미측정), `reference`(참고값)이며 원본 상태와 설명을 보존한다. `no_case`·`unmeasured`의 `ratio`는 null이고 0%로 바꾸지 않는다. `reference`는 실측과 구분한다. 기록이 없으면 빈 목록을 반환한다. API는 Metric 표의 지표 4종을 제공한다. 내부 평가 지표 6종은 원본 결과 파일에 기록하며 목록과 용도는 [FN-QA-02](../03_명세/CellSure_기능명세서_초안_v0.1_261107.md#fn-qa-02-평가-지표실험-기록과-결과-제시)를 따른다. 실제 대응 ID가 없으면 template_id·document_version_id는 null이다. 결과 이력은 원본 파일에 보존한다. 평가 DB 테이블은 두지 않는다. MVP의 mlflow_run_id는 null이며 조회 필터를 생략한다. 통합 이후 MLflow 연결·목표·통과 기준은 TBD(D-22)다.
 
 ## 4. 공통 스키마와 ERD 대응
 
@@ -4079,11 +4079,11 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | --- | --- | --- | --- | --- |
 | `dataset_id` | string | 예 | 합성 데이터셋 식별자 | MVP 결과 파일; 통합 이후 MLflow; ERD 테이블 없음 |
 | `mlflow_run_id` | string/null | 예 | MLflow 측정 실행. MVP 기간에는 null, 통합 이후 연동. 로컬 측정 회차 ID로 대체하지 않음 | MVP 통합 이후 MLflow |
-| `metric_name` | string | 예 | MVP-1 recognition_rate, read_accuracy, negative_conversion_accuracy, blank_to_zero_accuracy, unit_conversion_accuracy. MVP-2 gap_recall | MVP 결과 파일; 통합 이후 MLflow |
+| `metric_name` | string | 예 | `recognition_rate`(인식률), `read_accuracy`(칸 단위 판독 정확도), `unit_conversion_accuracy`(단위 변환 정확도), `negative_conversion_accuracy`(음수 변환 정확도) 4종 | MVP 결과 파일; 통합 이후 MLflow |
 | `template_id` | string/null | 예 | 실제 대응 양식 ID가 있으면 bigint 문자열. 양식 미연결 집계는 null | templates.template_id |
 | `document_version_id` | string/null | 예 | 실제 대응 버전 ID가 있으면 bigint 문자열. 단일 버전 미연결 집계는 null | document_versions.document_version_id |
-| `numerator` | integer/null | 예 | 인식률은 후보 중 BE가 확정한 칸 수. 판독·변환 정확도와 갭 재현율은 기존 정답표 기준의 일치·탐지 건수 | MVP 결과 파일; 통합 이후 MLflow |
-| `denominator` | integer/null | 예 | 인식률은 FR-M1-09의 후보 칸 수. 판독·변환 정확도와 갭 재현율은 기존 정답표 기준으로 센 대상 수 | MVP 결과 파일; 통합 이후 MLflow |
+| `numerator` | integer/null | 예 | 인식률은 후보 중 BE가 확정한 칸 수. 판독·단위 변환·음수 변환 정확도는 기존 정답표와 일치한 칸 수 | MVP 결과 파일; 통합 이후 MLflow |
+| `denominator` | integer/null | 예 | 인식률은 FR-M1-09의 후보 칸 수. 판독·단위 변환·음수 변환 정확도는 기존 정답표를 기준으로 센 대상 칸 수 | MVP 결과 파일; 통합 이후 MLflow |
 | `ratio` | string/null | 예 | 비율 Decimal 문자열. no_case·unmeasured는 null이며 0%로 바꾸지 않는다. reference는 참고 비율이며 실측과 구분. 목표값 없음 | 결과 파일 측정값 파생; 통합 이후 MLflow |
 | `measured_at` | string | 예 | 측정 시각 | MVP 결과 파일; 통합 이후 MLflow |
 | `status` | string | 예 | measured(실측), no_case(해당 사례 없음), unmeasured(미측정), reference(참고값). 사례 없음·미측정은 0%와 구분 | MVP 결과 파일; ERD 테이블 없음 |
@@ -4246,7 +4246,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | 충돌 | 적용 |
 | --- | --- |
 | Q-T6·Q-C6 열림, Q-T5의 합성 데이터/품의서 항목이 옛 상태 | P 11/6이 우선: LLM 설정 초안·품의서 폐기, 합성 데이터 필수. 해당 API 없음 |
-| WBS v4 검증 화면 [MVP-2] vs P 11.3·세부 WBS MVP-1 | 인식/판독/변환 지표는 MVP-1, 갭 재현율만 MVP-2 |
+| WBS v4 검증 화면 [MVP-2] vs P 11.3·세부 WBS MVP-1 | UI-08의 지표 4종은 MVP-1이며 MVP-2의 갭 재현율은 내부 평가 결과 파일에 기록한다 |
 | WBS 암호화 구현 일정이 피드백 기간 vs P M8·11.3 기반 MVP-1 요구 | 요구는 유지, 구현 완료로 주장하지 않음. 방식 TBD(Q-I3) |
 | FR-M3-17 최소 상태 vs P M3-14 제안 전체 상태 | 확정 최소 구분만 명시, 전송 코드·전체 전이 TBD(D-04)/TBD(Q-T5) |
 | 화면 인용 v0.6.1/v0.6.2 vs FN·FR 본문 머리의 v0.6 | 실제 파일 본문과 변경 이력을 기준으로 ID 추적; 원천은 수정하지 않음 |
