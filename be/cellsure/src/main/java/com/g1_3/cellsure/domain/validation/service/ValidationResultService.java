@@ -31,7 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * API-QA-01 인식률과 평가 지표 조회(FR-M7-04~06, D-20·D-22). AI/Data가 ai-data/measure_results/ 아래 지표 유형 폴더에
  * 회차별 JSON을 추가하고, BE는 읽기 전용으로 데이터셋·지표별 측정 시각이 가장 늦은 기록을 반환한다. 평가 DB 테이블은 두지 않는다.
- * 응답은 공통 계약의 지표 6개만 내보내고, 그 밖의 지표 코드는 결과 파일의 진단 기록으로만 둔다.
+ * 응답은 화면(UI-08)에 보일 지표 4개만 내보낸다(11/23 PM 결정). 나머지 검증 지표 6개는 결과 파일에만 둔다.
  * 결과 파일에 template_id가 없으면 template_key로 등록된 양식의 ID를 채운다(합성 측정 파일은 template_key만 적는다).
  * 읽을 수 없는 파일은 화면 전체를 막지 않도록 로그를 남기고 건너뛴다.
  */
@@ -41,9 +41,9 @@ public class ValidationResultService {
     private static final Logger log = LoggerFactory.getLogger(ValidationResultService.class);
     private static final String JSON_SUFFIX = ".json";
     private static final String REFERENCE = "reference";
-    /** API-QA-01 Metric.metric_name. MVP-1 5개 + MVP-2 gap_recall. */
-    private static final Set<String> CONTRACT_METRICS = Set.of("recognition_rate", "read_accuracy",
-            "negative_conversion_accuracy", "blank_to_zero_accuracy", "unit_conversion_accuracy", "gap_recall");
+    /** 화면에 보일 지표(11/23 PM). 빈칸→0·갭 재현율 등은 AI/Data 내부 검증·보고용이다. */
+    private static final Set<String> SCREEN_METRICS = Set.of("recognition_rate", "read_accuracy",
+            "unit_conversion_accuracy", "negative_conversion_accuracy");
     /** 결과 파일의 measured_at은 날짜(YYYY-MM-DD)만 있을 수 있다. */
     private static final int DATE_ONLY_LENGTH = 10;
 
@@ -68,7 +68,7 @@ public class ValidationResultService {
         Map<String, Long> templateIds = parseViewQueryRepository.findTemplates().stream()
                 .collect(Collectors.toMap(TemplateResponse::templateKey, TemplateResponse::templateId));
         Map<String, MetricResponse> latest = readAll(templateIds).stream()
-                .filter(metric -> CONTRACT_METRICS.contains(metric.metricName()))
+                .filter(metric -> SCREEN_METRICS.contains(metric.metricName()))
                 .filter(metric -> datasetId == null || datasetId.equals(metric.datasetId()))
                 .collect(Collectors.toMap(metric -> metric.datasetId() + "\u0000" + metric.metricName(),
                         Function.identity(), ValidationResultService::later));

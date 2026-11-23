@@ -36,7 +36,7 @@ class ValidationResultControllerTest {
         given(validationResultService.list(8L, "S02")).willReturn(List.of(
                 new MetricResponse("S02", null, "read_accuracy", 7L, null, 99, 100, "0.990000", AT, "measured",
                         null),
-                new MetricResponse("S02", null, "gap_recall", null, null, null, null, null, AT, "no_case",
+                new MetricResponse("S02", null, "unit_conversion_accuracy", null, null, null, null, null, AT, "no_case",
                         "해당 사례 없음")));
 
         mockMvc.perform(get("/api/v1/validation-results").param("dataset_id", "S02").header("X-User-Id", "8"))
