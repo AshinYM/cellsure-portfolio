@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-11-17 (PM 결정: MLflow 기록은 MVP 통합 이후. MVP 측정·결과 파일 기록 유지, Metric.mlflow_run_id에 null 허용) |
+| 수정일 | 2026-11-23 (로컬 정렬: Metric.status·note, 집계 value_type, 화면용 시트 스냅샷 구조 반영) |
 | 범위 | MVP-1 + MVP-2. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.1, 11/16) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.2, 11/16) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -47,6 +47,8 @@
 실패는 `success=false,data=null,error={code,message},meta={}`. 조회/쓰기 성공은 JSON envelope, OAuth는 302 Location, 원본·xlsx는 바이너리 응답으로 예외다. 바이너리도 실패는 JSON envelope. 업로드 성공은 수락/파싱 실행 생성(201)이며 파싱 완료를 뜻하지 않는다. 나머지 생성/판단/설정은 아래 목록과 YAML의 성공 상태를 따른다. 미결 규칙에 의존해 실행할 수 없는 동작은 `DECISION_REQUIRED`로 표시하는 초안 계약이며 실패를 완료로 만들지 않는다.
 
 목록/격자에 `cursor`, `page_size`와 `meta.next_cursor`를 사용한다(전송 설계안). 첫 커서는 생략, 기본 건수·상한·정렬·기술 구현은 TBD(D-24); 임의 기본값 없음. 조회 중 버전/파싱 실행을 바꾸지 않는다. 페이지별 결과만으로 전체 갭 수·금액을 단정하지 않는다. 배열을 갖는 단일 결과 중 별도 커서 없는 것은 완전한 한 결과다. 큰 결과 전송 한계는 TBD(D-24).
+
+11/23 구현 대조: API-AG-02(`/adjustments`)·API-AG-04(`/scenarios`)의 현행 BE는 `cursor`·`page_size`를 처리하지 않고 전체 목록과 `next_cursor=null`을 반환한다. 아래 쿼리 계약을 구현 완료로 해석하지 않는다. `/grid`·`/gap-analysis`는 별도 커서 없는 단일 결과이며 현재 첫 페이지 뒤에 숨은 데이터가 있는 방식은 아니다.
 
 ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변환), 기간 시작/끝은 `YYYY-MM-DD`. bigint ID와 numeric/Decimal은 **문자열**로 전송한다. JS 부동소수 금액 합산 금지. 정규 금액은 천원(AD-09), DB scale·반올림은 TBD(D-18), 잔여 계산은 TBD(D-05)/TBD(D-19). API null과 데이터 부재를 FE에서 0으로 채우지 않는다. 월 금액 빈칸의 0 정규화는 파싱에서 수행하고 변환 사실을 사용자에게 알린다(AD-01). 정수 카운트와 row_version은 integer다.
 
@@ -3129,7 +3131,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 }
 ```
 
-MVP에서 AI/Data는 `ai-data/measure_results/`의 지표 유형 폴더에 회차별 JSON(`날짜_회차_세트.json`)을 추가하고 파일 형식을 관리한다. JSON의 `run`은 회차 메타데이터이며 `metrics[]`에 지표를 기록한다. BE는 데이터셋·지표별 measured_at 기준 최신 실측 결과만 읽기 전용으로 반환한다. API는 기존 `Metric` 9개 필드를 쓴다. 원본의 `status` 값은 `measured`, `no_case`, `unmeasured`, `reference`다. API는 `measured`인 행만 사용하고 `status`·`note`는 원본 파일에 둔다. 기준에 맞는 실측이 없으면 빈 목록을 반환한다. 추가 지표 코드는 원본의 진단 기록에 둘 수 있다. 실제 대응 ID가 없으면 template_id·document_version_id는 null이다. 결과 이력은 원본 파일에 보존한다. 평가 DB 테이블은 두지 않는다. MVP의 mlflow_run_id는 null이며 조회 필터를 생략한다. 통합 이후 MLflow 연결·목표·통과 기준은 TBD(D-22)다.
+MVP에서 AI/Data는 `ai-data/measure_results/`의 지표 유형 폴더에 회차별 JSON(`날짜_회차_세트.json`)을 추가하고 파일 형식을 관리한다. JSON의 `run`은 회차 메타데이터이며 `metrics[]`에 지표를 기록한다. BE는 데이터셋·지표별 `measured_at` 기준 최신 기록을 읽기 전용으로 반환한다. API는 기존 `Metric` 9개 필드와 `status`·`note`를 반환한다. `status`는 `measured`(실측), `no_case`(해당 사례 없음), `unmeasured`(미측정), `reference`(참고값)이며 원본 상태와 설명을 보존한다. `no_case`·`unmeasured`의 `ratio`는 null이고 0%로 바꾸지 않는다. `reference`는 실측과 구분한다. 기록이 없으면 빈 목록을 반환한다. 추가 지표 코드는 원본의 진단 기록에 둘 수 있다. 실제 대응 ID가 없으면 template_id·document_version_id는 null이다. 결과 이력은 원본 파일에 보존한다. 평가 DB 테이블은 두지 않는다. MVP의 mlflow_run_id는 null이며 조회 필터를 생략한다. 통합 이후 MLflow 연결·목표·통과 기준은 TBD(D-22)다.
 
 ## 4. 공통 스키마와 ERD 대응
 
@@ -3174,7 +3176,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `organization_member_id` | string | 예 | 담당 배정 식별자 · bigint를 정밀도 손실 없이 문자열 전송 | organization_members.organization_member_id |
 | `organization_id` | string | 예 | 담당 조직 / organizations PK · bigint를 정밀도 손실 없이 문자열 전송 | organization_members.organization_id |
 | `app_user_id` | string | 예 | 담당 사용자 / app_users PK · bigint를 정밀도 손실 없이 문자열 전송 | organization_members.app_user_id |
-| `organization_member_responsibility` | string | 예 | 책임 정·부 구분 확정. 전송 코드 TBD(D-20). | organization_members.organization_member_responsibility |
+| `organization_member_responsibility` | string | 예 | 책임 정·부 구분. 현행 BE 코드는 PRIMARY·BACKUP이며 SECONDARY가 아님. 잔여 권한 정책은 D-20 | organization_members.organization_member_responsibility |
 | `organization_member_receive_ping` | boolean | 예 | Ping 수신 여부 | organization_members.organization_member_receive_ping |
 | `organization_member_active` | boolean | 예 | 현재 배정 여부 | organization_members.organization_member_active |
 | `organization_member_assigned_at` | string | 예 | 배정 시각 · ISO 8601 시간대 포함 | organization_members.organization_member_assigned_at |
@@ -3306,7 +3308,16 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `version_sheet_sheet_name` | string | 예 | 시트명 | version_sheets.version_sheet_sheet_name |
 | `version_sheet_sheet_order` | integer | 예 | 시트 순서 | version_sheets.version_sheet_sheet_order |
 | `version_sheet_sheet_role` | string | 예 | SUMMARY DETAIL CODE OTHER | version_sheets.version_sheet_sheet_role |
-| `version_sheet_layout_snapshot` | object | 예 | 병합 머리글 행열 표시 메타데이터 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | version_sheets.version_sheet_layout_snapshot |
+| `version_sheet_layout_snapshot` | object | 예 | 적용한 양식 설정과 아래 화면용 격자 메타데이터(FR-M5-01~05). 기존 스냅샷에는 화면용 키가 없을 수 있음 | version_sheets.version_sheet_layout_snapshot |
+
+`version_sheet_layout_snapshot`의 화면용 키는 다음과 같다. 양식 설정의 기존 키도 함께 보존하므로 추가 키는 허용한다. FE는 적재된 셀 값이 있으면 `labels`보다 우선 표시한다(API-UP-05).
+
+| 필드 | 타입 | 새 파싱 결과 | 의미 |
+| --- | --- | --- | --- |
+| `columns` | array<string> | 예 | 표시 순서의 엑셀 열 문자 목록 |
+| `header_rows` | array<array<object>> | 예 | 머리글 행별 셀 목록. 각 셀의 `label`은 string, `span`은 1 이상의 integer이며 둘 다 필수 |
+| `labels` | object<string, string> | 예 | 본문 셀 주소별 원본 글자 |
+| `auto_filled` | array<string> | 예 | 코드표 조회 등 수식으로 글자가 채워진 셀 주소 목록 |
 
 ### DataRow
 
@@ -3368,7 +3379,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `current_parse_run_id` | string | 예 | 발생 실행 / parse_runs PK · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.current_parse_run_id |
 | `version_sheet_id` | string/null | 예 | 문제 시트 / version_sheets PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.version_sheet_id |
 | `parse_issue_source_range` | string/null | 예 | 문제 셀 또는 범위 / NULL | parse_issues.parse_issue_source_range |
-| `parse_issue_issue_type` | string | 예 | 검사 결과 유형. 형식 오류·확정값 변동·내용상 경고를 구분하며 실제 저장 코드명은 BE 확인 전. E/F는 검토용 후보 번호(AD-15). 내용상 Alert의 저장 위치는 별도 미결 | parse_issues.parse_issue_issue_type |
+| `parse_issue_issue_type` | string | 예 | 현행 BE ParseWarningCode 14종: SHEET_MISSING, HEADER_UNREADABLE, CODE_NOT_FOUND, CODE_LEVEL_MISMATCH, CODE_TYPO, BOUNDARY_MISMATCH, BOUNDARY_UNKNOWN, ORGANIZATION_NOT_FOUND, DUPLICATE_ROW_KEY, VALUE_NOT_NUMERIC, VALUE_UNDECIDED, OUTSIDE_INPUT_CELL, SUM_MISMATCH, CONFIRMED_VALUE_CHANGED. E/F는 검토용 번호이며 전송 코드가 아님(AD-15). 내용상 Alert 저장 위치는 별도 미결 | parse_issues.parse_issue_issue_type |
 | `parse_issue_severity` | string | 예 | 경고 수준 | parse_issues.parse_issue_severity |
 | `parse_issue_detail` | object | 예 | 판정 근거 및 미확정 차원 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | parse_issues.parse_issue_detail |
 | `baseline_parse_run_id` | string/null | 예 | 확정 계획 실적 변동 검증의 비교 실행 / parse_runs PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.baseline_parse_run_id |
@@ -3646,7 +3657,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `organization_id` | string | 예 | 담당 조직 / organizations PK · bigint를 정밀도 손실 없이 문자열 전송 | organization_members.organization_id |
-| `organization_member_responsibility` | string | 예 | 책임 정·부 구분 확정. 전송 코드 TBD(D-20). | organization_members.organization_member_responsibility |
+| `organization_member_responsibility` | string | 예 | 책임 정·부 구분. 현행 BE 코드는 PRIMARY·BACKUP이며 SECONDARY가 아님. 잔여 권한 정책은 D-20 | organization_members.organization_member_responsibility |
 | `organization_member_active` | boolean | 예 | 현재 배정 여부 | organization_members.organization_member_active |
 | `organization_member_row_version` | integer | 아니오 | 낙관적 잠금 버전. 수정마다 1 증가, 다르면 저장 거부 | organization_members.organization_member_row_version |
 
@@ -3951,6 +3962,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | --- | --- | --- | --- | --- |
 | `period_month` | string | 예 | 조회 월 YYYY-MM | cell_values 기간 파생 |
 | `account_key` | string/null | 예 | 집계 계정 TBD(D-19) | data_rows.data_row_account_key |
+| `value_type` | string/null | 예 | PLAN·ACTUAL·ESTIMATE 구분. 같은 월·계정도 값 유형별로 별도 행. 월별 전사 Contingency 행은 null | cell_values.cell_value_value_type 파생; Contingency 행은 null |
 | `approved_amount` | string/null | 예 | 조직 승인분 Decimal 문자열. 미승인 새 제출로 교체하지 않음 | cell_values 승인 사건별 파생 |
 | `adjustment_amount` | string/null | 예 | 별도 Contingency Decimal 문자열 | adjustment_items.adjustment_item_amount 합산 |
 | `total_amount` | string/null | 예 | 승인분+조정분 Decimal 문자열. 중복 합산 규칙 TBD(D-19) | 계산값 |
@@ -3973,6 +3985,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | --- | --- | --- | --- | --- |
 | `period_month` | string | 예 | 조회 월 YYYY-MM | cell_values 기간 파생 |
 | `account_key` | string/null | 예 | 집계 계정 TBD(D-19) | data_rows.data_row_account_key |
+| `value_type` | string/null | 예 | PLAN·ACTUAL·ESTIMATE 구분. 같은 월·계정도 값 유형별로 별도 행 | cell_values.cell_value_value_type 파생 |
 | `separate_amount` | string/null | 예 | 별도: 조직 승인분 합산 Decimal 문자열(자회사 제외, Contingency 미포함) | cell_values 승인 사건별 파생 |
 | `subsidiary_amount` | string/null | 예 | 자회사(첨부2) 합산 Decimal 문자열 | cell_values 파생 |
 | `consolidated_amount` | string/null | 예 | 연결: 별도+자회사 단순 합산 Decimal 문자열. 내부거래 소거 전 | 계산값 |
@@ -4071,8 +4084,10 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `document_version_id` | string/null | 예 | 실제 대응 버전 ID가 있으면 bigint 문자열. 단일 버전 미연결 집계는 null | document_versions.document_version_id |
 | `numerator` | integer/null | 예 | 인식률은 후보 중 BE가 확정한 칸 수. 판독·변환 정확도와 갭 재현율은 기존 정답표 기준의 일치·탐지 건수 | MVP 결과 파일; 통합 이후 MLflow |
 | `denominator` | integer/null | 예 | 인식률은 FR-M1-09의 후보 칸 수. 판독·변환 정확도와 갭 재현율은 기존 정답표 기준으로 센 대상 수 | MVP 결과 파일; 통합 이후 MLflow |
-| `ratio` | string/null | 예 | 실측 비율 Decimal 문자열; 목표값 없음 | 결과 파일 측정값 파생; 통합 이후 MLflow |
+| `ratio` | string/null | 예 | 비율 Decimal 문자열. no_case·unmeasured는 null이며 0%로 바꾸지 않는다. reference는 참고 비율이며 실측과 구분. 목표값 없음 | 결과 파일 측정값 파생; 통합 이후 MLflow |
 | `measured_at` | string | 예 | 측정 시각 | MVP 결과 파일; 통합 이후 MLflow |
+| `status` | string | 예 | measured(실측), no_case(해당 사례 없음), unmeasured(미측정), reference(참고값). 사례 없음·미측정은 0%와 구분 | MVP 결과 파일; ERD 테이블 없음 |
+| `note` | string/null | 예 | 측정 조건·제약 또는 사례 없음·미측정·참고값의 설명. 없으면 null | MVP 결과 파일; ERD 테이블 없음 |
 
 ## 5. 추적표
 
@@ -4222,7 +4237,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-14) | UI-03 선택 가능한 원장/회차가 없을 때 생성 주체·방법, 연초 계획 승인 식별 입력은 근거 없음. 임의 원장·회차 CRUD나 기준선 플래그를 추가하지 않음 | API-VE-01, API-UP-03, API-RV-02, API-SY-01 | P 5장/10장; 화면 6장13 |
 | TBD(D-20) | UI-04 후 첨부2·3의 UI-05 복귀는 내비게이션만. 첨부2·3 계보 제공은 미결이며 업무 흐름 없음 | API-VE-02, API-UP-03 | 화면 6장11; P 11.1 |
 | TBD(D-10), TBD(D-14) | gap_policy_ping_rules 저장 근거는 ERD 상세 모델에 있으나 README에서 생략. Ping만 저장할 때 정책 개정과 회차 기준 고정의 결합 방식·적용 시점 확정 필요 | API-NT-02/03, API-GP-02/03 | P M3-3; ERD gap_policies; 화면 UI-15 |
-| D-22 | UI-08은 회차별 결과 파일에서 데이터셋·지표별 최신 실측을 조회한다. MLflow는 MVP 통합 이후이며 조회·필드 연결은 미결 | API-QA-01 | P M7-4; 화면 6장9 |
+| D-22 | UI-08은 회차별 결과 파일에서 데이터셋·지표별 최신 기록과 status·note를 조회한다. 통합 이후 MLflow 조회·필드 연결은 미결 | API-QA-01 | P M7-4; 화면 6장9 |
 | TBD(D-20) | UI-05 MVP-2 이후 승인 진입점 유지·UI-11 중복은 화면 판단 미결. 두 화면은 동일 승인 API 사용 | API-RV-02 | 화면 6장4 |
 | TBD(D-05) | UI-15에 0/신규/삭제/부호 예외 규칙 편집 UI/API를 추가할지는 근거 없음. 기준 정책 내부 정의는 유지 | API-GP-03 | P M2-7; 화면 6장3 |
 
