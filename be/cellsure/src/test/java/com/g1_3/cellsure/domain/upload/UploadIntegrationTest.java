@@ -130,6 +130,34 @@ class UploadIntegrationTest {
     }
 
     @Test
+    void 닫힌_회차의_제출_대상으로는_올릴_수_없다() {
+        approve(upload(ledger, template, null, 1000));
+        jdbc.update("update collection_cycles set collection_cycle_status = 'CLOSED' where collection_cycle_id = ?",
+                cycle);
+
+        assertRejected(() -> upload(ledger, template, target, 1500), "닫힌 회차");
+    }
+
+    @Test
+    void 같은_제출_대상에_다시_올리면_새_버전이_현재_제출본이_되고_갭도_새로_계산한다() {
+        approve(upload(ledger, template, null, 1000));
+        UploadResponse first = upload(ledger, template, target, 1500);
+
+        UploadResponse resubmitted = upload(ledger, template, target, 1800);
+
+        SubmissionResponse submission = submissionService.list(planner, cycle, null, null, null, null).items()
+                .stream().filter(s -> s.target().cycleTargetId().equals(target)).findFirst().orElseThrow();
+        assertThat(submission.versions()).extracting(v -> v.documentVersionId())
+                .containsExactly(first.version().documentVersionId(), resubmitted.version().documentVersionId());
+        assertThat(submission.versions().getFirst().supersededByDocumentVersionId())
+                .isEqualTo(resubmitted.version().documentVersionId());
+        assertThat(jdbc.queryForList("""
+                select gap_comparison_comparison_kind from gap_comparisons
+                where cycle_target_id = ? and current_parse_run_id = ?
+                """, String.class, target, resubmitted.parseRun().parseRunId())).contains("PLAN_VS_CURRENT");
+    }
+
+    @Test
     void 없는_제출_대상이면_거부한다() {
         approve(upload(ledger, template, null, 1000));
 

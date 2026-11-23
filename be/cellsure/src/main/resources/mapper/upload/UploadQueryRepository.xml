@@ -19,7 +19,8 @@
 
     <select id="findTargetAttribution"
             resultType="com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository$TargetAttribution">
-        select t.ledger_id, c.collection_cycle_planning_year as planning_year
+        select t.ledger_id, c.collection_cycle_planning_year as planning_year,
+               c.collection_cycle_status = 'OPEN' as cycle_open
         from cycle_targets t join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
         where t.cycle_target_id = #{id}
     </select>
