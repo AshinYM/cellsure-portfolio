@@ -265,8 +265,9 @@ class WorkbookParserTest {
     }
 
     @Test
-    void 값이_없는_줄은_코드표에_없는_코드라도_경고하지_않는다() {
-        // 양식에 조직명·관리분류만 미리 적힌 빈 줄은 고칠 값이 없다. 후보로는 세되 확인 필요 경고는 남기지 않는다.
+    void 값이_없는_줄의_코드표에_없는_조직명도_경고하되_빈_줄로_표시한다() {
+        // 양식에 조직명·관리분류만 미리 적힌 빈 줄도 후보로 세고, 미정리 빈 줄이라 경고는 하되 파일을 막지 않는다(AI/Data 11/23).
+        // 11/19(PR #180)에는 빈 줄 경고를 남기지 않았으나 운영에서 미정리 빈 줄을 알려야 해 되돌렸다.
         byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
                 .block(SALES, 3, 4, "H", "'25년 실적", "연간 계획")
                 .set(SALES, "A16", "없는사업부").set(SALES, "B16", "관리분류가")
@@ -276,7 +277,9 @@ class WorkbookParserTest {
         ParsedWorkbook result = parse(file, null);
 
         assertThat(result.rows()).extracting(ParsedRow::sourceRow).containsExactly(16, 17);
-        assertThat(warningsAt(result, ParseWarningCode.CODE_NOT_FOUND)).containsExactly("A17");
+        assertThat(result.warnings()).filteredOn(w -> w.code() == ParseWarningCode.CODE_NOT_FOUND)
+                .extracting(ParseWarning::cell, ParseWarning::blankRow)
+                .containsExactly(tuple("A16", true), tuple("A17", false));
     }
 
     @Test
@@ -346,6 +349,94 @@ class WorkbookParserTest {
         assertThatThrownBy(() -> parse(notExcel, null))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UNREADABLE_FILE));
+    }
+
+    @Test
+    void 값이_없는_줄의_코드표에_없는_코드도_경고하되_빈_줄에서_나온_것으로_표시한다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "BB6", 9)
+                .set(OPEX, "F7", "T01").set(OPEX, "J7", "B999")
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.warnings()).filteredOn(w -> w.code() == ParseWarningCode.CODE_NOT_FOUND)
+                .extracting(ParseWarning::cell, ParseWarning::blankRow)
+                .containsExactly(tuple("J7", true));
+    }
+
+    @Test
+    void 값이_있는_줄의_코드_경고는_빈_줄_표시가_없다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B999").set(OPEX, "BB6", 9)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.warnings()).filteredOn(w -> w.code() == ParseWarningCode.CODE_NOT_FOUND)
+                .extracting(ParseWarning::cell, ParseWarning::blankRow)
+                .containsExactly(tuple("J6", false));
+    }
+
+    @Test
+    void 답안지_합계_범위_밖의_줄은_읽지도_오류로_보지도_않는다() {
+        // E5: OpEx는 6~375행만 답안지가 합산한다. 376행은 값·코드 오류·이름 없는 열 입력이 있어도 제외한다.
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
+                .set(OPEX, "F375", "T01").set(OPEX, "J375", "B100").set(OPEX, "BB375", 9)
+                .set(OPEX, "F376", "T01").set(OPEX, "J376", "B999").set(OPEX, "BB376", 9).set(OPEX, "P376", "메모")
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(result.rows()).filteredOn(r -> r.sheet().equals(OPEX)).extracting(ParsedRow::sourceRow)
+                .containsExactly(375);
+        assertThat(warningsAt(result, ParseWarningCode.CODE_NOT_FOUND)).isEmpty();
+        assertThat(warningsAt(result, ParseWarningCode.OUTSIDE_INPUT_CELL)).isEmpty();
+    }
+
+    @Test
+    void 코드_조회_결과가_일부_줄에서만_NA이면_그_줄의_코드_칸을_경고한다() {
+        // 실행과제Code(H)를 한 줄만 비우면 그 줄의 실행과제명(I)만 #N/A다. 누락으로 본다(11/18 PM 합의).
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "H6", "P1").set(OPEX, "I6", "과제가").set(OPEX, "J6", "B100").set(OPEX, "BB6", 9)
+                .set(OPEX, "F7", "T01").notAvailable(OPEX, "I7").set(OPEX, "J7", "B200").set(OPEX, "BB7", 3)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(warningsAt(result, ParseWarningCode.LOOKUP_PARTIAL_NA)).containsExactly("H7");
+    }
+
+    @Test
+    void 코드_조회_결과가_모든_줄에서_NA이면_정상으로_통과한다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").notAvailable(OPEX, "I6").set(OPEX, "J6", "B100").set(OPEX, "BB6", 9)
+                .set(OPEX, "F7", "T01").notAvailable(OPEX, "I7").set(OPEX, "J7", "B200").set(OPEX, "BB7", 3)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(warningsAt(result, ParseWarningCode.LOOKUP_PARTIAL_NA)).isEmpty();
+    }
+
+    @Test
+    void 코드_오류로_이미_경고한_줄의_조회_NA는_따로_세지_않는다() {
+        // 한 원인(팀코드 오류)을 여러 오류로 세지 않는다(오류정의서 2장).
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "D6", "사업부가").set(OPEX, "J6", "B100").set(OPEX, "BB6", 9)
+                .set(OPEX, "F7", "T99").notAvailable(OPEX, "D7").set(OPEX, "J7", "B100").set(OPEX, "BB7", 3)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(warningsAt(result, ParseWarningCode.CODE_NOT_FOUND)).containsExactly("F7");
+        assertThat(warningsAt(result, ParseWarningCode.LOOKUP_PARTIAL_NA)).isEmpty();
     }
 
     private ParsedWorkbook parse(byte[] file, Integer submittedThroughMonth) {
