@@ -39,7 +39,7 @@ gh pr create --base backend
 3. 연결 규격을 바꾸는 작업은 상대 파트와 API·필드·자료형·오류 형식을 먼저 합의한다. DB 스키마 변경은 BE 마이그레이션에서 관리한다.
 4. 파트 담당자가 `frontend → main`, `ai-data → main`, `backend → main` 통합 PR을 만든다. PR이 해당 파트에서 의도한 변경만 포함하는지 확인하고, main과 다른 파트의 최신 변경도 함께 검증한다.
 5. 통합 PR도 되돌리기 쉬운 크기로 유지한다. 브랜치 간 이력을 유지하려면 파트 → main 통합은 merge commit을 사용한다. 개인 작업 → 파트는 기존 squash 권장안을 사용할 수 있다.
-6. main 최종 병합은 작성자 외 승인·검증 후 전담 Infra @AshinYM이 본인의 명시적 요청이 있을 때만 수행한다. auto-merge로 대신하지 않는다.
+6. main 최종 병합은 전담 Infra @AshinYM이 변경 내용과 검증 결과를 확인한 뒤 수행한다. 담당자가 PR 작성자여도 직접 확인할 수 있으며, 팀원 리뷰는 필요할 때 요청한다. 에이전트는 담당자가 해당 병합을 명시적으로 요청한 경우에만 실행한다. auto-merge로 대신하지 않는다.
 7. main 반영 후 `main → frontend/ai-data/backend` 동기화 PR로 공통 기준을 맞춘다. 강제 push·reset으로 기존 작업을 지우지 않는다.
 
 ## 변경 범위와 되돌리기

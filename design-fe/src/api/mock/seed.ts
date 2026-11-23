@@ -78,9 +78,8 @@ function seedStructure(db: Db): void {
   db.targets = db.ledgers.map((ledger) => ({ cycle_target_id: `target-${ledger.ledger_id}`, collection_cycle_id: CYCLE_ID, ledger_id: ledger.ledger_id, cycle_target_requested_at: at('01', '08:30') }))
 }
 
-function upload(db: Db, org: string, day: string, comment: string, sheets: SheetSpec[], issues = [] as typeof A_V3_ISSUES): string {
+function upload(db: Db, org: string, day: string, comment: string, sheets: SheetSpec[], cycleTargetId: string | null, issues = [] as typeof A_V3_ISSUES): string {
   const ledgerId = `led-${org}`
-  const cycleTargetId = db.targets.find((target) => target.ledger_id === ledgerId)?.cycle_target_id ?? null
   return addVersion(db, { ledgerId, cycleTargetId, uploaderId: `u-${org}1`, comment, createdAt: at(day, '09:00'), fileName: `ORG_${org.toUpperCase()}_회신_예시.xlsx`, sheets, issues, actualThroughMonth: 3 }).version.document_version_id
 }
 
@@ -138,19 +137,19 @@ export function createSeed(): Db {
   seedStructure(db)
 
   for (const [org, sheets] of [['a', opex(A_V1)], ['b', single('200')], ['c', single('300')]] as const) {
-    review(db, upload(db, org, '01', '연초 계획 기준선(예시)', sheets), REVIEW_ACTION.APPROVE, WORKFLOW.APPROVED, '01')
+    review(db, upload(db, org, '01', '연초 계획 기준선(예시)', sheets, null), REVIEW_ACTION.APPROVE, WORKFLOW.APPROVED, '01')
   }
-  const aV2 = upload(db, 'a', '05', '4월 추정 수정', opex(A_V2))
+  const aV2 = upload(db, 'a', '05', '4월 추정 수정', opex(A_V2), 'target-led-a')
   review(db, aV2, REVIEW_ACTION.REJECT, WORKFLOW.REJECTED, '06', '5월 지급수수료 근거 부족(예시)')
-  const bV2 = upload(db, 'b', '06', '4월 추정 하향', single('200', '185'))
+  const bV2 = upload(db, 'b', '06', '4월 추정 하향', single('200', '185'), 'target-led-b')
 
   // S1(11-07 저장): A v1 · B v1 · C v1 → 600, Contingency -20 → 580
   scenario(db, 'S1 11-07 시점(예시)', '07', adjustment(db, '07', '-20', '(이력) 이전 값'))
 
   const bRejected = review(db, bV2, REVIEW_ACTION.REJECT, WORKFLOW.REJECTED, '07', '4월 외주용역비 근거 보완 후 재제출(예시)')
   notify(db, bV2, 'mem-u-b1', 'REJECTED_NOTICE', '07', bRejected.review_event_id)
-  review(db, upload(db, 'c', '07', '4월 추정 상향', single('300', '340')), REVIEW_ACTION.APPROVE, WORKFLOW.APPROVED, '08')
-  const aV3 = upload(db, 'a', '08', '반려 사유 반영', opex(A_V3, { B5: '메모 글' }), A_V3_ISSUES)
+  review(db, upload(db, 'c', '07', '4월 추정 상향', single('300', '340'), 'target-led-c'), REVIEW_ACTION.APPROVE, WORKFLOW.APPROVED, '08')
+  const aV3 = upload(db, 'a', '08', '반려 사유 반영', opex(A_V3, { B5: '메모 글' }), 'target-led-a', A_V3_ISSUES)
   addReason(db, aV3, '외주 일정 앞당김(예시)', ['E1'])
   addReason(db, aV3, '수수료율 변경(예시)', ['F2'])
   notify(db, aV3, 'mem-u-a1', 'PING', '08')
@@ -158,8 +157,8 @@ export function createSeed(): Db {
   // S2(11-08 저장): A v1 · B v1 · C v2 → 640, Contingency -25 → 615
   scenario(db, 'S2 11-08 시점(예시)', '08', adjustment(db, '08', '-25', '(예시) 전사 유보'))
 
-  db.metrics = [['recognition_rate', 480, 500], ['cell_read_accuracy', 495, 500], ['unit_sign_accuracy', 100, 100]].map(([metric_name, numerator, denominator]) => ({
-    dataset_id: '합성 세트 S1', mlflow_run_id: 'run-001', metric_name: String(metric_name), template_id: 'tpl-1', document_version_id: aV3,
+  db.metrics = [['recognition_rate', 480, 500], ['read_accuracy', 495, 500], ['unit_conversion_accuracy', 100, 100]].map(([metric_name, numerator, denominator]) => ({
+    dataset_id: '합성 세트 S1', mlflow_run_id: null, metric_name: String(metric_name), template_id: 'tpl-1', document_version_id: aV3,
     numerator: Number(numerator), denominator: Number(denominator), ratio: String(Number(numerator) / Number(denominator)), measured_at: at('10', '11:00'),
   }))
   db.auditEvents = [{ audit_event_id: 'audit-1', app_user_id: 'u-p1', audit_event_action: '리마인드 일수 변경(예시)', audit_event_target_type: 'PING_SETTINGS', audit_event_target_key: CYCLE_ID, audit_event_redacted_detail: null, audit_event_occurred_at: at('07', '10:00') }]

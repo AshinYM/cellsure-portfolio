@@ -11,11 +11,12 @@ const as = (userId: string) => localStorage.setItem(MOCK_USER_KEY, userId)
 const versionOf = (ledgerId: string, no: number) => server.db.versions.find((v) => v.ledger_id === ledgerId && v.document_version_version_no === no)!
 const xlsx = (name = 'ORG_A_회신_예시.xlsx', content = 'x') => new File([content], name)
 
-function uploadForm(ledgerId: string, file: File): FormData {
+function uploadForm(ledgerId: string, file: File, targetId: string | null = `target-${ledgerId}`): FormData {
   const form = new FormData()
   form.set('file', file)
   form.set('ledger_id', ledgerId)
   form.set('template_id', 'tpl-1')
+  if (targetId !== null) form.set('cycle_target_id', targetId)
   form.set('document_version_upload_comment', '재제출')
   return form
 }
@@ -114,8 +115,27 @@ test('새 파일을 올리면 같은 원장의 검토 대기본은 대체됨이 
 
 test('확장자가 다르거나 빈 파일은 업로드를 받지 않는다', async () => {
   expect(await codeOf(api.upload(uploadForm('led-a', xlsx('memo.txt'))))).toBe('UNREADABLE_FILE')
-  expect(await codeOf(api.upload(uploadForm('led-a', xlsx('empty.xlsx', ''))))).toBe('UNREADABLE_FILE')
+  expect(await codeOf(api.upload(uploadForm('led-a', xlsx('월별.xlsb'))))).toBe('UNREADABLE_FILE')
+  expect(await codeOf(api.upload(uploadForm('led-a', xlsx('empty.xlsx', ''))))).toBe('INVALID_REQUEST')
   expect(server.db.versions.filter((v) => v.ledger_id === 'led-a')).toHaveLength(3)
+})
+
+test('회차 없는 기준선은 제출 현황에 나오지 않고 명시한 대상의 월별 회신만 표시된다', async () => {
+  as('u-d1')
+  const baselineForm = uploadForm('led-d', xlsx('기준선.xlsx'), null)
+  const baseline = await api.upload(baselineForm)
+  expect(baseline.version.cycle_target_id).toBeNull()
+  expect((await api.submissions(CYCLE_ID))[0].versions).toEqual([])
+
+  const monthlyForm = uploadForm('led-d', xlsx('월별.xlsx'))
+  expect(await codeOf(api.upload(monthlyForm))).toBe('INVALID_REQUEST')
+
+  as('u-p1')
+  await api.approve(baseline.version.document_version_id, { parse_run_id: baseline.parse_run.parse_run_id, document_version_row_version: baseline.version.document_version_row_version })
+  as('u-d1')
+  expect(await codeOf(api.upload(baselineForm))).toBe('INVALID_REQUEST')
+  const monthly = await api.upload(monthlyForm)
+  expect((await api.submissions(CYCLE_ID))[0].versions.map((version) => version.document_version_id)).toEqual([monthly.version.document_version_id])
 })
 
 test('승인하면 현재 반영 버전이 바뀌고, 철회하면 직전 승인본으로 돌아간다', async () => {

@@ -136,7 +136,7 @@ python3 infra/scripts/build_backend.py --tag cellsure-backend:local
 2. DB가 필요한 경우 Docker Desktop을 켜고 `python3 infra/dev/manage.py up`을 실행합니다.
 3. 담당 앱의 README에 따라 앱을 실행하고 개발합니다.
 4. 작업 파일만 선택해 커밋하고 브랜치를 Push한 뒤 PR을 만듭니다.
-5. 작성자 외 팀원 1명 이상 리뷰 후 main에 병합합니다.
+5. PR의 변경 내용과 해당 테스트·빌드 결과를 확인합니다. main 병합은 전담 Infra 담당자가 진행합니다. 팀원 리뷰는 필요할 때 요청합니다.
 
 커밋·PR 제목은 `type(scope): 한글 설명` 형식으로, 50자 이내·명사형·끝 마침표 없이 작성합니다. 예: `feat(web): 파일 업로드 화면 추가`.
 

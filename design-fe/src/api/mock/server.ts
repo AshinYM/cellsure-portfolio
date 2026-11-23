@@ -1,5 +1,5 @@
 // fetch 자리에 끼우는 목 서버. OpenAPI 경로·봉투·오류 코드를 따른다. 파일을 실제로 읽거나 만들지는 않는다.
-import { REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW } from '../../domain/codes'
+import { REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
 import { API_BASE } from '../client'
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
@@ -119,12 +119,20 @@ function upload(ctx: Ctx): S.UploadResult {
   const { db, form, me } = ctx
   const file = form?.get('file')
   if (!(file instanceof File)) return fail(400, 'INVALID_REQUEST', '파일을 고르세요.')
-  if (!/\.(xlsx|xlsb)$/i.test(file.name)) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다(확장자 불일치). 업로드되지 않았습니다.')
-  if (file.size === 0) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다(파일 손상).')
+  if (file.size === 0) fail(400, 'INVALID_REQUEST', '업로드할 파일이 비어 있습니다.')
+  if (!/\.xlsx$/i.test(file.name)) fail(422, 'UNREADABLE_FILE', '파일을 읽을 수 없습니다. .xlsx 파일만 받습니다.')
   const ledger = ledgerOf(ctx, String(form?.get('ledger_id') ?? ''))
+  if (form?.get('template_id') !== ledger.template_id) fail(400, 'INVALID_REQUEST', '선택한 양식이 원장의 양식과 다릅니다.')
   const cycleTargetId = String(form?.get('cycle_target_id') ?? '') || null
-  if (cycleTargetId && !db.targets.some((target) => target.cycle_target_id === cycleTargetId && target.ledger_id === ledger.ledger_id)) {
-    fail(400, 'INVALID_REQUEST', '회차 제출 대상이 선택한 원장의 것이 아닙니다.')
+  if (cycleTargetId) {
+    const target = db.targets.find((item) => item.cycle_target_id === cycleTargetId)
+    if (target?.ledger_id !== ledger.ledger_id) fail(400, 'INVALID_REQUEST', '회차 제출 대상이 선택한 원장의 것이 아닙니다.')
+    const cycle = db.cycles.find((item) => item.collection_cycle_id === target?.collection_cycle_id)
+    if (cycle?.collection_cycle_planning_year !== ledger.ledger_planning_year) fail(400, 'INVALID_REQUEST', '회차 제출 대상의 회차 연도가 원장의 계획 연도와 다릅니다.')
+  }
+  if (db.templates.find((template) => template.template_id === ledger.template_id)?.template_workflow_scope === WORKFLOW_SCOPE.FULL) {
+    if (ledger.plan_review_event_id != null && !cycleTargetId) fail(400, 'INVALID_REQUEST', '월별 회신은 회차 제출 대상을 지정해 올립니다.')
+    if (ledger.plan_review_event_id == null && cycleTargetId) fail(400, 'INVALID_REQUEST', '계획 기준선이 승인되기 전에는 월별 회신을 받지 않습니다.')
   }
   const previous = latestVersion(db, ledger.ledger_id)
   const base = applySample(specsOf(db, (previous ?? db.versions[0]).document_version_id), file.name)
@@ -333,13 +341,20 @@ function gapOverview(ctx: Ctx): S.GapOverview {
   if ((query.get('comparison_basis') ?? 'PLAN') !== 'PLAN') return empty
   const organizationId = query.get('organization_id')
   const kind = query.get('comparison_kind')
+  const month = query.get('period_month')
+  const cellById = new Map(db.cells.map((cell) => [cell.cell_value_id, cell]))
   return db.targets.filter((t) => t.collection_cycle_id === query.get('collection_cycle_id')).reduce((result, target) => {
     const ledger = db.ledgers.find((l) => l.ledger_id === target.ledger_id)!
     const version = latestVersion(db, ledger.ledger_id)
     if (!version || (organizationId && ledger.organization_id !== organizationId)) return result
     const { comparisons, gaps } = gapsOf(db, version)
     const kept = comparisons.filter((c) => !kind || c.gap_comparison_comparison_kind === kind)
-    const keptGaps = gaps.filter((g) => kept.some((c) => c.gap_comparison_id === g.gap_comparison_id))
+    const keptGaps = gaps.filter((g) => {
+      if (!kept.some((c) => c.gap_comparison_id === g.gap_comparison_id)) return false
+      if (!month) return true
+      const cell = cellById.get(g.current_cell_value_id ?? g.baseline_cell_value_id ?? '')
+      return cell?.cell_value_period_kind === 'MONTH' && cell.cell_value_period_start?.slice(0, 7) === month
+    })
     // 갭마다 지금 값의 셀과 견준 기준 셀을 함께 준다. 화면이 "기준 200 → 이번 260"을 계산 없이 적을 수 있다.
     const cellIds = new Set(keptGaps.flatMap((g) => [g.current_cell_value_id, g.baseline_cell_value_id]))
     const cells = db.cells.filter((c) => cellIds.has(c.cell_value_id))
@@ -352,13 +367,15 @@ function submissions(ctx: Ctx): S.Submission[] {
   const { db, query } = ctx
   const visible = new Set(visibleLedgers(ctx).map((l) => l.ledger_id))
   return db.targets.filter((t) => t.collection_cycle_id === query.get('collection_cycle_id') && visible.has(t.ledger_id)).map((target) => {
-    const base = lineage(db, db.ledgers.find((l) => l.ledger_id === target.ledger_id)!)
-    const latest = base.versions.at(-1)
+    const ledger = db.ledgers.find((l) => l.ledger_id === target.ledger_id)!
+    const versions = db.versions.filter((version) => version.cycle_target_id === target.cycle_target_id)
+    const versionIds = new Set(versions.map((version) => version.document_version_id))
+    const latest = versions.at(-1)
     return {
-      target, ledger: base.ledger, versions: base.versions, review_events: base.review_events,
+      target, ledger, versions, review_events: db.reviewEvents.filter((event) => versionIds.has(event.document_version_id)),
       reasons: latest ? db.reasons.filter((r) => r.document_version_id === latest.document_version_id).map((r) => reasonView(db, r)) : [],
       gaps: latest ? gapsOf(db, latest).gaps : [],
-      notifications: db.notifications.filter((n) => base.versions.some((v) => v.document_version_id === n.document_version_id)),
+      notifications: db.notifications.filter((notification) => versionIds.has(notification.document_version_id)),
     }
   })
 }
@@ -425,7 +442,10 @@ const routes: Route[] = [
   ['GET', /^\/gap-analysis\/reasons$/, (ctx) => {
     requirePlanning(ctx)
     const latest = new Set(ctx.db.targets.filter((t) => t.collection_cycle_id === ctx.query.get('collection_cycle_id')).map((t) => latestVersion(ctx.db, t.ledger_id)?.document_version_id))
-    return ctx.db.reasons.filter((r) => latest.has(r.document_version_id)).map((r) => reasonView(ctx.db, r))
+    const reasons = ctx.db.reasons.filter((r) => latest.has(r.document_version_id)).map((r) => reasonView(ctx.db, r))
+    if (!ctx.query.get('period_month')) return reasons
+    const gaps = new Set(gapOverview(ctx).gaps.map((g) => g.gap_cell_id))
+    return reasons.filter(({ links }) => links.some((link) => gaps.has(link.gap_cell_id)))
   }],
   ['GET', new RegExp(`^/versions/${ID}/reasons$`), (ctx) => {
     const version = versionOf(ctx, ctx.params[0])
@@ -462,7 +482,7 @@ const routes: Route[] = [
   ['GET', /^\/cycles$/, ({ db }) => db.cycles],
   ['GET', /^\/submissions$/, submissions],
   ['GET', new RegExp(`^/versions/${ID}/source$`), (ctx) => (versionOf(ctx, ctx.params[0]), fail(404, 'NOT_FOUND', '목 서버에는 원본 파일이 없습니다.'))],
-  ['GET', /^\/validation-results$/, ({ db }) => db.metrics],
+  ['GET', /^\/validation-results$/, (ctx) => (requirePlanning(ctx), ctx.db.metrics)],
 ]
 
 function respond(status: number, body: unknown): Response {

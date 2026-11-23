@@ -139,7 +139,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       </nav>
 
       <Lede data={data} tab={tab} entries={entries} />
-      {showGaps && version.document_version_workflow_status === WORKFLOW.SUPERSEDED && <Banner tone="info">새 파일이 올라와 <b>대체됨</b>이 된 버전입니다. 검토 큐에서 빠졌고 기록으로만 남습니다.</Banner>}
+      {showGaps && version.document_version_workflow_status === WORKFLOW.SUPERSEDED && <Banner tone="info"><span>새 파일이 올라와 <b>대체됨</b>이 된 버전입니다. 검토 큐에서 빠졌고 기록으로만 남습니다.</span></Banner>}
 
       <div className="split">
         <div className="pane">

@@ -10,8 +10,8 @@ import { deltaTone, formatDelta } from '../domain/format'
 
 interface PageProps {
   title: string
-  /** 이 화면에서 무엇을 하는지 한 문장. 모든 화면이 반드시 적는다 */
-  purpose: ReactNode
+  /** 화면 목적을 설명할 필요가 있을 때 한 문장으로 적는다 */
+  purpose?: ReactNode
   /** 지금 보고 있는 대상(회차, 원장, 버전 상태 등) */
   context?: ReactNode
   actions?: ReactNode
@@ -38,7 +38,7 @@ export function Page({ title, purpose, context, actions, fill, children }: PageP
         {icon && <span className="page-icon"><Icon name={icon} size={20} /></span>}
         <div>
           <h1 ref={heading} tabIndex={-1}>{title}</h1>
-          <p className="purpose">{purpose}</p>
+          {purpose && <p className="purpose">{purpose}</p>}
           {context && <p className="context">{context}</p>}
         </div>
         {actions && <div className="actions">{actions}</div>}
@@ -171,14 +171,16 @@ interface DialogProps {
   title: string
   onClose: () => void
   children: ReactNode
-  actions: ReactNode
+  actions?: ReactNode
+  className?: string
+  cancelLabel?: string | null
 }
 
 /**
  * 화면 안 확인 상자. 브라우저 confirm 대신 쓴다. 포커스 가두기와 Esc는 <dialog>가 맡는다.
  * close 이벤트는 늦게 도착한다. 개발 모드(StrictMode)는 효과를 한 번 더 돌려 "닫았다가 다시 연" 뒤에 첫 닫힘 신호가 오므로, 지금 열려 있으면 무시한다.
  */
-export function Dialog({ title, onClose, children, actions }: DialogProps) {
+export function Dialog({ title, onClose, children, actions, className, cancelLabel = '취소' }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   useEffect(() => {
@@ -188,17 +190,26 @@ export function Dialog({ title, onClose, children, actions }: DialogProps) {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     if (typeof element.showModal === 'function') element.showModal()
     else element.setAttribute('open', '')
+    if (opener?.matches('button, a[href]')) {
+      const anchor = opener.getBoundingClientRect()
+      const panel = element.getBoundingClientRect()
+      if (panel.width && panel.height) {
+        const x = Math.min(panel.width, Math.max(0, anchor.left + anchor.width / 2 - panel.left))
+        const y = Math.min(panel.height, Math.max(0, anchor.top + anchor.height / 2 - panel.top))
+        element.style.transformOrigin = `${x}px ${y}px`
+      }
+    }
     return () => {
       if (element.open && typeof element.close === 'function') element.close()
       if (opener?.isConnected) opener.focus()
     }
   }, [])
   return (
-    <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={(event) => { if (!event.currentTarget.open) onClose() }} onCancel={onClose}>
+    <dialog ref={ref} className={className ? `dialog ${className}` : "dialog"} aria-labelledby={titleId} onClose={(event) => { if (!event.currentTarget.open) onClose() }} onCancel={onClose}>
       <h2 id={titleId}>{title}</h2>
       {children}
       <div className="dialog-actions">
-        <button type="button" className="btn quiet" onClick={onClose}>취소</button>
+        {cancelLabel != null && <button type="button" className="btn quiet" onClick={onClose}>{cancelLabel}</button>}
         {actions}
       </div>
     </dialog>
@@ -220,7 +231,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={notify}>
       {children}
-      <div role="status" aria-live="polite">{message && <div className="toast">{message}</div>}</div>
+      <div role="status" aria-live="polite" aria-atomic="true">{message && <div className="toast" key={message}><span className="toast-icon"><Icon name="check" size={16} /></span><span>{message}</span></div>}</div>
     </ToastContext.Provider>
   )
 }
