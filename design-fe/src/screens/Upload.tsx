@@ -223,7 +223,7 @@ export function Upload() {
   const { identity, isPlanning, templates } = useSession()
   const hasOrganization = isPlanning || identity.memberships.some((membership) => membership.organization_member_active)
   return (
-    <Page title="파일 업로드" purpose="숫자를 채운 회신 엑셀을 원장의 새 버전으로 올립니다. 숫자는 화면에서 고치지 않고, 엑셀을 고쳐 다시 올립니다.">
+    <Page title="파일 업로드" purpose="회신 파일을 올리면 원장에 새 버전이 생깁니다. 금액을 수정하려면 엑셀을 고쳐 다시 올리세요.">
       {!hasOrganization
         ? <Empty title="담당 조직이 배정되지 않았습니다"><p>경영기획 담당자에게 조직 배정을 요청하세요.</p></Empty>
         : templates.length === 0

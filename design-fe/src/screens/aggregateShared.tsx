@@ -1,7 +1,16 @@
+import { useId } from 'react'
+import { Link } from 'react-router'
 import type { AggregateView } from '../api/endpoints'
 import type { AggregateValue } from '../api/schema'
 import { VALUE_TYPE } from '../domain/codes'
-import { formatMonth } from '../domain/format'
+import { formatAmount, formatMonth } from '../domain/format'
+
+const UNMAPPED_ACCOUNT = '(조회 실패)'
+const AMOUNT_COLUMNS = [
+  { code: VALUE_TYPE.PLAN, label: '계획' },
+  { code: VALUE_TYPE.ACTUAL, label: '실적' },
+  { code: VALUE_TYPE.ESTIMATE, label: '추정' },
+]
 
 /**
  * 집계 값에서 고를 수 있는 계정. 성격이 다른 계정(매출·비용)을 한 숫자로 더한 값은 뜻이 없어
@@ -32,6 +41,39 @@ export function pick<T extends { period_month: string; account_key: string | nul
 
 export function adjustmentOf(values: AggregateValue[], month: string) {
   return values.find((value) => value.account_key == null && formatMonth(value.period_month) === formatMonth(month))?.adjustment_amount
+}
+
+export function ApprovedAmounts({ values, month, title }: { values: AggregateValue[]; month: string; title: string }) {
+  const headingId = useId()
+  const amounts = values.filter((value) => formatMonth(value.period_month) === formatMonth(month))
+  const accounts = accountsOf(amounts).toSorted((a, b) => Number(a === UNMAPPED_ACCOUNT) - Number(b === UNMAPPED_ACCOUNT))
+  const columns = AMOUNT_COLUMNS.filter(({ code }) => code === VALUE_TYPE.ESTIMATE || amounts.some((value) => value.value_type === code && value.approved_amount != null))
+  const adjustment = adjustmentOf(amounts, month)
+  const approved = (account: string, type: string) => formatAmount(pick(amounts, account, month, type)?.approved_amount)
+  return (
+    <section className="home-section" aria-labelledby={headingId}>
+      <header className="home-section-head">
+        <div><h2 id={headingId}>{title}</h2><p>승인본 기준 · 천원</p></div>
+        <Link className="btn" to="/aggregates">전사 집계 열기</Link>
+      </header>
+      {accounts.length === 0 ? <p className="amount-note">선택한 월의 승인 금액이 없습니다.</p> : (
+        <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="계정별 추정 금액">
+          <table className="data" aria-labelledby={headingId}>
+            <thead><tr><th scope="col">계정</th>{columns.map(({ code, label }) => (
+              <th key={code} scope="col" className={code === VALUE_TYPE.ESTIMATE ? 'num amount-focus' : 'num'}>{label}</th>
+            ))}</tr></thead>
+            <tbody key={month}>{accounts.map((account) => (
+              <tr key={account}>
+                <th scope="row">{account === UNMAPPED_ACCOUNT ? '미확정 계정' : account}</th>
+                {columns.map(({ code }) => <td key={code} className={code === VALUE_TYPE.ESTIMATE ? 'num amount-focus' : 'num'}>{approved(account, code)}</td>)}
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {adjustment != null && <dl className="month-adjustment"><dt>전사 조정</dt><dd>{formatAmount(adjustment)} <small>천원</small></dd></dl>}
+    </section>
+  )
 }
 
 export function AccountSelect({ accounts, value, onChange }: { accounts: string[]; value: string; onChange: (account: string) => void }) {

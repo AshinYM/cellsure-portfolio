@@ -629,11 +629,14 @@ test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
   expect(screen.queryByRole('link', { name: '사용자 관리' })).toBeNull()
 })
 
-test('목업이던 Agent 미리보기 화면은 없다', async () => {
-  renderApp('/agent')
-
-  expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'Agent 미리보기' })).toBeNull()
+test('운영 환경에서 Agent 준비 화면 주소는 열리지 않는다', async () => {
+  vi.stubEnv('DEV', false)
+  try {
+    renderApp('/agent')
+    expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 보지 못한다', async () => {
@@ -724,7 +727,7 @@ test('내비는 화면마다 이름과 무엇을 하는 곳인지를 함께 적�
   expect(link.getAttribute('aria-current')).toBe('page')
   expect(screen.getByRole('banner').textContent).not.toContain('경영기획/전사 집계')
   expect(screen.getByRole('banner').textContent).toContain('2026년 11월 회차')
-  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인된 숫자만 합치고')
+  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인 금액 합계')
 })
 
 test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 있다', async () => {

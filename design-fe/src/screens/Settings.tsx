@@ -95,7 +95,7 @@ function PingForm({ settings, cycleId, reload }: { settings: PingSettings; cycle
 export function Settings() {
   const cycle = useCurrentCycle()
   return (
-    <Page title="설정" purpose="무엇을 갭으로 볼지(갭 기준)와 소명 요청 메일(Ping)을 누가 언제 받을지 정합니다. 바꾼 내용은 기록에 남습니다.">
+    <Page title="설정" purpose="갭 판단 기준과 소명 요청 메일의 수신자·발송 시점을 설정합니다.">
       {cycle ? <CycleSettings cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}
     </Page>
   )
