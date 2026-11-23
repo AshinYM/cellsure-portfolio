@@ -102,6 +102,28 @@ class UploadIntegrationTest {
     }
 
     @Test
+    void 회차_없이_올린_기준선_버전은_갭을_계산하지_않는다() {
+        UploadResponse baseline = upload(ledger, template, null, 1000);
+
+        assertThat(comparisonCount(baseline.parseRun().parseRunId())).isZero();
+    }
+
+    @Test
+    void 기준선과_값이_같으면_비교_기록은_남고_갭_셀은_0건이다() {
+        approve(upload(ledger, template, null, 1000));
+
+        UploadResponse monthly = upload(ledger, template, target, 1000);
+
+        // 계산 실패(비교 기록 없음)와 정상 0건(비교 기록은 있고 갭 셀 0건)을 DB에서 구분할 수 있다.
+        long parseRunId = monthly.parseRun().parseRunId();
+        assertThat(comparisonCount(parseRunId)).isPositive();
+        assertThat(jdbc.queryForObject("""
+                select count(*) from gap_cells c join gap_comparisons g on g.gap_comparison_id = c.gap_comparison_id
+                where g.current_parse_run_id = ?
+                """, Long.class, parseRunId)).isZero();
+    }
+
+    @Test
     void 계획_기준선이_승인된_원장에_회차_없이_올리면_거부한다() {
         approve(upload(ledger, template, null, 1000));
 
@@ -177,6 +199,11 @@ class UploadIntegrationTest {
     private UploadResponse upload(long ledgerId, long templateId, Long cycleTargetId, int amount) {
         return uploadService.upload(uploader, new UploadCommand("it-upload.xlsx", workbook(amount), ledgerId,
                 templateId, "", null, cycleTargetId));
+    }
+
+    private long comparisonCount(long parseRunId) {
+        return jdbc.queryForObject("select count(*) from gap_comparisons where current_parse_run_id = ?", Long.class,
+                parseRunId);
     }
 
     private void approve(UploadResponse uploaded) {
