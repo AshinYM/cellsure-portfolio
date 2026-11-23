@@ -9,9 +9,11 @@ CELL-24·CELL-123 / FR-M8-01·05.
 
 ## 최초 설정
 
-1. 광주캠퍼스 네트워크에 연결된 전용 Linux x64 PC에 Docker, AWS CLI v2, kubectl, Python 3.10 이상을 준비한다.
-   GitHub 저장소 **Settings → Actions → Runners**에서 이 저장소 전용 self-hosted runner를 등록하고
-   `cellsure-campus` 라벨을 추가한다. 등록 상태가 Idle인지 확인한다.
+1. 광주캠퍼스 네트워크에 연결된 Apple Silicon 맥에 Docker Desktop, AWS CLI v2, kubectl, Python 3.10 이상을 준비한다.
+   `uname -sm`에서 `Darwin arm64`를 확인하고, 러너를 실행할 계정에서 Docker Desktop을 켠다.
+   GitHub 저장소 **Settings → Actions → Runners → New self-hosted runner**에서 **macOS / ARM64**를 선택한다.
+   화면의 설치 명령을 맥에서 실행하고 `./config.sh`의 등록 명령 끝에 `--labels cellsure-campus`를 붙인다.
+   `./run.sh`를 실행한 뒤 Runners 화면에서 `macOS`, `ARM64`, `cellsure-campus` 라벨과 Idle 상태를 확인한다.
 2. **Settings → Secrets and variables → Actions → Variables**에서 저장소 변수 `CAMPUS_DEPLOY_CONFIG`에
    운영진이 전달한 팀 JSON을 등록한다. GitHub CLI가 인증돼 있다면 JSON 파일을 표준입력으로 넘길 수 있다.
 
@@ -22,10 +24,13 @@ CELL-24·CELL-123 / FR-M8-01·05.
    JSON에는 AWS 계정·역할·대상 클러스터·ECR·캠퍼스 대역이 들어 있다. Git에 올리지 않는다.
    AWS 인증은 OIDC로 발급한 단기 세션을 사용한다.
 3. [배포 전후 점검](deployment-operations.md#1-배포-전후-점검)과 기존 운영 상태를 확인한 뒤
-   워크플로 변경을 `main`에 반영한다. 등록 전에는 배포 작업이 생략된다.
-   등록을 마친 뒤 처음 들어오는 배포 관련 변경에서 전환이 실행된다.
+   워크플로 변경을 `main`에 반영한다. 배포 변수가 비어 있으면 작업이 생략되고,
+   조건에 맞는 러너가 오프라인이면 대기한다. 배포가 끝날 때까지 맥과 Docker Desktop을 켜 둔다.
 
 ## 이미지와 배포 이력
+
+백엔드 테스트에 쓰는 PostgreSQL은 Docker로 실행하고 임시 루프백 포트로 연결한다.
+Gradle이 끝나면 테스트 컨테이너를 정리한다. EKS에서 실행할 FE·BE 이미지는 `linux/amd64`로 빌드한다.
 
 팀 ECR 저장소에 `backend-<전체 Git SHA>`, `frontend-<전체 Git SHA>` 태그를 게시한다.
 한 이미지가 이미 게시된 실행을 같은 SHA로 재시도하면 ECR의 기존 digest를 사용한다.
