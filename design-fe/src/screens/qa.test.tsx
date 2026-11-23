@@ -59,7 +59,7 @@ test('Contingency의 같은 달 값을 바꾸면 이전 값은 이력으로 남�
     expect(rows[1].textContent).toMatch(/2026-04\(25\).*이력/)
     expect(rows[2].textContent).toMatch(/2026-04\(20\).*이력/)
   })
-  expect(screen.getByText(/월별 전사 조정은 따로 표시합니다/)).toBeTruthy()
+  expect(screen.getByText(/승인 금액 합계와 월별 전사 조정/)).toBeTruthy()
 })
 
 test('모든 갭에 소명이 붙은 제출에는 소명 요청 Ping을 권하지 않는다', async () => {

@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Ledger, Lineage, Version } from '../api/schema'
-import { saveBlob } from '../app/download'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { Async, Empty, Page, Status } from '../components/ui'
+import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
 import { formatDateTime } from '../domain/format'
 import { versionLabel, versionOfEvent } from './version/useVersionData'
@@ -24,7 +23,6 @@ export function LedgerSelect({ ledgers, value, onChange }: { ledgers: Ledger[]; 
 function VersionDetail({ lineage, version }: { lineage: Lineage; version: Version }) {
   const { isPlanning, userName } = useSession()
   const [compareWith, setCompareWith] = useState('')
-  const [downloadError, setDownloadError] = useState<string | null>(null)
   const file = lineage.files.find((f) => f.file_asset_id === version.file_asset_id)
   const status = version.document_version_workflow_status
   const rejection = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.REJECT).at(-1)
@@ -33,22 +31,13 @@ function VersionDetail({ lineage, version }: { lineage: Lineage; version: Versio
   const others = lineage.versions.filter((v) => v.document_version_id !== version.document_version_id)
   const path = `/versions/${version.document_version_id}`
 
-  const download = async () => {
-    setDownloadError(null)
-    try {
-      saveBlob(await api.source(version.document_version_id), file?.file_asset_original_name ?? 'source.xlsx')
-    } catch (error) {
-      setDownloadError(errorMessage(error))
-    }
-  }
-
   return (
     <section className="panel" aria-label={`v${version.document_version_version_no} 상세`}>
       <h2>v{version.document_version_version_no} <Status status={status} /></h2>
       <dl className="kv">
         <dt>생성 사유</dt><dd>{version.document_version_upload_comment || '—'}</dd>
         <dt>올린 사람</dt><dd>{userName(version.app_user_id)} · {formatDateTime(version.document_version_created_at)}</dd>
-        <dt>원본 파일</dt><dd>{file?.file_asset_original_name} <button type="button" className="btn quiet" onClick={download}>원본 엑셀 내려받기</button>{downloadError && <span className="form-error" role="alert"> {downloadError}</span>}</dd>
+        <dt>원본 파일</dt><dd>{file?.file_asset_original_name} <SourceDownloadButton key={version.document_version_id} versionId={version.document_version_id} fileName={file?.file_asset_original_name} className="btn quiet" /></dd>
         <dt>비교 기준</dt><dd>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))} <span className="muted">· 업로드 때 고정한 승인본</span></dd>
         <dt>계획 기준선</dt><dd>{versionLabel(versionOfEvent(lineage, version.plan_baseline_review_event_id))} <span className="muted">· 연초 승인본</span></dd>
         {approval && status === WORKFLOW.APPROVED && <><dt>승인</dt><dd>{userName(approval.app_user_id)} · {formatDateTime(approval.review_event_acted_at)}</dd></>}
@@ -122,7 +111,7 @@ export function Ledgers() {
   const activeId = ledgerId ?? ledgers.data?.[0]?.ledger_id
   const lineage = useAsync(() => (activeId ? api.lineage(activeId) : Promise.resolve(null)), [activeId])
   return (
-    <Page title="원장·버전 계보" purpose="원장(조직 + 양식 + 연도)에 올라온 버전을 시간순으로 보고, 어느 버전이 승인되어 지금 반영 중인지 확인합니다." actions={activeId && <Link className="btn" to={`/upload?ledger=${activeId}`}>새 버전 올리기</Link>}>
+    <Page title="원장·버전 계보" purpose="원장별 제출 이력과 현재 반영 중인 승인 버전을 확인합니다." actions={activeId && <Link className="btn" to={`/upload?ledger=${activeId}`}>새 버전 올리기</Link>}>
       <Async state={ledgers}>
         {(list) => (list.length === 0 ? <Empty title="볼 수 있는 원장이 없습니다" /> : (
           <>

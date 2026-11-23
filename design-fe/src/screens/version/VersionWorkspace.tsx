@@ -4,6 +4,7 @@ import type { AsyncState } from '../../app/hooks'
 import { useSession } from '../../app/session'
 import { CellBar, type CellTrace } from '../../components/CellBar'
 import { Grid, Legend } from '../../components/Grid'
+import { SourceDownloadButton } from '../../components/SourceDownloadButton'
 import { Async, Banner, Page, Status } from '../../components/ui'
 import { GAP_KIND, WORKFLOW } from '../../domain/codes'
 import { formatDateTime, formatRate } from '../../domain/format'
@@ -20,8 +21,8 @@ export type Jump = (sheetId: string, address: string) => void
 
 /** 탭마다 이 화면에서 하는 일이 다르다. */
 function purposeOf(tab: Tab, isPlanning: boolean): string {
-  if (tab === 'recognition') return '올린 엑셀이 어떤 숫자로 읽혔는지 원본 칸과 맞춰 봅니다. 숫자는 여기서 고칠 수 없습니다.'
-  return isPlanning ? '달라진 칸(갭)과 조직의 소명을 읽고, 이 파일 전체를 승인하거나 반려합니다.' : '계획이나 승인본과 달라진 칸(갭)을 묶어 이유(소명)를 적고 검토를 요청합니다.'
+  if (tab === 'recognition') return '엑셀 원본 위치와 인식된 값을 확인합니다. 셀은 읽기 전용입니다.'
+  return isPlanning ? '갭과 조직의 소명을 확인한 뒤 제출 파일을 승인하거나 반려합니다.' : '갭이 있는 셀을 골라 소명을 작성하고 검토를 요청합니다.'
 }
 
 function issueSummary(data: VersionData): string {
@@ -122,6 +123,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
 
   const sheet = grid.sheets.find((s) => s.version_sheet_id === sheetId)
   const hasReviewFlow = gapView != null
+  const sourceFile = lineage.files.find((file) => file.file_asset_id === version.file_asset_id)
   const authoring = showGaps && !isPlanning && version.document_version_workflow_status === WORKFLOW.PENDING
   const gapAddresses = new Set(entries.filter((e) => e.sheetId === sheetId).map((e) => e.address))
 
@@ -131,7 +133,11 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       title={`${lineage.ledger.ledger_name} v${version.document_version_version_no}`}
       purpose={purposeOf(tab, isPlanning)}
       context={<HeadContext data={data} />}
-      actions={<>{back && <Link className="btn" to={back.to}>{back.label}</Link>}<Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보로</Link></>}
+      actions={<>
+        {back && <Link className="btn" to={back.to}>{back.label}</Link>}
+        <Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보로</Link>
+        <SourceDownloadButton versionId={version.document_version_id} fileName={sourceFile?.file_asset_original_name} />
+      </>}
     >
       <nav className="tabs" aria-label="버전 작업">
         <NavLink to={`/versions/${version.document_version_id}/recognition`} state={state}>인식 결과</NavLink>
