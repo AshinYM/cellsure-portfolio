@@ -443,8 +443,8 @@
     <div class="body states"><h4>상태별 표시</h4><div class="stategrid">
       <div class="state"><b>차이 없음</b>두 버전의 숫자가 같습니다.</div>
       <div class="state"><b>같은 버전</b>서로 다른 두 버전을 고르세요.</div>
-      <div class="state"><b>신규·삭제 행</b>한쪽 버전에만 있는 행. 표시 규칙 <span class="tbd">TBD(D-02)</span></div>
-      <div class="state"><b>미결</b>비교 키 구성·모호한 중복 저장 <span class="tbd">TBD(D-02)</span> · MVP 예외는 금액 판정·비율 제외 · 금액 임계 비활성 시 처리 <span class="tbd">TBD(GQ-1)</span></div>
+      <div class="state"><b>신규·삭제 행</b>한쪽 버전에만 첨부1 줄 키가 있는 행(FN-VE-03)</div>
+      <div class="state"><b>미결</b>첨부1 줄 키 확정(FN-VE-03) · 다른 원장 대응·모호한 중복 저장 <span class="tbd">TBD(D-02)</span> · MVP 예외는 금액 판정·비율 제외 · 금액 임계 비활성 시 처리 <span class="tbd">TBD(GQ-1)</span></div>
     </div></div>
   </div>
   <p class="note">표시 데이터(ERD): document_versions, cell_values(두 버전), data_rows(business_key로 항목 대응) · 필요한 서버 동작: 두 버전의 항목·기간별 차이 계산·조회(FN-VE-03) · API: 연결 예정</p>
