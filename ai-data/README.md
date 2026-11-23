@@ -21,6 +21,7 @@
 | `scenario_set.py` | 시연 세트 S01 구성: 조직 3곳 × (v1, v2) + 반려 뒤 재제출본 v2r, 파일 7개 |
 | `monthly_set.py` | 월별 연간 세트 S02의 12개월 체인 계산(순수 계산, 엑셀·CSV 없음): 값 규칙, 변경 선택, 갭 정답 행 |
 | `generate_monthly_set.py` | S02 생성: 5조직 × 12개월 = xlsx 60개, 정답표 2개, `manifest.csv`, `변경목록.csv`. `verify`로 재계산한 파일을 대조 |
+| `generate_attachment23_truth.py` | 첨부2·3(S03) 합성 샘플에서 독립 정답표 CSV를 만들고 BE 파서 덤프와 `evaluate_parser.py`로 채점 |
 | `recalc_excel.py` | 만든 xlsx를 엑셀(macOS)에서 열어 재계산·저장하고 작성자를 `synthetic`으로 되돌린다 |
 | `basis_text.py` | 산출근거 문장 생성(CELL-73). 계정별 수량·단가 표와 `make_basis()`. 수량 × 단가 × 12개월 + 조정의 합이 그 줄의 연간 계획과 정확히 맞는다(SR-T2) |
 | `answer_key_columns.py` | 정답표에 덧붙이는 갭 종류 세 열(`gap_comparison_comparison_kind`, `baseline_value_type`, `current_value_type`) |
@@ -55,7 +56,7 @@ python3 -m unittest discover -s CELLSURE/ai-data/tests       # 시험 (엑셀·C
 | --- | --- | --- |
 | `S01_시연7` | 조직 3곳 × (v1, v2) + 재제출본 v2r, 파일 7개와 정답표 2개. 한 번 공유한 뒤 바꾸지 않는다 | 있음(11/12) |
 | `S02_연간60` | 5조직 × 2026년 1~12월 = 60파일 + 파일별 정답표 | 있음(11/16, `generate_monthly_set.py`) |
-| `S03_첨부23` | 첨부2·3 합성 파일 4개(역할 B 작성). 규칙을 적용하지 않은 러프 세트이고 정답표가 없다. MVP에서 쓰고 고도화 때 규칙을 정한다 | 있음(11/16) |
+| `S03_첨부23` | 첨부2·3 합성 파일 4개(역할 B 작성). 러프 세트이며 단위 변환 실측용 독립 정답표 생성·채점 코드 추가(11/23) | 있음(11/16); 채점 코드 있음(`generate_attachment23_truth.py`), 결과 파일은 Git 제외 |
 | `E01_오류3` | S02 조직A 2026-09의 오류 변형본 3개(E24·E25·F1). 월별 기본 세트와 별도 | 생성 코드 있음(`generate_error_set.py`); 결과 파일은 Git 제외 |
 | `G01_경계1` | S02 조직A 2026-09의 임계 경계 6칸을 바꾼 변형본 1개 | 생성 코드 있음(`generate_boundary_set.py`); 결과 파일은 Git 제외 |
 
