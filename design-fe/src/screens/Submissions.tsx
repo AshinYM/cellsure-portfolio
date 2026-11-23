@@ -100,7 +100,7 @@ function StatusTabs({ rows, filter, onChange, isPlanning }: FilterProps) {
   const tabs = [
     { key: '', text: '전체', count: rows.length },
     { key: MINE, text: '내 차례', count: mine },
-    ...STATUSES.map((status) => ({ key: status, text: status, count: rows.filter((row) => row.status === status).length })).filter((tab) => tab.count > 0),
+    ...STATUSES.map((status) => ({ key: status, text: status === '미제출' ? '미제출만 보기' : status, count: rows.filter((row) => row.status === status).length })).filter((tab) => tab.count > 0),
   ]
   return (
     <div className="seg" role="group" aria-label="상태로 좁히기">

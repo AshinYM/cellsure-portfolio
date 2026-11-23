@@ -24,6 +24,17 @@ test('경영기획은 전체 조직의 제출 현황과 반려 사유를 본다'
   expect(screen.getByRole('rowheader', { name: 'ORG-C' })).toBeTruthy()
 })
 
+test('미제출만 보기 필터는 제출하지 않은 조직만 남긴다', async () => {
+  renderApp('/submissions')
+
+  const filter = await screen.findByRole('button', { name: '미제출만 보기 1' })
+  fireEvent.click(filter)
+
+  expect(filter.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getAllByRole('rowheader')).toHaveLength(1)
+  expect(within(rowOf('ORG-D')).getByText('미제출')).toBeTruthy()
+})
+
 test('조직 담당자는 자기 조직 줄과 자기 할 일만 본다', async () => {
   renderApp('/submissions', 'u-a1')
 

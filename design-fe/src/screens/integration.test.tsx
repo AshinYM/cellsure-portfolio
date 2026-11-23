@@ -30,9 +30,12 @@ test('검증 지표의 미연결 양식과 실행을 구분한다', async () => 
 
 test('경영기획은 회차 요약에서 검토 요청과 미제출 건을 바로 연다', async () => {
   renderApp('/home')
-  const summary = await screen.findByRole('navigation', { name: '제출 상태' })
-  expect(within(summary).getByRole('link', { name: '검토 요청 0건' }).getAttribute('href')).toBe('/submissions?status=mine')
-  expect(within(summary).getByRole('link', { name: /미제출/ }).getAttribute('href')).toBe('/submissions?status=미제출')
+  const summary = await screen.findByRole('region', { name: '이번 회차 할 일' })
+  expect((await within(summary).findByRole('link', { name: '검토 요청 0건' })).getAttribute('href')).toBe('/submissions?status=mine')
+  const missing = within(summary).getByRole('link', { name: '미제출만 보기' })
+  expect(missing.getAttribute('href')).toBe('/submissions?status=미제출')
+  fireEvent.click(missing)
+  expect((await screen.findByRole('button', { name: '미제출만 보기 1' })).getAttribute('aria-pressed')).toBe('true')
 })
 
 test('갭이 없는 월의 빈 화면에서 전체 기간을 복원한다', async () => {

@@ -56,7 +56,7 @@ export function ApprovedAmounts({ values, month, title }: { values: AggregateVal
         <div><h2 id={headingId}>{title}</h2><p>승인본 기준 · 천원</p></div>
         <Link className="btn" to="/aggregates">전사 집계 열기</Link>
       </header>
-      {accounts.length === 0 ? <p className="amount-note">선택한 월의 승인 금액이 없습니다.</p> : (
+      {accounts.length === 0 ? <p className="amount-note">선택한 월의 승인 금액이 집계되면 표시됩니다.</p> : (
         <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="계정별 추정 금액">
           <table className="data" aria-labelledby={headingId}>
             <thead><tr><th scope="col">계정</th>{columns.map(({ code, label }) => (

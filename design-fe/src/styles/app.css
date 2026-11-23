@@ -479,15 +479,12 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 
 .finance-home { display: grid; gap: 24px; min-width: 0; }
 .finance-analysis { display: grid; gap: 16px; min-width: 0; }
-.planning-home { row-gap: 16px; }
-.planning-period { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
-.planning-review-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
-.planning-home .amount-period { margin: 0; }
-.finance-review { min-width: 0; }
+.planning-home { grid-template-areas: 'period' 'tasks' 'analysis'; row-gap: 16px; }
+.planning-home > .amount-period { grid-area: period; margin: 0; }
+.planning-home > .finance-analysis { grid-area: analysis; }
+.finance-review { grid-area: tasks; min-width: 0; }
 @media (min-width: 1120px) {
-  .planning-home { grid-template-columns: minmax(0, 1fr) minmax(260px, 27%); align-items: start; }
-  .planning-period { grid-column: 1 / -1; }
-  .planning-review-link { display: none; }
+  .planning-home { grid-template: 'period period' 'analysis tasks' / minmax(0, 1fr) minmax(260px, 27%); align-items: start; }
 }
 .home-section { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 .home-section-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
@@ -522,15 +519,24 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .month-adjustment { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0 0; padding: 8px 10px 0; border-top: 1px solid var(--line); font-size: var(--fs-2); }
 .month-adjustment dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
 .month-adjustment small { font-weight: 400; color: var(--muted); }
-.submission-links, .review-queue { display: grid; }
-.submission-links a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 8px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
-.submission-links > a { grid-template-columns: minmax(0, 1fr) auto auto; }
-.submission-links strong { font-variant-numeric: tabular-nums; color: var(--brand-strong); }
-.review-queue { margin: 0; padding: 0; list-style: none; }
-.review-queue a { padding-inline-start: 16px; background: var(--surface); }
-.review-queue small { display: block; margin-top: 3px; color: var(--muted); overflow-wrap: anywhere; }
-.review-queue-action { display: inline-flex; align-items: center; gap: 2px; color: var(--brand-strong); white-space: nowrap; }
-.submission-links a:hover, .review-queue a:hover { background: var(--surface); }
+.cycle-task-progress { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-md); background: var(--surface); }
+.cycle-task-progress p { font-variant-numeric: tabular-nums; }
+.cycle-reviews { margin-top: 12px; }
+.cycle-task-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.cycle-review-summary, .review-queue a, .missing-organizations li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; }
+.cycle-review-summary, .review-queue a { padding: 8px; color: var(--ink); text-decoration: none; }
+.cycle-review-summary { grid-template-columns: minmax(0, 1fr) auto auto; }
+.cycle-review-summary strong { font-variant-numeric: tabular-nums; color: var(--brand-strong); }
+.cycle-review-summary:hover, .review-queue a:hover { background: var(--surface); }
+.review-queue a { border-top: 1px solid var(--line); }
+.review-queue small { display: block; color: var(--muted); }
+.review-queue a > span:first-child, .missing-organizations li > span:first-child { overflow-wrap: anywhere; }
+.review-queue-action { display: inline-flex; align-items: center; gap: 2px; color: var(--brand-strong); white-space: nowrap; font-size: var(--fs-1); }
+.cycle-task-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; border-top: 1px solid var(--line); }
+.cycle-task-heading h3 { font-size: var(--fs-2); }
+.cycle-task-heading a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--fs-1); }
+.missing-organizations li { padding: 8px; border-top: 1px solid var(--line); }
+.missing-organizations li > span:last-child { color: var(--muted); font-size: var(--fs-1); }
 .queue-footer { display: flex; border-top: 1px solid var(--line); }
 .queue-footer a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; }
 .home-section > h2 + .todo { margin-top: 12px; }

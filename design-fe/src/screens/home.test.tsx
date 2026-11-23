@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
+import { GAP_KIND } from '../domain/codes'
 import { renderApp, versionId } from '../test/app'
 
 const location = () => screen.getByTestId('location').textContent
@@ -95,6 +96,38 @@ test('경영기획 홈은 전사 추정과 계획 대비 갭을 같은 기준월
   expect(within(details).queryAllByRole('button', { name: /2026-05/ })).toHaveLength(0)
 })
 
+test.each([
+  ['미계산', '아직 계산 전'],
+  ['일부 계산', '일부 제출본 계산 전'],
+  ['계산 완료', '계산 완료 · 기준 초과 갭 0건'],
+])('임계 초과 갭이 없을 때 계획 비교 기록으로 %s를 구분한다', async (state, message) => {
+  const server = installMockServer()
+  const completeVersion = versionId(server, 'led-a', 3)
+  const overview = vi.spyOn(api, 'gapAnalysis').mockResolvedValue({ comparisons: [], gaps: [], cells: [], rows: [] })
+  const readGaps = api.gaps
+  const versions = vi.spyOn(api, 'gaps').mockImplementation(async (id) => {
+    const view = await readGaps(id)
+    const kind = state === '계산 완료' || (state === '일부 계산' && id === completeVersion) ? GAP_KIND.PLAN : GAP_KIND.ESTIMATE
+    return { ...view, gaps: [], comparisons: [{
+      gap_comparison_id: `comparison-${id}`,
+      cycle_target_id: view.version.cycle_target_id!,
+      current_parse_run_id: `run-${id}`,
+      baseline_parse_run_id: `baseline-${id}`,
+      gap_comparison_comparison_kind: kind,
+      gap_comparison_engine_version: 'test',
+      gap_comparison_created_at: '2026-05-01T00:00:00Z',
+    }] }
+  })
+  try {
+    renderApp('/home', 'u-p1', server)
+    expect(await screen.findByText(message)).toBeTruthy()
+    expect(screen.queryByText('계산 완료 · 기준 초과 갭 0건') != null).toBe(state === '계산 완료')
+  } finally {
+    overview.mockRestore()
+    versions.mockRestore()
+  }
+})
+
 test('승인본의 계획·실적·추정은 한 계정에서 비교하고 전사 조정은 별도로 보인다', async () => {
   const aggregates = api.aggregates
   const response = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => ({
@@ -119,8 +152,41 @@ test('승인본의 계획·실적·추정은 한 계정에서 비교하고 전�
 
 test('검토 요청이 들어오면 검토 대기 목록에서 제출 버전으로 이동할 수 있다', async () => {
   renderApp('/home', 'u-p1', await withReviewRequest())
-  const queue = await screen.findByRole('region', { name: '제출 검토' })
-  expect(within(queue).getByRole('link', { name: 'ORG-A 검토하기' }).getAttribute('href')).toMatch(/^\/versions\/.+\/gaps$/)
+  const queue = await screen.findByRole('region', { name: '이번 회차 할 일' })
+  const review = await within(queue).findByRole('link', { name: 'ORG-A 검토하기' })
+  const unsubmitted = within(queue).getByText('ORG-D')
+  expect(review.getAttribute('href')).toMatch(/^\/versions\/.+\/gaps$/)
+  expect(review.compareDocumentPosition(unsubmitted) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  fireEvent.click(review)
+  expect(location()).toBe(review.getAttribute('href'))
+})
+
+test('회차 할 일에 제출 진행률과 마감 시각, 미제출 조직을 표시한다', async () => {
+  const server = installMockServer()
+  server.db.cycles[0].collection_cycle_due_at = '2026-11-30T08:00:00Z'
+  renderApp('/home', 'u-p1', server)
+
+  const queue = within(await screen.findByRole('region', { name: '이번 회차 할 일' }))
+  expect(await queue.findByText('4곳 중 3곳 제출')).toBeTruthy()
+  expect(queue.getByText('11-30 17:00').getAttribute('datetime')).toBe('2026-11-30T08:00:00Z')
+  const missing = queue.getByText('ORG-D').closest('li')!
+  expect(within(missing).getByText('파일 대기')).toBeTruthy()
+})
+
+test('한 조직에 미제출 원장이 여러 개면 조직을 한 번만 표시한다', async () => {
+  const server = installMockServer()
+  const ledger = server.db.ledgers.find((item) => item.ledger_id === 'led-a')!
+  const target = server.db.targets.find((item) => item.ledger_id === ledger.ledger_id)!
+  for (const suffix of ['second', 'third']) {
+    server.db.ledgers.push({ ...ledger, ledger_id: `led-a-${suffix}` })
+    server.db.targets.push({ ...target, ledger_id: `led-a-${suffix}`, cycle_target_id: `target-a-${suffix}` })
+  }
+  renderApp('/home', 'u-p1', server)
+
+  const queue = within(await screen.findByRole('region', { name: '이번 회차 할 일' }))
+  expect(await queue.findByText('4곳 중 2곳 제출')).toBeTruthy()
+  expect(queue.getAllByText('ORG-A')).toHaveLength(1)
+  expect(within(queue.getByText('ORG-A').closest('li')!).getByText('파일 2건 대기')).toBeTruthy()
 })
 
 test('조직 담당자의 업무 홈은 내 조직의 다음 할 일 하나를 주 동작으로 보인다', async () => {

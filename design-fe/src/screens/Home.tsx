@@ -2,12 +2,13 @@ import { useId, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
 import type { Cycle, Grid, Submission } from '../api/schema'
-import { useAsync } from '../app/hooks'
+import { useAsync, type AsyncState } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Delta, Empty, Page, Status } from '../components/ui'
+import { Progress } from '../components/viz'
 import { GAP_KIND, label, WORKFLOW } from '../domain/codes'
-import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
+import { formatAmount, formatDate, formatDateTime, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from './GapAnalysis'
 import { isPending, needsMe, submissionUploadPath, toRow, type Row } from './Submissions'
 import { ApprovedAmounts, monthsOf } from './aggregateShared'
@@ -44,7 +45,28 @@ function AmountMonth({ months, month, onChange }: { months: string[]; month: str
   )
 }
 
-function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions: Submission[]; month: string; back: Back }) {
+function EmptyPlanGaps({ submissions }: { submissions: Submission[] }) {
+  const status = useAsync(async () => {
+    const versions = submissions.flatMap(({ versions }) => versions.slice(-1))
+    // 회차 목록에는 기준을 넘은 갭만 있어, 0건인 비교의 실행 여부는 버전별로 확인한다.
+    const views = await Promise.all(versions.map(({ document_version_id }) => api.gaps(document_version_id)))
+    const completed = views.filter(({ comparisons }) => comparisons.some((c) => c.gap_comparison_comparison_kind === GAP_KIND.PLAN)).length
+    return { completed, total: versions.length }
+  }, [submissions])
+  return <Async state={status}>{({ completed, total }) => (
+    <div className="amount-note">
+      {completed === 0 ? <>
+        <strong>아직 계산 전</strong>
+        <p>{total === 0 ? '이번 회차에 제출된 파일이 없습니다.' : '최신 제출본에 계획 대비 비교 기록이 없습니다.'}</p>
+      </> : completed < total ? <>
+        <strong>일부 제출본 계산 전</strong>
+        <p>최신 제출본 {total}건 중 {completed}건의 계획 대비 비교가 끝났습니다.</p>
+      </> : <strong>계산 완료 · 기준 초과 갭 0건</strong>}
+    </div>
+  )}</Async>
+}
+
+function TopGaps({ gaps, submissions, month, back, children }: { gaps: Gap[]; submissions: Submission[]; month: string; back: Back; children: ReactNode }) {
   const { orgName } = useSession()
   const analysis = `/gap-analysis?kind=${GAP_KIND.PLAN}&month=${formatMonth(month)}`
   const topGaps = gaps.slice(0, PLAN_GAP_LIMIT)
@@ -57,7 +79,7 @@ function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions:
         <div><h2 id="home-variance">계획 대비 큰 차이</h2><p>최신 제출본 기준 · 차이 금액순</p></div>
         <Link className="btn" to={analysis}>전체 갭 분석</Link>
       </header>
-      {gaps.length === 0 ? <p className="amount-note">선택한 월의 계획 대비 갭이 없습니다.</p> : (
+      {gaps.length === 0 ? children : (
         <div className="table-wrap amount-table variance-table" tabIndex={0} role="region" aria-label="계획과 제출값 비교">
           <table className="data" aria-labelledby="home-variance">
             <thead><tr><th scope="col">계정 · 원본</th><th scope="col" className="num">계획</th><th scope="col" className="num">제출</th><th scope="col" className="num">차이</th></tr></thead>
@@ -82,27 +104,61 @@ function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions:
   )
 }
 
-function ReviewQueue({ rows, back }: { rows: Row[]; back: Back }) {
-  const waiting = rows.filter((row) => needsMe(row, true))
+function CycleTaskList({ rows, back }: { rows: Row[]; back: Back }) {
+  if (!rows.length) return <NoTargets />
+
+  const organizations = new Map(rows.map(({ submission, organization }) => [submission.ledger.organization_id, organization]))
+  const missing = new Map<string, number>()
+  for (const { latest, submission: { ledger } } of rows) {
+    if (!latest) missing.set(ledger.organization_id, (missing.get(ledger.organization_id) ?? 0) + 1)
+  }
+  const submitted = organizations.size - missing.size
+  const reviews = rows.filter((row) => needsMe(row, true))
   return (
-    <section className="home-section" aria-labelledby="home-review">
-      <header className="home-section-head"><h2 id="home-review">제출 검토</h2></header>
-      <nav className="submission-links" aria-label="제출 상태">
-        <Link to="/submissions?status=mine"><span>검토 요청</span>{' '}<strong>{waiting.length}건</strong><Icon name="chevron-right" size={16} /></Link>
-        {waiting.length > 0 && <ul className="review-queue">{waiting.map((row) => {
+    <>
+      <div className="cycle-task-progress">
+        <p><strong>{organizations.size}곳 중 {submitted}곳 제출</strong></p>
+        <Progress ratio={submitted / organizations.size} />
+      </div>
+      <div className="cycle-reviews">
+        <Link className="cycle-review-summary" to="/submissions?status=mine"><span>검토 요청</span>{' '}<strong>{reviews.length}건</strong><Icon name="chevron-right" size={16} /></Link>
+        {reviews.length > 0 && <ul className="cycle-task-list review-queue">{reviews.map((row) => {
           const version = row.latest!
           return <li key={row.submission.target.cycle_target_id}>
             <Link to={`/versions/${version.document_version_id}/gaps`} state={{ back }} aria-label={`${row.organization} 검토하기`}>
-              <span><b>{row.submission.ledger.ledger_name}</b><small>v{version.document_version_version_no} · 소명 {row.linkedCells}/{row.gapCells}칸</small></span>
+              <span><b>{row.organization}</b><small>{row.submission.ledger.ledger_name}</small><small>v{version.document_version_version_no} · 소명 {row.linkedCells}/{row.gapCells}칸</small></span>
               <span className="review-queue-action">검토하기 <Icon name="chevron-right" size={16} /></span>
             </Link>
           </li>
         })}</ul>}
-        <Link to="/submissions?status=미제출"><span>미제출</span>{' '}<strong>{rows.filter((row) => !row.latest).length}건</strong><Icon name="chevron-right" size={16} /></Link>
-      </nav>
+      </div>
+      {missing.size > 0 && <div>
+        <div className="cycle-task-heading">
+          <h3>미제출 조직</h3>
+          <Link to="/submissions?status=미제출">미제출만 보기</Link>
+        </div>
+        <ul className="cycle-task-list missing-organizations">{Array.from(missing, ([id, count]) => (
+          <li key={id}><span>{organizations.get(id)}</span><span>{count === 1 ? '파일 대기' : `파일 ${count}건 대기`}</span></li>
+        ))}</ul>
+      </div>}
       <div className="queue-footer">
         <Link to="/submissions">전체 제출 현황</Link>
       </div>
+    </>
+  )
+}
+
+function CycleTasks({ cycle, state, rows, back }: { cycle: Cycle; state: AsyncState<Submission[]>; rows: Row[]; back: Back }) {
+  const due = cycle.collection_cycle_due_at
+  return (
+    <section className="home-section" aria-labelledby="home-cycle-tasks">
+      <header className="home-section-head">
+        <div>
+          <h2 id="home-cycle-tasks">이번 회차 할 일</h2>
+          <p>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차{due && <> · 마감 <time dateTime={due}>{formatDateTime(due)}</time></>}</p>
+        </div>
+      </header>
+      <Async state={state}>{() => <CycleTaskList rows={rows} back={back} />}</Async>
     </section>
   )
 }
@@ -126,20 +182,20 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
   const { month, defaultMonth, setSelected } = useAmountMonth(months, preferred, params.get('month') ?? '')
   const back = month === defaultMonth ? BACK : { ...BACK, to: `/home?month=${formatMonth(month)}` }
   const rows = (submissions.data ?? []).map((submission) => toRow(submission, orgName(submission.ledger.organization_id), orgMembers(submission.ledger.organization_id)))
-  const reviewCount = rows.filter((row) => needsMe(row, true)).length
   return (
     <div className="finance-home planning-home">
-      <div className="planning-period">
-        <AmountMonth months={months} month={month} onChange={setSelected} />
-        {reviewCount > 0 && <Link to="/submissions?status=mine" className="planning-review-link">검토 요청 {reviewCount}건 보기</Link>}
-      </div>
+      <AmountMonth months={months} month={month} onChange={setSelected} />
+      <aside className="finance-review">
+        <CycleTasks cycle={cycle} state={submissions} rows={rows} back={back} />
+      </aside>
       <div className="finance-analysis">
         <Async state={aggregate}>{({ values }) => <ApprovedAmounts values={values} month={month} title="계정별 전사 추정" />}</Async>
-        <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month))} submissions={submissions.data ?? []} month={month} back={back} />}</Async>
+        <Async state={gaps}>{(data) => (
+          <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month))} submissions={submissions.data ?? []} month={month} back={back}>
+            <Async state={submissions}>{(items) => <EmptyPlanGaps submissions={items} />}</Async>
+          </TopGaps>
+        )}</Async>
       </div>
-      <aside className="finance-review">
-        <Async state={submissions}>{() => rows.length ? <ReviewQueue rows={rows} back={back} /> : <NoTargets />}</Async>
-      </aside>
     </div>
   )
 }
@@ -247,7 +303,7 @@ function OrganizationHome({ cycle }: { cycle: Cycle }) {
 export function Home() {
   const cycle = useCurrentCycle()
   const { isPlanning } = useSession()
-  const context = cycle && <>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차{cycle.collection_cycle_due_at && <> · 마감 {formatDate(cycle.collection_cycle_due_at)}</>}</>
+  const context = !isPlanning && cycle && <>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차{cycle.collection_cycle_due_at && <> · 마감 {formatDate(cycle.collection_cycle_due_at)}</>}</>
   return (
     <Page title="업무 홈" context={context}>
       {cycle
