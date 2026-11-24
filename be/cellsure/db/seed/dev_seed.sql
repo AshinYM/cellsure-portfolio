@@ -1,4 +1,4 @@
--- 로컬·개발 DB 전용 합성 시드(기획서 11.2 시연 시나리오, 합성 세트 S01 시연7·S02 연간60). 운영 DB에 넣지 않는다.
+-- 로컬·개발 DB 전용 합성 시드(기획서 11.2 시연 시나리오, 합성 세트 S02 연간60. S01은 11/23 폐기). 운영 DB에 넣지 않는다.
 -- Flyway 경로(src/main/resources/db/migration) 밖에 두어 앱이 자동으로 적용하지 않는다.
 --
 -- 실행(be/cellsure에서, 마이그레이션을 마친 DB):
@@ -20,9 +20,9 @@
 --   psql ... -f db/seed/.env.org-keys.psql -f db/seed/dev_seed.sql
 -- 자리표시로 이미 넣은 DB에 다시 실행하면 자리표시 키를 넘긴 코드로 바꾼다.
 --
--- 열린 회차는 open_month 하나다(기본 2026-09-01, S01 시연 기준월). FE는 열린 회차 가운데 가장 늦은 것을
--- 지금 회차로 보므로(D-14 전 잠정) 12개를 다 열면 빈 12월 회차가 보인다. 닫힌 회차도 업로드·갭 계산은 되고,
--- 리마인드만 열린 회차에 간다. S02처럼 다른 달을 볼 때는 -v open_month=2026-02-01처럼 넘기고 다시 실행한다.
+-- 열린 회차는 open_month 하나다(기본 2026-09-01). FE는 열린 회차 가운데 가장 늦은 것을
+-- 지금 회차로 보므로(D-14 전 잠정) 12개를 다 열면 빈 12월 회차가 보인다. 닫힌 회차의 제출 대상으로는
+-- 업로드할 수 없다(400, CELL-143). S02를 다른 달로 올릴 때는 -v open_month=2026-02-01처럼 넘기고 다시 실행한다.
 
 \set ON_ERROR_STOP on
 \if :{?org_a} \else \set org_a ORG-A \endif
@@ -158,8 +158,8 @@ ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 \endif
 
 -- 2026년 1~12월 회차. 회차 월 = manifest의 기준월(그 달까지 실적이 채워진 파일을 받는 회차)이다.
--- S01 v2·v2r은 2026-09 회차, S02 월별 파일은 각 기준월 회차에 귀속한다. 마감은 다음 달 10일 18:00(합성 가정).
--- 원장의 첫 파일(S01 v1, S02 첫 달)은 회차 없이 올려 승인한다. 원장의 첫 승인이 연초 계획 기준선이 된다.
+-- S02 월별 파일은 각 기준월 회차에 귀속한다. 마감은 다음 달 10일 18:00(합성 가정).
+-- 원장의 첫 파일(S02 1월)은 회차 없이 올려 승인한다. 원장의 첫 승인이 연초 계획 기준선이 된다.
 INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
                                collection_cycle_due_at, collection_cycle_status)
 SELECT 2026, m::date, p.gap_policy_id,
