@@ -74,7 +74,7 @@ def get_reasons(api: CellSureApi, document_version_id: str):
         latest = max(r["revisions"], key=lambda v: v.get("reason_revision_revision_no", 0), default={})
         reasons.append({
             "gap_reason_id": r["reason"]["gap_reason_id"],
-            "status": r["reason"].get("gap_reason_status"),
+            "submitted": latest.get("reason_revision_submitted_at") is not None,
             "content": latest.get("reason_revision_content"),
             "gap_cell_ids": [link.get("gap_cell_id") for link in r["links"]],
         })

@@ -24,11 +24,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import tools
+from . import pending, tools
 from .cellsure_api import ApiError, CellSureApi
 
 USER_HEADER = "x-cellsure-user"
+AGENT_HEADER = "x-cellsure-agent"
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+# 제안 도구는 확인 대기 행을 만들 뿐 CellSure 상태를 바꾸지 않는다. 그래서 destructive가 아니다.
+PROPOSE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 
 server = MCPServer(
     name="cellsure",
@@ -38,9 +41,12 @@ server = MCPServer(
 )
 
 
+def _header(ctx: Context, name):
+    return next((v for k, v in (ctx.headers or {}).items() if k.lower() == name), None)
+
+
 def _api(ctx: Context) -> CellSureApi:
-    headers = ctx.headers or {}
-    user = next((v for k, v in headers.items() if k.lower() == USER_HEADER), None) or os.environ.get("CELLSURE_USER_ID")
+    user = _header(ctx, USER_HEADER) or os.environ.get("CELLSURE_USER_ID")
     if not user:
         # ToolError만 메시지가 클라이언트에 전달된다. 다른 예외는 SDK가 내용을 숨긴다(내부 정보 유출 방지).
         raise ToolError(f"사용자를 알 수 없습니다. {USER_HEADER} 헤더나 CELLSURE_USER_ID를 주세요.")
@@ -78,6 +84,36 @@ def get_reasons(
 ) -> list[dict] | dict:
     """한 버전에 이미 작성된 소명 목록과 연결된 갭 ID."""
     return _call(tools.get_reasons, ctx, document_version_id=document_version_id)
+
+
+@server.tool(annotations=PROPOSE)
+def propose_reason_submission(
+    document_version_id: Annotated[str, Field(description="소명할 버전 ID")],
+    gap_cell_ids: Annotated[list[str], Field(description="이 소명으로 설명할 갭 셀 ID(get_gaps의 gap_cell_id)", min_length=1)],
+    content: Annotated[str, Field(description="소명 본문 초안. 갭의 원인과 근거를 담당자가 확인할 수 있게 쓴다", min_length=10)],
+    ctx: Context,
+) -> dict:
+    """소명 제출을 '제안'한다. 바로 제출되지 않고 담당자 확인 대기로 들어간다.
+    담당자가 확인(필요하면 고쳐서)하면 그때 소명 작성과 경영기획 검토 요청이 실행된다.
+    제안한 뒤에는 pending_id와 함께 '담당자 확인이 필요하다'고 사용자에게 알린다."""
+    api = _api(ctx)
+    action = pending.propose(
+        "SUBMIT_REASON", api.user_id, _header(ctx, AGENT_HEADER) or "agent",
+        f"버전 {document_version_id} 갭 {len(gap_cell_ids)}건 소명 제출",
+        {"document_version_id": document_version_id, "gap_cell_ids": gap_cell_ids, "content": content})
+    return {"pending_id": action["pending_id"], "status": action["status"],
+            "next": "담당자 확인 대기. 확인 전에는 CellSure에 제출되지 않습니다."}
+
+
+@server.tool(annotations=READ_ONLY)
+def list_my_pending(ctx: Context) -> list[dict]:
+    """내가 확인해야 할 제안 목록(확인 대기). 같은 소명을 두 번 제안하지 않도록 제안 전에 본다."""
+    return [{k: a[k] for k in ("pending_id", "kind", "summary", "created_at", "proposed_by")}
+            for a in pending.list_for(_api(ctx).user_id)]
+
+
+# 확정(confirm) 도구는 일부러 MCP에 두지 않는다. Agent가 스스로 확정할 길을 막는다(4장).
+# 확정은 사람이 쓰는 별도 경로(confirm_cli, 이후 FE 화면)로만 한다.
 
 
 def main():

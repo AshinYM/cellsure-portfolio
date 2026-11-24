@@ -41,11 +41,12 @@ def result_text(result):
     return "\n".join(block.text for block in result.content if getattr(block, "text", None))
 
 
-async def run(question, user_id, max_steps=8, verbose=True, server=None):
+async def run(question, user_id, max_steps=8, verbose=True, server=None, system_prompt=SYSTEM_PROMPT,
+              agent_name="agent"):
     """server를 주면 그 MCPServer에 프로세스 안에서 붙는다(시험용). 없으면 MCP_URL로 HTTP 연결."""
     model = OpenAI()
     if server is None:
-        http = create_mcp_http_client(headers={"X-CellSure-User": str(user_id)})
+        http = create_mcp_http_client(headers={"X-CellSure-User": str(user_id), "X-CellSure-Agent": agent_name})
         target = streamable_http_client(MCP_URL, http_client=http)
     else:
         target = server
@@ -54,7 +55,7 @@ async def run(question, user_id, max_steps=8, verbose=True, server=None):
         if verbose:
             print(f"MCP 도구 {len(tools)}개: {[t['function']['name'] for t in tools]}", file=sys.stderr)
 
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}]
+        messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": question}]
         trace = []
         for step in range(1, max_steps + 1):
             response = model.chat.completions.create(model=MODEL, messages=messages, tools=tools)

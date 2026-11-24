@@ -30,14 +30,18 @@ def text(result):
 
 class McpServerTest(unittest.TestCase):
 
-    def test_도구_세_개가_읽기_전용으로_보인다(self):
+    def test_조회_도구는_읽기_전용이고_확정_도구는_없다(self):
         async def tools():
             async with Client(mcp_server.server) as c:
                 return (await c.list_tools()).tools
         listed = {t.name: t for t in run(tools())}
 
-        self.assertEqual(set(listed), {"list_open_submissions", "get_gaps", "get_reasons"})
-        self.assertTrue(all(t.annotations.read_only_hint for t in listed.values()))
+        self.assertEqual(set(listed), {"list_open_submissions", "get_gaps", "get_reasons",
+                                       "list_my_pending", "propose_reason_submission"})
+        for name in ("list_open_submissions", "get_gaps", "get_reasons", "list_my_pending"):
+            self.assertTrue(listed[name].annotations.read_only_hint, name)
+        propose = listed["propose_reason_submission"].annotations
+        self.assertEqual((propose.read_only_hint, propose.destructive_hint), (False, False))
         self.assertEqual(listed["get_gaps"].input_schema["required"], ["document_version_id"])
 
     def test_요청한_사용자로_BE를_부른다(self):
