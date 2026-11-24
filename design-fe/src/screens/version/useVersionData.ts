@@ -2,6 +2,7 @@ import { api } from '../../api/endpoints'
 import type { Cell, DataRow, GapView, Grid, Lineage, ReasonView, Recognition, Version } from '../../api/schema'
 import { useAsync, type AsyncState } from '../../app/hooks'
 import { REVIEW_ACTION } from '../../domain/codes'
+import { reviewStage, type ReviewStage } from '../../domain/reviewStage'
 
 export type VersionData = {
   recognition: Recognition
@@ -54,4 +55,9 @@ export function isReviewRequested(lineage: Lineage, versionId: string): boolean 
 export function approvalEventOf(lineage: Lineage, versionId: string) {
   const revoked = new Set(lineage.review_events.map((e) => e.revoked_review_event_id))
   return lineage.review_events.filter((e) => e.document_version_id === versionId && e.review_event_action === REVIEW_ACTION.APPROVE && !revoked.has(e.review_event_id)).at(-1)
+}
+
+/** 이 버전의 제출 단계(소명 전·검토 큐). 검토 대기가 아니면 null. */
+export function stageOf({ recognition, lineage, gapView }: VersionData): ReviewStage | null {
+  return reviewStage(recognition.version, lineage.review_events, gapView?.gaps ?? [], (gapView?.comparisons.length ?? 0) > 0)
 }

@@ -2,10 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { expect, test, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
+import { addReviewEvent } from '../api/mock/db'
 import { CYCLE_ID } from '../api/mock/seed'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
+import type { GapCell, Submission } from '../api/schema'
 import { SessionProvider } from '../app/session'
+import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
 import { renderApp, versionId } from '../test/app'
 
 const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!
@@ -15,7 +18,7 @@ test('경영기획은 전체 조직의 제출 현황과 반려 사유를 본다'
   renderApp('/submissions')
 
   expect(await screen.findByRole('rowheader', { name: 'ORG-D' })).toBeTruthy()
-  expect(within(rowOf('ORG-A')).getByText('소명 작성 중 · 조직 차례')).toBeTruthy()
+  expect(within(rowOf('ORG-A')).getByText('소명 전 · 조직 차례')).toBeTruthy()
   expect(within(rowOf('ORG-D')).getByText('미제출')).toBeTruthy()
   expect(screen.getByText(/반려 사유 · 4월 외주용역비 근거 보완/)).toBeTruthy()
 
@@ -50,6 +53,8 @@ test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될
   const server = renderApp('/upload?ledger=led-a', 'u-a1')
 
   expect(await screen.findByText(/검토 대기 중인/)).toBeTruthy()
+  expect(screen.getByText(/소명 전 포함/)).toBeTruthy()
+  expect(screen.getByText(/올리면 소명 전이 되고.*기준 초과 갭이 0건이면 바로 검토 큐/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], 'ORG_A_회신_2.xlsx')] } })
   fireEvent.click(screen.getByLabelText('직접 지정'))
   select('실적 마감 월', '8')
@@ -80,10 +85,10 @@ test.each(['memo.txt', '월별.xlsb'])('지원하지 않는 파일(%s)은 요청
   }
 })
 
-test('기준선 업로드에서 파일 차단 사유와 자동 검토 대기를 안내한다', async () => {
+test('기준선 업로드에서 파일 차단 사유와 자동 검토 큐 진입을 안내한다', async () => {
   renderApp('/upload', 'u-a1')
 
-  expect(await screen.findByText(/올리면 바로 경영기획 검토 대기로 넘어갑니다/)).toBeTruthy()
+  expect(await screen.findByText(/기준선은 검토 요청 없이 바로 검토 큐에 들어갑니다/)).toBeTruthy()
   expect(screen.getByText(/어느 시트·칸인지 알려 줍니다/)).toBeTruthy()
 })
 
@@ -613,7 +618,7 @@ test('제출 현황을 조직, 소명 단계, 검색어로 좁히고 책임 정�
   expect(screen.getByRole('rowheader', { name: /ORG-B/ })).toBeTruthy()
 
   select('조직', '')
-  select('소명', '작성 중')
+  select('소명', '소명 전')
   expect(screen.getAllByRole('rowheader').map((row) => row.textContent?.slice(0, 5))).toEqual(['ORG-A'])
 
   select('소명', '')
@@ -720,6 +725,8 @@ test('처음 온 사람은 사용 안내를 서비스 소개부터 한 단계씩
   fireEvent.click(screen.getByRole('button', { name: '다음' }))
   expect(screen.getByRole('heading', { level: 3, name: /내가 할 일/ })).toBeTruthy()
   expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['회신 엑셀 올리기', '읽힌 숫자 확인하기', '달라진 칸에 소명 쓰기', '검토 요청하기'])
+  expect(screen.getByText(/기준 초과 갭이 있으면 소명 전이 됩니다/)).toBeTruthy()
+  expect(screen.getByText(/검토 큐로 갑니다/)).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: '다음' }))
   expect(screen.getByRole('heading', { level: 3, name: /화면 읽는 법/ })).toBeTruthy()
@@ -727,6 +734,8 @@ test('처음 온 사람은 사용 안내를 서비스 소개부터 한 단계씩
 
   fireEvent.click(screen.getByRole('button', { name: '다음' }))
   expect(screen.getByRole('heading', { level: 3, name: '용어' })).toBeTruthy()
+  expect(screen.getByText('소명 전').closest('div')?.textContent).toContain('기준 초과 갭')
+  expect(screen.getByText('검토 큐').closest('div')?.textContent).toContain('승인·반려')
   expect(screen.getByText('Contingency').closest('div')?.textContent).toContain('전사 조정 금액')
   expect(screen.queryByRole('button', { name: '다음' })).toBeNull()
 
@@ -759,6 +768,7 @@ test('경영기획의 사용 안내는 검토와 전사 집계 순서를 보인�
   fireEvent.click(screen.getByRole('button', { name: '다음' }))
 
   expect(screen.getByRole('heading', { level: 4, name: '갭과 소명 검토하기' })).toBeTruthy()
+  expect(screen.getByText(/검토 큐에 들어온 제출과 소명 전인 조직/)).toBeTruthy()
   expect(screen.getByRole('link', { name: '전사 집계 열기 →' }).getAttribute('href')).toBe('/aggregates')
 })
 
@@ -775,8 +785,7 @@ test('내비는 화면마다 이름과 무엇을 하는 곳인지를 함께 적�
 
 test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 있다', async () => {
   const server = installMockServer()
-  localStorage.setItem('cellsure.mock.user', 'u-a1')
-  await api.requestReview(versionId(server, 'led-a', 3), { reason_revision_ids: [], document_version_row_version: server.db.versions.find((v) => v.document_version_id === versionId(server, 'led-a', 3))!.document_version_row_version })
+  addReviewEvent(server.db, { versionId: versionId(server, 'led-a', 3), action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: 'u-a1', at: '2026-11-08T12:00:00+09:00' })
   server.db.targets = [...server.db.targets].reverse()
   renderApp('/submissions', 'u-p1', server)
 
@@ -810,4 +819,91 @@ test('전사 집계는 월마다 어느 조직이 얼마를 차지하는지 구�
 
   expect(screen.getByRole('img', { name: '2026-04 조직별 구성: ORG-A 100, ORG-B 200, ORG-C 340' })).toBeTruthy()
   expect(within(screen.getByRole('group', { name: '집계에 반영된 조직' })).getByText('3')).toBeTruthy()
+})
+
+test('제출 현황은 소명 전과 검토 큐(요청됨·기준 초과 갭 0건)에 따라 표시와 동작, Ping 노출을 나눈다', async () => {
+  const server = installMockServer()
+  const makeGap = (id: string, cellId: string, exceeds: boolean): GapCell => ({
+    gap_cell_id: id, gap_comparison_id: 'cmp-1', baseline_cell_value_id: 'base-1', current_cell_value_id: cellId,
+    gap_cell_match_key: id, gap_cell_change_kind: 'CHANGED', gap_cell_delta_value: '10', gap_cell_delta_rate: '0.1', gap_cell_exceeds_threshold: exceeds,
+  })
+  const makePending = (index: number, options: { gaps: GapCell[]; linkedGapIds?: string[]; requested?: boolean }): Submission => {
+    const target = server.db.targets[index]
+    const ledger = server.db.ledgers.find((l) => l.ledger_id === target.ledger_id)!
+    const versionIdValue = `ver-stage-${index}`
+    return {
+      target,
+      ledger,
+      versions: [{
+        document_version_id: versionIdValue, ledger_id: ledger.ledger_id, file_asset_id: 'file-1', cycle_target_id: target.cycle_target_id,
+        document_version_version_no: 2, comparison_baseline_review_event_id: null, document_version_upload_comment: '', document_version_actual_through_month: 8,
+        document_version_workflow_status: WORKFLOW.PENDING, app_user_id: 'u-a1', document_version_created_at: '2026-11-08T09:00:00+09:00',
+        previous_document_version_id: null, superseded_by_document_version_id: null, plan_baseline_review_event_id: null,
+        document_version_updated_at: '2026-11-08T09:00:00+09:00', document_version_row_version: 1,
+      }],
+      review_events: options.requested ? [{
+        review_event_id: `ev-${index}`, document_version_id: versionIdValue, parse_run_id: null, review_event_action: REVIEW_ACTION.SUBMIT,
+        review_event_from_status: WORKFLOW.PENDING, review_event_to_status: WORKFLOW.PENDING, previous_approval_review_event_id: null,
+        revoked_review_event_id: null, review_event_review_comment: null, app_user_id: 'u-a1', review_event_acted_at: '2026-11-08T10:00:00+09:00',
+      }] : [],
+      reasons: (options.linkedGapIds?.length ?? 0) > 0 ? [{
+        reason: { gap_reason_id: `r-${index}`, document_version_id: versionIdValue, app_user_id: 'u-a1', gap_reason_created_at: '2026-11-08T09:30:00+09:00' },
+        revisions: [],
+        links: options.linkedGapIds!.map((gap_cell_id, i) => ({ reason_gap_id: `rg-${index}-${i}`, reason_revision_id: `rr-${index}`, gap_cell_id })),
+        account_amounts: [],
+      }] : [],
+      gaps: options.gaps,
+      notifications: [],
+    }
+  }
+  const rows = [
+    // ORG-A: 소명 전 + 기준 초과 갭 미연결 1건 → Ping 노출
+    makePending(0, { gaps: [makeGap('g-a1', 'c-a1', true)] }),
+    // ORG-B: 소명 전 + 기준 초과 갭은 연결됨, 기준 미만 갭만 미연결 → Ping 숨김(exceedingCells 기준)
+    makePending(1, { gaps: [makeGap('g-b1', 'c-b1', true), makeGap('g-b2', 'c-b2', false)], linkedGapIds: ['g-b1'] }),
+    // ORG-C: 검토 큐(검토 요청됨)
+    makePending(2, { gaps: [makeGap('g-c1', 'c-c1', true)], linkedGapIds: ['g-c1'], requested: true }),
+    // ORG-D: 검토 큐(기준 초과 갭 0건 — 요청 없이 바로 큐 진입)
+    makePending(3, { gaps: [makeGap('g-d1', 'c-d1', false)] }),
+  ]
+  const spy = vi.spyOn(api, 'submissions').mockResolvedValue(rows)
+  try {
+    const view = renderApp('/submissions', 'u-p1', server)
+    await screen.findByRole('rowheader', { name: 'ORG-A' })
+
+    expect(within(rowOf('ORG-A')).getByText('소명 전 · 조직 차례')).toBeTruthy()
+    expect(within(rowOf('ORG-A')).getByRole('link', { name: '갭·소명 보기' })).toBeTruthy()
+    expect(within(rowOf('ORG-A')).getByRole('button', { name: '소명 요청 Ping' })).toBeTruthy()
+
+    expect(within(rowOf('ORG-B')).getByText('소명 전 · 조직 차례')).toBeTruthy()
+    expect(within(rowOf('ORG-B')).getByRole('link', { name: '갭·소명 보기' })).toBeTruthy()
+    expect(within(rowOf('ORG-B')).queryByRole('button', { name: '소명 요청 Ping' })).toBeNull()
+
+    expect(within(rowOf('ORG-C')).getByText('검토 요청됨 · 경영기획 차례')).toBeTruthy()
+    expect(within(rowOf('ORG-C')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
+
+    expect(within(rowOf('ORG-D')).getByText('검토 큐 · 경영기획 차례')).toBeTruthy()
+    expect(within(rowOf('ORG-D')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
+
+    select('소명', '검토 큐')
+    expect(screen.getAllByRole('rowheader').map((r) => r.textContent)).toEqual(['ORG-C', 'ORG-D'])
+
+    select('소명', '소명 전')
+    expect(screen.getAllByRole('rowheader').map((r) => r.textContent)).toEqual(['ORG-A', 'ORG-B'])
+
+    // 조직 담당자 시점: 소명 전이면 소명 작성(tonal), 검토 큐면 버전 열기(일반 btn)
+    document.body.innerHTML = ''
+    spy.mockResolvedValueOnce([rows[0]])
+    renderApp('/submissions', 'u-a1', view)
+    const writeLink = await screen.findByRole('link', { name: '소명 작성' })
+    expect(writeLink.className).toContain('tonal')
+
+    document.body.innerHTML = ''
+    spy.mockResolvedValueOnce([rows[3]])
+    renderApp('/submissions', 'u-d1', view)
+    const openLink = await screen.findByRole('link', { name: '버전 열기' })
+    expect(openLink.className).not.toContain('tonal')
+  } finally {
+    spy.mockRestore()
+  }
 })

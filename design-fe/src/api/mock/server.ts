@@ -1,5 +1,6 @@
 // fetch 자리에 끼우는 목 서버. OpenAPI 경로·봉투·오류 코드를 따른다. 파일을 실제로 읽거나 만들지는 않는다.
 import { REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
+import { exceedingGaps, REVIEW_STAGE, reviewStage } from '../../domain/reviewStage'
 import { API_BASE } from '../client'
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
@@ -10,7 +11,7 @@ import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
 const SUBSIDIARY_SAMPLE = { month: '2026-04-01', account: '외주용역비', amount: 120 } // 0.2 기준표: 자회사(첨부2) 120
 
 class MockError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(readonly status: number, readonly code: string, message: string, readonly details?: unknown[]) {
     super(message)
   }
 }
@@ -27,8 +28,8 @@ type Route = [method: string, pattern: RegExp, handler: (ctx: Ctx) => unknown, s
 
 const now = () => new Date(Date.now() + 9 * 3_600_000).toISOString().replace(/\.\d+Z$/, '+09:00')
 const isPlanning = (me: S.User) => me.app_user_role === ROLE.PLANNING
-const fail = (status: number, code: string, message: string): never => {
-  throw new MockError(status, code, message)
+const fail = (status: number, code: string, message: string, details?: unknown[]): never => {
+  throw new MockError(status, code, message, details)
 }
 
 function requirePlanning({ me }: Ctx): void {
@@ -77,13 +78,16 @@ function reviewResult(db: Db, event: S.ReviewEvent): S.ReviewResult {
   return { event, version, ledger: db.ledgers.find((l) => l.ledger_id === version.ledger_id)! }
 }
 
-/** 판단 공통 검사: 경영기획, 올린 사람 아님(P M3-10), 기대 상태, 낙관적 잠금. */
+/** 판단 공통 검사: 경영기획, 올린 사람 아님(P M3-10), 기대 상태·검토 큐, 낙관적 잠금. */
 function checkDecision(ctx: Ctx, expectedStatus: string, blockSelf: boolean): S.Version {
   requirePlanning(ctx)
   const version = versionOf(ctx, ctx.params[0])
   if (blockSelf && version.app_user_id === ctx.me.app_user_id) fail(403, 'SELF_REVIEW_FORBIDDEN', '올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다.')
   if (version.document_version_workflow_status !== expectedStatus) fail(409, 'CONFLICT', '버전 상태가 바뀌었습니다. 새로 고친 뒤 다시 확인하세요.')
   if (ctx.json.document_version_row_version !== version.document_version_row_version) fail(409, 'CONFLICT', '다른 사람이 먼저 처리했습니다. 새로 고친 뒤 다시 확인하세요.')
+  if (expectedStatus === WORKFLOW.PENDING && reviewStage(version, ctx.db.reviewEvents, gapsOf(ctx.db, version).gaps) !== REVIEW_STAGE.IN_QUEUE) {
+    fail(409, 'CONFLICT', '검토 큐에 있는 버전만 승인·반려할 수 있습니다.')
+  }
   return version
 }
 
@@ -193,14 +197,20 @@ function compare({ db, query, ...rest }: Ctx): S.Difference[] {
   })
 }
 
+function reasonPendingGaps(db: Db, version: S.Version, message: string): S.GapCell[] {
+  const { gaps } = gapsOf(db, version)
+  if (reviewStage(version, db.reviewEvents, gaps) !== REVIEW_STAGE.REASON_PENDING) fail(409, 'CONFLICT', message)
+  return gaps
+}
+
 function saveReason(ctx: Ctx): S.ReasonView {
   const { db, me, json } = ctx
   const version = versionOf(ctx, ctx.params[0])
-  if (isPlanning(me)) fail(403, 'FORBIDDEN', '소명은 조직 담당자가 씁니다.')
-  if (version.document_version_workflow_status !== WORKFLOW.PENDING) fail(409, 'CONFLICT', '검토 대기 버전에만 소명을 쓸 수 있습니다.')
+  if (me.app_user_role !== ROLE.ORG) fail(403, 'FORBIDDEN', '소명은 조직 담당자가 씁니다.')
+  const gaps = reasonPendingGaps(db, version, '소명 전 상태에서만 소명을 쓸 수 있습니다. 검토 요청 뒤 소명을 고치려면 반려 후 새 버전으로 올리세요.')
   const content = String(json.reason_revision_content ?? '').trim()
   const gapIds = Array.isArray(json.gap_cell_ids) ? json.gap_cell_ids.map(String) : []
-  const known = new Set(gapsOf(db, version).gaps.map((g) => g.gap_cell_id))
+  const known = new Set(gaps.map((g) => g.gap_cell_id))
   if (!content || gapIds.length === 0 || gapIds.some((id) => !known.has(id))) fail(400, 'INVALID_REQUEST', '갭 셀을 고르고 소명을 적으세요.')
   const reason: S.Reason = { gap_reason_id: nextId(db, 'reason'), document_version_id: version.document_version_id, app_user_id: me.app_user_id, gap_reason_created_at: now() }
   const revision: S.ReasonRevision = {
@@ -217,6 +227,8 @@ function savePlanningRevision(ctx: Ctx): S.ReasonView {
   requirePlanning(ctx)
   const { db, me, json } = ctx
   const reason = db.reasons.find((r) => r.gap_reason_id === ctx.params[0]) ?? fail(404, 'NOT_FOUND', '소명을 찾을 수 없습니다.')
+  const version = versionOf(ctx, reason.document_version_id)
+  if (reviewStage(version, db.reviewEvents, gapsOf(db, version).gaps) !== REVIEW_STAGE.IN_QUEUE) fail(409, 'CONFLICT', '검토 요청을 받은 버전에만 소명 정리본을 쓸 수 있습니다.')
   const content = String(json.reason_revision_content ?? '').trim()
   if (!content) fail(400, 'INVALID_REQUEST', '소명 정리본을 적으세요.')
   const revisionNo = db.revisions.filter((r) => r.gap_reason_id === reason.gap_reason_id).length + 1
@@ -231,11 +243,22 @@ function savePlanningRevision(ctx: Ctx): S.ReasonView {
 function requestReview(ctx: Ctx): S.ReviewResult {
   const { db, me, json } = ctx
   const version = versionOf(ctx, ctx.params[0])
-  if (version.document_version_workflow_status !== WORKFLOW.PENDING) fail(409, 'CONFLICT', '검토 대기 버전만 검토를 요청할 수 있습니다.')
-  if (json.document_version_row_version !== version.document_version_row_version) fail(409, 'CONFLICT', '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 시도하세요.')
-  const ids = new Set(Array.isArray(json.reason_revision_ids) ? json.reason_revision_ids.map(String) : [])
-  db.revisions = db.revisions.map((r) => (ids.has(r.reason_revision_id) ? { ...r, reason_revision_submitted_at: now() } : r))
-  return reviewResult(db, addReviewEvent(db, { versionId: version.document_version_id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: me.app_user_id, at: now() }))
+  if (me.app_user_role !== ROLE.ORG) fail(403, 'FORBIDDEN', '검토는 조직 담당자가 요청합니다.')
+  const gaps = reasonPendingGaps(db, version, '소명 전 상태에서만 검토를 요청할 수 있습니다.')
+  if (json.document_version_row_version !== version.document_version_row_version) fail(409, 'CONFLICT', STALE)
+
+  const requestedIds = new Set(Array.isArray(json.reason_revision_ids) ? json.reason_revision_ids : [])
+  const reasonIds = new Set(db.reasons.filter((r) => r.document_version_id === version.document_version_id).map((r) => r.gap_reason_id))
+  const submittedIds = new Set(db.revisions.filter((r) => r.reason_revision_reason_kind === REASON_KIND.ORIGINAL && reasonIds.has(r.gap_reason_id) && requestedIds.has(r.reason_revision_id)).map((r) => r.reason_revision_id))
+  const linked = new Set(db.links.filter((link) => submittedIds.has(link.reason_revision_id)).map((link) => link.gap_cell_id))
+  const missing = exceedingGaps(gaps).filter((gap) => !linked.has(gap.gap_cell_id))
+  if (missing.length > 0) {
+    fail(409, 'REASON_INCOMPLETE', `기준 초과 갭 ${missing.length}건의 소명이 누락되었습니다.`, missing.map(({ gap_cell_id }) => ({ gap_cell_id })))
+  }
+
+  const at = now()
+  db.revisions = db.revisions.map((r) => (submittedIds.has(r.reason_revision_id) ? { ...r, reason_revision_submitted_at: at } : r))
+  return reviewResult(db, addReviewEvent(db, { versionId: version.document_version_id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: me.app_user_id, at }))
 }
 
 function reject(ctx: Ctx): S.ReviewResult {
@@ -541,7 +564,7 @@ export function createMockServer(delayMs = 0): MockServer {
       }
       return fail(404, 'NOT_FOUND', `목 서버에 없는 경로입니다: ${method} ${path}`)
     } catch (error) {
-      if (error instanceof MockError) return respond(error.status, { success: false, data: null, error: { code: error.code, message: error.message }, meta: {} })
+      if (error instanceof MockError) return respond(error.status, { success: false, data: null, error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) }, meta: {} })
       throw error
     }
   }

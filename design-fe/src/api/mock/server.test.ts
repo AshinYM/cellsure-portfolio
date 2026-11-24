@@ -1,7 +1,9 @@
 import { beforeEach, expect, test } from 'vitest'
-import { GAP_KIND, RESPONSIBILITY, ROLE, WORKFLOW } from '../../domain/codes'
+import { GAP_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW } from '../../domain/codes'
+import { exceedingGaps } from '../../domain/reviewStage'
 import { ApiError } from '../client'
 import { api } from '../endpoints'
+import { addReviewEvent, addVersion, specsOf } from './db'
 import { CYCLE_ID } from './seed'
 import { installMockServer, type MockServer } from './server'
 import { MOCK_DB_KEY, MOCK_SAMPLES, MOCK_USER_KEY } from './shared'
@@ -28,6 +30,14 @@ async function codeOf(promise: Promise<unknown>): Promise<string> {
   } catch (error) {
     return error instanceof ApiError ? error.code : 'UNEXPECTED'
   }
+}
+
+async function submitAllReasons(version = versionOf('led-a', 3)) {
+  as('u-a1')
+  const id = version.document_version_id
+  const { gaps } = await api.gaps(id)
+  const saved = await api.saveReason(id, { reason_revision_content: '변경 근거', gap_cell_ids: exceedingGaps(gaps).map((g) => g.gap_cell_id) })
+  return api.requestReview(id, { reason_revision_ids: [saved.revisions[0].reason_revision_id], document_version_row_version: version.document_version_row_version })
 }
 
 beforeEach(() => {
@@ -139,7 +149,8 @@ test('회차 없는 기준선은 제출 현황에 나오지 않고 명시한 대
 })
 
 test('승인하면 현재 반영 버전이 바뀌고, 철회하면 직전 승인본으로 돌아간다', async () => {
-  const v3 = versionOf('led-a', 3)
+  const { version: v3 } = await submitAllReasons()
+  as('u-p1')
   const run = server.db.parseRuns.find((r) => r.document_version_id === v3.document_version_id)!
 
   const approved = await api.approve(v3.document_version_id, { parse_run_id: run.parse_run_id, document_version_row_version: v3.document_version_row_version })
@@ -151,7 +162,7 @@ test('승인하면 현재 반영 버전이 바뀌고, 철회하면 직전 승인
 })
 
 test('올린 사람은 자기 파일을 승인·반려할 수 없다', async () => {
-  const created = await api.upload(uploadForm('led-b', xlsx()))
+  const created = await api.upload(uploadForm('led-d', xlsx(), null))
   const input = { parse_run_id: created.parse_run.parse_run_id, document_version_row_version: created.version.document_version_row_version }
 
   expect(await codeOf(api.approve(created.version.document_version_id, input))).toBe('SELF_REVIEW_FORBIDDEN')
@@ -162,7 +173,8 @@ test('올린 사람은 자기 파일을 승인·반려할 수 없다', async () 
 })
 
 test('반려는 사유가 있어야 하고 책임 정·부에게 알림 기록을 남긴다', async () => {
-  const v3 = versionOf('led-a', 3)
+  const { version: v3 } = await submitAllReasons()
+  as('u-p1')
   const input = { parse_run_id: 'x', document_version_row_version: v3.document_version_row_version }
 
   expect(await codeOf(api.reject(v3.document_version_id, { ...input, review_event_review_comment: ' ' }))).toBe('INVALID_REQUEST')
@@ -173,9 +185,72 @@ test('반려는 사유가 있어야 하고 책임 정·부에게 알림 기록�
 })
 
 test('낡은 화면에서 보낸 판단은 충돌로 거부된다', async () => {
-  const v3 = versionOf('led-a', 3)
+  const { version: v3 } = await submitAllReasons()
+  as('u-p1')
 
   expect(await codeOf(api.approve(v3.document_version_id, { parse_run_id: 'x', document_version_row_version: 99 }))).toBe('CONFLICT')
+})
+
+test('소명 전 버전은 경영기획이 승인하거나 반려할 수 없다', async () => {
+  const version = versionOf('led-a', 3)
+  const id = version.document_version_id
+  const run = server.db.parseRuns.find((r) => r.document_version_id === id)!
+  const input = { parse_run_id: run.parse_run_id, document_version_row_version: version.document_version_row_version }
+
+  await expect(api.approve(id, input)).rejects.toMatchObject({ status: 409, code: 'CONFLICT' })
+  await expect(api.reject(id, { ...input, review_event_review_comment: '근거 보완' })).rejects.toMatchObject({ status: 409, code: 'CONFLICT' })
+  expect(versionOf('led-a', 3)).toEqual(version)
+})
+
+test('기준 초과 갭이 0건인 월별 버전은 소명이나 검토 요청 없이 승인할 수 있다', async () => {
+  const { version, parseRun } = addVersion(server.db, {
+    ...specsOf(server.db, versionOf('led-b', 1).document_version_id),
+    ledgerId: 'led-b', cycleTargetId: 'target-led-b', uploaderId: 'u-b1', comment: '',
+    createdAt: '2026-11-09T09:00:00+09:00', fileName: '월별.xlsx', actualThroughMonth: 3,
+  })
+  const id = version.document_version_id
+  const rowVersion = version.document_version_row_version
+  as('u-b1')
+
+  expect(exceedingGaps((await api.gaps(id)).gaps)).toEqual([])
+  await expect(api.requestReview(id, { reason_revision_ids: [], document_version_row_version: rowVersion })).rejects.toMatchObject({ status: 409, code: 'CONFLICT' })
+  await expect(api.saveReason(id, { reason_revision_content: '근거', gap_cell_ids: [] })).rejects.toMatchObject({ status: 409, code: 'CONFLICT' })
+
+  as('u-p1')
+  const result = await api.approve(id, { parse_run_id: parseRun.parse_run_id, document_version_row_version: rowVersion })
+  expect(result.version.document_version_workflow_status).toBe(WORKFLOW.APPROVED)
+})
+
+test('검토 요청은 제출할 개정에 빠진 기준 초과 갭을 모두 반환하고 버전과 제출 시각을 유지한다', async () => {
+  as('u-a1')
+  const version = versionOf('led-a', 3)
+  const id = version.document_version_id
+  const { gaps } = await api.gaps(id)
+  const [first, second] = await api.reasons(id)
+  const seededIds = new Set([...first.links, ...second.links].map((link) => link.gap_cell_id))
+  const remaining = exceedingGaps(gaps).filter((gap) => !seededIds.has(gap.gap_cell_id))
+  await api.saveReason(id, { reason_revision_content: '나머지 변경 근거', gap_cell_ids: remaining.map((gap) => gap.gap_cell_id) })
+  const submittedGapIds = new Set(first.links.map((link) => link.gap_cell_id))
+  const missing = exceedingGaps(gaps).filter((gap) => !submittedGapIds.has(gap.gap_cell_id))
+  const before = await api.reasons(id)
+
+  await expect(api.requestReview(id, { reason_revision_ids: [first.revisions[0].reason_revision_id], document_version_row_version: version.document_version_row_version })).rejects.toMatchObject({
+    status: 409, code: 'REASON_INCOMPLETE', message: `기준 초과 갭 ${missing.length}건의 소명이 누락되었습니다.`,
+    details: missing.map(({ gap_cell_id }) => ({ gap_cell_id })),
+  })
+  expect(versionOf('led-a', 3)).toEqual(version)
+  expect(await api.reasons(id)).toEqual(before)
+  expect(server.db.reviewEvents.some((event) => event.document_version_id === id && event.review_event_action === REVIEW_ACTION.SUBMIT)).toBe(false)
+})
+
+test('검토 요청을 수락한 버전은 소명 저장이나 검토 재요청을 할 수 없다', async () => {
+  const { version } = await submitAllReasons()
+  const id = version.document_version_id
+  const [reason] = await api.reasons(id)
+
+  await expect(api.saveReason(id, { reason_revision_content: '변경', gap_cell_ids: reason.links.map((link) => link.gap_cell_id) })).rejects.toMatchObject({ status: 409, code: 'CONFLICT' })
+  await expect(api.requestReview(id, { reason_revision_ids: [], document_version_row_version: version.document_version_row_version })).rejects.toMatchObject({ status: 409, code: 'CONFLICT' })
+  expect(server.db.reviewEvents.filter((event) => event.document_version_id === id && event.review_event_action === REVIEW_ACTION.SUBMIT)).toHaveLength(1)
 })
 
 test('조직 담당자가 갭 셀을 묶어 소명을 저장하고 검토를 요청한다', async () => {
@@ -191,14 +266,19 @@ test('조직 담당자가 갭 셀을 묶어 소명을 저장하고 검토를 요
 
   const all = await api.reasons(v3.document_version_id)
   const result = await api.requestReview(v3.document_version_id, { reason_revision_ids: all.flatMap((r) => r.revisions.map((x) => x.reason_revision_id)), document_version_row_version: v3.document_version_row_version })
-  expect(result.event.review_event_action).toBe('SUBMIT')
+  expect(result.event.review_event_action).toBe(REVIEW_ACTION.SUBMIT)
+  expect(result.version.document_version_workflow_status).toBe(WORKFLOW.PENDING)
   expect((await api.reasons(v3.document_version_id)).every((r) => r.revisions[0].reason_revision_submitted_at != null)).toBe(true)
 })
 
-test('소명 정리본은 조직 소명과 따로 보존된다', async () => {
-  const [first] = await api.reasons(versionOf('led-a', 3).document_version_id)
+test('소명 정리본은 검토 큐에서만 쓰고, 조직 소명과 따로 보존된다', async () => {
+  const id = versionOf('led-a', 3).document_version_id
+  const [first] = await api.reasons(id)
+  const input = { based_on_reason_revision_id: first.revisions[0].reason_revision_id, reason_revision_content: '일정 조정, 연간 총액 변동 없음' }
+  expect(await codeOf(api.savePlanningRevision(first.reason.gap_reason_id, input))).toBe('CONFLICT')
+  addReviewEvent(server.db, { versionId: id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: 'u-a1', at: '2026-11-08T09:00:00Z' })
 
-  const saved = await api.savePlanningRevision(first.reason.gap_reason_id, { based_on_reason_revision_id: first.revisions[0].reason_revision_id, reason_revision_content: '일정 조정, 연간 총액 변동 없음' })
+  const saved = await api.savePlanningRevision(first.reason.gap_reason_id, input)
 
   expect(saved.revisions.map((r) => r.reason_revision_content)).toEqual(['외주 일정 앞당김(예시)', '일정 조정, 연간 총액 변동 없음'])
 })
