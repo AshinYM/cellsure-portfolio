@@ -228,6 +228,11 @@ test('경영기획이 정리본을 따로 저장하고 파일 전체를 승인�
   expect(await screen.findByText(/승인했습니다. ORG-A의 현재 반영 버전은 v3입니다/)).toBeTruthy()
   expect(await screen.findByRole('button', { name: '승인 철회' })).toBeTruthy()
   expect(server.db.versions.find((v) => v.document_version_id === id)?.document_version_workflow_status).toBe(WORKFLOW.APPROVED)
+
+  // 승인 뒤에도 저장한 정리본과 원문은 읽을 수 있고, 고치는 칸은 없다.
+  expect(screen.getByText('일정 조정, 연간 총액 변동 없음')).toBeTruthy()
+  expect(screen.queryByLabelText('소명 정리본')).toBeNull()
+  expect(screen.queryByRole('button', { name: '정리본 저장' })).toBeNull()
 })
 
 test('반려는 사유를 적어야 하고, 승인은 철회할 수 있다', async () => {

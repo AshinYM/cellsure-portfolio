@@ -24,7 +24,8 @@ type Props = {
 type Decision = 'approve' | 'reject' | 'revoke'
 
 /** 소명 원문은 읽기 전용으로 두고, 경영기획 정리본을 따로 저장한다(FR-M3-11). */
-function ReasonDetail({ view, reload }: { view: ReasonView; reload: () => void }) {
+/** 고른 소명의 원문과 정리본. 정리본은 검토 큐에서만 쓰고(BE도 큐가 아니면 409), 그 밖에는 저장된 정리본을 읽기만 한다. */
+function ReasonDetail({ view, reload, editable }: { view: ReasonView; reload: () => void; editable: boolean }) {
   const { original, planning } = splitRevisions(view)
   const [draft, setDraft] = useState(planning?.reason_revision_content ?? original?.reason_revision_content ?? '')
   const save = useAction()
@@ -39,13 +40,21 @@ function ReasonDetail({ view, reload }: { view: ReasonView; reload: () => void }
     <>
       <p className="label muted" style={{ marginBottom: 4 }}>조직 소명 원문 · {amountSummary(view)}</p>
       <p className="quote" style={{ marginBottom: 12 }}>{original.reason_revision_content}</p>
-      <Field label="소명 정리본" hint={planning ? `${formatDateTime(planning.reason_revision_written_at)} 저장본` : '처음에는 조직 소명을 불러옵니다. 고쳐서 따로 저장하세요.'} error={save.error}>
-        {(props) => <textarea {...props} value={draft} onChange={(event) => setDraft(event.target.value)} />}
-      </Field>
-      <div className="row-actions">
-        <button type="button" className="btn primary" disabled={save.busy || draft.trim() === ''} onClick={savePlanning}>{save.busy ? '저장하는 중…' : '정리본 저장'}</button>
-        <button type="button" className="btn quiet" onClick={() => setDraft(original.reason_revision_content)}>원문 다시 불러오기</button>
-      </div>
+      {!editable && planning && (
+        <>
+          <p className="label muted" style={{ marginBottom: 4 }}>소명 정리본 · {formatDateTime(planning.reason_revision_written_at)} 저장본</p>
+          <p className="quote">{planning.reason_revision_content}</p>
+        </>
+      )}
+      {editable && <>
+        <Field label="소명 정리본" hint={planning ? `${formatDateTime(planning.reason_revision_written_at)} 저장본` : '처음에는 조직 소명을 불러옵니다. 고쳐서 따로 저장하세요.'} error={save.error}>
+          {(props) => <textarea {...props} value={draft} onChange={(event) => setDraft(event.target.value)} />}
+        </Field>
+        <div className="row-actions">
+          <button type="button" className="btn primary" disabled={save.busy || draft.trim() === ''} onClick={savePlanning}>{save.busy ? '저장하는 중…' : '정리본 저장'}</button>
+          <button type="button" className="btn quiet" onClick={() => setDraft(original.reason_revision_content)}>원문 다시 불러오기</button>
+        </div>
+      </>}
     </>
   )
 }
@@ -142,8 +151,7 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
       <section className="section">
         <h2>소명<small>누르면 연결된 셀이 강조됩니다</small></h2>
         <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
-        {/* 정리본은 검토 큐에 들어온 소명에만 쓴다(BE도 큐가 아니면 409). */}
-        {selectedReason && stage === REVIEW_STAGE.IN_QUEUE && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} /></div>}
+        {selectedReason && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} editable={stage === REVIEW_STAGE.IN_QUEUE} /></div>}
       </section>
       <section className="section">
         <h2>갭 셀</h2>

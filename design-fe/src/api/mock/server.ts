@@ -1,5 +1,5 @@
 // fetch 자리에 끼우는 목 서버. OpenAPI 경로·봉투·오류 코드를 따른다. 파일을 실제로 읽거나 만들지는 않는다.
-import { REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
+import { GAP_KIND, REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
 import { exceedingGaps, REVIEW_STAGE, reviewStage } from '../../domain/reviewStage'
 import { API_BASE } from '../client'
 import type * as S from '../schema'
@@ -360,10 +360,11 @@ function gapOverview(ctx: Ctx): S.GapOverview {
   requirePlanning(ctx)
   const { db, query } = ctx
   const empty: S.GapOverview = { comparisons: [], gaps: [], cells: [], rows: [] }
-  // 계획비 말고 다른 비교 기준(전월·전분기·전년)은 합성 데이터에 해당 블록이 없어 빈 결과다.
-  if ((query.get('comparison_basis') ?? 'PLAN') !== 'PLAN') return empty
+  // BE와 같게: 기준을 생략하면 저장된 두 갭, PLAN이면 계획비만. 다른 기준(전월·전분기·전년)은 합성 데이터에 블록이 없어 빈 결과다.
+  const basis = query.get('comparison_basis')
+  if (basis && basis !== 'PLAN') return empty
   const organizationId = query.get('organization_id')
-  const kind = query.get('comparison_kind')
+  const kind = basis === 'PLAN' ? GAP_KIND.PLAN : query.get('comparison_kind')
   const month = query.get('period_month')
   const cellById = new Map(db.cells.map((cell) => [cell.cell_value_id, cell]))
   return db.targets.filter((t) => t.collection_cycle_id === query.get('collection_cycle_id')).reduce((result, target) => {

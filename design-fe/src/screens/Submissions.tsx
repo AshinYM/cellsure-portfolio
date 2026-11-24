@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Dialog, Empty, Guide, Page, Status, useAction, useToast } from '../components/ui'
+import { Async, Banner, Dialog, Empty, Guide, Page, Status, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { label, WORKFLOW } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 import { QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
 import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
+import { pendingBaselines } from './pendingBaselines'
 
 
 function reasonProgress(row: Row): string {
@@ -102,6 +104,23 @@ function Filters({ rows, filter, onChange, isPlanning }: FilterProps) {
   )
 }
 
+/** 회차 없는 연초 기준선은 회차 제출 목록에 없지만 검토 큐다. 경영기획이 놓치지 않게 따로 알린다. */
+function BaselineNotice() {
+  const { orgName } = useSession()
+  const state = useAsync(pendingBaselines, [])
+  if (state.error != null) return <p className="muted" role="alert">연초 기준선 검토 대기를 불러오지 못했습니다. {errorMessage(state.error)}</p>
+  const baselines = state.data ?? []
+  if (baselines.length === 0) return null
+  return (
+    <Banner tone="info">
+      회차 없는 연초 기준선 {baselines.length}건이 {QUEUE_LABEL}에 있습니다.{' '}
+      {baselines.map(({ ledger, version }) => (
+        <Link key={version.document_version_id} to={`/versions/${version.document_version_id}/gaps`} aria-label={`${orgName(ledger.organization_id)} 연초 기준선 검토하기`}>{ledger.ledger_name} v{version.document_version_version_no}</Link>
+      ))}
+    </Banner>
+  )
+}
+
 function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean; onPing: (row: Row) => void }) {
   if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn tonal" to={submissionUploadPath(row.submission)}>업로드</Link>
   const versionPath = `/versions/${row.latest.document_version_id}`
@@ -150,6 +169,7 @@ export function Submissions() {
           if (rows.length === 0) return <Empty title="이 회차의 제출 대상이 없습니다" />
           return (
             <>
+              {isPlanning && <BaselineNotice />}
               <Summary rows={rows} isPlanning={isPlanning} />
               <Filters rows={rows} filter={filter} onChange={setFilter} isPlanning={isPlanning} />
               {filter.status === MINE && !rows.some((row) => needsMe(row, isPlanning)) ? (

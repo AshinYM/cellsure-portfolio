@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Cycle, Grid, Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
@@ -11,6 +12,7 @@ import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
 import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
 import { ApprovedAmounts, monthsOf } from './aggregateShared'
+import { pendingBaselines, type PendingBaseline } from './pendingBaselines'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
 const PLAN_GAP_LIMIT = 5
@@ -81,13 +83,14 @@ function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions:
   )
 }
 
-function ReviewQueue({ rows, back }: { rows: Row[]; back: Back }) {
+function ReviewQueue({ rows, baselines, back }: { rows: Row[]; baselines: PendingBaseline[]; back: Back }) {
+  const { orgName } = useSession()
   const waiting = rows.filter((row) => needsMe(row, true))
   return (
     <section className="home-section" aria-labelledby="home-review">
       <header className="home-section-head"><h2 id="home-review">제출 검토</h2></header>
       <nav className="submission-links" aria-label="제출 상태">
-        <Link to="/submissions?status=mine"><span>검토 큐</span>{' '}<strong>{waiting.length}건</strong><Icon name="chevron-right" size={16} /></Link>
+        <Link to="/submissions?status=mine"><span>검토 큐</span>{' '}<strong>{waiting.length + baselines.length}건</strong><Icon name="chevron-right" size={16} /></Link>
         {waiting.length > 0 && <ul className="review-queue">{waiting.map((row) => {
           const version = row.latest!
           return <li key={row.submission.target.cycle_target_id}>
@@ -97,6 +100,14 @@ function ReviewQueue({ rows, back }: { rows: Row[]; back: Back }) {
             </Link>
           </li>
         })}</ul>}
+        {baselines.length > 0 && <ul className="review-queue">{baselines.map(({ ledger, version }) => (
+          <li key={version.document_version_id}>
+            <Link to={`/versions/${version.document_version_id}/gaps`} state={{ back }} aria-label={`${orgName(ledger.organization_id)} 연초 기준선 검토하기`}>
+              <span><b>{ledger.ledger_name}</b><small>v{version.document_version_version_no} · 연초 기준선</small></span>
+              <span className="review-queue-action">검토하기 <Icon name="chevron-right" size={16} /></span>
+            </Link>
+          </li>
+        ))}</ul>}
         <Link to="/submissions?status=미제출"><span>미제출</span>{' '}<strong>{rows.filter((row) => !row.latest).length}건</strong><Icon name="chevron-right" size={16} /></Link>
       </nav>
       <div className="queue-footer">
@@ -116,6 +127,7 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
     return toGaps(overview, reasons).filter((gap) => gap.plan && gap.periodKind === 'MONTH' && gap.valueKind === 'AMOUNT')
   }, [id])
   const submissions = useAsync(() => api.submissions(id), [id])
+  const baselines = useAsync(pendingBaselines, [])
   const preferred = cycle.collection_cycle_collection_month
   const availableMonths = monthsOf([
     ...(aggregate.data?.values ?? []).map(({ period_month }) => ({ period_month: `${formatMonth(period_month)}-01` })),
@@ -125,7 +137,7 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
   const { month, defaultMonth, setSelected } = useAmountMonth(months, preferred, params.get('month') ?? '')
   const back = month === defaultMonth ? BACK : { ...BACK, to: `/home?month=${formatMonth(month)}` }
   const rows = (submissions.data ?? []).map((submission) => toRow(submission, orgName(submission.ledger.organization_id), orgMembers(submission.ledger.organization_id)))
-  const reviewCount = rows.filter((row) => needsMe(row, true)).length
+  const reviewCount = rows.filter((row) => needsMe(row, true)).length + (baselines.data?.length ?? 0)
   return (
     <div className="finance-home planning-home">
       <div className="planning-period">
@@ -137,7 +149,8 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
         <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month))} submissions={submissions.data ?? []} month={month} back={back} />}</Async>
       </div>
       <aside className="finance-review">
-        <Async state={submissions}>{() => rows.length ? <ReviewQueue rows={rows} back={back} /> : <NoTargets />}</Async>
+        <Async state={submissions}>{() => rows.length ? <ReviewQueue rows={rows} baselines={baselines.data ?? []} back={back} /> : <NoTargets />}</Async>
+        {baselines.error != null && <p className="muted" role="alert">연초 기준선 검토 대기를 불러오지 못했습니다. {errorMessage(baselines.error)}</p>}
       </aside>
     </div>
   )
@@ -186,7 +199,7 @@ function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) 
             <tr key={cell.cell_value_id}>
               <th scope="row">{row?.data_row_account_key ?? '계정 미확정'}<small>{sheets.get(row?.version_sheet_id ?? '')} · {cell.cell_value_source_cell}</small></th>
               <td>{label(cell.cell_value_value_type)}</td>
-              <td className="num amount-focus">{formatAmount(cell.cell_value_normalized_value)} <small>{cell.cell_value_unit_code}</small></td>
+              <td className="num amount-focus">{formatAmount(cell.cell_value_normalized_value)} <small>{label(cell.cell_value_unit_code)}</small></td>
             </tr>
           ))}</tbody>
         </table>

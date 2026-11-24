@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
-import { addReviewEvent } from '../api/mock/db'
+import { addReviewEvent, addVersion } from '../api/mock/db'
 import { installMockServer } from '../api/mock/server'
 import type { GapCell, Submission } from '../api/schema'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
@@ -332,4 +332,24 @@ test('조직 홈은 기준 초과 갭 기준으로 남은 소명 칸을 세고 �
   } finally {
     spy.mockRestore()
   }
+})
+
+test('회차 없는 연초 기준선 검토 대기본도 경영기획 홈의 검토 큐에 보인다', async () => {
+  const server = installMockServer()
+  const { version } = addVersion(server.db, { ledgerId: 'led-d', uploaderId: 'u-d1', comment: '연초 계획 기준선', createdAt: '2026-11-09T09:00:00+09:00', fileName: 'ORG_D_기준선.xlsx', cycleTargetId: null, sheets: [] })
+  renderApp('/home', 'u-p1', server)
+
+  const queue = await screen.findByRole('region', { name: '제출 검토' })
+  const link = await within(queue).findByRole('link', { name: 'ORG-D 연초 기준선 검토하기' })
+  expect(link.getAttribute('href')).toBe(`/versions/${version.document_version_id}/gaps`)
+  expect(link.textContent).toContain('연초 기준선')
+})
+
+test('제출 현황도 회차 없는 연초 기준선 검토 대기본을 경영기획에게 알리고 검토로 잇는다', async () => {
+  const server = installMockServer()
+  const { version } = addVersion(server.db, { ledgerId: 'led-d', uploaderId: 'u-d1', comment: '연초 계획 기준선', createdAt: '2026-11-09T09:00:00+09:00', fileName: 'ORG_D_기준선.xlsx', cycleTargetId: null, sheets: [] })
+  renderApp('/submissions', 'u-p1', server)
+
+  const link = await screen.findByRole('link', { name: 'ORG-D 연초 기준선 검토하기' })
+  expect(link.getAttribute('href')).toBe(`/versions/${version.document_version_id}/gaps`)
 })
