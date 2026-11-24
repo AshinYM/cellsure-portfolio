@@ -27,6 +27,7 @@ export const NAV: NavGroup[] = [
       { to: '/scenarios', name: '시나리오', about: '시점별 집계를 저장하고 비교', icon: 'scenarios' },
       { to: '/settings', name: '설정', about: '갭 기준과 Ping 수신자', icon: 'settings' },
       { to: '/users', name: '사용자 관리', about: '역할과 담당 조직 지정', icon: 'users' },
+      ...(import.meta.env.DEV ? [{ to: '/agent', name: 'Agent', about: 'Ping-Pong 현황과 에이전트 대화', icon: 'search' as const }] : []),
     ],
   },
   { title: GROUP.CHECK, planningOnly: true, items: [{ to: '/validation', name: '검증 결과', about: '인식 정확도 측정 기록', icon: 'validation' }] },

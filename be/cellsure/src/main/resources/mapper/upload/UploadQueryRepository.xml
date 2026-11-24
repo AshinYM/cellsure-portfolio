@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 업로드의 양식 개정·원장·제출 대상 조회 -->
+<mapper namespace="com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository">
+
+    <select id="findLatestConfirmedTemplateRevisionId" resultType="long">
+        select template_revision_id from template_revisions
+        where template_id = #{templateId} and template_revision_status = 'CONFIRMED'
+        order by template_revision_revision_no desc limit 1
+    </select>
+
+    <select id="findLedgerAttribution"
+            resultType="com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository$LedgerAttribution">
+        select l.template_id, l.ledger_planning_year as planning_year,
+               l.plan_review_event_id is not null as plan_approved, t.template_workflow_scope as workflow_scope
+        from ledgers l join templates t on t.template_id = l.template_id
+        where l.ledger_id = #{id}
+    </select>
+
+    <select id="findTargetAttribution"
+            resultType="com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository$TargetAttribution">
+        select t.ledger_id, c.collection_cycle_planning_year as planning_year,
+               c.collection_cycle_status = 'OPEN' as cycle_open
+        from cycle_targets t join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
+        where t.cycle_target_id = #{id}
+    </select>
+</mapper>

@@ -51,16 +51,34 @@ test('시트 탭으로 원본 시트를 바꾼다', async () => {
   expect(cell('B1').textContent).toBe('제품매출')
 })
 
+test('인식 결과에서 같은 버전의 원본 엑셀을 요청하고 실패 이유를 표시한다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  const source = vi.spyOn(api, 'source').mockRejectedValue(new Error('원본 파일을 찾지 못했습니다.'))
+  renderApp(`/versions/${id}/recognition`, 'u-a1', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: '원본 엑셀 내려받기' }))
+
+  expect(source).toHaveBeenCalledWith(id)
+  expect((await screen.findByRole('alert')).textContent).toContain('원본 파일을 찾지 못했습니다.')
+})
+
 test('조직 담당자가 갭 셀을 끌어서 묶어 소명을 저장하고 검토를 요청한다', async () => {
   const server = installMockServer()
   renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
   await screen.findByText(/가운데/)
+  const grid = screen.getByRole('grid')
+  const readWidths = () => Array.from(grid.querySelectorAll('col'), (column) => column.style.width)
+  const initialWidths = readWidths()
   expect(cell('E1').getAttribute('aria-label')).toContain('계획 대비 갭, 추정 변경 갭')
 
   fireEvent.mouseDown(cell('E3'))
   fireEvent.mouseEnter(cell('F3'))
   fireEvent.mouseUp(window)
   expect(screen.getByText('선택 2칸')).toBeTruthy()
+  expect(initialWidths.length).toBeGreaterThan(1)
+  expect(initialWidths.every((width) => width.endsWith('px'))).toBe(true)
+  expect(readWidths()).toEqual(initialWidths)
 
   fireEvent.change(screen.getByLabelText('소명'), { target: { value: '5월 캠페인을 4월로 앞당김' } })
   fireEvent.click(screen.getByRole('button', { name: '소명 저장(셀 연결)' }))

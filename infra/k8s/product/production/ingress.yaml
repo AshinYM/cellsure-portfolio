@@ -2,6 +2,8 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: cellsure-web
+  annotations:
+    nginx.ingress.kubernetes.io/whitelist-source-range: CAMPUS_CIDR_REQUIRED
 spec:
   ingressClassName: nginx
   tls:

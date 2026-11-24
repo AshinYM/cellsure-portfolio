@@ -80,6 +80,49 @@ test.each(['memo.txt', '월별.xlsb'])('지원하지 않는 파일(%s)은 요청
   }
 })
 
+test('기준선 업로드에서 파일 차단 사유와 자동 검토 대기를 안내한다', async () => {
+  renderApp('/upload', 'u-a1')
+
+  expect(await screen.findByText(/올리면 바로 경영기획 검토 대기로 넘어갑니다/)).toBeTruthy()
+  expect(screen.getByText(/어느 시트·칸인지 알려 줍니다/)).toBeTruthy()
+})
+
+test.each(['파일 선택', '드롭'])('%s에서 20MB 초과 회신 파일은 서버로 보내지 않는다', async (method) => {
+  renderApp('/upload?ledger=led-a', 'u-a1')
+  await screen.findByText(/회차에 제출합니다/)
+  const upload = vi.spyOn(api, 'upload')
+  try {
+    const file = new File(['synthetic'], '월별.xlsx')
+    Object.defineProperty(file, 'size', { value: 21 * 1024 * 1024 })
+    const picker = screen.getByLabelText('회신 파일')
+    if (method === '파일 선택') {
+      fireEvent.change(picker, { target: { files: [file] } })
+    } else {
+      fireEvent.drop(picker.closest('label')!, { dataTransfer: { files: [file] } })
+    }
+
+    expect(screen.getByRole('alert').textContent).toContain('20MB 이하만 올릴 수 있습니다')
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: '업로드' })
+    expect(button.disabled).toBe(true)
+    fireEvent.submit(button.form!)
+    expect(upload).not.toHaveBeenCalled()
+
+    const limitFile = new File(['synthetic'], '월별.xlsx')
+    Object.defineProperty(limitFile, 'size', { value: 20 * 1024 * 1024 })
+    fireEvent.change(picker, { target: { files: [limitFile] } })
+    expect(screen.queryByText('20MB 이하만 올릴 수 있습니다.')).toBeNull()
+    expect(button.disabled).toBe(false)
+  } finally {
+    upload.mockRestore()
+  }
+})
+
+test('계정 버튼의 접근성 이름에 화면에 보이는 담당 범위가 들어간다', async () => {
+  renderApp('/home')
+
+  expect(await screen.findByRole('button', { name: /경영기획 · 전체 조직/ })).toBeTruthy()
+})
+
 test('검토 흐름이 없는 양식은 고를 원장이 없다고 알린다', async () => {
   renderApp('/upload', 'u-a1')
 
@@ -629,11 +672,14 @@ test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
   expect(screen.queryByRole('link', { name: '사용자 관리' })).toBeNull()
 })
 
-test('목업이던 Agent 미리보기 화면은 없다', async () => {
-  renderApp('/agent')
-
-  expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'Agent 미리보기' })).toBeNull()
+test('운영 환경에서 Agent 준비 화면 주소는 열리지 않는다', async () => {
+  vi.stubEnv('DEV', false)
+  try {
+    renderApp('/agent')
+    expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 보지 못한다', async () => {
@@ -724,7 +770,7 @@ test('내비는 화면마다 이름과 무엇을 하는 곳인지를 함께 적�
   expect(link.getAttribute('aria-current')).toBe('page')
   expect(screen.getByRole('banner').textContent).not.toContain('경영기획/전사 집계')
   expect(screen.getByRole('banner').textContent).toContain('2026년 11월 회차')
-  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인된 숫자만 합치고')
+  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인 금액 합계')
 })
 
 test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 있다', async () => {

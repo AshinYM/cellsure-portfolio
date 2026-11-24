@@ -5,22 +5,22 @@
 
 CELL-24·CELL-123 / FR-M8-01·05의 제품 배포 설정이다.
 
-## 캠퍼스 kubectl 배포
+## 캠퍼스 러너 배포
 
-2026-11-19부터 캠퍼스 네트워크에서 `kubectl`로 운영 워크로드를 관리한다.
-기존 워크로드는 [운영 Kustomize](production/)의 동일한 이름과 네임스페이스로 이어서 관리한다.
+캠퍼스 러너에서 GitHub OIDC로 인증한 뒤 [운영 Kustomize](production/)를 사용한다.
+기존 워크로드의 이름과 네임스페이스를 유지한다.
 운영 overlay는 FE·BE Deployment와 Service, Ingress를 묶고 FE·BE의 복제본을 각각 1개로 선언한다.
 배포 순서와 확인 명령은 [배포 점검과 복구 리허설](../../docs/deployment-operations.md)을 따른다.
 
-[`first-release`](first-release/)는 운영 구성의 공통 기반이다. 이미지 digest는 이 경로의 FE·BE 매니페스트에서
-갱신한다. 이 기반을 단독으로 적용하면 복제본이 0개가 되므로 운영에는 `production` 경로를 사용한다.
+[`first-release`](first-release/)는 운영 구성의 공통 기반이다. 운영 overlay는 이 기반의 이미지와
+pull Secret을 덮어쓴다. 배포 스크립트는 렌더링 결과에 ECR 이미지 digest와 캠퍼스 허용 IP 대역을 넣는다.
 
 ## 구성
 
 - `/` → `cellsure-frontend:80` → Nginx 컨테이너8080. SPA 새로고침을 지원한다.
 - `/api` → `cellsure-backend:8080`. `/api`를 떼거나 callback 경로를 rewrite하지 않는다.
-- `g1-3.skala-gj.com`, 기존 인증서 Secret `team-tls`를 사용한다.
-- FE·BE는 내부 `ClusterIP` Service를 사용한다. 이미지 pull에는 `harbor-cred`를 사용한다.
+- `nginx` Ingress의 캠퍼스 허용 대역 제한과 `g1-3.skala-gj.com`의 기존 인증서 `team-tls`를 사용한다.
+- FE·BE는 내부 `ClusterIP` Service를 사용한다. ECR 이미지는 클러스터 노드 권한으로 가져온다.
 - 백엔드는 [기존 템플릿](../backend.yaml.example)의 RDS·OAuth Secret 및 S3 ConfigMap·IRSA 참조를 재사용한다.
 - 현재 FE requests는 50m/64Mi, limits는 200m/128Mi이며 BE requests는 300m/768Mi,
   limits는 700m/1Gi이다. 롤링 배포 전에는 [팀 쿼터](../../docs/deployment-operations.md#배포-전에-확인할-팀-쿼터)를 확인한다.
@@ -70,9 +70,8 @@ dry-run 결과는 스키마·admission 검증이며 실제 이미지 pull·앱 �
 
 ## 실제 기동 전 조건
 
-1. [제품 이미지 CI](../../docs/product-images.md)의 성공한 main 실행에서 FE·BE amd64 이미지의
-   Harbor 게시와 Summary의 digest를 확인한다.
-   첫 동기화 경로에는 확인한 digest를 고정한다. 이미지가 바뀌면 새 digest와 CI를 확인한다.
+1. [제품 이미지 CI](../../docs/product-images.md)의 캠퍼스 러너 설정을 확인한다.
+   배포 후에는 성공한 main 실행 Summary의 FE·BE ECR digest와 기동 결과를 확인한다.
 2. 별도 테스트 DB에서 PostgreSQL18·Flyway·앱 기동을 검증하고, 운영 RDS의 기존 데이터·
    백업/복구·스키마 초기화 및 마이그레이션 적용 절차를 확정한다. Secret만 연결하고
    앱을 기동해도 Flyway가 DB를 변경할 수 있으므로 사전 확인 없이 기동하지 않는다.
@@ -89,7 +88,7 @@ RDS·버킷·인증서를 만들거나 삭제하지 않는다. 현재 준비 단
 
 ## 운영과 종료
 
-다음 `kubectl apply -k`에서 Git에 선언된 설정이 반영된다. 운영 설정 변경은 Git에 남긴다.
+운영 설정 변경은 Git에서 검토하고 캠퍼스 러너에서 적용한다.
 롤백에는 검증된 이전 배포 커밋을 사용한다. 이전 이미지로
 되돌리는 것만으로 DB 마이그레이션까지 되돌려졌다고 가정하지 않는다.
 

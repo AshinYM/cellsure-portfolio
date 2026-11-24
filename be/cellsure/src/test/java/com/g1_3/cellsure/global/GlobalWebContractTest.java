@@ -31,6 +31,7 @@ import com.g1_3.cellsure.global.config.JacksonConfig;
 import com.g1_3.cellsure.global.entity.RowVersions;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
+import com.g1_3.cellsure.global.error.ErrorDetail;
 import com.g1_3.cellsure.global.response.ApiResponse;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -70,6 +71,25 @@ class GlobalWebContractTest {
                 .andExpect(jsonPath("$.data").isEmpty())
                 .andExpect(jsonPath("$.error.code").value("SELF_REVIEW_FORBIDDEN"))
                 .andExpect(jsonPath("$.meta").isEmpty());
+    }
+
+    @Test
+    void 업로드_차단은_422와_UPLOAD_BLOCKED_및_위치별_details로_나간다() throws Exception {
+        mockMvc.perform(get("/test/blocked"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("UPLOAD_BLOCKED"))
+                .andExpect(jsonPath("$.error.details.length()").value(2))
+                .andExpect(jsonPath("$.error.details[0].issue_type").value("CODE_NOT_FOUND"))
+                .andExpect(jsonPath("$.error.details[0].sheet").value("OpEx"))
+                .andExpect(jsonPath("$.error.details[0].cell").value("J7"))
+                .andExpect(jsonPath("$.error.details[0].message").value("코드표에 없는 예산코드입니다."))
+                .andExpect(jsonPath("$.error.details[1].cell").isEmpty());
+    }
+
+    @Test
+    void details가_없는_오류에는_details_필드가_없다() throws Exception {
+        mockMvc.perform(get("/test/self-review"))
+                .andExpect(jsonPath("$.error.details").doesNotExist());
     }
 
     @Test
@@ -147,6 +167,13 @@ class GlobalWebContractTest {
         @GetMapping("/test/page")
         ApiResponse<List<String>> page() {
             return ApiResponse.page(List.of("a", "b"), null);
+        }
+
+        @GetMapping("/test/blocked")
+        ApiResponse<Void> blocked() {
+            throw new BusinessException(ErrorCode.UPLOAD_BLOCKED, "형식 오류 2건", List.of(
+                    new ErrorDetail("CODE_NOT_FOUND", "OpEx", "J7", "코드표에 없는 예산코드입니다."),
+                    new ErrorDetail("SHEET_MISSING", "매출", null, "시트가 없습니다.")));
         }
 
         @GetMapping("/test/self-review")

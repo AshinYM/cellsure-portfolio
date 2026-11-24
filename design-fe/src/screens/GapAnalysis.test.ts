@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Cell, DataRow, GapCell, GapOverview, Submission } from '../api/schema'
 import { GAP_KIND } from '../domain/codes'
-import { reviewPath, toGaps } from './GapAnalysis'
+import { reviewPath, toGaps } from '../domain/gapOverview'
 
 const row = { data_row_id: 'r1', version_sheet_id: 'sheet-1', organization_id: 'org-a', data_row_account_key: '외주용역비' } as DataRow
 const cell = (id: string, value: string) => ({ cell_value_id: id, data_row_id: 'r1', cell_value_source_cell: 'E1', cell_value_period_start: '2026-04-01', cell_value_unit_code: '천원', cell_value_normalized_value: value }) as Cell
