@@ -285,6 +285,7 @@ function savePolicy(ctx: Ctx): S.GapPolicy {
   const threshold = (value: unknown) => (value == null || value === '' ? null : String(value))
   const [rate, amount] = [threshold(json.gap_policy_rate_threshold), threshold(json.gap_policy_amount_threshold)]
   if ([rate, amount].some((v) => v != null && !(Number(v) >= 0))) fail(400, 'INVALID_REQUEST', '기준값은 0 이상의 숫자로 적으세요.')
+  if (rate == null && amount == null) fail(400, 'INVALID_REQUEST', '증감률과 금액 기준 가운데 하나는 적으세요.')
   const planned: S.GapPolicy = { ...policy, gap_policy_id: nextId(db, 'policy'), gap_policy_revision_no: db.policies.length + 1, gap_policy_rate_threshold: rate, gap_policy_amount_threshold: amount, gap_policy_threshold_operator: String(json.gap_policy_threshold_operator ?? policy.gap_policy_threshold_operator), app_user_id: me.app_user_id, gap_policy_created_at: now() }
   db.policies = [...db.policies, planned]
   db.plannedPolicyId = planned.gap_policy_id
@@ -308,9 +309,13 @@ function savePingSettings(ctx: Ctx): S.PingSettings {
       ? { ...m, organization_member_receive_ping: input.organization_member_receive_ping, organization_member_row_version: m.organization_member_row_version + 1, organization_member_updated_at: now() }
       : m
   })
-  db.policies = db.policies.map((p) => (p.gap_policy_id === policy.gap_policy_id ? { ...p, gap_policy_ping_rules: (json.gap_policy_ping_rules ?? {}) as Record<string, unknown> } : p))
+  // BE처럼 리마인드 규칙은 새 정책 개정(다음 회차)으로 남기고 회차에 연결된 현재 정책은 바꾸지 않는다. 응답 policy는 새 개정이다.
+  const base = db.policies.find((p) => p.gap_policy_id === db.plannedPolicyId) ?? policy
+  const revised: S.GapPolicy = { ...base, gap_policy_id: nextId(db, 'policy'), gap_policy_revision_no: db.policies.length + 1, gap_policy_ping_rules: (json.gap_policy_ping_rules ?? {}) as Record<string, unknown>, app_user_id: me.app_user_id, gap_policy_created_at: now() }
+  db.policies = [...db.policies, revised]
+  db.plannedPolicyId = revised.gap_policy_id
   audit(db, me, 'Ping 수신자·리마인드 변경', String(cycleId))
-  return pingSettings(db, cycleId)
+  return { ...pingSettings(db, cycleId), policy: revised }
 }
 
 function saveAdjustments(ctx: Ctx): S.Adjustment {
@@ -319,7 +324,7 @@ function saveAdjustments(ctx: Ctx): S.Adjustment {
   const cycleId = ctx.params[0]
   cyclePolicy(db, cycleId)
   const items = (Array.isArray(json.items) ? json.items : []) as S.AdjustmentItemInput[]
-  const valid = (item: S.AdjustmentItemInput) => /^\d{4}-\d{2}-01$/.test(item.adjustment_item_period_month) && /^-?\d+(\.\d+)?$/.test(item.adjustment_item_amount) && item.adjustment_item_reason.trim() !== ''
+  const valid = (item: S.AdjustmentItemInput) => /^\d{4}-(0[1-9]|1[0-2])$/.test(item.adjustment_item_period_month) && /^-?\d+(\.\d+)?$/.test(item.adjustment_item_amount) && item.adjustment_item_reason.trim() !== ''
   if (items.length === 0 || !items.every(valid)) fail(400, 'INVALID_REQUEST', '월, 금액, 근거를 모두 적으세요.')
   const previous = db.adjustmentSets.filter((s) => s.collection_cycle_id === cycleId).at(-1)
   const set: S.AdjustmentSet = { adjustment_set_id: nextId(db, 'adj'), collection_cycle_id: cycleId, adjustment_set_revision_no: (previous?.adjustment_set_revision_no ?? 0) + 1, app_user_id: me.app_user_id, adjustment_set_created_at: now() }
@@ -411,7 +416,7 @@ function consolidated(ctx: Ctx): S.ConsolidatedAggregate {
     used_versions: aggregate.used_versions, intercompany_elimination_applied: false,
     values: aggregate.values.map((value) => {
       const subsidiary = value.period_month === SUBSIDIARY_SAMPLE.month && (value.account_key === SUBSIDIARY_SAMPLE.account || value.account_key === null) ? SUBSIDIARY_SAMPLE.amount : 0
-      return { period_month: value.period_month, account_key: value.account_key, separate_amount: value.approved_amount, subsidiary_amount: dec(subsidiary), consolidated_amount: dec(Number(value.approved_amount ?? 0) + subsidiary) }
+      return { period_month: value.period_month, account_key: value.account_key, value_type: value.value_type, separate_amount: value.approved_amount, subsidiary_amount: dec(subsidiary), consolidated_amount: dec(Number(value.approved_amount ?? 0) + subsidiary) }
     }),
   }
 }

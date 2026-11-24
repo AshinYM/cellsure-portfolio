@@ -284,7 +284,7 @@ test('소명 정리본은 검토 큐에서만 쓰고, 조직 소명과 따로 �
 })
 
 test('Contingency를 같은 달에 다시 넣으면 그 달 값이 바뀌고 이력이 남는다', async () => {
-  await api.saveAdjustments(CYCLE_ID, { items: [{ adjustment_item_period_month: '2026-04-01', adjustment_item_amount: '0', adjustment_item_reason: '유보 해제' }] })
+  await api.saveAdjustments(CYCLE_ID, { items: [{ adjustment_item_period_month: '2026-04', adjustment_item_amount: '0', adjustment_item_reason: '유보 해제' }] })
 
   const row = (await api.aggregates(CYCLE_ID)).values.find((v) => v.period_month === '2026-04-01' && v.account_key === '외주용역비')
   expect(row?.total_amount).toBe('640')
