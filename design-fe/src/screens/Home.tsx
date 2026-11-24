@@ -8,8 +8,8 @@ import { Icon } from '../components/Icon'
 import { Async, Delta, Empty, Page, Status } from '../components/ui'
 import { GAP_KIND, label, WORKFLOW } from '../domain/codes'
 import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
-import { reviewPath, toGaps, type Back, type Gap } from './GapAnalysis'
-import { isPending, needsMe, submissionUploadPath, toRow, type Row } from './Submissions'
+import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
+import { isPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
 import { ApprovedAmounts, monthsOf } from './aggregateShared'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }

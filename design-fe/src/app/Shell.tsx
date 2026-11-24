@@ -79,9 +79,9 @@ function UserMenu({ scope }: { scope: string }) {
   const name = identity.user.app_user_display_name
   return (
     <>
-      <button type="button" className="userbtn" popoverTarget={id} aria-label={`${name} 계정 메뉴`}>
+      <button type="button" className="userbtn" popoverTarget={id} aria-labelledby={`${id}-account`}>
         <span className="avatar" aria-hidden="true">{name.slice(0, 1)}</span>
-        <span className="who"><b>{name}</b><span>{label(identity.user.app_user_role)} · {scope}</span></span>
+        <span className="who" id={`${id}-account`}><b>{name}</b><span>{label(identity.user.app_user_role)} · {scope}</span></span>
       </button>
       <div id={id} popover="auto" className="menu">
         <p className="menu-who"><b>{name}</b>{label(identity.user.app_user_role)} · {scope}</p>
