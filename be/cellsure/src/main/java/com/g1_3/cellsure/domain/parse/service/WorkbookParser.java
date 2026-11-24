@@ -136,8 +136,9 @@ public class WorkbookParser {
         try {
             return new XSSFWorkbook(file);
         } catch (IOException | RuntimeException e) {
-            // 파일 내용은 로그에 남기지 않는다.
-            log.info("xlsx로 열 수 없는 파일: {}", e.getClass().getSimpleName());
+            // 만든 프로그램(Excel·LibreOffice)마다 실패 원인이 달라 메시지를 남긴다(CELL-159).
+            // POI 메시지는 파일 구조 설명이라 셀 값이 없다. 스택은 남기지 않는다.
+            log.warn("xlsx로 열 수 없는 파일: {}: {}", e.getClass().getSimpleName(), e.getMessage());
             throw new BusinessException(ErrorCode.UNREADABLE_FILE,
                     ErrorCode.UNREADABLE_FILE.defaultMessage() + " 파일이 손상되었습니다.");
         }
