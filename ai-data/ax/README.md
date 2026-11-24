@@ -2,12 +2,13 @@
 
 AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검토)를 Agent로 돕는 코드다. 부서 Agent와 경영기획 Agent가 A2A로 협업하고, CellSure 작업은 MCP 도구로만 하며, LLM 호출은 AI Gateway를 거친다. 제출·승인·반려 같은 확정은 사람이 확인해야 실행된다.
 
-단계별로 쌓는다. 지금은 **2단계(tool calling 직접 구현)**까지 있다.
+단계별로 쌓는다. 지금은 **3단계(MCP 서버)**까지 있다.
 
 | 단계 | 내용 | 코드 |
 |---|---|---|
 | 2 | 프레임워크 없이 만든 tool calling 루프 + 조회 도구 3개 | `cellsure_ax/step02_tool_loop.py`, `cellsure_ax/tools.py` |
-| 3~ | MCP 서버, 사람 확인 단계, AI Gateway, A2A | 예정 |
+| 3 | CellSure MCP 서버(조회 도구 3개) + MCP 도구를 쓰는 Agent | `cellsure_ax/mcp_server.py`, `cellsure_ax/step03_mcp_agent.py` |
+| 4~ | 사람 확인 단계, AI Gateway, A2A | 예정 |
 
 ## 준비
 
@@ -36,12 +37,19 @@ I01 통합검증 세트(팀 내부 전용, Git 금지)를 레포 밖에 받아 �
 ## 실행
 
 ```bash
+# 2단계: 도구가 Agent 코드 안에 있음
 .venv/bin/python -m cellsure_ax.step02_tool_loop --user <조직B 담당 id> "지금 소명해야 할 갭이 있어?"
+
+# 3단계: MCP 서버를 띄우고(터미널 1) Agent가 HTTP로 붙음(터미널 2)
+.venv/bin/python -m cellsure_ax.mcp_server                       # http://127.0.0.1:8765/mcp
+.venv/bin/python -m cellsure_ax.step03_mcp_agent --user <조직B 담당 id> "소명할 갭이 있어?"
+# stdio로 띄울 때(MCP Inspector·데스크톱 앱): CELLSURE_USER_ID=<id> .venv/bin/python -m cellsure_ax.mcp_server --stdio
+
 .venv/bin/python -m unittest discover -s tests     # BE·모델 없이 도는 시험
 ```
 
 ## 원칙
 
-- Agent는 그 사용자 권한으로 BE를 부른다. 권한 확인은 프롬프트가 아니라 BE가 한다.
+- Agent는 그 사용자 권한으로 BE를 부른다. 권한 확인은 프롬프트가 아니라 BE가 한다. MCP 서버는 요청 헤더 `X-CellSure-User`(개발용)를 BE `X-User-Id`로 넘긴다. 운영에서는 OAuth 토큰 전달로 바꾼다.
 - 숫자는 도구 결과를 그대로 쓴다. 모델이 계산하거나 지어내지 않게 지침에 적는다.
 - 현업 원본·합성 데이터 파일·API 키를 이 폴더에 두지 않는다.
