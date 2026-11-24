@@ -381,3 +381,70 @@ test('검토하는 경영기획에게 없어진 줄의 갭은 옮겨 갈 칸이 
 
   expect((await screen.findByRole('button', { name: /^삭제/ })).getAttribute('aria-disabled')).toBe('true')
 })
+
+test('갭·소명 목록에서 화면 밖 셀을 고르면 가로·세로 모두 보이도록 스크롤하고, 이미 보이는 셀이면 움직이지 않는다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
+  const grid = await screen.findByRole('grid')
+  const scroller = screen.getByRole('tabpanel')
+  const widths = Array.from(grid.querySelectorAll('col'), (col) => Number.parseInt(col.style.width, 10))
+  const stickyWidth = widths[0]
+  const eIndex = 4 // A(0), B(1), C(2), D(3), E(4), F(5)
+  const eLeft = widths.slice(1, eIndex + 1).reduce((sum, w) => sum + w, 0)
+  const eWidth = widths[eIndex + 1]
+
+  Object.defineProperty(scroller, 'clientWidth', { value: 300, configurable: true })
+  Object.defineProperty(scroller, 'clientHeight', { value: 140, configurable: true })
+  scroller.scrollLeft = 0
+  scroller.scrollTop = 0
+
+  // 갭 셀 목록에서 오른쪽·아래쪽 셀(F3)을 누르면 가로·세로 모두 화면 안으로 들어온다.
+  const gapSection = screen.getByRole('heading', { name: /^갭 셀/ }).closest('section')!
+  fireEvent.click(within(gapSection).getByRole('button', { name: /^F3/ }))
+
+  const visibleWidth = 300 - stickyWidth
+  const fLeft = eLeft + eWidth
+  const fWidth = widths[6]
+  expect(scroller.scrollLeft).toBeGreaterThan(0)
+  expect(fLeft).toBeGreaterThanOrEqual(scroller.scrollLeft)
+  expect(fLeft + fWidth).toBeLessThanOrEqual(scroller.scrollLeft + visibleWidth)
+  expect(scroller.scrollTop).toBeGreaterThan(0)
+
+  // 이미 가로·세로 모두 완전히 보이는 셀(E3)을 고르면 현재 스크롤 위치를 바꾸지 않는다.
+  const keptLeft = eLeft - 12
+  const keptTop = scroller.scrollTop
+  scroller.scrollLeft = keptLeft
+  fireEvent.click(within(gapSection).getByRole('button', { name: /^E3/ }))
+
+  expect(scroller.scrollLeft).toBe(keptLeft)
+  expect(scroller.scrollTop).toBe(keptTop)
+})
+
+test('고정 행 머리글에 가려진 셀 선택과 방향키 이동에서도 고정 열 폭을 빼고 가로 스크롤을 맞춘다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
+  const grid = await screen.findByRole('grid')
+  const scroller = screen.getByRole('tabpanel')
+  const widths = Array.from(grid.querySelectorAll('col'), (col) => Number.parseInt(col.style.width, 10))
+  const stickyWidth = widths[0]
+  const eLeft = widths.slice(1, 5).reduce((sum, w) => sum + w, 0)
+  const eWidth = widths[5]
+
+  Object.defineProperty(scroller, 'clientWidth', { value: 300, configurable: true })
+  // 표 전체 좌표(stickyWidth + eLeft)보다는 작지만, 고정 열(44px) 뒤로 왼쪽 일부가 가려진 위치
+  scroller.scrollLeft = eLeft + 20
+
+  // 소명 목록을 눌러 연결 셀(E1)로 이동하면 고정 열에 가려지지 않도록 왼쪽으로 당겨 가운데에 둔다.
+  fireEvent.click(screen.getByRole('button', { name: /외주 일정 앞당김/ }))
+  expect(scroller.scrollLeft).toBeLessThanOrEqual(eLeft)
+  expect(scroller.scrollLeft).toBeCloseTo(eLeft - (300 - stickyWidth - eWidth) / 2, 0)
+
+  // 다시 왼쪽 끝으로 두고 방향키(ArrowRight)로 화면 밖 열(E1)에 들어가도 가로 스크롤이 따라간다.
+  const focus = vi.spyOn(cell('E1'), 'focus')
+  scroller.scrollLeft = 0
+  fireEvent.mouseDown(cell('D1'))
+  fireEvent.keyDown(cell('D1'), { key: 'ArrowRight' })
+  expect(scroller.scrollLeft).toBeCloseTo(eLeft - (300 - stickyWidth - eWidth) / 2, 0)
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+  expect(document.activeElement?.getAttribute('data-address')).toBe('E1')
+})
