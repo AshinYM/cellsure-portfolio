@@ -12,6 +12,9 @@ import java.time.YearMonth;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import com.g1_3.cellsure.domain.parse.layout.TemplateLayout;
 import com.g1_3.cellsure.domain.parse.model.ParseWarning;
@@ -26,6 +29,7 @@ import com.g1_3.cellsure.domain.parse.service.WorkbookParser;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
+@ExtendWith(OutputCaptureExtension.class)
 class WorkbookParserTest {
 
     static final TemplateLayout ATTACHMENT_1 = TemplateLayout.fromClasspath("template-layouts/attachment1.json");
@@ -349,6 +353,15 @@ class WorkbookParserTest {
         assertThatThrownBy(() -> parse(notExcel, null))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UNREADABLE_FILE));
+    }
+
+    @Test
+    void 열지_못한_파일은_원인을_찾을_수_있게_예외_메시지를_로그에_남긴다(CapturedOutput output) {
+        byte[] notExcel = "이건 엑셀이 아니다".getBytes(StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> parse(notExcel, null)).isInstanceOf(BusinessException.class);
+
+        assertThat(output).contains("NotOfficeXmlFileException").contains("not a valid OOXML");
     }
 
     @Test
