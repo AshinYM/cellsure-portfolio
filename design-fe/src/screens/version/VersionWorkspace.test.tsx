@@ -1,15 +1,29 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { installMockServer } from '../../api/mock/server'
+import { ApiError } from '../../api/client'
+import { addReviewEvent } from '../../api/mock/db'
+import { installMockServer, type MockServer } from '../../api/mock/server'
 import { MOCK_USER_KEY } from '../../api/mock/shared'
 import { api } from '../../api/endpoints'
-import { WORKFLOW } from '../../domain/codes'
+import { REVIEW_ACTION, WORKFLOW } from '../../domain/codes'
 import { renderApp, versionId } from '../../test/app'
 
 afterEach(() => { vi.restoreAllMocks() })
 
 const cell = (address: string) => screen.getByRole('gridcell', { name: new RegExp(`^${address} `) })
 const cellBar = () => screen.getByLabelText('셀 해석').textContent
+
+/** 검토 큐에 넣는다: 조직이 검토를 요청한 것처럼 SUBMIT 사건을 남긴다. 시드 모양과 무관하게 큐 상태를 만든다. */
+function submitted(server: MockServer, id: string): string {
+  addReviewEvent(server.db, { versionId: id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: 'u-a1', at: '2026-11-08T09:00:00Z' })
+  return id
+}
+
+/** 소명 전으로 둔다: 이 버전의 검토 요청 사건을 지운다. */
+function reasonPending(server: MockServer, id: string): string {
+  server.db.reviewEvents = server.db.reviewEvents.filter((e) => !(e.document_version_id === id && e.review_event_action === REVIEW_ACTION.SUBMIT))
+  return id
+}
 
 test('인식 결과는 인식률과 확인 필요 칸을 보이고, 목록을 누르면 그 셀로 간다', async () => {
   const server = installMockServer()
@@ -87,9 +101,81 @@ test('조직 담당자가 갭 셀을 끌어서 묶어 소명을 저장하고 검
   expect(await screen.findByText('광고선전비 +50')).toBeTruthy()
   expect(cell('F3').getAttribute('aria-label')).toContain('소명 연결')
 
+  // 기준 초과 갭에 소명이 모두 붙어야 요청이 받아들여진다(API-RS-04).
+  fireEvent.click(screen.getByRole('button', { name: '이 시트의 갭 전체 선택' }))
+  fireEvent.change(screen.getByLabelText('소명'), { target: { value: '나머지 칸 일정 조정' } })
+  fireEvent.click(screen.getByRole('button', { name: '소명 저장(셀 연결)' }))
+  await screen.findByText(/소명을 저장하고 4칸에 연결했습니다/)
+
   fireEvent.click(screen.getByRole('button', { name: '검토 요청' }))
 
   expect(await screen.findByText(/검토 요청 완료/)).toBeTruthy()
+  // 검토 요청 뒤에는 조직 소명이 읽기 전용이다.
+  expect(screen.queryByRole('button', { name: '소명 저장(셀 연결)' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '검토 요청' })).toBeNull()
+  expect(screen.getByText(/검토 요청 뒤에는 소명을 고칠 수 없습니다/)).toBeTruthy()
+})
+
+test('검토 요청이 REASON_INCOMPLETE로 거부되면 소명이 안 붙은 갭 건수를 보이고 그 칸으로 옮겨 간다', async () => {
+  const server = installMockServer()
+  const id = reasonPending(server, versionId(server, 'led-a', 3))
+  const e3 = server.db.cells.find((c) => c.cell_value_source_cell === 'E3' && server.db.rows.some((r) => r.data_row_id === c.data_row_id && server.db.parseRuns.some((run) => run.parse_run_id === r.parse_run_id && run.document_version_id === id)))!
+  const missing = [`gap-x-${e3.cell_value_id}`]
+  const gaps = api.gaps
+  vi.spyOn(api, 'gaps').mockImplementation(async (versionId) => {
+    const view = await gaps(versionId)
+    return { ...view, gaps: [...view.gaps, { ...view.gaps[0], gap_cell_id: missing[0], current_cell_value_id: e3.cell_value_id }] }
+  })
+  vi.spyOn(api, 'requestReview').mockRejectedValue(new ApiError('REASON_INCOMPLETE', '기준 초과 갭 1건의 소명이 누락되었습니다.', 409, missing.map((gap_cell_id) => ({ gap_cell_id }))))
+  renderApp(`/versions/${id}/gaps`, 'u-a1', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: '검토 요청' }))
+
+  expect((await screen.findByRole('alert')).textContent).toContain('소명이 안 붙은 갭 1건')
+  expect(cellBar()).toContain('E3')
+  // 소명을 바로 쓸 수 있게 그 칸을 골라 둔다.
+  expect(screen.getByText('선택 1칸')).toBeTruthy()
+})
+
+test('소명 전 버전은 경영기획에게 승인·반려 단추와 정리본 편집을 보이지 않고 이유를 알려 준다', async () => {
+  const server = installMockServer()
+  const id = reasonPending(server, versionId(server, 'led-a', 3))
+  renderApp(`/versions/${id}/gaps`, 'u-p1', server)
+
+  expect(await screen.findByText(/소명 전입니다/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '승인' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '반려' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /외주 일정 앞당김/ }))
+  expect(screen.queryByLabelText('소명 정리본')).toBeNull()
+})
+
+test('갭 계산이 끝나지 않은 버전은 검토 큐로 안내하지 않고 승인·반려도 막는다', async () => {
+  const server = installMockServer()
+  const id = reasonPending(server, versionId(server, 'led-a', 3))
+  const gaps = api.gaps
+  vi.spyOn(api, 'gaps').mockImplementation(async (versionId) => ({ ...(await gaps(versionId)), comparisons: [], gaps: [] }))
+  renderApp(`/versions/${id}/gaps`, 'u-p1', server)
+
+  expect(await screen.findByText(/갭 계산이 끝나지 않았습니다/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '승인' })).toBeNull()
+})
+
+test('REASON_INCOMPLETE 뒤 소명을 붙인 칸은 빠진 칸 목록에서 사라진다', async () => {
+  const server = installMockServer()
+  const id = reasonPending(server, versionId(server, 'led-a', 3))
+  const view = await (localStorage.setItem(MOCK_USER_KEY, 'u-a1'), api.gaps(id))
+  const unlinked = view.gaps.filter((g) => !server.db.links.some((l) => l.gap_cell_id === g.gap_cell_id))
+  vi.spyOn(api, 'requestReview').mockRejectedValueOnce(new ApiError('REASON_INCOMPLETE', '누락', 409, unlinked.map((g) => ({ gap_cell_id: g.gap_cell_id }))))
+  renderApp(`/versions/${id}/gaps`, 'u-a1', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: '검토 요청' }))
+  const list = await screen.findByRole('list', { name: '소명이 안 붙은 칸' })
+  const before = within(list).getAllByRole('button').length
+  expect(screen.getByText(`선택 ${before}칸`)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('소명'), { target: { value: '남은 칸 일정 조정' } })
+  fireEvent.click(screen.getByRole('button', { name: '소명 저장(셀 연결)' }))
+
+  await waitFor(() => expect(screen.queryByRole('list', { name: '소명이 안 붙은 칸' })).toBeNull())
 })
 
 test('갭이 아닌 셀은 소명 대상으로 고를 수 없고, Ctrl 클릭과 키보드로 여러 칸을 고른다', async () => {
@@ -126,7 +212,7 @@ test('소명을 누르면 연결된 셀이 강조된다', async () => {
 
 test('경영기획이 정리본을 따로 저장하고 파일 전체를 승인한다', async () => {
   const server = installMockServer()
-  const id = versionId(server, 'led-a', 3)
+  const id = submitted(server, versionId(server, 'led-a', 3))
   renderApp(`/versions/${id}/gaps`, 'u-p1', server)
 
   fireEvent.click(await screen.findByRole('button', { name: /외주 일정 앞당김/ }))
@@ -142,11 +228,16 @@ test('경영기획이 정리본을 따로 저장하고 파일 전체를 승인�
   expect(await screen.findByText(/승인했습니다. ORG-A의 현재 반영 버전은 v3입니다/)).toBeTruthy()
   expect(await screen.findByRole('button', { name: '승인 철회' })).toBeTruthy()
   expect(server.db.versions.find((v) => v.document_version_id === id)?.document_version_workflow_status).toBe(WORKFLOW.APPROVED)
+
+  // 승인 뒤에도 저장한 정리본과 원문은 읽을 수 있고, 고치는 칸은 없다.
+  expect(screen.getByText('일정 조정, 연간 총액 변동 없음')).toBeTruthy()
+  expect(screen.queryByLabelText('소명 정리본')).toBeNull()
+  expect(screen.queryByRole('button', { name: '정리본 저장' })).toBeNull()
 })
 
 test('반려는 사유를 적어야 하고, 승인은 철회할 수 있다', async () => {
   const server = installMockServer()
-  const id = versionId(server, 'led-a', 3)
+  const id = submitted(server, versionId(server, 'led-a', 3))
   renderApp(`/versions/${id}/gaps`, 'u-p1', server)
 
   fireEvent.click(await screen.findByRole('button', { name: '반려' }))
@@ -181,7 +272,7 @@ test('자기가 올린 파일은 승인·반려 단추가 꺼지고 이유를 �
   form.set('template_id', 'tpl-1')
   form.set('cycle_target_id', 'target-led-b')
   const created = await api.upload(form)
-  renderApp(`/versions/${created.version.document_version_id}/gaps`, 'u-p1', server)
+  renderApp(`/versions/${submitted(server, created.version.document_version_id)}/gaps`, 'u-p1', server)
 
   expect(await screen.findByText(/올린 사람은 승인·반려할 수 없습니다/)).toBeTruthy()
   expect((screen.getByRole('button', { name: '승인' }) as HTMLButtonElement).disabled).toBe(true)

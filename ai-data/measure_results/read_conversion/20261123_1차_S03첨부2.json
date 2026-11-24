@@ -1,0 +1,83 @@
+{
+  "run": {
+    "measured_at": "2026-11-23",
+    "be_commit": "f6d06b2",
+    "threshold_profile": "SYN-01",
+    "method": "BE Attachment2Reader 로컬 실행 후 독립 정답표(정답표_첨부2.csv)와 evaluate_parser 채점(인증·API 경로 미경유)",
+    "format_status": "확정 (D-22, 2026-11-20)",
+    "round": "1차",
+    "dataset_id": "S03_첨부2"
+  },
+  "metrics": [
+    {
+      "dataset_id": "S03_첨부2",
+      "mlflow_run_id": null,
+      "metric_name": "recognition_rate",
+      "template_id": null,
+      "template_key": "ATTACHMENT_2",
+      "document_version_id": null,
+      "numerator": null,
+      "denominator": null,
+      "ratio": null,
+      "measured_at": "2026-11-23",
+      "status": "unmeasured",
+      "note": "D-08 공식 인식률 분모 기준은 첨부1(OpEx·매출) 전용이라 unmeasured로 둠. 참고: BE Attachment2Reader 후보 칸 기준 15,210/15,210칸(경고 0건) 전부 인식"
+    },
+    {
+      "dataset_id": "S03_첨부2",
+      "mlflow_run_id": null,
+      "metric_name": "read_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_2",
+      "document_version_id": null,
+      "numerator": 15210,
+      "denominator": 15210,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-23",
+      "status": "measured",
+      "note": "첨부2 합성 샘플 2파일(자회사2개 8,085칸 + 자회사없음 7,125칸), 금액 14,736칸(천원 환산) + 비율 474칸(미환산) 전수 일치"
+    },
+    {
+      "dataset_id": "S03_첨부2",
+      "mlflow_run_id": null,
+      "metric_name": "negative_conversion_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_2",
+      "document_version_id": null,
+      "numerator": 345,
+      "denominator": 345,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-23",
+      "status": "measured",
+      "note": "음수 직접 입력 345칸(억원→천원 환산 및 부호 유지)"
+    },
+    {
+      "dataset_id": "S03_첨부2",
+      "mlflow_run_id": null,
+      "metric_name": "blank_to_zero_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_2",
+      "document_version_id": null,
+      "numerator": 0,
+      "denominator": 0,
+      "ratio": null,
+      "measured_at": "2026-11-23",
+      "status": "no_case",
+      "note": "첨부2는 빈 칸을 0으로 채우지 않고 적재 제외하는 양식 정책이라 해당 사례 없음"
+    },
+    {
+      "dataset_id": "S03_첨부2",
+      "mlflow_run_id": null,
+      "metric_name": "unit_conversion_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_2",
+      "document_version_id": null,
+      "numerator": 8976,
+      "denominator": 8976,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-23",
+      "status": "measured",
+      "note": "억원→천원(×100,000) 직접 입력 금액 8,976칸 전수 일치(수식 포함 전체 금액 14,736칸도 100%, 비율 474칸은 단위 미환산 유지)"
+    }
+  ]
+}

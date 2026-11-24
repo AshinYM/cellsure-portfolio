@@ -1,0 +1,41 @@
+{
+  "run": {
+    "measured_at": "2026-11-20",
+    "be_commit": "52f1c8e",
+    "threshold_profile": "SYN-01",
+    "method": "BE 적재 서비스·갭 엔진 로컬 실행 후 evaluate_parser 채점(인증·API 경로 미경유)",
+    "format_status": "확정 (D-22, 2026-11-20)",
+    "round": "2차",
+    "dataset_id": "S02_연간60"
+  },
+  "metrics": [
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "gap_recall",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 1840,
+      "denominator": 1840,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-20",
+      "status": "measured",
+      "note": "OpEx 145/145, 매출 1,695/1,695. 확정 줄 키(매출 A~D, OpEx 팀·예산·실행과제Code, PR #159) 반영 후 E11 0건, 1차 미탐 990칸 전면 해소"
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "gap_false_positive_rate",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 0,
+      "denominator": 660,
+      "ratio": "0.000000",
+      "measured_at": "2026-11-20",
+      "status": "measured",
+      "note": ""
+    }
+  ]
+}
