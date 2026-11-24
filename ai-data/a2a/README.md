@@ -4,7 +4,7 @@ AI 파트는 두 트랙으로 나뉜다. 이 폴더는 **위쪽 트랙(A2A·MCP,
 
 AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검토)를 Agent로 돕는 코드다. 부서 Agent와 경영기획 Agent가 A2A로 협업하고, CellSure 작업은 MCP 도구로만 하며, LLM 호출은 AI Gateway를 거친다. 제출·승인·반려 같은 확정은 사람이 확인해야 실행된다.
 
-단계별로 쌓는다. 지금은 **5단계(AI Gateway)**까지 있다.
+단계별로 쌓는다. 지금은 **7단계(A2A: 부서 Agent ↔ 경영기획 Agent)**까지 있다. 6단계(프레임워크 비교)는 뒤로 미뤘다.
 
 | 단계 | 내용 | 코드 |
 |---|---|---|
@@ -12,7 +12,8 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 3 | CellSure MCP 서버(조회 도구 3개) + MCP 도구를 쓰는 Agent | `cellsure_ax/mcp_server.py`, `cellsure_ax/step03_mcp_agent.py` |
 | 4 | 사람 확인 단계: Agent는 소명 제출을 '제안'만, 사람이 확인하면 실행 | `cellsure_ax/pending.py`, `confirm_cli.py`, `step04_dept_agent.py` |
 | 5 | AI Gateway: Agent 키 인증, 데이터 등급 라우팅(실데이터는 로컬 모델만), 모델 별칭, 호출 기록·한도 | `cellsure_ax/gateway.py` |
-| 6~ | 프레임워크 비교, A2A | 예정 |
+| 7 | A2A: 부서 Agent가 소명 제출 확정 후 경영기획 Agent에 알림 → 소명 검토 Agent가 승인·반려 제안(경영기획 담당자 확인) | `cellsure_ax/a2a.py`, `planner_agent.py`, `dept_notify.py` |
+| 6, 8~ | 프레임워크 비교, 반려 후 보완 흐름, 가드레일·평가 | 예정 |
 
 ## 준비
 
@@ -58,6 +59,13 @@ AX_DATA_CLASS=SYNTHETIC AX_GATEWAY_KEYS='{"<Agent 키>": {"agent": "dept-agent",
 OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<Agent 키> AX_MODEL=ax-default \
   .venv/bin/python -m cellsure_ax.step03_mcp_agent --user <id> "소명할 갭이 있어?"
 
+# 7단계: 경영기획 Agent(A2A 서버, 터미널 4). LLM은 Gateway를 거친다
+OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<경영기획 Agent 키> AX_MODEL=ax-default AX_PLANNER_USER_ID=<경영기획 id> \
+  .venv/bin/python -m cellsure_ax.planner_agent                    # http://127.0.0.1:8790, Agent Card: /.well-known/agent-card.json
+# 부서 담당자가 소명 제출을 confirm하면 자동으로 A2A 알림. 직접 보내려면:
+.venv/bin/python -m cellsure_ax.dept_notify <버전 id> --wait
+.venv/bin/python -m cellsure_ax.confirm_cli --user <경영기획 id> list      # 경영기획 담당자가 승인·반려 제안 확인
+
 # stdio로 띄울 때(MCP Inspector·데스크톱 앱): CELLSURE_USER_ID=<id> .venv/bin/python -m cellsure_ax.mcp_server --stdio
 
 .venv/bin/python -m unittest discover -s tests     # BE·모델 없이 도는 시험
@@ -69,4 +77,5 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<Agent 키> AX_MODEL=ax-
 - 숫자는 도구 결과를 그대로 쓴다. 모델이 계산하거나 지어내지 않게 지침에 적는다.
 - **확정 도구는 MCP에 두지 않는다.** Agent는 `propose_*`로 확인 대기만 만들고, 확정은 사람이 `confirm_cli`(이후 FE)로 한다. 확인 대기 기록(`var/pending.sqlite`, git 제외)에 Agent 원안·사람이 확정한 내용·확정자·BE 결과가 함께 남는다.
 - **실데이터는 외부 모델로 보내지 않는다(기획서 9장).** Gateway의 데이터 등급 기본값은 `REAL`이고, `REAL`이면 로컬 모델(`AX_LOCAL_BASE_URL`)로만 보낸다. 로컬이 없으면 거절한다. 요청 헤더로 등급을 낮출 수 없다. 호출 기록(`var/gateway.jsonl`)에 프롬프트 내용은 남기지 않는다.
+- **A2A는 알림·요청만, 상태 변경은 MCP·BE로만.** 기능 Agent마다 쓸 수 있는 MCP 도구를 목록으로 제한한다(예: 소명 검토 Agent는 조회 3개 + `propose_review_decision`).
 - 현업 원본·합성 데이터 파일·API 키를 이 폴더에 두지 않는다.

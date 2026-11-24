@@ -1,0 +1,96 @@
+"""7장: 경영기획 Agent (A2A 서버). 부서 Agent가 보낸 '소명 제출됨'을 받아 소명 검토 Agent를 돌린다.
+
+역할 Agent(경영기획) = A2A로 다른 Agent와 대화하는 단위
+  └ 기능 Agent(소명 검토) = 안에서 실제 일을 하는 하위 Agent. 쓸 수 있는 MCP 도구를 목록으로 제한한다.
+
+흐름
+  부서 Agent ──A2A message/send {event: REASON_SUBMITTED, document_version_id}──▶ 경영기획 Agent
+  ◀── Task(working) ──  … 소명 검토 Agent가 갭·소명 조회 → 승인/반려 '제안'(경영기획 담당자 확인 대기) …
+  부서 Agent ──tasks/get──▶  Task(completed, artifacts: 검토 의견 + pending_id)
+
+실행: AX_PLANNER_USER_ID=1361 python -m cellsure_ax.planner_agent   (http://127.0.0.1:8790)
+LLM은 환경변수(OPENAI_BASE_URL 등)대로 부른다. Gateway를 쓰면 경영기획 Agent용 키를 준다.
+"""
+
+import json
+import os
+
+import uvicorn
+
+from . import a2a
+from .step03_mcp_agent import run
+
+PORT = int(os.environ.get("AX_PLANNER_PORT", 8790))
+URL = f"http://127.0.0.1:{PORT}/"
+PLANNER_USER = os.environ.get("AX_PLANNER_USER_ID", "")
+
+REVIEWER_NAME = "planner-agent/reason-reviewer"
+REVIEWER_TOOLS = {"get_gaps", "get_reasons", "list_my_pending", "propose_review_decision"}   # 최소 권한
+
+REVIEWER_PROMPT = """너는 CellSure 경영기획팀의 '소명 검토' Agent다.
+부서가 갭(기준 대비 차이)에 대해 소명(사유)을 제출했다. 경영기획 담당자가 승인·반려를 결정하도록 검토 의견을 준비한다.
+
+할 일
+1. get_gaps로 소명 대상 갭(시트·계정·기간·비교 기준·증감액·증감률)을, get_reasons로 제출된 소명을 읽는다.
+   list_my_pending으로 같은 버전에 이미 낸 제안이 있는지 보고 중복 제안하지 않는다.
+2. 아래 기준으로 검토한다. 숫자는 도구 결과만 쓰고 계산하거나 지어내지 않는다.
+   - 금액 정합: 소명에 적힌 금액·방향(증가/감소)이 갭과 맞는가
+   - 원인 구체성: 무엇이 왜 바뀌었는지 구체적인가(막연한 표현이면 부족)
+   - 지속성: 일시적인지 계속되는지 밝혔는가
+   - 계획 영향: 이후 월·연간 계획에 미치는 영향을 밝혔는가
+   - 갭 누락: 임계 초과 갭이 모두 소명에 연결됐는가
+3. propose_review_decision으로 승인 또는 반려를 '제안'한다. 너는 결정을 확정할 수 없다.
+   반려를 제안하면 content에 부서가 무엇을 보완해야 하는지 구체적으로 쓴다.
+4. 마지막 답: 첫 줄에 "권고: 승인" 또는 "권고: 반려", 다음 줄부터 기준별 판단 한 줄씩, 마지막에 pending_id.
+
+한국어로 쓴다."""
+
+CARD = a2a.agent_card(
+    name="CellSure 경영기획 Agent",
+    description="부서가 제출한 갭 소명을 검토해 승인·반려 의견을 준비한다. 결정은 경영기획 담당자가 확정한다.",
+    url=URL,
+    skills=[{
+        "id": "review_reason",
+        "name": "소명 검토",
+        "description": "제출된 소명이 갭을 설명하는지 검토하고 승인·반려를 제안한다(담당자 확인 필요).",
+        "tags": ["cellsure", "gap", "review"],
+        "examples": ['{"event": "REASON_SUBMITTED", "document_version_id": "1499"}'],
+    }],
+)
+
+
+async def handle(task, msg):
+    data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
+    if not data or data.get("event") != "REASON_SUBMITTED" or not data.get("document_version_id"):
+        a2a.set_state(task, "rejected", "REASON_SUBMITTED 이벤트와 document_version_id가 필요합니다.")
+        return
+    if not PLANNER_USER:
+        a2a.set_state(task, "failed", "AX_PLANNER_USER_ID가 설정되지 않았습니다.")
+        return
+
+    version = data["document_version_id"]
+    out = await run(f"버전 {version}에 소명이 제출됐다. 검토하고 승인·반려를 제안해라. 부서 메모: {data.get('note', '없음')}",
+                    PLANNER_USER, system_prompt=REVIEWER_PROMPT, agent_name=REVIEWER_NAME,
+                    allowed_tools=REVIEWER_TOOLS, verbose=True)
+    proposals = [t for t in out["trace"] if t["tool"] == "propose_review_decision"]
+    a2a.add_artifact(task, "review_opinion", [
+        a2a.text_part(out["answer"] or out.get("error", "")),
+        a2a.data_part({"document_version_id": version,
+                       "proposed_decision": proposals[-1]["args"]["decision"] if proposals else None,
+                       "tool_calls": [t["tool"] for t in out["trace"]]}),
+    ])
+    if not proposals:
+        a2a.set_state(task, "failed", "검토는 했지만 승인·반려 제안을 만들지 못했습니다.")
+
+
+server = a2a.A2AServer(CARD, handle)
+
+
+def main():
+    print(f"경영기획 Agent: {URL} (경영기획 사용자 {PLANNER_USER or '미설정'}), 도구 {sorted(REVIEWER_TOOLS)}")
+    print(json.dumps(CARD, ensure_ascii=False)[:200])
+    uvicorn.run(server.app(), host="127.0.0.1", port=PORT)
+
+
+if __name__ == "__main__":
+    main()

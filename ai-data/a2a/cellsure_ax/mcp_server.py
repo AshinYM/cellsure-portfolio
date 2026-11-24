@@ -17,7 +17,7 @@
 
 import argparse
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -103,6 +103,26 @@ def propose_reason_submission(
         {"document_version_id": document_version_id, "gap_cell_ids": gap_cell_ids, "content": content})
     return {"pending_id": action["pending_id"], "status": action["status"],
             "next": "담당자 확인 대기. 확인 전에는 CellSure에 제출되지 않습니다."}
+
+
+@server.tool(annotations=PROPOSE)
+def propose_review_decision(
+    document_version_id: Annotated[str, Field(description="검토할 버전 ID")],
+    decision: Annotated[Literal["APPROVE", "REJECT"], Field(description="승인 또는 반려 제안")],
+    content: Annotated[str, Field(description="승인이면 검토 의견, 반려면 부서에 보낼 반려 사유(무엇을 보완해야 하는지)",
+                                  min_length=10)],
+    ctx: Context,
+) -> dict:
+    """경영기획의 승인·반려를 '제안'한다. 바로 실행되지 않고 경영기획 담당자 확인 대기로 들어간다.
+    담당자가 확인하면 그때 승인 또는 반려가 실행된다."""
+    api = _api(ctx)
+    label = "승인" if decision == "APPROVE" else "반려"
+    action = pending.propose(
+        "REVIEW_DECISION", api.user_id, _header(ctx, AGENT_HEADER) or "agent",
+        f"버전 {document_version_id} {label} 제안",
+        {"document_version_id": document_version_id, "decision": decision, "content": content})
+    return {"pending_id": action["pending_id"], "status": action["status"],
+            "next": f"경영기획 담당자 확인 대기. 확인 전에는 {label}되지 않습니다."}
 
 
 @server.tool(annotations=READ_ONLY)

@@ -37,11 +37,14 @@ class McpServerTest(unittest.TestCase):
         listed = {t.name: t for t in run(tools())}
 
         self.assertEqual(set(listed), {"list_open_submissions", "get_gaps", "get_reasons",
-                                       "list_my_pending", "propose_reason_submission"})
+                                       "list_my_pending", "propose_reason_submission", "propose_review_decision"})
         for name in ("list_open_submissions", "get_gaps", "get_reasons", "list_my_pending"):
             self.assertTrue(listed[name].annotations.read_only_hint, name)
-        propose = listed["propose_reason_submission"].annotations
-        self.assertEqual((propose.read_only_hint, propose.destructive_hint), (False, False))
+        for name in ("propose_reason_submission", "propose_review_decision"):
+            propose = listed[name].annotations
+            self.assertEqual((propose.read_only_hint, propose.destructive_hint), (False, False), name)
+        self.assertEqual(listed["propose_review_decision"].input_schema["properties"]["decision"]["enum"],
+                         ["APPROVE", "REJECT"])
         self.assertEqual(listed["get_gaps"].input_schema["required"], ["document_version_id"])
 
     def test_요청한_사용자로_BE를_부른다(self):

@@ -22,7 +22,7 @@ DB_PATH = Path(os.environ.get("AX_PENDING_DB", Path(__file__).resolve().parent.p
 SCHEMA = """
 create table if not exists pending_actions (
     pending_id      integer primary key autoincrement,
-    kind            text not null,              -- SUBMIT_REASON (이후 APPROVE_VERSION, REJECT_VERSION ...)
+    kind            text not null,              -- SUBMIT_REASON | REVIEW_DECISION
     status          text not null default 'PENDING',
     owner_user_id   text not null,              -- 이 제안을 확정할 수 있는 사람(제안을 요청한 사용자)
     proposed_by     text not null,              -- 제안한 Agent 이름
@@ -141,4 +141,21 @@ def _submit_reason(api: CellSureApi, p):
             "version_status": decision["version"]["document_version_workflow_status"]}
 
 
-EXECUTORS = {"SUBMIT_REASON": _submit_reason}
+def _review_decision(api: CellSureApi, p):
+    """경영기획의 승인 또는 반려. 파싱 실행 ID와 최신 row_version은 실행 직전에 다시 읽는다."""
+    version_id = p["document_version_id"]
+    gaps = api.get(f"/versions/{version_id}/gaps")
+    run_id = gaps["comparisons"][0]["current_parse_run_id"]
+    row_version = gaps["version"]["document_version_row_version"]
+    if p["decision"] == "APPROVE":
+        decision = api.post(f"/versions/{version_id}/approvals",
+                            {"parse_run_id": int(run_id), "document_version_row_version": row_version})
+    else:
+        decision = api.post(f"/versions/{version_id}/rejections",
+                            {"parse_run_id": int(run_id), "review_event_review_comment": p["content"],
+                             "document_version_row_version": row_version})
+    return {"review_event_id": decision["event"]["review_event_id"],
+            "version_status": decision["version"]["document_version_workflow_status"]}
+
+
+EXECUTORS = {"SUBMIT_REASON": _submit_reason, "REVIEW_DECISION": _review_decision}
