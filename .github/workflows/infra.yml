@@ -35,4 +35,5 @@ jobs:
         run: |
           bash -n infra/scripts/eks-preflight.sh
           python3 -m compileall -q infra/dev infra/scripts
+          python3 -m unittest discover -s infra/scripts/tests -p test_campus_deploy.py
           git diff --check

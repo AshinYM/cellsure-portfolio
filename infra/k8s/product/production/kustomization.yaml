@@ -9,3 +9,30 @@ replicas:
     count: 1
   - name: cellsure-frontend
     count: 1
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cellsure-backend
+        namespace: g1-3
+      spec:
+        template:
+          spec:
+            imagePullSecrets: null
+            containers:
+              - name: backend
+                image: cellsure-backend:release-required
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cellsure-frontend
+        namespace: g1-3
+      spec:
+        template:
+          spec:
+            imagePullSecrets: null
+            containers:
+              - name: frontend
+                image: cellsure-frontend:release-required
