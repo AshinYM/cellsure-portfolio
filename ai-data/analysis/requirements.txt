@@ -1,0 +1,22 @@
+# CellSure AI 분석 파트 (RAG · 리포트 · 소명 검증) 독립 의존성
+# 기준 Python: 3.11.x
+
+# 벡터 DB (로컬 영속)
+chromadb>=1.5.0,<2.0.0
+
+# LLM · 임베딩 (OpenAI Structured Output + Embeddings)
+openai>=2.0.0
+tiktoken>=0.12.0
+
+# 스키마 · 설정 · 환경변수
+pydantic>=2.10.0,<3.0.0
+pydantic-settings>=2.10.0,<3.0.0
+python-dotenv>=1.0.0
+
+# 수치 · 클러스터링 · 경량 한국 캘린더
+numpy>=2.0.0
+scikit-learn>=1.6.0
+holidays>=0.80
+
+# 테스트
+pytest>=8.0.0
