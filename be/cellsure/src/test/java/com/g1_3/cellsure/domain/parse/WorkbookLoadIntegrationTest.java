@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -187,7 +188,9 @@ class WorkbookLoadIntegrationTest {
         assertThatThrownBy(() -> loadService.load(versionId, templateRevisionId, new ByteArrayInputStream(bytes)))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
-                    assertThat(e.getDetails()).extracting(ErrorDetail::issueType, ErrorDetail::sheet, ErrorDetail::cell)
+                    assertThat(e.getDetails()).asInstanceOf(InstanceOfAssertFactories.list(ErrorDetail.UploadBlock.class))
+                            .extracting(ErrorDetail.UploadBlock::issueType, ErrorDetail.UploadBlock::sheet,
+                                    ErrorDetail.UploadBlock::cell)
                             .contains(tuple("CODE_NOT_FOUND", OPEX, "F7"), tuple("VALUE_NOT_NUMERIC", OPEX, "AT8"));
                 });
         assertThat(jdbc.queryForObject("select count(*) from parse_runs where document_version_id = ?",

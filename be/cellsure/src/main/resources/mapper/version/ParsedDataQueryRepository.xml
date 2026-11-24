@@ -9,6 +9,17 @@
         order by parse_run_id desc limit 1
     </select>
 
+    <select id="hasGapComparison" resultType="_boolean">
+        select exists (select 1 from gap_comparisons where current_parse_run_id = #{parseRunId})
+    </select>
+
+    <select id="findExceedingGapCellIds" resultType="long">
+        select g.gap_cell_id from gap_cells g
+        join gap_comparisons m on m.gap_comparison_id = g.gap_comparison_id
+        where m.current_parse_run_id = #{parseRunId} and g.gap_cell_exceeds_threshold
+        order by g.gap_cell_id
+    </select>
+
     <select id="findParseRun" resultType="com.g1_3.cellsure.domain.version.dto.ParseRunResponse">
         select parse_run_id, document_version_id, template_revision_id, parse_run_parser_version,
                parse_run_status, parse_run_candidate_cell_count, parse_run_recognized_cell_count,

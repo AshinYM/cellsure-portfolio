@@ -36,8 +36,13 @@ import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
 import com.g1_3.cellsure.domain.reason.entity.ReasonKind;
 import com.g1_3.cellsure.domain.reason.entity.ReasonRevision;
+import com.g1_3.cellsure.domain.reason.entity.ReasonGap;
 import com.g1_3.cellsure.domain.reason.repository.GapReasonRepository;
+import com.g1_3.cellsure.domain.reason.repository.ReasonGapRepository;
 import com.g1_3.cellsure.domain.reason.repository.ReasonRevisionRepository;
+import com.g1_3.cellsure.domain.version.service.ReviewStages;
+import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
+import com.g1_3.cellsure.global.error.ErrorDetail;
 import com.g1_3.cellsure.domain.reason.service.ReviewRequestService;
 import com.g1_3.cellsure.domain.user.entity.UserRole;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
@@ -77,6 +82,8 @@ class ReviewRequestServiceTest {
     @Mock UserQueryService userQueryService;
     @Mock OrganizationMemberRepository organizationMemberRepository;
     @Mock AuditEventRepository auditEventRepository;
+    @Mock ReasonGapRepository reasonGapRepository;
+    @Mock ReviewStages reviewStages;
 
     ReviewRequestService service;
     DocumentVersion version;
@@ -87,7 +94,8 @@ class ReviewRequestServiceTest {
     void setUp() {
         service = new ReviewRequestService(documentVersionRepository, ledgerRepository, gapReasonRepository,
                 reasonRevisionRepository, reviewEventRepository, reviewReasonRepository, parsedDataQueryRepository,
-                userQueryService, organizationMemberRepository, auditEventRepository, CLOCK);
+                userQueryService, organizationMemberRepository, auditEventRepository, reasonGapRepository, reviewStages,
+                CLOCK);
         version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
         first = revision(950L, 900L, 2, ReasonKind.ORIGINAL);
         second = revision(960L, 901L, 1, ReasonKind.ORIGINAL);
@@ -107,6 +115,10 @@ class ReviewRequestServiceTest {
                 .thenReturn(List.of(revision(940L, 900L, 1, ReasonKind.ORIGINAL), first, second));
         lenient().when(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID))
                 .thenReturn(Optional.of(PARSE_RUN_ID));
+        lenient().when(reviewStages.stageOf(version)).thenReturn(Stage.REASON_PENDING);
+        lenient().when(reviewStages.exceedingGapCellIds(version)).thenReturn(List.of(301L, 302L));
+        lenient().when(reasonGapRepository.findByReasonRevisionIdInOrderByIdAsc(anyList()))
+                .thenReturn(List.of(ReasonGap.of(950L, 301L), ReasonGap.of(960L, 302L)));
         lenient().when(reviewEventRepository.save(any())).thenAnswer(invocation -> {
             ReviewEvent event = invocation.getArgument(0);
             ReflectionTestUtils.setField(event, "id", 700L);
@@ -148,8 +160,36 @@ class ReviewRequestServiceTest {
     }
 
     @Test
-    void 소명_없는_검토_요청은_정해지지_않아_거부한다() {
-        assertError(new ReviewSubmitRequest(List.of(), 1), WRITER, ErrorCode.DECISION_REQUIRED);
+    void 기준_초과_갭을_모두_소명하지_않으면_REASON_INCOMPLETE와_누락_갭을_알린다() {
+        given(reasonGapRepository.findByReasonRevisionIdInOrderByIdAsc(List.of(950L)))
+                .willReturn(List.of(ReasonGap.of(950L, 301L)));
+
+        assertThatThrownBy(() -> service.submit(VERSION_ID, WRITER, new ReviewSubmitRequest(List.of(950L), 1)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.REASON_INCOMPLETE);
+                    assertThat(e.getDetails()).containsExactly(new ErrorDetail.MissingReason(302L));
+                });
+        verify(reviewEventRepository, never()).save(any());
+        assertThat(first.getSubmittedAt()).isNull();
+    }
+
+    @Test
+    void 소명_없는_검토_요청은_모든_기준_초과_갭이_누락이다() {
+        assertThatThrownBy(() -> service.submit(VERSION_ID, WRITER, new ReviewSubmitRequest(List.of(), 1)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.REASON_INCOMPLETE);
+                    assertThat(e.getDetails()).containsExactly(new ErrorDetail.MissingReason(301L),
+                            new ErrorDetail.MissingReason(302L));
+                });
+    }
+
+    @Test
+    void 소명_전이_아니면_검토_요청은_CONFLICT다() {
+        given(reviewStages.stageOf(version)).willReturn(Stage.IN_QUEUE);
+        assertError(new ReviewSubmitRequest(List.of(950L, 960L), 1), WRITER, ErrorCode.CONFLICT);
+
+        given(reviewStages.stageOf(version)).willReturn(Stage.GAPS_NOT_READY);
+        assertError(new ReviewSubmitRequest(List.of(950L, 960L), 1), WRITER, ErrorCode.CONFLICT);
     }
 
     @Test

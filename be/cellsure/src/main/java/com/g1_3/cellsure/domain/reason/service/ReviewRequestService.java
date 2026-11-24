@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -16,8 +17,10 @@ import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
 import com.g1_3.cellsure.domain.reason.entity.GapReason;
+import com.g1_3.cellsure.domain.reason.entity.ReasonGap;
 import com.g1_3.cellsure.domain.reason.entity.ReasonRevision;
 import com.g1_3.cellsure.domain.reason.repository.GapReasonRepository;
+import com.g1_3.cellsure.domain.reason.repository.ReasonGapRepository;
 import com.g1_3.cellsure.domain.reason.repository.ReasonRevisionRepository;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
@@ -34,16 +37,19 @@ import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
 import com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository;
 import com.g1_3.cellsure.domain.version.repository.ReviewEventRepository;
 import com.g1_3.cellsure.domain.version.repository.ReviewReasonRepository;
+import com.g1_3.cellsure.domain.version.service.ReviewStages;
+import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
 import com.g1_3.cellsure.global.entity.RowVersions;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
+import com.g1_3.cellsure.global.error.ErrorDetail;
 
 /**
  * 소명 제출·검토 요청(API-RS-04, FR-M3-03·17·20).
- * - 검토 대기 버전에만 한다. 대체됨·반려·승인 버전은 큐에 다시 넣지 않는다
- * - 상태 코드·전이 시점은 D-04 미결이라 상태는 검토 대기를 유지하고 SUBMIT 사건과 참고 소명 개정만 남긴다
+ * - 제출 상태가 소명 전인 버전에만 한다(ReviewStages). 검토 큐·대체됨·반려·승인 버전은 CONFLICT다
+ * - 버전 상태는 검토 대기를 유지하고 SUBMIT 사건과 참고 소명 개정만 남긴다. 이 사건이 생기면 검토 큐 대상이다
  * - 소명마다 최신 원문 개정만 싣는다. 낡은 원문을 실으면 CONFLICT다
- * - 소명 없는 요청(무갭 요청)은 D-04 미결이라 DECISION_REQUIRED로 거부한다
+ * - 실은 개정이 모든 기준 초과 갭을 소명하지 않으면 REASON_INCOMPLETE와 누락 갭 ID를 돌려준다(FR-M3-19)
  */
 @Service
 public class ReviewRequestService {
@@ -63,6 +69,8 @@ public class ReviewRequestService {
     private final UserQueryService userQueryService;
     private final OrganizationMemberRepository organizationMemberRepository;
     private final AuditEventRepository auditEventRepository;
+    private final ReasonGapRepository reasonGapRepository;
+    private final ReviewStages reviewStages;
     private final Clock clock;
 
     public ReviewRequestService(DocumentVersionRepository documentVersionRepository,
@@ -70,7 +78,8 @@ public class ReviewRequestService {
             ReasonRevisionRepository reasonRevisionRepository, ReviewEventRepository reviewEventRepository,
             ReviewReasonRepository reviewReasonRepository, ParsedDataQueryRepository parsedDataQueryRepository,
             UserQueryService userQueryService, OrganizationMemberRepository organizationMemberRepository,
-            AuditEventRepository auditEventRepository, Clock clock) {
+            AuditEventRepository auditEventRepository, ReasonGapRepository reasonGapRepository,
+            ReviewStages reviewStages, Clock clock) {
         this.documentVersionRepository = documentVersionRepository;
         this.ledgerRepository = ledgerRepository;
         this.gapReasonRepository = gapReasonRepository;
@@ -81,6 +90,8 @@ public class ReviewRequestService {
         this.userQueryService = userQueryService;
         this.organizationMemberRepository = organizationMemberRepository;
         this.auditEventRepository = auditEventRepository;
+        this.reasonGapRepository = reasonGapRepository;
+        this.reviewStages = reviewStages;
         this.clock = clock;
     }
 
@@ -102,7 +113,11 @@ public class ReviewRequestService {
         if (!version.isPendingReview()) {
             throw new BusinessException(ErrorCode.CONFLICT, "검토 대기 중인 버전만 검토를 요청할 수 있습니다.");
         }
+        if (reviewStages.stageOf(version) != Stage.REASON_PENDING) {
+            throw new BusinessException(ErrorCode.CONFLICT, "소명 전인 버전만 검토를 요청할 수 있습니다.");
+        }
         List<ReasonRevision> submitted = requireLatestOriginals(version, revisionIds);
+        requireAllGapsExplained(version, submitted);
 
         OffsetDateTime now = OffsetDateTime.now(clock);
         Long parseRunId = parsedDataQueryRepository.findLatestSucceededParseRunId(version.getId()).orElse(null);
@@ -125,13 +140,26 @@ public class ReviewRequestService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST,
                     "reason_revision_ids와 document_version_row_version은 필수입니다.");
         }
-        if (ids.isEmpty()) {
-            throw new BusinessException(ErrorCode.DECISION_REQUIRED, "소명 없는 검토 요청은 정해지지 않았습니다(D-04).");
-        }
         if (ids.stream().anyMatch(Objects::isNull) || new HashSet<>(ids).size() != ids.size()) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "소명 개정 ID가 비었거나 중복되었습니다.");
         }
         return List.copyOf(ids);
+    }
+
+    private void requireAllGapsExplained(DocumentVersion version, List<ReasonRevision> submitted) {
+        List<Long> revisionIds = submitted.stream().map(ReasonRevision::getId).toList();
+        Set<Long> explained = revisionIds.isEmpty() ? Set.of()
+                : reasonGapRepository.findByReasonRevisionIdInOrderByIdAsc(revisionIds).stream()
+                        .map(ReasonGap::getGapCellId)
+                        .collect(Collectors.toSet());
+        List<ErrorDetail> missing = reviewStages.exceedingGapCellIds(version).stream()
+                .filter(id -> !explained.contains(id))
+                .<ErrorDetail>map(ErrorDetail.MissingReason::new)
+                .toList();
+        if (!missing.isEmpty()) {
+            throw new BusinessException(ErrorCode.REASON_INCOMPLETE,
+                    "기준 초과 갭 " + missing.size() + "건의 소명이 누락되었습니다.", missing);
+        }
     }
 
     private List<ReasonRevision> requireLatestOriginals(DocumentVersion version, List<Long> revisionIds) {
