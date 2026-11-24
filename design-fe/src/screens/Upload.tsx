@@ -12,6 +12,9 @@ import { formatMonthLong } from '../domain/format'
 
 const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1)
 const ACCEPT = '.xlsx'
+// 서버 spring.servlet.multipart.max-file-size와 같은 20MB다.
+const MAX_FILE_BYTES = 20 * 1024 * 1024
+const FILE_BLOCK_NOTICE = '값을 읽을 수 없거나 코드가 맞지 않는 칸이 있으면 파일이 올라가지 않고, 어느 시트·칸인지 알려 줍니다.'
 
 const LEGEND_STYLE = { padding: 0, marginBottom: 4, fontSize: 12, fontWeight: 600 }
 const FIELDSET_STYLE = { border: 0, padding: 0, margin: '0 0 14px' }
@@ -51,7 +54,7 @@ function FileDrop({ file, invalid, onFile }: { file: File | null; invalid: boole
 /** 올린 뒤 서버가 하는 일과 그때 알아 둘 것. 폼 옆의 안내와 처리 중 표시가 같은 순서를 쓴다. */
 const SERVER_STEPS: Array<{ title: string; text: string; reviewOnly?: boolean }> = [
   { title: '형식 확인', text: '확장자와 양식이 맞지 않으면 올라가지 않고 이유를 알려 줍니다.' },
-  { title: '숫자 읽기', text: '칸마다 조직·계정·기간과 값을 읽습니다. 값이 이상해 보이는 칸은 막지 않고 확인 필요로 표시합니다.' },
+  { title: '숫자 읽기', text: `칸마다 조직·계정·기간과 값을 읽습니다. ${FILE_BLOCK_NOTICE}` },
   { title: '계획·승인본과 비교', text: '연초 계획, 직전 승인본과 달라진 칸(갭)을 찾습니다.', reviewOnly: true },
 ]
 
@@ -62,7 +65,7 @@ function AfterUpload({ hasReviewFlow, monthly }: { hasReviewFlow: boolean; month
       <h2>올린 뒤에 일어나는 일</h2>
       <ol className="flow">
         {SERVER_STEPS.filter((step) => monthly || !step.reviewOnly).map((step) => <li key={step.title}><b>{step.title}</b><span>{step.text}</span></li>)}
-        <li><b>인식 결과 열림</b><span>읽힌 숫자를 원본 칸과 맞춰 보는 화면으로 넘어갑니다.{monthly ? ' 이어서 갭에 소명을 쓰고 검토를 요청합니다.' : hasReviewFlow && ' 이어서 기준선 파일의 검토를 요청합니다.'}</span></li>
+        <li><b>인식 결과 열림</b><span>읽힌 숫자를 원본 칸과 맞춰 보는 화면으로 넘어갑니다.{monthly ? ' 이어서 갭에 소명을 쓰고 검토를 요청합니다.' : hasReviewFlow && ' 올리면 바로 경영기획 검토 대기로 넘어갑니다.'}</span></li>
       </ol>
       <p className="hint muted">숫자는 화면에서 고치지 않습니다. 틀렸으면 엑셀을 고쳐 새 버전으로 올립니다.</p>
     </section>
@@ -78,7 +81,7 @@ function UploadProgress({ monthly, filename }: { monthly: boolean; filename: str
       <p className="upload-filename">{filename}</p>
       <ol className="server-steps">{steps.map((step) => <li key={step}>{step}</li>)}</ol>
       <span className="indeterminate" aria-hidden="true" />
-      <p className="muted">형식이 맞지 않으면 올라가지 않고 이유를 알려 줍니다. 값이 이상해 보이는 칸은 막지 않고 확인 필요로 표시합니다.</p>
+      <p className="muted">{FILE_BLOCK_NOTICE}</p>
     </Guide>
   )
 }
@@ -132,9 +135,11 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
   const submissions = useAsync(() => (cycleId ? api.submissions(cycleId) : Promise.resolve([])), [cycleId])
   const targets = submissions.data?.filter(({ target }) => target.ledger_id === ledgerId && target.collection_cycle_id === cycleId && (!requestedTarget || target.cycle_target_id === requestedTarget)) ?? []
   const target = targets.length === 1 ? targets[0].target : undefined
-  const invalidFile = file !== null && !file.name.toLowerCase().endsWith(ACCEPT)
+  const fileError = file == null ? null : !file.name.toLowerCase().endsWith(ACCEPT)
+    ? '.xlsx 파일만 올릴 수 있습니다.'
+    : file.size > MAX_FILE_BYTES ? '20MB 이하만 올릴 수 있습니다.' : null
   const targetUnavailable = '선택한 제출 대상을 확인할 수 없습니다. 제출 현황에서 대상을 다시 확인하세요.'
-  const canSubmit = !!file && !invalidFile && !!ledger && (monthly ? !!target && !submissions.loading && !submissions.error : !requestedTarget)
+  const canSubmit = !!file && !fileError && !!ledger && (monthly ? !!target && !submissions.loading && !submissions.error : !requestedTarget)
   const lineage = useAsync(() => (ledgerId ? api.lineage(ledgerId) : Promise.resolve(null)), [ledgerId])
   const pending = lineage.data?.versions.find((v) => v.document_version_workflow_status === WORKFLOW.PENDING)
 
@@ -199,8 +204,8 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
         </Async> : <Banner tone="info">{requestedTarget ? targetUnavailable : '이 원장의 계획 연도에 조회할 수 있는 회차가 없어 월별 회신을 올릴 수 없습니다. 경영기획 담당자에게 회차와 제출 대상 등록을 확인하세요.'}</Banner>
       ) : requestedTarget ? <Banner tone="info">{targetUnavailable}</Banner> : hasReviewFlow && <p className="hint muted">연초 계획 기준선을 만들기 위한 파일입니다. 회차 없이 올립니다.</p>)}
 
-      <FileDrop file={file} invalid={invalidFile} onFile={setFile} />
-      {invalidFile && <Banner>.xlsx 파일만 올릴 수 있습니다.</Banner>}
+      <FileDrop file={file} invalid={fileError != null} onFile={setFile} />
+      {fileError && <Banner>{fileError}</Banner>}
 
       {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} />}
 
@@ -223,7 +228,7 @@ export function Upload() {
   const { identity, isPlanning, templates } = useSession()
   const hasOrganization = isPlanning || identity.memberships.some((membership) => membership.organization_member_active)
   return (
-    <Page title="파일 업로드" purpose="숫자를 채운 회신 엑셀을 원장의 새 버전으로 올립니다. 숫자는 화면에서 고치지 않고, 엑셀을 고쳐 다시 올립니다.">
+    <Page title="파일 업로드" purpose="회신 파일을 올리면 원장에 새 버전이 생깁니다. 금액을 수정하려면 엑셀을 고쳐 다시 올리세요.">
       {!hasOrganization
         ? <Empty title="담당 조직이 배정되지 않았습니다"><p>경영기획 담당자에게 조직 배정을 요청하세요.</p></Empty>
         : templates.length === 0

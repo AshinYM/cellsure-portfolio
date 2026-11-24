@@ -19,7 +19,7 @@ pull Secret을 덮어쓴다. 배포 스크립트는 렌더링 결과에 ECR 이�
 
 - `/` → `cellsure-frontend:80` → Nginx 컨테이너8080. SPA 새로고침을 지원한다.
 - `/api` → `cellsure-backend:8080`. `/api`를 떼거나 callback 경로를 rewrite하지 않는다.
-- `public-nginx`의 캠퍼스 허용 대역 제한과 `g1-3.skala-gj.com`의 기존 인증서 `team-tls`를 사용한다.
+- `nginx` Ingress의 캠퍼스 허용 대역 제한과 `g1-3.skala-gj.com`의 기존 인증서 `team-tls`를 사용한다.
 - FE·BE는 내부 `ClusterIP` Service를 사용한다. ECR 이미지는 클러스터 노드 권한으로 가져온다.
 - 백엔드는 [기존 템플릿](../backend.yaml.example)의 RDS·OAuth Secret 및 S3 ConfigMap·IRSA 참조를 재사용한다.
 - 현재 FE requests는 50m/64Mi, limits는 200m/128Mi이며 BE requests는 300m/768Mi,

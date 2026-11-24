@@ -1,25 +1,19 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
-import type { AggregateValue, Cycle, Grid, Submission } from '../api/schema'
+import type { Cycle, Grid, Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Delta, Empty, Page, Status } from '../components/ui'
-import { GAP_KIND, label, VALUE_TYPE, WORKFLOW } from '../domain/codes'
+import { GAP_KIND, label, WORKFLOW } from '../domain/codes'
 import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
-import { reviewPath, toGaps, type Back, type Gap } from './GapAnalysis'
-import { isPending, needsMe, submissionUploadPath, toRow, type Row } from './Submissions'
-import { accountsOf, adjustmentOf, monthsOf, pick } from './aggregateShared'
+import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
+import { isPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
+import { ApprovedAmounts, monthsOf } from './aggregateShared'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
 const PLAN_GAP_LIMIT = 5
-const UNMAPPED_ACCOUNT = '(조회 실패)'
-const FORECAST_COLUMNS = [
-  { code: VALUE_TYPE.PLAN, label: '계획' },
-  { code: VALUE_TYPE.ACTUAL, label: '실적' },
-  { code: VALUE_TYPE.ESTIMATE, label: '추정' },
-]
 const unexplained = (row: Row) => row.gapCells - row.linkedCells
 const isApproved = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED
 
@@ -50,41 +44,13 @@ function AmountMonth({ months, month, onChange }: { months: string[]; month: str
   )
 }
 
-function Forecast({ values, month }: { values: AggregateValue[]; month: string }) {
-  const amounts = values.filter((value) => formatMonth(value.period_month) === formatMonth(month))
-  const accounts = accountsOf(amounts).toSorted((a, b) => Number(a === UNMAPPED_ACCOUNT) - Number(b === UNMAPPED_ACCOUNT))
-  const columns = FORECAST_COLUMNS.filter(({ code }) => code === VALUE_TYPE.ESTIMATE || amounts.some((value) => value.value_type === code && value.approved_amount != null))
-  const adjustment = adjustmentOf(amounts, month)
-  const approved = (account: string, type: string) => formatAmount(pick(amounts, account, month, type)?.approved_amount)
-  return (
-    <section className="home-section" aria-labelledby="home-forecast">
-      <header className="home-section-head">
-        <div><h2 id="home-forecast">계정별 전사 추정</h2><p>승인본 기준 · 천원</p></div>
-        <Link className="btn" to="/aggregates">전사 집계 열기</Link>
-      </header>
-      {accounts.length === 0 ? <p className="amount-note">선택한 월의 승인 금액이 없습니다.</p> : (
-        <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="계정별 추정 금액">
-          <table className="data" aria-labelledby="home-forecast">
-            <thead><tr><th scope="col">계정</th>{columns.map(({ code, label }) => (
-              <th key={code} scope="col" className={code === VALUE_TYPE.ESTIMATE ? 'num amount-focus' : 'num'}>{label}</th>
-            ))}</tr></thead>
-            <tbody key={month}>{accounts.map((account) => (
-              <tr key={account}>
-                <th scope="row">{account === UNMAPPED_ACCOUNT ? '미확정 계정' : account}</th>
-                {columns.map(({ code }) => <td key={code} className={code === VALUE_TYPE.ESTIMATE ? 'num amount-focus' : 'num'}>{approved(account, code)}</td>)}
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      )}
-      {adjustment != null && <dl className="month-adjustment"><dt>전사 조정</dt><dd>{formatAmount(adjustment)} <small>천원</small></dd></dl>}
-    </section>
-  )
-}
-
 function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions: Submission[]; month: string; back: Back }) {
   const { orgName } = useSession()
   const analysis = `/gap-analysis?kind=${GAP_KIND.PLAN}&month=${formatMonth(month)}`
+  const topGaps = gaps.slice(0, PLAN_GAP_LIMIT)
+  const magnitudes = topGaps.map((gap) => gap.plan?.delta == null ? NaN : Math.abs(Number(gap.plan.delta)))
+  const sameUnit = new Set(topGaps.map((gap) => gap.unit)).size === 1
+  const largest = sameUnit ? Math.max(0, ...magnitudes.filter(Number.isFinite)) : 0
   return (
     <section className="home-section" aria-labelledby="home-variance">
       <header className="home-section-head">
@@ -95,12 +61,18 @@ function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions:
         <div className="table-wrap amount-table variance-table" tabIndex={0} role="region" aria-label="계획과 제출값 비교">
           <table className="data" aria-labelledby="home-variance">
             <thead><tr><th scope="col">계정 · 원본</th><th scope="col" className="num">계획</th><th scope="col" className="num">제출</th><th scope="col" className="num">차이</th></tr></thead>
-            <tbody>{gaps.slice(0, PLAN_GAP_LIMIT).map((gap, index) => (
+            <tbody>{topGaps.map((gap, index) => (
               <tr key={gap.id} data-largest={index === 0 || undefined}>
                 <th scope="row"><Link to={reviewPath(gap, submissions) ?? `${analysis}&gap=${encodeURIComponent(gap.id)}`} state={{ back }}>{gap.account}<small>{orgName(gap.organizationId)} · {formatMonth(gap.periodStart)} · {gap.address}</small></Link><small>소명 {gap.reasons.length ? '있음' : '없음'}</small></th>
                 <td className="num">{formatAmount(gap.plan?.baseline)}</td>
                 <td className="num">{gap.removed ? '없어진 줄' : formatAmount(gap.current)}</td>
-                <td className="num"><Delta value={gap.plan?.delta} /><small>{[gap.unit, formatDeltaRate(gap.plan?.rate)].filter(Boolean).join(' · ')}</small></td>
+                <td className="num">
+                  <Delta value={gap.plan?.delta} />
+                  <small>{[gap.unit, formatDeltaRate(gap.plan?.rate)].filter(Boolean).join(' · ')}</small>
+                  {largest > 0 && Number.isFinite(magnitudes[index]) && <span aria-hidden="true" className="gap-track">
+                    <span className="gap-magnitude" style={{ inlineSize: `${(magnitudes[index] / largest) * 100}%` }} />
+                  </span>}
+                </td>
               </tr>
             ))}</tbody>
           </table>
@@ -157,12 +129,12 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
   const reviewCount = rows.filter((row) => needsMe(row, true)).length
   return (
     <div className="finance-home planning-home">
+      <div className="planning-period">
+        <AmountMonth months={months} month={month} onChange={setSelected} />
+        {reviewCount > 0 && <Link to="/submissions?status=mine" className="planning-review-link">검토 요청 {reviewCount}건 보기</Link>}
+      </div>
       <div className="finance-analysis">
-        <div className="planning-period">
-          <AmountMonth months={months} month={month} onChange={setSelected} />
-          {reviewCount > 0 && <Link to="/submissions?status=mine" className="planning-review-link">검토 요청 {reviewCount}건 보기</Link>}
-        </div>
-        <Async state={aggregate}>{({ values }) => <Forecast values={values} month={month} />}</Async>
+        <Async state={aggregate}>{({ values }) => <ApprovedAmounts values={values} month={month} title="계정별 전사 추정" />}</Async>
         <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month))} submissions={submissions.data ?? []} month={month} back={back} />}</Async>
       </div>
       <aside className="finance-review">

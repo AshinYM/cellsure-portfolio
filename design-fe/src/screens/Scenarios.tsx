@@ -94,7 +94,7 @@ export function Scenarios() {
   return (
     <Page
       title="시나리오"
-      purpose="지금의 전사 집계를 이름 붙여 저장해 두고, 시점이 다른 두 시나리오에서 무엇이 달라졌는지 승인분과 Contingency로 나눠 비교합니다."
+      purpose="전사 집계를 저장하고, 두 시나리오의 승인 금액과 Contingency 차이를 비교합니다."
       actions={cycle && <Link className="btn" to="/aggregates">전사 집계 열기</Link>}
     >
       {cycle ? <ScenarioWorkspace cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}

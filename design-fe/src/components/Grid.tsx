@@ -1,11 +1,24 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { Sheet } from '../api/schema'
 import { spokenAmount } from '../domain/format'
 import { rectangle, step, tabStopOf, visibleRange, type CellMarks, type GridCellView, type GridModel } from '../domain/grid'
 
 const ROW_HEIGHT = 28
+const ROW_NUMBER_WIDTH = 44
 const FALLBACK_VIEWPORT = 560
 const NO_MARKS: CellMarks = {}
+
+/** 가상 스크롤이나 셀 표식 변경이 열 너비를 바꾸지 않도록 시트 전체에서 한 번 계산한다. */
+function columnWidths(model: GridModel) {
+  const widths = model.columns.map(() => 92)
+  for (const { cells } of model.rows) {
+    cells.forEach(({ text, numeric }, index) => {
+      const textWidth = [...text.slice(0, 40)].reduce((width, char) => width + (/[^\x00-\x7F]/.test(char) ? 13 : 7), 0)
+      widths[index] = Math.min(288, Math.max(widths[index], textWidth + (numeric ? 92 : 18)))
+    })
+  }
+  return [ROW_NUMBER_WIDTH, ...widths]
+}
 
 export type GridProps = {
   label: string
@@ -122,16 +135,18 @@ function GridCell({ cell, marks, isSelected, isCursor, isTabStop, onMouseDown, o
       onFocus={() => onFocus(cell.address)}
       onKeyDown={(event) => onKeyDown(event, cell.address)}
     >
-      {words && (
-        <span className="marks" aria-hidden="true">
-          {marks.planGap && <span className="mark">계</span>}
-          {marks.estimateGap && <span className="mark">추</span>}
-          {marks.needsReview && <span className="mark">!</span>}
-          {marks.reasonLinked && <span className="mark neutral">소</span>}
-          {marks.highlighted && <span className="mark on">◆</span>}
-        </span>
-      )}
-      {cell.text}
+      <span className="grid-cell-content">
+        {words && (
+          <span className="marks" aria-hidden="true">
+            {marks.planGap && <span className="mark">계</span>}
+            {marks.estimateGap && <span className="mark">추</span>}
+            {marks.needsReview && <span className="mark">!</span>}
+            {marks.reasonLinked && <span className="mark neutral">소</span>}
+            {marks.highlighted && <span className="mark on">◆</span>}
+          </span>
+        )}
+        <span className="grid-cell-value" title={cell.text || undefined}>{cell.text}</span>
+      </span>
     </td>
   )
 }
@@ -166,6 +181,8 @@ export function Grid({ label, sheets, sheetId, onSheetChange, model, marks, acti
   const multi = useMultiSelect({ model, selection, onSelect, selectable })
   const { scroller, scrollTop, setScrollTop, range, scrollToCell } = useViewport(model)
   const wantsFocus = useRef(false)
+  const columns = useMemo(() => columnWidths(model), [model])
+  const tableWidth = columns.reduce((width, column) => width + column, 0)
 
   // 목록에서 셀을 고를 때(nonce)만 스크롤한다. 저장 뒤 다시 불러와 모델이 바뀌어도 보던 자리를 지킨다.
   useEffect(() => {
@@ -214,7 +231,8 @@ export function Grid({ label, sheets, sheetId, onSheetChange, model, marks, acti
   return (
     <div className="grid">
       <div className="grid-scroll" id={panelId} role="tabpanel" aria-label={label} ref={scroller} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
-        <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || undefined} aria-rowcount={headRows + model.rows.length}>
+        <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || undefined} aria-rowcount={headRows + model.rows.length} style={{ width: tableWidth }}>
+          <colgroup>{columns.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
           <GridHead model={model} />
           <tbody>
             <Spacer rows={range.start} columns={columnCount} />

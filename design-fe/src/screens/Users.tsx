@@ -117,7 +117,7 @@ export function Users() {
   const state = useAsync(() => api.users(), [])
   const [selectedId, setSelectedId] = useState('')
   return (
-    <Page title="사용자 관리" purpose="로그인한 사람에게 역할(조직 담당자·경영기획)과 담당 조직, 책임 정·부를 지정합니다. 저장하면 감사 기록에 남습니다.">
+    <Page title="사용자 관리" purpose="사용자의 역할, 담당 조직, 정·부 담당을 지정합니다. 변경은 감사 기록에 남습니다.">
       <Async state={state}>
         {(users) => {
           if (users.length === 0) return <Empty title="가입한 사용자가 없습니다" />

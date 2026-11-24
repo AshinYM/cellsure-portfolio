@@ -11,7 +11,7 @@ export function Validation() {
   const state = useAsync(() => api.validationResults(), [])
   const templateName = (id: string | null) => templates.find((t) => t.template_id === id)?.template_name ?? id ?? '미연결'
   return (
-    <Page title="검증 결과" purpose="엑셀을 얼마나 정확히 읽는지, 합성 데이터의 정답 표와 견줘 잰 기록입니다. 비율은 분자·분모와 함께 봅니다.">
+    <Page title="검증 결과" purpose="합성 데이터 정답표와 비교한 인식률과 검증 건수입니다.">
       <Async state={state}>
         {(metrics) => (metrics.length === 0 ? <Empty title="측정 기록이 없습니다" /> : (
           <div className="table-wrap">

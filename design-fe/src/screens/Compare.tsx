@@ -114,7 +114,7 @@ export function Compare() {
   const { ledgerId = '' } = useParams()
   const lineage = useAsync(() => api.lineage(ledgerId), [ledgerId])
   return (
-    <Page title="두 버전 비교" purpose="같은 원장의 두 버전에서 달라진 숫자만 항목·기간별로 봅니다." context={lineage.data?.ledger.ledger_name} actions={<Link className="btn" to={`/ledgers/${ledgerId}`}>원장·버전 계보로</Link>}>
+    <Page title="두 버전 비교" purpose="같은 원장의 변경 금액을 항목·기간별로 봅니다." context={lineage.data?.ledger.ledger_name} actions={<Link className="btn" to={`/ledgers/${ledgerId}`}>원장·버전 계보로</Link>}>
       <Async state={lineage}>{(data) => <CompareView lineage={data} />}</Async>
     </Page>
   )

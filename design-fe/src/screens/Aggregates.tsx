@@ -193,7 +193,7 @@ export function Aggregates() {
 
 const AGGREGATE_PAGE = {
   title: '전사 집계',
-  purpose: '승인된 숫자만 합치고, 월별 전사 조정은 따로 표시합니다.',
+  purpose: '승인 금액 합계와 월별 전사 조정을 확인합니다.',
 }
 
 function AggregateWorkspace({ cycleId }: { cycleId: string }) {
