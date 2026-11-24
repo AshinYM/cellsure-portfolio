@@ -1,19 +1,19 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
+import { addReviewEvent } from '../api/mock/db'
 import { installMockServer } from '../api/mock/server'
-import { MOCK_USER_KEY } from '../api/mock/shared'
+import type { GapCell, Submission } from '../api/schema'
+import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
 import { renderApp, versionId } from '../test/app'
 
 const location = () => screen.getByTestId('location').textContent
 const cellBar = () => screen.getByLabelText('셀 해석').textContent
 
 /** ORG-A가 v3의 검토를 요청해 둔 상태로 만든다. */
-async function withReviewRequest() {
+function withReviewRequest() {
   const server = installMockServer()
-  const id = versionId(server, 'led-a', 3)
-  localStorage.setItem(MOCK_USER_KEY, 'u-a1')
-  await api.requestReview(id, { reason_revision_ids: [], document_version_row_version: server.db.versions.find((v) => v.document_version_id === id)!.document_version_row_version })
+  addReviewEvent(server.db, { versionId: versionId(server, 'led-a', 3), action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: 'u-a1', at: '2026-11-08T09:00:00Z' })
   return server
 }
 
@@ -117,9 +117,11 @@ test('승인본의 계획·실적·추정은 한 계정에서 비교하고 전�
   }
 })
 
-test('검토 요청이 들어오면 검토 대기 목록에서 제출 버전으로 이동할 수 있다', async () => {
-  renderApp('/home', 'u-p1', await withReviewRequest())
+test('검토 큐에 들어오면 제출 검토 목록에서 제출 버전으로 이동할 수 있다', async () => {
+  renderApp('/home', 'u-p1', withReviewRequest())
   const queue = await screen.findByRole('region', { name: '제출 검토' })
+  expect(within(queue).getByText('검토 큐')).toBeTruthy()
+  expect(screen.getByRole('link', { name: /검토 큐 \d+건 보기/ })).toBeTruthy()
   expect(within(queue).getByRole('link', { name: 'ORG-A 검토하기' }).getAttribute('href')).toMatch(/^\/versions\/.+\/gaps$/)
 })
 
@@ -127,7 +129,7 @@ test('조직 담당자의 업무 홈은 내 조직의 다음 할 일 하나를 �
   renderApp('/home', 'u-a1')
 
   const mine = await screen.findByRole('region', { name: '내가 할 일' })
-  expect(mine.textContent).toMatch(/소명이 없는 갭이 \d칸/)
+  expect(mine.textContent).toMatch(/소명이 없는 기준 초과 갭이 \d+칸/)
   expect(within(mine).getByRole('link', { name: '소명 작성' }).className).toContain('primary')
   expect(screen.queryByRole('region', { name: '계획 대비 큰 차이' })).toBeNull()
   expect(screen.queryByRole('region', { name: '보고 준비 상태' })).toBeNull()
@@ -197,7 +199,8 @@ test('업로드하는 동안 서버가 하는 일을 알리고, 끝나면 읽은
   }) as typeof fetch
   try {
     renderApp('/upload?ledger=led-a', 'u-a1', server)
-    fireEvent.change(await screen.findByLabelText('회신 파일'), { target: { files: [new File(['x'], 'ORG_A_회신_2.xlsx')] } })
+    await screen.findByText(/회차에 제출합니다/)
+    fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], 'ORG_A_회신_2.xlsx')] } })
     fireEvent.click(screen.getByRole('button', { name: '업로드' }))
 
     const progress = await screen.findByRole('status', { name: '업로드 진행' })
@@ -229,8 +232,104 @@ test('내 차례가 없으면 빈 목록 대신 남은 일을 알려 준다', as
   renderApp('/submissions?status=mine')
 
   const empty = await screen.findByRole('status', { name: '안내' })
-  expect(empty.textContent).toContain('검토 요청이 들어온 제출이 없습니다')
+  expect(empty.textContent).toContain('검토 큐에 들어온 제출이 없습니다')
+  expect(empty.textContent).toContain('소명 전인 조직이 1곳')
   expect(empty.textContent).toContain('아직 파일을 내지 않은 조직이 1곳')
   fireEvent.click(within(empty).getByRole('button', { name: '전체 제출 보기' }))
   expect(screen.getAllByRole('rowheader')).toHaveLength(4)
+})
+
+test('경영기획 홈의 검토 큐는 검토 요청된 제출과 기준 초과 갭 0건 제출만 세고 소명 전은 제외한다', async () => {
+  const server = installMockServer()
+  const baseVersion = server.db.versions.find((v) => v.ledger_id === 'led-a')!
+  const makeGap = (id: string, cellId: string, exceeds: boolean): GapCell => ({
+    gap_cell_id: id, gap_comparison_id: 'cmp-1', baseline_cell_value_id: 'base-1', current_cell_value_id: cellId,
+    gap_cell_match_key: id, gap_cell_change_kind: 'CHANGED', gap_cell_delta_value: '10', gap_cell_delta_rate: '0.1', gap_cell_exceeds_threshold: exceeds,
+  })
+  const makeSub = (index: number, gaps: GapCell[], requested = false): Submission => {
+    const target = server.db.targets[index]
+    const ledger = server.db.ledgers.find((l) => l.ledger_id === target.ledger_id)!
+    const id = `ver-home-${index}`
+    return {
+      target,
+      ledger,
+      versions: [{ ...baseVersion, document_version_id: id, ledger_id: ledger.ledger_id, cycle_target_id: target.cycle_target_id, document_version_version_no: 2, document_version_workflow_status: WORKFLOW.PENDING }],
+      review_events: requested ? [{
+        review_event_id: `ev-home-${index}`, document_version_id: id, parse_run_id: null, review_event_action: REVIEW_ACTION.SUBMIT,
+        review_event_from_status: WORKFLOW.PENDING, review_event_to_status: WORKFLOW.PENDING, previous_approval_review_event_id: null,
+        revoked_review_event_id: null, review_event_review_comment: null, app_user_id: 'u-a1', review_event_acted_at: '2026-11-08T10:00:00+09:00',
+      }] : [],
+      reasons: [],
+      gaps,
+      notifications: [],
+    }
+  }
+  const spy = vi.spyOn(api, 'submissions').mockResolvedValue([
+    makeSub(0, [makeGap('g-1', 'c-1', true)]),
+    makeSub(1, [makeGap('g-2', 'c-2', true)], true),
+    makeSub(2, [makeGap('g-3', 'c-3', false)]),
+  ])
+  try {
+    renderApp('/home', 'u-p1', server)
+    const queue = await screen.findByRole('region', { name: '제출 검토' })
+    expect(screen.getByRole('link', { name: '검토 큐 2건 보기' })).toBeTruthy()
+    expect(within(queue).queryByRole('link', { name: 'ORG-A 검토하기' })).toBeNull()
+    expect(within(queue).getByRole('link', { name: 'ORG-B 검토하기' })).toBeTruthy()
+    expect(within(queue).getByRole('link', { name: 'ORG-C 검토하기' }).textContent).toContain('기준 초과 갭 없음')
+  } finally {
+    spy.mockRestore()
+  }
+})
+
+test('조직 홈은 기준 초과 갭 기준으로 남은 소명 칸을 세고 검토 큐 진입 방식을 구분해 안내한다', async () => {
+  const server = installMockServer()
+  const realVersionId = versionId(server, 'led-a', 3)
+  const baseVersion = server.db.versions.find((v) => v.document_version_id === realVersionId)!
+  const makeGap = (id: string, cellId: string, exceeds: boolean): GapCell => ({
+    gap_cell_id: id, gap_comparison_id: 'cmp-1', baseline_cell_value_id: 'base-1', current_cell_value_id: cellId,
+    gap_cell_match_key: id, gap_cell_change_kind: 'CHANGED', gap_cell_delta_value: '10', gap_cell_delta_rate: '0.1', gap_cell_exceeds_threshold: exceeds,
+  })
+  const makeTargetSub = (suffix: string, gaps: GapCell[], linkedIds: string[], requested = false): Submission => ({
+    target: { ...server.db.targets[0], cycle_target_id: `target-${suffix}` },
+    ledger: { ...server.db.ledgers[0], ledger_name: `원장-${suffix}` },
+    versions: [{ ...baseVersion, cycle_target_id: `target-${suffix}` }],
+    review_events: requested ? [{
+      review_event_id: `ev-${suffix}`, document_version_id: realVersionId, parse_run_id: null, review_event_action: REVIEW_ACTION.SUBMIT,
+      review_event_from_status: WORKFLOW.PENDING, review_event_to_status: WORKFLOW.PENDING, previous_approval_review_event_id: null,
+      revoked_review_event_id: null, review_event_review_comment: null, app_user_id: 'u-a1', review_event_acted_at: '2026-11-08T10:00:00+09:00',
+    }] : [],
+    reasons: linkedIds.length > 0 ? [{
+      reason: { gap_reason_id: `r-${suffix}`, document_version_id: realVersionId, app_user_id: 'u-a1', gap_reason_created_at: '2026-11-08T09:30:00+09:00' },
+      revisions: [],
+      links: linkedIds.map((gap_cell_id, i) => ({ reason_gap_id: `rg-${suffix}-${i}`, reason_revision_id: `rr-${suffix}`, gap_cell_id })),
+      account_amounts: [],
+    }] : [],
+    gaps,
+    notifications: [],
+  })
+  const spy = vi.spyOn(api, 'submissions').mockResolvedValue([
+    // 기준 초과 1칸 미연결 + 기준 미만 1칸 연결됨 → 남은 기준 초과 갭은 1칸이어야 한다
+    makeTargetSub('미연결', [makeGap('g-1', 'c-1', true), makeGap('g-2', 'c-2', false)], ['g-2']),
+    // 기준 초과 1칸 연결됨 + 기준 미만 1칸 미연결 → 모든 기준 초과 갭 소명 완료(요청 전이라 소명 전 유지)
+    makeTargetSub('연결완료', [makeGap('g-3', 'c-3', true), makeGap('g-4', 'c-4', false)], ['g-3']),
+    // 기준 초과 갭 0건 → 요청 없이 바로 검토 큐
+    makeTargetSub('무초과', [makeGap('g-5', 'c-5', false)], []),
+    // 검토 요청 완료 → 검토 큐
+    makeTargetSub('요청됨', [makeGap('g-6', 'c-6', true)], ['g-6'], true),
+  ])
+  try {
+    renderApp('/home', 'u-a1', server)
+    const mine = await screen.findByRole('region', { name: '내가 할 일' })
+    const items = within(mine).getAllByRole('listitem')
+    expect(items[0].textContent).toContain('소명이 없는 기준 초과 갭이 1칸 남았습니다.')
+    expect(within(items[0]).getByRole('link', { name: '소명 작성' }).className).toContain('primary')
+    expect(items[1].textContent).toContain('모든 기준 초과 갭에 소명을 썼습니다. 검토를 요청하세요.')
+    expect(within(items[1]).getByRole('link', { name: '소명 작성' }).className).toContain('tonal')
+    expect(items[2].textContent).toContain('기준 초과 갭이 없어 바로 검토 큐에 들어갔습니다.')
+    expect(within(items[2]).getByRole('link', { name: '버전 열기' }).className).toBe('btn')
+    expect(items[3].textContent).toContain('검토를 요청했습니다. 경영기획의 판단을 기다립니다.')
+    expect(within(items[3]).getByRole('link', { name: '버전 열기' }).className).toBe('btn')
+  } finally {
+    spy.mockRestore()
+  }
 })

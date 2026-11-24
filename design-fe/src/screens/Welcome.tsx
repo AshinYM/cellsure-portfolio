@@ -22,13 +22,13 @@ type Task = { title: string; text: string; to: string; link: string }
 const ORG_TASKS: Task[] = [
   { title: '회신 엑셀 올리기', text: '받은 양식에 숫자를 채운 엑셀을 원장의 새 버전으로 올립니다.', to: '/upload', link: '파일 업로드 열기' },
   { title: '읽힌 숫자 확인하기', text: '올린 엑셀이 어떤 숫자로 읽혔는지, 사람이 봐야 할 칸(확인 필요)이 있는지 봅니다.', to: '/submissions', link: '제출 현황에서 버전 열기' },
-  { title: '달라진 칸에 소명 쓰기', text: '계획이나 승인본과 달라진 칸(갭)을 묶어 왜 달라졌는지 적습니다.', to: '/submissions', link: '제출 현황에서 소명 작성' },
-  { title: '검토 요청하기', text: '경영기획이 읽고 승인하거나 반려합니다. 반려되면 엑셀을 고쳐 새 버전으로 올립니다.', to: '/submissions', link: '진행 상태 보기' },
+  { title: '달라진 칸에 소명 쓰기', text: '기준 초과 갭이 있으면 소명 전이 됩니다. 갭 칸을 묶어 왜 달라졌는지 적습니다.', to: '/submissions', link: '제출 현황에서 소명 작성' },
+  { title: '검토 요청하기', text: '기준 초과 갭에 소명을 모두 붙여 요청하면 검토 큐로 갑니다(0건이면 바로 진입). 반려되면 새 버전을 올립니다.', to: '/submissions', link: '진행 상태 보기' },
 ]
 
 const PLANNING_TASKS: Task[] = [
-  { title: '제출 현황 보기', text: '어느 조직이 냈는지, 검토를 기다리는 제출이 몇 건인지 봅니다. 소명이 늦으면 Ping으로 요청합니다.', to: '/submissions', link: '제출 현황 열기' },
-  { title: '갭과 소명 검토하기', text: '달라진 칸과 조직의 소명을 읽고, 파일 전체를 승인하거나 반려합니다.', to: '/submissions', link: '검토할 제출 찾기' },
+  { title: '제출 현황 보기', text: '검토 큐에 들어온 제출과 소명 전인 조직을 구분해 봅니다. 소명이 늦으면 Ping으로 요청합니다.', to: '/submissions', link: '제출 현황 열기' },
+  { title: '갭과 소명 검토하기', text: '검토 큐에 있는 제출의 갭과 소명을 읽고, 파일 전체를 승인하거나 반려합니다.', to: '/submissions', link: '검토할 제출 찾기' },
   { title: '전사 집계 보기', text: '승인된 숫자만 합치고 Contingency를 더해 지금 시점의 전사 추정을 봅니다.', to: '/aggregates', link: '전사 집계 열기' },
   { title: '시점별로 비교하기', text: '집계를 시나리오로 저장해 두고, 두 시점에서 무엇이 달라졌는지 비교합니다.', to: '/scenarios', link: '시나리오 열기' },
 ]
@@ -40,6 +40,8 @@ const TERMS: Array<[term: string, meaning: string]> = [
   ['갭', '설정한 기준을 넘게 달라진 칸입니다. 연초 계획과 견주면 계획 대비 갭, 직전 승인본의 추정과 견주면 추정 변경 갭입니다.'],
   ['확인 필요', '오타로 보이는 값처럼 사람이 한 번 봐야 하는 칸입니다. 갭이 아니며 승인을 막지 않습니다.'],
   ['소명', '조직 담당자가 갭 셀을 묶어 적는 이유입니다. 경영기획은 원문을 그대로 두고 소명 정리본을 따로 남깁니다.'],
+  ['소명 전', '기준 초과 갭이 있는 월별 버전의 검토 요청 전 단계입니다. 조직이 소명을 쓰는 중이며 검토 요청 뒤에는 읽기 전용이 됩니다.'],
+  ['검토 큐', '경영기획이 승인·반려할 검토 대기 대상입니다. 기준 초과 갭에 소명을 모두 붙여 검토를 요청하거나 기준 초과 갭이 0건이면(기준선 포함) 들어갑니다.'],
   ['Ping', '소명이 늦을 때 경영기획이 조직의 책임 정·부에게 보내는 소명 요청 메일입니다.'],
   ['Contingency', '조직 추정과 따로 관리하는 전사 조정 금액입니다. 승인 없이 전사 집계에 바로 반영됩니다.'],
   ['시나리오', '어느 시점의 전사 집계(쓰인 승인 버전과 Contingency)를 이름 붙여 저장한 것입니다.'],
@@ -56,7 +58,7 @@ function ReadingGuide() {
         <dt><span className="swatch hl"><span className="mark on">◆</span> 260</span></dt><dd>오른쪽에서 고른 소명에 묶인 칸.</dd>
       </dl>
       <dl className="read" aria-label="버전 상태">
-        <dt><Status status={WORKFLOW.PENDING} /></dt><dd>올렸고, 경영기획의 판단을 기다립니다.</dd>
+        <dt><Status status={WORKFLOW.PENDING} /></dt><dd>소명 전(조직 작성) 또는 검토 큐(경영기획 판단 대기) 상태입니다.</dd>
         <dt><Status status={WORKFLOW.APPROVED} /></dt><dd>승인되어 전사 집계에 반영됩니다.</dd>
         <dt><Status status={WORKFLOW.REJECTED} /></dt><dd>반려되었습니다. 사유를 보고 새 버전을 올립니다.</dd>
         <dt><Status status={WORKFLOW.SUPERSEDED} /></dt><dd>검토 전에 새 파일이 올라와 기록으로만 남았습니다.</dd>

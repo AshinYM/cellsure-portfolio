@@ -7,8 +7,9 @@ import { Dialog, Field, useAction, useToast } from '../../components/ui'
 import { label, WORKFLOW } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
 import { splitRevisions, type GapEntry } from '../../domain/marks'
+import { GAPS_NOT_READY_TEXT, REASON_PENDING_LABEL, REVIEW_STAGE } from '../../domain/reviewStage'
 import { amountSummary, GapList, ReasonList } from './GapList'
-import { approvalEventOf, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
+import { approvalEventOf, stageOf, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
 import type { Jump } from './VersionWorkspace'
 
 type Props = {
@@ -130,6 +131,7 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
   const [decision, setDecision] = useState<Decision | null>(null)
   const status = version.document_version_workflow_status
   const isOwnUpload = version.app_user_id === identity.user.app_user_id
+  const stage = stageOf(data)
   const selectedReason = reasons.find((r) => r.reason.gap_reason_id === highlightedReasonId)
   const finish = () => {
     setDecision(null)
@@ -140,7 +142,8 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
       <section className="section">
         <h2>소명<small>누르면 연결된 셀이 강조됩니다</small></h2>
         <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
-        {selectedReason && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} /></div>}
+        {/* 정리본은 검토 큐에 들어온 소명에만 쓴다(BE도 큐가 아니면 409). */}
+        {selectedReason && stage === REVIEW_STAGE.IN_QUEUE && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} /></div>}
       </section>
       <section className="section">
         <h2>갭 셀</h2>
@@ -148,7 +151,10 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
       </section>
       <section className="section">
         <h2>판단<small>파일 전체 단위</small></h2>
-        {status === WORKFLOW.PENDING && (
+        {/* 승인·반려는 검토 큐에 있는 버전만 한다. 소명 전이면 서버도 409로 거부한다. */}
+        {stage === REVIEW_STAGE.GAPS_NOT_READY && <p className="muted">{GAPS_NOT_READY_TEXT}</p>}
+        {stage === REVIEW_STAGE.REASON_PENDING && <p className="muted">{REASON_PENDING_LABEL}입니다. 조직이 기준 초과 갭에 소명을 모두 붙여 검토를 요청하면 승인·반려할 수 있습니다.</p>}
+        {stage === REVIEW_STAGE.IN_QUEUE && (
           <>
             {isOwnUpload && <p className="muted" style={{ marginBottom: 8 }}>올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다.</p>}
             <div className="row-actions">
