@@ -42,7 +42,9 @@ python3 infra/dev/manage.py backup --output infra/dev/backups/local-check.dump
 
 ## 백엔드 컨테이너와 CI
 
-백엔드 프로젝트 `be/cellsure/`의 Wrapper로 `clean test bootJar`를 실행한 뒤, 실행 JAR 1개만 들어 있는 임시 build context에서 Java 21 이미지를 만듭니다. 테스트는 실제 PostgreSQL에 연결하므로 `be/README.md`의 `DB_*` 환경변수를 먼저 설정합니다. 이미지를 Push하지 않습니다.
+백엔드 프로젝트 `be/cellsure/`의 Wrapper로 `clean test bootJar`를 실행한 뒤 Java 21 이미지를 만듭니다. 임시 빌드 컨텍스트에는 실행 JAR과 Git으로 관리하는 `ai-data/measure_results/`의 측정 요약 JSON이 들어갑니다. 테스트는 실제 PostgreSQL에 연결하므로 `be/README.md`의 `DB_*` 환경변수를 먼저 설정합니다. 빌드 명령의 결과는 로컬 이미지입니다.
+
+컨테이너의 `CELLSURE_VALIDATION_RESULTS_DIR` 기본값은 `/app/validation-results`입니다. API-QA-01과 검증 결과 화면(UI-08)은 이 경로의 요약을 읽습니다. 결과 JSON이 바뀌면 백엔드 이미지를 다시 빌드·배포해야 운영 화면에 반영됩니다.
 
 ```sh
 python3 infra/scripts/build_backend.py --tag cellsure-backend:local
