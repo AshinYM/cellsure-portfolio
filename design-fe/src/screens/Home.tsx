@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Cycle, Grid, Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
@@ -9,12 +10,12 @@ import { Async, Delta, Empty, Page, Status } from '../components/ui'
 import { GAP_KIND, label, WORKFLOW } from '../domain/codes'
 import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
-import { isPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
+import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
 import { ApprovedAmounts, monthsOf } from './aggregateShared'
+import { pendingBaselines, type PendingBaseline } from './pendingBaselines'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
 const PLAN_GAP_LIMIT = 5
-const unexplained = (row: Row) => row.gapCells - row.linkedCells
 const isApproved = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED
 
 function useAmountMonth(months: string[], preferred: string, initial = '') {
@@ -82,22 +83,31 @@ function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions:
   )
 }
 
-function ReviewQueue({ rows, back }: { rows: Row[]; back: Back }) {
+function ReviewQueue({ rows, baselines, back }: { rows: Row[]; baselines: PendingBaseline[]; back: Back }) {
+  const { orgName } = useSession()
   const waiting = rows.filter((row) => needsMe(row, true))
   return (
     <section className="home-section" aria-labelledby="home-review">
       <header className="home-section-head"><h2 id="home-review">제출 검토</h2></header>
       <nav className="submission-links" aria-label="제출 상태">
-        <Link to="/submissions?status=mine"><span>검토 요청</span>{' '}<strong>{waiting.length}건</strong><Icon name="chevron-right" size={16} /></Link>
+        <Link to="/submissions?status=mine"><span>검토 큐</span>{' '}<strong>{waiting.length + baselines.length}건</strong><Icon name="chevron-right" size={16} /></Link>
         {waiting.length > 0 && <ul className="review-queue">{waiting.map((row) => {
           const version = row.latest!
           return <li key={row.submission.target.cycle_target_id}>
             <Link to={`/versions/${version.document_version_id}/gaps`} state={{ back }} aria-label={`${row.organization} 검토하기`}>
-              <span><b>{row.submission.ledger.ledger_name}</b><small>v{version.document_version_version_no} · 소명 {row.linkedCells}/{row.gapCells}칸</small></span>
+              <span><b>{row.submission.ledger.ledger_name}</b><small>v{version.document_version_version_no} · {row.requested ? `소명 ${row.linkedCells}/${row.gapCells}칸` : '기준 초과 갭 없음'}</small></span>
               <span className="review-queue-action">검토하기 <Icon name="chevron-right" size={16} /></span>
             </Link>
           </li>
         })}</ul>}
+        {baselines.length > 0 && <ul className="review-queue">{baselines.map(({ ledger, version }) => (
+          <li key={version.document_version_id}>
+            <Link to={`/versions/${version.document_version_id}/gaps`} state={{ back }} aria-label={`${orgName(ledger.organization_id)} 연초 기준선 검토하기`}>
+              <span><b>{ledger.ledger_name}</b><small>v{version.document_version_version_no} · 연초 기준선</small></span>
+              <span className="review-queue-action">검토하기 <Icon name="chevron-right" size={16} /></span>
+            </Link>
+          </li>
+        ))}</ul>}
         <Link to="/submissions?status=미제출"><span>미제출</span>{' '}<strong>{rows.filter((row) => !row.latest).length}건</strong><Icon name="chevron-right" size={16} /></Link>
       </nav>
       <div className="queue-footer">
@@ -117,6 +127,7 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
     return toGaps(overview, reasons).filter((gap) => gap.plan && gap.periodKind === 'MONTH' && gap.valueKind === 'AMOUNT')
   }, [id])
   const submissions = useAsync(() => api.submissions(id), [id])
+  const baselines = useAsync(pendingBaselines, [])
   const preferred = cycle.collection_cycle_collection_month
   const availableMonths = monthsOf([
     ...(aggregate.data?.values ?? []).map(({ period_month }) => ({ period_month: `${formatMonth(period_month)}-01` })),
@@ -126,19 +137,20 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
   const { month, defaultMonth, setSelected } = useAmountMonth(months, preferred, params.get('month') ?? '')
   const back = month === defaultMonth ? BACK : { ...BACK, to: `/home?month=${formatMonth(month)}` }
   const rows = (submissions.data ?? []).map((submission) => toRow(submission, orgName(submission.ledger.organization_id), orgMembers(submission.ledger.organization_id)))
-  const reviewCount = rows.filter((row) => needsMe(row, true)).length
+  const reviewCount = rows.filter((row) => needsMe(row, true)).length + (baselines.data?.length ?? 0)
   return (
     <div className="finance-home planning-home">
       <div className="planning-period">
         <AmountMonth months={months} month={month} onChange={setSelected} />
-        {reviewCount > 0 && <Link to="/submissions?status=mine" className="planning-review-link">검토 요청 {reviewCount}건 보기</Link>}
+        {reviewCount > 0 && <Link to="/submissions?status=mine" className="planning-review-link">검토 큐 {reviewCount}건 보기</Link>}
       </div>
       <div className="finance-analysis">
         <Async state={aggregate}>{({ values }) => <ApprovedAmounts values={values} month={month} title="계정별 전사 추정" />}</Async>
         <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month))} submissions={submissions.data ?? []} month={month} back={back} />}</Async>
       </div>
       <aside className="finance-review">
-        <Async state={submissions}>{() => rows.length ? <ReviewQueue rows={rows} back={back} /> : <NoTargets />}</Async>
+        <Async state={submissions}>{() => rows.length ? <ReviewQueue rows={rows} baselines={baselines.data ?? []} back={back} /> : <NoTargets />}</Async>
+        {baselines.error != null && <p className="muted" role="alert">연초 기준선 검토 대기를 불러오지 못했습니다. {errorMessage(baselines.error)}</p>}
       </aside>
     </div>
   )
@@ -149,8 +161,21 @@ function taskOf(row: Row): { text: ReactNode; to: string; link: string } {
   if (!row.latest) return { text: '이번 회차 파일을 아직 내지 않았습니다.', to: submissionUploadPath(row.submission), link: '업로드' }
   const version = `/versions/${row.latest.document_version_id}/gaps`
   if (row.rejection != null) return { text: <>반려되었습니다. 엑셀을 고쳐 새 버전으로 올리세요. <span className="warn">반려 사유 · {row.rejection}</span></>, to: submissionUploadPath(row.submission), link: '새 버전 올리기' }
-  if (isPending(row) && !row.requested) return { text: unexplained(row) > 0 ? `소명이 없는 갭이 ${unexplained(row)}칸 남았습니다. 이유를 적고 검토를 요청하세요.` : '모든 갭에 소명을 썼습니다. 검토를 요청하세요.', to: version, link: '소명 작성' }
-  if (isPending(row)) return { text: '검토를 요청했습니다. 경영기획의 판단을 기다립니다.', to: version, link: '버전 열기' }
+  if (isReasonPending(row)) {
+    const remaining = row.unexplainedCells
+    return {
+      text: remaining > 0 ? `소명이 없는 기준 초과 갭이 ${remaining}칸 남았습니다. 이유를 적고 검토를 요청하세요.` : '모든 기준 초과 갭에 소명을 썼습니다. 검토를 요청하세요.',
+      to: version,
+      link: '소명 작성',
+    }
+  }
+  if (isInQueue(row)) {
+    return {
+      text: row.requested ? '검토를 요청했습니다. 경영기획의 판단을 기다립니다.' : '기준 초과 갭이 없어 바로 검토 큐에 들어갔습니다. 경영기획의 판단을 기다립니다.',
+      to: version,
+      link: '버전 열기',
+    }
+  }
   return { text: isApproved(row) ? '승인되어 전사 집계에 반영됐습니다.' : '지금 할 일이 없습니다.', to: version, link: '버전 열기' }
 }
 
@@ -174,7 +199,7 @@ function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) 
             <tr key={cell.cell_value_id}>
               <th scope="row">{row?.data_row_account_key ?? '계정 미확정'}<small>{sheets.get(row?.version_sheet_id ?? '')} · {cell.cell_value_source_cell}</small></th>
               <td>{label(cell.cell_value_value_type)}</td>
-              <td className="num amount-focus">{formatAmount(cell.cell_value_normalized_value)} <small>{cell.cell_value_unit_code}</small></td>
+              <td className="num amount-focus">{formatAmount(cell.cell_value_normalized_value)} <small>{label(cell.cell_value_unit_code)}</small></td>
             </tr>
           ))}</tbody>
         </table>

@@ -1,5 +1,5 @@
 import type { GapOverview, ReasonView, Submission } from '../api/schema'
-import { GAP_KIND } from './codes'
+import { GAP_KIND, label } from './codes'
 
 /** 한 가지 비교의 결과: 기준 값에서 얼마나, 몇 % 달라졌는지. */
 export type Comparison = { gapId: string; baseline: string | null; delta: string | null; rate: string | null }
@@ -51,7 +51,7 @@ export function toGaps(overview: GapOverview, reasons: ReasonView[]): Gap[] {
     const known = byCell.get(cell.cell_value_id) ?? {
       id: cell.cell_value_id, targetId: comparisonOfGap.cycle_target_id, organizationId: row.organization_id ?? '',
       sheetId: row.version_sheet_id, account: row.data_row_account_key ?? '계정 미확정', periodStart: cell.cell_value_period_start,
-      periodKind: cell.cell_value_period_kind, valueKind: cell.cell_value_value_kind, unit: cell.cell_value_unit_code ?? '',
+      periodKind: cell.cell_value_period_kind, valueKind: cell.cell_value_value_kind, unit: label(cell.cell_value_unit_code ?? ''),
       address: cell.cell_value_source_cell, current: removed ? null : cell.cell_value_normalized_value, reasons: [],
       ...(removed ? { removed: true as const } : {}),
     }
