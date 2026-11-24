@@ -65,7 +65,7 @@ function AfterUpload({ hasReviewFlow, monthly }: { hasReviewFlow: boolean; month
       <h2>올린 뒤에 일어나는 일</h2>
       <ol className="flow">
         {SERVER_STEPS.filter((step) => monthly || !step.reviewOnly).map((step) => <li key={step.title}><b>{step.title}</b><span>{step.text}</span></li>)}
-        <li><b>인식 결과 열림</b><span>읽힌 숫자를 원본 칸과 맞춰 보는 화면으로 넘어갑니다.{monthly ? ' 이어서 갭에 소명을 쓰고 검토를 요청합니다.' : hasReviewFlow && ' 올리면 바로 경영기획 검토 대기로 넘어갑니다.'}</span></li>
+        <li><b>인식 결과 열림</b><span>읽힌 숫자를 원본 칸과 맞춰 보는 화면으로 넘어갑니다.{monthly ? ' 올리면 소명 전이 되고, 기준 초과 갭에 소명을 모두 붙여 검토를 요청하면 검토 큐에 들어갑니다(기준 초과 갭이 0건이면 바로 검토 큐).' : hasReviewFlow && ' 기준선은 검토 요청 없이 바로 검토 큐에 들어갑니다.'}</span></li>
       </ol>
       <p className="hint muted">숫자는 화면에서 고치지 않습니다. 틀렸으면 엑셀을 고쳐 새 버전으로 올립니다.</p>
     </section>
@@ -213,7 +213,7 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
         {(props) => <textarea {...props} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="예: 4월 추정 수정 반영" />}
       </Field>
 
-      {pending && <Banner tone="info"><span>이 원장에 검토 대기 중인 <b>v{pending.document_version_version_no}</b>이 있습니다. 올리면 v{pending.document_version_version_no}은 <b>대체됨</b>이 되어 검토 큐에서 빠지고 버전으로만 남습니다.</span></Banner>}
+      {pending && <Banner tone="info"><span>이 원장에 검토 대기 중인 <b>v{pending.document_version_version_no}</b>(소명 전 포함)이 있습니다. 올리면 v{pending.document_version_version_no}은 <b>대체됨</b>이 되어 검토 큐에서 빠지고 버전으로만 남습니다.</span></Banner>}
       {upload.error && <Banner><span><b>업로드되지 않았습니다.</b> {upload.error}</span></Banner>}
       <button type="submit" className="btn primary" disabled={upload.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
       </>}

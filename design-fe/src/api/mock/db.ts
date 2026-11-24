@@ -117,7 +117,7 @@ function buildSheets(db: Db, parseRunId: string, organizationId: string, specs: 
         cells.push({
           cell_value_id: nextId(db, 'cell'), parse_run_id: parseRunId, data_row_id: row.data_row_id, cell_value_source_cell: `${column}${index + 1}`,
           cell_value_period_start: `${month}-01`, cell_value_period_end: MONTH_END[month], cell_value_period_kind: 'MONTH', cell_value_value_type: type,
-          cell_value_value_kind: 'AMOUNT', cell_value_unit_code: '천원', cell_value_normalized_value: recognized ? raw : null, cell_value_raw_value: raw,
+          cell_value_value_kind: 'AMOUNT', cell_value_unit_code: 'KRW_THOUSAND', cell_value_normalized_value: recognized ? raw : null, cell_value_raw_value: raw,
           cell_value_unit_multiplier: '1000', cell_value_recognition_status: recognized ? RECOGNITION.RECOGNIZED : RECOGNITION.NEEDS_REVIEW,
         })
       })

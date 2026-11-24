@@ -1,5 +1,5 @@
 import type { Cell, DataRow, Grid, Sheet } from '../api/schema'
-import { RECOGNITION } from './codes'
+import { label, RECOGNITION } from './codes'
 import { formatAmount } from './format'
 
 /**
@@ -157,6 +157,6 @@ export function describeCell(cell: Cell): { period: string; valueType: string | 
   return {
     period: start ? `${start.slice(0, 4)}년 ${Number(start.slice(5, 7))}월` : '—',
     valueType: cell.cell_value_value_type,
-    unit: cell.cell_value_unit_code,
+    unit: cell.cell_value_unit_code == null ? null : label(cell.cell_value_unit_code),
   }
 }

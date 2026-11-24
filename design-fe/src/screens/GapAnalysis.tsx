@@ -13,7 +13,8 @@ import { reviewPath, sizeOf, toGaps, widest, type Back, type Comparison, type Ga
 import { splitRevisions } from '../domain/marks'
 
 const BASES = [
-  { code: 'PLAN', text: '쓰지 않음' },
+  // 비우면 API가 저장된 두 갭(계획 대비·추정 변경)을 준다. PLAN을 보내면 계획비만 와서 추정 변경이 빠진다.
+  { code: '', text: '쓰지 않음' },
   { code: 'MOM', text: '전월 대비' },
   { code: 'QOQ', text: '전분기 대비' },
   { code: 'YOY_MONTH', text: '전년 동월 대비' },
@@ -214,7 +215,7 @@ function GapAnalysisWorkspace({ cycleId }: { cycleId: string }) {
   // 조건과 고른 칸을 주소에 둔다. 검토 화면에 다녀와도 보던 목록과 칸이 그대로다.
   const [params, setParams] = useSearchParams()
   const query: Query = {
-    organizationId: params.get('org') ?? '', kind: params.get('kind') ?? '', basis: params.get('basis') ?? 'PLAN',
+    organizationId: params.get('org') ?? '', kind: params.get('kind') ?? '', basis: params.get('basis') ?? '',
     month: params.get('month') ?? '',
   }
   const selectedId = params.get('gap') ?? ''
@@ -223,7 +224,7 @@ function GapAnalysisWorkspace({ cycleId }: { cycleId: string }) {
     for (const [key, value] of Object.entries(changes)) (value ? next.set(key, value) : next.delete(key))
     return next
   }, { replace: true })
-  const setQuery = (next: Query) => update({ org: next.organizationId, kind: next.kind, basis: next.basis === 'PLAN' ? '' : next.basis, month: next.month, gap: '' })
+  const setQuery = (next: Query) => update({ org: next.organizationId, kind: next.kind, basis: next.basis, month: next.month, gap: '' })
   const setSelectedId = (id: string) => update({ gap: id })
   const overview = useAsync(() => api.gapAnalysis({
     collection_cycle_id: cycleId, organization_id: query.organizationId, period_month: query.month,
@@ -234,7 +235,7 @@ function GapAnalysisWorkspace({ cycleId }: { cycleId: string }) {
   return (
     <>
       <Filters query={query} onChange={setQuery} />
-      {query.basis !== 'PLAN' && <Banner tone="info">비교 기준은 조회용입니다. 갭 탐지와 Ping은 계획 대비·추정 변경 두 갭만 씁니다.</Banner>}
+      {query.basis !== '' && <Banner tone="info">비교 기준은 조회용입니다. 갭 탐지와 Ping은 계획 대비·추정 변경 두 갭만 씁니다.</Banner>}
       <Async state={submissions}>
         {(entries) => <Async state={reasons}>{(notes) => (
           <Async state={overview}>
@@ -245,7 +246,7 @@ function GapAnalysisWorkspace({ cycleId }: { cycleId: string }) {
                 <>
                   {!selected ? (
                     <Empty title="조건에 맞는 갭이 없습니다">
-                      {query.basis !== 'PLAN' && <p>{BASES.find((b) => b.code === query.basis)?.text}로 견줄 과거 자료가 없습니다. 조회용 비교를 “쓰지 않음”으로 돌리면 계획 대비·추정 변경 갭이 보입니다.</p>}
+                      {query.basis !== '' && <p>{BASES.find((b) => b.code === query.basis)?.text}로 견줄 과거 자료가 없습니다. 조회용 비교를 “쓰지 않음”으로 돌리면 계획 대비·추정 변경 갭이 보입니다.</p>}
                       {query.month && <button type="button" className="btn" onClick={() => setQuery({ ...query, month: '' })}>전체 기간 보기</button>}
                     </Empty>
                   ) : (
