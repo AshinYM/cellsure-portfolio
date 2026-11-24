@@ -48,18 +48,20 @@ public class ReviewDecisionService {
     private final UserQueryService userQueryService;
     private final AuditEventRepository auditEventRepository;
     private final NotificationService notificationService;
+    private final ReviewStages reviewStages;
     private final Clock clock;
 
     public ReviewDecisionService(LedgerRepository ledgerRepository,
             DocumentVersionRepository documentVersionRepository, ReviewEventRepository reviewEventRepository,
             UserQueryService userQueryService, AuditEventRepository auditEventRepository,
-            NotificationService notificationService, Clock clock) {
+            NotificationService notificationService, ReviewStages reviewStages, Clock clock) {
         this.ledgerRepository = ledgerRepository;
         this.documentVersionRepository = documentVersionRepository;
         this.reviewEventRepository = reviewEventRepository;
         this.userQueryService = userQueryService;
         this.auditEventRepository = auditEventRepository;
         this.notificationService = notificationService;
+        this.reviewStages = reviewStages;
         this.clock = clock;
     }
 
@@ -157,6 +159,15 @@ public class ReviewDecisionService {
         RowVersions.verify(requestedRowVersion, version.getRowVersion());
         if (!version.isPendingReview()) {
             throw new BusinessException(ErrorCode.CONFLICT, "검토 대기 상태인 버전만 " + decision + "할 수 있습니다.");
+        }
+        // 소명 전은 조직의 검토 요청을 기다리는 중이라 검토 큐가 아니다(FR-M3-19).
+        switch (reviewStages.stageOf(version)) {
+            case REASON_PENDING -> throw new BusinessException(ErrorCode.CONFLICT,
+                    "소명 전인 버전은 " + decision + "할 수 없습니다. 조직의 검토 요청을 기다려 주세요.");
+            case GAPS_NOT_READY -> throw new BusinessException(ErrorCode.CONFLICT,
+                    "갭 계산이 끝나지 않은 버전은 " + decision + "할 수 없습니다.");
+            case IN_QUEUE -> {
+            }
         }
         if (!documentVersionRepository.existsParseRun(documentVersionId, parseRunId)) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "이 버전의 수치 실행이 아닙니다.");

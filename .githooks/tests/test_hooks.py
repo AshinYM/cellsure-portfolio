@@ -283,6 +283,26 @@ class SyncCheckTest(unittest.TestCase):
         self.assertIn("origin/frontend", result.stdout)
         self.assertNotIn("origin/main", result.stdout)
 
+    def test_ai_data_and_track_work_branches_compare_the_expected_remote(self):
+        for part in ("ai-analysis", "ai-a2a", "ai-data"):
+            run(["git", "push", "-q", "origin", f"main:{part}"], self.local)
+            self.push_from_other(branch=part)
+
+        for branch, part in (
+            ("feat/CELL-1-ai-analysis-x", "ai-analysis"),
+            ("feat/ai-a2a-x", "ai-a2a"),
+            ("feat/CELL-1-analysis-x", "ai-analysis"),
+            ("feat/CELL-1-a2a-x", "ai-a2a"),
+            ("feat/CELL-1-ai-data-x", "ai-data"),
+            ("feat/ai-data-analysis-x", "ai-data"),
+        ):
+            with self.subTest(branch=branch):
+                run(["git", "switch", "-q", "-c", branch, "main"], self.local)
+                result = self.check()
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(re.findall(r"^\[sync\] (origin/\S+)에 ", result.stdout, re.MULTILINE),
+                                 [f"origin/{part}"])
+
     def test_part_branch_waits_for_sync_pr_when_main_is_ahead(self):
         self.start_part_work()
         self.push_from_other()
@@ -290,6 +310,12 @@ class SyncCheckTest(unittest.TestCase):
         self.assertIn("origin/main", result.stdout)
         self.assertIn("main → frontend", result.stdout)
         self.assertNotIn("git pull", result.stdout)
+
+    def test_track_branch_points_main_changes_through_ai_data(self):
+        self.start_part_work("feat/CELL-1-analysis-x", "ai-analysis")
+        self.push_from_other()
+        result = self.check()
+        self.assertIn("main → ai-data → ai-analysis", result.stdout)
 
     def test_branch_outside_naming_rule_is_compared_with_main_only(self):
         run(["git", "push", "-q", "origin", "main:backend"], self.local)

@@ -16,6 +16,8 @@ public enum ErrorCode {
     /** 형식 오류로 제출 파일 전체를 받지 않았다(FN-UP-05). 위치·사유는 error.details에 있다. OpenAPI 반영은 PM 요청 중. */
     UPLOAD_BLOCKED(HttpStatus.UNPROCESSABLE_CONTENT, "파일 형식 오류로 받지 않았습니다. 표시된 위치를 고친 뒤 다시 올리세요."),
     DECISION_REQUIRED(HttpStatus.CONFLICT, "아직 정해지지 않은 업무 규칙이 필요합니다."),
+    /** 검토 요청에 기준 초과 갭의 소명이 빠졌다(FR-M3-19). 누락 갭 ID는 error.details에 있다. */
+    REASON_INCOMPLETE(HttpStatus.CONFLICT, "기준 초과 갭의 소명이 누락되었습니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "내부 오류가 발생했습니다.");
 
     private final HttpStatus status;

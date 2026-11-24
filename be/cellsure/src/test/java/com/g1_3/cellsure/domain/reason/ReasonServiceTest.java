@@ -52,6 +52,8 @@ import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
+import com.g1_3.cellsure.domain.version.service.ReviewStages;
+import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
 import com.g1_3.cellsure.global.error.BusinessException;
@@ -77,6 +79,7 @@ class ReasonServiceTest {
     @Mock UserQueryService userQueryService;
     @Mock OrganizationMemberRepository organizationMemberRepository;
     @Mock AuditEventRepository auditEventRepository;
+    @Mock ReviewStages reviewStages;
 
     ReasonService service;
     DocumentVersion version;
@@ -85,7 +88,7 @@ class ReasonServiceTest {
     void setUp() {
         service = new ReasonService(documentVersionRepository, ledgerRepository, gapReasonRepository,
                 reasonRevisionRepository, reasonGapRepository, reasonCellQueryRepository, reasonViewAssembler,
-                userQueryService, organizationMemberRepository, auditEventRepository, CLOCK);
+                userQueryService, organizationMemberRepository, auditEventRepository, reviewStages, CLOCK);
         version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
         lenient().when(documentVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
         lenient().when(documentVersionRepository.findLedgerIdById(VERSION_ID)).thenReturn(Optional.of(LEDGER_ID));
@@ -98,6 +101,7 @@ class ReasonServiceTest {
         lenient().when(reasonCellQueryRepository.findCells(anyList())).thenReturn(List.of(
                 cell(301, VERSION_ID, PREVIOUS_VS_CURRENT, true, "25000", "광고비"),
                 cell(302, VERSION_ID, PREVIOUS_VS_CURRENT, true, "-30000", "인건비")));
+        lenient().when(reviewStages.stageOf(version)).thenReturn(Stage.REASON_PENDING);
         lenient().when(reasonViewAssembler.linkedCellIds(anyList())).thenReturn(Set.of());
         lenient().when(reasonViewAssembler.views(anyList()))
                 .thenReturn(List.of(new ReasonView(null, List.of(), List.of(), List.of())));
@@ -186,6 +190,43 @@ class ReasonServiceTest {
     }
 
     @Test
+    void 소명은_2000자까지_저장하고_2001자는_INVALID_REQUEST다() {
+        service.create(VERSION_ID, WRITER, new ReasonRequest("가".repeat(2000), List.of(301L)));
+        verify(reasonRevisionRepository).save(any());
+
+        assertThatThrownBy(() -> service.create(VERSION_ID, WRITER,
+                new ReasonRequest("가".repeat(2001), List.of(301L))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
+    }
+
+    @Test
+    void 소명_글자_수는_이모지도_한_글자로_센다() {
+        service.create(VERSION_ID, WRITER, new ReasonRequest("😀".repeat(2000), List.of(301L)));
+
+        verify(reasonRevisionRepository).save(any());
+    }
+
+    @Test
+    void 조직_소명은_소명_전에만_쓰고_검토_요청_뒤에는_CONFLICT다() {
+        given(reviewStages.stageOf(version)).willReturn(Stage.IN_QUEUE);
+        assertRejected(new ReasonRequest("사유", List.of(301L)), ErrorCode.CONFLICT);
+
+        given(gapReasonRepository.findById(900L)).willReturn(Optional.of(reason(900L, VERSION_ID)));
+        assertThatThrownBy(() -> service.revise(900L, WRITER, new ReasonRequest("사유", List.of(301L))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CONFLICT));
+        verify(reasonRevisionRepository, never()).save(any());
+    }
+
+    @Test
+    void 갭_계산_전이면_소명을_쓸_수_없다() {
+        given(reviewStages.stageOf(version)).willReturn(Stage.GAPS_NOT_READY);
+
+        assertRejected(new ReasonRequest("사유", List.of(301L)), ErrorCode.CONFLICT);
+    }
+
+    @Test
     void 제출_조직_담당자가_아니면_FORBIDDEN이다() {
         given(organizationMemberRepository.findByAppUserIdAndActiveTrue(WRITER)).willReturn(List.of(member(6L, WRITER)));
 
@@ -256,6 +297,18 @@ class ReasonServiceTest {
     }
 
     @Test
+    void 정리본이_2001자면_INVALID_REQUEST다() {
+        assertPlanningRejected(new PlanningRevisionRequest(950L, "가".repeat(2001)), ErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void 정리본은_검토_요청_전인_소명_전_버전에는_쓸_수_없다() {
+        given(gapReasonRepository.findById(900L)).willReturn(Optional.of(reason(900L, VERSION_ID)));
+
+        assertPlanningRejected(new PlanningRevisionRequest(950L, "정리"), ErrorCode.CONFLICT);
+    }
+
+    @Test
     void 정리본은_경영기획만_쓴다() {
         given(userQueryService.requirePlanner(WRITER)).willThrow(new BusinessException(ErrorCode.FORBIDDEN));
 
@@ -266,6 +319,7 @@ class ReasonServiceTest {
     }
 
     private void givenReasonWithRevisions(ReasonRevision... revisions) {
+        lenient().when(reviewStages.stageOf(version)).thenReturn(Stage.IN_QUEUE);
         given(gapReasonRepository.findById(900L)).willReturn(Optional.of(reason(900L, VERSION_ID)));
         given(reasonRevisionRepository.findByGapReasonIdInOrderByGapReasonIdAscRevisionNoAsc(List.of(900L)))
                 .willReturn(List.of(revisions));
