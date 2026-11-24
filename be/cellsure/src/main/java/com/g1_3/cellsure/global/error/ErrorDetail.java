@@ -1,8 +1,19 @@
 package com.g1_3.cellsure.global.error;
 
 /**
- * 오류 응답의 위치별 사유(error.details 한 건). 업로드 차단(UPLOAD_BLOCKED)이 형식 오류 위치를 알릴 때 쓴다.
- * sheet·cell은 파일 전체에 대한 사유면 null이다. message에는 사용자가 올린 파일의 값만 담고 다른 원문은 넣지 않는다.
+ * 오류 응답 error.details 한 건. 오류 코드마다 모양이 다르다(OpenAPI ErrorBody).
+ * 직렬화는 실제 record의 필드를 그대로 내보낸다.
  */
-public record ErrorDetail(String issueType, String sheet, String cell, String message) {
+public sealed interface ErrorDetail permits ErrorDetail.UploadBlock, ErrorDetail.MissingReason {
+
+    /**
+     * UPLOAD_BLOCKED의 형식 오류 위치(OpenAPI UploadBlockDetail). sheet·cell은 파일 전체에 대한 사유면 null이다.
+     * message에는 사용자가 올린 파일의 값만 담고 다른 원문은 넣지 않는다.
+     */
+    record UploadBlock(String issueType, String sheet, String cell, String message) implements ErrorDetail {
+    }
+
+    /** REASON_INCOMPLETE에서 소명이 연결되지 않은 기준 초과 갭(OpenAPI MissingReasonDetail). */
+    record MissingReason(Long gapCellId) implements ErrorDetail {
+    }
 }
