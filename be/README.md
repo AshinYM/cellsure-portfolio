@@ -41,6 +41,12 @@ cd be/cellsure
 CELLSURE_SAMPLE_DIR=<S02_연간60 폴더 경로> ./gradlew test --tests '*Attachment1Sample*'
 ```
 
+파일 단위 차단은 오류 변형 세트 `E02_차단7`로 따로 확인합니다(파일마다 차단·확인 필요가 manifest의 기대 처리와 같은지, 오류 위치가 정답표와 같은지).
+
+```sh
+CELLSURE_ERROR_SET_DIR=<E02_차단7 폴더 경로> ./gradlew test --tests '*Attachment1ErrorSetTest'
+```
+
 첫 실행 때 Flyway가 `src/main/resources/db/migration/V1__initial_schema.sql`을 적용해 32개 업무 테이블과 제약조건·인덱스를 생성합니다. 이후에는 `flyway_schema_history`를 확인해 재실행하지 않습니다. 이미 테이블이 있는 DB에는 이 초기 마이그레이션을 바로 적용할 수 없으므로 먼저 기존 스키마와 이 DDL의 차이를 확인해야 합니다. JPA는 스키마를 자동 변경하지 않고 검증만 합니다.
 
 ## 시연용 합성 시드(로컬·개발 DB 전용)

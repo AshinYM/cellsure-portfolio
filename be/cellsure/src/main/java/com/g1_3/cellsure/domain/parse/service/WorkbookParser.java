@@ -29,6 +29,7 @@ import com.g1_3.cellsure.domain.parse.model.RowAccount;
 import com.g1_3.cellsure.domain.parse.model.RowOrganization;
 import com.g1_3.cellsure.domain.parse.model.ValueType;
 import com.g1_3.cellsure.domain.parse.service.PeriodColumns.PeriodColumn;
+import com.g1_3.cellsure.domain.parse.service.PeriodColumns.SumGroup;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
@@ -57,7 +58,7 @@ public class WorkbookParser {
     }
 
     /** 파일에 있는 데이터 시트와 그 기간 칸. */
-    private record SheetToRead(DataSheet layout, Sheet sheet, List<PeriodColumn> periods) {
+    private record SheetToRead(DataSheet layout, Sheet sheet, List<PeriodColumn> periods, List<SumGroup> sumGroups) {
     }
 
     private static ParsedWorkbook parse(TemplateLayout layout, Workbook workbook, Integer submittedThroughMonth) {
@@ -92,7 +93,8 @@ public class WorkbookParser {
                 warnings.add(new ParseWarning(ParseWarningCode.SHEET_MISSING, dataSheet.sheet(), null, "시트가 없습니다."));
                 continue;
             }
-            sheets.add(new SheetToRead(dataSheet, sheet, PeriodColumns.read(sheet, dataSheet, warnings)));
+            sheets.add(new SheetToRead(dataSheet, sheet, PeriodColumns.read(sheet, dataSheet, warnings),
+                    PeriodColumns.sumGroups(sheet, dataSheet)));
             warnOutsideInputCells(sheet, dataSheet, warnings);
         }
         return sheets;
@@ -181,12 +183,25 @@ public class WorkbookParser {
             // 값이 없는 미정리 빈 줄의 코드 경고도 보여 준다. 다만 빈 줄 표시를 달아 파일을 막지는 않는다(AI/Data 11/23).
             List<ParseWarning> rowWarnings = new ArrayList<>();
             ParsedRow parsed = keyedRow(row, layout, codes, cells, rowWarnings);
+            checkAnnualSums(toRead, row, rowWarnings);
             rowWarnings.forEach(w -> warnings.add(blank ? w.onBlankRow() : w));
             rows.add(parsed);
             readRows.add(new LookupCheck.ReadRow(row, blank, hasRowKey(row, layout)));
         }
         warnings.addAll(LookupCheck.partialNotAvailable(layout, readRows, warnings));
         return rows;
+    }
+
+    /**
+     * E14(FN-UP-05): 연간 칸 숫자가 그 블록 1~12월 합과 다르면 SUM_MISMATCH 확인 필요(비차단). 첨부1의 연간 칸은 원래 합계
+     * 수식이라, 비어 있으면 검사하지 않는다(첨부2·3은 수식이 빠진 줄이 있어 빈 합계 칸도 경고한다).
+     */
+    private static void checkAnnualSums(SheetToRead toRead, Row row, List<ParseWarning> warnings) {
+        for (SumGroup group : toRead.sumGroups()) {
+            if (CellTexts.text(row.getCell(group.totalColumn())) != null) {
+                FormCells.checkSum(toRead.layout().sheet(), row, group.totalColumn(), group.monthColumns(), warnings);
+            }
+        }
     }
 
     /** D-08: 머리글이 "추정"인 블록(OpEx '27년 추정)은 쓰지 않는 칸이라 읽어 두되 인식률 후보에서 뺀다. */

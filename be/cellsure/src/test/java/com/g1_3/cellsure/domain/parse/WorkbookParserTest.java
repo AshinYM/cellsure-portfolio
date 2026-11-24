@@ -25,6 +25,7 @@ import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook;
 import com.g1_3.cellsure.domain.parse.model.RowAccount;
 import com.g1_3.cellsure.domain.parse.model.RowOrganization;
 import com.g1_3.cellsure.domain.parse.model.ValueType;
+import com.g1_3.cellsure.domain.parse.service.FileBlockPolicy;
 import com.g1_3.cellsure.domain.parse.service.WorkbookParser;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
@@ -115,6 +116,35 @@ class WorkbookParserTest {
         // 매출 시트는 파일에 없으므로 남기지 않는다. 순서는 0부터 센 시트 위치다(코드표 2개, 답안지 다음).
         assertThat(result.sheets()).extracting(ParsedWorkbook.ReadSheet::name, ParsedWorkbook.ReadSheet::order)
                 .containsExactly(tuple(OPEX, 3));
+    }
+
+    @Test
+    void 연간_칸_숫자가_월_합계와_다르면_SUM_MISMATCH로_표시하고_파일은_막지_않는다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100")
+                .set(OPEX, "AT6", 100).set(OPEX, "BB6", 9).set(OPEX, "AS6", 999999)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(warningsAt(result, ParseWarningCode.SUM_MISMATCH)).containsExactly("AS6");
+        assertThat(FileBlockPolicy.blocking(result.warnings())).extracting(ParseWarning::code)
+                .doesNotContain(ParseWarningCode.SUM_MISMATCH);
+    }
+
+    @Test
+    void 연간_칸이_월_합계와_같거나_비어_있으면_합계_경고가_없다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100")
+                .set(OPEX, "AT6", 100).set(OPEX, "BB6", 9).set(OPEX, "AS6", 109)
+                .set(OPEX, "F7", "T01").set(OPEX, "J7", "B200").set(OPEX, "AT7", 5)
+                .bytes();
+
+        ParsedWorkbook result = parse(file, null);
+
+        assertThat(warningsAt(result, ParseWarningCode.SUM_MISMATCH)).isEmpty();
     }
 
     @Test
