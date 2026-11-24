@@ -24,9 +24,11 @@ import time
 
 REMOTE = "origin"
 BASE_BRANCH = "main"
-PART_BRANCHES = ("frontend", "backend", "ai-data")
+PART_BRANCHES = ("frontend", "backend", "ai-data", "ai-analysis", "ai-a2a")
+TRACK_PARENT = {"ai-analysis": "ai-data", "ai-a2a": "ai-data"}  # 트랙은 main 변경을 ai-data를 거쳐 받는다(AGENTS.md 9장)
+TRACK_ALIASES = {"analysis": "ai-analysis", "a2a": "ai-a2a"}  # 작업 브랜치명에 쓰는 트랙 약칭
 # AGENTS.md 9장 브랜치명 규칙(타입/CELL-번호-파트-작업명)에서 파트를 읽는다. 규칙 밖 이름은 main만 비교한다.
-PART_IN_BRANCH = re.compile(rf"^[a-z]+/(?:CELL-\d+-)?({'|'.join(PART_BRANCHES)})-")
+PART_IN_BRANCH = re.compile(rf"^[a-z]+/(?:CELL-\d+-)?({'|'.join([*PART_BRANCHES, *TRACK_ALIASES])})-")
 FETCH_TIMEOUT_SEC = 10
 GATE_FETCH_TIMEOUT_SEC = 5  # PreToolUse 훅 제한 시간(10초) 안에 끝나야 한다
 REFETCH_INTERVAL_SEC = 600
@@ -59,7 +61,7 @@ def part_of(branch):
     if branch in PART_BRANCHES:
         return branch
     match = PART_IN_BRANCH.match(branch)
-    return match.group(1) if match else None
+    return TRACK_ALIASES.get(match.group(1), match.group(1)) if match else None
 
 
 def targets(branch):
@@ -71,7 +73,8 @@ def targets(branch):
         result = {base: f"맞추기: git pull --ff-only {REMOTE} {BASE_BRANCH}"}
     elif part:
         # 다른 파트와 맞추려고 알리지만, 파트 작업 브랜치에 main을 직접 합치지는 않는다
-        result = {base: f"바뀐 내용을 확인하고, 파트 반영은 `{BASE_BRANCH} → {part}` 동기화 PR로 합니다. "
+        sync_path = " → ".join([BASE_BRANCH, *filter(None, [TRACK_PARENT.get(part)]), part])
+        result = {base: f"바뀐 내용을 확인하고, 파트 반영은 `{sync_path}` 동기화 PR로 합니다. "
                         f"작업 브랜치에 {base}을 직접 합치지 않습니다(AGENTS.md 9장).",
                   f"{REMOTE}/{part}": f"맞추기: git pull --ff-only {REMOTE} {part}" if branch == part else keep_history}
     else:
