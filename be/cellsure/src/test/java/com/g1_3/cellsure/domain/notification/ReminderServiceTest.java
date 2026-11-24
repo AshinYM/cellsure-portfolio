@@ -12,7 +12,15 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.BeanUtils;
+
+import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
+import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
+import com.g1_3.cellsure.domain.version.service.ReviewStages;
+import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -39,13 +47,15 @@ class ReminderServiceTest {
     @Mock PingQueryRepository pingQueryRepository;
     @Mock LedgerRepository ledgerRepository;
     @Mock NotificationService notificationService;
+    @Mock DocumentVersionRepository documentVersionRepository;
+    @Mock ReviewStages reviewStages;
 
     ReminderService service;
 
     @BeforeEach
     void setUp() {
         service = new ReminderService(pingQueryRepository, ledgerRepository, notificationService,
-                JsonMapper.builder().build(), CLOCK);
+                documentVersionRepository, reviewStages, JsonMapper.builder().build(), CLOCK);
     }
 
     @Test
@@ -53,12 +63,31 @@ class ReminderServiceTest {
         given(pingQueryRepository.findReminderCandidates()).willReturn(List.of(
                 new ReminderCandidate(23L, 10L, 5L, NOW.minusDays(6), null, RULES),
                 new ReminderCandidate(24L, 11L, 6L, NOW.minusDays(2), null, RULES)));
+        givenStage(23L, Stage.REASON_PENDING);
         given(notificationService.request(new NotificationTarget(23L, 5L), NotificationKind.REMINDER, null, null,
                 null, NOW)).willReturn(new Requested(List.of(), 2));
 
         assertThat(service.remind()).isEqualTo(2);
         verify(ledgerRepository).findByIdForUpdate(10L);
         verify(ledgerRepository, never()).findByIdForUpdate(11L);
+    }
+
+    @Test
+    void 소명_전이_아닌_버전은_리마인드하지_않는다() {
+        given(pingQueryRepository.findReminderCandidates()).willReturn(List.of(
+                new ReminderCandidate(23L, 10L, 5L, NOW.minusDays(6), null, RULES),
+                new ReminderCandidate(24L, 11L, 6L, NOW.minusDays(6), null, RULES)));
+        givenStage(23L, Stage.IN_QUEUE);
+        givenStage(24L, Stage.GAPS_NOT_READY);
+
+        assertThat(service.remind()).isZero();
+        verify(notificationService, never()).request(any(), any(), any(), any(), any(), any());
+    }
+
+    private void givenStage(long versionId, Stage stage) {
+        DocumentVersion version = BeanUtils.instantiateClass(DocumentVersion.class);
+        given(documentVersionRepository.findById(versionId)).willReturn(Optional.of(version));
+        given(reviewStages.stageOf(version)).willReturn(stage);
     }
 
     @Test
