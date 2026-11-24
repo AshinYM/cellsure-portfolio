@@ -1,0 +1,3 @@
+# ai-data/ax 전용. python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+openai==3.58.0
+mcp==2.3.0
