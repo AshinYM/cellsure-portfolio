@@ -115,7 +115,7 @@ function addReason(db: Db, versionId: string, content: string, addresses: string
 function adjustment(db: Db, day: string, amount: string, reason: string): string {
   const set: S.AdjustmentSet = { adjustment_set_id: nextId(db, 'adj'), collection_cycle_id: CYCLE_ID, adjustment_set_revision_no: db.adjustmentSets.length + 1, app_user_id: 'u-p1', adjustment_set_created_at: at(day, '17:00') }
   db.adjustmentSets = [...db.adjustmentSets, set]
-  db.adjustmentItems = [...db.adjustmentItems, { adjustment_item_id: nextId(db, 'adji'), adjustment_set_id: set.adjustment_set_id, adjustment_item_period_month: '2026-04-01', adjustment_item_account_key: null, adjustment_item_amount: amount, adjustment_item_reason: reason }]
+  db.adjustmentItems = [...db.adjustmentItems, { adjustment_item_id: nextId(db, 'adji'), adjustment_set_id: set.adjustment_set_id, adjustment_item_period_month: '2026-04', adjustment_item_account_key: null, adjustment_item_amount: amount, adjustment_item_reason: reason }]
   return set.adjustment_set_id
 }
 
@@ -157,10 +157,12 @@ export function createSeed(): Db {
   // S2(11-08 저장): A v1 · B v1 · C v2 → 640, Contingency -25 → 615
   scenario(db, 'S2 11-08 시점(예시)', '08', adjustment(db, '08', '-25', '(예시) 전사 유보'))
 
-  db.metrics = [['recognition_rate', 480, 500], ['read_accuracy', 495, 500], ['unit_conversion_accuracy', 100, 100]].map(([metric_name, numerator, denominator]) => ({
-    dataset_id: '합성 세트 S1', mlflow_run_id: null, metric_name: String(metric_name), template_id: 'tpl-1', document_version_id: aV3,
-    numerator: Number(numerator), denominator: Number(denominator), ratio: String(Number(numerator) / Number(denominator)), measured_at: at('10', '11:00'),
+  const measured = ([['recognition_rate', 480, 500], ['read_accuracy', 495, 500], ['unit_conversion_accuracy', 100, 100]] as const).map(([metric_name, numerator, denominator]): S.Metric => ({
+    dataset_id: '합성 세트 S1', mlflow_run_id: null, metric_name, template_id: 'tpl-1', document_version_id: aV3,
+    numerator, denominator, ratio: String(numerator / denominator), measured_at: at('10', '11:00'), status: 'measured', note: null,
   }))
+  // 음수 변환은 이 세트에 사례가 없어 비율이 없다. 상태와 설명으로 구분해 보인다.
+  db.metrics = [...measured, { dataset_id: '합성 세트 S1', mlflow_run_id: null, metric_name: 'negative_conversion_accuracy', template_id: 'tpl-1', document_version_id: aV3, numerator: 0, denominator: 0, ratio: null, measured_at: at('10', '11:00'), status: 'no_case', note: '이 세트에는 음수 표기 칸이 없습니다.' }]
   db.auditEvents = [{ audit_event_id: 'audit-1', app_user_id: 'u-p1', audit_event_action: '리마인드 일수 변경(예시)', audit_event_target_type: 'PING_SETTINGS', audit_event_target_key: CYCLE_ID, audit_event_redacted_detail: null, audit_event_occurred_at: at('07', '10:00') }]
   return db
 }

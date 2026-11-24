@@ -21,6 +21,9 @@ const BASES = [
   { code: 'YOY_QUARTER', text: '전년 동분기 대비' },
 ]
 
+/** 전월·전분기·전년 대비는 BE가 계산 규칙 결정 전까지 409 DECISION_REQUIRED로 거절한다(기획서 M2-10 미결). 고를 수 없게 둔다. */
+const UNDECIDED_BASES = new Set(['MOM', 'QOQ', 'YOY_MONTH', 'YOY_QUARTER'])
+
 /** 두 가지 갭: 연초 계획과의 차이(보고용)와 직전 승인본 추정과의 차이(협업 중 변동). 이름과 기준 값의 이름을 함께 둔다. */
 const KINDS: Record<string, { name: string; base: string }> = {
   [GAP_KIND.PLAN]: { name: '계획 대비', base: '계획' },
@@ -194,7 +197,7 @@ function Filters({ query, onChange }: { query: Query; onChange: (next: Query) =>
       {query.month && <button type="button" className="btn" onClick={() => onChange({ ...query, month: '' })}>전체 기간</button>}
       <label>조회용 비교
         <select value={query.basis} onChange={(event) => onChange({ ...query, basis: event.target.value })}>
-          {BASES.map((b) => <option key={b.code} value={b.code}>{b.text}</option>)}
+          {BASES.map((b) => <option key={b.code} value={b.code} disabled={UNDECIDED_BASES.has(b.code)}>{UNDECIDED_BASES.has(b.code) ? `${b.text} (계산 규칙 미정)` : b.text}</option>)}
         </select>
       </label>
     </div>

@@ -401,8 +401,8 @@ test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 
   globalThis.fetch = mock
 
   expect(sent).toEqual([{ items: [
-    { adjustment_item_period_month: '2026-04-01', adjustment_item_amount: '-25', adjustment_item_reason: '(예시) 전사 유보' },
-    { adjustment_item_period_month: '2026-05-01', adjustment_item_amount: '10', adjustment_item_reason: '5월 유보' },
+    { adjustment_item_period_month: '2026-04', adjustment_item_amount: '-25', adjustment_item_reason: '(예시) 전사 유보' },
+    { adjustment_item_period_month: '2026-05', adjustment_item_amount: '10', adjustment_item_reason: '5월 유보' },
   ] }])
 })
 
@@ -508,9 +508,13 @@ test('갭 분석은 비교 종류로 좁히고, 조회용 비교에는 갭 탐�
   await waitFor(() => expect(within(screen.getByRole('table', { name: '갭 목록' })).getAllByRole('row')).toHaveLength(5))
   expect(within(screen.getByRole('table', { name: '갭 목록' })).queryByRole('columnheader', { name: '계획 대비' })).toBeNull()
 
-  select('조회용 비교', 'YOY_MONTH')
-  expect(await screen.findByText('조건에 맞는 갭이 없습니다')).toBeTruthy()
-  expect(screen.getByText(/비교 기준은 조회용입니다/)).toBeTruthy()
+  // 전월·전분기·전년 대비는 BE 계산 규칙이 정해지지 않아(409 DECISION_REQUIRED) 고를 수 없게 둔다.
+  const basis = screen.getByLabelText('조회용 비교') as HTMLSelectElement
+  for (const code of ['MOM', 'QOQ', 'YOY_MONTH', 'YOY_QUARTER']) {
+    const option = [...basis.options].find((o) => o.value === code)!
+    expect(option.disabled).toBe(true)
+    expect(option.textContent).toContain('계산 규칙 미정')
+  }
 })
 
 test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 함께 적는다', async () => {
@@ -559,7 +563,20 @@ test('Ping 수신자와 리마인드 일수를 저장한다', async () => {
 
   expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
   expect(server.db.memberships.find((m) => m.app_user_id === 'u-b2')?.organization_member_receive_ping).toBe(false)
-  expect(server.db.policies[0].gap_policy_ping_rules).toMatchObject({ remind_after_days: 3 })
+  // BE처럼 새 정책 개정(다음 회차)에 저장하고 현재 회차 정책은 그대로 둔다.
+  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toMatchObject({ remind_after_days: 3 })
+  expect(server.db.policies[0].gap_policy_ping_rules).not.toMatchObject({ remind_after_days: 3 })
+  // 다시 불러와도 입력란은 저장한 다음 회차 값을 보이고, 현재 회차 값은 따로 적는다.
+  await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3'))
+  expect(screen.getByText(/현재 회차 리마인드/)).toBeTruthy()
+})
+
+test('갭 기준은 두 칸을 모두 비우면 저장할 수 없다', async () => {
+  renderApp('/settings')
+  const save = await screen.findByRole('button', { name: '갭 기준 저장' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('다음 회차부터 — 금액(천원)'), { target: { value: '100' } })
+  expect(save.disabled).toBe(false)
 })
 
 test('검증 결과는 비율을 분자·분모와 함께 보인다', async () => {
@@ -568,6 +585,15 @@ test('검증 결과는 비율을 분자·분모와 함께 보인다', async () =
   expect(await screen.findByRole('rowheader', { name: '인식률' })).toBeTruthy()
   expect(within(rowOf('인식률')).getByText('96.0%')).toBeTruthy()
   expect(within(rowOf('인식률')).getByText('480')).toBeTruthy()
+  expect(within(rowOf('인식률')).getByText('측정')).toBeTruthy()
+})
+
+test('검증 결과는 사례 없음·미측정을 비율과 구분해 상태와 설명으로 보인다', async () => {
+  renderApp('/validation')
+
+  const row = rowOf(await screen.findByRole('rowheader', { name: '음수 변환 정확도' }).then((el) => el.textContent!))
+  expect(within(row).getByText('사례 없음')).toBeTruthy()
+  expect(within(row).getByText('이 세트에는 음수 표기 칸이 없습니다.')).toBeTruthy()
 })
 
 test('조직 담당자가 경영기획 화면 주소로 들어오면 막는다', async () => {
@@ -903,6 +929,45 @@ test('제출 현황은 소명 전과 검토 큐(요청됨·기준 초과 갭 0�
     renderApp('/submissions', 'u-d1', view)
     const openLink = await screen.findByRole('link', { name: '버전 열기' })
     expect(openLink.className).not.toContain('tonal')
+  } finally {
+    spy.mockRestore()
+  }
+})
+
+test('승인본 내보내기는 고른 승인본 하나만 보낸다(여러 건은 BE가 D-07 결정 전까지 받지 않는다)', async () => {
+  const server = installMockServer()
+  const exportXlsx = vi.spyOn(api, 'exportXlsx').mockResolvedValue(new Blob(['x']))
+  const create = vi.fn(() => 'blob:x')
+  Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })
+  try {
+    renderApp('/aggregates', 'u-p1', server)
+    const choice = await screen.findByRole('combobox', { name: '내보낼 승인본' })
+    const options = within(choice).getAllByRole('option')
+    expect(options.length).toBeGreaterThan(1)
+
+    fireEvent.change(choice, { target: { value: options[1].getAttribute('value') } })
+    fireEvent.click(screen.getByRole('button', { name: '.xlsx 내보내기' }))
+
+    await waitFor(() => expect(exportXlsx).toHaveBeenCalledWith({ review_event_ids: [options[1].getAttribute('value')] }))
+  } finally {
+    exportXlsx.mockRestore()
+  }
+})
+
+test('연결 합산은 연결 응답의 계정으로 따로 골라 금액을 보인다(전사 집계 계정과 키가 달라도)', async () => {
+  const server = installMockServer()
+  const original = api.consolidated
+  const spy = vi.spyOn(api, 'consolidated').mockImplementation(async (cycleId) => {
+    const data = await original(cycleId)
+    return { ...data, values: data.values.map((v) => ({ ...v, account_key: v.account_key == null ? null : `연결-${v.account_key}` })) }
+  })
+  try {
+    renderApp('/aggregates', 'u-p1', server)
+    const section = (await screen.findByRole('heading', { name: '연결 합산' })).closest('section')!
+    const choice = within(section).getByRole('combobox', { name: '연결 계정' })
+    expect((choice as HTMLSelectElement).value).toMatch(/^연결-/)
+    const total = within(section).getByText('연결 합산 (내부거래 소거 전)').closest('tr')!
+    expect([...total.querySelectorAll('td')].some((td) => td.textContent !== '' && td.textContent !== '—')).toBe(true)
   } finally {
     spy.mockRestore()
   }

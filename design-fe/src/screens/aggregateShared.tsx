@@ -16,7 +16,7 @@ const AMOUNT_COLUMNS = [
  * 집계 값에서 고를 수 있는 계정. 성격이 다른 계정(매출·비용)을 한 숫자로 더한 값은 뜻이 없어
  * 화면에서는 계정을 하나 골라 본다(집계 계정·손익 산식 TBD D-19).
  */
-export function accountsOf(values: AggregateValue[]): string[] {
+export function accountsOf(values: Array<{ account_key: string | null }>): string[] {
   return [...new Set(values.map((v) => v.account_key).filter((key): key is string => key != null))].sort()
 }
 
@@ -76,9 +76,9 @@ export function ApprovedAmounts({ values, month, title }: { values: AggregateVal
   )
 }
 
-export function AccountSelect({ accounts, value, onChange }: { accounts: string[]; value: string; onChange: (account: string) => void }) {
+export function AccountSelect({ accounts, value, onChange, label = '계정' }: { accounts: string[]; value: string; onChange: (account: string) => void; label?: string }) {
   return (
-    <label>계정
+    <label>{label}
       <select value={value} onChange={(event) => onChange(event.target.value)}>
         {accounts.map((account) => <option key={account}>{account}</option>)}
       </select>
