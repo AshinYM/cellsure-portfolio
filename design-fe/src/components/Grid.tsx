@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { Sheet } from '../api/schema'
 import { spokenAmount } from '../domain/format'
-import { rectangle, step, tabStopOf, visibleRange, type CellMarks, type GridCellView, type GridModel } from '../domain/grid'
+import { parseAddress, rectangle, step, tabStopOf, visibleRange, type CellMarks, type GridCellView, type GridModel } from '../domain/grid'
 
 const ROW_HEIGHT = 28
 const ROW_NUMBER_WIDTH = 44
@@ -151,8 +151,14 @@ function GridCell({ cell, marks, isSelected, isCursor, isTabStop, onMouseDown, o
   )
 }
 
-/** 스크롤 위치와 보이는 높이를 재고, 주어진 셀이 보이도록 스크롤한다. */
-function useViewport(model: GridModel) {
+/** 이미 보이는 셀은 움직이지 않고, 바깥 셀은 가급적 보이는 범위의 가운데에 놓는다. */
+function revealOffset(start: number, size: number, offset: number, visibleSize: number): number {
+  if (visibleSize <= 0 || (start >= offset && start + Math.min(size, visibleSize) <= offset + visibleSize)) return offset
+  return Math.max(0, start - Math.max(0, (visibleSize - size) / 2))
+}
+
+/** 고정 머리글과 행 번호를 제외한 영역에 셀이 보이도록 스크롤한다. */
+function useViewport(model: GridModel, widths: readonly number[]) {
   const scroller = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [height, setHeight] = useState(FALLBACK_VIEWPORT)
@@ -166,12 +172,25 @@ function useViewport(model: GridModel) {
   }, [])
 
   const scrollToCell = (address: string) => {
-    const index = model.rows.findIndex((row) => row.cells.some((cell) => cell.address === address))
     const element = scroller.current
-    if (index < 0 || !element) return
+    const position = parseAddress(address)
+    if (!element || !position || !model.byAddress.has(address)) return
+    const rowIndex = model.rows.findIndex(({ rowNo }) => rowNo === position.row)
+    const columnIndex = model.columns.indexOf(position.column)
+    if (rowIndex < 0 || columnIndex < 0) return
+
     const visibleHeight = (element.clientHeight || FALLBACK_VIEWPORT) - (model.headerRows.length + 1) * ROW_HEIGHT
-    const top = index * ROW_HEIGHT
-    if (top < element.scrollTop || top + ROW_HEIGHT > element.scrollTop + visibleHeight) element.scrollTop = Math.max(0, top - visibleHeight / 2)
+    const nextTop = revealOffset(rowIndex * ROW_HEIGHT, ROW_HEIGHT, element.scrollTop, visibleHeight)
+    if (nextTop !== element.scrollTop) {
+      element.scrollTop = nextTop
+      setScrollTop(element.scrollTop)
+    }
+
+    // 첫 번째 너비는 가로 스크롤에도 남는 행 번호다.
+    const left = widths.slice(1, columnIndex + 1).reduce((sum, width) => sum + width, 0)
+    const visibleWidth = element.clientWidth - widths[0]
+    const nextLeft = revealOffset(left, widths[columnIndex + 1], element.scrollLeft, visibleWidth)
+    if (nextLeft !== element.scrollLeft) element.scrollLeft = nextLeft
   }
   return { scroller, scrollTop, setScrollTop, range: visibleRange(scrollTop, height, ROW_HEIGHT, model.rows.length), scrollToCell }
 }
@@ -179,9 +198,9 @@ function useViewport(model: GridModel) {
 /** CP-01 엑셀형 격자. 읽기 전용이며 값 편집·붙여넣기·행 추가가 없다(GR-1). */
 export function Grid({ label, sheets, sheetId, onSheetChange, model, marks, active, onActive, selection, onSelect, selectable, reveal }: GridProps) {
   const multi = useMultiSelect({ model, selection, onSelect, selectable })
-  const { scroller, scrollTop, setScrollTop, range, scrollToCell } = useViewport(model)
-  const wantsFocus = useRef(false)
   const columns = useMemo(() => columnWidths(model), [model])
+  const { scroller, scrollTop, setScrollTop, range, scrollToCell } = useViewport(model, columns)
+  const wantsFocus = useRef(false)
   const tableWidth = columns.reduce((width, column) => width + column, 0)
 
   // 목록에서 셀을 고를 때(nonce)만 스크롤한다. 저장 뒤 다시 불러와 모델이 바뀌어도 보던 자리를 지킨다.
@@ -193,7 +212,7 @@ export function Grid({ label, sheets, sheetId, onSheetChange, model, marks, acti
   useEffect(() => {
     if (!wantsFocus.current || !active) return
     wantsFocus.current = false
-    scroller.current?.querySelector<HTMLElement>(`[data-address="${active}"]`)?.focus()
+    scroller.current?.querySelector<HTMLElement>(`[data-address="${active}"]`)?.focus({ preventScroll: true })
   }, [active, scrollTop, scroller])
 
   const handleMouseDown = (event: MouseEvent, address: string) => {
