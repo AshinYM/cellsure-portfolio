@@ -72,7 +72,7 @@ async def run(question, user_id, max_steps=8, verbose=True, server=None, system_
                     content = json.dumps({"error": "TOOL_NOT_ALLOWED", "tool": call.function.name})
                 else:
                     content = result_text(await mcp.call_tool(call.function.name, args))
-                trace.append({"step": step, "tool": call.function.name, "args": args})
+                trace.append({"step": step, "tool": call.function.name, "args": args, "result": content})
                 if verbose:
                     print(f"[{step}] MCP call_tool {call.function.name}({args}) → {content[:150]}", file=sys.stderr)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})

@@ -5,7 +5,7 @@ import unittest
 
 from starlette.testclient import TestClient
 
-from cellsure_ax import a2a, planner_agent
+from cellsure_ax import a2a, dept_agent, planner_agent
 
 
 def rpc(client, method, params):
@@ -69,6 +69,22 @@ class A2ATest(unittest.TestCase):
         self.assertEqual(planner_agent.REVIEWER_TOOLS,
                          {"get_gaps", "get_reasons", "list_my_pending", "propose_review_decision"})
         self.assertNotIn("propose_reason_submission", planner_agent.REVIEWER_TOOLS)
+
+
+    def test_부서_Agent는_반려_이벤트가_아니면_거절한다(self):
+        with TestClient(dept_agent.server.app()) as c:
+            msg = a2a.message([a2a.data_part({"event": "REASON_SUBMITTED", "document_version_id": "1"})])
+            done = wait(c, rpc(c, "message/send", {"message": msg})["result"]["id"])
+        self.assertEqual(done["status"]["state"], "rejected")
+
+    def test_소명_보완_Agent는_결정_도구를_쓰지_못한다(self):
+        self.assertIn("get_review_history", dept_agent.REVISER_TOOLS)
+        self.assertNotIn("propose_review_decision", dept_agent.REVISER_TOOLS)
+
+    def test_보완_결과_상태를_답에서_읽는다(self):
+        self.assertEqual(dept_agent.status_of("상태: 제안함(pending_id=3)"), "PROPOSED")
+        self.assertEqual(dept_agent.status_of("상태: 재업로드 필요"), "NEEDS_REUPLOAD")
+        self.assertEqual(dept_agent.status_of("상태: 정보 필요"), "NEEDS_INPUT")
 
 
 if __name__ == "__main__":

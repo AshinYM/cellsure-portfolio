@@ -36,9 +36,9 @@ class McpServerTest(unittest.TestCase):
                 return (await c.list_tools()).tools
         listed = {t.name: t for t in run(tools())}
 
-        self.assertEqual(set(listed), {"list_open_submissions", "get_gaps", "get_reasons",
+        self.assertEqual(set(listed), {"list_open_submissions", "get_gaps", "get_reasons", "get_review_history",
                                        "list_my_pending", "propose_reason_submission", "propose_review_decision"})
-        for name in ("list_open_submissions", "get_gaps", "get_reasons", "list_my_pending"):
+        for name in ("list_open_submissions", "get_gaps", "get_reasons", "get_review_history", "list_my_pending"):
             self.assertTrue(listed[name].annotations.read_only_hint, name)
         for name in ("propose_reason_submission", "propose_review_decision"):
             propose = listed[name].annotations
@@ -78,3 +78,24 @@ class McpServerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReasonProposalGuardTest(unittest.TestCase):
+    """제안 도구 입구의 가드레일(8장)."""
+
+    def check(self, status="PENDING_REVIEW", gap_ids=("10",), content="2월 외주 계약 착수가 3월로 밀렸습니다."):
+        fake = {"status": status, "gaps": [{"gap_cell_id": "10"}]}
+        with mock.patch.object(mcp_server.tools, "get_gaps", return_value=fake):
+            return mcp_server._check_reason_proposal(object(), "7", list(gap_ids), content)
+
+    def test_정상이면_통과한다(self):
+        self.assertIsNone(self.check())
+
+    def test_반려된_버전에는_제안할_수_없다(self):
+        self.assertEqual(self.check(status="REJECTED")["error"], "VERSION_NOT_PENDING")
+
+    def test_다른_버전의_갭은_연결할_수_없다(self):
+        self.assertEqual(self.check(gap_ids=("10", "99"))["error"], "UNKNOWN_GAP_CELL")
+
+    def test_확인_필요가_남은_초안은_제안할_수_없다(self):
+        self.assertEqual(self.check(content="원인은 [확인 필요: 계약명]입니다.")["error"], "UNRESOLVED_PLACEHOLDER")

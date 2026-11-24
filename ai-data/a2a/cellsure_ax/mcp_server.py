@@ -86,6 +86,33 @@ def get_reasons(
     return _call(tools.get_reasons, ctx, document_version_id=document_version_id)
 
 
+@server.tool(annotations=READ_ONLY)
+def get_review_history(
+    document_version_id: Annotated[str, Field(description="검토 이력을 볼 버전 ID")],
+    ctx: Context,
+) -> list[dict] | dict:
+    """한 버전의 검토 이력: 제출·승인·반려와 반려 사유(comment)."""
+    return _call(tools.get_review_history, ctx, document_version_id=document_version_id)
+
+
+def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
+    if "[확인 필요" in content:
+        return {"error": "UNRESOLVED_PLACEHOLDER",
+                "message": "초안에 [확인 필요]가 남아 있어 제안할 수 없습니다. 담당자에게 먼저 물어보세요."}
+    try:
+        gaps = tools.get_gaps(api, document_version_id)
+    except ApiError as e:
+        return {"error": e.code, "message": e.message}
+    if gaps["status"] != "PENDING_REVIEW":
+        return {"error": "VERSION_NOT_PENDING",
+                "message": f"버전 {document_version_id}는 {gaps['status']} 상태라 소명을 받을 수 없습니다. "
+                           "다시 올린 검토 대기 버전에 제안하세요."}
+    unknown = set(map(str, gap_cell_ids)) - {g["gap_cell_id"] for g in gaps["gaps"]}
+    if unknown:
+        return {"error": "UNKNOWN_GAP_CELL", "message": f"이 버전의 소명 대상 갭이 아닙니다: {sorted(unknown)}"}
+    return None
+
+
 @server.tool(annotations=PROPOSE)
 def propose_reason_submission(
     document_version_id: Annotated[str, Field(description="소명할 버전 ID")],
@@ -97,6 +124,10 @@ def propose_reason_submission(
     담당자가 확인(필요하면 고쳐서)하면 그때 소명 작성과 경영기획 검토 요청이 실행된다.
     제안한 뒤에는 pending_id와 함께 '담당자 확인이 필요하다'고 사용자에게 알린다."""
     api = _api(ctx)
+    # 가드레일(8장): 지침이 아니라 도구 입구에서 막는다. 7장에서 Agent가 반려된 버전에, 빈칸이 남은 초안을 제안했다.
+    problem = _check_reason_proposal(api, document_version_id, gap_cell_ids, content)
+    if problem:
+        return problem
     action = pending.propose(
         "SUBMIT_REASON", api.user_id, _header(ctx, AGENT_HEADER) or "agent",
         f"버전 {document_version_id} 갭 {len(gap_cell_ids)}건 소명 제출",

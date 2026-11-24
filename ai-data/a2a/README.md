@@ -4,7 +4,7 @@ AI 파트는 두 트랙으로 나뉜다. 이 폴더는 **위쪽 트랙(A2A·MCP,
 
 AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검토)를 Agent로 돕는 코드다. 부서 Agent와 경영기획 Agent가 A2A로 협업하고, CellSure 작업은 MCP 도구로만 하며, LLM 호출은 AI Gateway를 거친다. 제출·승인·반려 같은 확정은 사람이 확인해야 실행된다.
 
-단계별로 쌓는다. 지금은 **7단계(A2A: 부서 Agent ↔ 경영기획 Agent)**까지 있다. 6단계(프레임워크 비교)는 뒤로 미뤘다.
+단계별로 쌓는다. 지금은 **8단계(반려 → 보완 흐름과 가드레일)**까지 있다. 6단계(프레임워크 비교)는 뒤로 미뤘다.
 
 | 단계 | 내용 | 코드 |
 |---|---|---|
@@ -13,7 +13,8 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 4 | 사람 확인 단계: Agent는 소명 제출을 '제안'만, 사람이 확인하면 실행 | `cellsure_ax/pending.py`, `confirm_cli.py`, `step04_dept_agent.py` |
 | 5 | AI Gateway: Agent 키 인증, 데이터 등급 라우팅(실데이터는 로컬 모델만), 모델 별칭, 호출 기록·한도 | `cellsure_ax/gateway.py` |
 | 7 | A2A: 부서 Agent가 소명 제출 확정 후 경영기획 Agent에 알림 → 소명 검토 Agent가 승인·반려 제안(경영기획 담당자 확인) | `cellsure_ax/a2a.py`, `planner_agent.py`, `dept_notify.py` |
-| 6, 8~ | 프레임워크 비교, 반려 후 보완 흐름, 가드레일·평가 | 예정 |
+| 8 | 반려 → 부서 Agent에 A2A 알림 → 소명 보완 Agent. 가드레일: 제안 도구 입구 검사(검토 대기 버전·갭 ID·[확인 필요]), 답이 아니라 도구 기록으로 제안 확인, 필수 맥락은 코드가 먼저 읽기 | `cellsure_ax/dept_agent.py`, `planner_notify.py`, `guardrails.py` |
+| 6, 9~ | 프레임워크 비교, 평가 | 예정 |
 
 ## 준비
 
@@ -62,6 +63,9 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<Agent 키> AX_MODEL=ax-
 # 7단계: 경영기획 Agent(A2A 서버, 터미널 4). LLM은 Gateway를 거친다
 OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<경영기획 Agent 키> AX_MODEL=ax-default AX_PLANNER_USER_ID=<경영기획 id> \
   .venv/bin/python -m cellsure_ax.planner_agent                    # http://127.0.0.1:8790, Agent Card: /.well-known/agent-card.json
+# 8단계: 부서 Agent(A2A 서버, 터미널 5). 경영기획 담당자가 반려를 confirm하면 자동으로 반려 알림
+OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MODEL=ax-default AX_DEPT_USER_ID=<부서 담당 id> \
+  .venv/bin/python -m cellsure_ax.dept_agent                       # http://127.0.0.1:8791
 # 부서 담당자가 소명 제출을 confirm하면 자동으로 A2A 알림. 직접 보내려면:
 .venv/bin/python -m cellsure_ax.dept_notify <버전 id> --wait
 .venv/bin/python -m cellsure_ax.confirm_cli --user <경영기획 id> list      # 경영기획 담당자가 승인·반려 제안 확인

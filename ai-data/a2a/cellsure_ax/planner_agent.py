@@ -18,6 +18,7 @@ import os
 import uvicorn
 
 from . import a2a
+from .guardrails import check_claims, proposals as real_proposals
 from .step03_mcp_agent import run
 
 PORT = int(os.environ.get("AX_PLANNER_PORT", 8790))
@@ -72,11 +73,13 @@ async def handle(task, msg):
     out = await run(f"버전 {version}에 소명이 제출됐다. 검토하고 승인·반려를 제안해라. 부서 메모: {data.get('note', '없음')}",
                     PLANNER_USER, system_prompt=REVIEWER_PROMPT, agent_name=REVIEWER_NAME,
                     allowed_tools=REVIEWER_TOOLS, verbose=True)
-    proposals = [t for t in out["trace"] if t["tool"] == "propose_review_decision"]
+    proposals = real_proposals(out["trace"])   # 답이 아니라 도구 결과로 확인(8장 가드레일)
     a2a.add_artifact(task, "review_opinion", [
         a2a.text_part(out["answer"] or out.get("error", "")),
         a2a.data_part({"document_version_id": version,
                        "proposed_decision": proposals[-1]["args"]["decision"] if proposals else None,
+                       "pending_id": proposals[-1]["pending_id"] if proposals else None,
+                       "warnings": check_claims(out["answer"], out["trace"]),
                        "tool_calls": [t["tool"] for t in out["trace"]]}),
     ])
     if not proposals:

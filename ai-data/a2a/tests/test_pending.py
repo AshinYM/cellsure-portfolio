@@ -71,7 +71,8 @@ class PendingTest(unittest.TestCase):
 
     def test_MCP_제안_도구는_확인_대기만_만든다(self):
         async def call():
-            with mock.patch.dict(os.environ, {"CELLSURE_USER_ID": "1364"}):
+            with mock.patch.dict(os.environ, {"CELLSURE_USER_ID": "1364"}), \
+                    mock.patch.object(mcp_server, "_check_reason_proposal", return_value=None):
                 async with Client(mcp_server.server) as c:
                     return await c.call_tool("propose_reason_submission", PROPOSAL)
 

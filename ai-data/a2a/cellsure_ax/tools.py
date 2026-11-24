@@ -81,6 +81,13 @@ def get_reasons(api: CellSureApi, document_version_id: str):
     return reasons
 
 
+def get_review_history(api: CellSureApi, document_version_id: str):
+    """한 버전의 검토 이력(제출·승인·반려와 반려 사유)."""
+    events = api.get(f"/versions/{document_version_id}/review-history")["events"]
+    return [{"action": e["review_event_action"], "to_status": e["review_event_to_status"],
+             "comment": e["review_event_review_comment"], "acted_at": e["review_event_acted_at"]} for e in events]
+
+
 # 모델에게 보여 줄 도구 설명(OpenAI tools 형식). description이 곧 "언제 이 도구를 쓰는지"의 지침이다.
 TOOL_SPECS = [
     {"type": "function", "function": {

@@ -25,7 +25,7 @@ def main():
     c = sub.add_parser("confirm")
     c.add_argument("pending_id", type=int)
     c.add_argument("--content", help="고쳐서 확정할 본문")
-    c.add_argument("--no-notify", action="store_true", help="소명 제출 확정 후 경영기획 Agent에 A2A로 알리지 않는다")
+    c.add_argument("--no-notify", action="store_true", help="확정 후 상대 Agent에 A2A로 알리지 않는다(제출 → 경영기획, 반려 → 부서)")
     a = p.parse_args()
 
     if a.cmd == "list":
@@ -42,8 +42,11 @@ def main():
     except (LookupError, PermissionError, ValueError) as e:
         sys.exit(f"거부: {e}")
     print(json.dumps(out, ensure_ascii=False, indent=2))
-    if a.cmd == "confirm" and out["status"] == "CONFIRMED" and out["kind"] == "SUBMIT_REASON" and not a.no_notify:
-        notify(out)
+    if a.cmd == "confirm" and out["status"] == "CONFIRMED" and not a.no_notify:
+        if out["kind"] == "SUBMIT_REASON":
+            notify(out)
+        elif out["kind"] == "REVIEW_DECISION" and out["final_payload"]["decision"] == "REJECT":
+            notify_rejected(out)
 
 
 def notify(action):
@@ -54,6 +57,16 @@ def notify(action):
         print(f"경영기획 Agent에 알림 → Task {task['id'][:8]} ({task['status']['state']})")
     except OSError as e:
         print(f"경영기획 Agent 알림 실패(제출은 완료됨): {e}", file=sys.stderr)
+
+
+def notify_rejected(action):
+    """7장: 반려가 확정되면 경영기획 Agent 쪽이 부서 Agent에 A2A로 알린다."""
+    from .planner_notify import notify_reason_rejected
+    try:
+        task = notify_reason_rejected(action["final_payload"]["document_version_id"])
+        print(f"부서 Agent에 반려 알림 → Task {task['id'][:8]} ({task['status']['state']})")
+    except OSError as e:
+        print(f"부서 Agent 알림 실패(반려는 완료됨): {e}", file=sys.stderr)
 
 
 if __name__ == "__main__":
