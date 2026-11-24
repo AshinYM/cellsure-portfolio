@@ -786,8 +786,8 @@ paths:
       description: '조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
 
         상태 변화: 수락 전 손상·확장자 검사. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신
-        승인 사건을 분리 저장하고 비교 기준 불변. 기존 소명 전·검토 대기본은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
-        적재, 오류 의심은 parse_issues. 첨부1 월별 파일은 갭 계산 후 기준 초과 갭이 있으면 소명 전(REASON_PENDING), 0건이면 검토 대기. 회차 없는 연초 기준선은 바로 검토 대기. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
+        승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
+        적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차가 있는 월별 검토 대기 버전은 검토 요청이 없고 기준 초과 갭이 있으면 제출 상태가 소명 전이다. 기준 초과 갭이 0건인 검토 대기 버전과 회차 없는 연초 기준선은 요청 없이 검토 큐에 들어간다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
         미결: 동시 처리는 원장 단위 잠금. 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 월별 회신의 제출 대상 연결과 대상 0건·복수 처리 TBD(D-14, CELL-138), 경계 월 충돌 TBD(D-18), 첨부2·3 원장 식별·열람 TBD(D-20),
         .xlsb 변환 TBD(Q-I1).'
@@ -2616,7 +2616,7 @@ paths:
     post:
       operationId: apiRs02
       summary: 선택 셀 묶음 소명 저장
-      description: '해당 제출 조직 담당자. 소명 전(REASON_PENDING)에서만 작성 가능. 경영기획 직접 제출 작성자는 TBD(D-20)
+      description: '해당 제출 조직 담당자. 제출 상태가 소명 전일 때만 작성 가능. 경영기획 직접 제출 작성자는 TBD(D-20)
 
         상태 변화: gap_reasons 묶음, reason_revisions 조직 원문 개정, reason_gaps 갭 연결 추가; audit_events 추가. 계정 금액은 연결 셀로 자동 계산, 입력
         금액 필드 없음.
@@ -2700,7 +2700,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT (소명 전 상태가 아닌 경우 포함); DECISION_REQUIRED
+          description: CONFLICT (제출 상태가 소명 전이 아닌 경우, 검토 요청 이후 포함); DECISION_REQUIRED
           content:
             application/json:
               schema:
@@ -2727,7 +2727,7 @@ paths:
     post:
       operationId: apiRs03
       summary: 조직 소명 새 개정 저장
-      description: '해당 제출 조직 담당자. 소명 전(REASON_PENDING)에서만 수정 가능
+      description: '해당 제출 조직 담당자. 제출 상태가 소명 전일 때만 수정 가능
 
         상태 변화: 기존 원문을 덮어쓰지 않고 reason_revisions·reason_gaps 새 개정 추가(ERD 보존 설계안), audit_events 추가.
 
@@ -2811,7 +2811,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT (소명 전 상태가 아닌 경우 포함); DECISION_REQUIRED
+          description: CONFLICT (제출 상태가 소명 전이 아닌 경우, 검토 요청 이후 포함); DECISION_REQUIRED
           content:
             application/json:
               schema:
@@ -2840,9 +2840,9 @@ paths:
       summary: 소명 제출·검토 요청
       description: '해당 제출 조직 담당자
 
-        소명 전(REASON_PENDING)에서만 요청 가능. 제출하는 소명 개정이 모든 기준 초과 계획 대비·추정 변경 갭을 포함해야 한다(Q-T2). 누락 시 409 REASON_INCOMPLETE와 error.details의 누락 gap_cell_id 목록을 반환하고 상태를 유지한다. 마지막 갭 연결만으로 전이하지 않는다.
+        제출 상태가 소명 전일 때만 요청 가능. 제출하는 소명 개정이 모든 기준 초과 계획 대비·추정 변경 갭을 포함해야 한다(Q-T2). 누락 시 409 REASON_INCOMPLETE와 error.details의 누락 gap_cell_id 목록을 반환하고 상태를 유지한다. 마지막 갭 연결만으로 전이하지 않는다.
 
-        수락 시 소명 전에서 검토 대기로 바꾸고 검토 큐에 추가한다. review_events 제출 사건·review_reasons 참조, 소명 제출 시각과 audit_events를 기록하고 row_version을 검사한다. 조직 소명은 이후 수정할 수 없다. 기준 초과 갭 0건이나 기준선은 바로 검토 대기이므로 검토 요청 없이 승인할 수 있다.'
+        수락 시 버전 상태는 검토 대기로 유지한다. review_events 제출 사건·review_reasons 참조, 소명 제출 시각과 audit_events를 기록하고 row_version을 검사한다. 제출 상태가 검토 대기로 바뀌고 검토 큐에 들어간다. 조직 소명은 이후 수정할 수 없다. 기준 초과 갭 0건의 검토 대기 버전과 회차 없는 연초 기준선은 검토 요청 없이 검토 큐에 들어간다.'
       tags:
       - RS
       x-api-id: API-RS-04
@@ -2895,7 +2895,7 @@ paths:
                     document_version_id: '1'
                     parse_run_id: null
                     review_event_action: TBD(D-04)
-                    review_event_from_status: REASON_PENDING
+                    review_event_from_status: TBD(D-04)
                     review_event_to_status: TBD(D-04)
                     previous_approval_review_event_id: null
                     revoked_review_event_id: null
@@ -2994,7 +2994,7 @@ paths:
     post:
       operationId: apiRv01
       summary: 소명 정리본 분리 저장
-      description: '경영기획 담당자: 전체. 검토 대기에서만 정리본 저장 가능. 자기 제출 처리 TBD(D-20)
+      description: '경영기획 담당자: 전체. 검토 큐에 있는 검토 대기 버전에서만 정리본 저장 가능. 자기 제출 처리 TBD(D-20)
 
         상태 변화: 소명을 기본값으로 불러온 뒤 경영기획 정리본을 별도 reason_revisions에 추가하고 based_on_reason_revision_id로 원문 연결. 원문·원문 셀 연결을 보존.
         audit_events 추가.
@@ -3077,7 +3077,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT (검토 대기 상태가 아닌 경우 포함); DECISION_REQUIRED
+          description: CONFLICT (검토 큐 대상이 아닌 경우 포함); DECISION_REQUIRED
           content:
             application/json:
               schema:
@@ -3106,7 +3106,7 @@ paths:
       summary: 파일 전체 승인 = 기준 버전 지정
       description: '경영기획 담당자: 전체. 자기가 올린 파일은 승인할 수 없다(11/9): 요청자가 document_versions.app_user_id와 같으면 SELF_REVIEW_FORBIDDEN(403). 다른 경영기획 담당자가 처리
 
-        검토 대기 버전을 승인한다. 소명 전은 승인 대상에서 제외한다. 기준 초과 갭 0건 월별 파일과 회차 없는 연초 기준선은 소명·검토 요청 없이 승인할 수 있다.
+        검토 큐에 있는 검토 대기 버전만 승인한다. 소명 전에서 승인 요청 시 409 CONFLICT를 반환한다. 기준 초과 갭 0건 월별 파일과 회차 없는 연초 기준선은 소명·검토 요청 없이 승인할 수 있다.
 
         상태 변화: 첨부1 파일 전체 review_events 승인 추가 및 ledgers.current_review_event_id 반영. 연초 계획 승인은 ledgers.plan_review_event_id 기준선 연결(선택 절차 TBD(D-14)). 옛 버전·원문·정리본·판단 이력 보존. 승인 사건과 포인터는 원장 행을 잠근 한 트랜잭션에서 반영. audit_events 추가. MVP-2에서는 review_reasons로 판단 당시 개정 연결(고정 정책 미결).
 
@@ -3222,7 +3222,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT (소명 전 상태 포함); DECISION_REQUIRED
+          description: CONFLICT (검토 요청 전인 소명 전 포함); DECISION_REQUIRED
           content:
             application/json:
               schema:
@@ -3251,7 +3251,7 @@ paths:
       summary: 사유 필수 파일 반려
       description: '경영기획 담당자: 전체. 자기가 올린 파일은 반려할 수 없다(11/9): 요청자가 document_versions.app_user_id와 같으면 SELF_REVIEW_FORBIDDEN(403). 다른 경영기획 담당자가 처리
 
-        검토 대기 버전을 반려한다. 소명 전은 반려 대상에서 제외한다.
+        검토 큐에 있는 검토 대기 버전만 반려한다. 소명 전에서 반려 요청 시 409 CONFLICT를 반환한다.
 
         상태 변화: review_events 반려 사유·처리자·시각 추가, document_versions 반려 구분. 기존 현재 승인 포인터 유지. notifications 반려 알림 기록 및 Gmail 발송 내부 연동. audit_events 추가. 재제출은 API-UP-03으로 새 버전.
 
@@ -3369,7 +3369,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT (소명 전 상태 포함); DECISION_REQUIRED
+          description: CONFLICT (검토 요청 전인 소명 전 포함); DECISION_REQUIRED
           content:
             application/json:
               schema:
@@ -3734,7 +3734,7 @@ paths:
         상태 변화: organization_members.receive_ping을 row_version 검사 후 수정, gap_policies.gap_policy_ping_rules는 새 정책 개정으로
         보존; audit_events 추가. 갭 기준 변경의 다음 달 적용과 Ping 적용 시점을 동일시하지 않음.
 
-        리마인드 대상은 소명 전 버전이다. Ping 후·정산 마감 전 두 조건을 적용하며 P의 5일가량은 고정 기본값이 아니다. 하위 키·정확한 일수·마감 설정·적용 시점 TBD(Q-C2), TBD(D-10), 정책 연계 TBD(D-14).'
+        리마인드 대상은 제출 상태가 소명 전인 버전이다. Ping 후·정산 마감 전 두 조건을 적용하며 P의 5일가량은 고정 기본값이 아니다. 하위 키·정확한 일수·마감 설정·적용 시점 TBD(Q-C2), TBD(D-10), 정책 연계 TBD(D-14).'
       tags:
       - NT
       x-api-id: API-NT-03
@@ -4832,7 +4832,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        소명 전 버전은 제출 현황에서 확인할 수 있고 검토 큐에는 들어가지 않는다. 미결: 나머지 상태 코드·목록 TBD(D-04), TBD(Q-T5); 갭 수/연결 수 중복 TBD(D-16), 알림 이벤트 TBD(D-10).'
+        갭 계산이 끝난 최신 월별 버전의 제출 상태를 기존 응답으로 판정한다. versions의 회차 귀속과 버전 상태, 같은 버전의 review_events 제출 사건, 최신 버전 gaps의 gap_cell_exceeds_threshold를 사용한다. 회차가 있는 첨부1 검토 대기 버전이 검토 요청 전이고 기준 초과 갭이 1건 이상이면 소명 전이다. 검토 대기 상태이며 제출 사건이 있거나 기준 초과 갭이 0건이면 검토 큐 대상이다. workflow_status는 버전 상태 필터다. 버전 상태 코드·세부 전이는 TBD(D-04), 나머지 제출 상태는 TBD(Q-T5), 갭·연결 수 중복은 TBD(D-16), 알림 이벤트는 TBD(D-10).'
       tags:
       - SY
       x-api-id: API-SY-02
@@ -4874,9 +4874,9 @@ paths:
         required: false
         schema:
           type: string
-          description: 소명 전은 REASON_PENDING. 나머지 상태 코드는 TBD(D-04). 미제출은 파일 상태가 아님
+          description: 첨부1 버전 상태 필터. 세부 코드는 TBD(D-04). 소명 전·미제출은 제출 현황 표기에 사용한다.
           x-erd: document_versions.document_version_workflow_status
-        description: 소명 전은 REASON_PENDING. 나머지 상태 코드는 TBD(D-04). 미제출은 파일 상태가 아님
+        description: 첨부1 버전 상태 필터. 세부 코드는 TBD(D-04). 소명 전·미제출은 제출 현황 표기에 사용한다.
       - *id001
       - *id002
       responses:
@@ -5696,7 +5696,7 @@ components:
           type:
           - string
           - 'null'
-          description: 첨부1 소명 전(REASON_PENDING)·검토 대기·승인·반려·대체됨. 첨부2·3은 null. 나머지 상태 코드는 TBD(D-04).
+          description: 첨부1 검토 대기·승인·반려·대체됨 구분. 첨부2·3은 null. 세부 상태 코드는 TBD(D-04).
           x-erd: document_versions.document_version_workflow_status
         app_user_id:
           type: string
