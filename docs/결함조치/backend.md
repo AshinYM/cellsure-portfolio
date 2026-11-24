@@ -201,3 +201,13 @@
 - 해결방법 제안: 두 문장 정정, S02 월별 시연 절차와 샘플 대조 시험 실행법 추가
 - 실제 해결방법: 제안대로 수정. 기본값 `open_month=2026-09-01`은 유지
 - 검증 결과: 문서 수정이라 시험 없음. 절차는 S02 manifest·README 규칙(1월 회차 없이 승인 → 2월부터 회차 귀속)과 대조
+
+## 2026-11-24 · BE · 폐기된 S01을 전제로 한 합성 샘플 시험
+- 관련 ID: CELL-161
+- 발생 현상: `Attachment1SampleTest`·`Attachment1SampleLoadTest`·`SampleManifest`·`GapEngineTest`의 설명과 기대값 주석이 S01 기준. 세트 경로가 없으면 건너뛰어 CI에서는 아무것도 검사하지 않음
+- 대상: 위 시험 파일과 `ComparisonKind` 주석
+- 목적: 기준 세트 S02로 시험이 실제로 돌게 하기
+- 원래 의도한 결과: `CELLSURE_SAMPLE_DIR`에 S02를 지정하면 시험이 건너뛰지 않고 통과
+- 해결방법 제안: 시험 로직은 manifest 기반이라 그대로 두고 S01 전제 설명을 S02 기준으로 정정
+- 실제 해결방법: 제안대로 수정. README에 로컬 실행법 추가(세트는 현업 코드 포함이라 CI에서는 계속 건너뜀)
+- 검증 결과: `CELLSURE_SAMPLE_DIR=<S02_연간60> ./gradlew test --tests '*Attachment1Sample*' --tests '*GapEngineTest'` 25건 실행·통과, 건너뜀 0

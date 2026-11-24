@@ -35,6 +35,12 @@ cd be/cellsure
 
 비밀번호를 사용하는 DB라면 실행 환경에 `DB_PASSWORD`를 설정합니다. 저장소에 비밀번호를 기록하지 않습니다. `./gradlew test`도 실제 DB에 접속하므로 같은 접속 정보가 필요합니다.
 
+합성 샘플 대조 시험(`Attachment1Sample*`, 정답표와 칸 단위 비교)은 세트 폴더를 지정해야 실행되고, 지정하지 않으면 건너뜁니다. 세트는 현업 코드가 들어 있어 저장소에 넣지 않으므로 로컬에서만 돌립니다(S02 전체 약 1~2분).
+
+```sh
+CELLSURE_SAMPLE_DIR=<S02_연간60 폴더 경로> ./gradlew test --tests '*Attachment1Sample*'
+```
+
 첫 실행 때 Flyway가 `src/main/resources/db/migration/V1__initial_schema.sql`을 적용해 32개 업무 테이블과 제약조건·인덱스를 생성합니다. 이후에는 `flyway_schema_history`를 확인해 재실행하지 않습니다. 이미 테이블이 있는 DB에는 이 초기 마이그레이션을 바로 적용할 수 없으므로 먼저 기존 스키마와 이 DDL의 차이를 확인해야 합니다. JPA는 스키마를 자동 변경하지 않고 검증만 합니다.
 
 ## 시연용 합성 시드(로컬·개발 DB 전용)
