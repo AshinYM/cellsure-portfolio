@@ -1,5 +1,7 @@
 plugins {
     id 'java'
+    // 커버리지 측정(AGENTS.md 7장 80%, CELL-162). Gradle 내장 플러그인이라 의존성 추가 없음
+    id 'jacoco'
     id 'org.springframework.boot' version '4.1.2'
     id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -46,4 +48,13 @@ tasks.named('test') {
     useJUnitPlatform()
     // 합성 샘플 대조 시험(Attachment1SampleTest)은 이 값이 있을 때만 돈다. 값이 바뀌면 캐시를 쓰지 않게 입력으로 둔다.
     inputs.property('cellsureSampleDir', System.getenv('CELLSURE_SAMPLE_DIR') ?: '')
+}
+
+// ./gradlew test jacocoTestReport → build/reports/jacoco/test/html/index.html
+tasks.named('jacocoTestReport') {
+    dependsOn tasks.named('test')
+    reports {
+        xml.required = true
+        html.required = true
+    }
 }
