@@ -87,6 +87,17 @@ class GlobalWebContractTest {
     }
 
     @Test
+    void 소명_누락은_409와_REASON_INCOMPLETE_및_누락_갭_ID만_details로_나간다() throws Exception {
+        mockMvc.perform(get("/test/reason-incomplete"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("REASON_INCOMPLETE"))
+                .andExpect(jsonPath("$.error.details.length()").value(2))
+                .andExpect(jsonPath("$.error.details[0].gap_cell_id").value("42"))
+                .andExpect(jsonPath("$.error.details[1].gap_cell_id").value("43"))
+                .andExpect(jsonPath("$.error.details[0].issue_type").doesNotExist());
+    }
+
+    @Test
     void details가_없는_오류에는_details_필드가_없다() throws Exception {
         mockMvc.perform(get("/test/self-review"))
                 .andExpect(jsonPath("$.error.details").doesNotExist());
@@ -172,8 +183,14 @@ class GlobalWebContractTest {
         @GetMapping("/test/blocked")
         ApiResponse<Void> blocked() {
             throw new BusinessException(ErrorCode.UPLOAD_BLOCKED, "형식 오류 2건", List.of(
-                    new ErrorDetail("CODE_NOT_FOUND", "OpEx", "J7", "코드표에 없는 예산코드입니다."),
-                    new ErrorDetail("SHEET_MISSING", "매출", null, "시트가 없습니다.")));
+                    new ErrorDetail.UploadBlock("CODE_NOT_FOUND", "OpEx", "J7", "코드표에 없는 예산코드입니다."),
+                    new ErrorDetail.UploadBlock("SHEET_MISSING", "매출", null, "시트가 없습니다.")));
+        }
+
+        @GetMapping("/test/reason-incomplete")
+        ApiResponse<Void> reasonIncomplete() {
+            throw new BusinessException(ErrorCode.REASON_INCOMPLETE, "소명 누락 2건", List.of(
+                    new ErrorDetail.MissingReason(42L), new ErrorDetail.MissingReason(43L)));
         }
 
         @GetMapping("/test/self-review")

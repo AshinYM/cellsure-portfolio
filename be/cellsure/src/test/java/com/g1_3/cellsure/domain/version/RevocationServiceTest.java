@@ -36,6 +36,7 @@ import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
 import com.g1_3.cellsure.domain.version.repository.ReviewEventRepository;
 import com.g1_3.cellsure.domain.version.service.ReviewDecisionService;
+import com.g1_3.cellsure.domain.version.service.ReviewStages;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
@@ -58,6 +59,7 @@ class RevocationServiceTest {
     @Mock UserQueryService userQueryService;
     @Mock AuditEventRepository auditEventRepository;
     @Mock NotificationService notificationService;
+    @Mock ReviewStages reviewStages;
 
     ReviewDecisionService service;
     Ledger ledger;
@@ -67,7 +69,7 @@ class RevocationServiceTest {
     @BeforeEach
     void setUp() {
         service = new ReviewDecisionService(ledgerRepository, documentVersionRepository, reviewEventRepository,
-                userQueryService, auditEventRepository, notificationService, CLOCK);
+                userQueryService, auditEventRepository, notificationService, reviewStages, CLOCK);
         // v2를 승인해 원장의 현재 반영 승인이 501, 그 직전 승인이 500인 상태
         version = TestEntities.version(VERSION_ID, LEDGER_ID, 2, WorkflowStatus.PENDING_REVIEW, UPLOADER_ID);
         approval = withId(version.approve(PARSE_RUN_ID, PREVIOUS_APPROVAL_ID, PLANNER_ID, TestEntities.AT),

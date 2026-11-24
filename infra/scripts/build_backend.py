@@ -14,6 +14,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / 'be/cellsure'
+VALIDATION_RESULTS = Path('ai-data/measure_results')
 TEST_POSTGRES_IMAGE = (
     'postgres:17.11-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994'
 )
@@ -68,6 +69,24 @@ def test_postgres():
             print(f'Could not remove test PostgreSQL container {name}.', file=sys.stderr)
 
 
+def stage_validation_results(context):
+    """Package the tracked, reviewed JSON summaries consumed by API-QA-01."""
+    tracked = subprocess.run(
+        ['git', 'ls-files', '-z', '--', VALIDATION_RESULTS.as_posix()],
+        cwd=ROOT, check=True, capture_output=True, text=True,
+    ).stdout.split('\0')
+    reports = [Path(name) for name in tracked if name.endswith('.json')]
+    if not reports:
+        raise RuntimeError(f'No tracked validation report JSON found under {VALIDATION_RESULTS}.')
+    for report in reports:
+        source = ROOT / report
+        if not source.is_file() or source.is_symlink() or not source.resolve().is_relative_to(ROOT / VALIDATION_RESULTS):
+            raise RuntimeError(f'Tracked validation report is not a regular file: {report}.')
+        destination = context / 'validation-results' / report.relative_to(VALIDATION_RESULTS)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--tag', default='cellsure-backend:local')
@@ -96,6 +115,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='cellsure-backend-image-') as temp:
         context = Path(temp)
         shutil.copyfile(jars[0], context / 'app.jar')
+        stage_validation_results(context)
         subprocess.run(['docker', 'build', '--file', str(ROOT / 'infra/containers/backend.Dockerfile'),
                         '--platform', args.platform, '--tag', args.tag, str(context)], check=True)
     print('Gradle test/bootJar and local image build completed. No image pushed.')

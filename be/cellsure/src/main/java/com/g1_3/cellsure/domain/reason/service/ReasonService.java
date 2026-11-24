@@ -32,13 +32,16 @@ import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
+import com.g1_3.cellsure.domain.version.service.ReviewStages;
+import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
 /**
  * 갭 셀을 묶은 소명 저장과 조회(WBS 4.7.3, FR-M3-05·07·08, API-RS-01·02·03),
  * 경영기획의 소명 정리본(WBS 4.7.4, FR-M3-11, API-RV-01).
- * - 첨부1의 검토 대기 버전에만 쓴다. 검토 요청 뒤·반려 뒤 수정 허용은 D-04 미결이다
+ * - 조직 소명은 제출 상태가 소명 전일 때만 쓰고 고친다. 검토 요청 뒤에는 고칠 수 없다(FR-M3-18, ReviewStages)
+ * - 정리본은 검토 큐에 들어간 버전에만 쓴다
  * - 이 버전의 기준을 넘은 갭 셀만 연결한다. 시스템은 묶음을 제안하지 않는다(FR-M3-07)
  * - 갭이 아닌 셀 연결과 한 셀 다중 소명은 D-17 미결이라 DECISION_REQUIRED로 거부한다
  * - 내용을 고치면 원문을 덮어쓰지 않고 새 개정과 새 셀 연결을 추가한다
@@ -53,6 +56,8 @@ public class ReasonService {
     static final String AUDIT_REVISED = "GAP_REASON_REVISED";
     static final String AUDIT_PLANNING_REVISED = "GAP_REASON_PLANNING_REVISED";
     static final String AUDIT_TARGET_TYPE = "GAP_REASON";
+    /** 소명·정리본 최대 글자 수(FR-M3-11, OpenAPI maxLength). 이모지도 한 글자로 센다. */
+    static final int MAX_CONTENT_LENGTH = 2000;
 
     private final DocumentVersionRepository documentVersionRepository;
     private final LedgerRepository ledgerRepository;
@@ -64,6 +69,7 @@ public class ReasonService {
     private final UserQueryService userQueryService;
     private final OrganizationMemberRepository organizationMemberRepository;
     private final AuditEventRepository auditEventRepository;
+    private final ReviewStages reviewStages;
     private final Clock clock;
 
     public ReasonService(DocumentVersionRepository documentVersionRepository, LedgerRepository ledgerRepository,
@@ -71,7 +77,7 @@ public class ReasonService {
             ReasonGapRepository reasonGapRepository, ReasonCellQueryRepository reasonCellQueryRepository,
             ReasonViewAssembler reasonViewAssembler, UserQueryService userQueryService,
             OrganizationMemberRepository organizationMemberRepository, AuditEventRepository auditEventRepository,
-            Clock clock) {
+            ReviewStages reviewStages, Clock clock) {
         this.documentVersionRepository = documentVersionRepository;
         this.ledgerRepository = ledgerRepository;
         this.gapReasonRepository = gapReasonRepository;
@@ -82,6 +88,7 @@ public class ReasonService {
         this.userQueryService = userQueryService;
         this.organizationMemberRepository = organizationMemberRepository;
         this.auditEventRepository = auditEventRepository;
+        this.reviewStages = reviewStages;
         this.clock = clock;
     }
 
@@ -145,10 +152,14 @@ public class ReasonService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST,
                     "based_on_reason_revision_id와 정리본 내용은 필수입니다.");
         }
+        requireWithinLength(request.reasonRevisionContent());
         userQueryService.requirePlanner(actorId);
         GapReason reason = gapReasonRepository.findById(gapReasonId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         DocumentVersion version = lockPendingFullReview(reason.getDocumentVersionId()).version();
+        if (reviewStages.stageOf(version) != Stage.IN_QUEUE) {
+            throw new BusinessException(ErrorCode.CONFLICT, "검토 요청을 받은 버전에만 소명 정리본을 쓸 수 있습니다.");
+        }
         if (version.getAppUserId().equals(actorId)) {
             throw new BusinessException(ErrorCode.DECISION_REQUIRED,
                     "자기가 올린 파일의 소명 정리는 정해지지 않았습니다(D-20).");
@@ -190,10 +201,18 @@ public class ReasonService {
                 .toList());
     }
 
+    private static void requireWithinLength(String content) {
+        if (content.codePointCount(0, content.length()) > MAX_CONTENT_LENGTH) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST,
+                    "소명은 " + MAX_CONTENT_LENGTH + "자까지 쓸 수 있습니다.");
+        }
+    }
+
     private static void validate(ReasonRequest request) {
         if (request.reasonRevisionContent() == null || request.reasonRevisionContent().isBlank()) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "소명 내용을 입력해야 합니다.");
         }
+        requireWithinLength(request.reasonRevisionContent());
         List<Long> ids = request.gapCellIds();
         if (ids == null || ids.isEmpty() || ids.stream().anyMatch(Objects::isNull)) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "소명에 연결할 갭 셀을 골라야 합니다.");
@@ -209,6 +228,9 @@ public class ReasonService {
         // 경영기획이 직접 올린 파일의 소명 작성자는 D-20 미결이라 조직 담당자만 허용한다.
         if (!isMember(actorId, locked.ledger())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "제출 조직 담당자만 소명을 쓸 수 있습니다.");
+        }
+        if (reviewStages.stageOf(locked.version()) != Stage.REASON_PENDING) {
+            throw new BusinessException(ErrorCode.CONFLICT, "소명 전인 버전에만 소명을 쓸 수 있습니다. 검토 요청 뒤에는 고칠 수 없습니다.");
         }
         return locked.version();
     }
