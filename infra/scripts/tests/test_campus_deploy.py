@@ -1,7 +1,9 @@
+import base64
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -141,6 +143,46 @@ class CampusDeployTests(unittest.TestCase):
             open_url.return_value.__enter__.return_value.read.return_value = b'{"status":"behind"}'
             with self.assertRaisesRegex(RuntimeError, 'newer or diverging'):
                 deploy_campus.require_forward_release(cluster, IMAGES, SHA)
+
+    def test_deploy_keeps_docker_desktop_socket_when_isolating_registry_login(self):
+        socket = 'unix:///test-user/.docker/run/docker.sock'
+        with tempfile.TemporaryDirectory() as temporary:
+            env = {
+                'GITHUB_EVENT_NAME': 'push', 'GITHUB_REPOSITORY': deploy_campus.REPOSITORY,
+                'GITHUB_REF': 'refs/heads/main', 'GITHUB_STEP_SUMMARY': str(Path(temporary) / 'summary'),
+                'DOCKER_CONFIG': '/test-user/.docker', 'DOCKER_CONTEXT': 'desktop-linux',
+            }
+
+            def command(*args, **kwargs):
+                if args[:2] == ('git', 'rev-parse'):
+                    return SHA + '\n'
+                if args == ('docker', 'context', 'show'):
+                    return 'desktop-linux\n'
+                if args[:3] == ('docker', 'context', 'inspect'):
+                    self.assertEqual(args[3], 'desktop-linux')
+                    return socket + '\n'
+                if args[:3] == ('aws', 'ecr', 'get-login-password'):
+                    return 'test-password'
+                return ''
+
+            def publish(config, service, sha):
+                self.assertNotIn('DOCKER_CONTEXT', deploy_campus.os.environ)
+                directory = Path(deploy_campus.os.environ['DOCKER_CONFIG'])
+                self.assertNotEqual(str(directory), env['DOCKER_CONFIG'])
+                self.assertEqual(deploy_campus.os.environ['DOCKER_HOST'], socket)
+                settings = json.loads((directory / 'config.json').read_text())
+                auth = settings['auths'][deploy_campus.registry(config)]['auth']
+                self.assertEqual(base64.b64decode(auth), b'AWS:test-password')
+                return IMAGES[service]
+
+            with patch.dict(deploy_campus.os.environ, env, clear=True), \
+                 patch.object(deploy_campus, 'run', side_effect=command) as run, \
+                 patch.object(deploy_campus, 'publish_image', side_effect=publish) as publish_mock, \
+                 patch.object(deploy_campus, 'rollout'):
+                deploy_campus.deploy(CONFIG, SHA)
+                self.assertFalse(Path(deploy_campus.os.environ['DOCKER_CONFIG']).exists())
+            self.assertEqual(publish_mock.call_count, 2)
+            self.assertNotIn(('docker', 'login'), [call.args[:2] for call in run.call_args_list])
 
 
 if __name__ == '__main__':

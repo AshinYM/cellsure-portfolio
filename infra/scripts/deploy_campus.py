@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish immutable CellSure images and roll them out through the campus runner."""
 import argparse
+import base64
 import hashlib
 import ipaddress
 import json
@@ -67,6 +68,16 @@ def run(*args, input_text=None):
 
 def registry(config):
     return f'{config["awsAccountId"]}.dkr.ecr.{config["region"]}.amazonaws.com'
+
+
+def active_docker_host():
+    host = os.environ.get('DOCKER_HOST')
+    if os.environ.get('DOCKER_CONTEXT') or not host:
+        context = run('docker', 'context', 'show').strip()
+        host = run('docker', 'context', 'inspect', context, '--format', '{{.Endpoints.docker.Host}}').strip()
+    if not host.startswith('unix://'):
+        raise RuntimeError('Campus deployment requires a local Docker socket.')
+    return host
 
 
 def image_digest(config, tag):
@@ -212,12 +223,21 @@ def deploy(config, sha):
         raise ValueError('Deployment requires a main push in the registered repository.')
     if run('git', 'rev-parse', 'HEAD').strip() != sha:
         raise ValueError('The checkout and workflow SHAs must match.')
+    docker_host = active_docker_host()
     with tempfile.TemporaryDirectory(prefix='cellsure-campus-') as temporary:
+        os.environ.pop('DOCKER_CONTEXT', None)
+        os.environ['DOCKER_HOST'] = docker_host
         os.environ['DOCKER_CONFIG'] = temporary
         os.environ['KUBECONFIG'] = str(Path(temporary) / 'kubeconfig')
-        password = run('aws', 'ecr', 'get-login-password')
-        run('docker', 'login', '--username', 'AWS', '--password-stdin', registry(config),
-            input_text=password)
+        password = run('aws', 'ecr', 'get-login-password').strip()
+        if not password:
+            raise RuntimeError('ECR did not return a registry password.')
+        auth = base64.b64encode(f'AWS:{password}'.encode()).decode('ascii')
+        # Give this job its own registry credentials without invoking the native keychain.
+        docker_config = Path(temporary) / 'config.json'
+        with docker_config.open('w') as file:
+            json.dump({'auths': {registry(config): {'auth': auth}}}, file)
+        docker_config.chmod(0o600)
         images = {service: publish_image(config, service, sha) for service in SERVICES}
         run('aws', 'eks', 'update-kubeconfig', '--name', config['eksCluster'], '--region', config['region'])
         rollout(config, images, sha)
