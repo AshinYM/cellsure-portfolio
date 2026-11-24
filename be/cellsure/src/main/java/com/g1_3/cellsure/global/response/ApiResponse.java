@@ -4,7 +4,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import com.g1_3.cellsure.global.error.ErrorCode;
+import com.g1_3.cellsure.global.error.ErrorDetail;
 
 /**
  * 모든 JSON 응답의 공통 envelope(API 명세 1.2).
@@ -31,9 +34,16 @@ public record ApiResponse<T>(boolean success, T data, ErrorBody error, Map<Strin
     }
 
     public static ApiResponse<Void> fail(ErrorCode errorCode, String message) {
-        return new ApiResponse<>(false, null, new ErrorBody(errorCode.name(), message), Map.of());
+        return fail(errorCode, message, List.of());
     }
 
-    public record ErrorBody(String code, String message) {
+    public static ApiResponse<Void> fail(ErrorCode errorCode, String message, List<ErrorDetail> details) {
+        return new ApiResponse<>(false, null,
+                new ErrorBody(errorCode.name(), message, details.isEmpty() ? null : List.copyOf(details)), Map.of());
+    }
+
+    /** details는 위치별 사유가 있는 오류(UPLOAD_BLOCKED)에만 나간다. 다른 오류 응답 모양은 그대로다. */
+    public record ErrorBody(String code, String message,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<ErrorDetail> details) {
     }
 }

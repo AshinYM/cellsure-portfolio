@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 월별 Contingency 개정. insert ... returning은 결과를 돌려받으려고 select(flushCache)로 둔다. -->
+<mapper namespace="com.g1_3.cellsure.domain.aggregate.repository.AdjustmentRepository">
+
+    <sql id="setColumns">
+        adjustment_set_id, collection_cycle_id, adjustment_set_revision_no, app_user_id, adjustment_set_created_at
+    </sql>
+
+    <!-- 월(date)은 응답에서 "2026-09" 문자열이다. -->
+    <sql id="itemColumns">
+        adjustment_item_id, adjustment_set_id,
+        to_char(adjustment_item_period_month, 'YYYY-MM') as adjustment_item_period_month,
+        adjustment_item_account_key, adjustment_item_amount, adjustment_item_reason
+    </sql>
+
+    <select id="insertSet" resultType="com.g1_3.cellsure.domain.aggregate.dto.AdjustmentSetResponse"
+            flushCache="true" useCache="false">
+        insert into adjustment_sets (collection_cycle_id, adjustment_set_revision_no, app_user_id,
+            adjustment_set_created_at)
+        select #{cycle}, coalesce(max(adjustment_set_revision_no), 0) + 1, #{actor}, #{now}
+        from adjustment_sets where collection_cycle_id = #{cycle}
+        returning <include refid="setColumns"/>
+    </select>
+
+    <select id="insertItemRow" resultType="com.g1_3.cellsure.domain.aggregate.dto.AdjustmentItemResponse"
+            flushCache="true" useCache="false">
+        insert into adjustment_items (adjustment_set_id, adjustment_item_period_month, adjustment_item_amount,
+            adjustment_item_reason)
+        values (#{set}, #{month}, #{amount}, #{reason})
+        returning <include refid="itemColumns"/>
+    </select>
+
+    <select id="findSets" resultType="com.g1_3.cellsure.domain.aggregate.dto.AdjustmentSetResponse">
+        select <include refid="setColumns"/>
+        from adjustment_sets where collection_cycle_id = #{cycle} order by adjustment_set_revision_no
+    </select>
+
+    <select id="findLatestSet" resultType="com.g1_3.cellsure.domain.aggregate.dto.AdjustmentSetResponse">
+        select <include refid="setColumns"/>
+        from adjustment_sets where collection_cycle_id = #{cycle}
+        order by adjustment_set_revision_no desc limit 1
+    </select>
+
+    <select id="findSet" resultType="com.g1_3.cellsure.domain.aggregate.dto.AdjustmentSetResponse">
+        select <include refid="setColumns"/> from adjustment_sets where adjustment_set_id = #{id}
+    </select>
+
+    <select id="selectItems" resultType="com.g1_3.cellsure.domain.aggregate.dto.AdjustmentItemResponse">
+        select <include refid="itemColumns"/>
+        from adjustment_items where adjustment_set_id in
+        <foreach collection="sets" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by adjustment_set_id, adjustment_item_period_month
+    </select>
+</mapper>

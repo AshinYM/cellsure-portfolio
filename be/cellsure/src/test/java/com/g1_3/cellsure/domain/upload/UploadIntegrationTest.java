@@ -102,6 +102,28 @@ class UploadIntegrationTest {
     }
 
     @Test
+    void 회차_없이_올린_기준선_버전은_갭을_계산하지_않는다() {
+        UploadResponse baseline = upload(ledger, template, null, 1000);
+
+        assertThat(comparisonCount(baseline.parseRun().parseRunId())).isZero();
+    }
+
+    @Test
+    void 기준선과_값이_같으면_비교_기록은_남고_갭_셀은_0건이다() {
+        approve(upload(ledger, template, null, 1000));
+
+        UploadResponse monthly = upload(ledger, template, target, 1000);
+
+        // 계산 실패(비교 기록 없음)와 정상 0건(비교 기록은 있고 갭 셀 0건)을 DB에서 구분할 수 있다.
+        long parseRunId = monthly.parseRun().parseRunId();
+        assertThat(comparisonCount(parseRunId)).isPositive();
+        assertThat(jdbc.queryForObject("""
+                select count(*) from gap_cells c join gap_comparisons g on g.gap_comparison_id = c.gap_comparison_id
+                where g.current_parse_run_id = ?
+                """, Long.class, parseRunId)).isZero();
+    }
+
+    @Test
     void 계획_기준선이_승인된_원장에_회차_없이_올리면_거부한다() {
         approve(upload(ledger, template, null, 1000));
 
@@ -130,6 +152,34 @@ class UploadIntegrationTest {
     }
 
     @Test
+    void 닫힌_회차의_제출_대상으로는_올릴_수_없다() {
+        approve(upload(ledger, template, null, 1000));
+        jdbc.update("update collection_cycles set collection_cycle_status = 'CLOSED' where collection_cycle_id = ?",
+                cycle);
+
+        assertRejected(() -> upload(ledger, template, target, 1500), "닫힌 회차");
+    }
+
+    @Test
+    void 같은_제출_대상에_다시_올리면_새_버전이_현재_제출본이_되고_갭도_새로_계산한다() {
+        approve(upload(ledger, template, null, 1000));
+        UploadResponse first = upload(ledger, template, target, 1500);
+
+        UploadResponse resubmitted = upload(ledger, template, target, 1800);
+
+        SubmissionResponse submission = submissionService.list(planner, cycle, null, null, null, null).items()
+                .stream().filter(s -> s.target().cycleTargetId().equals(target)).findFirst().orElseThrow();
+        assertThat(submission.versions()).extracting(v -> v.documentVersionId())
+                .containsExactly(first.version().documentVersionId(), resubmitted.version().documentVersionId());
+        assertThat(submission.versions().getFirst().supersededByDocumentVersionId())
+                .isEqualTo(resubmitted.version().documentVersionId());
+        assertThat(jdbc.queryForList("""
+                select gap_comparison_comparison_kind from gap_comparisons
+                where cycle_target_id = ? and current_parse_run_id = ?
+                """, String.class, target, resubmitted.parseRun().parseRunId())).contains("PLAN_VS_CURRENT");
+    }
+
+    @Test
     void 없는_제출_대상이면_거부한다() {
         approve(upload(ledger, template, null, 1000));
 
@@ -149,6 +199,11 @@ class UploadIntegrationTest {
     private UploadResponse upload(long ledgerId, long templateId, Long cycleTargetId, int amount) {
         return uploadService.upload(uploader, new UploadCommand("it-upload.xlsx", workbook(amount), ledgerId,
                 templateId, "", null, cycleTargetId));
+    }
+
+    private long comparisonCount(long parseRunId) {
+        return jdbc.queryForObject("select count(*) from gap_comparisons where current_parse_run_id = ?", Long.class,
+                parseRunId);
     }
 
     private void approve(UploadResponse uploaded) {
@@ -188,12 +243,16 @@ class UploadIntegrationTest {
                 """, Long.class, cycleId, ledgerId);
     }
 
-    /** OpEx '26년 실적 블록 한 줄(T01·B100, 9월 값 amount). 9월까지 실적. */
+    /** OpEx '26년 실적 블록 한 줄(T01·B100, 9월 값 amount)과 매출 한 줄. 9월까지 실적. */
     private static byte[] workbook(int amount) {
         return TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
-                .block(TestWorkbook.OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(TestWorkbook.OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
                 .set(TestWorkbook.OPEX, "F6", "T01").set(TestWorkbook.OPEX, "J6", "B100")
                 .set(TestWorkbook.OPEX, "BB6", amount)
+                // 매출 시트도 필수 시트다(E20). 없으면 업로드가 막힌다. OpEx처럼 실적 블록으로 둬야
+                // 기준선에 계획 칸이 생기지 않아 "같은 값이면 갭 0건" 같은 비교 시험이 OpEx 값만으로 정해진다.
+                .block(TestWorkbook.SALES, 3, 4, "H", "'26년 실적", "연간 추정")
+                .set(TestWorkbook.SALES, "A5", "사업부가").set(TestWorkbook.SALES, "B5", "제품매출").set(TestWorkbook.SALES, "I5", 500)
                 .bytes();
     }
 

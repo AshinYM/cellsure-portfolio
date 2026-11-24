@@ -5,42 +5,19 @@ CELL-24·25·68·123 / API-AUTH-03, FR-M8-01·05, NFR-11.
 
 ## 1. 배포 전후 점검
 
-배포 전에는 `bash infra/scripts/eks-preflight.sh g1-3 g1-3`으로 대상과 접근을 확인하고,
-아래 쿼터와 4절의 변경안을 확인한다. 기존 [제품 배포 조건](../k8s/product/README.md)에 따라
-RDS 첫 기동과 Flyway 적용 범위, 업무 업로드 전 S3 연결을 검토한다.
+제품 배포는 [캠퍼스 러너 등록과 ECR 연결](product-images.md)을 완료한 뒤 GitHub Actions의
+`Campus ECR and EKS deployment`에서 진행한다. 변경 내용과 CI를 검토하고
+[제품 배포 조건](../k8s/product/README.md)에 따라 RDS·Flyway 영향과 S3 연결을 확인한다.
+베이스 이미지 변경은 병합 전에 Trivy 등으로 검사한다. 운영 파일 업로드가 없는 시간에 병합한다.
 
-2026-11-19부터 운영 매니페스트를 캠퍼스 네트워크에서 수동으로 적용한다.
-GitHub Actions는 테스트·빌드와 Harbor 게시를 담당한다.
-배포 설정 PR에 Harbor 이미지 digest를 반영하고, 승인된 `main` 커밋의 깨끗한 체크아웃에서 실행한다.
-팀 계정의 적용 범위는 `g1-3`의 제품 리소스다. 쿼터나 RBAC 변경은 캠퍼스 운영진에 요청한다.
+작업은 FE·BE의 테스트와 이미지를 준비하고 GitHub OIDC로 ECR에 게시한다.
+첫 전환과 운영 매니페스트 또는 캠퍼스 허용 대역 변경 시 서버 dry-run 후 Kustomize 결과를 적용한다.
+그 외에는 BE 이미지 교체와 Ready 확인을 마친 뒤 FE 이미지를 교체한다.
+`production`에는 배포 시 채우는 자리표시자가 있으므로 러너의 렌더링 절차를 사용한다.
 
-먼저 적용할 커밋과 변경 내용을 확인한다. `kubectl diff`에서 의도한 변경이 맞는지 검토한다.
-
-```sh
-git rev-parse HEAD
-kubectl --context g1-3 -n g1-3 diff -k infra/k8s/product/production
-```
-
-확인 후 운영 overlay를 적용하고 두 Deployment가 준비될 때까지 기다린다.
-
-```sh
-kubectl --context g1-3 -n g1-3 apply -k infra/k8s/product/production
-kubectl --context g1-3 -n g1-3 rollout status deployment/cellsure-frontend --timeout=180s
-kubectl --context g1-3 -n g1-3 rollout status deployment/cellsure-backend --timeout=180s
-kubectl --context g1-3 -n g1-3 get pods -l 'app in (cellsure-frontend,cellsure-backend)' \
-  -o 'custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,IMAGEID:.status.containerStatuses[*].imageID'
-curl --fail --silent --show-error https://g1-3.skala-gj.com/healthz
-curl --silent --show-error --output /dev/null --write-out '%{http_code}\n' \
-  https://g1-3.skala-gj.com/api/v1/me
-```
-
-실행 중인 이미지 digest를 배포 PR과 대조한다. `/healthz`는 `ok`, 미인증 `/api/v1/me`는 HTTP 401이 정상이다.
-배포 기록에는 적용한 Git SHA, FE·BE 이미지 digest, 적용 시간, 점검 결과를 남긴다.
-실제 Google 로그인과 업무 흐름은 별도로 검증한다.
-
-이미지만 긴급히 교체할 때는
-`kubectl --context g1-3 -n g1-3 set image deployment/cellsure-backend backend="$BE_IMAGE"`로
-승인한 digest를 적용할 수 있다. rollout 확인 뒤 같은 digest를 Git에 반영해 다음 적용에서도 유지한다.
+Actions Summary에서 배포 SHA, 서비스별 ECR 태그·digest, FE·BE rollout, `/healthz`의 `ok`,
+익명 `/api/v1/me`의 HTTP 401을 확인한다. Google 로그인과 합성 파일 업로드·다운로드는
+캠퍼스 브라우저에서 별도로 확인한다. Secret·PVC 작업이나 쿼터 변경은 팀 프로젝트 포털에 신청한다.
 
 ### 배포 전에 확인할 팀 쿼터
 
@@ -157,18 +134,11 @@ Pod Ready와 미인증 API 응답을 점검한다.
 보내는 내용은 이벤트 ID, 시각, 대상 범위, 점검 항목과 상태다.
 재시도 시 동일 이벤트 ID를 수신 측에서 중복 제거할 수 있다.
 
-## 4. 배포 변경안 생성
+## 4. 배포 이력 확인
 
-```sh
-python3 infra/scripts/release_review.py \
-  --frontend-run "$FE_RUN_ID" --backend-run "$BE_RUN_ID" \
-  --output .cache/infra/release-review
-```
-
-두 실행의 성공한 main 게시 단계, 현재 main의 서비스별 빌드 입력, Harbor manifest를 확인한다.
-현재 main 커밋이 로컬에 없으면 동기화 절차로 가져온다.
-출력은 `rendered.yaml`, 실행과 이미지 근거를 담은 `release.json`, 검토용 `PR_BODY.md`다.
-복제본은 0이고 이미지가 digest에 고정된다. 제품 설정 경로와 승인된 배포 변경을 검토하는 데 사용한다.
+Actions에서 배포 성공 실행의 Summary와 소스 커밋을 확인한다. 같은 SHA를 재시도하면
+이미 게시된 ECR 태그의 digest를 재사용한다. 첫 전환 전에 현재 워크로드와
+Ingress의 이전 설정 및 이미지 참조를 권한 있는 운영자가 확인해 복구에 사용할 수 있게 기록한다.
 
 ## 5. 롤백 리허설
 
@@ -183,8 +153,7 @@ python3 infra/scripts/rollback_rehearsal.py --previous-image "$OLD_FE_IMAGE" \
 복구 판정에는 정상 HTTP 응답과 이전 프론트 HTML 해시의 일치를 사용한다.
 결과의 복귀 시간은 로컬 컨테이너 측정치다.
 
-운영 롤백은 이전 배포의 이미지 digest·매니페스트와 DB 호환 여부를 확인하고, 되돌린 배포 설정을
-`main`에 반영해 1절과 같은 방법으로 적용한다. 긴급 시 승인된 범위에서
-`kubectl --context g1-3 -n g1-3 rollout undo deployment/cellsure-backend`처럼 대상 Deployment만
-되돌릴 수 있다. 이 경우 복구한 이미지 digest를 Git 설정에도 반영한다.
+운영 롤백은 이전 이미지·매니페스트와 DB 호환 여부를 확인한 뒤 되돌리는 커밋을
+`main`에 반영하고 1절과 같은 방법으로 배포한다. 긴급히 이전 Deployment 리비전으로 복구해야
+한다면 팀 프로젝트 포털을 통해 권한 있는 운영자에게 요청하고 복구 대상과 이전 digest를 전달한다.
 복구 후 실행 digest와 서비스 응답, 복구 시간을 기록한다. DB 복구는 별도 절차를 따른다.

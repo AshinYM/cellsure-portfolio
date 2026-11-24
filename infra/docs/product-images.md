@@ -1,80 +1,53 @@
-# 제품 이미지 CI와 Harbor
+# 제품 이미지 CI와 캠퍼스 ECR 배포
 
-CELL-24·CELL-123의 제품 이미지 공급 단계다. FE·BE 앱 소스나 운영 DB를 변경하지 않는다.
-실제 배포 설정은 [제품 배포 준비](../k8s/product/README.md)를 따른다.
+CELL-24·CELL-123 / FR-M8-01·05.
 
-## 실행 범위
+| 실행 조건 | FE·BE 검증 | ECR 게시 및 EKS 배포 |
+| --- | --- | --- |
+| 관련 PR 또는 기존 CI 수동 실행 | GitHub-hosted runner에서 각 서비스 테스트·이미지 빌드 | 해당 없음 |
+| 배포 관련 파일이 바뀐 `main` push | 캠퍼스 러너에서 같은 커밋의 두 서비스 테스트·이미지 빌드 | 두 빌드 성공 후 실행 |
 
-| 실행 | FE·BE 테스트·로컬 이미지 | Harbor push | 클러스터 배포 |
-| --- | --- | --- | --- |
-| 관련 경로가 바뀐 PR | 실행 | 실행하지 않음 | 실행하지 않음 |
-| 관련 경로가 바뀐 main push | 실행 | 테스트·빌드 성공 후 실행 | 실행하지 않음 |
-| Actions에서 main 수동 실행 | 실행 | 테스트·빌드 성공 후 실행 | 실행하지 않음 |
-| 다른 브랜치에서 수동 실행 | 실행 | 실행하지 않음 | 실행하지 않음 |
+## 최초 설정
 
-`Frontend React Vite`와 `Backend Java 21 Gradle`을 재사용한다. 각 서비스의 변경 경로가
-달라 한쪽만 실행될 수 있다. 같은 소스 revision의 두 이미지를 준비하려면 main에서
-두 워크플로를 수동 실행하고 둘 다 성공했는지 확인한다. 수동 실행 전에도 AGENTS의
-Actions 사용량 고지를 따른다.
+1. 광주캠퍼스 네트워크에 연결된 Apple Silicon 맥에 Docker Desktop, AWS CLI v2, kubectl, Python 3.10 이상을 준비한다.
+   `uname -sm`에서 `Darwin arm64`를 확인하고, 러너를 실행할 계정에서 Docker Desktop을 켠다.
+   GitHub 저장소 **Settings → Actions → Runners → New self-hosted runner**에서 **macOS / ARM64**를 선택한다.
+   화면의 설치 명령을 맥에서 실행하고 `./config.sh`의 등록 명령 끝에 `--labels cellsure-campus`를 붙인다.
+   `./run.sh`를 실행한 뒤 Runners 화면에서 `macOS`, `ARM64`, `cellsure-campus` 라벨과 Idle 상태를 확인한다.
+2. **Settings → Secrets and variables → Actions → Variables**에서 저장소 변수 `CAMPUS_DEPLOY_CONFIG`에
+   운영진이 전달한 팀 JSON을 등록한다. GitHub CLI가 인증돼 있다면 JSON 파일을 표준입력으로 넘길 수 있다.
 
-프론트는 Node24.22.2의 lockfile 설치·전체 테스트·실제 API 번들·Nginx 런타임을 검증한다.
-백엔드는 Java21·CI 임시 PostgreSQL17.11에서 테스트·bootJar·런타임 이미지를 만든다.
-두 이미지는 linux/amd64이며 UID101/10001로 실행한다. 운영 RDS PostgreSQL18의 권한·
-마이그레이션·통합 검증은 별도다. PR의 게시 단계가 SKIPPED인 것은 의도한 동작이며
-실제 Harbor 인증·push 성공 근거로 사용하지 않는다.
+   ```sh
+   gh variable set CAMPUS_DEPLOY_CONFIG --repo SKALA4-YS/CELLSURE < "$CAMPUS_CONFIG_JSON"
+   ```
 
-## 인증과 태그
+   JSON에는 AWS 계정·역할·대상 클러스터·ECR·캠퍼스 대역이 들어 있다. Git에 올리지 않는다.
+   AWS 인증은 OIDC로 발급한 단기 세션을 사용한다.
+3. [배포 전후 점검](deployment-operations.md#1-배포-전후-점검)과 기존 운영 상태를 확인한 뒤
+   워크플로 변경을 `main`에 반영한다. 배포 변수가 비어 있으면 작업이 생략되고,
+   조건에 맞는 러너가 오프라인이면 대기한다. 배포가 끝날 때까지 맥과 Docker Desktop을 켜 둔다.
 
-기존 GitHub Actions Secrets를 사용한다.
+## 이미지와 배포 이력
 
-| Secret | 용도 |
-| --- | --- |
-| HARBOR_USERNAME | 팀 CI robot 사용자명 |
-| HARBOR_PASSWORD | 해당 robot의 비밀값 |
+백엔드 테스트에 쓰는 PostgreSQL은 Docker로 실행하고 임시 루프백 포트로 연결한다.
+Gradle이 끝나면 테스트 컨테이너를 정리한다. EKS에서 실행할 FE·BE 이미지는 `linux/amd64`로 빌드한다.
 
-실제 값은 저장소·명령 인자·로그에 넣지 않는다. 게시 단계에서만 Secret을 주입하고
-비밀번호는 Docker 로그인 표준입력으로 전달한다. 별도 임시 DOCKER_CONFIG를 쓰고
-실패 시에도 폴더를 정리한다. Harbor 게시 인증에는 팀 CI robot 계정을 사용한다.
+팀 ECR 저장소에 `backend-<전체 Git SHA>`, `frontend-<전체 Git SHA>` 태그를 게시한다.
+한 이미지가 이미 게시된 실행을 같은 SHA로 재시도하면 ECR의 기존 digest를 사용한다.
+Deployment는 태그와 digest를 함께 참조한다. 태그는 변경사항을 찾을 때 쓰고,
+digest는 실행할 이미지를 지정한다. 러너의 Summary에 두 이미지의 digest와 결과가 남는다.
 
-게시 도구는 팀 저장소·main·push/workflow_dispatch를 확인하고, checkout SHA와 실행 SHA,
-이미지 linux/amd64·비루트 UID를 확인한다. PR·fork·다른 ref는 게시 전에 거부한다.
+첫 전환에서 클러스터가 허용하는 `nginx` Ingress 클래스와 캠퍼스 IP 제한을 적용한다.
+기존 TLS·RDS·OAuth·S3 참조를 유지한다. 이후 운영 설정이 같으면 이미지와 rollout만 갱신한다.
+새 GitHub Actions 아티팩트와 캐시는 생성하지 않는다.
 
-이미지는 아래 태그를 사용한다.
+## 실패 시 확인
 
-```text
-harbor.skala-gj.com/g1-3/frontend:<전체커밋SHA>-<run_id>-<run_attempt>
-harbor.skala-gj.com/g1-3/backend:<전체커밋SHA>-<run_id>-<run_attempt>
-```
+- 대기 상태가 계속되면 러너 연결, 라벨, Docker 서비스, 캠퍼스 네트워크를 확인한다.
+- OIDC 인증이 실패하면 팀 가이드의 저장소·`main`·캠퍼스 네트워크 조건과 Role 설정을 확인한다.
+- ECR 게시가 실패하면 태그 조회·게시 권한과 저장소 할당을 캠퍼스 운영진에게 확인한다.
+- 클러스터 적용이나 rollout이 실패하면 Actions의 오류와 Pod 상태를 확인한다.
+  이미지가 올라갔더라도 rollout과 HTTP 확인을 마친 실행을 배포 성공으로 기록한다.
 
-재실행마다 attempt가 달라져 기존 태그를 덮어쓰지 않는다. push가 반환한 digest를
-확인하고 `이미지@sha256:...` manifest 조회까지 성공해야 게시 성공을 기록한다.
-성공 실행의 Summary에는 tag·digest·불변 참조·source SHA가 남는다. 새 artifact·캐시를
-업로드하지 않는다. CI 내부 Docker 이미지·빌드 레이어는 해당 runner 안에서만 사용한다.
-
-## 캠퍼스에서 제품 배포하기
-
-1. 두 서비스의 성공한 main 실행과 이미지 digest를 확인한다.
-2. [배포 예시](../k8s/product/README.md)의 검토 경로에서 해당 서비스를 digest 참조로
-   교체한다. 같은 이미지의 태그만 다시 덮어쓰지 않는다.
-3. 배포 설정 PR에 이미지 source SHA·digest·CI 링크와 RDS/S3 준비 상태를 적고 리뷰한다.
-4. 최종 main 병합 후 캠퍼스 네트워크에서 승인한 커밋을 체크아웃하고
-   [kubectl 배포 절차](deployment-operations.md#1-배포-전후-점검)에 따라 production overlay를 적용한다.
-
-이미지 게시 도구는 Harbor 이미지 게시와 검증을 담당한다.
-main 병합 전담·작성자 외 리뷰 절차를 그대로 유지한다.
-
-## 확인과 문제 해결
-
-```sh
-python3 -m unittest discover -s infra/scripts/tests
-```
-
-- Harbor 게시 단계 실패: Secret 이름·robot 권한/만료·네트워크·팀 프로젝트10GiB 용량을 확인한다.
-  CLI의 원문 오류는 비밀값 노출 방지를 위해 게시 도구가 출력하지 않는다.
-- 오래된 이미지 정리는 사용 중인 digest를 먼저 확인한 뒤 별도로 수행한다. 이 CI는 태그를 삭제하지 않는다.
-- Summary에 digest가 없다면 실제 게시 완료로 처리하지 않는다. PR CI 성공만으로 게시됐다고 판단하지 않는다.
-- 이 워크플로 변경을 main에 병합한 뒤 최초 main 게시 성공을 확인해야 실제 연결 검증이 끝난다.
-
-공식 참고: [Docker push](https://docs.docker.com/reference/cli/docker/image/push/) ·
-[Docker login](https://docs.docker.com/reference/cli/docker/login/) ·
-[GitHub 실행 조건](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions)
+[GitHub OIDC 인증](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) ·
+[ECR 태그 불변성](https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html)

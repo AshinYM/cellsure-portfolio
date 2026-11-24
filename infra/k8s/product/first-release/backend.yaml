@@ -30,7 +30,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: backend
-          image: harbor.skala-gj.com/g1-3/backend@sha256:5f612f9eb58959360b46b484acd710d5bc5c64b3d203bb342009bac97dd240ae
+          image: harbor.skala-gj.com/g1-3/backend@sha256:20750cd41fa22e3c9af25ee73d4725cdde514534aacdd24c04be48ab4e8fcb51
           ports:
             - name: http
               containerPort: 8080

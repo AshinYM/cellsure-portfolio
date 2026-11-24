@@ -180,6 +180,10 @@ public class UploadService {
         if (target.planningYear() != ledgerYear) {
             throw invalid("회차 제출 대상의 회차 연도가 원장의 계획 연도와 다릅니다.");
         }
+        // D-14 미결: 닫힌 회차는 받지 않는다(MVP 추천안). 마감일이 지나도 열린 회차는 지연 제출로 받는다.
+        if (!target.cycleOpen()) {
+            throw invalid("닫힌 회차의 제출 대상에는 올릴 수 없습니다. 열린 회차를 선택하세요.");
+        }
     }
 
     private static BusinessException invalid(String message) {

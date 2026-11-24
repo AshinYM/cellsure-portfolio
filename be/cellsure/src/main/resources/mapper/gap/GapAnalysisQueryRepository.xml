@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 경영기획용 갭·소명 모아 보기(API-GP-04·05·06). 조건 c는 GapAnalysisQueryRepository.Conditions다. -->
+<mapper namespace="com.g1_3.cellsure.domain.gap.repository.GapAnalysisQueryRepository">
+
+    <!-- 회차의 제출 대상 → 현재 제출본 → 최근 성공 실행 -->
+    <sql id="currentRuns">
+        with targets as (
+            select t.cycle_target_id
+            from cycle_targets t join ledgers l on l.ledger_id = t.ledger_id
+            where t.collection_cycle_id = #{c.cycleId}
+            <if test="c.organizationId != null">
+              and l.organization_id = #{c.organizationId}
+            </if>
+        ), current_versions as (
+            select distinct on (v.cycle_target_id) v.cycle_target_id, v.document_version_id
+            from document_versions v join targets t on t.cycle_target_id = v.cycle_target_id
+            order by v.cycle_target_id, v.document_version_version_no desc
+        ), current_runs as (
+            select cv.cycle_target_id, cv.document_version_id,
+                   (select p.parse_run_id from parse_runs p
+                    where p.document_version_id = cv.document_version_id and p.parse_run_status = 'SUCCEEDED'
+                    order by p.parse_run_id desc limit 1) as parse_run_id
+            from current_versions cv
+        )
+    </sql>
+
+    <!-- 갭 셀의 행·기간. g = gap_cells, cc·bc = 현재·기준 셀, cr·br = 그 행 -->
+    <sql id="gapJoins">
+        join gap_comparisons gc on gc.gap_comparison_id = g.gap_comparison_id
+        left join cell_values cc on cc.cell_value_id = g.current_cell_value_id
+        left join cell_values bc on bc.cell_value_id = g.baseline_cell_value_id
+        left join data_rows cr on cr.data_row_id = cc.data_row_id
+        left join data_rows br on br.data_row_id = bc.data_row_id
+    </sql>
+
+    <!-- 갭 셀의 비교 종류·계정·월 조건 -->
+    <sql id="cellFilters">
+        <if test="c.kind != null">
+          and gc.gap_comparison_comparison_kind = #{c.kind}
+        </if>
+        <if test="c.accountKey != null">
+          and coalesce(cr.data_row_account_key, br.data_row_account_key) = #{c.accountKey}
+        </if>
+        <if test="c.monthStart != null">
+          and coalesce(cc.cell_value_period_start, bc.cell_value_period_start) = #{c.monthStart}
+          and coalesce(cc.cell_value_period_end, bc.cell_value_period_end) = #{c.monthEnd}
+        </if>
+    </sql>
+
+    <select id="selectExceedingGaps" resultType="com.g1_3.cellsure.domain.gap.dto.GapCellResponse">
+        <include refid="currentRuns"/>
+        select g.gap_cell_id, g.gap_comparison_id, g.baseline_cell_value_id, g.current_cell_value_id,
+               g.gap_cell_match_key, g.gap_cell_change_kind, g.gap_cell_delta_value, g.gap_cell_delta_rate,
+               g.gap_cell_exceeds_threshold
+        from gap_cells g
+        <include refid="gapJoins"/>
+        join current_runs r on r.cycle_target_id = gc.cycle_target_id
+                           and r.parse_run_id = gc.current_parse_run_id
+        where g.gap_cell_exceeds_threshold
+        <if test="cursor != null">
+          and g.gap_cell_id &gt; #{cursor}
+        </if>
+        <include refid="cellFilters"/>
+        order by g.gap_cell_id
+        <if test="limit != null">
+            limit #{limit}
+        </if>
+    </select>
+
+    <select id="selectReasonIds" resultType="long">
+        <include refid="currentRuns"/>
+        select r.gap_reason_id
+        from gap_reasons r
+        join current_runs cv on cv.document_version_id = r.document_version_id
+        <where>
+            <if test="cursor != null">
+                r.gap_reason_id &gt; #{cursor}
+            </if>
+            <if test="c.accountKey != null or c.monthStart != null">
+                and exists (
+                    select 1 from reason_revisions rv
+                    join reason_gaps rg on rg.reason_revision_id = rv.reason_revision_id
+                    join gap_cells g on g.gap_cell_id = rg.gap_cell_id
+                    <include refid="gapJoins"/>
+                    where rv.gap_reason_id = r.gap_reason_id
+                    <include refid="cellFilters"/>
+                )
+            </if>
+        </where>
+        order by r.gap_reason_id
+        <if test="limit != null">
+            limit #{limit}
+        </if>
+    </select>
+
+    <select id="findContributions" resultType="com.g1_3.cellsure.domain.gap.dto.ContributionResponse">
+        select cell_contribution_id, summary_cell_value_id, detail_cell_value_id, cell_contribution_coefficient
+        from cell_contributions
+        where summary_cell_value_id = #{summary}
+        <if test="cursor != null">
+          and cell_contribution_id &gt; #{cursor}
+        </if>
+        order by cell_contribution_id
+        <if test="limit != null">
+            limit #{limit}
+        </if>
+    </select>
+</mapper>

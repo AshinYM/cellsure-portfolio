@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 승인본 내보내기의 원본 파일과 금액 칸 -->
+<mapper namespace="com.g1_3.cellsure.domain.export.repository.ExportQueryRepository">
+
+    <select id="findSource" resultType="com.g1_3.cellsure.domain.export.repository.ExportQueryRepository$Source">
+        select t.template_workflow_scope as workflow_scope, f.file_asset_storage_key as storage_key,
+               f.file_asset_original_name as original_name
+        from review_events e
+        join document_versions v on v.document_version_id = e.document_version_id
+        join ledgers l on l.ledger_id = v.ledger_id
+        join templates t on t.template_id = l.template_id
+        join file_assets f on f.file_asset_id = v.file_asset_id
+        where e.review_event_id = #{id}
+    </select>
+
+    <select id="findCells" resultType="com.g1_3.cellsure.domain.export.repository.ExportQueryRepository$StoredCell">
+        select s.version_sheet_sheet_name as sheet, c.cell_value_source_cell as cell,
+               c.cell_value_normalized_value as normalized_value, c.cell_value_unit_multiplier as unit_multiplier
+        from cell_values c
+        join data_rows r on r.data_row_id = c.data_row_id and r.parse_run_id = c.parse_run_id
+        join version_sheets s on s.version_sheet_id = r.version_sheet_id
+        where c.parse_run_id = #{run} and c.cell_value_value_kind = 'AMOUNT'
+          and c.cell_value_normalized_value is not null and c.cell_value_raw_value is not null
+        order by c.cell_value_id
+    </select>
+</mapper>

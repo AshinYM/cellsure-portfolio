@@ -1,6 +1,5 @@
 # Runtime-only context: use build_frontend.py --image-tag after tests/build.
-# Same digest as the team's existing nginx smoke image; amd64 EKS target.
-FROM nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+FROM nginx:1.30.7-alpine-slim@sha256:8c950211a641ec5b23f265450517001f6bcca533666120ebe36cb4cff3d00a55
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY --chown=101:101 dist/ /usr/share/nginx/html/
 USER 101:101

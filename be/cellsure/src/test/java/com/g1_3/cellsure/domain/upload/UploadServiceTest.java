@@ -103,7 +103,7 @@ class UploadServiceTest {
         lenient().when(uploadQueryRepository.findLedgerAttribution(LEDGER_ID))
                 .thenReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, true, "FULL_REVIEW")));
         lenient().when(uploadQueryRepository.findTargetAttribution(CYCLE_TARGET_ID))
-                .thenReturn(Optional.of(new TargetAttribution(LEDGER_ID, YEAR)));
+                .thenReturn(Optional.of(new TargetAttribution(LEDGER_ID, YEAR, true)));
         lenient().when(fileAssetRepository.save(any())).thenAnswer(invocation -> {
             FileAsset asset = invocation.getArgument(0);
             ReflectionTestUtils.setField(asset, "id", 900L);
@@ -213,7 +213,7 @@ class UploadServiceTest {
     @Test
     void 회차_제출_대상이_다른_원장의_것이면_거부한다() {
         given(uploadQueryRepository.findTargetAttribution(CYCLE_TARGET_ID))
-                .willReturn(Optional.of(new TargetAttribution(99L, YEAR)));
+                .willReturn(Optional.of(new TargetAttribution(99L, YEAR, true)));
 
         assertRejected(command("a.xlsx", XLSX, null, CYCLE_TARGET_ID), ErrorCode.INVALID_REQUEST);
         verify(fileStorage, never()).store(any(), any());

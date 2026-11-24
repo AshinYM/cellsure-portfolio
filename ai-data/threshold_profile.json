@@ -28,12 +28,12 @@
     "added_row": {
       "rate": "skip", "amount": "apply",
       "erd_change_kind": "ADDED", "also_flag": "NEEDS_REVIEW",
-      "note": "비교 상대가 0이 아니라 없음. MVP에서는 금액으로 판정하고 증감률은 건너뛴다(사용자 결정, 11/16). 줄 키 구성은 미결이다. 통째로 빼면 신규 매출원을 놓친다."
+      "note": "비교 상대가 0이 아니라 없음. MVP에서는 금액으로 판정하고 증감률은 건너뛴다(사용자 결정, 11/16). 비교용 줄 키는 11/18 D-02 확정(매출 A~D 원문, OpEx 팀Code·예산Code·실행과제Code). 통째로 빼면 신규 매출원을 놓친다."
     },
     "removed_row": {
       "rate": "skip", "amount": "apply",
       "erd_change_kind": "REMOVED", "also_flag": "NEEDS_REVIEW",
-      "note": "MVP에서는 금액으로 판정하고 증감률을 건너뛴다(사용자 결정, 11/16). 줄 키 구성은 미결이다."
+      "note": "MVP에서는 금액으로 판정하고 증감률을 건너뛴다(사용자 결정, 11/16). 비교용 줄 키는 11/18 D-02 확정."
     },
     "sign_changed": {
       "rate": "record_only", "amount": "apply",

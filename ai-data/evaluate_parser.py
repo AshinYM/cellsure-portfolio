@@ -9,6 +9,11 @@
 칸 단위 판정은 "어느 비교든 하나라도 임계를 초과하면 그 칸은 갭"이다(갭 정의서 GD-6).
 경계는 임계를 초과해야 갭(`>`)이고, 임계와 같은 값은 해당 기준에서 갭이 아니다(GD-20, PM 결정 11/12).
 
+인식률은 분모를 정답표에서, 분자를 BE가 확정한 칸에서 가져온다(D-08, 2026-11-19 AI/Data 확정,
+평가범위 초안 0장). 정답 값과 맞는지는 인식률이 아니라 판독 정확도에서 따로 채점한다.
+'27 계획 칸은 정의상 분모 대상이지만 정답표에 행이 있는 세트만 센다. S02는 '27 계획을 만들지 않아(SR-M6)
+그 칸이 분모에 없고, BE 후보 칸 수와의 차이는 결과 파일 note에 적는다(2026-11-20 결정).
+
 사용법:
     python3 evaluate_parser.py selfcheck          # 파서 없이 자기 점검
     python3 evaluate_parser.py sweep              # 임계를 쓸어 가며 지표 변화
@@ -18,6 +23,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -28,6 +34,17 @@ OUT_DIR = DATA_DIR / "out"
 PROFILE_PATH = Path(__file__).resolve().parent / "threshold_profile.json"   # 임계 파일은 스크립트 옆(ai-data/), 정답표는 DATA_DIR/out
 
 Key = tuple  # (파일, 시트, 셀) — 조직이 여럿이면 같은 버전·셀이 파일마다 나오므로 파일로 구분한다
+
+# 인식률 분모 범위 (D-08, 2026-11-19 AI/Data 확정)
+OPEX_SHEET_PREFIX = "OpEx"
+REV_SHEET_PREFIX = "매출"
+OPEX_BUDGET_COL = "J"   # 예산Code 열. OpEx는 이 칸에 값이 있는 행만 대상 행으로 본다
+RECOGNITION_BASIS = (
+    "분모 기준 D-08(2026-11-19 AI/Data 확정): 선정 파일×대상 행×월별 직접 입력 칸"
+    "(원본 빈칸·명시적 0 포함, 수식·코드·머리글 제외), OpEx 2027년 추정 블록·누락 시트·차단 파일 제외. "
+    "'27 계획 칸은 정의상 대상이지만 정답표에 그 칸이 있는 세트만 센다(S02는 SR-M6으로 미생성, 2026-11-20). "
+    "분자는 BE가 확정한 칸"
+)
 
 
 # -------------------------------------------------------------------
@@ -118,6 +135,50 @@ class Truth:
     negative_cells: dict = field(default_factory=dict)  # 음수 입력 칸 → 기대 값 (부호 유지 채점용)
     blank_cells: set = field(default_factory=set)    # 빈칸→0 변환 칸 (정규값 0, 원본값 없음)
     unit_cells: dict = field(default_factory=dict)   # 천원이 아닌 단위로 입력된 칸 → 기대 값 (단위 변환 채점용)
+    recognition_cells: set = field(default_factory=set)          # 인식률 분모 칸 (D-08)
+    recognition_pending_cells: set = field(default_factory=set)  # 예산Code 없는 OpEx 행의 금액 칸. 분모 편입 미결이라 따로 센다
+
+
+def _split_cell(cell: str) -> tuple:
+    """'BB11' → ('BB', 11)"""
+    m = re.fullmatch(r"([A-Z]+)(\d+)", cell)
+    return (m.group(1), int(m.group(2))) if m else (cell, 0)
+
+
+def collect_recognition_scope(rows: list[dict]) -> tuple[set, set]:
+    """정답표에서 인식률 분모 칸과 분모 편입이 미결인 칸을 모은다(D-08).
+
+    월별 직접 입력 칸(`입력`·`빈 칸`)만 센다. 수식·코드·텍스트와 답안지 시트는 뺀다.
+    같은 칸이 비교 줄로 다시 나와도 서로 다른 원본 셀 하나로 센다.
+    OpEx 2027년 추정 블록은 분모에서 뺀다. OpEx 줄은 정답표의 예산Code(J) 칸에 값이 있어야 대상 행이다.
+    J가 없는 행의 금액 칸은 버리지 않고 미결 칸으로 따로 센다.
+    """
+    budget_rows = {(r["파일"], r["시트"], _split_cell(r["셀"])[1]) for r in rows
+                   if not r.get("gap_type") and r["칸 종류"] == "코드"
+                   and _split_cell(r["셀"])[0] == OPEX_BUDGET_COL and r["값"] not in ("", None)}
+    cells, pending = set(), set()
+    for r in rows:
+        sheet = r["시트"]
+        if r.get("gap_type") or r["칸 종류"] not in ("입력", "빈 칸"):
+            continue
+        if not sheet.startswith((OPEX_SHEET_PREFIX, REV_SHEET_PREFIX)):
+            continue
+        is_opex = sheet.startswith(OPEX_SHEET_PREFIX)
+        if is_opex and str(r.get("기간", "")).startswith("2027") and r.get("값 유형") == "추정":
+            continue
+        if is_opex and (r["파일"], sheet, _split_cell(r["셀"])[1]) not in budget_rows:
+            pending.add(key(r))
+        else:
+            cells.add(key(r))
+    return cells, pending
+
+
+def scope_row_counts(cells: set) -> dict:
+    """분모 칸이 있는 행의 수를 (파일, 시트)별로 센다. 매출 35행 대응을 눈으로 확인하는 용도다."""
+    rows = defaultdict(set)
+    for f, sheet, cell in cells:
+        rows[(f, sheet)].add(_split_cell(cell)[1])
+    return {k: len(v) for k, v in rows.items()}
 
 
 def _collect_conversion_cells(t: "Truth", k: Key, r: dict) -> None:
@@ -153,6 +214,7 @@ def build_truth(rows: list[dict], prof: dict) -> Truth:
     # GD-6 ②: 어느 비교든 하나라도 임계를 초과하면 그 칸은 갭
     for k, verdicts in per_cell.items():
         (t.gap_cells if any(verdicts) else t.control_cells).add(k)
+    t.recognition_cells, t.recognition_pending_cells = collect_recognition_scope(rows)
     return t
 
 
@@ -166,6 +228,9 @@ class SystemOutput:
     gap_cells: set = field(default_factory=set)
     issue_cells: set = field(default_factory=set)
     raw_values: dict = field(default_factory=dict)   # 칸 → 원본값. 빈칸→0이 원래 입력된 0과 구별되는지 채점용
+    recognized_cells: set | None = None              # BE가 조직·계정·기간·단위를 확정한 칸. None이면 인식 판정을 받지 못한 것
+    blocked_files: set = field(default_factory=set)  # 형식 오류로 파일 단위 차단된 파일. 인식률 분모에서 뺀다
+    missing_sheets: set = field(default_factory=set)  # 누락된 시트 (파일, 시트). 인식률 분모에서 뺀다
 
 
 # -------------------------------------------------------------------
@@ -187,8 +252,15 @@ def rate_or_none(hit: int, total: int):
     return hit / total if total else None
 
 
+def _in_measured_files(cells: set, s: SystemOutput) -> set:
+    """차단된 파일과 누락된 시트의 칸을 뺀다."""
+    return {k for k in cells if k[0] not in s.blocked_files and (k[0], k[1]) not in s.missing_sheets}
+
+
 def evaluate(t: Truth, s: SystemOutput) -> dict:
-    read_hit = sum(1 for k, v in t.values.items() if k in s.values and str(s.values[k]) == str(v))
+    scope = _in_measured_files(t.recognition_cells, s)
+    recog_hit = len(scope & s.recognized_cells) if s.recognized_cells is not None else 0
+    read_hit =sum(1 for k, v in t.values.items() if k in s.values and str(s.values[k]) == str(v))
     gap_hit = len(t.gap_cells & s.gap_cells)
     false_pos = len(t.control_cells & s.gap_cells)
     issue_hit = len(set(t.issue_cells) & s.issue_cells)
@@ -197,6 +269,10 @@ def evaluate(t: Truth, s: SystemOutput) -> dict:
                     if k in s.values and same_number(s.values[k], 0) and s.raw_values.get(k) in (None, ""))
     unit_hit = sum(1 for k, v in t.unit_cells.items() if k in s.values and same_number(s.values[k], v))
     return {
+        "인식률": rate_or_none(recog_hit, len(scope)) if s.recognized_cells is not None else None,
+        "인식률 분자": recog_hit,
+        "인식률 분모": len(scope),
+        "분모 미결 칸": len(_in_measured_files(t.recognition_pending_cells, s)),
         "판독 정확도": rate(read_hit, len(t.values)),
         "판독 분모": len(t.values),
         "갭 탐지율": rate(gap_hit, len(t.gap_cells)),
@@ -212,6 +288,32 @@ def evaluate(t: Truth, s: SystemOutput) -> dict:
         "빈칸 분모": len(t.blank_cells),
         "단위 변환 정확도": rate_or_none(unit_hit, len(t.unit_cells)),
         "단위 변환 분모": len(t.unit_cells),
+    }
+
+
+DEFAULT_TEMPLATE_KEY = "ATTACHMENT_1"
+
+
+def recognition_metric(dataset_id: str, m: dict, measured_at: str, extra_note: str = "",
+                       template_key: str = DEFAULT_TEMPLATE_KEY) -> dict:
+    """결과 파일의 recognition_rate 항목(OpenAPI Metric 9필드 + template_key·status·note, D-22 확정 11/20).
+
+    분모 기준을 note에 적는다. 인식 판정이 없으면 미측정으로 두고 수치를 비운다.
+    """
+    measured = m["인식률"] is not None
+    return {
+        "dataset_id": dataset_id,
+        "mlflow_run_id": None,
+        "metric_name": "recognition_rate",
+        "template_id": None,
+        "template_key": template_key,
+        "document_version_id": None,
+        "numerator": m["인식률 분자"] if measured else None,
+        "denominator": m["인식률 분모"] if measured else None,
+        "ratio": f"{m['인식률']:.6f}" if measured else None,
+        "measured_at": measured_at,
+        "status": "measured" if measured else "unmeasured",
+        "note": RECOGNITION_BASIS + (f". {extra_note}" if extra_note else ""),
     }
 
 
@@ -239,7 +341,8 @@ def perfect_output(t: Truth) -> SystemOutput:
     values = dict(t.values)
     values.update({k: "0" for k in t.blank_cells})   # 빈칸은 0으로 읽고 원본값은 없다
     return SystemOutput(values=values, gap_cells=set(t.gap_cells), issue_cells=set(t.issue_cells),
-                        raw_values={k: None for k in t.blank_cells})
+                        raw_values={k: None for k in t.blank_cells},
+                        recognized_cells=set(t.recognition_cells))
 
 
 def degrade(t: Truth, drop_read=0.1, drop_gap=0.3, add_fp=1) -> SystemOutput:
@@ -248,6 +351,9 @@ def degrade(t: Truth, drop_read=0.1, drop_gap=0.3, add_fp=1) -> SystemOutput:
     vs = sorted(s.values)
     for k in vs[: int(len(vs) * drop_read)]:
         s.values[k] = "망가진값"
+    rs = sorted(s.recognized_cells)
+    for k in rs[: int(len(rs) * drop_read)]:
+        s.recognized_cells.discard(k)
     gs = sorted(s.gap_cells)
     for k in gs[: int(len(gs) * drop_gap)]:
         s.gap_cells.discard(k)
@@ -264,6 +370,17 @@ def show(title: str, m: dict):
         print(f"  {k:<14} {v:.1%}" if isinstance(v, float) else f"  {k:<14} {'해당 사례 없음' if v is None else v}")
 
 
+def scope_line(t: Truth) -> str:
+    """인식률 분모 규모와 시트별 대상 행 수. 매출 35행 대응 등을 평가 전에 눈으로 확인한다."""
+    counts = scope_row_counts(t.recognition_cells)
+    parts = []
+    for name, prefix in (("OpEx", OPEX_SHEET_PREFIX), ("매출", REV_SHEET_PREFIX)):
+        n = [v for (_, sheet), v in counts.items() if sheet.startswith(prefix)]
+        parts.append(f"{name} 파일당 {min(n)}~{max(n)}행" if n else f"{name} 대상 행 없음")
+    return (f"인식률 분모 {len(t.recognition_cells):,}칸 ({', '.join(parts)}), "
+            f"분모 편입 미결 {len(t.recognition_pending_cells):,}칸")
+
+
 def selfcheck():
     prof = load_profile()
     rows = load_truth()
@@ -271,16 +388,18 @@ def selfcheck():
     print(f"프로파일 {prof['id']}: 금액 {prof['amount']:,}천원(KRW_THOUSAND) / 증감률 {prof['rate']:.0%} / {prof['operator']}")
     print(f"정답표 {len(rows):,}행 → 판독 대상 {len(t.values):,}칸, "
           f"갭 {len(t.gap_cells)}칸, 대조군 {len(t.control_cells)}칸, 오류 {len(t.issue_cells)}칸")
+    print(scope_line(t))
 
     m1 = evaluate(t, perfect_output(t))
     show("완벽한 출력 — 전부 100%여야 한다", m1)
     ok = all(m1[k] == 1.0 for k in ("판독 정확도", "갭 탐지율", "오류 탐지율")) and m1["대조군 오탐률"] == 0.0
-    ok = ok and all(m1[k] in (1.0, None) for k in ("음수 변환 정확도", "빈칸→0 정확도", "단위 변환 정확도"))
+    ok = ok and all(m1[k] in (1.0, None) for k in ("인식률", "음수 변환 정확도", "빈칸→0 정확도", "단위 변환 정확도"))
     print(f"  → 자기 점검 {'통과 ✅' if ok else '실패 ❌'}")
 
     m2 = evaluate(t, degrade(t))
     show("망가뜨린 출력 — 점수가 떨어져야 한다", m2)
     ok2 = m2["판독 정확도"] < 1.0 and m2["갭 탐지율"] < 1.0 and m2["대조군 오탐률"] > 0.0
+    ok2 = ok2 and (m1["인식률"] is None or m2["인식률"] < 1.0)
     print(f"  → 하락 확인 {'통과 ✅' if ok2 else '실패 ❌'}")
 
     agg = load_truth_agg()

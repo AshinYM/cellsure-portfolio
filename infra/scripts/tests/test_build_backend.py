@@ -73,6 +73,54 @@ class BackendBuildTests(unittest.TestCase):
                 self.builder.main()
         self.assertEqual(run.call_count, 2)
 
+    def test_campus_build_uses_loopback_test_database_only_during_gradle(self):
+        def tools(command, **kwargs):
+            if command[:2] == ['docker', 'run']:
+                self.assertIn('127.0.0.1::5432', command)
+                self.assertIn('--rm', command)
+                self.assertIn('POSTGRES_PASSWORD=cellsure_ci_only', command)
+                return subprocess.CompletedProcess(command, 0)
+            if command[:2] == ['docker', 'inspect']:
+                return subprocess.CompletedProcess(command, 0, 'healthy\n')
+            if command[:2] == ['docker', 'port']:
+                return subprocess.CompletedProcess(command, 0, '127.0.0.1:52345\n')
+            if command[:2] == ['docker', 'rm']:
+                return subprocess.CompletedProcess(command, 0)
+            if command[0] == 'bash':
+                self.assertEqual(kwargs['env']['DB_HOST'], '127.0.0.1')
+                self.assertEqual(kwargs['env']['DB_PORT'], '52345')
+                self.assertEqual(kwargs['env']['DB_NAME'], 'cellsure_ci')
+                self.assertEqual(kwargs['env']['DB_USERNAME'], 'cellsure_ci')
+                self.assertEqual(kwargs['env']['DB_PASSWORD'], 'cellsure_ci_only')
+            return self.tool(command, **kwargs)
+
+        with patch.object(sys, 'argv', ['build_backend.py', '--with-test-postgres']), patch.object(
+                self.builder.subprocess, 'run', side_effect=tools) as run:
+            self.builder.main()
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(commands[-2], ['docker', 'rm', '-f', commands[1][commands[1].index('--name') + 1]])
+        self.assertEqual(commands[-1][:2], ['docker', 'build'])
+
+    def test_campus_removes_test_database_when_gradle_fails(self):
+        def tools(command, **kwargs):
+            if command[:2] == ['docker', 'inspect']:
+                return subprocess.CompletedProcess(command, 0, 'healthy\n')
+            if command[:2] == ['docker', 'port']:
+                return subprocess.CompletedProcess(command, 0, '127.0.0.1:52345\n')
+            if command[0] == 'bash':
+                raise subprocess.CalledProcessError(1, 'gradlew')
+            if command[0] == 'java':
+                return self.tool(command, **kwargs)
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch.object(sys, 'argv', ['build_backend.py', '--with-test-postgres']), patch.object(
+                self.builder.subprocess, 'run', side_effect=tools) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.builder.main()
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(commands[-1][:3], ['docker', 'rm', '-f'])
+        self.assertNotIn(['docker', 'build'], [command[:2] for command in commands])
+
 
 if __name__ == '__main__':
     unittest.main()
