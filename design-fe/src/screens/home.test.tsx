@@ -69,6 +69,7 @@ test('업무 홈은 계획과 가장 크게 벌어진 칸을 보이고, 누르�
   const first = within(top).getByRole('link', { name: /지급수수료/ })
   const gap = first.closest('tr')!
   expect(gap.textContent).toMatch(/2026-05.*200.*260.*\+60/)
+  expect(gap.querySelector<HTMLElement>('.gap-magnitude')?.style.inlineSize).toBe('100%')
 
   fireEvent.click(first)
   await screen.findByText(/가운데/)

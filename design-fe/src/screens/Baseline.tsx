@@ -54,7 +54,7 @@ export function Baseline() {
   const versionNo = (versionId: string) => approvals.data?.[1].versions.find((v) => v.document_version_id === versionId)?.document_version_version_no
 
   return (
-    <Page fill title="기준 버전 조회" purpose="경영기획이 승인한 버전의 숫자만 봅니다. 읽기 전용이며, 셀을 고르면 그 숫자의 조직·계정·기간과 원본 위치가 보입니다.">
+    <Page fill title="기준 버전 조회" purpose="승인된 금액을 조회합니다. 셀을 선택하면 조직·계정·기간과 원본 위치를 볼 수 있습니다.">
       <Async state={ledgers}>
         {(list) => (list.length === 0 ? <Empty title="볼 수 있는 원장이 없습니다" /> : (
           <>
