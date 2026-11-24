@@ -1,3 +1,83 @@
 # 결함 조치 기록 — infra
 
 작성 규칙과 양식은 [README](README.md)를 따릅니다. 새 기록은 이 파일 맨 아래에 이어 붙입니다.
+
+## 2026-11-09 · Infra · PostgreSQL Pod가 arm64 이미지라 EKS 노드에서 기동 실패
+- 관련 ID: PR #8, 커밋 fa2a269 (소급 기록, 출처: 커밋 fa2a269 diff. PR 본문은 비어 있음)
+- 발생 현상: ArgoCD 앱과 PVC는 만들어졌지만 PostgreSQL Pod가 EKS amd64 노드에서 시작하지 못함. Apple Silicon에서 `--platform linux/amd64`로 pull해도 로컬 이미지가 arm64를 가리킨 채 Harbor로 올라감
+- 대상: `infra/k8s/postgres/statefulset.yaml`, Harbor `postgres` 이미지, `docs/postgres-ownership-guide.md`
+- 목적: 클러스터에서 앱용 PostgreSQL 기동
+- 원래 의도한 결과: amd64 이미지로 정상 기동
+- 해결방법 제안: 공식 이미지의 amd64 전용 manifest digest로 받아 별도 태그로 올리고 매니페스트를 digest에 고정
+- 실제 해결방법: `17.11-amd64` 태그와 amd64 digest로 교체, 안내 문서에 digest 확인 절차 추가
+- 검증 결과: 기록 없음(당시 문서에 "정상 기동·앱 연결 검증은 남아 있음"으로 적힘)
+
+## 2026-11-09 · Infra · 배포 워크플로의 argocd 다운로드가 릴리스 URL 게이트웨이 오류로 실패
+- 관련 ID: 커밋 b0b0487 (소급 기록, 출처: 커밋 b0b0487 diff)
+- 발생 현상: `hello-deploy.yml`에서 GitHub 릴리스 URL로 argocd CLI를 `curl` 다운로드할 때 게이트웨이 오류로 실패
+- 대상: `.github/workflows/hello-deploy.yml`
+- 목적: 배포 job에서 argocd CLI 준비
+- 원래 의도한 결과: 정해진 버전(v3.6.1 linux-amd64)을 안정적으로 내려받음
+- 해결방법 제안: 릴리스 URL 대신 GitHub API의 릴리스 자산 다운로드 사용
+- 실제 해결방법: `gh api`로 공식 릴리스 자산 ID를 받도록 변경, `GH_TOKEN` 지정
+- 검증 결과: 기록 없음
+
+## 2026-11-12 · Infra · 백엔드 CI가 잘못된 경로를 봐 빌드·테스트를 건너뜀
+- 관련 ID: PR #46 (소급 기록, 출처: PR #46)
+- 발생 현상: 백엔드는 `be/cellsure/`에 있는데 CI가 `be/`에서 프로젝트를 찾아 빌드·테스트를 SKIPPED로 처리하고 성공으로 보임
+- 대상: `.github/workflows/backend.yml`, `infra/scripts/build_backend.py`
+- 목적: PR마다 백엔드 테스트·bootJar·런타임 이미지 빌드 실행
+- 원래 의도한 결과: 실제 프로젝트에서 테스트하고, 파일 누락·테스트 실패는 실패로 표시
+- 해결방법 제안: 경로를 `be/cellsure/`로 고치고 건너뛰기 단계를 없애며, DB 통합 테스트용 임시 PostgreSQL 서비스 연결
+- 실제 해결방법: 제안대로 수정. 잘못된 경로·테스트 실패·이미지 패키징 회귀 테스트 3개 추가
+- 검증 결과: Python 회귀 테스트 3개 통과, 임시 PostgreSQL에서 `clean test bootJar` 테스트 17개 실패·SKIPPED 0, Docker 이미지 빌드 성공
+
+## 2026-11-12 · Infra · CI 임시 DB 포트 값을 job 수준에서 읽지 못함
+- 관련 ID: 커밋 90ffde5 (소급 기록, 출처: 커밋 90ffde5 diff)
+- 발생 현상: `DB_PORT: ${{ job.services.postgres.ports[5432] }}`를 job 수준 `env`에 두어, 서비스 포트가 정해지기 전이라 값을 읽지 못함
+- 대상: `.github/workflows/backend.yml`
+- 목적: 테스트가 CI 임시 PostgreSQL 포트로 접속
+- 원래 의도한 결과: 테스트 단계에서 할당된 포트가 `DB_PORT`로 전달됨
+- 해결방법 제안: 해당 값을 step 수준 `env`로 옮김
+- 실제 해결방법: 제안대로 수정
+- 검증 결과: 기록 없음
+
+## 2026-11-16 · Infra · 동기화 확인 훅이 뚫리거나 잘못 막음
+- 관련 ID: 커밋 e8340eb, PR #81 (소급 기록, 출처: 커밋 e8340eb, PR #81, PM 세션 기록 11/11)
+- 발생 현상: PM 보고(11/11) "아무도 저장소를 건든 적이 없는데 왜 자꾸 sync 경고가 뜨냐". 조사 결과 내용이 같은 병합 커밋 차이로 반복 차단, 파트 기준 누락이 있었고, 반대로 저장소 밖 cwd·원격 조회 실패·무관한 질문이나 빈 답변으로 게이트가 풀리는 경우, `/clear`·fork 뒤 첫 도구가 막히는 경우, 자동 제목 커밋의 AI 서명 검사 누락도 확인
+- 대상: `.githooks/check-sync`, `.githooks/commit-msg`, `.claude/settings.json`
+- 목적: 원격에 새 변경이 있을 때만 사람에게 묻고, 답을 받기 전에는 작업을 막음
+- 원래 의도한 결과: 실제로 뒤처졌을 때만 경고·차단하고, `동기화` 답변으로만 풀림
+- 해결방법 제안: 파트 기준·추적 원격 브랜치를 비교하고 내용이 같은 차이는 제외, 세션별 검사 상태·답변을 Git 내부 파일에 남김
+- 실제 해결방법: 제안대로 수정. SessionStart matcher를 `startup|resume|clear|compact|fork`로 넓힘. 답변은 원격 ref·커밋별로 유지하고 10분마다 재조회
+- 검증 결과: `python3 -m unittest discover -s .githooks/tests` 69개(e8340eb)·73개(#81) 통과, `.claude/settings.json` 파싱 통과
+
+## 2026-11-20 · Infra · 운영 이미지가 지원 종료 Alpine을 써 Critical·High 취약점 다수
+- 관련 ID: CELL-24, PR #195 (소급 기록, 출처: PR #195)
+- 발생 현상: 운영 FE nginx 베이스가 지원 종료된 Alpine. Trivy 검사에서 FE Critical 2건·High 52건, BE High 1건. FE 문서 응답에 브라우저 보호 헤더 없음
+- 대상: `infra/containers` FE·BE 런타임 이미지, nginx 설정
+- 목적: 운영 이미지의 알려진 취약점 제거와 기본 보안 헤더 적용
+- 원래 의도한 결과: Critical·High 0건, CSP·프레임 차단·MIME 스니핑 방지 적용
+- 해결방법 제안: FE는 nginx 1.30.7 Alpine slim 공식 digest, BE는 패치된 Temurin JRE digest로 교체
+- 실제 해결방법: 제안대로 교체하고 보안 헤더 적용. digest별 취약점 검사 절차를 문서에 추가
+- 검증 결과: linux/amd64 재빌드 후 Trivy Critical·High 0건, FE 195개·BE 413개(8개 건너뜀)·인프라 74개 테스트 통과, 로그인 화면 CSP 오류 없음
+
+## 2026-11-23 · Infra · 캠퍼스 배포 워크플로가 팀 Apple Silicon 맥에서 실행되지 않음
+- 관련 ID: CELL-24, CELL-123, PR #228 (소급 기록, 출처: PR #228)
+- 발생 현상: #227의 캠퍼스 배포 워크플로가 Linux 러너를 기다리며 실행되지 않음. 배포 가능한 캠퍼스망 장비는 팀의 Apple Silicon 맥
+- 대상: 캠퍼스 배포 워크플로, `infra/scripts/build_backend.py`·`deploy_campus.py`
+- 목적: 캠퍼스 허용망에서 운영 배포 실행
+- 원래 의도한 결과: 팀 맥 self-hosted runner에서 테스트·빌드·ECR 게시·EKS 롤아웃
+- 해결방법 제안: `macos`·`arm64`·`cellsure-campus` 라벨 러너에서 실행, 테스트 DB는 임시 Docker 컨테이너, 이미지는 `linux/amd64`로 빌드
+- 실제 해결방법: 제안대로 수정. ECR 자격 증명은 작업의 임시 Docker 설정에서만 사용
+- 검증 결과: 캠퍼스망 맥에서 FE 202개·BE 479개(8개 건너뜀) 테스트, 이미지 `linux/amd64` 확인, 인프라 테스트 86개·actionlint 통과. 이전 Linux 러너 대기 작업은 취소
+
+## 2026-11-24 · Infra · 운영 Ingress 클래스가 클러스터 admission 정책에 거부됨
+- 관련 ID: CELL-24, PR #231 (소급 기록, 출처: PR #231)
+- 발생 현상: #228 병합으로 실행된 첫 운영 배포에서 빌드·AWS 인증·ECR 게시는 됐으나, EKS 적용 전 서버 검사에서 admission 정책이 `nginx` 클래스만 허용한다고 거부
+- 대상: 운영 Ingress 매니페스트, 배포 검증 기준
+- 목적: 운영 Ingress를 클러스터에 적용
+- 원래 의도한 결과: 서버 dry-run 통과 후 EKS 롤아웃
+- 해결방법 제안: Ingress와 검증 기준을 클러스터가 허용하는 `nginx` 클래스로 변경
+- 실제 해결방법: 제안대로 수정. 캠퍼스 IP 허용 규칙·TLS·기존 경로를 포함해 검증
+- 검증 결과: 인프라 테스트 86개 통과, Kustomize 렌더링 확인, 기존 운영 페이지·헬스체크 200, 미인증 `/api/v1/me` 401. 병합 후 배포의 dry-run·롤아웃 결과는 이 기록 시점에 미확인
