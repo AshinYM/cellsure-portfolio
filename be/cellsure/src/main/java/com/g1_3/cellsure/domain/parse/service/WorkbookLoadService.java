@@ -164,7 +164,7 @@ public class WorkbookLoadService {
             return;
         }
         List<ErrorDetail> details = blocking.stream().limit(MAX_BLOCK_DETAILS)
-                .map(w -> new ErrorDetail(w.code().name(), w.sheet(), w.cell(), w.detail()))
+                .map(w -> (ErrorDetail) new ErrorDetail.UploadBlock(w.code().name(), w.sheet(), w.cell(), w.detail()))
                 .toList();
         throw new BusinessException(ErrorCode.UPLOAD_BLOCKED,
                 "파일 형식 오류 " + blocking.size() + "건으로 받지 않았습니다. 표시된 위치를 고친 뒤 다시 올리세요.", details);
