@@ -171,7 +171,7 @@ def rollout(config, images, sha):
     apply_manifest = (
         annotations.get(CONFIG_REVISION) != revision
         or annotations.get(INGRESS_ALLOWLIST) != ','.join(config['classroomCidr'])
-        or ingress.get('spec', {}).get('ingressClassName') != 'public-nginx'
+        or ingress.get('spec', {}).get('ingressClassName') != 'nginx'
         or any(not deployment or pod_spec(deployment).get('imagePullSecrets')
                for deployment in workloads.values())
     )
