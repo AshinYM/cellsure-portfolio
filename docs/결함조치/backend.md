@@ -171,3 +171,13 @@
 - 해결방법 제안: 버전 상태값은 늘리지 않고 판단 함수 하나(`ReviewStages`)를 두어 모든 경로가 쓰게 함. 갭 계산 전·실패는 0건으로 보지 않음
 - 실제 해결방법: 제안대로 구현. `error.details`를 업로드 차단 위치(`UploadBlock`)와 누락 갭(`MissingReason`) 두 모양으로 나눔. 빈 소명 검토 요청은 `DECISION_REQUIRED` 대신 `REASON_INCOMPLETE`. 리마인드 조건(검토 대기·Ping·제출 소명 없음)은 소명 전과 같아 유지
 - 검증 결과: 판단 함수 7건, 검토 요청·승인·반려·소명·정리본·오류 응답 시험 추가(RED 확인), `./gradlew test` 504건 실패 0·8건 건너뜀. 새 SQL은 로컬 DB(11/23 점검 데이터)에서 직접 실행해 결과 확인
+
+## 2026-11-24 · BE · 폐기된 S01을 전제로 한 합성 샘플 시험
+- 관련 ID: CELL-161
+- 발생 현상: `Attachment1SampleTest`·`Attachment1SampleLoadTest`·`SampleManifest`·`GapEngineTest`의 설명과 기대값 주석이 S01 기준. 세트 경로가 없으면 건너뛰어 CI에서는 아무것도 검사하지 않음
+- 대상: 위 시험 파일과 `ComparisonKind` 주석
+- 목적: 기준 세트 S02로 시험이 실제로 돌게 하기
+- 원래 의도한 결과: `CELLSURE_SAMPLE_DIR`에 S02를 지정하면 시험이 건너뛰지 않고 통과
+- 해결방법 제안: 시험 로직은 manifest 기반이라 그대로 두고 S01 전제 설명을 S02 기준으로 정정
+- 실제 해결방법: 제안대로 수정. README에 로컬 실행법 추가(세트는 현업 코드 포함이라 CI에서는 계속 건너뜀)
+- 검증 결과: `CELLSURE_SAMPLE_DIR=<S02_연간60> ./gradlew test --tests '*Attachment1Sample*' --tests '*GapEngineTest'` 25건 실행·통과, 건너뜀 0
