@@ -1,4 +1,6 @@
-# AX: 업무 자동화 Agent
+# A2A·MCP 트랙: 업무 자동화(AX) Agent
+
+AI 파트는 두 트랙으로 나뉜다. 이 폴더는 **위쪽 트랙(A2A·MCP, 업무 자동화)**이고, 아래쪽 트랙(분석·RAG)은 `ai-data/analysis/`다. 두 트랙은 코드와 의존성 파일(`requirements.txt`)을 따로 둔다. 작업 브랜치 이름은 `feat/CELL-번호-a2a-작업명`이다.
 
 AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검토)를 Agent로 돕는 코드다. 부서 Agent와 경영기획 Agent가 A2A로 협업하고, CellSure 작업은 MCP 도구로만 하며, LLM 호출은 AI Gateway를 거친다. 제출·승인·반려 같은 확정은 사람이 확인해야 실행된다.
 
@@ -14,7 +16,7 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 ## 준비
 
 ```bash
-cd ai-data/ax
+cd ai-data/a2a
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 export OPENAI_API_KEY=...          # 저장소에 넣지 않는다. 레포 밖 파일에서 읽어 오기를 권한다
 export AX_MODEL=gpt-5.4-mini       # 생략하면 이 값

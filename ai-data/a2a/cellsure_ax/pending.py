@@ -5,7 +5,7 @@ Agent는 되돌리기 어려운 행동(소명 제출, 승인·반려)을 직접 
 → 한 행만 보면 "Agent가 무엇을 제안했고, 누가 무엇으로 고쳐 확정했고, BE에 무엇이 생겼나"가 다 보인다(감사 기록).
 
 상태: PENDING → CONFIRMED | DISCARDED | FAILED (실패하면 BE 오류를 남기고 다시 제안받는다)
-저장: SQLite 파일(기본 ai-data/ax/var/pending.sqlite, git 제외). 여러 Agent가 공유하는 MCP 서버 한 곳에 둔다.
+저장: SQLite 파일(기본 ai-data/a2a/var/pending.sqlite, git 제외). 여러 Agent가 공유하는 MCP 서버 한 곳에 둔다.
 """
 
 import json
