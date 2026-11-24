@@ -38,6 +38,13 @@ mybatis:
     return-instance-for-empty-row: true
 
 server:
+  # 큰 JSON(갭 격자 약 1.1MB)을 gzip으로 보낸다(CELL-163, 11/24 Infra 합의: Ingress가 아니라 BE에서 압축).
+  # 브라우저가 Accept-Encoding: gzip을 보낼 때만, 2KB 이상 JSON만 압축한다. xlsx 내려받기는 이미 압축된 형식이라 빼둔다.
+  # CSRF 토큰은 본문이 아니라 쿠키·헤더로만 오가서 압축 길이로 비밀값을 추측하는 공격(BREACH) 대상이 아니다.
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 2KB
   # Ingress가 TLS를 끝내도 callback 주소({baseUrl})가 https·실제 도메인으로 만들어지게 X-Forwarded-* 를 따른다.
   forward-headers-strategy: framework
   servlet:

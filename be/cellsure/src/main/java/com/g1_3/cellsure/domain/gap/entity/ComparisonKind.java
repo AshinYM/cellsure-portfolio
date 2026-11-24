@@ -30,7 +30,7 @@ public enum ComparisonKind {
 
     /**
      * 두 쪽에 모두 있는 기간만 비교한다. 계획 대비만 해당한다: 새 제출의 전년 실적 블록은 계획에 짝이 없고
-     * (AI/Data 확인 11/16), 계획 쪽 다음 해 계획 블록은 새 제출의 추정·실적에 짝이 없다(S01 시연 확인 11/17).
+     * (AI/Data 확인 11/16), 계획 쪽 다음 해 계획 블록은 새 제출의 추정·실적에 짝이 없다(합성 시연 확인 11/17).
      */
     public boolean limitsToSharedPeriods() {
         return limitsToSharedPeriods;
