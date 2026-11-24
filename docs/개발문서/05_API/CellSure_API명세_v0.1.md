@@ -114,7 +114,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-GP-06 | GET | `/gap-analysis/reasons` | 소명·소명 정리본 모아 보기 | FN-GP-03 | FR-M2-16 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RS-01 | GET | `/versions/{document_version_id}/reasons` | 소명·연결 셀·자동 요약 조회 | FN-RS-01, FN-RV-01 | FR-M3-05, FR-M3-06, FR-M3-08, FR-M3-10 | MVP-2 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RS-02 | POST | `/versions/{document_version_id}/reasons` | 선택 셀 묶음 소명 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 경영기획 직접 제출 작성자는 TBD(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-RS-03 | POST | `/reasons/{gap_reason_id}/revisions` | 조직 소명 새 개정 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M3-16, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 제출 상태가 소명 전일 때만 수정 가능 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-RS-03 | POST | `/reasons/{gap_reason_id}/revisions` | 조직 소명 새 개정 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M3-16, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 소명 전 또는 해당 회차 제출 대상의 최신 반려본에서 기존 소명 수정 가능 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RS-04 | POST | `/versions/{document_version_id}/review-requests` | 소명 제출·검토 요청 | FN-RS-02, FN-SY-04 | FR-M3-03, FR-M3-17, FR-M3-18, FR-M3-19, FR-M3-20, FR-M8-06, FR-E5-01 | MVP-2 | 해당 제출 조직 담당자 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RV-01 | POST | `/reasons/{gap_reason_id}/planning-revisions` | 소명 정리본 분리 저장 | FN-RV-01, FN-SY-04 | FR-M3-10, FR-M3-11, FR-M3-16, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RV-02 | POST | `/versions/{document_version_id}/approvals` | 파일 전체 승인 = 기준 버전 지정 | FN-RV-02, FN-VE-02, FN-SY-04 | FR-M3-12, FR-M3-23, FR-M4-01, FR-M8-06 | MVP-1 | 경영기획 담당자: 전체. 자기가 올린 파일은 승인 불가(11/9, `SELF_REVIEW_FORBIDDEN`) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
@@ -1709,7 +1709,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 조직 소명 새 개정 저장
 - FN·FR: FN-RS-01, FN-SY-04 / FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M3-16, FR-M8-06
 - 단계: MVP-2
-- 권한·열람 범위: 해당 제출 조직 담당자. 제출 상태가 소명 전일 때만 수정 가능
+- 권한·열람 범위: 해당 제출 조직 담당자. 소명 전 또는 해당 회차 제출 대상의 최신 반려본에서 기존 소명 수정 가능
 - 경로: `POST /api/v1/reasons/{gap_reason_id}/revisions`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1741,7 +1741,7 @@ HTTP 201 예시 JSON(합성)
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-검토 요청 이후를 포함해 제출 상태가 소명 전이 아니면 409 `CONFLICT`, `reason_revision_content` 2,000자 초과는 400 `INVALID_REQUEST`를 반환한다.
+검토 큐, 해당 회차 제출 대상의 최신이 아닌 반려본, 대체됨 버전 등 수정 가능 상태가 아니면 409 `CONFLICT`를 반환한다. `reason_revision_content` 2,000자 초과는 400 `INVALID_REQUEST`를 반환한다.
 
 예시 JSON(합성):
 
@@ -1764,7 +1764,7 @@ HTTP 201 예시 JSON(합성)
 }
 ```
 
-검토 요청 수락 후 조직 소명 수정은 반려 후 새 버전 재제출로 처리한다. 반려 없이 소명만 보완하는 분기는 TBD(Q-C13), 원문 고정·개정 단위는 TBD(D-17)다.
+Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 버전에 검토를 재요청한다(API-RS-04). 원문 고정·개정 단위는 TBD(D-17)다.
 
 ### API-RS-04 소명 제출·검토 요청
 
@@ -1798,11 +1798,13 @@ HTTP 201 예시 JSON(합성)
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `ledger` | Ledger | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-제출 상태가 소명 전일 때만 요청할 수 있다. 제출하는 소명 개정이 기준 초과 계획 대비·추정 변경 갭을 모두 포함해야 한다(Q-T2). 마지막 갭을 연결해도 요청 전까지 소명 전을 유지한다. 수락 시 버전 상태는 검토 대기로 유지한다. `review_events`에 `SUBMIT` 사건을 기록하고 `review_reasons` 참조, 소명 제출 시각과 `audit_events`를 기록한다. `row_version`을 검사한다(1.4). 제출 상태는 소명 전에서 검토 큐로 바뀐다. 요청 수락 뒤 조직 소명 수정은 409 CONFLICT로 거부한다.
+소명 전인 버전은 검토를 요청할 수 있고, 해당 회차 제출 대상의 최신 반려본은 같은 경로로 검토를 재요청할 수 있다(Q-C13 확정(11/24)). 두 경우 모두 제출할 소명 개정이 기준 초과 계획 대비·추정 변경 갭을 모두 포함해야 한다(Q-T2). 재요청할 때는 수정한 개정과 직전 `SUBMIT`에 제출한 미수정 개정의 ID를 함께 보낼 수 있다. 마지막 갭을 연결한 뒤에도 수락 전까지 상태를 유지한다.
+
+`row_version`을 검사한다(1.4). 수락할 때마다 `review_events`에 새 `SUBMIT` 사건과 `review_reasons` 참조, 소명 제출 시각과 `audit_events`를 기록하고 검토 큐에 넣는다. 최초 요청이면 버전 상태는 `PENDING_REVIEW`로 유지되고, 재요청이면 `REJECTED` → `PENDING_REVIEW`로 전이한다. 검토 큐에서 조직 소명 수정은 409 `CONFLICT`다.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-누락된 갭이 있으면 상태를 유지하고 409 `REASON_INCOMPLETE`를 반환한다. `error.details`는 누락 갭마다 문자열 ID를 담은 객체 `{gap_cell_id}`의 배열이다. 갭 계산 전을 포함해 소명 전이 아니거나 버전이 충돌하면 409 `CONFLICT`를 반환한다.
+누락된 갭이 있으면 상태를 유지하고 409 `REASON_INCOMPLETE`를 반환한다. `error.details`는 누락 갭마다 문자열 ID를 담은 객체 `{gap_cell_id}`의 배열이다. 갭 계산 전이나 검토 큐, 최신이 아닌 반려본, 대체됨 버전 등 요청 가능 상태가 아니거나 버전이 충돌하면 409 `CONFLICT`를 반환한다.
 
 ```json
 {"success":false,"data":null,"error":{"code":"REASON_INCOMPLETE","message":"기준 초과 갭의 소명이 누락되었습니다.","details":[{"gap_cell_id":"42"}]},"meta":{}}
@@ -1962,7 +1964,7 @@ HTTP 201 예시 JSON(합성)
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, SELF_REVIEW_FORBIDDEN(11/9, 요청자=업로더), NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-검토 큐에 있는 검토 대기 버전만 승인한다. 갭 비교 후 기준 초과 갭 0건인 월별 파일과 회차 없는 연초 기준선은 소명·검토 요청 없이 승인할 수 있다. 소명 전과 갭 계산 전을 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다.
+검토 큐에 있는 검토 대기 버전만 승인한다. 갭 비교 후 기준 초과 갭 0건인 월별 파일과 회차 없는 연초 기준선은 소명·검토 요청 없이 승인할 수 있다. 소명 전, 갭 계산 전, 반려 상태를 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다.
 
 예시 JSON(합성):
 
@@ -2053,11 +2055,11 @@ HTTP 201 예시 JSON(합성)
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `ledger` | Ledger | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-상태 변화: review_events 반려 사유·처리자·시각 추가, document_versions 반려 구분. 기존 현재 승인 포인터 유지. notifications 반려 알림 기록 및 Gmail 발송 내부 연동. audit_events 추가. 재제출은 API-UP-03으로 새 버전.
+상태 변화: review_events 반려 사유·처리자·시각 추가, document_versions 반려 구분. 기존 현재 승인 포인터 유지. notifications 반려 알림 기록 및 Gmail 발송 내부 연동. audit_events 추가. 같은 회차 제출 대상의 최신 반려본에서 소명을 수정하려면 API-RS-03, 검토를 재요청하려면 API-RS-04를 사용한다(Q-C13 확정(11/24)). 엑셀을 고쳐 다시 내는 경우 API-UP-03으로 새 버전을 만든다.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, SELF_REVIEW_FORBIDDEN(11/9, 요청자=업로더), NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-검토 큐에 있는 검토 대기 버전만 반려한다. 소명 전과 갭 계산 전을 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다.
+검토 큐에 있는 검토 대기 버전만 반려한다. 소명 전, 갭 계산 전, 반려 상태를 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다.
 
 예시 JSON(합성):
 
@@ -2113,7 +2115,7 @@ HTTP 201 예시 JSON(합성)
 }
 ```
 
-미결: 첨부1만. 자기가 올린 파일 반려 금지는 11/9 확정(`SELF_REVIEW_FORBIDDEN`). 반려 없이 소명만 보완하는 분기 TBD(Q-C13), 소명 승계 TBD(D-17); 알림 타이밍·실패 TBD(D-10).
+첨부1에 적용한다. 자기가 올린 파일 반려 금지는 11/9 확정(`SELF_REVIEW_FORBIDDEN`). 새 버전으로의 소명 자동 승계는 TBD(D-17, R-05), 알림 타이밍·실패는 TBD(D-10)다.
 
 ### API-RV-04 승인 철회·승인 직전 상태 복귀
 
@@ -4261,7 +4263,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | ID | 내용 | 영향 API 영역 | 근거 |
 | --- | --- | --- | --- |
 | TBD(D-20) | 양식 설정 권한, 역할/책임 전송 코드, 경영기획 직접 제출의 소명·Ping, 첨부2·3 주체·컨테이너·열람(CELL-139). API-QA-01의 경영기획 전용 열람은 확정. 서버 세션·최초 경영기획·미지정 접근은 CELL-133, 자기 승인·반려 금지는 `SELF_REVIEW_FORBIDDEN` | API-AUTH-*, API-UP-*, API-VE-*, API-RV-*, API-RS-*, API-SY-* | P 3장·M8, FN-SY-01; C-06/C-08은 이 쟁점에 연결 |
-| TBD(D-04) | 버전 상태 코드·세부 전이는 미결. 11/24 확정 사항은 제출 상태 소명 전, 검토 요청과 큐 조건, 큐 대상만 승인·반려, 요청 뒤 조직 소명 수정 불가다. 요청 수락 시 버전 상태는 검토 대기로 유지 | API-RS-*, API-RV-*, API-SY-*, API-UP-* | P M2-1·M3, FR-M3-17~19; TBD(Q-C13) |
+| TBD(D-04) | 11/24 확정은 소명 전 판정, 검토 요청과 큐 조건, 큐에서만 정리본 작성·승인·반려, 큐에서 조직 소명 수정 불가다. 최초 요청은 검토 대기를 유지하고 최신 반려본의 재요청 수락은 `REJECTED` → `PENDING_REVIEW`로 전이한다. 나머지 상태 코드·전이는 미결이다 | API-RS-*, API-RV-*, API-SY-*, API-UP-* | P M2-1·M3, FR-M3-14·17~19, Q-C13 확정(11/24) |
 | TBD(D-12) | 오래된 제출 승인 순서·최신 승인 선정. 동시 처리는 11/9 결정(원장 단위 잠금 + row_version, 1.4)으로 닫힘 | API-UP-*, API-RV-*, API-AG-* | FN-VE-01/RV-02; ERD README 9장 |
 | TBD(D-05) | 갭 두 종류 전송 코드·금액/증감률 결합·분모·경계·0/신규/삭제/부호 | API-GP-*, API-VE-* | P M2-4~7; FR-M2-10~12 |
 | TBD(Q-C7) | 실제 갭 기준값 미결. 비율/금액 기본값 없음 | API-GP-* | P M2-6; 질문사항 |
@@ -4270,7 +4272,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-02) | 원장이 다른 버전 사이 항목 대응과 모호한 중복 행의 저장·집계 확정 | API-VE-*, API-GP-* | P M2-9; DR-02 |
 | TBD(D-16) | 세부/요약·연간/월 탐지 단위·중복 합산; UI-12 금액 합계는 근거 없어 미제공 | API-GP-*, API-SY-* | P M2-10; FR-M2-09·16; 화면 6장 |
 | TBD(D-06) | 소명 계정별 요약 금액 원값/차액·상쇄·두 갭 중복 | API-RS-*, API-RV-*, API-GP-* | P M3-6; FR-M3-08 |
-| TBD(D-17) | 다중 소명·전체 선택 범위·개정·승인 시점 고정; 소명만 보완 분기 미정 | API-RS-*, API-RV-*, API-GP-* | P M3-4·9; FN-RS/RV; R-04·Q-C13 질문 후보 |
+| TBD(D-17) | 다중 소명·전체 선택 범위·개정·승인 시점 고정, 새 버전으로의 자동 승계 | API-RS-*, API-RV-*, API-GP-* | P M3-4·9, FN-RS/RV, R-04·05 |
 | TBD(Q-T8) | 제출 현황에서 갭 계산 전과 기준 초과 갭 0건을 구분하는 방식 | API-SY-02, Submission | UI-09, FR-M3-18 |
 | TBD(Q-T5) | 추가 제출 상태와 메일 링크만 발송은 미채택. 확인 필요 칸의 승인 차단·추가 경고도 미채택 | API-RS-*, API-RV-*, API-NT-*, API-SY-* | P M3-14·9.2; FR-M3-18·22·24 |
 | TBD(D-10) | Ping 발송 시점·묶음·중복·재시도·해제·기준 미만 수동 Ping·설정 적용 시점·ping_rules 하위 키 | API-NT-*, API-RV-*, API-SY-* | P M3-1~3; FN-NT; ERD gap_policies.gap_policy_ping_rules |
