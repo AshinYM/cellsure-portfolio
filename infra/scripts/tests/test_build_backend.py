@@ -30,6 +30,11 @@ class BackendBuildTests(unittest.TestCase):
             target = self.project / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.touch()
+        self.report = Path('ai-data/measure_results/read_conversion/20261124_synthetic.json')
+        (self.root / self.report).parent.mkdir(parents=True)
+        (self.root / self.report).write_text('{"metrics":[]}', encoding='utf-8')
+        (self.root / self.report.parent / 'local-only.json').write_text('{}', encoding='utf-8')
+        (self.root / 'ai-data/measure_results/README.md').touch()
 
     def tool(self, command, **kwargs):
         if command[0] == 'java':
@@ -40,21 +45,29 @@ class BackendBuildTests(unittest.TestCase):
             libs.mkdir(parents=True)
             (libs / 'cellsure.jar').write_bytes(b'synthetic jar')
             (libs / 'cellsure-plain.jar').touch()
+        if command[0] == 'git':
+            self.assertEqual(kwargs['cwd'], self.root)
+            return subprocess.CompletedProcess(command, 0, f'{self.report}\0ai-data/measure_results/README.md\0', '')
         if command[0] == 'docker':
             context = Path(command[-1])
-            self.assertEqual([p.name for p in context.iterdir()], ['app.jar'])
+            self.assertEqual({p.name for p in context.iterdir()}, {'app.jar', 'validation-results'})
             self.assertEqual((context / 'app.jar').read_bytes(), b'synthetic jar')
+            reports = context / 'validation-results'
+            self.assertEqual([p.relative_to(reports).as_posix() for p in reports.rglob('*') if p.is_file()],
+                             ['read_conversion/20261124_synthetic.json'])
+            self.assertEqual((reports / 'read_conversion/20261124_synthetic.json').read_text(), '{"metrics":[]}')
         return subprocess.CompletedProcess(command, 0)
 
-    def test_nested_project_runs_tests_and_packages_only_bootjar(self):
+    def test_nested_project_packages_bootjar_and_only_tracked_json_reports(self):
         with patch.object(sys, 'argv', ['build_backend.py']), patch.object(
                 self.builder.subprocess, 'run', side_effect=self.tool) as run:
             self.builder.main()
         commands = [call.args[0] for call in run.call_args_list]
         self.assertEqual(commands[1], ['bash', './gradlew', '--no-daemon', 'clean', 'test', 'bootJar'])
-        self.assertEqual(commands[2][:2], ['docker', 'build'])
-        self.assertIn('--platform', commands[2])
-        self.assertEqual(commands[2][commands[2].index('--platform') + 1], 'linux/amd64')
+        self.assertEqual(commands[2][:3], ['git', 'ls-files', '-z'])
+        self.assertEqual(commands[3][:2], ['docker', 'build'])
+        self.assertIn('--platform', commands[3])
+        self.assertEqual(commands[3][commands[3].index('--platform') + 1], 'linux/amd64')
 
     def test_missing_nested_wrapper_fails_before_tool_invocation(self):
         (self.project / 'gradlew').unlink()
@@ -98,7 +111,7 @@ class BackendBuildTests(unittest.TestCase):
                 self.builder.subprocess, 'run', side_effect=tools) as run:
             self.builder.main()
         commands = [call.args[0] for call in run.call_args_list]
-        self.assertEqual(commands[-2], ['docker', 'rm', '-f', commands[1][commands[1].index('--name') + 1]])
+        self.assertEqual(commands[-3], ['docker', 'rm', '-f', commands[1][commands[1].index('--name') + 1]])
         self.assertEqual(commands[-1][:2], ['docker', 'build'])
 
     def test_campus_removes_test_database_when_gradle_fails(self):
