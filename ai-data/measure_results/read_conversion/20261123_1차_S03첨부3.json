@@ -1,0 +1,83 @@
+{
+  "run": {
+    "measured_at": "2026-11-23",
+    "be_commit": "f6d06b2",
+    "threshold_profile": "SYN-01",
+    "method": "BE Attachment3Reader 로컬 실행 후 독립 정답표(정답표_첨부3.csv)와 evaluate_parser 채점(인증·API 경로 미경유)",
+    "format_status": "확정 (D-22, 2026-11-20)",
+    "round": "1차",
+    "dataset_id": "S03_첨부3"
+  },
+  "metrics": [
+    {
+      "dataset_id": "S03_첨부3",
+      "mlflow_run_id": null,
+      "metric_name": "recognition_rate",
+      "template_id": null,
+      "template_key": "ATTACHMENT_3",
+      "document_version_id": null,
+      "numerator": null,
+      "denominator": null,
+      "ratio": null,
+      "measured_at": "2026-11-23",
+      "status": "unmeasured",
+      "note": "D-08 공식 인식률 분모 기준은 첨부1(OpEx·매출) 전용이라 unmeasured로 둠. 참고: BE Attachment3Reader 후보 칸 기준 720/720칸(경고 0건) 전부 인식"
+    },
+    {
+      "dataset_id": "S03_첨부3",
+      "mlflow_run_id": null,
+      "metric_name": "read_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_3",
+      "document_version_id": null,
+      "numerator": 720,
+      "denominator": 720,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-23",
+      "status": "measured",
+      "note": "첨부3 합성 샘플 2파일(원본양식 사업2건 326칸 + 확장양식 사업5건 394칸) 전수 일치"
+    },
+    {
+      "dataset_id": "S03_첨부3",
+      "mlflow_run_id": null,
+      "metric_name": "negative_conversion_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_3",
+      "document_version_id": null,
+      "numerator": 0,
+      "denominator": 0,
+      "ratio": null,
+      "measured_at": "2026-11-23",
+      "status": "no_case",
+      "note": "첨부3 합성 샘플에 음수 금액 사례 없음"
+    },
+    {
+      "dataset_id": "S03_첨부3",
+      "mlflow_run_id": null,
+      "metric_name": "blank_to_zero_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_3",
+      "document_version_id": null,
+      "numerator": 0,
+      "denominator": 0,
+      "ratio": null,
+      "measured_at": "2026-11-23",
+      "status": "no_case",
+      "note": "첨부3은 희소 행렬 특성상 빈 칸을 0으로 채우지 않고 적재 제외하므로 해당 사례 없음"
+    },
+    {
+      "dataset_id": "S03_첨부3",
+      "mlflow_run_id": null,
+      "metric_name": "unit_conversion_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_3",
+      "document_version_id": null,
+      "numerator": 94,
+      "denominator": 94,
+      "ratio": "1.000000",
+      "measured_at": "2026-11-23",
+      "status": "measured",
+      "note": "억원(소수점 2자리 포함)→천원(×100,000) 직접 입력 금액 94칸(투자사업 41 + 이월사업 15 + 고정자산 38) 전수 일치(수식 포함 전체 금액 720칸도 100%)"
+    }
+  ]
+}
