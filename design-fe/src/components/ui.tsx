@@ -82,7 +82,7 @@ export function Guide({ label, children, actions }: { label: string; children: R
   )
 }
 
-function Skeleton() {
+export function Skeleton() {
   return <div className="skeleton" role="status" aria-label="불러오는 중"><i /><i /><i /><i /></div>
 }
 

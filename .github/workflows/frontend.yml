@@ -53,12 +53,3 @@ jobs:
         run: python3 infra/scripts/build_frontend.py --image-tag cellsure-frontend:ci --platform linux/amd64
       - name: Verify non-root read-only frontend runtime
         run: python3 infra/scripts/verify_frontend_runtime.py
-      - name: Publish reviewed main image to Harbor
-        if: >-
-          github.repository == 'SKALA4-YS/CELLSURE' &&
-          github.ref == 'refs/heads/main' &&
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        env:
-          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
-          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
-        run: python3 infra/scripts/publish_image.py --service frontend

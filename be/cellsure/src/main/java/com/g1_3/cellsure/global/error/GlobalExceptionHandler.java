@@ -36,7 +36,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e, HttpServletRequest request) {
         // 업무 예외 메시지는 우리가 정한 안내문이라 로그에 남겨도 입력값이 섞이지 않는다.
         logClientError(request, e.getErrorCode(), e.getMessage());
-        return respond(e.getErrorCode(), e.getMessage());
+        // details(차단 위치·사유)는 사용자 파일의 값이 섞일 수 있어 로그에 남기지 않고 응답으로만 보낸다.
+        return ResponseEntity.status(e.getErrorCode().status())
+                .body(ApiResponse.fail(e.getErrorCode(), e.getMessage(), e.getDetails()));
     }
 
     @ExceptionHandler({

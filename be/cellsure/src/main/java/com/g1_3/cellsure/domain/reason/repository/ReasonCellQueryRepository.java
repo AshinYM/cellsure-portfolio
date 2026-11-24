@@ -3,51 +3,26 @@ package com.g1_3.cellsure.domain.reason.repository;
 import java.util.Collection;
 import java.util.List;
 
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Repository;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
-import com.g1_3.cellsure.domain.gap.entity.ComparisonKind;
 import com.g1_3.cellsure.domain.reason.service.ReasonCell;
 
-/** gap_cells와 파싱 결과(parse_runs·cell_values·data_rows)를 읽기만 한다. */
-@Repository
-public class ReasonCellQueryRepository {
-
-    private final JdbcClient jdbcClient;
-
-    public ReasonCellQueryRepository(JdbcClient jdbcClient) {
-        this.jdbcClient = jdbcClient;
-    }
+/**
+ * gap_cells와 파싱 결과(parse_runs·cell_values·data_rows)를 읽기만 한다.
+ * SQL은 resources/mapper/reason/ReasonCellQueryRepository.xml에 있다(CELL-154).
+ */
+@Mapper
+public interface ReasonCellQueryRepository {
 
     /** 없는 ID는 결과에서 빠진다. */
-    public List<ReasonCell> findCells(Collection<Long> gapCellIds) {
+    default List<ReasonCell> findCells(Collection<Long> gapCellIds) {
         if (gapCellIds.isEmpty()) {
             return List.of();
         }
-        return jdbcClient.sql("""
-                select g.gap_cell_id, p.document_version_id, m.gap_comparison_comparison_kind,
-                       g.gap_cell_exceeds_threshold, g.gap_cell_delta_value,
-                       coalesce(cr.data_row_account_key, br.data_row_account_key) as account_key,
-                       coalesce(cc.cell_value_unit_code, bc.cell_value_unit_code) as unit_code
-                from gap_cells g
-                join gap_comparisons m on m.gap_comparison_id = g.gap_comparison_id
-                join parse_runs p on p.parse_run_id = m.current_parse_run_id
-                left join cell_values cc on cc.cell_value_id = g.current_cell_value_id
-                left join data_rows cr on cr.data_row_id = cc.data_row_id
-                left join cell_values bc on bc.cell_value_id = g.baseline_cell_value_id
-                left join data_rows br on br.data_row_id = bc.data_row_id
-                where g.gap_cell_id in (:gapCellIds)
-                order by g.gap_cell_id
-                """)
-                .param("gapCellIds", gapCellIds)
-                .query((rs, rowNum) -> new ReasonCell(
-                        rs.getLong("gap_cell_id"),
-                        rs.getLong("document_version_id"),
-                        ComparisonKind.valueOf(rs.getString("gap_comparison_comparison_kind")),
-                        rs.getBoolean("gap_cell_exceeds_threshold"),
-                        rs.getBigDecimal("gap_cell_delta_value"),
-                        rs.getString("account_key"),
-                        rs.getString("unit_code")))
-                .list();
+        return selectCells(gapCellIds);
     }
+
+    /** findCells가 빈 목록을 걸러 낸 뒤 부른다. 직접 부르지 않는다. */
+    List<ReasonCell> selectCells(@Param("gapCellIds") Collection<Long> gapCellIds);
 }

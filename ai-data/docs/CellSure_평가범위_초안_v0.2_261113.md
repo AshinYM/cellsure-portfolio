@@ -70,10 +70,10 @@
 
 1. **시트별 추적 — 사용자 검토 반영:** 공통으로 `파일·시트·셀`을 찾고, OpEx는 F·J를 필수 연결로 두며 H는 값이 있을 때 보존한다. 매출은 A~D 원문을 보존하되 현재 답안지 집계는 A+B로 대조한다. 답안지는 A5·B~E·5~8행·수식과 계산 결과·집계 근거를 확인한다. 파서와 계산 결과의 정확성은 아직 검증 전이다.
 2. **빈칸 0 — 사용자 검토 반영:** 원본 빈칸을 0으로 계산하더라도 `원래 0을 입력한 칸`과 구별한다. 저장·표시 방식은 BE·FE와 협의한다.
-3. **처리 구분:** `형식 오류로 파일 차단`, `내용상 경고 후 계속 진행`, `기술 실패`를 서로 구별해서 받아야 한다는 제안이 맞는가? **추천: 예.**
+3. **처리 구분:** 첨부1 파일 검증 차단은 HTTP 422 `UPLOAD_BLOCKED`와 `error.details[]`로 알린다(API-UP-03, BE PR #218). 적재 후 확인 필요와 기술 실패는 파일 차단과 구분한다.
 4. **D-08 인식률 분모 — 사용자 결정(2026-11-19):** 분모는 0장 정의 그대로 두고, 분자는 PM 정의대로 BE가 확정한 칸으로 한다. 정답 표와 일치한 비율은 판독 정확도로 분리하고, 누락 시트와 차단 파일은 분모에서 뺀다. PM 문서 수정과 BE 수정은 요청을 전달했다.
 
-위 항목은 **평가에 필요한 결과의 뜻**을 구분한 것이다. 1·2·4번은 사용자 검토·결정을 반영했고, 3번의 처리 상태 구분과 실제 API 필드·응답 구조는 BE와 협의한다.
+위 항목은 **평가에 필요한 결과의 뜻**을 구분한 것이다. 1·2·4번은 사용자 검토·결정을 반영했고, 3번의 파일 차단 응답 구조는 API-UP-03을 따르며 실측 결과로 대조한다.
 
 ## 1. 이번 문서에서 정할 것
 
@@ -103,7 +103,7 @@
 
 오류 의심 사례마다 `파일·시트·셀 또는 파일 위치`, `심은 사례`, `기대하는 표시·처리`, `실제 표시·처리`, `성공/실패`, `차이의 이유`를 기록한다. `실제 표시·처리`를 판정할 수 있도록 AI/Data가 필요한 BE 응답 필드를 아래에 제안한다. `성공/실패`와 `차이의 이유`는 AI/Data 채점 결과이며 BE 저장 필드로 요구하지 않는다.
 
-형식 오류로 파일의 본 파싱·적재가 차단되면 **차단 자체의 성공 여부**를 먼저 확인한다. 그 파일에서 갭 결과가 나오지 않았다는 사실을 곧바로 갭 미탐으로 세지 않는다. 어떤 사례가 차단 조건에 해당하고 갭 재현율의 분모에서 어떻게 제외되는지는 후속 산식·접점 결정에 기록한다. 내용상 이상치 경고만 있는 경우에는 갭 탐지가 계속되는지도 확인한다.
+형식 오류로 파일의 본 파싱·적재가 차단되면 **차단 자체의 성공 여부**를 먼저 확인한다. 그 파일에서 갭 결과가 나오지 않았다는 사실을 곧바로 갭 미탐으로 세지 않는다. 첨부1 파일 검증 차단은 HTTP 422 `UPLOAD_BLOCKED`와 `error.details[]`로 알린다(API-UP-03, BE PR #218). 차단 조건은 FN-UP-05를 따르며 갭 재현율 분모 처리 산식은 후속 결정에 기록한다. E14는 11/20 합의에 따라 비차단이며 월별 합계와 다르면 `SUM_MISMATCH` 확인 필요로 표시한다. 내용상 이상치 경고만 있는 경우에는 갭 탐지가 계속되는지도 확인한다.
 
 ## 5. AI/Data가 먼저 제안하는 BE 응답 필드 — 상세 후보
 
@@ -112,15 +112,15 @@
 | 평가에 필요한 결과 | 현재 OpenAPI 초안의 필드 후보 | AI/Data가 필요한 이유 | 상태 |
 | --- | --- | --- | --- |
 | 어느 파일·버전의 어느 파싱 결과인지 | `document_version_id`, `parse_run_id`, `parse_run_parser_version` | 정답 표의 파일·버전과 한 실행 결과를 연결하고 재측정 시 결과를 구별 | **제안:** 샘플 파일명 ↔ `document_version_id` 대응표가 필요. 식별자 연결 방법 BE 확인 |
-| 파싱이 완료·실패·차단됐는지 | `parse_run_status` | 차단 사례의 성공 여부를 채점하고, 차단된 파일을 정상 완료 파일과 분리 | **미결:** 기술 실패와 정책상 파일 차단을 이 값만으로 구별할 수 있는지 BE 확인 |
+| 파싱이 완료·실패·차단됐는지 | `parse_run_status`, API-UP-03의 `error.code` | 차단 사례의 성공 여부를 채점하고, 차단된 파일을 정상 완료 파일과 분리 | HTTP 422 `UPLOAD_BLOCKED`는 파일 검증 차단이다. 정상 처리의 상태는 `parse_run_status`를 대조한다 |
 | 인식 대상·인식 완료 칸 수 | `parse_run_candidate_cell_count`, `parse_run_recognized_cell_count`, `recognition_rate` | 인식률 계산값과 화면 표시값을 대조 | **D-08 분모 확정(11/19):** BE가 보고하는 후보 칸 수가 0장 분모 정의와 같은지 확인. BE 수정·확인 요청 전달, 처리 대기 |
 | 원본 셀의 위치와 의미 | `version_sheet_sheet_name`, `version_sheet_sheet_role`, `cell_value_source_cell`, `organization_id`, `data_row_account_key`, `data_row_dimensions`, `cell_value_period_start/end/kind`, `cell_value_value_type` | 정답 표의 파일·시트·셀과 시트별 조직·계정/분류·기간·실적·추정·계획을 대응. OpEx F·J와 값이 있는 H, 매출 A~D 원문, 답안지 A5·B~E·5~8행 머리글을 역추적 | **제안:** 시트별 원문·해석값의 조회 경로와 이름/ID 대응을 BE 확인. H는 첫 인식률 필수 조건이 아니며 C열 코드·명칭 분리는 미결 |
 | 원본값과 천원 기준 값 | `cell_value_raw_value`, `cell_value_normalized_value`, `cell_value_unit_code`, `cell_value_unit_multiplier`, `cell_value_recognition_status` | 판독과 단위·음수 변환을 분리해 채점하고 빈칸→0을 원래 0과 구별 | **미결:** 빈칸 변환 표시·저장 방식과 값의 반환 형태 BE·FE 확인 |
 | 답안지 수식·집계 근거와 구성 셀 | `summary_cell_value_id`, `detail_cell_value_id`, `cell_contribution_coefficient` (`cell_contributions`); 원본 수식·계산 결과의 조회 가능 여부는 BE 확인 | 원본 위치·수식·결과를 대조하고, 세부 시트 참조 금액과 답안지 내부 소계를 구분해 중복 합산을 검증 | **제안:** 모든 기여 세부 셀 목록은 첫 인식률의 필수 응답이 아님. 수식·계산 결과·집계 근거의 실제 반환 경로 및 계층 해석 정확도는 미검증 |
-| 오류·경고의 위치와 이유 | `parse_issue_source_range`, `parse_issue_issue_type`, `parse_issue_severity`, `parse_issue_detail`, `current_parse_run_id`, 필요 시 `baseline_parse_run_id` | 심은 사례별 유형·위치·처리를 확인 | **미결:** 저장용 유형 코드, 파일 전체 차단 여부, 경고 후 계속 진행 여부를 확인할 신호 BE 확인 |
-| 비교 기준과 갭 판정 | `gap_comparison_comparison_kind`, `baseline_parse_run_id`, `gap_cell_match_key`, `current_cell_value_id`, `gap_cell_delta_value/rate`, `gap_cell_exceeds_threshold` | 두 종류 갭과 심은 칸·변동량을 정답 표와 연결 | **제안:** 갭은 파싱 결과와 구분해 받음. 셀 위치 연결·줄 키·임계 `>` 구현 BE 확인 |
+| 오류·경고의 위치와 이유 | `parse_issue_source_range`, `parse_issue_issue_type`, `parse_issue_severity`, `parse_issue_detail`, `current_parse_run_id`, 필요 시 `baseline_parse_run_id` | 심은 사례별 유형·위치·처리를 확인 | 차단 위치·사유는 API-UP-03의 `error.details[]`를 확인한다. 적재 후 확인 필요·경고는 API-UP-04의 같은 위치와 유형을 대조한다 |
+| 비교 기준과 갭 판정 | `gap_comparison_comparison_kind`, `baseline_parse_run_id`, `gap_cell_match_key`, `current_cell_value_id`, `gap_cell_delta_value/rate`, `gap_cell_exceeds_threshold` | 두 종류 갭과 심은 칸·변동량을 정답 표와 연결 | **제안:** 갭은 파싱 결과와 구분해 받음. 첨부1 줄 키는 FN-VE-03의 11/18 확정안을 따른다(BE PR #159). 셀 위치 연결과 임계 `>`는 실측에서 확인한다 |
 
-**BE에 먼저 확인할 세 가지:** (1) 정책상 파일 차단과 기술 오류를 어떤 결과로 구별하는가, (2) `raw_value`가 빈칸인 0과 원래 입력된 0을 구별할 수 있는가, (3) `ParseIssue`와 `GapCell`을 원본 파일·시트·셀로 역추적할 수 있는가. 답이 없으면 평가 어댑터에서 임의로 추측하지 않고 미결로 기록한다.
+**BE에 남은 확인:** `raw_value`가 빈칸인 0과 원래 입력된 0을 구별할 수 있는지, `ParseIssue`와 `GapCell`을 원본 파일·시트·셀로 역추적할 수 있는지 확인한다. 답이 없으면 평가 어댑터에서 임의로 추측하지 않고 미결로 기록한다.
 
 ## 6. 이번 첫 측정에서 보류할 것
 

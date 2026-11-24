@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 적재된 파싱 결과 읽기(parse_runs·data_rows·cell_values) -->
+<mapper namespace="com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository">
+
+    <select id="findLatestSucceededParseRunId" resultType="long">
+        select parse_run_id from parse_runs
+        where document_version_id = #{documentVersionId} and parse_run_status = 'SUCCEEDED'
+        order by parse_run_id desc limit 1
+    </select>
+
+    <select id="findParseRun" resultType="com.g1_3.cellsure.domain.version.dto.ParseRunResponse">
+        select parse_run_id, document_version_id, template_revision_id, parse_run_parser_version,
+               parse_run_status, parse_run_candidate_cell_count, parse_run_recognized_cell_count,
+               parse_run_started_at, parse_run_completed_at
+        from parse_runs where parse_run_id = #{parseRunId}
+    </select>
+
+    <select id="selectCells"
+            resultType="com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository$KeyedCellRow">
+        select r.data_row_business_key, c.cell_value_id, c.parse_run_id, c.data_row_id, c.cell_value_source_cell,
+               c.cell_value_period_start, c.cell_value_period_end, c.cell_value_period_kind,
+               c.cell_value_value_type, c.cell_value_value_kind, c.cell_value_unit_code,
+               c.cell_value_normalized_value, c.cell_value_raw_value, c.cell_value_unit_multiplier,
+               c.cell_value_recognition_status
+        from cell_values c
+        join data_rows r on r.data_row_id = c.data_row_id and r.parse_run_id = c.parse_run_id
+        where c.parse_run_id = #{parseRunId}
+        <if test="accountKey != null">
+            and r.data_row_account_key = #{accountKey}
+        </if>
+        <if test="monthStart != null">
+            and c.cell_value_period_start = #{monthStart} and c.cell_value_period_end = #{monthEnd}
+        </if>
+    </select>
+</mapper>

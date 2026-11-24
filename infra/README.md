@@ -54,7 +54,7 @@ python3 infra/scripts/build_backend.py --tag cellsure-backend:local
 python3 infra/scripts/verify_java_runtime.py
 ```
 
-`.github/workflows/infra.yml`은 로컬 DB·복구·Java 런타임을 검사합니다. `backend.yml`은 실제 프로젝트 `be/cellsure/`에서 Java 21/Gradle 테스트·bootJar·컨테이너 빌드를 실행합니다. 더 이상 초기 프로젝트 감지 실패를 이유로 빌드를 SKIPPED하지 않습니다. CI 실행마다 임시 PostgreSQL을 만들고 실제 앱의 `DB_*` 계약에 연결합니다. 이 DB는 작업 종료 시 폐기되며 팀 EKS·개인 개발 DB를 사용하지 않습니다. 읽기 권한·고정 SHA 액션을 사용하고 실제 클러스터 배포·실메일·유료 모델 호출은 포함하지 않습니다. main의 성공한 FE·BE 빌드만 기존 robot Secret으로 Harbor에 게시하며 PR에는 registry Secret을 제공하지 않습니다. Private 저장소 Actions 실행 비용은 팀이 사용량·한도를 확인합니다.
+`.github/workflows/infra.yml`은 로컬 DB·복구·Java 런타임을 검사합니다. `backend.yml`은 실제 프로젝트 `be/cellsure/`에서 Java 21/Gradle 테스트·bootJar·컨테이너 빌드를 실행합니다. CI 실행마다 임시 PostgreSQL을 만들고 실제 앱의 `DB_*` 계약에 연결합니다. 이 DB는 작업 종료 시 폐기됩니다. PR 검증은 읽기 권한·고정 SHA 액션을 사용합니다. ECR 게시와 EKS 배포는 캠퍼스 러너의 `campus-deploy.yml`에서 실행합니다.
 
 `frontend.yml`은 앱 생성 후 Node 버전·npm/lockfile 계약을 확인하고 `npm ci`, 정의된 lint·test:ci, Vite build를 실행합니다. 앱이 없으면 빌드를 명시적으로 SKIPPED로 표시합니다. 실제 프론트 코드가 없는 상태에서 React/Vite 빌드 성공으로 보고하지 않습니다.
 
@@ -74,7 +74,7 @@ python3 infra/scripts/verify_java_runtime.py
 
 [FE·BE 배포 검토 예시](k8s/product/README.md)에 프론트 Nginx 런타임, `/`·`/api` 경로와 기존 Secret 연결, 이미지·RDS·S3 검증 후 기동할 순서를 정리했습니다. 예시의 복제본 수는0이며 실제 기동 전에 이미지 digest·마이그레이션·원본 저장 조건을 확인합니다. 로컬에서 실제 API용 프론트 이미지를 만들려면 `python3 infra/scripts/build_frontend.py --image-tag cellsure-frontend:local`을 실행합니다. 이 명령은 테스트·운영 빌드·로컬 이미지 생성까지 수행합니다.
 
-[제품 이미지 CI·Harbor 안내](docs/product-images.md)에서 main 이미지 게시와 태그·digest 확인 방법을 볼 수 있습니다. 운영 매니페스트는 [캠퍼스 kubectl 배포 절차](docs/deployment-operations.md)에 따라 적용합니다.
+[제품 이미지 CI·ECR 안내](docs/product-images.md)에서 캠퍼스 러너 설정과 태그·digest 확인 방법을 볼 수 있습니다. 적용과 운영 확인은 [배포 점검 절차](docs/deployment-operations.md)를 따릅니다.
 
 [자료 보안 규칙](../docs/security.md) · [커밋 규칙](../docs/git-commit-convention.md)
 

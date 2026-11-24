@@ -105,7 +105,7 @@ public class WorkbookParser {
         }
         Row labels = sheet.getRow(layout.labelRow() - 1);
         for (Row row : sheet) {
-            if (row.getRowNum() < layout.firstDataRow() - 1) {
+            if (!layout.inRange(row.getRowNum() + 1)) {
                 continue;
             }
             for (Cell cell : row) {
@@ -162,8 +162,10 @@ public class WorkbookParser {
         DataSheet layout = toRead.layout();
         List<PeriodColumn> periods = toRead.periods();
         List<ParsedRow> rows = new ArrayList<>();
+        List<LookupCheck.ReadRow> readRows = new ArrayList<>();
         for (Row row : toRead.sheet()) {
-            if (row.getRowNum() < layout.firstDataRow() - 1) {
+            // E5: 답안지가 합산하지 않는 줄(OpEx 376행부터)은 읽지도 오류로 보지도 않는다.
+            if (!layout.inRange(row.getRowNum() + 1)) {
                 continue;
             }
             List<ParsedCell> cells = periods.stream()
@@ -175,9 +177,14 @@ public class WorkbookParser {
             if (cells.isEmpty() || blank && !hasRowKey(row, layout)) {
                 continue;
             }
-            // 값이 없는 줄은 고칠 값이 없어 코드 조회 경고를 남기지 않는다. 코드를 못 찾으면 미인식 후보로만 센다.
-            rows.add(keyedRow(row, layout, codes, cells, blank ? new ArrayList<>() : warnings));
+            // 값이 없는 미정리 빈 줄의 코드 경고도 보여 준다. 다만 빈 줄 표시를 달아 파일을 막지는 않는다(AI/Data 11/23).
+            List<ParseWarning> rowWarnings = new ArrayList<>();
+            ParsedRow parsed = keyedRow(row, layout, codes, cells, rowWarnings);
+            rowWarnings.forEach(w -> warnings.add(blank ? w.onBlankRow() : w));
+            rows.add(parsed);
+            readRows.add(new LookupCheck.ReadRow(row, blank, hasRowKey(row, layout)));
         }
+        warnings.addAll(LookupCheck.partialNotAvailable(layout, readRows, warnings));
         return rows;
     }
 

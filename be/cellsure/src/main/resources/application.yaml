@@ -26,6 +26,17 @@ spring:
             scope: openid,email,profile
             redirect-uri: "{baseUrl}/api/v1/auth/{registrationId}/callback"
 
+# SQL 직접 작성 조회·적재(CELL-154). 컬럼 snake_case를 record 구성요소 camelCase에 이름으로 맞춘다.
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+    # 같은 트랜잭션의 같은 조회를 캐시하지 않는다. JPA로 바꾼 값을 MyBatis가 몰라 옛 값을 돌려주는 일을 막는다(JdbcClient와 같은 동작).
+    local-cache-scope: STATEMENT
+    # 행이 있으면 모든 칸이 null이어도 객체를 만든다(JdbcClient와 같은 동작). 예: 버전은 있고 실적 월만 비었을 때.
+    return-instance-for-empty-row: true
+
 server:
   # Ingress가 TLS를 끝내도 callback 주소({baseUrl})가 https·실제 도메인으로 만들어지게 X-Forwarded-* 를 따른다.
   forward-headers-strategy: framework
@@ -65,6 +76,10 @@ cellsure:
     initial-planner-emails: ${CELLSURE_INITIAL_PLANNER_EMAILS:}
     # 개발·테스트 전용 X-User-Id 인증. 운영에서는 반드시 false.
     dev-user-header: ${CELLSURE_DEV_USER_HEADER:false}
+  validation:
+    # API-QA-01 결과 파일 폴더(D-22). 로컬은 be/cellsure에서 실행한다고 보고 저장소의 ai-data/measure_results를 읽는다.
+    # 운영 이미지에는 이 폴더가 없으므로 CELLSURE_VALIDATION_RESULTS_DIR로 결과 파일을 둔 경로를 지정한다(CELL-144·149).
+    results-dir: ${CELLSURE_VALIDATION_RESULTS_DIR:../../ai-data/measure_results}
   storage:
     # 운영(EKS)은 S3에 원본을 둔다(CELL-77). 값은 ConfigMap s3-config, 인증은 ServiceAccount s3-access(IRSA)다.
     s3-bucket: ${S3_BUCKET:}

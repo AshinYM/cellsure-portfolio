@@ -1,21 +1,24 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
-import { ErrorBoundary, ToastProvider } from '../components/ui'
-import { Aggregates } from '../screens/Aggregates'
-import { Baseline } from '../screens/Baseline'
-import { Compare } from '../screens/Compare'
-import { GapAnalysis } from '../screens/GapAnalysis'
+import { ErrorBoundary, Skeleton, ToastProvider } from '../components/ui'
 import { Home } from '../screens/Home'
-import { Ledgers } from '../screens/Ledgers'
-import { Scenarios } from '../screens/Scenarios'
-import { Settings } from '../screens/Settings'
-import { Submissions } from '../screens/Submissions'
-import { Upload } from '../screens/Upload'
-import { Users } from '../screens/Users'
-import { Validation } from '../screens/Validation'
-import { VersionWorkspace } from '../screens/version/VersionWorkspace'
 import { SessionProvider, useSession } from './session'
 import { Shell } from './Shell'
+
+const Aggregates = lazy(() => import('../screens/Aggregates').then((m) => ({ default: m.Aggregates })))
+const AgentWorkspace = import.meta.env.DEV
+  ? lazy(() => import('../screens/AgentWorkspace').then((m) => ({ default: m.AgentWorkspace }))) : null
+const Baseline = lazy(() => import('../screens/Baseline').then((m) => ({ default: m.Baseline })))
+const Compare = lazy(() => import('../screens/Compare').then((m) => ({ default: m.Compare })))
+const GapAnalysis = lazy(() => import('../screens/GapAnalysis').then((m) => ({ default: m.GapAnalysis })))
+const Ledgers = lazy(() => import('../screens/Ledgers').then((m) => ({ default: m.Ledgers })))
+const Scenarios = lazy(() => import('../screens/Scenarios').then((m) => ({ default: m.Scenarios })))
+const Settings = lazy(() => import('../screens/Settings').then((m) => ({ default: m.Settings })))
+const Submissions = lazy(() => import('../screens/Submissions').then((m) => ({ default: m.Submissions })))
+const Upload = lazy(() => import('../screens/Upload').then((m) => ({ default: m.Upload })))
+const Users = lazy(() => import('../screens/Users').then((m) => ({ default: m.Users })))
+const Validation = lazy(() => import('../screens/Validation').then((m) => ({ default: m.Validation })))
+const VersionWorkspace = lazy(() => import('../screens/version/VersionWorkspace').then((m) => ({ default: m.VersionWorkspace })))
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -39,6 +42,7 @@ export function AppRoutes() {
   const { pathname } = useLocation()
   return (
     <ErrorBoundary resetKey={pathname}>
+    <Suspense fallback={<div className="main"><Skeleton /></div>}>
     <Routes>
       <Route path="/" element={<Navigate to="/home" replace />} />
       <Route path="/home" element={<Home />} />
@@ -55,8 +59,10 @@ export function AppRoutes() {
       <Route path="/scenarios" element={<PlanningOnly><Scenarios /></PlanningOnly>} />
       <Route path="/settings" element={<PlanningOnly><Settings /></PlanningOnly>} />
       <Route path="/users" element={<PlanningOnly><Users /></PlanningOnly>} />
+      {import.meta.env.DEV && AgentWorkspace && <Route path="/agent" element={<PlanningOnly><AgentWorkspace /></PlanningOnly>} />}
       <Route path="*" element={<Notice title="없는 화면입니다">주소를 다시 확인하세요.</Notice>} />
     </Routes>
+    </Suspense>
     </ErrorBoundary>
   )
 }

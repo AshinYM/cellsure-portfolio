@@ -1,6 +1,6 @@
 # CellSure 아키텍처 정의서
 
-2026-11-23 · v1.7 · JPA + MyBatis 전환 상태와 Java·Apache POI 내부 파서 명시
+2026-11-24 · v1.8 · JPA + MyBatis의 main 통합(PR #226) 반영
 
 CellSure는 고정 양식 엑셀을 코드로 판독하고, 갭 탐지·소명·승인·전사 집계·XLSX 출력을 연결한다. 이 문서는 구성요소가 연결된 목표 아키텍처를 정의한다. 실제 구축·시험 완료 여부는 테스트 및 결함 조치 결과서에서 별도로 관리한다.
 
@@ -58,7 +58,7 @@ Frontend는 React+Vite 정적 파일로 제공한다. 브라우저는 같은 도
 
 현행 MVP 파서는 Java 21·Apache POI를 사용하는 Backend 내부 컴포넌트(WorkbookParser·WorkbookLoadService 등)다. 양식 설정으로 숫자·기간·단위·코드·원천 셀 위치를 해석하고 Backend 트랜잭션에서 적재한다. 별도 FastAPI 파서 Service·네트워크 호출을 전제로 두지 않는다. AI/Data의 Python은 합성 샘플·평가 도구다. 첨부2·3 전용 설정·실제 파일 검증은 별도이며 공통 업로드 기반만으로 완료를 판단하지 않는다.
 
-데이터 접근은 **JPA + MyBatis**로 정렬한다(CELL-154). JPA 엔티티 저장은 유지하고, JdbcClient로 작성한 조회·적재 SQL을 MyBatis mapper XML로 분리한다. 목적은 동적 SQL 가독성과 SQL·Java 코드 분리이며 업무 동작·API 계약·DB 스키마를 변경하는 작업이 아니다. 전환은 11/22 [PR #208](https://github.com/SKALA4-YS/CELLSURE/pull/208)로 `backend`(`73d10a9`)에 병합됐다. 11/23 확인한 `main`(`64f2c6d`)은 기존 JdbcClient 구현이며, main 통합과 운영 배포·동작 검증은 별도로 확인한다.
+데이터 접근은 **JPA + MyBatis**로 정렬한다(CELL-154). JPA 엔티티 저장은 유지하고, JdbcClient로 작성한 조회·적재 SQL을 MyBatis mapper XML로 분리한다. 목적은 동적 SQL 가독성과 SQL·Java 코드 분리이며 업무 동작·API 계약·DB 스키마를 변경하는 작업이 아니다. 전환은 11/22 [PR #208](https://github.com/SKALA4-YS/CELLSURE/pull/208)로 `backend`(`73d10a9`)에 병합됐고, 11/23 [PR #226](https://github.com/SKALA4-YS/CELLSURE/pull/226)으로 `main`(`4d43286`)에 통합됐다. 11/23 로컬 MVP 사이클 검증(로컬 PostgreSQL·S02)은 이 `main` 기준으로 통과했다. 운영(캠퍼스) 배포에서의 동작 검증은 별도로 확인한다(CELL-170).
 
 MLflow는 합성 정답과 판독·변환·갭 평가의 실측 지표를 관리하는 목표다. 11/17 PM 결정에 따라 MLflow 기록은 MVP 통합 이후로 미루고, MVP 평가 측정(FR-M7-04)은 유지해 결과 파일로 남긴다. AI/Data가 회차별 결과 JSON을 관리하고 BE가 데이터셋·지표별 최신 기록과 status·note를 API-QA-01로 조회한다. 상세 계약은 API 명세를 따르고 통합 이후 MLflow 연결은 TBD(D-22)다. 고도화 Agent와 검색은 승인된 수치 및 권한 내 글 출처를 이용한다. Agent의 질의 경로에는 사용자와 동일한 서버 권한 검사를 적용한다.
 
@@ -81,7 +81,7 @@ CI 로봇 계정은 Harbor Push/Pull, ArgoCD CI 토큰은 앱 조회·Sync 등 �
 | ID | 구성요소 | 역할 | 입력 | 출력 및 저장 | 기술 |
 | --- | --- | --- | --- | --- | --- |
 | CMP-01 | Frontend | 업로드·격자·계보·비교·소명·검토·집계 화면 | 사용자 입력·파일·선택 셀 | API 요청·업무 결과 표시 | React, Vite, 정적 웹 서버 |
-| CMP-02 | Backend | 인증·권한·버전·갭·소명·승인·집계·출력 | 인증 컨텍스트·업무 요청 | JSON envelope·리다이렉트·원본/XLSX | Spring Boot, Java 21, Gradle, JPA + MyBatis(backend 반영, main 미통합) |
+| CMP-02 | Backend | 인증·권한·버전·갭·소명·승인·집계·출력 | 인증 컨텍스트·업무 요청 | JSON envelope·리다이렉트·원본/XLSX | Spring Boot, Java 21, Gradle, JPA + MyBatis(main 통합, PR #226) |
 | CMP-03 | 엑셀 파서 | 양식·코드·기간·단위 해석과 정규화 | 원본 파일·양식 개정 | 정규화 셀·출처·확인 필요 칸 | Java 21·Apache POI, Backend 내부 컴포넌트 |
 | CMP-04 | 업무 DB | 수치·계보·갭·소명·판단 사건 보존 | Backend 적재·조회 | 업무 데이터·추적 정보 | 기존 EKS PostgreSQL·EBS PVC / 제공 RDS 연결 준비 |
 | CMP-05 | 원본 보관 | 파일 보관과 권한 내 근거 열람 | 원본 파일 | 파일 객체·원본 참조 | Amazon S3, 서비스 계정/IAM |
@@ -104,7 +104,7 @@ CMP-09는 고도화 영역이며 MVP의 필수 처리 경로에 포함하지 않
 | 4 | 경영기획·BE | 버전·파싱 실행 | 파일 전체 승인, 승인 사건과 반영 포인터 기록 | 기준 버전·감사 이력 | FR-M3-12, FR-M8-06 |
 | 5 | FE·BE | 원장·버전 선택 | 허용 범위 내 기준 조회·두 버전 비교 | 기준 수치·계보·차이 | FR-M2-06·15·17 |
 
-업로드 수락은 파싱 완료와 구분한다. 정상 해석 불가 형식 오류는 제출 파일 단위 차단(중복 비교 키 의심은 비차단 확인 필요)하고 내용상 경고만 있으면 갭 탐지를 계속하며 승인 차단이나 전체 갭 소명 의무를 추가하지 않는다. 손상·확장자 불일치는 파일 수락 오류로 구분한다.
+업로드 수락은 파싱 완료와 구분한다. 정상 해석 불가 형식 오류는 제출 파일 단위 차단(중복 비교 키 의심은 비차단 확인 필요)하고 내용상 경고만 있으면 갭 탐지를 계속하며 승인 차단이나 전체 갭 소명 의무를 추가하지 않는다. 손상·확장자 불일치는 `UNREADABLE_FILE`로 구분한다. 첨부1 파일 검증 차단에는 API-UP-03의 HTTP 422 `UPLOAD_BLOCKED`와 위치별 `error.details[]`를 사용한다. 연간 합계 수식 훼손(E14)은 비차단이며, 월별 합계와 다르면 `SUM_MISMATCH`로 표시한다. 첨부1 비교·갭은 FN-VE-03에서 확정한 줄 키를 사용한다.
 
 ### 시나리오 B 갭 소명과 승인본 집계
 
@@ -128,7 +128,7 @@ Agent는 승인 사건에 연결된 수치 조회 도구와 권한 내 글 검�
 | 구분 | 기술 | 선택 이유 | 설계상 고려사항 |
 | --- | --- | --- | --- |
 | Frontend | React+Vite, Node 24.22.2, npm 11.19.1 | 격자와 업무 화면, 공통 빌드 환경 | package-lock 기반 설치, 원본 숫자 편집 금지 |
-| Backend | Spring Boot, Java 21, Gradle Wrapper, JPA + MyBatis | JPA 엔티티 저장 유지, 조회·적재 SQL 분리와 동적 SQL 가독성 | CELL-154는 backend 반영·main 미통합. 포트·설정·헬스체크는 실행 계약으로 관리 |
+| Backend | Spring Boot, Java 21, Gradle Wrapper, JPA + MyBatis | JPA 엔티티 저장 유지, 조회·적재 SQL 분리와 동적 SQL 가독성 | CELL-154는 PR #226으로 main 통합. 포트·설정·헬스체크는 실행 계약으로 관리 |
 | 파서 | Java 21·Apache POI, Backend 내부 | 코드 판독·정규화와 DB 트랜잭션 연결 | 양식 설정·형식 오류·원천 셀·저장 일관성 검증 |
 | DB | 기존 EKS PostgreSQL·EBS PVC / 제공 RDS 연결 준비 | 관계·버전·정밀 수치·감사 참조 보존 | PVC 보존·별도 덤프·재기동·복원·동시성 검증 |
 | 파일 | Amazon S3 | 컨테이너와 분리된 원본 보관 | IAM 최소권한·원본 열람 권한·보관 정책 |
