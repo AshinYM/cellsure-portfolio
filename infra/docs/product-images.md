@@ -37,7 +37,7 @@ Gradle이 끝나면 테스트 컨테이너를 정리한다. EKS에서 실행할 
 Deployment는 태그와 digest를 함께 참조한다. 태그는 변경사항을 찾을 때 쓰고,
 digest는 실행할 이미지를 지정한다. 러너의 Summary에 두 이미지의 digest와 결과가 남는다.
 
-첫 전환에서 운영 Ingress를 `public-nginx`로 적용하고 캠퍼스 IP 제한을 설정한다.
+첫 전환에서 클러스터가 허용하는 `nginx` Ingress 클래스와 캠퍼스 IP 제한을 적용한다.
 기존 TLS·RDS·OAuth·S3 참조를 유지한다. 이후 운영 설정이 같으면 이미지와 rollout만 갱신한다.
 새 GitHub Actions 아티팩트와 캐시는 생성하지 않는다.
 

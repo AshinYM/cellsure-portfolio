@@ -5,7 +5,7 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/whitelist-source-range: CAMPUS_CIDR_REQUIRED
 spec:
-  ingressClassName: public-nginx
+  ingressClassName: nginx
   tls:
     - hosts: [g1-3.skala-gj.com]
       secretName: team-tls

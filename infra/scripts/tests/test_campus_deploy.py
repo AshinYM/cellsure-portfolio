@@ -50,7 +50,7 @@ class CampusDeployTests(unittest.TestCase):
         rendered = deploy_campus.render_manifest(template, IMAGES, CONFIG['classroomCidr'])
         for service in deploy_campus.SERVICES:
             self.assertIn(f'image: {IMAGES[service]}', rendered)
-        self.assertIn('ingressClassName: public-nginx', rendered)
+        self.assertIn('ingressClassName: nginx', rendered)
         self.assertIn('192.0.2.0/24,198.51.100.1/32', rendered)
         self.assertNotIn('harbor-cred', rendered)
         self.assertNotIn('harbor.skala', rendered)
@@ -111,7 +111,7 @@ class CampusDeployTests(unittest.TestCase):
             deploy_campus.CONFIG_REVISION: deploy_campus.manifest_revision(TEMPLATE, CONFIG['classroomCidr']),
             deploy_campus.INGRESS_ALLOWLIST: ','.join(CONFIG['classroomCidr']),
         }
-        ingress = {'metadata': {'annotations': annotations}, 'spec': {'ingressClassName': 'public-nginx'}}
+        ingress = {'metadata': {'annotations': annotations}, 'spec': {'ingressClassName': 'nginx'}}
 
         def kubectl(*args, **kwargs):
             if args[1] == 'kustomize':
