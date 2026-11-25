@@ -12,7 +12,7 @@ from deploy_campus import COMMIT_PATTERN, REPOSITORY, load_config
 
 POSTGRES_IMAGE = 'docker.io/library/postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71'
 JOB_ACCESS = (
-    ('create', 'jobs.batch'), ('delete', 'jobs.batch'), ('get', 'jobs.batch'),
+    ('create', 'jobs.batch'), ('get', 'jobs.batch'),
     ('list', 'jobs.batch'), ('watch', 'jobs.batch'), ('list', 'pods'),
     ('get', 'pods', '--subresource=log'),
 )
@@ -62,7 +62,7 @@ def job_manifest(namespace, name):
         'apiVersion': 'batch/v1', 'kind': 'Job',
         'metadata': {'namespace': namespace, 'name': name},
         'spec': {
-            'backoffLimit': 0, 'activeDeadlineSeconds': 80, 'ttlSecondsAfterFinished': 300,
+            'backoffLimit': 0, 'activeDeadlineSeconds': 80, 'ttlSecondsAfterFinished': 120,
             'template': {'spec': {
                 'restartPolicy': 'Never', 'automountServiceAccountToken': False,
                 'securityContext': {
@@ -107,22 +107,17 @@ def kubernetes_probe(namespace, name):
     kubectl('create', '--dry-run=server', '-f', '-', input=manifest, stage='Job admission dry run')
     kubectl('create', '-f', '-', input=manifest, stage='Create read-only Job')
     try:
-        try:
-            kubectl('wait', '--for=condition=complete', f'job/{name}', '--timeout=100s', stage='Read-only Job')
-        except RuntimeError:
-            outcome = kubectl('logs', f'job/{name}', stage='Inspect failed Job')
-            known_failures = {
-                'invalid_connection_format': 'Unsupported JDBC connection format.',
-                'invalid_connection_parameters': 'Unsupported JDBC connection parameters.',
-                'read_only_query_failed': 'PostgreSQL connection or read-only SQL failed.',
-            }
-            raise RuntimeError(known_failures.get(outcome.splitlines()[-1] if outcome else '', 'Read-only Job did not complete.')) from None
-        return kubectl('logs', f'job/{name}', stage='Read preflight results')
-    finally:
-        try:
-            kubectl('delete', f'job/{name}', '--ignore-not-found=true', '--wait=false', stage='Clean up read-only Job')
-        except RuntimeError:
-            print('Read-only Job cleanup did not complete. The Job has a configured TTL.', file=sys.stderr)
+        kubectl('wait', '--for=condition=complete', f'job/{name}', '--timeout=100s', stage='Read-only Job')
+    except RuntimeError:
+        outcome = kubectl('logs', f'job/{name}', stage='Inspect failed Job')
+        known_failures = {
+            'invalid_connection_format': 'Unsupported JDBC connection format.',
+            'invalid_connection_parameters': 'Unsupported JDBC connection parameters.',
+            'read_only_query_failed': 'PostgreSQL connection or read-only SQL failed.',
+        }
+        raise RuntimeError(known_failures.get(outcome.splitlines()[-1] if outcome else '', 'Read-only Job did not complete.')) from None
+    # The namespace role can create Jobs. Kubernetes removes finished Jobs by TTL.
+    return kubectl('logs', f'job/{name}', stage='Read preflight results')
 
 
 def evidence(output):

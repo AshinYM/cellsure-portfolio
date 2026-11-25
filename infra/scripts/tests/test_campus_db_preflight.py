@@ -28,7 +28,7 @@ class CampusDatabasePreflightTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Raw Job logs omitted'):
             preflight.evidence('postgresql|180003\ninvalid diagnostic')
 
-    def test_job_is_validated_before_create_and_cleaned_up_when_wait_fails(self):
+    def test_job_is_validated_before_create_and_relies_on_ttl_when_wait_fails(self):
         def fake_command(*args, stage, **options):
             if stage == 'Read-only Job':
                 raise RuntimeError('timed out')
@@ -41,8 +41,11 @@ class CampusDatabasePreflightTest(unittest.TestCase):
                 preflight.kubernetes_probe('g1-3', 'cellsure-db-preflight-test')
         calls = command.call_args_list[len(preflight.JOB_ACCESS):]
         self.assertIn('--dry-run=server', calls[0].args)
-        self.assertEqual(json.loads(calls[1].kwargs['input'])['metadata']['namespace'], 'g1-3')
-        self.assertEqual(calls[-1].args[3:5], ('delete', 'job/cellsure-db-preflight-test'))
+        job = json.loads(calls[1].kwargs['input'])
+        self.assertEqual(job['metadata']['namespace'], 'g1-3')
+        self.assertEqual(job['spec']['ttlSecondsAfterFinished'], 120)
+        self.assertEqual(calls[-1].args[3:5], ('logs', 'job/cellsure-db-preflight-test'))
+        self.assertFalse(any('delete' in call.args for call in command.call_args_list))
 
     def test_create_denied_leaves_existing_resources_untouched(self):
         def fake_command(*args, stage, **options):
