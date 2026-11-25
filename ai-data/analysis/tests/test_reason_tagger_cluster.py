@@ -142,6 +142,35 @@ def test_태깅을_여러_배치로_나눠도_입력_순서를_유지한다():
     assert batches == [["b", "a"], ["c"]]
 
 
+def test_태깅_프롬프트에_시트_구분만_넣고_계정_코드와_금액은_넣지_않는다():
+    prompts = []
+
+    def tag_batch(prompt, model, system_prompt):
+        prompts.append(prompt)
+        return {"items": [make_tagging(item["doc_id"]) for item in json.loads(prompt)]}
+
+    revenue = ExplanationDoc(
+        doc_id="rev", text="신규 요금제 가입이 늘었습니다.",
+        metadata=ExplanationMeta(
+            org_id="ORG_SALES", org_name="영업본부", account_code="REV_09", sheet_type="REVENUE",
+            year_month="2026-10", gap_amount=987_654, tags=[],
+        ),
+    )
+    docs = [make_doc("opex", "ORG_A", -123_456), revenue]
+    client = LLMClient(use_mock=True, mock_structured=tag_batch)
+
+    tag_explanations(docs, client)
+
+    prompt, = prompts
+    items = {item["doc_id"]: item for item in json.loads(prompt)}
+    assert set(items["opex"]) == {"doc_id", "text", "org_name", "sheet_type"}
+    assert items["opex"]["sheet_type"] == "OPEX"
+    assert items["rev"]["sheet_type"] == "REVENUE"
+    assert "account_code" not in prompt and "OPEX_01" not in prompt and "REV_09" not in prompt
+    assert "gap_amount" not in prompt
+    assert "987654" not in prompt and "123456" not in prompt
+
+
 def test_빈_입력은_임베딩과_태깅을_호출하지_않는다():
     client = LLMClient(use_mock=True)
 

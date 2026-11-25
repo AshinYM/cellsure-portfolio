@@ -52,8 +52,12 @@ def tag_explanations(
     taggings: list[TaggingResult] = []
     for start in range(0, len(docs), batch_size):
         batch = docs[start:start + batch_size]
+        # 금액·수치(gap_amount 등)와 계정 코드(account_code)는 프롬프트에 넣지 않는다. 시트 구분(sheet_type)만 문맥으로 전달한다.
         prompt = json.dumps([
-            {"doc_id": doc.doc_id, "text": doc.text, "org_name": doc.metadata.org_name}
+            {
+                "doc_id": doc.doc_id, "text": doc.text, "org_name": doc.metadata.org_name,
+                "sheet_type": doc.metadata.sheet_type.value,
+            }
             for doc in batch
         ], ensure_ascii=False)
         response = llm_client.call_structured(prompt, _TaggingBatch, system_prompt=TAGGING_SYSTEM_PROMPT)
