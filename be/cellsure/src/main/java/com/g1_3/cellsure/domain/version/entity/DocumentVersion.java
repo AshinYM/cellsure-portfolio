@@ -119,7 +119,7 @@ public class DocumentVersion {
                 null, null, actorId, now);
     }
 
-    /** 소명 제출·검토 요청(FR-M3-03). 검토 대기를 유지하고 제출 사건만 남긴다. */
+    /** 소명 제출·검토 요청(FR-M3-03). 검토 대기를 유지하고 제출 사건만 남긴다. 반려본이면 검토 대기로 되돌린다. */
     public ReviewEvent submit(Long parseRunId, Long actorId, OffsetDateTime now) {
         return transition(ReviewAction.SUBMIT, ReviewAction.SUBMIT.to(), parseRunId, null, null, null, actorId, now);
     }

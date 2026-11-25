@@ -30,6 +30,7 @@ import com.g1_3.cellsure.domain.version.dto.ReviewDecisionResponse;
 import com.g1_3.cellsure.domain.version.dto.ReviewEventResponse;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
+import com.g1_3.cellsure.domain.version.entity.ReviewAction;
 import com.g1_3.cellsure.domain.version.entity.ReviewEvent;
 import com.g1_3.cellsure.domain.version.entity.ReviewReason;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
@@ -46,9 +47,12 @@ import com.g1_3.cellsure.global.error.ErrorDetail;
 
 /**
  * 소명 제출·검토 요청(API-RS-04, FR-M3-03·17·20).
- * - 제출 상태가 소명 전인 버전에만 한다(ReviewStages). 검토 큐·대체됨·반려·승인 버전은 CONFLICT다
+ * - 제출 상태가 소명 전인 버전과 제출 대상의 최신 반려본에만 한다(ReviewStages). 검토 큐·대체됨·승인 버전,
+ *   최신이 아닌 반려본은 CONFLICT다
  * - 버전 상태는 검토 대기를 유지하고 SUBMIT 사건과 참고 소명 개정만 남긴다. 이 사건이 생기면 검토 큐 대상이다
- * - 소명마다 최신 원문 개정만 싣는다. 낡은 원문을 실으면 CONFLICT다
+ * - 반려본 재요청은 같은 버전을 반려에서 검토 대기로 되돌려 다시 검토 큐에 넣는다(CELL-177, FN-RV-03)
+ * - 소명마다 최신 원문 개정만 싣는다. 낡은 원문을 실으면 CONFLICT다. 이미 낸 개정은 반려본 재요청에서
+ *   직전 검토 요청에 실었던 것(고치지 않은 소명)만 다시 실을 수 있다
  * - 실은 개정이 모든 기준 초과 갭을 소명하지 않으면 REASON_INCOMPLETE와 누락 갭 ID를 돌려준다(FR-M3-19)
  */
 @Service
@@ -110,19 +114,20 @@ public class ReviewRequestService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "제출 조직 담당자만 검토를 요청할 수 있습니다.");
         }
         RowVersions.verify(request.documentVersionRowVersion(), version.getRowVersion());
-        if (!version.isPendingReview()) {
-            throw new BusinessException(ErrorCode.CONFLICT, "검토 대기 중인 버전만 검토를 요청할 수 있습니다.");
+        boolean resubmit = reviewStages.isResubmittable(version);
+        if (!resubmit) {
+            requireReasonPending(version);
         }
-        if (reviewStages.stageOf(version) != Stage.REASON_PENDING) {
-            throw new BusinessException(ErrorCode.CONFLICT, "소명 전인 버전만 검토를 요청할 수 있습니다.");
-        }
-        List<ReasonRevision> submitted = requireLatestOriginals(version, revisionIds);
+        Set<Long> resendable = resubmit ? lastSubmittedRevisionIds(version) : Set.of();
+        List<ReasonRevision> submitted = requireLatestOriginals(version, revisionIds, resendable);
         requireAllGapsExplained(version, submitted);
 
         OffsetDateTime now = OffsetDateTime.now(clock);
         Long parseRunId = parsedDataQueryRepository.findLatestSucceededParseRunId(version.getId()).orElse(null);
         ReviewEvent event = reviewEventRepository.save(version.submit(parseRunId, actorId, now));
-        submitted.forEach(revision -> revision.markSubmitted(now));
+        submitted.stream()
+                .filter(revision -> !revision.isSubmitted())
+                .forEach(revision -> revision.markSubmitted(now));
         reviewReasonRepository.saveAll(submitted.stream()
                 .map(revision -> ReviewReason.of(event.getId(), revision.getGapReasonId(), revision.getId(), null))
                 .toList());
@@ -132,6 +137,28 @@ public class ReviewRequestService {
         documentVersionRepository.flush();
         return new ReviewDecisionResponse(ReviewEventResponse.from(event), DocumentVersionResponse.from(version),
                 LedgerResponse.from(ledger));
+    }
+
+    private void requireReasonPending(DocumentVersion version) {
+        if (!version.isPendingReview()) {
+            throw new BusinessException(ErrorCode.CONFLICT, "검토 대기 중인 버전만 검토를 요청할 수 있습니다.");
+        }
+        if (reviewStages.stageOf(version) != Stage.REASON_PENDING) {
+            throw new BusinessException(ErrorCode.CONFLICT, "소명 전인 버전만 검토를 요청할 수 있습니다.");
+        }
+    }
+
+    /** 반려 직전 검토 요청(마지막 SUBMIT)에 실은 원문 개정 */
+    private Set<Long> lastSubmittedRevisionIds(DocumentVersion version) {
+        List<ReviewEvent> submits = reviewEventRepository.findByDocumentVersionIdOrderByIdAsc(version.getId()).stream()
+                .filter(event -> event.getAction() == ReviewAction.SUBMIT)
+                .toList();
+        if (submits.isEmpty()) {
+            return Set.of();
+        }
+        return reviewReasonRepository.findByReviewEventIdInOrderByIdAsc(List.of(submits.getLast().getId())).stream()
+                .map(ReviewReason::getOriginalReasonRevisionId)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static List<Long> validate(ReviewSubmitRequest request) {
@@ -162,7 +189,8 @@ public class ReviewRequestService {
         }
     }
 
-    private List<ReasonRevision> requireLatestOriginals(DocumentVersion version, List<Long> revisionIds) {
+    private List<ReasonRevision> requireLatestOriginals(DocumentVersion version, List<Long> revisionIds,
+            Set<Long> resendable) {
         List<Long> reasonIds = gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(version.getId()).stream()
                 .map(GapReason::getId)
                 .toList();
@@ -189,7 +217,7 @@ public class ReviewRequestService {
             if (newer) {
                 throw new BusinessException(ErrorCode.CONFLICT, "더 새 원문 개정이 있습니다. 최신 소명을 다시 불러와 주세요.");
             }
-            if (revision.isSubmitted()) {
+            if (revision.isSubmitted() && !resendable.contains(revision.getId())) {
                 throw new BusinessException(ErrorCode.CONFLICT, "이미 제출한 소명 개정입니다: " + revision.getId());
             }
         }

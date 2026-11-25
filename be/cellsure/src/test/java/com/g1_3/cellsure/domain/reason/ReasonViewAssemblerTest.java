@@ -8,6 +8,8 @@ import static com.g1_3.cellsure.domain.reason.ReasonFixtures.revision;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -79,6 +81,9 @@ class ReasonViewAssemblerTest {
     @Test
     void 다중_소명_검사용_연결_셀은_옛_개정의_셀을_포함하지_않는다() {
         assertThat(assembler.linkedCellIds(List.of(first, second))).containsExactlyInAnyOrder(301L, 302L, 303L);
+        // 옛 원문 950의 연결은 읽지도 않는다. 그래서 수정하며 소명에서 뺀 셀은 다른 기존 소명을 고칠 때 붙일 수 있다.
+        verify(reasonGapRepository).findByReasonRevisionIdInOrderByIdAsc(Set.of(951L, 960L));
+        verifyNoMoreInteractions(reasonGapRepository);
     }
 
     private static ReasonGap link(long id, long revisionId, long gapCellId) {

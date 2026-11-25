@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -58,6 +59,36 @@ class SheetDisplaysTest {
             assertThat(display.columns()).containsExactly("A", "B", "C");
             assertThat(display.headerRows()).isEmpty();
             assertThat(display.labels()).containsOnlyKeys("A1", "C6");
+        }
+    }
+
+    @Test
+    void 열_너비는_지정한_열은_그_너비를_기본_열은_기본_너비를_화면_픽셀로_준다() throws IOException {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("OpEx");
+            Row row = sheet.createRow(0);
+            row.createCell(0).setCellValue("계정");
+            row.createCell(1).setCellValue(100);
+            sheet.setColumnWidth(0, 20 * 256);
+
+            SheetDisplay display = SheetDisplays.read(sheet, 1, 1);
+
+            assertThat(display.columnWidths()).containsExactlyInAnyOrderEntriesOf(Map.of("A", 140, "B", 56));
+        }
+    }
+
+    @Test
+    void 숨긴_열의_너비는_0이다() throws IOException {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("OpEx");
+            Row row = sheet.createRow(0);
+            row.createCell(0).setCellValue("계정");
+            row.createCell(1).setCellValue("숨김");
+            sheet.setColumnHidden(1, true);
+
+            SheetDisplay display = SheetDisplays.read(sheet, 1, 1);
+
+            assertThat(display.columnWidths()).containsEntry("B", 0).containsEntry("A", 56);
         }
     }
 
