@@ -150,6 +150,25 @@ function upload(ctx: Ctx): S.UploadResult {
 
 const STALE = '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 시도하세요.'
 
+const MIN_ACTIVE_PLANNERS = 2
+
+/** 최소 인원 규칙(11/25 PM 결정, API-AUTH-05): 활성 경영기획 2명 이상, 변경 대상 조직의 활성 책임 정·부 각 1명 이상. */
+function checkMinimumStaffing(db: Db, nextUsers: S.User[], nextMemberships: S.Membership[], touchedOrgIds: Set<string>): void {
+  const activeUserIds = new Set(nextUsers.filter((u) => u.app_user_active).map((u) => u.app_user_id))
+  const activePlanners = nextUsers.filter((u) => u.app_user_active && u.app_user_role === ROLE.PLANNING).length
+  if (activePlanners < MIN_ACTIVE_PLANNERS) fail(409, 'CONFLICT', `활성 경영기획 담당자는 최소 ${MIN_ACTIVE_PLANNERS}명 이상이어야 합니다.`)
+  for (const orgId of touchedOrgIds) {
+    const orgName = db.orgs.find((o) => o.organization_id === orgId)?.organization_name ?? orgId
+    const active = nextMemberships.filter((m) => m.organization_id === orgId && m.organization_member_active && activeUserIds.has(m.app_user_id))
+    if (!active.some((m) => m.organization_member_responsibility === RESPONSIBILITY.PRIMARY)) {
+      fail(409, 'CONFLICT', `${orgName}의 활성 책임 정은 최소 1명 이상이어야 합니다.`)
+    }
+    if (!active.some((m) => m.organization_member_responsibility === RESPONSIBILITY.SECONDARY)) {
+      fail(409, 'CONFLICT', `${orgName}의 활성 책임 부는 최소 1명 이상이어야 합니다.`)
+    }
+  }
+}
+
 /** 역할·담당 조직·책임 정·부 지정(API-AUTH-05). 입력에 없는 조직 배정은 그대로 둔다(암묵 삭제 금지). */
 function assignUser(ctx: Ctx): S.Identity {
   requirePlanning(ctx)
@@ -166,7 +185,7 @@ function assignUser(ctx: Ctx): S.Identity {
   if (assigned.some((m) => (inputFor(m)!.organization_member_row_version ?? m.organization_member_row_version) !== m.organization_member_row_version)) fail(409, 'CONFLICT', STALE)
 
   const at = now()
-  db.users = db.users.map((u) => (u.app_user_id === user.app_user_id ? { ...u, app_user_role: role, app_user_updated_at: at, app_user_row_version: u.app_user_row_version + 1 } : u))
+  const nextUsers = db.users.map((u) => (u.app_user_id === user.app_user_id ? { ...u, app_user_role: role, app_user_updated_at: at, app_user_row_version: u.app_user_row_version + 1 } : u))
   const updated = db.memberships.map((m) => {
     const input = inputFor(m)
     return input ? { ...m, organization_member_responsibility: input.organization_member_responsibility, organization_member_active: input.organization_member_active, organization_member_updated_at: at, organization_member_row_version: m.organization_member_row_version + 1 } : m
@@ -175,7 +194,10 @@ function assignUser(ctx: Ctx): S.Identity {
     organization_member_id: nextId(db, 'mem'), organization_id: input.organization_id, app_user_id: user.app_user_id, organization_member_responsibility: input.organization_member_responsibility,
     organization_member_receive_ping: true, organization_member_active: input.organization_member_active, organization_member_assigned_at: at, organization_member_updated_at: at, organization_member_row_version: 1,
   }))
-  db.memberships = [...updated, ...added]
+  const nextMemberships = [...updated, ...added]
+  checkMinimumStaffing(db, nextUsers, nextMemberships, new Set(inputs.map((i) => i.organization_id)))
+  db.users = nextUsers
+  db.memberships = nextMemberships
   audit(db, ctx.me, '역할·담당 조직 지정', user.app_user_id, 'APP_USER')
   return identity(db, db.users.find((u) => u.app_user_id === user.app_user_id)!)
 }

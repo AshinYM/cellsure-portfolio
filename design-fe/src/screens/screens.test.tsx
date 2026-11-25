@@ -726,7 +726,16 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
 test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진다', async () => {
   const server = renderApp('/users')
 
-  fireEvent.click(await screen.findByRole('button', { name: '담당자A2' }))
+  // 조직의 활성 책임 부가 0명이 되지 않도록 대체 담당자를 먼저 배정한다.
+  fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
+  fireEvent.click(screen.getByLabelText('조직 담당자'))
+  select('담당 조직 추가', 'org-a')
+  fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))
+  select('ORG-A 책임 구분', 'SECONDARY')
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+  expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '담당자A2' }))
   fireEvent.click(screen.getByRole('button', { name: 'ORG-A 담당 해제' }))
   fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
 
@@ -781,13 +790,39 @@ test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 
   expect(screen.queryByRole('link', { name: '제출 현황' })).toBeNull()
 })
 
-test('경영기획은 자기 역할을 스스로 바꿀 수 없다', async () => {
-  renderApp('/users')
+test('경영기획은 자기 역할을 바꿀 수 있고 최소 인원 409 거부는 서버 메시지를 보여 준다', async () => {
+  const server = renderApp('/users')
 
   fireEvent.click(await screen.findByRole('button', { name: '경영기획 담당자1' }))
+  const orgRadio = screen.getByLabelText('조직 담당자') as HTMLInputElement
+  expect(orgRadio.disabled).toBe(false)
+  expect(screen.queryByText(/자기 역할은 스스로 바꿀 수 없습니다/)).toBeNull()
 
-  expect((screen.getByLabelText('조직 담당자') as HTMLInputElement).disabled).toBe(true)
-  expect(screen.getByText(/자기 역할은 스스로 바꿀 수 없습니다/)).toBeTruthy()
+  // 활성 경영기획이 2명뿐이면 자기 역할 변경이 409로 거부되고 서버 메시지를 그대로 보인다.
+  fireEvent.click(orgRadio)
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/경영기획.*2명/)
+
+  // 다른 경영기획을 추가해 3명이 되면 자기 역할을 조직 담당자로 바꿀 수 있다.
+  fireEvent.click(screen.getByRole('button', { name: '신규 사용자1' }))
+  fireEvent.click(screen.getByRole('radio', { name: '경영기획' }))
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+  expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '경영기획 담당자1' }))
+  fireEvent.click(screen.getByLabelText('조직 담당자'))
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+  await waitFor(() => expect(server.db.users.find((u) => u.app_user_id === 'u-p1')?.app_user_role).toBe('ORG_MEMBER'))
+})
+
+test('조직의 마지막 활성 책임 부를 해제하려 하면 서버 409 메시지를 그대로 보여 준다', async () => {
+  renderApp('/users')
+
+  fireEvent.click(await screen.findByRole('button', { name: '담당자A2' }))
+  fireEvent.click(screen.getByRole('button', { name: 'ORG-A 담당 해제' }))
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+
+  expect((await screen.findByRole('alert')).textContent).toMatch(/책임 부/)
 })
 
 test('쓰는 도중 로그인이 풀리면 다시 로그인하라고 알린다', async () => {

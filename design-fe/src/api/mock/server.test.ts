@@ -390,6 +390,11 @@ test('역할·조직 지정은 낡은 화면에서 보내면 충돌이고, 조�
 })
 
 test('담당 조직을 해제하면 배정은 지워지지 않고 비활성으로 남는다', async () => {
+  const backup = (await api.users()).find((u) => u.user.app_user_id === 'u-n1')!
+  await api.assignUser('u-n1', {
+    app_user_role: ROLE.ORG, app_user_row_version: backup.user.app_user_row_version,
+    memberships: [{ organization_id: 'org-a', organization_member_responsibility: RESPONSIBILITY.SECONDARY, organization_member_active: true }],
+  })
   const target = (await api.users()).find((u) => u.user.app_user_id === 'u-a2')!
   const membership = target.memberships[0]
 
@@ -401,6 +406,27 @@ test('담당 조직을 해제하면 배정은 지워지지 않고 비활성으�
   expect(saved.memberships[0]).toMatchObject({ organization_member_active: false, organization_member_row_version: 2 })
   as('u-a2')
   expect(await api.ledgers()).toEqual([])
+})
+
+test('변경 뒤 활성 경영기획이 2명 미만이거나 조직의 활성 정·부가 0명이 되면 409 CONFLICT를 준다', async () => {
+  const planner = (await api.users()).find((u) => u.user.app_user_id === 'u-p1')!
+  expect(await codeOf(api.assignUser('u-p1', {
+    app_user_role: ROLE.ORG, app_user_row_version: planner.user.app_user_row_version, memberships: [],
+  }))).toBe('CONFLICT')
+
+  const primary = (await api.users()).find((u) => u.user.app_user_id === 'u-a1')!
+  const pMem = primary.memberships[0]
+  expect(await codeOf(api.assignUser('u-a1', {
+    app_user_role: ROLE.ORG, app_user_row_version: primary.user.app_user_row_version,
+    memberships: [{ organization_id: pMem.organization_id, organization_member_responsibility: RESPONSIBILITY.SECONDARY, organization_member_active: true, organization_member_row_version: pMem.organization_member_row_version }],
+  }))).toBe('CONFLICT')
+
+  const secondary = (await api.users()).find((u) => u.user.app_user_id === 'u-a2')!
+  const sMem = secondary.memberships[0]
+  expect(await codeOf(api.assignUser('u-a2', {
+    app_user_role: ROLE.ORG, app_user_row_version: secondary.user.app_user_row_version,
+    memberships: [{ organization_id: sMem.organization_id, organization_member_responsibility: sMem.organization_member_responsibility, organization_member_active: false, organization_member_row_version: sMem.organization_member_row_version }],
+  }))).toBe('CONFLICT')
 })
 
 test('서버가 목록을 어떤 순서로 주든 버전·판단·개정·회차는 오래된 것부터 읽는다', async () => {
