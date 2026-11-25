@@ -1,0 +1,53 @@
+{
+  "pre_registration": {
+    "base_commit": "d917f7b",
+    "prompts_sha256": {
+      "TAGGING_SYSTEM_PROMPT": "ffc2044ca004283cc1e950882c783fd4fa36dbe129acb4b8ed456a233db54027",
+      "SECTION3_SYSTEM_PROMPT": "0382a01176749bbda23a93f3be527c4afa90e81eba7a3a688de02a59a9f13d4b"
+    },
+    "clustering_exclusion_rule": "OTHER 또는 needs_followup=True 문서는 클러스터링 제외(단독 LOCAL_ISSUE), followup_doc_ids 유지",
+    "llm_models": [
+      "gpt-4o"
+    ],
+    "embedding_models": [
+      "text-embedding-3-small",
+      "text-embedding-3-large"
+    ],
+    "expected_calls": 4,
+    "estimated_cost_usd_approx": "0.03",
+    "threshold_candidates": [
+      {
+        "name": "raw_d045",
+        "description": "원공간 거리 0.45 (small 리서치 중앙값, large 동일 적용; sim >= 0.55)",
+        "mean_center": false,
+        "distance_threshold": 0.45
+      },
+      {
+        "name": "raw_d040",
+        "description": "원공간 거리 0.40 (강결합 sim >= 0.60; large 동일 적용)",
+        "mean_center": false,
+        "distance_threshold": 0.4
+      },
+      {
+        "name": "centered_d050",
+        "description": "중심화 거리 0.50 (현재 clip 상한 sim 0.50)",
+        "mean_center": true,
+        "distance_threshold": 0.5
+      }
+    ],
+    "holdout_selection_rule": "탐색 세트 6결과(임베딩 2 × 후보 3) 중 합격(F1>=0.90, FP=0, 오병합=0)만 대상, 임베딩 small → large 순, 같은 임베딩 안에서는 raw_d045 → raw_d040 → centered_d050 순으로 첫 합격 1개를 확정. 합격이 없으면 확인 세트를 실행하지 않음.",
+    "holdout_verification": {
+      "eval_dir": "ai-data/analysis/mock_data/p1_eval_holdout",
+      "expected_files_sha256": {
+        "monthly_pnl.json": "fc22128563cf0f54855c5a196d94abaafd25859c582babf41d093d1712f5e9ce",
+        "explanations.json": "cb56b0c79b45d8e01aba5dcba4b86ff255b0d62f53cf22ab40ef8bfc06465bfd",
+        "expected.json": "81085d4f31344ead7c2fbd55634778b66e2f4ebf46b937ab9640cab89e1d437b",
+        "expected_groups.json": "6bb872989bec43ef67af96517f41785dde3bcb656ffac1c6978fe41af7a5239e"
+      },
+      "pass_criteria": "F1 >= 0.90, 오탐(FP) == 0, 오병합 == 0. 탐색 세트 통과 + 확인 세트 불합격이면 최종 불합격",
+      "expected_calls_formula": "ceil(len(docs) / 10) + 1 (20건 기준 3회, 약 $0.02, 별도 승인 필요)"
+    }
+  },
+  "discovery": null,
+  "holdout": null
+}
