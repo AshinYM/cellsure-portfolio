@@ -21,8 +21,8 @@ doc_id를 그대로 복사해 소명당 결과를 정확히 한 건 반환한다
 evidence_quote에는 원문에서 원인을 뒷받침하는 구절을 그대로 인용한다.
 ReasonTag는 닫힌 11종만 사용한다: {', '.join(tag.value for tag in ReasonTag)}.
 가장 직접적인 원인을 primary_tag로 지정하고, secondary_tags에는 중복 없이 최대 두 개를 지정한다.
-숫자를 계산하거나 합산하지 않는다. normalized_cause는 조직명·숫자·금액·비율(%)과
-'계획 대비' 같은 상용구를 제거한 25~40자 순수 원인 문장으로 작성한다.
+숫자를 계산하거나 합산하지 않는다. normalized_cause는 조직명·연도·월(10월, 11월 등 날짜)·숫자·금액·비율(%)과
+'계획 대비' 같은 상용구를 모두 제거한 25~40자 순수 원인 문장으로 작성한다.
 반복되는 사업 활동은 구조적_경상, 시점 이동은 시점차_이연, 비경상 사건은 일회성,
 지속성을 판단할 근거가 없으면 판단불가다.
 TIMING_DEFER({ReasonTag.TIMING_DEFER.value})의 impact_nature는 반드시 TIMING({ImpactNature.TIMING.value})이다.
@@ -68,11 +68,16 @@ def tag_explanations(
     return taggings
 
 
-def _unit_vectors(embeddings: Sequence[Sequence[float]]) -> np.ndarray:
+def _is_cluster_excluded(tagging: TaggingResult) -> bool:
+    """원인 미상(OTHER) 또는 보완 필요(needs_followup=True) 문서는 군집화에서 제외한다."""
+    return tagging.primary_tag is ReasonTag.OTHER or tagging.needs_followup
+
+
+def _unit_vectors(embeddings: Sequence[Sequence[float]], *, mean_center: bool = True) -> np.ndarray:
     vectors = np.asarray(embeddings, dtype=float)
     if vectors.ndim != 2 or vectors.shape[1] == 0 or not np.isfinite(vectors).all():
         raise ValueError("임베딩은 같은 차원의 유한한 수치 벡터여야 합니다")
-    if len(vectors) >= 3:
+    if mean_center and len(vectors) >= 3:
         centered = vectors - vectors.mean(axis=0)
         # 중심화로 방향이 사라진 행은 원래 방향을 사용한다.
         near_zero = np.linalg.norm(centered, axis=1) < MIN_VECTOR_NORM
@@ -157,6 +162,7 @@ def _summarize_group(
 def cluster_reasons(
     docs: Sequence[ExplanationDoc], taggings: Sequence[TaggingResult], embeddings: Sequence[Sequence[float]],
     *, distance_threshold: float | None = None, org_parent_map: Mapping[str, str] | None = None,
+    mean_center: bool = True,
 ) -> list[ClusterGroup]:
     if not len(docs) == len(taggings) == len(embeddings):
         raise ValueError("문서, 태깅, 임베딩의 길이가 일치해야 합니다")
@@ -165,12 +171,29 @@ def cluster_reasons(
     if len(docs) == 0:
         return []
 
-    vectors = _unit_vectors(embeddings)
-    threshold = _adaptive_threshold(vectors, taggings) if distance_threshold is None else distance_threshold
+    # 전체 임베딩 차원·유한성 검증 (제외 대상 포함)
+    all_vectors = np.asarray(embeddings, dtype=float)
+    if all_vectors.ndim != 2 or all_vectors.shape[1] == 0 or not np.isfinite(all_vectors).all():
+        raise ValueError("임베딩은 같은 차원의 유한한 수치 벡터여야 합니다")
+
+    excluded_indices = [idx for idx, tagging in enumerate(taggings) if _is_cluster_excluded(tagging)]
+    eligible_indices = [idx for idx, tagging in enumerate(taggings) if not _is_cluster_excluded(tagging)]
+
+    grouped_indices: list[list[int]] = [[idx] for idx in excluded_indices]
+    if eligible_indices:
+        eligible_vectors = _unit_vectors(all_vectors[eligible_indices], mean_center=mean_center)
+        eligible_taggings = [taggings[idx] for idx in eligible_indices]
+        threshold = (
+            _adaptive_threshold(eligible_vectors, eligible_taggings)
+            if distance_threshold is None else distance_threshold
+        )
+        for local_group in _group_indices(eligible_vectors, threshold):
+            grouped_indices.append([eligible_indices[local_idx] for local_idx in local_group])
+
     org_names = {doc.metadata.org_id: doc.metadata.org_name for doc in docs}
     groups = [
         _summarize_group([(docs[index], taggings[index]) for index in indices], org_parent_map or {}, org_names)
-        for indices in _group_indices(vectors, threshold)
+        for indices in grouped_indices
     ]
     groups.sort(key=lambda group: (group.scope is ClusterScope.LOCAL_ISSUE, -group.total_abs_gap, group.doc_ids[0]))
     return [group.model_copy(update={"cluster_id": f"CL_{index:02d}"}) for index, group in enumerate(groups, 1)]
@@ -179,6 +202,7 @@ def cluster_reasons(
 def run_tagging_and_clustering(
     docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, vector_store: ReasonVectorStore | None = None,
     distance_threshold: float | None = None, org_parent_map: Mapping[str, str] | None = None,
+    mean_center: bool = True,
 ) -> tuple[list[TaggingResult], list[ClusterGroup]]:
     if len(docs) == 0:
         return [], []
@@ -187,5 +211,8 @@ def run_tagging_and_clustering(
     embeddings = llm_client.embed_texts(texts)
     if vector_store is not None:
         vector_store.upsert(docs, taggings, embeddings)
-    groups = cluster_reasons(docs, taggings, embeddings, distance_threshold=distance_threshold, org_parent_map=org_parent_map)
+    groups = cluster_reasons(
+        docs, taggings, embeddings,
+        distance_threshold=distance_threshold, org_parent_map=org_parent_map, mean_center=mean_center,
+    )
     return taggings, groups
