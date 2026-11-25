@@ -21,6 +21,7 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 12 | 회고(작업일지 쪽 구현기록에 정리) | - |
 | 13 | 사내 MCP: 사내망에 올릴 때 MCP 입구에서 사내 IdP(OIDC) 토큰을 검사하고(서명·발급자·대상·만료·scope), 토큰의 이메일을 CellSure 활성 사용자로 바꾼다. 헤더의 사용자는 무시하고, 도구 호출마다 감사 기록(내용 없이). 개발 모드로는 루프백 밖에 열 수 없다 | `cellsure_ax/intranet_auth.py`, `mcp_server.py` |
 | 14 | Gateway 가명화: 운영도 외부 모델을 쓰므로, 실데이터는 로컬이 없을 때 조직·사람·코드·이메일을 가명(ORG_001 등)으로 바꿔 외부로 보내고 답에서 되돌린다. 보내기 직전 남은 이름이 있으면 보내지 않는다. Agent·MCP는 바뀌지 않는다 | `cellsure_ax/pseudonym.py`, `gateway.py` |
+| 15 | 서비스 대리 인증: 사내 MCP가 토큰으로 확인한 사용자 대신 운영 BE를 조회(BE CELL-198: 서비스 키 해시·활성 사용자·GET만). 사내 모드는 서비스 키 없이 시작하지 않는다 | `cellsure_api.py`, `mcp_server.py` |
 
 ## 준비
 
@@ -90,7 +91,9 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MO
 #   AX_MCP_LOOKUP_USER_ID=<사용자 목록(/users)을 볼 수 있는 CellSure 계정>
 # .venv/bin/python -m cellsure_ax.mcp_server --host 0.0.0.0
 # 감사 기록: var/mcp_audit.jsonl (누가·클라이언트·도구·결과. 인자·결과 내용·이메일은 남기지 않음)
-# 남은 일: MCP → BE 구간은 아직 BE 개발용 헤더(X-User-Id). 운영 BE에 서비스 계정 + 대리 사용자 인증이 필요하다
+#   CELLSURE_SERVICE_KEY=<BE 서비스 대리 인증 키(CELL-198)>  CELLSURE_API=<운영 BE 주소>
+# MCP → BE: X-Service-Key + X-On-Behalf-Of(조회만). BE에는 키의 SHA-256만 등록한다:
+#   CELLSURE_SERVICE_KEYS="ax-mcp:$(printf '%s' "$KEY" | shasum -a 256 | cut -d' ' -f1)"
 
 # 실데이터를 외부 모델로(14장): 가명 목록을 만들고 Gateway를 가명화 모드로 띄운다
 # .venv/bin/python -m cellsure_ax.pseudonym build --user <사용자 목록을 볼 수 있는 계정> [--extra 더_가릴_말.tsv]
