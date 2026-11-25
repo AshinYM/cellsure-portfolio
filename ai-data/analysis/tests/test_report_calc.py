@@ -10,7 +10,7 @@ import pytest
 from contracts import BaselineChoice, MonthlyPnl, gap_rate_of
 from data_adapter import LocalJsonSource
 from gap_ranker_contrib import (
-    BaselineRecommendation, CalendarMeta, TrendComparison, calendar_meta, eok_matches,
+    CALENDAR_SHIFT_DAYS, BaselineRecommendation, CalendarMeta, TrendComparison, calendar_meta, eok_matches,
     recommended_baseline, three_tier_gap, to_eok, trend_comparison,
 )
 
@@ -136,9 +136,37 @@ def test_명절이_없는_10월은_설날_추석_미포함이다():
     assert calendar_meta("2026-10").has_lunar_holiday is False
 
 
+# ---------- 캘린더: 명절 월 이동(전년 동월과 당월의 설날·추석 포함 여부가 다른가) ----------
+@pytest.mark.parametrize("year_month", ["2027-09", "2027-02"])
+def test_전년과_당년이_같은_달에_명절이_있으면_이동이_아니다(year_month):
+    m = calendar_meta(year_month)
+    assert m.has_lunar_holiday is True and m.has_lunar_shift is False
+    assert abs(m.business_days_diff) < CALENDAR_SHIFT_DAYS   # 영업일수 차이로 걸리는 경우를 배제한다
+
+
+@pytest.mark.parametrize("year_month, has_lunar_holiday", [
+    ("2026-09", True),    # 2025-10 추석 → 2026-09: 당월에 명절이 생긴 쪽
+    ("2026-10", False),   # 당월에는 명절이 없지만 전년 10월에 추석이 있었던 쪽
+])
+def test_전년_10월_추석이_당년_9월로_이동하면_9월과_10월_모두_이동이다(year_month, has_lunar_holiday):
+    m = calendar_meta(year_month)
+    assert m.has_lunar_holiday is has_lunar_holiday
+    assert m.has_lunar_shift is True
+
+
+def test_전년에만_명절이_있던_달도_이동이다():
+    m = calendar_meta("2025-02")   # 2024-02 설날 → 2025-01 설날
+    assert m.has_lunar_holiday is False and m.has_lunar_shift is True
+
+
+def test_명절_이동_필드는_기본값이_False라_기존_생성_방식이_그대로_동작한다():
+    m = CalendarMeta("2026-06", 20, (), 20, 0)
+    assert m.has_lunar_holiday is False and m.has_lunar_shift is False
+
+
 # ---------- 추천 비교 기준(PLAN / YOY / MULTI_MONTH_SUM) ----------
-def cal(diff=0, lunar=False):
-    return CalendarMeta("2026-06", 20, (), 20 - diff, diff, (), lunar)
+def cal(diff=0, shift=False, lunar=False):
+    return CalendarMeta("2026-06", 20, (), 20 - diff, diff, (), lunar, shift)
 
 
 def trend(yoy=None, qoq=None):
@@ -155,9 +183,34 @@ def test_영업일수_차이가_1일이면_캘린더_기준은_걸리지_않는�
     assert recommended_baseline(trend(), cal(diff=1)).choice is BaselineChoice.PLAN
 
 
-def test_설날_추석이_들어간_달은_영업일수_차이가_없어도_여러_달_합산을_추천한다():
-    got = recommended_baseline(trend(), cal(diff=0, lunar=True))
+def test_명절이_다른_달로_이동했으면_영업일수_차이가_없어도_여러_달_합산을_추천한다():
+    got = recommended_baseline(trend(), cal(diff=0, shift=True))
     assert (got.choice, got.reason_code) == (BaselineChoice.MULTI_MONTH_SUM, "CALENDAR_OR_HOLIDAY_SHIFT")
+
+
+def test_명절이_들어있어도_전년과_같은_달이면_영업일수_차이가_없을_때_계획_대비를_추천한다():
+    got = recommended_baseline(trend(), cal(diff=0, lunar=True, shift=False))
+    assert got == BaselineRecommendation(BaselineChoice.PLAN, "STANDARD_PLAN_CONTROL")
+
+
+def test_전년_당년_같은_달_명절인_2027_09는_여러_달_합산이_뜨지_않는다():
+    meta = calendar_meta("2027-09")
+    got = recommended_baseline(trend(), meta)
+    assert meta.has_lunar_holiday is True and meta.business_days_diff == -1
+    assert got.choice is BaselineChoice.PLAN
+
+
+@pytest.mark.parametrize("year_month", ["2026-09", "2026-10"])
+def test_추석이_2025_10에서_2026_09로_이동한_9월과_10월은_여러_달_합산을_추천한다(year_month):
+    got = recommended_baseline(trend(), calendar_meta(year_month))
+    assert got == BaselineRecommendation(BaselineChoice.MULTI_MONTH_SUM, "CALENDAR_OR_HOLIDAY_SHIFT")
+
+
+def test_영업일수_차이가_작아도_전년에만_명절이_있던_달은_여러_달_합산을_추천한다():
+    meta = calendar_meta("2025-02")
+    got = recommended_baseline(trend(), meta)
+    assert abs(meta.business_days_diff) < CALENDAR_SHIFT_DAYS and meta.has_lunar_holiday is False
+    assert got.choice is BaselineChoice.MULTI_MONTH_SUM
 
 
 @pytest.mark.parametrize("yoy, qoq", [("0.15", None), ("-0.20", None), (None, "0.15"), (None, "-0.15"), ("0.05", "0.30")])
