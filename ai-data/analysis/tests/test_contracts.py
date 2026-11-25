@@ -4,12 +4,12 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from contracts import ExplanationDoc, MonthlyPnl, VersionKind, gap_rate_of
+from contracts import ExplanationDoc, MonthlyPnl, ValueType, gap_rate_of
 
 
 def pnl_kwargs(**over):
     base = dict(
-        fiscal_year=2026, month=10, year_month="2026-10", version_kind="ACTUAL",
+        fiscal_year=2026, month=10, year_month="2026-10", value_type="ACTUAL",
         org_id="ORG_MKT", org_name="마케팅본부", sheet_type="OPEX",
         account_code="OPEX_01", account_name="판매촉진비",
         base_amount=1_000_000, curr_amount=1_500_000, gap_amount=500_000,
@@ -21,7 +21,7 @@ def pnl_kwargs(**over):
 
 def test_정상_행은_통과하고_금액은_정수로_유지된다():
     row = MonthlyPnl(**pnl_kwargs())
-    assert row.version_kind is VersionKind.ACTUAL
+    assert row.value_type is ValueType.ACTUAL
     assert isinstance(row.curr_amount, int) and row.gap_amount == 500_000
 
 
@@ -51,9 +51,14 @@ def test_year_month_형식이_틀리면_거부한다():
         MonthlyPnl(**pnl_kwargs(year_month="2026-1"))
 
 
+def test_추정_구분은_ESTIMATE로_받는다():
+    row = MonthlyPnl(**pnl_kwargs(value_type="ESTIMATE"))
+    assert row.value_type is ValueType.ESTIMATE
+
+
 def test_알_수_없는_버전_구분은_거부한다():
     with pytest.raises(ValidationError):
-        MonthlyPnl(**pnl_kwargs(version_kind="ESTIMATE"))
+        MonthlyPnl(**pnl_kwargs(value_type="FORECAST"))
 
 
 def test_기준값이_0이면_증감률은_None이어야_한다():
@@ -77,7 +82,7 @@ def test_gap_rate_of는_기준값_절댓값으로_나누고_소수_넷째_자리
 
 def test_JSON_숫자_증감률은_정확히_Decimal로_읽힌다():
     row = MonthlyPnl.model_validate_json(
-        '{"fiscal_year":2026,"month":10,"year_month":"2026-10","version_kind":"ACTUAL",'
+        '{"fiscal_year":2026,"month":10,"year_month":"2026-10","value_type":"ACTUAL",'
         '"org_id":"O","org_name":"O","sheet_type":"OPEX","account_code":"A","account_name":"A",'
         '"base_amount":3,"curr_amount":4,"gap_amount":1,"gap_rate":0.3333}'
     )
