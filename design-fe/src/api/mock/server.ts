@@ -202,6 +202,25 @@ function assignUser(ctx: Ctx): S.Identity {
   return identity(db, db.users.find((u) => u.app_user_id === user.app_user_id)!)
 }
 
+/** 역할 미지정 사용자 삭제(API-AUTH-07). */
+function deleteUser(ctx: Ctx): { app_user_id: string } {
+  requirePlanning(ctx)
+  const { db, me, params: [userId] } = ctx
+  const user = db.users.find((u) => u.app_user_id === userId) ?? fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
+  if (user.app_user_role !== ROLE.NONE) fail(409, 'CONFLICT', '역할이 지정된 사용자는 삭제할 수 없습니다. 역할을 바꾸세요.')
+
+  // shortcut: 목 DB의 최상위 행만 검사한다. 중첩 참조를 시험할 때 해당 행의 검사도 추가한다.
+  const userKeys = ['app_user_id', 'created_by_app_user_id', 'confirmed_by_app_user_id']
+  const referenced = Object.entries(db).some(([name, rows]) =>
+    name !== 'users' && Array.isArray(rows) && rows.some((row) => userKeys.some((key) => row[key] === userId)),
+  )
+  if (referenced) fail(409, 'CONFLICT', '다른 기록이 이 사용자를 참조해 삭제할 수 없습니다.')
+
+  db.users = db.users.filter((u) => u.app_user_id !== userId)
+  audit(db, me, '사용자 삭제', userId, 'APP_USER')
+  return { app_user_id: userId }
+}
+
 function compare({ db, query, ...rest }: Ctx): S.Difference[] {
   const ctx = { db, query, ...rest }
   const [left, right] = ['left_document_version_id', 'right_document_version_id'].map((name) => versionOf(ctx, query.get(name)))
@@ -479,6 +498,7 @@ const routes: Route[] = [
   ['GET', /^\/me$/, ({ db, me }) => identity(db, me)],
   ['GET', /^\/users$/, (ctx) => (requirePlanning(ctx), ctx.db.users.map((u) => identity(ctx.db, u)))],
   ['PUT', new RegExp(`^/users/${ID}/assignment$`), assignUser],
+  ['DELETE', new RegExp(`^/users/${ID}$`), deleteUser],
   ['GET', /^\/organizations$/, ({ db, me }) => (isPlanning(me) ? db.orgs : db.orgs.filter((o) => myOrgIds(db, me).has(o.organization_id)))],
   ['GET', /^\/templates$/, ({ db }) => db.templates],
   ['POST', /^\/uploads$/, upload, 201],

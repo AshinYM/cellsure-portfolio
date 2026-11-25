@@ -766,6 +766,40 @@ test('배정 변경이 409면 서버 안내를 그대로 표시하고 바꾼 입
   }
 })
 
+test('경영기획이 역할 미지정 사용자를 확인 뒤 삭제한다', async () => {
+  const server = renderApp('/users')
+
+  fireEvent.click(await screen.findByRole('button', { name: '담당자A1' }))
+  expect(screen.queryByRole('button', { name: '사용자 삭제' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '신규 사용자1' }))
+  fireEvent.click(screen.getByRole('button', { name: '사용자 삭제' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '삭제' }))
+
+  expect(await screen.findByText('신규 사용자1을 삭제했습니다.')).toBeTruthy()
+  expect(server.db.users.some((u) => u.app_user_id === 'u-n1')).toBe(false)
+  await waitFor(() => expect(screen.queryByRole('button', { name: '신규 사용자1' })).toBeNull())
+})
+
+test('사용자 삭제가 409면 서버 안내를 그대로 표시한다', async () => {
+  renderApp('/users')
+  const message = '다른 기록이 이 사용자를 참조해 삭제할 수 없습니다.'
+  const mockFetch = globalThis.fetch
+  const conflict = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    if (init?.method === 'DELETE') return Promise.resolve(Response.json({ error: { code: 'CONFLICT', message } }, { status: 409 }))
+    return mockFetch(input, init)
+  })
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
+    fireEvent.click(screen.getByRole('button', { name: '사용자 삭제' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '삭제' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(screen.getByRole('button', { name: '신규 사용자1' })).toBeTruthy()
+  } finally {
+    conflict.mockRestore()
+  }
+})
+
 test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
   renderApp('/users', 'u-a1')
 
