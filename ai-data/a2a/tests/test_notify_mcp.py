@@ -193,3 +193,61 @@ class DeptHoldNoticeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeLedgerApi:
+    def __init__(self, uid):
+        self.user_id = uid
+
+    def get(self, path):
+        return {"version": {"ledger_id": "7002"}}
+
+
+def rejected():
+    return {"parts": [a2a.data_part({"event": "REASON_REJECTED", "document_version_id": "5101"})]}
+
+
+class DeptRejectNoticeTest(unittest.TestCase):
+
+    def run_reject(self, out, notifier):
+        agent = dept_agent.DeptAgent(DEPT, "http://t", api_factory=FakeLedgerApi, notifier=notifier)
+        task = {"status": {}, "artifacts": []}
+        with mock.patch.object(dept_agent, "revise", mock.AsyncMock(return_value=out)):
+            asyncio.run(agent.handle(task, rejected()))
+        return task
+
+    def test_보완_초안을_만들면_초안이_있는_버전으로_안내한다(self):
+        n = FakeNotifier()
+        out = {"answer": "상태: 제안함\n초안: A1000 22,949천원 감소 …", "status": "PROPOSED", "trace": [
+            {"tool": "propose_reason_submission", "args": {"document_version_id": "5102", "gap_cell_ids": ["1"]},
+             "result": json.dumps({"pending_id": 4, "status": "PENDING"})}]}
+        task = self.run_reject(out, n)
+
+        args = n.calls[0]
+        self.assertEqual((args["kind"], args["recipient_user_id"], args["link_path"]),
+                         ("REASON_REJECTED", "8", "/versions/5102"))   # 반려된 5101이 아니라 다시 올린 5102
+        self.assertIn("#4", args["message"])
+        self.assertNotIn("22,949", args["message"])   # Agent 답(금액 포함)을 그대로 보내지 않는다
+        self.assertEqual([a["name"] for a in task["artifacts"]], ["revision_draft", "person_notice"])
+
+    def test_결과마다_정해진_안내를_보내고_모두_알림_검사를_통과한다(self):
+        for status, words in (("PROPOSED", "초안"), ("NEEDS_INPUT", "질문"), ("NEEDS_REUPLOAD", "다시 올려")):
+            n = FakeNotifier()
+            self.run_reject({"answer": "…", "status": status, "trace": []}, n)
+            args = n.calls[0]
+            self.assertIn(words, args["message"], status)
+            self.assertEqual(args["link_path"], "/versions/5101")
+            self.assertIsNone(notify_mcp.check_notice(args["kind"], args["title"], args["message"], args["link_path"]))
+
+    def test_알림이_꺼져_있거나_실패해도_보완_결과는_남는다(self):
+        out = {"answer": "상태: 정보 필요", "status": "NEEDS_INPUT", "trace": []}
+        task = self.run_reject(out, None)
+        self.assertEqual([a["name"] for a in task["artifacts"]], ["revision_draft"])
+        task = self.run_reject(out, FakeNotifier(fail=True))
+        self.assertEqual(task["artifacts"][1]["parts"][0]["data"]["error"], "NOTIFY_FAILED")
+
+    def test_이미_해결된_반려는_사람에게_알리지_않는다(self):
+        n = FakeNotifier()
+        task = self.run_reject({"answer": "상태: 해결됨", "status": "ALREADY_RESOLVED", "trace": []}, n)
+        self.assertEqual(n.calls, [])
+        self.assertEqual(task["artifacts"][0]["parts"][1]["data"]["status"], "ALREADY_RESOLVED")
