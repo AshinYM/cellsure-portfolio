@@ -1,0 +1,118 @@
+{
+  "pre_registration": {
+    "schema_version": "1.1",
+    "base_commit": "7ef3a3a",
+    "registered_at_utc": "2026-11-25T06:49:43.006688+00:00",
+    "dataset": {
+      "dir": "ai-data/analysis/mock_data/p1_eval",
+      "year_month": "2026-10",
+      "explanation_count": 20,
+      "expected_count": 20,
+      "tagging_input_fields": [
+        "doc_id",
+        "text",
+        "org_name",
+        "sheet_type"
+      ]
+    },
+    "prompts_sha256": {
+      "TAGGING_SYSTEM_PROMPT": "20ce55ad59745be76d58eb7ce4aee762213baf1f6b5f65b26362bd3bcdb70f45",
+      "SECTION3_SYSTEM_PROMPT": "0382a01176749bbda23a93f3be527c4afa90e81eba7a3a688de02a59a9f13d4b"
+    },
+    "execution_config": {
+      "model_combos": [
+        {
+          "llm_model": "gpt-4o-mini",
+          "embedding_model": "text-embedding-3-small"
+        },
+        {
+          "llm_model": "gpt-4o-mini",
+          "embedding_model": "text-embedding-3-large"
+        },
+        {
+          "llm_model": "gpt-4o",
+          "embedding_model": "text-embedding-3-small"
+        },
+        {
+          "llm_model": "gpt-4o",
+          "embedding_model": "text-embedding-3-large"
+        }
+      ],
+      "batch_size": 10,
+      "temperature": 0.0,
+      "llm_max_tokens": 4000,
+      "seed": "미기록",
+      "system_fingerprint": "미기록",
+      "max_calls_per_execution": 20,
+      "max_calls_scope": "전체 실행(첫 실행 10회 단일 LLMClient 공유 / 재실행 3회 별도 단일 LLMClient)",
+      "max_estimated_cost_usd": "1.00"
+    },
+    "threshold_candidates": [
+      {
+        "name": "baseline_1_8_sigma",
+        "description": "기본안(현재 코드 _adaptive_threshold): 중심화 cross-tag 유사도 평균+1.8σ, clip [0.30, 0.50]",
+        "z_sigma": 1.8,
+        "similarity_clip": [
+          0.3,
+          0.5
+        ],
+        "distance_range": [
+          0.5,
+          0.7
+        ]
+      },
+      {
+        "name": "candidate_1_2_sigma",
+        "description": "비교 후보안(중심화 cross-tag 유사도 평균+1.2σ, clip [0.30, 0.50] — 01 리서치 원안의 비중심화 유사도 0.50~0.65와 범위가 다르며 z=1.2σ만 통제 비교)",
+        "z_sigma": 1.2,
+        "similarity_clip": [
+          0.3,
+          0.5
+        ],
+        "distance_range": [
+          0.5,
+          0.7
+        ]
+      }
+    ],
+    "selection_policy": {
+      "pass_criteria": {
+        "common_f1_min": 0.9,
+        "false_positives_max": 0,
+        "false_merges_max": 0
+      },
+      "model_combo_priority": [
+        "gpt-4o-mini + text-embedding-3-small",
+        "gpt-4o-mini + text-embedding-3-large",
+        "gpt-4o + text-embedding-3-small",
+        "gpt-4o + text-embedding-3-large"
+      ],
+      "threshold_rules": [
+        "(a) 동일 모델 조합 내에서 한 임계 후보만 합격하면 그 후보를 채택한다.",
+        "(b) 모델 단계를 올리면(더 비싼 조합 평가 시) 두 임계 후보를 다시 모두 평가한다.",
+        "(c) 재실행(3회)은 채택된 임계 후보로 수행하며, 재현 조건 2번(G1·G2 그룹 구성 동일)도 채택된 임계 기준으로 판정한다.",
+        "(d) 두 후보의 clip 전 원시 유사도 임계값(raw_similarity_threshold)도 함께 기록한다. 둘 다 하한 0.30(또는 상한 0.50)에 걸려 동률이 되어도 허용하며, 동률 규칙에 따라 기본안(baseline_1_8_sigma)을 유지한다.",
+        "(e) 동일 모델 조합 내 두 임계 후보가 모두 합격이면 clustering_ari가 높은 후보를 채택하고, ARI 동률이면 기본안(baseline_1_8_sigma)을 유지한다."
+      ],
+      "rerun_confirmation_rule": "채택 조합 1개만 동일 프롬프트·채택 임계 후보로 1회 재실행(태깅 2회 + 임베딩 1회 = 3회, ③ 제외). (1) 합격 3조건 모두 만족, (2) 채택 임계 기준 G1·G2 그룹 구성이 첫 실행과 동일, (3) primary_tag 정답 일치 건수 차이 <= 1건이면 확정.",
+      "post_selection_note": "candidate_1_2_sigma가 최종 채택되면 reason_tagger_cluster._adaptive_threshold 상수 변경은 실행 후 별도 PR로 처리한다."
+    },
+    "dry_run_plan": {
+      "initial_run": {
+        "tagging": 4,
+        "embedding": 4,
+        "report_section3": 2,
+        "total": 10
+      },
+      "rerun_confirmation": {
+        "tagging": 2,
+        "embedding": 1,
+        "report_section3": 0,
+        "total": 3
+      },
+      "grand_total_expected_calls": 13
+    }
+  },
+  "initial_run": null,
+  "rerun_confirmation": null
+}
