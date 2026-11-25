@@ -1,7 +1,10 @@
-"""CellSure BE REST API 클라이언트(개발용 X-User-Id 인증).
+"""CellSure BE REST API 클라이언트.
 
 Agent 도구와 시연 준비 스크립트가 함께 쓴다. 표준 라이브러리만 쓴다.
-- 인증: 개발 BE(CELLSURE_DEV_USER_HEADER=true)의 X-User-Id 헤더. 운영 OAuth 연동은 MCP 단계에서 다룬다.
+- 인증 두 가지
+  - 개발: 개발 BE(CELLSURE_DEV_USER_HEADER=true)의 X-User-Id 헤더.
+  - 서비스(CELLSURE_SERVICE_KEY가 있을 때, 15장·BE CELL-198): X-Service-Key + X-On-Behalf-Of.
+    운영 BE가 받는 방식이다. 서비스 계정은 조회(GET)만 할 수 있어 쓰기는 보내기 전에 막는다.
 - CSRF: BE가 csrf.spa()라서 POST·PUT에는 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 같이 보낸다.
 """
 
@@ -25,9 +28,10 @@ class ApiError(Exception):
 class CellSureApi:
     """한 사용자로 BE를 부르는 클라이언트. 권한은 BE가 그 사용자 기준으로 거른다."""
 
-    def __init__(self, user_id, base_url=BASE_URL):
+    def __init__(self, user_id, base_url=BASE_URL, service_key=None):
         self.user_id = str(user_id)
         self.base_url = base_url
+        self.service_key = service_key or os.environ.get("CELLSURE_SERVICE_KEY")
         self._jar = CookieJar()
         self._opener = build_opener(HTTPCookieProcessor(self._jar))
 
@@ -55,8 +59,16 @@ class CellSureApi:
             token = next(c.value for c in self._jar if c.name == "XSRF-TOKEN")
         return token
 
+    def _identity(self):
+        if self.service_key:
+            return {"X-Service-Key": self.service_key, "X-On-Behalf-Of": self.user_id}
+        return {"X-User-Id": self.user_id}
+
     def _send(self, method, path, data=None, content_type=None):
-        headers = {"X-User-Id": self.user_id}
+        if self.service_key and method != "GET":
+            # BE도 막지만(403) 보내기 전에 분명히 알린다. 확정(쓰기)은 사람이 자기 로그인으로 한다(4장).
+            raise ApiError(403, "SERVICE_READ_ONLY", "서비스 계정으로는 조회만 할 수 있습니다.")
+        headers = self._identity()
         if method != "GET":
             headers["X-XSRF-TOKEN"] = self._xsrf()
         if content_type:
