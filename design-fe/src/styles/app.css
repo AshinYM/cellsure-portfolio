@@ -309,7 +309,9 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 /* 셀 해석 바: 엑셀의 이름 상자 + 수식 입력줄 자리에 "이 숫자가 무엇인지"를 둔다. */
 .cellbar { flex: none; display: flex; align-items: stretch; min-height: 32px; margin-bottom: 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--card); overflow: hidden; font-size: var(--fs-1); }
 .cellbar .addr { flex: none; display: grid; place-items: center; min-width: 52px; padding: 0 8px; border-right: 1px solid var(--line-strong); background: var(--surface); font-family: var(--mono); font-weight: 700; }
-.cellbar .reading { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; padding: 4px 8px; color: var(--ink-2); }
+/* 한 줄로 두고 넘치면 바 안에서 가로로 민다. 줄이 늘면 격자 창 높이가 흔들린다(QA 11/24). */
+.cellbar .reading { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 16px; min-width: 0; padding: 4px 8px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: var(--ink-2); }
+.cellbar .reading::-webkit-scrollbar { display: none; }
 .cellbar .reading b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* CP-01 엑셀형 격자(읽기 전용) */

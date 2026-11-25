@@ -36,8 +36,13 @@ import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
 import com.g1_3.cellsure.domain.reason.entity.ReasonKind;
 import com.g1_3.cellsure.domain.reason.entity.ReasonRevision;
+import com.g1_3.cellsure.domain.reason.entity.ReasonGap;
 import com.g1_3.cellsure.domain.reason.repository.GapReasonRepository;
+import com.g1_3.cellsure.domain.reason.repository.ReasonGapRepository;
 import com.g1_3.cellsure.domain.reason.repository.ReasonRevisionRepository;
+import com.g1_3.cellsure.domain.version.service.ReviewStages;
+import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
+import com.g1_3.cellsure.global.error.ErrorDetail;
 import com.g1_3.cellsure.domain.reason.service.ReviewRequestService;
 import com.g1_3.cellsure.domain.user.entity.UserRole;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
@@ -77,6 +82,8 @@ class ReviewRequestServiceTest {
     @Mock UserQueryService userQueryService;
     @Mock OrganizationMemberRepository organizationMemberRepository;
     @Mock AuditEventRepository auditEventRepository;
+    @Mock ReasonGapRepository reasonGapRepository;
+    @Mock ReviewStages reviewStages;
 
     ReviewRequestService service;
     DocumentVersion version;
@@ -87,7 +94,8 @@ class ReviewRequestServiceTest {
     void setUp() {
         service = new ReviewRequestService(documentVersionRepository, ledgerRepository, gapReasonRepository,
                 reasonRevisionRepository, reviewEventRepository, reviewReasonRepository, parsedDataQueryRepository,
-                userQueryService, organizationMemberRepository, auditEventRepository, CLOCK);
+                userQueryService, organizationMemberRepository, auditEventRepository, reasonGapRepository, reviewStages,
+                CLOCK);
         version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
         first = revision(950L, 900L, 2, ReasonKind.ORIGINAL);
         second = revision(960L, 901L, 1, ReasonKind.ORIGINAL);
@@ -107,6 +115,10 @@ class ReviewRequestServiceTest {
                 .thenReturn(List.of(revision(940L, 900L, 1, ReasonKind.ORIGINAL), first, second));
         lenient().when(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID))
                 .thenReturn(Optional.of(PARSE_RUN_ID));
+        lenient().when(reviewStages.stageOf(version)).thenReturn(Stage.REASON_PENDING);
+        lenient().when(reviewStages.exceedingGapCellIds(version)).thenReturn(List.of(301L, 302L));
+        lenient().when(reasonGapRepository.findByReasonRevisionIdInOrderByIdAsc(anyList()))
+                .thenReturn(List.of(ReasonGap.of(950L, 301L), ReasonGap.of(960L, 302L)));
         lenient().when(reviewEventRepository.save(any())).thenAnswer(invocation -> {
             ReviewEvent event = invocation.getArgument(0);
             ReflectionTestUtils.setField(event, "id", 700L);
@@ -148,8 +160,36 @@ class ReviewRequestServiceTest {
     }
 
     @Test
-    void 소명_없는_검토_요청은_정해지지_않아_거부한다() {
-        assertError(new ReviewSubmitRequest(List.of(), 1), WRITER, ErrorCode.DECISION_REQUIRED);
+    void 기준_초과_갭을_모두_소명하지_않으면_REASON_INCOMPLETE와_누락_갭을_알린다() {
+        given(reasonGapRepository.findByReasonRevisionIdInOrderByIdAsc(List.of(950L)))
+                .willReturn(List.of(ReasonGap.of(950L, 301L)));
+
+        assertThatThrownBy(() -> service.submit(VERSION_ID, WRITER, new ReviewSubmitRequest(List.of(950L), 1)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.REASON_INCOMPLETE);
+                    assertThat(e.getDetails()).containsExactly(new ErrorDetail.MissingReason(302L));
+                });
+        verify(reviewEventRepository, never()).save(any());
+        assertThat(first.getSubmittedAt()).isNull();
+    }
+
+    @Test
+    void 소명_없는_검토_요청은_모든_기준_초과_갭이_누락이다() {
+        assertThatThrownBy(() -> service.submit(VERSION_ID, WRITER, new ReviewSubmitRequest(List.of(), 1)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.REASON_INCOMPLETE);
+                    assertThat(e.getDetails()).containsExactly(new ErrorDetail.MissingReason(301L),
+                            new ErrorDetail.MissingReason(302L));
+                });
+    }
+
+    @Test
+    void 소명_전이_아니면_검토_요청은_CONFLICT다() {
+        given(reviewStages.stageOf(version)).willReturn(Stage.IN_QUEUE);
+        assertError(new ReviewSubmitRequest(List.of(950L, 960L), 1), WRITER, ErrorCode.CONFLICT);
+
+        given(reviewStages.stageOf(version)).willReturn(Stage.GAPS_NOT_READY);
+        assertError(new ReviewSubmitRequest(List.of(950L, 960L), 1), WRITER, ErrorCode.CONFLICT);
     }
 
     @Test
@@ -169,12 +209,78 @@ class ReviewRequestServiceTest {
     }
 
     @Test
-    void 대체됨이나_반려된_버전은_다시_검토_큐에_넣지_않는다() {
+    void 대체됨_버전이나_최신이_아닌_반려본은_다시_검토_큐에_넣지_않는다() {
         ReflectionTestUtils.setField(version, "workflowStatus", WorkflowStatus.SUPERSEDED);
-        assertError(new ReviewSubmitRequest(List.of(950L), 1), WRITER, ErrorCode.CONFLICT);
+        assertError(new ReviewSubmitRequest(List.of(950L, 960L), 1), WRITER, ErrorCode.CONFLICT);
 
         ReflectionTestUtils.setField(version, "workflowStatus", WorkflowStatus.REJECTED);
-        assertError(new ReviewSubmitRequest(List.of(950L), 1), WRITER, ErrorCode.CONFLICT);
+        given(reviewStages.isResubmittable(version)).willReturn(false);
+        assertError(new ReviewSubmitRequest(List.of(950L, 960L), 1), WRITER, ErrorCode.CONFLICT);
+    }
+
+    @Test
+    void 최신_반려본은_고친_개정과_직전에_낸_개정을_함께_실어_같은_버전을_다시_검토_대기로_올린다() {
+        OffsetDateTime earlier = givenRejectedAfterSubmitOf(first);
+
+        ReviewDecisionResponse response = service.submit(VERSION_ID, WRITER,
+                new ReviewSubmitRequest(List.of(950L, 960L), 1));
+
+        ArgumentCaptor<ReviewEvent> event = ArgumentCaptor.forClass(ReviewEvent.class);
+        verify(reviewEventRepository).save(event.capture());
+        assertThat(event.getValue().getAction()).isEqualTo(ReviewAction.SUBMIT);
+        assertThat(event.getValue().getFromStatus()).isEqualTo(WorkflowStatus.REJECTED);
+        assertThat(event.getValue().getToStatus()).isEqualTo(WorkflowStatus.PENDING_REVIEW);
+        assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.PENDING_REVIEW);
+        assertThat(response.version().documentVersionId()).isEqualTo(VERSION_ID);
+        assertThat(savedLinks()).extracting(ReviewReason::getReviewEventId, ReviewReason::getOriginalReasonRevisionId)
+                .containsExactly(tuple(700L, 950L), tuple(700L, 960L));
+        assertThat(first.getSubmittedAt()).isEqualTo(earlier);
+        assertThat(second.getSubmittedAt()).isEqualTo(OffsetDateTime.now(CLOCK));
+        verify(auditEventRepository).save(any());
+    }
+
+    @Test
+    void 반려_뒤_소명_하나를_둘로_나누어_다시_요청할_수_있다() {
+        // 900의 원문 945가 301·302를 함께 소명해 제출됐고, 반려 뒤 900은 301만(946), 새 소명 902가 302를(980) 맡는다.
+        ReasonRevision merged = revision(945L, 900L, 1, ReasonKind.ORIGINAL);
+        ReasonRevision narrowed = revision(946L, 900L, 2, ReasonKind.ORIGINAL);
+        ReasonRevision split = revision(980L, 902L, 1, ReasonKind.ORIGINAL);
+        givenRejectedAfterSubmitOf(merged);
+        given(gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(VERSION_ID))
+                .willReturn(List.of(reason(900L, VERSION_ID), reason(902L, VERSION_ID)));
+        given(reasonRevisionRepository.findByGapReasonIdInOrderByGapReasonIdAscRevisionNoAsc(anyList()))
+                .willReturn(List.of(merged, narrowed, split));
+        given(reasonGapRepository.findByReasonRevisionIdInOrderByIdAsc(List.of(946L, 980L)))
+                .willReturn(List.of(ReasonGap.of(946L, 301L), ReasonGap.of(980L, 302L)));
+
+        service.submit(VERSION_ID, WRITER, new ReviewSubmitRequest(List.of(946L, 980L), 1));
+
+        assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.PENDING_REVIEW);
+        assertThat(savedLinks()).extracting(ReviewReason::getGapReasonId, ReviewReason::getOriginalReasonRevisionId)
+                .containsExactly(tuple(900L, 946L), tuple(902L, 980L));
+    }
+
+    @Test
+    void 반려_뒤_일부만_소명한_재요청은_REASON_INCOMPLETE이고_반려를_유지한다() {
+        givenRejectedAfterSubmitOf(first);
+        given(reasonGapRepository.findByReasonRevisionIdInOrderByIdAsc(List.of(950L)))
+                .willReturn(List.of(ReasonGap.of(950L, 301L)));
+
+        assertThatThrownBy(() -> service.submit(VERSION_ID, WRITER, new ReviewSubmitRequest(List.of(950L), 1)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.REASON_INCOMPLETE);
+                    assertThat(e.getDetails()).containsExactly(new ErrorDetail.MissingReason(302L));
+                });
+        verify(reviewEventRepository, never()).save(any());
+        assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.REJECTED);
+    }
+
+    @Test
+    void 반려본_재요청에도_직전_검토_요청에_없던_제출_개정은_다시_싣지_않는다() {
+        givenRejectedAfterSubmitOf(first);
+        ReflectionTestUtils.setField(second, "submittedAt", OffsetDateTime.now(CLOCK).minusDays(3));
+
+        assertError(new ReviewSubmitRequest(List.of(950L, 960L), 1), WRITER, ErrorCode.CONFLICT);
     }
 
     @Test
@@ -206,6 +312,24 @@ class ReviewRequestServiceTest {
         given(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).willReturn("PARSE_ONLY");
 
         assertError(new ReviewSubmitRequest(List.of(950L), 1), WRITER, ErrorCode.INVALID_REQUEST);
+    }
+
+    /** 950을 실은 검토 요청 뒤 반려된 최신 반려본. 960은 반려 뒤 새로 쓴 미제출 개정이다. */
+    private OffsetDateTime givenRejectedAfterSubmitOf(ReasonRevision submitted) {
+        OffsetDateTime earlier = OffsetDateTime.now(CLOCK).minusDays(1);
+        ReflectionTestUtils.setField(submitted, "submittedAt", earlier);
+        DocumentVersion history = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
+        ReviewEvent submit = history.submit(PARSE_RUN_ID, WRITER, earlier);
+        ReflectionTestUtils.setField(submit, "id", 600L);
+        ReviewEvent reject = history.reject(PARSE_RUN_ID, "근거 부족", 8L, earlier);
+        ReflectionTestUtils.setField(reject, "id", 601L);
+        ReflectionTestUtils.setField(version, "workflowStatus", WorkflowStatus.REJECTED);
+        given(reviewStages.isResubmittable(version)).willReturn(true);
+        lenient().when(reviewEventRepository.findByDocumentVersionIdOrderByIdAsc(VERSION_ID))
+                .thenReturn(List.of(submit, reject));
+        lenient().when(reviewReasonRepository.findByReviewEventIdInOrderByIdAsc(List.of(600L)))
+                .thenReturn(List.of(ReviewReason.of(600L, submitted.getGapReasonId(), submitted.getId(), null)));
+        return earlier;
     }
 
     private void assertError(ReviewSubmitRequest request, long actorId, ErrorCode code) {

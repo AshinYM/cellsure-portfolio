@@ -25,13 +25,13 @@ test('검증 지표의 미연결 양식과 실행을 구분한다', async () => 
   renderApp('/validation', 'u-p1', server)
   const row = (await screen.findByRole('rowheader', { name: '판독 정확도' })).closest('tr')!
   expect(within(row).getByText('미연결')).toBeTruthy()
-  expect(within(row).getByText('—')).toBeTruthy()
+  expect(row.querySelector('td.mono')?.textContent).toBe('—')
 })
 
 test('경영기획은 회차 요약에서 검토 요청과 미제출 건을 바로 연다', async () => {
   renderApp('/home')
   const summary = await screen.findByRole('navigation', { name: '제출 상태' })
-  expect(within(summary).getByRole('link', { name: '검토 요청 0건' }).getAttribute('href')).toBe('/submissions?status=mine')
+  expect(within(summary).getByRole('link', { name: '검토 큐 0건' }).getAttribute('href')).toBe('/submissions?status=mine')
   expect(within(summary).getByRole('link', { name: /미제출/ }).getAttribute('href')).toBe('/submissions?status=미제출')
 })
 

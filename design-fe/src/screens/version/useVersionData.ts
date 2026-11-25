@@ -2,6 +2,7 @@ import { api } from '../../api/endpoints'
 import type { Cell, DataRow, GapView, Grid, Lineage, ReasonView, Recognition, Version } from '../../api/schema'
 import { useAsync, type AsyncState } from '../../app/hooks'
 import { REVIEW_ACTION } from '../../domain/codes'
+import { isResubmittable, rejectionGuide, REVIEW_STAGE, reviewStage, type ReviewStage } from '../../domain/reviewStage'
 
 export type VersionData = {
   recognition: Recognition
@@ -54,4 +55,24 @@ export function isReviewRequested(lineage: Lineage, versionId: string): boolean 
 export function approvalEventOf(lineage: Lineage, versionId: string) {
   const revoked = new Set(lineage.review_events.map((e) => e.revoked_review_event_id))
   return lineage.review_events.filter((e) => e.document_version_id === versionId && e.review_event_action === REVIEW_ACTION.APPROVE && !revoked.has(e.review_event_id)).at(-1)
+}
+
+/** 이 버전의 제출 단계(소명 전·검토 큐). 검토 대기가 아니면 null. */
+export function stageOf({ recognition, lineage, gapView }: VersionData): ReviewStage | null {
+  return reviewStage(recognition.version, lineage.review_events, gapView?.gaps ?? [], (gapView?.comparisons.length ?? 0) > 0)
+}
+
+/** 소명을 고쳐 같은 버전으로 검토를 재요청할 수 있는 최신 반려본인지(FN-RS-02·FN-RV-03). */
+export function isResubmittableVersion({ recognition, lineage, gapView }: VersionData): boolean {
+  return isResubmittable(recognition.version, lineage.versions, gapView?.gaps ?? [])
+}
+
+/** 조직 담당자가 소명을 쓰고 고치고 검토를 (재)요청할 수 있는지: 소명 전 또는 최신 반려본. */
+export function canWriteReasons(data: VersionData): boolean {
+  return stageOf(data) === REVIEW_STAGE.REASON_PENDING || isResubmittableVersion(data)
+}
+
+/** 반려본에서 조직이 할 일 안내. 반려가 아니면 null. */
+export function rejectionGuideOf({ recognition, lineage, gapView }: VersionData): string | null {
+  return rejectionGuide(recognition.version, lineage.versions, gapView?.gaps ?? [])
 }

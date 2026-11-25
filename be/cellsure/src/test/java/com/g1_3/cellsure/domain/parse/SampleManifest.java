@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 합성 샘플 세트 폴더의 manifest.csv(AI/Data 11/15·16 세트 구조). CELLSURE_SAMPLE_DIR는 세트 폴더 하나(S01_시연7, S02_연간60)를
+ * 합성 샘플 세트 폴더의 manifest.csv(AI/Data 11/15·16 세트 구조). CELLSURE_SAMPLE_DIR는 세트 폴더 하나(기준 세트 S02_연간60, S01은 11/23 폐기)를
  * 가리키고, 파일 이름·개수·경계 월·비교 기준 파일은 여기서 읽는다.
  */
 record SampleManifest(List<Entry> entries) {

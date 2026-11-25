@@ -213,7 +213,7 @@
     <div class="area" style="flex:1 1 420px;min-width:0;margin-bottom:0"><span class="lbl">흐름 ① 조직 담당자</span>
       <div class="flow">
         <a href="#ui-01">UI-01 로그인</a> → <a href="#ui-09">UI-09 제출 현황</a> → <a href="#ui-03">UI-03 업로드</a> → <a href="#ui-04">UI-04 인식 결과</a> → <a href="#ui-10">UI-10 갭 확인·소명</a> → [검토 요청] → <a href="#ui-09">UI-09</a><br>
-        반려 시: 반려 알림 → <a href="#ui-09">UI-09</a>(사유 확인) → <a href="#ui-03">UI-03</a> 재제출<br>
+        반려 알림 → <a href="#ui-09">UI-09</a>(사유 확인) → 최신 반려본은 <a href="#ui-10">UI-10</a> 소명 수정·검토 재요청 / 엑셀 수정은 <a href="#ui-03">UI-03</a> 새 버전 제출<br>
         Ping 메일 링크 → <a href="#ui-01">UI-01</a> → <a href="#ui-10">UI-10</a><br>
         첨부2·3: <a href="#ui-03">UI-03</a> → <a href="#ui-04">UI-04</a>에서 끝(갭·소명 흐름 없음)<br>
         MVP-1만 있을 때 첫 화면: <a href="#ui-05">UI-05 원장·계보</a>
@@ -641,7 +641,7 @@
     <div class="body states"><h4>상태별 표시</h4><div class="stategrid">
       <div class="state"><b>회차 없음</b>조회할 회차가 없습니다.</div>
       <div class="state"><b>제출 대상 없음</b>선택한 회차의 제출 대상이 없습니다.</div>
-      <div class="state"><b>반려 행</b>반려 사유를 행에 펼쳐 보임</div>
+      <div class="state"><b>반려 행</b>반려 사유를 표시합니다. 최신 반려본은 “반려 · 조직 차례”로 표시하고 <a href="#ui-10">소명 수정</a>으로 연결합니다.</div>
       <div class="state"><b>Ping 발송 실패</b>"발송 실패" 표시(갭 발생과 발송 성공은 다른 사건)</div>
       <div class="state"><b>구분</b>업로드 실패 · 반려 · 확인 필요 칸을 같은 표시로 섞지 않음(FN-RV-04)</div>
     </div></div>
@@ -709,8 +709,8 @@
     </div>
     <div class="body states"><h4>상태별 표시</h4><div class="stategrid">
       <div class="state"><b>갭 계산 상태</b>기준 초과 갭 0건이면 <span class="tbd">검토 큐</span>, 비교가 아직 없으면 <span class="tbd">갭 계산 전</span>이라 소명·검토 요청을 기다립니다.</div>
-      <div class="state"><b>반려된 버전</b>읽기 전용 + 반려 사유 + <a href="#ui-03">새 버전 올리기</a></div>
-      <div class="state"><b>검토 요청 후</b>조직 소명은 읽기 전용입니다. 수정이 필요하면 반려 후 새 버전으로 제출합니다. <span class="tbd">FR-M3-14</span></div>
+      <div class="state"><b>반려 · 조직 차례</b>같은 회차 제출 대상의 최신 반려본은 반려 사유를 보고 소명을 수정한 뒤 [검토 재요청]을 누릅니다. 이전 반려본은 읽기 전용입니다. 엑셀을 고쳤으면 <a href="#ui-03">새 버전 올리기</a></div>
+      <div class="state"><b>검토 요청 후</b>검토 큐의 조직 소명은 읽기 전용입니다. 반려 후 최신 버전이면 소명을 수정해 검토를 재요청할 수 있습니다. <span class="tbd">FR-M3-14</span></div>
       <div class="state"><b>대체됨 / 권한 없음</b>읽기 전용 / 다른 조직</div>
       <div class="state"><b>한 셀 두 종류 갭</b><i class="t">계</i><i class="t">추</i> 둘 다 표시. 요약 금액 규칙 <span class="tbd">TBD(D-06)</span></div>
     </div></div>
@@ -784,7 +784,7 @@
     <div class="body states"><h4>상태별 표시</h4><div class="stategrid">
       <div class="state"><b>검토 큐 조건</b>회차 없는 연초 기준선과 갭 비교 후 기준 초과 갭 0건은 소명 없이 판단할 수 있습니다. 정리본 작성·승인·반려는 <span class="tbd">검토 큐</span>에서만 가능합니다. 소명을 누르면 제출 상태와 무관하게 연결 셀이 강조됩니다.</div>
       <div class="state"><b>대체됨</b>판단 버튼 없음, "검토 큐에서 빠짐"</div>
-      <div class="state"><b>반려 완료</b>읽기 전용, 재제출 대기</div>
+      <div class="state"><b>반려 완료</b>경영기획 화면은 읽기 전용입니다. 같은 버전의 검토 재요청이 수락되면 검토 큐에서 다시 판단합니다.</div>
       <div class="state"><b>자기가 올린 파일</b>[승인]·[반려] 비활성 + "올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다." (11/9)</div>
       <div class="state"><b>저장 충돌 / 권한 없음</b>-</div>
     </div></div>

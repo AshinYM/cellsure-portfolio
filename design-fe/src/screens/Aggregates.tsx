@@ -125,8 +125,8 @@ function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment
     event.preventDefault()
     void save.run(async () => {
       // 새 개정이 이전 개정을 통째로 바꾸는지 합치는지 계약에 없다. 어느 쪽이어도 다른 달 값이 사라지지 않게 현재 항목 전체를 보낸다.
-      const kept = (adjustments[0]?.items ?? []).filter((item) => item.adjustment_item_period_month !== `${month}-01`).map((item) => ({ adjustment_item_period_month: item.adjustment_item_period_month, adjustment_item_amount: item.adjustment_item_amount, adjustment_item_reason: item.adjustment_item_reason }))
-      await api.saveAdjustments(cycleId, { items: [...kept, { adjustment_item_period_month: `${month}-01`, adjustment_item_amount: amount, adjustment_item_reason: reason.trim() }] })
+      const kept = (adjustments[0]?.items ?? []).filter((item) => item.adjustment_item_period_month !== month).map((item) => ({ adjustment_item_period_month: item.adjustment_item_period_month, adjustment_item_amount: item.adjustment_item_amount, adjustment_item_reason: item.adjustment_item_reason }))
+      await api.saveAdjustments(cycleId, { items: [...kept, { adjustment_item_period_month: month, adjustment_item_amount: amount, adjustment_item_reason: reason.trim() }] })
       setMonth(''); setAmount(''); setReason('')
       notify('Contingency를 반영했습니다. 위 집계에 바로 적용됩니다.')
       reload()
@@ -162,13 +162,18 @@ function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment
   )
 }
 
-function Consolidated({ consolidated, account }: { consolidated: ConsolidatedAggregate; account: string }) {
+/** 연결 합산은 BE가 별도 연결 계정 키로 준다. 전사 집계 계정과 키가 같으면 그 계정으로 시작하고, 아니면 연결 계정에서 고른다. */
+function Consolidated({ consolidated, account: aggregateAccount }: { consolidated: ConsolidatedAggregate; account: string }) {
+  const accounts = accountsOf(consolidated.values)
+  const [chosen, setChosen] = useState('')
+  const account = [chosen, aggregateAccount].find((key) => accounts.includes(key)) ?? accounts[0] ?? ''
   const months = monthsOf(consolidated.values)
   const row = (title: string, key: 'separate_amount' | 'subsidiary_amount' | 'consolidated_amount', className?: string) => (
     <tr className={className}><th scope="row">{title}</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(consolidated.values, account, m)?.[key])}</td>)}</tr>
   )
   return (
     <>
+      {accounts.length > 0 && <div className="filters"><AccountSelect label="연결 계정" accounts={accounts} value={account} onChange={setChosen} /></div>}
       <Banner tone="info"><span><b>내부거래 소거 전</b> — 소거 자료가 없어 별도 합계에 자회사(첨부2) 값을 그대로 더했습니다. Contingency는 넣지 않았습니다.</span></Banner>
       <div className="table-wrap">
         <table className="data">
@@ -196,23 +201,32 @@ const AGGREGATE_PAGE = {
   purpose: '승인 금액 합계와 월별 전사 조정을 확인합니다.',
 }
 
+/** 내보낼 수 있는 승인본. BE는 D-07이 정해질 때까지 한 번에 승인 사건 하나만 받는다(ExportService). */
+const exportable = (aggregate: AggregateView) => aggregate.used_versions.flatMap((u) => (u.review_event && u.version ? [{ eventId: u.review_event.review_event_id, ledger: u.ledger, versionNo: u.version.document_version_version_no }] : []))
+
 function AggregateWorkspace({ cycleId }: { cycleId: string }) {
+  const { orgName } = useSession()
   const [chosenAccount, setAccount] = useState('')
+  const [chosenExport, setChosenExport] = useState('')
   const exporting = useAction()
   const state = useAsync<Loaded>(async () => {
     const [aggregate, adjustments, consolidated, submissions] = await Promise.all([api.aggregates(cycleId), api.adjustments(cycleId), api.consolidated(cycleId), api.submissions(cycleId)])
     return { aggregate, adjustments, consolidated, submissions }
   }, [cycleId])
-  const exportXlsx = (aggregate: AggregateView) => exporting.run(async () => {
-    const eventIds = aggregate.used_versions.flatMap((u) => (u.review_event ? [u.review_event.review_event_id] : []))
-    saveBlob(await api.exportXlsx({ review_event_ids: eventIds }), 'cellsure-approved.xlsx')
+  const exportXlsx = (eventId: string) => exporting.run(async () => {
+    saveBlob(await api.exportXlsx({ review_event_ids: [eventId] }), 'cellsure-approved.xlsx')
   })
+  const choices = state.data ? exportable(state.data.aggregate) : []
+  const exportId = choices.some((c) => c.eventId === chosenExport) ? chosenExport : (choices[0]?.eventId ?? '')
   return (
     <Page
       {...AGGREGATE_PAGE}
       actions={state.data && <>
         <Link className="btn" to="/scenarios">이 집계를 시나리오로 저장</Link>
-        <button type="button" className="btn primary" disabled={exporting.busy} onClick={() => exportXlsx(state.data!.aggregate)}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
+        <select aria-label="내보낼 승인본" value={exportId} onChange={(event) => setChosenExport(event.target.value)} disabled={choices.length === 0}>
+          {choices.map((c) => <option key={c.eventId} value={c.eventId}>{orgName(c.ledger.organization_id)} · v{c.versionNo}</option>)}
+        </select>
+        <button type="button" className="btn primary" disabled={exporting.busy || !exportId} onClick={() => exportXlsx(exportId)}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
       </>}
     >
       {exporting.error && <Banner><span><b>내보내지 못했습니다.</b> {exporting.error}</span></Banner>}
@@ -227,7 +241,7 @@ function AggregateWorkspace({ cycleId }: { cycleId: string }) {
             {data.aggregate.organization_values?.length ? <Composition data={data} account={account} /> : null}
             <div style={{ height: 12 }} />
             <AggregateTable data={data} account={account} />
-            <p className="hint muted" style={{ marginTop: 6 }}>금액 단위는 천원입니다. 내보내기는 승인 숫자를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>
+            <p className="hint muted" style={{ marginTop: 6 }}>금액 단위는 천원입니다. 내보내기는 고른 조직의 승인본 하나를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>
             <section className="section">
               <h2>Contingency<small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>
               <Contingency adjustments={data.adjustments} cycleId={cycleId} reload={state.reload} />

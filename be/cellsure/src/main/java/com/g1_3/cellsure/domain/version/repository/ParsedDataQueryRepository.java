@@ -26,6 +26,12 @@ public interface ParsedDataQueryRepository {
 
     Optional<ParseRunResponse> findParseRun(@Param("parseRunId") Long parseRunId);
 
+    /** 이 실행을 현재로 둔 갭 비교가 저장됐는지(갭 계산이 끝났는지). */
+    boolean hasGapComparison(@Param("parseRunId") Long parseRunId);
+
+    /** 이 실행의 갭 비교(계획 대비·추정 변경)에서 기준을 넘은 갭 셀 ID, 오름차순. */
+    List<Long> findExceedingGapCellIds(@Param("parseRunId") Long parseRunId);
+
     /**
      * 한 실행의 셀과 그 행의 의미 키. accountKey·month가 null이면 거르지 않는다.
      * month는 그 달 한 달을 기간으로 갖는 칸만 고른다.
