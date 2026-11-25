@@ -3,6 +3,7 @@
 import asyncio
 import time
 import unittest
+from unittest import mock
 
 from starlette.testclient import TestClient
 
@@ -115,6 +116,26 @@ class A2ATest(unittest.TestCase):
     def test_소명_보완_Agent는_결정_도구를_쓰지_못한다(self):
         self.assertIn("get_review_history", dept_agent.REVISER_TOOLS)
         self.assertNotIn("propose_review_decision", dept_agent.REVISER_TOOLS)
+
+    def test_보완_상태는_코드가_정한다(self):
+        proposed = {"trace": [{"tool": "propose_reason_submission", "args": {}, "result": '{"pending_id": 1}'}],
+                    "resubmitted_version": "2"}
+        self.assertEqual(dept_agent.final_status(proposed), "PROPOSED")
+        self.assertEqual(dept_agent.final_status({"trace": [], "resubmitted_version": None}), "NEEDS_REUPLOAD")
+        self.assertEqual(dept_agent.final_status({"trace": [], "resubmitted_version": "2"}), "NEEDS_INPUT")
+
+    def test_다시_올린_버전은_반려된_버전이_아닌_검토_대기_버전이다(self):
+        with mock.patch.object(dept_agent.tools, "list_open_submissions", return_value=[
+                {"latest_document_version_id": "5", "latest_status": "PENDING_REVIEW"}]):
+            self.assertEqual(dept_agent.resubmitted_version(None, "4"), "5")
+            self.assertIsNone(dept_agent.resubmitted_version(None, "5"))
+        with mock.patch.object(dept_agent.tools, "list_open_submissions", return_value=[
+                {"latest_document_version_id": "4", "latest_status": "REJECTED"}]):
+            self.assertIsNone(dept_agent.resubmitted_version(None, "4"))
+
+    def test_확인_필요_항목은_코드가_질문으로_뽑는다(self):
+        answer = "질문: 없음\n초안: [확인 필요: 계약명] 때문이며 [확인 필요: 지속 여부]이고 [확인 필요: 계약명]"
+        self.assertEqual(dept_agent.placeholder_questions(answer), ["계약명", "지속 여부"])
 
     def test_보완_결과_상태를_답에서_읽는다(self):
         self.assertEqual(dept_agent.status_of("상태: 제안함(pending_id=3)"), "PROPOSED")

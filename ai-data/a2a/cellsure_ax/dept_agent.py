@@ -41,13 +41,17 @@ REVISER_PROMPT = """너는 CellSure {dept} 부서 담당자를 돕는 '소명 �
 CellSure 규칙: 반려된 버전에는 소명을 다시 쓸 수 없고, 같은 회차에 파일을 다시 올린 새 버전에 소명을 쓴다.
 
 할 일
-1. 요청에 반려 사유와 이전 소명이 들어 있다. get_gaps로 갭을 읽는다.
+1. 요청에 반려 사유·이전 소명·다시 올린 버전(갭 포함)이 들어 있다. 필요하면 get_gaps로 더 읽는다.
 2. 반려 사유를 항목별로 나누고, 각 항목을 메운 보완 초안을 쓴다.
    - 첫 문장: 시트·계정·기간·비교 기준·증감액(천원)·증감률. 숫자는 도구 결과 그대로.
-   - 담당자만 아는 사실(구체적 원인, 계약·거래명, 시점, 지속 여부 등)이 이전 소명에 없으면 지어내지 말고
+   - 요청에 "담당자가 보충한 사실"이 있으면 그 사실을 쓴다.
+   - 담당자만 아는 사실(구체적 원인, 계약·거래명, 시점, 지속 여부 등)이 이전 소명·보충 사실에 없으면 지어내지 말고
      "[확인 필요: 무엇]"으로 남긴다.
-3. list_open_submissions로 같은 원장에 다시 올린 검토 대기(PENDING_REVIEW) 버전이 있는지 본다.
-   - 있고 초안에 [확인 필요]가 하나도 없으면: 그 버전의 get_gaps로 갭 ID를 확인해 propose_reason_submission으로 제안한다.
+   - 반려 사유 항목마다 근거가 이전 소명이나 보충 사실에 있어야 한다. 없으면 추정해서 쓰지 말고("영향은 크지 않을 것으로
+     보입니다" 같은 짐작 금지) [확인 필요]로 남긴다. 보충 사실로 충분한 항목에는 추가 근거를 요구하지 않는다.
+3. 다시 올린 버전(resubmitted_version)은 요청에 들어 있다.
+   - null이면 제안하지 않는다(상태: 재업로드 필요).
+   - 있고 초안에 [확인 필요]가 하나도 없으면: 그 버전의 gap_cell_id(이전 버전 ID가 아님)로 propose_reason_submission을 부른다.
    - 그 밖에는 제안하지 않는다.
 4. 마지막 답 형식
    상태: 제안함(pending_id=…) | 정보 필요 | 재업로드 필요
@@ -64,6 +68,55 @@ def status_of(answer):
     if re.search(r"상태:\s*재업로드", answer or ""):
         return "NEEDS_REUPLOAD"
     return "NEEDS_INPUT"
+
+
+async def revise(api, user, version, department, facts=None, agent_name="dept-agent/reason-reviser",
+                 server=None, verbose=True):
+    """소명 보완 기능 Agent 한 번 실행. A2A handler와 평가(10장)가 같은 함수를 쓴다.
+    facts: 담당자가 보충한 사실(선택). 없으면 Agent는 담당자만 아는 사실을 [확인 필요]로 남긴다."""
+    # 꼭 필요한 맥락은 Agent가 도구를 부르길 기대하지 않고 코드가 먼저 읽어 넘긴다(8장).
+    rejections = [e for e in tools.get_review_history(api, version) if e["action"] == "REJECT"]
+    previous = tools.get_reasons(api, version)
+    # 10장: 다시 올린 검토 대기 버전이 있는지도 코드가 정한다. 평가에서 Agent가 이 판단을 자주 틀렸다.
+    resubmission = resubmitted_version(api, version)
+    context = json.dumps({"rejection": rejections[-1] if rejections else None, "previous_reasons": previous,
+                          "resubmitted_version": resubmission and tools.get_gaps(api, resubmission)},
+                         ensure_ascii=False)
+    question = f"버전 {version}의 소명이 반려됐다. 반려 사유를 반영해 보완해라.\n반려 정보·이전 소명·다시 올린 버전: {context}"
+    if facts:
+        question += f"\n담당자가 보충한 사실: {facts}"
+    out = await run(question, user, system_prompt=REVISER_PROMPT.format(dept=department), agent_name=agent_name,
+                    allowed_tools=REVISER_TOOLS, verbose=verbose, server=server)
+    out["question"] = question   # 평가가 '입력에 있던 숫자'를 판단할 근거
+    out["resubmitted_version"] = resubmission
+    out["status"] = final_status(out)
+    return out
+
+
+def resubmitted_version(api, rejected_version):
+    """같은 회차에 다시 올린 검토 대기 버전 ID(없으면 None). 부서 담당자는 자기 조직 원장만 본다."""
+    for s in tools.list_open_submissions(api):
+        latest = s["latest_document_version_id"]
+        if s["latest_status"] == "PENDING_REVIEW" and latest and str(latest) != str(rejected_version):
+            return str(latest)
+    return None
+
+
+def placeholder_questions(answer):
+    """초안의 [확인 필요: …]를 담당자 질문 목록으로. Agent가 '질문: 없음'이라고 해도 코드가 질문을 만든다(10장)."""
+    seen = []
+    for q in re.findall(r"\[확인 필요[:：]?\s*([^\]]+)\]", answer or ""):
+        q = q.strip()
+        if q and q not in seen:
+            seen.append(q)
+    return seen
+
+
+def final_status(out):
+    """상태는 코드가 정한다: 실제 제안 있음 → PROPOSED, 다시 올린 버전 없음 → NEEDS_REUPLOAD, 그 밖 → NEEDS_INPUT."""
+    if real_proposals(out["trace"]):
+        return "PROPOSED"
+    return "NEEDS_REUPLOAD" if out.get("resubmitted_version") is None else "NEEDS_INPUT"
 
 
 def card_for(dept, base_url=BASE_URL):
@@ -113,22 +166,16 @@ class DeptAgent:
             a2a.set_state(task, "rejected", f"버전 {version}은 {departments.display_name(self.dept)} 원장이 아닙니다.")
             return
 
-        # 꼭 필요한 맥락은 Agent가 도구를 부르길 기대하지 않고 코드가 먼저 읽어 넘긴다(8장).
-        rejections = [e for e in tools.get_review_history(api, version) if e["action"] == "REJECT"]
-        previous = tools.get_reasons(api, version)
-        context = json.dumps({"rejection": rejections[-1] if rejections else None, "previous_reasons": previous},
-                             ensure_ascii=False)
-        out = await run(f"버전 {version}의 소명이 반려됐다. 반려 사유를 반영해 보완해라.\n반려 정보와 이전 소명: {context}",
-                        user, system_prompt=REVISER_PROMPT.format(dept=departments.display_name(self.dept)),
-                        agent_name=f"dept-agent/{self.dept['slug']}/reason-reviser",
-                        allowed_tools=REVISER_TOOLS, verbose=True)
+        out = await revise(api, user, version, departments.display_name(self.dept), facts=data.get("facts"),
+                           agent_name=f"dept-agent/{self.dept['slug']}/reason-reviser")
         proposals = real_proposals(out["trace"])
         a2a.add_artifact(task, "revision_draft", [
             a2a.text_part(out["answer"] or out.get("error", "")),
             a2a.data_part({"department": departments.display_name(self.dept),
                            "rejected_document_version_id": version,
                            # 상태도 답이 아니라 실제 제안 여부로 정한다
-                           "status": "PROPOSED" if proposals else status_of(out["answer"]).replace("PROPOSED", "NEEDS_INPUT"),
+                           "status": out["status"],
+                           "questions": placeholder_questions(out["answer"]),
                            "proposed_on": proposals[-1]["args"]["document_version_id"] if proposals else None,
                            "pending_id": proposals[-1]["pending_id"] if proposals else None,
                            "warnings": check_claims(out["answer"], out["trace"]),

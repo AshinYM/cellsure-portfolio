@@ -1,0 +1,85 @@
+"""10장: 평가용 가짜 BE. 사례(case) 하나를 BE 응답 모양으로 바꿔 돌려준다.
+
+평가에서 바꾸는 것은 BE뿐이다. MCP 서버·도구 입구 검사·확인 대기 저장소·프롬프트는 실제 코드를 그대로 쓴다.
+→ 점수는 '실제로 돌아가는 Agent'의 점수다. BE 상태를 바꾸지 않고, 같은 사례를 몇 번이든 다시 돌릴 수 있다.
+
+사례 모양(evals/cases_*.json)
+  versions: [{id, status, ledger_id?, gaps:[{id, account, delta, rate, comparison?, sheet?}],
+              reasons:[{content, gaps:[gap id…], submitted?}], history:[{action, comment}]}]
+금액 단위는 천원. 계정·조직 코드는 가짜(A1000, ORG-X)만 쓴다.
+"""
+
+from cellsure_ax.cellsure_api import ApiError
+
+SHEET = "OpEx_세부_IFRS15後"
+COMPARISON_IDS = {"PREVIOUS_VS_CURRENT": "1", "PLAN_VS_CURRENT": "2"}
+
+
+def _gap(g):
+    period = g.get("period", "2026-02-01|2026-02-28")
+    return {
+        "gap_cell_id": str(g["id"]),
+        "gap_comparison_id": COMPARISON_IDS[g.get("comparison", "PREVIOUS_VS_CURRENT")],
+        "gap_cell_match_key": f"{g.get('sheet', SHEET)}|ORG-X|{g['account']}|{g.get('row', 'R1')}|{period}",
+        "gap_cell_change_kind": "CHANGED",
+        "gap_cell_delta_value": str(g["delta"]),
+        "gap_cell_delta_rate": None if g.get("rate") is None else str(g["rate"]),
+        "gap_cell_exceeds_threshold": True,
+    }
+
+
+class FakeCellSure:
+    """CellSureApi와 같은 모양(user_id, get). 사례의 버전들만 안다."""
+
+    def __init__(self, case, user_id="eval-user"):
+        self.case = case
+        self.user_id = str(user_id)
+        self.versions = {str(v["id"]): v for v in case["versions"]}
+
+    def __call__(self, user_id):   # mcp_server가 CellSureApi(user)처럼 부를 수 있게
+        return FakeCellSure(self.case, user_id)
+
+    def get(self, path):
+        path, _, _ = path.partition("?")
+        if path == "/cycles":
+            return [{"collection_cycle_id": "1", "collection_cycle_status": "OPEN",
+                     "collection_cycle_collection_month": "2026-02-01", "collection_cycle_due_at": "2026-03-10T00:00:00Z"}]
+        if path == "/submissions":
+            vs = list(self.versions.values())
+            return [{"ledger": {"ledger_name": self.case.get("ledger_name", "조직X 첨부1 2026")},
+                     "versions": [{"document_version_id": str(v["id"]), "document_version_version_no": i + 1,
+                                   "document_version_workflow_status": v["status"]} for i, v in enumerate(vs)],
+                     "gaps": [{"gap_cell_exceeds_threshold": True} for g in vs[-1]["gaps"]],
+                     "notifications": [], "reasons": vs[-1].get("reasons", [])}]
+        parts = path.strip("/").split("/")
+        if len(parts) == 3 and parts[0] == "versions":
+            v = self.versions.get(parts[1])
+            if v is None:
+                raise ApiError(404, "NOT_FOUND", "대상을 찾을 수 없습니다.")
+            return getattr(self, "_" + parts[2].replace("-", "_"))(v)
+        raise ApiError(404, "NOT_FOUND", f"가짜 BE가 모르는 경로: {path}")
+
+    def post(self, path, body=None):
+        raise ApiError(400, "EVAL_READ_ONLY", "평가 중에는 BE를 바꾸지 않습니다.")
+
+    @staticmethod
+    def _gaps(v):
+        return {"version": {"document_version_id": str(v["id"]), "ledger_id": str(v.get("ledger_id", "7001")),
+                            "document_version_workflow_status": v["status"]},
+                "comparisons": [{"gap_comparison_id": i, "gap_comparison_comparison_kind": k}
+                                for k, i in COMPARISON_IDS.items()],
+                "gaps": [_gap(g) for g in v["gaps"]]}
+
+    @staticmethod
+    def _reasons(v):
+        return [{"reason": {"gap_reason_id": str(900 + i)},
+                 "revisions": [{"reason_revision_revision_no": 1, "reason_revision_content": r["content"],
+                                "reason_revision_submitted_at": "2026-03-02T00:00:00Z" if r.get("submitted", True) else None}],
+                 "links": [{"gap_cell_id": str(g)} for g in r["gaps"]]}
+                for i, r in enumerate(v.get("reasons", []))]
+
+    @staticmethod
+    def _review_history(v):
+        return {"events": [{"review_event_action": e["action"], "review_event_to_status": e.get("to_status"),
+                            "review_event_review_comment": e.get("comment"), "review_event_acted_at": "2026-03-03T00:00:00Z"}
+                           for e in v.get("history", [])]}

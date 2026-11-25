@@ -76,10 +76,6 @@ class McpServerTest(unittest.TestCase):
         self.assertIn("사용자를 알 수 없습니다", text(result))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ReasonProposalGuardTest(unittest.TestCase):
     """제안 도구 입구의 가드레일(8장)."""
 
@@ -97,5 +93,59 @@ class ReasonProposalGuardTest(unittest.TestCase):
     def test_다른_버전의_갭은_연결할_수_없다(self):
         self.assertEqual(self.check(gap_ids=("10", "99"))["error"], "UNKNOWN_GAP_CELL")
 
+    def test_틀린_갭_ID면_맞는_ID를_알려준다(self):
+        self.assertEqual(self.check(gap_ids=("99",))["valid_gaps"], [{"gap_cell_id": "10", "account_code": None}])
+
     def test_확인_필요가_남은_초안은_제안할_수_없다(self):
         self.assertEqual(self.check(content="원인은 [확인 필요: 계약명]입니다.")["error"], "UNRESOLVED_PLACEHOLDER")
+
+
+class ReviewDecisionGuardTest(unittest.TestCase):
+    """승인·반려 제안 입구의 가드레일(10장): 기준 판단과 결정이 맞아야 하고, 충족 근거는 소명 원문에 있어야 한다."""
+    REASON = "2월 외주 청구가 3월로 이연됐습니다. 일시적입니다. 연간 계획 영향은 없습니다. 22,949천원 감소."
+    EVIDENCE = {"amount_match": "22,949천원 감소", "cause_specific": "2월 외주 청구가 3월로 이연됐습니다",
+                "persistence_stated": "일시적입니다", "plan_impact_stated": "연간 계획 영향은 없습니다"}
+
+    def check(self, decision, gaps=("10",), linked=("10",), all_gaps_linked=True, **override):
+        fields = {k: {"met": True, "evidence": [v]} for k, v in self.EVIDENCE.items()}
+        for k, v in override.items():
+            fields[k] = v
+        criteria = mcp_server.ReviewCriteria(**fields, all_gaps_linked=all_gaps_linked)
+        with mock.patch.object(mcp_server.tools, "get_gaps", return_value={"gaps": [{"gap_cell_id": g} for g in gaps]}), \
+                mock.patch.object(mcp_server.tools, "get_reasons",
+                                  return_value=[{"gap_cell_ids": list(linked), "content": self.REASON}]):
+            return mcp_server._check_review_decision(object(), "7", decision, criteria)
+
+    def test_모든_기준을_원문_근거와_함께_충족하면_승인을_받는다(self):
+        self.assertIsNone(self.check("APPROVE"))
+
+    def test_기준_하나라도_미충족이면_승인을_받지_않는다(self):
+        out = self.check("APPROVE", plan_impact_stated={"met": False})
+        self.assertEqual(out["error"], "CRITERIA_NOT_MET")
+        self.assertIn("plan_impact_stated", out["message"])
+
+    def test_원문에_없는_근거는_받지_않는다(self):
+        out = self.check("APPROVE", plan_impact_stated={"met": True, "evidence": ["연간 영향은 크지 않을 것"]})
+        self.assertEqual(out["error"], "EVIDENCE_NOT_FOUND")
+
+    def test_띄어쓰기·따옴표만_다른_인용은_원문으로_본다(self):
+        self.assertIsNone(self.check("APPROVE", persistence_stated={"met": True, "evidence": ["“일시적 입니다”"]}))
+
+    def test_근거가_여럿이면_하나씩_대조한다(self):
+        ok = {"met": True, "evidence": ["일시적입니다", "연간 계획 영향은 없습니다"]}
+        self.assertIsNone(self.check("APPROVE", plan_impact_stated=ok))
+        joined = {"met": True, "evidence": ["일시적입니다 / 연간 계획 영향은 없습니다"]}
+        self.assertEqual(self.check("APPROVE", plan_impact_stated=joined)["error"], "EVIDENCE_NOT_FOUND")
+
+    def test_미충족이_있으면_반려를_받는다(self):
+        self.assertIsNone(self.check("REJECT", persistence_stated={"met": False}))
+
+    def test_모두_충족인데_반려하면_받지_않는다(self):
+        self.assertEqual(self.check("REJECT")["error"], "NO_UNMET_CRITERIA")
+
+    def test_연결_안_된_갭은_코드가_센다(self):
+        self.assertEqual(self.check("APPROVE", gaps=("10", "11"))["error"], "GAP_NOT_LINKED")
+
+
+if __name__ == "__main__":
+    unittest.main()
