@@ -241,6 +241,71 @@ class ReasonServiceTest {
     }
 
     @Test
+    void 제출_대상의_최신_반려본은_소명을_고칠_수_있다() {
+        ReflectionTestUtils.setField(version, "workflowStatus", WorkflowStatus.REJECTED);
+        given(reviewStages.isResubmittable(version)).willReturn(true);
+        GapReason own = reason(900L, VERSION_ID);
+        given(gapReasonRepository.findById(900L)).willReturn(Optional.of(own));
+        given(gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(VERSION_ID)).willReturn(List.of(own));
+        given(reasonRevisionRepository.findByGapReasonIdInOrderByGapReasonIdAscRevisionNoAsc(List.of(900L)))
+                .willReturn(List.of(revision(950L, 900L, 1, ReasonKind.ORIGINAL)));
+
+        service.revise(900L, WRITER, new ReasonRequest("반려 사유를 반영한 보완", List.of(301L)));
+
+        ArgumentCaptor<ReasonRevision> revision = ArgumentCaptor.forClass(ReasonRevision.class);
+        verify(reasonRevisionRepository).save(revision.capture());
+        assertThat(revision.getValue().getRevisionNo()).isEqualTo(2);
+        assertThat(revision.getValue().getContent()).isEqualTo("반려 사유를 반영한 보완");
+        assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.REJECTED);
+    }
+
+    @Test
+    void 최신이_아닌_반려본이나_대체됨_버전의_소명은_고칠_수_없다() {
+        given(gapReasonRepository.findById(900L)).willReturn(Optional.of(reason(900L, VERSION_ID)));
+        for (WorkflowStatus status : List.of(WorkflowStatus.REJECTED, WorkflowStatus.SUPERSEDED)) {
+            ReflectionTestUtils.setField(version, "workflowStatus", status);
+            lenient().when(reviewStages.isResubmittable(version)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.revise(900L, WRITER, new ReasonRequest("사유", List.of(301L))))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CONFLICT));
+        }
+        verify(reasonRevisionRepository, never()).save(any());
+    }
+
+    @Test
+    void 제출_대상의_최신_반려본에는_새_소명을_쓸_수_있다() {
+        ReflectionTestUtils.setField(version, "workflowStatus", WorkflowStatus.REJECTED);
+        given(reviewStages.isResubmittable(version)).willReturn(true);
+
+        service.create(VERSION_ID, WRITER, new ReasonRequest("따로 소명하라는 반려에 따른 분리", List.of(302L)));
+
+        ArgumentCaptor<ReasonRevision> revision = ArgumentCaptor.forClass(ReasonRevision.class);
+        verify(reasonRevisionRepository).save(revision.capture());
+        assertThat(revision.getValue().getRevisionNo()).isEqualTo(1);
+        assertThat(savedLinks()).extracting(ReasonGap::getGapCellId).containsExactly(302L);
+        assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.REJECTED);
+    }
+
+    @Test
+    void 소명할_갭이_없거나_최신이_아닌_반려본에는_새_소명을_쓸_수_없다() {
+        // 기준 초과 갭 0건 반려본·반려된 기준선·최신 아닌 반려본은 모두 isResubmittable이 false다(ReviewStagesTest)
+        ReflectionTestUtils.setField(version, "workflowStatus", WorkflowStatus.REJECTED);
+        lenient().when(reviewStages.isResubmittable(version)).thenReturn(false);
+
+        assertRejected(new ReasonRequest("사유", List.of(301L)), ErrorCode.CONFLICT);
+    }
+
+    @Test
+    void 반려본에는_정리본을_쓰지_않는다() {
+        ReflectionTestUtils.setField(version, "workflowStatus", WorkflowStatus.REJECTED);
+        lenient().when(reviewStages.isResubmittable(version)).thenReturn(true);
+        given(gapReasonRepository.findById(900L)).willReturn(Optional.of(reason(900L, VERSION_ID)));
+
+        assertPlanningRejected(new PlanningRevisionRequest(950L, "정리"), ErrorCode.CONFLICT);
+    }
+
+    @Test
     void 첨부2_3에는_소명을_쓰지_않는다() {
         given(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).willReturn("PARSE_ONLY");
 

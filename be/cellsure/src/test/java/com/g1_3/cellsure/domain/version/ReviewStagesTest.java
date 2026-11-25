@@ -2,6 +2,7 @@ package com.g1_3.cellsure.domain.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -16,6 +17,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.ReviewAction;
 import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
+import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository;
 import com.g1_3.cellsure.domain.version.repository.ReviewEventRepository;
 import com.g1_3.cellsure.domain.version.service.ReviewStages;
@@ -30,9 +32,24 @@ class ReviewStagesTest {
 
     @Mock ReviewEventRepository reviewEventRepository;
     @Mock ParsedDataQueryRepository parsedDataQueryRepository;
+    @Mock DocumentVersionRepository documentVersionRepository;
 
     ReviewStages stages() {
-        return new ReviewStages(reviewEventRepository, parsedDataQueryRepository);
+        return new ReviewStages(reviewEventRepository, parsedDataQueryRepository, documentVersionRepository);
+    }
+
+    static DocumentVersion rejected(Long cycleTargetId) {
+        DocumentVersion version = version(cycleTargetId);
+        ReflectionTestUtils.setField(version, "workflowStatus", WorkflowStatus.REJECTED);
+        return version;
+    }
+
+    void givenRejectedWith(List<Long> exceeding, boolean newerInTarget) {
+        lenient().when(documentVersionRepository.existsByCycleTargetIdAndVersionNoGreaterThan(70L, 3))
+                .thenReturn(newerInTarget);
+        lenient().when(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID))
+                .thenReturn(Optional.of(RUN_ID));
+        lenient().when(parsedDataQueryRepository.findExceedingGapCellIds(RUN_ID)).thenReturn(exceeding);
     }
 
     static DocumentVersion version(Long cycleTargetId) {
@@ -94,6 +111,40 @@ class ReviewStagesTest {
         given(parsedDataQueryRepository.findLatestSucceededParseRunId(VERSION_ID)).willReturn(Optional.empty());
 
         assertThat(stages().stageOf(version(70L))).isEqualTo(Stage.GAPS_NOT_READY);
+    }
+
+    @Test
+    void 제출_대상의_최신_반려본은_소명을_고쳐_다시_요청할_수_있다() {
+        givenRejectedWith(List.of(301L), false);
+
+        assertThat(stages().isResubmittable(rejected(70L))).isTrue();
+    }
+
+    @Test
+    void 같은_제출_대상에_더_새_버전이_있는_반려본은_다시_요청할_수_없다() {
+        givenRejectedWith(List.of(301L), true);
+
+        assertThat(stages().isResubmittable(rejected(70L))).isFalse();
+    }
+
+    @Test
+    void 반려가_아닌_버전은_재요청_대상이_아니다() {
+        givenRejectedWith(List.of(301L), false);
+
+        for (WorkflowStatus status : List.of(WorkflowStatus.PENDING_REVIEW, WorkflowStatus.APPROVED,
+                WorkflowStatus.SUPERSEDED)) {
+            DocumentVersion version = version(70L);
+            ReflectionTestUtils.setField(version, "workflowStatus", status);
+            assertThat(stages().isResubmittable(version)).isFalse();
+        }
+    }
+
+    @Test
+    void 회차_없는_기준선이나_기준_초과_갭이_0건인_반려본은_다시_요청하지_않는다() {
+        givenRejectedWith(List.of(), false);
+
+        assertThat(stages().isResubmittable(rejected(null))).isFalse();
+        assertThat(stages().isResubmittable(rejected(70L))).isFalse();
     }
 
     @Test
