@@ -9,6 +9,8 @@ import pytest
 from openai import OpenAIError
 
 from contracts import (
+    CellKey,
+    ClusterGroup,
     ClusterScope,
     ExplanationDoc,
     ExplanationMeta,
@@ -314,6 +316,61 @@ def test_verify_qualitative_bullets_allows_safe_words(sentence: str) -> None:
 def test_verify_qualitative_bullets_rejects_forbidden_and_slots(sentence: str) -> None:
     with pytest.raises(ValueError):
         verify_qualitative_bullets([sentence])
+
+
+def _local_clusters(explanations: list[ExplanationDoc], count: int) -> list[ClusterGroup]:
+    """갭이 큰 순서로 고유한 제목을 가진 국소 이슈 `count`건(한글 번호로 구분해 숫자 검증에 걸리지 않게 한다)."""
+    names = "가나다라마바사아자차"
+    return [
+        ClusterGroup(
+            cluster_id=f"LOCAL_{index}", scope=ClusterScope.LOCAL_ISSUE, title=f"국소 원인 {names[index]}",
+            common_cause=f"국소 원인 {names[index]}", primary_tag=ReasonTag.OVERHEAD_ADMIN,
+            impact_nature=ImpactNature.ONE_OFF, org_ids=("ORG_MKT",), org_names=("마케팅본부",),
+            doc_ids=(explanations[0].doc_id,),
+            cell_keys=(CellKey(org_id="ORG_MKT", account_code="OPEX_01", year_month=MONTH),),
+            total_abs_gap=1_000_000 - index * 10_000, max_org_gap_share=Decimal("1.0000"),
+        )
+        for index in range(count)
+    ]
+
+
+def _local_issue_block(markdown: str) -> list[str]:
+    block = markdown.partition("**주요 국소 이슈**")[2].partition("**보완 필요 소명**")[0]
+    return [line for line in block.splitlines() if line.startswith("- ")]
+
+
+def test_국소_이슈가_다섯_건을_넘으면_상위_다섯_건과_나머지_건수만_마크다운에_싣는다(pnl, explanations) -> None:
+    taggings = [_make_tagging(doc) for doc in explanations]
+    clusters = _local_clusters(explanations, 7)
+
+    report = build_report_r(pnl, explanations, taggings, clusters, MONTH, llm_client=None)
+
+    bullets = _local_issue_block(report.markdown)
+    assert len(bullets) == 6
+    assert [name in " ".join(bullets[:5]) for name in "가나다라마"] == [True] * 5
+    assert "국소 원인 바" not in report.markdown and "국소 원인 사" not in report.markdown
+    assert bullets[5] == "- 외 2건 국소 이슈"
+    assert report.slots["LOCAL_MORE_COUNT"].formatted == "2건"
+    assert len(report.section3_reason_insights.local_clusters) == 7   # JSON 계약에는 전부 남는다
+
+
+def test_국소_이슈가_정확히_여섯_건이면_나머지는_한_건이다(pnl, explanations) -> None:
+    taggings = [_make_tagging(doc) for doc in explanations]
+
+    report = build_report_r(pnl, explanations, taggings, _local_clusters(explanations, 6), MONTH, llm_client=None)
+
+    assert _local_issue_block(report.markdown)[-1] == "- 외 1건 국소 이슈"
+
+
+@pytest.mark.parametrize("count", [1, 5])
+def test_국소_이슈가_다섯_건_이하이면_전부_싣고_나머지_줄과_슬롯을_만들지_않는다(pnl, explanations, count) -> None:
+    taggings = [_make_tagging(doc) for doc in explanations]
+
+    report = build_report_r(pnl, explanations, taggings, _local_clusters(explanations, count), MONTH, llm_client=None)
+
+    bullets = _local_issue_block(report.markdown)
+    assert len(bullets) == count and all("외 " not in line for line in bullets)
+    assert "LOCAL_MORE_COUNT" not in report.slots
 
 
 def test_cluster_title_preserves_allowed_month_and_masks_amounts(pnl, explanations) -> None:
