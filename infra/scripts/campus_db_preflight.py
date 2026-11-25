@@ -155,8 +155,10 @@ def main():
             checked('aws', 'eks', 'update-kubeconfig', '--name', config['eksCluster'], '--region', config['region'],
                     stage='Campus EKS context')
             output = kubernetes_probe(config['namespace'], f'cellsure-db-preflight-{identity}')
+        report = evidence(output)
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-            summary.write(f'### CELL-148 / CELL-149 campus database preflight\n\n{evidence(output)}\n')
+            summary.write(f'### CELL-148 / CELL-149 campus database preflight\n\n{report}\n')
+        print(report)
         if any(row.endswith('|failed') for row in output.splitlines()):
             raise RuntimeError('A Flyway migration reports a failed state.')
     except (KeyError, ValueError, RuntimeError, OSError) as error:
