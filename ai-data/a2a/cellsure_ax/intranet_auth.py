@@ -98,7 +98,8 @@ class UserDirectory:
         self._by_email, self._loaded_at = {}, None
 
     def _refresh(self):
-        users = self.api_factory(self.lookup_user_id).get("/users")
+        # BE /users(API-AUTH-04)는 항목마다 {"user": {...}, "memberships": [...]}다. page_size를 빼면 전체가 온다
+        users = [item["user"] for item in self.api_factory(self.lookup_user_id).get("/users")]
         self._by_email = {u["app_user_email"].strip().lower(): u for u in users if u.get("app_user_email")}
         self._loaded_at = self.clock()
 
