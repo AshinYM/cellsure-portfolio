@@ -1,0 +1,317 @@
+[
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_01",
+    "text": "추석 프로모션 집행 대금이 10월에 정산되어 5억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 500000,
+      "tags": [
+        "#추석프로모션",
+        "#마케팅비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_02",
+    "text": "추석 연계 광고 집행분이 10월에 청구되어 2.1억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 210000,
+      "tags": [
+        "#추석프로모션",
+        "#광고비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_01",
+    "text": "추석 선물세트 제작·배송 지원비가 10월에 반영되어 0.4억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 40000,
+      "tags": [
+        "#추석프로모션",
+        "#판촉비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_DEV_OPEX_05",
+    "text": "클라우드 GPU 인스턴스 이용 단가가 인상되어 3억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_05",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 300000,
+      "tags": [
+        "#클라우드",
+        "#단가인상"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_05",
+    "text": "AWS 컴퓨팅 요금 체계가 개정되어 월 이용료가 1.25억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_05",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 125000,
+      "tags": [
+        "#AWS",
+        "#요금개정"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_05",
+    "text": "CRM SaaS 구독 갱신 단가가 올라 0.75억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_05",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 75000,
+      "tags": [
+        "#SaaS",
+        "#갱신단가"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_04",
+    "text": "위탁 판매 물량이 늘어 지급수수료가 3.9억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 390000,
+      "tags": [
+        "#위탁물량",
+        "#지급수수료"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_04",
+    "text": "위탁 운영 물량 확대로 용역 수수료가 1.1억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 110000,
+      "tags": [
+        "#위탁물량",
+        "#용역수수료"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_03",
+    "text": "신규 채용 3명이 조기 입사해 매월 급여가 0.6억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 60000,
+      "tags": [
+        "#신규채용",
+        "#인건비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_DEV_OPEX_03",
+    "text": "연간 성과급 지급 규모가 확정되어 차액 0.85억을 10월에 일시 반영했습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 85000,
+      "tags": [
+        "#성과급",
+        "#인건비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_06",
+    "text": "물류센터 가동을 늘려 전기·공공요금이 0.3억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 30000,
+      "tags": [
+        "#공공요금"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_06",
+    "text": "신규 요금제 현장 설명회로 출장이 일시적으로 몰려 출장비가 0.22억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 22000,
+      "tags": [
+        "#출장비",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_DEV_OPEX_06",
+    "text": "확인 중입니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 18000,
+      "tags": []
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_REV_01",
+    "text": "실적 부진입니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": -35000,
+      "tags": [
+        "#실적부진"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SUP_OPEX_03",
+    "text": "채용이 늦어져 인건비가 0.4억 감소했습니다. 다음 달부터 충원 예정입니다.",
+    "metadata": {
+      "org_id": "ORG_SUP",
+      "org_name": "경영지원본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": -40000,
+      "tags": [
+        "#채용지연",
+        "#인건비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SUP_OPEX_05",
+    "text": "사내 ERP 유지보수 계약이 연간 갱신되어 0.45억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SUP",
+      "org_name": "경영지원본부",
+      "account_code": "OPEX_05",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 45000,
+      "tags": [
+        "#ERP",
+        "#유지보수"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SUP_OPEX_06",
+    "text": "본사 사무실 층을 이전하고 집기를 교체해 일시 비용 0.26억이 발생했습니다.",
+    "metadata": {
+      "org_id": "ORG_SUP",
+      "org_name": "경영지원본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 26000,
+      "tags": [
+        "#사무실이전",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SUP_OPEX_07",
+    "text": "소송 합의금 1.2억을 지급했습니다.",
+    "metadata": {
+      "org_id": "ORG_SUP",
+      "org_name": "경영지원본부",
+      "account_code": "OPEX_07",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 120000,
+      "tags": [
+        "#소송합의금",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_REV_01",
+    "text": "대형 거래처 납품 일정이 11월로 이연되어 4억 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": -400000,
+      "tags": [
+        "#납품이연",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_REV_01",
+    "text": "신규 요금제 가입자가 늘어 1.5억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": 150000,
+      "tags": [
+        "#신규요금제",
+        "#가입자증가"
+      ]
+    }
+  }
+]

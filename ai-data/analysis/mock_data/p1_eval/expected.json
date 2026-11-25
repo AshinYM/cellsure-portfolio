@@ -1,0 +1,182 @@
+[
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_01",
+    "expected_primary_tag": "PROMOTION_MKT",
+    "expected_impact_nature": "TIMING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": "G1",
+    "expected_scope": "ENTERPRISE_COMMON",
+    "scenario": "공통_통과"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_02",
+    "expected_primary_tag": "PROMOTION_MKT",
+    "expected_impact_nature": "TIMING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": "G1",
+    "expected_scope": "ENTERPRISE_COMMON",
+    "scenario": "공통_통과"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_01",
+    "expected_primary_tag": "PROMOTION_MKT",
+    "expected_impact_nature": "TIMING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": "G1",
+    "expected_scope": "ENTERPRISE_COMMON",
+    "scenario": "공통_통과"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_DEV_OPEX_05",
+    "expected_primary_tag": "IT_INFRA_COST",
+    "expected_impact_nature": "RECURRING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": "G2",
+    "expected_scope": "ENTERPRISE_COMMON",
+    "scenario": "공통_통과"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_05",
+    "expected_primary_tag": "IT_INFRA_COST",
+    "expected_impact_nature": "RECURRING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": "G2",
+    "expected_scope": "ENTERPRISE_COMMON",
+    "scenario": "공통_통과"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_05",
+    "expected_primary_tag": "IT_INFRA_COST",
+    "expected_impact_nature": "RECURRING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": "G2",
+    "expected_scope": "ENTERPRISE_COMMON",
+    "scenario": "공통_통과"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_04",
+    "expected_primary_tag": "OUTSOURCING_FEE",
+    "expected_impact_nature": "RECURRING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": "G3",
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "경계_차단"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_04",
+    "expected_primary_tag": "OUTSOURCING_FEE",
+    "expected_impact_nature": "RECURRING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": "G3",
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "경계_차단"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_03",
+    "expected_primary_tag": "HEADCOUNT_LABOR",
+    "expected_impact_nature": "RECURRING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "함정쌍"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_DEV_OPEX_03",
+    "expected_primary_tag": "HEADCOUNT_LABOR",
+    "expected_impact_nature": "ONE_OFF",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "함정쌍"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_06",
+    "expected_primary_tag": "OVERHEAD_ADMIN",
+    "expected_impact_nature": "RECURRING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "함정쌍"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_06",
+    "expected_primary_tag": "OVERHEAD_ADMIN",
+    "expected_impact_nature": "ONE_OFF",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "함정쌍"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_DEV_OPEX_06",
+    "expected_primary_tag": "OTHER",
+    "expected_impact_nature": "UNKNOWN",
+    "expected_needs_followup": true,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "근거불충분"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_REV_01",
+    "expected_primary_tag": "OTHER",
+    "expected_impact_nature": "UNKNOWN",
+    "expected_needs_followup": true,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "근거불충분"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SUP_OPEX_03",
+    "expected_primary_tag": "HEADCOUNT_LABOR",
+    "expected_impact_nature": "TIMING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "동일조직_다른원인"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SUP_OPEX_05",
+    "expected_primary_tag": "IT_INFRA_COST",
+    "expected_impact_nature": "RECURRING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "동일조직_다른원인"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SUP_OPEX_06",
+    "expected_primary_tag": "OVERHEAD_ADMIN",
+    "expected_impact_nature": "ONE_OFF",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "동일조직_다른원인"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SUP_OPEX_07",
+    "expected_primary_tag": "ONE_OFF_ACCOUNTING",
+    "expected_impact_nature": "ONE_OFF",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "동일조직_다른원인"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_REV_01",
+    "expected_primary_tag": "TIMING_DEFER",
+    "expected_impact_nature": "TIMING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "단독_국소"
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_REV_01",
+    "expected_primary_tag": "SALES_PERFORMANCE",
+    "expected_impact_nature": "RECURRING",
+    "expected_needs_followup": false,
+    "expected_cluster_group": null,
+    "expected_scope": "LOCAL_ISSUE",
+    "scenario": "단독_국소"
+  }
+]
