@@ -343,3 +343,47 @@ def test_v1_execute_blocks_overwriting_existing_initial_run(tmp_path, monkeypatc
 
     with pytest.raises(ValueError, match="덮어쓸 수 없습니다"):
         evaluator.main()
+
+
+def test_v2c_embed_text_excludes_sheet_type():
+    tag = evaluator.TaggingResult(
+        doc_id="DOC_01", evidence_quote="근거", normalized_cause="클라우드 이용 단가 인상",
+        primary_tag=evaluator.ReasonTag.IT_INFRA_COST, impact_nature=evaluator.ImpactNature.RECURRING,
+        needs_followup=False,
+    )
+    assert evaluator.build_v2c_embed_text(tag, "tag_nature") == "[#IT_인프라비용|구조적_경상] 클라우드 이용 단가 인상"
+    assert evaluator.build_v2c_embed_text(tag, "cause_only") == "클라우드 이용 단가 인상"
+    assert "OPEX" not in evaluator.build_v2c_embed_text(tag, "tag_nature")
+
+
+def test_v2c_dry_run_and_mock_execute_uses_two_embedding_calls(v2_dataset, mock_v2_client, monkeypatch, capsys):
+    v2c_path = v2_dataset / "recorded_runs_v2c.json"
+    evaluator.write_v2c_pre_registration(v2c_path)
+    _, docs, expected = evaluator.load_eval_dataset(v2_dataset)
+    exp_by_id = {row["doc_id"]: row for row in expected}
+    cache_path = v2_dataset / "tagging_cache.json"
+    taggings = [
+        evaluator.TaggingResult(
+            doc_id=doc.doc_id, evidence_quote="근거", normalized_cause=f"원인_{i}",
+            primary_tag=evaluator.ReasonTag[exp_by_id[doc.doc_id]["expected_primary_tag"]],
+            impact_nature=evaluator.ImpactNature[exp_by_id[doc.doc_id]["expected_impact_nature"]],
+            needs_followup=exp_by_id[doc.doc_id]["expected_needs_followup"],
+            followup_reason="근거 부족" if exp_by_id[doc.doc_id]["expected_needs_followup"] else None,
+        )
+        for i, doc in enumerate(docs)
+    ]
+    cache_path.write_text(
+        json.dumps({"taggings": [t.model_dump(mode="json") for t in taggings]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr("sys.argv", ["eval_p1_models.py", "--v2c-execute", "--eval-dir", str(v2_dataset),
+                                     "--from-cache", str(cache_path)])
+    evaluator.main()
+    out = capsys.readouterr().out
+    assert "예상 임베딩 호출=2회" in out
+    assert "[DRY-RUN 종료]" in out
+
+    result = evaluator.run_v2c_execute(v2c_path, cache_path, v2_dataset, use_mock=True)
+    assert result["experiment"]["total_usage"]["calls"] == 2
+    assert len(result["experiment"]["results"]) == 4
