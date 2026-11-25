@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import sys
 
+from .guardrails import check_claims, proposals
 from .step03_mcp_agent import MODEL, run
 
 AGENT_NAME = "dept-agent/reason-writer"
@@ -37,6 +38,11 @@ def main():
     a = p.parse_args()
     out = asyncio.run(run(a.request, a.user, system_prompt=SYSTEM_PROMPT, agent_name=AGENT_NAME))
     print(out["answer"] or out.get("error"))
+    # 가드레일: Agent의 말이 아니라 도구 기록으로 확인한다(8장).
+    for p in proposals(out["trace"]):
+        print(f"\n[확인됨] 실제 제안 pending #{p['pending_id']} — confirm_cli로 확인하세요.")
+    for problem in check_claims(out["answer"], out["trace"]):
+        print(f"\n[경고] {problem}", file=sys.stderr)
     print(f"\n(단계 {out['steps']}, 도구 호출 {len(out['trace'])}회, 모델 {MODEL})", file=sys.stderr)
 
 

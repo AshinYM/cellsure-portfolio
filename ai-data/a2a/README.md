@@ -4,14 +4,21 @@ AI 파트는 두 트랙으로 나뉜다. 이 폴더는 **위쪽 트랙(A2A·MCP,
 
 AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검토)를 Agent로 돕는 코드다. 부서 Agent와 경영기획 Agent가 A2A로 협업하고, CellSure 작업은 MCP 도구로만 하며, LLM 호출은 AI Gateway를 거친다. 제출·승인·반려 같은 확정은 사람이 확인해야 실행된다.
 
-단계별로 쌓는다. 지금은 **4단계(사람 확인 단계)**까지 있다.
+단계별로 쌓는다. 지금은 **8단계(반려 → 보완 흐름과 가드레일)**까지 있다. 6단계(프레임워크 비교)는 뒤로 미뤘다.
 
 | 단계 | 내용 | 코드 |
 |---|---|---|
 | 2 | 프레임워크 없이 만든 tool calling 루프 + 조회 도구 3개 | `cellsure_ax/step02_tool_loop.py`, `cellsure_ax/tools.py` |
 | 3 | CellSure MCP 서버(조회 도구 3개) + MCP 도구를 쓰는 Agent | `cellsure_ax/mcp_server.py`, `cellsure_ax/step03_mcp_agent.py` |
 | 4 | 사람 확인 단계: Agent는 소명 제출을 '제안'만, 사람이 확인하면 실행 | `cellsure_ax/pending.py`, `confirm_cli.py`, `step04_dept_agent.py` |
-| 5~ | AI Gateway, 프레임워크 비교, A2A | 예정 |
+| 5 | AI Gateway: Agent 키 인증, 데이터 등급 라우팅(실데이터는 로컬 모델만), 모델 별칭, 호출 기록·한도 | `cellsure_ax/gateway.py` |
+| 7 | A2A: 부서 Agent가 소명 제출 확정 후 경영기획 Agent에 알림 → 소명 검토 Agent가 승인·반려 제안(경영기획 담당자 확인) | `cellsure_ax/a2a.py`, `planner_agent.py`, `dept_notify.py` |
+| 8 | 반려 → 부서 Agent에 A2A 알림 → 소명 보완 Agent. 가드레일: 제안 도구 입구 검사(검토 대기 버전·갭 ID·[확인 필요]), 답이 아니라 도구 기록으로 제안 확인, 필수 맥락은 코드가 먼저 읽기 | `cellsure_ax/dept_agent.py`, `planner_notify.py`, `guardrails.py` |
+| 9 | 부서별 부서 Agent: 엑셀 조직코드 시트 + BE 조직·담당자·원장으로 부서 등록부를 만들고, 부서마다 Agent Card·담당자 권한을 따로 둔다. 반려 알림은 버전 → 원장 → 조직으로 그 부서 Agent에만 간다 | `cellsure_ax/departments.py`, `dept_agent.py`, `planner_notify.py` |
+| 10 | 평가: 합성 사례 20개(검토 14·보완 8, holdout 4)를 가짜 BE로 3회씩 돌려 코드 규칙으로 채점(정답률·숫자 지어내기·'전월 대비' 오기·질문 불일치). 결과로 고친 것: 기준별 판단 + 소명 원문 인용을 코드가 대조(승인 제안에만), 보완 제안은 원인·지속성·계획 영향마다 담당자 보충 사실 인용을 Agent 루프에서 대조(`tool_guards`), 다시 올린 버전·보완 상태·질문은 코드가 정함 | `evals/`, `mcp_server.py`, `dept_agent.py` |
+| 6 | 같은 Agent를 OpenAI Agents SDK로: 실행 엔진만 바꿔(`AX_ENGINE=handmade|sdk`) 같은 평가로 비교. SDK 실행 기록(tracing)은 꺼 둔다(Gateway 우회 방지) | `cellsure_ax/engine.py`, `sdk_agent.py` |
+| 11 | 화이트보드 4 집계 검토: 확정을 막는 대상은 코드가 계산하고, 경영기획 Agent가 확정·보류를 제안, 확인하면 기록(BE에 집계 확정 API 없음)하고 막는 대상 부서 Agent에 A2A로 알림 | `tools.py`(`get_cycle_review`), `mcp_server.py`, `planner_agent.py`, `aggregate_request.py` |
+| 12 | 회고 | 예정 |
 
 ## 준비
 
@@ -51,9 +58,34 @@ I01 통합검증 세트(팀 내부 전용, Git 금지)를 레포 밖에 받아 �
 .venv/bin/python -m cellsure_ax.confirm_cli --user <조직B 담당 id> list
 .venv/bin/python -m cellsure_ax.confirm_cli --user <조직B 담당 id> confirm <pending_id> [--content "고친 본문"]
 
+# 5단계: AI Gateway를 띄우고(터미널 3) Agent는 Gateway 키만 들고 실행
+AX_DATA_CLASS=SYNTHETIC AX_GATEWAY_KEYS='{"<Agent 키>": {"agent": "dept-agent", "rpm": 30}}' \
+  .venv/bin/python -m cellsure_ax.gateway                            # http://127.0.0.1:8780, OPENAI_API_KEY는 Gateway에만
+OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<Agent 키> AX_MODEL=ax-default \
+  .venv/bin/python -m cellsure_ax.step03_mcp_agent --user <id> "소명할 갭이 있어?"
+
+# 7단계: 경영기획 Agent(A2A 서버, 터미널 4). LLM은 Gateway를 거친다
+OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<경영기획 Agent 키> AX_MODEL=ax-default AX_PLANNER_USER_ID=<경영기획 id> \
+  .venv/bin/python -m cellsure_ax.planner_agent                    # http://127.0.0.1:8790, Agent Card: /.well-known/agent-card.json
+# 8·9단계: 부서 Agent들(A2A 서버, 터미널 5). 먼저 부서 등록부를 만든다(var/departments.json, git 제외)
+.venv/bin/python -m cellsure_ax.departments <조직코드 시트가 있는 첨부1 엑셀> --planner <경영기획 id>
+OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MODEL=ax-default \
+  .venv/bin/python -m cellsure_ax.dept_agent                       # 목록 http://127.0.0.1:8791/dept/, 부서별 /dept/<조직 id>/
+# 경영기획 담당자가 반려를 confirm하면 그 버전의 부서 Agent에 자동으로 반려 알림
+# 화이트보드 4: 집계 검토 요청 → 경영기획 담당자가 확정·보류 확인(보류면 막는 대상 부서 Agent에 알림)
+.venv/bin/python -m cellsure_ax.aggregate_request <회차 id> --wait
+# Agent 실행 엔진: 기본은 직접 구현, AX_ENGINE=sdk면 OpenAI Agents SDK(평가는 --engine sdk)
+# 부서 담당자가 소명 제출을 confirm하면 자동으로 A2A 알림. 직접 보내려면:
+.venv/bin/python -m cellsure_ax.dept_notify <버전 id> --wait
+.venv/bin/python -m cellsure_ax.confirm_cli --user <경영기획 id> list      # 경영기획 담당자가 승인·반려 제안 확인
+
 # stdio로 띄울 때(MCP Inspector·데스크톱 앱): CELLSURE_USER_ID=<id> .venv/bin/python -m cellsure_ax.mcp_server --stdio
 
 .venv/bin/python -m unittest discover -s tests     # BE·모델 없이 도는 시험
+
+# 10단계: 평가(BE 대신 합성 사례, LLM은 Gateway의 평가용 키로). 결과는 var/evals/*.json
+OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<평가용 키> AX_MODEL=ax-default \
+  .venv/bin/python -m evals.run_eval --label <이름> --repeat 3 [--suite review|revise] [--only P01 R03]
 ```
 
 ## 원칙
@@ -61,4 +93,7 @@ I01 통합검증 세트(팀 내부 전용, Git 금지)를 레포 밖에 받아 �
 - Agent는 그 사용자 권한으로 BE를 부른다. 권한 확인은 프롬프트가 아니라 BE가 한다. MCP 서버는 요청 헤더 `X-CellSure-User`(개발용)를 BE `X-User-Id`로 넘긴다. 운영에서는 OAuth 토큰 전달로 바꾼다.
 - 숫자는 도구 결과를 그대로 쓴다. 모델이 계산하거나 지어내지 않게 지침에 적는다.
 - **확정 도구는 MCP에 두지 않는다.** Agent는 `propose_*`로 확인 대기만 만들고, 확정은 사람이 `confirm_cli`(이후 FE)로 한다. 확인 대기 기록(`var/pending.sqlite`, git 제외)에 Agent 원안·사람이 확정한 내용·확정자·BE 결과가 함께 남는다.
+- **실데이터는 외부 모델로 보내지 않는다(기획서 9장).** Gateway의 데이터 등급 기본값은 `REAL`이고, `REAL`이면 로컬 모델(`AX_LOCAL_BASE_URL`)로만 보낸다. 로컬이 없으면 거절한다. 요청 헤더로 등급을 낮출 수 없다. 호출 기록(`var/gateway.jsonl`)에 프롬프트 내용은 남기지 않는다.
+- **A2A는 알림·요청만, 상태 변경은 MCP·BE로만.** 기능 Agent마다 쓸 수 있는 MCP 도구를 목록으로 제한한다(예: 소명 검토 Agent는 조회 3개 + `propose_review_decision`).
+- **부서 Agent는 자기 부서 원장의 버전만 받는다.** 다른 부서 버전 요청은 BE를 부르기 전에 거절한다. 사업부코드는 실제 형식 코드라 Git에 넣지 않고 실행 때 등록부(`var/departments.json`)로만 만든다.
 - 현업 원본·합성 데이터 파일·API 키를 이 폴더에 두지 않는다.

@@ -1,0 +1,123 @@
+"""8장: 가드레일. Agent의 '말'이 아니라 실제 도구 호출 기록으로 결과를 확인한다.
+
+7장 시연에서 Agent가 제안 도구를 부르지 않고 "제안했습니다, pending_id 2155"라고 답한 적이 있다(2155는 갭 셀 ID).
+사람 확인 단계 덕에 피해는 없었지만, 담당자는 제안이 있다고 믿고 기다리게 된다.
+→ 제안 여부·pending_id는 도구 결과에서만 꺼내고, 답에 적힌 pending_id가 실제와 다르면 경고한다.
+"""
+
+import json
+import re
+
+# 제안 도구는 이름이 propose_로 시작한다(MCP 서버 규칙). 목록을 손으로 두면 새 도구를 빠뜨린다
+# (화이트보드 4 시연에서 propose_aggregate_decision을 빠뜨려 실제 제안을 '없음'으로 봤다).
+def is_propose_tool(name):
+    return name.startswith("propose_")
+
+
+
+def proposals(trace):
+    """실제로 성공한 제안(pending_id)만."""
+    found = []
+    for t in trace:
+        if not is_propose_tool(t["tool"]):
+            continue
+        try:
+            result = json.loads(t.get("result") or "{}")
+        except ValueError:
+            continue
+        if isinstance(result, dict) and result.get("pending_id") is not None:
+            found.append({"tool": t["tool"], "pending_id": int(result["pending_id"]), "args": t["args"]})
+    return found
+
+
+def check_claims(answer, trace):
+    """답에 나온 pending_id가 실제 제안과 맞는지. 문제 목록을 돌려준다(없으면 빈 목록)."""
+    real = {p["pending_id"] for p in proposals(trace)}
+    claimed = {int(x) for x in re.findall(r"pending[_ ]?id\D{0,5}(\d+)", answer or "", flags=re.I)}
+    problems = [f"답에 적힌 pending_id {x}는 실제 제안 기록에 없습니다." for x in sorted(claimed - real)]
+    if not real and re.search(r"제안(했|하였|을 만들|했습니다)|제출 준비용 초안을 만들", answer or ""):
+        problems.append("제안했다고 답했지만 제안 도구 호출 기록이 없습니다.")
+    return problems
+
+
+# ---- 10장: 인용 대조 -----------------------------------------------------------
+
+def squash(text):
+    """띄어쓰기·따옴표 차이는 같은 구절로 본다."""
+    return "".join((text or "").split()).strip("\"'“”‘’「」")
+
+
+def quote_found(quote, sources):
+    """인용이 원문에 있는가. 통째로 있거나, 쉼표·빗금으로 나눈 조각이 모두 원문에 있으면 있다고 본다.
+    10장 평가: Agent가 인용 앞에 'A4000 감소:' 같은 표시를 붙이거나 여러 구절을 이어 붙여 원문과 달라졌다.
+    앞쪽 'xxx:' 표시는 떼고, 4글자 미만 조각은 우연히 맞기 쉬워 근거로 치지 않는다."""
+    body = [squash(s) for s in sources]
+    whole = squash(quote)
+    if len(whole) >= 4 and any(whole in b for b in body):
+        return True
+    pieces = [squash(re.sub(r"^[^:：]{1,20}[:：]", "", part.strip())) for part in re.split(r"[,/;·]|\s-\s", quote or "")]
+    pieces = [x for x in pieces if len(x) >= 4]
+    return bool(pieces) and all(any(x in b for b in body) for x in pieces)
+
+
+REASON_BASIS_ITEMS = {"cause": "원인", "persistence": "지속성(일시적/계속)", "plan_impact": "월·연간 계획 영향"}
+
+
+# 그 항목을 '말하는' 구절인지 보는 최소 단서. 원문에 있는 구절이라도 원인 문장을 지속성 근거로 돌려쓰면 걸린다(10장 R04).
+ITEM_CUES = {
+    "persistence": re.compile(r"일시|계속|지속|1회|한\s*번|반복|이후|미발생|정상화|재발|당분간|매월"),
+    "plan_impact": re.compile(r"계획|연간|예산|분기|영향|절감|증액|감액"),
+}
+
+
+def check_reason_basis(basis, sources):
+    """보완 소명의 원인·지속성·계획 영향마다 근거 인용이 담당자 보충 사실·이전 소명에 실제로 있는가.
+    10장 평가(R04): 보완 Agent가 '이연'이라는 말만 보고 '일시적·연간 영향 없음'을 추론해 채웠다."""
+    given = {}
+    for b in basis or []:
+        given.setdefault(b.get("item"), []).append(b.get("quote") or "")
+    for item, label in REASON_BASIS_ITEMS.items():
+        quotes = given.get(item) or []
+        if not quotes:
+            return {"error": "BASIS_MISSING",
+                    "message": f"{label}의 근거 인용(basis, item={item})이 없습니다. 담당자 보충 사실이나 이전 소명에 "
+                               f"{label}이 적혀 있지 않으면 지어내지 말고 [확인 필요]로 남겨 담당자에게 물으세요."}
+        bad = [q for q in quotes if not quote_found(q, sources)]
+        cue = ITEM_CUES.get(item)
+        off_topic = [q for q in quotes if cue and not cue.search(q)]
+        # 원인 구절 '재사용 금지' 규칙도 넣어 봤지만, 한 문장에 원인과 일시성이 같이 있는 정상 사례(R05)를 막았다.
+        # 재사용 꼼수(R04)는 이 단서 검사만으로도 걸리므로 재사용 규칙은 뺐다.
+        if off_topic:
+            return {"error": "BASIS_OFF_TOPIC",
+                    "message": f"{label} 근거 {off_topic}는 {label}을 말하는 구절이 아닙니다. "
+                               f"{label}을 직접 말하는 원문 구절이 없으면 [확인 필요: {label}]로 남기고 담당자에게 물으세요."}
+        if bad:
+            return {"error": "BASIS_NOT_FOUND",
+                    "message": f"{label} 근거 {bad}가 담당자 보충 사실·이전 소명에 없습니다. quote에는 원문 구절만 그대로 "
+                               f"넣고(계정 표시는 account 칸에), 정말 적혀 있지 않을 때만 [확인 필요]로 남기세요."}
+    return None
+
+
+def amounts_in(text):
+    """글 속 금액 숫자(쉼표 무시, 부호 무시)."""
+    out = set()
+    for raw in re.findall(r"\d[\d,]*(?:\.\d+)?", text or ""):
+        try:
+            out.add(abs(float(raw.replace(",", ""))))
+        except ValueError:
+            pass
+    return out
+
+
+def missing_gap_amounts(gaps, reason_text):
+    """소명 본문에 증감액이 그대로 적히지 않은 갭. 금액 정합은 판단이 아니라 사실이라 코드가 본다(10장 P04)."""
+    found = amounts_in(reason_text)
+    missing = []
+    for g in gaps:
+        try:
+            amount = abs(float(g["delta_thousand_krw"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if amount not in found:
+            missing.append({"gap_cell_id": g["gap_cell_id"], "delta_thousand_krw": g["delta_thousand_krw"]})
+    return missing

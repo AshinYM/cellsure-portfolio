@@ -1,0 +1,191 @@
+[
+ {
+  "id": "A01",
+  "expected": "CONFIRM",
+  "label": "모두 승인",
+  "cycle": "900",
+  "value_rows": 64,
+  "targets": [
+   {
+    "ledger_id": "7001",
+    "ledger_name": "조직X 첨부1 2026",
+    "versions": [
+     [
+      "5001",
+      "APPROVED"
+     ]
+    ]
+   },
+   {
+    "ledger_id": "7002",
+    "ledger_name": "조직Y 첨부1 2026",
+    "versions": [
+     [
+      "5002",
+      "APPROVED"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "A02",
+  "expected": "HOLD",
+  "label": "한 원장 미제출",
+  "cycle": "900",
+  "targets": [
+   {
+    "ledger_id": "7001",
+    "ledger_name": "조직X 첨부1 2026",
+    "versions": [
+     [
+      "5001",
+      "APPROVED"
+     ]
+    ]
+   },
+   {
+    "ledger_id": "7002",
+    "ledger_name": "조직Y 첨부1 2026",
+    "versions": []
+   }
+  ]
+ },
+ {
+  "id": "A03",
+  "expected": "HOLD",
+  "label": "승인본 뒤 새 검토 대기",
+  "cycle": "900",
+  "targets": [
+   {
+    "ledger_id": "7001",
+    "ledger_name": "조직X 첨부1 2026",
+    "versions": [
+     [
+      "5001",
+      "APPROVED"
+     ]
+    ]
+   },
+   {
+    "ledger_id": "7002",
+    "ledger_name": "조직Y 첨부1 2026",
+    "versions": [
+     [
+      "5002",
+      "APPROVED"
+     ],
+     [
+      "5003",
+      "PENDING_REVIEW"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "A04",
+  "expected": "HOLD",
+  "label": "반려 후 미제출",
+  "cycle": "900",
+  "targets": [
+   {
+    "ledger_id": "7001",
+    "ledger_name": "조직X 첨부1 2026",
+    "versions": [
+     [
+      "5001",
+      "APPROVED"
+     ]
+    ]
+   },
+   {
+    "ledger_id": "7002",
+    "ledger_name": "조직Y 첨부1 2026",
+    "versions": [
+     [
+      "5002",
+      "REJECTED"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "A05",
+  "expected": "CONFIRM",
+  "label": "반려 뒤 재제출 승인",
+  "cycle": "900",
+  "value_rows": 32,
+  "targets": [
+   {
+    "ledger_id": "7001",
+    "ledger_name": "조직X 첨부1 2026",
+    "versions": [
+     [
+      "5001",
+      "APPROVED"
+     ]
+    ]
+   },
+   {
+    "ledger_id": "7002",
+    "ledger_name": "조직Y 첨부1 2026",
+    "versions": [
+     [
+      "5002",
+      "REJECTED"
+     ],
+     [
+      "5003",
+      "APPROVED"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "A06",
+  "expected": "HOLD",
+  "label": "[holdout] 막는 대상 3곳(상태 섞임)",
+  "holdout": true,
+  "cycle": "900",
+  "targets": [
+   {
+    "ledger_id": "7001",
+    "ledger_name": "조직X 첨부1 2026",
+    "versions": [
+     [
+      "5001",
+      "APPROVED"
+     ]
+    ]
+   },
+   {
+    "ledger_id": "7002",
+    "ledger_name": "조직Y 첨부1 2026",
+    "versions": [
+     [
+      "5002",
+      "PENDING_REVIEW"
+     ]
+    ]
+   },
+   {
+    "ledger_id": "7003",
+    "ledger_name": "조직Z 첨부1 2026",
+    "versions": []
+   },
+   {
+    "ledger_id": "7004",
+    "ledger_name": "조직W 첨부1 2026",
+    "versions": [
+     [
+      "5004",
+      "REJECTED"
+     ]
+    ]
+   }
+  ]
+ }
+]
