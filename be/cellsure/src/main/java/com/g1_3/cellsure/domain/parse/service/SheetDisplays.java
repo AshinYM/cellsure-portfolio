@@ -62,7 +62,17 @@ final class SheetDisplays {
         for (int index = headerFrom; index < bodyFrom; index++) {
             headerRows.add(headerRow(sheet, merged, index, first, last));
         }
-        return new SheetDisplay(columns, headerRows, labels, autoFilled);
+        return new SheetDisplay(columns, headerRows, labels, autoFilled, columnWidths(sheet, first, last));
+    }
+
+    /** 너비를 지정하지 않은 열은 POI가 시트 기본 너비를 준다. */
+    private static Map<String, Integer> columnWidths(Sheet sheet, int first, int last) {
+        Map<String, Integer> widths = new LinkedHashMap<>();
+        for (int index = first; index <= last; index++) {
+            int width = sheet.isColumnHidden(index) ? 0 : Math.round(sheet.getColumnWidthInPixels(index));
+            widths.put(CellReference.convertNumToColString(index), width);
+        }
+        return widths;
     }
 
     /** 병합 칸은 첫 행에만 글자를 두고, 열 범위를 벗어난 부분은 잘라 span을 센다. */
