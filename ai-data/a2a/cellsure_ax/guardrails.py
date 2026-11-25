@@ -8,14 +8,18 @@
 import json
 import re
 
-PROPOSE_TOOLS = {"propose_reason_submission", "propose_review_decision"}
+# 제안 도구는 이름이 propose_로 시작한다(MCP 서버 규칙). 목록을 손으로 두면 새 도구를 빠뜨린다
+# (화이트보드 4 시연에서 propose_aggregate_decision을 빠뜨려 실제 제안을 '없음'으로 봤다).
+def is_propose_tool(name):
+    return name.startswith("propose_")
+
 
 
 def proposals(trace):
     """실제로 성공한 제안(pending_id)만."""
     found = []
     for t in trace:
-        if t["tool"] not in PROPOSE_TOOLS:
+        if not is_propose_tool(t["tool"]):
             continue
         try:
             result = json.loads(t.get("result") or "{}")
@@ -92,3 +96,28 @@ def check_reason_basis(basis, sources):
                     "message": f"{label} 근거 {bad}가 담당자 보충 사실·이전 소명에 없습니다. quote에는 원문 구절만 그대로 "
                                f"넣고(계정 표시는 account 칸에), 정말 적혀 있지 않을 때만 [확인 필요]로 남기세요."}
     return None
+
+
+def amounts_in(text):
+    """글 속 금액 숫자(쉼표 무시, 부호 무시)."""
+    out = set()
+    for raw in re.findall(r"\d[\d,]*(?:\.\d+)?", text or ""):
+        try:
+            out.add(abs(float(raw.replace(",", ""))))
+        except ValueError:
+            pass
+    return out
+
+
+def missing_gap_amounts(gaps, reason_text):
+    """소명 본문에 증감액이 그대로 적히지 않은 갭. 금액 정합은 판단이 아니라 사실이라 코드가 본다(10장 P04)."""
+    found = amounts_in(reason_text)
+    missing = []
+    for g in gaps:
+        try:
+            amount = abs(float(g["delta_thousand_krw"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if amount not in found:
+            missing.append({"gap_cell_id": g["gap_cell_id"], "delta_thousand_krw": g["delta_thousand_krw"]})
+    return missing

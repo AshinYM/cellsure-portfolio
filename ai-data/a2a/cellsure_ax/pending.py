@@ -158,4 +158,17 @@ def _review_decision(api: CellSureApi, p):
             "version_status": decision["version"]["document_version_workflow_status"]}
 
 
-EXECUTORS = {"SUBMIT_REASON": _submit_reason, "REVIEW_DECISION": _review_decision}
+def _aggregate_decision(api: CellSureApi, p):
+    """화이트보드 4: 집계 확정·보류. BE에 집계 확정 API가 없어 지금은 '사람이 결정했다'는 기록만 남긴다.
+    확정 직전에 막는 대상(blockers)을 다시 계산해, 제안 뒤 상태가 바뀌었으면 확정을 거부한다(낙관적 확인)."""
+    from .tools import get_cycle_review
+    review = get_cycle_review(api, p["collection_cycle_id"])
+    if p["decision"] == "CONFIRM" and review["blockers"]:
+        raise ApiError(409, "AGGREGATE_BLOCKED", f"확정을 막는 대상이 생겼습니다: {[b['ledger_name'] for b in review['blockers']]}")
+    return {"recorded_only": True, "be_api": None,
+            "note": "BE에 집계 확정 API가 없어 결정만 기록했습니다(BE 확인 필요).",
+            "blockers_at_confirm": review["blockers"]}
+
+
+EXECUTORS = {"SUBMIT_REASON": _submit_reason, "REVIEW_DECISION": _review_decision,
+             "AGGREGATE_DECISION": _aggregate_decision}

@@ -56,3 +56,22 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def notify_aggregate_hold(collection_cycle_id, blockers, depts=None):
+    """집계 보류가 확정되면 막는 대상 원장의 부서 Agent마다 알린다(화이트보드 4). 등록부에 없는 원장은 건너뛰고 알려 준다."""
+    depts = depts if depts is not None else departments.load()
+    sent, skipped = [], []
+    for ledger_id in sorted({str(b["ledger_id"]) for b in blockers}):
+        dept = departments.for_ledger(depts, ledger_id)
+        if dept is None:
+            skipped.append(ledger_id)
+            continue
+        url = f"{DEPT_BASE_URL}/dept/{dept['slug']}"
+        task = a2a.send_message(url, [
+            a2a.text_part(f"회차 {collection_cycle_id} 집계가 보류됐습니다. 귀 부서 원장의 남은 일을 확인해 주세요."),
+            a2a.data_part({"event": "AGGREGATE_HOLD", "collection_cycle_id": str(collection_cycle_id),
+                           "blockers": [b for b in blockers if str(b["ledger_id"]) == ledger_id]}),
+        ])
+        sent.append({"department": departments.display_name(dept), "task_id": task["id"], "url": url})
+    return sent, skipped

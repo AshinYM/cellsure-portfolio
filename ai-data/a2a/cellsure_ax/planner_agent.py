@@ -19,7 +19,7 @@ import uvicorn
 
 from . import a2a
 from .guardrails import check_claims, proposals as real_proposals
-from .step03_mcp_agent import run
+from .engine import run
 
 PORT = int(os.environ.get("AX_PLANNER_PORT", 8790))
 URL = f"http://127.0.0.1:{PORT}/"
@@ -50,6 +50,32 @@ REVIEWER_PROMPT = """너는 CellSure 경영기획팀의 '소명 검토' Agent다
 
 한국어로 쓴다."""
 
+AGGREGATOR_NAME = "planner-agent/aggregate-reviewer"
+AGGREGATOR_TOOLS = {"get_cycle_review", "list_my_pending", "propose_aggregate_decision"}
+
+AGGREGATOR_PROMPT = """너는 CellSure 경영기획팀의 '집계 검토' Agent다(화이트보드 4).
+한 수집 회차의 전사 집계를 확정해도 되는지 검토하고, 경영기획 담당자가 확정·보류를 결정하도록 의견을 준비한다.
+
+할 일
+1. get_cycle_review로 원장별 상태와 확정을 막는 대상(blockers)을 읽는다. list_my_pending으로 같은 회차에 낸 제안이 있으면 중복 제안하지 않는다.
+2. blockers는 코드가 정한 사실이다. 비어 있지 않으면 확정할 수 없다. 네가 다시 판단하거나 예외를 만들지 않는다.
+3. propose_aggregate_decision으로 제안한다.
+   - blockers가 있으면 HOLD. content에 대상(원장 이름 그대로)마다 상태와 부서가 할 일을 한 줄씩 쓴다.
+     (미제출 → 제출 요청, 검토 대기 → 경영기획이 승인·반려, 승인본 뒤 새 검토 대기 → 새 버전 승인·반려 결정, 반려 후 미제출 → 재제출 요청)
+   - blockers가 없으면 CONFIRM. content에 반영된 원장 수와 집계 행 수를 도구 결과 그대로 쓴다.
+4. 마지막 답: 첫 줄 "권고: 확정" 또는 "권고: 보류", 다음 줄부터 대상별 한 줄, 마지막에 pending_id.
+숫자는 도구 결과만 쓰고 계산하거나 지어내지 않는다. 한국어로 쓴다."""
+
+
+async def review_aggregate(collection_cycle_id, user, server=None, verbose=True):
+    """집계 검토 기능 Agent 한 번 실행(A2A handler와 평가가 같이 쓴다)."""
+    question = f"수집 회차 {collection_cycle_id}의 집계를 검토하고 확정·보류를 제안해라."
+    out = await run(question, user, system_prompt=AGGREGATOR_PROMPT, agent_name=AGGREGATOR_NAME,
+                    allowed_tools=AGGREGATOR_TOOLS, verbose=verbose, server=server)
+    out["question"] = question
+    return out
+
+
 CARD = a2a.agent_card(
     name="CellSure 경영기획 Agent",
     description="부서가 제출한 갭 소명을 검토해 승인·반려 의견을 준비한다. 결정은 경영기획 담당자가 확정한다.",
@@ -60,6 +86,12 @@ CARD = a2a.agent_card(
         "description": "제출된 소명이 갭을 설명하는지 검토하고 승인·반려를 제안한다(담당자 확인 필요).",
         "tags": ["cellsure", "gap", "review"],
         "examples": ['{"event": "REASON_SUBMITTED", "document_version_id": "1499"}'],
+    }, {
+        "id": "review_aggregate",
+        "name": "집계 검토",
+        "description": "수집 회차의 집계를 확정해도 되는지 검토하고 확정·보류를 제안한다(담당자 확인 필요).",
+        "tags": ["cellsure", "aggregate", "review"],
+        "examples": ['{"event": "AGGREGATE_REVIEW_REQUESTED", "collection_cycle_id": "788"}'],
     }],
 )
 
@@ -76,8 +108,11 @@ async def review(version, user, department=None, note=None, server=None, verbose
 
 async def handle(task, msg):
     data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
+    if data and data.get("event") == "AGGREGATE_REVIEW_REQUESTED" and data.get("collection_cycle_id"):
+        return await handle_aggregate(task, data)
     if not data or data.get("event") != "REASON_SUBMITTED" or not data.get("document_version_id"):
-        a2a.set_state(task, "rejected", "REASON_SUBMITTED 이벤트와 document_version_id가 필요합니다.")
+        a2a.set_state(task, "rejected", "REASON_SUBMITTED(document_version_id) 또는 "
+                                         "AGGREGATE_REVIEW_REQUESTED(collection_cycle_id) 이벤트가 필요합니다.")
         return
     if not PLANNER_USER:
         a2a.set_state(task, "failed", "AX_PLANNER_USER_ID가 설정되지 않았습니다.")
@@ -98,11 +133,31 @@ async def handle(task, msg):
         a2a.set_state(task, "failed", "검토는 했지만 승인·반려 제안을 만들지 못했습니다.")
 
 
+async def handle_aggregate(task, data):
+    if not PLANNER_USER:
+        a2a.set_state(task, "failed", "AX_PLANNER_USER_ID가 설정되지 않았습니다.")
+        return
+    cycle = str(data["collection_cycle_id"])
+    out = await review_aggregate(cycle, PLANNER_USER)
+    proposals = real_proposals(out["trace"])
+    a2a.add_artifact(task, "aggregate_opinion", [
+        a2a.text_part(out["answer"] or out.get("error", "")),
+        a2a.data_part({"collection_cycle_id": cycle,
+                       "proposed_decision": proposals[-1]["args"]["decision"] if proposals else None,
+                       "pending_id": proposals[-1]["pending_id"] if proposals else None,
+                       "warnings": check_claims(out["answer"], out["trace"]),
+                       "tool_calls": [t["tool"] for t in out["trace"]]}),
+    ])
+    if not proposals:
+        a2a.set_state(task, "failed", "집계를 검토했지만 확정·보류 제안을 만들지 못했습니다.")
+
+
 server = a2a.A2AServer(CARD, handle)
 
 
 def main():
-    print(f"경영기획 Agent: {URL} (경영기획 사용자 {PLANNER_USER or '미설정'}), 도구 {sorted(REVIEWER_TOOLS)}")
+    print(f"경영기획 Agent: {URL} (경영기획 사용자 {PLANNER_USER or '미설정'})")
+    print(f"  소명 검토 도구 {sorted(REVIEWER_TOOLS)}, 집계 검토 도구 {sorted(AGGREGATOR_TOOLS)}")
     print(json.dumps(CARD, ensure_ascii=False)[:200])
     uvicorn.run(server.app(), host="127.0.0.1", port=PORT)
 

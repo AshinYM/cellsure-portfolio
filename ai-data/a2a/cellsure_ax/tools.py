@@ -88,6 +88,72 @@ def get_review_history(api: CellSureApi, document_version_id: str):
              "comment": e["review_event_review_comment"], "acted_at": e["review_event_acted_at"]} for e in events]
 
 
+# ---- 화이트보드 4: 집계 검토(경영기획) --------------------------------------------
+
+TARGET_STATES = {
+    "APPROVED": "이 회차 승인본이 집계에 반영됨",
+    "PENDING_REVIEW": "검토 대기 버전이 있음(승인·반려 전)",
+    "APPROVED_WITH_NEWER_PENDING": "승인본은 있으나 그 뒤에 올린 검토 대기 버전이 있음(어느 쪽을 쓸지 미정)",
+    "REJECTED_NOT_RESUBMITTED": "반려된 뒤 다시 올리지 않음",
+    "NOT_SUBMITTED": "이 회차에 아무것도 올리지 않음",
+}
+
+
+def target_state(versions):
+    """회차 대상 하나의 상태. 버전 번호 순서로 본다(코드가 정하는 사실 — 집계 확정 가능 여부의 근거)."""
+    live = [v for v in sorted(versions, key=lambda v: v["document_version_version_no"])
+            if v["document_version_workflow_status"] != "SUPERSEDED"]
+    if not live:
+        return "NOT_SUBMITTED"
+    latest = live[-1]["document_version_workflow_status"]
+    approved = any(v["document_version_workflow_status"] == "APPROVED" for v in live)
+    if latest == "APPROVED":
+        return "APPROVED"
+    if latest == "PENDING_REVIEW":
+        return "APPROVED_WITH_NEWER_PENDING" if approved else "PENDING_REVIEW"
+    if latest == "REJECTED":
+        return "APPROVED" if approved else "REJECTED_NOT_RESUBMITTED"
+    return latest
+
+
+def get_cycle_review(api: CellSureApi, collection_cycle_id: str):
+    """한 회차의 집계를 확정해도 되는지 판단할 사실. 확정을 막는 대상(blockers)은 코드가 정한다."""
+    cycle = next((c for c in api.get("/cycles") if str(c["collection_cycle_id"]) == str(collection_cycle_id)), None)
+    if cycle is None:
+        raise ApiError(404, "NOT_FOUND", f"회차 {collection_cycle_id}를 찾을 수 없습니다.")
+    month = cycle["collection_cycle_collection_month"][:7]
+    targets = []
+    for s in api.get(f"/submissions?collection_cycle_id={collection_cycle_id}"):
+        state = target_state(s["versions"])
+        live = sorted(s["versions"], key=lambda v: v["document_version_version_no"])
+        targets.append({
+            "ledger_id": str(s["ledger"]["ledger_id"]),
+            "ledger_name": s["ledger"]["ledger_name"],
+            "state": state,
+            "state_meaning": TARGET_STATES.get(state, state),
+            "versions": [{"document_version_id": v["document_version_id"],
+                          "status": v["document_version_workflow_status"]} for v in live],
+            "gaps_over_threshold": sum(g["gap_cell_exceeds_threshold"] for g in s["gaps"]),
+        })
+    agg = api.get(f"/aggregates?collection_cycle_id={collection_cycle_id}&period_month={month}")
+    used = {str(u["ledger"]["ledger_id"]): u for u in agg.get("used_versions") or []}
+    for t in targets:
+        u = used.get(t["ledger_id"])
+        t["aggregate_uses_version"] = u and (u.get("version") or {}).get("document_version_id")
+    return {
+        "collection_cycle_id": str(collection_cycle_id),
+        "collection_month": month,
+        "cycle_status": cycle["collection_cycle_status"],
+        "targets": targets,
+        "blockers": [{"ledger_id": t["ledger_id"], "ledger_name": t["ledger_name"], "state": t["state"],
+                      "state_meaning": t["state_meaning"]}
+                     for t in targets if t["state"] != "APPROVED"],
+        "aggregate": {"period_month": month, "value_rows": len(agg.get("values") or []),
+                      "accounts": len({v["account_key"] for v in agg.get("values") or []}),
+                      "has_adjustments": agg.get("adjustment_set") is not None},
+    }
+
+
 # 모델에게 보여 줄 도구 설명(OpenAI tools 형식). description이 곧 "언제 이 도구를 쓰는지"의 지침이다.
 TOOL_SPECS = [
     {"type": "function", "function": {

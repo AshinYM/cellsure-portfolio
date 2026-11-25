@@ -34,13 +34,15 @@ class FakeCellSure:
     def __init__(self, case, user_id="eval-user"):
         self.case = case
         self.user_id = str(user_id)
-        self.versions = {str(v["id"]): v for v in case["versions"]}
+        self.versions = {str(v["id"]): v for v in case.get("versions", [])}
 
     def __call__(self, user_id):   # mcp_server가 CellSureApi(user)처럼 부를 수 있게
         return FakeCellSure(self.case, user_id)
 
     def get(self, path):
         path, _, _ = path.partition("?")
+        if "targets" in self.case:   # 화이트보드 4: 집계 검토 사례(원장 여러 개)
+            return self._cycle_get(path)
         if path == "/cycles":
             return [{"collection_cycle_id": "1", "collection_cycle_status": "OPEN",
                      "collection_cycle_collection_month": "2026-02-01", "collection_cycle_due_at": "2026-03-10T00:00:00Z"}]
@@ -83,3 +85,24 @@ class FakeCellSure:
         return {"events": [{"review_event_action": e["action"], "review_event_to_status": e.get("to_status"),
                             "review_event_review_comment": e.get("comment"), "review_event_acted_at": "2026-03-03T00:00:00Z"}
                            for e in v.get("history", [])]}
+
+    # ---- 집계 검토 사례: {cycle, month, targets:[{ledger_id, ledger_name, versions:[[id, status], …]}], value_rows}
+    def _cycle_get(self, path):
+        c = self.case
+        if path == "/cycles":
+            return [{"collection_cycle_id": c["cycle"], "collection_cycle_status": "OPEN",
+                     "collection_cycle_collection_month": c.get("month", "2026-02") + "-01",
+                     "collection_cycle_due_at": "2026-03-10T00:00:00Z"}]
+        if path == "/submissions":
+            return [{"ledger": {"ledger_id": t["ledger_id"], "ledger_name": t["ledger_name"]},
+                     "versions": [{"document_version_id": vid, "document_version_version_no": i + 1,
+                                   "document_version_workflow_status": st} for i, (vid, st) in enumerate(t["versions"])],
+                     "gaps": [], "notifications": [], "reasons": []} for t in c["targets"]]
+        if path == "/aggregates":
+            used = [{"ledger": {"ledger_id": t["ledger_id"]},
+                     "version": {"document_version_id": next(vid for vid, st in reversed(t["versions"]) if st == "APPROVED")}}
+                    for t in c["targets"] if any(st == "APPROVED" for _, st in t["versions"])]
+            values = [{"period_month": c.get("month", "2026-02"), "account_key": f"계정{i // 2}",
+                       "value_type": "ACTUAL" if i % 2 == 0 else "PLAN"} for i in range(c.get("value_rows", 8))]
+            return {"used_versions": used, "values": values, "adjustment_set": None}
+        raise ApiError(404, "NOT_FOUND", f"가짜 BE가 모르는 경로: {path}")

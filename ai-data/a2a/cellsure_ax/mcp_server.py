@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 
 from . import pending, tools
 from .cellsure_api import ApiError, CellSureApi
-from .guardrails import ITEM_CUES, squash
+from .guardrails import ITEM_CUES, missing_gap_amounts, squash
 
 USER_HEADER = "x-cellsure-user"
 AGENT_HEADER = "x-cellsure-agent"
@@ -183,12 +183,21 @@ def _check_review_decision(api, document_version_id, decision, criteria: ReviewC
     """10장 가드레일: 기준 판단(LLM)과 결정이 어긋나면 받지 않는다.
     갭 연결은 코드가 직접 세고, 충족 근거는 소명 원문에 실제로 있는 구절인지 코드가 대조한다."""
     try:
-        gap_ids = {g["gap_cell_id"] for g in tools.get_gaps(api, document_version_id)["gaps"]}
+        gaps = tools.get_gaps(api, document_version_id)["gaps"]
+        gap_ids = {g["gap_cell_id"] for g in gaps}
         reasons = tools.get_reasons(api, document_version_id)
     except ApiError as e:
         return {"error": e.code, "message": e.message}
     linked = {str(i) for r in reasons for i in r["gap_cell_ids"]}
     body = _squash(" ".join(r.get("content") or "" for r in reasons))
+    if decision == "APPROVE":
+        # 10장 엔진 비교(5회 반복)에서 금액이 틀린 소명(32,000 ↔ 갭 22,949)을 승인한 일이 한 번 나왔다.
+        # 금액이 맞는지는 사실이므로 코드가 본다: 갭마다 증감액이 소명 본문에 그대로 있어야 승인할 수 있다.
+        missing = missing_gap_amounts(gaps, " ".join(r.get("content") or "" for r in reasons))
+        if missing:
+            return {"error": "AMOUNT_NOT_IN_REASON",
+                    "message": f"소명 본문에 갭 증감액이 그대로 적혀 있지 않습니다: {missing}. 금액 정합 미충족이므로 승인할 수 없습니다. "
+                               "반려를 제안하고 맞는 금액을 쓰라고 안내하세요."}
     # 인용 검사는 위험한 쪽(승인)에만 한다. 반려는 보수적 결정이라 막으면 오히려 안전한 결정을 방해한다
     # (10장 평가: 반려가 맞는데 충족 기준의 인용이 검사에 걸려 제안을 못 한 경우가 나왔다).
     for name, c in (criteria if decision == "APPROVE" else []):
@@ -243,6 +252,47 @@ def propose_review_decision(
          "criteria": criteria.model_dump()})   # 담당자가 확인할 때 기준별 판단도 같이 본다
     return {"pending_id": action["pending_id"], "status": action["status"],
             "next": f"경영기획 담당자 확인 대기. 확인 전에는 {label}되지 않습니다."}
+
+
+@server.tool(annotations=READ_ONLY)
+def get_cycle_review(
+    collection_cycle_id: Annotated[str, Field(description="수집 회차 ID")],
+    ctx: Context,
+) -> dict:
+    """한 회차의 집계를 확정해도 되는지 판단할 사실: 원장별 상태, 확정을 막는 대상(blockers), 집계 요약.
+    blockers는 코드가 정한다. 비어 있지 않으면 집계를 확정할 수 없다."""
+    return _call(tools.get_cycle_review, ctx, collection_cycle_id=collection_cycle_id)
+
+
+@server.tool(annotations=PROPOSE)
+def propose_aggregate_decision(
+    collection_cycle_id: Annotated[str, Field(description="수집 회차 ID")],
+    decision: Annotated[Literal["CONFIRM", "HOLD"], Field(description="집계 확정 또는 보류 제안")],
+    content: Annotated[str, Field(description="확정이면 검토 의견, 보류면 대상별로 무엇이 남았는지", min_length=10)],
+    ctx: Context,
+) -> dict:
+    """경영기획의 집계 확정·보류를 '제안'한다. 경영기획 담당자 확인 대기로 들어간다.
+    확정을 막는 대상(blockers)이 있으면 확정 제안을 받지 않는다."""
+    api = _api(ctx)
+    try:
+        review = tools.get_cycle_review(api, collection_cycle_id)
+    except ApiError as e:
+        return {"error": e.code, "message": e.message}
+    names = [b["ledger_name"] for b in review["blockers"]]
+    if decision == "CONFIRM" and names:
+        return {"error": "AGGREGATE_BLOCKED", "message": f"확정을 막는 대상이 있어 확정을 제안할 수 없습니다: {names}. 보류를 제안하세요."}
+    if decision == "HOLD":
+        missing = [n for n in names if n not in content]
+        if missing:   # 보류 사유가 대상을 빠뜨리면 부서가 무엇을 해야 할지 모른다
+            return {"error": "HOLD_REASON_INCOMPLETE", "message": f"보류 사유에 다음 대상이 빠졌습니다: {missing}. 대상별로 남은 일을 쓰세요."}
+    label = "확정" if decision == "CONFIRM" else "보류"
+    action = pending.propose(
+        "AGGREGATE_DECISION", api.user_id, _header(ctx, AGENT_HEADER) or "agent",
+        f"회차 {collection_cycle_id}({review['collection_month']}) 집계 {label} 제안",
+        {"collection_cycle_id": str(collection_cycle_id), "decision": decision, "content": content,
+         "blockers": review["blockers"]})
+    return {"pending_id": action["pending_id"], "status": action["status"],
+            "next": f"경영기획 담당자 확인 대기. BE에 집계 확정 API가 없어 확인하면 결정이 기록만 됩니다."}
 
 
 @server.tool(annotations=READ_ONLY)

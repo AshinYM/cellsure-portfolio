@@ -47,6 +47,8 @@ def main():
             notify(out)
         elif out["kind"] == "REVIEW_DECISION" and out["final_payload"]["decision"] == "REJECT":
             notify_rejected(out)
+        elif out["kind"] == "AGGREGATE_DECISION" and out["final_payload"]["decision"] == "HOLD":
+            notify_hold(out)
 
 
 def notify(action):
@@ -68,6 +70,20 @@ def notify_rejected(action):
         print(f"부서 Agent에 반려 알림 → Task {task['id'][:8]} ({task['status']['state']})")
     except (OSError, LookupError) as e:   # 등록부 없음·부서 못 찾음 포함
         print(f"부서 Agent 알림 실패(반려는 완료됨): {e}", file=sys.stderr)
+
+
+def notify_hold(action):
+    """화이트보드 4: 집계 보류가 확정되면 막는 대상 부서 Agent마다 A2A로 알린다."""
+    from .planner_notify import notify_aggregate_hold
+    try:
+        blockers = action["result"]["blockers_at_confirm"]   # 확정 시점에 다시 계산한 대상
+        sent, skipped = notify_aggregate_hold(action["final_payload"]["collection_cycle_id"], blockers)
+        for x in sent:
+            print(f"부서 Agent에 보류 알림 → {x['department']} Task {x['task_id'][:8]}")
+        if skipped:
+            print(f"등록부에 없어 알리지 못한 원장: {skipped}", file=sys.stderr)
+    except (OSError, LookupError) as e:
+        print(f"부서 Agent 알림 실패(보류 기록은 완료됨): {e}", file=sys.stderr)
 
 
 if __name__ == "__main__":

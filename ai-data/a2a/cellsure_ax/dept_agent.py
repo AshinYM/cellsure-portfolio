@@ -29,7 +29,7 @@ from starlette.routing import Mount, Route
 from . import a2a, departments, tools
 from .cellsure_api import ApiError, CellSureApi
 from .guardrails import check_claims, check_reason_basis, proposals as real_proposals
-from .step03_mcp_agent import run
+from .engine import run
 
 PORT = int(os.environ.get("AX_DEPT_PORT", 8791))
 BASE_URL = os.environ.get("AX_DEPT_BASE_URL", f"http://127.0.0.1:{PORT}")
@@ -157,6 +157,14 @@ def card_for(dept, base_url=BASE_URL):
     )
 
 
+HOLD_ACTIONS = {
+    "NOT_SUBMITTED": "이 회차 파일을 올려 주세요.",
+    "REJECTED_NOT_RESUBMITTED": "반려 사유를 반영해 같은 회차에 다시 올려 주세요.",
+    "PENDING_REVIEW": "경영기획 검토 중입니다. 부서가 할 일은 없습니다.",
+    "APPROVED_WITH_NEWER_PENDING": "승인본 뒤에 올린 새 버전을 경영기획이 검토 중입니다. 새 버전이 맞는지 확인해 주세요.",
+}
+
+
 class DeptAgent:
     """부서 하나 = 부서 Agent 하나. 담당자·원장·Card가 부서마다 다르다."""
 
@@ -166,8 +174,24 @@ class DeptAgent:
         self.api_factory = api_factory
         self.server = a2a.A2AServer(self.card, self.handle)
 
+    def handle_hold(self, task, data):
+        """화이트보드 4 → 부서: 집계 보류 알림. 판단할 것이 없어 LLM 없이 코드로 답한다(필요한 곳에만 LLM)."""
+        mine = [b for b in data.get("blockers") or [] if str(b.get("ledger_id")) in self.dept["ledger_ids"]]
+        if not mine:
+            a2a.set_state(task, "rejected", f"{departments.display_name(self.dept)} 원장은 이 보류의 대상이 아닙니다.")
+            return
+        todo = [{"ledger_name": b["ledger_name"], "state": b["state"], "action": HOLD_ACTIONS.get(b["state"], "담당자 확인")}
+                for b in mine]
+        a2a.add_artifact(task, "hold_ack", [
+            a2a.text_part("\n".join(f"{t['ledger_name']}: {t['action']}" for t in todo)),
+            a2a.data_part({"department": departments.display_name(self.dept),
+                           "collection_cycle_id": data.get("collection_cycle_id"), "todo": todo}),
+        ])
+
     async def handle(self, task, msg):
         data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
+        if data and data.get("event") == "AGGREGATE_HOLD":
+            return self.handle_hold(task, data)
         if not data or data.get("event") != "REASON_REJECTED" or not data.get("document_version_id"):
             a2a.set_state(task, "rejected", "REASON_REJECTED 이벤트와 document_version_id가 필요합니다.")
             return

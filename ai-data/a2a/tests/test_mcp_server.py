@@ -37,10 +37,16 @@ class McpServerTest(unittest.TestCase):
         listed = {t.name: t for t in run(tools())}
 
         self.assertEqual(set(listed), {"list_open_submissions", "get_gaps", "get_reasons", "get_review_history",
-                                       "list_my_pending", "propose_reason_submission", "propose_review_decision"})
-        for name in ("list_open_submissions", "get_gaps", "get_reasons", "get_review_history", "list_my_pending"):
+                                       "list_my_pending", "get_cycle_review", "propose_reason_submission",
+                                       "propose_review_decision", "propose_aggregate_decision"})
+        for name in ("list_open_submissions", "get_gaps", "get_reasons", "get_review_history", "list_my_pending",
+                     "get_cycle_review"):
             self.assertTrue(listed[name].annotations.read_only_hint, name)
-        for name in ("propose_reason_submission", "propose_review_decision"):
+        from cellsure_ax.guardrails import is_propose_tool
+        # 상태를 만드는 도구는 모두 propose_로 시작해야 가드레일이 제안으로 본다
+        self.assertEqual({n for n, t in listed.items() if not t.annotations.read_only_hint},
+                         {n for n in listed if is_propose_tool(n)})
+        for name in ("propose_reason_submission", "propose_review_decision", "propose_aggregate_decision"):
             propose = listed[name].annotations
             self.assertEqual((propose.read_only_hint, propose.destructive_hint), (False, False), name)
         self.assertEqual(listed["propose_review_decision"].input_schema["properties"]["decision"]["enum"],
@@ -117,7 +123,7 @@ class ReviewDecisionGuardTest(unittest.TestCase):
         for k, v in override.items():
             fields[k] = v
         criteria = mcp_server.ReviewCriteria(**fields, all_gaps_linked=all_gaps_linked)
-        with mock.patch.object(mcp_server.tools, "get_gaps", return_value={"gaps": [{"gap_cell_id": g} for g in gaps]}), \
+        with mock.patch.object(mcp_server.tools, "get_gaps", return_value={"gaps": [{"gap_cell_id": g, "delta_thousand_krw": "-22949"} for g in gaps]}), \
                 mock.patch.object(mcp_server.tools, "get_reasons",
                                   return_value=[{"gap_cell_ids": list(linked), "content": self.REASON}]):
             return mcp_server._check_review_decision(object(), "7", decision, criteria)
@@ -142,6 +148,15 @@ class ReviewDecisionGuardTest(unittest.TestCase):
         self.assertIsNone(self.check("APPROVE", plan_impact_stated=ok))
         joined = {"met": True, "evidence": ["일시적입니다 / 연간 계획 영향은 없습니다"]}
         self.assertEqual(self.check("APPROVE", plan_impact_stated=joined)["error"], "EVIDENCE_NOT_FOUND")
+
+    def test_소명_금액이_갭과_다르면_승인을_받지_않는다(self):
+        with mock.patch.object(self, "REASON", self.REASON.replace("22,949", "32,000")):
+            out = self.check("APPROVE", amount_match={"met": True, "evidence": ["32,000천원 감소"]})
+        self.assertEqual(out["error"], "AMOUNT_NOT_IN_REASON")
+
+    def test_금액이_틀려도_반려_제안은_받는다(self):
+        with mock.patch.object(self, "REASON", self.REASON.replace("22,949", "32,000")):
+            self.assertIsNone(self.check("REJECT", amount_match={"met": False}))
 
     def test_원문에_있어도_그_기준을_말하지_않는_인용은_받지_않는다(self):
         out = self.check("APPROVE", plan_impact_stated={"met": True, "evidence": ["2월 외주 청구가 3월로 이연됐습니다"]})

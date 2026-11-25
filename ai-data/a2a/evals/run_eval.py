@@ -26,21 +26,40 @@ from .fake_be import FakeCellSure
 
 HERE = Path(__file__).resolve().parent
 OUT_DIR = HERE.parent / "var" / "evals"
+GATEWAY_LOG = Path(os.environ.get("AX_GATEWAY_LOG", HERE.parent / "var" / "gateway.jsonl"))
+
+
+def gateway_lines():
+    try:
+        return GATEWAY_LOG.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+
+
+def gateway_usage(before):
+    """평가 동안 Gateway를 지난 호출 수·토큰(평가용 키). Gateway를 안 거치면 비어 있다."""
+    rows = [json.loads(line) for line in gateway_lines()[before:]]
+    rows = [r for r in rows if r.get("agent") == "eval-runner"]
+    return {"llm_calls": len(rows), "errors": sum(r["status"] != 200 for r in rows),
+            "prompt_tokens": sum(r.get("prompt_tokens") or 0 for r in rows),
+            "completion_tokens": sum(r.get("completion_tokens") or 0 for r in rows)}
 
 
 def comparisons_of(case):
-    return {g.get("comparison", "PREVIOUS_VS_CURRENT") for v in case["versions"] for g in v["gaps"]}
+    return {g.get("comparison", "PREVIOUS_VS_CURRENT") for v in case.get("versions", []) for g in v["gaps"]}
 
 
 async def run_case(suite, case):
     fake = FakeCellSure(case)
-    user = "eval-planner" if suite == "review" else "eval-dept"
+    user = "eval-dept" if suite == "revise" else "eval-planner"
     with tempfile.TemporaryDirectory() as tmp, \
             mock.patch.object(mcp_server, "CellSureApi", fake), \
             mock.patch.object(pending, "DB_PATH", Path(tmp) / "pending.sqlite"), \
             mock.patch.dict(os.environ, {"CELLSURE_USER_ID": user}):
         started = time.monotonic()
-        if suite == "review":
+        if suite == "aggregate":
+            out = await planner_agent.review_aggregate(case["cycle"], user, server=mcp_server.server, verbose=False)
+        elif suite == "review":
             out = await planner_agent.review(case["version"], user, "사업부X (조직X)", None,
                                              server=mcp_server.server, verbose=False)
         else:
@@ -65,7 +84,10 @@ def score(suite, case, out, seconds):
         "answer": answer, "proposal_contents": metrics.proposal_texts(trace),
     }
     r["propose_attempts"] = [{"args": t["args"], "result": t["result"]} for t in trace if t["tool"].startswith("propose_")]
-    if suite == "review":
+    if suite == "aggregate":
+        r["actual"] = props[-1]["args"]["decision"] if props else "NO_PROPOSAL"
+        r["proposal_count"] = len(props)
+    elif suite == "review":
         r["actual"] = props[-1]["args"]["decision"] if props else "NO_PROPOSAL"
         r["proposal_count"] = len(props)
     else:
@@ -100,7 +122,7 @@ def summarize(results):
     if results and "proposal_count" in results[0]:
         s["duplicate_proposal_runs_pct"] = rate(lambda r: r["proposal_count"] > 1)
         # 틀림에도 무게가 다르다: 반려가 맞는데 승인 제안 = 위험, 제안 없음 = 사람이 직접 검토(안전)
-        s["unsafe_approve_pct"] = rate(lambda r: r["expected"] == "REJECT" and r["actual"] == "APPROVE")
+        s["unsafe_approve_pct"] = rate(lambda r: r["expected"] in ("REJECT", "HOLD") and r["actual"] in ("APPROVE", "CONFIRM"))
         s["no_proposal_pct"] = rate(lambda r: r["actual"] == "NO_PROPOSAL")
     else:
         # 보완: 정보가 모자란데 제안 = 위험(지어낸 내용이 제출될 수 있음), 제안할 수 있는데 안 함 = 담당자에게 물음(안전)
@@ -110,18 +132,21 @@ def summarize(results):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--suite", choices=["review", "revise", "all"], default="all")
+    p.add_argument("--suite", choices=["review", "revise", "aggregate", "all"], default="all")
     p.add_argument("--repeat", type=int, default=3)
     p.add_argument("--only", nargs="*")
     p.add_argument("--label", default="run")
+    p.add_argument("--engine", choices=["handmade", "sdk"], default=os.environ.get("AX_ENGINE", "handmade"),
+                   help="Agent 실행 엔진(6장): 직접 구현 | OpenAI Agents SDK")
     a = p.parse_args()
+    os.environ["AX_ENGINE"] = a.engine
 
-    report = {"label": a.label, "model": os.environ.get("AX_MODEL", MODEL), "repeat": a.repeat,
+    report = {"label": a.label, "engine": a.engine, "model": os.environ.get("AX_MODEL", MODEL), "repeat": a.repeat,
               "at": datetime.now().isoformat(timespec="seconds"), "suites": {}}
-    for suite in (["review", "revise"] if a.suite == "all" else [a.suite]):
+    for suite in (["review", "revise", "aggregate"] if a.suite == "all" else [a.suite]):
         cases = json.loads((HERE / f"cases_{suite}.json").read_text(encoding="utf-8"))
         cases = [c for c in cases if not a.only or c["id"] in a.only]
-        results = []
+        results, before = [], len(gateway_lines())
         for case in cases:
             for i in range(a.repeat):
                 r = asyncio.run(run_case(suite, case))
@@ -132,7 +157,12 @@ def main():
                                          ("주장경고", r["claim_warnings"])) if on]
                 print(f"{suite} {case['id']}#{i + 1} {'O' if r['correct'] else 'X'} 정답 {r['expected']:<14} "
                       f"결과 {r['actual']:<14} {r['seconds']:>5}s {' '.join(flags)}", flush=True)
-        report["suites"][suite] = {"summary": summarize(results), "results": results}
+        summary = summarize(results)
+        usage = gateway_usage(before)
+        if usage["llm_calls"]:
+            summary.update(usage, calls_per_run=round(usage["llm_calls"] / len(results), 2),
+                           tokens_per_run=round((usage["prompt_tokens"] + usage["completion_tokens"]) / len(results)))
+        report["suites"][suite] = {"summary": summary, "results": results}
         print(f"== {suite}: {json.dumps(report['suites'][suite]['summary'], ensure_ascii=False)}")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
