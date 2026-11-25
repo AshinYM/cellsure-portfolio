@@ -5,7 +5,7 @@
 - 증감률은 `float`이 아니라 `Decimal`이다.
 - 갭 금액 = 현재값 − 기준값(부호 유지), 증감률 = 갭 금액 ÷ |기준값|, 기준값 0이면 증감률은 없다(갭 정의서 GD-13).
 
-초안 가정(합의 전): 값 종류 이름은 플레이북의 `version_kind`(ACTUAL/PLAN/FORECAST)를 따랐고,
+초안 가정(합의 전): 값 종류 이름은 플레이북의 `version_kind`(ACTUAL/PLAN/ESTIMATE; 11/25 B와 합의해 FORECAST 대신 ESTIMATE)를 따랐고,
 시트 구분은 `REVENUE`/`OPEX` 두 가지로 두었으며, 증감률은 소수 넷째 자리 반올림이다.
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ NonEmpty = Annotated[str, Field(min_length=1)]
 class VersionKind(str, Enum):
     ACTUAL = "ACTUAL"
     PLAN = "PLAN"
-    FORECAST = "FORECAST"
+    ESTIMATE = "ESTIMATE"
 
 
 class SheetType(str, Enum):

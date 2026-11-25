@@ -51,9 +51,14 @@ def test_year_month_형식이_틀리면_거부한다():
         MonthlyPnl(**pnl_kwargs(year_month="2026-1"))
 
 
+def test_추정_구분은_ESTIMATE로_받는다():
+    row = MonthlyPnl(**pnl_kwargs(version_kind="ESTIMATE"))
+    assert row.version_kind is VersionKind.ESTIMATE
+
+
 def test_알_수_없는_버전_구분은_거부한다():
     with pytest.raises(ValidationError):
-        MonthlyPnl(**pnl_kwargs(version_kind="ESTIMATE"))
+        MonthlyPnl(**pnl_kwargs(version_kind="FORECAST"))
 
 
 def test_기준값이_0이면_증감률은_None이어야_한다():
