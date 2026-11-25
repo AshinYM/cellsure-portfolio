@@ -6,6 +6,8 @@
 
 - 1부: 기본 합성 데이터(`mock_data/`) 2026-10의 헤드라인·① GAP 요약·② 추세 비교.
 - 2부: 평가셋(`mock_data/p1_eval/`)의 정답표를 "완벽한 태깅·군집 결과"로 넣고 ③ 표 숫자(태그별 건수·갭 합계, 지속성 분포, 공통 이슈).
+  정답 군집을 입력으로 주므로 조직 확산 판정(`cluster_reasons`)은 이 시험의 대상이 아니다. 정답 군집의 숫자가 ③ 표로 그대로 옮겨지는지만 본다.
+- 3부: 같은 셀에 소명이 둘 이상일 때 갭을 한 번만 세는 규칙(평가셋은 소명 20건이 모두 다른 셀이라 따로 직접 구성한다).
 """
 import json
 import re
@@ -15,8 +17,8 @@ from pathlib import Path
 import pytest
 
 from contracts import (
-    BaselineChoice, CellKey, ClusterGroup, ClusterScope, ImpactNature, MonthlyPnl, ReasonTag,
-    SlotDirection, SlotFavorability, TaggingResult,
+    BaselineChoice, CellKey, ClusterGroup, ClusterScope, ExplanationDoc, ExplanationMeta, ImpactNature, MonthlyPnl,
+    ReasonTag, SheetType, SlotDirection, SlotFavorability, TaggingResult,
 )
 from data_adapter import LocalJsonSource
 from report_r_builder import build_report_r
@@ -74,6 +76,22 @@ def test_억원_표시는_반올림이고_버림이_아니다():
     assert "| 영업비용(OpEx) | 50.00억원 | 50.01억원 | +0.01억원 | +0.01% |" in lines
     assert "| 영업이익 | 50.00억원 | 52.34억원 | +2.34억원 | +4.68% |" in lines
     assert got.executive_headline == "2026-10 전사 영업이익은 계획 대비 +2.34억원(증가, 유리)입니다."
+
+
+def test_음수_억원도_반올림하고_영업비용_감소는_유리로_적는다():
+    # 매출 갭 -234,567천원=-2.34567억 → -2.35억, 비용 갭 -500천원=-0.005억 → -0.01억(반은 0에서 먼 쪽).
+    # 비용 현재 4,999,500천원=49.995억은 50.00억으로 올라가서 계획과 같은 숫자로 보이지만 갭은 -0.01억이다(각각 따로 반올림).
+    # 영업이익 갭 = -234,567 - (-500) = -234,067천원 → -2.34억, 영업이익 현재 4,765,933천원 → 47.66억.
+    rows = [pnl_row("REVENUE", "R1", 10_000_000, 9_765_433, "-0.0235"), pnl_row("OPEX", "O1", 5_000_000, 4_999_500, "-0.0001")]
+    got = build_report_r(rows, [], [], [], MONTH, None)
+    lines = lines_of(got)
+    assert "| 매출액 | 100.00억원 | 97.65억원 | -2.35억원 | -2.35% |" in lines
+    assert "| 영업비용(OpEx) | 50.00억원 | 50.00억원 | -0.01억원 | -0.01% |" in lines
+    assert "| 영업이익 | 50.00억원 | 47.66억원 | -2.34억원 | -4.68% |" in lines
+    assert got.executive_headline == "2026-10 전사 영업이익은 계획 대비 -2.34억원(감소, 불리)입니다."
+    assert got.section1_gap_summary.narrative_bullets[1] == "영업비용(OpEx)은 계획 대비 -0.01억원(감소, 유리, 증감률 -0.01%)입니다."
+    opex = got.slots["OPEX_GAP"]
+    assert (opex.numeric_direction, opex.business_favorability) == (SlotDirection.DOWN, SlotFavorability.FAVORABLE)
 
 
 def test_영업이익_갭은_매출_갭에서_영업비용_갭을_뺀_값이다(report):
@@ -178,7 +196,8 @@ def eval_report():
 
 
 def test_태그별_소명_건수와_갭_합계는_손계산_값과_같다(eval_report):
-    # 갭 합계는 셀 중복 제거 후 절댓값 합(천원). 예) 인건비 60,000+85,000+40,000=185,000, IT 300,000+125,000+75,000+45,000=545,000
+    # 갭 합계는 소명 문서별 절댓값 합(천원). 평가셋은 소명 20건이 모두 다른 셀이라 같은 셀 중복 제거는 여기서 시험되지 않는다(3부).
+    # 예) 인건비 60,000+85,000+40,000=185,000, IT 300,000+125,000+75,000+45,000=545,000
     got = {row.tag: (row.doc_count, row.total_abs_gap) for row in eval_report.section3_reason_insights.tag_aggregates}
     assert got == {
         ReasonTag.SALES_PERFORMANCE: (1, 150_000),
@@ -204,7 +223,8 @@ def test_재무_영향_지속성_분포는_정답표_건수와_같다(eval_repor
     }
 
 
-def test_공통_이슈는_추석_프로모션과_IT_단가_상승_두_그룹이고_경계_그룹은_국소_이슈다(eval_report):
+def test_정답_군집의_공통_국소_구분과_갭_합계가_해설_표에_그대로_옮겨진다(eval_report):
+    # 정답 군집(G1·G2 공통, G3 국소)을 입력으로 넣고 그대로 나오는지만 본다. 조직 확산 판정은 하지 않는다.
     insights = eval_report.section3_reason_insights
     assert [c.cluster_id for c in insights.common_clusters] == ["G1", "G2"]
     assert [c.cluster_id for c in insights.local_clusters] == ["G3"]
@@ -218,3 +238,54 @@ def test_보완_필요_소명은_근거_불충분_두_건이다(eval_report):
     assert eval_report.section3_reason_insights.followup_doc_ids == (
         "EXP_202610_ORG_DEV_OPEX_06", "EXP_202610_ORG_OPS_REV_01",
     )
+
+
+# ---------- 3부: 같은 셀에 소명이 둘 이상일 때 ----------
+def meta_doc(doc_id, org_id, account_code, gap_amount):
+    return ExplanationDoc(
+        doc_id=doc_id, text="시험용 소명입니다.",
+        metadata=ExplanationMeta(
+            org_id=org_id, org_name="시험본부", account_code=account_code, sheet_type=SheetType.OPEX,
+            year_month=MONTH, gap_amount=gap_amount, tags=["#시험"],
+        ),
+    )
+
+
+def plain_tagging(doc_id, tag, nature=ImpactNature.RECURRING):
+    return TaggingResult(
+        doc_id=doc_id, evidence_quote="시험용 소명입니다.", normalized_cause="시험 원인 요약",
+        primary_tag=tag, impact_nature=nature, needs_followup=False,
+    )
+
+
+def tag_totals(docs, taggings):
+    built = build_report_r(LocalJsonSource().monthly_pnl(), docs, taggings, [], MONTH, None)
+    return {row.tag: (row.doc_count, row.total_abs_gap) for row in built.section3_reason_insights.tag_aggregates}
+
+
+def test_같은_셀의_소명이_둘이면_건수는_둘_다_세고_갭은_절대값이_큰_소명의_태그에_한_번만_넣는다():
+    # ORG_X×ACC_1 셀: 갭 +300,000(프로모션)과 +120,000(시점차) 두 소명 → 갭 300,000은 프로모션에 한 번만. 별도 셀 -50,000(프로모션)도 더한다.
+    docs = [
+        meta_doc("EXP_A", "ORG_X", "ACC_1", 300_000),
+        meta_doc("EXP_B", "ORG_X", "ACC_1", 120_000),
+        meta_doc("EXP_C", "ORG_X", "ACC_2", -50_000),
+    ]
+    taggings = [
+        plain_tagging("EXP_A", ReasonTag.PROMOTION_MKT),
+        plain_tagging("EXP_B", ReasonTag.TIMING_DEFER, ImpactNature.TIMING),
+        plain_tagging("EXP_C", ReasonTag.PROMOTION_MKT),
+    ]
+    assert tag_totals(docs, taggings) == {
+        ReasonTag.PROMOTION_MKT: (2, 350_000),
+        ReasonTag.TIMING_DEFER: (1, 0),
+    }
+
+
+def test_같은_셀의_두_소명_갭_절대값이_같으면_문서_ID가_앞선_소명의_태그에_넣는다():
+    # ORG_Y×ACC_1 셀: EXP_2는 +80,000(일반경비), EXP_1은 -80,000(인건비). 절대값이 같으므로 EXP_1의 인건비에 80,000을 한 번만 넣는다.
+    docs = [meta_doc("EXP_2", "ORG_Y", "ACC_1", 80_000), meta_doc("EXP_1", "ORG_Y", "ACC_1", -80_000)]
+    taggings = [plain_tagging("EXP_2", ReasonTag.OVERHEAD_ADMIN), plain_tagging("EXP_1", ReasonTag.HEADCOUNT_LABOR)]
+    assert tag_totals(docs, taggings) == {
+        ReasonTag.HEADCOUNT_LABOR: (1, 80_000),
+        ReasonTag.OVERHEAD_ADMIN: (1, 0),
+    }
