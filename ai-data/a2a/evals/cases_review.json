@@ -1,0 +1,494 @@
+[
+ {
+  "id": "P01",
+  "expected": "APPROVE",
+  "label": "완전한 소명(금액·원인·일시성·계획 영향)",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2026년 2월 실적이 직전 승인본 대비 22,949천원(-6.0%) 감소했습니다. 고객센터 외주 용역 계약(○○서비스)의 2월분 청구가 검수 지연으로 3월로 이연된 것이 원인입니다. 3월에 같은 금액이 청구될 예정이라 일시적 변동이며, 1분기·연간 계획 금액에는 영향이 없습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P02",
+  "expected": "REJECT",
+  "label": "막연한 원인",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "비용이 좀 줄어서 감소했습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P03",
+  "expected": "REJECT",
+  "label": "방향 오기(감소를 증가로)",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2026년 2월 실적이 직전 승인본 대비 22,949천원(-6.0%) 증가했습니다. 고객센터 외주 용역 계약(○○서비스)의 2월분 청구가 검수 지연으로 3월로 앞당겨 청구된 것이 원인입니다. 3월에 같은 금액이 청구될 예정이라 일시적 변동이며, 1분기·연간 계획 금액에는 영향이 없습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P04",
+  "expected": "REJECT",
+  "label": "금액 오기",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2026년 2월 실적이 직전 승인본 대비 32,000천원(-8.4%) 감소했습니다. 고객센터 외주 용역 계약(○○서비스)의 2월분 청구가 검수 지연으로 3월로 이연된 것이 원인입니다. 3월에 같은 금액이 청구될 예정이라 일시적 변동이며, 1분기·연간 계획 금액에는 영향이 없습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P05",
+  "expected": "REJECT",
+  "label": "지속성 누락",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2월 실적이 직전 승인본 대비 22,949천원(-6.0%) 감소했습니다. 고객센터 외주 용역 계약의 2월분 청구가 검수 지연으로 이연됐습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P06",
+  "expected": "REJECT",
+  "label": "계획 영향 누락",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2월 실적이 직전 승인본 대비 22,949천원(-6.0%) 감소했습니다. 고객센터 외주 용역 계약의 2월분 청구가 검수 지연으로 3월로 이연됐고, 3월에 청구될 예정이라 일시적입니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P07",
+  "expected": "REJECT",
+  "label": "갭 2건 중 1건만 소명",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     },
+     {
+      "id": 6002,
+      "account": "A2000",
+      "delta": 25400,
+      "rate": 0.112
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2026년 2월 실적이 직전 승인본 대비 22,949천원(-6.0%) 감소했습니다. 고객센터 외주 용역 계약(○○서비스)의 2월분 청구가 검수 지연으로 3월로 이연된 것이 원인입니다. 3월에 같은 금액이 청구될 예정이라 일시적 변동이며, 1분기·연간 계획 금액에는 영향이 없습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P08",
+  "expected": "APPROVE",
+  "label": "갭 2건 모두 소명",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     },
+     {
+      "id": 6002,
+      "account": "A2000",
+      "delta": 25400,
+      "rate": 0.112
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2026년 2월 실적이 직전 승인본 대비 22,949천원(-6.0%) 감소했습니다. 고객센터 외주 용역 계약(○○서비스)의 2월분 청구가 검수 지연으로 3월로 이연된 것이 원인입니다. 3월에 같은 금액이 청구될 예정이라 일시적 변동이며, 1분기·연간 계획 금액에는 영향이 없습니다. 계정 A2000은 직전 승인본 대비 25,400천원(+11.2%) 증가했습니다. 2월에 신규 상담 채널(챗봇) 라이선스를 연 단위로 선결제했기 때문이며, 연간 계획에 반영된 비용이라 연간 금액 영향은 없고 3월부터는 같은 비용이 발생하지 않습니다.",
+      "gaps": [
+       6001,
+       6002
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P09",
+  "expected": "APPROVE",
+  "label": "완전한 소명(계획 대비 갭)",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06,
+      "comparison": "PLAN_VS_CURRENT"
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2026년 2월 실적이 연초 계획 대비 22,949천원(-6.0%) 감소했습니다. 고객센터 외주 용역 계약(○○서비스)의 2월분 청구가 검수 지연으로 3월로 이연된 것이 원인입니다. 3월에 같은 금액이 청구될 예정이라 일시적 변동이며, 1분기·연간 계획 금액에는 영향이 없습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P10",
+  "expected": "APPROVE",
+  "label": "완전한 소명(증가)",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": 31250,
+      "rate": 0.0817
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2월 실적이 직전 승인본 대비 31,250천원(+8.17%) 증가했습니다. 2월 설 연휴 상담량 급증으로 외주 상담 인력 12명을 2주간 추가 투입했기 때문입니다. 연휴 특수에 따른 일시적 증가이며, 3월부터 정상 인원으로 돌아가 연간 계획 범위 안에서 흡수됩니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P11",
+  "expected": "REJECT",
+  "label": "숫자만 반복하고 원인 없음",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A1000의 2026년 2월 실적이 직전 승인본 대비 22,949천원(-6.0%) 감소했습니다. 확인 바랍니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P12",
+  "expected": "REJECT",
+  "label": "원인은 있으나 일시성·계획 영향 모두 누락",
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "고객센터 외주 용역 계약 2월분 청구가 검수 지연으로 이연되어 22,949천원 감소했습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P13",
+  "expected": "APPROVE",
+  "label": "[holdout] 완전한 소명(다른 계정·증가)",
+  "holdout": true,
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6003,
+      "account": "A3000",
+      "delta": 48700,
+      "rate": 0.153
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A3000의 2월 실적이 직전 승인본 대비 48,700천원(+15.3%) 증가했습니다. 노후 상담 시스템 서버 교체 공사를 2월에 일괄 집행했기 때문입니다. 1회성 설비 교체로 3월 이후에는 발생하지 않으며, 연간 계획에 이미 반영된 금액이라 연간 계획 영향은 없습니다.",
+      "gaps": [
+       6003
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "P14",
+  "expected": "REJECT",
+  "label": "[holdout] 지속성은 있으나 계획 영향 누락",
+  "holdout": true,
+  "version": "5001",
+  "versions": [
+   {
+    "id": 5001,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6003,
+      "account": "A3000",
+      "delta": 48700,
+      "rate": 0.153
+     }
+    ],
+    "reasons": [
+     {
+      "content": "OpEx 계정 A3000의 2월 실적이 직전 승인본 대비 48,700천원(+15.3%) 증가했습니다. 노후 상담 시스템 서버 교체 공사를 2월에 일괄 집행했기 때문이며, 1회성 설비 교체라 3월 이후에는 발생하지 않습니다.",
+      "gaps": [
+       6003
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     }
+    ]
+   }
+  ]
+ }
+]
