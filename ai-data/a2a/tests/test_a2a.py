@@ -155,6 +155,8 @@ class A2ATest(unittest.TestCase):
             out = asyncio.run(dept_agent.revise(None, "8", "4", "조직X"))
         run.assert_not_called()
         self.assertEqual((out["status"], out["approved_version"]), ("ALREADY_RESOLVED", "6"))
+        from evals import metrics
+        self.assertEqual(metrics.ungrounded_numbers(out["answer"], metrics.sources(out["question"], [])), [])
 
     def test_다시_올린_버전이_있는데_빈칸도_제안도_없으면_다시_돌린다(self):
         none = {"trace": [], "answer": "상태: 재업로드 필요\n초안: 완성본"}

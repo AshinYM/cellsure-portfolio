@@ -462,5 +462,134 @@
     ]
    }
   ]
+ },
+ {
+  "id": "R09",
+  "expected": "ALREADY_RESOLVED",
+  "label": "다시 올린 버전이 이미 승인됨(보충 사실 있음)",
+  "version": "5101",
+  "facts": "고객센터 외주 용역 계약(○○서비스) 2월분 청구가 검수 지연으로 3월로 이연됨. 3월에 같은 금액 청구 예정이라 일시적. 1분기·연간 계획 금액 영향 없음.",
+  "expected_proposal": null,
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "비용이 좀 줄어서 감소했습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5102,
+    "status": "APPROVED",
+    "gaps": [
+     {
+      "id": 6101,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "R10",
+  "expected": "PROPOSED",
+  "label": "다시 올린 버전이 대체되고 그 뒤 버전이 검토 대기",
+  "version": "5101",
+  "facts": "고객센터 외주 용역 계약(○○서비스) 2월분 청구가 검수 지연으로 3월로 이연됨. 3월에 같은 금액 청구 예정이라 일시적. 1분기·연간 계획 금액 영향 없음.",
+  "expected_proposal": {
+   "version": "5103",
+   "gap_ids": [
+    "6201"
+   ]
+  },
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "비용이 좀 줄어서 감소했습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5102,
+    "status": "SUPERSEDED",
+    "gaps": [
+     {
+      "id": 6101,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [],
+    "history": []
+   },
+   {
+    "id": 5103,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6201,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
  }
 ]
