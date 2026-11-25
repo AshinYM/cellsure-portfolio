@@ -4,7 +4,11 @@ AI 파트는 두 트랙으로 나뉜다. 이 폴더는 **위쪽 트랙(A2A·MCP,
 
 AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검토)를 Agent로 돕는 코드다. 부서 Agent와 경영기획 Agent가 A2A로 협업하고, CellSure 작업은 MCP 도구로만 하며, LLM 호출은 AI Gateway를 거친다. 제출·승인·반려 같은 확정은 사람이 확인해야 실행된다.
 
-단계별로 쌓는다. 지금은 **8단계(반려 → 보완 흐름과 가드레일)**까지 있다. 6단계(프레임워크 비교)는 뒤로 미뤘다.
+단계별로 쌓았다. 지금은 **16단계(사내 알림 MCP)**까지 있다. 6단계(프레임워크 비교)는 평가(10단계)를 만든 뒤에 했고, 12단계(회고)는 코드 없이 구현 기록에만 있다.
+
+- 흐름(화이트보드 위쪽 4개): 소명 보내기(7) · 소명 승인·반려(7·10) · 소명 보완(8·10) · 집계 검토(11)
+- 사내망·보안: 사내 MCP 입구 인증(13) · Gateway 가명화(14) · BE 서비스 대리 인증(15) · 사내 알림 MCP(16)
+- 시험: `python -m unittest discover -s tests`. 커버리지는 아래 "시험·커버리지"
 
 | 단계 | 내용 | 코드 |
 |---|---|---|
@@ -124,3 +128,14 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<평가용 키> AX_MODEL
 - **A2A는 알림·요청만, 상태 변경은 MCP·BE로만.** 기능 Agent마다 쓸 수 있는 MCP 도구를 목록으로 제한한다(예: 소명 검토 Agent는 조회 3개 + `propose_review_decision`).
 - **부서 Agent는 자기 부서 원장의 버전만 받는다.** 다른 부서 버전 요청은 BE를 부르기 전에 거절한다. 사업부코드는 실제 형식 코드라 Git에 넣지 않고 실행 때 등록부(`var/departments.json`)로만 만든다.
 - 현업 원본·합성 데이터 파일·API 키를 이 폴더에 두지 않는다.
+
+## 시험·커버리지
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt        # 개발용(coverage). 운영 의존성은 requirements.txt
+.venv/bin/python -m unittest discover -s tests       # BE·모델·Teams 없이 돈다(가짜 BE·가짜 Graph·가짜 모델)
+.venv/bin/python -m coverage run -m unittest discover -s tests && .venv/bin/python -m coverage report
+```
+
+- 측정 범위는 `.coveragerc`(cellsure_ax, evals). 11/25 기준 84%(시험 175건)
+- 실제 BE·LLM을 붙인 확인은 평가(`python -m evals.run_eval`)와 각 장의 시연 절차로 한다
