@@ -7,6 +7,7 @@
     },
     "clustering_exclusion_rule": "OTHER 또는 needs_followup=True 문서는 클러스터링 제외(단독 LOCAL_ISSUE), followup_doc_ids 유지",
     "tagging_source": "로컬 캐시(.eval_cache/gpt-4o_text-embedding-3-large.json)의 2차 탐색 gpt-4o 태깅 재사용 (태깅 호출 0회)",
+    "expected_tagging_cache_sha256": "369edc743a1493b95acfb8c76ea552eeb3d9e81a970d71d757be23def2c28b3d",
     "embedding_model": "text-embedding-3-large",
     "text_variants": [
       {
@@ -19,6 +20,8 @@
       }
     ],
     "expected_calls": 2,
+    "max_calls_per_execution": 20,
+    "max_estimated_cost_usd": "1.00",
     "estimated_cost_usd_approx": "<0.001",
     "threshold_candidates": [
       {
@@ -35,6 +38,7 @@
       }
     ],
     "holdout_selection_rule": "안 C 4결과(텍스트 변형 2 × 원공간 후보 2) 중 합격(F1>=0.90, FP=0, 오병합=0)만 대상, 변형 tag_nature → cause_only 순, 같은 변형 안에서는 raw_d045 → raw_d040 순으로 첫 합격 1개를 확정. 합격이 없으면 확인 세트를 실행하지 않음.",
+    "production_update_rule": "안 C 탐색 합격 시, 운영 build_embed_text 및 기본값(mean_center, 임계값)을 바꾸는 코드 PR을 확인 세트 실행 전에 병합한다",
     "holdout_verification": {
       "eval_dir": "ai-data/analysis/mock_data/p1_eval_holdout",
       "expected_files_sha256": {
@@ -47,5 +51,6 @@
       "expected_calls_formula": "ceil(len(docs) / 10) + 1 (20건 기준 3회, 약 $0.02, 별도 승인 필요)"
     }
   },
-  "experiment": null
+  "experiment": null,
+  "holdout": null
 }

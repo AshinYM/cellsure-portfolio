@@ -357,8 +357,6 @@ def test_v2c_embed_text_excludes_sheet_type():
 
 
 def test_v2c_dry_run_and_mock_execute_uses_two_embedding_calls(v2_dataset, mock_v2_client, monkeypatch, capsys):
-    v2c_path = v2_dataset / "recorded_runs_v2c.json"
-    evaluator.write_v2c_pre_registration(v2c_path)
     _, docs, expected = evaluator.load_eval_dataset(v2_dataset)
     exp_by_id = {row["doc_id"]: row for row in expected}
     cache_path = v2_dataset / "tagging_cache.json"
@@ -372,10 +370,11 @@ def test_v2c_dry_run_and_mock_execute_uses_two_embedding_calls(v2_dataset, mock_
         )
         for i, doc in enumerate(docs)
     ]
-    cache_path.write_text(
-        json.dumps({"taggings": [t.model_dump(mode="json") for t in taggings]}, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    taggings_raw = [t.model_dump(mode="json") for t in taggings]
+    cache_path.write_text(json.dumps({"taggings": taggings_raw}, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(evaluator, "V2C_EXPECTED_TAGGING_CACHE_SHA256", evaluator.tagging_cache_sha256(taggings_raw))
+    v2c_path = v2_dataset / "recorded_runs_v2c.json"
+    evaluator.write_v2c_pre_registration(v2c_path)
 
     monkeypatch.setattr("sys.argv", ["eval_p1_models.py", "--v2c-execute", "--eval-dir", str(v2_dataset),
                                      "--from-cache", str(cache_path)])
@@ -387,3 +386,67 @@ def test_v2c_dry_run_and_mock_execute_uses_two_embedding_calls(v2_dataset, mock_
     result = evaluator.run_v2c_execute(v2c_path, cache_path, v2_dataset, use_mock=True)
     assert result["experiment"]["total_usage"]["calls"] == 2
     assert len(result["experiment"]["results"]) == 4
+
+
+def test_v2c_rejects_tampered_cache_and_v2_label_mismatch(v2_dataset, monkeypatch):
+    _, docs, expected = evaluator.load_eval_dataset(v2_dataset)
+    exp_by_id = {row["doc_id"]: row for row in expected}
+    taggings = [
+        evaluator.TaggingResult(
+            doc_id=doc.doc_id, evidence_quote="근거", normalized_cause=f"원인_{i}",
+            primary_tag=evaluator.ReasonTag[exp_by_id[doc.doc_id]["expected_primary_tag"]],
+            impact_nature=evaluator.ImpactNature[exp_by_id[doc.doc_id]["expected_impact_nature"]],
+            needs_followup=exp_by_id[doc.doc_id]["expected_needs_followup"],
+            followup_reason="근거 부족" if exp_by_id[doc.doc_id]["expected_needs_followup"] else None,
+        )
+        for i, doc in enumerate(docs)
+    ]
+    taggings_raw = [t.model_dump(mode="json") for t in taggings]
+    good_sha = evaluator.tagging_cache_sha256(taggings_raw)
+
+    # 1) 캐시 1건 변조 시 SHA-256 불일치 차단
+    tampered = [dict(row) for row in taggings_raw]
+    tampered[0]["primary_tag"] = evaluator.ReasonTag.OTHER.value
+    with pytest.raises(ValueError, match="SHA-256 불일치"):
+        evaluator.verify_v2c_tagging_cache(tampered, taggings, good_sha)
+
+    # 2) recorded_runs_v2.json 문서별 예측과 불일치 시 차단
+    v2_path = v2_dataset / "recorded_runs_v2.json"
+    bad_preds = [
+        {
+            "doc_id": t.doc_id,
+            "primary_tag": evaluator.ReasonTag.OTHER.value if idx == 0 else t.primary_tag.value,
+            "impact_nature": t.impact_nature.value,
+            "needs_followup": t.needs_followup,
+        }
+        for idx, t in enumerate(taggings)
+    ]
+    v2_path.write_text(json.dumps({"discovery": {"results": [{"predictions": bad_preds}]}}, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ValueError, match="문서별 예측 라벨과 일치하지 않습니다"):
+        evaluator.verify_v2c_tagging_cache(taggings_raw, taggings, good_sha, v2_path)
+
+
+def test_v2c_holdout_execute_enforces_selection_hashes_and_single_run(v2_dataset, mock_v2_client, monkeypatch):
+    hashes = {name: hashlib.sha256((v2_dataset / name).read_bytes()).hexdigest() for name in evaluator.HOLDOUT_HASHES}
+    monkeypatch.setattr(evaluator, "HOLDOUT_HASHES", hashes)
+    v2c_path = v2_dataset / "recorded_runs_v2c.json"
+    payload = evaluator.write_v2c_pre_registration(v2c_path)
+    payload["experiment"] = {
+        "selected_for_holdout": {
+            "embedding_model": evaluator.V2C_EMBEDDING_MODEL,
+            "text_variant": "tag_nature",
+            "threshold_candidate": "raw_d045",
+        },
+    }
+    evaluator._write_v2(v2c_path, payload)
+
+    with pytest.raises(ValueError, match="일치하지 않습니다"):
+        evaluator.run_v2c_holdout_execute(v2c_path, v2_dataset, "cause_only", "raw_d045", use_mock=True)
+
+    result = evaluator.run_v2c_holdout_execute(v2c_path, v2_dataset, "tag_nature", "raw_d045", use_mock=True)
+    assert result["holdout"]["text_variant"] == "tag_nature"
+    assert result["holdout"]["threshold_candidate"] == "raw_d045"
+    assert result["holdout"]["usage"]["total"]["calls"] == 3
+
+    with pytest.raises(ValueError, match="이미 기록되어 있습니다"):
+        evaluator.run_v2c_holdout_execute(v2c_path, v2_dataset, "tag_nature", "raw_d045", use_mock=True)
