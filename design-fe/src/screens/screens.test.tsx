@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { expect, test, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
-import { addReviewEvent } from '../api/mock/db'
+import { addReviewEvent, addVersion, specsOf } from '../api/mock/db'
 import { CYCLE_ID } from '../api/mock/seed'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
@@ -47,6 +47,44 @@ test('경영기획이 소명이 늦은 조직에 Ping을 보낸다', async () =>
 
   expect(await screen.findByText('ORG-A 책임 정·부 2명에게 Ping을 보냈습니다.')).toBeTruthy()
   expect(server.db.notifications.length).toBe(before + 2)
+})
+
+test('조직 담당자의 최신 반려 행은 소명 작성·수정과 새 버전 올리기를 함께 준다', async () => {
+  const server = installMockServer()
+  renderApp('/submissions', 'u-b1', server)
+
+  await screen.findByRole('rowheader', { name: 'ORG-B' })
+  const row = rowOf('ORG-B')
+  expect(within(row).getByText('반려 · 조직 차례')).toBeTruthy()
+  expect(within(row).getByRole('link', { name: '소명 작성·수정' }).getAttribute('href')).toBe(`/versions/${versionId(server, 'led-b', 2)}/gaps`)
+  expect(within(row).getByRole('link', { name: '새 버전 올리기' })).toBeTruthy()
+})
+
+test('소명할 갭이 없는 반려 행은 새 버전 올리기만 준다', async () => {
+  const server = installMockServer()
+  const { version } = addVersion(server.db, {
+    ...specsOf(server.db, versionId(server, 'led-b', 1)),
+    ledgerId: 'led-b', cycleTargetId: 'target-led-b', uploaderId: 'u-b1', comment: '', createdAt: '2026-11-09T09:00:00+09:00', fileName: '월별.xlsx', actualThroughMonth: 3,
+  })
+  addReviewEvent(server.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REJECT, toStatus: WORKFLOW.REJECTED, actorId: 'u-p1', at: '2026-11-10T09:00:00Z', comment: '엑셀 수정 필요' })
+  renderApp('/submissions', 'u-b1', server)
+
+  await screen.findByRole('rowheader', { name: 'ORG-B' })
+  const row = rowOf('ORG-B')
+  expect(within(row).getByText('새 버전을 기다리는 중 · 조직 차례')).toBeTruthy()
+  expect(within(row).queryByRole('link', { name: '소명 작성·수정' })).toBeNull()
+  expect(within(row).getByRole('link', { name: '새 버전 올리기' })).toBeTruthy()
+})
+
+test('경영기획이 직접 올린 파일에는 수동 Ping 단추가 꺼지고 이유를 보인다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  server.db.versions = server.db.versions.map((v) => (v.document_version_id === id ? { ...v, app_user_id: 'u-p1' } : v))
+  renderApp('/submissions', 'u-p1', server)
+
+  const ping = await screen.findByRole('button', { name: '소명 요청 Ping' }) as HTMLButtonElement
+  expect(ping.disabled).toBe(true)
+  expect(within(rowOf('ORG-A')).getByText(/본인이 올린 파일은 Ping을 보낼 수 없습니다/)).toBeTruthy()
 })
 
 test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될 버전을 미리 알린다', async () => {
@@ -688,12 +726,44 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
 test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진다', async () => {
   const server = renderApp('/users')
 
-  fireEvent.click(await screen.findByRole('button', { name: '담당자A2' }))
+  // 조직의 활성 책임 부가 0명이 되지 않도록 대체 담당자를 먼저 배정한다.
+  fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
+  fireEvent.click(screen.getByLabelText('조직 담당자'))
+  select('담당 조직 추가', 'org-a')
+  fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))
+  select('ORG-A 책임 구분', 'SECONDARY')
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+  expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '담당자A2' }))
   fireEvent.click(screen.getByRole('button', { name: 'ORG-A 담당 해제' }))
   fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
 
   expect(await screen.findByText('담당자A2의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
   expect(server.db.memberships.find((m) => m.app_user_id === 'u-a2')?.organization_member_active).toBe(false)
+})
+
+test('배정 변경이 409면 서버 안내를 그대로 표시하고 바꾼 입력을 유지한다', async () => {
+  renderApp('/users')
+  const message = '변경하면 조직 ‘ORG-A’의 활성 정(PRIMARY) 담당자가 0명이 됩니다. 새 담당자를 먼저 지정해 주세요.'
+  const mockFetch = globalThis.fetch
+  const conflict = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    if (init?.method === 'PUT' && String(input).endsWith('/assignment')) {
+      return Promise.resolve(Response.json({ error: { code: 'CONFLICT', message } }, { status: 409 }))
+    }
+    return mockFetch(input, init)
+  })
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: '담당자A1' }))
+    select('ORG-A 책임 구분', 'SECONDARY')
+    fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect((screen.getByLabelText('ORG-A 책임 구분') as HTMLSelectElement).value).toBe('SECONDARY')
+    expect(within(rowOf('담당자A1')).getByText('ORG-A (책임 정)')).toBeTruthy()
+  } finally {
+    conflict.mockRestore()
+  }
 })
 
 test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
@@ -720,13 +790,39 @@ test('역할이 지정되지 않은 계정은 대기 안내만 보고 자료를 
   expect(screen.queryByRole('link', { name: '제출 현황' })).toBeNull()
 })
 
-test('경영기획은 자기 역할을 스스로 바꿀 수 없다', async () => {
-  renderApp('/users')
+test('경영기획은 자기 역할을 바꿀 수 있고 최소 인원 409 거부는 서버 메시지를 보여 준다', async () => {
+  const server = renderApp('/users')
 
   fireEvent.click(await screen.findByRole('button', { name: '경영기획 담당자1' }))
+  const orgRadio = screen.getByLabelText('조직 담당자') as HTMLInputElement
+  expect(orgRadio.disabled).toBe(false)
+  expect(screen.queryByText(/자기 역할은 스스로 바꿀 수 없습니다/)).toBeNull()
 
-  expect((screen.getByLabelText('조직 담당자') as HTMLInputElement).disabled).toBe(true)
-  expect(screen.getByText(/자기 역할은 스스로 바꿀 수 없습니다/)).toBeTruthy()
+  // 활성 경영기획이 2명뿐이면 자기 역할 변경이 409로 거부되고 서버 메시지를 그대로 보인다.
+  fireEvent.click(orgRadio)
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/경영기획.*2명/)
+
+  // 다른 경영기획을 추가해 3명이 되면 자기 역할을 조직 담당자로 바꿀 수 있다.
+  fireEvent.click(screen.getByRole('button', { name: '신규 사용자1' }))
+  fireEvent.click(screen.getByRole('radio', { name: '경영기획' }))
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+  expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '경영기획 담당자1' }))
+  fireEvent.click(screen.getByLabelText('조직 담당자'))
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+  await waitFor(() => expect(server.db.users.find((u) => u.app_user_id === 'u-p1')?.app_user_role).toBe('ORG_MEMBER'))
+})
+
+test('조직의 마지막 활성 책임 부를 해제하려 하면 서버 409 메시지를 그대로 보여 준다', async () => {
+  renderApp('/users')
+
+  fireEvent.click(await screen.findByRole('button', { name: '담당자A2' }))
+  fireEvent.click(screen.getByRole('button', { name: 'ORG-A 담당 해제' }))
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+
+  expect((await screen.findByRole('alert')).textContent).toMatch(/책임 부/)
 })
 
 test('쓰는 도중 로그인이 풀리면 다시 로그인하라고 알린다', async () => {
@@ -822,7 +918,8 @@ test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 
   expect(screen.getAllByRole('rowheader')[0].textContent).toBe('ORG-A')
   // 표 안의 내 차례 단추는 옅은 채움이다. 진한 채움은 화면의 주 동작 하나에만 쓴다.
   expect(within(rowOf('ORG-A')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
-  expect(within(rowOf('ORG-B')).getByText('새 버전을 기다리는 중 · 조직 차례')).toBeTruthy()
+  // ORG-B v2는 기준 초과 갭이 있는 최신 반려본이라 소명 보완 재요청도 할 수 있다(UI-09 "반려 · 조직 차례").
+  expect(within(rowOf('ORG-B')).getByText('반려 · 조직 차례')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: '내 차례 1' }))
   expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])

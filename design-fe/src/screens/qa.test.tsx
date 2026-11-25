@@ -67,7 +67,9 @@ test('모든 갭에 소명이 붙은 제출에는 소명 요청 Ping을 권하�
   const id = versionId(server, 'led-a', 3)
   localStorage.setItem(MOCK_USER_KEY, 'u-a1')
   const { gaps } = await api.gaps(id)
-  await api.saveReason(id, { reason_revision_content: '나머지 칸 소명(예시)', gap_cell_ids: gaps.map((g) => g.gap_cell_id) })
+  // 한 칸은 소명 하나에만 연결한다(D-17). 아직 소명이 없는 칸만 묶는다.
+  const linked = new Set((await api.reasons(id)).flatMap((r) => r.links.map((l) => l.gap_cell_id)))
+  await api.saveReason(id, { reason_revision_content: '나머지 칸 소명(예시)', gap_cell_ids: gaps.map((g) => g.gap_cell_id).filter((gapId) => !linked.has(gapId)) })
   renderApp('/submissions', 'u-p1', server)
 
   await screen.findByRole('rowheader', { name: 'ORG-A' })
