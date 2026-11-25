@@ -14,7 +14,7 @@ from gap_ranker_contrib import (
 def row(org="ORG_A", acct="OPEX_01", sheet="OPEX", ym="2026-10", base=1_000, curr=1_500):
     gap = curr - base
     return MonthlyPnl(
-        fiscal_year=int(ym[:4]), month=int(ym[5:]), year_month=ym, version_kind="ACTUAL",
+        fiscal_year=int(ym[:4]), month=int(ym[5:]), year_month=ym, value_type="ACTUAL",
         org_id=org, org_name=org, sheet_type=sheet, account_code=acct, account_name=acct,
         base_amount=base, curr_amount=curr, gap_amount=gap, gap_rate=gap_rate_of(base, gap),
     )
