@@ -46,7 +46,8 @@ class FakeApi:
 
     def get(self, path):
         assert path == "/users"
-        return USERS
+        # BE 실제 모양(IdentityResponse): 사용자와 배정이 함께 온다
+        return [{"user": u, "memberships": []} for u in USERS]
 
 
 class IntranetMcpTest(unittest.TestCase):

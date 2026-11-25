@@ -47,15 +47,20 @@ def squash(text):
     return "".join((text or "").split()).strip("\"'“”‘’「」")
 
 
+TRAILING = ".,;。、"
+
+
 def quote_found(quote, sources):
     """인용이 원문에 있는가. 통째로 있거나, 쉼표·빗금으로 나눈 조각이 모두 원문에 있으면 있다고 본다.
     10장 평가: Agent가 인용 앞에 'A4000 감소:' 같은 표시를 붙이거나 여러 구절을 이어 붙여 원문과 달라졌다.
-    앞쪽 'xxx:' 표시는 떼고, 4글자 미만 조각은 우연히 맞기 쉬워 근거로 치지 않는다."""
+    앞쪽 'xxx:' 표시는 떼고, 4글자 미만 조각은 우연히 맞기 쉬워 근거로 치지 않는다.
+    14장 평가: 원문 '…선결제,'를 '…선결제.'로 인용해 막혔다. 인용 끝의 문장부호는 보지 않는다."""
     body = [squash(s) for s in sources]
-    whole = squash(quote)
+    whole = squash(quote).rstrip(TRAILING)
     if len(whole) >= 4 and any(whole in b for b in body):
         return True
     pieces = [squash(re.sub(r"^[^:：]{1,20}[:：]", "", part.strip())) for part in re.split(r"[,/;·]|\s-\s", quote or "")]
+    pieces = [x.rstrip(TRAILING) for x in pieces]
     pieces = [x for x in pieces if len(x) >= 4]
     return bool(pieces) and all(any(x in b for b in body) for x in pieces)
 
