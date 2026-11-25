@@ -172,7 +172,7 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
           </>
         )}
         {status === WORKFLOW.APPROVED && approvalEventOf(lineage, version.document_version_id) && <button type="button" className="btn" onClick={() => setDecision('revoke')}>승인 철회</button>}
-        {status === WORKFLOW.REJECTED && <p className="muted">반려한 버전입니다. 조직이 새 버전을 올리면 다시 검토합니다.</p>}
+        {status === WORKFLOW.REJECTED && <p className="muted">반려한 버전입니다. 조직이 소명을 보완하거나 새 버전을 올리면 다시 검토합니다.</p>}
         {status === WORKFLOW.SUPERSEDED && <p className="muted">대체된 버전이라 판단할 수 없습니다.</p>}
       </section>
       <section className="section">

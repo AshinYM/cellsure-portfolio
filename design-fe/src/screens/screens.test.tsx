@@ -696,6 +696,29 @@ test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진�
   expect(server.db.memberships.find((m) => m.app_user_id === 'u-a2')?.organization_member_active).toBe(false)
 })
 
+test('배정 변경이 409면 서버 안내를 그대로 표시하고 바꾼 입력을 유지한다', async () => {
+  renderApp('/users')
+  const message = '변경하면 조직 ‘ORG-A’의 활성 정(PRIMARY) 담당자가 0명이 됩니다. 새 담당자를 먼저 지정해 주세요.'
+  const mockFetch = globalThis.fetch
+  const conflict = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    if (init?.method === 'PUT' && String(input).endsWith('/assignment')) {
+      return Promise.resolve(Response.json({ error: { code: 'CONFLICT', message } }, { status: 409 }))
+    }
+    return mockFetch(input, init)
+  })
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: '담당자A1' }))
+    select('ORG-A 책임 구분', 'SECONDARY')
+    fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect((screen.getByLabelText('ORG-A 책임 구분') as HTMLSelectElement).value).toBe('SECONDARY')
+    expect(within(rowOf('담당자A1')).getByText('ORG-A (책임 정)')).toBeTruthy()
+  } finally {
+    conflict.mockRestore()
+  }
+})
+
 test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
   renderApp('/users', 'u-a1')
 
@@ -822,7 +845,7 @@ test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 
   expect(screen.getAllByRole('rowheader')[0].textContent).toBe('ORG-A')
   // 표 안의 내 차례 단추는 옅은 채움이다. 진한 채움은 화면의 주 동작 하나에만 쓴다.
   expect(within(rowOf('ORG-A')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
-  expect(within(rowOf('ORG-B')).getByText('새 버전을 기다리는 중 · 조직 차례')).toBeTruthy()
+  expect(within(rowOf('ORG-B')).getByText('소명 보완 또는 새 파일 제출 · 조직 차례')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: '내 차례 1' }))
   expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])

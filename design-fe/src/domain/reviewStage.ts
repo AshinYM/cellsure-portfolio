@@ -12,6 +12,15 @@ export const QUEUE_LABEL = '검토 큐'
 
 export const exceedingGaps = (gaps: readonly GapCell[]): GapCell[] => gaps.filter((g) => g.gap_cell_exceeds_threshold)
 
+/** CELL-177. 같은 제출 대상에 더 새 버전이 생기면 반려본은 읽기 전용이다. */
+export function isResubmittable(version: Version, versions: readonly Version[], gaps: readonly GapCell[]): boolean {
+  return version.document_version_workflow_status === WORKFLOW.REJECTED
+    && version.cycle_target_id != null
+    && !versions.some((other) => other.cycle_target_id === version.cycle_target_id
+      && other.document_version_version_no > version.document_version_version_no)
+    && gaps.some((gap) => gap.gap_cell_exceeds_threshold)
+}
+
 /**
  * 소명 전: 회차가 있는 버전이 검토 요청 전이고 기준 초과 갭이 1건 이상.
  * 검토 큐: 검토 요청을 했거나, 기준 초과 갭이 0건이거나, 회차 없는 연초 기준선.

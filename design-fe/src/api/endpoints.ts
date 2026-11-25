@@ -49,6 +49,7 @@ export const api = {
   gapAnalysisReasons: (cycleId: string, month?: string) => list<S.ReasonView>('/gap-analysis/reasons', { collection_cycle_id: cycleId, period_month: month }).then(orderReasons),
   reasons: (versionId: string) => get<S.ReasonView[]>(`/versions/${id(versionId)}/reasons`).then(orderReasons),
   saveReason: (versionId: string, input: S.ReasonInput) => post<S.ReasonView>(`/versions/${id(versionId)}/reasons`, input),
+  reviseReason: (reasonId: string, input: S.ReasonInput) => post<S.ReasonView>(`/reasons/${id(reasonId)}/revisions`, input),
   requestReview: (versionId: string, input: S.SubmitInput) => post<S.ReviewResult>(`/versions/${id(versionId)}/review-requests`, input),
   savePlanningRevision: (reasonId: string, input: S.PlanningInput) => post<S.ReasonView>(`/reasons/${id(reasonId)}/planning-revisions`, input),
   approve: (versionId: string, input: S.ApprovalInput) => post<S.ReviewResult>(`/versions/${id(versionId)}/approvals`, input),

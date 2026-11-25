@@ -1,6 +1,6 @@
 // fetch 자리에 끼우는 목 서버. OpenAPI 경로·봉투·오류 코드를 따른다. 파일을 실제로 읽거나 만들지는 않는다.
 import { GAP_KIND, REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
-import { exceedingGaps, REVIEW_STAGE, reviewStage } from '../../domain/reviewStage'
+import { exceedingGaps, isResubmittable, REVIEW_STAGE, reviewStage } from '../../domain/reviewStage'
 import { API_BASE } from '../client'
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
@@ -197,27 +197,29 @@ function compare({ db, query, ...rest }: Ctx): S.Difference[] {
   })
 }
 
-function reasonPendingGaps(db: Db, version: S.Version, message: string): S.GapCell[] {
+function writableGaps(db: Db, version: S.Version, message: string): S.GapCell[] {
   const { gaps } = gapsOf(db, version)
-  if (reviewStage(version, db.reviewEvents, gaps) !== REVIEW_STAGE.REASON_PENDING) fail(409, 'CONFLICT', message)
+  if (reviewStage(version, db.reviewEvents, gaps) !== REVIEW_STAGE.REASON_PENDING
+    && !isResubmittable(version, db.versions, gaps)) fail(409, 'CONFLICT', message)
   return gaps
 }
 
-function saveReason(ctx: Ctx): S.ReasonView {
+function saveReason(ctx: Ctx, existing?: S.Reason): S.ReasonView {
   const { db, me, json } = ctx
-  const version = versionOf(ctx, ctx.params[0])
+  const version = versionOf(ctx, existing?.document_version_id ?? ctx.params[0])
   if (me.app_user_role !== ROLE.ORG) fail(403, 'FORBIDDEN', '소명은 조직 담당자가 씁니다.')
-  const gaps = reasonPendingGaps(db, version, '소명 전 상태에서만 소명을 쓸 수 있습니다. 검토 요청 뒤 소명을 고치려면 반려 후 새 버전으로 올리세요.')
+  const gaps = writableGaps(db, version, '소명 전 또는 다시 제출할 수 있는 반려본에서만 소명을 쓸 수 있습니다.')
   const content = String(json.reason_revision_content ?? '').trim()
   const gapIds = Array.isArray(json.gap_cell_ids) ? json.gap_cell_ids.map(String) : []
   const known = new Set(gaps.map((g) => g.gap_cell_id))
   if (!content || gapIds.length === 0 || gapIds.some((id) => !known.has(id))) fail(400, 'INVALID_REQUEST', '갭 셀을 고르고 소명을 적으세요.')
-  const reason: S.Reason = { gap_reason_id: nextId(db, 'reason'), document_version_id: version.document_version_id, app_user_id: me.app_user_id, gap_reason_created_at: now() }
+  const reason = existing ?? { gap_reason_id: nextId(db, 'reason'), document_version_id: version.document_version_id, app_user_id: me.app_user_id, gap_reason_created_at: now() }
+  const revisionNo = db.revisions.filter((r) => r.gap_reason_id === reason.gap_reason_id).length + 1
   const revision: S.ReasonRevision = {
-    reason_revision_id: nextId(db, 'rr'), gap_reason_id: reason.gap_reason_id, reason_revision_revision_no: 1, reason_revision_reason_kind: REASON_KIND.ORIGINAL, based_on_reason_revision_id: null,
+    reason_revision_id: nextId(db, 'rr'), gap_reason_id: reason.gap_reason_id, reason_revision_revision_no: revisionNo, reason_revision_reason_kind: REASON_KIND.ORIGINAL, based_on_reason_revision_id: null,
     reason_revision_content: content, app_user_id: me.app_user_id, reason_revision_written_at: now(), reason_revision_submitted_at: null, reason_revision_updated_at: now(), reason_revision_row_version: 1,
   }
-  db.reasons = [...db.reasons, reason]
+  if (!existing) db.reasons = [...db.reasons, reason]
   db.revisions = [...db.revisions, revision]
   db.links = [...db.links, ...gapIds.map((gap_cell_id) => ({ reason_gap_id: nextId(db, 'rg'), reason_revision_id: revision.reason_revision_id, gap_cell_id }))]
   return reasonView(db, reason)
@@ -244,7 +246,7 @@ function requestReview(ctx: Ctx): S.ReviewResult {
   const { db, me, json } = ctx
   const version = versionOf(ctx, ctx.params[0])
   if (me.app_user_role !== ROLE.ORG) fail(403, 'FORBIDDEN', '검토는 조직 담당자가 요청합니다.')
-  const gaps = reasonPendingGaps(db, version, '소명 전 상태에서만 검토를 요청할 수 있습니다.')
+  const gaps = writableGaps(db, version, '소명 전 또는 다시 제출할 수 있는 반려본에서만 검토를 요청할 수 있습니다.')
   if (json.document_version_row_version !== version.document_version_row_version) fail(409, 'CONFLICT', STALE)
 
   const requestedIds = new Set(Array.isArray(json.reason_revision_ids) ? json.reason_revision_ids : [])
@@ -257,7 +259,7 @@ function requestReview(ctx: Ctx): S.ReviewResult {
   }
 
   const at = now()
-  db.revisions = db.revisions.map((r) => (submittedIds.has(r.reason_revision_id) ? { ...r, reason_revision_submitted_at: at } : r))
+  db.revisions = db.revisions.map((r) => (submittedIds.has(r.reason_revision_id) && r.reason_revision_submitted_at == null ? { ...r, reason_revision_submitted_at: at } : r))
   return reviewResult(db, addReviewEvent(db, { versionId: version.document_version_id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: me.app_user_id, at }))
 }
 
@@ -481,6 +483,10 @@ const routes: Route[] = [
     return ctx.db.reasons.filter((r) => r.document_version_id === version.document_version_id).map((r) => reasonView(ctx.db, r))
   }],
   ['POST', new RegExp(`^/versions/${ID}/reasons$`), saveReason, 201],
+  ['POST', new RegExp(`^/reasons/${ID}/revisions$`), (ctx) => {
+    const reason = ctx.db.reasons.find((r) => r.gap_reason_id === ctx.params[0]) ?? fail(404, 'NOT_FOUND', '소명을 찾을 수 없습니다.')
+    return saveReason(ctx, reason)
+  }, 201],
   ['POST', new RegExp(`^/versions/${ID}/review-requests$`), requestReview, 201],
   ['POST', new RegExp(`^/reasons/${ID}/planning-revisions$`), savePlanningRevision, 201],
   ['POST', new RegExp(`^/versions/${ID}/approvals$`), (ctx) => {

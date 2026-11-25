@@ -146,12 +146,12 @@ test('조직 담당자의 홈은 자기 제출 파일의 원본 위치와 월별
   expect(screen.queryByRole('table', { name: '계정별 전사 추정' })).toBeNull()
 })
 
-test('반려된 조직의 업무 홈은 반려 사유와 새 버전 올리기를 보인다', async () => {
+test('다시 요청할 수 있는 반려본은 업무 홈에서 소명 보완 화면으로 간다', async () => {
   renderApp('/home', 'u-b1')
 
   const mine = await screen.findByRole('region', { name: '내가 할 일' })
   expect(mine.textContent).toContain('4월 외주용역비 근거 보완')
-  expect(within(mine).getByRole('link', { name: '새 버전 올리기' }).getAttribute('href')).toMatch(/^\/upload\?ledger=led-b&cycle=.+&target=target-led-b$/)
+  expect(within(mine).getByRole('link', { name: '소명 보완하기' }).getAttribute('href')).toMatch(/^\/versions\/[^/]+\/gaps$/)
 })
 
 test('갭 분석에서 고른 칸은 검토 화면에서도 선택되어 있고, 고른 칸과 조건은 주소에 남는다', async () => {

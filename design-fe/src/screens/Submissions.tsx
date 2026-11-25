@@ -9,7 +9,7 @@ import { Async, Banner, Dialog, Empty, Guide, Page, Status, useAction, useToast 
 import { Progress, StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { label, WORKFLOW } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
-import { QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
+import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
 import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
 import { pendingBaselines } from './pendingBaselines'
 
@@ -23,7 +23,11 @@ function reasonProgress(row: Row): string {
 /** 지금 어느 단계이고 누구 차례인지. 상태 배지만으로는 "검토 대기인데 왜 내 할 일이 아닌지"가 보이지 않아 한 줄로 풀어 적는다. */
 function stageOf(row: Row): string {
   if (!row.latest) return '파일을 기다리는 중 · 조직 차례'
-  if (row.rejection != null) return '새 버전을 기다리는 중 · 조직 차례'
+  if (row.rejection != null) {
+    return isResubmittable(row.latest, row.submission.versions, row.submission.gaps)
+      ? '소명 보완 또는 새 파일 제출 · 조직 차례'
+      : '새 버전을 기다리는 중 · 조직 차례'
+  }
   if (isReasonPending(row)) return `${REASON_PENDING_LABEL} · 조직 차례`
   if (isInQueue(row)) return row.requested ? '검토 요청됨 · 경영기획 차례' : `${QUEUE_LABEL} · 경영기획 차례`
   return row.latest.document_version_workflow_status === WORKFLOW.APPROVED ? '전사 집계에 반영됨' : '—'
@@ -35,7 +39,7 @@ export function remaining(rows: Row[]): string {
   const parts = [
     [count((row) => !row.latest), '아직 파일을 내지 않은 조직이'],
     [count(isReasonPending), `${REASON_PENDING_LABEL}인 조직이`],
-    [count((row) => row.rejection != null), '반려 뒤 새 버전을 기다리는 조직이'],
+    [count((row) => row.rejection != null), '반려된 제출이 있는 조직이'],
   ].filter(([n]) => (n as number) > 0).map(([n, text]) => `${text} ${n}곳`)
   return parts.length > 0 ? `${parts.join(', ')}입니다.` : ''
 }

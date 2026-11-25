@@ -6,6 +6,7 @@ import { installMockServer, type MockServer } from '../../api/mock/server'
 import { MOCK_USER_KEY } from '../../api/mock/shared'
 import { api } from '../../api/endpoints'
 import { REVIEW_ACTION, WORKFLOW } from '../../domain/codes'
+import { unexplainedGapIds } from '../../domain/reviewStage'
 import { renderApp, versionId } from '../../test/app'
 
 afterEach(() => { vi.restoreAllMocks() })
@@ -65,6 +66,28 @@ test('시트 탭으로 원본 시트를 바꾼다', async () => {
   expect(cell('B1').textContent).toBe('제품매출')
 })
 
+test('원본 열 너비를 쓰고 숨긴 열은 머리글과 키보드 이동에서도 뺀다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  const run = server.db.parseRuns.find((item) => item.document_version_id === id)!
+  const sheet = server.db.sheets.find((item) => item.parse_run_id === run.parse_run_id)!
+  Object.assign(sheet.version_sheet_layout_snapshot, { column_widths: { A: 56, B: 0, D: 140, E: 0 } })
+  renderApp(`/versions/${id}/recognition`, 'u-a1', server)
+
+  const grid = await screen.findByRole('grid')
+  const widths = Array.from(grid.querySelectorAll('col'), (column) => column.style.width)
+  expect(widths).toHaveLength(5)
+  expect(widths[1]).toBe('56px')
+  expect(Number.parseInt(widths[2])).toBeGreaterThanOrEqual(92)
+  expect(widths[3]).toBe('140px')
+  expect(within(grid).queryByRole('columnheader', { name: /^B$/ })).toBeNull()
+  expect(within(grid).queryByRole('columnheader', { name: /^계정$/ })).toBeNull()
+  expect(within(grid).getByRole('columnheader', { name: '2026 실적·추정' }).getAttribute('colspan')).toBe('1')
+  expect(within(grid).queryByRole('gridcell', { name: /^B1 / })).toBeNull()
+  fireEvent.keyDown(cell('A1'), { key: 'ArrowRight' })
+  expect(cell('C1').getAttribute('aria-selected')).toBe('true')
+})
+
 test('인식 결과에서 같은 버전의 원본 엑셀을 요청하고 실패 이유를 표시한다', async () => {
   const server = installMockServer()
   const id = versionId(server, 'led-a', 3)
@@ -114,6 +137,46 @@ test('조직 담당자가 갭 셀을 끌어서 묶어 소명을 저장하고 검
   expect(screen.queryByRole('button', { name: '소명 저장(셀 연결)' })).toBeNull()
   expect(screen.queryByRole('button', { name: '검토 요청' })).toBeNull()
   expect(screen.getByText(/검토 요청 뒤에는 소명을 고칠 수 없습니다/)).toBeTruthy()
+})
+
+test('최신 반려본에서 기존 소명을 나눠 같은 버전으로 재요청한다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  localStorage.setItem(MOCK_USER_KEY, 'u-a1')
+  const [untouched] = await api.reasons(id)
+  const { gaps } = await api.gaps(id)
+  const saved = await api.saveReason(id, {
+    reason_revision_content: '여러 칸의 기존 소명', gap_cell_ids: unexplainedGapIds(gaps, await api.reasons(id)),
+  })
+  submitted(server, id)
+  addReviewEvent(server.db, { versionId: id, action: REVIEW_ACTION.REJECT, toStatus: WORKFLOW.REJECTED, actorId: 'u-p1', at: '2026-11-09T09:00:00Z', comment: '소명을 나눠 주세요' })
+  const request = vi.spyOn(api, 'requestReview')
+  renderApp(`/versions/${id}/gaps`, 'u-a1', server)
+
+  expect(await screen.findByText(/소명을 나눠 주세요/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /여러 칸의 기존 소명/ }))
+  fireEvent.click(screen.getByRole('button', { name: '소명 수정' }))
+  fireEvent.change(screen.getByLabelText('소명 수정'), { target: { value: '기존 소명 보완' } })
+  fireEvent.click(within(screen.getByRole('group', { name: '이 소명에 남길 갭 셀' })).getAllByRole('checkbox')[0])
+  fireEvent.click(screen.getByRole('button', { name: '수정 저장' }))
+  await screen.findByRole('button', { name: /기존 소명 보완/ })
+  const revised = (await api.reasons(id)).find((view) => view.reason.gap_reason_id === saved.reason.gap_reason_id)!
+  expect(revised.links.length).toBeLessThan(saved.links.length)
+
+  fireEvent.click(screen.getByRole('button', { name: '이 시트의 갭 전체 선택' }))
+  fireEvent.change(screen.getByLabelText('소명'), { target: { value: '나누어 쓴 추가 소명' } })
+  fireEvent.click(screen.getByRole('button', { name: '소명 저장(셀 연결)' }))
+  await screen.findByRole('button', { name: /나누어 쓴 추가 소명/ })
+  fireEvent.click(screen.getByRole('button', { name: '검토 다시 요청' }))
+
+  expect(await screen.findByText(/검토 요청 완료/)).toBeTruthy()
+  const ids = request.mock.calls[0][1].reason_revision_ids
+  expect(ids).toContain(untouched.revisions[0].reason_revision_id)
+  expect(ids).toContain(revised.revisions.at(-1)!.reason_revision_id)
+  expect(ids).not.toContain(saved.revisions[0].reason_revision_id)
+  expect(request.mock.calls[0][0]).toBe(id)
+  expect(server.db.versions.find((version) => version.document_version_id === id)?.document_version_workflow_status).toBe(WORKFLOW.PENDING)
+  expect(screen.queryByRole('button', { name: '소명 수정' })).toBeNull()
 })
 
 test('검토 요청이 REASON_INCOMPLETE로 거부되면 소명이 안 붙은 갭 건수를 보이고 그 칸으로 옮겨 간다', async () => {
@@ -279,13 +342,24 @@ test('자기가 올린 파일은 승인·반려 단추가 꺼지고 이유를 �
   expect((screen.getByRole('button', { name: '반려' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test('반려된 버전은 소명을 쓸 수 없고 새 버전 올리기를 안내한다', async () => {
+test.each(['이전 버전', '연초 기준선', '기준 초과 갭 없음'])('%s 반려본은 새 파일 업로드를 안내한다', async (condition) => {
   const server = installMockServer()
-  renderApp(`/versions/${versionId(server, 'led-b', 2)}/gaps`, 'u-b1', server)
+  const id = versionId(server, 'led-a', condition === '이전 버전' ? 2 : 3)
+  const version = server.db.versions.find((item) => item.document_version_id === id)!
+  version.document_version_workflow_status = WORKFLOW.REJECTED
+  if (condition === '연초 기준선') version.cycle_target_id = null
+  if (condition === '기준 초과 갭 없음') {
+    const gaps = api.gaps
+    vi.spyOn(api, 'gaps').mockImplementation(async (versionId) => ({
+      ...await gaps(versionId), gaps: [],
+    }))
+  }
+  renderApp(`/versions/${id}/gaps`, 'u-a1', server)
 
   expect(await screen.findByText(/반려된 버전입니다/)).toBeTruthy()
-  expect(screen.getByRole('link', { name: '새 버전으로 올리세요' }).getAttribute('href')).toBe('/upload?ledger=led-b')
+  expect(screen.getByRole('link', { name: '새 파일을 올려 주세요' }).getAttribute('href')).toBe('/upload?ledger=led-a')
   expect(screen.queryByRole('button', { name: '소명 저장(셀 연결)' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '검토 다시 요청' })).toBeNull()
 })
 
 test('다른 조직의 버전은 권한 없음으로 보인다', async () => {
