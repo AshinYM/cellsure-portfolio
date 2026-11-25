@@ -32,6 +32,7 @@ export const api = {
   me: () => get<S.Identity>('/me'),
   users: () => list<S.Identity>('/users'),
   assignUser: (userId: string, input: S.UserAssignmentInput) => request<S.Identity>('PUT', `/users/${id(userId)}/assignment`, { json: input }),
+  deleteUser: (userId: string) => request<{ app_user_id: string }>('DELETE', `/users/${id(userId)}`),
   organizations: () => list<S.Organization>('/organizations'),
   templates: () => get<S.Template[]>('/templates'),
   upload: (form: FormData) => request<S.UploadResult>('POST', '/uploads', { form }),

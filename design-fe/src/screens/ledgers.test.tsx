@@ -39,3 +39,17 @@ test('계보에서 최신이 아닌 반려 버전은 새 버전 업로드만 안
   fireEvent.click(await screen.findByRole('button', { name: /^v2/ }))
   expect(await screen.findByText(/엑셀을 고쳐 새 버전으로 올려야 합니다/)).toBeTruthy()
 })
+
+test('다른 조직 원장에 접근해 403이면 새 버전 올리기 링크를 숨긴다', async () => {
+  renderApp('/ledgers/led-b', 'u-a1')
+
+  expect(await screen.findByText('볼 수 없는 자료입니다')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: '새 버전 올리기' })).toBeNull()
+})
+
+test('볼 수 있는 원장을 불러오면 해당 원장으로 가는 새 버전 올리기 링크를 보인다', async () => {
+  renderApp('/ledgers/led-a', 'u-a1')
+
+  const upload = await screen.findByRole('link', { name: '새 버전 올리기' })
+  expect(upload.getAttribute('href')).toBe('/upload?ledger=led-a')
+})
