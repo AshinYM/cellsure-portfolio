@@ -2112,7 +2112,7 @@ UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `ledger` | Ledger | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-상태 변화: review_events 반려 사유·처리자·시각 추가, document_versions 반려 구분. 기존 현재 승인 포인터 유지. notifications 반려 알림 기록 및 Gmail 발송 내부 연동. audit_events 추가. 기준 초과 갭이 있는 같은 회차 제출 대상의 최신 반려본은 API-RS-02~04로 소명 작성·수정·검토 재요청을 할 수 있다(Q-C13, 11/24 확정·11/25 보완). 갭 비교 후 기준 초과 갭 0건으로 검토 요청 없이 큐에 들어간 월별 반려본과 회차 없는 연초 기준선 반려본은 소명할 갭이 없어 엑셀을 고쳐 API-UP-03으로 새 버전만 제출할 수 있다. 두 반려본의 API-RS-02~04 요청은 409 CONFLICT다.
+상태 변화: review_events 반려 사유·처리자·시각 추가, document_versions 반려 구분. 기존 현재 승인 포인터 유지. notifications 반려 알림 발송 요청 기록(발송은 AX 사내 알림 MCP, 11/25). audit_events 추가. 기준 초과 갭이 있는 같은 회차 제출 대상의 최신 반려본은 API-RS-02~04로 소명 작성·수정·검토 재요청을 할 수 있다(Q-C13, 11/24 확정·11/25 보완). 갭 비교 후 기준 초과 갭 0건으로 검토 요청 없이 큐에 들어간 월별 반려본과 회차 없는 연초 기준선 반려본은 소명할 갭이 없어 엑셀을 고쳐 API-UP-03으로 새 버전만 제출할 수 있다. 두 반려본의 API-RS-02~04 요청은 409 CONFLICT다.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, SELF_REVIEW_FORBIDDEN(11/9, 요청자=업로더), NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
@@ -4349,7 +4349,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-22) | 통합 이후 MLflow API 연동·분자/분모 태그와 목표값·통과 기준. MVP 결과 파일 형식·조회 연결은 확정. 업로드 지표 이상 판정 기준도 미결 | API-QA-*, API-UP-* | P M7; FN-QA-02; 화면 6장9 |
 | TBD(D-23) | MVP IFRS 한 벌 선택·양식 블록 차이·요약 세부 출처 | API-UP-*, API-GP-*, API-AG-* | FR-M1-17·M2-16; 화면 6장 |
 | TBD(D-24) | 파일 형식/크기·암호 파일·중복·처리시간·페이지 상한·다운로드·보관/백업 | API-UP-*, API-SY-*, API-AUTH-*, API-VE-* | NFR-11; FN-SY-03 |
-| TBD(D-25) | Google OAuth·Gmail 개발/운영 한도 | API-AUTH-*, API-NT-* | P 9.3; FN-SY-01 |
+| TBD(D-25) | Google OAuth 개발/운영 한도(Gmail은 11/25 미사용) | API-AUTH-*, API-NT-* | P 9.3; FN-SY-01 |
 | TBD(Q-I3) | 일괄 암호화·키 관리·집계 양립·표시 마스킹; 구현 미검증 | API-AUTH-*, API-UP-*, API-GP-*, API-RS-*, API-RV-*, API-NT-*, API-AG-*, API-SY-*, API-QA-* | P M8-7·9.2; ERD README 9장 |
 | Q-C8 | 고객사 운영의 OpenAI API 사용은 11/25 확정. 운영 입력의 항목별 가명화·검수 범위는 별도 확인 | AI Gateway, API-QA-* | P 8·9장, FN-SY-05 |
 
