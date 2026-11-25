@@ -2,6 +2,7 @@ package com.g1_3.cellsure.domain.user.controller;
 
 import java.util.List;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -10,10 +11,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.g1_3.cellsure.domain.user.dto.DeletedUserResponse;
 import com.g1_3.cellsure.domain.user.dto.IdentityResponse;
 import com.g1_3.cellsure.domain.user.dto.OrganizationResponse;
 import com.g1_3.cellsure.domain.user.dto.UserAssignmentRequest;
 import com.g1_3.cellsure.domain.user.service.UserAssignmentService;
+import com.g1_3.cellsure.domain.user.service.UserDeletionService;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.global.auth.CurrentUserId;
 import com.g1_3.cellsure.global.response.ApiResponse;
@@ -25,10 +28,13 @@ public class UserController {
 
     private final UserQueryService userQueryService;
     private final UserAssignmentService userAssignmentService;
+    private final UserDeletionService userDeletionService;
 
-    public UserController(UserQueryService userQueryService, UserAssignmentService userAssignmentService) {
+    public UserController(UserQueryService userQueryService, UserAssignmentService userAssignmentService,
+            UserDeletionService userDeletionService) {
         this.userQueryService = userQueryService;
         this.userAssignmentService = userAssignmentService;
+        this.userDeletionService = userDeletionService;
     }
 
     /** API-AUTH-03 현재 사용자·역할·담당 조직 */
@@ -52,6 +58,12 @@ public class UserController {
     public ApiResponse<IdentityResponse> assign(@PathVariable Long appUserId,
             @RequestBody UserAssignmentRequest request, @CurrentUserId Long userId) {
         return ApiResponse.ok(userAssignmentService.assign(userId, appUserId, request));
+    }
+
+    /** API-AUTH-07 역할 미지정 사용자 삭제(경영기획 전용) */
+    @DeleteMapping("/users/{appUserId}")
+    public ApiResponse<DeletedUserResponse> delete(@PathVariable Long appUserId, @CurrentUserId Long userId) {
+        return ApiResponse.ok(new DeletedUserResponse(userDeletionService.delete(userId, appUserId)));
     }
 
     /** API-AUTH-06 허용 조직 목록 */

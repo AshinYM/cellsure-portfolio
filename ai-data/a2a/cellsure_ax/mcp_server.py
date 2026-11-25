@@ -376,6 +376,9 @@ def configure(mode):
         lookup = os.environ.get("AX_MCP_LOOKUP_USER_ID")
         if not lookup:
             raise SystemExit("사내 모드에는 AX_MCP_LOOKUP_USER_ID(사용자 목록을 볼 수 있는 CellSure 계정)가 필요합니다.")
+        if not os.environ.get("CELLSURE_SERVICE_KEY"):
+            # 없으면 개발용 헤더로 BE를 부른다. 운영 BE는 받지 않고, 개발 BE라면 아무나 대신할 수 있게 된다
+            raise SystemExit("사내 모드에는 CELLSURE_SERVICE_KEY(BE 서비스 대리 인증 키, CELL-198)가 필요합니다.")
         AUTH = intranet_auth.IntranetAuth(intranet_auth.OidcConfig.from_env(), intranet_auth.UserDirectory(lookup))
         intranet_auth.enable(server, AUTH)
         AUDIT = True
