@@ -47,12 +47,12 @@ cp ai-data/analysis/.env.example ai-data/analysis/.env
 ## 3. 브랜치 & PR 흐름
 
 ```text
-feat/ai-data-analysis-작업명  (또는 신규 티켓 발급 시 feat/CELL-번호-ai-data-analysis-작업명)
+feat/CELL-번호-analysis-작업명  (티켓 미지정 시 feat/analysis-작업명)
   ──PR──▶  ai-analysis  ──PR──▶  ai-data  ──PR──▶  main
 ```
 
 - 통합 브랜치(`ai-analysis`, `ai-data`, `main`)에 직접 커밋·푸시하지 않습니다.
-- **Jira 키 주의:** 브랜치명에 `CELL-번호`가 들어가면 Jira 자동화가 해당 티켓 상태를 변경합니다. 분석 트랙 전용 신규 티켓이 발급되기 전에는 기존 기획 티켓 키를 임의로 붙이지 않고 `feat/ai-data-analysis-작업명`으로 작업하며, PM 발급 후에만 해당 키를 연결합니다.
+- **Jira 키 주의:** 브랜치명에 `CELL-번호`가 들어가면 Jira 자동화가 해당 티켓 상태를 변경합니다. 분석 트랙 전용 티켓(`CELL-188`~`CELL-193` 등)을 연결해 `feat/CELL-번호-analysis-작업명`으로 작업하며, 미지정 시 `feat/analysis-작업명`을 사용합니다. (`feat/ai-data-analysis-...` 형식은 훅이 `ai-data` 파트로 읽으므로 사용하지 않습니다.)
 
 ---
 
@@ -70,7 +70,7 @@ ai-data/analysis/
 ├── mock_data/                # [담당 A] 합성 더미 (.json만 사용, .csv/.xlsx 금지)
 ├── data_adapter.py           # [담당 A] 로컬 JSON ↔ 추후 BE API 교체 지점
 ├── gap_ranker_contrib.py     # [담당 A] P1: Top N + 조직×계정 기여도 + YoY/캘린더
-├── vector_store.py           # [담당 B] Chroma 로컬 영속 적재/검색 (7개 메타데이터)
+├── vector_store.py           # [담당 B] Chroma 로컬 영속 적재/검색 (9개 메타데이터)
 ├── reason_tagger_cluster.py  # [담당 B] P1: #tagging + 유사도 클러스터링 + 공통 패턴
 ├── report_r_builder.py       # [담당 B] P1: 전사 리포트(R) 3단 레이아웃 조립
 └── tests/                    # [공동] pytest 기반 100% Mock 자동 테스트 (수치 환각 0% 검증)
