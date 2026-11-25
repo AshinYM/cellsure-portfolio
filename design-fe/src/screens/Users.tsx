@@ -77,8 +77,6 @@ function OrgAssignments({ drafts, onChange }: { drafts: Draft[]; onChange: (next
 function AssignmentForm({ identity, reload }: { identity: Identity; reload: () => void }) {
   const { user } = identity
   const session = useSession()
-  // 마지막 경영기획이 스스로 권한을 내려 아무도 관리하지 못하게 되는 일을 막는다. 서버 규칙은 TBD(D-20).
-  const isSelf = user.app_user_id === session.identity.user.app_user_id
   const [role, setRole] = useState(user.app_user_role)
   const [drafts, setDrafts] = useState<Draft[]>(() => identity.memberships.map((m) => ({ organizationId: m.organization_id, responsibility: m.organization_member_responsibility, active: m.organization_member_active, rowVersion: m.organization_member_row_version })))
   const save = useAction()
@@ -91,7 +89,7 @@ function AssignmentForm({ identity, reload }: { identity: Identity; reload: () =
         memberships: drafts.map((d) => ({ organization_id: d.organizationId, organization_member_responsibility: d.responsibility, organization_member_active: d.active, organization_member_row_version: d.rowVersion })),
       })
       notify(`${user.app_user_display_name}의 역할과 담당 조직을 저장했습니다.`)
-      reload()
+      if (!(user.app_user_id === session.identity.user.app_user_id && role !== ROLE.PLANNING)) reload()
       session.reload()
     })
   }
@@ -101,9 +99,9 @@ function AssignmentForm({ identity, reload }: { identity: Identity; reload: () =
       <fieldset className="field" style={FIELDSET_STYLE}>
         <legend className="label" style={LEGEND_STYLE}>역할</legend>
         <div className="choice">
-          {ROLES.map((value) => <label key={value}><input type="radio" name="role" disabled={isSelf} checked={role === value} onChange={() => setRole(value)} />{label(value)}</label>)}
+          {ROLES.map((value) => <label key={value}><input type="radio" name="role" checked={role === value} onChange={() => setRole(value)} />{label(value)}</label>)}
         </div>
-        <span className="hint">{isSelf ? '자기 역할은 스스로 바꿀 수 없습니다. 다른 경영기획 담당자가 바꿉니다.' : '경영기획은 전체 조직을 봅니다. 조직 담당자는 담당 조직의 자료만 봅니다.'}</span>
+        <span className="hint">경영기획은 전체 조직을 봅니다. 조직 담당자는 담당 조직의 자료만 봅니다.</span>
       </fieldset>
       <OrgAssignments drafts={drafts} onChange={setDrafts} />
       {save.error && <p className="form-error" role="alert">{save.error}</p>}
