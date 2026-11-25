@@ -61,6 +61,9 @@ class MonthlyPnl(BaseModel):
     curr_amount: StrictInt
     gap_amount: StrictInt
     gap_rate: Decimal | None
+    # P2/P3 예약 선택 필드(11/25 담당 B와 합의). 없어도 되고 기본값은 None이다.
+    parent_org_id: NonEmpty | None = None
+    business_unit_code: NonEmpty | None = None
 
     @model_validator(mode="after")
     def _check_consistency(self) -> "MonthlyPnl":
