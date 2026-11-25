@@ -109,9 +109,10 @@ class Gateway:
         data_class = self.effective_class(request.headers.get("x-data-class"))
         upstream = self.route(data_class)
         if upstream is None:
+            # 설정이 바뀌기 전에는 다시 보내도 같은 거절이다. OpenAI 클라이언트의 5xx 자동 재시도를 끈다.
             return self._error(503, "local_model_unavailable",
                                "실데이터는 로컬 모델로만 보냅니다. 로컬 모델이 설정되지 않아 거절합니다.", client,
-                               data_class=data_class)
+                               data_class=data_class, headers={"x-should-retry": "false"})
 
         payload = {**body, "model": upstream.model}
         status, response = await self.forward(upstream, payload)
@@ -127,10 +128,10 @@ class Gateway:
                                 headers={"Authorization": f"Bearer {upstream.api_key}"})
             return r.status_code, r.json()
 
-    def _error(self, status, code, message, client=None, data_class=None):
+    def _error(self, status, code, message, client=None, data_class=None, headers=None):
         if client is not None:
             self._log(client, data_class, None, status, self.clock(), {}, code)
-        return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+        return JSONResponse({"error": {"code": code, "message": message}}, status_code=status, headers=headers)
 
     def _log(self, client, data_class, upstream, status, started, usage, error=None):
         entry = {
