@@ -4,6 +4,8 @@
 - 갭 축은 연초 계획 대비(PLAN_VS_CURRENT): `base_amount`는 계획, `curr_amount`는 현재 값이다.
 - 갭 행 판정: 임계를 주지 않으면 갭이 0이 아닌 행, 주면 금액 또는 증감률이 임계를 *초과*(>)하는 행(갭 정의서 GD-20).
 - 비중 반올림은 소수 첫째 자리(%)이고, 합이 정확히 100.0이 아닐 수 있다.
+- 억원은 리포트 표시와 답안지 대조에서만 쓴다(`to_eok`, `eok_matches`). 저장·계산은 천원 정수다.
+- 추천 비교 기준(`recommended_baseline`)의 판정 조건은 11/25 담당 B 기준안이다.
 """
 from __future__ import annotations
 
@@ -11,14 +13,20 @@ import calendar
 import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Iterable, Sequence
 
 import holidays
 
-from contracts import MonthlyPnl, SheetType, gap_rate_of
+from contracts import BaselineChoice, MonthlyPnl, SheetType, gap_rate_of
 
 PCT_QUANT = Decimal("0.1")
+KRW_THOUSAND_PER_EOK = 100_000                 # 1억원 = 100,000천원
+EOK_QUANT = Decimal("0.01")                    # 억원 표시·대조는 소수 둘째 자리
+EOK_TOLERANCE = Decimal("0.01")                # 답안지(억원) 대조 허용 오차 ±0.01억원(= ±1,000천원)
+LUNAR_HOLIDAY_KEYWORDS = ("설날", "추석")       # `holidays` KR 이름에 들어 있는 말
+CALENDAR_SHIFT_DAYS = 2                        # 영업일수 차이가 이 값 이상이면 캘린더 이동으로 본다
+STRONG_TREND_RATE = Decimal("0.15")            # 전년 동월비·전분기비가 이 값 이상이면 강한 추세
 
 
 # ---------- 갭 행 선택 · 상위 N개 ----------
@@ -163,36 +171,117 @@ class CalendarMeta:
     holiday_dates: tuple[dt.date, ...]
     prev_year_business_days: int
     business_days_diff: int
+    holiday_names: tuple[str, ...] = ()      # holiday_dates와 같은 순서의 휴일 이름
+    has_lunar_holiday: bool = False          # 당월에 설날·추석(전날·다음날·대체 휴일 포함)이 있는가
 
 
-def _month_calendar(year_month: str) -> tuple[int, tuple[dt.date, ...]]:
+def _month_calendar(year_month: str) -> tuple[int, tuple[dt.date, ...], tuple[str, ...]]:
     year, month = int(year_month[:4]), int(year_month[5:])
-    kr = holidays.country_holidays("KR", years=[year])
+    kr = holidays.country_holidays("KR", years=[year], language="ko")
     days = [dt.date(year, month, d) for d in range(1, calendar.monthrange(year, month)[1] + 1)]
     month_holidays = tuple(d for d in days if d in kr)
+    names = tuple(kr.get(d) for d in month_holidays)
     business = sum(1 for d in days if d.weekday() < 5 and d not in kr)
-    return business, month_holidays
+    return business, month_holidays, names
 
 
 def calendar_meta(year_month: str) -> CalendarMeta:
-    """영업일수(평일 − 공휴일·대체공휴일)와 전년 동월 영업일수 차이."""
-    business, month_holidays = _month_calendar(year_month)
-    prev_business, _ = _month_calendar(shift_month(year_month, -12))
-    return CalendarMeta(year_month, business, month_holidays, prev_business, business - prev_business)
+    """영업일수(평일 − 공휴일·대체공휴일), 전년 동월 영업일수 차이, 휴일 이름과 설날·추석 포함 여부."""
+    business, month_holidays, names = _month_calendar(year_month)
+    prev_business, _, _ = _month_calendar(shift_month(year_month, -12))
+    lunar = any(keyword in name for name in names for keyword in LUNAR_HOLIDAY_KEYWORDS)
+    return CalendarMeta(year_month, business, month_holidays, prev_business, business - prev_business, names, lunar)
 
 
 # ---------- 3단 손익 갭 ----------
 @dataclass(frozen=True)
 class ThreeTierGap:
+    """매출액·영업비용·영업이익의 갭과, 리포트 ① 표에 필요한 계획(base)·실적(curr)·증감률.
+
+    기존 필드(앞 4개)는 그대로이고 뒤의 필드는 기본값이 있다. 증감률은 기준(계획)이 0이면 None이다.
+    """
+
     year_month: str
     revenue_gap: int
     opex_gap: int
     operating_profit_gap: int
+    revenue_base: int = 0
+    revenue_curr: int = 0
+    revenue_rate: Decimal | None = None
+    opex_base: int = 0
+    opex_curr: int = 0
+    opex_rate: Decimal | None = None
+    operating_profit_base: int = 0
+    operating_profit_curr: int = 0
+    operating_profit_rate: Decimal | None = None
+
+
+def _tier_totals(month_rows: Sequence[MonthlyPnl], sheet_type: SheetType) -> tuple[int, int]:
+    picked = [r for r in month_rows if r.sheet_type is sheet_type]
+    return sum(r.base_amount for r in picked), sum(r.curr_amount for r in picked)
 
 
 def three_tier_gap(rows: Iterable[MonthlyPnl], year_month: str) -> ThreeTierGap:
-    """매출액 갭, 영업비용 갭, 영업이익 갭(= 매출 갭 − 영업비용 갭)."""
+    """매출액·영업비용·영업이익의 계획·실적·갭·증감률. 영업이익 = 매출액 − 영업비용(계획·실적 각각)."""
     month_rows = [r for r in rows if r.year_month == year_month]
-    revenue = sum(r.gap_amount for r in month_rows if r.sheet_type is SheetType.REVENUE)
-    opex = sum(r.gap_amount for r in month_rows if r.sheet_type is SheetType.OPEX)
-    return ThreeTierGap(year_month, revenue, opex, revenue - opex)
+    revenue_base, revenue_curr = _tier_totals(month_rows, SheetType.REVENUE)
+    opex_base, opex_curr = _tier_totals(month_rows, SheetType.OPEX)
+    profit_base, profit_curr = revenue_base - opex_base, revenue_curr - opex_curr
+    revenue_gap, opex_gap, profit_gap = revenue_curr - revenue_base, opex_curr - opex_base, profit_curr - profit_base
+    return ThreeTierGap(
+        year_month, revenue_gap, opex_gap, profit_gap,
+        revenue_base, revenue_curr, gap_rate_of(revenue_base, revenue_gap),
+        opex_base, opex_curr, gap_rate_of(opex_base, opex_gap),
+        profit_base, profit_curr, gap_rate_of(profit_base, profit_gap),
+    )
+
+
+# ---------- 억원 변환·답안지 대조 (표시·대조 전용, 저장·계산에는 쓰지 않는다) ----------
+def _require_krw_thousand(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"천원 정수만 받습니다: {value!r}")
+    return value
+
+
+def to_eok(krw_thousand: int) -> Decimal:
+    """천원 정수를 억원으로 바꿔 소수 둘째 자리까지 반올림한다(반은 0에서 먼 쪽). 1억원 = 100,000천원."""
+    amount = _require_krw_thousand(krw_thousand)
+    return (Decimal(amount) / KRW_THOUSAND_PER_EOK).quantize(EOK_QUANT, rounding=ROUND_HALF_UP)
+
+
+def _answer_to_decimal(answer: object) -> Decimal:
+    if isinstance(answer, bool) or not isinstance(answer, (Decimal, str, int)):
+        raise TypeError(f"답안지 억원 값은 Decimal·문자열·정수만 받습니다(실수형 금지): {answer!r}")
+    try:
+        value = Decimal(answer)
+    except InvalidOperation as exc:
+        raise ValueError(f"억원 숫자가 아닙니다: {answer!r}") from exc
+    if not value.is_finite():
+        raise ValueError(f"억원 숫자가 아닙니다: {answer!r}")
+    return value
+
+
+def eok_matches(krw_thousand: int, answer_eok: Decimal | str | int) -> bool:
+    """천원 값을 억원으로 반올림한 값이 답안지(억원, 소수 둘째 자리로 반올림)와 ±0.01억원 안에서 맞는가."""
+    expected = _answer_to_decimal(answer_eok).quantize(EOK_QUANT, rounding=ROUND_HALF_UP)
+    return abs(to_eok(krw_thousand) - expected) <= EOK_TOLERANCE
+
+
+# ---------- 추천 비교 기준 (담당 B 기준안, 11/25) ----------
+@dataclass(frozen=True)
+class BaselineRecommendation:
+    choice: BaselineChoice
+    reason_code: str
+
+
+def _strong_trend(trend: TrendComparison) -> bool:
+    return any(rate is not None and abs(rate) >= STRONG_TREND_RATE for rate in (trend.yoy_rate, trend.qoq_rate))
+
+
+def recommended_baseline(trend: TrendComparison, calendar_info: CalendarMeta) -> BaselineRecommendation:
+    """항목(조직×계정) 하나의 추천 비교 기준. 1순위 캘린더·명절 이동, 2순위 강한 추세, 3순위 계획 대비."""
+    if abs(calendar_info.business_days_diff) >= CALENDAR_SHIFT_DAYS or calendar_info.has_lunar_holiday:
+        return BaselineRecommendation(BaselineChoice.MULTI_MONTH_SUM, "CALENDAR_OR_HOLIDAY_SHIFT")
+    if _strong_trend(trend):
+        return BaselineRecommendation(BaselineChoice.YOY, "STRONG_TREND_SHIFT")
+    return BaselineRecommendation(BaselineChoice.PLAN, "STANDARD_PLAN_CONTROL")
