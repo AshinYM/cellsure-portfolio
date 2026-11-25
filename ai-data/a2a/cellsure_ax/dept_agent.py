@@ -165,11 +165,28 @@ HOLD_ACTIONS = {
 }
 
 
+class McpNotifier:
+    """16장: 사내 알림 MCP(notify_mcp)의 notify_person을 부른다. 부서 Agent는 Teams·메일을 직접 모른다."""
+
+    def __init__(self, url, agent_name):
+        self.url, self.agent_name = url, agent_name
+
+    async def notify(self, **args):
+        from mcp import Client
+        from mcp.client.streamable_http import streamable_http_client
+        from mcp.shared._httpx_utils import create_mcp_http_client
+        async with create_mcp_http_client(headers={"X-CellSure-Agent": self.agent_name}) as http:
+            async with Client(streamable_http_client(self.url, http_client=http)) as c:
+                result = await c.call_tool("notify_person", args)
+        return json.loads(result.content[0].text)
+
+
 class DeptAgent:
     """부서 하나 = 부서 Agent 하나. 담당자·원장·Card가 부서마다 다르다."""
 
-    def __init__(self, dept, base_url=BASE_URL, api_factory=CellSureApi):
+    def __init__(self, dept, base_url=BASE_URL, api_factory=CellSureApi, notifier=None):
         self.dept = dept
+        self.notifier = notifier
         self.card = card_for(dept, base_url)
         self.api_factory = api_factory
         self.server = a2a.A2AServer(self.card, self.handle)
@@ -187,11 +204,30 @@ class DeptAgent:
             a2a.data_part({"department": departments.display_name(self.dept),
                            "collection_cycle_id": data.get("collection_cycle_id"), "todo": todo}),
         ])
+        return todo
+
+    async def notify_hold(self, task, data, todo):
+        """보류가 확정됐으니 부서 담당자(사람)에게도 알린다. 할 일이 있는 원장만, 숫자 없이 링크로."""
+        todo = [t for t in todo if t["state"] != "PENDING_REVIEW"]   # 경영기획 검토 중이면 부서가 할 일이 없다
+        user, cycle = self.dept.get("user_id"), data.get("collection_cycle_id")
+        if not (self.notifier and todo and user and cycle):
+            return None
+        try:
+            out = await self.notifier.notify(
+                recipient_user_id=str(user), kind="AGGREGATE_HOLD", title=f"회차 {cycle} 집계 보류 — 할 일 {len(todo)}건",
+                message="\n".join(f"{t['ledger_name']}: {t['action']}" for t in todo), link_path=f"/cycles/{cycle}")
+        except Exception as e:   # 알림이 실패해도 보류 응답(A2A)은 그대로 둔다
+            out = {"error": "NOTIFY_FAILED", "message": type(e).__name__}
+        a2a.add_artifact(task, "person_notice", [a2a.data_part(out)])
+        return out
 
     async def handle(self, task, msg):
         data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
         if data and data.get("event") == "AGGREGATE_HOLD":
-            return self.handle_hold(task, data)
+            todo = self.handle_hold(task, data)
+            if todo:
+                await self.notify_hold(task, data, todo)
+            return
         if not data or data.get("event") != "REASON_REJECTED" or not data.get("document_version_id"):
             a2a.set_state(task, "rejected", "REASON_REJECTED 이벤트와 document_version_id가 필요합니다.")
             return
@@ -228,8 +264,10 @@ class DeptAgent:
         ])
 
 
-def create_app(depts, base_url=BASE_URL, api_factory=CellSureApi):
-    agents = [DeptAgent(d, base_url, api_factory) for d in depts]
+def create_app(depts, base_url=BASE_URL, api_factory=CellSureApi, notify_url=None):
+    notify_url = notify_url or os.environ.get("AX_NOTIFY_URL")   # 예: http://127.0.0.1:8767/mcp (16장)
+    agents = [DeptAgent(d, base_url, api_factory,
+                        McpNotifier(notify_url, f"dept-agent/{d['slug']}") if notify_url else None) for d in depts]
     index = lambda r: JSONResponse([a.card for a in agents])
     return Starlette(routes=[Route("/dept/", index)] +
                      [Mount(f"/dept/{a.dept['slug']}", app=a.server.app()) for a in agents])
