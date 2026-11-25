@@ -22,6 +22,7 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 13 | 사내 MCP: 사내망에 올릴 때 MCP 입구에서 사내 IdP(OIDC) 토큰을 검사하고(서명·발급자·대상·만료·scope), 토큰의 이메일을 CellSure 활성 사용자로 바꾼다. 헤더의 사용자는 무시하고, 도구 호출마다 감사 기록(내용 없이). 개발 모드로는 루프백 밖에 열 수 없다 | `cellsure_ax/intranet_auth.py`, `mcp_server.py` |
 | 14 | Gateway 가명화: 운영도 외부 모델을 쓰므로, 실데이터는 로컬이 없을 때 조직·사람·코드·이메일을 가명(ORG_001 등)으로 바꿔 외부로 보내고 답에서 되돌린다. 보내기 직전 남은 이름이 있으면 보내지 않는다. Agent·MCP는 바뀌지 않는다 | `cellsure_ax/pseudonym.py`, `gateway.py` |
 | 15 | 서비스 대리 인증: 사내 MCP가 토큰으로 확인한 사용자 대신 운영 BE를 조회(BE CELL-198: 서비스 키 해시·활성 사용자·GET만). 사내 모드는 서비스 키 없이 시작하지 않는다 | `cellsure_api.py`, `mcp_server.py` |
+| 16 | 사내 알림 MCP(사내 MCP의 B): Agent가 CellSure 사용자에게 Teams·메일로 알린다. 받는 사람은 CellSure 활성 사용자 ID로만, 본문에 금액 없이 CellSure 링크로, 정해진 종류만, 10분 중복 막기, 감사 기록. 보내는 곳은 log(개발)·Microsoft Graph. 집계 보류가 오면 부서 Agent가 부서 담당자에게 할 일을 알린다 | `cellsure_ax/notify_mcp.py`, `dept_agent.py` |
 
 ## 준비
 
@@ -94,6 +95,12 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MO
 #   CELLSURE_SERVICE_KEY=<BE 서비스 대리 인증 키(CELL-198)>  CELLSURE_API=<운영 BE 주소>
 # MCP → BE: X-Service-Key + X-On-Behalf-Of(조회만). BE에는 키의 SHA-256만 등록한다:
 #   CELLSURE_SERVICE_KEYS="ax-mcp:$(printf '%s' "$KEY" | shasum -a 256 | cut -d' ' -f1)"
+
+# 사내 알림 MCP(16장): 부서 Agent가 집계 보류를 부서 담당자에게 Teams·메일로 알린다
+# AX_NOTIFY_LOOKUP_USER_ID=<사용자 목록을 볼 수 있는 계정> AX_WEB_URL=<CellSure 화면 주소> .venv/bin/python -m cellsure_ax.notify_mcp
+#   기본은 log(보내지 않고 var/notify_outbox.jsonl). 실제로 보내려면 AX_NOTIFY_SENDER=graph
+#   AX_GRAPH_TENANT·AX_GRAPH_CLIENT_ID·AX_GRAPH_CLIENT_SECRET·AX_GRAPH_MAIL_FROM(·AX_GRAPH_TEAMS_APP_ID)
+# 부서 Agent에 연결: AX_NOTIFY_URL=http://127.0.0.1:8767/mcp .venv/bin/python -m cellsure_ax.dept_agent
 
 # 실데이터를 외부 모델로(14장): 가명 목록을 만들고 Gateway를 가명화 모드로 띄운다
 # .venv/bin/python -m cellsure_ax.pseudonym build --user <사용자 목록을 볼 수 있는 계정> [--extra 더_가릴_말.tsv]
