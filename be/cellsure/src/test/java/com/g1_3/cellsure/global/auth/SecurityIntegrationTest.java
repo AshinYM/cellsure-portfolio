@@ -56,6 +56,15 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    void 서비스_키_설정이_없으면_서비스_헤더로_로그인할_수_없다() throws Exception {
+        long userId = insertUser("sub-no-service", "PLANNER");
+
+        mockMvc.perform(get("/api/v1/me").header("X-Service-Key", "test-service-key")
+                        .header("X-On-Behalf-Of", String.valueOf(userId)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 로그인_시작은_state를_붙여_Google로_보낸다() throws Exception {
         mockMvc.perform(get("/api/v1/auth/google"))
                 .andExpect(status().isFound())

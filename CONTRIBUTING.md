@@ -6,7 +6,7 @@
 
 ## 1. 작업 시작
 
-작업 중인 변경을 정리한 뒤 맡은 파트의 최신 원격 기준에서 새 브랜치를 만듭니다. 아래는 백엔드 예시입니다. 프론트는 frontend, AI/Data는 ai-data, 인프라·공통 문서는 main을 기준으로 합니다.
+작업 중인 변경을 정리한 뒤 맡은 파트의 최신 원격 기준에서 새 브랜치를 만듭니다. 아래는 백엔드 예시입니다. 프론트는 `frontend`, AI/Data 공통은 `ai-data`, 분석 트랙은 `ai-analysis`, 업무 자동화 트랙은 `ai-a2a`, 인프라·공통 문서는 `main`을 기준으로 합니다.
 
 ```bash
 git fetch origin
@@ -20,6 +20,8 @@ git switch --no-track -c feat/CELL-번호-backend-작업명 origin/backend
 ```bash
 git config core.hooksPath .githooks
 ```
+
+작업 브랜치 푸시 전에는 Gitleaks로 원격에 나가는 커밋을 검사합니다. macOS에서는 `brew install gitleaks`로 설치하고, 다른 환경에서는 [Gitleaks 설치 안내](https://github.com/gitleaks/gitleaks#installing)를 따릅니다. 검사에 실패하거나 Gitleaks를 찾을 수 없으면 푸시가 중단됩니다. 훅은 검사 결과에 비밀값을 출력하지 않습니다.
 
 | 접두사 | 용도 | 예시 |
 | --- | --- | --- |
@@ -39,7 +41,7 @@ git push -u origin feat/CELL-번호-backend-작업명
 gh pr create --base backend
 ```
 
-PR base를 명시합니다. 개인 프론트 → frontend, 백엔드 → backend, AI/Data → ai-data, 인프라·공통 문서 → main입니다. main 최종 통합은 별도 PR로 준비하며, 전담 Infra 담당자 @AshinYM만 변경 내용과 검증 결과를 확인한 뒤 병합합니다. 에이전트는 담당자가 해당 병합을 명시적으로 요청한 경우에만 실행합니다. 파트 → main은 merge commit을 사용합니다.
+PR base를 명시합니다. 개인 프론트 → `frontend`, 백엔드 → `backend`, AI/Data 공통 → `ai-data`, 인프라·공통 문서 → `main`입니다. AI/Data 분석 트랙은 `ai-analysis`, 업무 자동화 트랙은 `ai-a2a`로 개인 PR을 제출하고, 각 트랙은 `ai-data`로 통합합니다. main 최종 통합은 별도 PR로 준비하며, 전담 Infra 담당자 @AshinYM만 변경 내용과 검증 결과를 확인한 뒤 병합합니다. 에이전트는 담당자가 해당 병합을 명시적으로 요청한 경우에만 실행합니다. 파트 → main은 merge commit을 사용합니다.
 
 - PR 제목은 팀 커밋 규칙에 맞춥니다.
 - [PR 템플릿](.github/pull_request_template.md)에 변경 목적·내용·검증 결과·호환성 영향을 적습니다.

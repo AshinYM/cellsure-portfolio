@@ -28,7 +28,7 @@ import com.g1_3.cellsure.domain.parse.service.WorkbookParser;
 
 /**
  * CELL-64 완료 조건: 합성 샘플(AI/Data 제공)의 조직·계정·기간이 정답표와 일치.
- * CELLSURE_SAMPLE_DIR는 세트 폴더 하나(S01_시연7, S02_연간60)이고 파일 목록은 manifest.csv에서 읽는다.
+ * CELLSURE_SAMPLE_DIR는 세트 폴더 하나(기준 세트 S02_연간60)이고 파일 목록은 manifest.csv에서 읽는다.
  * 샘플에는 현업 코드가 있어 저장소에 없다. CELLSURE_SAMPLE_DIR(샘플 out 폴더)이 있을 때만 돈다.
  */
 @EnabledIfEnvironmentVariable(named = "CELLSURE_SAMPLE_DIR", matches = ".+")
@@ -70,7 +70,7 @@ class Attachment1SampleTest {
             }
         }
 
-        // S01의 입력·빈 칸은 약 4,900개, S02는 약 9만 5천 개다. 비교가 통째로 빠지는 실수를 막는 하한이다.
+        // S02의 입력·빈 칸은 약 9만 5천 개다. 작은 오류 변형 세트도 돌릴 수 있게 하한은 낮게 두고, 비교가 통째로 빠지는 실수만 막는다.
         assertThat(compared).isGreaterThan(4000);
         assertThat(mismatches).as(mismatches.size() + "칸 불일치\n" + String.join("\n", mismatches.stream().limit(20).toList()))
                 .isEmpty();
@@ -101,7 +101,7 @@ class Attachment1SampleTest {
         results.forEach((file, result) -> result.warnings().stream().filter(w -> suspects.contains(w.code()))
                 .forEach(w -> flagged.add(file + " " + w.sheet() + "!" + w.cell() + " " + w.code())));
 
-        // S01은 조직 3곳 v2 × (P열 입력, 팀Code 칸 실본부코드) 6칸, 오류가 없는 S02는 0칸이다. 정답표와 정확히 같아야 한다.
+        // 오류가 없는 S02는 0칸이다. 오류를 심은 세트는 그 칸만 표시돼야 한다. 정답표와 정확히 같아야 한다.
         assertThat(flagged).containsExactlyInAnyOrderElementsOf(planted);
     }
 

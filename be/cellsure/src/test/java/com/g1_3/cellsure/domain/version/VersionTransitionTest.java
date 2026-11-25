@@ -128,10 +128,32 @@ class VersionTransitionTest {
         assertEvent(event, ReviewAction.SUBMIT, WorkflowStatus.PENDING_REVIEW, WorkflowStatus.PENDING_REVIEW);
         assertThat(event.getParseRunId()).isEqualTo(61L);
         assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.PENDING_REVIEW);
-        for (WorkflowStatus status : List.of(WorkflowStatus.APPROVED, WorkflowStatus.REJECTED,
-                WorkflowStatus.SUPERSEDED)) {
+        for (WorkflowStatus status : List.of(WorkflowStatus.APPROVED, WorkflowStatus.SUPERSEDED)) {
             assertThat(ReviewAction.SUBMIT.allowsFrom(status)).isFalse();
         }
+    }
+
+    @Test
+    void 반려본의_검토_재요청은_같은_버전을_검토_대기로_되돌린다() {
+        DocumentVersion version = version(WorkflowStatus.REJECTED);
+
+        ReviewEvent event = version.submit(61L, 7L, TestEntities.AT);
+
+        assertEvent(event, ReviewAction.SUBMIT, WorkflowStatus.REJECTED, WorkflowStatus.PENDING_REVIEW);
+        assertThat(version.getWorkflowStatus()).isEqualTo(WorkflowStatus.PENDING_REVIEW);
+    }
+
+    @Test
+    void 재요청한_버전은_경영기획이_다시_승인하거나_반려할_수_있다() {
+        DocumentVersion approvable = version(WorkflowStatus.REJECTED);
+        approvable.submit(61L, 7L, TestEntities.AT);
+        assertEvent(approvable.approve(61L, null, ACTOR_ID, LATER), ReviewAction.APPROVE,
+                WorkflowStatus.PENDING_REVIEW, WorkflowStatus.APPROVED);
+
+        DocumentVersion rejectable = version(WorkflowStatus.REJECTED);
+        rejectable.submit(61L, 7L, TestEntities.AT);
+        assertEvent(rejectable.reject(61L, "근거 부족", ACTOR_ID, LATER), ReviewAction.REJECT,
+                WorkflowStatus.PENDING_REVIEW, WorkflowStatus.REJECTED);
     }
 
     private static DocumentVersion version(WorkflowStatus status) {

@@ -38,6 +38,13 @@ mybatis:
     return-instance-for-empty-row: true
 
 server:
+  # 큰 JSON(갭 격자 약 1.1MB)을 gzip으로 보낸다(CELL-163, 11/24 Infra 합의: Ingress가 아니라 BE에서 압축).
+  # 브라우저가 Accept-Encoding: gzip을 보낼 때만, 2KB 이상 JSON만 압축한다. xlsx 내려받기는 이미 압축된 형식이라 빼둔다.
+  # CSRF 토큰은 본문이 아니라 쿠키·헤더로만 오가서 압축 길이로 비밀값을 추측하는 공격(BREACH) 대상이 아니다.
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 2KB
   # Ingress가 TLS를 끝내도 callback 주소({baseUrl})가 https·실제 도메인으로 만들어지게 X-Forwarded-* 를 따른다.
   forward-headers-strategy: framework
   servlet:
@@ -76,6 +83,8 @@ cellsure:
     initial-planner-emails: ${CELLSURE_INITIAL_PLANNER_EMAILS:}
     # 개발·테스트 전용 X-User-Id 인증. 운영에서는 반드시 false.
     dev-user-header: ${CELLSURE_DEV_USER_HEADER:false}
+    # 서비스 계정 대리 조회(CELL-198, 사내 MCP). "이름:키의 sha256hex"를 쉼표로. 비우면 꺼진다. 키 자체는 넣지 않는다.
+    service-keys: ${CELLSURE_SERVICE_KEYS:}
   validation:
     # API-QA-01 결과 파일 폴더(D-22). 로컬은 be/cellsure에서 실행한다고 보고 저장소의 ai-data/measure_results를 읽는다.
     # 운영 이미지에는 이 폴더가 없으므로 CELLSURE_VALIDATION_RESULTS_DIR로 결과 파일을 둔 경로를 지정한다(CELL-144·149).

@@ -1,0 +1,41 @@
+import { fireEvent, screen } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import { addReviewEvent } from '../api/mock/db'
+import { installMockServer } from '../api/mock/server'
+import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
+import { renderApp, versionId } from '../test/app'
+
+const reviewLink = () => screen.findByRole('link', { name: '갭·소명 검토하기' })
+
+test('계보에서 소명 전 버전은 경영기획 검토 단추를 강조하지 않는다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  server.db.reviewEvents = server.db.reviewEvents.filter((e) => !(e.document_version_id === id && e.review_event_action === REVIEW_ACTION.SUBMIT))
+  renderApp('/ledgers/led-a', 'u-p1', server)
+
+  expect(await screen.findByText(/소명 전입니다/)).toBeTruthy()
+  expect((await reviewLink()).className).not.toContain('primary')
+})
+
+test('계보에서 검토 요청한 버전은 경영기획 검토 단추를 강조한다', async () => {
+  const server = installMockServer()
+  addReviewEvent(server.db, { versionId: versionId(server, 'led-a', 3), action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: 'u-a1', at: '2026-11-08T09:00:00Z' })
+  renderApp('/ledgers/led-a', 'u-p1', server)
+
+  const link = await reviewLink()
+  await screen.findByText(/검토 큐에 있습니다/)
+  expect(link.className).toContain('primary')
+})
+
+test('계보의 반려 버전은 최신 반려본이면 소명 보완 재요청을, 아니면 새 버전 업로드를 안내한다', async () => {
+  const server = installMockServer()
+  renderApp('/ledgers/led-b', 'u-b1', server)
+  expect(await screen.findByText(/소명을 보완해 검토를 재요청하세요/)).toBeTruthy()
+})
+
+test('계보에서 최신이 아닌 반려 버전은 새 버전 업로드만 안내한다', async () => {
+  const server = installMockServer()
+  renderApp('/ledgers/led-a', 'u-a1', server)
+  fireEvent.click(await screen.findByRole('button', { name: /^v2/ }))
+  expect(await screen.findByText(/엑셀을 고쳐 새 버전으로 올려야 합니다/)).toBeTruthy()
+})

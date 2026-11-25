@@ -1,11 +1,13 @@
 package com.g1_3.cellsure.global.auth;
 
 import java.io.IOException;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,6 +18,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
+import com.g1_3.cellsure.domain.user.repository.AppUserRepository;
 import com.g1_3.cellsure.global.error.ErrorCode;
 import com.g1_3.cellsure.global.response.ApiResponse;
 
@@ -39,7 +42,9 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, GoogleOidcUserService googleOidcUserService,
-            JsonMapper jsonMapper, @Value("${cellsure.auth.dev-user-header:false}") boolean devUserHeader) {
+            JsonMapper jsonMapper, ObjectProvider<AppUserRepository> appUserRepository,
+            @Value("${cellsure.auth.dev-user-header:false}") boolean devUserHeader,
+            @Value("${cellsure.auth.service-keys:}") String serviceKeys) {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(AUTH_BASE + "/**").permitAll()
@@ -64,6 +69,14 @@ public class SecurityConfig {
                 // 명세에 없는 기본 화면·경로는 열지 않는다.
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable);
+        Map<String, byte[]> keys = ServiceDelegationFilter.parseKeys(serviceKeys);
+        if (!keys.isEmpty()) {
+            // 사내 MCP 등 서비스가 사용자 대신 조회한다(CELL-198). 이름만 남기고 키는 남기지 않는다.
+            // 저장소는 켤 때만 찾는다. 컨트롤러 조각 시험(@WebMvcTest)에는 저장소가 없다.
+            log.info("서비스 대리 인증 켬: {}", keys.keySet());
+            http.addFilterBefore(new ServiceDelegationFilter(keys, appUserRepository.getObject(), jsonMapper),
+                    AnonymousAuthenticationFilter.class);
+        }
         if (devUserHeader) {
             log.warn("cellsure.auth.dev-user-header가 켜져 있습니다. X-User-Id 헤더로 아무 사용자나 될 수 있으니 운영에서는 끄세요.");
             http.addFilterBefore(new DevUserHeaderFilter(), AnonymousAuthenticationFilter.class);
@@ -73,9 +86,14 @@ public class SecurityConfig {
 
     private static void writeError(HttpServletResponse response, JsonMapper jsonMapper, ErrorCode code)
             throws IOException {
+        writeError(response, jsonMapper, code, code.defaultMessage());
+    }
+
+    static void writeError(HttpServletResponse response, JsonMapper jsonMapper, ErrorCode code, String message)
+            throws IOException {
         response.setStatus(code.status().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        jsonMapper.writeValue(response.getOutputStream(), ApiResponse.fail(code, code.defaultMessage()));
+        jsonMapper.writeValue(response.getOutputStream(), ApiResponse.fail(code, message));
     }
 }

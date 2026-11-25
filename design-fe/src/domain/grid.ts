@@ -1,5 +1,5 @@
 import type { Cell, DataRow, Grid, Sheet } from '../api/schema'
-import { RECOGNITION } from './codes'
+import { label, RECOGNITION } from './codes'
 import { formatAmount } from './format'
 
 /**
@@ -8,6 +8,8 @@ import { formatAmount } from './format'
  */
 export interface SheetLayout {
   columns: string[]
+  /** 엑셀에서 읽은 픽셀 너비. 0이면 숨긴 열(CELL-194) */
+  column_widths?: Record<string, number>
   header_rows: Array<Array<{ label: string; span?: number }>>
   /** 숫자가 아닌 칸의 글자(코드·계정명 등). 키는 셀 주소 */
   labels: Record<string, string>
@@ -40,6 +42,7 @@ export interface GridRowView {
 
 export interface GridModel {
   columns: string[]
+  columnWidths?: Record<string, number>
   headerRows: SheetLayout['header_rows']
   rows: GridRowView[]
   byAddress: Map<string, GridCellView>
@@ -57,10 +60,25 @@ function readLayout(sheet: Sheet): SheetLayout {
   const raw = (sheet.version_sheet_layout_snapshot ?? {}) as Partial<SheetLayout>
   return {
     columns: Array.isArray(raw.columns) ? raw.columns : [],
+    column_widths: raw.column_widths,
     header_rows: Array.isArray(raw.header_rows) ? raw.header_rows : [],
     labels: raw.labels ?? {},
     auto_filled: raw.auto_filled ?? [],
   }
+}
+
+/** 숨긴 열을 빼도 묶인 머리글이 원래 범위의 보이는 열만 차지하도록 한다. */
+function visibleHeaders(headers: SheetLayout['header_rows'], visible: readonly boolean[]): SheetLayout['header_rows'] {
+  if (visible.every(Boolean)) return headers
+  return headers.map((row) => {
+    let start = 0
+    return row.flatMap((header) => {
+      const end = start + (header.span ?? 1)
+      const span = visible.slice(start, end).filter(Boolean).length
+      start = end
+      return span > 0 ? [{ ...header, span }] : []
+    })
+  })
 }
 
 function cellText(cell: Cell): string {
@@ -75,6 +93,8 @@ export function buildGridModel(grid: Grid, sheetId: string): GridModel {
   const sheet = grid.sheets.find((s) => s.version_sheet_id === sheetId)
   if (!sheet) return { columns: [], headerRows: [], rows: [], byAddress: new Map() }
   const layout = readLayout(sheet)
+  const visible = layout.columns.map((column) => layout.column_widths?.[column] !== 0)
+  const columns = layout.columns.filter((_, index) => visible[index])
   const sheetRows = grid.rows.filter((r) => r.version_sheet_id === sheetId)
   const rowById = new Map(sheetRows.map((r) => [r.data_row_id, r]))
   const rowByNo = new Map(sheetRows.map((r) => [r.data_row_source_row, r]))
@@ -90,7 +110,7 @@ export function buildGridModel(grid: Grid, sheetId: string): GridModel {
   const byAddress = new Map<string, GridCellView>()
   const rows = [...rowNumbers].sort((a, b) => a - b).map((rowNo) => ({
     rowNo,
-    cells: layout.columns.map((column) => {
+    cells: columns.map((column) => {
       const address = `${column}${rowNo}`
       const cell = cellByAddress.get(address)
       const view: GridCellView = {
@@ -105,7 +125,7 @@ export function buildGridModel(grid: Grid, sheetId: string): GridModel {
       return view
     }),
   }))
-  return { columns: layout.columns, headerRows: layout.header_rows, rows, byAddress }
+  return { columns, columnWidths: layout.column_widths, headerRows: visibleHeaders(layout.header_rows, visible), rows, byAddress }
 }
 
 /** 가상 스크롤: 지금 그릴 행 범위. end는 포함하지 않는다. */
@@ -157,6 +177,6 @@ export function describeCell(cell: Cell): { period: string; valueType: string | 
   return {
     period: start ? `${start.slice(0, 4)}년 ${Number(start.slice(5, 7))}월` : '—',
     valueType: cell.cell_value_value_type,
-    unit: cell.cell_value_unit_code,
+    unit: cell.cell_value_unit_code == null ? null : label(cell.cell_value_unit_code),
   }
 }

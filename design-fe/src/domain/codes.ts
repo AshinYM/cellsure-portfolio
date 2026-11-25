@@ -29,6 +29,8 @@ export function workflowView(status: string | null | undefined, hasVersion = tru
 }
 
 const LABELS: Record<string, string> = {
+  // 단위 코드(BE 정규 단위). 화면에는 한글 단위로 적는다.
+  KRW_THOUSAND: '천원',
   [ROLE.ORG]: '조직 담당자',
   [ROLE.PLANNING]: '경영기획',
   [ROLE.NONE]: '역할 미지정',

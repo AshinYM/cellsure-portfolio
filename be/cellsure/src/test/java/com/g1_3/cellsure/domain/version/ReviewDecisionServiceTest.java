@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +40,7 @@ import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
 import com.g1_3.cellsure.domain.version.repository.ReviewEventRepository;
 import com.g1_3.cellsure.domain.version.service.ReviewDecisionService;
+import com.g1_3.cellsure.domain.version.service.ReviewStages;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
@@ -72,6 +74,9 @@ class ReviewDecisionServiceTest {
     @Mock
     NotificationService notificationService;
 
+    @Mock
+    ReviewStages reviewStages;
+
     ReviewDecisionService service;
     Ledger ledger;
     DocumentVersion version;
@@ -79,13 +84,14 @@ class ReviewDecisionServiceTest {
     @BeforeEach
     void setUp() {
         service = new ReviewDecisionService(ledgerRepository, documentVersionRepository, reviewEventRepository,
-                userQueryService, auditEventRepository, notificationService, CLOCK);
+                userQueryService, auditEventRepository, notificationService, reviewStages, CLOCK);
         ledger = TestEntities.ledger(LEDGER_ID, 3L, PREVIOUS_APPROVAL_ID);
         version = TestEntities.version(VERSION_ID, LEDGER_ID, 2, WorkflowStatus.PENDING_REVIEW, UPLOADER_ID);
         lenient().when(documentVersionRepository.findLedgerIdById(VERSION_ID)).thenReturn(Optional.of(LEDGER_ID));
         lenient().when(ledgerRepository.findByIdForUpdate(LEDGER_ID)).thenReturn(Optional.of(ledger));
         lenient().when(documentVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
         lenient().when(documentVersionRepository.existsParseRun(VERSION_ID, PARSE_RUN_ID)).thenReturn(true);
+        lenient().when(reviewStages.stageOf(version)).thenReturn(ReviewStages.Stage.IN_QUEUE);
         lenient().when(reviewEventRepository.save(any())).thenAnswer(invocation -> {
             ReviewEvent saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", NEW_EVENT_ID);
@@ -187,6 +193,17 @@ class ReviewDecisionServiceTest {
         version.supersede(99L, UPLOADER_ID, TestEntities.AT);
 
         assertRejected(() -> service.approve(VERSION_ID, PARSE_RUN_ID, 1, PLANNER_ID), ErrorCode.CONFLICT);
+    }
+
+    @Test
+    void 소명_전이나_갭_계산_전인_버전은_승인도_반려도_CONFLICT() {
+        for (ReviewStages.Stage stage : List.of(ReviewStages.Stage.REASON_PENDING,
+                ReviewStages.Stage.GAPS_NOT_READY)) {
+            given(reviewStages.stageOf(version)).willReturn(stage);
+
+            assertRejected(() -> service.approve(VERSION_ID, PARSE_RUN_ID, 1, PLANNER_ID), ErrorCode.CONFLICT);
+            assertRejected(() -> service.reject(VERSION_ID, PARSE_RUN_ID, "사유", 1, PLANNER_ID), ErrorCode.CONFLICT);
+        }
     }
 
     @Test

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../api/endpoints'
-import type { PingSettings, PolicyView } from '../api/schema'
+import type { GapPolicy, PingSettings, PolicyView } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Async, Empty, Field, Page, useAction, useToast } from '../components/ui'
@@ -19,7 +19,8 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
   const [amount, setAmount] = useState(view.planned_policy?.gap_policy_amount_threshold ?? '')
   const save = useAction()
   const notify = useToast()
-  const invalid = [rate, amount].some((value) => value !== '' && !THRESHOLD.test(value))
+  // BE는 기준값을 하나 이상 요구한다. 둘 다 비면 저장하지 않는다.
+  const invalid = [rate, amount].some((value) => value !== '' && !THRESHOLD.test(value)) || (rate === '' && amount === '')
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void save.run(async () => {
@@ -45,9 +46,11 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
   )
 }
 
-function PingForm({ settings, cycleId, reload }: { settings: PingSettings; cycleId: string; reload: () => void }) {
+/** Ping 수신자와 리마인드. 리마인드 일수는 저장하면 새 정책 개정(다음 회차)이 되고 현재 회차 값은 그대로다(BE PingSettingsService). */
+function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettings; planned: GapPolicy | null; cycleId: string; reload: () => void }) {
   const { organizations, userName } = useSession()
-  const rules = settings.policy.gap_policy_ping_rules as PingRules
+  const current = settings.policy.gap_policy_ping_rules as PingRules
+  const rules = (planned?.gap_policy_ping_rules ?? current) as PingRules
   const [after, setAfter] = useState(String(rules.remind_after_days ?? ''))
   const [before, setBefore] = useState(String(rules.remind_before_due_days ?? ''))
   const [receive, setReceive] = useState(() => new Map(settings.memberships.map((m) => [m.organization_member_id, m.organization_member_receive_ping])))
@@ -66,6 +69,7 @@ function PingForm({ settings, cycleId, reload }: { settings: PingSettings; cycle
   }
   return (
     <form onSubmit={submit} noValidate>
+      <p className="muted" style={{ marginBottom: 8 }}>현재 회차 리마인드: Ping 뒤 {current.remind_after_days ?? '—'}일 · 마감 {current.remind_before_due_days ?? '—'}일 전. 아래 값은 저장하면 다음 회차부터 적용됩니다.</p>
       <div className="filters">
         <Field label="Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)">{(props) => <input {...props} type="number" min={1} value={after} onChange={(event) => setAfter(event.target.value)} />}</Field>
         <Field label="정산 마감 며칠 전 리마인드(일)">{(props) => <input {...props} type="number" min={1} value={before} onChange={(event) => setBefore(event.target.value)} />}</Field>
@@ -115,7 +119,7 @@ function CycleSettings({ cycleId }: { cycleId: string }) {
               </section>
               <section className="panel">
                 <h2>Ping 수신자와 리마인드</h2>
-                <PingForm key={ping.memberships.map((m) => m.organization_member_row_version).join()} settings={ping} cycleId={cycleId} reload={state.reload} />
+                <PingForm key={`${policy.planned_policy?.gap_policy_id ?? 'none'}:${ping.memberships.map((m) => m.organization_member_row_version).join()}`} settings={ping} planned={policy.planned_policy} cycleId={cycleId} reload={state.reload} />
               </section>
             </div>
             <section className="section">

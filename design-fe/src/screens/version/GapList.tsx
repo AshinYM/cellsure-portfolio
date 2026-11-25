@@ -11,13 +11,15 @@ type GapListProps = {
   /** 없어진 줄도 누를 수 있는지. 격자에 옮겨 갈 칸이 없어, 소명 대상으로 고를 때만 켠다 */
   canPickRemoved?: boolean
   onPick: (entry: GapEntry) => void
+  /** 목록의 접근성 이름. 한 패널에 목록이 여럿일 때 구분한다 */
+  label?: string
 }
 
 /** 갭 셀 점프 목록. 수천 행 격자를 스크롤해 찾지 않고 갭으로 바로 간다. */
-export function GapList({ entries, isSelected, canPickRemoved = false, onPick }: GapListProps) {
+export function GapList({ entries, isSelected, canPickRemoved = false, onPick, label }: GapListProps) {
   if (entries.length === 0) return <p className="muted">갭이 없습니다.</p>
   return (
-    <ul className="jump">
+    <ul className="jump" aria-label={label}>
       {entries.map((entry) => (
         <li key={entry.cellId}>
           {/* 없어진 줄은 이번 버전 격자에 칸이 없어 옮겨 갈 곳이 없다. 소명을 쓸 때만 목록에서 고른다. */}

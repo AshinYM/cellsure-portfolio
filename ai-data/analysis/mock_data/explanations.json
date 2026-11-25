@@ -1,0 +1,162 @@
+[
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_01",
+    "text": "추석 프로모션 집행 대금이 10월에 정산되어 5억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 500000,
+      "tags": [
+        "#추석프로모션",
+        "#마케팅비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_02",
+    "text": "추석 연계 광고 집행분이 10월에 청구되어 2.1억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 210000,
+      "tags": [
+        "#추석프로모션",
+        "#광고비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_01",
+    "text": "추석 선물세트 제작·배송 지원비가 10월에 반영되어 0.4억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 40000,
+      "tags": [
+        "#추석프로모션",
+        "#판촉비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_REV_01",
+    "text": "신규 요금제 가입자가 늘어 1.5억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": 150000,
+      "tags": [
+        "#신규요금제",
+        "#가입자증가"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_02",
+    "text": "신규 요금제 런칭 광고를 집행해 1.8억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 180000,
+      "tags": [
+        "#신규요금제",
+        "#광고비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_03",
+    "text": "사무공간 이전에 따른 이사 비용이 일시 발생해 0.7억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 70000,
+      "tags": [
+        "#사무실이전",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_REV_01",
+    "text": "대형 거래처 납품 일정이 11월로 이연되어 4억 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": -400000,
+      "tags": [
+        "#납품이연",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_03",
+    "text": "성과급 일부를 선지급해 0.9억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 90000,
+      "tags": [
+        "#성과급",
+        "#인건비"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_REV_01",
+    "text": "위탁 운영 물량이 늘어 0.6억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": 60000,
+      "tags": [
+        "#위탁물량",
+        "#매출증가"
+      ]
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_03",
+    "text": "신규 채용 5명이 조기 입사해 1.2억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 120000,
+      "tags": [
+        "#신규채용",
+        "#인건비"
+      ]
+    }
+  }
+]
