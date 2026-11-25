@@ -4,11 +4,14 @@ import static java.util.stream.Collectors.toMap;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +22,10 @@ import com.g1_3.cellsure.domain.user.dto.IdentityResponse;
 import com.g1_3.cellsure.domain.user.dto.UserAssignmentRequest;
 import com.g1_3.cellsure.domain.user.dto.UserAssignmentRequest.MembershipAssignment;
 import com.g1_3.cellsure.domain.user.entity.AppUser;
+import com.g1_3.cellsure.domain.user.entity.MemberResponsibility;
+import com.g1_3.cellsure.domain.user.entity.Organization;
 import com.g1_3.cellsure.domain.user.entity.OrganizationMember;
+import com.g1_3.cellsure.domain.user.entity.UserRole;
 import com.g1_3.cellsure.domain.user.repository.AppUserRepository;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 import com.g1_3.cellsure.domain.user.repository.OrganizationRepository;
@@ -32,7 +38,10 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * - 화면이 읽은 row_version과 다르면 CONFLICT로 거부한다.
  * - 입력에 없는 기존 배정은 지우지 않고 그대로 둔다. 해제는 active=false로 한다.
  * - 변경마다 감사 기록을 남긴다.
- * 최초 경영기획 지정·자기 역할 변경 제한은 TBD(D-20)라 막지 않는다.
+ * - 경영기획은 자기 역할도 바꿀 수 있다(11/25 PM 결정, D-20). 대신 변경 뒤 어느 조직의 활성 정 또는 부가 0명이
+ *   되거나 활성 경영기획이 2명 미만이 되면 CONFLICT로 거부하고 아무것도 바꾸지 않는다(기획서 3장).
+ *   줄이는 변경만 막으므로, 정·부가 처음부터 없는 조직이나 경영기획 1명뿐인 초기 상태에서도 배정해 나갈 수 있다.
+ * - 정·부 인원은 활성 사용자이고 역할이 조직 담당자인 사람의 활성 배정만 센다.
  */
 @Service
 public class UserAssignmentService {
@@ -40,6 +49,8 @@ public class UserAssignmentService {
     /** 감사 사건 코드는 확정 enum 아님 TBD(D-04) */
     static final String AUDIT_ACTION = "USER_ASSIGNMENT_UPDATED";
     static final String AUDIT_TARGET_TYPE = "APP_USER";
+    /** 자기가 올린 파일은 다른 경영기획이 승인하므로(FR-M3-10) 경영기획은 2명 이상 둔다. */
+    static final int MIN_PLANNERS = 2;
 
     private final UserQueryService userQueryService;
     private final AppUserRepository appUserRepository;
@@ -64,9 +75,15 @@ public class UserAssignmentService {
         userQueryService.requirePlanner(actorId);
         validate(request);
 
+        List<AppUser> planners = appUserRepository.findByRoleForUpdate(UserRole.PLANNER);
         AppUser target = appUserRepository.findByIdForUpdate(targetUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         RowVersions.verify(request.appUserRowVersion(), target.getRowVersion());
+        if (!request.memberships().isEmpty()) {
+            requireOrganizationsExist(request.memberships());
+        }
+        requireMinimumPlanners(planners, target, request.appUserRole());
+        requireMinimumMembers(target, request);
 
         OffsetDateTime now = OffsetDateTime.now(clock);
         target.changeRole(request.appUserRole(), now);
@@ -83,7 +100,6 @@ public class UserAssignmentService {
         if (assignments.isEmpty()) {
             return;
         }
-        requireOrganizationsExist(assignments);
         Map<Long, OrganizationMember> existingByOrganization =
                 organizationMemberRepository.findByAppUserIdOrderByIdAsc(userId).stream()
                         .collect(toMap(OrganizationMember::getOrganizationId, Function.identity()));
@@ -102,6 +118,89 @@ public class UserAssignmentService {
             RowVersions.verify(assignment.organizationMemberRowVersion(), existing.getRowVersion());
             existing.change(assignment.organizationMemberResponsibility(), assignment.organizationMemberActive(), now);
         }
+    }
+
+    private static void requireMinimumPlanners(List<AppUser> planners, AppUser target, UserRole newRole) {
+        long before = planners.stream().filter(AppUser::isActive).count();
+        long after = before - (isActivePlanner(target) ? 1 : 0)
+                + (target.isActive() && newRole == UserRole.PLANNER ? 1 : 0);
+        if (after < MIN_PLANNERS && after < before) {
+            throw new BusinessException(ErrorCode.CONFLICT, "변경하면 활성 경영기획이 " + after + "명이 됩니다. 경영기획은 "
+                    + MIN_PLANNERS + "명 이상이어야 합니다. 다른 사용자를 먼저 경영기획으로 지정해 주세요.");
+        }
+    }
+
+    private static boolean isActivePlanner(AppUser user) {
+        return user.isActive() && user.getRole() == UserRole.PLANNER;
+    }
+
+    /** 대상자가 지금 배정됐거나 새로 배정될 조직마다, 변경 전에 있던 활성 정·부가 0명이 되는지 본다. */
+    private void requireMinimumMembers(AppUser target, UserAssignmentRequest request) {
+        Set<Long> organizationIds = new TreeSet<>();
+        organizationMemberRepository.findByAppUserIdOrderByIdAsc(target.getId())
+                .forEach(member -> organizationIds.add(member.getOrganizationId()));
+        request.memberships().forEach(assignment -> organizationIds.add(assignment.organizationId()));
+        if (organizationIds.isEmpty()) {
+            return;
+        }
+        List<OrganizationMember> members = organizationMemberRepository.findByOrganizationIdInOrderByIdAsc(organizationIds);
+        Set<Long> countedUsers = appUserRepository.findAllById(members.stream().map(OrganizationMember::getAppUserId)
+                        .collect(Collectors.toSet())).stream()
+                .filter(user -> user.isActive() && user.getRole() == UserRole.ORG_MEMBER)
+                .map(AppUser::getId)
+                .collect(Collectors.toSet());
+        List<Seat> before = members.stream()
+                .filter(member -> member.isActive() && countedUsers.contains(member.getAppUserId()))
+                .map(member -> new Seat(member.getOrganizationId(), member.getResponsibility()))
+                .toList();
+        List<Seat> after = seatsAfter(target, request, members, countedUsers);
+        for (Long organizationId : organizationIds) {
+            for (MemberResponsibility responsibility : MemberResponsibility.values()) {
+                Seat seat = new Seat(organizationId, responsibility);
+                if (before.contains(seat) && !after.contains(seat)) {
+                    throw new BusinessException(ErrorCode.CONFLICT, "변경하면 조직 '" + organizationName(organizationId)
+                            + "'의 활성 " + label(responsibility) + " 담당자가 0명이 됩니다. "
+                            + "새 담당자를 먼저 지정해 주세요.");
+                }
+            }
+        }
+    }
+
+    /** 대상자를 뺀 다른 사람의 자리에, 요청이 반영된 대상자의 자리를 더한다. */
+    private static List<Seat> seatsAfter(AppUser target, UserAssignmentRequest request,
+            List<OrganizationMember> members, Set<Long> countedUsers) {
+        List<Seat> seats = new ArrayList<>(members.stream()
+                .filter(member -> member.isActive() && !member.getAppUserId().equals(target.getId())
+                        && countedUsers.contains(member.getAppUserId()))
+                .map(member -> new Seat(member.getOrganizationId(), member.getResponsibility()))
+                .toList());
+        if (!target.isActive() || request.appUserRole() != UserRole.ORG_MEMBER) {
+            return seats;
+        }
+        Map<Long, MembershipAssignment> requested = request.memberships().stream()
+                .collect(toMap(MembershipAssignment::organizationId, Function.identity()));
+        members.stream()
+                .filter(member -> member.getAppUserId().equals(target.getId()) && member.isActive()
+                        && !requested.containsKey(member.getOrganizationId()))
+                .forEach(member -> seats.add(new Seat(member.getOrganizationId(), member.getResponsibility())));
+        requested.values().stream()
+                .filter(MembershipAssignment::organizationMemberActive)
+                .forEach(assignment -> seats.add(
+                        new Seat(assignment.organizationId(), assignment.organizationMemberResponsibility())));
+        return seats;
+    }
+
+    private String organizationName(Long organizationId) {
+        return organizationRepository.findById(organizationId).map(Organization::getName)
+                .orElse(String.valueOf(organizationId));
+    }
+
+    private static String label(MemberResponsibility responsibility) {
+        return responsibility == MemberResponsibility.PRIMARY ? "정(PRIMARY)" : "부(BACKUP)";
+    }
+
+    /** 조직 하나의 정 또는 부 한 자리. 같은 자리가 여럿이어도 있는지만 본다. */
+    private record Seat(Long organizationId, MemberResponsibility responsibility) {
     }
 
     private void requireOrganizationsExist(List<MembershipAssignment> assignments) {

@@ -376,12 +376,15 @@ paths:
     put:
       operationId: apiAuth05
       summary: 역할·조직·책임 정·부 지정
-      description: '경영기획 담당자: 전체. 경영기획은 자신의 역할도 변경할 수 있다(D-20).
+      description: >-
+        경영기획은 모든 사용자의 배정을 변경할 수 있으며 자기 역할 변경도 허용한다(D-20).
+        BE의 UserAssignmentService는 자기 변경을 포함한 모든 역할·조직·책임 정·부 배정 변경에서
+        요청 적용 전후의 조직별 활성 책임 정(PRIMARY)·부(BACKUP) 인원과 전체 활성 경영기획 인원을 각각 비교한다.
 
-        상태 변화: app_users 역할 갱신, organization_members 배정 추가·활성 해제 및 row_version 검사. audit_events 추가. 입력 없는 조직을 암묵 삭제하지
-        않음.
+        상태 변화는 app_users 역할 갱신, organization_members 배정 추가·활성 해제, row_version 검사, audit_events 추가를 포함한다.
+        입력 없는 조직을 암묵 삭제하지 않는다.
 
-        미결: 최초 경영기획 지정은 CELL-133을 따른다. 책임 정·부 전송 코드는 TBD(D-20), 조직 단위는 TBD(C-08), 실제 인원은 TBD(Q-C3)다.'
+        최초 경영기획 지정은 CELL-133을 따른다. 책임 정·부 전송 코드는 TBD(D-20), 조직 단위는 TBD(C-08), 실제 인원은 TBD(Q-C3)다.
       tags:
       - AUTH
       x-api-id: API-AUTH-05
@@ -461,7 +464,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT; DECISION_REQUIRED
+          description: >-
+            CONFLICT 또는 DECISION_REQUIRED. 어느 조직이든 활성 정 또는 부가 감소해 0명이 되거나
+            전체 활성 경영기획이 감소해 2명 미만이 되면 CONFLICT를 반환하며 변경사항을 저장하지 않는다.
+            이 조건은 조직 담당자의 역할 전환, 담당 해제, 정↔부 전환에도 적용한다.
+            이미 인원이 부족한 경우 해당 인원을 유지하거나 늘리는 변경은 이 검사에서 허용한다.
+            error.message에 어느 조직의 정 또는 부가 비는지, 또는 변경 후 활성 경영기획 인원수를 담는다.
           content:
             application/json:
               schema:
@@ -2961,6 +2969,7 @@ paths:
           description: >-
             CONFLICT (갭 계산 전, 검토 큐, 최신이 아닌 반려본, 대체됨, 갭 비교 후 기준 초과 갭 0건으로 검토 요청 없이 큐에 들어간 월별 반려본과 회차 없는 연초 기준선 반려본 등 요청 가능 상태가 아니거나 버전 충돌), DECISION_REQUIRED 또는 REASON_INCOMPLETE.
             REASON_INCOMPLETE의 error.details는 소명이 연결되지 않은 기준 초과 갭마다 문자열 ID를 담은 {gap_cell_id} 객체의 배열이다.
+            UI-10은 이 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸을 한 번만 세고 "소명이 안 붙은 칸 N개"를 표시한다.
           content:
             application/json:
               schema:
