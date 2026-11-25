@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-11-23 (로컬 정렬: Metric.status·note, 집계 value_type, 화면용 시트 스냅샷 구조 반영) |
+| 수정일 | 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가) |
 | 범위 | MVP-1 + MVP-2. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.1, 11/16) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.2, 11/16) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -95,6 +95,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-AUTH-04 | GET | `/users` | 사용자·배정 목록 | FN-SY-01 | FR-M8-02, FR-M8-03 | MVP-1 | 경영기획 담당자: 전체. | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AUTH-05 | PUT | `/users/{app_user_id}/assignment` | 역할·조직·책임 정·부 지정 | FN-SY-01, FN-SY-04 | FR-M8-02, FR-M8-03, FR-M8-06 | MVP-1 | 경영기획 담당자: 전체, 자기 역할 변경 가능(D-20) | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AUTH-06 | GET | `/organizations` | 허용 조직 목록 | FN-SY-01 | FR-M8-02, FR-M8-03 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AUTH-07 | DELETE | `/users/{app_user_id}` | 역할 미지정 사용자 삭제 | FN-SY-01, FN-SY-04 | FR-M8-08, FR-M8-06 | MVP-1 | 경영기획 담당자만. 역할 미지정이고 참조 기록 없는 사용자만 | BE | 확정(11/25 PM); 전송 계약 초안 |
 | API-UP-01 | GET | `/templates` | 양식 목록·MVP 처리 범위 | FN-UP-01, FN-UP-02 | FR-E1-02 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-02 | GET | `/templates/{template_id}/revisions/{template_revision_id}` | 적용 양식 설정 개정·코드표 조회 | FN-UP-02 | FR-M1-01, FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-13, FR-M2-14, FR-E1-01, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-03 | POST | `/uploads` | 파일 수락·새 버전 생성·파싱 시작 | FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 | FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
@@ -412,6 +413,49 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 ```
 
 최초 경영기획 지정은 CELL-133을 따른다. 책임 정·부 전송 코드는 TBD(D-20), 조직 단위는 TBD(C-08), 실제 인원은 TBD(Q-C3)다.
+
+### API-AUTH-07 역할 미지정 사용자 삭제
+
+- 목적: 팀원이 아닌 Google 계정처럼 역할을 지정하지 않을 사용자를 목록에서 지운다(11/25 PM 결정)
+- FN·FR: FN-SY-01, FN-SY-04 / FR-M8-08, FR-M8-06
+- 단계: MVP-1
+- 권한·열람 범위: 경영기획 담당자만
+- 경로: `DELETE /api/v1/users/{app_user_id}`
+- 담당(안): BE
+- 결정 상태: 확정(11/25 PM) / 전송 계약 초안
+- UI: UI-02
+
+경로·쿼리 파라미터:
+
+| 필드 | 위치 | 타입 | 필수 | 설명·ERD 대응 |
+| --- | --- | --- | --- | --- |
+| `app_user_id` | path | string | 예 | 삭제할 사용자 식별자 · app_users.app_user_id |
+
+요청 본문: 없음.
+
+응답: HTTP 200. 공통 envelope의 data 필드:
+
+| 필드 | 타입 | 필수 | 설명 | ERD 대응 |
+| --- | --- | --- | --- | --- |
+| `app_user_id` | string | 예 | 삭제한 사용자 식별자 | app_users.app_user_id |
+
+상태 변화: app_users 행을 지우고 audit_events에 삭제 기록(행위자·대상 ID)을 추가한다. 이메일·표시명은 감사 기록에 남기지 않는다. 같은 Google 계정이 다시 로그인하면 역할 미지정 사용자가 새로 만들어진다(로그인 자체를 막지 않는다). 삭제된 사용자의 기존 세션은 다음 요청부터 UNAUTHENTICATED다.
+
+에러: 401 UNAUTHENTICATED, 403 FORBIDDEN(경영기획 아님), 404 NOT_FOUND, 409 CONFLICT, 500 INTERNAL_ERROR. 아래 중 하나면 409 `CONFLICT`로 거부하고 지우지 않는다. `error.message`에 이유를 담는다.
+
+- 대상의 역할이 UNASSIGNED가 아니다.
+- 담당 배정(비활성 포함)·업로드·소명·판단·감사 행위자 등 다른 행이 대상 사용자를 외래 키로 참조한다. 감사 기록의 `audit_event_target_key`에만 대상 ID가 남은 경우에는 삭제할 수 있다.
+
+예시 JSON(합성):
+
+```json
+{
+  "success": true,
+  "data": { "app_user_id": "5" },
+  "error": null,
+  "meta": {}
+}
+```
 
 ### API-AUTH-06 허용 조직 목록
 
@@ -4201,10 +4245,10 @@ TBD(Q-T8). `Submission` 응답은 갭 비교 여부를 제공하지 않는다. �
 | FN-AG-05 연결 합산(내부거래 소거 전) | API-AG-09 |
 | FN-AI-01 기준 승인본 숫자 질의·버전 비교 | 고도화; 7장 부록만, YAML 제외 |
 | FN-AI-02 소명·근거 글 검색과 요약 | 고도화; 7장 부록만, YAML 제외 |
-| FN-SY-01 로그인과 역할·조직 지정 | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06 |
+| FN-SY-01 로그인과 역할·조직 지정 | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-07 |
 | FN-SY-02 제출 현황·현재 반영본 확인 | API-SY-01, API-SY-02 |
 | FN-SY-03 원본 보관·근거 열람 | API-UP-03, API-UP-06, API-SY-03 |
-| FN-SY-04 검토·설정·처리 감사 이력 | API-AUTH-05, API-UP-03, API-GP-03, API-RS-02, API-RS-03, API-RS-04, API-RV-01, API-RV-02, API-RV-03, API-RV-04, API-NT-02, API-NT-03, API-AG-03, API-AG-05, API-SY-04 |
+| FN-SY-04 검토·설정·처리 감사 이력 | API-AUTH-05, API-AUTH-07, API-UP-03, API-GP-03, API-RS-02, API-RS-03, API-RS-04, API-RV-01, API-RV-02, API-RV-03, API-RV-04, API-NT-02, API-NT-03, API-AG-03, API-AG-05, API-SY-04 |
 | FN-SY-05 문서 관련 데이터 보호 | 모든 API 권한·암호화 경계 및 내부 구현 요구; 별도 보호 설정/복호화 API 없음 |
 | FN-QA-01 합성 데이터·정답표 준비 | 합성 데이터·정답표 준비는 개발 도구/수기 검증, 서비스 실행 API 근거 없음 |
 | FN-QA-02 평가 지표·실험 기록과 결과 제시 | API-QA-01 |
@@ -4216,7 +4260,7 @@ FN-UP-03은 폐기 번호. FN-UP-02의 작성·확인·저장은 사람이 설�
 | 테이블 | API / 처리 경계 |
 | --- | --- |
 | `organizations` | API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-VE-01 |
-| `app_users` | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05 |
+| `app_users` | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-07 |
 | `organization_members` | API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-NT-01, API-NT-02, API-NT-03 |
 | `file_assets` | API-UP-03, API-VE-02, API-AG-08, API-SY-03 |
 | `templates` | API-UP-01, API-UP-02, API-VE-01 |
@@ -4245,7 +4289,7 @@ FN-UP-03은 폐기 번호. FN-UP-02의 작성·확인·저장은 사람이 설�
 | `scenarios` | API-RV-04, API-AG-04, API-AG-05, API-AG-06, API-AG-07 |
 | `scenario_versions` | API-AG-05, API-AG-06, API-AG-07 |
 | `notifications` | API-RV-03, API-NT-01, API-SY-02 |
-| `audit_events` | API-AUTH-05, API-UP-03, API-GP-03, API-RS-02, API-RS-03, API-RS-04, API-RV-01, API-RV-02, API-RV-03, API-RV-04, API-NT-02, API-NT-03, API-AG-03, API-AG-05, API-AG-08 |
+| `audit_events` | API-AUTH-05, API-AUTH-07, API-UP-03, API-GP-03, API-RS-02, API-RS-03, API-RS-04, API-RV-01, API-RV-02, API-RV-03, API-RV-04, API-NT-02, API-NT-03, API-AG-03, API-AG-05, API-AG-08 |
 | `search_documents` | 고도화 검색 전용. MVP API 없음(7장) |
 
 ### 5.3 UI → API
@@ -4253,7 +4297,7 @@ FN-UP-03은 폐기 번호. FN-UP-02의 작성·확인·저장은 사람이 설�
 | UI | API / 단계 |
 | --- | --- |
 | UI-01 | API-AUTH-01, API-AUTH-02, API-AUTH-03 |
-| UI-02 | API-AUTH-04, API-AUTH-05, API-AUTH-06 |
+| UI-02 | API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-07 |
 | UI-03 | API-AUTH-06, API-UP-01, API-UP-03, API-UP-04, API-VE-01 |
 | UI-04 | API-UP-01, API-UP-02, API-UP-04, API-UP-05, API-UP-06, API-SY-03 |
 | UI-05 | API-AUTH-06, API-UP-04, API-VE-01, API-VE-02, API-VE-03, API-VE-04, API-RV-02, API-SY-03, API-SY-04 |

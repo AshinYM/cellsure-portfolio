@@ -492,6 +492,93 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserAssignmentInput'
+  /users/{app_user_id}:
+    delete:
+      operationId: apiAuth07
+      summary: 역할 미지정 사용자 삭제
+      description: >-
+        경영기획 담당자: 역할 미지정(UNASSIGNED) 사용자만 삭제한다(11/25 PM 결정).
+        팀원이 아닌 Google 계정이 로그인해 생긴 계정을 사용자 목록에서 지우는 용도다.
+
+        상태 변화: app_users 행을 지우고 audit_events에 삭제 기록(행위자·대상 ID)을 추가한다. 이메일·표시명은 감사 기록에 남기지 않는다.
+        같은 Google 계정이 다시 로그인하면 역할 미지정 사용자가 새로 만들어진다(로그인 자체를 막지 않는다).
+        삭제된 사용자의 기존 세션은 다음 요청부터 UNAUTHENTICATED다.
+
+        거부: 대상의 역할이 UNASSIGNED가 아니거나, 담당 배정(비활성 포함)·업로드·소명·판단·감사 행위자 등
+        다른 행이 대상 사용자를 외래 키로 참조하면 409 CONFLICT로 거부한다.
+        감사 기록의 audit_event_target_key에만 대상 ID가 남은 경우에는 삭제할 수 있다.
+        error.message에 거부 이유를 담는다.
+      tags:
+      - AUTH
+      x-api-id: API-AUTH-07
+      x-fn-ids:
+      - FN-SY-01
+      - FN-SY-04
+      x-fr-ids:
+      - FR-M8-08
+      - FR-M8-06
+      x-mvp-stage: MVP-1
+      x-owner: BE
+      x-decision-status: 확정(11/25 PM); 전송 계약 초안
+      x-ui-ids:
+      - UI-02
+      x-authentication: 서버 세션 인증 필수(CELL-133). 경영기획 담당자만.
+      x-erd-tables:
+      - app_users
+      - audit_events
+      parameters:
+      - name: app_user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          description: 식별자 · bigint를 정밀도 손실 없이 문자열 전송
+          x-erd: app_users.app_user_id
+          pattern: ^[0-9]+$
+        description: 삭제할 사용자 식별자
+      responses:
+        '200':
+          description: 성공. 삭제한 사용자 식별자를 돌려준다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiAuth07Response'
+              example:
+                success: true
+                data:
+                  app_user_id: '5'
+                error: null
+                meta: {}
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 경영기획 담당자가 아님
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: CONFLICT. 역할이 미지정이 아니거나 사용자에 대한 외래 키 참조가 남아 있음
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /organizations:
     get:
       operationId: apiAuth06
@@ -8264,6 +8351,33 @@ components:
           const: true
         data:
           $ref: '#/components/schemas/Identity'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      additionalProperties: false
+      description: ''
+      required:
+      - success
+      - data
+      - error
+      - meta
+    ApiAuth07Response:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          properties:
+            app_user_id:
+              type: string
+              pattern: ^[0-9]+$
+              description: 삭제한 사용자 식별자
+              x-erd: app_users.app_user_id
+          required:
+          - app_user_id
+          additionalProperties: false
         error:
           type: 'null'
         meta:
