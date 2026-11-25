@@ -111,3 +111,20 @@ def test_소명_태그는_샵으로_시작해야_한다():
             "metadata": {"org_id": "O", "org_name": "O", "account_code": "A", "sheet_type": "OPEX",
                          "year_month": "2026-10", "gap_amount": 1, "tags": ["프로모션"]},
         })
+
+
+# ---------- P2/P3 예약 선택 필드(담당 B와 합의 11/25) ----------
+def test_상위_조직과_단위사업_필드는_없어도_되고_기본값은_None이다():
+    row = MonthlyPnl(**pnl_kwargs())
+    assert row.parent_org_id is None and row.business_unit_code is None
+
+
+def test_상위_조직과_단위사업_필드를_줄_수_있다():
+    row = MonthlyPnl(**pnl_kwargs(parent_org_id="BU_SALES", business_unit_code="UNIT_01"))
+    assert (row.parent_org_id, row.business_unit_code) == ("BU_SALES", "UNIT_01")
+
+
+@pytest.mark.parametrize("field", ["parent_org_id", "business_unit_code"])
+def test_상위_조직과_단위사업_필드는_빈_문자열을_거부한다(field):
+    with pytest.raises(ValidationError):
+        MonthlyPnl(**pnl_kwargs(**{field: ""}))
