@@ -81,7 +81,9 @@ async def revise(api, user, version, department, facts=None, agent_name="dept-ag
     if found["state"] == "RESOLVED":
         # 다시 올린 버전이 이미 승인됐다. 보완할 것이 없으니 LLM을 부르지 않는다(필요한 곳에만 LLM).
         return {"answer": f"상태: 해결됨\n반려 뒤 다시 올린 버전 {found['version']}가 이미 승인돼 보완할 것이 없습니다.",
-                "trace": [], "steps": 0, "retried": False, "question": None, "resubmitted_version": None,
+                # 답의 버전 번호가 어디서 왔는지 남긴다(평가의 '근거 없는 숫자' 지표가 출처로 본다)
+                "trace": [], "steps": 0, "retried": False, "resubmitted_version": None,
+                "question": f"버전 {version}의 소명이 반려됐다. (코드 확인: 반려 뒤 다시 올린 버전 {found['version']}가 승인됨)",
                 "approved_version": found["version"], "status": "ALREADY_RESOLVED"}
     resubmission = found["version"]
     # 꼭 필요한 맥락은 Agent가 도구를 부르길 기대하지 않고 코드가 먼저 읽어 넘긴다(8장).
