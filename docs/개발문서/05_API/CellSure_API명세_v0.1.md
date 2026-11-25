@@ -34,7 +34,7 @@
 - Base URL `/api/v1`. 아래 경로는 이를 제외한 상대 경로다.
 - Google OAuth 기반(P M8-1·9.3). 인증은 서버 세션 쿠키를 사용한다. 쓰기 요청에는 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보낸다(CELL-133). YAML은 각 operation의 `x-authentication`과 권한 설명에 적용 범위를 기록한다. 로그인 시작·콜백은 미인증 진입이며 콜백은 Google 응답과 state를 검증한다.
 - 조직 담당자(책임 정·부)는 자기·자기 조직만, 경영기획 담당자는 전체. 경영기획 내부 등급 역할 없음(P 3장·M8-3). 조직 배정을 OAuth 로그인으로 대체하지 않는다. 목록·비교의 양쪽·셀·원본·다운로드·소명 FK까지 동일 경계를 검사한다.
-- 첨부2·3 업로드 주체·열람 범위는 TBD(D-20; 원천 C-06/C-08). 첨부1 권한을 임의 대입하지 않는다. 첨부2·3은 업로드·정규화·적재·인식 결과까지만(P 11.1). 업무 계보·승인·반려·철회·갭·소명·Ping·집계·시나리오·출력 대상에 포함하지 않는다. 연결 합산 조회(API-AG-09, FR-M4-07)만 적재된 첨부2 값을 읽어 더한다(11/9).
+- 첨부1·2·3 업로드·열람 범위는 경영기획의 모든 원장과 조직 담당자의 활성 담당 조직 원장이다(D-20). 첨부2·3은 업로드·정규화·적재·인식 결과까지만(P 11.1). 업무 계보·승인·반려·철회·갭·소명·Ping·집계·시나리오·출력 대상에 포함하지 않는다. 연결 합산 조회(API-AG-09, FR-M4-07)만 적재된 첨부2 값을 읽어 더한다(11/9).
 - 자기 파일 승인·반려 금지(11/9, P 3장·M3-10): 승인·반려 요청자가 해당 버전의 업로더(`document_versions.app_user_id`, 버전 작성자)와 같으면 `SELF_REVIEW_FORBIDDEN`(403)으로 거부한다. 경영기획이 직접 올린 파일은 다른 경영기획 담당자가 처리하며 경영기획 안에서 역할은 나누지 않는다. 서버가 인증 사용자와 업로더를 비교하며 컬럼·테이블 추가 없음. 철회·소명 등 다른 동작에는 적용하지 않는다.
 - 사용자 ID·업로더·설정자·처리자·시각·계보·금액 요약은 서버가 결정한다. 요청으로 전달받아 위조하지 않는다. 인용된 수치 100→150, ORG-A는 합성이다.
 
@@ -66,7 +66,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | UNREADABLE_FILE | 422 | 손상·확장자 불일치로 수락 불가 |
 | UPLOAD_BLOCKED | 422 | 첨부1 파일 검증에서 차단 오류 발견. `error.details`에 위치별 사유를 반환(API-UP-03, FN-UP-05) |
 | PROCESSING_FAILED | 422 | 파싱 또는 출력 실패. 정상 완료와 구별 |
-| DECISION_REQUIRED | 409 | 필요 업무 규칙 미결. 값을 추정하지 않고 해당 TBD 참조 |
+| DECISION_REQUIRED | 409 | 필요 업무 규칙 미결 또는 업로더 본인의 수동 Ping·소명 정리 MVP 미지원(D-20) |
 | INTERNAL_ERROR | 500 | 내부 처리 실패. 민감 상세 미노출 |
 
 ### 1.4 상태·동시성·처리 경계
@@ -92,50 +92,50 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-AUTH-01 | GET | `/auth/google` | Google 로그인 시작 | FN-SY-01 | FR-M8-01 | MVP-1 | 미인증 진입 | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AUTH-02 | GET | `/auth/google/callback` | Google 로그인 결과 처리 | FN-SY-01 | FR-M8-01, FR-M8-03 | MVP-1 | Google 인증 응답 검증 | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AUTH-03 | GET | `/me` | 현재 사용자·역할·담당 조직 | FN-SY-01 | FR-M8-03 | MVP-1 | 인증 사용자 본인 | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AUTH-04 | GET | `/users` | 사용자·배정 목록 | FN-SY-01 | FR-M8-02, FR-M8-03 | MVP-1 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AUTH-05 | PUT | `/users/{app_user_id}/assignment` | 역할·조직·책임 정·부 지정 | FN-SY-01, FN-SY-04 | FR-M8-02, FR-M8-03, FR-M8-06 | MVP-1 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AUTH-06 | GET | `/organizations` | 허용 조직 목록 | FN-SY-01 | FR-M8-02, FR-M8-03 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-UP-01 | GET | `/templates` | 양식 목록·MVP 처리 범위 | FN-UP-01, FN-UP-02 | FR-E1-02 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-UP-02 | GET | `/templates/{template_id}/revisions/{template_revision_id}` | 적용 양식 설정 개정·코드표 조회 | FN-UP-02 | FR-M1-01, FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-13, FR-M2-14, FR-E1-01, FR-E1-04 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-UP-03 | POST | `/uploads` | 파일 수락·새 버전 생성·파싱 시작 | FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 | FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-UP-04 | GET | `/versions/{document_version_id}/recognition` | 처리 상태·인식률·확인 필요 목록 | FN-UP-04, FN-UP-05, FN-RV-04 | FR-M1-09, FR-M1-10, FR-M1-11, FR-M1-12, FR-M2-13, FR-M2-18, FR-M5-05 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-UP-05 | GET | `/parse-runs/{parse_run_id}/grid` | 원본형 격자 데이터 페이지 | FN-UP-06 | FR-M5-01, FR-M5-02, FR-M5-03, FR-M5-05 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-UP-06 | GET | `/cells/{cell_value_id}` | 셀 해석·원천 추적 | FN-UP-06, FN-SY-03 | FR-M5-01, FR-M5-03, FR-M8-05 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-VE-01 | GET | `/ledgers` | 허용 원장 선택 목록 | FN-VE-01, FN-UP-01 | FR-M2-02, FR-M2-17 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-VE-02 | GET | `/ledgers/{ledger_id}/lineage` | 이전 버전순 계보·비교 기준·반영본 | FN-VE-01, FN-RV-04 | FR-M2-03, FR-M2-04, FR-M2-05, FR-M2-17, FR-M3-20 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-VE-03 | GET | `/ledgers/{ledger_id}/approvals` | 원장 승인 버전 목록 | FN-VE-02 | FR-M2-06 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-VE-04 | GET | `/ledgers/{ledger_id}/baseline` | 최신 또는 지정 승인본 조회 | FN-VE-02 | FR-M2-06 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-VE-05 | GET | `/version-comparisons` | 임의 두 버전 일반 비교 | FN-VE-03 | FR-M2-15, FR-M2-17 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-GP-01 | GET | `/versions/{document_version_id}/gaps` | 두 종류 갭·계획/고정 비교 기준 | FN-GP-01 | FR-M2-07, FR-M2-08, FR-M2-09, FR-M2-12, FR-M2-13, FR-M2-14, FR-M2-18 | MVP-2 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-GP-02 | GET | `/gap-policies` | 현재·차기 회차 기준 조회 | FN-GP-02 | FR-M2-10, FR-M2-11 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-GP-03 | POST | `/gap-policies` | 새 기준 개정 저장·다음 달부터 적용 | FN-GP-02, FN-SY-04 | FR-M2-10, FR-M2-11, FR-M3-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-GP-04 | GET | `/gap-analysis` | 조직·계정·월 갭 모아 보기(비교 기준 5종 선택) | FN-GP-03 | FR-M2-16 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-GP-05 | GET | `/cells/{cell_value_id}/contributions` | 요약 셀의 기여 세부 출처 | FN-GP-03 | FR-M2-16, FR-M5-02 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-GP-06 | GET | `/gap-analysis/reasons` | 소명·소명 정리본 모아 보기 | FN-GP-03 | FR-M2-16 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-RS-01 | GET | `/versions/{document_version_id}/reasons` | 소명·연결 셀·자동 요약 조회 | FN-RS-01, FN-RV-01 | FR-M3-05, FR-M3-06, FR-M3-08, FR-M3-10 | MVP-2 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-RS-02 | POST | `/versions/{document_version_id}/reasons` | 선택 셀 묶음 소명 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 경영기획 직접 제출 작성자는 TBD(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-RS-03 | POST | `/reasons/{gap_reason_id}/revisions` | 조직 소명 새 개정 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M3-16, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 소명 전 또는 해당 회차 제출 대상의 최신 반려본에서 기존 소명 수정 가능 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AUTH-04 | GET | `/users` | 사용자·배정 목록 | FN-SY-01 | FR-M8-02, FR-M8-03 | MVP-1 | 경영기획 담당자: 전체. | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AUTH-05 | PUT | `/users/{app_user_id}/assignment` | 역할·조직·책임 정·부 지정 | FN-SY-01, FN-SY-04 | FR-M8-02, FR-M8-03, FR-M8-06 | MVP-1 | 경영기획 담당자: 전체, 자기 역할 변경 가능(D-20) | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AUTH-06 | GET | `/organizations` | 허용 조직 목록 | FN-SY-01 | FR-M8-02, FR-M8-03 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-UP-01 | GET | `/templates` | 양식 목록·MVP 처리 범위 | FN-UP-01, FN-UP-02 | FR-E1-02 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-UP-02 | GET | `/templates/{template_id}/revisions/{template_revision_id}` | 적용 양식 설정 개정·코드표 조회 | FN-UP-02 | FR-M1-01, FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-13, FR-M2-14, FR-E1-01, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-UP-03 | POST | `/uploads` | 파일 수락·새 버전 생성·파싱 시작 | FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 | FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-UP-04 | GET | `/versions/{document_version_id}/recognition` | 처리 상태·인식률·확인 필요 목록 | FN-UP-04, FN-UP-05, FN-RV-04 | FR-M1-09, FR-M1-10, FR-M1-11, FR-M1-12, FR-M2-13, FR-M2-18, FR-M5-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-UP-05 | GET | `/parse-runs/{parse_run_id}/grid` | 원본형 격자 데이터 페이지 | FN-UP-06 | FR-M5-01, FR-M5-02, FR-M5-03, FR-M5-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-UP-06 | GET | `/cells/{cell_value_id}` | 셀 해석·원천 추적 | FN-UP-06, FN-SY-03 | FR-M5-01, FR-M5-03, FR-M8-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-VE-01 | GET | `/ledgers` | 허용 원장 선택 목록 | FN-VE-01, FN-UP-01 | FR-M2-02, FR-M2-17 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-VE-02 | GET | `/ledgers/{ledger_id}/lineage` | 이전 버전순 계보·비교 기준·반영본 | FN-VE-01, FN-RV-04 | FR-M2-03, FR-M2-04, FR-M2-05, FR-M2-17, FR-M3-20 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-VE-03 | GET | `/ledgers/{ledger_id}/approvals` | 원장 승인 버전 목록 | FN-VE-02 | FR-M2-06 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-VE-04 | GET | `/ledgers/{ledger_id}/baseline` | 최신 또는 지정 승인본 조회 | FN-VE-02 | FR-M2-06 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-VE-05 | GET | `/version-comparisons` | 임의 두 버전 일반 비교 | FN-VE-03 | FR-M2-15, FR-M2-17 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-GP-01 | GET | `/versions/{document_version_id}/gaps` | 두 종류 갭·계획/고정 비교 기준 | FN-GP-01 | FR-M2-07, FR-M2-08, FR-M2-09, FR-M2-12, FR-M2-13, FR-M2-14, FR-M2-18 | MVP-2 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-GP-02 | GET | `/gap-policies` | 현재·차기 회차 기준 조회 | FN-GP-02 | FR-M2-10, FR-M2-11 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-GP-03 | POST | `/gap-policies` | 새 기준 개정 저장·다음 달부터 적용 | FN-GP-02, FN-SY-04 | FR-M2-10, FR-M2-11, FR-M3-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-GP-04 | GET | `/gap-analysis` | 조직·계정·월 갭 모아 보기(비교 기준 5종 선택) | FN-GP-03 | FR-M2-16 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-GP-05 | GET | `/cells/{cell_value_id}/contributions` | 요약 셀의 기여 세부 출처 | FN-GP-03 | FR-M2-16, FR-M5-02 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-GP-06 | GET | `/gap-analysis/reasons` | 소명·소명 정리본 모아 보기 | FN-GP-03 | FR-M2-16 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-RS-01 | GET | `/versions/{document_version_id}/reasons` | 소명·연결 셀·자동 요약 조회 | FN-RS-01, FN-RV-01 | FR-M3-05, FR-M3-06, FR-M3-08, FR-M3-10 | MVP-2 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-RS-02 | POST | `/versions/{document_version_id}/reasons` | 선택 셀 묶음 소명 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 소명 전 또는 기준 초과 갭이 있는 해당 회차 제출 대상의 최신 반려본에서 새 소명 작성 가능. 경영기획이 올린 파일에도 같은 권한을 적용한다(D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-RS-03 | POST | `/reasons/{gap_reason_id}/revisions` | 조직 소명 새 개정 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M3-16, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 소명 전 또는 기준 초과 갭이 있는 해당 회차 제출 대상의 최신 반려본에서 기존 소명 수정 가능 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RS-04 | POST | `/versions/{document_version_id}/review-requests` | 소명 제출·검토 요청 | FN-RS-02, FN-SY-04 | FR-M3-03, FR-M3-17, FR-M3-18, FR-M3-19, FR-M3-20, FR-M8-06, FR-E5-01 | MVP-2 | 해당 제출 조직 담당자 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-RV-01 | POST | `/reasons/{gap_reason_id}/planning-revisions` | 소명 정리본 분리 저장 | FN-RV-01, FN-SY-04 | FR-M3-10, FR-M3-11, FR-M3-16, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-RV-01 | POST | `/reasons/{gap_reason_id}/planning-revisions` | 소명 정리본 분리 저장 | FN-RV-01, FN-SY-04 | FR-M3-10, FR-M3-11, FR-M3-16, FR-M8-06 | MVP-2 | 경영기획 담당자. 본인 업로드 소명 정리는 MVP 미지원(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RV-02 | POST | `/versions/{document_version_id}/approvals` | 파일 전체 승인 = 기준 버전 지정 | FN-RV-02, FN-VE-02, FN-SY-04 | FR-M3-12, FR-M3-23, FR-M4-01, FR-M8-06 | MVP-1 | 경영기획 담당자: 전체. 자기가 올린 파일은 승인 불가(11/9, `SELF_REVIEW_FORBIDDEN`) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RV-03 | POST | `/versions/{document_version_id}/rejections` | 사유 필수 파일 반려 | FN-RV-03, FN-NT-01, FN-SY-04 | FR-M1-15, FR-M2-05, FR-M3-12, FR-M3-13, FR-M3-14, FR-M3-16, FR-M8-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. 자기가 올린 파일은 반려 불가(11/9, `SELF_REVIEW_FORBIDDEN`) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-RV-04 | POST | `/versions/{document_version_id}/revocations` | 승인 철회·승인 직전 상태 복귀 | FN-RV-05, FN-SY-04 | FR-M3-15, FR-M3-16, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-NT-01 | POST | `/pings` | 책임 정·부 수동 Ping 요청 | FN-NT-01 | FR-M3-01, FR-M3-02, FR-M3-04, FR-M8-04 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-NT-02 | GET | `/ping-settings` | Ping 수신자·리마인드·이력 조회 | FN-NT-01, FN-NT-02, FN-SY-04 | FR-M3-03, FR-M3-04 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-NT-03 | PUT | `/ping-settings` | Ping 수신·리마인드 설정 저장 | FN-NT-01, FN-NT-02, FN-SY-04 | FR-M3-03, FR-M3-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AG-01 | GET | `/aggregates` | 현재 승인 구성·조정 전후 전사 집계 | FN-AG-01, FN-AG-02 | FR-M3-23, FR-M4-01, FR-M4-02, FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AG-02 | GET | `/adjustments` | 월별 Contingency 개정·변경 이력 | FN-AG-02 | FR-M4-02, FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20). 조직 담당자는 Contingency를 입력하지 않음(11/9) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-RV-04 | POST | `/versions/{document_version_id}/revocations` | 승인 철회·승인 직전 상태 복귀 | FN-RV-05, FN-SY-04 | FR-M3-15, FR-M3-16, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-NT-01 | POST | `/pings` | 책임 정·부 수동 Ping 요청 | FN-NT-01 | FR-M3-01, FR-M3-02, FR-M3-04, FR-M8-04 | MVP-2 | 경영기획 담당자. 본인 업로드 수동 Ping은 MVP 미지원(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-NT-02 | GET | `/ping-settings` | Ping 수신자·리마인드·이력 조회 | FN-NT-01, FN-NT-02, FN-SY-04 | FR-M3-03, FR-M3-04 | MVP-2 | 경영기획 담당자: 전체. | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-NT-03 | PUT | `/ping-settings` | Ping 수신·리마인드 설정 저장 | FN-NT-01, FN-NT-02, FN-SY-04 | FR-M3-03, FR-M3-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AG-01 | GET | `/aggregates` | 현재 승인 구성·조정 전후 전사 집계 | FN-AG-01, FN-AG-02 | FR-M3-23, FR-M4-01, FR-M4-02, FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AG-02 | GET | `/adjustments` | 월별 Contingency 개정·변경 이력 | FN-AG-02 | FR-M4-02, FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. 조직 담당자는 Contingency를 입력하지 않음(11/9) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AG-03 | POST | `/cycles/{collection_cycle_id}/adjustments` | 월별 Contingency 새 개정 저장 | FN-AG-02, FN-SY-04 | FR-M4-02, FR-M4-04, FR-M8-06 | MVP-2 | 경영기획 담당자만 입력(11/9 확정, 승인 절차 없음) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AG-04 | GET | `/scenarios` | 저장 시나리오 목록 | FN-AG-03 | FR-M4-03 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AG-05 | POST | `/scenarios` | 현재 상태 스냅샷으로 시나리오 저장 | FN-AG-03, FN-SY-04 | FR-M4-03, FR-M4-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AG-06 | GET | `/scenarios/{scenario_id}` | 저장 구성·승인분·조정분 재현 | FN-AG-03 | FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AG-07 | GET | `/scenario-comparisons` | 두 시나리오의 승인분·조정분 비교 | FN-AG-03 | FR-M4-03, FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-AG-08 | POST | `/exports` | 승인 숫자 원래 양식 .xlsx 내려받기(Contingency 미포함) | FN-AG-04 | FR-M4-05 | MVP-2 | 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AG-04 | GET | `/scenarios` | 저장 시나리오 목록 | FN-AG-03 | FR-M4-03 | MVP-2 | 경영기획 담당자: 전체. | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AG-05 | POST | `/scenarios` | 현재 상태 스냅샷으로 시나리오 저장 | FN-AG-03, FN-SY-04 | FR-M4-03, FR-M4-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AG-06 | GET | `/scenarios/{scenario_id}` | 저장 구성·승인분·조정분 재현 | FN-AG-03 | FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AG-07 | GET | `/scenario-comparisons` | 두 시나리오의 승인분·조정분 비교 | FN-AG-03 | FR-M4-03, FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-AG-08 | POST | `/exports` | 승인 숫자 원래 양식 .xlsx 내려받기(Contingency 미포함) | FN-AG-04 | FR-M4-05 | MVP-2 | 경영기획 담당자: 전체. | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AG-09 | GET | `/consolidated-aggregates` | 연결 합산 조회(별도+자회사, 내부거래 소거 전) | FN-AG-05 | FR-M4-07 | MVP-2 | 경영기획 담당자: 전체 | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-SY-01 | GET | `/cycles` | 회차 선택 목록 | FN-SY-02 | FR-M2-17, FR-M3-17, FR-M5-04 | MVP-2 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-SY-02 | GET | `/submissions` | 제출 대상·소명 요청·반영본·알림 현황 | FN-SY-02, FN-RS-02, FN-NT-01, FN-NT-02 | FR-M2-17, FR-M3-03, FR-M3-13, FR-M3-17, FR-M3-20, FR-M5-04, FR-E5-01 | MVP-2 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-SY-03 | GET | `/versions/{document_version_id}/source` | 권한 내 원본 파일 열람 | FN-SY-03 | FR-M8-05 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-SY-04 | GET | `/versions/{document_version_id}/review-history` | 버전 판단 이력·당시 소명 참조 | FN-SY-04 | FR-M3-16, FR-M8-06 | MVP-1 | 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-SY-01 | GET | `/cycles` | 회차 선택 목록 | FN-SY-02 | FR-M2-17, FR-M3-17, FR-M5-04 | MVP-2 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-SY-02 | GET | `/submissions` | 제출 대상·소명 요청·반영본·알림 현황 | FN-SY-02, FN-RS-02, FN-NT-01, FN-NT-02 | FR-M2-17, FR-M3-03, FR-M3-13, FR-M3-17, FR-M3-20, FR-M5-04, FR-E5-01 | MVP-2 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-SY-03 | GET | `/versions/{document_version_id}/source` | 권한 내 원본 파일 열람 | FN-SY-03 | FR-M8-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-SY-04 | GET | `/versions/{document_version_id}/review-history` | 버전 판단 이력·당시 소명 참조 | FN-SY-04 | FR-M3-16, FR-M8-06 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-QA-01 | GET | `/validation-results` | 인식률과 평가 지표 조회 | FN-QA-02 | FR-M7-04, FR-M7-05, FR-M7-06 | MVP-1 (MLflow 기록은 MVP 통합 이후) | 경영기획만 열람(D-20, CELL-139). 로그인한 조직 담당자와 미지정 계정은 403(FORBIDDEN)으로 응답한다 | AI/Data 결과 관리 · BE 조회 | MVP 파일 조회·열람 범위 확정 |
 
 ## 3. 엔드포인트 상세
@@ -299,7 +299,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 - 목적: 사용자·배정 목록
 - FN·FR: FN-SY-01 / FR-M8-02, FR-M8-03
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/users`
 - 담당(안): Infra(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -348,7 +348,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 - 목적: 역할·조직·책임 정·부 지정
 - FN·FR: FN-SY-01, FN-SY-04 / FR-M8-02, FR-M8-03, FR-M8-06
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체. 경영기획은 자신의 역할도 변경할 수 있다(D-20).
 - 경로: `PUT /api/v1/users/{app_user_id}/assignment`
 - 담당(안): Infra(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -404,14 +404,14 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 }
 ```
 
-미결: 최초 배정·조직 단위·전송 역할 코드 TBD(D-20), 실제 인원 TBD(Q-C3).
+최초 경영기획 지정은 CELL-133을 따른다. 책임 정·부 전송 코드는 TBD(D-20), 조직 단위는 TBD(C-08), 실제 인원은 TBD(Q-C3)다.
 
 ### API-AUTH-06 허용 조직 목록
 
 - 목적: 허용 조직 목록
 - FN·FR: FN-SY-01 / FR-M8-02, FR-M8-03
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/organizations`
 - 담당(안): Infra(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -460,7 +460,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 - 목적: 양식 목록·MVP 처리 범위
 - FN·FR: FN-UP-01, FN-UP-02 / FR-E1-02
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/templates`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -508,7 +508,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 - 목적: 적용 양식 설정 개정·코드표 조회
 - FN·FR: FN-UP-02 / FR-M1-01, FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-13, FR-M2-14, FR-E1-01, FR-E1-04
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/templates/{template_id}/revisions/{template_revision_id}`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -574,14 +574,14 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 }
 ```
 
-양식 설정 개정과 코드표의 읽기 전용 조회다. 초기 등록 방식은 CELL-137, 설정 작성·확인 권한은 TBD(D-20, CELL-139), 경계 월 충돌은 TBD(D-18)다.
+양식 설정 개정과 코드표의 읽기 전용 조회다. 확정 양식 설정은 운영 등록 절차(CELL-137·142·149)로 넣는다. 작성·수정 화면과 API는 MVP 미지원(D-20)이다. 경계 월 충돌은 TBD(D-18)다.
 
 ### API-UP-03 파일 수락·새 버전 생성·파싱 시작
 
 - 목적: 파일 수락·새 버전 생성·파싱 시작
 - FN·FR: FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 / FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `POST /api/v1/uploads`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -598,11 +598,11 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `file` | string | 예 | 업로드 원본. 파일 형식·손상 검사; 허용 크기·암호 파일 TBD(D-24), .xlsb/.xlsx TBD(Q-C5), TBD(Q-I1) | file_assets; S3 원본 |
-| `ledger_id` | string | 예 | 선택 원장. 첨부2·3 식별·권한 TBD(D-20); 공통 컨테이너 재사용은 ERD 설계안 · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.ledger_id |
-| `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(D-20) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
+| `ledger_id` | string | 예 | 선택 원장. 첨부1·2·3의 업로드·열람에 동일한 원장 접근 범위를 적용한다(D-20) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.ledger_id |
+| `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(C-06) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
 | `document_version_upload_comment` | string | 아니오 | 파일 전체 생성 사유 | document_versions.document_version_upload_comment |
 | `document_version_actual_through_month` | integer | 아니오 | 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 충돌 TBD(D-18) | document_versions.document_version_actual_through_month |
-| `cycle_target_id` | string | 아니오 | 월별 회신의 제출 대상 식별자. 주어진 대상과 원장의 일치를 검사한다. 합성 기준선 업로드는 생략한다(P 11.2). 월별 필수 조건·대상 0건/복수 처리는 TBD(D-14, CELL-138) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
+| `cycle_target_id` | string | 아니오 | 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 대상 0건·복수 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
 
 응답: HTTP 201. 공통 envelope의 data 필드:
 
@@ -610,6 +610,8 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 | --- | --- | --- | --- | --- |
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `parse_run` | ParseRun | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
+
+첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르거나 회차가 닫혔으면 400 INVALID_REQUEST다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
 상태 변화: 수락 전 손상·확장자 검사. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신 승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리, 1.4). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에 적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
@@ -680,14 +682,14 @@ HTTP 201 예시 JSON(합성)
 }
 ```
 
-미결: 동시 처리는 원장 단위 잠금(1.4). 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 월별 회신의 제출 대상 연결과 대상 0건·복수 처리 TBD(D-14, CELL-138), 경계 월 충돌 TBD(D-18), 첨부2·3 원장 식별·열람 TBD(D-20), .xlsb 변환 TBD(Q-I1).
+미결: 동시 처리는 원장 단위 잠금(1.4). 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 대상 0건·복수 처리 TBD(D-14), 경계 월 충돌 TBD(D-18), .xlsb 변환 TBD(Q-I1).
 
 ### API-UP-04 처리 상태·인식률·확인 필요 목록
 
 - 목적: 처리 상태·인식률·확인 필요 목록
 - FN·FR: FN-UP-04, FN-UP-05, FN-RV-04 / FR-M1-09, FR-M1-10, FR-M1-11, FR-M1-12, FR-M2-13, FR-M2-18, FR-M5-05
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/versions/{document_version_id}/recognition`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -770,7 +772,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 원본형 격자 데이터 페이지
 - FN·FR: FN-UP-06 / FR-M5-01, FR-M5-02, FR-M5-03, FR-M5-05
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/parse-runs/{parse_run_id}/grid`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -829,7 +831,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 셀 해석·원천 추적
 - FN·FR: FN-UP-06, FN-SY-03 / FR-M5-01, FR-M5-03, FR-M8-05
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/cells/{cell_value_id}`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -885,7 +887,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 허용 원장 선택 목록
 - FN·FR: FN-VE-01, FN-UP-01 / FR-M2-02, FR-M2-17
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/ledgers`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -937,7 +939,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 이전 버전순 계보·비교 기준·반영본
 - FN·FR: FN-VE-01, FN-RV-04 / FR-M2-03, FR-M2-04, FR-M2-05, FR-M2-17, FR-M3-20
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/ledgers/{ledger_id}/lineage`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1001,7 +1003,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 원장 승인 버전 목록
 - FN·FR: FN-VE-02 / FR-M2-06
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/ledgers/{ledger_id}/approvals`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1051,7 +1053,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 최신 또는 지정 승인본 조회
 - FN·FR: FN-VE-02 / FR-M2-06
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/ledgers/{ledger_id}/baseline`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1063,7 +1065,7 @@ HTTP 201 예시 JSON(합성)
 | --- | --- | --- | --- | --- |
 | `ledger_id` | path | string | 예 | 대상 식별자. FK 참조/역할/조직 범위를 서버에서 확인 · ledgers.ledger_id |
 | `review_event_id` | query | string | 아니오 | 식별자 · bigint를 정밀도 손실 없이 문자열 전송 · review_events.review_event_id |
-| `as_of` | query | string | 아니오 | 시점 의미 TBD(D-14); 승인 사건 지정과 동시 지정하지 않음 · 파생·전송 전용(저장 컬럼 없음) |
+| `as_of` | query | string | 아니오 | 시점 의미 TBD(D-14). 단독 지정은 409 DECISION_REQUIRED다. 승인 사건과 함께 지정하면 400 INVALID_REQUEST다 · 파생·전송 전용(저장 컬럼 없음) |
 
 요청 본문:
 
@@ -1156,7 +1158,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 임의 두 버전 일반 비교
 - FN·FR: FN-VE-03 / FR-M2-15, FR-M2-17
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/version-comparisons`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1209,7 +1211,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 두 종류 갭·계획/고정 비교 기준
 - FN·FR: FN-GP-01 / FR-M2-07, FR-M2-08, FR-M2-09, FR-M2-12, FR-M2-13, FR-M2-14, FR-M2-18
 - 단계: MVP-2
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/versions/{document_version_id}/gaps`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1292,7 +1294,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 현재·차기 회차 기준 조회
 - FN·FR: FN-GP-02 / FR-M2-10, FR-M2-11
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/gap-policies`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1363,7 +1365,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 새 기준 개정 저장·다음 달부터 적용
 - FN·FR: FN-GP-02, FN-SY-04 / FR-M2-10, FR-M2-11, FR-M3-04, FR-M8-06
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `POST /api/v1/gap-policies`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1429,7 +1431,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 조직·계정·월 갭 모아 보기
 - FN·FR: FN-GP-03 / FR-M2-16
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/gap-analysis`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1492,7 +1494,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 요약 셀의 기여 세부 출처
 - FN·FR: FN-GP-03 / FR-M2-16, FR-M5-02
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/cells/{cell_value_id}/contributions`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1546,7 +1548,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 소명·소명 정리본 모아 보기
 - FN·FR: FN-GP-03 / FR-M2-16
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/gap-analysis/reasons`
 - 담당(안): BE1(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1599,7 +1601,7 @@ HTTP 201 예시 JSON(합성)
 - 목적: 소명·연결 셀·자동 요약 조회
 - FN·FR: FN-RS-01, FN-RV-01 / FR-M3-05, FR-M3-06, FR-M3-08, FR-M3-10
 - 단계: MVP-2
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/versions/{document_version_id}/reasons`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1640,14 +1642,14 @@ HTTP 201 예시 JSON(합성)
 }
 ```
 
-미결: 첨부1만. 요약 금액 의미 TBD(D-06), 다중 소명 TBD(D-17).
+첨부1 소명을 조회한다. 작성·수정 시 셀 연결은 API-RS-02·03을 따른다. 요약 금액의 의미는 TBD(D-06)다.
 
 ### API-RS-02 선택 셀 묶음 소명 저장
 
 - 목적: 선택 셀 묶음 소명 저장
 - FN·FR: FN-RS-01, FN-SY-04 / FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M8-06
 - 단계: MVP-2
-- 권한·열람 범위: 해당 제출 조직 담당자. 경영기획 직접 제출 작성자는 TBD(D-20)
+- 권한·열람 범위: 해당 제출 조직 담당자. 소명 전 또는 기준 초과 갭이 있는 해당 회차 제출 대상의 최신 반려본에서 새 소명 작성 가능. 경영기획이 올린 파일에도 같은 권한을 적용한다(D-20).
 - 경로: `POST /api/v1/versions/{document_version_id}/reasons`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1664,7 +1666,7 @@ HTTP 201 예시 JSON(합성)
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `reason_revision_content` | string | 예 | 조직 담당자의 소명 글(최대 2,000자) | reason_revisions.reason_revision_content |
-| `gap_cell_ids` | array<string> | 예 | 선택 셀에 대응하는 갭. 금액 입력 없음. 중복·다중 소명 TBD(D-17) | 파생 조회; 하위 스키마 ERD 대응 참조 |
+| `gap_cell_ids` | array<string> | 예 | 해당 버전의 기준 초과 갭. 다른 소명의 최신 개정에 연결된 셀과 기준 미만 셀은 연결할 수 없다(D-17). 금액 입력 없음 | 파생 조회; 하위 스키마 ERD 대응 참조 |
 
 응답: HTTP 201. 공통 envelope의 data 필드:
 
@@ -1679,7 +1681,9 @@ HTTP 201 예시 JSON(합성)
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-제출 상태가 소명 전일 때만 작성할 수 있다. 상태 조건에 맞지 않으면 409 `CONFLICT`, `reason_revision_content` 2,000자 초과는 400 `INVALID_REQUEST`를 반환한다.
+해당 버전의 기준 초과 갭 셀만 연결하며 한 셀은 소명 하나의 최신 개정에만 연결한다(D-17). 기존 소명에서 뺀 셀은 다른 소명의 최신 개정에 연결되어 있지 않으면 새 소명이나 다른 기존 소명에 연결할 수 있다.
+
+검토 큐, 최신이 아닌 반려본, 대체됨 버전, 갭 비교 후 기준 초과 갭 0건으로 검토 요청 없이 큐에 들어간 월별 반려본과 회차 없는 연초 기준선 반려본 등 작성 가능 상태가 아니면 409 `CONFLICT`를 반환한다. 기준 미만 셀이나 다른 소명의 최신 개정에 연결된 셀을 연결하면 409 `DECISION_REQUIRED`다(D-17). `reason_revision_content` 2,000자 초과는 400 `INVALID_REQUEST`다.
 
 예시 JSON(합성):
 
@@ -1702,14 +1706,14 @@ HTTP 201 예시 JSON(합성)
 }
 ```
 
-미결: 갭/버전/원장 일치·권한 검사. 한 셀 다중 소명·두 종류 겹침 TBD(D-06), TBD(D-17).
+미결: 두 종류 갭이 겹친 셀의 요약 금액은 TBD(D-06)다.
 
 ### API-RS-03 조직 소명 새 개정 저장
 
 - 목적: 조직 소명 새 개정 저장
 - FN·FR: FN-RS-01, FN-SY-04 / FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M3-16, FR-M8-06
 - 단계: MVP-2
-- 권한·열람 범위: 해당 제출 조직 담당자. 소명 전 또는 해당 회차 제출 대상의 최신 반려본에서 기존 소명 수정 가능
+- 권한·열람 범위: 해당 제출 조직 담당자. 소명 전 또는 기준 초과 갭이 있는 해당 회차 제출 대상의 최신 반려본에서 기존 소명 수정 가능
 - 경로: `POST /api/v1/reasons/{gap_reason_id}/revisions`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1726,7 +1730,7 @@ HTTP 201 예시 JSON(합성)
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `reason_revision_content` | string | 예 | 조직 담당자의 소명 글(최대 2,000자) | reason_revisions.reason_revision_content |
-| `gap_cell_ids` | array<string> | 예 | 선택 셀에 대응하는 갭. 금액 입력 없음. 중복·다중 소명 TBD(D-17) | 파생 조회; 하위 스키마 ERD 대응 참조 |
+| `gap_cell_ids` | array<string> | 예 | 해당 버전의 기준 초과 갭. 다른 소명의 최신 개정에 연결된 셀과 기준 미만 셀은 연결할 수 없다(D-17). 금액 입력 없음 | 파생 조회; 하위 스키마 ERD 대응 참조 |
 
 응답: HTTP 201. 공통 envelope의 data 필드:
 
@@ -1737,11 +1741,11 @@ HTTP 201 예시 JSON(합성)
 | `links` | array<ReasonGap> | 예 |  | 파생 조회; 하위 스키마 ERD 대응 참조 |
 | `account_amounts` | array<AccountAmount> | 예 |  | 파생 조회; 하위 스키마 ERD 대응 참조 |
 
-상태 변화: 기존 원문을 덮어쓰지 않고 reason_revisions·reason_gaps 새 개정 추가(ERD 보존 설계안), audit_events 추가.
+상태 변화: 기존 원문을 덮어쓰지 않고 reason_revisions·reason_gaps 새 개정 추가(ERD 보존 설계안), audit_events 추가. 해당 버전의 기준 초과 갭 셀만 연결하며 한 셀은 소명 하나의 최신 개정에만 연결한다(D-17). 기존 소명에서 뺀 셀은 다른 소명의 최신 개정에 연결되어 있지 않으면 새 소명이나 다른 기존 소명에 연결할 수 있다.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-검토 큐, 해당 회차 제출 대상의 최신이 아닌 반려본, 대체됨 버전 등 수정 가능 상태가 아니면 409 `CONFLICT`를 반환한다. `reason_revision_content` 2,000자 초과는 400 `INVALID_REQUEST`를 반환한다.
+검토 큐, 해당 회차 제출 대상의 최신이 아닌 반려본, 대체됨 버전, 갭 비교 후 기준 초과 갭 0건으로 검토 요청 없이 큐에 들어간 월별 반려본과 회차 없는 연초 기준선 반려본 등 수정 가능 상태가 아니면 409 `CONFLICT`를 반환한다. `reason_revision_content` 2,000자 초과는 400 `INVALID_REQUEST`를 반환한다.
 
 예시 JSON(합성):
 
@@ -1764,7 +1768,7 @@ HTTP 201 예시 JSON(합성)
 }
 ```
 
-Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 버전에 검토를 재요청한다(API-RS-04). 원문 고정·개정 단위는 TBD(D-17)다.
+Q-C13(11/24 확정·11/25 보완). 기준 초과 갭이 있는 같은 회차 제출 대상의 최신 반려본은 새 소명 작성(API-RS-02)과 기존 소명 수정 후 검토를 재요청할 수 있다(API-RS-04). 소명할 갭이 없는 두 반려본은 API-UP-03으로 새 버전만 제출할 수 있다. 원문 고정·개정 단위는 TBD(D-17)다.
 
 ### API-RS-04 소명 제출·검토 요청
 
@@ -1798,13 +1802,13 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `ledger` | Ledger | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-소명 전인 버전은 검토를 요청할 수 있고, 해당 회차 제출 대상의 최신 반려본은 같은 경로로 검토를 재요청할 수 있다(Q-C13 확정(11/24)). 두 경우 모두 제출할 소명 개정이 기준 초과 계획 대비·추정 변경 갭을 모두 포함해야 한다(Q-T2). 재요청할 때는 수정한 개정과 직전 `SUBMIT`에 제출한 미수정 개정의 ID를 함께 보낼 수 있다. 마지막 갭을 연결한 뒤에도 수락 전까지 상태를 유지한다.
+소명 전인 버전은 검토를 요청할 수 있고, 기준 초과 갭이 있는 해당 회차 제출 대상의 최신 반려본은 같은 경로로 검토를 재요청할 수 있다(Q-C13, 11/24 확정·11/25 보완). 두 경우 모두 제출할 소명 개정이 기준 초과 계획 대비·추정 변경 갭을 모두 포함해야 한다(Q-T2). 재요청할 때는 새 소명의 개정, 수정한 개정, 직전 `SUBMIT`에 제출한 미수정 개정의 ID를 함께 보낼 수 있다. 마지막 갭을 연결한 뒤에도 수락 전까지 상태를 유지한다.
 
-`row_version`을 검사한다(1.4). 수락할 때마다 `review_events`에 새 `SUBMIT` 사건과 `review_reasons` 참조, 소명 제출 시각과 `audit_events`를 기록하고 검토 큐에 넣는다. 최초 요청이면 버전 상태는 `PENDING_REVIEW`로 유지되고, 재요청이면 `REJECTED` → `PENDING_REVIEW`로 전이한다. 검토 큐에서 조직 소명 수정은 409 `CONFLICT`다.
+`row_version`을 검사한다(1.4). 수락할 때마다 `review_events`에 새 `SUBMIT` 사건과 `review_reasons` 참조, 소명 제출 시각과 `audit_events`를 기록하고 검토 큐에 넣는다. 최초 요청이면 버전 상태는 `PENDING_REVIEW`로 유지되고, 재요청이면 `REJECTED` → `PENDING_REVIEW`로 전이한다. 검토 큐에서 조직 소명 작성·수정은 409 `CONFLICT`다.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-누락된 갭이 있으면 상태를 유지하고 409 `REASON_INCOMPLETE`를 반환한다. `error.details`는 누락 갭마다 문자열 ID를 담은 객체 `{gap_cell_id}`의 배열이다. 갭 계산 전이나 검토 큐, 최신이 아닌 반려본, 대체됨 버전 등 요청 가능 상태가 아니거나 버전이 충돌하면 409 `CONFLICT`를 반환한다.
+누락된 갭이 있으면 상태를 유지하고 409 `REASON_INCOMPLETE`를 반환한다. `error.details`는 누락 갭마다 문자열 ID를 담은 객체 `{gap_cell_id}`의 배열이다. 갭 계산 전이나 검토 큐, 최신이 아닌 반려본, 대체됨 버전, 갭 비교 후 기준 초과 갭 0건으로 검토 요청 없이 큐에 들어간 월별 반려본과 회차 없는 연초 기준선 반려본 등 요청 가능 상태가 아니거나 버전이 충돌하면 409 `CONFLICT`를 반환한다.
 
 ```json
 {"success":false,"data":null,"error":{"code":"REASON_INCOMPLETE","message":"기준 초과 갭의 소명이 누락되었습니다.","details":[{"gap_cell_id":"42"}]},"meta":{}}
@@ -1871,7 +1875,7 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 - 목적: 소명 정리본 분리 저장
 - FN·FR: FN-RV-01, FN-SY-04 / FR-M3-10, FR-M3-11, FR-M3-16, FR-M8-06
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체. 업로더 본인의 소명 정리는 MVP 미지원(D-20).
 - 경로: `POST /api/v1/reasons/{gap_reason_id}/planning-revisions`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -1903,7 +1907,7 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-경영기획은 검토 큐에 있는 검토 대기 버전에서만 소명 정리본을 저장할 수 있다. 검토 큐 밖에서는 409 `CONFLICT`, `reason_revision_content` 2,000자 초과는 400 `INVALID_REQUEST`를 반환한다.
+경영기획은 검토 큐에 있는 검토 대기 버전에서만 소명 정리본을 저장할 수 있다. 검토 큐 밖에서는 409 `CONFLICT`를 반환한다. 검토 큐에서도 업로더 본인의 소명 정리 요청은 409 `DECISION_REQUIRED`다. `reason_revision_content` 2,000자 초과는 400 `INVALID_REQUEST`를 반환한다.
 
 예시 JSON(합성):
 
@@ -1960,7 +1964,7 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `ledger` | Ledger | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-상태 변화: 첨부1 파일 전체 review_events 승인 추가 및 ledgers.current_review_event_id 반영. 연초 계획 승인은 ledgers.plan_review_event_id 기준선 연결(선택 절차 TBD(D-14)). 옛 버전·원문·정리본·판단 이력 보존. 승인 사건과 포인터는 원장 행을 잠근 한 트랜잭션에서 반영(1.4). audit_events 추가. MVP-2에서는 review_reasons로 판단 당시 개정 연결(고정 정책 미결).
+상태 변화: 첨부1 파일 전체 review_events 승인 추가 및 ledgers.current_review_event_id 반영. 첨부1 원장의 회차 없는 첫 기준선용 파일을 승인할 때 해당 승인 사건을 ledgers.plan_review_event_id에 한 번 연결한다. 옛 버전·원문·정리본·판단 이력 보존. 승인 사건과 포인터는 원장 행을 잠근 한 트랜잭션에서 반영(1.4). audit_events 추가. MVP-2에서는 review_reasons로 판단 당시 개정 연결(고정 정책 미결).
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, SELF_REVIEW_FORBIDDEN(11/9, 요청자=업로더), NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
@@ -2055,11 +2059,11 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `ledger` | Ledger | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-상태 변화: review_events 반려 사유·처리자·시각 추가, document_versions 반려 구분. 기존 현재 승인 포인터 유지. notifications 반려 알림 기록 및 Gmail 발송 내부 연동. audit_events 추가. 같은 회차 제출 대상의 최신 반려본에서 소명을 수정하려면 API-RS-03, 검토를 재요청하려면 API-RS-04를 사용한다(Q-C13 확정(11/24)). 엑셀을 고쳐 다시 내는 경우 API-UP-03으로 새 버전을 만든다.
+상태 변화: review_events 반려 사유·처리자·시각 추가, document_versions 반려 구분. 기존 현재 승인 포인터 유지. notifications 반려 알림 기록 및 Gmail 발송 내부 연동. audit_events 추가. 기준 초과 갭이 있는 같은 회차 제출 대상의 최신 반려본은 API-RS-02~04로 소명 작성·수정·검토 재요청을 할 수 있다(Q-C13, 11/24 확정·11/25 보완). 갭 비교 후 기준 초과 갭 0건으로 검토 요청 없이 큐에 들어간 월별 반려본과 회차 없는 연초 기준선 반려본은 소명할 갭이 없어 엑셀을 고쳐 API-UP-03으로 새 버전만 제출할 수 있다. 두 반려본의 API-RS-02~04 요청은 409 CONFLICT다.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, SELF_REVIEW_FORBIDDEN(11/9, 요청자=업로더), NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-검토 큐에 있는 검토 대기 버전만 반려한다. 소명 전, 갭 계산 전, 반려 상태를 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다.
+검토 큐에 있는 검토 대기 버전만 반려한다. 소명 전, 갭 계산 전, 이미 반려된 버전을 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다.
 
 예시 JSON(합성):
 
@@ -2122,7 +2126,7 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 - 목적: 승인 철회·승인 직전 상태 복귀
 - FN·FR: FN-RV-05, FN-SY-04 / FR-M3-15, FR-M3-16, FR-M8-06
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `POST /api/v1/versions/{document_version_id}/revocations`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2215,7 +2219,7 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 - 목적: 책임 정·부 수동 Ping 요청
 - FN·FR: FN-NT-01 / FR-M3-01, FR-M3-02, FR-M3-04, FR-M8-04
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체. 업로더 본인의 수동 Ping은 MVP 미지원(D-20).
 - 경로: `POST /api/v1/pings`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2243,6 +2247,8 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
+업로더 본인의 수동 Ping 요청은 409 `DECISION_REQUIRED`다.
+
 예시 JSON(합성):
 
 ```json
@@ -2263,7 +2269,7 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 - 목적: Ping 수신자·리마인드·이력 조회
 - FN·FR: FN-NT-01, FN-NT-02, FN-SY-04 / FR-M3-03, FR-M3-04
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/ping-settings`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2325,7 +2331,7 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 - 목적: Ping 수신·리마인드 설정 저장
 - FN·FR: FN-NT-01, FN-NT-02, FN-SY-04 / FR-M3-03, FR-M3-04, FR-M8-06
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `PUT /api/v1/ping-settings`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2388,7 +2394,7 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 - 목적: 현재 승인 구성·조정 전후 전사 집계
 - FN·FR: FN-AG-01, FN-AG-02 / FR-M3-23, FR-M4-01, FR-M4-02, FR-M4-04
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/aggregates`
 - 담당(안): BE3(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2442,7 +2448,7 @@ Q-C13 확정(11/24). 최신 반려본의 기존 소명을 수정한 뒤 같은 �
 - 목적: 월별 Contingency 개정·변경 이력
 - FN·FR: FN-AG-02 / FR-M4-02, FR-M4-04
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20). 조직 담당자는 Contingency를 입력하지 않는다(11/9)
+- 권한·열람 범위: 경영기획 담당자: 전체. 조직 담당자는 Contingency를 입력하지 않는다(11/9)
 - 경로: `GET /api/v1/adjustments`
 - 담당(안): BE3(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2548,7 +2554,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 - 목적: 저장 시나리오 목록
 - FN·FR: FN-AG-03 / FR-M4-03
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/scenarios`
 - 담당(안): BE3(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2598,7 +2604,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 - 목적: 저장 시점의 전사 집계(조직별 현재 반영 버전 + Contingency)를 이름 붙여 저장
 - FN·FR: FN-AG-03, FN-SY-04 / FR-M4-03, FR-M4-04, FR-M8-06
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `POST /api/v1/scenarios`
 - 담당(안): BE3(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2671,7 +2677,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 - 목적: 저장 구성·승인분·조정분 재현
 - FN·FR: FN-AG-03 / FR-M4-04
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/scenarios/{scenario_id}`
 - 담당(안): BE3(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2740,7 +2746,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 - 목적: 두 시나리오의 승인분·조정분 비교
 - FN·FR: FN-AG-03 / FR-M4-03, FR-M4-04
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `GET /api/v1/scenario-comparisons`
 - 담당(안): BE3(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2835,7 +2841,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 - 목적: 승인 숫자 원래 양식 .xlsx 내려받기
 - FN·FR: FN-AG-04 / FR-M4-05
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 자기 제출 처리 TBD(D-20)
+- 권한·열람 범위: 경영기획 담당자: 전체.
 - 경로: `POST /api/v1/exports`
 - 담당(안): BE3(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2927,14 +2933,14 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 }
 ```
 
-미결: 별도는 M4-1 조직 합산이며 Contingency는 포함하지 않는다(기획서에 Contingency 포함 여부 규정 없음, PM 확인). 합산할 첨부2 값의 선정 기준(최신 적재 등)·자회사별 내역 표시는 기획서 미규정. 집계 계정·중복/산식 TBD(D-19), 마감월 TBD(D-14). 첨부2·3 열람 권한 매핑은 TBD(D-20)이나 이 조회는 경영기획 전체 범위로 한정.
+미결: 별도는 M4-1 조직 합산이며 Contingency는 포함하지 않는다(기획서에 Contingency 포함 여부 규정 없음, PM 확인). 합산할 첨부2 값의 선정 기준(최신 적재 등)·자회사별 내역 표시는 기획서 미규정. 집계 계정·중복/산식 TBD(D-19), 마감월 TBD(D-14). 첨부2·3 원장 열람 범위는 D-20을 따르며, 이 연결 합산 조회는 경영기획 전용이다.
 
 ### API-SY-01 회차 선택 목록
 
 - 목적: 회차 선택 목록
 - FN·FR: FN-SY-02 / FR-M2-17, FR-M3-17, FR-M5-04
 - 단계: MVP-2
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/cycles`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2976,14 +2982,14 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 }
 ```
 
-조직 담당자에게는 허용 대상 회차만 반환한다. 회차를 읽기 전용으로 제공하며 운영 최초 등록은 CELL-137, 이후 회차 생성·종료 주체와 지연 제출은 TBD(D-14, CELL-138)에서 다룬다.
+조직 담당자에게는 허용 대상 회차만 반환한다. 회차를 읽기 전용으로 제공하며 운영 최초 등록은 CELL-137, 이후 회차 생성·마감 관리는 TBD(D-14)다. 현재는 시드로 준비하며 관리 API는 없다. 닫힌 회차에는 업로드할 수 없고 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).
 
 ### API-SY-02 제출 대상·소명 요청·반영본·알림 현황
 
 - 목적: 제출 대상·소명 요청·반영본·알림 현황
 - FN·FR: FN-SY-02, FN-RS-02, FN-NT-01, FN-NT-02 / FR-M2-17, FR-M3-03, FR-M3-13, FR-M3-17, FR-M3-20, FR-M5-04, FR-E5-01
 - 단계: MVP-2
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/submissions`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -3037,7 +3043,7 @@ TBD(Q-T8). `Submission` 응답은 갭 비교 여부를 제공하지 않는다. �
 - 목적: 권한 내 원본 파일 열람
 - FN·FR: FN-SY-03 / FR-M8-05
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/versions/{document_version_id}/source`
 - 담당(안): Infra(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -3075,14 +3081,14 @@ TBD(Q-T8). `Submission` 응답은 갭 비교 여부를 제공하지 않는다. �
 }
 ```
 
-미결: 원본 형식 유지. 다운로드 정책·보관 TBD(D-24); 직접 S3 키·장기 공개 URL 응답 없음. 첨부2·3 권한 TBD(D-20).
+미결: 원본 형식 유지. 다운로드 정책·보관 TBD(D-24); 직접 S3 키·장기 공개 URL 응답 없음.
 
 ### API-SY-04 버전 판단 이력·당시 소명 참조
 
 - 목적: 버전 판단 이력·당시 소명 참조
 - FN·FR: FN-SY-04 / FR-M3-16, FR-M8-06
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 조직 담당자: 자기·자기 조직 / 경영기획 담당자: 전체. 첨부2·3은 권한 매핑 TBD(D-20) 확인 전 접근 허용을 추정하지 않음
+- 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 - 경로: `GET /api/v1/versions/{document_version_id}/review-history`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -3222,7 +3228,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `organization_member_id` | string | 예 | 담당 배정 식별자 · bigint를 정밀도 손실 없이 문자열 전송 | organization_members.organization_member_id |
 | `organization_id` | string | 예 | 담당 조직 / organizations PK · bigint를 정밀도 손실 없이 문자열 전송 | organization_members.organization_id |
 | `app_user_id` | string | 예 | 담당 사용자 / app_users PK · bigint를 정밀도 손실 없이 문자열 전송 | organization_members.app_user_id |
-| `organization_member_responsibility` | string | 예 | 책임 정·부 구분. 현행 BE 코드는 PRIMARY·BACKUP이며 SECONDARY가 아님. 잔여 권한 정책은 D-20 | organization_members.organization_member_responsibility |
+| `organization_member_responsibility` | string | 예 | 책임 정·부 구분. 현행 BE 코드는 PRIMARY·BACKUP이며 전송 계약 확정은 TBD(D-20) | organization_members.organization_member_responsibility |
 | `organization_member_receive_ping` | boolean | 예 | Ping 수신 여부 | organization_members.organization_member_receive_ping |
 | `organization_member_active` | boolean | 예 | 현재 배정 여부 | organization_members.organization_member_active |
 | `organization_member_assigned_at` | string | 예 | 배정 시각 · ISO 8601 시간대 포함 | organization_members.organization_member_assigned_at |
@@ -3719,7 +3725,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `organization_id` | string | 예 | 담당 조직 / organizations PK · bigint를 정밀도 손실 없이 문자열 전송 | organization_members.organization_id |
-| `organization_member_responsibility` | string | 예 | 책임 정·부 구분. 현행 BE 코드는 PRIMARY·BACKUP이며 SECONDARY가 아님. 잔여 권한 정책은 D-20 | organization_members.organization_member_responsibility |
+| `organization_member_responsibility` | string | 예 | 책임 정·부 구분. 현행 BE 코드는 PRIMARY·BACKUP이며 전송 계약 확정은 TBD(D-20) | organization_members.organization_member_responsibility |
 | `organization_member_active` | boolean | 예 | 현재 배정 여부 | organization_members.organization_member_active |
 | `organization_member_row_version` | integer | 아니오 | 낙관적 잠금 버전. 수정마다 1 증가, 다르면 저장 거부 | organization_members.organization_member_row_version |
 
@@ -3750,11 +3756,11 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `file` | string | 예 | 업로드 원본. 파일 형식·손상 검사; 허용 크기·암호 파일 TBD(D-24), .xlsb/.xlsx TBD(Q-C5), TBD(Q-I1) | file_assets; S3 원본 |
-| `ledger_id` | string | 예 | 선택 원장. 첨부2·3 식별·권한 TBD(D-20); 공통 컨테이너 재사용은 ERD 설계안 · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.ledger_id |
-| `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(D-20) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
+| `ledger_id` | string | 예 | 선택 원장. 첨부1·2·3의 업로드·열람에 동일한 원장 접근 범위를 적용한다(D-20) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.ledger_id |
+| `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(C-06) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
 | `document_version_upload_comment` | string | 아니오 | 파일 전체 생성 사유 | document_versions.document_version_upload_comment |
 | `document_version_actual_through_month` | integer | 아니오 | 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 충돌 TBD(D-18) | document_versions.document_version_actual_through_month |
-| `cycle_target_id` | string | 아니오 | 월별 회신의 제출 대상 식별자. 주어진 대상과 원장의 일치를 검사한다. 합성 기준선 업로드는 생략한다(P 11.2). 월별 필수 조건·대상 0건/복수 처리는 TBD(D-14, CELL-138) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
+| `cycle_target_id` | string | 아니오 | 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 대상 0건·복수 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
 
 ### UploadResult
 
@@ -3881,7 +3887,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `reason_revision_content` | string | 예 | 조직 담당자의 소명 글(최대 2,000자) | reason_revisions.reason_revision_content |
-| `gap_cell_ids` | array<string> | 예 | 선택 셀에 대응하는 갭. 금액 입력 없음. 중복·다중 소명 TBD(D-17) | 파생 조회; 하위 스키마 ERD 대응 참조 |
+| `gap_cell_ids` | array<string> | 예 | 해당 버전의 기준 초과 갭. 다른 소명의 최신 개정에 연결된 셀과 기준 미만 셀은 연결할 수 없다(D-17). 금액 입력 없음 | 파생 조회; 하위 스키마 ERD 대응 참조 |
 
 ### AccountAmount
 
@@ -3923,7 +3929,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 
 ### ApprovalInput
 
-파일 전체 승인. 연초 계획 기준선 식별 절차 TBD(D-14). 임의 is_plan_baseline 필드 없음.
+파일 전체 승인. 첨부1 원장의 회차 없는 첫 기준선용 파일의 승인으로 고정 계획 기준선을 연결한다(CELL-138). 기준선 승인 철회는 TBD(D-14)다. 임의 is_plan_baseline 필드 없음.
 
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
@@ -4262,12 +4268,12 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 
 | ID | 내용 | 영향 API 영역 | 근거 |
 | --- | --- | --- | --- |
-| TBD(D-20) | 양식 설정 권한, 역할/책임 전송 코드, 경영기획 직접 제출의 소명·Ping, 첨부2·3 주체·컨테이너·열람(CELL-139). API-QA-01의 경영기획 전용 열람은 확정. 서버 세션·최초 경영기획·미지정 접근은 CELL-133, 자기 승인·반려 금지는 `SELF_REVIEW_FORBIDDEN` | API-AUTH-*, API-UP-*, API-VE-*, API-RV-*, API-RS-*, API-SY-* | P 3장·M8, FN-SY-01; C-06/C-08은 이 쟁점에 연결 |
-| TBD(D-04) | 11/24 확정은 소명 전 판정, 검토 요청과 큐 조건, 큐에서만 정리본 작성·승인·반려, 큐에서 조직 소명 수정 불가다. 최초 요청은 검토 대기를 유지하고 최신 반려본의 재요청 수락은 `REJECTED` → `PENDING_REVIEW`로 전이한다. 나머지 상태 코드·전이는 미결이다 | API-RS-*, API-RV-*, API-SY-*, API-UP-* | P M2-1·M3, FR-M3-14·17~19, Q-C13 확정(11/24) |
+| TBD(D-20) | 책임 정·부 전송 코드(MemberResponsibility). CELL-139로 양식 설정 조회 전용, 첨부1·2·3의 동일한 원장 접근 범위, 직접 올린 파일의 조직 소명, 업로더 본인의 수동 Ping·소명 정리 MVP 미지원(409 DECISION_REQUIRED), 경영기획 자기 역할 변경 허용을 확정했다. 검증 결과는 경영기획 전용이며 최초 경영기획 지정(CELL-133)과 자기 승인·반려 금지(SELF_REVIEW_FORBIDDEN)는 유지한다. 조직 담당자 Agent 사용 여부는 CELL-183에서 정한다 | API-AUTH-*, API-UP-*, API-VE-*, API-RV-*, API-RS-*, API-SY-* | P 3장·M8, FN-SY-01; C-06/C-08은 이 쟁점에 연결 |
+| TBD(D-04) | 11/24 확정은 소명 전 판정, 검토 요청과 큐 조건, 큐에서만 정리본 작성·승인·반려, 큐에서 조직 소명 작성·수정 불가다. 최초 요청은 검토 대기를 유지하고 FR-M3-14를 충족하는 최신 반려본의 재요청 수락은 `REJECTED` → `PENDING_REVIEW`로 전이한다. 나머지 상태 코드·전이는 미결이다 | API-RS-*, API-RV-*, API-SY-*, API-UP-* | P M2-1·M3, FR-M3-14·17~19, Q-C13(11/24 확정·11/25 보완) |
 | TBD(D-12) | 오래된 제출 승인 순서·최신 승인 선정. 동시 처리는 11/9 결정(원장 단위 잠금 + row_version, 1.4)으로 닫힘 | API-UP-*, API-RV-*, API-AG-* | FN-VE-01/RV-02; ERD README 9장 |
 | TBD(D-05) | 갭 두 종류 전송 코드·금액/증감률 결합·분모·경계·0/신규/삭제/부호 | API-GP-*, API-VE-* | P M2-4~7; FR-M2-10~12 |
 | TBD(Q-C7) | 실제 갭 기준값 미결. 비율/금액 기본값 없음 | API-GP-* | P M2-6; 질문사항 |
-| TBD(D-14) | 기준선 식별, 회차 생성·종료·지연 제출, 월별 회신에 사용할 제출 대상과 0건·복수 처리, 연도·시점 의미(CELL-138). 운영 원장 최초 등록은 CELL-137 | API-VE-*, API-UP-*, API-GP-*, API-NT-*, API-AG-*, API-SY-*, API-RV-* | P 5장 1단계·M2-3; FN 9장 |
+| TBD(D-14) | 회차 생성·마감 관리(현재 시드, 관리 API 없음), 제출 대상 0건·복수 처리, as_of 의미(현재 409 DECISION_REQUIRED), 원장 연도 경계, 갭 기준 새 개정의 회차 적용, 기준선 승인 철회. 기준선·월별 회신 귀속, 닫힌 회차 거부·열린 회차의 지연 제출은 MVP 확정(CELL-138, API-UP-03) | API-VE-*, API-UP-*, API-GP-*, API-NT-*, API-AG-*, API-SY-*, API-RV-* | P 5장 1단계·M2-3; FN 9장 |
 | TBD(D-03) | 철회 뒤 현재 승인 포인터·후속 버전 파급(저장 시나리오는 저장 시점 스냅샷이라 철회가 바꾸지 않음, 11/9); 철회 상태 복귀·로그는 확정 | API-RV-*, API-AG-*, API-VE-* | P M3-11; ERD README 5·6장 |
 | TBD(D-02) | 원장이 다른 버전 사이 항목 대응과 모호한 중복 행의 저장·집계 확정 | API-VE-*, API-GP-* | P M2-9; DR-02 |
 | TBD(D-16) | 세부/요약·연간/월 탐지 단위·중복 합산; UI-12 금액 합계는 근거 없어 미제공 | API-GP-*, API-SY-* | P M2-10; FR-M2-09·16; 화면 6장 |
@@ -4299,7 +4305,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | ID | 확인 필요 | 영향 API | 근거 |
 | --- | --- | --- | --- |
 | TBD(D-20) | UI-02 사용자 관리와 UI-15 Ping 수신 설정은 organization_members를 공유한다. 역할/정·부 배정과 수신 여부 변경을 각 계약에 구분했으나 최종 화면 책임은 미결 | API-AUTH-05, API-NT-03 | 화면 6장6 |
-| TBD(D-14) | UI-03 선택 가능한 원장/회차가 없을 때 생성 주체·방법, 연초 계획 승인 식별 입력은 근거 없음. 임의 원장·회차 CRUD나 기준선 플래그를 추가하지 않음 | API-VE-01, API-UP-03, API-RV-02, API-SY-01 | P 5장/10장; 화면 6장13 |
+| TBD(D-14) | UI-03의 대상 0건·복수 처리와 회차 생성·마감 관리가 미결이다. 첨부1 원장의 회차 없는 첫 파일을 승인해 계획 기준선으로 연결한다 | API-VE-01, API-UP-03, API-RV-02, API-SY-01 | P 5장/10장; 화면 6장13 |
 | TBD(D-20) | UI-04 후 첨부2·3의 UI-05 복귀는 내비게이션만. 첨부2·3 계보 제공은 미결이며 업무 흐름 없음 | API-VE-02, API-UP-03 | 화면 6장11; P 11.1 |
 | TBD(D-10), TBD(D-14) | gap_policy_ping_rules 저장 근거는 ERD 상세 모델에 있으나 README에서 생략. Ping만 저장할 때 정책 개정과 회차 기준 고정의 결합 방식·적용 시점 확정 필요 | API-NT-02/03, API-GP-02/03 | P M3-3; ERD gap_policies; 화면 UI-15 |
 | D-22 | UI-08은 회차별 결과 파일에서 데이터셋·지표별 최신 기록과 status·note를 조회한다. 통합 이후 MLflow 조회·필드 연결은 미결 | API-QA-01 | P M7-4; 화면 6장9 |
@@ -4323,10 +4329,10 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 
 ### 7.1 Agent M6 / FN-AI-01·02
 
-- 고도화 질의 API(질문→답변·각주)의 ID·경로·요청·응답은 TBD(Q-T3), TBD(D-20), TBD(D-22). UI-16 고도화 때 연결한다. 열린 대화형이며 조회·검색 도구만 제공한다.
+- 고도화 질의 API(질문→답변·각주)의 ID·경로·요청·응답은 TBD(Q-T3), TBD(D-22). UI-16 고도화 때 연결한다. 열린 대화형이며 조회·검색 도구만 제공한다.
 - 숫자 도구는 API-VE-04·05와 승인 사건·cell_values를 재사용하되 **Agent는 승인본만** 읽는다. 일반 비교 API의 미승인 비교 권한을 그대로 Agent에 넘기지 않는다. 각주는 API-UP-06·API-SY-03·API-SY-04 또는 소명 조회로 연결한다.
 - 글 검색은 search_documents와 reason_revisions, review_events(반려 사유)를 연결한다. 새 답변 필드는 숫자·글 출처와 조회 조건이 필요하나 물리 필드명은 미결. 반려 사유 검색과 반려본 숫자/소명 공개를 혼동하지 않는다.
-- 기존 MVP 수치 쓰기·승인·발송 권한/상태는 바뀌지 않는다. 조직 담당자 Agent 권한 TBD(D-20), 미승인본 조회 TBD(Q-T3), 색인 갱신 TBD(D-21), 무응답·목표 TBD(D-22). 구현 합성 데이터에는 외부 API 가능, 실제 운영은 로컬(P 8·9장).
+- 기존 MVP 수치 쓰기·승인·발송 권한/상태는 바뀌지 않는다. 조직 담당자 Agent 사용 여부는 AX(CELL-183)에서 결정, 미승인본 조회 TBD(Q-T3), 색인 갱신 TBD(D-21), 무응답·목표 TBD(D-22). 구현 합성 데이터에는 외부 API 가능, 실제 운영은 로컬(P 8·9장).
 - UI-08의 Agent 지표는 고도화에서 API-QA-01의 허용 지표 범위를 넓힐 때 추가하며 MVP YAML에는 없다.
 
 ### 7.2 E4 연간 갭 분석·제언
