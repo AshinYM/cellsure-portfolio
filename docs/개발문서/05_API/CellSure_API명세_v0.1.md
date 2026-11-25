@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가) |
+| 수정일 | 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
 | 범위 | MVP-1 + MVP-2. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.1, 11/16) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.2, 11/16) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -4351,7 +4351,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-24) | 파일 형식/크기·암호 파일·중복·처리시간·페이지 상한·다운로드·보관/백업 | API-UP-*, API-SY-*, API-AUTH-*, API-VE-* | NFR-11; FN-SY-03 |
 | TBD(D-25) | Google OAuth·Gmail 개발/운영 한도 | API-AUTH-*, API-NT-* | P 9.3; FN-SY-01 |
 | TBD(Q-I3) | 일괄 암호화·키 관리·집계 양립·표시 마스킹; 구현 미검증 | API-AUTH-*, API-UP-*, API-GP-*, API-RS-*, API-RV-*, API-NT-*, API-AG-*, API-SY-*, API-QA-* | P M8-7·9.2; ERD README 9장 |
-| TBD(Q-C8) | 실제 데이터 외부 전송 범위 현업 확인; 합성 데이터만 외부 API 허용 해석 | API-QA-* | P 8·9장; FN-SY-05 |
+| Q-C8 | 고객사 운영의 OpenAI API 사용은 11/25 확정. 운영 입력의 항목별 가명화·검수 범위는 별도 확인 | AI Gateway, API-QA-* | P 8·9장, FN-SY-05 |
 
 ### 6.1 화면 동작·저장 모델 확인 필요
 
@@ -4378,14 +4378,14 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 
 ## 7. 부록 — 고도화 이후 연결 설명(구현 범위 아님)
 
-인계 요구로 연결 위치만 남긴다. **본문 API 목록·집계·YAML에는 포함하지 않는다.** 고도화의 새 API ID·경로는 미정이며 MVP 계약이 아니다. 새 상태·권한·필드는 기획서가 확정한 범위만 설명하고 세부는 TBD로 둔다.
+인계 요구로 연결 위치만 남긴다. **본문 API 목록·집계에는 포함하지 않는다.** 고도화의 새 API ID·경로는 미정이며 MVP 계약이 아니다. 예외로 main에 구현된 시제품 API-AX-01~05(7.6)는 YAML에 `x-mvp-stage: 고도화`로 둔다. 새 상태·권한·필드는 기획서가 확정한 범위만 설명하고 세부는 TBD로 둔다.
 
 ### 7.1 Agent M6 / FN-AI-01·02
 
 - 고도화 질의 API(질문→답변·각주)의 ID·경로·요청·응답은 TBD(Q-T3), TBD(D-22). UI-16 고도화 때 연결한다. 열린 대화형이며 조회·검색 도구만 제공한다.
 - 숫자 도구는 API-VE-04·05와 승인 사건·cell_values를 재사용하되 **Agent는 승인본만** 읽는다. 일반 비교 API의 미승인 비교 권한을 그대로 Agent에 넘기지 않는다. 각주는 API-UP-06·API-SY-03·API-SY-04 또는 소명 조회로 연결한다.
 - 글 검색은 search_documents와 reason_revisions, review_events(반려 사유)를 연결한다. 새 답변 필드는 숫자·글 출처와 조회 조건이 필요하나 물리 필드명은 미결. 반려 사유 검색과 반려본 숫자/소명 공개를 혼동하지 않는다.
-- 기존 MVP 수치 쓰기·승인·발송 권한/상태는 바뀌지 않는다. 조직 담당자 Agent 사용 여부는 AX(CELL-183)에서 결정, 미승인본 조회 TBD(Q-T3), 색인 갱신 TBD(D-21), 무응답·목표 TBD(D-22). 구현 합성 데이터에는 외부 API 가능, 실제 운영은 로컬(P 8·9장).
+- 기존 MVP 수치 쓰기·승인·발송 권한/상태는 바뀌지 않는다. 조직 담당자 Agent 사용 여부는 AX(CELL-183)에서 결정, 미승인본 조회 TBD(Q-T3), 색인 갱신 TBD(D-21), 무응답·목표 TBD(D-22). LLM 호출은 개발·시연·고객사 운영 모두 AI Gateway를 거쳐 OpenAI API로 보낸다(11/25 PM, P M6-7·9.2).
 - UI-08의 Agent 지표는 고도화에서 API-QA-01의 허용 지표 범위를 넓힐 때 추가하며 MVP YAML에는 없다.
 
 ### 7.2 E4 연간 갭 분석·제언
@@ -4403,6 +4403,23 @@ API-AUTH-06·API-VE-04·API-GP-04·API-AG-01의 조직/시점 해석에 FC·CC �
 ### 7.5 자리만 유지하는 후속
 
 증빙은 UI-10/11 소명 영역에 후속 연결(P M3-7). 기존 gap_reasons 연결 후보이나 증빙 테이블·업로드 API 근거 없음. 파일 보관 API를 증빙에 임의 재사용하지 않는다. Contingency는 내보내기에 넣지 않는다(11/9 확정, API-AG-08). E1은 MVP의 첨부2·3 적재/인식으로 이미 포함, E5는 공동 작업 흐름 자체이므로 새 API 없음. 운영 재처리는 범위 미결이며 고도화 확정 기능으로 옮기지 않는다.
+
+### 7.6 Agent 제안 확인 — API-AX-01~05 (CELL-200, 시제품)
+
+AX Agent의 업무 확정(FR-M6-05)을 BE의 확인 대기로 옮긴 시제품이다(PR #364, Flyway V3 `agent_proposals`). 상세 요청·응답·오류는 YAML의 `AX` 태그를 따른다.
+
+| API ID | 메서드 | 경로 | 하는 일 | 인증 |
+| --- | --- | --- | --- | --- |
+| API-AX-01 | POST | `/agent-proposals` | 제안 만들기(201, PENDING) | 서비스 대리 인증만(CELL-198 쓰기 예외 하나) |
+| API-AX-02 | GET | `/agent-proposals?status=` | 내 제안 목록 | 로그인 또는 대리 조회. 본인 것만 |
+| API-AX-03 | GET | `/agent-proposals/{agent_proposal_id}` | 한 건 | 본인 것만. 남의 것은 404 |
+| API-AX-04 | POST | `/agent-proposals/{agent_proposal_id}/confirm` | 확정. 확정하는 사람 권한으로 기존 서비스 실행 | 사람 로그인만 |
+| API-AX-05 | POST | `/agent-proposals/{agent_proposal_id}/discard` | 버리기 | 사람 로그인만 |
+
+- kind: `SUBMIT_REASON`(API-RS-02 → API-RS-04), `REVIEW_DECISION`(API-RV-02·03), `AGGREGATE_DECISION`(집계 확정 API가 없어 결정만 기록, TBD(D-02·D-14)).
+- 상태: `PENDING` → `CONFIRMED`·`DISCARDED`·`FAILED`. 실행이 업무 규칙으로 실패하면 실행은 되돌리고 200으로 `FAILED`와 오류를 남긴다. 이미 처리됐거나 row_version이 다르면 409.
+- 감사 기록: `AGENT_PROPOSAL_CONFIRMED`·`DISCARDED`·`FAILED`. 원안·최종본·확정자·결과가 한 행에 남는다.
+- 운영 채택(AX의 로컬 확인 대기 대체)과 UI-16 연결은 미결이다. 캠퍼스 DB의 V3 적용은 확인 필요.
 
 ## 11/16 문서 정렬 이력
 
