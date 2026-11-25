@@ -251,7 +251,7 @@ git config core.hooksPath .githooks
 | --- | --- |
 | `commit-msg` | 커밋 형식 위반(타입·범위 목록, 한글 설명, 50자, 마침표), AI 공동작성자 서명·"Generated with" 문구 |
 | `pre-commit` | `main` 직접 커밋, 비밀값·현업 자료·인계서·업무 파일 커밋(3장) |
-| `pre-push` | `main`으로 직접 push |
+| `pre-push` | `main` 직접 push 차단, 작업 브랜치의 푸시 대상 커밋을 Gitleaks로 검사 |
 | `post-checkout` | 막지 않음. 브랜치를 바꾸거나 만들 때 원격에 로컬에 없는 변경이 있으면 `[sync]` 경고를 보여 줌(`check-sync` 호출). 내용이 같은 커밋 차이는 제외 |
 | `check-sync --claude-gate` | Claude Code 전용(`.claude/settings.json`의 PreToolUse·PostToolUse). 원격의 새 변경에 `동기화` 답변을 받기 전까지 질문 도구 말고는 모두 막음. 답변은 ref·커밋별 유지, 10분마다 원격 재조회. 확인 실패는 안내만 함 |
 

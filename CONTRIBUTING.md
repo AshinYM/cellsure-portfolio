@@ -21,6 +21,8 @@ git switch --no-track -c feat/CELL-번호-backend-작업명 origin/backend
 git config core.hooksPath .githooks
 ```
 
+작업 브랜치 푸시 전에는 Gitleaks로 원격에 나가는 커밋을 검사합니다. macOS에서는 `brew install gitleaks`로 설치하고, 다른 환경에서는 [Gitleaks 설치 안내](https://github.com/gitleaks/gitleaks#installing)를 따릅니다. 검사에 실패하거나 Gitleaks를 찾을 수 없으면 푸시가 중단됩니다. 훅은 검사 결과에 비밀값을 출력하지 않습니다.
+
 | 접두사 | 용도 | 예시 |
 | --- | --- | --- |
 | `feat/` | 기능 추가 | `feat/upload` |
