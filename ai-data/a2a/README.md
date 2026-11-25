@@ -20,6 +20,7 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 11 | 화이트보드 4 집계 검토: 확정을 막는 대상은 코드가 계산하고, 경영기획 Agent가 확정·보류를 제안, 확인하면 기록(BE에 집계 확정 API 없음)하고 막는 대상 부서 Agent에 A2A로 알림 | `tools.py`(`get_cycle_review`), `mcp_server.py`, `planner_agent.py`, `aggregate_request.py` |
 | 12 | 회고(작업일지 쪽 구현기록에 정리) | - |
 | 13 | 사내 MCP: 사내망에 올릴 때 MCP 입구에서 사내 IdP(OIDC) 토큰을 검사하고(서명·발급자·대상·만료·scope), 토큰의 이메일을 CellSure 활성 사용자로 바꾼다. 헤더의 사용자는 무시하고, 도구 호출마다 감사 기록(내용 없이). 개발 모드로는 루프백 밖에 열 수 없다 | `cellsure_ax/intranet_auth.py`, `mcp_server.py` |
+| 14 | Gateway 가명화: 운영도 외부 모델을 쓰므로, 실데이터는 로컬이 없을 때 조직·사람·코드·이메일을 가명(ORG_001 등)으로 바꿔 외부로 보내고 답에서 되돌린다. 보내기 직전 남은 이름이 있으면 보내지 않는다. Agent·MCP는 바뀌지 않는다 | `cellsure_ax/pseudonym.py`, `gateway.py` |
 
 ## 준비
 
@@ -90,6 +91,12 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MO
 # .venv/bin/python -m cellsure_ax.mcp_server --host 0.0.0.0
 # 감사 기록: var/mcp_audit.jsonl (누가·클라이언트·도구·결과. 인자·결과 내용·이메일은 남기지 않음)
 # 남은 일: MCP → BE 구간은 아직 BE 개발용 헤더(X-User-Id). 운영 BE에 서비스 계정 + 대리 사용자 인증이 필요하다
+
+# 실데이터를 외부 모델로(14장): 가명 목록을 만들고 Gateway를 가명화 모드로 띄운다
+# .venv/bin/python -m cellsure_ax.pseudonym build --user <사용자 목록을 볼 수 있는 계정> [--extra 더_가릴_말.tsv]
+#   → var/pseudonym_terms.json (Git 제외). 조직·사업부·실본부명, 조직코드, 사용자 이름·이메일
+# AX_DATA_CLASS=REAL AX_REAL_EXTERNAL=masked .venv/bin/python -m cellsure_ax.gateway
+# 평가를 가명화로: AX_PSEUDONYM_TERMS=evals/pseudonym_terms_eval.json 로 Gateway를 띄우고 평가를 돌린다
 
 .venv/bin/python -m unittest discover -s tests     # BE·모델 없이 도는 시험
 

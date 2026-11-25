@@ -36,6 +36,12 @@ class ReasonBasisTest(unittest.TestCase):
                   plan_impact="연간 계획 대비 절감 예상")
         self.assertIsNone(check_reason_basis(b, facts))
 
+    def test_인용_끝의_문장부호는_원문과_달라도_같은_구절이다(self):
+        facts = ["A2000 증가: 챗봇 라이선스 연 단위 선결제, 연간 계획 반영분이라 연간 영향 없음, 3월부터 미발생."]
+        b = basis(cause="챗봇 라이선스 연 단위 선결제.", persistence="3월부터 미발생",
+                  plan_impact="연간 계획 반영분이라 연간 영향 없음.")
+        self.assertIsNone(check_reason_basis(b, facts))
+
     def test_조각_하나라도_원문에_없으면_지어낸_것이다(self):
         facts = ["사무실 1개 층 반납으로 임차료 감소."]
         b = basis(cause="사무실 1개 층 반납으로 임차료 감소, 3월 이후에도 계속", persistence="임차료 감소",
