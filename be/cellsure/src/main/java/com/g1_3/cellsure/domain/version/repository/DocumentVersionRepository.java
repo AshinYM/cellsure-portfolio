@@ -20,6 +20,9 @@ public interface DocumentVersionRepository extends JpaRepository<DocumentVersion
     /** 회차 제출 대상에 귀속된 버전(API-SY-02) */
     List<DocumentVersion> findByCycleTargetIdInOrderByVersionNoAsc(Collection<Long> cycleTargetIds);
 
+    /** 같은 제출 대상에 이 버전보다 새 버전이 있는지(최신 반려본 판단, CELL-177) */
+    boolean existsByCycleTargetIdAndVersionNoGreaterThan(Long cycleTargetId, int versionNo);
+
     List<DocumentVersion> findByLedgerIdAndWorkflowStatus(Long ledgerId, WorkflowStatus workflowStatus);
 
     /** 원장 잠금 전에 엔티티를 영속성 컨텍스트에 올리지 않으려고 원장 ID만 읽는다. */

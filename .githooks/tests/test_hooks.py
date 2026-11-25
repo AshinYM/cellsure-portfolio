@@ -5,6 +5,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -181,19 +182,85 @@ class GitignoreTest(unittest.TestCase):
                 self.assertFalse(self.ignored(rel))
 
 
-class PrePushTest(unittest.TestCase):
+class PrePushTest(RepoTestCase):
     ZERO = "0" * 40
-    SHA = "a" * 40
 
-    def push(self, remote_ref):
-        stdin = f"refs/heads/x {self.SHA} {remote_ref} {self.ZERO}\n"
-        return run([str(HOOKS_DIR / "pre-push"), "origin", "url"], HOOKS_DIR, stdin)
+    def setUp(self):
+        super().setUp()
+        self.base = run(["git", "rev-parse", "HEAD"], self.repo).stdout.strip()
+        self.remote = self.repo / ".git" / "test-remote.git"
+        initialized = run(["git", "init", "--bare", str(self.remote)], self.repo)
+        self.assertEqual(initialized.returncode, 0, initialized.stderr)
+        seeded = run(["git", "--git-dir", str(self.remote), "fetch", str(self.repo),
+                      "refs/heads/main:refs/heads/main"], self.repo)
+        self.assertEqual(seeded.returncode, 0, seeded.stderr)
+        self.write("work.txt")
+        result = self.commit("chore: 작업 변경")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.tip = run(["git", "rev-parse", "HEAD"], self.repo).stdout.strip()
+        self.scanner_log = self.repo / ".git" / "scanner-args.json"
+        self.bin = self.repo / ".git" / "test-bin"
+        self.bin.mkdir()
+        self.scanner = self.bin / "gitleaks"
+        self.scanner.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, pathlib, sys\n"
+            "pathlib.Path(os.environ['SCANNER_LOG']).write_text(json.dumps(sys.argv[1:]))\n"
+            "print(os.environ['SCANNER_OUTPUT'])\n"
+            "print(os.environ['SCANNER_OUTPUT'], file=sys.stderr)\n"
+            "sys.exit(int(os.environ['SCANNER_CODE']))\n",
+            encoding="utf-8",
+        )
+        self.scanner.chmod(0o755)
+
+    def push(self, remote_ref="refs/heads/feat/upload", *, tip=None, old=None, scanner_code=0, path=None):
+        env = {**os.environ, "PATH": path if path is not None else f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+               "SCANNER_LOG": str(self.scanner_log), "SCANNER_CODE": str(scanner_code), "SCANNER_OUTPUT": FAKE_AWS_KEY}
+        stdin = f"refs/heads/test {tip or self.tip} {remote_ref} {old or self.ZERO}\n"
+        return subprocess.run([sys.executable, str(HOOKS_DIR / "pre-push"), "origin", str(self.remote)],
+                              cwd=self.repo, input=stdin, env=env, capture_output=True, text=True)
 
     def test_blocks_push_to_main(self):
         self.assertNotEqual(self.push("refs/heads/main").returncode, 0)
+        self.assertFalse(self.scanner_log.exists())
 
-    def test_allows_push_to_work_branch(self):
-        self.assertEqual(self.push("refs/heads/feat/upload").returncode, 0)
+    def test_scans_existing_work_branch_after_remote_tip(self):
+        result = self.push(old=self.base)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = json.loads(self.scanner_log.read_text(encoding="utf-8"))
+        self.assertIn(f"--log-opts=-m {self.tip} ^{self.base}", args)
+        self.assertIn("--redact=100", args)
+
+    def test_new_branch_excludes_only_commits_at_the_push_destination(self):
+        run(["git", "update-ref", "refs/remotes/origin/main", self.tip], self.repo)
+        result = self.push()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = json.loads(self.scanner_log.read_text(encoding="utf-8"))
+        self.assertIn(f"--log-opts=-m {self.tip} ^{self.base}", args)
+
+    def test_blocks_leak_without_repeating_scanner_output(self):
+        result = self.push(old=self.base, scanner_code=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("비밀값 의심 패턴", result.stderr)
+        self.assertNotIn(FAKE_AWS_KEY, result.stdout + result.stderr)
+
+    def test_blocks_scanner_failure(self):
+        result = self.push(old=self.base, scanner_code=2)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("검사에 실패", result.stderr)
+
+    def test_blocks_push_when_gitleaks_is_missing(self):
+        git_bin = self.bin / "git"
+        git_bin.symlink_to(shutil.which("git"))
+        self.scanner.unlink()
+        result = self.push(old=self.base, path=str(self.bin))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Gitleaks를 설치", result.stderr)
+
+    def test_deletion_does_not_scan(self):
+        result = self.push(tip=self.ZERO, old=self.tip)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.scanner_log.exists())
 
 
 class SyncCheckTest(unittest.TestCase):
