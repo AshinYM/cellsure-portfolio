@@ -124,14 +124,37 @@ class A2ATest(unittest.TestCase):
         self.assertEqual(dept_agent.final_status({"trace": [], "resubmitted_version": None}), "NEEDS_REUPLOAD")
         self.assertEqual(dept_agent.final_status({"trace": [], "resubmitted_version": "2"}), "NEEDS_INPUT")
 
-    def test_다시_올린_버전은_반려된_버전이_아닌_검토_대기_버전이다(self):
-        with mock.patch.object(dept_agent.tools, "list_open_submissions", return_value=[
-                {"latest_document_version_id": "5", "latest_status": "PENDING_REVIEW"}]):
-            self.assertEqual(dept_agent.resubmitted_version(None, "4"), "5")
-            self.assertIsNone(dept_agent.resubmitted_version(None, "5"))
-        with mock.patch.object(dept_agent.tools, "list_open_submissions", return_value=[
-                {"latest_document_version_id": "4", "latest_status": "REJECTED"}]):
-            self.assertIsNone(dept_agent.resubmitted_version(None, "4"))
+    def test_다시_올린_버전은_같은_원장_같은_회차에서만_찾는다(self):
+        def api(*subs):
+            class A:
+                def get(self, path):
+                    if path == "/cycles":
+                        return [{"collection_cycle_id": "1", "collection_cycle_status": "OPEN"},
+                                {"collection_cycle_id": "2", "collection_cycle_status": "CLOSED"}]
+                    return [{"versions": [{"document_version_id": i, "document_version_version_no": n,
+                                           "document_version_workflow_status": st} for i, n, st in sub]} for sub in subs]
+            return A()
+        # 원장 A: 4 반려 → 5 검토 대기 / 원장 B: 9 검토 대기(다른 원장)
+        a = [("4", 1, "REJECTED"), ("5", 2, "PENDING_REVIEW")]
+        b = [("9", 1, "PENDING_REVIEW")]
+        self.assertEqual(dept_agent.resubmission_state(api(a, b), "4"), {"state": "RESUBMITTED", "version": "5"})
+        self.assertEqual(dept_agent.resubmitted_version(api(a, b), "4"), "5")
+        # 다른 원장의 검토 대기 버전을 다시 올린 버전으로 보지 않는다
+        self.assertEqual(dept_agent.resubmission_state(api([("4", 1, "REJECTED")], b), "4")["state"], "NONE")
+        # 다시 올려 이미 승인됐으면 보완할 것이 없다(16장 실제 흐름에서 찾음)
+        done = [("4", 1, "REJECTED"), ("6", 2, "APPROVED")]
+        self.assertEqual(dept_agent.resubmission_state(api(done), "4"), {"state": "RESOLVED", "version": "6"})
+        self.assertIsNone(dept_agent.resubmitted_version(api(done), "4"))
+        # 대체된 버전은 건너뛴다
+        sup = [("4", 1, "REJECTED"), ("7", 2, "SUPERSEDED"), ("8", 3, "PENDING_REVIEW")]
+        self.assertEqual(dept_agent.resubmission_state(api(sup), "4")["version"], "8")
+
+    def test_이미_해결된_반려는_LLM을_부르지_않고_해결됨으로_답한다(self):
+        with mock.patch.object(dept_agent, "resubmission_state", return_value={"state": "RESOLVED", "version": "6"}), \
+                mock.patch.object(dept_agent, "run") as run:
+            out = asyncio.run(dept_agent.revise(None, "8", "4", "조직X"))
+        run.assert_not_called()
+        self.assertEqual((out["status"], out["approved_version"]), ("ALREADY_RESOLVED", "6"))
 
     def test_다시_올린_버전이_있는데_빈칸도_제안도_없으면_다시_돌린다(self):
         none = {"trace": [], "answer": "상태: 재업로드 필요\n초안: 완성본"}
