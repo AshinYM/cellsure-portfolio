@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { expect, test, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
-import { addReviewEvent } from '../api/mock/db'
+import { addReviewEvent, addVersion, specsOf } from '../api/mock/db'
 import { CYCLE_ID } from '../api/mock/seed'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
@@ -47,6 +47,44 @@ test('경영기획이 소명이 늦은 조직에 Ping을 보낸다', async () =>
 
   expect(await screen.findByText('ORG-A 책임 정·부 2명에게 Ping을 보냈습니다.')).toBeTruthy()
   expect(server.db.notifications.length).toBe(before + 2)
+})
+
+test('조직 담당자의 최신 반려 행은 소명 작성·수정과 새 버전 올리기를 함께 준다', async () => {
+  const server = installMockServer()
+  renderApp('/submissions', 'u-b1', server)
+
+  await screen.findByRole('rowheader', { name: 'ORG-B' })
+  const row = rowOf('ORG-B')
+  expect(within(row).getByText('반려 · 조직 차례')).toBeTruthy()
+  expect(within(row).getByRole('link', { name: '소명 작성·수정' }).getAttribute('href')).toBe(`/versions/${versionId(server, 'led-b', 2)}/gaps`)
+  expect(within(row).getByRole('link', { name: '새 버전 올리기' })).toBeTruthy()
+})
+
+test('소명할 갭이 없는 반려 행은 새 버전 올리기만 준다', async () => {
+  const server = installMockServer()
+  const { version } = addVersion(server.db, {
+    ...specsOf(server.db, versionId(server, 'led-b', 1)),
+    ledgerId: 'led-b', cycleTargetId: 'target-led-b', uploaderId: 'u-b1', comment: '', createdAt: '2026-11-09T09:00:00+09:00', fileName: '월별.xlsx', actualThroughMonth: 3,
+  })
+  addReviewEvent(server.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REJECT, toStatus: WORKFLOW.REJECTED, actorId: 'u-p1', at: '2026-11-10T09:00:00Z', comment: '엑셀 수정 필요' })
+  renderApp('/submissions', 'u-b1', server)
+
+  await screen.findByRole('rowheader', { name: 'ORG-B' })
+  const row = rowOf('ORG-B')
+  expect(within(row).getByText('새 버전을 기다리는 중 · 조직 차례')).toBeTruthy()
+  expect(within(row).queryByRole('link', { name: '소명 작성·수정' })).toBeNull()
+  expect(within(row).getByRole('link', { name: '새 버전 올리기' })).toBeTruthy()
+})
+
+test('경영기획이 직접 올린 파일에는 수동 Ping 단추가 꺼지고 이유를 보인다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  server.db.versions = server.db.versions.map((v) => (v.document_version_id === id ? { ...v, app_user_id: 'u-p1' } : v))
+  renderApp('/submissions', 'u-p1', server)
+
+  const ping = await screen.findByRole('button', { name: '소명 요청 Ping' }) as HTMLButtonElement
+  expect(ping.disabled).toBe(true)
+  expect(within(rowOf('ORG-A')).getByText(/본인이 올린 파일은 Ping을 보낼 수 없습니다/)).toBeTruthy()
 })
 
 test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될 버전을 미리 알린다', async () => {
@@ -845,7 +883,8 @@ test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 
   expect(screen.getAllByRole('rowheader')[0].textContent).toBe('ORG-A')
   // 표 안의 내 차례 단추는 옅은 채움이다. 진한 채움은 화면의 주 동작 하나에만 쓴다.
   expect(within(rowOf('ORG-A')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
-  expect(within(rowOf('ORG-B')).getByText('소명 보완 또는 새 파일 제출 · 조직 차례')).toBeTruthy()
+  // ORG-B v2는 기준 초과 갭이 있는 최신 반려본이라 소명 보완 재요청도 할 수 있다(UI-09 "반려 · 조직 차례").
+  expect(within(rowOf('ORG-B')).getByText('반려 · 조직 차례')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: '내 차례 1' }))
   expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])

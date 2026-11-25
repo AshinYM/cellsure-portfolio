@@ -10,11 +10,10 @@ import { GAP_KIND, WORKFLOW } from '../../domain/codes'
 import { formatDateTime, formatRate } from '../../domain/format'
 import { buildGridModel } from '../../domain/grid'
 import { buildMarks, gapEntries, type GapEntry } from '../../domain/marks'
-import { isResubmittable, REVIEW_STAGE, unexplainedGapIds } from '../../domain/reviewStage'
 import { AuthorPanel } from './AuthorPanel'
 import { RecognitionPanel } from './RecognitionPanel'
 import { ReviewPanel } from './ReviewPanel'
-import { stageOf, useVersionData, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
+import { canWriteReasons, useVersionData, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
 
 type Tab = 'recognition' | 'gaps'
 
@@ -125,11 +124,9 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   const sheet = grid.sheets.find((s) => s.version_sheet_id === sheetId)
   const hasReviewFlow = gapView != null
   const sourceFile = lineage.files.find((file) => file.file_asset_id === version.file_asset_id)
-  const resubmitting = isResubmittable(version, lineage.versions, gapView?.gaps ?? [])
-  const authoring = showGaps && !isPlanning && (stageOf(data) === REVIEW_STAGE.REASON_PENDING || resubmitting)
-  const unlinked = new Set(unexplainedGapIds(gapView?.gaps ?? [], reasons))
-  const gapAddresses = new Set(entries.filter((entry) => entry.sheetId === sheetId
-    && (!resubmitting || entry.gapIds.some((id) => unlinked.has(id)))).map((entry) => entry.address))
+  // 격자에서 갭을 골라 소명을 쓰는 것은 소명 전과 최신 반려본에서만 한다.
+  const authoring = showGaps && !isPlanning && canWriteReasons(data)
+  const gapAddresses = new Set(entries.filter((e) => e.sheetId === sheetId).map((e) => e.address))
 
   return (
     <Page
@@ -167,7 +164,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
         </div>
         <aside className="pane inspector" aria-label="상세">
           {tab === 'recognition' && <RecognitionPanel data={data} active={active} onJump={jump} />}
-          {showGaps && !isPlanning && <AuthorPanel data={data} entries={entries} sheetId={sheetId} selection={selection} onSelect={setSelection} onJump={jump} highlightedReasonId={highlightedReasonId} onHighlight={setHighlightedReasonId} resubmitting={resubmitting} reload={reload} />}
+          {showGaps && !isPlanning && <AuthorPanel data={data} entries={entries} sheetId={sheetId} selection={selection} onSelect={setSelection} onJump={jump} highlightedReasonId={highlightedReasonId} onHighlight={setHighlightedReasonId} reload={reload} />}
           {showGaps && isPlanning && <ReviewPanel data={data} entries={entries} onJump={jump} highlightedReasonId={highlightedReasonId} onHighlight={setHighlightedReasonId} reload={reload} />}
         </aside>
       </div>

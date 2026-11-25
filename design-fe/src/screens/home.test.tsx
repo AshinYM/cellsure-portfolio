@@ -353,3 +353,12 @@ test('제출 현황도 회차 없는 연초 기준선 검토 대기본을 경영
   const link = await screen.findByRole('link', { name: 'ORG-D 연초 기준선 검토하기' })
   expect(link.getAttribute('href')).toBe(`/versions/${version.document_version_id}/gaps`)
 })
+
+test('사용 안내의 반려 설명은 소명 보완 재요청과 새 버전 업로드 두 갈래다', async () => {
+  renderApp('/home', 'u-a1', undefined, true)
+  const guide = await screen.findByRole('dialog', { name: '사용 안내' })
+  fireEvent.click(within(guide).getByRole('button', { name: '다음' }))
+  fireEvent.click(within(guide).getByRole('button', { name: '다음' }))
+
+  expect(within(guide).getByText(/소명을 보완해 검토를 재요청하고, 엑셀을 고쳐야 하면 새 버전을 올립니다/)).toBeTruthy()
+})

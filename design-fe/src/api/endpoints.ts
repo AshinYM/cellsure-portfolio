@@ -49,7 +49,8 @@ export const api = {
   gapAnalysisReasons: (cycleId: string, month?: string) => list<S.ReasonView>('/gap-analysis/reasons', { collection_cycle_id: cycleId, period_month: month }).then(orderReasons),
   reasons: (versionId: string) => get<S.ReasonView[]>(`/versions/${id(versionId)}/reasons`).then(orderReasons),
   saveReason: (versionId: string, input: S.ReasonInput) => post<S.ReasonView>(`/versions/${id(versionId)}/reasons`, input),
-  reviseReason: (reasonId: string, input: S.ReasonInput) => post<S.ReasonView>(`/reasons/${id(reasonId)}/revisions`, input),
+  /** API-RS-03. 원문을 덮어쓰지 않고 새 개정과 새 셀 묶음을 추가한다. */
+  reviseReason: (reasonId: string, input: S.ReasonInput) => post<S.ReasonView>(`/reasons/${id(reasonId)}/revisions`, input).then(orderReason),
   requestReview: (versionId: string, input: S.SubmitInput) => post<S.ReviewResult>(`/versions/${id(versionId)}/review-requests`, input),
   savePlanningRevision: (reasonId: string, input: S.PlanningInput) => post<S.ReasonView>(`/reasons/${id(reasonId)}/planning-revisions`, input),
   approve: (versionId: string, input: S.ApprovalInput) => post<S.ReviewResult>(`/versions/${id(versionId)}/approvals`, input),

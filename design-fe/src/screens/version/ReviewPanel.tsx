@@ -9,7 +9,7 @@ import { formatDateTime } from '../../domain/format'
 import { splitRevisions, type GapEntry } from '../../domain/marks'
 import { GAPS_NOT_READY_TEXT, REASON_PENDING_LABEL, REVIEW_STAGE } from '../../domain/reviewStage'
 import { amountSummary, GapList, ReasonList } from './GapList'
-import { approvalEventOf, stageOf, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
+import { approvalEventOf, isResubmittableVersion, stageOf, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
 import type { Jump } from './VersionWorkspace'
 
 type Props = {
@@ -23,9 +23,13 @@ type Props = {
 
 type Decision = 'approve' | 'reject' | 'revoke'
 
+/** 업로더 본인의 소명 정리는 MVP 미지원이다(서버 409 DECISION_REQUIRED, D-20). */
+const OWN_UPLOAD_PLANNING_TEXT = '올린 사람의 소명 정리는 지원하지 않습니다. 다른 경영기획 담당자가 정리합니다.'
+
 /** 소명 원문은 읽기 전용으로 두고, 경영기획 정리본을 따로 저장한다(FR-M3-11). */
 /** 고른 소명의 원문과 정리본. 정리본은 검토 큐에서만 쓰고(BE도 큐가 아니면 409), 그 밖에는 저장된 정리본을 읽기만 한다. */
-function ReasonDetail({ view, reload, editable }: { view: ReasonView; reload: () => void; editable: boolean }) {
+/** blocked: 편집 자리는 보이되 저장을 막는 이유(업로더 본인의 소명 정리, D-20). */
+function ReasonDetail({ view, reload, editable, blocked }: { view: ReasonView; reload: () => void; editable: boolean; blocked: string | null }) {
   const { original, planning } = splitRevisions(view)
   const [draft, setDraft] = useState(planning?.reason_revision_content ?? original?.reason_revision_content ?? '')
   const save = useAction()
@@ -51,9 +55,10 @@ function ReasonDetail({ view, reload, editable }: { view: ReasonView; reload: ()
           {(props) => <textarea {...props} value={draft} onChange={(event) => setDraft(event.target.value)} />}
         </Field>
         <div className="row-actions">
-          <button type="button" className="btn primary" disabled={save.busy || draft.trim() === ''} onClick={savePlanning}>{save.busy ? '저장하는 중…' : '정리본 저장'}</button>
+          <button type="button" className="btn primary" disabled={save.busy || draft.trim() === '' || blocked != null} onClick={savePlanning}>{save.busy ? '저장하는 중…' : '정리본 저장'}</button>
           <button type="button" className="btn quiet" onClick={() => setDraft(original.reason_revision_content)}>원문 다시 불러오기</button>
         </div>
+        {blocked && <p className="hint muted" style={{ marginTop: 6 }}>{blocked}</p>}
       </>}
     </>
   )
@@ -151,7 +156,7 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
       <section className="section">
         <h2>소명<small>누르면 연결된 셀이 강조됩니다</small></h2>
         <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
-        {selectedReason && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} editable={stage === REVIEW_STAGE.IN_QUEUE} /></div>}
+        {selectedReason && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} editable={stage === REVIEW_STAGE.IN_QUEUE} blocked={isOwnUpload ? OWN_UPLOAD_PLANNING_TEXT : null} /></div>}
       </section>
       <section className="section">
         <h2>갭 셀</h2>
@@ -172,7 +177,7 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
           </>
         )}
         {status === WORKFLOW.APPROVED && approvalEventOf(lineage, version.document_version_id) && <button type="button" className="btn" onClick={() => setDecision('revoke')}>승인 철회</button>}
-        {status === WORKFLOW.REJECTED && <p className="muted">반려한 버전입니다. 조직이 소명을 보완하거나 새 버전을 올리면 다시 검토합니다.</p>}
+        {status === WORKFLOW.REJECTED && <p className="muted">반려한 버전입니다. {isResubmittableVersion(data) ? '반려 · 조직 차례입니다. 조직이 소명을 보완해 검토를 재요청하거나 엑셀을 고쳐 새 버전을 올리면 다시 검토합니다.' : '소명할 갭이 없거나 최신 반려본이 아니어서, 조직이 엑셀을 고쳐 새 버전을 올려야 다시 검토합니다.'}</p>}
         {status === WORKFLOW.SUPERSEDED && <p className="muted">대체된 버전이라 판단할 수 없습니다.</p>}
       </section>
       <section className="section">

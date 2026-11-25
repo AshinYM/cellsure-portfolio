@@ -14,6 +14,9 @@ import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type 
 import { pendingBaselines } from './pendingBaselines'
 
 
+/** 최신 반려본에 기준 초과 갭이 있어 소명을 보완해 같은 버전으로 재요청할 수 있는 줄(FN-RS-02·FN-RV-03). 제출 대상의 마지막 버전이 최신이다. */
+const isResubmittableRow = (row: Row) => isResubmittable(row.latest, row.submission.versions, row.submission.gaps)
+
 function reasonProgress(row: Row): string {
   if (isReasonPending(row)) return REASON_PENDING_LABEL
   if (isInQueue(row)) return QUEUE_LABEL
@@ -23,11 +26,7 @@ function reasonProgress(row: Row): string {
 /** 지금 어느 단계이고 누구 차례인지. 상태 배지만으로는 "검토 대기인데 왜 내 할 일이 아닌지"가 보이지 않아 한 줄로 풀어 적는다. */
 function stageOf(row: Row): string {
   if (!row.latest) return '파일을 기다리는 중 · 조직 차례'
-  if (row.rejection != null) {
-    return isResubmittable(row.latest, row.submission.versions, row.submission.gaps)
-      ? '소명 보완 또는 새 파일 제출 · 조직 차례'
-      : '새 버전을 기다리는 중 · 조직 차례'
-  }
+  if (row.rejection != null) return isResubmittableRow(row) ? '반려 · 조직 차례' : '새 버전을 기다리는 중 · 조직 차례'
   if (isReasonPending(row)) return `${REASON_PENDING_LABEL} · 조직 차례`
   if (isInQueue(row)) return row.requested ? '검토 요청됨 · 경영기획 차례' : `${QUEUE_LABEL} · 경영기획 차례`
   return row.latest.document_version_workflow_status === WORKFLOW.APPROVED ? '전사 집계에 반영됨' : '—'
@@ -39,7 +38,7 @@ export function remaining(rows: Row[]): string {
   const parts = [
     [count((row) => !row.latest), '아직 파일을 내지 않은 조직이'],
     [count(isReasonPending), `${REASON_PENDING_LABEL}인 조직이`],
-    [count((row) => row.rejection != null), '반려된 제출이 있는 조직이'],
+    [count((row) => row.rejection != null), '반려 뒤 소명 보완이나 새 버전을 기다리는 조직이'],
   ].filter(([n]) => (n as number) > 0).map(([n, text]) => `${text} ${n}곳`)
   return parts.length > 0 ? `${parts.join(', ')}입니다.` : ''
 }
@@ -126,6 +125,7 @@ function BaselineNotice() {
 }
 
 function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean; onPing: (row: Row) => void }) {
+  const { identity } = useSession()
   if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn tonal" to={submissionUploadPath(row.submission)}>업로드</Link>
   const versionPath = `/versions/${row.latest.document_version_id}`
   if (isPlanning) {
@@ -136,14 +136,32 @@ function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean
       return (
         <span className="row-actions">
           <Link className="btn" to={`${versionPath}/gaps`}>갭·소명 보기</Link>
-          {row.unexplainedCells > 0 && <button type="button" className="btn" onClick={() => onPing(row)}><Icon name="send" size={14} />소명 요청 Ping</button>}
+          {row.unexplainedCells > 0 && <PingButton row={row} isOwnUpload={row.latest.app_user_id === identity.user.app_user_id} onPing={onPing} />}
         </span>
       )
     }
     return <Link className="btn" to={`${versionPath}/gaps`}>버전 열기</Link>
   }
-  if (row.rejection != null) return <Link className="btn tonal" to={submissionUploadPath(row.submission)}>새 버전 올리기</Link>
+  if (row.rejection != null) {
+    // 소명할 갭이 있는 최신 반려본은 소명 보완 재요청과 엑셀 수정 새 버전 두 갈래, 그 밖의 반려본은 새 버전만 낸다.
+    return (
+      <span className="row-actions">
+        {isResubmittableRow(row) && <Link className="btn tonal" to={`${versionPath}/gaps`}>소명 작성·수정</Link>}
+        <Link className={isResubmittableRow(row) ? 'btn' : 'btn tonal'} to={submissionUploadPath(row.submission)}>새 버전 올리기</Link>
+      </span>
+    )
+  }
   return <Link className={isReasonPending(row) ? 'btn tonal' : 'btn'} to={`${versionPath}/gaps`}>{isReasonPending(row) ? '소명 작성' : '버전 열기'}</Link>
+}
+
+/** 업로더 본인의 수동 Ping은 MVP 미지원이라(서버 409 DECISION_REQUIRED, D-20) 미리 끄고 이유를 보인다. */
+function PingButton({ row, isOwnUpload, onPing }: { row: Row; isOwnUpload: boolean; onPing: (row: Row) => void }) {
+  return (
+    <>
+      <button type="button" className="btn" disabled={isOwnUpload} onClick={() => onPing(row)}><Icon name="send" size={14} />소명 요청 Ping</button>
+      {isOwnUpload && <small className="muted">본인이 올린 파일은 Ping을 보낼 수 없습니다.</small>}
+    </>
+  )
 }
 
 /** 제출 현황(UI-09). 조직별 제출을 한 표로 보고, 내가 처리할 줄을 먼저 눈에 띄게 한다. */
