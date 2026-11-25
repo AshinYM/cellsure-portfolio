@@ -2,7 +2,7 @@
   "pre_registration": {
     "schema_version": "1.1",
     "base_commit": "7ef3a3a",
-    "registered_at_utc": "2026-11-25T06:49:43.006688+00:00",
+    "registered_at_utc": "2026-11-25T07:20:28.137296+00:00",
     "dataset": {
       "dir": "ai-data/analysis/mock_data/p1_eval",
       "year_month": "2026-10",
@@ -113,6 +113,633 @@
       "grand_total_expected_calls": 13
     }
   },
-  "initial_run": null,
-  "rerun_confirmation": null
+  "initial_run": {
+    "executed_at_utc": "2026-11-25T07:21:19.015038+00:00",
+    "use_mock": false,
+    "total_execution_usage": {
+      "calls": 10,
+      "prompt_tokens": 12151,
+      "completion_tokens": 4133,
+      "estimated_cost_usd": "0.035124"
+    },
+    "combo_results": [
+      {
+        "llm_model": "gpt-4o-mini",
+        "embedding_model": "text-embedding-3-small",
+        "threshold_candidate": "baseline_1_8_sigma",
+        "threshold_detail": {
+          "cross_sims_mean": -0.081864,
+          "cross_sims_std": 0.109627,
+          "raw_similarity_threshold": 0.115464,
+          "clipped_similarity_threshold": 0.3,
+          "distance_threshold": 0.7,
+          "was_clipped_low": true,
+          "was_clipped_high": false
+        },
+        "metrics": {
+          "passed": false,
+          "common_f1": 0.4286,
+          "tp": 3,
+          "false_positives": 5,
+          "fn": 3,
+          "false_merges": 1,
+          "clustering_ari": 0.2833,
+          "primary_tag_hits": 15,
+          "primary_tag_accuracy": 0.75,
+          "primary_tag_accuracy_g1_relaxed": 0.75,
+          "impact_nature_accuracy": 0.5,
+          "needs_followup_passed": false,
+          "needs_followup_detail": {
+            "true_hits": 2,
+            "true_total": 2,
+            "false_positives": 1
+          },
+          "diag_normalized_cause_leaks": 0,
+          "common_groups_doc_ids": [
+            [
+              "EXP_202610_ORG_DEV_OPEX_06",
+              "EXP_202610_ORG_OPS_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_01",
+              "EXP_202610_ORG_SALES_OPEX_02"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_03"
+            ],
+            [
+              "EXP_202610_ORG_SALES_OPEX_05",
+              "EXP_202610_ORG_SUP_OPEX_05"
+            ]
+          ]
+        },
+        "usage": {
+          "tagging": {
+            "model": "gpt-4o-mini",
+            "calls": 2,
+            "prompt_tokens": 3668,
+            "completion_tokens": 1860,
+            "estimated_cost_usd": "0.001666"
+          },
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "calls": 1,
+            "prompt_tokens": 704,
+            "completion_tokens": 0,
+            "estimated_cost_usd": "0.000014"
+          },
+          "combined_estimated_cost_usd": "0.001680"
+        }
+      },
+      {
+        "llm_model": "gpt-4o-mini",
+        "embedding_model": "text-embedding-3-small",
+        "threshold_candidate": "candidate_1_2_sigma",
+        "threshold_detail": {
+          "cross_sims_mean": -0.081864,
+          "cross_sims_std": 0.109627,
+          "raw_similarity_threshold": 0.049688,
+          "clipped_similarity_threshold": 0.3,
+          "distance_threshold": 0.7,
+          "was_clipped_low": true,
+          "was_clipped_high": false
+        },
+        "metrics": {
+          "passed": false,
+          "common_f1": 0.4286,
+          "tp": 3,
+          "false_positives": 5,
+          "fn": 3,
+          "false_merges": 1,
+          "clustering_ari": 0.2833,
+          "primary_tag_hits": 15,
+          "primary_tag_accuracy": 0.75,
+          "primary_tag_accuracy_g1_relaxed": 0.75,
+          "impact_nature_accuracy": 0.5,
+          "needs_followup_passed": false,
+          "needs_followup_detail": {
+            "true_hits": 2,
+            "true_total": 2,
+            "false_positives": 1
+          },
+          "diag_normalized_cause_leaks": 0,
+          "common_groups_doc_ids": [
+            [
+              "EXP_202610_ORG_DEV_OPEX_06",
+              "EXP_202610_ORG_OPS_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_01",
+              "EXP_202610_ORG_SALES_OPEX_02"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_03"
+            ],
+            [
+              "EXP_202610_ORG_SALES_OPEX_05",
+              "EXP_202610_ORG_SUP_OPEX_05"
+            ]
+          ]
+        },
+        "usage": {
+          "tagging": {
+            "model": "gpt-4o-mini",
+            "calls": 2,
+            "prompt_tokens": 3668,
+            "completion_tokens": 1860,
+            "estimated_cost_usd": "0.001666"
+          },
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "calls": 1,
+            "prompt_tokens": 704,
+            "completion_tokens": 0,
+            "estimated_cost_usd": "0.000014"
+          },
+          "combined_estimated_cost_usd": "0.001680"
+        }
+      },
+      {
+        "llm_model": "gpt-4o-mini",
+        "embedding_model": "text-embedding-3-large",
+        "threshold_candidate": "baseline_1_8_sigma",
+        "threshold_detail": {
+          "cross_sims_mean": -0.080504,
+          "cross_sims_std": 0.113319,
+          "raw_similarity_threshold": 0.12347,
+          "clipped_similarity_threshold": 0.3,
+          "distance_threshold": 0.7,
+          "was_clipped_low": true,
+          "was_clipped_high": false
+        },
+        "metrics": {
+          "passed": false,
+          "common_f1": 0.6316,
+          "tp": 6,
+          "false_positives": 7,
+          "fn": 0,
+          "false_merges": 1,
+          "clustering_ari": 0.6088,
+          "primary_tag_hits": 15,
+          "primary_tag_accuracy": 0.75,
+          "primary_tag_accuracy_g1_relaxed": 0.75,
+          "impact_nature_accuracy": 0.5,
+          "needs_followup_passed": false,
+          "needs_followup_detail": {
+            "true_hits": 2,
+            "true_total": 2,
+            "false_positives": 1
+          },
+          "diag_normalized_cause_leaks": 0,
+          "common_groups_doc_ids": [
+            [
+              "EXP_202610_ORG_DEV_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_07"
+            ],
+            [
+              "EXP_202610_ORG_DEV_OPEX_05",
+              "EXP_202610_ORG_OPS_OPEX_05"
+            ],
+            [
+              "EXP_202610_ORG_DEV_OPEX_06",
+              "EXP_202610_ORG_OPS_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_01",
+              "EXP_202610_ORG_OPS_OPEX_01",
+              "EXP_202610_ORG_SALES_OPEX_02"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_03"
+            ],
+            [
+              "EXP_202610_ORG_SALES_OPEX_05",
+              "EXP_202610_ORG_SUP_OPEX_05"
+            ]
+          ]
+        },
+        "usage": {
+          "tagging": {
+            "model": "gpt-4o-mini",
+            "calls": 2,
+            "prompt_tokens": 3668,
+            "completion_tokens": 1860,
+            "estimated_cost_usd": "0.001666"
+          },
+          "embedding": {
+            "model": "text-embedding-3-large",
+            "calls": 1,
+            "prompt_tokens": 704,
+            "completion_tokens": 0,
+            "estimated_cost_usd": "0.000092"
+          },
+          "combined_estimated_cost_usd": "0.001758"
+        }
+      },
+      {
+        "llm_model": "gpt-4o-mini",
+        "embedding_model": "text-embedding-3-large",
+        "threshold_candidate": "candidate_1_2_sigma",
+        "threshold_detail": {
+          "cross_sims_mean": -0.080504,
+          "cross_sims_std": 0.113319,
+          "raw_similarity_threshold": 0.055478,
+          "clipped_similarity_threshold": 0.3,
+          "distance_threshold": 0.7,
+          "was_clipped_low": true,
+          "was_clipped_high": false
+        },
+        "metrics": {
+          "passed": false,
+          "common_f1": 0.6316,
+          "tp": 6,
+          "false_positives": 7,
+          "fn": 0,
+          "false_merges": 1,
+          "clustering_ari": 0.6088,
+          "primary_tag_hits": 15,
+          "primary_tag_accuracy": 0.75,
+          "primary_tag_accuracy_g1_relaxed": 0.75,
+          "impact_nature_accuracy": 0.5,
+          "needs_followup_passed": false,
+          "needs_followup_detail": {
+            "true_hits": 2,
+            "true_total": 2,
+            "false_positives": 1
+          },
+          "diag_normalized_cause_leaks": 0,
+          "common_groups_doc_ids": [
+            [
+              "EXP_202610_ORG_DEV_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_07"
+            ],
+            [
+              "EXP_202610_ORG_DEV_OPEX_05",
+              "EXP_202610_ORG_OPS_OPEX_05"
+            ],
+            [
+              "EXP_202610_ORG_DEV_OPEX_06",
+              "EXP_202610_ORG_OPS_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_01",
+              "EXP_202610_ORG_OPS_OPEX_01",
+              "EXP_202610_ORG_SALES_OPEX_02"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_03"
+            ],
+            [
+              "EXP_202610_ORG_SALES_OPEX_05",
+              "EXP_202610_ORG_SUP_OPEX_05"
+            ]
+          ]
+        },
+        "usage": {
+          "tagging": {
+            "model": "gpt-4o-mini",
+            "calls": 2,
+            "prompt_tokens": 3668,
+            "completion_tokens": 1860,
+            "estimated_cost_usd": "0.001666"
+          },
+          "embedding": {
+            "model": "text-embedding-3-large",
+            "calls": 1,
+            "prompt_tokens": 704,
+            "completion_tokens": 0,
+            "estimated_cost_usd": "0.000092"
+          },
+          "combined_estimated_cost_usd": "0.001758"
+        }
+      },
+      {
+        "llm_model": "gpt-4o",
+        "embedding_model": "text-embedding-3-small",
+        "threshold_candidate": "baseline_1_8_sigma",
+        "threshold_detail": {
+          "cross_sims_mean": -0.090735,
+          "cross_sims_std": 0.098406,
+          "raw_similarity_threshold": 0.086396,
+          "clipped_similarity_threshold": 0.3,
+          "distance_threshold": 0.7,
+          "was_clipped_low": true,
+          "was_clipped_high": false
+        },
+        "metrics": {
+          "passed": false,
+          "common_f1": 0.6154,
+          "tp": 4,
+          "false_positives": 3,
+          "fn": 2,
+          "false_merges": 1,
+          "clustering_ari": 0.555,
+          "primary_tag_hits": 14,
+          "primary_tag_accuracy": 0.7,
+          "primary_tag_accuracy_g1_relaxed": 0.8,
+          "impact_nature_accuracy": 1.0,
+          "needs_followup_passed": true,
+          "needs_followup_detail": {
+            "true_hits": 2,
+            "true_total": 2,
+            "false_positives": 0
+          },
+          "diag_normalized_cause_leaks": 5,
+          "common_groups_doc_ids": [
+            [
+              "EXP_202610_ORG_DEV_OPEX_06",
+              "EXP_202610_ORG_OPS_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_01",
+              "EXP_202610_ORG_OPS_OPEX_01",
+              "EXP_202610_ORG_SALES_OPEX_02"
+            ],
+            [
+              "EXP_202610_ORG_SALES_OPEX_05",
+              "EXP_202610_ORG_SUP_OPEX_05"
+            ]
+          ]
+        },
+        "usage": {
+          "tagging": {
+            "model": "gpt-4o",
+            "calls": 2,
+            "prompt_tokens": 3668,
+            "completion_tokens": 2085,
+            "estimated_cost_usd": "0.030020"
+          },
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "calls": 1,
+            "prompt_tokens": 782,
+            "completion_tokens": 0,
+            "estimated_cost_usd": "0.000016"
+          },
+          "combined_estimated_cost_usd": "0.030036"
+        }
+      },
+      {
+        "llm_model": "gpt-4o",
+        "embedding_model": "text-embedding-3-small",
+        "threshold_candidate": "candidate_1_2_sigma",
+        "threshold_detail": {
+          "cross_sims_mean": -0.090735,
+          "cross_sims_std": 0.098406,
+          "raw_similarity_threshold": 0.027352,
+          "clipped_similarity_threshold": 0.3,
+          "distance_threshold": 0.7,
+          "was_clipped_low": true,
+          "was_clipped_high": false
+        },
+        "metrics": {
+          "passed": false,
+          "common_f1": 0.6154,
+          "tp": 4,
+          "false_positives": 3,
+          "fn": 2,
+          "false_merges": 1,
+          "clustering_ari": 0.555,
+          "primary_tag_hits": 14,
+          "primary_tag_accuracy": 0.7,
+          "primary_tag_accuracy_g1_relaxed": 0.8,
+          "impact_nature_accuracy": 1.0,
+          "needs_followup_passed": true,
+          "needs_followup_detail": {
+            "true_hits": 2,
+            "true_total": 2,
+            "false_positives": 0
+          },
+          "diag_normalized_cause_leaks": 5,
+          "common_groups_doc_ids": [
+            [
+              "EXP_202610_ORG_DEV_OPEX_06",
+              "EXP_202610_ORG_OPS_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_01",
+              "EXP_202610_ORG_OPS_OPEX_01",
+              "EXP_202610_ORG_SALES_OPEX_02"
+            ],
+            [
+              "EXP_202610_ORG_SALES_OPEX_05",
+              "EXP_202610_ORG_SUP_OPEX_05"
+            ]
+          ]
+        },
+        "usage": {
+          "tagging": {
+            "model": "gpt-4o",
+            "calls": 2,
+            "prompt_tokens": 3668,
+            "completion_tokens": 2085,
+            "estimated_cost_usd": "0.030020"
+          },
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "calls": 1,
+            "prompt_tokens": 782,
+            "completion_tokens": 0,
+            "estimated_cost_usd": "0.000016"
+          },
+          "combined_estimated_cost_usd": "0.030036"
+        }
+      },
+      {
+        "llm_model": "gpt-4o",
+        "embedding_model": "text-embedding-3-large",
+        "threshold_candidate": "baseline_1_8_sigma",
+        "threshold_detail": {
+          "cross_sims_mean": -0.098829,
+          "cross_sims_std": 0.107921,
+          "raw_similarity_threshold": 0.095429,
+          "clipped_similarity_threshold": 0.3,
+          "distance_threshold": 0.7,
+          "was_clipped_low": true,
+          "was_clipped_high": false
+        },
+        "metrics": {
+          "passed": false,
+          "common_f1": 0.6,
+          "tp": 6,
+          "false_positives": 8,
+          "fn": 0,
+          "false_merges": 4,
+          "clustering_ari": 0.5032,
+          "primary_tag_hits": 14,
+          "primary_tag_accuracy": 0.7,
+          "primary_tag_accuracy_g1_relaxed": 0.8,
+          "impact_nature_accuracy": 1.0,
+          "needs_followup_passed": true,
+          "needs_followup_detail": {
+            "true_hits": 2,
+            "true_total": 2,
+            "false_positives": 0
+          },
+          "diag_normalized_cause_leaks": 5,
+          "common_groups_doc_ids": [
+            [
+              "EXP_202610_ORG_DEV_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_07"
+            ],
+            [
+              "EXP_202610_ORG_DEV_OPEX_05",
+              "EXP_202610_ORG_OPS_OPEX_05"
+            ],
+            [
+              "EXP_202610_ORG_DEV_OPEX_06",
+              "EXP_202610_ORG_OPS_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_01",
+              "EXP_202610_ORG_OPS_OPEX_01",
+              "EXP_202610_ORG_SALES_OPEX_02",
+              "EXP_202610_ORG_SALES_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_03"
+            ],
+            [
+              "EXP_202610_ORG_SALES_OPEX_05",
+              "EXP_202610_ORG_SUP_OPEX_05"
+            ]
+          ]
+        },
+        "usage": {
+          "tagging": {
+            "model": "gpt-4o",
+            "calls": 2,
+            "prompt_tokens": 3668,
+            "completion_tokens": 2085,
+            "estimated_cost_usd": "0.030020"
+          },
+          "embedding": {
+            "model": "text-embedding-3-large",
+            "calls": 1,
+            "prompt_tokens": 782,
+            "completion_tokens": 0,
+            "estimated_cost_usd": "0.000102"
+          },
+          "combined_estimated_cost_usd": "0.030122"
+        }
+      },
+      {
+        "llm_model": "gpt-4o",
+        "embedding_model": "text-embedding-3-large",
+        "threshold_candidate": "candidate_1_2_sigma",
+        "threshold_detail": {
+          "cross_sims_mean": -0.098829,
+          "cross_sims_std": 0.107921,
+          "raw_similarity_threshold": 0.030677,
+          "clipped_similarity_threshold": 0.3,
+          "distance_threshold": 0.7,
+          "was_clipped_low": true,
+          "was_clipped_high": false
+        },
+        "metrics": {
+          "passed": false,
+          "common_f1": 0.6,
+          "tp": 6,
+          "false_positives": 8,
+          "fn": 0,
+          "false_merges": 4,
+          "clustering_ari": 0.5032,
+          "primary_tag_hits": 14,
+          "primary_tag_accuracy": 0.7,
+          "primary_tag_accuracy_g1_relaxed": 0.8,
+          "impact_nature_accuracy": 1.0,
+          "needs_followup_passed": true,
+          "needs_followup_detail": {
+            "true_hits": 2,
+            "true_total": 2,
+            "false_positives": 0
+          },
+          "diag_normalized_cause_leaks": 5,
+          "common_groups_doc_ids": [
+            [
+              "EXP_202610_ORG_DEV_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_07"
+            ],
+            [
+              "EXP_202610_ORG_DEV_OPEX_05",
+              "EXP_202610_ORG_OPS_OPEX_05"
+            ],
+            [
+              "EXP_202610_ORG_DEV_OPEX_06",
+              "EXP_202610_ORG_OPS_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_01",
+              "EXP_202610_ORG_OPS_OPEX_01",
+              "EXP_202610_ORG_SALES_OPEX_02",
+              "EXP_202610_ORG_SALES_REV_01"
+            ],
+            [
+              "EXP_202610_ORG_MKT_OPEX_03",
+              "EXP_202610_ORG_SUP_OPEX_03"
+            ],
+            [
+              "EXP_202610_ORG_SALES_OPEX_05",
+              "EXP_202610_ORG_SUP_OPEX_05"
+            ]
+          ]
+        },
+        "usage": {
+          "tagging": {
+            "model": "gpt-4o",
+            "calls": 2,
+            "prompt_tokens": 3668,
+            "completion_tokens": 2085,
+            "estimated_cost_usd": "0.030020"
+          },
+          "embedding": {
+            "model": "text-embedding-3-large",
+            "calls": 1,
+            "prompt_tokens": 782,
+            "completion_tokens": 0,
+            "estimated_cost_usd": "0.000102"
+          },
+          "combined_estimated_cost_usd": "0.030122"
+        }
+      }
+    ],
+    "report_section3_results": {
+      "gpt-4o-mini": {
+        "llm_model": "gpt-4o-mini",
+        "verification_passed": true,
+        "used_fallback": false,
+        "section3_bullet_count": 3,
+        "usage": {
+          "model": "gpt-4o-mini",
+          "calls": 1,
+          "prompt_tokens": 945,
+          "completion_tokens": 112,
+          "estimated_cost_usd": "0.000209"
+        }
+      },
+      "gpt-4o": {
+        "llm_model": "gpt-4o",
+        "verification_passed": true,
+        "used_fallback": false,
+        "section3_bullet_count": 3,
+        "usage": {
+          "model": "gpt-4o",
+          "calls": 1,
+          "prompt_tokens": 898,
+          "completion_tokens": 76,
+          "estimated_cost_usd": "0.003005"
+        }
+      }
+    },
+    "selected": null
+  },
+  "rerun_confirmation": {
+    "skipped": true,
+    "reason": "첫 실행에서 합격한 조합이 없어 재실행을 건너뜁니다."
+  }
 }
