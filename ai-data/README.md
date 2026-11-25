@@ -30,6 +30,7 @@
 | `profile_loader.py` | `threshold_profile.json`을 읽고 검증한다. 단위는 `KRW_THOUSAND`(천원)만 받는다 |
 | `threshold_profile.json` | 갭 임계 프로파일 `SYN-01`(역할 B 소유). **합성 샘플용 가정**이며 현업 기준이 아니다 |
 | `evaluate_parser.py` | 정답표 기준 채점. `selfcheck`(파서 없이 자기 점검), `sweep`(임계 변화에 따른 지표) |
+| `analysis/` | AI 분석 파트(RAG 분석 에이전트·리포트·소명 검증). 11/24 착수. 통합 브랜치는 `ai-analysis`(폴더 이름은 `analysis`). 셋업과 구성은 `analysis/README.md`(공동 환경 PR 병합 후) |
 | `tests/` | 위 코드의 시험 |
 | `docs/` | 갭·오류 정의, 접점 I-1·I-3 합의, 합성 샘플 규칙, PM 수정 요청서(BE 전달용). 목록은 [docs/README.md](docs/README.md) |
 

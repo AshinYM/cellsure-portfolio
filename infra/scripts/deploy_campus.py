@@ -223,6 +223,10 @@ def deploy(config, sha):
         raise ValueError('Deployment requires a main push in the registered repository.')
     if run('git', 'rev-parse', 'HEAD').strip() != sha:
         raise ValueError('The checkout and workflow SHAs must match.')
+    caller_account = run('aws', 'sts', 'get-caller-identity', '--query', 'Account', '--output', 'text',
+                         '--region', config['region']).strip()
+    if caller_account != config['awsAccountId']:
+        raise RuntimeError('AWS caller account does not match the campus deployment configuration.')
     docker_host = active_docker_host()
     with tempfile.TemporaryDirectory(prefix='cellsure-campus-') as temporary:
         os.environ.pop('DOCKER_CONTEXT', None)
@@ -255,7 +259,7 @@ def main():
         config = load_config(os.environ['CAMPUS_DEPLOY_CONFIG'])
         if args.mode == 'prepare':
             with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-                output.write(f'role_arn={config["roleArn"]}\naccount_id={config["awsAccountId"]}\n')
+                output.write(f'role_arn={config["roleArn"]}\n')
         else:
             deploy(config, os.environ['GITHUB_SHA'])
     except (KeyError, ValueError, RuntimeError, OSError) as error:
