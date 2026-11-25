@@ -81,6 +81,11 @@ public class SecurityConfig {
             log.warn("cellsure.auth.dev-user-header가 켜져 있습니다. X-User-Id 헤더로 아무 사용자나 될 수 있으니 운영에서는 끄세요.");
             http.addFilterBefore(new DevUserHeaderFilter(), AnonymousAuthenticationFilter.class);
         }
+        // 삭제된 사용자의 세션을 끊는다(CELL-199). 저장소가 없는 컨트롤러 조각 시험에서는 넣지 않는다.
+        AppUserRepository users = appUserRepository.getIfAvailable();
+        if (users != null) {
+            http.addFilterAfter(new DeletedUserSessionFilter(users, jsonMapper), AnonymousAuthenticationFilter.class);
+        }
         return http.build();
     }
 
