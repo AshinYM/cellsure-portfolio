@@ -8281,7 +8281,8 @@ components:
           type: array
           description: >-
             선택 필드. UI-13의 조직별 월별 승인값. FE가 있으면 표시하고 없으면 합계 줄만 보인다.
-            11/25 기준 BE 미구현(응답에 없음). 제공 여부와 행 단위(계정·값 유형 포함) TBD(D-19)
+            행 단위는 원장 × 월 × 계정 × 값 유형이며 values와 같은 account_key·period_month 조건을 적용한다.
+            Contingency는 포함하지 않는다. 11/25 기준 BE 미구현(BE3 요청). 계정 묶음 규칙은 TBD(D-19)
           items:
             type: object
             properties:
@@ -8297,6 +8298,14 @@ components:
                 - string
                 - 'null'
                 x-erd: data_rows.data_row_account_key
+              value_type:
+                type: string
+                enum:
+                - PLAN
+                - ACTUAL
+                - ESTIMATE
+                description: values의 value_type과 같은 구분
+                x-erd: cell_values.cell_value_value_type
               approved_amount:
                 type:
                 - string
@@ -8306,6 +8315,7 @@ components:
             - ledger_id
             - period_month
             - account_key
+            - value_type
             - approved_amount
             additionalProperties: false
       additionalProperties: false
