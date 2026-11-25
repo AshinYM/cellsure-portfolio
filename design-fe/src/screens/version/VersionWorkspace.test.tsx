@@ -13,6 +13,14 @@ afterEach(() => { vi.restoreAllMocks() })
 
 const cell = (address: string) => screen.getByRole('gridcell', { name: new RegExp(`^${address} `) })
 const cellBar = () => screen.getByLabelText('셀 해석').textContent
+/** 반려 배너의 새 버전 업로드 링크. 안내 문장 안의 "새 버전"이 링크이고, 같은 안내가 두 번 나오지 않는다. */
+function uploadLink(): HTMLElement {
+  const link = screen.getByRole('link', { name: '새 버전' })
+  const banner = link.closest('span')!.textContent!
+  // 업로드 안내("…새 버전을 올리세요"·"…새 버전으로 올려야 합니다")는 한 번만 나온다.
+  expect(banner.match(/올[리려]/g)).toHaveLength(1)
+  return link
+}
 
 /** 검토 큐에 넣는다: 조직이 검토를 요청한 것처럼 SUBMIT 사건을 남긴다. 시드 모양과 무관하게 큐 상태를 만든다. */
 function submitted(server: MockServer, id: string): string {
@@ -357,7 +365,7 @@ test.each(['이전 버전', '연초 기준선', '기준 초과 갭 없음'])('%s
   renderApp(`/versions/${id}/gaps`, 'u-a1', server)
 
   expect(await screen.findByText(/반려된 버전입니다/)).toBeTruthy()
-  expect(screen.getByRole('link', { name: '새 버전으로 올리세요' }).getAttribute('href')).toBe('/upload?ledger=led-a')
+  expect(uploadLink().getAttribute('href')).toBe('/upload?ledger=led-a')
   expect(screen.queryByRole('button', { name: '소명 저장(셀 연결)' })).toBeNull()
   expect(screen.queryByRole('button', { name: '검토 재요청' })).toBeNull()
   expect(screen.queryByRole('button', { name: '고른 소명 수정' })).toBeNull()
@@ -378,7 +386,7 @@ test('최신 반려본은 반려 사유와 두 갈래 안내를 보이고, 소�
   expect(await screen.findByText(/반려된 버전입니다/)).toBeTruthy()
   expect(screen.getByText(/4월 외주용역비 근거 보완 후 재제출/)).toBeTruthy()
   expect(screen.getByText(/소명을 보완해 검토를 재요청하세요/)).toBeTruthy()
-  expect(screen.getByRole('link', { name: '새 버전으로 올리세요' }).getAttribute('href')).toBe('/upload?ledger=led-b')
+  expect(uploadLink().getAttribute('href')).toBe('/upload?ledger=led-b')
 
   fireEvent.click(screen.getByRole('button', { name: '이 시트의 갭 전체 선택' }))
   fireEvent.change(screen.getByLabelText('소명'), { target: { value: '4월 외주 계약 축소' } })
@@ -476,7 +484,7 @@ test('최신이 아닌 반려본은 읽기 전용이고 엑셀을 고쳐 새 버
 
   expect(await screen.findByText(/반려된 버전입니다/)).toBeTruthy()
   expect(screen.getByText(/더 새 버전이 있어/)).toBeTruthy()
-  expect(screen.getByRole('link', { name: '새 버전으로 올리세요' })).toBeTruthy()
+  expect(uploadLink()).toBeTruthy()
   expect(screen.queryByRole('button', { name: '소명 저장(셀 연결)' })).toBeNull()
   expect(screen.queryByRole('button', { name: '검토 재요청' })).toBeNull()
   expect(screen.queryByRole('button', { name: '고른 소명 수정' })).toBeNull()
@@ -492,7 +500,7 @@ test('소명할 갭이 없는 반려본은 새 버전 업로드만 안내한다'
   renderApp(`/versions/${version.document_version_id}/gaps`, 'u-b1', server)
 
   expect(await screen.findByText(/소명할 기준 초과 갭이 없어/)).toBeTruthy()
-  expect(screen.getByRole('link', { name: '새 버전으로 올리세요' })).toBeTruthy()
+  expect(uploadLink()).toBeTruthy()
   expect(screen.queryByRole('button', { name: '검토 재요청' })).toBeNull()
 })
 

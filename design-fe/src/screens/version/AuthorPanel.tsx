@@ -179,7 +179,7 @@ export function AuthorPanel({ data, entries, sheetId, selection, onSelect, onJum
       {/* 반려 여부는 버전 상태로 가린다. 사유는 반려 사건이 있으면 붙인다. */}
       {guide && (
         <Banner>
-          <span><b>반려된 버전입니다.</b> {rejection?.review_event_review_comment} — {guide} <Link to={`/upload?ledger=${version.ledger_id}`}>새 버전으로 올리세요</Link>.</span>
+          <span><b>반려된 버전입니다.</b> {rejection?.review_event_review_comment} — <UploadGuide guide={guide} to={`/upload?ledger=${version.ledger_id}`} /></span>
         </Banner>
       )}
       <section className="section">
@@ -198,6 +198,15 @@ export function AuthorPanel({ data, entries, sheetId, selection, onSelect, onJum
       {stage === REVIEW_STAGE.IN_QUEUE && <section className="section"><h2>검토 요청</h2><QueuedNotice data={data} /></section>}
     </>
   )
+}
+
+const UPLOAD_WORD = '새 버전'
+
+/** 반려 안내 문장의 마지막 "새 버전"을 업로드 링크로 만든다. 같은 안내를 링크로 한 번 더 붙이지 않는다. */
+function UploadGuide({ guide, to }: { guide: string; to: string }) {
+  const at = guide.lastIndexOf(UPLOAD_WORD)
+  if (at < 0) return <>{guide} <Link to={to}>{UPLOAD_WORD}</Link></>
+  return <>{guide.slice(0, at)}<Link to={to}>{UPLOAD_WORD}</Link>{guide.slice(at + UPLOAD_WORD.length)}</>
 }
 
 /** 고칠 소명과, 이 시트 밖에 있어 그대로 실어 보낼 연결. 소명이 사라졌으면 null. */
