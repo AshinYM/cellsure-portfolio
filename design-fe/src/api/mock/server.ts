@@ -163,7 +163,7 @@ function checkMinimumStaffing(db: Db, nextUsers: S.User[], nextMemberships: S.Me
     if (!active.some((m) => m.organization_member_responsibility === RESPONSIBILITY.PRIMARY)) {
       fail(409, 'CONFLICT', `${orgName}의 활성 책임 정은 최소 1명 이상이어야 합니다.`)
     }
-    if (!active.some((m) => m.organization_member_responsibility === RESPONSIBILITY.SECONDARY)) {
+    if (!active.some((m) => m.organization_member_responsibility === RESPONSIBILITY.BACKUP)) {
       fail(409, 'CONFLICT', `${orgName}의 활성 책임 부는 최소 1명 이상이어야 합니다.`)
     }
   }

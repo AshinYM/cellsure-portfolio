@@ -251,3 +251,13 @@
 - 해결방법 제안: `Page`의 `actions` 조건을 URL 파라미터 기반 `activeId` 대신 로드 완료된 `lineage.data` 기준으로 바꾼다.
 - 실제 해결방법: `Ledgers.tsx`의 `actions`를 `lineage.data && <Link className="btn" to={\`/upload?ledger=${lineage.data.ledger.ledger_id}\`}>새 버전 올리기</Link>`로 수정하고, 403 시 링크 미노출·정상 조회 시 링크 노출 테스트 2건을 추가했다.
 - 검증 결과: 실패 테스트 먼저 작성해 RED 확인 후 수정. origin/frontend(#322 병합본)에 옮긴 뒤 Node 24.22.2에서 다시 RED 확인, `npm run test:ci` 19/19 파일 281/281 테스트 통과(전체 커버리지 문장 96.56%·분기 86.01%·함수 96.92%·줄 98.09%) 및 `npm run build` 통과. 실제 BE 브라우저 확인은 수정 전 관찰(1단계)만 했다.
+
+## 2026-11-25 · FE · 책임 부 전송값을 BE 규격(BACKUP)에 맞춤
+- 관련 ID: CELL-139, D-20, FR-M8-02, API-AUTH-05, UI-02·15
+- 발생 현상: 사용자 관리(UI-02)에서 "책임 부"를 고르면 FE가 `SECONDARY`를 보냈으나 BE `MemberResponsibility`는 `PRIMARY`·`BACKUP`만 받는다. 목 API도 `SECONDARY`를 써서 시험은 통과했고 실제 BE 계약과 어긋난 채였다. 또 제출 현황의 "정 · 부" 순서가 값 이름의 알파벳 순서(PRIMARY < SECONDARY)에 기대고 있어, 실제 BE 값(BACKUP)이면 부가 정보다 먼저 보였다.
+- 대상: `design-fe/src/domain/codes.ts`, `design-fe/src/app/session.tsx`, 목 API(`api/mock/seed.ts`·`server.ts`)와 시험(`screens.test.tsx`·`api/mock/server.test.ts`)
+- 목적: 책임 부 배정이 실제 BE에서 저장되고, 화면에는 계속 "책임 부"로 보이게 한다.
+- 원래 의도한 결과: 전송값은 책임 정 `PRIMARY`, 책임 부 `BACKUP`(OpenAPI API-AUTH-05). 제출 현황은 정 다음 부 순서로 보인다.
+- 해결방법 제안: 코드표의 책임 부 값을 `BACKUP`으로 바꾸고 목 API·시드·시험을 같은 값으로 맞춘다. 정·부 정렬은 값 이름 대신 정을 먼저 두는 규칙으로 한다.
+- 실제 해결방법: `RESPONSIBILITY.SECONDARY`를 `RESPONSIBILITY.BACKUP`('BACKUP')으로 바꾸고 라벨 "책임 부"는 유지했다. 목 API의 최소 인원 검사·시드도 같은 상수를 쓴다. `session.tsx`의 조직 담당자 정렬을 "책임 정 먼저"로 바꿨다.
+- 검증 결과: 시험의 기대값을 `BACKUP`으로 먼저 바꿔 5개 실패(RED)를 확인했다. 수정 후 정렬 결함으로 2개가 더 실패해 정렬을 고쳤고, `npm run test:ci` 19개 파일 285개 통과(문장 96.57%·분기 86.09%·함수 96.89%·줄 98.07%), `npm run build` 통과(로컬 Node 26, CI는 Node 24). 실제 BE에서 책임 부 저장·재조회는 아직 확인하지 않았다.

@@ -411,7 +411,7 @@ test('담당 조직을 해제하면 배정은 지워지지 않고 비활성으�
   const backup = (await api.users()).find((u) => u.user.app_user_id === 'u-n1')!
   await api.assignUser('u-n1', {
     app_user_role: ROLE.ORG, app_user_row_version: backup.user.app_user_row_version,
-    memberships: [{ organization_id: 'org-a', organization_member_responsibility: RESPONSIBILITY.SECONDARY, organization_member_active: true }],
+    memberships: [{ organization_id: 'org-a', organization_member_responsibility: RESPONSIBILITY.BACKUP, organization_member_active: true }],
   })
   const target = (await api.users()).find((u) => u.user.app_user_id === 'u-a2')!
   const membership = target.memberships[0]
@@ -436,7 +436,7 @@ test('변경 뒤 활성 경영기획이 2명 미만이거나 조직의 활성 �
   const pMem = primary.memberships[0]
   expect(await codeOf(api.assignUser('u-a1', {
     app_user_role: ROLE.ORG, app_user_row_version: primary.user.app_user_row_version,
-    memberships: [{ organization_id: pMem.organization_id, organization_member_responsibility: RESPONSIBILITY.SECONDARY, organization_member_active: true, organization_member_row_version: pMem.organization_member_row_version }],
+    memberships: [{ organization_id: pMem.organization_id, organization_member_responsibility: RESPONSIBILITY.BACKUP, organization_member_active: true, organization_member_row_version: pMem.organization_member_row_version }],
   }))).toBe('CONFLICT')
 
   const secondary = (await api.users()).find((u) => u.user.app_user_id === 'u-a2')!

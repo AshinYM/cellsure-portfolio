@@ -52,7 +52,7 @@ function seedPeople(db: Db): void {
   ]
   db.memberships = db.users.filter((u) => u.app_user_role === ROLE.ORG).map((u) => ({
     organization_member_id: `mem-${u.app_user_id}`, organization_id: `org-${u.app_user_id.charAt(2)}`, app_user_id: u.app_user_id,
-    organization_member_responsibility: u.app_user_id.endsWith('1') ? RESPONSIBILITY.PRIMARY : RESPONSIBILITY.SECONDARY, organization_member_receive_ping: true,
+    organization_member_responsibility: u.app_user_id.endsWith('1') ? RESPONSIBILITY.PRIMARY : RESPONSIBILITY.BACKUP, organization_member_receive_ping: true,
     organization_member_active: true, organization_member_assigned_at: at('01', '08:00'), organization_member_updated_at: at('01', '08:00'), organization_member_row_version: 1,
   }))
 }

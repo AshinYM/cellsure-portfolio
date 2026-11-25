@@ -710,12 +710,12 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
   fireEvent.click(screen.getByLabelText('조직 담당자'))
   select('담당 조직 추가', 'org-d')
   fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))
-  select('ORG-D 책임 구분', 'SECONDARY')
+  select('ORG-D 책임 구분', 'BACKUP')
   fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
 
   expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
   expect(server.db.users.find((u) => u.app_user_id === 'u-n1')?.app_user_role).toBe('ORG_MEMBER')
-  expect(server.db.memberships.find((m) => m.app_user_id === 'u-n1')).toMatchObject({ organization_id: 'org-d', organization_member_responsibility: 'SECONDARY' })
+  expect(server.db.memberships.find((m) => m.app_user_id === 'u-n1')).toMatchObject({ organization_id: 'org-d', organization_member_responsibility: 'BACKUP' })
   await waitFor(() => expect(within(rowOf('신규 사용자1')).getByText('ORG-D (책임 부)')).toBeTruthy())
 
   // 다른 화면도 새로 고치지 않고 바뀐 배정을 안다.
@@ -731,7 +731,7 @@ test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진�
   fireEvent.click(screen.getByLabelText('조직 담당자'))
   select('담당 조직 추가', 'org-a')
   fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))
-  select('ORG-A 책임 구분', 'SECONDARY')
+  select('ORG-A 책임 구분', 'BACKUP')
   fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
   expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
 
@@ -755,11 +755,11 @@ test('배정 변경이 409면 서버 안내를 그대로 표시하고 바꾼 입
   })
   try {
     fireEvent.click(await screen.findByRole('button', { name: '담당자A1' }))
-    select('ORG-A 책임 구분', 'SECONDARY')
+    select('ORG-A 책임 구분', 'BACKUP')
     fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
 
     expect((await screen.findByRole('alert')).textContent).toBe(message)
-    expect((screen.getByLabelText('ORG-A 책임 구분') as HTMLSelectElement).value).toBe('SECONDARY')
+    expect((screen.getByLabelText('ORG-A 책임 구분') as HTMLSelectElement).value).toBe('BACKUP')
     expect(within(rowOf('담당자A1')).getByText('ORG-A (책임 정)')).toBeTruthy()
   } finally {
     conflict.mockRestore()
