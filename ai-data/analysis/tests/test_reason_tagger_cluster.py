@@ -218,3 +218,59 @@ def test_군집_입력의_길이와_doc_id를_검증한다():
         cluster_reasons([doc], [make_tagging("a")], [])
     with pytest.raises(ValueError, match="doc_id"):
         cluster_reasons([doc], [make_tagging("b")], [[1, 0]])
+
+
+def test_OTHER_태그는_임베딩이_같아도_군집화에서_제외되어_단독_국소_이슈가_된다():
+    docs = [make_doc("a", "ORG_A", 500_000), make_doc("b", "ORG_B", 500_000)]
+    taggings = [
+        TaggingResult(
+            doc_id="a", evidence_quote="기타 사유", normalized_cause="분류 외 신종 원인",
+            primary_tag=ReasonTag.OTHER, impact_nature=ImpactNature.UNKNOWN, needs_followup=False,
+        ),
+        TaggingResult(
+            doc_id="b", evidence_quote="기타 사유", normalized_cause="분류 외 신종 원인",
+            primary_tag=ReasonTag.OTHER, impact_nature=ImpactNature.UNKNOWN, needs_followup=False,
+        ),
+    ]
+    groups = cluster_reasons(docs, taggings, [[1, 0], [1, 0]], distance_threshold=0.9)
+
+    assert len(groups) == 2
+    assert all(group.scope is ClusterScope.LOCAL_ISSUE for group in groups)
+    assert [group.doc_ids for group in groups] == [("a",), ("b",)]
+
+
+def test_needs_followup_문서는_태그가_같아도_군집화에서_제외되어_단독_국소_이슈가_된다():
+    docs = [make_doc("a", "ORG_A", 500_000), make_doc("b", "ORG_B", 500_000)]
+    taggings = [
+        TaggingResult(
+            doc_id="a", evidence_quote="확인 중", normalized_cause="원인 근거 부족",
+            primary_tag=ReasonTag.PROMOTION_MKT, impact_nature=ImpactNature.UNKNOWN,
+            needs_followup=True, followup_reason="구체적 프로모션 내역 누락",
+        ),
+        TaggingResult(
+            doc_id="b", evidence_quote="확인 중", normalized_cause="원인 근거 부족",
+            primary_tag=ReasonTag.PROMOTION_MKT, impact_nature=ImpactNature.UNKNOWN,
+            needs_followup=True, followup_reason="구체적 프로모션 내역 누락",
+        ),
+    ]
+    groups = cluster_reasons(docs, taggings, [[1, 0], [1, 0]], distance_threshold=0.9)
+
+    assert len(groups) == 2
+    assert all(group.scope is ClusterScope.LOCAL_ISSUE for group in groups)
+    assert [group.doc_ids for group in groups] == [("a",), ("b",)]
+
+
+def test_mean_center_false_옵션은_원공간_코사인_거리로_군집화한다():
+    docs = [
+        make_doc("a", "ORG_A", 300_000),
+        make_doc("b", "ORG_B", 300_000),
+        make_doc("c", "ORG_C", 300_000),
+    ]
+    taggings = [make_tagging("a"), make_tagging("b"), make_tagging("c")]
+    # 원공간 코사인 유사도가 모두 0.99 이상이지만 평균 중심화 시 방향이 벌어지는 3벡터
+    embeddings = [[1.0, 0.0], [0.99, 0.14], [0.99, -0.14]]
+
+    groups = cluster_reasons(docs, taggings, embeddings, distance_threshold=0.05, mean_center=False)
+    assert len(groups) == 1
+    assert groups[0].scope is ClusterScope.ENTERPRISE_COMMON
+    assert groups[0].doc_ids == ("a", "b", "c")
