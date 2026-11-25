@@ -34,6 +34,18 @@ class VersionComparatorTest {
     }
 
     @Test
+    void 값이_같은_행은_결과에_없음() {
+        List<DifferenceResponse> result = VersionComparator.compare(
+                List.of(cell("T-01", APR, "ESTIMATE", "100"), cell("T-02", APR, "ESTIMATE", "100.00"),
+                        cell("T-03", APR, "ESTIMATE", "10")),
+                List.of(cell("T-01", APR, "ESTIMATE", "100"), cell("T-02", APR, "ESTIMATE", "100"),
+                        cell("T-03", APR, "ESTIMATE", "12")));
+
+        assertThat(result).singleElement()
+                .satisfies(d -> assertThat(d.delta()).isEqualByComparingTo("2"));
+    }
+
+    @Test
     void 한쪽에만_있는_칸은_반대쪽과_delta가_null이고_0으로_채우지_않는다() {
         List<DifferenceResponse> result = VersionComparator.compare(
                 List.of(cell("T-01:외주용역비", APR, "ESTIMATE", "100")),

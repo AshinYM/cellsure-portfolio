@@ -1,0 +1,8 @@
+{"version": 1, "note": "평가용 가짜 이름(14장). 실제 목록은 var/pseudonym_terms.json(Git 제외)", "terms": [
+ {"kind": "ORG", "text": "사업부X"},
+ {"kind": "ORG", "text": "조직W"},
+ {"kind": "ORG", "text": "조직X"},
+ {"kind": "ORG", "text": "조직Y"},
+ {"kind": "ORG", "text": "조직Z"},
+ {"kind": "CODE", "text": "ORG-X"}
+]}

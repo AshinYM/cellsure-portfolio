@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { ApiError } from '../api/client'
 import type { GapCell, ReasonView, ReviewEvent, Version } from '../api/schema'
-import { missingReasonGapIds, REVIEW_STAGE, reviewStage, unexplainedGapIds } from './reviewStage'
+import { isResubmittable, latestOriginalRevisionIds, NOT_LATEST_TEXT, rejectionGuide, RESUBMIT_TEXT, UPLOAD_ONLY_TEXT, missingReasonGapIds, REVIEW_STAGE, reviewStage, unexplainedGapIds } from './reviewStage'
 
 const version = (over: Partial<Version> = {}): Version => ({
   document_version_id: 'v1', ledger_id: 'l1', file_asset_id: 'f1', cycle_target_id: 't1', document_version_version_no: 1,
@@ -64,4 +64,44 @@ test('회차가 있는 버전이 요청 전인데 갭 비교가 아직 없으면
   expect(reviewStage(version(), [], [], false)).toBe(REVIEW_STAGE.GAPS_NOT_READY)
   expect(reviewStage(version(), [submit('v1')], [], false)).toBe(REVIEW_STAGE.IN_QUEUE)
   expect(reviewStage(version({ cycle_target_id: null }), [], [], false)).toBe(REVIEW_STAGE.IN_QUEUE)
+})
+
+const rejected = (over: Partial<Version> = {}) => version({ document_version_workflow_status: 'REJECTED', ...over })
+
+test('기준 초과 갭이 있는 제출 대상의 최신 반려본은 소명을 고쳐 다시 요청할 수 있다', () => {
+  expect(isResubmittable(rejected(), [rejected()], [gap('g1', true)])).toBe(true)
+})
+
+test('같은 제출 대상에 더 새 버전이 있는 반려본은 다시 요청할 수 없다', () => {
+  const newer = version({ document_version_id: 'v2', document_version_version_no: 2 })
+  const otherTarget = version({ document_version_id: 'v3', document_version_version_no: 3, cycle_target_id: 't2' })
+  expect(isResubmittable(rejected(), [rejected(), newer], [gap('g1', true)])).toBe(false)
+  expect(isResubmittable(rejected(), [rejected(), otherTarget], [gap('g1', true)])).toBe(true)
+})
+
+test('소명할 갭이 없는 반려본(기준 초과 갭 0건, 회차 없는 연초 기준선)과 반려가 아닌 버전은 다시 요청할 수 없다', () => {
+  expect(isResubmittable(rejected(), [rejected()], [gap('g1', false)])).toBe(false)
+  expect(isResubmittable(rejected({ cycle_target_id: null }), [rejected({ cycle_target_id: null })], [gap('g1', true)])).toBe(false)
+  expect(isResubmittable(version(), [version()], [gap('g1', true)])).toBe(false)
+  expect(isResubmittable(version({ document_version_workflow_status: 'SUPERSEDED' }), [], [gap('g1', true)])).toBe(false)
+  expect(isResubmittable(undefined, [], [gap('g1', true)])).toBe(false)
+})
+
+test('검토 요청에는 소명마다 최신 원문 개정만 싣고 정리본은 싣지 않는다', () => {
+  const revision = (id: string, no: number, kind: string) => ({
+    reason_revision_id: id, gap_reason_id: 'r1', reason_revision_revision_no: no, reason_revision_reason_kind: kind, based_on_reason_revision_id: null,
+    reason_revision_content: id, app_user_id: 'u1', reason_revision_written_at: '', reason_revision_submitted_at: null, reason_revision_updated_at: '', reason_revision_row_version: 1,
+  })
+  const edited = { ...reason(['g1']), revisions: [revision('rr1', 1, 'ORIGINAL'), revision('rr2', 2, 'PLANNING'), revision('rr3', 3, 'ORIGINAL')] }
+  const planningOnly = { ...reason([]), revisions: [revision('rr9', 1, 'PLANNING')] }
+  expect(latestOriginalRevisionIds([edited, planningOnly])).toEqual(['rr3'])
+})
+
+test('반려 안내는 재요청 가능, 더 새 버전 있음, 소명할 갭 없음으로 나뉜다', () => {
+  const newer = version({ document_version_id: 'v2', document_version_version_no: 2 })
+  expect(rejectionGuide(rejected(), [rejected()], [gap('g1', true)])).toBe(RESUBMIT_TEXT)
+  expect(rejectionGuide(rejected(), [rejected(), newer], [gap('g1', true)])).toBe(NOT_LATEST_TEXT)
+  expect(rejectionGuide(rejected(), [rejected()], [])).toBe(UPLOAD_ONLY_TEXT)
+  expect(rejectionGuide(rejected({ cycle_target_id: null }), [], [gap('g1', true)])).toBe(UPLOAD_ONLY_TEXT)
+  expect(rejectionGuide(version(), [], [])).toBeNull()
 })

@@ -10,9 +10,15 @@ const NO_MARKS: CellMarks = {}
 
 /** 가상 스크롤이나 셀 표식 변경이 열 너비를 바꾸지 않도록 시트 전체에서 한 번 계산한다. */
 function columnWidths(model: GridModel) {
-  const widths = model.columns.map(() => 92)
+  const original = model.columns.map((column) => {
+    const width = model.columnWidths?.[column]
+    return typeof width === 'number' && Number.isFinite(width) && width > 0 ? width : undefined
+  })
+  const widths = original.map((width) => width ?? 92)
+  if (original.every((width) => width !== undefined)) return [ROW_NUMBER_WIDTH, ...widths]
   for (const { cells } of model.rows) {
     cells.forEach(({ text, numeric }, index) => {
+      if (original[index] !== undefined) return
       const textWidth = [...text.slice(0, 40)].reduce((width, char) => width + (/[^\x00-\x7F]/.test(char) ? 13 : 7), 0)
       widths[index] = Math.min(288, Math.max(widths[index], textWidth + (numeric ? 92 : 18)))
     })

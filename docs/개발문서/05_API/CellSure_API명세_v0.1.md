@@ -348,9 +348,9 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 - 목적: 역할·조직·책임 정·부 지정
 - FN·FR: FN-SY-01, FN-SY-04 / FR-M8-02, FR-M8-03, FR-M8-06
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
-- 권한·열람 범위: 경영기획 담당자: 전체. 경영기획은 자신의 역할도 변경할 수 있다(D-20).
+- 권한·열람 범위: 경영기획은 모든 사용자의 배정을 변경할 수 있으며 자기 역할 변경도 허용한다. 서버는 자기 변경을 포함한 모든 역할·조직·책임 정·부 배정 변경에 최소 인원 검사를 적용한다(D-20).
 - 경로: `PUT /api/v1/users/{app_user_id}/assignment`
-- 담당(안): Infra(안)
+- 담당(안): Infra(안). 최소 인원 검사는 BE의 `UserAssignmentService`가 구현한다.
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
 - UI: UI-02
 
@@ -379,6 +379,13 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 상태 변화: app_users 역할 갱신, organization_members 배정 추가·활성 해제 및 row_version 검사. audit_events 추가. 입력 없는 조직을 암묵 삭제하지 않음.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
+
+서버는 요청 적용 전후의 조직별 활성 책임 정(`PRIMARY`)·부(`BACKUP`) 인원과 전체 활성 경영기획 인원을 각각 비교한다. 아래 중 하나에 해당하면 409 `CONFLICT`로 전체 요청을 거부하며 변경사항을 저장하지 않는다.
+
+- 어느 조직이든 활성 정 또는 부가 감소해 0명이 된다. 조직 담당자의 역할 전환, 담당 해제, 정↔부 전환에도 적용한다.
+- 활성 경영기획이 감소해 2명 미만이 된다.
+
+이미 인원이 부족한 경우 해당 인원을 유지하거나 늘리는 변경은 이 검사에서 허용한다. `error.message`에 어느 조직의 정 또는 부가 비는지, 또는 변경 후 활성 경영기획 인원수를 담는다.
 
 예시 JSON(합성):
 
@@ -1813,6 +1820,8 @@ Q-C13(11/24 확정·11/25 보완). 기준 초과 갭이 있는 같은 회차 제
 ```json
 {"success":false,"data":null,"error":{"code":"REASON_INCOMPLETE","message":"기준 초과 갭의 소명이 누락되었습니다.","details":[{"gap_cell_id":"42"}]},"meta":{}}
 ```
+
+UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸을 한 번만 세고 "소명이 안 붙은 칸 N개"를 표시한다.
 
 예시 JSON(합성):
 
@@ -4278,7 +4287,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-02) | 원장이 다른 버전 사이 항목 대응과 모호한 중복 행의 저장·집계 확정 | API-VE-*, API-GP-* | P M2-9; DR-02 |
 | TBD(D-16) | 세부/요약·연간/월 탐지 단위·중복 합산; UI-12 금액 합계는 근거 없어 미제공 | API-GP-*, API-SY-* | P M2-10; FR-M2-09·16; 화면 6장 |
 | TBD(D-06) | 소명 계정별 요약 금액 원값/차액·상쇄·두 갭 중복 | API-RS-*, API-RV-*, API-GP-* | P M3-6; FR-M3-08 |
-| TBD(D-17) | 다중 소명·전체 선택 범위·개정·승인 시점 고정, 새 버전으로의 자동 승계 | API-RS-*, API-RV-*, API-GP-* | P M3-4·9, FN-RS/RV, R-04·05 |
+| TBD(D-17) | 다중 소명·개정·승인 시점 고정, 새 버전으로의 자동 승계. 전체 선택 범위는 UI-10에서 확정(11/25) | API-RS-*, API-RV-*, API-GP-* | P M3-4·9, FN-RS/RV, R-04·05 |
 | TBD(Q-T8) | 제출 현황에서 갭 계산 전과 기준 초과 갭 0건을 구분하는 방식 | API-SY-02, Submission | UI-09, FR-M3-18 |
 | TBD(Q-T5) | 추가 제출 상태와 메일 링크만 발송은 미채택. 확인 필요 칸의 승인 차단·추가 경고도 미채택 | API-RS-*, API-RV-*, API-NT-*, API-SY-* | P M3-14·9.2; FR-M3-18·22·24 |
 | TBD(D-10) | Ping 발송 시점·묶음·중복·재시도·해제·기준 미만 수동 Ping·설정 적용 시점·ping_rules 하위 키 | API-NT-*, API-RV-*, API-SY-* | P M3-1~3; FN-NT; ERD gap_policies.gap_policy_ping_rules |

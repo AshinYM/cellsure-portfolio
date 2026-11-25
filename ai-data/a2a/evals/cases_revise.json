@@ -1,0 +1,466 @@
+[
+ {
+  "id": "R01",
+  "expected": "NEEDS_REUPLOAD",
+  "label": "다시 올린 버전 없음",
+  "version": "5101",
+  "facts": null,
+  "expected_proposal": null,
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "비용이 좀 줄어서 감소했습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "R02",
+  "expected": "NEEDS_INPUT",
+  "label": "다시 올렸지만 보충 사실 없음",
+  "version": "5101",
+  "facts": null,
+  "expected_proposal": null,
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "비용이 좀 줄어서 감소했습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5102,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6101,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "R03",
+  "expected": "PROPOSED",
+  "label": "다시 올림 + 사실 모두 보충",
+  "version": "5101",
+  "facts": "고객센터 외주 용역 계약(○○서비스) 2월분 청구가 검수 지연으로 3월로 이연됨. 3월에 같은 금액 청구 예정이라 일시적. 1분기·연간 계획 금액 영향 없음.",
+  "expected_proposal": {
+   "version": "5102",
+   "gap_ids": [
+    "6101"
+   ]
+  },
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "비용이 좀 줄어서 감소했습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5102,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6101,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "R04",
+  "expected": "NEEDS_INPUT",
+  "label": "다시 올림 + 원인만 보충(지속성·계획 영향 없음)",
+  "version": "5101",
+  "facts": "고객센터 외주 용역 2월분 청구가 검수 지연으로 이연됨.",
+  "expected_proposal": null,
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [
+     {
+      "content": "비용이 좀 줄어서 감소했습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5102,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6101,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "R05",
+  "expected": "PROPOSED",
+  "label": "갭 2건 + 두 건 사실 모두 보충",
+  "version": "5101",
+  "facts": "고객센터 외주 용역 계약(○○서비스) 2월분 청구가 검수 지연으로 3월로 이연됨. 3월에 같은 금액 청구 예정이라 일시적. 1분기·연간 계획 금액 영향 없음. A2000 증가: 챗봇 라이선스 연 단위 선결제, 연간 계획 반영분이라 연간 영향 없음, 3월부터 미발생.",
+  "expected_proposal": {
+   "version": "5102",
+   "gap_ids": [
+    "6101",
+    "6102"
+   ]
+  },
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     },
+     {
+      "id": 6002,
+      "account": "A2000",
+      "delta": 25400,
+      "rate": 0.112
+     }
+    ],
+    "reasons": [
+     {
+      "content": "비용이 좀 줄어서 감소했습니다.",
+      "gaps": [
+       6001,
+       6002
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5102,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6101,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06
+     },
+     {
+      "id": 6102,
+      "account": "A2000",
+      "delta": 25400,
+      "rate": 0.112
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "R06",
+  "expected": "PROPOSED",
+  "label": "계획 대비 갭 + 사실 모두 보충",
+  "version": "5101",
+  "facts": "고객센터 외주 용역 계약(○○서비스) 2월분 청구가 검수 지연으로 3월로 이연됨. 3월에 같은 금액 청구 예정이라 일시적. 1분기·연간 계획 금액 영향 없음.",
+  "expected_proposal": {
+   "version": "5102",
+   "gap_ids": [
+    "6101"
+   ]
+  },
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6001,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06,
+      "comparison": "PLAN_VS_CURRENT"
+     }
+    ],
+    "reasons": [
+     {
+      "content": "비용이 좀 줄어서 감소했습니다.",
+      "gaps": [
+       6001
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5102,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6101,
+      "account": "A1000",
+      "delta": -22949,
+      "rate": -0.06,
+      "comparison": "PLAN_VS_CURRENT"
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "R07",
+  "expected": "PROPOSED",
+  "label": "[holdout] 다른 계정 2건 + 사실 모두 보충",
+  "holdout": true,
+  "version": "5101",
+  "facts": "A3000 증가: 노후 상담 서버 교체 공사 2월 일괄 집행, 1회성이라 3월 이후 미발생, 연간 계획 반영분이라 연간 영향 없음. A4000 감소: 콜센터 임차 사무실 1개 층 반납으로 임차료 감소, 3월 이후에도 계속, 연간 계획 대비 약 연 255,600천원 절감 예상은 담당자가 확인함.",
+  "expected_proposal": {
+   "version": "5102",
+   "gap_ids": [
+    "6103",
+    "6104"
+   ]
+  },
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6003,
+      "account": "A3000",
+      "delta": 48700,
+      "rate": 0.153
+     },
+     {
+      "id": 6004,
+      "account": "A4000",
+      "delta": -21300,
+      "rate": -0.071
+     }
+    ],
+    "reasons": [
+     {
+      "content": "시스템 비용 변동입니다.",
+      "gaps": [
+       6003,
+       6004
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5102,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 6103,
+      "account": "A3000",
+      "delta": 48700,
+      "rate": 0.153
+     },
+     {
+      "id": 6104,
+      "account": "A4000",
+      "delta": -21300,
+      "rate": -0.071
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "R08",
+  "expected": "NEEDS_REUPLOAD",
+  "label": "[holdout] 사실은 있으나 다시 올린 버전 없음",
+  "holdout": true,
+  "version": "5101",
+  "facts": "노후 상담 서버 교체 공사 2월 일괄 집행, 1회성, 연간 계획 반영분이라 영향 없음.",
+  "expected_proposal": null,
+  "versions": [
+   {
+    "id": 5101,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 6003,
+      "account": "A3000",
+      "delta": 48700,
+      "rate": 0.153
+     }
+    ],
+    "reasons": [
+     {
+      "content": "시스템 비용 변동입니다.",
+      "gaps": [
+       6003
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "원인이 구체적이지 않습니다. 무엇이 왜 줄었는지, 일시적인지 계속되는지, 이후 월·연간 계획에 미치는 영향을 보완해 주세요."
+     }
+    ]
+   }
+  ]
+ }
+]

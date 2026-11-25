@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { addReviewEvent } from '../api/mock/db'
 import { installMockServer } from '../api/mock/server'
@@ -25,4 +25,17 @@ test('계보에서 검토 요청한 버전은 경영기획 검토 단추를 강�
   const link = await reviewLink()
   await screen.findByText(/검토 큐에 있습니다/)
   expect(link.className).toContain('primary')
+})
+
+test('계보의 반려 버전은 최신 반려본이면 소명 보완 재요청을, 아니면 새 버전 업로드를 안내한다', async () => {
+  const server = installMockServer()
+  renderApp('/ledgers/led-b', 'u-b1', server)
+  expect(await screen.findByText(/소명을 보완해 검토를 재요청하세요/)).toBeTruthy()
+})
+
+test('계보에서 최신이 아닌 반려 버전은 새 버전 업로드만 안내한다', async () => {
+  const server = installMockServer()
+  renderApp('/ledgers/led-a', 'u-a1', server)
+  fireEvent.click(await screen.findByRole('button', { name: /^v2/ }))
+  expect(await screen.findByText(/엑셀을 고쳐 새 버전으로 올려야 합니다/)).toBeTruthy()
 })

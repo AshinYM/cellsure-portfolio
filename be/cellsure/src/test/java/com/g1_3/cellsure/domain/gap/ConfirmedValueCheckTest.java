@@ -52,6 +52,16 @@ class ConfirmedValueCheckTest {
         assertThat(changes).isEmpty();
     }
 
+    @Test
+    void 같은_줄_같은_달에_계획과_실적이_함께_있어도_각각_비교한다() {
+        List<Change> changes = ConfirmedValueCheck.compare(
+                List.of(cell(1, "T-01", "PLAN", "100"), cell(2, "T-01", "ACTUAL", "200")),
+                List.of(cell(11, "T-01", "PLAN", "100"), cell(12, "T-01", "ACTUAL", "230")));
+
+        assertThat(changes).extracting(c -> c.baseline().cellValueId(), c -> c.current().cellValueId())
+                .containsExactly(tuple(2L, 12L));
+    }
+
     private static ComparableCell cell(long id, String businessKey, String valueType, String value) {
         return new ComparableCell(businessKey, new CellResponse(id, 1L, id, "E" + id, MAY, MAY.withDayOfMonth(31),
                 "MONTH", valueType, "AMOUNT", "KRW_THOUSAND", value == null ? null : new BigDecimal(value), value,

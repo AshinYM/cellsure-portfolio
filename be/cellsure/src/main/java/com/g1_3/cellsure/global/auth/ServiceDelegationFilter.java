@@ -1,0 +1,137 @@
+package com.g1_3.cellsure.global.auth;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import com.g1_3.cellsure.domain.user.entity.AppUser;
+import com.g1_3.cellsure.domain.user.repository.AppUserRepository;
+import com.g1_3.cellsure.global.error.ErrorCode;
+
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 서비스 계정 대리 인증(CELL-198). 사내 MCP 서버(AX)가 사내 IdP 토큰으로 확인한 사용자 대신 BE를 부른다.
+ * - X-Service-Key: 등록된 서비스 키. 설정(cellsure.auth.service-keys)에는 SHA-256 해시만 둔다
+ * - X-On-Behalf-Of: 대신할 app_user_id. 활성 사용자여야 하고, 권한은 그 사용자 기준 그대로다
+ * - 읽기(GET)만 허용한다. AX의 확정(쓰기)은 사람이 자기 로그인으로 한다(AX 4장)
+ * 키가 틀리면 다른 인증으로 넘어가지 않고 401이다. 키를 보냈다는 것은 서비스로 부르겠다는 뜻이기 때문이다.
+ */
+class ServiceDelegationFilter extends OncePerRequestFilter {
+
+    static final String KEY_HEADER = "X-Service-Key";
+    static final String USER_HEADER = "X-On-Behalf-Of";
+
+    private static final Logger log = LoggerFactory.getLogger(ServiceDelegationFilter.class);
+
+    record DelegatedUser(long appUserId, String service) implements AuthenticatedUser {
+    }
+
+    private final Map<String, byte[]> keyHashes;
+    private final AppUserRepository users;
+    private final JsonMapper jsonMapper;
+
+    ServiceDelegationFilter(Map<String, byte[]> keyHashes, AppUserRepository users, JsonMapper jsonMapper) {
+        this.keyHashes = Map.copyOf(keyHashes);
+        this.users = users;
+        this.jsonMapper = jsonMapper;
+    }
+
+    /** "이름:sha256hex,이름:sha256hex". 형식이 틀리면 시작하지 않는다(잘못 넣은 키가 조용히 무시되지 않게). */
+    static Map<String, byte[]> parseKeys(String config) {
+        Map<String, byte[]> parsed = new LinkedHashMap<>();
+        for (String entry : config.split(",")) {
+            if (entry.isBlank()) {
+                continue;
+            }
+            String[] parts = entry.strip().split(":", 2);
+            if (parts.length != 2 || parts[0].isBlank() || !parts[1].strip().matches("[0-9a-fA-F]{64}")) {
+                throw new IllegalStateException("cellsure.auth.service-keys 형식은 '이름:sha256hex'입니다.");
+            }
+            parsed.put(parts[0].strip(), HexFormat.of().parseHex(parts[1].strip()));
+        }
+        return parsed;
+    }
+
+    static byte[] sha256(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String key = request.getHeader(KEY_HEADER);
+        if (key == null) {
+            chain.doFilter(request, response);
+            return;
+        }
+        Optional<String> service = serviceOf(key);
+        if (service.isEmpty()) {
+            log.warn("서비스 키가 맞지 않음: {} {}", request.getMethod(), request.getRequestURI());
+            reject(response, ErrorCode.UNAUTHENTICATED, "서비스 키가 올바르지 않습니다.");
+            return;
+        }
+        if (!HttpMethod.GET.matches(request.getMethod())) {
+            reject(response, ErrorCode.FORBIDDEN, "서비스 계정은 조회만 할 수 있습니다.");
+            return;
+        }
+        Optional<AppUser> user = parseUserId(request.getHeader(USER_HEADER)).flatMap(users::findById)
+                .filter(AppUser::isActive);
+        if (user.isEmpty()) {
+            reject(response, ErrorCode.UNAUTHENTICATED, "대신할 사용자가 없거나 비활성입니다.");
+            return;
+        }
+        long userId = user.get().getId();
+        // 누가(서비스) 누구를(사용자) 대신해 무엇을 불렀는지. 쿼리 문자열·본문은 남기지 않는다.
+        log.info("서비스 대리 조회: service={} user={} {}", service.get(), userId, request.getRequestURI());
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                new DelegatedUser(userId, service.get()), null, List.of()));
+        chain.doFilter(request, response);
+    }
+
+    /** 등록된 해시와 상수 시간으로 비교한다. 일찍 끝내지 않아 어느 키와 얼마나 맞는지 시간으로 새지 않는다. */
+    private Optional<String> serviceOf(String key) {
+        byte[] hash = sha256(key);
+        String matched = null;
+        for (Map.Entry<String, byte[]> entry : keyHashes.entrySet()) {
+            if (MessageDigest.isEqual(hash, entry.getValue()) && matched == null) {
+                matched = entry.getKey();
+            }
+        }
+        return Optional.ofNullable(matched);
+    }
+
+    private static Optional<Long> parseUserId(String value) {
+        try {
+            return value == null ? Optional.empty() : Optional.of(Long.parseLong(value.strip()));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    private void reject(HttpServletResponse response, ErrorCode code, String message) throws IOException {
+        SecurityConfig.writeError(response, jsonMapper, code, message);
+    }
+}
