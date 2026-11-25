@@ -54,6 +54,7 @@ class GatewayTest(unittest.TestCase):
         r = self.post(self.client("REAL", local=None))
 
         self.assertEqual((r.status_code, r.json()["error"]["code"]), (503, "local_model_unavailable"))
+        self.assertEqual(r.headers["x-should-retry"], "false")   # 클라이언트가 같은 거절을 다시 받지 않게
         self.assertEqual(self.sent, [])
 
     def test_요청으로_등급을_올릴_수는_있지만_낮출_수는_없다(self):
