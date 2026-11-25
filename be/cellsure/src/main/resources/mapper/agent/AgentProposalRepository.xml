@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- Agent 제안(CELL-200). jsonb는 ::text로 바꿔 JsonNodeTypeHandler가 읽고, 쓸 때는 ::jsonb로 넣는다. -->
+<mapper namespace="com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository">
+
+    <sql id="columns">
+        agent_proposal_id, agent_proposal_kind, agent_proposal_status, owner_app_user_id, agent_proposal_proposed_by,
+        agent_proposal_summary, document_version_id, collection_cycle_id,
+        agent_proposal_payload::text as agent_proposal_payload,
+        agent_proposal_final_payload::text as agent_proposal_final_payload,
+        agent_proposal_result::text as agent_proposal_result,
+        agent_proposal_created_at, agent_proposal_decided_at, decided_by_app_user_id, agent_proposal_row_version
+    </sql>
+
+    <select id="insert" resultType="long" flushCache="true" useCache="false">
+        insert into agent_proposals (agent_proposal_kind, owner_app_user_id, agent_proposal_proposed_by,
+                                     agent_proposal_summary, document_version_id, collection_cycle_id,
+                                     agent_proposal_payload)
+        values (#{row.kind}, #{row.ownerId}, #{row.proposedBy}, #{row.summary}, #{row.documentVersionId,jdbcType=BIGINT},
+                #{row.collectionCycleId,jdbcType=BIGINT}, cast(#{row.payload} as jsonb))
+        returning agent_proposal_id
+    </select>
+
+    <select id="findById" resultType="com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository$AgentProposalRow">
+        select <include refid="columns"/> from agent_proposals where agent_proposal_id = #{id}
+    </select>
+
+    <select id="findByIdForUpdate" flushCache="true" useCache="false" resultType="com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository$AgentProposalRow">
+        select <include refid="columns"/> from agent_proposals where agent_proposal_id = #{id} for update
+    </select>
+
+    <select id="cycleExists" resultType="_boolean">
+        select exists (select 1 from collection_cycles where collection_cycle_id = #{cycleId})
+    </select>
+
+    <select id="findByOwner" resultType="com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository$AgentProposalRow">
+        select <include refid="columns"/> from agent_proposals
+        where owner_app_user_id = #{ownerId}
+        <if test="status != null">and agent_proposal_status = #{status}</if>
+        order by agent_proposal_id
+    </select>
+
+    <update id="decide">
+        update agent_proposals
+        set agent_proposal_status = #{status}, decided_by_app_user_id = #{decidedBy},
+            agent_proposal_final_payload = cast(#{finalPayload,jdbcType=OTHER} as jsonb),
+            agent_proposal_result = cast(#{result,jdbcType=OTHER} as jsonb),
+            agent_proposal_decided_at = #{decidedAt}, agent_proposal_row_version = agent_proposal_row_version + 1
+        where agent_proposal_id = #{id} and agent_proposal_status = 'PENDING'
+    </update>
+</mapper>
