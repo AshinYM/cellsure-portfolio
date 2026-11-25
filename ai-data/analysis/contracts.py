@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
@@ -105,3 +105,289 @@ class ExplanationDoc(BaseModel):
     doc_id: NonEmpty
     text: NonEmpty
     metadata: ExplanationMeta
+
+
+# =====================================================================
+# 담당 B 확장 계약 (태깅 · 클러스터링 · 리포트 R · P2 선제 예약)
+# =====================================================================
+
+
+class ReasonTag(str, Enum):
+    """닫힌 표준 사유 태그 (10개 + OTHER). LLM 태깅 출력에 강제한다."""
+
+    SALES_PERFORMANCE = "#매출_영업변동"
+    PROMOTION_MKT = "#마케팅_프로모션"
+    HEADCOUNT_LABOR = "#인건비_채용변동"
+    OUTSOURCING_FEE = "#외주_용역수수료"
+    IT_INFRA_COST = "#IT_인프라비용"
+    OVERHEAD_ADMIN = "#일반경비_운영비"
+    TIMING_DEFER = "#시점차_이연"
+    SEASONAL_CALENDAR = "#계절성_캘린더"
+    ONE_OFF_ACCOUNTING = "#일회성_회계조정"
+    PLAN_ASSUMPTION = "#계획가정_오차"
+    OTHER = "#기타_보완필요"
+
+
+class ImpactNature(str, Enum):
+    """재무 영향 지속성 직교 속성 (P1 태깅 · P2 일시/구조 판별 공용)."""
+
+    RECURRING = "구조적_경상"
+    TIMING = "시점차_이연"
+    ONE_OFF = "일회성"
+    UNKNOWN = "판단불가"
+
+
+class ClusterScope(str, Enum):
+    """클러스터 조직 확산 등급."""
+
+    ENTERPRISE_COMMON = "ENTERPRISE_COMMON"
+    LOCAL_ISSUE = "LOCAL_ISSUE"
+
+
+class BaselineChoice(str, Enum):
+    """리포트 ② 추천 비교 기준."""
+
+    PLAN = "PLAN"
+    YOY = "YOY"
+    MULTI_MONTH_SUM = "MULTI_MONTH_SUM"
+
+
+class CellKey(BaseModel):
+    """P1 표준 셀 복합 식별 키 (BE gap_cell_id 연동 전까지 사용)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    org_id: NonEmpty
+    account_code: NonEmpty
+    year_month: YearMonth
+
+
+class TaggingResult(BaseModel):
+    """LLM `#tagging` Structured Output 1건 결과 (근거 우선 필드 순서)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    doc_id: NonEmpty
+    evidence_quote: str
+    normalized_cause: NonEmpty
+    primary_tag: ReasonTag
+    secondary_tags: tuple[ReasonTag, ...] = ()
+    impact_nature: ImpactNature
+    needs_followup: bool
+    followup_reason: str | None = None
+
+    @model_validator(mode="after")
+    def _check_tagging_consistency(self) -> "TaggingResult":
+        if len(self.secondary_tags) > 2:
+            raise ValueError("secondary_tags는 최대 2개까지 허용됩니다")
+        if len(set(self.secondary_tags)) != len(self.secondary_tags):
+            raise ValueError("secondary_tags에 중복 태그가 있습니다")
+        if self.primary_tag in self.secondary_tags:
+            raise ValueError("secondary_tags에는 primary_tag를 중복 포함할 수 없습니다")
+        if self.primary_tag is ReasonTag.TIMING_DEFER and self.impact_nature is not ImpactNature.TIMING:
+            raise ValueError("TIMING_DEFER 태그는 impact_nature가 TIMING이어야 합니다")
+        if self.needs_followup:
+            if not self.followup_reason or not self.followup_reason.strip():
+                raise ValueError("needs_followup=True이면 followup_reason이 필요합니다")
+        elif self.followup_reason is not None:
+            raise ValueError("needs_followup=False이면 followup_reason은 None이어야 합니다")
+        return self
+
+
+class ClusterGroup(BaseModel):
+    """임베딩 클러스터링 + 조직 확산 게이트 결과 1그룹."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    cluster_id: NonEmpty
+    scope: ClusterScope
+    title: NonEmpty
+    common_cause: NonEmpty
+    primary_tag: ReasonTag
+    impact_nature: ImpactNature
+    org_ids: tuple[NonEmpty, ...]
+    org_names: tuple[NonEmpty, ...]
+    doc_ids: tuple[NonEmpty, ...]
+    cell_keys: tuple[CellKey, ...]
+    total_abs_gap: StrictInt
+    max_org_gap_share: Decimal
+
+    @model_validator(mode="after")
+    def _check_cluster_bounds(self) -> "ClusterGroup":
+        if self.total_abs_gap < 0:
+            raise ValueError("total_abs_gap은 0 이상이어야 합니다")
+        if not (Decimal("0") <= self.max_org_gap_share <= Decimal("1")):
+            raise ValueError("max_org_gap_share는 0~1 범위여야 합니다")
+        if len(set(self.cell_keys)) != len(self.cell_keys):
+            raise ValueError("cell_keys는 중복 제거된 고유 셀 키 목록이어야 합니다")
+        return self
+
+
+# ---------- P2 선제 예약 모델 (금액 정합성 검증) ----------
+
+
+class AmountUnit(str, Enum):
+    KRW_THOUSAND = "KRW_THOUSAND"
+    KRW_MILLION = "KRW_MILLION"
+    KRW_100M = "KRW_100M"
+    KRW_TRILLION = "KRW_TRILLION"
+
+
+class AmountDirection(str, Enum):
+    INCREASE = "INCREASE"
+    DECREASE = "DECREASE"
+    NEUTRAL = "NEUTRAL"
+
+
+class MentionedAmountItem(BaseModel):
+    """P2: 소명 본문에서 LLM이 추출한 금액 항목 (천원 환산은 Python 담당)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    raw_text: NonEmpty
+    amount_str: NonEmpty
+    unit: AmountUnit
+    direction: AmountDirection
+    is_duplicate_or_subtotal: bool
+    normalized_krw_thousand: StrictInt | None = None
+
+
+class ReconciliationStatus(str, Enum):
+    MATCHED = "MATCHED"
+    UNDER_EXPLAINED = "UNDER_EXPLAINED"
+    OVER_EXPLAINED = "OVER_EXPLAINED"
+    NO_AMOUNT_MENTIONED = "NO_AMOUNT_MENTIONED"
+
+
+class ReconciliationSummary(BaseModel):
+    """P2: Python이 계산한 소명 금액 정합성 판정 결과 (천원 정수)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    target_gap: StrictInt
+    explained_sum: StrictInt
+    unexplained_gap: StrictInt
+    coverage_rate: Decimal | None = None
+    status: ReconciliationStatus
+
+
+# ---------- 리포트 R (전사 월간 3단 레이아웃 + 슬롯 바인딩) ----------
+
+
+class SlotDirection(str, Enum):
+    UP = "UP"
+    DOWN = "DOWN"
+    FLAT = "FLAT"
+
+
+class SlotFavorability(str, Enum):
+    FAVORABLE = "FAVORABLE"
+    UNFAVORABLE = "UNFAVORABLE"
+    NEUTRAL = "NEUTRAL"
+
+
+class BoundSlot(BaseModel):
+    """리포트 수치 환각 0% 보장을 위한 사전 확정 슬롯."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    slot_id: NonEmpty
+    formatted: NonEmpty
+    amount_krw_thousand: StrictInt | None = None
+    rate_decimal: Decimal | None = None
+    unit: NonEmpty
+    numeric_direction: SlotDirection
+    business_favorability: SlotFavorability
+    semantic_hint: NonEmpty
+    required: bool = False
+
+
+class ThreeTierSummaryRow(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    metric_name: NonEmpty
+    base_amount: StrictInt
+    curr_amount: StrictInt
+    gap_amount: StrictInt
+    gap_rate: Decimal | None
+
+
+class TopGapSummaryRow(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    org_id: NonEmpty
+    org_name: NonEmpty
+    sheet_type: SheetType
+    account_code: NonEmpty
+    account_name: NonEmpty
+    base_amount: StrictInt
+    curr_amount: StrictInt
+    gap_amount: StrictInt
+    gap_rate: Decimal | None
+
+
+class ContribSummaryRow(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    label: NonEmpty
+    count: StrictInt
+    count_share_pct: Decimal
+    abs_amount: StrictInt
+    amount_share_pct: Decimal
+
+
+class TagAggregateRow(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tag: ReasonTag
+    doc_count: StrictInt
+    total_abs_gap: StrictInt
+
+
+class ReportSection1Gap(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    three_tier: tuple[ThreeTierSummaryRow, ...]
+    top_gaps: tuple[TopGapSummaryRow, ...]
+    contrib_by_org_account: tuple[ContribSummaryRow, ...]
+    narrative_bullets: tuple[NonEmpty, ...]
+
+
+class ReportSection2Trend(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    recommended_baseline: BaselineChoice
+    baseline_reason_code: NonEmpty
+    business_days: StrictInt
+    prev_year_business_days: StrictInt
+    business_days_diff: StrictInt
+    yoy_rate: Decimal | None = None
+    qoq_rate: Decimal | None = None
+    narrative_bullets: tuple[NonEmpty, ...]
+
+
+class ReportSection3Insights(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tag_aggregates: tuple[TagAggregateRow, ...]
+    common_clusters: tuple[ClusterGroup, ...]
+    local_clusters: tuple[ClusterGroup, ...]
+    followup_doc_ids: tuple[NonEmpty, ...]
+    narrative_bullets: tuple[NonEmpty, ...]
+
+
+class ReportR(BaseModel):
+    """전사 월간 손익 갭 요약 리포트 R 최종 산출물 (JSON + Markdown)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    year_month: YearMonth
+    comparison_kind: Literal["PLAN_VS_CURRENT"] = "PLAN_VS_CURRENT"
+    executive_headline: NonEmpty
+    section1_gap_summary: ReportSection1Gap
+    section2_trend_baseline: ReportSection2Trend
+    section3_reason_insights: ReportSection3Insights
+    slots: dict[str, BoundSlot]
+    verification_passed: bool
+    used_fallback: bool
+    markdown: NonEmpty

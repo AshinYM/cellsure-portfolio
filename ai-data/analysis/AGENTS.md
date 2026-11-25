@@ -22,7 +22,7 @@
 
 ## 2. LLM · 임베딩 API 호출 하네스 (유연성 + 비용 안전장치)
 
-팀 공용 LLM 예산은 **월 $350**입니다.
+팀 공용 LLM 예산은 **기본 월 $350 (필요 시 $350 추가 요청 가능, 최대 월 $700)**입니다.
 **억지로 "무조건 1회 호출"에 모든 로직을 욱여넣어 품질을 망치지 않되, 비용 폭주와 무한 호출은 코드 수준에서 반드시 차단합니다.**
 
 ### 허용되는 다회 호출 (과도한 경직 방지)
@@ -82,7 +82,7 @@
    - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`
    - **공동 합의 파일:** `contracts.py`, `llm_client.py` (변경 시 상대방과 먼저 합의)
 2. **브랜치 · PR · 결함 기록:**
-   - 개인 작업은 `origin/ai-analysis`에서 `feat/ai-data-analysis-작업명`(신규 분석 트랙 Jira 티켓 발급 시 `feat/CELL-번호-ai-data-analysis-작업명`) 브랜치를 따서 작업하고 `ai-analysis`로 PR합니다. 발급 전 기존 티켓 키를 임의로 붙이지 않습니다.
+   - 개인 작업은 `origin/ai-analysis`에서 `feat/CELL-번호-analysis-작업명`(Jira 티켓 미지정 시 `feat/analysis-작업명`) 브랜치를 따서 작업하고 `ai-analysis`로 PR합니다. (`feat/ai-data-analysis-...` 형식은 훅이 `ai-data` 파트로 읽으므로 사용하지 않습니다.)
    - `ai-analysis`·`ai-data`·`main`에 직접 커밋·푸시하지 않습니다.
    - 테스트·빌드 실패나 실행 환경/동작 오류를 찾아 고쳤을 때는 루트 `AGENTS.md` 10장에 따라 `docs/결함조치/ai-data.md`에 기록하고 같은 PR에 올립니다.
    - 커밋·푸시·PR 생성은 사람이 요청했을 때만 실행합니다.
