@@ -53,7 +53,8 @@ def notify(action):
     """7장: 제출이 확정되면 부서 Agent가 경영기획 Agent에 A2A로 알린다. 알림 실패는 제출을 되돌리지 않는다."""
     from .dept_notify import notify_reason_submitted
     try:
-        task = notify_reason_submitted(action["final_payload"]["document_version_id"], action["result"]["gap_reason_id"])
+        task = notify_reason_submitted(action["final_payload"]["document_version_id"], action["result"]["gap_reason_id"],
+                                       user_id=action["owner_user_id"])
         print(f"경영기획 Agent에 알림 → Task {task['id'][:8]} ({task['status']['state']})")
     except OSError as e:
         print(f"경영기획 Agent 알림 실패(제출은 완료됨): {e}", file=sys.stderr)
@@ -65,7 +66,7 @@ def notify_rejected(action):
     try:
         task = notify_reason_rejected(action["final_payload"]["document_version_id"])
         print(f"부서 Agent에 반려 알림 → Task {task['id'][:8]} ({task['status']['state']})")
-    except OSError as e:
+    except (OSError, LookupError) as e:   # 등록부 없음·부서 못 찾음 포함
         print(f"부서 Agent 알림 실패(반려는 완료됨): {e}", file=sys.stderr)
 
 

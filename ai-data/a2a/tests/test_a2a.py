@@ -1,11 +1,18 @@
 """A2A 최소 구현 시험. 가짜 handler로 Agent Card·message/send·tasks/get·상태 전이를 본다(모델·BE 없이)."""
 
+import asyncio
 import time
 import unittest
 
 from starlette.testclient import TestClient
 
 from cellsure_ax import a2a, dept_agent, planner_agent
+
+DEPT_X = {"slug": "9001", "organization_id": "9001", "organization_key": "X01", "organization_name": "조직X",
+          "division_name": "사업부가", "headquarters": ["실본부가", "실본부나"], "team_count": 5,
+          "user_id": "8001", "ledger_ids": ["7001"]}
+DEPT_Y = {"slug": "9002", "organization_id": "9002", "organization_key": "X02", "organization_name": "조직Y",
+          "division_name": None, "headquarters": [], "team_count": 0, "user_id": None, "ledger_ids": ["7002"]}
 
 
 def rpc(client, method, params):
@@ -72,10 +79,38 @@ class A2ATest(unittest.TestCase):
 
 
     def test_부서_Agent는_반려_이벤트가_아니면_거절한다(self):
-        with TestClient(dept_agent.server.app()) as c:
+        with TestClient(dept_agent.create_app([DEPT_X], "http://t")) as c:
             msg = a2a.message([a2a.data_part({"event": "REASON_SUBMITTED", "document_version_id": "1"})])
-            done = wait(c, rpc(c, "message/send", {"message": msg})["result"]["id"])
+            res = c.post("/dept/9001/", json={"jsonrpc": "2.0", "id": "1", "method": "message/send",
+                                              "params": {"message": msg}}).json()["result"]
+            for _ in range(50):
+                done = c.post("/dept/9001/", json={"jsonrpc": "2.0", "id": "2", "method": "tasks/get",
+                                                   "params": {"id": res["id"]}}).json()["result"]
+                if done["status"]["state"] in a2a.TERMINAL:
+                    break
         self.assertEqual(done["status"]["state"], "rejected")
+
+    def test_부서마다_Agent_Card가_따로_있다(self):
+        with TestClient(dept_agent.create_app([DEPT_X, DEPT_Y], "http://t")) as c:
+            x = c.get("/dept/9001/.well-known/agent-card.json").json()
+            y = c.get("/dept/9002/.well-known/agent-card.json").json()
+            index = c.get("/dept/").json()
+        self.assertEqual(x["name"], "CellSure 부서 Agent · 사업부가 (조직X)")
+        self.assertIn("실본부 2개·팀 5개", x["description"])
+        self.assertEqual(x["url"], "http://t/dept/9001/")
+        self.assertEqual(y["name"], "CellSure 부서 Agent · 조직Y")   # 엑셀에 없는 조직은 BE 이름만
+        self.assertEqual([a["url"] for a in index], ["http://t/dept/9001/", "http://t/dept/9002/"])
+
+    def test_부서_Agent는_다른_부서_원장의_버전을_거절한다(self):
+        class FakeApi:
+            def __init__(self, user): self.user = user
+            def get(self, path): return {"version": {"ledger_id": "7002"}}
+        agent = dept_agent.DeptAgent(DEPT_X, "http://t", api_factory=FakeApi)
+        task = {"status": {}}
+        msg = a2a.message([a2a.data_part({"event": "REASON_REJECTED", "document_version_id": "55"})])
+        asyncio.run(agent.handle(task, msg))
+        self.assertEqual(task["status"]["state"], "rejected")
+        self.assertIn("원장이 아닙니다", task["status"]["message"]["parts"][0]["text"])
 
     def test_소명_보완_Agent는_결정_도구를_쓰지_못한다(self):
         self.assertIn("get_review_history", dept_agent.REVISER_TOOLS)

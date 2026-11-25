@@ -1,4 +1,10 @@
-"""7장: 부서 Agent (A2A 서버). 경영기획 Agent가 보낸 '소명 반려됨'을 받아 소명 보완 Agent를 돌린다(화이트보드 3).
+"""7·9장: 부서 Agent들 (A2A 서버). 경영기획 Agent가 보낸 '소명 반려됨'을 받아 소명 보완 Agent를 돌린다(화이트보드 3).
+
+부서마다 Agent가 하나씩 있다(9장). 한 프로세스가 등록부(var/departments.json)의 부서마다
+  /dept/<조직 ID>/.well-known/agent-card.json   그 부서 Agent의 Card(이름 = 엑셀 조직코드의 사업부명)
+  /dept/<조직 ID>/                             그 부서 Agent의 JSON-RPC
+  /dept/                                       부서 Agent 목록(A2A 표준 아님 — 찾기 편하게 둔 색인)
+를 연다. 각 Agent는 자기 부서 담당자 권한으로만 BE를 부르고, 다른 부서 버전의 요청은 거절한다.
 
 BE 규칙: 반려된 버전에는 소명을 다시 쓸 수 없다. 보완 = 같은 회차에 파일을 다시 올린 새 버전에 소명을 다시 쓰는 것.
 그래서 소명 보완 Agent는
@@ -6,7 +12,8 @@ BE 규칙: 반려된 버전에는 소명을 다시 쓸 수 없다. 보완 = 같�
   2) 담당자만 아는 사실이 빠졌으면 지어내지 않고 [확인 필요: …]로 두고 질문을 돌려준다.
   3) 다시 올린 검토 대기 버전이 있고 확인 필요가 없으면 그 버전에 제출을 '제안'한다(담당자 확인 대기).
 
-실행: AX_DEPT_USER_ID=1364 python -m cellsure_ax.dept_agent   (http://127.0.0.1:8791)
+실행: python -m cellsure_ax.departments <첨부1 엑셀>   # 등록부 만들기
+      python -m cellsure_ax.dept_agent                    # http://127.0.0.1:8791/dept/
 """
 
 import json
@@ -15,20 +22,22 @@ import re
 
 import uvicorn
 
-from . import a2a, tools
-from .cellsure_api import CellSureApi
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Mount, Route
+
+from . import a2a, departments, tools
+from .cellsure_api import ApiError, CellSureApi
 from .guardrails import check_claims, proposals as real_proposals
 from .step03_mcp_agent import run
 
 PORT = int(os.environ.get("AX_DEPT_PORT", 8791))
-URL = f"http://127.0.0.1:{PORT}/"
-DEPT_USER = os.environ.get("AX_DEPT_USER_ID", "")
+BASE_URL = os.environ.get("AX_DEPT_BASE_URL", f"http://127.0.0.1:{PORT}")
 
-REVISER_NAME = "dept-agent/reason-reviser"
 REVISER_TOOLS = {"list_open_submissions", "get_gaps", "get_reasons", "get_review_history", "list_my_pending",
                  "propose_reason_submission"}
 
-REVISER_PROMPT = """너는 CellSure 부서 담당자를 돕는 '소명 보완' Agent다. 경영기획이 소명을 반려했다.
+REVISER_PROMPT = """너는 CellSure {dept} 부서 담당자를 돕는 '소명 보완' Agent다. 경영기획이 소명을 반려했다.
 CellSure 규칙: 반려된 버전에는 소명을 다시 쓸 수 없고, 같은 회차에 파일을 다시 올린 새 버전에 소명을 쓴다.
 
 할 일
@@ -48,19 +57,6 @@ CellSure 규칙: 반려된 버전에는 소명을 다시 쓸 수 없고, 같은 
 
 한국어로 쓴다."""
 
-CARD = a2a.agent_card(
-    name="CellSure 부서 Agent",
-    description="부서 담당자를 대신해 반려된 소명의 보완 초안을 준비한다. 제출은 담당자가 확정한다.",
-    url=URL,
-    skills=[{
-        "id": "revise_reason",
-        "name": "소명 보완",
-        "description": "반려 사유를 반영한 보완 소명 초안을 만들고, 필요한 정보를 묻거나 재제출을 제안한다.",
-        "tags": ["cellsure", "gap", "reason"],
-        "examples": ['{"event": "REASON_REJECTED", "document_version_id": "1500"}'],
-    }],
-)
-
 
 def status_of(answer):
     if re.search(r"상태:\s*제안함", answer or ""):
@@ -70,45 +66,89 @@ def status_of(answer):
     return "NEEDS_INPUT"
 
 
-async def handle(task, msg):
-    data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
-    if not data or data.get("event") != "REASON_REJECTED" or not data.get("document_version_id"):
-        a2a.set_state(task, "rejected", "REASON_REJECTED 이벤트와 document_version_id가 필요합니다.")
-        return
-    if not DEPT_USER:
-        a2a.set_state(task, "failed", "AX_DEPT_USER_ID가 설정되지 않았습니다.")
-        return
-
-    version = data["document_version_id"]
-    # 꼭 필요한 맥락은 Agent가 도구를 부르길 기대하지 않고 코드가 먼저 읽어 넘긴다(8장).
-    # 7장 시연에서 Agent가 get_review_history를 부르지 않고 반려 사유 없이 보완했다.
-    api = CellSureApi(DEPT_USER)
-    rejections = [e for e in tools.get_review_history(api, version) if e["action"] == "REJECT"]
-    previous = tools.get_reasons(api, version)
-    context = json.dumps({"rejection": rejections[-1] if rejections else None, "previous_reasons": previous},
-                         ensure_ascii=False)
-    out = await run(f"버전 {version}의 소명이 반려됐다. 반려 사유를 반영해 보완해라.\n반려 정보와 이전 소명: {context}",
-                    DEPT_USER,
-                    system_prompt=REVISER_PROMPT, agent_name=REVISER_NAME, allowed_tools=REVISER_TOOLS, verbose=True)
-    proposals = real_proposals(out["trace"])
-    a2a.add_artifact(task, "revision_draft", [
-        a2a.text_part(out["answer"] or out.get("error", "")),
-        a2a.data_part({"rejected_document_version_id": version,
-                       # 상태도 답이 아니라 실제 제안 여부로 정한다
-                       "status": "PROPOSED" if proposals else status_of(out["answer"]).replace("PROPOSED", "NEEDS_INPUT"),
-                       "proposed_on": proposals[-1]["args"]["document_version_id"] if proposals else None,
-                       "pending_id": proposals[-1]["pending_id"] if proposals else None,
-                       "warnings": check_claims(out["answer"], out["trace"]),
-                       "tool_calls": [t["tool"] for t in out["trace"]]}),
-    ])
+def card_for(dept, base_url=BASE_URL):
+    name = departments.display_name(dept)
+    scope = f" 실본부 {len(dept['headquarters'])}개·팀 {dept['team_count']}개." if dept.get("team_count") else ""
+    return a2a.agent_card(
+        name=f"CellSure 부서 Agent · {name}",
+        description=f"{name} 담당자를 대신해 반려된 소명의 보완 초안을 준비한다.{scope} 제출은 담당자가 확정한다.",
+        url=f"{base_url}/dept/{dept['slug']}/",
+        skills=[{
+            "id": "revise_reason",
+            "name": "소명 보완",
+            "description": "반려 사유를 반영한 보완 소명 초안을 만들고, 필요한 정보를 묻거나 재제출을 제안한다(담당자 확인 필요).",
+            "tags": ["cellsure", "gap", "reason"],
+            "examples": ['{"event": "REASON_REJECTED", "document_version_id": "<반려된 버전>"}'],
+        }],
+    )
 
 
-server = a2a.A2AServer(CARD, handle)
+class DeptAgent:
+    """부서 하나 = 부서 Agent 하나. 담당자·원장·Card가 부서마다 다르다."""
+
+    def __init__(self, dept, base_url=BASE_URL, api_factory=CellSureApi):
+        self.dept = dept
+        self.card = card_for(dept, base_url)
+        self.api_factory = api_factory
+        self.server = a2a.A2AServer(self.card, self.handle)
+
+    async def handle(self, task, msg):
+        data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
+        if not data or data.get("event") != "REASON_REJECTED" or not data.get("document_version_id"):
+            a2a.set_state(task, "rejected", "REASON_REJECTED 이벤트와 document_version_id가 필요합니다.")
+            return
+        user = self.dept.get("user_id")
+        if not user:
+            a2a.set_state(task, "failed", f"{departments.display_name(self.dept)}에 부서 담당자(PRIMARY)가 없습니다.")
+            return
+
+        version = data["document_version_id"]
+        api = self.api_factory(user)
+        # 자기 부서 원장의 버전만 받는다. 잘못 온 알림을 다른 부서 담당자 권한으로 처리하지 않게.
+        try:
+            ledger_id = api.get(f"/versions/{version}/gaps")["version"]["ledger_id"]
+        except ApiError as e:   # 다른 부서 버전이면 BE가 권한 오류를 낸다
+            ledger_id = f"조회 불가({e.status})"
+        if str(ledger_id) not in self.dept["ledger_ids"]:
+            a2a.set_state(task, "rejected", f"버전 {version}은 {departments.display_name(self.dept)} 원장이 아닙니다.")
+            return
+
+        # 꼭 필요한 맥락은 Agent가 도구를 부르길 기대하지 않고 코드가 먼저 읽어 넘긴다(8장).
+        rejections = [e for e in tools.get_review_history(api, version) if e["action"] == "REJECT"]
+        previous = tools.get_reasons(api, version)
+        context = json.dumps({"rejection": rejections[-1] if rejections else None, "previous_reasons": previous},
+                             ensure_ascii=False)
+        out = await run(f"버전 {version}의 소명이 반려됐다. 반려 사유를 반영해 보완해라.\n반려 정보와 이전 소명: {context}",
+                        user, system_prompt=REVISER_PROMPT.format(dept=departments.display_name(self.dept)),
+                        agent_name=f"dept-agent/{self.dept['slug']}/reason-reviser",
+                        allowed_tools=REVISER_TOOLS, verbose=True)
+        proposals = real_proposals(out["trace"])
+        a2a.add_artifact(task, "revision_draft", [
+            a2a.text_part(out["answer"] or out.get("error", "")),
+            a2a.data_part({"department": departments.display_name(self.dept),
+                           "rejected_document_version_id": version,
+                           # 상태도 답이 아니라 실제 제안 여부로 정한다
+                           "status": "PROPOSED" if proposals else status_of(out["answer"]).replace("PROPOSED", "NEEDS_INPUT"),
+                           "proposed_on": proposals[-1]["args"]["document_version_id"] if proposals else None,
+                           "pending_id": proposals[-1]["pending_id"] if proposals else None,
+                           "warnings": check_claims(out["answer"], out["trace"]),
+                           "tool_calls": [t["tool"] for t in out["trace"]]}),
+        ])
+
+
+def create_app(depts, base_url=BASE_URL, api_factory=CellSureApi):
+    agents = [DeptAgent(d, base_url, api_factory) for d in depts]
+    index = lambda r: JSONResponse([a.card for a in agents])
+    return Starlette(routes=[Route("/dept/", index)] +
+                     [Mount(f"/dept/{a.dept['slug']}", app=a.server.app()) for a in agents])
 
 
 def main():
-    print(f"부서 Agent: {URL} (부서 사용자 {DEPT_USER or '미설정'}), 도구 {sorted(REVISER_TOOLS)}")
-    uvicorn.run(server.app(), host="127.0.0.1", port=PORT)
+    depts = departments.load()
+    print(f"부서 Agent {len(depts)}개: {BASE_URL}/dept/")
+    for d in depts:
+        print(f"  /dept/{d['slug']}/  {departments.display_name(d)}  담당자 {d['user_id'] or '없음'}  원장 {d['ledger_ids']}")
+    uvicorn.run(create_app(depts), host="127.0.0.1", port=PORT)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,8 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 5 | AI Gateway: Agent 키 인증, 데이터 등급 라우팅(실데이터는 로컬 모델만), 모델 별칭, 호출 기록·한도 | `cellsure_ax/gateway.py` |
 | 7 | A2A: 부서 Agent가 소명 제출 확정 후 경영기획 Agent에 알림 → 소명 검토 Agent가 승인·반려 제안(경영기획 담당자 확인) | `cellsure_ax/a2a.py`, `planner_agent.py`, `dept_notify.py` |
 | 8 | 반려 → 부서 Agent에 A2A 알림 → 소명 보완 Agent. 가드레일: 제안 도구 입구 검사(검토 대기 버전·갭 ID·[확인 필요]), 답이 아니라 도구 기록으로 제안 확인, 필수 맥락은 코드가 먼저 읽기 | `cellsure_ax/dept_agent.py`, `planner_notify.py`, `guardrails.py` |
-| 6, 9~ | 프레임워크 비교, 평가 | 예정 |
+| 9 | 부서별 부서 Agent: 엑셀 조직코드 시트 + BE 조직·담당자·원장으로 부서 등록부를 만들고, 부서마다 Agent Card·담당자 권한을 따로 둔다. 반려 알림은 버전 → 원장 → 조직으로 그 부서 Agent에만 간다 | `cellsure_ax/departments.py`, `dept_agent.py`, `planner_notify.py` |
+| 6, 10~ | 프레임워크 비교, 평가 | 예정 |
 
 ## 준비
 
@@ -63,9 +64,11 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<Agent 키> AX_MODEL=ax-
 # 7단계: 경영기획 Agent(A2A 서버, 터미널 4). LLM은 Gateway를 거친다
 OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<경영기획 Agent 키> AX_MODEL=ax-default AX_PLANNER_USER_ID=<경영기획 id> \
   .venv/bin/python -m cellsure_ax.planner_agent                    # http://127.0.0.1:8790, Agent Card: /.well-known/agent-card.json
-# 8단계: 부서 Agent(A2A 서버, 터미널 5). 경영기획 담당자가 반려를 confirm하면 자동으로 반려 알림
-OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MODEL=ax-default AX_DEPT_USER_ID=<부서 담당 id> \
-  .venv/bin/python -m cellsure_ax.dept_agent                       # http://127.0.0.1:8791
+# 8·9단계: 부서 Agent들(A2A 서버, 터미널 5). 먼저 부서 등록부를 만든다(var/departments.json, git 제외)
+.venv/bin/python -m cellsure_ax.departments <조직코드 시트가 있는 첨부1 엑셀> --planner <경영기획 id>
+OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MODEL=ax-default \
+  .venv/bin/python -m cellsure_ax.dept_agent                       # 목록 http://127.0.0.1:8791/dept/, 부서별 /dept/<조직 id>/
+# 경영기획 담당자가 반려를 confirm하면 그 버전의 부서 Agent에 자동으로 반려 알림
 # 부서 담당자가 소명 제출을 confirm하면 자동으로 A2A 알림. 직접 보내려면:
 .venv/bin/python -m cellsure_ax.dept_notify <버전 id> --wait
 .venv/bin/python -m cellsure_ax.confirm_cli --user <경영기획 id> list      # 경영기획 담당자가 승인·반려 제안 확인
@@ -82,4 +85,5 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MO
 - **확정 도구는 MCP에 두지 않는다.** Agent는 `propose_*`로 확인 대기만 만들고, 확정은 사람이 `confirm_cli`(이후 FE)로 한다. 확인 대기 기록(`var/pending.sqlite`, git 제외)에 Agent 원안·사람이 확정한 내용·확정자·BE 결과가 함께 남는다.
 - **실데이터는 외부 모델로 보내지 않는다(기획서 9장).** Gateway의 데이터 등급 기본값은 `REAL`이고, `REAL`이면 로컬 모델(`AX_LOCAL_BASE_URL`)로만 보낸다. 로컬이 없으면 거절한다. 요청 헤더로 등급을 낮출 수 없다. 호출 기록(`var/gateway.jsonl`)에 프롬프트 내용은 남기지 않는다.
 - **A2A는 알림·요청만, 상태 변경은 MCP·BE로만.** 기능 Agent마다 쓸 수 있는 MCP 도구를 목록으로 제한한다(예: 소명 검토 Agent는 조회 3개 + `propose_review_decision`).
+- **부서 Agent는 자기 부서 원장의 버전만 받는다.** 다른 부서 버전 요청은 BE를 부르기 전에 거절한다. 사업부코드는 실제 형식 코드라 Git에 넣지 않고 실행 때 등록부(`var/departments.json`)로만 만든다.
 - 현업 원본·합성 데이터 파일·API 키를 이 폴더에 두지 않는다.

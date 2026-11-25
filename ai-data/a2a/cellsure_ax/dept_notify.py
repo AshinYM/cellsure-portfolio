@@ -10,16 +10,27 @@ import argparse
 import json
 import os
 
-from . import a2a
+from . import a2a, departments
+from .cellsure_api import ApiError, CellSureApi
 
 PLANNER_AGENT_URL = os.environ.get("AX_PLANNER_AGENT_URL", "http://127.0.0.1:8790")
 
 
-def notify_reason_submitted(document_version_id, gap_reason_id=None, note=None):
+def department_of(document_version_id, user_id):
+    """보내는 부서 이름(9장). 등록부가 없거나 못 찾으면 이름 없이 보낸다 — 알림 자체를 막지 않는다."""
+    try:
+        dept = departments.for_version(CellSureApi(user_id), departments.load(), document_version_id)
+    except (OSError, ApiError):
+        return None
+    return dept and departments.display_name(dept)
+
+
+def notify_reason_submitted(document_version_id, gap_reason_id=None, note=None, user_id=None):
+    department = department_of(document_version_id, user_id) if user_id else None
     return a2a.send_message(PLANNER_AGENT_URL, [
-        a2a.text_part(f"버전 {document_version_id}에 소명을 제출했습니다. 검토 부탁드립니다."),
+        a2a.text_part(f"{department or '부서'}: 버전 {document_version_id}에 소명을 제출했습니다. 검토 부탁드립니다."),
         a2a.data_part({"event": "REASON_SUBMITTED", "document_version_id": str(document_version_id),
-                       "gap_reason_id": gap_reason_id, "note": note}),
+                       "gap_reason_id": gap_reason_id, "note": note, "department": department}),
     ])
 
 

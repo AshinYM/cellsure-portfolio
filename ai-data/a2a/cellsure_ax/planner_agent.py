@@ -70,13 +70,13 @@ async def handle(task, msg):
         return
 
     version = data["document_version_id"]
-    out = await run(f"버전 {version}에 소명이 제출됐다. 검토하고 승인·반려를 제안해라. 부서 메모: {data.get('note', '없음')}",
+    out = await run(f"{data.get('department') or '부서'}가 버전 {version}에 소명을 제출했다. 검토하고 승인·반려를 제안해라. 부서 메모: {data.get('note', '없음')}",
                     PLANNER_USER, system_prompt=REVIEWER_PROMPT, agent_name=REVIEWER_NAME,
                     allowed_tools=REVIEWER_TOOLS, verbose=True)
     proposals = real_proposals(out["trace"])   # 답이 아니라 도구 결과로 확인(8장 가드레일)
     a2a.add_artifact(task, "review_opinion", [
         a2a.text_part(out["answer"] or out.get("error", "")),
-        a2a.data_part({"document_version_id": version,
+        a2a.data_part({"document_version_id": version, "department": data.get("department"),
                        "proposed_decision": proposals[-1]["args"]["decision"] if proposals else None,
                        "pending_id": proposals[-1]["pending_id"] if proposals else None,
                        "warnings": check_claims(out["answer"], out["trace"]),
