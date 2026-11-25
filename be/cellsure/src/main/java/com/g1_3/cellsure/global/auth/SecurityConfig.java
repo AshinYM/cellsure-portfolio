@@ -45,6 +45,7 @@ public class SecurityConfig {
             JsonMapper jsonMapper, ObjectProvider<AppUserRepository> appUserRepository,
             @Value("${cellsure.auth.dev-user-header:false}") boolean devUserHeader,
             @Value("${cellsure.auth.service-keys:}") String serviceKeys) {
+        Map<String, byte[]> keys = ServiceDelegationFilter.parseKeys(serviceKeys);
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(AUTH_BASE + "/**").permitAll()
@@ -60,7 +61,13 @@ public class SecurityConfig {
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
                         .defaultSuccessUrl(AFTER_LOGIN, true)
                         .failureUrl(AFTER_LOGIN_FAILURE))
-                .csrf(csrf -> csrf.spa())
+                // 서비스 키 요청은 쿠키가 아니라 헤더로 인증하므로 CSRF 대상이 아니다. 틀린 키는 필터가 401로 막는다(CELL-200).
+                .csrf(csrf -> {
+                    csrf.spa();
+                    if (!keys.isEmpty()) {
+                        csrf.ignoringRequestMatchers(request -> request.getHeader(ServiceDelegationFilter.KEY_HEADER) != null);
+                    }
+                })
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, e) ->
                                 writeError(response, jsonMapper, ErrorCode.UNAUTHENTICATED))
@@ -69,7 +76,6 @@ public class SecurityConfig {
                 // 명세에 없는 기본 화면·경로는 열지 않는다.
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable);
-        Map<String, byte[]> keys = ServiceDelegationFilter.parseKeys(serviceKeys);
         if (!keys.isEmpty()) {
             // 사내 MCP 등 서비스가 사용자 대신 조회한다(CELL-198). 이름만 남기고 키는 남기지 않는다.
             // 저장소는 켤 때만 찾는다. 컨트롤러 조각 시험(@WebMvcTest)에는 저장소가 없다.
