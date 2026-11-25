@@ -5,27 +5,35 @@
 - 도구가 Agent 코드 밖(별도 프로세스)에 있다. 어떤 Agent·모델이든 MCP 클라이언트면 같은 도구를 쓴다.
 - 누구 권한으로 부를지(사용자)를 요청마다 받는다.
 
-사용자 식별(개발용)
-- HTTP: 요청 헤더 X-CellSure-User → BE의 X-User-Id로 그대로 넘긴다.
-- stdio: 환경변수 CELLSURE_USER_ID (MCP Inspector·데스크톱 앱에서 띄울 때).
-- 운영에서는 이 자리를 OAuth 토큰 전달로 바꾼다(5장 Gateway). 지금은 BE의 개발용 헤더와 같은 수준의 신뢰다.
+사용자 식별
+- 개발 모드(기본)
+  - HTTP: 요청 헤더 X-CellSure-User → BE의 X-User-Id로 그대로 넘긴다. BE의 개발용 헤더와 같은 수준의 신뢰다.
+  - stdio: 환경변수 CELLSURE_USER_ID (MCP Inspector·데스크톱 앱에서 띄울 때).
+  - 루프백(127.0.0.1)에서만 열 수 있다.
+- 사내 모드(AX_MCP_AUTH=oidc, 13장): 사내 IdP 토큰의 이메일 → CellSure 사용자. 헤더는 무시한다.
+  도구 호출마다 감사 기록(var/mcp_audit.jsonl)을 남긴다. 자세한 내용은 intranet_auth.py.
 
 실행
   python -m cellsure_ax.mcp_server              # streamable HTTP, http://127.0.0.1:8765/mcp
   python -m cellsure_ax.mcp_server --stdio      # stdio
+  AX_MCP_AUTH=oidc AX_MCP_ISSUER=… AX_MCP_AUDIENCE=https://…/mcp AX_MCP_JWKS_URL=… AX_MCP_LOOKUP_USER_ID=… \
+    python -m cellsure_ax.mcp_server --host 0.0.0.0   # 사내망
 """
 
 import argparse
+import functools
 import os
 import re
+import time
 from typing import Annotated, Literal
 
+from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import pending, tools
+from . import intranet_auth, pending, tools
 from .cellsure_api import ApiError, CellSureApi
 from .guardrails import ITEM_CUES, missing_gap_amounts, squash
 
@@ -47,12 +55,67 @@ def _header(ctx: Context, name):
     return next((v for k, v in (ctx.headers or {}).items() if k.lower() == name), None)
 
 
+# 사내 모드면 IntranetAuth, 개발 모드면 None. main()이 실행 전에 정한다(시험은 직접 바꾼다).
+AUTH: intranet_auth.IntranetAuth | None = None
+AUDIT = False
+
+
+def _user_id(ctx: Context):
+    if AUTH is None:
+        return _header(ctx, USER_HEADER) or os.environ.get("CELLSURE_USER_ID")
+    token = get_access_token()
+    if token is None:
+        raise ToolError("인증되지 않은 요청입니다.")
+    try:
+        user = AUTH.user_of(token)   # 헤더의 사용자는 보지 않는다. 토큰이 말하는 사람만 믿는다
+    except ApiError:
+        raise ToolError("사용자 확인 중 CellSure에 연결하지 못했습니다.")
+    if user is None:
+        raise ToolError("CellSure에 등록된 활성 사용자가 아닙니다.")
+    return user
+
+
+def _agent(ctx: Context):
+    """제안을 만든 쪽. 사내 모드에서는 헤더가 아니라 토큰의 클라이언트(azp)다."""
+    if AUTH is None:
+        return _header(ctx, AGENT_HEADER) or "agent"
+    token = get_access_token()
+    return f"client:{token.client_id}" if token else "unknown"
+
+
 def _api(ctx: Context) -> CellSureApi:
-    user = _header(ctx, USER_HEADER) or os.environ.get("CELLSURE_USER_ID")
+    user = _user_id(ctx)
     if not user:
         # ToolError만 메시지가 클라이언트에 전달된다. 다른 예외는 SDK가 내용을 숨긴다(내부 정보 유출 방지).
         raise ToolError(f"사용자를 알 수 없습니다. {USER_HEADER} 헤더나 CELLSURE_USER_ID를 주세요.")
     return CellSureApi(user)
+
+
+def _tool(annotations):
+    """server.tool + 감사 기록. 기록에는 누가·어느 클라이언트로·무슨 도구·결과만 남긴다(인자·결과 내용은 남기지 않음)."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapped(*args, **kwargs):
+            if not AUDIT:
+                return fn(*args, **kwargs)
+            ctx = next((v for v in (*args, *kwargs.values()) if isinstance(v, Context)), None)
+            started, outcome, user = time.monotonic(), "ok", None
+            try:
+                user = _user_id(ctx)
+                result = fn(*args, **kwargs)
+                if isinstance(result, dict) and "error" in result:
+                    outcome = result["error"]
+                return result
+            except ToolError:
+                outcome = "REFUSED"
+                raise
+            except Exception:
+                outcome = "FAILED"
+                raise
+            finally:
+                intranet_auth.audit(user, _agent(ctx), fn.__name__, outcome, time.monotonic() - started)
+        return server.tool(annotations=annotations)(wrapped)
+    return deco
 
 
 def _call(fn, ctx, **kwargs):
@@ -63,14 +126,14 @@ def _call(fn, ctx, **kwargs):
         return {"error": e.code, "message": e.message}
 
 
-@server.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 def list_open_submissions(ctx: Context) -> list[dict] | dict:
     """열린 수집 회차에서 내 조직의 제출 현황을 본다. 최신 버전 ID·상태, 임계 초과 갭 수, 대기 중인 Ping(소명 요청) 수.
     어떤 버전을 봐야 할지 모를 때 가장 먼저 부른다."""
     return _call(tools.list_open_submissions, ctx)
 
 
-@server.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 def get_gaps(
     document_version_id: Annotated[str, Field(description="list_open_submissions가 준 버전 ID")],
     ctx: Context,
@@ -79,7 +142,7 @@ def get_gaps(
     return _call(tools.get_gaps, ctx, document_version_id=document_version_id)
 
 
-@server.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 def get_reasons(
     document_version_id: Annotated[str, Field(description="소명을 볼 버전 ID")],
     ctx: Context,
@@ -88,7 +151,7 @@ def get_reasons(
     return _call(tools.get_reasons, ctx, document_version_id=document_version_id)
 
 
-@server.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 def get_review_history(
     document_version_id: Annotated[str, Field(description="검토 이력을 볼 버전 ID")],
     ctx: Context,
@@ -131,7 +194,7 @@ class BasisItem(BaseModel):
     account: str | None = Field(default=None, description="이 근거가 설명하는 계정(갭이 여럿일 때). quote에는 붙이지 않는다")
 
 
-@server.tool(annotations=PROPOSE)
+@_tool(PROPOSE)
 def propose_reason_submission(
     document_version_id: Annotated[str, Field(description="소명할 버전 ID")],
     gap_cell_ids: Annotated[list[str], Field(description="이 소명으로 설명할 갭 셀 ID(get_gaps의 gap_cell_id)", min_length=1)],
@@ -149,7 +212,7 @@ def propose_reason_submission(
     if problem:
         return problem
     action = pending.propose(
-        "SUBMIT_REASON", api.user_id, _header(ctx, AGENT_HEADER) or "agent",
+        "SUBMIT_REASON", api.user_id, _agent(ctx),
         f"버전 {document_version_id} 갭 {len(gap_cell_ids)}건 소명 제출",
         {"document_version_id": document_version_id, "gap_cell_ids": gap_cell_ids, "content": content,
          "basis": [b.model_dump() for b in basis]})   # 담당자가 확인할 때 문장별 근거를 같이 본다
@@ -229,7 +292,7 @@ def _check_review_decision(api, document_version_id, decision, criteria: ReviewC
     return None
 
 
-@server.tool(annotations=PROPOSE)
+@_tool(PROPOSE)
 def propose_review_decision(
     document_version_id: Annotated[str, Field(description="검토할 버전 ID")],
     decision: Annotated[Literal["APPROVE", "REJECT"], Field(description="승인 또는 반려 제안")],
@@ -246,7 +309,7 @@ def propose_review_decision(
         return problem
     label = "승인" if decision == "APPROVE" else "반려"
     action = pending.propose(
-        "REVIEW_DECISION", api.user_id, _header(ctx, AGENT_HEADER) or "agent",
+        "REVIEW_DECISION", api.user_id, _agent(ctx),
         f"버전 {document_version_id} {label} 제안",
         {"document_version_id": document_version_id, "decision": decision, "content": content,
          "criteria": criteria.model_dump()})   # 담당자가 확인할 때 기준별 판단도 같이 본다
@@ -254,7 +317,7 @@ def propose_review_decision(
             "next": f"경영기획 담당자 확인 대기. 확인 전에는 {label}되지 않습니다."}
 
 
-@server.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 def get_cycle_review(
     collection_cycle_id: Annotated[str, Field(description="수집 회차 ID")],
     ctx: Context,
@@ -264,7 +327,7 @@ def get_cycle_review(
     return _call(tools.get_cycle_review, ctx, collection_cycle_id=collection_cycle_id)
 
 
-@server.tool(annotations=PROPOSE)
+@_tool(PROPOSE)
 def propose_aggregate_decision(
     collection_cycle_id: Annotated[str, Field(description="수집 회차 ID")],
     decision: Annotated[Literal["CONFIRM", "HOLD"], Field(description="집계 확정 또는 보류 제안")],
@@ -287,7 +350,7 @@ def propose_aggregate_decision(
             return {"error": "HOLD_REASON_INCOMPLETE", "message": f"보류 사유에 다음 대상이 빠졌습니다: {missing}. 대상별로 남은 일을 쓰세요."}
     label = "확정" if decision == "CONFIRM" else "보류"
     action = pending.propose(
-        "AGGREGATE_DECISION", api.user_id, _header(ctx, AGENT_HEADER) or "agent",
+        "AGGREGATE_DECISION", api.user_id, _agent(ctx),
         f"회차 {collection_cycle_id}({review['collection_month']}) 집계 {label} 제안",
         {"collection_cycle_id": str(collection_cycle_id), "decision": decision, "content": content,
          "blockers": review["blockers"]})
@@ -295,7 +358,7 @@ def propose_aggregate_decision(
             "next": f"경영기획 담당자 확인 대기. BE에 집계 확정 API가 없어 확인하면 결정이 기록만 됩니다."}
 
 
-@server.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 def list_my_pending(ctx: Context) -> list[dict]:
     """내가 확인해야 할 제안 목록(확인 대기). 같은 소명을 두 번 제안하지 않도록 제안 전에 본다."""
     return [{k: a[k] for k in ("pending_id", "kind", "summary", "created_at", "proposed_by")}
@@ -306,15 +369,35 @@ def list_my_pending(ctx: Context) -> list[dict]:
 # 확정은 사람이 쓰는 별도 경로(confirm_cli, 이후 FE 화면)로만 한다.
 
 
+def configure(mode):
+    """개발(dev) / 사내(oidc). 사내 모드는 토큰 인증을 켜고 감사 기록을 남긴다."""
+    global AUTH, AUDIT
+    if mode == "oidc":
+        lookup = os.environ.get("AX_MCP_LOOKUP_USER_ID")
+        if not lookup:
+            raise SystemExit("사내 모드에는 AX_MCP_LOOKUP_USER_ID(사용자 목록을 볼 수 있는 CellSure 계정)가 필요합니다.")
+        AUTH = intranet_auth.IntranetAuth(intranet_auth.OidcConfig.from_env(), intranet_auth.UserDirectory(lookup))
+        intranet_auth.enable(server, AUTH)
+        AUDIT = True
+    elif mode != "dev":
+        raise SystemExit(f"AX_MCP_AUTH는 dev 또는 oidc입니다: {mode}")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--stdio", action="store_true")
+    p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
     a = p.parse_args()
+    mode = os.environ.get("AX_MCP_AUTH", "dev")
     if a.stdio:
+        if mode != "dev":
+            raise SystemExit("stdio는 로컬 개발용입니다. 사내 모드는 HTTP로 실행하세요.")
         server.run("stdio")
-    else:
-        server.run("streamable-http", host="127.0.0.1", port=a.port)
+        return
+    intranet_auth.check_bind(a.host, mode)
+    configure(mode)
+    server.run("streamable-http", host=a.host, port=a.port)
 
 
 if __name__ == "__main__":

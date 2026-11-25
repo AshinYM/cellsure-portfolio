@@ -18,7 +18,8 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 10 | 평가: 합성 사례 20개(검토 14·보완 8, holdout 4)를 가짜 BE로 3회씩 돌려 코드 규칙으로 채점(정답률·숫자 지어내기·'전월 대비' 오기·질문 불일치). 결과로 고친 것: 기준별 판단 + 소명 원문 인용을 코드가 대조(승인 제안에만), 보완 제안은 원인·지속성·계획 영향마다 담당자 보충 사실 인용을 Agent 루프에서 대조(`tool_guards`), 다시 올린 버전·보완 상태·질문은 코드가 정함 | `evals/`, `mcp_server.py`, `dept_agent.py` |
 | 6 | 같은 Agent를 OpenAI Agents SDK로: 실행 엔진만 바꿔(`AX_ENGINE=handmade|sdk`) 같은 평가로 비교. SDK 실행 기록(tracing)은 꺼 둔다(Gateway 우회 방지) | `cellsure_ax/engine.py`, `sdk_agent.py` |
 | 11 | 화이트보드 4 집계 검토: 확정을 막는 대상은 코드가 계산하고, 경영기획 Agent가 확정·보류를 제안, 확인하면 기록(BE에 집계 확정 API 없음)하고 막는 대상 부서 Agent에 A2A로 알림 | `tools.py`(`get_cycle_review`), `mcp_server.py`, `planner_agent.py`, `aggregate_request.py` |
-| 12 | 회고 | 예정 |
+| 12 | 회고(작업일지 쪽 구현기록에 정리) | - |
+| 13 | 사내 MCP: 사내망에 올릴 때 MCP 입구에서 사내 IdP(OIDC) 토큰을 검사하고(서명·발급자·대상·만료·scope), 토큰의 이메일을 CellSure 활성 사용자로 바꾼다. 헤더의 사용자는 무시하고, 도구 호출마다 감사 기록(내용 없이). 개발 모드로는 루프백 밖에 열 수 없다 | `cellsure_ax/intranet_auth.py`, `mcp_server.py` |
 
 ## 준비
 
@@ -80,6 +81,15 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MO
 .venv/bin/python -m cellsure_ax.confirm_cli --user <경영기획 id> list      # 경영기획 담당자가 승인·반려 제안 확인
 
 # stdio로 띄울 때(MCP Inspector·데스크톱 앱): CELLSURE_USER_ID=<id> .venv/bin/python -m cellsure_ax.mcp_server --stdio
+
+# 사내망(13장): 사내 IdP 토큰만 받는다. 개발 모드로는 127.0.0.1 밖에 열 수 없다
+#   AX_MCP_AUTH=oidc
+#   AX_MCP_ISSUER=<사내 IdP 발급자>  AX_MCP_JWKS_URL=<서명 키 주소>  AX_MCP_AUDIENCE=<이 서버 주소, 예 https://…/mcp>
+#   AX_MCP_REQUIRED_SCOPE=cellsure.mcp(기본)  AX_MCP_EMAIL_CLAIM=email(기본)
+#   AX_MCP_LOOKUP_USER_ID=<사용자 목록(/users)을 볼 수 있는 CellSure 계정>
+# .venv/bin/python -m cellsure_ax.mcp_server --host 0.0.0.0
+# 감사 기록: var/mcp_audit.jsonl (누가·클라이언트·도구·결과. 인자·결과 내용·이메일은 남기지 않음)
+# 남은 일: MCP → BE 구간은 아직 BE 개발용 헤더(X-User-Id). 운영 BE에 서비스 계정 + 대리 사용자 인증이 필요하다
 
 .venv/bin/python -m unittest discover -s tests     # BE·모델 없이 도는 시험
 
