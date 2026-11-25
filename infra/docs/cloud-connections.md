@@ -16,12 +16,13 @@ Google 로그인(CELL-133 / FR-M8-01·02)은 [별도 안내](google-oauth.md)를
 | ConfigMap `s3-config` | 버킷 이름 | `S3_BUCKET` |
 | ConfigMap `s3-config` | 리전 | `AWS_REGION` |
 | ServiceAccount `s3-access` | 팀 S3 접근용 IRSA | Pod의 `serviceAccountName` |
-| Secret `harbor-cred` | 이미지 pull 인증 | Pod의 `imagePullSecrets` |
+| Secret `harbor-cred` | 구형 Harbor 배포의 이미지 pull 인증 | 구형 Pod의 `imagePullSecrets` |
 
 [백엔드 검토 템플릿](../k8s/backend.yaml.example)은 위 Secret·ConfigMap을 key별로
 참조하고 기존 서비스 계정을 사용한다. 리소스를 재생성하거나 비밀값을 복사하지 않는다.
 namespace·image는 교체가 필요한 자리표시자이므로 그대로 적용하지 않는다.
-실제 GitOps 매니페스트에 필요한 참조를 옮겨 사용한다.
+제품 배포는 [운영 Kustomize](../k8s/product/production/)에서 위 RDS·S3 참조를 사용한다.
+운영 노드는 클러스터 권한으로 ECR 이미지를 가져온다.
 
 ## RDS 연결 상태
 

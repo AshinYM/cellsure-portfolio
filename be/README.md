@@ -35,7 +35,7 @@ cd be/cellsure
 
 비밀번호를 사용하는 DB라면 실행 환경에 `DB_PASSWORD`를 설정합니다. 저장소에 비밀번호를 기록하지 않습니다. `./gradlew test`도 실제 DB에 접속하므로 같은 접속 정보가 필요합니다.
 
-합성 샘플 대조 시험(`Attachment1Sample*`, 정답표와 칸 단위 비교)은 세트 폴더를 지정해야 실행되고, 지정하지 않으면 건너뜁니다. 세트는 현업 코드가 들어 있어 저장소에 넣지 않으므로 로컬에서만 돌립니다(S02 전체 약 1~2분).
+합성 샘플 대조 시험(`Attachment1Sample*`, 정답표와 칸 단위 비교)은 세트 폴더를 지정해야 실행되고, 지정하지 않으면 건너뜁니다. 세트는 현업 코드가 들어 있어 저장소에 넣지 않으므로 로컬에서만 돌립니다(S02 5건 약 2~3분). 60개 파일 파싱 결과를 함께 들고 비교하므로 시험 작업자 힙은 `build.gradle`에서 2GB로 둡니다.
 
 ```sh
 CELLSURE_SAMPLE_DIR=<S02_연간60 폴더 경로> ./gradlew test --tests '*Attachment1Sample*'
@@ -82,6 +82,29 @@ psql -h localhost -d cellsure \
    - 검토를 요청했거나 기준 초과 갭이 0건이면 검토 큐에 들어가고, 경영기획이 승인합니다. 소명 전 버전의 승인·반려는 409입니다
 4. 다음 달은 `-v open_month=2026-03-01`로 시드를 다시 실행한 뒤 3월 파일로 3을 반복합니다. 12월까지 같은 방식입니다
    - 직전 달 파일을 승인하지 않고 다음 달을 올리면 더 오래된 승인과 비교되어 같은 갭이 다시 나옵니다
+
+## 캠퍼스 등록(CELL-142)
+
+캠퍼스(공유 개발·시연) DB의 최초 등록은 `cellsure/db/seed/campus_registration.sql`로 합니다. 개발 시드(`dev_seed.sql`)와 별개이며 개발 계정을 만들지 않습니다.
+
+- 넣는 것: 조직 5곳, 첨부1·2·3 확정 양식 개정(`template-layouts`), 조직별 첨부1 원장(2026), 첫 갭 기준(SYN-01, 예외 규칙 JSON에 `"profile_note": "합성 검증용"`), 2026-01~12 회차(2026-09만 OPEN)와 제출 대상 60개
+- 넣지 않는 것: 사용자 계정, 역할 배정, 조직 담당자 배정
+- 먼저 첫 경영기획(`CELLSURE_INITIAL_PLANNER_EMAILS`)이 Google로 한 번 로그인해야 합니다. 양식 개정 작성·확인자와 갭 기준 설정자는 `planner_email`의 활성 경영기획 계정이며, 없으면 전체가 실패합니다
+
+```sh
+cd be/cellsure
+psql -h <호스트> -d <DB> \
+  -v planner_email=<첫 경영기획 이메일> \
+  -v layout="$(cat src/main/resources/template-layouts/attachment1.json)" \
+  -v layout2="$(cat src/main/resources/template-layouts/attachment2.json)" \
+  -v layout3="$(cat src/main/resources/template-layouts/attachment3.json)" \
+  -f db/seed/.env.org-keys.psql \
+  -f db/seed/campus_registration.sql
+```
+
+- 조직 키는 개발 시드와 같은 `db/seed/.env.org-keys.psql`(git 제외)에서 읽습니다. 키 파일이 아직 없으면 그 `-f` 줄을 빼고 실행합니다. 이때 자리표시 `ORG-A`~`ORG-E`로 등록되고, 나중에 파일과 함께 다시 실행하면 조직을 새로 만들지 않고 키만 바꿉니다
+- 한 트랜잭션이며 `ON_ERROR_STOP`입니다. 변수가 빠지거나 끝의 등록 결과 확인이 맞지 않으면 아무것도 남기지 않고 종료 코드 3으로 끝납니다
+- 다시 실행해도 결과가 같습니다(기존 고유 제약으로 건너뜀). 이미 있는 회차의 상태는 바꾸지 않고, 갭 기준이 하나라도 있으면 새로 넣지 않습니다
 
 실제 접속 정보와 비밀값은 소스에 넣지 않습니다. 연동 방식과 API 계약은 관련 담당자와 맞춥니다.
 
