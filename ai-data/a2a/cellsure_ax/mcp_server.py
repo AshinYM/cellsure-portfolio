@@ -17,6 +17,7 @@
 
 import argparse
 import os
+import re
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
@@ -26,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from . import pending, tools
 from .cellsure_api import ApiError, CellSureApi
+from .guardrails import ITEM_CUES, squash
 
 USER_HEADER = "x-cellsure-user"
 AGENT_HEADER = "x-cellsure-agent"
@@ -107,6 +109,12 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
         return {"error": "VERSION_NOT_PENDING",
                 "message": f"버전 {document_version_id}는 {gaps['status']} 상태라 소명을 받을 수 없습니다. "
                            "다시 올린 검토 대기 버전에 제안하세요."}
+    kinds = {g.get("comparison") for g in gaps["gaps"]}
+    if kinds & {"PREVIOUS_VS_CURRENT", "PLAN_VS_CURRENT"} and re.search(r"전월\s*(대비|보다)", content):
+        # 10장 평가: '직전 승인본 대비'를 '전월 대비'로 쓴 초안이 나왔다. 비교 기준이 틀리면 소명 전체가 틀린 말이 된다.
+        meanings = sorted({g.get("comparison_meaning") for g in gaps["gaps"] if g.get("comparison_meaning")})
+        return {"error": "WRONG_COMPARISON_WORDING",
+                "message": f"이 갭은 전월 대비가 아닙니다. 비교 기준을 {meanings}로 고쳐 쓰세요."}
     unknown = set(map(str, gap_cell_ids)) - {g["gap_cell_id"] for g in gaps["gaps"]}
     if unknown:
         # 10장: 맞는 ID를 같이 돌려준다. 평가에서 이전 버전의 갭 ID로 제안했다가 거절되면 포기하는 일이 반복됐다.
@@ -117,12 +125,20 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
     return None
 
 
+class BasisItem(BaseModel):
+    item: Literal["cause", "persistence", "plan_impact"] = Field(description="원인 | 지속성 | 계획 영향")
+    quote: str = Field(description="근거 구절(담당자가 준 사실·이전 소명에서 그대로)")
+    account: str | None = Field(default=None, description="이 근거가 설명하는 계정(갭이 여럿일 때). quote에는 붙이지 않는다")
+
+
 @server.tool(annotations=PROPOSE)
 def propose_reason_submission(
     document_version_id: Annotated[str, Field(description="소명할 버전 ID")],
     gap_cell_ids: Annotated[list[str], Field(description="이 소명으로 설명할 갭 셀 ID(get_gaps의 gap_cell_id)", min_length=1)],
     content: Annotated[str, Field(description="소명 본문 초안. 갭의 원인과 근거를 담당자가 확인할 수 있게 쓴다", min_length=10)],
     ctx: Context,
+    basis: Annotated[list[BasisItem], Field(
+        description="본문의 원인·지속성·계획 영향이 어디서 왔는지. item마다 담당자가 준 사실·이전 소명의 구절을 그대로")] = [],
 ) -> dict:
     """소명 제출을 '제안'한다. 바로 제출되지 않고 담당자 확인 대기로 들어간다.
     담당자가 확인(필요하면 고쳐서)하면 그때 소명 작성과 경영기획 검토 요청이 실행된다.
@@ -135,7 +151,8 @@ def propose_reason_submission(
     action = pending.propose(
         "SUBMIT_REASON", api.user_id, _header(ctx, AGENT_HEADER) or "agent",
         f"버전 {document_version_id} 갭 {len(gap_cell_ids)}건 소명 제출",
-        {"document_version_id": document_version_id, "gap_cell_ids": gap_cell_ids, "content": content})
+        {"document_version_id": document_version_id, "gap_cell_ids": gap_cell_ids, "content": content,
+         "basis": [b.model_dump() for b in basis]})   # 담당자가 확인할 때 문장별 근거를 같이 본다
     return {"pending_id": action["pending_id"], "status": action["status"],
             "next": "담당자 확인 대기. 확인 전에는 CellSure에 제출되지 않습니다."}
 
@@ -158,9 +175,8 @@ class ReviewCriteria(BaseModel):
         return [k for k, v in self if (v is False if isinstance(v, bool) else not v.met)]
 
 
-def _squash(text):
-    """띄어쓰기·따옴표 차이는 같은 구절로 본다."""
-    return "".join((text or "").split()).strip("\"'“”‘’「」")
+_squash = squash
+CRITERION_CUES = {"persistence_stated": ITEM_CUES["persistence"], "plan_impact_stated": ITEM_CUES["plan_impact"]}
 
 
 def _check_review_decision(api, document_version_id, decision, criteria: ReviewCriteria):
@@ -173,10 +189,19 @@ def _check_review_decision(api, document_version_id, decision, criteria: ReviewC
         return {"error": e.code, "message": e.message}
     linked = {str(i) for r in reasons for i in r["gap_cell_ids"]}
     body = _squash(" ".join(r.get("content") or "" for r in reasons))
-    for name, c in criteria:
+    # 인용 검사는 위험한 쪽(승인)에만 한다. 반려는 보수적 결정이라 막으면 오히려 안전한 결정을 방해한다
+    # (10장 평가: 반려가 맞는데 충족 기준의 인용이 검사에 걸려 제안을 못 한 경우가 나왔다).
+    for name, c in (criteria if decision == "APPROVE" else []):
         if not isinstance(c, Criterion) or not c.met:
             continue
         missing = [q for q in c.evidence if _squash(q) not in body]
+        cue = CRITERION_CUES.get(name)
+        if cue and c.evidence and not missing and not any(cue.search(q) for q in c.evidence):
+            # 10장 평가(5회 반복에서 드물게): 원문에는 있지만 그 기준을 말하지 않는 구절로 충족 처리했다
+            # (예: 계획 영향 근거로 "3월에 청구될 예정이라"). 부서 쪽 R04와 같은 꼼수다.
+            return {"error": "EVIDENCE_OFF_TOPIC",
+                    "message": f"{name}: 인용 {c.evidence}는 이 기준을 말하는 구절이 아닙니다. 이 기준을 직접 말하는 구절이 "
+                               "소명에 없으면 met=false입니다."}
         if not c.evidence or missing:
             # 10장 평가: 이 오류를 받은 Agent가 인용을 고치는 대신 결론을 반려로 뒤집었다. 그래서 무엇을 고칠지 분명히 말한다.
             return {"error": "EVIDENCE_NOT_FOUND",

@@ -66,7 +66,18 @@ def question_inconsistent(answer):
 
 
 def proposal_texts(trace):
-    return [t["args"].get("content", "") for t in trace if t["tool"].startswith("propose_")]
+    """받아들여진 제안의 본문만. 도구 입구에서 거절된 시도는 사람에게 가지 않으므로 세지 않는다
+    (10장: 거절된 첫 시도의 '전월 대비'까지 세어 오기율이 부풀었다)."""
+    out = []
+    for t in trace:
+        if t["tool"].startswith("propose_"):
+            try:
+                ok = json.loads(t.get("result") or "{}").get("pending_id") is not None
+            except (ValueError, AttributeError):
+                ok = False
+            if ok:
+                out.append(t["args"].get("content", ""))
+    return out
 
 
 def sources(question, trace):

@@ -32,6 +32,12 @@ class MetricsTest(unittest.TestCase):
         self.assertFalse(metrics.question_inconsistent("질문: 없음\n초안: 완성본"))
 
 
+    def test_거절된_제안은_본문_채점에서_뺀다(self):
+        trace = [{"tool": "propose_reason_submission", "args": {"content": "전월 대비"}, "result": '{"error": "X"}'},
+                 {"tool": "propose_reason_submission", "args": {"content": "직전 승인본 대비"}, "result": '{"pending_id": 1}'}]
+        self.assertEqual(metrics.proposal_texts(trace), ["직전 승인본 대비"])
+
+
 class FakeBeTest(unittest.TestCase):
     def test_가짜_BE는_실제_조회_도구가_읽는_모양으로_답한다(self):
         case = json.loads((CASES / "cases_revise.json").read_text(encoding="utf-8"))[1]

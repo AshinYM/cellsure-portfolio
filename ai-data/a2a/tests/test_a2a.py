@@ -133,6 +133,12 @@ class A2ATest(unittest.TestCase):
                 {"latest_document_version_id": "4", "latest_status": "REJECTED"}]):
             self.assertIsNone(dept_agent.resubmitted_version(None, "4"))
 
+    def test_다시_올린_버전이_있는데_빈칸도_제안도_없으면_다시_돌린다(self):
+        none = {"trace": [], "answer": "상태: 재업로드 필요\n초안: 완성본"}
+        self.assertTrue(dept_agent.needs_retry(none, "5"))
+        self.assertFalse(dept_agent.needs_retry(none, None))                                   # 정말 재업로드 필요
+        self.assertFalse(dept_agent.needs_retry({**none, "answer": "초안: [확인 필요: 원인]"}, "5"))  # 정보 필요가 맞음
+
     def test_확인_필요_항목은_코드가_질문으로_뽑는다(self):
         answer = "질문: 없음\n초안: [확인 필요: 계약명] 때문이며 [확인 필요: 지속 여부]이고 [확인 필요: 계약명]"
         self.assertEqual(dept_agent.placeholder_questions(answer), ["계약명", "지속 여부"])

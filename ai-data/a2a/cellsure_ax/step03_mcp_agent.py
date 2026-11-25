@@ -42,8 +42,10 @@ def result_text(result):
 
 
 async def run(question, user_id, max_steps=8, verbose=True, server=None, system_prompt=SYSTEM_PROMPT,
-              agent_name="agent", allowed_tools=None):
-    """server를 주면 그 MCPServer에 프로세스 안에서 붙는다(시험용). 없으면 MCP_URL로 HTTP 연결."""
+              agent_name="agent", allowed_tools=None, tool_guards=None):
+    """server를 주면 그 MCPServer에 프로세스 안에서 붙는다(시험용). 없으면 MCP_URL로 HTTP 연결.
+    tool_guards: {도구 이름: fn(args) → 오류 dict | None}. MCP 서버가 모르는 맥락(예: 담당자가 대화로 준 사실)으로
+    도구를 부르기 전에 검사한다(10장). 오류면 도구를 부르지 않고 그 오류를 결과로 돌려준다."""
     model = OpenAI()
     if server is None:
         http = create_mcp_http_client(headers={"X-CellSure-User": str(user_id), "X-CellSure-Agent": agent_name})
@@ -70,6 +72,9 @@ async def run(question, user_id, max_steps=8, verbose=True, server=None, system_
                 args = json.loads(call.function.arguments or "{}")
                 if call.function.name not in names:   # 모델이 안 보여 준 도구 이름을 지어내도 실행하지 않는다
                     content = json.dumps({"error": "TOOL_NOT_ALLOWED", "tool": call.function.name})
+                elif tool_guards and call.function.name in tool_guards and \
+                        (problem := tool_guards[call.function.name](args)):
+                    content = json.dumps(problem, ensure_ascii=False)
                 else:
                     content = result_text(await mcp.call_tool(call.function.name, args))
                 trace.append({"step": step, "tool": call.function.name, "args": args, "result": content})

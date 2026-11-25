@@ -28,7 +28,7 @@ from starlette.routing import Mount, Route
 
 from . import a2a, departments, tools
 from .cellsure_api import ApiError, CellSureApi
-from .guardrails import check_claims, proposals as real_proposals
+from .guardrails import check_claims, check_reason_basis, proposals as real_proposals
 from .step03_mcp_agent import run
 
 PORT = int(os.environ.get("AX_DEPT_PORT", 8791))
@@ -52,6 +52,8 @@ CellSure 규칙: 반려된 버전에는 소명을 다시 쓸 수 없고, 같은 
 3. 다시 올린 버전(resubmitted_version)은 요청에 들어 있다.
    - null이면 제안하지 않는다(상태: 재업로드 필요).
    - 있고 초안에 [확인 필요]가 하나도 없으면: 그 버전의 gap_cell_id(이전 버전 ID가 아님)로 propose_reason_submission을 부른다.
+     basis에 원인(cause)·지속성(persistence)·계획 영향(plan_impact)마다 근거 구절을 담당자 보충 사실이나 이전 소명에서
+     그대로 옮긴다. 갭이 여럿이면 계정마다 따로 넣고 계정은 account 칸에 쓴다(quote 앞에 붙이지 않는다). 근거 구절이 없는 항목이 있으면 그 항목은 [확인 필요]로 남기고 제안하지 않는다.
    - 그 밖에는 제안하지 않는다.
 4. 마지막 답 형식
    상태: 제안함(pending_id=…) | 정보 필요 | 재업로드 필요
@@ -85,8 +87,22 @@ async def revise(api, user, version, department, facts=None, agent_name="dept-ag
     question = f"버전 {version}의 소명이 반려됐다. 반려 사유를 반영해 보완해라.\n반려 정보·이전 소명·다시 올린 버전: {context}"
     if facts:
         question += f"\n담당자가 보충한 사실: {facts}"
-    out = await run(question, user, system_prompt=REVISER_PROMPT.format(dept=department), agent_name=agent_name,
-                    allowed_tools=REVISER_TOOLS, verbose=verbose, server=server)
+    # 근거가 될 수 있는 원문 = 담당자 보충 사실 + 이전 소명. 그 밖(갭 숫자, Agent 자신의 추론)은 근거가 아니다.
+    sources = [facts or ""] + [r.get("content") or "" for r in previous]
+    guards = {"propose_reason_submission": lambda args: check_reason_basis(args.get("basis"), sources)}
+    ask = lambda q: run(q, user, system_prompt=REVISER_PROMPT.format(dept=department), agent_name=agent_name,
+                        allowed_tools=REVISER_TOOLS, verbose=verbose, server=server, tool_guards=guards)
+    out = await ask(question)
+    out["retried"] = False
+    if needs_retry(out, resubmission):
+        # 10장 평가(R07): 다시 올린 버전이 맥락에 있는데도 "재업로드 필요"라고 답하고 제안하지 않았다.
+        # 코드가 모순을 알아채면 사실을 짚어 주고 한 번만 다시 돌린다(무한 반복 없음).
+        # 10장 평가: "제안해라"로 다시 물으면 Agent가 근거 검사를 꼼수로 통과했다(원인 구절을 지속성 근거로 재사용).
+        # 그래서 두 갈래를 같은 무게로 준다.
+        question += (f"\n주의(코드 확인): 다시 올린 검토 대기 버전 {resubmission}이 있다. 원인·지속성·계획 영향이 모두 "
+                     f"보충 사실·이전 소명에 적혀 있으면 그 버전에 제안하고, 하나라도 없으면 그 항목을 [확인 필요]로 남겨라.")
+        out = await ask(question)
+        out["retried"] = True
     out["question"] = question   # 평가가 '입력에 있던 숫자'를 판단할 근거
     out["resubmitted_version"] = resubmission
     out["status"] = final_status(out)
@@ -110,6 +126,11 @@ def placeholder_questions(answer):
         if q and q not in seen:
             seen.append(q)
     return seen
+
+
+def needs_retry(out, resubmission):
+    """다시 올린 버전이 있고, 초안에 빈칸도 없는데, 제안하지 않았으면 모순이다."""
+    return bool(resubmission) and not real_proposals(out["trace"]) and not placeholder_questions(out.get("answer"))
 
 
 def final_status(out):

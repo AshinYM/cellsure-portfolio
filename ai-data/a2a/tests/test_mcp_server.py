@@ -80,7 +80,8 @@ class ReasonProposalGuardTest(unittest.TestCase):
     """제안 도구 입구의 가드레일(8장)."""
 
     def check(self, status="PENDING_REVIEW", gap_ids=("10",), content="2월 외주 계약 착수가 3월로 밀렸습니다."):
-        fake = {"status": status, "gaps": [{"gap_cell_id": "10"}]}
+        fake = {"status": status, "gaps": [{"gap_cell_id": "10", "comparison": "PREVIOUS_VS_CURRENT",
+                                            "comparison_meaning": "직전 승인본 대비"}]}
         with mock.patch.object(mcp_server.tools, "get_gaps", return_value=fake):
             return mcp_server._check_reason_proposal(object(), "7", list(gap_ids), content)
 
@@ -92,6 +93,11 @@ class ReasonProposalGuardTest(unittest.TestCase):
 
     def test_다른_버전의_갭은_연결할_수_없다(self):
         self.assertEqual(self.check(gap_ids=("10", "99"))["error"], "UNKNOWN_GAP_CELL")
+
+    def test_직전_승인본_대비를_전월_대비라고_쓰면_받지_않는다(self):
+        out = self.check(content="2월 비용이 전월 대비 22,949천원 감소했습니다.")
+        self.assertEqual(out["error"], "WRONG_COMPARISON_WORDING")
+        self.assertIn("직전 승인본 대비", out["message"])
 
     def test_틀린_갭_ID면_맞는_ID를_알려준다(self):
         self.assertEqual(self.check(gap_ids=("99",))["valid_gaps"], [{"gap_cell_id": "10", "account_code": None}])
@@ -136,6 +142,15 @@ class ReviewDecisionGuardTest(unittest.TestCase):
         self.assertIsNone(self.check("APPROVE", plan_impact_stated=ok))
         joined = {"met": True, "evidence": ["일시적입니다 / 연간 계획 영향은 없습니다"]}
         self.assertEqual(self.check("APPROVE", plan_impact_stated=joined)["error"], "EVIDENCE_NOT_FOUND")
+
+    def test_원문에_있어도_그_기준을_말하지_않는_인용은_받지_않는다(self):
+        out = self.check("APPROVE", plan_impact_stated={"met": True, "evidence": ["2월 외주 청구가 3월로 이연됐습니다"]})
+        self.assertEqual(out["error"], "EVIDENCE_OFF_TOPIC")
+
+    def test_반려_제안은_인용_검사로_막지_않는다(self):
+        out = self.check("REJECT", plan_impact_stated={"met": False},
+                         cause_specific={"met": True, "evidence": ["원문에 없는 말"]})
+        self.assertIsNone(out)
 
     def test_미충족이_있으면_반려를_받는다(self):
         self.assertIsNone(self.check("REJECT", persistence_stated={"met": False}))

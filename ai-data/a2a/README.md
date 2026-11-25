@@ -15,7 +15,7 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 7 | A2A: 부서 Agent가 소명 제출 확정 후 경영기획 Agent에 알림 → 소명 검토 Agent가 승인·반려 제안(경영기획 담당자 확인) | `cellsure_ax/a2a.py`, `planner_agent.py`, `dept_notify.py` |
 | 8 | 반려 → 부서 Agent에 A2A 알림 → 소명 보완 Agent. 가드레일: 제안 도구 입구 검사(검토 대기 버전·갭 ID·[확인 필요]), 답이 아니라 도구 기록으로 제안 확인, 필수 맥락은 코드가 먼저 읽기 | `cellsure_ax/dept_agent.py`, `planner_notify.py`, `guardrails.py` |
 | 9 | 부서별 부서 Agent: 엑셀 조직코드 시트 + BE 조직·담당자·원장으로 부서 등록부를 만들고, 부서마다 Agent Card·담당자 권한을 따로 둔다. 반려 알림은 버전 → 원장 → 조직으로 그 부서 Agent에만 간다 | `cellsure_ax/departments.py`, `dept_agent.py`, `planner_notify.py` |
-| 10 | 평가: 합성 사례 20개(검토 14·보완 8, holdout 4)를 가짜 BE로 3회씩 돌려 코드 규칙으로 채점(정답률·숫자 지어내기·'전월 대비' 오기·질문 불일치). 결과로 고친 것: 기준별 판단 + 소명 원문 인용을 코드가 대조, 다시 올린 버전·보완 상태·질문은 코드가 정함 | `evals/`, `mcp_server.py`, `dept_agent.py` |
+| 10 | 평가: 합성 사례 20개(검토 14·보완 8, holdout 4)를 가짜 BE로 3회씩 돌려 코드 규칙으로 채점(정답률·숫자 지어내기·'전월 대비' 오기·질문 불일치). 결과로 고친 것: 기준별 판단 + 소명 원문 인용을 코드가 대조(승인 제안에만), 보완 제안은 원인·지속성·계획 영향마다 담당자 보충 사실 인용을 Agent 루프에서 대조(`tool_guards`), 다시 올린 버전·보완 상태·질문은 코드가 정함 | `evals/`, `mcp_server.py`, `dept_agent.py` |
 | 6, 11 | 프레임워크 비교, 회고 | 예정 |
 
 ## 준비
