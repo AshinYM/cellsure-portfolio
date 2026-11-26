@@ -380,6 +380,24 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
   expect((await api.ledgers()).map((l) => l.ledger_id)).toEqual(['led-d'])
 })
 
+test('경영기획이 역할 미지정 사용자를 삭제하면 목록에서 빠지고 감사 기록이 남는다', async () => {
+  const deleted = await api.deleteUser('u-n1')
+
+  expect(deleted.app_user_id).toBe('u-n1')
+  expect((await api.users()).some((u) => u.user.app_user_id === 'u-n1')).toBe(false)
+  expect(server.db.auditEvents[0]).toMatchObject({ audit_event_target_key: 'u-n1', audit_event_target_type: 'APP_USER' })
+})
+
+test('역할이 있거나 기록이 남은 사용자는 삭제할 수 없고, 조직 담당자는 삭제할 수 없다', async () => {
+  expect(await codeOf(api.deleteUser('u-a1'))).toBe('CONFLICT')
+  expect(await codeOf(api.deleteUser('없는-사용자'))).toBe('NOT_FOUND')
+  server.db.auditEvents = [{ audit_event_id: 'audit-x', app_user_id: 'u-n1', audit_event_action: '로그인', audit_event_target_type: 'APP_USER', audit_event_target_key: 'u-n1', audit_event_redacted_detail: null, audit_event_occurred_at: '2026-11-25T00:00:00+09:00' }]
+  expect(await codeOf(api.deleteUser('u-n1'))).toBe('CONFLICT')
+
+  as('u-a1')
+  expect(await codeOf(api.deleteUser('u-n1'))).toBe('FORBIDDEN')
+})
+
 test('역할·조직 지정은 낡은 화면에서 보내면 충돌이고, 조직 담당자는 할 수 없다', async () => {
   const input = { app_user_role: ROLE.ORG, app_user_row_version: 99, memberships: [] }
   expect(await codeOf(api.assignUser('u-n1', input))).toBe('CONFLICT')

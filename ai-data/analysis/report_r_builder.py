@@ -81,6 +81,7 @@ SECTION3_SYSTEM_PROMPT = """
 'KPI', '매출 총이익' 용어를 쓰지 않고, 주어진 정보에 없는 원인을 지어내지 않는다.
 """.strip()
 MONTH_VALIDATOR = TypeAdapter(YearMonth)
+MAX_LOCAL_ISSUES_SHOWN = 5   # ③ 국소 이슈를 1장 분량으로 싣는 상위 건수(정성 해설 입력과 같은 한도)
 
 
 class _Section3QualitativeDraft(BaseModel):
@@ -209,6 +210,9 @@ def build_report_slots(
                 _amount_slot(f"{prefix}{index}_GAP", f"{prefix} {index} 이슈의 절대 갭 합계", cluster.total_abs_gap),
                 _count_slot(f"{prefix}{index}_ORG_COUNT", f"{prefix} {index} 이슈의 조직 수", len(cluster.org_ids), "개"),
             ))
+    hidden_local = len(insights.local_clusters) - MAX_LOCAL_ISSUES_SHOWN
+    if hidden_local > 0:
+        slots.append(_count_slot("LOCAL_MORE_COUNT", "표시 한도를 넘어 생략한 국소 이슈 건수", hidden_local, "건"))
     return {slot.slot_id: slot for slot in slots}
 
 
@@ -431,7 +435,7 @@ def _section3_narrative(
                 "impact_nature": cluster.impact_nature.value,
                 "org_names": list(cluster.org_names),
             }
-            for cluster in insights.local_clusters[:5]
+            for cluster in insights.local_clusters[:MAX_LOCAL_ISSUES_SHOWN]
         ],
         "has_followup_items": bool(insights.followup_doc_ids),
     }
@@ -532,12 +536,14 @@ def _insights_markdown(
         ]),
     ]
     for label, prefix, clusters in (("타조직 공통 이슈", "COMMON", insights.common_clusters),
-                                    ("주요 국소 이슈", "LOCAL", insights.local_clusters)):
+                                    ("주요 국소 이슈", "LOCAL", insights.local_clusters[:MAX_LOCAL_ISSUES_SHOWN])):
         issues = [
             f"{cluster.title} ({', '.join(cluster.org_names)}) · "
             f"{slots[f'{prefix}{index}_ORG_COUNT'].formatted} 조직 · 절대 갭 {slots[f'{prefix}{index}_GAP'].formatted}"
             for index, cluster in enumerate(clusters, 1)
         ]
+        if "LOCAL_MORE_COUNT" in slots and prefix == "LOCAL":
+            issues.append(f"외 {slots['LOCAL_MORE_COUNT'].formatted} 국소 이슈")
         lines.extend(["", f"**{label}**", "", *_bullets(issues or ["해당 없음"])])
     lines.extend([
         "", "**보완 필요 소명**", "", *_bullets(insights.followup_doc_ids or ("해당 없음",)),

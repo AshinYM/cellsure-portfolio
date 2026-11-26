@@ -32,13 +32,16 @@ import tools.jackson.databind.json.JsonMapper;
  * 서비스 계정 대리 인증(CELL-198). 사내 MCP 서버(AX)가 사내 IdP 토큰으로 확인한 사용자 대신 BE를 부른다.
  * - X-Service-Key: 등록된 서비스 키. 설정(cellsure.auth.service-keys)에는 SHA-256 해시만 둔다
  * - X-On-Behalf-Of: 대신할 app_user_id. 활성 사용자여야 하고, 권한은 그 사용자 기준 그대로다
- * - 읽기(GET)만 허용한다. AX의 확정(쓰기)은 사람이 자기 로그인으로 한다(AX 4장)
+ * - 읽기(GET)만 허용한다. 쓰기는 Agent 제안 만들기(POST /api/v1/agent-proposals, CELL-200) 하나뿐이다.
+ *   AX의 확정(쓰기)은 사람이 자기 로그인으로 한다(AX 4장)
  * 키가 틀리면 다른 인증으로 넘어가지 않고 401이다. 키를 보냈다는 것은 서비스로 부르겠다는 뜻이기 때문이다.
  */
 class ServiceDelegationFilter extends OncePerRequestFilter {
 
     static final String KEY_HEADER = "X-Service-Key";
     static final String USER_HEADER = "X-On-Behalf-Of";
+    /** 서비스가 쓸 수 있는 유일한 경로. 제안을 만들 뿐 상태를 바꾸지 않는다(확정은 사람 세션만). */
+    static final String PROPOSAL_PATH = "/api/v1/agent-proposals";
 
     private static final Logger log = LoggerFactory.getLogger(ServiceDelegationFilter.class);
 
@@ -93,7 +96,8 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
             reject(response, ErrorCode.UNAUTHENTICATED, "서비스 키가 올바르지 않습니다.");
             return;
         }
-        if (!HttpMethod.GET.matches(request.getMethod())) {
+        boolean proposal = HttpMethod.POST.matches(request.getMethod()) && PROPOSAL_PATH.equals(request.getRequestURI());
+        if (!HttpMethod.GET.matches(request.getMethod()) && !proposal) {
             reject(response, ErrorCode.FORBIDDEN, "서비스 계정은 조회만 할 수 있습니다.");
             return;
         }
@@ -105,7 +109,8 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
         }
         long userId = user.get().getId();
         // 누가(서비스) 누구를(사용자) 대신해 무엇을 불렀는지. 쿼리 문자열·본문은 남기지 않는다.
-        log.info("서비스 대리 조회: service={} user={} {}", service.get(), userId, request.getRequestURI());
+        log.info("서비스 대리 {}: service={} user={} {}", proposal ? "제안" : "조회", service.get(), userId,
+                request.getRequestURI());
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 new DelegatedUser(userId, service.get()), null, List.of()));
         chain.doFilter(request, response);

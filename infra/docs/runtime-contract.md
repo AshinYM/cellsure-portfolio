@@ -11,7 +11,7 @@
 | 백엔드 포트 | 예시 8080 | BE 확인 후 앱·Compose·Service·probe 통일 |
 | 프론트 | **React + Vite / Node 24.22.2 LTS / npm 11.19.1 확정** | TypeScript·React/Vite 버전·실제 앱 초기 생성은 PM과 진행. package-lock.json 관리 |
 | 파서 | 언어·호출 방식·동시성 미정 | CORE/BE가 라이브러리 호출·별도 프로세스/API 여부 결정 |
-| 모델 | 로컬 서빙 방향, 제품·모델 미정 | AI가 모델·서빙 명령·상태 확인·CPU/GPU/메모리·영속 경로 제시 |
+| 모델 | 11/25 갱신. 개발·시연·고객사 운영의 LLM 호출은 AI Gateway를 거쳐 OpenAI API로 연결 | AI/Data와 Infra가 모델 ID, 외부 연결, Secret 주입, 운영 입력 검수와 오류·한도 동작을 확인 |
 | 로컬 DB | PostgreSQL 17.11 개발용 제안, 공식 이미지 digest 고정 | 운영 버전·배치·pgvector 도입은 별도 결정 |
 | 운영 DB | EKS 내부/PVC 또는 허용 외부 DB 미정 | 월요일 PVC·데이터 유지·외부 DB 허용 확인 후 결정 |
 | 이미지 | 로컬 빌드만, Push 없음 | 제공 registry·빌드 환경·CPU 아키텍처·Pull 권한 확인 |
