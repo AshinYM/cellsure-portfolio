@@ -7,13 +7,10 @@ from decimal import Decimal
 
 import pytest
 
-from annual_plan_advisor import (
-    AnnualPlanAdviceReport,
-    _PlanAdviceDraft,
-    _PlanAdviceDraftItem,
-    generate_next_year_plan_advice,
-    verify_advice_against_db,
-)
+from annual_plan import generate_next_year_plan_advice
+from annual_plan.advisor import mask_numbers
+from annual_plan.models import AnnualPlanAdviceReport, _PlanAdviceDraft, _PlanAdviceDraftItem
+from annual_plan.report import verify_advice_against_db
 from contracts import (
     ApprovalStatus,
     ExplanationDoc,
@@ -571,27 +568,8 @@ def test_normalized_baseline_separates_one_off_and_timing():
     assert report.db_verification_passed is True
 
 
-def test_bias_hockey_stick_dec_flush_and_jan_cliff_diagnosis():
-    # 2025-11 ~ 2026-10 12개월 합성 OPEX 데이터:
-    # - 10개월 이상 계획 초과 (CHRONIC_OVER_PLAN)
-    # - 12월 예산 털기 (12월 실적 2,000 vs 1~11월 평균 ~1,100 -> > 1.30 RED)
-    # - 1월 절벽 (1월 실적 700 vs Q4 평균 ~1,467 -> < 0.82 RED)
-    # - Q4 실적 비중이 계획 Q4 비중보다 +5%p 이상 높음 (hockey_stick RED)
-    months_spec = [
-        ("2025-11", 2025, 11, 1000, 1200),
-        ("2025-12", 2025, 12, 1000, 2000),
-        ("2026-01", 2026, 1, 1000, 700),
-        ("2026-02", 2026, 2, 1000, 1050),
-        ("2026-03", 2026, 3, 1000, 1050),
-        ("2026-04", 2026, 4, 1000, 1050),
-        ("2026-05", 2026, 5, 1000, 1050),
-        ("2026-06", 2026, 6, 1000, 1050),
-        ("2026-07", 2026, 7, 1000, 1050),
-        ("2026-08", 2026, 8, 1000, 1050),
-        ("2026-09", 2026, 9, 1000, 1050),
-        ("2026-10", 2026, 10, 1000, 1500),
-    ]
-    pnl = [
+def _bias_test_pnl(months_spec: list[tuple[str, int, int, int, int]]) -> list[MonthlyPnl]:
+    return [
         MonthlyPnl(
             fiscal_year=fy,
             month=m,
@@ -609,44 +587,79 @@ def test_bias_hockey_stick_dec_flush_and_jan_cliff_diagnosis():
         )
         for ym, fy, m, base, curr in months_spec
     ]
-    d1, t1 = _make_doc_and_tag(
-        doc_id="D_BIAS_1",
-        org_id="ORG_TEST",
-        org_name="테스트본부",
-        account_code="OPEX_99",
-        sheet_type=SheetType.OPEX,
-        year_month="2025-12",
-        gap_amount=1000,
-        primary_tag=ReasonTag.OUTSOURCING_FEE,
-        impact_nature=ImpactNature.RECURRING,
-        cause="연말 외주 검수 집중",
-        quote="연말 외주 검수 집중으로 비용 초과",
-    )
-    d2, t2 = _make_doc_and_tag(
-        doc_id="D_BIAS_2",
-        org_id="ORG_TEST",
-        org_name="테스트본부",
-        account_code="OPEX_99",
-        sheet_type=SheetType.OPEX,
-        year_month="2026-10",
-        gap_amount=500,
-        primary_tag=ReasonTag.OUTSOURCING_FEE,
-        impact_nature=ImpactNature.RECURRING,
-        cause="하반기 외주 단가 인상",
-        quote="하반기 외주 단가 인상으로 비용 증가",
-    )
 
+
+def _bias_test_docs(months: tuple[str, str]) -> tuple[list[ExplanationDoc], list[TaggingResult]]:
+    pairs = [
+        _make_doc_and_tag(
+            doc_id=f"D_BIAS_{ym}",
+            org_id="ORG_TEST",
+            org_name="테스트본부",
+            account_code="OPEX_99",
+            sheet_type=SheetType.OPEX,
+            year_month=ym,
+            gap_amount=500,
+            primary_tag=ReasonTag.OUTSOURCING_FEE,
+            impact_nature=ImpactNature.RECURRING,
+            cause="연말 외주 검수 집중",
+            quote="연말 외주 검수 집중으로 비용 초과",
+        )
+        for ym in months
+    ]
+    return [d for d, _ in pairs], [t for _, t in pairs]
+
+
+# 2025-10 ~ 2026-12 합성 OPEX (계획 매월 1,000)
+_BIAS_SPEC = [
+    ("2025-10", 2025, 10, 1000, 1500),
+    ("2025-11", 2025, 11, 1000, 1200),
+    ("2025-12", 2025, 12, 1000, 2000),
+    ("2026-01", 2026, 1, 1000, 700),
+    *[(f"2026-{m:02d}", 2026, m, 1000, 1050) for m in range(2, 10)],
+    ("2026-10", 2026, 10, 1000, 1500),
+    ("2026-11", 2026, 11, 1000, 1200),
+    ("2026-12", 2026, 12, 1000, 2000),
+]
+
+
+def test_bias_hockey_stick_dec_flush_and_jan_cliff_on_full_fiscal_year():
+    # end_month=2026-12 → 창 2026-01~12(회계연도 전체)
+    # - 11/12개월 계획 초과 → CHRONIC_OVER_PLAN
+    # - Q4 실적 비중 4,700/13,800 = 34.06% vs 계획 25% → +9.1%p RED
+    # - 12월 2,000 / 1~11월 평균 1,072.7 = 1.86 RED
+    # - 2026-01 700 / 직전 회계연도 2025-10~12 평균 1,566.7 = 0.45 RED (직전 Q4는 창 밖 이력에서 찾음)
+    docs, tags = _bias_test_docs(("2026-11", "2026-12"))
     report = generate_next_year_plan_advice(
-        pnl, [d1, d2], [t1, t2], end_month="2026-10", llm_client=None,
+        _bias_test_pnl(_BIAS_SPEC), docs, tags, end_month="2026-12", llm_client=None,
     )
     diag = report.account_trends[0].bias_diagnosis
     assert diag.bias_pattern == "CHRONIC_OVER_PLAN"
+    assert diag.q4_share_delta_pp == Decimal("9.1")
     assert diag.hockey_stick_alert == "RED"
+    assert diag.dec_flush_ratio == Decimal("1.86")
     assert diag.dec_flush_alert == "RED"
+    assert diag.jan_cliff_ratio == Decimal("0.45")
     assert diag.jan_cliff_alert == "RED"
     assert all(not re.search(r"\d", flag) for flag in diag.qualitative_flags)
     assert "상습 비용 초과 패턴" in diag.qualitative_flags
     assert "연말 예산 집중 집행 경고" in diag.qualitative_flags
+
+
+def test_rolling_window_does_not_mix_fiscal_years_in_seasonal_diagnosis():
+    # end_month=2026-10 → 창 2025-11~2026-10: 1~12월이 다 있는 회계연도가 없으므로
+    # 연말 쏠림·12월 집중 집행은 판단하지 않고(None), 1월 급감만 2026-01 vs 2025-10~12로 계산한다.
+    docs, tags = _bias_test_docs(("2026-09", "2026-10"))
+    spec = [s for s in _BIAS_SPEC if s[0] <= "2026-10"]
+    report = generate_next_year_plan_advice(
+        _bias_test_pnl(spec), docs, tags, end_month="2026-10", llm_client=None,
+    )
+    diag = report.account_trends[0].bias_diagnosis
+    assert diag.q4_share_delta_pp is None
+    assert diag.hockey_stick_alert == "NONE"
+    assert diag.dec_flush_ratio is None
+    assert diag.dec_flush_alert == "NONE"
+    assert diag.jan_cliff_ratio == Decimal("0.45")
+    assert diag.jan_cliff_alert == "RED"
 
 
 def test_vector_store_semantic_clustering_splits_same_tag_distinct_causes(tmp_path):
@@ -722,13 +735,20 @@ def test_vector_store_semantic_clustering_splits_same_tag_distinct_causes(tmp_pa
     ]
     store.upsert(docs, tags, embeddings)
 
-    # explanations/taggings를 비우고 vector_store만 넘겨도 Chroma에서 12개월 조회 + 의미 군집 분리
+    # vector_store 메타데이터에는 아직 approval_status가 없어(4.6.2 전) Chroma 전용 소명은 미승인으로 본다 → 기본 조회 제외
+    default_report = generate_next_year_plan_advice(pnl, end_month="2026-10", vector_store=store, llm_client=None)
+    assert default_report.recurring_causes == ()
+
+    # include_unapproved=True면 Chroma에서 12개월 조회 + 의미 군집 분리, 각주에는 [미승인] 표시
     report = generate_next_year_plan_advice(
         pnl,
         end_month="2026-10",
         vector_store=store,
+        include_unapproved=True,
         llm_client=None,
     )
+    assert all(c.approval_status is ApprovalStatus.UNAPPROVED for c in report.citations)
+    assert "[미승인]" in report.markdown
     assert len(report.recurring_causes) == 2
     assert all(c.grouping_mode == "SEMANTIC_CLUSTER" for c in report.recurring_causes)
     assert {c.months for c in report.recurring_causes} == {
@@ -752,3 +772,59 @@ def test_next_year_calendar_summary_computed_deterministically():
     assert cal.annual_business_days_diff == cal.next_year_business_days - cal.base_year_business_days
     assert "2027년 연간 영업일수" in cal.summary_note
     assert "## 3. 차년도 캘린더·영업일수 변동 참고" in report.markdown
+
+
+def test_mask_numbers_hides_amounts_rates_and_months():
+    assert mask_numbers("추석 프로모션 집행 대금이 10월에 정산되어 5억 증가했습니다.") == (
+        "추석 프로모션 집행 대금이 [수치]에 정산되어 [수치] 증가했습니다."
+    )
+    assert not re.search(r"\d", mask_numbers("1억 5천만원 초과, 전년 대비 +3.5%p, △15억, 3개월간 지속"))
+
+
+def test_llm_payload_masks_numbers_in_chroma_raw_text(tmp_path):
+    from vector_store import ReasonVectorStore
+
+    pnl = _load_pnl()
+    pnl_map = {(r.org_id, r.account_code, r.year_month): r for r in pnl}
+    store = ReasonVectorStore(persist_dir=tmp_path / "chroma_mask")
+    pairs = [
+        _make_doc_and_tag(
+            doc_id=f"RAW_{ym}",
+            org_id="ORG_MKT",
+            org_name="마케팅본부",
+            account_code="OPEX_01",
+            sheet_type=SheetType.OPEX,
+            year_month=ym,
+            gap_amount=pnl_map[("ORG_MKT", "OPEX_01", ym)].gap_amount,
+            primary_tag=ReasonTag.PROMOTION_MKT,
+            impact_nature=ImpactNature.RECURRING,
+            cause="프로모션 집행 확대",
+            quote=f"추석 프로모션 집행 대금이 {ym[-2:]}월에 정산되어 5억 증가했습니다.",
+        )
+        for ym in ("2026-08", "2026-09")
+    ]
+    store.upsert([d for d, _ in pairs], [t for _, t in pairs], [[1.0, 0.0], [0.99, 0.01]])
+    captured: list[str] = []
+
+    def mock_handler(prompt, response_model, system_prompt):
+        captured.append(prompt)
+        data = json.loads(prompt)
+        return _PlanAdviceDraft(items=[
+            _PlanAdviceDraftItem(
+                group_key=item["group_key"],
+                advice_text="반복되는 판촉 집행 구조를 차년도 기준선에 반영할지 현업과 협의할 필요가 있습니다.",
+                citation_ids=[item["allowed_citations"][0]["ref_id"]],
+            )
+            for item in data["recurring_causes"]
+        ])
+
+    client = LLMClient(use_mock=True, mock_structured=mock_handler)
+    report = generate_next_year_plan_advice(
+        pnl, end_month="2026-10", vector_store=store, include_unapproved=True, llm_client=client,
+    )
+    assert report.used_fallback is False
+    cause = json.loads(captured[0])["recurring_causes"][0]
+    texts = cause["cause_summaries"] + [c["summary"] for c in cause["allowed_citations"]]
+    assert texts and all("[수치]" in t and not re.search(r"\d", t) for t in texts)
+    # 각주 원문은 Python이 그대로 렌더링한다
+    assert "5억 증가했습니다" in report.markdown
