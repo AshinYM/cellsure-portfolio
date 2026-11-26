@@ -9,6 +9,8 @@ info:
     2026-11-17 PM 결정 — MLflow 기록은 MVP 통합 이후. MVP 평가 측정·결과 파일 기록 유지. Metric.mlflow_run_id는 null 허용.
     2026-11-23 로컬 정렬 — Metric.status·note로 측정 상태 구분, 집계 value_type과 화면용 시트 스냅샷 구조 명시(FR-M7-04·06, FR-M4-01~04·07, FR-M5-01~05).
     2026-11-25 — 역할 미지정 사용자 삭제(API-AUTH-07), 고도화 시제품 Agent 제안 확인(API-AX-01~05, CELL-200, FR-M6-05) 본문 추가. Aggregate.organization_values는 FE 선택 필드로 BE 미구현(TBD(D-19)).
+    2026-11-26 — AX 알림 중계 API-NT-04·05(보낼 알림 가져가기·결과 기록, 알림 전용 서비스 키, 실패 3회까지 5분 뒤 재시도). Aggregate.organization_values BE 구현(CELL-202). 리마인드 키 정렬(CELL-203)과 열린 회차 적용·종류별 발송 정책(CELL-204, API-NT-02·03). CELL-200 시제품의 BE 계약 대조 완료.
+    2026-11-26 PM 결정 — Q-T3·C-05 안 A 채택. 분석 RAG는 기본으로 승인본만 조회한다. 경영기획이 버전을 지정해 비교하거나 소명 검증(FR-M6-14)을 할 때만 미승인·반려본을 조회하고 [미승인]·[반려]를 표시한다. E4 F8 연간 반복 원인·내년 계획 제언은 본 범위다. 고도화 질의의 전송 계약은 API 명세 부록 7.1·7.2에서 다룬다.
 servers:
 - url: /api/v1
 paths:
@@ -2110,7 +2112,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 현재 회차 기준 읽기 전용; 차기 회차 귀속 TBD(D-14).'
+        현재 회차의 기준은 읽기 전용이다. 변경된 기준은 다음 회차부터 적용한다. 회차 생성 시 새 개정을 연결하는 절차는 TBD(D-14).'
       tags:
       - GP
       x-api-id: API-GP-02
@@ -2215,11 +2217,10 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
     post:
       operationId: apiGp03
-      summary: 새 기준 개정 저장·다음 달부터 적용
+      summary: 새 기준 개정 저장·다음 회차부터 적용
       description: '경영기획 담당자: 전체.
 
-        첫 갭 기준은 회차가 참조할 수 있도록 캠퍼스 최초 등록에서 합성 검증용 SYN-01로 준비한다(CELL-137). 이 API는 기존 기준을 개정한다. 상태 변화: gap_policies 불변 개정 추가, audit_events 추가. 이미 시작한 collection_cycles.gap_policy_id와 기존 갭은 변경하지 않음. 차기 회차 적용
-        연결은 TBD(D-14).
+        첫 갭 기준은 회차가 참조할 수 있도록 캠퍼스 최초 등록에서 합성 검증용 SYN-01로 준비한다(CELL-137). 이 API는 기존 기준을 개정한다. 상태 변화: gap_policies 불변 개정 추가, audit_events 추가. 이미 시작한 collection_cycles.gap_policy_id와 기존 갭은 변경하지 않음. 새 갭 기준은 다음 회차부터 적용한다. 회차 생성 시 기준 개정을 연결하는 절차는 TBD(D-14).
 
         미결: 금액·증감률 기준값은 사용자 설정·MVP 공통 정책 한 벌이며 입력 허용 범위는 TBD(Q-C7), 초과(>)·기준값 0 증감액은 확정, OR·절대 분모는 팀결정, MVP 예외는 금액 판정(11/16, GD-14·15·18); 키 구성·금액 임계 비활성 시 처리는 미결. AI/Data1(안)은 WBS 4.2.5 규칙 협업. 예외 규칙 편집 API는 근거 없음.'
       tags:
@@ -3637,7 +3638,7 @@ paths:
       summary: 책임 정·부 수동 Ping 요청
       description: '경영기획 담당자: 전체. 업로더 본인의 수동 Ping은 MVP 미지원(D-20).
 
-        상태 변화: 해당 버전 조직의 responsibility·receive_ping 배정 확인 후 notifications 요청 기록. 중복 방지: 서버가 document_version_id + 수신자 app_user_id + 알림 종류로 notification_idempotency_key를 만들어 UNIQUE로 막고, 같은 키가 있으면 새 행·메일 없이 기존 알림을 200으로 돌려준다. 클라이언트는 키를 보내지 않는다. 실제 발송 성공과 요청 수락 구분; Gmail 연동은 Infra(안).
+        상태 변화: 해당 버전 조직의 responsibility·receive_ping 배정 확인 후 notifications 요청 기록. 중복 방지: 서버가 document_version_id + 수신자 app_user_id + 알림 종류로 notification_idempotency_key를 만들어 UNIQUE로 막고, 같은 키가 있으면 새 행·메일 없이 기존 알림을 200으로 돌려준다. 클라이언트는 키를 보내지 않는다. 실제 발송 성공과 요청 수락 구분; 이 API는 발송 요청(PENDING)만 기록하고 실제 전달은 AX 사내 알림 MCP가 한다(11/25 PM, Gmail 미사용).
         자동 Ping은 두 종류 초과 갭을 내부 처리하며 별도 공개 API 없음.
 
         미결: 첨부1만. 같은 버전 재발송 허용(키에 날짜 포함 여부)·기준 미만 수동 Ping·트리거·묶음·재시도 TBD(D-10), 본문 링크만은 제안 TBD(Q-T5).'
@@ -3736,7 +3737,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 정책 ping_rules 구조 TBD(D-10). ERD gap_policy_ping_rules에 저장 근거 있음. 리마인드 일수 계산 TBD(Q-C2).'
+        열린 회차에서는 현재 공통 리마인드 설정을 policy.gap_policy_ping_rules로 반환한다. 키가 없으면 해당 종류는 꺼진 상태다. 선택한 회차의 금액·비율 갭 기준은 회차별 고정값이다(CELL-204).'
       tags:
       - NT
       x-api-id: API-NT-02
@@ -3831,9 +3832,9 @@ paths:
       description: '경영기획 담당자: 전체.
 
         상태 변화: organization_members.receive_ping을 row_version 검사 후 수정, gap_policies.gap_policy_ping_rules는 새 정책 개정으로
-        보존; audit_events 추가. 갭 기준 변경의 다음 달 적용과 Ping 적용 시점을 동일시하지 않음.
+        보존; audit_events 추가. 저장한 리마인드 설정은 별도 SQL 없이 1시간 안에 열린 회차에 적용된다. 동시에 열린 회차는 같은 일수를 사용한다. 금액·비율 갭 기준은 회차별로 고정되며 기준 변경은 다음 회차부터 적용된다(CELL-204).
 
-        리마인드 대상은 제출 상태가 소명 전인 버전이다. Ping 후·정산 마감 전 두 조건을 적용하며 P의 5일가량은 고정 기본값이 아니다. 하위 키·정확한 일수·마감 설정·적용 시점 TBD(Q-C2), TBD(D-10), 정책 연계 TBD(D-14).'
+        열린 회차의 소명 전 버전에서 Ping 후 N일 경과(remind_after_days)와 회차 마감 N일 전(remind_before_due_days)을 각각 판단한다. 연말 마감은 12월 회차 마감이다. 같은 사람에게 종류별로 한 번씩 발송을 요청한다. 실제 월별 마감 일정과 영업일 계산 여부는 TBD(Q-C2)다.'
       tags:
       - NT
       x-api-id: API-NT-03
@@ -3929,6 +3930,167 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PingSettingsInput'
+  /notifications/outbox:
+    get:
+      operationId: apiNt04
+      summary: 보낼 알림 가져가기(AX 알림 중계기)
+      description: >-
+          AX 알림 중계기(1분 주기, LLM 없음)가 BE에 쌓인 발송 요청을 가져가 사내 알림 MCP로 보낸다(11/25 Gmail 대체, 11/26 PM 결정).
+          대상은 notification_status=PENDING이고 notification_scheduled_at이 지금 이전인 알림, 그리고 SENDING으로 잠근 뒤 5분 안에 결과가
+          오지 않은 알림(중계기 중단 대비)이다. 돌려주는 알림은 같은 트랜잭션에서 SENDING으로 잠그고 row_version을 올린다(동시 조회는 서로 다른 알림을 받는다).
+          받는 사람이 활성 사용자가 아니면 돌려주지 않고 FAILED로 두며 감사 기록을 남긴다.
+
+
+          상태 변화: notifications PENDING → SENDING(row_version 증가). 비활성 수신자는 FAILED, audit_events 추가.
+
+
+          반려 알림은 BE의 REJECTED 하나로 보낸다. AX 부서 Agent는 반려 사실을 따로 알리지 않고 "보완 초안 준비됨"만 알린다(11/26 PM).
+      x-api-id: API-NT-04
+      tags:
+      - NT
+      x-fn-ids:
+      - FN-NT-01
+      - FN-NT-02
+      x-fr-ids:
+      - FR-M8-04
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 11/26 PM 결정(중계 pull·전용 키·재시도 3회); 전송 계약 초안
+      x-ui-ids: []
+      x-authentication: 알림 전용 서비스 키만(X-Service-Key, 알림 용도로 등록된 키, X-On-Behalf-Of 없음, 11/26 PM). 다른 서비스 키·사람 로그인 세션은 403
+      x-erd-tables:
+      - notifications
+      - organization_members
+      - app_users
+      - organizations
+      - audit_events
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        description: 한 번에 가져갈 최대 건수
+      responses:
+        '200':
+          description: 성공. 보낼 것이 없으면 빈 배열
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationDeliveryListEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 알림 전용 서비스 키가 아님
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /notifications/{notification_id}/delivery:
+    post:
+      operationId: apiNt05
+      summary: 보낸 결과 기록(AX 알림 중계기)
+      description: >-
+          API-NT-04로 가져간(SENDING) 알림의 발송 결과를 기록한다.
+          SENT는 상태 SENT, notification_sent_at·notification_provider_message_id를 기록한다. 사내 알림 MCP가 10분 안 중복(DUPLICATE)으로 답하면 중계기는 SENT로 기록한다.
+          FAILED는 notification_attempt_count를 1 올린다. retryable이 true이고 시도 횟수가 3 미만이면 PENDING으로 되돌리고
+          notification_scheduled_at을 5분 뒤로 둔다. 시도 횟수가 3이 되거나 retryable이 false(예: 받는 사람이 CellSure 활성 사용자가 아님)면 FAILED로 끝낸다.
+          실패 사유는 notifications가 아니라 audit_events에 남긴다(DB 스키마 변경 없음). 실패 사유에 비밀값·개인정보·금액을 넣지 않는다.
+
+
+          상태 변화: notifications SENDING → SENT 또는 PENDING(재시도) 또는 FAILED, row_version 증가. FAILED 기록마다 audit_events 추가.
+      x-api-id: API-NT-05
+      tags:
+      - NT
+      x-fn-ids:
+      - FN-NT-01
+      - FN-NT-02
+      x-fr-ids:
+      - FR-M8-04
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 11/26 PM 결정(중계 pull·전용 키·재시도 3회); 전송 계약 초안
+      x-ui-ids: []
+      x-authentication: 알림 전용 서비스 키만(X-Service-Key, 알림 용도로 등록된 키, X-On-Behalf-Of 없음, 11/26 PM). 다른 서비스 키·사람 로그인 세션은 403
+      x-erd-tables:
+      - notifications
+      - audit_events
+      parameters:
+      - name: notification_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        description: notifications.notification_id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationDeliveryResultRequest'
+      responses:
+        '200':
+          description: 성공. 기록 뒤 상태를 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationDeliveryEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 알림 전용 서비스 키가 아님
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: CONFLICT. SENDING이 아니거나 notification_row_version이 다름
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /aggregates:
     get:
       operationId: apiAg01
@@ -5347,7 +5509,7 @@ paths:
       - FR-M6-08
       x-mvp-stage: 고도화
       x-owner: BE
-      x-decision-status: 시제품(CELL-200, PR #364); 전송 계약 초안
+      x-decision-status: 시제품(CELL-200, PR #364); BE 계약 대조 완료(11/26), 운영 채택 미결
       x-ui-ids:
       - UI-16
       x-authentication: 서비스 대리 인증만(X-Service-Key + X-On-Behalf-Of, CELL-198). 사람 로그인 세션으로 만들면 403
@@ -5408,7 +5570,7 @@ paths:
       - FR-M6-08
       x-mvp-stage: 고도화
       x-owner: BE
-      x-decision-status: 시제품(CELL-200, PR #364); 전송 계약 초안
+      x-decision-status: 시제품(CELL-200, PR #364); BE 계약 대조 완료(11/26), 운영 채택 미결
       x-ui-ids:
       - UI-16
       x-authentication: 서버 세션 인증 필수(CELL-133) 또는 서비스 대리 인증 조회. 본인 제안만
@@ -5458,7 +5620,7 @@ paths:
       - FR-M6-08
       x-mvp-stage: 고도화
       x-owner: BE
-      x-decision-status: 시제품(CELL-200, PR #364); 전송 계약 초안
+      x-decision-status: 시제품(CELL-200, PR #364); BE 계약 대조 완료(11/26), 운영 채택 미결
       x-ui-ids:
       - UI-16
       x-authentication: 서버 세션 인증 필수(CELL-133) 또는 서비스 대리 인증 조회. 본인 제안만
@@ -5517,7 +5679,7 @@ paths:
       - FR-M6-08
       x-mvp-stage: 고도화
       x-owner: BE
-      x-decision-status: 시제품(CELL-200, PR #364); 전송 계약 초안
+      x-decision-status: 시제품(CELL-200, PR #364); BE 계약 대조 완료(11/26), 운영 채택 미결
       x-ui-ids:
       - UI-16
       x-authentication: 서버 세션 인증 필수(CELL-133). 제안 소유자 본인만. 서비스 대리 인증(X-Service-Key)으로는 거부
@@ -5595,7 +5757,7 @@ paths:
       - FR-M6-08
       x-mvp-stage: 고도화
       x-owner: BE
-      x-decision-status: 시제품(CELL-200, PR #364); 전송 계약 초안
+      x-decision-status: 시제품(CELL-200, PR #364); BE 계약 대조 완료(11/26), 운영 채택 미결
       x-ui-ids:
       - UI-16
       x-authentication: 서버 세션 인증 필수(CELL-133). 제안 소유자 본인만. 서비스 대리 인증(X-Service-Key)으로는 거부
@@ -6616,7 +6778,7 @@ components:
           additionalProperties: true
         gap_policy_ping_rules:
           type: object
-          description: 알림 대상과 리마인드 설정 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18)
+          description: 리마인드 설정 · 선택 키 remind_after_days(Ping 후), remind_before_due_days(회차 마감 전). 누락 키는 해당 종류 비활성. API-NT-02·03의 열린 회차 설정은 CELL-204를 따른다
           x-erd: gap_policies.gap_policy_ping_rules
           additionalProperties: true
         app_user_id:
@@ -8161,7 +8323,16 @@ components:
           x-erd: 파생 조회; 하위 스키마 ERD 대응 참조
         gap_policy_ping_rules:
           type: object
-          description: Ping 후 경과·마감 전 리마인드 설정. 하위 키·일수 계산·적용 시점 TBD(Q-C2), TBD(D-10); 기본값 없음
+          description: 리마인드 일수. 선택 키 remind_after_days(Ping 후)와 remind_before_due_days(회차 마감 전)는 0 이상 정수다. 빈 칸은 키를 생략하고, 키가 없으면 해당 종류는 꺼진다. 기본값 없음. 저장 후 1시간 안에 열린 회차에 공통 적용(CELL-204)
+          properties:
+            remind_after_days:
+              type: integer
+              minimum: 0
+              description: 최초 소명 요청(Ping) 후 경과 일수
+            remind_before_due_days:
+              type: integer
+              minimum: 0
+              description: 해당 회차 마감일까지 남은 일수
           x-erd: gap_policies.gap_policy_ping_rules
           additionalProperties: true
       additionalProperties: false
@@ -8282,7 +8453,7 @@ components:
           description: >-
             선택 필드. UI-13의 조직별 월별 승인값. FE가 있으면 표시하고 없으면 합계 줄만 보인다.
             행 단위는 원장 × 월 × 계정 × 값 유형이며 values와 같은 account_key·period_month 조건을 적용한다.
-            Contingency는 포함하지 않는다. 11/25 기준 BE 미구현(BE3 요청). 계정 묶음 규칙은 TBD(D-19)
+            Contingency는 포함하지 않는다. 11/26 BE 구현(CELL-202, PR #386). 계정 묶음 규칙은 TBD(D-19)
           items:
             type: object
             properties:
@@ -8917,6 +9088,140 @@ components:
       - error
       - meta
       additionalProperties: false
+    NotificationDelivery:
+      type: object
+      description: AX 알림 중계기가 보낼 알림 한 건(API-NT-04·05). 본문 문구·링크는 중계기가 종류별로 정하고 금액·증감률은 넣지 않는다.
+      required:
+      - notification_id
+      - notification_kind
+      - notification_status
+      - notification_attempt_count
+      - notification_scheduled_at
+      - notification_row_version
+      - document_version_id
+      - recipient
+      properties:
+        notification_id:
+          type: string
+          pattern: ^[0-9]+$
+          x-erd: notifications.notification_id
+        notification_kind:
+          type: string
+          enum:
+          - PING
+          - REMINDER
+          - REJECTED
+          x-erd: notifications.notification_kind
+        notification_status:
+          type: string
+          enum:
+          - PENDING
+          - SENDING
+          - SENT
+          - FAILED
+          x-erd: notifications.notification_status
+        notification_attempt_count:
+          type: integer
+          minimum: 0
+          description: 실패한 발송 시도 횟수. 3이 되면 FAILED로 끝난다
+          x-erd: notifications.notification_attempt_count
+        notification_scheduled_at:
+          type: string
+          format: date-time
+          x-erd: notifications.notification_scheduled_at
+        notification_sent_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          x-erd: notifications.notification_sent_at
+        notification_row_version:
+          type: integer
+          x-erd: notifications.notification_row_version
+        document_version_id:
+          type: string
+          pattern: ^[0-9]+$
+          x-erd: notifications.document_version_id
+        organization_name:
+          type:
+          - string
+          - 'null'
+          description: 안내 대상 버전의 조직 이름
+          x-erd: organizations.organization_name
+        recipient:
+          type: object
+          description: 받는 사람. 활성 사용자만 돌려준다
+          required:
+          - app_user_id
+          - email
+          properties:
+            app_user_id:
+              type: string
+              pattern: ^[0-9]+$
+              x-erd: app_users.app_user_id
+            email:
+              type: string
+              x-erd: app_users.app_user_email
+            display_name:
+              type:
+              - string
+              - 'null'
+              x-erd: app_users.app_user_display_name
+    NotificationDeliveryResultRequest:
+      type: object
+      required:
+      - result
+      - notification_row_version
+      properties:
+        result:
+          type: string
+          enum:
+          - SENT
+          - FAILED
+        retryable:
+          type: boolean
+          default: true
+          description: FAILED일 때 다시 보낼 수 있는 실패인지. 받는 사람이 없거나 비활성이면 false
+        provider_message_id:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+          description: SENT일 때 사내 알림(Microsoft Graph 등) 추적 ID
+          x-erd: notifications.notification_provider_message_id
+        failure_reason:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          description: FAILED일 때 사유. audit_events에만 남긴다. 비밀값·개인정보·금액 금지
+        notification_row_version:
+          type: integer
+          description: API-NT-04 응답의 row_version
+    NotificationDeliveryEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/NotificationDelivery'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    NotificationDeliveryListEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationDelivery'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
     ApiAuth07Response:
       type: object
       properties:

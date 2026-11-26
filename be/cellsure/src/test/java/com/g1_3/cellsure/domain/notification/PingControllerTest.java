@@ -111,7 +111,7 @@ class PingControllerTest {
                                 {"recipients": [{"organization_member_id": "61",
                                                  "organization_member_receive_ping": false,
                                                  "organization_member_row_version": 2}],
-                                 "gap_policy_ping_rules": {"remind_after_ping_days": 2}}
+                                 "gap_policy_ping_rules": {"remind_after_days": 2}}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.memberships[0].organization_member_receive_ping").value(false))

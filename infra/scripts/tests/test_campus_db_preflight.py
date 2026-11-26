@@ -28,6 +28,14 @@ class CampusDatabasePreflightTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Raw Job logs omitted'):
             preflight.evidence('postgresql|180003\ninvalid diagnostic')
 
+    def test_exec_rbac_reports_denial_and_unavailable_without_printing_diagnostics(self):
+        denied = subprocess.CompletedProcess([], 1, stdout='no\n', stderr='omitted')
+        failure = subprocess.CompletedProcess([], 1, stdout='', stderr='omitted')
+        with patch.object(preflight.subprocess, 'run', side_effect=[denied, failure]) as command:
+            self.assertEqual(preflight.pod_exec_access('g1-3'),
+                             '- Pod exec RBAC `get`: denied\n- Pod exec RBAC `create`: unavailable')
+        self.assertEqual([call.args[0][-3] for call in command.call_args_list], ['get', 'create'])
+
     def test_job_is_validated_before_create_and_relies_on_ttl_when_wait_fails(self):
         def fake_command(*args, stage, **options):
             if stage == 'Read-only Job':
