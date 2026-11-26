@@ -178,7 +178,8 @@ export function Submissions() {
 
   const sendPing = () => ping.run(async () => {
     const sent = await api.ping({ document_version_id: pingTarget!.latest!.document_version_id })
-    notify(`${pingTarget!.organization} 책임 정·부 ${sent.length}명에게 Ping을 보냈습니다.`)
+    // 서버는 발송 요청(PENDING)만 기록하고 실제 전달은 AX 사내 알림 MCP가 한다(API-NT-01, 11/25).
+    notify(`${pingTarget!.organization} 책임 정·부 ${sent.length}명에게 Ping 발송을 요청했습니다. 실제 전달은 알림 Agent가 처리합니다.`)
     setPingTarget(null)
     state.reload()
   })

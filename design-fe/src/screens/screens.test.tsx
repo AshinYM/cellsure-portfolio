@@ -45,7 +45,7 @@ test('경영기획이 소명이 늦은 조직에 Ping을 보낸다', async () =>
   fireEvent.click(await screen.findByRole('button', { name: '소명 요청 Ping' }))
   fireEvent.click(within(screen.getByRole('dialog', { hidden: true })).getByRole('button', { name: 'Ping 보내기', hidden: true }))
 
-  expect(await screen.findByText('ORG-A 책임 정·부 2명에게 Ping을 보냈습니다.')).toBeTruthy()
+  expect(await screen.findByText('ORG-A 책임 정·부 2명에게 Ping 발송을 요청했습니다. 실제 전달은 알림 Agent가 처리합니다.')).toBeTruthy()
   expect(server.db.notifications.length).toBe(before + 2)
 })
 

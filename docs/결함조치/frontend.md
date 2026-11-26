@@ -261,3 +261,13 @@
 - 해결방법 제안: 코드표의 책임 부 값을 `BACKUP`으로 바꾸고 목 API·시드·시험을 같은 값으로 맞춘다. 정·부 정렬은 값 이름 대신 정을 먼저 두는 규칙으로 한다.
 - 실제 해결방법: `RESPONSIBILITY.SECONDARY`를 `RESPONSIBILITY.BACKUP`('BACKUP')으로 바꾸고 라벨 "책임 부"는 유지했다. 목 API의 최소 인원 검사·시드도 같은 상수를 쓴다. `session.tsx`의 조직 담당자 정렬을 "책임 정 먼저"로 바꿨다.
 - 검증 결과: 시험의 기대값을 `BACKUP`으로 먼저 바꿔 5개 실패(RED)를 확인했다. 수정 후 정렬 결함으로 2개가 더 실패해 정렬을 고쳤고, `npm run test:ci` 19개 파일 285개 통과(문장 96.57%·분기 86.09%·함수 96.89%·줄 98.07%), `npm run build` 통과(로컬 Node 26, CI는 Node 24). 실제 BE에서 책임 부 저장·재조회는 아직 확인하지 않았다.
+
+## 2026-11-26 · FE · 시나리오 비교의 Contingency 누락과 Ping 성공 문구
+- 관련 ID: UI-14, FN-AG-03, UI-09, API-NT-01
+- 발생 현상: 11/25~26 로컬 리허설(실제 BE·S02)에서 UI-13에 Contingency 100을 저장하고 시나리오 두 개를 비교하자, 비교 API는 HTTP 200으로 양쪽 조정 100을 돌려줬지만 화면에는 해당 월 Contingency가 `—`로 보였다. 또 수동 Ping 뒤 "Ping을 보냈습니다"라고 떴으나 서버 기록은 발송 요청(PENDING)뿐이었다.
+- 대상: `design-fe/src/screens/Scenarios.tsx`, `design-fe/src/screens/Submissions.tsx`와 시험(`integration.test.tsx`·`screens.test.tsx`)
+- 목적: 시나리오 화면이 실제 BE 집계 응답의 Contingency를 보이게 하고, Ping 안내가 실제 전달과 요청 수락을 구분하게 한다(OpenAPI API-NT-01).
+- 원래 의도한 결과: 값 유형이 있는 실서버 응답에서 Contingency는 계정 없는 행에서 읽어 지금 상태·두 시나리오·차이에 보인다. Ping 뒤에는 발송을 요청했다고 안내한다.
+- 해결방법 제안: 집계 화면(`Aggregates.tsx`)과 같은 규칙으로, 값 유형이 있는 응답이면 Contingency는 `adjustmentOf`로 계정 없는 행에서 읽고, 계정 행에 Contingency가 들어 있지 않은 합계 줄은 감춘다. Ping 문구는 "발송을 요청했습니다"로 바꾼다.
+- 실제 해결방법: `Scenarios.tsx`에 `partOf`·`partsOf`를 두어 위 규칙을 지금 상태 표와 비교 표에 적용했다(값 유형이 없는 옛 응답·목 서버는 기존 동작 유지). `Submissions.tsx`의 Ping 성공 안내를 "Ping 발송을 요청했습니다. 실제 전달은 알림 Agent가 처리합니다."로 바꿨다.
+- 검증 결과: 실서버 모양의 비교 응답을 흉내 낸 시험과 바뀐 Ping 문구 시험을 먼저 써서 각각 실패(RED)를 확인했다. 수정 후 `npm run test:ci` 19개 파일 286개 통과(문장 96.58%·분기 86.12%·함수 96.9%·줄 98.07%), `npm run build` 통과(로컬 Node 26, CI는 Node 24). 실제 BE 브라우저 재확인은 하지 않았다.
