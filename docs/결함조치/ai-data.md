@@ -14,13 +14,13 @@
 
 ## 2026-11-25 · AI/Data · OTHER·보완필요 문서가 묶여 가짜 공통 이슈 발생
 - 관련 ID: CELL-189, PR #355, 커밋 63a260c (소급 기록, 출처: PR #355, 커밋 63a260c)
-- 발생 현상: P1 1차 실 API 모델 비교(탐색 세트 20건, 8조합, `mock_data/p1_eval/recorded_runs.json`)에서 합격 0/8. 정답이 `OTHER`·`needs_followup=True`인 문서 2건이 8조합 모두 `ENTERPRISE_COMMON` 클러스터에 들어가 가짜 공통 이슈가 됨(조합별 오탐 3~8건). 같은 실행에서 `gpt-4o` 4조합은 `normalized_cause`에 조직명 또는 숫자가 들어간 문서가 5건이었고(`diag_normalized_cause_leaks`), 당시 프롬프트는 연도·월을 제거 대상으로 적지 않았음. PR #355 본문은 원인을 두 가지로 적음: 근거 불충분(`OTHER`·`needs_followup=True`) 문서가 유사한 문구로 묶여 가짜 `ENTERPRISE_COMMON`이 됨, `gpt-4o`의 `normalized_cause`에 월(10월, 11월)·숫자가 섞여 임베딩 노이즈가 생김. 1차 기록에는 문서별 `normalized_cause` 원문이 없어 두 번째 원인은 기록 파일로 직접 확인하지 못함
+- 발생 현상: P1 1차 실 API 모델 비교(탐색 세트 20건, 8조합, `mock_data/p1_eval/recorded_runs.json`)에서 8조합 모두 합격 0, 조합별 오탐 3~8건. PR #355 본문이 원인으로 `OTHER`·`needs_followup` 문서의 군집 혼입을 지목함. 같은 실행에서 `gpt-4o` 4조합은 `normalized_cause`에 조직명 또는 숫자가 들어간 문서가 5건이었고(`diag_normalized_cause_leaks`), 당시 프롬프트는 연도·월을 제거 대상으로 적지 않았음. PR #355 본문은 원인을 두 가지로 적음: 근거 불충분(`OTHER`·`needs_followup=True`) 문서가 유사한 문구로 묶여 가짜 `ENTERPRISE_COMMON`이 됨, `gpt-4o`의 `normalized_cause`에 월(10월, 11월)·숫자가 섞여 임베딩 노이즈가 생김. 1차 기록에는 문서별 `normalized_cause` 원문이 없어 두 번째 원인은 기록 파일로 직접 확인하지 못함
 - 대상: `ai-data/analysis/reason_tagger_cluster.py`(`cluster_reasons`, `TAGGING_SYSTEM_PROMPT`)
 - 목적: 소명 사유를 임베딩으로 군집화해 여러 조직에 걸친 공통 이슈(`ENTERPRISE_COMMON`)와 국소 이슈(`LOCAL_ISSUE`)를 가름
 - 원래 의도한 결과: 원인을 알 수 없거나 보완이 필요한 소명은 공통 이슈로 묶이지 않고 각자 국소 이슈·보완 대상으로 남음. `normalized_cause`는 날짜·숫자 없는 순수 원인 문장
 - 해결방법 제안: 원인 미상·보완 필요 문서는 군집 근거가 될 원인이 없으므로 군집화 대상에서 빼고, 태깅 프롬프트에 연도·월 제거를 명시
 - 실제 해결방법: 제안대로 반영. `primary_tag`가 `OTHER`이거나 `needs_followup=True`인 문서는 군집화·평균 중심화·임계값 계산에서 제외해 각각 단독 `LOCAL_ISSUE`로 두고(리포트 ③ `followup_doc_ids`에는 그대로 남음), `normalized_cause` 지시에 "연도·월(10월, 11월 등 날짜)"을 추가함. 같은 규칙을 `mock_data/p1_eval/README.md` 채점 정의에 1줄 추가하고 회귀 테스트 2건(OTHER 제외, `needs_followup` 제외)을 추가함
-- 검증 결과: PR #355 본문 기준 `env -u OPENAI_API_KEY .venv/bin/pytest ai-data/analysis/tests -q` 229 passed(외부 API 호출 0회), `gitleaks` pre-push 훅 통과. 병합 뒤 기록: 2차 탐색(PR #367, `recorded_runs_v2.json`) 6조합과 안 C(PR #384, `recorded_runs_v2c.json`) 4결과 모두 위 2건이 `ENTERPRISE_COMMON`에 들어가지 않았고, 2차 `diag_normalized_cause_leaks`는 조합마다 1건. 2026-11-26 재실행: `origin/ai-analysis` `04eb199`에서 `env -u OPENAI_API_KEY .venv/bin/pytest ai-data/analysis/tests -q` 266 passed(위 회귀 테스트 2건 포함)
+- 검증 결과: PR #355 본문 기준 `env -u OPENAI_API_KEY .venv/bin/pytest ai-data/analysis/tests -q` 229 passed(외부 API 호출 0회), `gitleaks` pre-push 훅 통과. 병합 뒤 기록: 2차 탐색(PR #367, `recorded_runs_v2.json`) `diag_normalized_cause_leaks`는 조합마다 1건. 2026-11-26 재실행: `origin/ai-analysis` `04eb199`에서 `env -u OPENAI_API_KEY .venv/bin/pytest ai-data/analysis/tests -q` 266 passed(위 회귀 테스트 2건 포함)
 
 ## 2026-11-26 · AI/Data · 안 C 태깅 캐시 검증이 예측 라벨 형식을 잘못 비교
 - 관련 ID: CELL-189, PR #384, 커밋 6143b43 (소급 기록, 출처: PR #384, 커밋 6143b43). 양성 대조 테스트는 후속 PR #385, 커밋 dea4ed3 (소급 기록, 출처: PR #385, 커밋 dea4ed3)
