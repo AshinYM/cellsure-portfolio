@@ -42,7 +42,7 @@ class ReminderServiceTest {
 
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneId.of("Asia/Seoul"));
     static final OffsetDateTime NOW = OffsetDateTime.now(CLOCK);
-    static final String RULES = "{\"remind_after_ping_days\": 5}";
+    static final String RULES = "{\"remind_after_days\": 5}";
 
     @Mock PingQueryRepository pingQueryRepository;
     @Mock LedgerRepository ledgerRepository;
