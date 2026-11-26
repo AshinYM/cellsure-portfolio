@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.g1_3.cellsure.domain.aggregate.dto.AdjustmentResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AggregateValueResponse;
+import com.g1_3.cellsure.domain.aggregate.dto.OrganizationValueResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.UsedVersionResponse;
 import com.g1_3.cellsure.domain.aggregate.repository.AggregateQueryRepository;
 import com.g1_3.cellsure.domain.cycle.dto.CycleResponse;
@@ -90,6 +91,7 @@ public class AggregateService {
     /**
      * 원장별 승인 사건과 Contingency 개정으로 집계를 만든다. 현재 집계와 시나리오 재현(FR-M4-04)이 함께 쓴다.
      * Contingency는 월별 전사 총액이라 계정 없는 별도 줄로 붙이고, 계정으로 거르면 뺀다(11/9).
+     * 조직별 금액(UI-13)은 같은 승인분을 원장별로 나눈 것이라 Contingency가 없다.
      */
     public AggregateResponse compose(List<Ledger> ledgers, Map<Long, Long> approvals, AdjustmentResponse adjustment,
             String accountKey, YearMonth periodMonth) {
@@ -104,8 +106,13 @@ public class AggregateService {
                                 || periodMonth.toString().equals(item.adjustmentItemPeriodMonth()))
                         .map(item -> new AggregateValueResponse(item.adjustmentItemPeriodMonth(), null, null, null,
                                 item.adjustmentItemAmount(), item.adjustmentItemAmount()));
+        List<OrganizationValueResponse> organizationValues = aggregateQueryRepository
+                .sumApprovedByLedger(List.copyOf(approvals.values()), accountKey, periodMonth).stream()
+                .map(sum -> new OrganizationValueResponse(sum.ledgerId(), sum.periodMonth().toString(),
+                        sum.accountKey(), sum.valueType(), sum.amount()))
+                .toList();
         return new AggregateResponse(usedVersions(ledgers, approvals), Stream.concat(approved, contingency).toList(),
-                adjustment == null ? null : adjustment.set());
+                adjustment == null ? null : adjustment.set(), organizationValues);
     }
 
     /** 원장별 사용 승인본. 승인 사건이 없는 원장은 reviewEvent·version이 null이다(D-11). */

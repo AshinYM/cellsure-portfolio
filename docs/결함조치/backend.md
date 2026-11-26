@@ -251,3 +251,13 @@
 - 해결방법 제안: 짝지은 칸의 delta가 0이면 페이지 나누기 전에 결과에서 제외. 새 필드 없음
 - 실제 해결방법: 제안대로 구현. 100과 100.00도 같은 값으로 보도록 `signum()`으로 판정. 단위가 달라 delta를 계산하지 않은 행·값이 없는 행은 유지
 - 검증 결과: `VersionComparatorTest`에 `값이_같은_행은_결과에_없음` 추가(RED 확인) 후 통과. `./gradlew test` 539건 실패 0·9건 건너뜀(샘플 경로 미지정). 로컬 S02 실데이터로 API 재호출은 하지 않음
+
+## 2026-11-26 · BE · 리마인드 "Ping 뒤 N일" 조건이 화면에서 저장한 값으로 동작하지 않음
+- 관련 ID: CELL-203, FR-M3-03, API-NT-03, D-10
+- 발생 현상: 11/26 리허설에서 리마인드(REMINDER) 알림 기록 0건. FE 설정 화면은 `gap_policy_ping_rules`에 `remind_after_days`로 저장하는데 BE `ReminderRule`은 `remind_after_ping_days`를 읽어 "Ping 뒤 N일" 조건이 항상 꺼진 것으로 판단. 또한 리마인드 스케줄러는 `cellsure.reminder.enabled=true`일 때만 켜지는데 배포 설정에 없어 주기 실행 자체가 없었음
+- 대상: `ReminderRule`
+- 목적: 경영기획이 화면에서 정한 리마인드 일수대로 소명 전 버전에 리마인드가 요청되게 하기
+- 원래 의도한 결과: Ping 뒤 정한 일수가 지나거나 마감 정한 일수 전까지 소명이 없으면 REMINDER가 PENDING으로 기록됨
+- 해결방법 제안: ① BE가 FE 키 `remind_after_days`를 읽도록 맞춤(DB에 이미 그 키로 저장됨, OpenAPI는 키 미정) ② FE가 BE 키로 저장하도록 바꿈. ①을 선택. 스케줄러 켜기는 Infra에 배포 환경변수 요청
+- 실제 해결방법: `ReminderRule`의 키를 `remind_after_days`로 변경. `remind_before_due_days`는 원래 일치. 스케줄러 설정은 Infra 요청(코드 변경 없음)
+- 검증 결과: `ReminderRuleTest`·`ReminderServiceTest`를 FE 키로 바꿔 4건 실패(RED) 확인 후 수정해 통과. `./gradlew test` 567건 실패 0. 배포 환경에서 스케줄러를 켠 뒤 실제 REMINDER 기록은 아직 확인하지 않음

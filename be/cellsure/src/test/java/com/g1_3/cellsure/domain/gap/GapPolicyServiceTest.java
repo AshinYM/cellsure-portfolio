@@ -102,7 +102,7 @@ class GapPolicyServiceTest {
         assertThat(inserted.getValue().amountThreshold()).isEqualByComparingTo("50000");
         assertThat(inserted.getValue().thresholdOperator()).isEqualTo("OR");
         assertThat(inserted.getValue().exceptionRulesJson()).isEqualTo("{\"zero_baseline\":\"NEW\"}");
-        assertThat(inserted.getValue().pingRulesJson()).isEqualTo("{\"remind_after_ping_days\":3}");
+        assertThat(inserted.getValue().pingRulesJson()).isEqualTo("{\"remind_after_days\":3}");
         assertThat(inserted.getValue().appUserId()).isEqualTo(PLANNER);
         assertThat(saved.gapPolicyId()).isEqualTo(3L);
 
@@ -165,6 +165,6 @@ class GapPolicyServiceTest {
 
     static GapPolicyResponse policy(long id, int revisionNo) {
         return new GapPolicyResponse(id, revisionNo, new BigDecimal("0.1"), new BigDecimal("10000"), "AND",
-                JSON.readTree("{\"zero_baseline\":\"NEW\"}"), JSON.readTree("{\"remind_after_ping_days\":3}"), 8L, AT);
+                JSON.readTree("{\"zero_baseline\":\"NEW\"}"), JSON.readTree("{\"remind_after_days\":3}"), 8L, AT);
     }
 }

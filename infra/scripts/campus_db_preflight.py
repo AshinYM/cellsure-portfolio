@@ -86,14 +86,29 @@ def job_manifest(namespace, name):
     }
 
 
-def checked(*args, stage, **options):
+def checked(*args, stage, accepted_codes=(0,), **options):
     try:
         result = subprocess.run(args, text=True, capture_output=True, timeout=120, **options)
     except (OSError, subprocess.TimeoutExpired):
         raise RuntimeError(f'{stage}: command could not complete.') from None
-    if result.returncode:
+    if result.returncode not in accepted_codes:
         raise RuntimeError(f'{stage}: command failed.')
     return result.stdout.strip()
+
+
+def pod_exec_access(namespace):
+    report = []
+    for verb in ('get', 'create'):
+        status = 'unavailable'
+        try:
+            answer = checked('kubectl', '-n', namespace, '--request-timeout=10s',
+                             'auth', 'can-i', verb, 'pods', '--subresource=exec',
+                             stage='Check Pod exec access', accepted_codes=(0, 1))
+            status = {'yes': 'allowed', 'no': 'denied'}.get(answer, status)
+        except RuntimeError:
+            pass  # Permission evidence is independent of the database result.
+        report.append(f'- Pod exec RBAC `{verb}`: {status}')
+    return '\n'.join(report)
 
 
 def kubernetes_probe(namespace, name):
@@ -155,7 +170,7 @@ def main():
             checked('aws', 'eks', 'update-kubeconfig', '--name', config['eksCluster'], '--region', config['region'],
                     stage='Campus EKS context')
             output = kubernetes_probe(config['namespace'], f'cellsure-db-preflight-{identity}')
-        report = evidence(output)
+            report = evidence(output) + '\n' + pod_exec_access(config['namespace'])
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             summary.write(f'### CELL-148 / CELL-149 campus database preflight\n\n{report}\n')
         print(report)
