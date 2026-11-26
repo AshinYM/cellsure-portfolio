@@ -18,8 +18,10 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, m
 
 RATE_QUANT = Decimal("0.0001")
 YEAR_MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+PLACEHOLDER_ID_PATTERN = r"^DOC_\d{2,}:AMT_\d{2,}$"
 
 YearMonth = Annotated[str, Field(pattern=YEAR_MONTH_PATTERN)]
+PlaceholderId = Annotated[str, Field(pattern=PLACEHOLDER_ID_PATTERN)]
 Month = Annotated[int, Field(strict=True, ge=1, le=12)]
 FiscalYear = Annotated[int, Field(strict=True, ge=2000, le=2100)]
 NonEmpty = Annotated[str, Field(min_length=1)]
@@ -276,7 +278,7 @@ class MentionedAmountItem(BaseModel):
     target_cell: CellKey | None = None                     # 다중 셀 귀속용 예약(1차 구현은 1:1)
     amount_min_str: NonEmpty | None = None                 # 범위 하한 원문 문자열(float 금지, max와 쌍)
     amount_max_str: NonEmpty | None = None                 # 범위 상한 원문 문자열(float 금지, min과 쌍)
-    placeholder_id: NonEmpty | None = None                 # DOC_nn:AMT_nn 1:1 마스킹 검증 ID(범위는 1개 묶음)
+    placeholder_id: PlaceholderId | None = None            # DOC_nn:AMT_nn 1:1 마스킹 검증 ID(범위는 1개 묶음)
     percent_base: NonEmpty | None = None                   # 비율(%) 항목 기준 축(예: PLAN, PY — 참고 표시용)
 
     @model_validator(mode="after")
@@ -284,8 +286,14 @@ class MentionedAmountItem(BaseModel):
         if (self.amount_min_str is None) != (self.amount_max_str is None):
             raise ValueError("amount_min_str와 amount_max_str는 쌍으로 지정해야 합니다")
         low, high = self.normalized_min_krw_thousand, self.normalized_max_krw_thousand
+        if (low is None) != (high is None):
+            raise ValueError("normalized_min_krw_thousand와 normalized_max_krw_thousand는 쌍으로 지정해야 합니다")
         if low is not None and high is not None and low > high:
             raise ValueError(f"범위 하한({low})이 상한({high})보다 큽니다")
+        if self.unit is AmountUnit.PERCENT and any(
+            v is not None for v in (self.normalized_krw_thousand, low, high)
+        ):
+            raise ValueError("PERCENT 단위 항목에는 천원 환산 금액(normalized_*_krw_thousand)을 넣을 수 없습니다")
         return self
 
 
@@ -334,7 +342,11 @@ class ReconciliationSummary(BaseModel):
 
     @model_validator(mode="after")
     def _check_explained_range_order(self) -> "ReconciliationSummary":
+        if self.is_range_match and self.status is not ReconciliationStatus.MATCHED:
+            raise ValueError("is_range_match=True이면 status는 MATCHED여야 합니다")
         low, high = self.explained_min_krw_thousand, self.explained_max_krw_thousand
+        if (low is None) != (high is None):
+            raise ValueError("explained_min_krw_thousand와 explained_max_krw_thousand는 쌍으로 지정해야 합니다")
         if low is not None and high is not None and low > high:
             raise ValueError(f"합산 범위 하한({low})이 상한({high})보다 큽니다")
         return self

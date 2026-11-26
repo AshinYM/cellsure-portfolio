@@ -554,3 +554,59 @@ def test_reconciliation_summary_rejects_float_bounds_inverted_range_and_unknown_
         ReconciliationSummary(**base, followup_questions=("",))
     with pytest.raises(ValidationError):
         ReconciliationSummary(**base, unknown_extra=True)  # type: ignore[call-arg]
+
+
+def test_reconciliation_summary_range_match_requires_matched_status() -> None:
+    for bad_status in (
+        ReconciliationStatus.UNDER_EXPLAINED,
+        ReconciliationStatus.OVER_EXPLAINED,
+        ReconciliationStatus.SIGN_MISMATCH,
+        ReconciliationStatus.NO_AMOUNT_MENTIONED,
+    ):
+        with pytest.raises(ValidationError, match="MATCHED"):
+            ReconciliationSummary(
+                target_gap=2_000_000,
+                explained_sum=1_500_000,
+                unexplained_gap=500_000,
+                status=bad_status,
+                is_range_match=True,
+            )
+
+
+def test_mentioned_amount_item_percent_forbids_normalized_krw_amounts() -> None:
+    base = dict(
+        raw_text="전년비 단가 10% 상승",
+        amount_str="10",
+        unit=AmountUnit.PERCENT,
+        direction=AmountDirection.INCREASE,
+        is_duplicate_or_subtotal=False,
+        percent_base="PY",
+    )
+    ok = MentionedAmountItem(**base)
+    assert ok.normalized_krw_thousand is None
+
+    with pytest.raises(ValidationError, match="PERCENT"):
+        MentionedAmountItem(**base, normalized_krw_thousand=100_000)
+    with pytest.raises(ValidationError, match="PERCENT"):
+        MentionedAmountItem(**base, normalized_min_krw_thousand=100_000, normalized_max_krw_thousand=200_000)
+
+
+def test_mentioned_amount_item_placeholder_id_pattern() -> None:
+    assert _amount_item(placeholder_id="DOC_01:AMT_01").placeholder_id == "DOC_01:AMT_01"
+    assert _amount_item(placeholder_id="DOC_100:AMT_12").placeholder_id == "DOC_100:AMT_12"
+    for bad in ("DOC_1:AMT_01", "DOC_01:AMT_1", "AMT_01", "doc_01:amt_01", "DOC_01:AMT_01 "):
+        with pytest.raises(ValidationError):
+            _amount_item(placeholder_id=bad)
+
+
+def test_min_max_integer_bounds_require_pairs() -> None:
+    with pytest.raises(ValidationError, match="쌍"):
+        _amount_item(normalized_min_krw_thousand=1_800_000)
+    with pytest.raises(ValidationError, match="쌍"):
+        _amount_item(normalized_max_krw_thousand=2_200_000)
+
+    base = dict(target_gap=2_500_000, explained_sum=2_200_000, unexplained_gap=300_000, status=ReconciliationStatus.UNDER_EXPLAINED)
+    with pytest.raises(ValidationError, match="쌍"):
+        ReconciliationSummary(**base, explained_min_krw_thousand=1_800_000)
+    with pytest.raises(ValidationError, match="쌍"):
+        ReconciliationSummary(**base, explained_max_krw_thousand=2_200_000)
