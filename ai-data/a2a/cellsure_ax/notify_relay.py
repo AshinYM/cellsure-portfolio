@@ -22,13 +22,11 @@ BE는 Ping·리마인드·반려 때 notifications에 PENDING만 기록한다(Gm
 
 import argparse
 import asyncio
-import json
 import os
 import time
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.error import URLError
 
-from .cellsure_api import BASE_URL, ApiError
+from .cellsure_api import BASE_URL, ApiError, ServiceKeyApi
 
 AGENT_NAME = "notify-relay"
 TITLE_MAX = 80
@@ -50,35 +48,19 @@ class NotifyUnavailable(Exception):
     """사내 알림 MCP에 닿지 않았다. 결과를 남기지 않는다."""
 
 
-class RelayApi:
-    """알림 전용 서비스 키로 BE 알림 중계 두 경로만 부른다(API-NT-04·05). CSRF는 서비스 키 요청이라 필요 없다."""
+class RelayApi(ServiceKeyApi):
+    """알림 전용 서비스 키로 BE 알림 중계 두 경로만 부른다(API-NT-04·05)."""
 
     def __init__(self, service_key, base_url=BASE_URL, timeout=20):
         if not service_key:
             raise SystemExit("AX_RELAY_SERVICE_KEY(BE에 알림 전용으로 등록한 서비스 키)가 필요합니다.")
-        self.service_key, self.base_url, self.timeout = service_key, base_url.rstrip("/"), timeout
+        super().__init__(service_key, base_url, timeout)
 
     def outbox(self, limit=50):
         return self._send("GET", f"/notifications/outbox?limit={limit}")
 
     def delivery(self, notification_id, body):
         return self._send("POST", f"/notifications/{notification_id}/delivery", body)
-
-    def _send(self, method, path, body=None):
-        headers = {"X-Service-Key": self.service_key}
-        data = None
-        if body is not None:
-            data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
-        try:
-            with urlopen(Request(self.base_url + path, data=data, headers=headers, method=method),
-                         timeout=self.timeout) as r:
-                return json.load(r)["data"]
-        except HTTPError as e:
-            try:
-                err = json.loads(e.read())["error"]
-            except (ValueError, KeyError, TypeError):
-                err = {"code": "UNKNOWN", "message": ""}
-            raise ApiError(e.code, err.get("code"), err.get("message")) from None
 
 
 def notice_for(item):

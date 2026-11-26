@@ -16,7 +16,7 @@ import uuid
 from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import HTTPCookieProcessor, Request, build_opener
+from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 
 BASE_URL = os.environ.get("CELLSURE_API", "http://localhost:8080/api/v1")
 
@@ -25,6 +25,30 @@ class ApiError(Exception):
     def __init__(self, status, code, message):
         super().__init__(f"{status} {code}: {message}")
         self.status, self.code, self.message = status, code, message
+
+
+class ServiceKeyApi:
+    """사용자를 대신하지 않고 서비스 키(X-Service-Key)만으로 부르는 클라이언트.
+    알림 중계(18장, API-NT-04·05)와 확정 이벤트 조회(19장, API-AX-06)가 쓴다. 서비스 키 요청이라 CSRF는 필요 없다."""
+
+    def __init__(self, service_key, base_url=BASE_URL, timeout=20):
+        self.service_key, self.base_url, self.timeout = service_key, base_url.rstrip("/"), timeout
+
+    def _send(self, method, path, body=None):
+        headers = {"X-Service-Key": self.service_key}
+        data = None
+        if body is not None:
+            data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
+        try:
+            with urlopen(Request(self.base_url + path, data=data, headers=headers, method=method),
+                         timeout=self.timeout) as r:
+                return json.load(r)["data"]
+        except HTTPError as e:
+            try:
+                err = json.loads(e.read())["error"]
+            except (ValueError, KeyError, TypeError):
+                err = {"code": "UNKNOWN", "message": ""}
+            raise ApiError(e.code, err.get("code"), err.get("message")) from None
 
 
 # 서비스 키로 쓸 수 있는 유일한 경로(BE ServiceDelegationFilter와 같다). 제안을 만들 뿐 상태를 바꾸지 않는다.
