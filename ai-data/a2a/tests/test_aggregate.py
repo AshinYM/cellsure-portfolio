@@ -3,7 +3,7 @@
 import unittest
 from unittest import mock
 
-from cellsure_ax import mcp_server, pending, tools
+from cellsure_ax import mcp_server, tools
 from cellsure_ax.cellsure_api import ApiError
 
 
@@ -47,18 +47,6 @@ class AggregateDecisionGuardTest(unittest.TestCase):
     def test_막는_대상이_없으면_확정을_제안할_수_있다(self):
         out, _ = self.propose("CONFIRM", "모든 원장이 승인되어 확정합니다.", {**REVIEW, "blockers": []})
         self.assertEqual(out["pending_id"], 9)
-
-
-class AggregateExecutorTest(unittest.TestCase):
-    def test_확정_직전에_다시_확인해_상태가_바뀌었으면_거부(self):
-        with mock.patch("cellsure_ax.tools.get_cycle_review", return_value=REVIEW):
-            with self.assertRaises(ApiError):
-                pending._aggregate_decision(None, {"collection_cycle_id": "1", "decision": "CONFIRM"})
-
-    def test_BE_API가_없어_기록만_남긴다(self):
-        with mock.patch("cellsure_ax.tools.get_cycle_review", return_value=REVIEW):
-            out = pending._aggregate_decision(None, {"collection_cycle_id": "1", "decision": "HOLD"})
-        self.assertTrue(out["recorded_only"])
 
 
 class FakeCycleTest(unittest.TestCase):

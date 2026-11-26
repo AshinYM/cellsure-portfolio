@@ -31,16 +31,22 @@ def _gap(g):
 class FakeCellSure:
     """CellSureApi와 같은 모양(user_id, get). 사례의 버전들만 안다."""
 
-    def __init__(self, case, user_id="eval-user"):
+    def __init__(self, case, user_id="eval-user", proposals=None):
         self.case = case
         self.user_id = str(user_id)
         self.versions = {str(v["id"]): v for v in case.get("versions", [])}
+        # 확인 대기(BE /agent-proposals, CELL-200). 사례 하나 동안만 메모리에 둔다
+        self.proposals = proposals if proposals is not None else []
 
     def __call__(self, user_id):   # mcp_server가 CellSureApi(user)처럼 부를 수 있게
-        return FakeCellSure(self.case, user_id)
+        return FakeCellSure(self.case, user_id, self.proposals)
 
     def get(self, path):
-        path, _, _ = path.partition("?")
+        path, _, query = path.partition("?")
+        if path == "/agent-proposals":
+            status = query.removeprefix("status=") or None
+            return [p for p in self.proposals if p["owner_app_user_id"] == self.user_id
+                    and (status is None or p["agent_proposal_status"] == status)]
         if "targets" in self.case:   # 화이트보드 4: 집계 검토 사례(원장 여러 개)
             return self._cycle_get(path)
         if path == "/cycles":
@@ -62,6 +68,14 @@ class FakeCellSure:
         raise ApiError(404, "NOT_FOUND", f"가짜 BE가 모르는 경로: {path}")
 
     def post(self, path, body=None):
+        if path == "/agent-proposals":   # 제안만 받는다. 확정은 평가하지 않는다(사람이 한다)
+            row = {"agent_proposal_id": str(len(self.proposals) + 1), "agent_proposal_kind": body["agent_proposal_kind"],
+                   "agent_proposal_status": "PENDING", "owner_app_user_id": self.user_id,
+                   "agent_proposal_proposed_by": "ax-mcp/" + body["agent_proposal_proposed_by"],
+                   "agent_proposal_summary": body["agent_proposal_summary"],
+                   "agent_proposal_payload": body["agent_proposal_payload"], "agent_proposal_created_at": "eval"}
+            self.proposals.append(row)
+            return row
         raise ApiError(400, "EVAL_READ_ONLY", "평가 중에는 BE를 바꾸지 않습니다.")
 
     @staticmethod

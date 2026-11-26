@@ -160,7 +160,8 @@ class ConfirmCliTest(unittest.TestCase):
                  "proposed_by": "dept-agent", "created_at": "2026-11-25"}]
         with mock.patch.object(confirm_cli.pending, "list_for", return_value=rows) as list_for:
             out, _ = run_cli(confirm_cli, "--user", "8", "list")
-        list_for.assert_called_once_with("8")
+        api = list_for.call_args.args[0]
+        self.assertEqual((api.user_id, api.service_key), ("8", None))   # 사람으로 부른다(서비스 키 안 씀)
         self.assertIn("#3 [SUBMIT_REASON] 버전 5001 소명 제출 제안", out)
 
     def test_확정한_사람과_고친_본문으로_확정한다(self):
@@ -168,7 +169,8 @@ class ConfirmCliTest(unittest.TestCase):
         with mock.patch.object(confirm_cli.pending, "confirm", return_value=action) as confirm, \
                 mock.patch.object(confirm_cli, "notify") as notify:
             run_cli(confirm_cli, "--user", "8", "confirm", "3", "--content", "고친 본문")
-        confirm.assert_called_once_with(3, "8", "고친 본문")
+        api, pending_id, content = confirm.call_args.args
+        self.assertEqual((api.user_id, api.service_key, pending_id, content), ("8", None, 3, "고친 본문"))
         notify.assert_called_once_with(action)
 
     def test_확정한_종류에_따라_알릴_상대가_다르다(self):
@@ -209,7 +211,8 @@ class ConfirmCliTest(unittest.TestCase):
         with mock.patch.object(confirm_cli.pending, "discard",
                                return_value={"pending_id": 3, "status": "DISCARDED"}) as discard:
             run_cli(confirm_cli, "--user", "8", "discard", "3")
-        discard.assert_called_once_with(3, "8")
+        api, pending_id = discard.call_args.args
+        self.assertEqual((api.user_id, pending_id), ("8", 3))
 
     def test_알림이_실패해도_확정은_되돌리지_않고_알려_준다(self):
         err = io.StringIO()
