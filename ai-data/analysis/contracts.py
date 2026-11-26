@@ -253,6 +253,9 @@ class MentionedAmountItem(BaseModel):
     direction: AmountDirection
     is_duplicate_or_subtotal: bool
     normalized_krw_thousand: StrictInt | None = None
+    # 11/25 선제 예약(기본값이 있어 기존 호출은 그대로 동작한다)
+    is_approximate: bool = False
+    expected_reversal_month: str | None = None
 
 
 class ReconciliationStatus(str, Enum):
@@ -260,6 +263,7 @@ class ReconciliationStatus(str, Enum):
     UNDER_EXPLAINED = "UNDER_EXPLAINED"
     OVER_EXPLAINED = "OVER_EXPLAINED"
     NO_AMOUNT_MENTIONED = "NO_AMOUNT_MENTIONED"
+    SIGN_MISMATCH = "SIGN_MISMATCH"   # 판정 조건: target_gap × explained_sum < 0, 즉 갭과 소명 합계의 부호가 서로 반대(11/25 선제 예약)
 
 
 class ReconciliationSummary(BaseModel):
