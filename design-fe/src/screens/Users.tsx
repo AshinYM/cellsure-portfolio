@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../api/endpoints'
-import type { Identity } from '../api/schema'
+import type { Identity, User } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
-import { Async, Empty, Page, useAction, useToast } from '../components/ui'
+import { Async, Dialog, Empty, Page, useAction, useToast } from '../components/ui'
 import { label, RESPONSIBILITY, ROLE } from '../domain/codes'
 
 type Draft = { organizationId: string; responsibility: string; active: boolean; rowVersion?: number }
@@ -77,8 +77,6 @@ function OrgAssignments({ drafts, onChange }: { drafts: Draft[]; onChange: (next
 function AssignmentForm({ identity, reload }: { identity: Identity; reload: () => void }) {
   const { user } = identity
   const session = useSession()
-  // 마지막 경영기획이 스스로 권한을 내려 아무도 관리하지 못하게 되는 일을 막는다. 서버 규칙은 TBD(D-20).
-  const isSelf = user.app_user_id === session.identity.user.app_user_id
   const [role, setRole] = useState(user.app_user_role)
   const [drafts, setDrafts] = useState<Draft[]>(() => identity.memberships.map((m) => ({ organizationId: m.organization_id, responsibility: m.organization_member_responsibility, active: m.organization_member_active, rowVersion: m.organization_member_row_version })))
   const save = useAction()
@@ -91,19 +89,19 @@ function AssignmentForm({ identity, reload }: { identity: Identity; reload: () =
         memberships: drafts.map((d) => ({ organization_id: d.organizationId, organization_member_responsibility: d.responsibility, organization_member_active: d.active, organization_member_row_version: d.rowVersion })),
       })
       notify(`${user.app_user_display_name}의 역할과 담당 조직을 저장했습니다.`)
-      reload()
+      if (!(user.app_user_id === session.identity.user.app_user_id && role !== ROLE.PLANNING)) reload()
       session.reload()
     })
   }
   return (
-    <form className="panel" onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate>
       <h2>{user.app_user_display_name}</h2>
       <fieldset className="field" style={FIELDSET_STYLE}>
         <legend className="label" style={LEGEND_STYLE}>역할</legend>
         <div className="choice">
-          {ROLES.map((value) => <label key={value}><input type="radio" name="role" disabled={isSelf} checked={role === value} onChange={() => setRole(value)} />{label(value)}</label>)}
+          {ROLES.map((value) => <label key={value}><input type="radio" name="role" checked={role === value} onChange={() => setRole(value)} />{label(value)}</label>)}
         </div>
-        <span className="hint">{isSelf ? '자기 역할은 스스로 바꿀 수 없습니다. 다른 경영기획 담당자가 바꿉니다.' : '경영기획은 전체 조직을 봅니다. 조직 담당자는 담당 조직의 자료만 봅니다.'}</span>
+        <span className="hint">경영기획은 전체 조직을 봅니다. 조직 담당자는 담당 조직의 자료만 봅니다.</span>
       </fieldset>
       <OrgAssignments drafts={drafts} onChange={setDrafts} />
       {save.error && <p className="form-error" role="alert">{save.error}</p>}
@@ -112,10 +110,42 @@ function AssignmentForm({ identity, reload }: { identity: Identity; reload: () =
   )
 }
 
+function UserDeletion({ user, onDeleted }: { user: User; onDeleted: () => void }) {
+  const [confirming, setConfirming] = useState(false)
+  const removal = useAction()
+  const notify = useToast()
+  const confirm = () => void removal.run(async () => {
+    await api.deleteUser(user.app_user_id)
+    notify(`${user.app_user_display_name}을 삭제했습니다.`)
+    onDeleted()
+  })
+  const open = () => {
+    removal.clear()
+    setConfirming(true)
+  }
+
+  return (
+    <div className="row-actions">
+      <button type="button" className="btn quiet" disabled={removal.busy} onClick={open}>사용자 삭제</button>
+      {confirming && (
+        <Dialog title="사용자를 삭제할까요?" onClose={() => setConfirming(false)} actions={<button type="button" className="btn danger" disabled={removal.busy} onClick={confirm}>{removal.busy ? '삭제하는 중…' : '삭제'}</button>}>
+          <p><b>{user.app_user_display_name}</b> 계정을 삭제합니다.</p>
+          <p>다시 로그인하면 역할 미지정 사용자로 다시 만들어집니다.</p>
+          {removal.error && <p className="form-error" role="alert">{removal.error}</p>}
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
 /** 사용자 역할·조직 지정(UI-02). 로그인 계정만으로는 소속을 알 수 없어 경영기획이 지정한다. */
 export function Users() {
   const state = useAsync(() => api.users(), [])
   const [selectedId, setSelectedId] = useState('')
+  const onDeleted = (userId: string) => {
+    setSelectedId((current) => current === userId ? '' : current)
+    state.reload()
+  }
   return (
     <Page title="사용자 관리" purpose="사용자의 역할, 담당 조직, 정·부 담당을 지정합니다. 변경은 감사 기록에 남습니다.">
       <Async state={state}>
@@ -128,7 +158,12 @@ export function Users() {
               <p className="lede" style={{ marginBottom: 16 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'} 이름을 누르면 상세 영역에서 고칩니다.</p>
               <div className="lineage wide-first">
                 <UserTable users={users} selectedId={selectedId} onSelect={setSelectedId} />
-                {selected ? <AssignmentForm key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} reload={state.reload} /> : <div className="panel"><h2>역할·조직 지정</h2><p className="muted">목록에서 이름을 누르면 그 사용자의 역할과 소속 조직을 여기서 바꿉니다.</p></div>}
+                {selected ? (
+                  <div className="panel" key={`${selectedId}-${selected.user.app_user_row_version}`}>
+                    <AssignmentForm identity={selected} reload={state.reload} />
+                    {selected.user.app_user_role === ROLE.NONE && <UserDeletion user={selected.user} onDeleted={() => onDeleted(selectedId)} />}
+                  </div>
+                ) : <div className="panel"><h2>역할·조직 지정</h2><p className="muted">목록에서 이름을 누르면 그 사용자의 역할과 소속 조직을 여기서 바꿉니다.</p></div>}
               </div>
             </>
           )

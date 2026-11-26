@@ -52,7 +52,7 @@ class PingSettingsServiceTest {
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-16T00:00:00Z"), ZoneId.of("Asia/Seoul"));
     static final OffsetDateTime AT = OffsetDateTime.now(CLOCK);
     static final JsonMapper JSON = JsonMapper.builder().build();
-    static final JsonNode RULES = JSON.readTree("{\"remind_after_ping_days\":2}");
+    static final JsonNode RULES = JSON.readTree("{\"remind_after_days\":2}");
 
     @Mock UserQueryService userQueryService;
     @Mock GapContextQueryRepository gapContextQueryRepository;

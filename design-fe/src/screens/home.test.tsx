@@ -146,12 +146,12 @@ test('조직 담당자의 홈은 자기 제출 파일의 원본 위치와 월별
   expect(screen.queryByRole('table', { name: '계정별 전사 추정' })).toBeNull()
 })
 
-test('반려된 조직의 업무 홈은 반려 사유와 새 버전 올리기를 보인다', async () => {
+test('다시 요청할 수 있는 반려본은 업무 홈에서 소명 보완 화면으로 간다', async () => {
   renderApp('/home', 'u-b1')
 
   const mine = await screen.findByRole('region', { name: '내가 할 일' })
   expect(mine.textContent).toContain('4월 외주용역비 근거 보완')
-  expect(within(mine).getByRole('link', { name: '새 버전 올리기' }).getAttribute('href')).toMatch(/^\/upload\?ledger=led-b&cycle=.+&target=target-led-b$/)
+  expect(within(mine).getByRole('link', { name: '소명 보완하기' }).getAttribute('href')).toMatch(/^\/versions\/[^/]+\/gaps$/)
 })
 
 test('갭 분석에서 고른 칸은 검토 화면에서도 선택되어 있고, 고른 칸과 조건은 주소에 남는다', async () => {
@@ -352,4 +352,13 @@ test('제출 현황도 회차 없는 연초 기준선 검토 대기본을 경영
 
   const link = await screen.findByRole('link', { name: 'ORG-D 연초 기준선 검토하기' })
   expect(link.getAttribute('href')).toBe(`/versions/${version.document_version_id}/gaps`)
+})
+
+test('사용 안내의 반려 설명은 소명 보완 재요청과 새 버전 업로드 두 갈래다', async () => {
+  renderApp('/home', 'u-a1', undefined, true)
+  const guide = await screen.findByRole('dialog', { name: '사용 안내' })
+  fireEvent.click(within(guide).getByRole('button', { name: '다음' }))
+  fireEvent.click(within(guide).getByRole('button', { name: '다음' }))
+
+  expect(within(guide).getByText(/소명을 보완해 검토를 재요청하고, 엑셀을 고쳐야 하면 새 버전을 올립니다/)).toBeTruthy()
 })

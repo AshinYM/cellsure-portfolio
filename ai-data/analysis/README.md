@@ -66,7 +66,7 @@ ai-data/analysis/
 ├── requirements.txt          # 독립 Python 3.11 의존성
 ├── .env.example              # 환경변수 템플릿 (실키 금지)
 ├── .gitignore                # .chroma/, .env 등 분석 파트 전용 제외 규칙
-├── contracts.py              # [공동 합의] Pydantic 입출력 모델
+├── contracts.py              # [공유 계약 초안] Pydantic 입출력 모델, value_type는 11/25 합의
 ├── llm_client.py             # [공동 합의] 공용 LLM/임베딩 래퍼 (상한·재시도·요약 로깅·Mock)
 ├── mock_data/                # [담당 A] 합성 더미 (.json만 사용, .csv/.xlsx 금지)
 ├── data_adapter.py           # [담당 A] 로컬 JSON ↔ 추후 BE API 교체 지점
