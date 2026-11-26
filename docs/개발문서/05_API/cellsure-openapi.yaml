@@ -9,6 +9,7 @@ info:
     2026-11-17 PM 결정 — MLflow 기록은 MVP 통합 이후. MVP 평가 측정·결과 파일 기록 유지. Metric.mlflow_run_id는 null 허용.
     2026-11-23 로컬 정렬 — Metric.status·note로 측정 상태 구분, 집계 value_type과 화면용 시트 스냅샷 구조 명시(FR-M7-04·06, FR-M4-01~04·07, FR-M5-01~05).
     2026-11-25 — 역할 미지정 사용자 삭제(API-AUTH-07), 고도화 시제품 Agent 제안 확인(API-AX-01~05, CELL-200, FR-M6-05) 본문 추가. Aggregate.organization_values는 FE 선택 필드로 BE 미구현(TBD(D-19)).
+    2026-11-26 — AX 알림 중계 API-NT-04·05(보낼 알림 가져가기·결과 기록, 알림 전용 서비스 키, 실패 3회까지 5분 뒤 재시도). Aggregate.organization_values BE 구현(CELL-202). gap_policy_ping_rules 하위 키 remind_after_days(CELL-203).
 servers:
 - url: /api/v1
 paths:
@@ -3929,6 +3930,167 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PingSettingsInput'
+  /notifications/outbox:
+    get:
+      operationId: apiNt04
+      summary: 보낼 알림 가져가기(AX 알림 중계기)
+      description: >-
+          AX 알림 중계기(1분 주기, LLM 없음)가 BE에 쌓인 발송 요청을 가져가 사내 알림 MCP로 보낸다(11/25 Gmail 대체, 11/26 PM 결정).
+          대상은 notification_status=PENDING이고 notification_scheduled_at이 지금 이전인 알림, 그리고 SENDING으로 잠근 뒤 5분 안에 결과가
+          오지 않은 알림(중계기 중단 대비)이다. 돌려주는 알림은 같은 트랜잭션에서 SENDING으로 잠그고 row_version을 올린다(동시 조회는 서로 다른 알림을 받는다).
+          받는 사람이 활성 사용자가 아니면 돌려주지 않고 FAILED로 두며 감사 기록을 남긴다.
+
+
+          상태 변화: notifications PENDING → SENDING(row_version 증가). 비활성 수신자는 FAILED, audit_events 추가.
+
+
+          반려 알림은 BE의 REJECTED 하나로 보낸다. AX 부서 Agent는 반려 사실을 따로 알리지 않고 "보완 초안 준비됨"만 알린다(11/26 PM).
+      x-api-id: API-NT-04
+      tags:
+      - NT
+      x-fn-ids:
+      - FN-NT-01
+      - FN-NT-02
+      x-fr-ids:
+      - FR-M8-04
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 11/26 PM 결정(중계 pull·전용 키·재시도 3회); 전송 계약 초안
+      x-ui-ids: []
+      x-authentication: 알림 전용 서비스 키만(X-Service-Key, 알림 용도로 등록된 키, X-On-Behalf-Of 없음, 11/26 PM). 다른 서비스 키·사람 로그인 세션은 403
+      x-erd-tables:
+      - notifications
+      - organization_members
+      - app_users
+      - organizations
+      - audit_events
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        description: 한 번에 가져갈 최대 건수
+      responses:
+        '200':
+          description: 성공. 보낼 것이 없으면 빈 배열
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationDeliveryListEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 알림 전용 서비스 키가 아님
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /notifications/{notification_id}/delivery:
+    post:
+      operationId: apiNt05
+      summary: 보낸 결과 기록(AX 알림 중계기)
+      description: >-
+          API-NT-04로 가져간(SENDING) 알림의 발송 결과를 기록한다.
+          SENT는 상태 SENT, notification_sent_at·notification_provider_message_id를 기록한다. 사내 알림 MCP가 10분 안 중복(DUPLICATE)으로 답하면 중계기는 SENT로 기록한다.
+          FAILED는 notification_attempt_count를 1 올린다. retryable이 true이고 시도 횟수가 3 미만이면 PENDING으로 되돌리고
+          notification_scheduled_at을 5분 뒤로 둔다. 시도 횟수가 3이 되거나 retryable이 false(예: 받는 사람이 CellSure 활성 사용자가 아님)면 FAILED로 끝낸다.
+          실패 사유는 notifications가 아니라 audit_events에 남긴다(DB 스키마 변경 없음). 실패 사유에 비밀값·개인정보·금액을 넣지 않는다.
+
+
+          상태 변화: notifications SENDING → SENT 또는 PENDING(재시도) 또는 FAILED, row_version 증가. FAILED 기록마다 audit_events 추가.
+      x-api-id: API-NT-05
+      tags:
+      - NT
+      x-fn-ids:
+      - FN-NT-01
+      - FN-NT-02
+      x-fr-ids:
+      - FR-M8-04
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 11/26 PM 결정(중계 pull·전용 키·재시도 3회); 전송 계약 초안
+      x-ui-ids: []
+      x-authentication: 알림 전용 서비스 키만(X-Service-Key, 알림 용도로 등록된 키, X-On-Behalf-Of 없음, 11/26 PM). 다른 서비스 키·사람 로그인 세션은 403
+      x-erd-tables:
+      - notifications
+      - audit_events
+      parameters:
+      - name: notification_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        description: notifications.notification_id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationDeliveryResultRequest'
+      responses:
+        '200':
+          description: 성공. 기록 뒤 상태를 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationDeliveryEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 알림 전용 서비스 키가 아님
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: CONFLICT. SENDING이 아니거나 notification_row_version이 다름
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /aggregates:
     get:
       operationId: apiAg01
@@ -8161,7 +8323,7 @@ components:
           x-erd: 파생 조회; 하위 스키마 ERD 대응 참조
         gap_policy_ping_rules:
           type: object
-          description: Ping 후 경과·마감 전 리마인드 설정. 하위 키·일수 계산·적용 시점 TBD(Q-C2), TBD(D-10); 기본값 없음
+          description: Ping 후 경과·마감 전 리마인드 설정. 하위 키 remind_after_days(Ping 뒤 경과 일수, 11/26 BE·FE 정렬 CELL-203). 저장값은 다음 회차부터 적용(BE 구현). 마감 전 리마인드 키·일수 계산 TBD(Q-C2), TBD(D-10); 기본값 없음
           x-erd: gap_policies.gap_policy_ping_rules
           additionalProperties: true
       additionalProperties: false
@@ -8282,7 +8444,7 @@ components:
           description: >-
             선택 필드. UI-13의 조직별 월별 승인값. FE가 있으면 표시하고 없으면 합계 줄만 보인다.
             행 단위는 원장 × 월 × 계정 × 값 유형이며 values와 같은 account_key·period_month 조건을 적용한다.
-            Contingency는 포함하지 않는다. 11/25 기준 BE 미구현(BE3 요청). 계정 묶음 규칙은 TBD(D-19)
+            Contingency는 포함하지 않는다. 11/26 BE 구현(CELL-202, PR #386). 계정 묶음 규칙은 TBD(D-19)
           items:
             type: object
             properties:
@@ -8917,6 +9079,140 @@ components:
       - error
       - meta
       additionalProperties: false
+    NotificationDelivery:
+      type: object
+      description: AX 알림 중계기가 보낼 알림 한 건(API-NT-04·05). 본문 문구·링크는 중계기가 종류별로 정하고 금액·증감률은 넣지 않는다.
+      required:
+      - notification_id
+      - notification_kind
+      - notification_status
+      - notification_attempt_count
+      - notification_scheduled_at
+      - notification_row_version
+      - document_version_id
+      - recipient
+      properties:
+        notification_id:
+          type: string
+          pattern: ^[0-9]+$
+          x-erd: notifications.notification_id
+        notification_kind:
+          type: string
+          enum:
+          - PING
+          - REMINDER
+          - REJECTED
+          x-erd: notifications.notification_kind
+        notification_status:
+          type: string
+          enum:
+          - PENDING
+          - SENDING
+          - SENT
+          - FAILED
+          x-erd: notifications.notification_status
+        notification_attempt_count:
+          type: integer
+          minimum: 0
+          description: 실패한 발송 시도 횟수. 3이 되면 FAILED로 끝난다
+          x-erd: notifications.notification_attempt_count
+        notification_scheduled_at:
+          type: string
+          format: date-time
+          x-erd: notifications.notification_scheduled_at
+        notification_sent_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          x-erd: notifications.notification_sent_at
+        notification_row_version:
+          type: integer
+          x-erd: notifications.notification_row_version
+        document_version_id:
+          type: string
+          pattern: ^[0-9]+$
+          x-erd: notifications.document_version_id
+        organization_name:
+          type:
+          - string
+          - 'null'
+          description: 안내 대상 버전의 조직 이름
+          x-erd: organizations.organization_name
+        recipient:
+          type: object
+          description: 받는 사람. 활성 사용자만 돌려준다
+          required:
+          - app_user_id
+          - email
+          properties:
+            app_user_id:
+              type: string
+              pattern: ^[0-9]+$
+              x-erd: app_users.app_user_id
+            email:
+              type: string
+              x-erd: app_users.app_user_email
+            display_name:
+              type:
+              - string
+              - 'null'
+              x-erd: app_users.app_user_display_name
+    NotificationDeliveryResultRequest:
+      type: object
+      required:
+      - result
+      - notification_row_version
+      properties:
+        result:
+          type: string
+          enum:
+          - SENT
+          - FAILED
+        retryable:
+          type: boolean
+          default: true
+          description: FAILED일 때 다시 보낼 수 있는 실패인지. 받는 사람이 없거나 비활성이면 false
+        provider_message_id:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+          description: SENT일 때 사내 알림(Microsoft Graph 등) 추적 ID
+          x-erd: notifications.notification_provider_message_id
+        failure_reason:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          description: FAILED일 때 사유. audit_events에만 남긴다. 비밀값·개인정보·금액 금지
+        notification_row_version:
+          type: integer
+          description: API-NT-04 응답의 row_version
+    NotificationDeliveryEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/NotificationDelivery'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    NotificationDeliveryListEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationDelivery'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
     ApiAuth07Response:
       type: object
       properties:

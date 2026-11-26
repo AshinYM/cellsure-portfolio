@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
+| 수정일 | 2026-11-26 (AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현, 리마인드 키 remind_after_days) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
 | 범위 | MVP-1 + MVP-2. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.1, 11/16) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.2, 11/16) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -124,6 +124,8 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-NT-01 | POST | `/pings` | 책임 정·부 수동 Ping 요청 | FN-NT-01 | FR-M3-01, FR-M3-02, FR-M3-04, FR-M8-04 | MVP-2 | 경영기획 담당자. 본인 업로드 수동 Ping은 MVP 미지원(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-NT-02 | GET | `/ping-settings` | Ping 수신자·리마인드·이력 조회 | FN-NT-01, FN-NT-02, FN-SY-04 | FR-M3-03, FR-M3-04 | MVP-2 | 경영기획 담당자: 전체. | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-NT-03 | PUT | `/ping-settings` | Ping 수신·리마인드 설정 저장 | FN-NT-01, FN-NT-02, FN-SY-04 | FR-M3-03, FR-M3-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-NT-04 | GET | `/notifications/outbox` | 보낼 알림 가져가기(AX 알림 중계기) | FN-NT-01, FN-NT-02 | FR-M8-04 | 고도화 | 알림 전용 서비스 키만 | BE2 | 11/26 PM 결정; 전송 계약 초안 |
+| API-NT-05 | POST | `/notifications/{notification_id}/delivery` | 보낸 결과 기록(AX 알림 중계기) | FN-NT-01, FN-NT-02 | FR-M8-04 | 고도화 | 알림 전용 서비스 키만 | BE2 | 11/26 PM 결정; 전송 계약 초안 |
 | API-AG-01 | GET | `/aggregates` | 현재 승인 구성·조정 전후 전사 집계 | FN-AG-01, FN-AG-02 | FR-M3-23, FR-M4-01, FR-M4-02, FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AG-02 | GET | `/adjustments` | 월별 Contingency 개정·변경 이력 | FN-AG-02 | FR-M4-02, FR-M4-04 | MVP-2 | 경영기획 담당자: 전체. 조직 담당자는 Contingency를 입력하지 않음(11/9) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AG-03 | POST | `/cycles/{collection_cycle_id}/adjustments` | 월별 Contingency 새 개정 저장 | FN-AG-02, FN-SY-04 | FR-M4-02, FR-M4-04, FR-M8-06 | MVP-2 | 경영기획 담당자만 입력(11/9 확정, 승인 절차 없음) | BE3(안) | 확정·일부 미결(기능); 전송 계약 초안 |
@@ -2401,7 +2403,7 @@ UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `recipients` | array<RecipientInput> | 예 |  | 파생 조회; 하위 스키마 ERD 대응 참조 |
-| `gap_policy_ping_rules` | object | 예 | Ping 후 경과·마감 전 리마인드 설정. 하위 키·일수 계산·적용 시점 TBD(Q-C2), TBD(D-10); 기본값 없음 | gap_policies.gap_policy_ping_rules |
+| `gap_policy_ping_rules` | object | 예 | Ping 후 경과·마감 전 리마인드 설정. 하위 키 remind_after_days(Ping 뒤 경과 일수, 11/26 BE·FE 정렬 CELL-203). 저장값은 다음 회차부터 적용(BE 구현). 마감 전 리마인드 키·일수 계산 TBD(Q-C2), TBD(D-10); 기본값 없음 | gap_policies.gap_policy_ping_rules |
 
 응답: HTTP 200. 공통 envelope의 data 필드:
 
@@ -4053,7 +4055,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `recipients` | array<RecipientInput> | 예 |  | 파생 조회; 하위 스키마 ERD 대응 참조 |
-| `gap_policy_ping_rules` | object | 예 | Ping 후 경과·마감 전 리마인드 설정. 하위 키·일수 계산·적용 시점 TBD(Q-C2), TBD(D-10); 기본값 없음 | gap_policies.gap_policy_ping_rules |
+| `gap_policy_ping_rules` | object | 예 | Ping 후 경과·마감 전 리마인드 설정. 하위 키 remind_after_days(Ping 뒤 경과 일수, 11/26 BE·FE 정렬 CELL-203). 저장값은 다음 회차부터 적용(BE 구현). 마감 전 리마인드 키·일수 계산 TBD(Q-C2), TBD(D-10); 기본값 없음 | gap_policies.gap_policy_ping_rules |
 
 ### PingSettings
 
@@ -4420,6 +4422,20 @@ AX Agent의 업무 확정(FR-M6-05)을 BE의 확인 대기로 옮긴 시제품�
 - 상태: `PENDING` → `CONFIRMED`·`DISCARDED`·`FAILED`. 실행이 업무 규칙으로 실패하면 실행은 되돌리고 200으로 `FAILED`와 오류를 남긴다. 이미 처리됐거나 row_version이 다르면 409.
 - 감사 기록: `AGENT_PROPOSAL_CONFIRMED`·`DISCARDED`·`FAILED`. 원안·최종본·확정자·결과가 한 행에 남는다.
 - 운영 채택(AX의 로컬 확인 대기 대체)과 UI-16 연결은 미결이다. 캠퍼스 DB의 V3 적용은 확인 필요.
+
+### 7.7 AX 알림 중계 — API-NT-04·05 (11/26 PM 결정)
+
+BE는 Ping·리마인드·반려 알림을 notifications에 발송 요청(PENDING)으로만 남긴다. AX 알림 중계기(ai-data/a2a, 1분 주기, LLM 없음)가 이 대기열을 가져가(pull) 사내 알림 MCP 규칙(금액 없이 CellSure 링크만, 활성 사용자만)으로 Teams·메일을 보내고 결과를 BE에 기록한다. pull이라 대기열·중복·재시도는 BE가 갖고, AX가 멈춰도 알림이 사라지지 않으며, BE가 AX 주소를 몰라도 된다. 상세 요청·응답·오류는 YAML의 `NT` 태그를 따른다.
+
+| API ID | 메서드 | 경로 | 하는 일 | 인증 |
+| --- | --- | --- | --- | --- |
+| API-NT-04 | GET | `/notifications/outbox?limit=` | PENDING(예정 시각 도래)과 잠근 지 5분 넘은 SENDING을 SENDING으로 잠그며 가져감. 비활성 수신자는 FAILED | 알림 전용 서비스 키만(X-On-Behalf-Of 없음) |
+| API-NT-05 | POST | `/notifications/{notification_id}/delivery` | SENT(보낸 시각·추적 ID) 또는 FAILED(시도 +1, 3회 미만·재시도 가능이면 5분 뒤 PENDING, 아니면 FAILED) | 같음 |
+
+- 재시도: 실패 3회까지, 5분 간격(11/26 PM). 받는 사람이 없거나 비활성이면 재시도하지 않는다(`retryable: false`). 사내 알림 MCP의 10분 중복 막기는 성공한 발송에만 걸리므로 5분 뒤 재시도와 부딪히지 않고, 중계기는 MCP의 DUPLICATE 응답을 SENT로 기록한다.
+- 실패 사유는 audit_events에만 남긴다(DB 스키마 변경 없음). 비밀값·개인정보·금액을 넣지 않는다.
+- 반려 알림은 BE의 REJECTED 하나로 보낸다. AX 부서 Agent는 반려 사실을 따로 알리지 않고 "보완 초안 준비됨"만 알린다(11/26 PM).
+- 담당: BE API와 AX 중계기 모두 BE2(11/26 PM). ai-data/a2a 변경은 A2A 담당이 리뷰한다. 종류별 문구·링크는 중계기에서 정하고 금액·증감률을 넣지 않는다.
 
 ## 11/16 문서 정렬 이력
 
