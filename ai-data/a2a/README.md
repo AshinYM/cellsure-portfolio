@@ -28,6 +28,7 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 15 | 서비스 대리 인증: 사내 MCP가 토큰으로 확인한 사용자 대신 운영 BE를 조회(BE CELL-198: 서비스 키 해시·활성 사용자·GET만). 사내 모드는 서비스 키 없이 시작하지 않는다 | `cellsure_api.py`, `mcp_server.py` |
 | 16 | 사내 알림 MCP(사내 MCP의 B): Agent가 CellSure 사용자에게 Teams·메일로 알린다. 받는 사람은 CellSure 활성 사용자 ID로만, 본문에 금액 없이 CellSure 링크로, 정해진 종류만, 10분 중복 막기, 감사 기록. 보내는 곳은 log(개발)·Microsoft Graph. 집계 보류·소명 반려가 오면 부서 Agent가 부서 담당자에게 할 일을 알린다(문구는 코드가 정함, 이미 해결된 반려는 알리지 않음) | `cellsure_ax/notify_mcp.py`, `dept_agent.py` |
 | 18 | 알림 중계기(CELL-205, 11/26 PM): BE가 쌓은 발송 요청(Ping·리마인드·반려)을 1분마다 가져가(BE API-NT-04, 알림 전용 서비스 키) 사내 알림 MCP로 보내고 결과를 BE에 남긴다(API-NT-05). LLM 없음, 문구는 종류별로 코드가 정한다. DUPLICATE는 보낸 것으로, 받는 사람 없음·문구 검사 실패는 다시 보내지 않는 실패로, 보내기 실패는 BE가 3회까지 5분 뒤 다시 내준다. 알림 MCP에 닿지 않으면 결과를 남기지 않는다. 반려 알림은 BE 하나로 보내고, 부서 Agent는 보완 초안을 만들었을 때만 "보완 초안 준비됨"을 알린다 | `cellsure_ax/notify_relay.py`, `notify_mcp.py`, `dept_agent.py` |
+| 19 | 확정 이벤트 따라가기(CELL-200 Q4, 11/26 PM): 사람이 FE에서 확정한 제안을 BE 확정 이벤트(API-AX-06, 서비스 키, ID·종류·결과만)로 1분마다 가져가 A2A 후속을 보낸다(제출 → 경영기획, 반려 → 부서 보완, 보류 → 부서). 보류 대상은 확정한 경영기획을 대신해 지금 다시 읽는다. 2분 겹쳐 묻고 처리한 ID로 거른다. 상대에 닿지 않으면 커서를 넘기지 않고 다음 주기에 다시 | `cellsure_ax/proposal_events.py` |
 
 ## 준비
 
@@ -111,6 +112,10 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MO
 #   CELLSURE_SERVICE_KEYS="ax-mcp:<해시>,notify-relay:<알림 키 해시>"  CELLSURE_NOTIFICATION_SERVICES=notify-relay
 # AX_RELAY_SERVICE_KEY=<알림 키> AX_NOTIFY_URL=http://127.0.0.1:8767/mcp CELLSURE_API=<BE 주소> \
 #   .venv/bin/python -m cellsure_ax.notify_relay            # 1분마다. 한 번만: --once
+
+# 확정 이벤트 따라가기(19장): FE에서 확정한 제안의 A2A 후속. 경영기획·부서 Agent가 떠 있어야 한다
+# CELLSURE_SERVICE_KEY=<AX 키> CELLSURE_API=<BE 주소> .venv/bin/python -m cellsure_ax.proposal_events   # 1분마다. --once, --since
+#   이것을 돌릴 때 confirm_cli는 --no-notify로(후속을 두 번 보내지 않게)
 
 # 실데이터(운영 경로, 14장): 가명 목록을 만들고 Gateway를 가명화 모드로 띄운다. 11/25 결정으로 운영 LLM 호출은 이 경로만 쓴다
 # .venv/bin/python -m cellsure_ax.pseudonym build --user <사용자 목록을 볼 수 있는 계정> [--extra 더_가릴_말.tsv]

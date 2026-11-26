@@ -184,7 +184,7 @@ class RelayApiTest(unittest.TestCase):
             seen.append(req)
             return Resp()
 
-        with mock.patch.object(notify_relay, "urlopen", fake_urlopen):
+        with mock.patch("cellsure_ax.cellsure_api.urlopen", fake_urlopen):
             api = notify_relay.RelayApi("k", "http://be/api/v1/")
             api.outbox(5)
             api.delivery("11", {"result": "SENT", "notification_row_version": 2})
