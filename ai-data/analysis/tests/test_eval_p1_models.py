@@ -415,8 +415,8 @@ def test_v2c_rejects_tampered_cache_and_v2_label_mismatch(v2_dataset, monkeypatc
     bad_preds = [
         {
             "doc_id": t.doc_id,
-            "primary_tag": evaluator.ReasonTag.OTHER.value if idx == 0 else t.primary_tag.value,
-            "impact_nature": t.impact_nature.value,
+            "primary_tag": evaluator.ReasonTag.OTHER.name if idx == 0 else t.primary_tag.name,
+            "impact_nature": t.impact_nature.name,
             "needs_followup": t.needs_followup,
         }
         for idx, t in enumerate(taggings)

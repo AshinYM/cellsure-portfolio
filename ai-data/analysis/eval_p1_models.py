@@ -910,7 +910,7 @@ def verify_v2c_tagging_cache(
                 for row in v2_results[0]["predictions"]
             ]
             actual_labels = [
-                (tag.doc_id, tag.primary_tag.value, tag.impact_nature.value, tag.needs_followup)
+                (tag.doc_id, tag.primary_tag.name, tag.impact_nature.name, tag.needs_followup)
                 for tag in taggings
             ]
             if actual_labels != expected_labels:
