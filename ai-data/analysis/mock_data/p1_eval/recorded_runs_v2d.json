@@ -36,5 +36,213 @@
       "expected_calls_formula": "ceil(len(docs) / 10) + 1 (20건 기준 3회, 약 $0.02, 사전 고정 PR 확인 후 별도 승인 필요)"
     }
   },
-  "holdout": null
+  "holdout": {
+    "llm_model": "gpt-4o",
+    "embedding_model": "text-embedding-3-large",
+    "text_variant": "cause_only",
+    "threshold_candidate": "raw_d045",
+    "distance_threshold": 0.45,
+    "mean_center": false,
+    "metrics": {
+      "passed": true,
+      "common_f1": 0.9091,
+      "tp": 5,
+      "false_positives": 0,
+      "fn": 1,
+      "false_merges": 0,
+      "clustering_ari": 0.8281,
+      "primary_tag_hits": 18,
+      "primary_tag_accuracy": 0.9,
+      "primary_tag_accuracy_g1_relaxed": 0.9,
+      "impact_nature_accuracy": 0.9,
+      "needs_followup_passed": true,
+      "needs_followup_detail": {
+        "true_hits": 2,
+        "true_total": 2,
+        "false_positives": 0
+      },
+      "diag_normalized_cause_leaks": 1,
+      "common_groups_doc_ids": [
+        [
+          "HLD_202610_ORG_DEV_OPEX_04",
+          "HLD_202610_ORG_OPS_OPEX_04",
+          "HLD_202610_ORG_SUP_OPEX_06"
+        ],
+        [
+          "HLD_202610_ORG_MKT_OPEX_01",
+          "HLD_202610_ORG_SALES_OPEX_02"
+        ]
+      ]
+    },
+    "predictions": [
+      {
+        "doc_id": "HLD_202610_ORG_DEV_OPEX_04",
+        "primary_tag": "OUTSOURCING_FEE",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "ENTERPRISE_COMMON",
+        "cluster_id": "CL_01"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_OPS_OPEX_04",
+        "primary_tag": "OUTSOURCING_FEE",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "ENTERPRISE_COMMON",
+        "cluster_id": "CL_01"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_SUP_OPEX_06",
+        "primary_tag": "OUTSOURCING_FEE",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "ENTERPRISE_COMMON",
+        "cluster_id": "CL_01"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_MKT_OPEX_01",
+        "primary_tag": "TIMING_DEFER",
+        "impact_nature": "TIMING",
+        "needs_followup": false,
+        "predicted_scope": "ENTERPRISE_COMMON",
+        "cluster_id": "CL_02"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_SALES_OPEX_02",
+        "primary_tag": "TIMING_DEFER",
+        "impact_nature": "TIMING",
+        "needs_followup": false,
+        "predicted_scope": "ENTERPRISE_COMMON",
+        "cluster_id": "CL_02"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_SUP_OPEX_05",
+        "primary_tag": "TIMING_DEFER",
+        "impact_nature": "TIMING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_07"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_OPS_OPEX_03",
+        "primary_tag": "HEADCOUNT_LABOR",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_03"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_SALES_OPEX_03",
+        "primary_tag": "HEADCOUNT_LABOR",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_03"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_DEV_OPEX_05",
+        "primary_tag": "IT_INFRA_COST",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_06"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_SALES_OPEX_05",
+        "primary_tag": "ONE_OFF_ACCOUNTING",
+        "impact_nature": "ONE_OFF",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_11"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_OPS_OPEX_06",
+        "primary_tag": "OVERHEAD_ADMIN",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_14"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_MKT_OPEX_06",
+        "primary_tag": "ONE_OFF_ACCOUNTING",
+        "impact_nature": "ONE_OFF",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_15"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_DEV_OPEX_07",
+        "primary_tag": "OTHER",
+        "impact_nature": "UNKNOWN",
+        "needs_followup": true,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_16"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_OPS_REV_01",
+        "primary_tag": "OTHER",
+        "impact_nature": "UNKNOWN",
+        "needs_followup": true,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_12"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_MKT_OPEX_02",
+        "primary_tag": "PROMOTION_MKT",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_05"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_MKT_OPEX_03",
+        "primary_tag": "HEADCOUNT_LABOR",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_10"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_MKT_OPEX_04",
+        "primary_tag": "PLAN_ASSUMPTION",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_09"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_MKT_OPEX_07",
+        "primary_tag": "ONE_OFF_ACCOUNTING",
+        "impact_nature": "ONE_OFF",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_13"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_SALES_REV_01",
+        "primary_tag": "SALES_PERFORMANCE",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_04"
+      },
+      {
+        "doc_id": "HLD_202610_ORG_MKT_REV_01",
+        "primary_tag": "SEASONAL_CALENDAR",
+        "impact_nature": "RECURRING",
+        "needs_followup": false,
+        "predicted_scope": "LOCAL_ISSUE",
+        "cluster_id": "CL_08"
+      }
+    ],
+    "usage": {
+      "total": {
+        "calls": 3,
+        "prompt_tokens": 4147,
+        "completion_tokens": 1990,
+        "estimated_cost_usd": "0.028954"
+      }
+    }
+  }
 }
