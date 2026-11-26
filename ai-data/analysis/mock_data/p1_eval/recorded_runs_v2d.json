@@ -1,0 +1,40 @@
+{
+  "pre_registration": {
+    "base_commit": "06e158d",
+    "prompts_sha256": {
+      "TAGGING_SYSTEM_PROMPT": "ffc2044ca004283cc1e950882c783fd4fa36dbe129acb4b8ed456a233db54027",
+      "SECTION3_SYSTEM_PROMPT": "0382a01176749bbda23a93f3be527c4afa90e81eba7a3a688de02a59a9f13d4b"
+    },
+    "clustering_exclusion_rule": "OTHER 또는 needs_followup=True 문서는 클러스터링 제외(단독 LOCAL_ISSUE), followup_doc_ids 유지",
+    "selection_disclosure": "안 C 4결과 중 최선이며 탐색 세트 기준(FP 0, 오병합 0)은 못 채운 후보를 사후 선택했다. 탐색 세트의 잔여 1쌍(EXP_202610_ORG_SALES_OPEX_05 ↔ EXP_202610_ORG_SUP_OPEX_05)은 한계로 기록한다.",
+    "selected_configuration": {
+      "llm_model": "gpt-4o",
+      "embedding_model": "text-embedding-3-large",
+      "text_variant": "cause_only",
+      "threshold_candidate": "raw_d045",
+      "distance_threshold": 0.45,
+      "mean_center": false,
+      "uses_production_defaults": true
+    },
+    "production_code_alignment": "운영 코드 PR(#385, 병합 커밋 06e158d)을 확인 세트 실행 전에 병합 완료. 확인 세트 러너는 운영 build_embed_text(cause_only)와 운영 cluster_reasons 기본값(mean_center=False, distance_threshold=0.45)을 그대로 호출한다.",
+    "expected_calls": 3,
+    "expected_calls_breakdown": "gpt-4o 태깅 2회(ceil(20/10)) + text-embedding-3-large 임베딩 1회 = 총 3회",
+    "max_calls_per_execution": 20,
+    "max_estimated_cost_usd": "1.00",
+    "estimated_cost_usd_approx": "0.02",
+    "holdout_not_inspected": "ai-data/analysis/mock_data/p1_eval_holdout/ 내용은 사전 고정 시점까지 열람하지 않았음 (MANIFEST.sha256 해시 대조만 수행)",
+    "holdout_verification": {
+      "eval_dir": "ai-data/analysis/mock_data/p1_eval_holdout",
+      "expected_files_sha256": {
+        "monthly_pnl.json": "fc22128563cf0f54855c5a196d94abaafd25859c582babf41d093d1712f5e9ce",
+        "explanations.json": "cb56b0c79b45d8e01aba5dcba4b86ff255b0d62f53cf22ab40ef8bfc06465bfd",
+        "expected.json": "81085d4f31344ead7c2fbd55634778b66e2f4ebf46b937ab9640cab89e1d437b",
+        "expected_groups.json": "6bb872989bec43ef67af96517f41785dde3bcb656ffac1c6978fe41af7a5239e"
+      },
+      "pass_criteria": "확인 세트에서 F1 >= 0.90, 오탐(FP) == 0, 오병합 == 0",
+      "failure_policy": "확인 세트에서 실패하면 그 세트는 소진된 것으로 보고, 안 B(LLM 2단계 검증)를 새 확인 세트와 함께 진행한다",
+      "expected_calls_formula": "ceil(len(docs) / 10) + 1 (20건 기준 3회, 약 $0.02, 사전 고정 PR 확인 후 별도 승인 필요)"
+    }
+  },
+  "holdout": null
+}
