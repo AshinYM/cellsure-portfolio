@@ -78,8 +78,16 @@ class MonthlyPnl(BaseModel):
         return self
 
 
+class ApprovalStatus(str, Enum):
+    """소명 문서의 승인 상태(Q-T3 안 A). 기본 조회는 APPROVED만, 버전 비교·소명 검증 때만 나머지를 라벨과 함께 허용한다."""
+
+    APPROVED = "APPROVED"
+    UNAPPROVED = "UNAPPROVED"
+    REJECTED = "REJECTED"
+
+
 class ExplanationMeta(BaseModel):
-    """소명 문서의 벡터 DB 메타데이터 7개 필드."""
+    """소명 문서의 벡터 DB 메타데이터 7개 필드 (+ 선택 필드 approval_status, 기본 APPROVED)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -90,6 +98,7 @@ class ExplanationMeta(BaseModel):
     year_month: YearMonth
     gap_amount: StrictInt
     tags: list[str]
+    approval_status: ApprovalStatus = ApprovalStatus.APPROVED   # CELL-207 예약(기본값이 있어 기존 호출은 그대로 동작)
 
     @field_validator("tags")
     @classmethod
@@ -243,7 +252,7 @@ class AmountDirection(str, Enum):
 
 
 class MentionedAmountItem(BaseModel):
-    """P2: 소명 본문에서 LLM이 추출한 금액 항목 (천원 환산은 Python 담당)."""
+    """P2: 소명 본문의 금액 항목. 금액 표현 추출·천원 환산·합산은 Python(정규식)이 하고, LLM은 방향·소계 여부·성격 라벨만 붙인다(FR-M6-14)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -256,6 +265,18 @@ class MentionedAmountItem(BaseModel):
     # 11/25 선제 예약(기본값이 있어 기존 호출은 그대로 동작한다)
     is_approximate: bool = False
     expected_reversal_month: str | None = None
+    # CELL-207 예약(11/26 담당 A·B 합의, 모두 기본값 None)
+    normalized_min_krw_thousand: StrictInt | None = None   # "약 18~22억" 같은 범위의 하한(천원 정수)
+    normalized_max_krw_thousand: StrictInt | None = None   # 범위의 상한(천원 정수)
+    impact_nature: ImpactNature | None = None              # 항목 단위 변동 성격(문서 대표 성격은 별도 집계)
+    target_cell: CellKey | None = None                     # 다중 셀 귀속용 예약(1차 구현은 1:1)
+
+    @model_validator(mode="after")
+    def _check_range_order(self) -> "MentionedAmountItem":
+        low, high = self.normalized_min_krw_thousand, self.normalized_max_krw_thousand
+        if low is not None and high is not None and low > high:
+            raise ValueError(f"범위 하한({low})이 상한({high})보다 큽니다")
+        return self
 
 
 class ReconciliationStatus(str, Enum):
@@ -276,6 +297,7 @@ class ReconciliationSummary(BaseModel):
     unexplained_gap: StrictInt
     coverage_rate: Decimal | None = None
     status: ReconciliationStatus
+    has_approximate_item: bool = False   # CELL-207 예약: 근사 표기 항목이 합계에 쓰였는지(상태 판정은 바꾸지 않는다)
 
 
 # ---------- 리포트 R (전사 월간 3단 레이아웃 + 슬롯 바인딩) ----------

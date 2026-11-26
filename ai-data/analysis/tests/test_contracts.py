@@ -99,9 +99,11 @@ def test_소명_문서는_메타데이터_7개_필드를_갖는다():
             "tags": ["#프로모션"],
         },
     })
+    # 필수 7개 필드 + 선택 필드 approval_status(CELL-207, 기본 APPROVED). 벡터 메타데이터 인코딩은 7개 필드만 쓴다.
     assert set(doc.metadata.model_dump()) == {
-        "org_id", "org_name", "account_code", "sheet_type", "year_month", "gap_amount", "tags",
+        "org_id", "org_name", "account_code", "sheet_type", "year_month", "gap_amount", "tags", "approval_status",
     }
+    assert doc.metadata.approval_status.value == "APPROVED"
 
 
 def test_소명_태그는_샵으로_시작해야_한다():
