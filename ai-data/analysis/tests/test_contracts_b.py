@@ -284,3 +284,48 @@ def test_p2_reconciliation_and_report_r_models() -> None:
     )
     assert report.comparison_kind == "PLAN_VS_CURRENT"
     assert report.verification_passed is True
+
+
+# ---------- P2 선제 예약 필드 (11/25 하위호환 보강: 기본값이 있어 기존 호출은 그대로 동작) ----------
+def _amount_item(**extra) -> MentionedAmountItem:
+    return MentionedAmountItem(
+        raw_text="프로모션 약 30억 증가",
+        amount_str="30",
+        unit=AmountUnit.KRW_100M,
+        direction=AmountDirection.INCREASE,
+        is_duplicate_or_subtotal=False,
+        **extra,
+    )
+
+
+def test_reconciliation_status_adds_sign_mismatch_and_keeps_existing_members() -> None:
+    assert ReconciliationStatus.SIGN_MISMATCH.value == "SIGN_MISMATCH"
+    assert {"MATCHED", "UNDER_EXPLAINED", "OVER_EXPLAINED", "NO_AMOUNT_MENTIONED"} <= {s.value for s in ReconciliationStatus}
+    summary = ReconciliationSummary(
+        target_gap=4_000_000,
+        explained_sum=-3_500_000,
+        unexplained_gap=7_500_000,
+        coverage_rate=Decimal("-0.8750"),
+        status=ReconciliationStatus.SIGN_MISMATCH,
+    )
+    assert summary.status is ReconciliationStatus.SIGN_MISMATCH
+
+
+def test_mentioned_amount_item_new_fields_default_to_exact_amount_without_reversal() -> None:
+    item = _amount_item()
+    assert item.is_approximate is False
+    assert item.expected_reversal_month is None
+    assert item.normalized_krw_thousand is None
+
+
+def test_mentioned_amount_item_accepts_approximate_flag_and_reversal_month() -> None:
+    item = _amount_item(is_approximate=True, expected_reversal_month="2026-11", normalized_krw_thousand=3_000_000)
+    assert (item.is_approximate, item.expected_reversal_month) == (True, "2026-11")
+    assert MentionedAmountItem.model_validate_json(item.model_dump_json()) == item
+    with pytest.raises(ValidationError):
+        item.is_approximate = False  # type: ignore[misc]
+
+
+def test_mentioned_amount_item_still_rejects_unknown_fields() -> None:
+    with pytest.raises(ValidationError):
+        _amount_item(linked_cells=())

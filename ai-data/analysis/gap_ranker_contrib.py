@@ -5,7 +5,8 @@
 - 갭 행 판정: 임계를 주지 않으면 갭이 0이 아닌 행, 주면 금액 또는 증감률이 임계를 *초과*(>)하는 행(갭 정의서 GD-20).
 - 비중 반올림은 소수 첫째 자리(%)이고, 합이 정확히 100.0이 아닐 수 있다.
 - 억원은 리포트 표시와 답안지 대조에서만 쓴다(`to_eok`, `eok_matches`). 저장·계산은 천원 정수다.
-- 추천 비교 기준(`recommended_baseline`)의 판정 조건은 11/25 담당 B 기준안이다.
+- 추천 비교 기준(`recommended_baseline`)의 판정 조건은 11/25 담당 B 기준안이다. 명절은 당월 포함 여부(`has_lunar_holiday`)가
+  아니라 전년 동월 대비 이동 여부(`has_lunar_shift`)로 판정한다(11/25 담당 B 확인).
 """
 from __future__ import annotations
 
@@ -173,6 +174,7 @@ class CalendarMeta:
     business_days_diff: int
     holiday_names: tuple[str, ...] = ()      # holiday_dates와 같은 순서의 휴일 이름
     has_lunar_holiday: bool = False          # 당월에 설날·추석(전날·다음날·대체 휴일 포함)이 있는가
+    has_lunar_shift: bool = False            # 전년 동월과 당월의 설날·추석 포함 여부가 다른가(명절이 다른 달로 이동)
 
 
 def _month_calendar(year_month: str) -> tuple[int, tuple[dt.date, ...], tuple[str, ...]]:
@@ -185,12 +187,19 @@ def _month_calendar(year_month: str) -> tuple[int, tuple[dt.date, ...], tuple[st
     return business, month_holidays, names
 
 
+def _has_lunar_holiday(names: Iterable[str]) -> bool:
+    return any(keyword in name for name in names for keyword in LUNAR_HOLIDAY_KEYWORDS)
+
+
 def calendar_meta(year_month: str) -> CalendarMeta:
-    """영업일수(평일 − 공휴일·대체공휴일), 전년 동월 영업일수 차이, 휴일 이름과 설날·추석 포함 여부."""
+    """영업일수(평일 − 공휴일·대체공휴일), 전년 동월 영업일수 차이, 휴일 이름, 설날·추석 포함 여부와 전년 대비 이동 여부."""
     business, month_holidays, names = _month_calendar(year_month)
-    prev_business, _, _ = _month_calendar(shift_month(year_month, -12))
-    lunar = any(keyword in name for name in names for keyword in LUNAR_HOLIDAY_KEYWORDS)
-    return CalendarMeta(year_month, business, month_holidays, prev_business, business - prev_business, names, lunar)
+    prev_business, _, prev_names = _month_calendar(shift_month(year_month, -12))
+    lunar = _has_lunar_holiday(names)
+    lunar_shift = lunar != _has_lunar_holiday(prev_names)
+    return CalendarMeta(
+        year_month, business, month_holidays, prev_business, business - prev_business, names, lunar, lunar_shift,
+    )
 
 
 # ---------- 3단 손익 갭 ----------
@@ -279,8 +288,13 @@ def _strong_trend(trend: TrendComparison) -> bool:
 
 
 def recommended_baseline(trend: TrendComparison, calendar_info: CalendarMeta) -> BaselineRecommendation:
-    """항목(조직×계정) 하나의 추천 비교 기준. 1순위 캘린더·명절 이동, 2순위 강한 추세, 3순위 계획 대비."""
-    if abs(calendar_info.business_days_diff) >= CALENDAR_SHIFT_DAYS or calendar_info.has_lunar_holiday:
+    """항목(조직×계정) 하나의 추천 비교 기준.
+
+    1순위: 전년 동월과 영업일수 차이가 `CALENDAR_SHIFT_DAYS`(2일) 이상이거나 설날·추석이 다른 달로 이동(`has_lunar_shift`)했으면 여러 달 합산.
+    2순위: 전년 동월비·전분기비 중 하나라도 절댓값이 `STRONG_TREND_RATE`(15%) 이상이면 전년 동월 대비. 3순위: 연초 계획 대비.
+    당월에 명절이 있다는 사실만으로(`has_lunar_holiday`)는 1순위가 되지 않는다. 전년 동월도 같은 달에 명절이 있으면 이동이 아니다.
+    """
+    if abs(calendar_info.business_days_diff) >= CALENDAR_SHIFT_DAYS or calendar_info.has_lunar_shift:
         return BaselineRecommendation(BaselineChoice.MULTI_MONTH_SUM, "CALENDAR_OR_HOLIDAY_SHIFT")
     if _strong_trend(trend):
         return BaselineRecommendation(BaselineChoice.YOY, "STRONG_TREND_SHIFT")

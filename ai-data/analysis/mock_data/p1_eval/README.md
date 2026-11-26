@@ -42,6 +42,7 @@
 - 태깅 입력은 `doc_id`, `text`, `org_name`, `sheet_type`이다. `account_code`는 넣지 않는다. 이 평가셋은 계정 코드와 정답 태그가 거의 짝지어져 있어(계정 코드만으로 20건 중 17건, 85%가 맞는다) 코드를 넣으면 지름길이 생겨 점수가 부풀기 때문이다.
 - 프롬프트는 실행 전에 확정하고 해시를 `recorded_runs.json`에 기록한다. 결과를 본 뒤 프롬프트를 고치면 새 실행으로 구분한다. 보강 전·후 비교는 하지 않고 보강본으로 한 번만 돌린다.
 - 모델 이름, `temperature`(0), 가능하면 `seed`와 응답의 `system_fingerprint`도 함께 기록한다.
+- **클러스터링 제외 규칙:** `primary_tag`가 `OTHER`이거나 `needs_followup=True`인 문서는 클러스터링 대상에서 제외해 각각 단독 `LOCAL_ISSUE`로 둔다(리포트 ③ `followup_doc_ids`에는 그대로 남는다).
 
 ### 지표
 
