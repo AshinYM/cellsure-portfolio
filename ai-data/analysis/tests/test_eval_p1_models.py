@@ -425,6 +425,19 @@ def test_v2c_rejects_tampered_cache_and_v2_label_mismatch(v2_dataset, monkeypatc
     with pytest.raises(ValueError, match="문서별 예측 라벨과 일치하지 않습니다"):
         evaluator.verify_v2c_tagging_cache(taggings_raw, taggings, good_sha, v2_path)
 
+    # 3) 정상 캐시와 실제 저장 형식(.name)의 기록 예측이 일치하면 통과 (버그 .value 복구 시 RED)
+    good_preds = [
+        {
+            "doc_id": t.doc_id,
+            "primary_tag": t.primary_tag.name,
+            "impact_nature": t.impact_nature.name,
+            "needs_followup": t.needs_followup,
+        }
+        for t in taggings
+    ]
+    v2_path.write_text(json.dumps({"discovery": {"results": [{"predictions": good_preds}]}}, ensure_ascii=False), encoding="utf-8")
+    evaluator.verify_v2c_tagging_cache(taggings_raw, taggings, good_sha, v2_path)
+
 
 def test_v2c_holdout_execute_enforces_selection_hashes_and_single_run(v2_dataset, mock_v2_client, monkeypatch):
     hashes = {name: hashlib.sha256((v2_dataset / name).read_bytes()).hexdigest() for name in evaluator.HOLDOUT_HASHES}
