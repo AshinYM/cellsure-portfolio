@@ -81,6 +81,23 @@ test('전사 집계는 값 유형이 있는 응답에서 승인 추정과 월별
   }
 })
 
+test('전사 집계의 조직별 금액은 값 유형이 섞인 응답에서 추정 행만 쓴다', async () => {
+  const server = installMockServer()
+  const original = api.aggregates
+  const spy = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => {
+    const aggregate = await original(id)
+    const plans = (aggregate.organization_values ?? []).map((v) => ({ ...v, value_type: 'PLAN' as const, approved_amount: '987654' }))
+    return { ...aggregate, organization_values: [...plans, ...(aggregate.organization_values ?? [])] }
+  })
+  try {
+    renderApp('/aggregates', 'u-p1', server)
+    await screen.findByRole('rowheader', { name: '조정 후 전사 추정' })
+    expect(screen.queryByText(/987,654/)).toBeNull()
+  } finally {
+    spy.mockRestore()
+  }
+})
+
 test('시나리오 비교는 값 유형이 있는 응답에서 계정 없는 Contingency 행을 읽는다', async () => {
   const typed = (approved: string, adjustment: string) => [
     { period_month: '2026-04', account_key: '외주용역비', value_type: 'ESTIMATE', approved_amount: approved, adjustment_amount: null, total_amount: approved },

@@ -121,7 +121,7 @@ export function aggregateOf(db: Db, cycleId: string, eventByLedger?: Map<string,
     for (const [key, amount] of byKey) {
       const [period_month, account] = key.split('|')
       approved.set(key, (approved.get(key) ?? 0) + amount)
-      organization_values.push({ ledger_id: ledger.ledger_id, period_month, account_key: account || null, approved_amount: dec(amount) })
+      organization_values.push({ ledger_id: ledger.ledger_id, period_month, account_key: account || null, value_type: VALUE_TYPE.ESTIMATE, approved_amount: dec(amount) })
     }
     return { ledger, review_event, version }
   })

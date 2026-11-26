@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats } from '../components/viz'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
-import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsOf, pick } from './aggregateShared'
+import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsOf, orgEstimate, pick } from './aggregateShared'
 
 type Loaded = { aggregate: AggregateView; adjustments: Adjustment[]; consolidated: ConsolidatedAggregate; submissions: Submission[] }
 
@@ -26,7 +26,7 @@ function AggregateTable({ data, account }: { data: Loaded; account: string }) {
   const months = monthsOf(aggregate.values)
   const typed = aggregate.values.some(({ value_type }) => value_type !== undefined)
   const adjustment = (month: string) => typed ? adjustmentOf(aggregate.values, month) : pick(aggregate.values, account, month)?.adjustment_amount
-  const orgAmount = (ledgerId: string, month: string) => aggregate.organization_values?.find((v) => v.ledger_id === ledgerId && v.period_month === month && (v.account_key ?? '') === account)?.approved_amount
+  const orgAmount = (ledgerId: string, month: string) => orgEstimate(aggregate, ledgerId, month, account)
   return (
     <>
       {!aggregate.organization_values && <p className="hint muted">조직별 금액 상세는 제공되지 않습니다.</p>}
@@ -78,7 +78,7 @@ function Composition({ data, account }: { data: Loaded; account: string }) {
   const { orgName } = useSession()
   const { aggregate } = data
   const shares = (month: string) => aggregate.used_versions.flatMap((used) => {
-    const value = aggregate.organization_values?.find((v) => v.ledger_id === used.ledger.ledger_id && v.period_month === month && (v.account_key ?? '') === account)?.approved_amount
+    const value = orgEstimate(aggregate, used.ledger.ledger_id, month, account)
     return value != null ? [{ label: orgName(used.ledger.organization_id), value: Number(value), tone: 'share' as const }] : []
   })
   return (
