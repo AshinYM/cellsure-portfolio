@@ -371,7 +371,7 @@ UI-10은 검토 요청·재요청에 대한 409 `REASON_INCOMPLETE` 응답의 �
 | A | Google OAuth | AWS SES 또는 SMTP | 메일만 바꾸는 최소 변경. Gmail 발송 권한 심사 불필요 |
 | B | 자체 계정 | SES 또는 SMTP | 외부 의존 없음. 비밀번호 관리 책임 |
 | C | Keycloak | SES 또는 SMTP | 표준 방식이라 사내 SSO로 넘어가기 쉬움. 서버 하나 추가 |
-| **D(채택)** | Google OAuth | Gmail API | 메일이 Gmail에 남음. 발송 권한은 앱 검증 또는 테스트 사용자 100명 제한 |
+| **D(로그인만 채택)** | Google OAuth | Gmail API(11/25 미사용, 사내 알림 MCP로 대체) | 메일이 Gmail에 남음. 발송 권한은 앱 검증 또는 테스트 사용자 100명 제한 |
 
 ## 10. 발의안 대응
 

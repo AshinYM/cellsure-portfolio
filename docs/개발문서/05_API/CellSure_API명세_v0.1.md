@@ -2296,7 +2296,7 @@ UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸
 | --- | --- | --- | --- | --- |
 | data[] | Notification | 응답 | 목록 항목; 공통 스키마 참조 | 하위 스키마 ERD 대응 참조 |
 
-상태 변화: 해당 버전 조직의 responsibility·receive_ping 배정 확인 후 notifications 요청 기록. 중복 방지(11/9 결정): 서버가 `document_version_id` + 수신자(`app_user_id`) + 알림 종류로 `notification_idempotency_key`를 만들어 UNIQUE로 막는다. 이미 같은 키가 있으면 새 행·메일을 만들지 않고 기존 알림을 data로 돌려준다(HTTP 200). 클라이언트는 키를 보내지 않는다. 실제 발송 성공과 요청 수락 구분; Gmail 연동은 Infra(안). 자동 Ping은 두 종류 초과 갭을 내부 처리하며 별도 공개 API 없음.
+상태 변화: 해당 버전 조직의 responsibility·receive_ping 배정 확인 후 notifications 요청 기록. 중복 방지(11/9 결정): 서버가 `document_version_id` + 수신자(`app_user_id`) + 알림 종류로 `notification_idempotency_key`를 만들어 UNIQUE로 막는다. 이미 같은 키가 있으면 새 행·메일을 만들지 않고 기존 알림을 data로 돌려준다(HTTP 200). 클라이언트는 키를 보내지 않는다. 실제 발송 성공과 요청 수락 구분; 이 API는 발송 요청(PENDING)만 기록하고 실제 전달은 AX 사내 알림 MCP가 한다(11/25 PM, Gmail 미사용). 자동 Ping은 두 종류 초과 갭을 내부 처리하며 별도 공개 API 없음.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
