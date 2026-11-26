@@ -601,12 +601,34 @@ test('Ping 수신자와 리마인드 일수를 저장한다', async () => {
 
   expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
   expect(server.db.memberships.find((m) => m.app_user_id === 'u-b2')?.organization_member_receive_ping).toBe(false)
-  // BE처럼 새 정책 개정(다음 회차)에 저장하고 현재 회차 정책은 그대로 둔다.
-  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toMatchObject({ remind_after_days: 3 })
-  expect(server.db.policies[0].gap_policy_ping_rules).not.toMatchObject({ remind_after_days: 3 })
-  // 다시 불러와도 입력란은 저장한 다음 회차 값을 보이고, 현재 회차 값은 따로 적는다.
+  // 리마인드 일수는 새 정책 개정으로 저장되고 BE가 1시간 안에 열린 회차에 적용한다(CELL-204).
+  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toMatchObject({ remind_after_days: 3, remind_before_due_days: 5 })
+  // 다시 불러오면 입력란과 "현재 리마인드"가 모두 최신 정책 값이다.
   await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3'))
-  expect(screen.getByText(/현재 회차 리마인드/)).toBeTruthy()
+  expect(screen.getByText(/현재 리마인드: Ping 뒤 3일 · 마감 5일 전/)).toBeTruthy()
+  expect(screen.getByText(/저장하면 1시간 안에 열린 회차에 적용됩니다/)).toBeTruthy()
+})
+
+test('리마인드 칸을 비우면 그 키를 보내지 않아 그 리마인드를 끈다', async () => {
+  const server = renderApp('/settings')
+
+  fireEvent.change(await screen.findByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
+
+  expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
+  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: 5 })
+  await waitFor(() => expect(screen.getByText(/현재 리마인드: Ping 뒤 5일 · 마감 전 꺼짐/)).toBeTruthy())
+})
+
+test('리마인드 일수는 1 이상의 정수만 저장할 수 있다', async () => {
+  renderApp('/settings')
+
+  fireEvent.change(await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '0' } })
+  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '1.5' } })
+  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '' } })
+  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(false)
 })
 
 test('갭 기준은 두 칸을 모두 비우면 저장할 수 없다', async () => {
