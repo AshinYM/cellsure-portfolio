@@ -74,5 +74,6 @@ ai-data/analysis/
 ├── vector_store.py           # [담당 B] Chroma 로컬 영속 적재/검색 (9개 메타데이터)
 ├── reason_tagger_cluster.py  # [담당 B] P1: #tagging + 유사도 클러스터링 + 공통 패턴
 ├── report_r_builder.py       # [담당 B] P1: 전사 리포트(R) 3단 레이아웃 조립
+├── reconcile/                # [P2 소명 검증] amount_parser.py(담당 A): 소명 본문 금액을 정규식으로 찾아 천원 정수로
 └── tests/                    # [공동] pytest 기반 100% Mock 자동 테스트 (수치 환각 0% 검증)
 ```
