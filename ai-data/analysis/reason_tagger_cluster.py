@@ -31,7 +31,8 @@ needs_followup=True를 반환한다. normalized_cause에는 원인을 특정할 
 followup_reason에 어떤 근거가 빠졌는지 적는다. needs_followup=False이면 followup_reason은 null이다.
 """.strip()
 
-DEFAULT_DISTANCE_THRESHOLD = 0.55
+DEFAULT_DISTANCE_THRESHOLD = 0.45
+DEFAULT_MEAN_CENTER = False
 MIN_VECTOR_NORM = 1e-12
 MAX_COMMON_ORG_SHARE = Decimal("0.75")
 
@@ -161,8 +162,8 @@ def _summarize_group(
 
 def cluster_reasons(
     docs: Sequence[ExplanationDoc], taggings: Sequence[TaggingResult], embeddings: Sequence[Sequence[float]],
-    *, distance_threshold: float | None = None, org_parent_map: Mapping[str, str] | None = None,
-    mean_center: bool = True,
+    *, distance_threshold: float | None = DEFAULT_DISTANCE_THRESHOLD, org_parent_map: Mapping[str, str] | None = None,
+    mean_center: bool = DEFAULT_MEAN_CENTER,
 ) -> list[ClusterGroup]:
     if not len(docs) == len(taggings) == len(embeddings):
         raise ValueError("문서, 태깅, 임베딩의 길이가 일치해야 합니다")
@@ -201,8 +202,8 @@ def cluster_reasons(
 
 def run_tagging_and_clustering(
     docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, vector_store: ReasonVectorStore | None = None,
-    distance_threshold: float | None = None, org_parent_map: Mapping[str, str] | None = None,
-    mean_center: bool = True,
+    distance_threshold: float | None = DEFAULT_DISTANCE_THRESHOLD, org_parent_map: Mapping[str, str] | None = None,
+    mean_center: bool = DEFAULT_MEAN_CENTER,
 ) -> tuple[list[TaggingResult], list[ClusterGroup]]:
     if len(docs) == 0:
         return [], []

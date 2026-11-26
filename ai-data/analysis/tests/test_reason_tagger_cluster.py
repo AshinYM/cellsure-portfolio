@@ -54,7 +54,7 @@ def test_합성_소명_열_건에서_전사_공통_이슈_한_그룹을_찾는�
         cause_indices = {tag.normalized_cause: index for index, tag in enumerate(
             [results[common_docs[0].doc_id], *(results[doc.doc_id] for doc in other_docs)],
         )}
-        return [[float(index == cause_indices[text.split("] ", 1)[1]]) for index in range(8)] for text in texts]
+        return [[float(index == cause_indices[text]) for index in range(8)] for text in texts]
 
     client = LLMClient(use_mock=True, mock_structured=tag_batch, mock_embedder=embed_batch)
     store = ReasonVectorStore(persist_dir=tmp_path)
@@ -274,3 +274,18 @@ def test_mean_center_false_옵션은_원공간_코사인_거리로_군집화한�
     assert len(groups) == 1
     assert groups[0].scope is ClusterScope.ENTERPRISE_COMMON
     assert groups[0].doc_ids == ("a", "b", "c")
+
+
+def test_운영_임베딩_텍스트와_클러스터링_기본값이_안C_평가_구성과_같다():
+    import inspect
+    from eval_p1_models import V2C_CANDIDATES, build_v2c_embed_text
+    from vector_store import build_embed_text
+
+    doc = make_doc("a", "ORG_A", 300_000)
+    tag = make_tagging("a")
+    assert build_embed_text(doc, tag) == build_v2c_embed_text(tag, "cause_only")
+
+    raw_d045 = next(c for c in V2C_CANDIDATES if c.name == "raw_d045")
+    sig = inspect.signature(cluster_reasons)
+    assert sig.parameters["mean_center"].default is raw_d045.mean_center is False
+    assert sig.parameters["distance_threshold"].default == raw_d045.distance_threshold == 0.45
