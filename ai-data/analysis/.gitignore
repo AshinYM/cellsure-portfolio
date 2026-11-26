@@ -1,5 +1,6 @@
 # Chroma 로컬 영속 DB
 .chroma/
+.eval_cache/
 chroma_db/
 *.sqlite3
 

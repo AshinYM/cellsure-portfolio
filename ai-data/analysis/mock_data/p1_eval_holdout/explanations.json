@@ -1,0 +1,318 @@
+[
+  {
+    "doc_id": "HLD_202610_ORG_DEV_OPEX_04",
+    "text": "외주 개발 인력의 월 단가가 재계약으로 올라 2.4억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 240000,
+      "tags": [
+        "#외주개발",
+        "#단가인상"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_OPS_OPEX_04",
+    "text": "고객센터 위탁 운영사의 건당 수수료가 인상되어 1.6억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 160000,
+      "tags": [
+        "#고객센터위탁",
+        "#수수료인상"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_SUP_OPEX_06",
+    "text": "급여 처리를 맡긴 아웃소싱 업체의 월 용역료가 올라 0.8억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SUP",
+      "org_name": "경영지원본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 80000,
+      "tags": [
+        "#아웃소싱",
+        "#용역료"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_MKT_OPEX_01",
+    "text": "가을 캠페인 매체비 청구가 11월로 이월되어 10월 판촉비가 1.8억 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": -180000,
+      "tags": [
+        "#청구이월",
+        "#캠페인"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_SALES_OPEX_02",
+    "text": "광고 대행사의 청구서 발행이 11월로 넘어가 광고선전비가 0.6억 줄었습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": -60000,
+      "tags": [
+        "#청구지연",
+        "#광고대행"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_SUP_OPEX_05",
+    "text": "ERP 고도화 협력사의 검수가 11월로 늦어져 10월 지급 예정 대금이 1.2억 이월됐습니다.",
+    "metadata": {
+      "org_id": "ORG_SUP",
+      "org_name": "경영지원본부",
+      "account_code": "OPEX_05",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": -120000,
+      "tags": [
+        "#검수지연",
+        "#ERP"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_OPS_OPEX_03",
+    "text": "물류센터 교대 근무를 늘려 초과근무수당이 3.1억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 310000,
+      "tags": [
+        "#초과근무",
+        "#인건비"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_SALES_OPEX_03",
+    "text": "야간 상담 운영을 시작해 판매 인력 초과근무수당이 0.9억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 90000,
+      "tags": [
+        "#야간상담",
+        "#초과근무"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_DEV_OPEX_05",
+    "text": "보안 관제 솔루션을 새로 도입해 연간 라이선스료가 1.4억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_05",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 140000,
+      "tags": [
+        "#보안솔루션",
+        "#라이선스"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_SALES_OPEX_05",
+    "text": "노후 서버실을 철거하고 이전하면서 일시 비용 0.5억이 발생했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_05",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 50000,
+      "tags": [
+        "#서버실이전",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_OPS_OPEX_06",
+    "text": "법인 차량 유류비와 보험료가 올라 0.35억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 35000,
+      "tags": [
+        "#법인차량",
+        "#유류비"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_MKT_OPEX_06",
+    "text": "사옥 로비 리모델링 공사비 0.25억을 한 번에 지출했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 25000,
+      "tags": [
+        "#리모델링",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_DEV_OPEX_07",
+    "text": "내부 사정으로 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_07",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 15000,
+      "tags": []
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_OPS_REV_01",
+    "text": "정산 반영 영향입니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": -45000,
+      "tags": [
+        "#정산"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_MKT_OPEX_02",
+    "text": "신규 브랜드 광고 모델 계약금을 지급해 2.6억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 260000,
+      "tags": [
+        "#광고모델",
+        "#계약금"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_MKT_OPEX_03",
+    "text": "육아휴직 대체 인력을 채용해 인건비가 0.5억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 50000,
+      "tags": [
+        "#대체인력",
+        "#인건비"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_MKT_OPEX_04",
+    "text": "연초 계획에 반영하지 못한 조직 개편으로 타 본부의 운영 비용이 이관되어 0.9억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 90000,
+      "tags": [
+        "#조직개편",
+        "#비용이관"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_MKT_OPEX_07",
+    "text": "전기에 과대 계상한 충당금을 환입해 0.4억 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_07",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": -40000,
+      "tags": [
+        "#충당금환입",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_SALES_REV_01",
+    "text": "법인 고객 대상 결합상품 계약이 늘어 매출이 3.2억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": 320000,
+      "tags": [
+        "#결합상품",
+        "#법인고객"
+      ]
+    }
+  },
+  {
+    "doc_id": "HLD_202610_ORG_MKT_REV_01",
+    "text": "전년에는 추석 연휴로 영업일이 적었으나 올해는 연휴가 9월이라 10월 영업일이 늘어 판매 수수료 수익이 1.1억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": 110000,
+      "tags": [
+        "#영업일수",
+        "#캘린더"
+      ]
+    }
+  }
+]
