@@ -13,7 +13,7 @@ import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.repository.PingQueryRepository;
 import com.g1_3.cellsure.domain.notification.repository.PingQueryRepository.ReminderCandidate;
 import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
-import com.g1_3.cellsure.domain.notification.service.ReminderRule.ReminderType;
+import com.g1_3.cellsure.domain.notification.service.ReminderRule.Due;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
 import com.g1_3.cellsure.domain.version.service.ReviewStages;
@@ -22,7 +22,7 @@ import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
 /**
  * Ping을 받고도 소명을 내지 않은 담당자에게 리마인드를 요청한다(FR-M3-03).
  * 대상은 제출 상태가 소명 전인 버전이다. 조회 SQL은 후보를 미리 거르고, 최종 판단은 ReviewStages 하나로 한다(CELL-157).
- * 리마인드는 수신자마다 Ping 뒤·마감 전 종류별로 한 번이다(CELL-204). 반복 발송(키에 날짜 포함)은 D-10 미결이다.
+ * 리마인드는 수신자마다 Ping 뒤·마감 전 종류와 일수별로 한 번이다(CELL-204·206). 규칙은 {@link ReminderRule}에 있다.
  * 리마인드 일수는 회차 정책이 아니라 최신 정책에서 읽어, 설정 화면에서 저장하면 다음 실행부터 적용된다(조회 SQL).
  * 주기 실행은 {@link ReminderScheduler}가 맡는다.
  */
@@ -57,8 +57,8 @@ public class ReminderService {
         for (ReminderCandidate candidate : pingQueryRepository.findReminderCandidates()) {
             ReminderRule rule = ReminderRule.from(
                     candidate.pingRules() == null ? null : jsonMapper.readTree(candidate.pingRules()));
-            List<ReminderType> types = rule.dueTypes(candidate.firstPingAt(), candidate.dueAt(), now);
-            if (types.isEmpty()) {
+            List<Due> dues = rule.due(candidate.firstPingAt(), candidate.dueAt(), now);
+            if (dues.isEmpty()) {
                 continue;
             }
             ledgerRepository.findByIdForUpdate(candidate.ledgerId());
@@ -67,8 +67,8 @@ public class ReminderService {
             }
             NotificationTarget target = new NotificationTarget(candidate.documentVersionId(),
                     candidate.organizationId());
-            for (ReminderType type : types) {
-                created += notificationService.request(target, NotificationKind.REMINDER, type.keySuffix(), null,
+            for (Due due : dues) {
+                created += notificationService.request(target, NotificationKind.REMINDER, due.keySuffix(), null,
                         null, null, now).createdCount();
             }
         }
