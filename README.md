@@ -36,7 +36,7 @@ DB는 `127.0.0.1:15432`에서 실행됩니다. 작업 후 `python3 infra/dev/man
 
 | 영역 | 저장소에 있는 구현 | 검증 방법과 남은 범위 |
 | --- | --- | --- |
-| 프론트 | MVP 화면·읽기 전용 격자·실제 백엔드 연결, 테스트용 목 API | `design-fe/`에서 `npm run test:ci`, `npm run build`. 시나리오 Contingency·Ping 안내 수정은 frontend에 병합(#378). UI-13 조직별 금액 연동은 frontend 대상 #379 열림 |
+| 프론트 | MVP 화면·읽기 전용 격자·실제 백엔드 연결, 테스트용 목 API | `design-fe/`에서 `npm run test:ci`, `npm run build`. 시나리오 Contingency·Ping 안내 수정은 frontend에 병합(#378). UI-13 조직별 금액 연동(#379)과 리마인드 설정 화면 수정(#397, CELL-204)도 frontend에 병합 |
 | 백엔드 | 첨부1 양식 해석, 버전·갭·소명·검토·알림·권한 API, DB 마이그레이션 | `be/cellsure/`에서 `./gradlew test`. UI-13 조직별 금액 API는 main 병합(#386·388). Agent 제안 API 시제품 계약을 확인했으며 UI-16 연결과 운영 채택은 미결(CELL-200) |
 | AI/Data | 공통 합성 샘플·정답표·임계 로더, 업무 자동화(A2A·MCP) 및 분석(RAG) 트랙(#394) | `python3 -m unittest discover -s ai-data/tests`. 템플릿을 읽는 생성·대조는 자료별 허용 범위 확인 필요 |
 | CI | 백엔드 테스트·JAR·컨테이너 빌드, 프론트 테스트·빌드, 인프라 검사 | 경로가 맞는 PR·`main` push 또는 수동 실행. 실행별 결과는 해당 Actions run 확인 |
