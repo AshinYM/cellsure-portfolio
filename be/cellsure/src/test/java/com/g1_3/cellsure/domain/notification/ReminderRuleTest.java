@@ -18,7 +18,7 @@ class ReminderRuleTest {
 
     @Test
     void Ping_뒤_정한_일수가_지나면_보낸다_경계_포함() {
-        ReminderRule rule = rule("{\"remind_after_ping_days\": 5}");
+        ReminderRule rule = rule("{\"remind_after_days\": 5}");
 
         assertThat(rule.isDue(PING, DUE, PING.plusDays(5).minusSeconds(1))).isFalse();
         assertThat(rule.isDue(PING, DUE, PING.plusDays(5))).isTrue();
@@ -38,13 +38,13 @@ class ReminderRuleTest {
 
         assertThat(rule("{}").isDue(PING, DUE, late)).isFalse();
         assertThat(ReminderRule.from(null).isDue(PING, DUE, late)).isFalse();
-        assertThat(rule("{\"remind_after_ping_days\": \"5\", \"remind_before_due_days\": -1}").isDue(PING, DUE, late))
+        assertThat(rule("{\"remind_after_days\": \"5\", \"remind_before_due_days\": -1}").isDue(PING, DUE, late))
                 .isFalse();
     }
 
     @Test
     void 마감이_정해지지_않은_회차는_Ping_후_조건만_본다() {
-        ReminderRule rule = rule("{\"remind_after_ping_days\": 5, \"remind_before_due_days\": 5}");
+        ReminderRule rule = rule("{\"remind_after_days\": 5, \"remind_before_due_days\": 5}");
 
         assertThat(rule.isDue(PING, null, PING.plusDays(4))).isFalse();
         assertThat(rule.isDue(PING, null, PING.plusDays(5))).isTrue();
