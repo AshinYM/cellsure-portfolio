@@ -12,8 +12,8 @@
 |---|---|---|
 | Python | **3.11.x** | AI/벡터DB 패키지 호환성 기준 버전 |
 | 벡터 DB | **Chroma (로컬 영속)** | `PersistentClient`, 영속 경로 `.chroma/` (Git 제외) |
-| 임베딩 모델 | `text-embedding-3-small` *(개발 기본값)* | **미결** — 합성 소명 ~20건으로 `small` vs `large` 비교 시험 후 팀 확정 |
-| LLM 모델 | `gpt-4o-mini` *(개발 기본값)* | **미결** — `4o-mini` vs `4o` 비교 시험 후 팀 확정 (Structured Output, 테스트/CI는 Mock) |
+| 임베딩 모델 | **`text-embedding-3-large`** | **확정** — P1 확인 세트 합격(`#391`, `cause_only` + `raw_d045`, F1 `0.9091`, FP `0`, 오병합 `0`) |
+| LLM 모델 | **`gpt-4o`** | **확정** — Structured Output 태깅·정성 요약 (테스트/CI는 100% Mock) |
 
 ### 금액·수치 규칙 요약 (상세: `AGENTS.md` 3장)
 - **저장·계산:** 천원(`KRW_THOUSAND`) **정수(`int`) 전용** (`contracts.py` 금액 필드 = `int`). `Decimal`은 비율·증감률 계산에만 사용(`float` 금지).
