@@ -10,6 +10,7 @@ import { Async, Delta, Empty, Page, Status } from '../components/ui'
 import { GAP_KIND, label, WORKFLOW } from '../domain/codes'
 import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
+import { isResubmittable, RESUBMIT_TEXT } from '../domain/reviewStage'
 import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
 import { ApprovedAmounts, monthsOf } from './aggregateShared'
 import { pendingBaselines, type PendingBaseline } from './pendingBaselines'
@@ -160,7 +161,14 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
 function taskOf(row: Row): { text: ReactNode; to: string; link: string } {
   if (!row.latest) return { text: '이번 회차 파일을 아직 내지 않았습니다.', to: submissionUploadPath(row.submission), link: '업로드' }
   const version = `/versions/${row.latest.document_version_id}/gaps`
-  if (row.rejection != null) return { text: <>반려되었습니다. 엑셀을 고쳐 새 버전으로 올리세요. <span className="warn">반려 사유 · {row.rejection}</span></>, to: submissionUploadPath(row.submission), link: '새 버전 올리기' }
+  if (row.rejection != null) {
+    const canResubmit = isResubmittable(row.latest, row.submission.versions, row.submission.gaps)
+    return {
+      text: <>반려되었습니다. {canResubmit ? RESUBMIT_TEXT : '엑셀을 고쳐 새 버전으로 올리세요.'} <span className="warn">반려 사유 · {row.rejection}</span></>,
+      to: canResubmit ? version : submissionUploadPath(row.submission),
+      link: canResubmit ? '소명 보완하기' : '새 버전 올리기',
+    }
+  }
   if (isReasonPending(row)) {
     const remaining = row.unexplainedCells
     return {

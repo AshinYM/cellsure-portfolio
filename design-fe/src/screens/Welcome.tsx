@@ -23,7 +23,7 @@ const ORG_TASKS: Task[] = [
   { title: '회신 엑셀 올리기', text: '받은 양식에 숫자를 채운 엑셀을 원장의 새 버전으로 올립니다.', to: '/upload', link: '파일 업로드 열기' },
   { title: '읽힌 숫자 확인하기', text: '올린 엑셀이 어떤 숫자로 읽혔는지, 사람이 봐야 할 칸(확인 필요)이 있는지 봅니다.', to: '/submissions', link: '제출 현황에서 버전 열기' },
   { title: '달라진 칸에 소명 쓰기', text: '기준 초과 갭이 있으면 소명 전이 됩니다. 갭 칸을 묶어 왜 달라졌는지 적습니다.', to: '/submissions', link: '제출 현황에서 소명 작성' },
-  { title: '검토 요청하기', text: '기준 초과 갭에 소명을 모두 붙여 요청하면 검토 큐로 갑니다(0건이면 바로 진입). 반려되면 새 버전을 올립니다.', to: '/submissions', link: '진행 상태 보기' },
+  { title: '검토 요청하기', text: '기준 초과 갭에 소명을 모두 붙여 요청하면 검토 큐로 갑니다(0건이면 바로 진입). 반려되면 소명을 보완해 재요청하거나, 엑셀 수정이 필요하면 새 버전을 올립니다.', to: '/submissions', link: '진행 상태 보기' },
 ]
 
 const PLANNING_TASKS: Task[] = [
@@ -60,7 +60,7 @@ function ReadingGuide() {
       <dl className="read" aria-label="버전 상태">
         <dt><Status status={WORKFLOW.PENDING} /></dt><dd>소명 전(조직 작성) 또는 검토 큐(경영기획 판단 대기) 상태입니다.</dd>
         <dt><Status status={WORKFLOW.APPROVED} /></dt><dd>승인되어 전사 집계에 반영됩니다.</dd>
-        <dt><Status status={WORKFLOW.REJECTED} /></dt><dd>반려되었습니다. 사유를 보고 새 버전을 올립니다.</dd>
+        <dt><Status status={WORKFLOW.REJECTED} /></dt><dd>반려되었습니다. 사유를 보고 소명을 보완해 검토를 재요청하고, 엑셀을 고쳐야 하면 새 버전을 올립니다.</dd>
         <dt><Status status={WORKFLOW.SUPERSEDED} /></dt><dd>검토 전에 새 파일이 올라와 기록으로만 남았습니다.</dd>
         <dt><Status status={null} hasVersion={false} /></dt><dd>이번 회차에 아직 파일을 내지 않았습니다.</dd>
       </dl>

@@ -1,0 +1,22 @@
+package com.g1_3.cellsure.global.auth;
+
+import java.util.Optional;
+
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+/** 지금 요청이 서비스 대리 인증(CELL-198)인지. 사람만 할 수 있는 일(Agent 제안 확정)을 가를 때 쓴다(CELL-200). */
+public final class ServicePrincipals {
+
+    private ServicePrincipals() {
+    }
+
+    /** 서비스 대리 요청이면 서비스 이름, 사람 로그인이면 비어 있다. */
+    public static Optional<String> current() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof ServiceDelegationFilter.DelegatedUser user) {
+            return Optional.of(user.service());
+        }
+        return Optional.empty();
+    }
+}

@@ -9,7 +9,7 @@ import { Async, Empty, Page, Status } from '../components/ui'
 import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
 import { formatDateTime } from '../domain/format'
-import { GAPS_NOT_READY_TEXT, QUEUE_LABEL, REASON_PENDING_LABEL, REVIEW_STAGE, reviewStage } from '../domain/reviewStage'
+import { GAPS_NOT_READY_TEXT, QUEUE_LABEL, REASON_PENDING_LABEL, rejectionGuide, REVIEW_STAGE, reviewStage } from '../domain/reviewStage'
 import { versionLabel, versionOfEvent } from './version/useVersionData'
 
 export function LedgerSelect({ ledgers, value, onChange }: { ledgers: Ledger[]; value: string; onChange: (ledgerId: string) => void }) {
@@ -32,10 +32,11 @@ function VersionDetail({ lineage, version }: { lineage: Lineage; version: Versio
   const supersededBy = lineage.versions.find((v) => v.document_version_id === version.superseded_by_document_version_id)
   const others = lineage.versions.filter((v) => v.document_version_id !== version.document_version_id)
   const path = `/versions/${version.document_version_id}`
-  // 검토 대기 버전만 갭을 받아 소명 전·검토 큐를 가린다. 받기 전에는 어느 쪽으로도 표시하지 않는다.
-  const pending = status === WORKFLOW.PENDING
-  const gapView = useAsync(() => (pending ? api.gaps(version.document_version_id) : Promise.resolve(null)), [version.document_version_id, pending])
+  // 검토 대기 버전은 소명 전·검토 큐를, 반려 버전은 소명 보완 재요청·새 버전 업로드를 가리려고 갭을 받는다. 받기 전에는 어느 쪽으로도 표시하지 않는다.
+  const needsGaps = status === WORKFLOW.PENDING || status === WORKFLOW.REJECTED
+  const gapView = useAsync(() => (needsGaps ? api.gaps(version.document_version_id) : Promise.resolve(null)), [version.document_version_id, needsGaps])
   const stage = gapView.data ? reviewStage(version, lineage.review_events, gapView.data.gaps, gapView.data.comparisons.length > 0) : null
+  const guide = gapView.data ? rejectionGuide(version, lineage.versions, gapView.data.gaps) : null
   const stageText = { [REVIEW_STAGE.REASON_PENDING]: `${REASON_PENDING_LABEL}입니다. 조직이 기준 초과 갭에 소명을 붙이고 있습니다.`, [REVIEW_STAGE.IN_QUEUE]: `${QUEUE_LABEL}에 있습니다. 경영기획이 승인·반려합니다.`, [REVIEW_STAGE.GAPS_NOT_READY]: GAPS_NOT_READY_TEXT }
 
   return (
@@ -49,6 +50,7 @@ function VersionDetail({ lineage, version }: { lineage: Lineage; version: Versio
         <dt>계획 기준선</dt><dd>{versionLabel(versionOfEvent(lineage, version.plan_baseline_review_event_id))} <span className="muted">· 연초 승인본</span></dd>
         {approval && status === WORKFLOW.APPROVED && <><dt>승인</dt><dd>{userName(approval.app_user_id)} · {formatDateTime(approval.review_event_acted_at)}</dd></>}
         {rejection && <><dt>반려 사유</dt><dd>{rejection.review_event_review_comment}</dd></>}
+        {guide && <><dt>재제출</dt><dd>{guide}</dd></>}
         {stage && <><dt>제출 상태</dt><dd>{stageText[stage]}</dd></>}
         {gapView.error != null && <><dt>제출 상태</dt><dd className="form-error" role="alert">제출 상태를 불러오지 못했습니다. {errorMessage(gapView.error)}</dd></>}
         {supersededBy && <><dt>대체</dt><dd>v{supersededBy.document_version_version_no}이 올라와 검토 큐에서 빠졌습니다.</dd></>}
@@ -120,7 +122,7 @@ export function Ledgers() {
   const activeId = ledgerId ?? ledgers.data?.[0]?.ledger_id
   const lineage = useAsync(() => (activeId ? api.lineage(activeId) : Promise.resolve(null)), [activeId])
   return (
-    <Page title="원장·버전 계보" purpose="원장별 제출 이력과 현재 반영 중인 승인 버전을 확인합니다." actions={activeId && <Link className="btn" to={`/upload?ledger=${activeId}`}>새 버전 올리기</Link>}>
+    <Page title="원장·버전 계보" purpose="원장별 제출 이력과 현재 반영 중인 승인 버전을 확인합니다." actions={lineage.data && <Link className="btn" to={`/upload?ledger=${lineage.data.ledger.ledger_id}`}>새 버전 올리기</Link>}>
       <Async state={ledgers}>
         {(list) => (list.length === 0 ? <Empty title="볼 수 있는 원장이 없습니다" /> : (
           <>

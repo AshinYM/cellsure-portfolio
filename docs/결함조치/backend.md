@@ -241,3 +241,23 @@
 - 해결방법 제안: ① `test` 태스크에 `maxHeapSize = '2g'` ② 시험을 파일 단위로 비교·해제하게 고쳐 메모리 사용을 줄이기
 - 실제 해결방법: ① 적용. 시험 작업자는 Gradle 기본 `-Xmx512m`로 돌고, 대조 시험이 60개 파싱 결과를 함께 들고 있어 GC 직후에도 힙이 510MB/512MB까지 참(Full GC 2회). 환경에 따라 OOM이 나는 경계 상태라 한도를 올림. ②는 시험 구조 변경이라 필요해질 때 진행
 - 검증 결과: BE 로컬(macOS, 16GB)에서 수정 전에도 5건 통과(경계 상태, GC 로그로 510/512MB 확인), 수정 후 5건 실패 0·건너뜀 0, 약 1분 46초, Full GC 0회. FE 환경 수정 후 결과(11/24 FE 보고): 5건 통과, 2분 38초. README 실행 시간 안내를 "약 2~3분"으로 갱신. S02 지정 `./gradlew test` 512건 실패 0·4건 건너뜀(첨부2·3 샘플 경로 미지정)
+
+## 2026-11-25 · BE · 두 버전 비교가 값이 같은 행(차이 0)까지 돌려줌
+- 관련 ID: CELL-197, CELL-75, API-VE-05, FN-VE-03, FR-M2-15, UI-07
+- 발생 현상: `GET /api/v1/version-comparisons`가 짝지은 두 칸의 값이 같아도 `delta: "0"`으로 모두 돌려줌. 로컬 S02 조직A v1↔v2에서 2,504건 중 1,806건이 차이 0. FE 비교 화면의 "두 버전의 숫자가 같습니다" 빈 상태가 실제 BE에서는 뜰 수 없음
+- 대상: `VersionComparator`
+- 목적: UI-07 "두 버전 차이 표"에 차이가 있는 행만 보내 응답 건수·크기를 줄이기
+- 원래 의도한 결과: 값이 같은 행은 결과에 없고, 한쪽에만 있는 행(추가·삭제, delta null)은 유지
+- 해결방법 제안: 짝지은 칸의 delta가 0이면 페이지 나누기 전에 결과에서 제외. 새 필드 없음
+- 실제 해결방법: 제안대로 구현. 100과 100.00도 같은 값으로 보도록 `signum()`으로 판정. 단위가 달라 delta를 계산하지 않은 행·값이 없는 행은 유지
+- 검증 결과: `VersionComparatorTest`에 `값이_같은_행은_결과에_없음` 추가(RED 확인) 후 통과. `./gradlew test` 539건 실패 0·9건 건너뜀(샘플 경로 미지정). 로컬 S02 실데이터로 API 재호출은 하지 않음
+
+## 2026-11-26 · BE · 리마인드 "Ping 뒤 N일" 조건이 화면에서 저장한 값으로 동작하지 않음
+- 관련 ID: CELL-203, FR-M3-03, API-NT-03, D-10
+- 발생 현상: 11/26 리허설에서 리마인드(REMINDER) 알림 기록 0건. FE 설정 화면은 `gap_policy_ping_rules`에 `remind_after_days`로 저장하는데 BE `ReminderRule`은 `remind_after_ping_days`를 읽어 "Ping 뒤 N일" 조건이 항상 꺼진 것으로 판단. 또한 리마인드 스케줄러는 `cellsure.reminder.enabled=true`일 때만 켜지는데 배포 설정에 없어 주기 실행 자체가 없었음
+- 대상: `ReminderRule`
+- 목적: 경영기획이 화면에서 정한 리마인드 일수대로 소명 전 버전에 리마인드가 요청되게 하기
+- 원래 의도한 결과: Ping 뒤 정한 일수가 지나거나 마감 정한 일수 전까지 소명이 없으면 REMINDER가 PENDING으로 기록됨
+- 해결방법 제안: ① BE가 FE 키 `remind_after_days`를 읽도록 맞춤(DB에 이미 그 키로 저장됨, OpenAPI는 키 미정) ② FE가 BE 키로 저장하도록 바꿈. ①을 선택. 스케줄러 켜기는 Infra에 배포 환경변수 요청
+- 실제 해결방법: `ReminderRule`의 키를 `remind_after_days`로 변경. `remind_before_due_days`는 원래 일치. 스케줄러 설정은 Infra 요청(코드 변경 없음)
+- 검증 결과: `ReminderRuleTest`·`ReminderServiceTest`를 FE 키로 바꿔 4건 실패(RED) 확인 후 수정해 통과. `./gradlew test` 567건 실패 0. 배포 환경에서 스케줄러를 켠 뒤 실제 REMINDER 기록은 아직 확인하지 않음

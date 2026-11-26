@@ -83,6 +83,8 @@ cellsure:
     initial-planner-emails: ${CELLSURE_INITIAL_PLANNER_EMAILS:}
     # 개발·테스트 전용 X-User-Id 인증. 운영에서는 반드시 false.
     dev-user-header: ${CELLSURE_DEV_USER_HEADER:false}
+    # 서비스 계정 대리 조회(CELL-198, 사내 MCP). "이름:키의 sha256hex"를 쉼표로. 비우면 꺼진다. 키 자체는 넣지 않는다.
+    service-keys: ${CELLSURE_SERVICE_KEYS:}
   validation:
     # API-QA-01 결과 파일 폴더(D-22). 로컬은 be/cellsure에서 실행한다고 보고 저장소의 ai-data/measure_results를 읽는다.
     # 운영 이미지에는 이 폴더가 없으므로 CELLSURE_VALIDATION_RESULTS_DIR로 결과 파일을 둔 경로를 지정한다(CELL-144·149).

@@ -1,0 +1,258 @@
+"""16장 사내 알림 MCP 시험. BE·Teams·메일 없이(가짜 사용자 목록, 가짜 Graph)."""
+
+import asyncio
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import httpx2
+from mcp import Client
+
+from cellsure_ax import a2a, dept_agent, notify_mcp
+
+USERS = [
+    {"user": {"app_user_id": 8, "app_user_email": "dept.y@corp.example", "app_user_display_name": "부서Y 담당",
+              "app_user_active": True}, "memberships": []},
+    {"user": {"app_user_id": 9, "app_user_email": "left@corp.example", "app_user_display_name": "퇴사",
+              "app_user_active": False}, "memberships": []},
+]
+
+
+class FakeApi:
+    def __init__(self, uid):
+        self.user_id = uid
+
+    def get(self, path):
+        assert path == "/users"
+        return USERS
+
+
+NOTICE = {"recipient_user_id": "8", "kind": "AGGREGATE_HOLD", "title": "회차 788 집계 보류 — 할 일 1건",
+          "message": "조직Y 첨부1 2026: 이 회차 파일을 올려 주세요.", "link_path": "/cycles/788"}
+
+
+class NotifyMcpTest(unittest.TestCase):
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        self.outbox, self.audit = d / "outbox.jsonl", d / "audit.jsonl"
+        for p in (mock.patch.object(notify_mcp, "DIRECTORY", notify_mcp.Directory("1", api_factory=FakeApi)),
+                  mock.patch.object(notify_mcp, "SENDER", notify_mcp.LogSender(self.outbox)),
+                  mock.patch.object(notify_mcp, "AUDIT_PATH", self.audit),
+                  mock.patch.object(notify_mcp, "_recent", {}),
+                  mock.patch.object(notify_mcp, "WEB_URL", "https://cellsure.intra.example")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def call(self, **over):
+        async def go():
+            async with Client(notify_mcp.server) as c:
+                r = await c.call_tool("notify_person", {**NOTICE, **over})
+                return json.loads(r.content[0].text)
+        return asyncio.run(go())
+
+    def test_CellSure_사용자에게_링크로_알리고_기록에는_본문을_남기지_않는다(self):
+        out = self.call()
+
+        self.assertEqual((out["status"], out["channel"], out["url"]),
+                         ("QUEUED", "teams", "https://cellsure.intra.example/cycles/788"))
+        sent = json.loads(self.outbox.read_text())
+        self.assertEqual((sent["to"], sent["message"]), (8, NOTICE["message"]))
+        audit = json.loads(self.audit.read_text())
+        self.assertEqual((audit["to"], audit["kind"], audit["outcome"]), ("8", "AGGREGATE_HOLD", "QUEUED"))
+        self.assertNotIn("올려 주세요", self.audit.read_text())
+        self.assertNotIn("corp.example", self.audit.read_text())
+
+    def test_금액과_증감률은_보내지_않고_날짜와_회차_번호는_된다(self):
+        for text in ("A1000 22,949천원 감소", "증감 6.0% 초과", "32000원 차이", "1,234,567"):
+            out = self.call(message=text)
+            self.assertEqual(out["error"], "CONTENT_HAS_AMOUNT", text)
+        self.assertEqual(self.call(message="2026-02 회차 788 파일을 올려 주세요")["status"], "QUEUED")
+        self.assertEqual(self.call(title="제목 30,000천원")["error"], "CONTENT_HAS_AMOUNT")
+
+    def test_CellSure_밖의_링크는_넣을_수_없다(self):
+        for link in ("https://evil.example/x", "//evil.example", "cycles/788", "/a?u=http://x"):
+            self.assertEqual(self.call(link_path=link)["error"], "INVALID_LINK", link)
+
+    def test_비활성이거나_없는_사람에게는_보내지_않는다(self):
+        for uid in ("9", "404"):
+            self.assertEqual(self.call(recipient_user_id=uid)["error"], "RECIPIENT_NOT_FOUND", uid)
+        self.assertFalse(self.outbox.exists())
+
+    def test_같은_알림은_10분_안에_다시_보내지_않는다(self):
+        self.assertEqual(self.call()["status"], "QUEUED")
+        self.assertEqual(self.call()["status"], "DUPLICATE")
+        self.assertEqual(self.call(channel="mail")["status"], "QUEUED")   # 경로가 다르면 다른 알림
+        # 같은 원장의 새 버전: 제목이 같아도 링크가 다르면 다른 알림이다(CELL-205 중계에서 새 버전 Ping이 빠졌다)
+        self.assertEqual(self.call(link_path="/cycles/789")["status"], "QUEUED")
+        self.assertEqual(len(self.outbox.read_text().splitlines()), 3)
+
+    def test_정해진_종류만_받는다(self):
+        out = notify_mcp.check_notice("MARKETING", "제목", "본문", "/")
+        self.assertEqual(out["error"], "UNKNOWN_KIND")
+
+
+class GraphSenderTest(unittest.TestCase):
+
+    def sender(self, status=202):
+        self.requests = []
+
+        def handle(request):
+            self.requests.append(request)
+            if request.url.path.endswith("/oauth2/v2.0/token"):
+                return httpx2.Response(200, json={"access_token": "app-token", "expires_in": 3600})
+            return httpx2.Response(status)
+        return notify_mcp.GraphSender("tenant-1", "client-1", "secret-1", "cellsure-noreply@corp.example",
+                                      teams_app_id="app-1", http=httpx2.Client(transport=httpx2.MockTransport(handle)))
+
+    def test_메일은_보내는_계정_사서함으로_받는_사람_주소에_보낸다(self):
+        s = self.sender()
+        s.send("mail", USERS[0]["user"], "제목", "본문", "https://c/cycles/1")
+        s.send("mail", USERS[0]["user"], "제목2", "본문", "https://c/cycles/1")
+
+        paths = [r.url.path for r in self.requests]
+        self.assertEqual(paths.count("/tenant-1/oauth2/v2.0/token"), 1)   # 토큰은 다시 쓴다
+        mail = self.requests[1]
+        self.assertEqual(mail.url.path, "/v1.0/users/cellsure-noreply@corp.example/sendMail")
+        self.assertEqual(mail.headers["authorization"], "Bearer app-token")
+        body = json.loads(mail.content)
+        self.assertEqual(body["message"]["toRecipients"][0]["emailAddress"]["address"], "dept.y@corp.example")
+        self.assertIn("https://c/cycles/1", body["message"]["body"]["content"])
+
+    def test_Teams는_받는_사람의_활동_피드로_링크와_함께_보낸다(self):
+        s = self.sender()
+        s.send("teams", USERS[0]["user"], "제목", "본문", "https://c/cycles/1")
+        req = self.requests[-1]
+        self.assertEqual(req.url.path, "/v1.0/users/dept.y@corp.example/teamwork/sendActivityNotification")
+        body = json.loads(req.content)
+        self.assertEqual((body["topic"]["webUrl"], body["teamsAppId"]), ("https://c/cycles/1", "app-1"))
+
+    def test_Graph가_거절하면_보내지_못했다고_알린다(self):
+        with self.assertRaises(notify_mcp.SendError):
+            self.sender(status=403).send("mail", USERS[0]["user"], "제목", "본문", "https://c")
+
+
+class FakeNotifier:
+    def __init__(self, fail=False):
+        self.calls, self.fail = [], fail
+
+    async def notify(self, **args):
+        if self.fail:
+            raise ConnectionError("down")
+        self.calls.append(args)
+        return {"status": "QUEUED"}
+
+
+DEPT = {"slug": "1", "organization_name": "조직Y", "division_name": None, "ledger_ids": ["7002", "7003"],
+        "headquarters": [], "team_count": 0, "user_id": "8"}
+
+
+def hold(*blockers):
+    return {"parts": [a2a.data_part({"event": "AGGREGATE_HOLD", "collection_cycle_id": "788",
+                                     "blockers": list(blockers)})]}
+
+
+class DeptHoldNoticeTest(unittest.TestCase):
+
+    def test_보류가_오면_부서_담당자에게_할_일만_숫자_없이_알린다(self):
+        n = FakeNotifier()
+        agent = dept_agent.DeptAgent(DEPT, "http://t", notifier=n)
+        task = {"status": {}, "artifacts": []}
+        asyncio.run(agent.handle(task, hold(
+            {"ledger_id": "7002", "ledger_name": "조직Y 첨부1 2026", "state": "NOT_SUBMITTED"},
+            {"ledger_id": "7003", "ledger_name": "조직Y 첨부2 2026", "state": "PENDING_REVIEW"})))
+
+        self.assertEqual(len(n.calls), 1)
+        args = n.calls[0]
+        self.assertEqual((args["recipient_user_id"], args["kind"], args["link_path"]), ("8", "AGGREGATE_HOLD", "/cycles/788"))
+        self.assertIn("올려 주세요", args["message"])
+        self.assertNotIn("첨부2", args["message"])   # 경영기획 검토 중인 원장은 부서가 할 일이 없다
+        self.assertIsNone(notify_mcp.check_notice(args["kind"], args["title"], args["message"], args["link_path"]))
+        self.assertEqual([a["name"] for a in task["artifacts"]], ["hold_ack", "person_notice"])
+
+    def test_할_일이_없거나_알림이_꺼져_있으면_보내지_않는다(self):
+        n = FakeNotifier()
+        agent = dept_agent.DeptAgent(DEPT, "http://t", notifier=n)
+        asyncio.run(agent.handle({"status": {}, "artifacts": []},
+                                 hold({"ledger_id": "7003", "ledger_name": "조직Y 첨부2 2026", "state": "PENDING_REVIEW"})))
+        self.assertEqual(n.calls, [])
+        task = {"status": {}, "artifacts": []}
+        asyncio.run(dept_agent.DeptAgent(DEPT, "http://t").handle(task, hold(
+            {"ledger_id": "7002", "ledger_name": "조직Y 첨부1 2026", "state": "NOT_SUBMITTED"})))
+        self.assertEqual([a["name"] for a in task["artifacts"]], ["hold_ack"])
+
+    def test_알림이_실패해도_보류_응답은_남는다(self):
+        agent = dept_agent.DeptAgent(DEPT, "http://t", notifier=FakeNotifier(fail=True))
+        task = {"status": {}, "artifacts": []}
+        asyncio.run(agent.handle(task, hold({"ledger_id": "7002", "ledger_name": "조직Y 첨부1 2026", "state": "NOT_SUBMITTED"})))
+        self.assertEqual(task["artifacts"][0]["name"], "hold_ack")
+        self.assertEqual(task["artifacts"][1]["parts"][0]["data"]["error"], "NOTIFY_FAILED")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class FakeLedgerApi:
+    def __init__(self, uid):
+        self.user_id = uid
+
+    def get(self, path):
+        return {"version": {"ledger_id": "7002"}}
+
+
+def rejected():
+    return {"parts": [a2a.data_part({"event": "REASON_REJECTED", "document_version_id": "5101"})]}
+
+
+class DeptRejectNoticeTest(unittest.TestCase):
+
+    def run_reject(self, out, notifier):
+        agent = dept_agent.DeptAgent(DEPT, "http://t", api_factory=FakeLedgerApi, notifier=notifier)
+        task = {"status": {}, "artifacts": []}
+        with mock.patch.object(dept_agent, "revise", mock.AsyncMock(return_value=out)):
+            asyncio.run(agent.handle(task, rejected()))
+        return task
+
+    def test_보완_초안을_만들면_초안이_있는_버전으로_안내한다(self):
+        n = FakeNotifier()
+        out = {"answer": "상태: 제안함\n초안: A1000 22,949천원 감소 …", "status": "PROPOSED", "trace": [
+            {"tool": "propose_reason_submission", "args": {"document_version_id": "5102", "gap_cell_ids": ["1"]},
+             "result": json.dumps({"pending_id": 4, "status": "PENDING"})}]}
+        task = self.run_reject(out, n)
+
+        args = n.calls[0]
+        self.assertEqual((args["kind"], args["recipient_user_id"], args["link_path"]),
+                         ("REVISION_DRAFT_READY", "8", "/versions/5102"))   # 반려된 5101이 아니라 다시 올린 5102
+        self.assertIn("#4", args["message"])
+        self.assertIn("보완 초안 준비됨", args["title"])
+        self.assertNotIn("22,949", args["message"])   # Agent 답(금액 포함)을 그대로 보내지 않는다
+        self.assertIsNone(notify_mcp.check_notice(args["kind"], args["title"], args["message"], args["link_path"]))
+        self.assertEqual([a["name"] for a in task["artifacts"]], ["revision_draft", "person_notice"])
+
+    def test_초안이_없으면_알리지_않는다_반려_사실은_BE가_알린다(self):
+        # 11/26 PM: 반려 알림은 BE REJECTED 하나. 부서 Agent는 "보완 초안 준비됨"만 알린다
+        for status in ("NEEDS_INPUT", "NEEDS_REUPLOAD"):
+            n = FakeNotifier()
+            task = self.run_reject({"answer": "…", "status": status, "trace": []}, n)
+            self.assertEqual(n.calls, [], status)
+            self.assertEqual([a["name"] for a in task["artifacts"]], ["revision_draft"], status)
+
+    def test_알림이_꺼져_있거나_실패해도_보완_결과는_남는다(self):
+        out = {"answer": "상태: 제안함", "status": "PROPOSED", "trace": [
+            {"tool": "propose_reason_submission", "args": {"document_version_id": "5102", "gap_cell_ids": ["1"]},
+             "result": json.dumps({"pending_id": 4, "status": "PENDING"})}]}
+        task = self.run_reject(out, None)
+        self.assertEqual([a["name"] for a in task["artifacts"]], ["revision_draft"])
+        task = self.run_reject(out, FakeNotifier(fail=True))
+        self.assertEqual(task["artifacts"][1]["parts"][0]["data"]["error"], "NOTIFY_FAILED")
+
+    def test_이미_해결된_반려는_사람에게_알리지_않는다(self):
+        n = FakeNotifier()
+        task = self.run_reject({"answer": "상태: 해결됨", "status": "ALREADY_RESOLVED", "trace": []}, n)
+        self.assertEqual(n.calls, [])
+        self.assertEqual(task["artifacts"][0]["parts"][1]["data"]["status"], "ALREADY_RESOLVED")
