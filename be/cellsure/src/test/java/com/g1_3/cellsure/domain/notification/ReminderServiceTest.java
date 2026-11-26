@@ -34,7 +34,6 @@ import com.g1_3.cellsure.domain.notification.repository.PingQueryRepository.Remi
 import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
 import com.g1_3.cellsure.domain.notification.service.NotificationService.Requested;
-import com.g1_3.cellsure.domain.notification.service.ReminderRule.ReminderType;
 import com.g1_3.cellsure.domain.notification.service.ReminderService;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
 
@@ -66,7 +65,7 @@ class ReminderServiceTest {
                 new ReminderCandidate(24L, 11L, 6L, NOW.minusDays(2), null, RULES)));
         givenStage(23L, Stage.REASON_PENDING);
         given(notificationService.request(new NotificationTarget(23L, 5L), NotificationKind.REMINDER,
-                ReminderType.AFTER_PING.keySuffix(), null, null, null, NOW)).willReturn(new Requested(List.of(), 2));
+                ":AFTER_PING:5", null, null, null, NOW)).willReturn(new Requested(List.of(), 2));
 
         assertThat(service.remind()).isEqualTo(2);
         verify(ledgerRepository).findByIdForUpdate(10L);
@@ -92,9 +91,9 @@ class ReminderServiceTest {
                         "{\"remind_after_days\": 5, \"remind_before_due_days\": 2}")));
         givenStage(23L, Stage.REASON_PENDING);
         NotificationTarget target = new NotificationTarget(23L, 5L);
-        given(notificationService.request(target, NotificationKind.REMINDER, "", null, null, null, NOW))
+        given(notificationService.request(target, NotificationKind.REMINDER, ":AFTER_PING:5", null, null, null, NOW))
                 .willReturn(new Requested(List.of(), 0));
-        given(notificationService.request(target, NotificationKind.REMINDER, ":BEFORE_DUE", null, null, null, NOW))
+        given(notificationService.request(target, NotificationKind.REMINDER, ":BEFORE_DUE:2", null, null, null, NOW))
                 .willReturn(new Requested(List.of(), 2));
 
         assertThat(service.remind()).isEqualTo(2);
