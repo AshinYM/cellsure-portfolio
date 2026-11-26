@@ -194,6 +194,14 @@ class BasisItem(BaseModel):
     account: str | None = Field(default=None, description="이 근거가 설명하는 계정(갭이 여럿일 때). quote에는 붙이지 않는다")
 
 
+def _propose(api, kind, agent, summary, payload):
+    """확인 대기를 BE에 만든다(CELL-200). BE가 거절하면(서비스 키 없음·권한 밖) 예외 대신 오류로 돌려준다."""
+    try:
+        return pending.propose(api, kind, agent, summary, payload)
+    except ApiError as e:
+        return {"error": e.code, "message": e.message}
+
+
 @_tool(PROPOSE)
 def propose_reason_submission(
     document_version_id: Annotated[str, Field(description="소명할 버전 ID")],
@@ -211,11 +219,12 @@ def propose_reason_submission(
     problem = _check_reason_proposal(api, document_version_id, gap_cell_ids, content)
     if problem:
         return problem
-    action = pending.propose(
-        "SUBMIT_REASON", api.user_id, _agent(ctx),
+    action = _propose(api, "SUBMIT_REASON", _agent(ctx),
         f"버전 {document_version_id} 갭 {len(gap_cell_ids)}건 소명 제출",
         {"document_version_id": document_version_id, "gap_cell_ids": gap_cell_ids, "content": content,
          "basis": [b.model_dump() for b in basis]})   # 담당자가 확인할 때 문장별 근거를 같이 본다
+    if "error" in action:
+        return action
     return {"pending_id": action["pending_id"], "status": action["status"],
             "next": "담당자 확인 대기. 확인 전에는 CellSure에 제출되지 않습니다."}
 
@@ -308,11 +317,12 @@ def propose_review_decision(
     if problem:
         return problem
     label = "승인" if decision == "APPROVE" else "반려"
-    action = pending.propose(
-        "REVIEW_DECISION", api.user_id, _agent(ctx),
+    action = _propose(api, "REVIEW_DECISION", _agent(ctx),
         f"버전 {document_version_id} {label} 제안",
         {"document_version_id": document_version_id, "decision": decision, "content": content,
          "criteria": criteria.model_dump()})   # 담당자가 확인할 때 기준별 판단도 같이 본다
+    if "error" in action:
+        return action
     return {"pending_id": action["pending_id"], "status": action["status"],
             "next": f"경영기획 담당자 확인 대기. 확인 전에는 {label}되지 않습니다."}
 
@@ -349,11 +359,12 @@ def propose_aggregate_decision(
         if missing:   # 보류 사유가 대상을 빠뜨리면 부서가 무엇을 해야 할지 모른다
             return {"error": "HOLD_REASON_INCOMPLETE", "message": f"보류 사유에 다음 대상이 빠졌습니다: {missing}. 대상별로 남은 일을 쓰세요."}
     label = "확정" if decision == "CONFIRM" else "보류"
-    action = pending.propose(
-        "AGGREGATE_DECISION", api.user_id, _agent(ctx),
+    action = _propose(api, "AGGREGATE_DECISION", _agent(ctx),
         f"회차 {collection_cycle_id}({review['collection_month']}) 집계 {label} 제안",
         {"collection_cycle_id": str(collection_cycle_id), "decision": decision, "content": content,
          "blockers": review["blockers"]})
+    if "error" in action:
+        return action
     return {"pending_id": action["pending_id"], "status": action["status"],
             "next": f"경영기획 담당자 확인 대기. BE에 집계 확정 API가 없어 확인하면 결정이 기록만 됩니다."}
 
@@ -361,8 +372,11 @@ def propose_aggregate_decision(
 @_tool(READ_ONLY)
 def list_my_pending(ctx: Context) -> list[dict]:
     """내가 확인해야 할 제안 목록(확인 대기). 같은 소명을 두 번 제안하지 않도록 제안 전에 본다."""
-    return [{k: a[k] for k in ("pending_id", "kind", "summary", "created_at", "proposed_by")}
-            for a in pending.list_for(_api(ctx).user_id)]
+    try:
+        rows = pending.list_for(_api(ctx))
+    except ApiError as e:
+        return [{"error": e.code, "message": e.message}]
+    return [{k: a[k] for k in ("pending_id", "kind", "summary", "created_at", "proposed_by")} for a in rows]
 
 
 # 확정(confirm) 도구는 일부러 MCP에 두지 않는다. Agent가 스스로 확정할 길을 막는다(4장).

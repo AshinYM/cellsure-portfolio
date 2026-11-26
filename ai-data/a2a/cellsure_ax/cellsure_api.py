@@ -4,7 +4,9 @@ Agent 도구와 시연 준비 스크립트가 함께 쓴다. 표준 라이브러
 - 인증 두 가지
   - 개발: 개발 BE(CELLSURE_DEV_USER_HEADER=true)의 X-User-Id 헤더.
   - 서비스(CELLSURE_SERVICE_KEY가 있을 때, 15장·BE CELL-198): X-Service-Key + X-On-Behalf-Of.
-    운영 BE가 받는 방식이다. 서비스 계정은 조회(GET)만 할 수 있어 쓰기는 보내기 전에 막는다.
+    운영 BE가 받는 방식이다. 서비스 계정은 조회(GET)와 Agent 제안 만들기(POST /agent-proposals, CELL-200)만 할 수 있어
+    다른 쓰기는 보내기 전에 막는다.
+  - 사람(CellSureApi.person): 서비스 키가 있어도 쓰지 않는다. 확정·버리기는 사람만 한다(4·17장).
 - CSRF: BE가 csrf.spa()라서 POST·PUT에는 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 같이 보낸다.
 """
 
@@ -25,6 +27,10 @@ class ApiError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
+# 서비스 키로 쓸 수 있는 유일한 경로(BE ServiceDelegationFilter와 같다). 제안을 만들 뿐 상태를 바꾸지 않는다.
+SERVICE_WRITE_PATH = "/agent-proposals"
+
+
 class CellSureApi:
     """한 사용자로 BE를 부르는 클라이언트. 권한은 BE가 그 사용자 기준으로 거른다."""
 
@@ -34,6 +40,13 @@ class CellSureApi:
         self.service_key = service_key or os.environ.get("CELLSURE_SERVICE_KEY")
         self._jar = CookieJar()
         self._opener = build_opener(HTTPCookieProcessor(self._jar))
+
+    @classmethod
+    def person(cls, user_id, base_url=BASE_URL):
+        """사람으로 부른다(개발 BE의 X-User-Id). 확정·버리기에 쓴다. 서비스 키는 환경변수에 있어도 쓰지 않는다."""
+        api = cls(user_id, base_url)
+        api.service_key = None
+        return api
 
     def get(self, path):
         return self._send("GET", path)
@@ -65,11 +78,11 @@ class CellSureApi:
         return {"X-User-Id": self.user_id}
 
     def _send(self, method, path, data=None, content_type=None):
-        if self.service_key and method != "GET":
+        if self.service_key and method != "GET" and not (method == "POST" and path == SERVICE_WRITE_PATH):
             # BE도 막지만(403) 보내기 전에 분명히 알린다. 확정(쓰기)은 사람이 자기 로그인으로 한다(4장).
-            raise ApiError(403, "SERVICE_READ_ONLY", "서비스 계정으로는 조회만 할 수 있습니다.")
+            raise ApiError(403, "SERVICE_READ_ONLY", "서비스 계정으로는 조회와 Agent 제안만 할 수 있습니다.")
         headers = self._identity()
-        if method != "GET":
+        if method != "GET" and not self.service_key:   # 서비스 키 요청은 쿠키가 아니라 헤더로 인증해 CSRF 대상이 아니다
             headers["X-XSRF-TOKEN"] = self._xsrf()
         if content_type:
             headers["Content-Type"] = content_type
