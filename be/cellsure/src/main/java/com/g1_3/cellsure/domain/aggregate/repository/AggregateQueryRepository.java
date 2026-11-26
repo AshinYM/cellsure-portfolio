@@ -20,6 +20,9 @@ public interface AggregateQueryRepository {
     record ApprovedSum(YearMonth periodMonth, String accountKey, String valueType, BigDecimal amount) {
     }
 
+    record LedgerSum(long ledgerId, YearMonth periodMonth, String accountKey, String valueType, BigDecimal amount) {
+    }
+
     record LineSum(YearMonth periodMonth, String line, String valueType, BigDecimal amount) {
     }
 
@@ -35,6 +38,14 @@ public interface AggregateQueryRepository {
             return List.of();
         }
         return selectApprovedSums(reviewEventIds, accountKey, firstDay(periodMonth));
+    }
+
+    /** sumApproved와 같은 조건으로 원장별로 나눠 더한다(UI-13 조직별 금액). */
+    default List<LedgerSum> sumApprovedByLedger(List<Long> reviewEventIds, String accountKey, YearMonth periodMonth) {
+        if (reviewEventIds.isEmpty()) {
+            return List.of();
+        }
+        return selectApprovedSumsByLedger(reviewEventIds, accountKey, firstDay(periodMonth));
     }
 
     /** 연결 합산의 별도분(API-AG-09). 승인 사건들의 월 금액을 시트·월·값 유형별로 더한다. line은 시트 이름이다. */
@@ -63,6 +74,10 @@ public interface AggregateQueryRepository {
 
     /** sumApproved가 빈 목록을 걸러 낸 뒤 부른다. 직접 부르지 않는다. */
     List<ApprovedSum> selectApprovedSums(@Param("reviewEventIds") List<Long> reviewEventIds,
+            @Param("accountKey") String accountKey, @Param("monthStart") LocalDate monthStart);
+
+    /** sumApprovedByLedger가 빈 목록을 걸러 낸 뒤 부른다. 직접 부르지 않는다. */
+    List<LedgerSum> selectApprovedSumsByLedger(@Param("reviewEventIds") List<Long> reviewEventIds,
             @Param("accountKey") String accountKey, @Param("monthStart") LocalDate monthStart);
 
     /** sumApprovedBySheet가 빈 목록을 걸러 낸 뒤 부른다. 직접 부르지 않는다. */
