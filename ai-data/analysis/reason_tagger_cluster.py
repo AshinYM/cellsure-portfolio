@@ -53,19 +53,23 @@ def tag_explanations(
     taggings: list[TaggingResult] = []
     for start in range(0, len(docs), batch_size):
         batch = docs[start:start + batch_size]
-        # 금액·수치(gap_amount 등)와 계정 코드(account_code)는 프롬프트에 넣지 않는다. 시트 구분(sheet_type)만 문맥으로 전달한다.
+        temp_to_orig = {f"DOC_{idx:02d}": doc.doc_id for idx, doc in enumerate(batch, start=start + 1)}
+        # 금액·수치(gap_amount 등), 계정 코드(account_code), 원본 doc_id는 프롬프트에 넣지 않고 임시 ID(DOC_01..)로 치환한다.
         prompt = json.dumps([
             {
-                "doc_id": doc.doc_id, "text": doc.text, "org_name": doc.metadata.org_name,
+                "doc_id": temp_id, "text": doc.text, "org_name": doc.metadata.org_name,
                 "sheet_type": doc.metadata.sheet_type.value,
             }
-            for doc in batch
+            for temp_id, doc in zip(temp_to_orig, batch, strict=True)
         ], ensure_ascii=False)
         response = llm_client.call_structured(prompt, _TaggingBatch, system_prompt=TAGGING_SYSTEM_PROMPT)
         by_id = {tagging.doc_id: tagging for tagging in response.items}
-        if len(response.items) != len(batch) or by_id.keys() != {doc.doc_id for doc in batch}:
+        if len(response.items) != len(batch) or by_id.keys() != set(temp_to_orig):
             raise ValueError("태깅 결과의 doc_id가 입력과 일대일로 일치해야 합니다")
-        taggings.extend(by_id[doc.doc_id] for doc in batch)
+        taggings.extend(
+            by_id[temp_id].model_copy(update={"doc_id": orig_id})
+            for temp_id, orig_id in temp_to_orig.items()
+        )
     return taggings
 
 

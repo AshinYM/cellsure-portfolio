@@ -46,8 +46,15 @@ def test_합성_소명_열_건에서_전사_공통_이슈_한_그룹을_찾는�
         nature = ImpactNature.TIMING if tag is ReasonTag.TIMING_DEFER else ImpactNature.ONE_OFF
         results[doc.doc_id] = make_tagging(doc.doc_id, cause, tag, nature)
 
+    temp_to_orig = {f"DOC_{index:02d}": doc.doc_id for index, doc in enumerate(docs, start=1)}
+
     def tag_batch(prompt, model, system_prompt):
-        return {"items": [results[item["doc_id"]] for item in reversed(json.loads(prompt))]}
+        return {
+            "items": [
+                results[temp_to_orig[item["doc_id"]]].model_copy(update={"doc_id": item["doc_id"]})
+                for item in reversed(json.loads(prompt))
+            ]
+        }
 
     def embed_batch(texts):
         assert len(texts) == 10
@@ -117,7 +124,7 @@ def test_한_사업부에_속한_두_팀은_한_조직으로_본다():
     assert len(group.cell_keys) == 2
 
 
-@pytest.mark.parametrize("returned_ids", [("a",), ("a", "a"), ("a", "wrong")])
+@pytest.mark.parametrize("returned_ids", [("DOC_01",), ("DOC_01", "DOC_01"), ("DOC_01", "wrong"), ("a", "b")])
 def test_태깅_배치_doc_id의_누락_중복_불일치를_거부한다(returned_ids):
     def tag_batch(prompt, model, system_prompt):
         return {"items": [make_tagging(doc_id) for doc_id in returned_ids]}
@@ -139,10 +146,10 @@ def test_태깅을_여러_배치로_나눠도_입력_순서를_유지한다():
     client = LLMClient(use_mock=True, mock_structured=tag_batch)
 
     assert [tagging.doc_id for tagging in tag_explanations(docs, client, batch_size=2)] == ["b", "a", "c"]
-    assert batches == [["b", "a"], ["c"]]
+    assert batches == [["DOC_01", "DOC_02"], ["DOC_03"]]
 
 
-def test_태깅_프롬프트에_시트_구분만_넣고_계정_코드와_금액은_넣지_않는다():
+def test_태깅_프롬프트에_시트_구분만_넣고_계정_코드와_금액과_원본_doc_id는_넣지_않는다():
     prompts = []
 
     def tag_batch(prompt, model, system_prompt):
@@ -150,22 +157,25 @@ def test_태깅_프롬프트에_시트_구분만_넣고_계정_코드와_금액�
         return {"items": [make_tagging(item["doc_id"]) for item in json.loads(prompt)]}
 
     revenue = ExplanationDoc(
-        doc_id="rev", text="신규 요금제 가입이 늘었습니다.",
+        doc_id="EXP_202610_ORG_SALES_REV_09", text="신규 요금제 가입이 늘었습니다.",
         metadata=ExplanationMeta(
             org_id="ORG_SALES", org_name="영업본부", account_code="REV_09", sheet_type="REVENUE",
             year_month="2026-10", gap_amount=987_654, tags=[],
         ),
     )
-    docs = [make_doc("opex", "ORG_A", -123_456), revenue]
+    docs = [make_doc("EXP_202610_ORG_A_OPEX_01", "ORG_A", -123_456), revenue]
     client = LLMClient(use_mock=True, mock_structured=tag_batch)
 
-    tag_explanations(docs, client)
+    taggings = tag_explanations(docs, client)
 
     prompt, = prompts
     items = {item["doc_id"]: item for item in json.loads(prompt)}
-    assert set(items["opex"]) == {"doc_id", "text", "org_name", "sheet_type"}
-    assert items["opex"]["sheet_type"] == "OPEX"
-    assert items["rev"]["sheet_type"] == "REVENUE"
+    assert set(items) == {"DOC_01", "DOC_02"}
+    assert set(items["DOC_01"]) == {"doc_id", "text", "org_name", "sheet_type"}
+    assert items["DOC_01"]["sheet_type"] == "OPEX"
+    assert items["DOC_02"]["sheet_type"] == "REVENUE"
+    assert [t.doc_id for t in taggings] == ["EXP_202610_ORG_A_OPEX_01", "EXP_202610_ORG_SALES_REV_09"]
+    assert "EXP_202610_ORG_A_OPEX_01" not in prompt and "EXP_202610_ORG_SALES_REV_09" not in prompt
     assert "account_code" not in prompt and "OPEX_01" not in prompt and "REV_09" not in prompt
     assert "gap_amount" not in prompt
     assert "987654" not in prompt and "123456" not in prompt
