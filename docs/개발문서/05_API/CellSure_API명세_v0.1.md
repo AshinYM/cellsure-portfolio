@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
+| 수정일 | 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML), 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
 | 범위 | MVP-1 + MVP-2. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.1, 11/16) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.2, 11/16) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -4415,10 +4415,12 @@ AX Agent의 업무 확정(FR-M6-05)을 BE의 확인 대기로 옮긴 시제품�
 | API-AX-03 | GET | `/agent-proposals/{agent_proposal_id}` | 한 건 | 본인 것만. 남의 것은 404 |
 | API-AX-04 | POST | `/agent-proposals/{agent_proposal_id}/confirm` | 확정. 확정하는 사람 권한으로 기존 서비스 실행 | 사람 로그인만 |
 | API-AX-05 | POST | `/agent-proposals/{agent_proposal_id}/discard` | 버리기 | 사람 로그인만 |
+| API-AX-06 | GET | `/agent-proposals/events?decided_after=&limit=` | 결정된 제안(확정 이벤트). ID·종류·결과만 | 서비스 키만, 사용자 대신 없이(11/26 PM) |
 
 - kind: `SUBMIT_REASON`(API-RS-02 → API-RS-04), `REVIEW_DECISION`(API-RV-02·03), `AGGREGATE_DECISION`(집계 확정 API가 없어 결정만 기록, TBD(D-02·D-14)).
 - 상태: `PENDING` → `CONFIRMED`·`DISCARDED`·`FAILED`. 실행이 업무 규칙으로 실패하면 실행은 되돌리고 200으로 `FAILED`와 오류를 남긴다. 이미 처리됐거나 row_version이 다르면 409.
 - 감사 기록: `AGENT_PROPOSAL_CONFIRMED`·`DISCARDED`·`FAILED`. 원안·최종본·확정자·결과가 한 행에 남는다.
+- 확정 이벤트(API-AX-06): AX가 FE 확정을 알아 A2A 후속을 보내는 pull 조회(제안서 Q4, 11/26 PM 승인). 요약·본문·사유·금액은 내지 않는다. `decided_after`보다 늦은 것만 주므로 AX는 시각을 겹쳐 묻고 ID로 거른다.
 - 운영 채택(AX의 로컬 확인 대기 대체)과 UI-16 연결은 미결이다. 캠퍼스 DB의 V3 적용은 확인 필요.
 
 ## 11/16 문서 정렬 이력
