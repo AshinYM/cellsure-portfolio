@@ -32,9 +32,12 @@ namespace·image는 교체가 필요한 자리표시자이므로 그대로 적�
   운영 PostgreSQL 18.3에 읽기 전용으로 연결했다. `flyway_schema_history`에서
   V1과 V2가 모두 적용 성공 상태였으며, 두 마이그레이션의 운영 적용을 확인했다.
   [캠퍼스 사전 점검 로그](https://github.com/SKALA4-YS/CELLSURE/actions/runs/45557131121)
+- 2026-11-26 동일한 경로에서 운영 PostgreSQL 18.3과 Flyway V1·V2·V3의 성공을 재확인했다.
+  [캠퍼스 사전 점검 로그](https://github.com/SKALA4-YS/CELLSURE/actions/runs/45730478368)
 - 운영 최초 등록은 Flyway와 별도로 실행한다. 적용 직전에 PostgreSQL 18 클라이언트의
   `pg_dump -Fc`로 팀 데이터베이스를 백업한다. 덤프의 보관 위치는 저장소와 Pod 밖으로
   정하고, `pg_restore --list`로 아카이브를 읽을 수 있는지 확인한 뒤 적용한다.
+  캠퍼스 사전 점검의 `pods/exec` 결과는 권한 확인이며, 덤프 파일 반출은 별도로 검증한다.
   팀 실행 경로에서 덤프를 생성하거나 안전하게 반출할 수 없으면 캠퍼스 운영진에게 요청한다.
 - `SPRING_DATASOURCE_*`는 Spring Boot의 datasource 설정에 직접 주입한다.
   로컬 개발용 `DB_*` 기본값이나 기존 PostgreSQL Secret으로 운영 접속을 대체하지 않는다.
