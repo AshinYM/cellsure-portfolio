@@ -198,14 +198,11 @@ HOLD_ACTIONS = {
 }
 
 
-# 반려 → 보완 결과별 사람 알림(16장). 문구는 코드가 정한다. 보완 Agent의 답에는 금액이 있어 그대로 보내지 않는다.
-REJECT_NOTICES = {
-    "PROPOSED": ("보완 초안 확인", "경영기획이 소명을 반려해 Agent가 보완 초안을 만들었습니다(확인 대기 #{pending}). "
-                                   "CellSure에서 초안을 확인하고 제출해 주세요."),
-    "NEEDS_INPUT": ("보완에 필요한 사실 요청", "경영기획이 소명을 반려했습니다. 보완 초안에 필요한 사실이 부족합니다. "
-                                            "CellSure에서 Agent의 질문을 확인하고 답해 주세요."),
-    "NEEDS_REUPLOAD": ("같은 회차에 다시 올리기", "경영기획이 소명을 반려했습니다. 반려 사유를 반영해 같은 회차에 파일을 다시 올려 주세요."),
-}
+# 반려 → 보완 초안이 실제로 만들어졌을 때만 담당자에게 알린다(16장, 11/26 PM). 반려 사실은 BE REJECTED 알림 하나로
+# 보낸다(알림 중계기 CELL-205). 그래서 초안 없이 끝난 결과(사실 요청·다시 올리기)는 따로 알리지 않는다.
+# 문구는 코드가 정한다. 보완 Agent의 답에는 금액이 있어 그대로 보내지 않는다.
+DRAFT_READY_NOTICE = ("보완 초안 준비됨", "반려 사유를 반영한 소명 보완 초안을 Agent가 만들었습니다(확인 대기 #{pending}). "
+                                         "CellSure에서 초안을 확인하고 제출해 주세요.")
 
 
 class McpNotifier:
@@ -271,14 +268,15 @@ class DeptAgent:
             task, kind="AGGREGATE_HOLD", title=f"회차 {cycle} 집계 보류 — 할 일 {len(todo)}건",
             message="\n".join(f"{t['ledger_name']}: {t['action']}" for t in todo), link_path=f"/cycles/{cycle}")
 
-    async def notify_rejected(self, task, version, status, pending_id=None, proposed_on=None):
-        """반려를 받아 보완한 결과를 부서 담당자에게 알린다. 초안이 있으면 초안이 있는 버전으로 안내한다."""
-        if status not in REJECT_NOTICES:
+    async def notify_draft_ready(self, task, version, status, pending_id=None, proposed_on=None):
+        """보완 초안이 확인 대기에 올라갔을 때만 담당자에게 알린다. 초안이 있는 버전으로 안내한다."""
+        if status != "PROPOSED":
             return None
-        title, message = REJECT_NOTICES[status]
+        title, message = DRAFT_READY_NOTICE
+        draft_on = proposed_on or version
         return await self._notify_person(
-            task, kind="REASON_REJECTED", title=f"버전 {version} 소명 반려 — {title}",
-            message=message.format(pending=pending_id), link_path=f"/versions/{proposed_on or version}")
+            task, kind="REVISION_DRAFT_READY", title=f"버전 {draft_on} {title}",
+            message=message.format(pending=pending_id), link_path=f"/versions/{draft_on}")
 
     async def handle(self, task, msg):
         data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
@@ -321,7 +319,7 @@ class DeptAgent:
                            "warnings": check_claims(out["answer"], out["trace"]),
                            "tool_calls": [t["tool"] for t in out["trace"]]}),
         ])
-        await self.notify_rejected(task, version, out["status"],
+        await self.notify_draft_ready(task, version, out["status"],
                                    pending_id=proposals[-1]["pending_id"] if proposals else None,
                                    proposed_on=proposals[-1]["args"]["document_version_id"] if proposals else None)
 

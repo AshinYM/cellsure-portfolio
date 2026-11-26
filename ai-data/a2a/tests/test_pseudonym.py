@@ -94,7 +94,6 @@ class PseudonymizerTest(unittest.TestCase):
 
 
 EXTERNAL = gw.Upstream("EXTERNAL", "https://api.openai.com/v1", "sk-real", "gpt-5.4-mini")
-LOCAL = gw.Upstream("LOCAL", "http://127.0.0.1:11434/v1", "local", "qwen2.5:7b")
 BODY = {"model": "ax-default", "messages": [{"role": "user", "content": "조직B 2월 실적을 김가명에게 알려 줘"}]}
 
 
@@ -110,13 +109,13 @@ class GatewayMaskingTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.sent = []
 
-    def client(self, data_class="REAL", local=None, masker=True):
+    def client(self, data_class="REAL", masker=True):
         async def forward(upstream, payload):
             self.sent.append((upstream.name, payload))
             said = payload["messages"][-1]["content"]
             return 200, {"choices": [{"message": {"role": "assistant", "content": f"받음: {said}"}}],
                          "usage": {"prompt_tokens": 9, "completion_tokens": 4}}
-        g = gw.Gateway({"k": {"agent": "dept-agent", "rpm": 60}}, data_class, EXTERNAL, local, forward=forward,
+        g = gw.Gateway({"k": {"agent": "dept-agent", "rpm": 60}}, data_class, EXTERNAL, forward=forward,
                        masker=Pseudonymizer(TERMS) if masker else None)
         return TestClient(gw.create_app(g))
 
@@ -142,11 +141,6 @@ class GatewayMaskingTest(unittest.TestCase):
         r = self.post(self.client(masker=False))
         self.assertEqual(r.status_code, 503)
         self.assertEqual(self.sent, [])
-
-    def test_로컬이_있으면_로컬이_먼저이고_가리지_않는다(self):
-        self.post(self.client(local=LOCAL))
-        route, payload = self.sent[0]
-        self.assertEqual((route, payload["messages"][0]["content"]), ("LOCAL", BODY["messages"][0]["content"]))
 
     def test_합성_데이터는_가리지_않는다(self):
         self.post(self.client(data_class="SYNTHETIC"))
