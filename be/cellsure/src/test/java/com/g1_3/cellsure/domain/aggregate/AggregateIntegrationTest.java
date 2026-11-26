@@ -32,6 +32,7 @@ import com.g1_3.cellsure.domain.aggregate.dto.AggregateValueResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.UsedVersionResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.ConsolidatedResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.ConsolidatedValueResponse;
+import com.g1_3.cellsure.domain.aggregate.dto.OrganizationValueResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.ScenarioDifferenceResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.ScenarioRequest;
 import com.g1_3.cellsure.domain.aggregate.dto.ScenarioViewResponse;
@@ -137,6 +138,15 @@ class AggregateIntegrationTest {
                         tuple("2099-05", ACCOUNT, "ESTIMATE", "200", null, "200"),
                         tuple("2099-05", ACCOUNT, "PLAN", "150", null, "150"));
         assertThat(result.adjustmentSet()).isNull();
+        // UI-13 조직별 금액: 승인 원장만 원장별로 나오고, 원장별 합은 values 합과 같다
+        assertThat(result.organizationValues()).extracting(OrganizationValueResponse::ledgerId,
+                OrganizationValueResponse::periodMonth, OrganizationValueResponse::accountKey,
+                OrganizationValueResponse::valueType, v -> plain(v.approvedAmount()))
+                .containsExactly(
+                        tuple(a, "2099-05", ACCOUNT, "ESTIMATE", "140"),
+                        tuple(a, "2099-05", ACCOUNT, "PLAN", "100"),
+                        tuple(b, "2099-05", ACCOUNT, "ESTIMATE", "60"),
+                        tuple(b, "2099-05", ACCOUNT, "PLAN", "50"));
     }
 
     @Test
@@ -147,6 +157,11 @@ class AggregateIntegrationTest {
         assertThat(aggregateService.aggregate(planner, cycle, ACCOUNT, YearMonth.from(MAY)).values()).hasSize(2);
         assertThat(aggregateService.aggregate(planner, cycle, "OPEX|B999", null).values()).isEmpty();
         assertThat(aggregateService.aggregate(planner, cycle, null, YearMonth.of(YEAR, 6)).values()).isEmpty();
+        assertThat(aggregateService.aggregate(planner, cycle, ACCOUNT, YearMonth.from(MAY)).organizationValues())
+                .hasSize(2);
+        assertThat(aggregateService.aggregate(planner, cycle, "OPEX|B999", null).organizationValues()).isEmpty();
+        assertThat(aggregateService.aggregate(planner, cycle, null, YearMonth.of(YEAR, 6)).organizationValues())
+                .isEmpty();
     }
 
     @Test
@@ -178,6 +193,9 @@ class AggregateIntegrationTest {
                         tuple("2099-05", ACCOUNT, "PLAN", "100", null, "100"),
                         tuple("2099-05", null, null, null, "-10.5", "-10.5"),
                         tuple("2099-06", null, null, null, "0", "0"));
+        // 조직별 금액에는 Contingency를 넣지 않는다
+        assertThat(result.organizationValues()).extracting(v -> plain(v.approvedAmount()))
+                .containsExactly("140", "100");
         // 계정으로 거르면 전사 총액인 Contingency 줄은 빠진다
         assertThat(aggregateService.aggregate(planner, cycle, ACCOUNT, null).values()).hasSize(2);
         assertThat(aggregateService.aggregate(planner, cycle, null, YearMonth.of(YEAR, 6)).values()).hasSize(1);
