@@ -28,6 +28,7 @@ import com.g1_3.cellsure.domain.user.dto.UserResponse;
 import com.g1_3.cellsure.domain.user.entity.MemberResponsibility;
 import com.g1_3.cellsure.domain.user.entity.UserRole;
 import com.g1_3.cellsure.domain.user.service.UserAssignmentService;
+import com.g1_3.cellsure.domain.user.service.UserDeletionService;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.global.auth.ApiControllerTest;
 import com.g1_3.cellsure.global.response.CursorPage;
@@ -51,6 +52,9 @@ class UserControllerTest {
 
     @MockitoBean
     UserAssignmentService userAssignmentService;
+
+    @MockitoBean
+    UserDeletionService userDeletionService;
 
     @Test
     void 내_정보는_snake_case와_문자열_ID로_내려간다() throws Exception {

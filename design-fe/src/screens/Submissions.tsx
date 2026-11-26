@@ -1,25 +1,34 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Dialog, Empty, Guide, Page, Status, useAction, useToast } from '../components/ui'
+import { Async, Banner, Dialog, Empty, Guide, Page, Status, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { label, WORKFLOW } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
-import { isPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
+import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
+import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
+import { pendingBaselines } from './pendingBaselines'
+
+
+/** 최신 반려본에 기준 초과 갭이 있어 소명을 보완해 같은 버전으로 재요청할 수 있는 줄(FN-RS-02·FN-RV-03). 제출 대상의 마지막 버전이 최신이다. */
+const isResubmittableRow = (row: Row) => isResubmittable(row.latest, row.submission.versions, row.submission.gaps)
 
 function reasonProgress(row: Row): string {
-  if (!isPending(row)) return '—'
-  return row.requested ? '검토 요청 완료' : '작성 중'
+  if (isReasonPending(row)) return REASON_PENDING_LABEL
+  if (isInQueue(row)) return QUEUE_LABEL
+  return '—'
 }
 
 /** 지금 어느 단계이고 누구 차례인지. 상태 배지만으로는 "검토 대기인데 왜 내 할 일이 아닌지"가 보이지 않아 한 줄로 풀어 적는다. */
 function stageOf(row: Row): string {
   if (!row.latest) return '파일을 기다리는 중 · 조직 차례'
-  if (row.rejection != null) return '새 버전을 기다리는 중 · 조직 차례'
-  if (isPending(row)) return row.requested ? '검토 요청됨 · 경영기획 차례' : '소명 작성 중 · 조직 차례'
+  if (row.rejection != null) return isResubmittableRow(row) ? '반려 · 조직 차례' : '새 버전을 기다리는 중 · 조직 차례'
+  if (isReasonPending(row)) return `${REASON_PENDING_LABEL} · 조직 차례`
+  if (isInQueue(row)) return row.requested ? '검토 요청됨 · 경영기획 차례' : `${QUEUE_LABEL} · 경영기획 차례`
   return row.latest.document_version_workflow_status === WORKFLOW.APPROVED ? '전사 집계에 반영됨' : '—'
 }
 
@@ -28,8 +37,8 @@ export function remaining(rows: Row[]): string {
   const count = (test: (row: Row) => boolean) => rows.filter(test).length
   const parts = [
     [count((row) => !row.latest), '아직 파일을 내지 않은 조직이'],
-    [count((row) => isPending(row) && !row.requested), '소명을 쓰는 중인 조직이'],
-    [count((row) => row.rejection != null), '반려 뒤 새 버전을 기다리는 조직이'],
+    [count(isReasonPending), `${REASON_PENDING_LABEL}인 조직이`],
+    [count((row) => row.rejection != null), '반려 뒤 소명 보완이나 새 버전을 기다리는 조직이'],
   ].filter(([n]) => (n as number) > 0).map(([n, text]) => `${text} ${n}곳`)
   return parts.length > 0 ? `${parts.join(', ')}입니다.` : ''
 }
@@ -38,7 +47,7 @@ const MINE = 'mine'
 type Filter = { status: string; organizationId: string; reason: string; query: string }
 const NO_FILTER: Filter = { status: '', organizationId: '', reason: '', query: '' }
 const STATUSES = ['검토 대기', '반려', '승인', '대체됨', '미제출']
-const REASON_STAGES = ['작성 중', '검토 요청 완료']
+const REASON_STAGES = [REASON_PENDING_LABEL, QUEUE_LABEL]
 const memberText = (members: OrgMember[]) => members.map((m) => `${label(m.responsibility).replace('책임 ', '')} ${m.name}`).join(' · ')
 
 function matches(row: Row, filter: Filter, isPlanning: boolean): boolean {
@@ -98,23 +107,61 @@ function Filters({ rows, filter, onChange, isPlanning }: FilterProps) {
   )
 }
 
+/** 회차 없는 연초 기준선은 회차 제출 목록에 없지만 검토 큐다. 경영기획이 놓치지 않게 따로 알린다. */
+function BaselineNotice() {
+  const { orgName } = useSession()
+  const state = useAsync(pendingBaselines, [])
+  if (state.error != null) return <p className="muted" role="alert">연초 기준선 검토 대기를 불러오지 못했습니다. {errorMessage(state.error)}</p>
+  const baselines = state.data ?? []
+  if (baselines.length === 0) return null
+  return (
+    <Banner tone="info">
+      회차 없는 연초 기준선 {baselines.length}건이 {QUEUE_LABEL}에 있습니다.{' '}
+      {baselines.map(({ ledger, version }) => (
+        <Link key={version.document_version_id} to={`/versions/${version.document_version_id}/gaps`} aria-label={`${orgName(ledger.organization_id)} 연초 기준선 검토하기`}>{ledger.ledger_name} v{version.document_version_version_no}</Link>
+      ))}
+    </Banner>
+  )
+}
+
 function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean; onPing: (row: Row) => void }) {
+  const { identity } = useSession()
   if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn tonal" to={submissionUploadPath(row.submission)}>업로드</Link>
   const versionPath = `/versions/${row.latest.document_version_id}`
   if (isPlanning) {
-    if (!isPending(row)) return <Link className="btn" to={`${versionPath}/gaps`}>버전 열기</Link>
-    // 검토 요청이 들어온 제출만 옅은 그린으로 강조한다(진한 채움은 화면의 주 동작 하나에만 쓴다). 조직이 쓰는 중이면 들여다보기와 재촉(Ping)만 있다.
-    if (row.requested) return <Link className="btn tonal" to={`${versionPath}/gaps`}><Icon name="check" size={14} />검토하기</Link>
-    // 소명이 빠진 갭이 있을 때만 재촉(Ping)을 권한다. 갭이 없거나 모두 소명이 붙었으면 조직이 검토를 요청하기만 하면 된다.
+    // 검토 큐에 들어온 제출만 옅은 그린으로 강조한다(진한 채움은 화면의 주 동작 하나에만 쓴다).
+    if (isInQueue(row)) return <Link className="btn tonal" to={`${versionPath}/gaps`}><Icon name="check" size={14} />검토하기</Link>
+    if (isReasonPending(row)) {
+      // 소명이 빠진 기준 초과 갭이 있을 때만 재촉(Ping)을 권한다. 모두 붙었으면 조직이 검토를 요청하기만 하면 된다.
+      return (
+        <span className="row-actions">
+          <Link className="btn" to={`${versionPath}/gaps`}>갭·소명 보기</Link>
+          {row.unexplainedCells > 0 && <PingButton row={row} isOwnUpload={row.latest.app_user_id === identity.user.app_user_id} onPing={onPing} />}
+        </span>
+      )
+    }
+    return <Link className="btn" to={`${versionPath}/gaps`}>버전 열기</Link>
+  }
+  if (row.rejection != null) {
+    // 소명할 갭이 있는 최신 반려본은 소명 보완 재요청과 엑셀 수정 새 버전 두 갈래, 그 밖의 반려본은 새 버전만 낸다.
     return (
       <span className="row-actions">
-        <Link className="btn" to={`${versionPath}/gaps`}>갭·소명 보기</Link>
-        {row.gapCells > row.linkedCells && <button type="button" className="btn" onClick={() => onPing(row)}><Icon name="send" size={14} />소명 요청 Ping</button>}
+        {isResubmittableRow(row) && <Link className="btn tonal" to={`${versionPath}/gaps`}>소명 작성·수정</Link>}
+        <Link className={isResubmittableRow(row) ? 'btn' : 'btn tonal'} to={submissionUploadPath(row.submission)}>새 버전 올리기</Link>
       </span>
     )
   }
-  if (row.rejection != null) return <Link className="btn tonal" to={submissionUploadPath(row.submission)}>새 버전 올리기</Link>
-  return <Link className={isPending(row) && !row.requested ? 'btn tonal' : 'btn'} to={`${versionPath}/gaps`}>{isPending(row) ? '소명 작성' : '버전 열기'}</Link>
+  return <Link className={isReasonPending(row) ? 'btn tonal' : 'btn'} to={`${versionPath}/gaps`}>{isReasonPending(row) ? '소명 작성' : '버전 열기'}</Link>
+}
+
+/** 업로더 본인의 수동 Ping은 MVP 미지원이라(서버 409 DECISION_REQUIRED, D-20) 미리 끄고 이유를 보인다. */
+function PingButton({ row, isOwnUpload, onPing }: { row: Row; isOwnUpload: boolean; onPing: (row: Row) => void }) {
+  return (
+    <>
+      <button type="button" className="btn" disabled={isOwnUpload} onClick={() => onPing(row)}><Icon name="send" size={14} />소명 요청 Ping</button>
+      {isOwnUpload && <small className="muted">본인이 올린 파일은 Ping을 보낼 수 없습니다.</small>}
+    </>
+  )
 }
 
 /** 제출 현황(UI-09). 조직별 제출을 한 표로 보고, 내가 처리할 줄을 먼저 눈에 띄게 한다. */
@@ -144,11 +191,12 @@ export function Submissions() {
           if (rows.length === 0) return <Empty title="이 회차의 제출 대상이 없습니다" />
           return (
             <>
+              {isPlanning && <BaselineNotice />}
               <Summary rows={rows} isPlanning={isPlanning} />
               <Filters rows={rows} filter={filter} onChange={setFilter} isPlanning={isPlanning} />
               {filter.status === MINE && !rows.some((row) => needsMe(row, isPlanning)) ? (
                 <Guide label="안내" actions={<button type="button" className="btn" onClick={() => setFilter(NO_FILTER)}>전체 제출 보기</button>}>
-                  <p><b>{isPlanning ? '검토 요청이 들어온 제출이 없습니다.' : '지금 처리할 제출이 없습니다.'}</b></p>
+                  <p><b>{isPlanning ? '검토 큐에 들어온 제출이 없습니다.' : '지금 처리할 제출이 없습니다.'}</b></p>
                   {isPlanning && <p>{remaining(rows)}</p>}
                 </Guide>
               ) : <SubmissionTable rows={rows.filter((row) => matches(row, filter, isPlanning))} isPlanning={isPlanning} onPing={setPingTarget} />}
@@ -173,7 +221,7 @@ function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
   const mine = rows.filter((row) => needsMe(row, isPlanning)).length
   const submitted = rows.filter((row) => row.latest).length
   const [gapCells, linkedCells] = [rows.reduce((sum, row) => sum + row.gapCells, 0), rows.reduce((sum, row) => sum + row.linkedCells, 0)]
-  const actionNote = isPlanning ? '검토 요청 접수' : '소명을 쓰거나 새 버전을 올려야 하는 제출입니다.'
+  const actionNote = isPlanning ? '검토 큐 대기' : '소명을 쓰거나 새 버전을 올려야 하는 제출입니다.'
   return (
     <Stats>
       <Stat label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={mine > 0 ? actionNote : undefined} />

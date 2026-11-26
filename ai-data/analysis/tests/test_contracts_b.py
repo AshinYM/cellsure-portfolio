@@ -1,0 +1,331 @@
+"""담당 B 확장 계약 모델 단위 테스트 (기존 A test_contracts.py 미수정)."""
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from pydantic import ValidationError
+
+from contracts import (
+    AmountDirection,
+    AmountUnit,
+    BaselineChoice,
+    BoundSlot,
+    CellKey,
+    ClusterGroup,
+    ClusterScope,
+    ContribSummaryRow,
+    ImpactNature,
+    MentionedAmountItem,
+    ReasonTag,
+    ReconciliationStatus,
+    ReconciliationSummary,
+    ReportR,
+    ReportSection1Gap,
+    ReportSection2Trend,
+    ReportSection3Insights,
+    SheetType,
+    SlotDirection,
+    SlotFavorability,
+    TagAggregateRow,
+    TaggingResult,
+    ThreeTierSummaryRow,
+    TopGapSummaryRow,
+)
+
+
+def test_reason_tag_closed_enum_count() -> None:
+    assert len(ReasonTag) == 11
+    assert ReasonTag.OTHER.value == "#기타_보완필요"
+    assert ReasonTag.PLAN_ASSUMPTION.value == "#계획가정_오차"
+    assert all(tag.value.startswith("#") for tag in ReasonTag)
+
+
+def test_tagging_result_valid_and_frozen() -> None:
+    item = TaggingResult(
+        doc_id="EXP_202610_ORG_MKT_OPEX_01",
+        evidence_quote="추석 프로모션 집행 대금이 10월에 정산",
+        normalized_cause="명절 연계 프로모션 집행 정산 반영",
+        primary_tag=ReasonTag.PROMOTION_MKT,
+        secondary_tags=(ReasonTag.SEASONAL_CALENDAR,),
+        impact_nature=ImpactNature.ONE_OFF,
+        needs_followup=False,
+        followup_reason=None,
+    )
+    assert item.primary_tag is ReasonTag.PROMOTION_MKT
+    with pytest.raises(ValidationError):
+        item.needs_followup = True  # type: ignore[misc]
+
+
+def test_tagging_result_timing_defer_requires_timing_nature() -> None:
+    with pytest.raises(ValidationError, match="TIMING_DEFER"):
+        TaggingResult(
+            doc_id="EXP_202610_ORG_SALES_REV_01",
+            evidence_quote="납품 일정이 11월로 이연",
+            normalized_cause="대형 거래처 납품 일정 익월 이연",
+            primary_tag=ReasonTag.TIMING_DEFER,
+            impact_nature=ImpactNature.RECURRING,
+            needs_followup=False,
+        )
+
+    ok = TaggingResult(
+        doc_id="EXP_202610_ORG_SALES_REV_01",
+        evidence_quote="납품 일정이 11월로 이연",
+        normalized_cause="대형 거래처 납품 일정 익월 이연",
+        primary_tag=ReasonTag.TIMING_DEFER,
+        impact_nature=ImpactNature.TIMING,
+        needs_followup=False,
+    )
+    assert ok.impact_nature is ImpactNature.TIMING
+
+
+def test_tagging_result_secondary_and_followup_validators() -> None:
+    # primary_tag와 secondary_tags 중복 금지
+    with pytest.raises(ValidationError, match="중복"):
+        TaggingResult(
+            doc_id="DOC_1",
+            evidence_quote="광고 집행",
+            normalized_cause="프로모션 광고비 증가",
+            primary_tag=ReasonTag.PROMOTION_MKT,
+            secondary_tags=(ReasonTag.PROMOTION_MKT,),
+            impact_nature=ImpactNature.ONE_OFF,
+            needs_followup=False,
+        )
+
+    # secondary_tags 3개 초과 금지
+    with pytest.raises(ValidationError, match="최대 2개"):
+        TaggingResult(
+            doc_id="DOC_2",
+            evidence_quote="복합 사유",
+            normalized_cause="복합 비용 변동",
+            primary_tag=ReasonTag.PROMOTION_MKT,
+            secondary_tags=(
+                ReasonTag.SEASONAL_CALENDAR,
+                ReasonTag.OUTSOURCING_FEE,
+                ReasonTag.OVERHEAD_ADMIN,
+            ),
+            impact_nature=ImpactNature.ONE_OFF,
+            needs_followup=False,
+        )
+
+    # needs_followup=True인데 사유 누락
+    with pytest.raises(ValidationError, match="followup_reason"):
+        TaggingResult(
+            doc_id="DOC_3",
+            evidence_quote="",
+            normalized_cause="원인 미기재",
+            primary_tag=ReasonTag.OTHER,
+            impact_nature=ImpactNature.UNKNOWN,
+            needs_followup=True,
+            followup_reason=None,
+        )
+
+    # needs_followup=False인데 사유 존재
+    with pytest.raises(ValidationError, match="None"):
+        TaggingResult(
+            doc_id="DOC_4",
+            evidence_quote="채용 조기 입사",
+            normalized_cause="신규 인력 조기 입사",
+            primary_tag=ReasonTag.HEADCOUNT_LABOR,
+            impact_nature=ImpactNature.RECURRING,
+            needs_followup=False,
+            followup_reason="불필요한 사유",
+        )
+
+
+def test_cluster_group_enforces_strict_int_and_unique_cell_keys() -> None:
+    ck1 = CellKey(org_id="ORG_MKT", account_code="OPEX_01", year_month="2026-10")
+    ck2 = CellKey(org_id="ORG_SALES", account_code="OPEX_02", year_month="2026-10")
+
+    group = ClusterGroup(
+        cluster_id="CL_01",
+        scope=ClusterScope.ENTERPRISE_COMMON,
+        title="명절 프로모션 집행",
+        common_cause="추석 연계 프로모션·광고비 정산 집중",
+        primary_tag=ReasonTag.PROMOTION_MKT,
+        impact_nature=ImpactNature.ONE_OFF,
+        org_ids=("ORG_MKT", "ORG_SALES"),
+        org_names=("마케팅본부", "영업본부"),
+        doc_ids=("DOC_1", "DOC_2"),
+        cell_keys=(ck1, ck2),
+        total_abs_gap=710000,
+        max_org_gap_share=Decimal("0.704"),
+    )
+    assert group.total_abs_gap == 710000
+
+    # float 금액 거부 (StrictInt)
+    with pytest.raises(ValidationError):
+        ClusterGroup(
+            cluster_id="CL_02",
+            scope=ClusterScope.LOCAL_ISSUE,
+            title="테스트",
+            common_cause="테스트",
+            primary_tag=ReasonTag.OTHER,
+            impact_nature=ImpactNature.UNKNOWN,
+            org_ids=("ORG_MKT",),
+            org_names=("마케팅본부",),
+            doc_ids=("DOC_1",),
+            cell_keys=(ck1,),
+            total_abs_gap=710000.0,  # type: ignore[arg-type]
+            max_org_gap_share=Decimal("1.0"),
+        )
+
+    # 중복 cell_key 거부
+    with pytest.raises(ValidationError, match="중복 제거"):
+        ClusterGroup(
+            cluster_id="CL_03",
+            scope=ClusterScope.LOCAL_ISSUE,
+            title="중복 테스트",
+            common_cause="중복 테스트",
+            primary_tag=ReasonTag.OTHER,
+            impact_nature=ImpactNature.UNKNOWN,
+            org_ids=("ORG_MKT",),
+            org_names=("마케팅본부",),
+            doc_ids=("DOC_1", "DOC_2"),
+            cell_keys=(ck1, ck1),
+            total_abs_gap=500000,
+            max_org_gap_share=Decimal("1.0"),
+        )
+
+
+def test_p2_reconciliation_and_report_r_models() -> None:
+    amt = MentionedAmountItem(
+        raw_text="프로모션 30억 증가",
+        amount_str="30",
+        unit=AmountUnit.KRW_100M,
+        direction=AmountDirection.INCREASE,
+        is_duplicate_or_subtotal=False,
+        normalized_krw_thousand=3000000,
+    )
+    rec = ReconciliationSummary(
+        target_gap=5000000,
+        explained_sum=3000000,
+        unexplained_gap=2000000,
+        coverage_rate=Decimal("0.6000"),
+        status=ReconciliationStatus.UNDER_EXPLAINED,
+    )
+    assert amt.normalized_krw_thousand == 3000000
+    assert rec.status is ReconciliationStatus.UNDER_EXPLAINED
+
+    slot = BoundSlot(
+        slot_id="OP_GAP",
+        formatted="-15.00억원",
+        amount_krw_thousand=-1500000,
+        unit="억원",
+        numeric_direction=SlotDirection.DOWN,
+        business_favorability=SlotFavorability.UNFAVORABLE,
+        semantic_hint="영업이익 계획 미달(불리)",
+        required=True,
+    )
+    report = ReportR(
+        year_month="2026-10",
+        executive_headline="전사 영업이익은 계획 대비 -15.00억원 하회했습니다.",
+        section1_gap_summary=ReportSection1Gap(
+            three_tier=(
+                ThreeTierSummaryRow(
+                    metric_name="영업이익",
+                    base_amount=5000000,
+                    curr_amount=3500000,
+                    gap_amount=-1500000,
+                    gap_rate=Decimal("-0.3000"),
+                ),
+            ),
+            top_gaps=(
+                TopGapSummaryRow(
+                    org_id="ORG_MKT",
+                    org_name="마케팅본부",
+                    sheet_type=SheetType.OPEX,
+                    account_code="OPEX_01",
+                    account_name="판매촉진비",
+                    base_amount=1000000,
+                    curr_amount=1500000,
+                    gap_amount=500000,
+                    gap_rate=Decimal("0.5000"),
+                ),
+            ),
+            contrib_by_org_account=(
+                ContribSummaryRow(
+                    label="마케팅본부 / 판매촉진비",
+                    count=1,
+                    count_share_pct=Decimal("10.0"),
+                    abs_amount=500000,
+                    amount_share_pct=Decimal("25.0"),
+                ),
+            ),
+            narrative_bullets=("마케팅본부 판매촉진비 초과 집행이 주요 악화 요인입니다.",),
+        ),
+        section2_trend_baseline=ReportSection2Trend(
+            recommended_baseline=BaselineChoice.MULTI_MONTH_SUM,
+            baseline_reason_code="CALENDAR_OR_HOLIDAY_SHIFT",
+            business_days=19,
+            prev_year_business_days=21,
+            business_days_diff=-2,
+            yoy_rate=Decimal("-0.1200"),
+            qoq_rate=Decimal("0.0400"),
+            narrative_bullets=("영업일수 차이로 9~10월 합산 병행 비교를 권장합니다.",),
+        ),
+        section3_reason_insights=ReportSection3Insights(
+            tag_aggregates=(
+                TagAggregateRow(
+                    tag=ReasonTag.PROMOTION_MKT,
+                    doc_count=3,
+                    total_abs_gap=750000,
+                ),
+            ),
+            common_clusters=(),
+            local_clusters=(),
+            followup_doc_ids=(),
+            narrative_bullets=("추석 프로모션 집행이 전사 공통 이슈로 탐지되었습니다.",),
+        ),
+        slots={"OP_GAP": slot},
+        verification_passed=True,
+        used_fallback=False,
+        markdown="# 2026-10 전사 월간 손익 갭 요약 리포트",
+    )
+    assert report.comparison_kind == "PLAN_VS_CURRENT"
+    assert report.verification_passed is True
+
+
+# ---------- P2 선제 예약 필드 (11/25 하위호환 보강: 기본값이 있어 기존 호출은 그대로 동작) ----------
+def _amount_item(**extra) -> MentionedAmountItem:
+    return MentionedAmountItem(
+        raw_text="프로모션 약 30억 증가",
+        amount_str="30",
+        unit=AmountUnit.KRW_100M,
+        direction=AmountDirection.INCREASE,
+        is_duplicate_or_subtotal=False,
+        **extra,
+    )
+
+
+def test_reconciliation_status_adds_sign_mismatch_and_keeps_existing_members() -> None:
+    assert ReconciliationStatus.SIGN_MISMATCH.value == "SIGN_MISMATCH"
+    assert {"MATCHED", "UNDER_EXPLAINED", "OVER_EXPLAINED", "NO_AMOUNT_MENTIONED"} <= {s.value for s in ReconciliationStatus}
+    summary = ReconciliationSummary(
+        target_gap=4_000_000,
+        explained_sum=-3_500_000,
+        unexplained_gap=7_500_000,
+        coverage_rate=Decimal("-0.8750"),
+        status=ReconciliationStatus.SIGN_MISMATCH,
+    )
+    assert summary.status is ReconciliationStatus.SIGN_MISMATCH
+
+
+def test_mentioned_amount_item_new_fields_default_to_exact_amount_without_reversal() -> None:
+    item = _amount_item()
+    assert item.is_approximate is False
+    assert item.expected_reversal_month is None
+    assert item.normalized_krw_thousand is None
+
+
+def test_mentioned_amount_item_accepts_approximate_flag_and_reversal_month() -> None:
+    item = _amount_item(is_approximate=True, expected_reversal_month="2026-11", normalized_krw_thousand=3_000_000)
+    assert (item.is_approximate, item.expected_reversal_month) == (True, "2026-11")
+    assert MentionedAmountItem.model_validate_json(item.model_dump_json()) == item
+    with pytest.raises(ValidationError):
+        item.is_approximate = False  # type: ignore[misc]
+
+
+def test_mentioned_amount_item_still_rejects_unknown_fields() -> None:
+    with pytest.raises(ValidationError):
+        _amount_item(linked_cells=())

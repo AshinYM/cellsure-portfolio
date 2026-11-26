@@ -42,7 +42,9 @@ python3 infra/dev/manage.py backup --output infra/dev/backups/local-check.dump
 
 ## 백엔드 컨테이너와 CI
 
-백엔드 프로젝트 `be/cellsure/`의 Wrapper로 `clean test bootJar`를 실행한 뒤, 실행 JAR 1개만 들어 있는 임시 build context에서 Java 21 이미지를 만듭니다. 테스트는 실제 PostgreSQL에 연결하므로 `be/README.md`의 `DB_*` 환경변수를 먼저 설정합니다. 이미지를 Push하지 않습니다.
+백엔드 프로젝트 `be/cellsure/`의 Wrapper로 `clean test bootJar`를 실행한 뒤 Java 21 이미지를 만듭니다. 임시 빌드 컨텍스트에는 실행 JAR과 Git으로 관리하는 `ai-data/measure_results/`의 측정 요약 JSON이 들어갑니다. 테스트는 실제 PostgreSQL에 연결하므로 `be/README.md`의 `DB_*` 환경변수를 먼저 설정합니다. 빌드 명령의 결과는 로컬 이미지입니다.
+
+컨테이너의 `CELLSURE_VALIDATION_RESULTS_DIR` 기본값은 `/app/validation-results`입니다. API-QA-01과 검증 결과 화면(UI-08)은 이 경로의 요약을 읽습니다. 결과 JSON이 바뀌면 백엔드 이미지를 다시 빌드·배포해야 운영 화면에 반영됩니다.
 
 ```sh
 python3 infra/scripts/build_backend.py --tag cellsure-backend:local
@@ -66,7 +68,7 @@ python3 infra/scripts/verify_java_runtime.py
 
 `infra/k8s/backend.yaml.example`은 검토용이며 실제 클러스터에 적용하지 않았습니다. namespace/image와 제공 환경의 quota·네트워크·서비스 계정 정책을 확인한 뒤 사용합니다.
 
-2026-11-16 기준 제공 Namespace의 RDS·S3 설정 리소스와 Google OAuth Secret을 준비했습니다. RDS 읽기 전용 접속은 확인했고, 템플릿에는 Secret·ConfigMap·ServiceAccount 참조를 반영했습니다. 제품앱 배포·S3 저장 구현·로그인 통합 검증은 남아 있습니다. [RDS·S3 연결 안내](docs/cloud-connections.md) · [Google 로그인 설정](docs/google-oauth.md)을 확인합니다.
+11/16에 RDS·S3 설정과 Google OAuth Secret 참조를 준비했습니다. 11/25 GitHub Actions의 ECR 게시와 EKS 롤아웃, RDS 읽기 전용 점검의 Flyway V1·V2 적용을 확인했습니다. 이후 main에 추가된 V3(Agent 제안 저장, CELL-200)의 캠퍼스 적용은 확인이 필요합니다. 첫 로그인·조직 키 수령 뒤의 캠퍼스 백업·별도 최초 등록, 합성 원본 업로드와 Pod 교체 뒤 다운로드는 CELL-149·170에서 확인합니다. [RDS·S3 연결 안내](docs/cloud-connections.md) · [Google 로그인 설정](docs/google-oauth.md)을 확인합니다.
 
 원본 파일은 S3 보관 방향입니다. 실제 클러스터 접속 파일·클라우드 키·비밀값은 저장소에 넣지 않습니다. 비밀값이 없는 설정 예시와 실제 설정을 구분합니다.
 

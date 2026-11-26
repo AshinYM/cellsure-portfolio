@@ -42,7 +42,7 @@ public record ApiResponse<T>(boolean success, T data, ErrorBody error, Map<Strin
                 new ErrorBody(errorCode.name(), message, details.isEmpty() ? null : List.copyOf(details)), Map.of());
     }
 
-    /** details는 위치별 사유가 있는 오류(UPLOAD_BLOCKED)에만 나간다. 다른 오류 응답 모양은 그대로다. */
+    /** details는 위치·누락 항목이 있는 오류(UPLOAD_BLOCKED·REASON_INCOMPLETE)에만 나간다. 다른 오류 응답 모양은 그대로다. */
     public record ErrorBody(String code, String message,
             @JsonInclude(JsonInclude.Include.NON_NULL) List<ErrorDetail> details) {
     }

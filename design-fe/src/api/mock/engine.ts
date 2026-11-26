@@ -97,7 +97,9 @@ export function aggregateOf(db: Db, cycleId: string, eventByLedger?: Map<string,
   const setId = adjustmentSetId === undefined ? (db.adjustmentSets.filter((s) => s.collection_cycle_id === cycleId).at(-1)?.adjustment_set_id ?? null) : adjustmentSetId
   const adjustmentByMonth = new Map<string, number>()
   for (const item of db.adjustmentItems.filter((i) => i.adjustment_set_id === setId)) {
-    adjustmentByMonth.set(item.adjustment_item_period_month, (adjustmentByMonth.get(item.adjustment_item_period_month) ?? 0) + Number(item.adjustment_item_amount))
+    // 조정 월은 API처럼 YYYY-MM, 집계 월은 그 달 1일이다.
+    const month = `${item.adjustment_item_period_month}-01`
+    adjustmentByMonth.set(month, (adjustmentByMonth.get(month) ?? 0) + Number(item.adjustment_item_amount))
   }
 
   const approved = new Map<string, number>() // "월|계정" (계정 빈 문자열 = 전체)
@@ -127,7 +129,8 @@ export function aggregateOf(db: Db, cycleId: string, eventByLedger?: Map<string,
   const values: S.AggregateValue[] = [...approved].sort(([a], [b]) => a.localeCompare(b)).map(([key, amount]) => {
     const [period_month, account] = key.split('|')
     const adjustment = adjustmentByMonth.get(period_month) ?? 0
-    return { period_month, account_key: account || null, approved_amount: dec(amount), adjustment_amount: dec(adjustment), total_amount: dec(amount + adjustment) }
+    // shortcut: 목 집계는 값 유형을 나누지 않은 옛 모양(value_type 없음)이라 화면의 비유형 경로를 탄다. 실서버 유형별 행(PLAN·ACTUAL·ESTIMATE, Contingency 행 분리)으로 바꿀 때 집계 화면 시험도 함께 고친다.
+    return { period_month, account_key: account || null, approved_amount: dec(amount), adjustment_amount: dec(adjustment), total_amount: dec(amount + adjustment) } as S.AggregateValue
   })
   return { used_versions, values, adjustment_set: db.adjustmentSets.find((s) => s.adjustment_set_id === setId) ?? null, organization_values }
 }
@@ -140,7 +143,7 @@ export function aggregateDifferences(left: S.Aggregate, right: S.Aggregate): S.A
   return right.values.map((value) => {
     const base = leftByKey.get(key(value))
     return {
-      period_month: value.period_month, account_key: value.account_key,
+      period_month: value.period_month, account_key: value.account_key, value_type: value.value_type,
       approved_amount: minus(value.approved_amount, base?.approved_amount), adjustment_amount: minus(value.adjustment_amount, base?.adjustment_amount), total_amount: minus(value.total_amount, base?.total_amount),
     }
   })

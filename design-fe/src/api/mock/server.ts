@@ -1,5 +1,6 @@
 // fetch 자리에 끼우는 목 서버. OpenAPI 경로·봉투·오류 코드를 따른다. 파일을 실제로 읽거나 만들지는 않는다.
-import { REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
+import { GAP_KIND, REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
+import { exceedingGaps, isResubmittable, REVIEW_STAGE, reviewStage } from '../../domain/reviewStage'
 import { API_BASE } from '../client'
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
@@ -10,7 +11,7 @@ import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
 const SUBSIDIARY_SAMPLE = { month: '2026-04-01', account: '외주용역비', amount: 120 } // 0.2 기준표: 자회사(첨부2) 120
 
 class MockError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(readonly status: number, readonly code: string, message: string, readonly details?: unknown[]) {
     super(message)
   }
 }
@@ -27,8 +28,8 @@ type Route = [method: string, pattern: RegExp, handler: (ctx: Ctx) => unknown, s
 
 const now = () => new Date(Date.now() + 9 * 3_600_000).toISOString().replace(/\.\d+Z$/, '+09:00')
 const isPlanning = (me: S.User) => me.app_user_role === ROLE.PLANNING
-const fail = (status: number, code: string, message: string): never => {
-  throw new MockError(status, code, message)
+const fail = (status: number, code: string, message: string, details?: unknown[]): never => {
+  throw new MockError(status, code, message, details)
 }
 
 function requirePlanning({ me }: Ctx): void {
@@ -77,13 +78,16 @@ function reviewResult(db: Db, event: S.ReviewEvent): S.ReviewResult {
   return { event, version, ledger: db.ledgers.find((l) => l.ledger_id === version.ledger_id)! }
 }
 
-/** 판단 공통 검사: 경영기획, 올린 사람 아님(P M3-10), 기대 상태, 낙관적 잠금. */
+/** 판단 공통 검사: 경영기획, 올린 사람 아님(P M3-10), 기대 상태·검토 큐, 낙관적 잠금. */
 function checkDecision(ctx: Ctx, expectedStatus: string, blockSelf: boolean): S.Version {
   requirePlanning(ctx)
   const version = versionOf(ctx, ctx.params[0])
   if (blockSelf && version.app_user_id === ctx.me.app_user_id) fail(403, 'SELF_REVIEW_FORBIDDEN', '올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다.')
   if (version.document_version_workflow_status !== expectedStatus) fail(409, 'CONFLICT', '버전 상태가 바뀌었습니다. 새로 고친 뒤 다시 확인하세요.')
   if (ctx.json.document_version_row_version !== version.document_version_row_version) fail(409, 'CONFLICT', '다른 사람이 먼저 처리했습니다. 새로 고친 뒤 다시 확인하세요.')
+  if (expectedStatus === WORKFLOW.PENDING && reviewStage(version, ctx.db.reviewEvents, gapsOf(ctx.db, version).gaps) !== REVIEW_STAGE.IN_QUEUE) {
+    fail(409, 'CONFLICT', '검토 큐에 있는 버전만 승인·반려할 수 있습니다.')
+  }
   return version
 }
 
@@ -146,6 +150,25 @@ function upload(ctx: Ctx): S.UploadResult {
 
 const STALE = '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 시도하세요.'
 
+const MIN_ACTIVE_PLANNERS = 2
+
+/** 최소 인원 규칙(11/25 PM 결정, API-AUTH-05): 활성 경영기획 2명 이상, 변경 대상 조직의 활성 책임 정·부 각 1명 이상. */
+function checkMinimumStaffing(db: Db, nextUsers: S.User[], nextMemberships: S.Membership[], touchedOrgIds: Set<string>): void {
+  const activeUserIds = new Set(nextUsers.filter((u) => u.app_user_active).map((u) => u.app_user_id))
+  const activePlanners = nextUsers.filter((u) => u.app_user_active && u.app_user_role === ROLE.PLANNING).length
+  if (activePlanners < MIN_ACTIVE_PLANNERS) fail(409, 'CONFLICT', `활성 경영기획 담당자는 최소 ${MIN_ACTIVE_PLANNERS}명 이상이어야 합니다.`)
+  for (const orgId of touchedOrgIds) {
+    const orgName = db.orgs.find((o) => o.organization_id === orgId)?.organization_name ?? orgId
+    const active = nextMemberships.filter((m) => m.organization_id === orgId && m.organization_member_active && activeUserIds.has(m.app_user_id))
+    if (!active.some((m) => m.organization_member_responsibility === RESPONSIBILITY.PRIMARY)) {
+      fail(409, 'CONFLICT', `${orgName}의 활성 책임 정은 최소 1명 이상이어야 합니다.`)
+    }
+    if (!active.some((m) => m.organization_member_responsibility === RESPONSIBILITY.SECONDARY)) {
+      fail(409, 'CONFLICT', `${orgName}의 활성 책임 부는 최소 1명 이상이어야 합니다.`)
+    }
+  }
+}
+
 /** 역할·담당 조직·책임 정·부 지정(API-AUTH-05). 입력에 없는 조직 배정은 그대로 둔다(암묵 삭제 금지). */
 function assignUser(ctx: Ctx): S.Identity {
   requirePlanning(ctx)
@@ -162,7 +185,7 @@ function assignUser(ctx: Ctx): S.Identity {
   if (assigned.some((m) => (inputFor(m)!.organization_member_row_version ?? m.organization_member_row_version) !== m.organization_member_row_version)) fail(409, 'CONFLICT', STALE)
 
   const at = now()
-  db.users = db.users.map((u) => (u.app_user_id === user.app_user_id ? { ...u, app_user_role: role, app_user_updated_at: at, app_user_row_version: u.app_user_row_version + 1 } : u))
+  const nextUsers = db.users.map((u) => (u.app_user_id === user.app_user_id ? { ...u, app_user_role: role, app_user_updated_at: at, app_user_row_version: u.app_user_row_version + 1 } : u))
   const updated = db.memberships.map((m) => {
     const input = inputFor(m)
     return input ? { ...m, organization_member_responsibility: input.organization_member_responsibility, organization_member_active: input.organization_member_active, organization_member_updated_at: at, organization_member_row_version: m.organization_member_row_version + 1 } : m
@@ -171,9 +194,31 @@ function assignUser(ctx: Ctx): S.Identity {
     organization_member_id: nextId(db, 'mem'), organization_id: input.organization_id, app_user_id: user.app_user_id, organization_member_responsibility: input.organization_member_responsibility,
     organization_member_receive_ping: true, organization_member_active: input.organization_member_active, organization_member_assigned_at: at, organization_member_updated_at: at, organization_member_row_version: 1,
   }))
-  db.memberships = [...updated, ...added]
+  const nextMemberships = [...updated, ...added]
+  checkMinimumStaffing(db, nextUsers, nextMemberships, new Set(inputs.map((i) => i.organization_id)))
+  db.users = nextUsers
+  db.memberships = nextMemberships
   audit(db, ctx.me, '역할·담당 조직 지정', user.app_user_id, 'APP_USER')
   return identity(db, db.users.find((u) => u.app_user_id === user.app_user_id)!)
+}
+
+/** 역할 미지정 사용자 삭제(API-AUTH-07). */
+function deleteUser(ctx: Ctx): { app_user_id: string } {
+  requirePlanning(ctx)
+  const { db, me, params: [userId] } = ctx
+  const user = db.users.find((u) => u.app_user_id === userId) ?? fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
+  if (user.app_user_role !== ROLE.NONE) fail(409, 'CONFLICT', '역할이 지정된 사용자는 삭제할 수 없습니다. 역할을 바꾸세요.')
+
+  // shortcut: 목 DB의 최상위 행만 검사한다. 중첩 참조를 시험할 때 해당 행의 검사도 추가한다.
+  const userKeys = ['app_user_id', 'created_by_app_user_id', 'confirmed_by_app_user_id']
+  const referenced = Object.entries(db).some(([name, rows]) =>
+    name !== 'users' && Array.isArray(rows) && rows.some((row) => userKeys.some((key) => row[key] === userId)),
+  )
+  if (referenced) fail(409, 'CONFLICT', '다른 기록이 이 사용자를 참조해 삭제할 수 없습니다.')
+
+  db.users = db.users.filter((u) => u.app_user_id !== userId)
+  audit(db, me, '사용자 삭제', userId, 'APP_USER')
+  return { app_user_id: userId }
 }
 
 function compare({ db, query, ...rest }: Ctx): S.Difference[] {
@@ -193,23 +238,56 @@ function compare({ db, query, ...rest }: Ctx): S.Difference[] {
   })
 }
 
-function saveReason(ctx: Ctx): S.ReasonView {
-  const { db, me, json } = ctx
-  const version = versionOf(ctx, ctx.params[0])
-  if (isPlanning(me)) fail(403, 'FORBIDDEN', '소명은 조직 담당자가 씁니다.')
-  if (version.document_version_workflow_status !== WORKFLOW.PENDING) fail(409, 'CONFLICT', '검토 대기 버전에만 소명을 쓸 수 있습니다.')
+/** 조직 소명을 쓰고 고치고 검토를 요청할 수 있는 버전: 소명 전 또는 제출 대상의 최신 반려본(BE ReasonService·ReviewRequestService). */
+function writableGaps(db: Db, version: S.Version, message: string): S.GapCell[] {
+  const { gaps } = gapsOf(db, version)
+  const siblings = db.versions.filter((v) => v.ledger_id === version.ledger_id)
+  if (reviewStage(version, db.reviewEvents, gaps) !== REVIEW_STAGE.REASON_PENDING && !isResubmittable(version, siblings, gaps)) fail(409, 'CONFLICT', message)
+  return gaps
+}
+
+const WRITE_CONFLICT = '소명 전이거나 제출 대상의 최신 반려본에서만 소명을 쓰고 고칠 수 있습니다. 검토 요청 뒤에는 고칠 수 없습니다.'
+
+/** 연결 셀 검사: 이 버전의 기준 초과 갭만, 한 셀은 소명 하나의 최신 개정에만(D-17). 고치는 소명(excludeReasonId) 자신의 연결은 빼고 본다. */
+function linkableGapIds({ db, json }: Ctx, version: S.Version, gaps: S.GapCell[], excludeReasonId?: string): { content: string; gapIds: string[] } {
   const content = String(json.reason_revision_content ?? '').trim()
   const gapIds = Array.isArray(json.gap_cell_ids) ? json.gap_cell_ids.map(String) : []
-  const known = new Set(gapsOf(db, version).gaps.map((g) => g.gap_cell_id))
+  const known = new Set(exceedingGaps(gaps).map((g) => g.gap_cell_id))
   if (!content || gapIds.length === 0 || gapIds.some((id) => !known.has(id))) fail(400, 'INVALID_REQUEST', '갭 셀을 고르고 소명을 적으세요.')
-  const reason: S.Reason = { gap_reason_id: nextId(db, 'reason'), document_version_id: version.document_version_id, app_user_id: me.app_user_id, gap_reason_created_at: now() }
+  const taken = new Set(db.reasons.filter((r) => r.document_version_id === version.document_version_id && r.gap_reason_id !== excludeReasonId).flatMap((r) => reasonView(db, r).links.map((l) => l.gap_cell_id)))
+  if (gapIds.some((id) => taken.has(id))) fail(409, 'DECISION_REQUIRED', '다른 소명에 연결된 셀입니다. 그 소명에서 먼저 빼세요(D-17).')
+  return { content, gapIds }
+}
+
+function addOriginalRevision(db: Db, me: S.User, reasonId: string, content: string, gapIds: string[]): void {
+  const revisionNo = db.revisions.filter((r) => r.gap_reason_id === reasonId).length + 1
   const revision: S.ReasonRevision = {
-    reason_revision_id: nextId(db, 'rr'), gap_reason_id: reason.gap_reason_id, reason_revision_revision_no: 1, reason_revision_reason_kind: REASON_KIND.ORIGINAL, based_on_reason_revision_id: null,
+    reason_revision_id: nextId(db, 'rr'), gap_reason_id: reasonId, reason_revision_revision_no: revisionNo, reason_revision_reason_kind: REASON_KIND.ORIGINAL, based_on_reason_revision_id: null,
     reason_revision_content: content, app_user_id: me.app_user_id, reason_revision_written_at: now(), reason_revision_submitted_at: null, reason_revision_updated_at: now(), reason_revision_row_version: 1,
   }
-  db.reasons = [...db.reasons, reason]
   db.revisions = [...db.revisions, revision]
   db.links = [...db.links, ...gapIds.map((gap_cell_id) => ({ reason_gap_id: nextId(db, 'rg'), reason_revision_id: revision.reason_revision_id, gap_cell_id }))]
+}
+
+function saveReason(ctx: Ctx): S.ReasonView {
+  const { db, me } = ctx
+  const version = versionOf(ctx, ctx.params[0])
+  if (me.app_user_role !== ROLE.ORG) fail(403, 'FORBIDDEN', '소명은 조직 담당자가 씁니다.')
+  const { content, gapIds } = linkableGapIds(ctx, version, writableGaps(db, version, WRITE_CONFLICT))
+  const reason: S.Reason = { gap_reason_id: nextId(db, 'reason'), document_version_id: version.document_version_id, app_user_id: me.app_user_id, gap_reason_created_at: now() }
+  db.reasons = [...db.reasons, reason]
+  addOriginalRevision(db, me, reason.gap_reason_id, content, gapIds)
+  return reasonView(db, reason)
+}
+
+/** API-RS-03. 원문을 덮어쓰지 않고 새 개정과 새 셀 묶음을 더한다. */
+function reviseReason(ctx: Ctx): S.ReasonView {
+  const { db, me } = ctx
+  const reason = db.reasons.find((r) => r.gap_reason_id === ctx.params[0]) ?? fail(404, 'NOT_FOUND', '소명을 찾을 수 없습니다.')
+  const version = versionOf(ctx, reason.document_version_id)
+  if (me.app_user_role !== ROLE.ORG) fail(403, 'FORBIDDEN', '소명은 조직 담당자가 고칩니다.')
+  const { content, gapIds } = linkableGapIds(ctx, version, writableGaps(db, version, WRITE_CONFLICT), reason.gap_reason_id)
+  addOriginalRevision(db, me, reason.gap_reason_id, content, gapIds)
   return reasonView(db, reason)
 }
 
@@ -217,6 +295,8 @@ function savePlanningRevision(ctx: Ctx): S.ReasonView {
   requirePlanning(ctx)
   const { db, me, json } = ctx
   const reason = db.reasons.find((r) => r.gap_reason_id === ctx.params[0]) ?? fail(404, 'NOT_FOUND', '소명을 찾을 수 없습니다.')
+  const version = versionOf(ctx, reason.document_version_id)
+  if (reviewStage(version, db.reviewEvents, gapsOf(db, version).gaps) !== REVIEW_STAGE.IN_QUEUE) fail(409, 'CONFLICT', '검토 요청을 받은 버전에만 소명 정리본을 쓸 수 있습니다.')
   const content = String(json.reason_revision_content ?? '').trim()
   if (!content) fail(400, 'INVALID_REQUEST', '소명 정리본을 적으세요.')
   const revisionNo = db.revisions.filter((r) => r.gap_reason_id === reason.gap_reason_id).length + 1
@@ -231,11 +311,26 @@ function savePlanningRevision(ctx: Ctx): S.ReasonView {
 function requestReview(ctx: Ctx): S.ReviewResult {
   const { db, me, json } = ctx
   const version = versionOf(ctx, ctx.params[0])
-  if (version.document_version_workflow_status !== WORKFLOW.PENDING) fail(409, 'CONFLICT', '검토 대기 버전만 검토를 요청할 수 있습니다.')
-  if (json.document_version_row_version !== version.document_version_row_version) fail(409, 'CONFLICT', '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 시도하세요.')
-  const ids = new Set(Array.isArray(json.reason_revision_ids) ? json.reason_revision_ids.map(String) : [])
-  db.revisions = db.revisions.map((r) => (ids.has(r.reason_revision_id) ? { ...r, reason_revision_submitted_at: now() } : r))
-  return reviewResult(db, addReviewEvent(db, { versionId: version.document_version_id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: me.app_user_id, at: now() }))
+  if (me.app_user_role !== ROLE.ORG) fail(403, 'FORBIDDEN', '검토는 조직 담당자가 요청합니다.')
+  const gaps = writableGaps(db, version, '소명 전이거나 제출 대상의 최신 반려본에서만 검토를 요청할 수 있습니다.')
+  if (json.document_version_row_version !== version.document_version_row_version) fail(409, 'CONFLICT', STALE)
+
+  const requestedIds = new Set(Array.isArray(json.reason_revision_ids) ? json.reason_revision_ids : [])
+  const reasonIds = new Set(db.reasons.filter((r) => r.document_version_id === version.document_version_id).map((r) => r.gap_reason_id))
+  const originals = db.revisions.filter((r) => r.reason_revision_reason_kind === REASON_KIND.ORIGINAL && reasonIds.has(r.gap_reason_id))
+  const latestIds = new Set(originals.filter((r) => !originals.some((o) => o.gap_reason_id === r.gap_reason_id && o.reason_revision_revision_no > r.reason_revision_revision_no)).map((r) => r.reason_revision_id))
+  if (originals.some((r) => requestedIds.has(r.reason_revision_id) && !latestIds.has(r.reason_revision_id))) fail(409, 'CONFLICT', '더 새 원문 개정이 있습니다. 최신 소명을 다시 불러와 주세요.')
+  const submittedIds = new Set([...latestIds].filter((id) => requestedIds.has(id)))
+  const linked = new Set(db.links.filter((link) => submittedIds.has(link.reason_revision_id)).map((link) => link.gap_cell_id))
+  const missing = exceedingGaps(gaps).filter((gap) => !linked.has(gap.gap_cell_id))
+  if (missing.length > 0) {
+    fail(409, 'REASON_INCOMPLETE', `기준 초과 갭 ${missing.length}건의 소명이 누락되었습니다.`, missing.map(({ gap_cell_id }) => ({ gap_cell_id })))
+  }
+
+  const at = now()
+  // 재요청에 다시 실은 미수정 개정은 처음 제출 시각을 유지한다.
+  db.revisions = db.revisions.map((r) => (submittedIds.has(r.reason_revision_id) && r.reason_revision_submitted_at == null ? { ...r, reason_revision_submitted_at: at } : r))
+  return reviewResult(db, addReviewEvent(db, { versionId: version.document_version_id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: me.app_user_id, at }))
 }
 
 function reject(ctx: Ctx): S.ReviewResult {
@@ -262,6 +357,7 @@ function savePolicy(ctx: Ctx): S.GapPolicy {
   const threshold = (value: unknown) => (value == null || value === '' ? null : String(value))
   const [rate, amount] = [threshold(json.gap_policy_rate_threshold), threshold(json.gap_policy_amount_threshold)]
   if ([rate, amount].some((v) => v != null && !(Number(v) >= 0))) fail(400, 'INVALID_REQUEST', '기준값은 0 이상의 숫자로 적으세요.')
+  if (rate == null && amount == null) fail(400, 'INVALID_REQUEST', '증감률과 금액 기준 가운데 하나는 적으세요.')
   const planned: S.GapPolicy = { ...policy, gap_policy_id: nextId(db, 'policy'), gap_policy_revision_no: db.policies.length + 1, gap_policy_rate_threshold: rate, gap_policy_amount_threshold: amount, gap_policy_threshold_operator: String(json.gap_policy_threshold_operator ?? policy.gap_policy_threshold_operator), app_user_id: me.app_user_id, gap_policy_created_at: now() }
   db.policies = [...db.policies, planned]
   db.plannedPolicyId = planned.gap_policy_id
@@ -285,9 +381,13 @@ function savePingSettings(ctx: Ctx): S.PingSettings {
       ? { ...m, organization_member_receive_ping: input.organization_member_receive_ping, organization_member_row_version: m.organization_member_row_version + 1, organization_member_updated_at: now() }
       : m
   })
-  db.policies = db.policies.map((p) => (p.gap_policy_id === policy.gap_policy_id ? { ...p, gap_policy_ping_rules: (json.gap_policy_ping_rules ?? {}) as Record<string, unknown> } : p))
+  // BE처럼 리마인드 규칙은 새 정책 개정(다음 회차)으로 남기고 회차에 연결된 현재 정책은 바꾸지 않는다. 응답 policy는 새 개정이다.
+  const base = db.policies.find((p) => p.gap_policy_id === db.plannedPolicyId) ?? policy
+  const revised: S.GapPolicy = { ...base, gap_policy_id: nextId(db, 'policy'), gap_policy_revision_no: db.policies.length + 1, gap_policy_ping_rules: (json.gap_policy_ping_rules ?? {}) as Record<string, unknown>, app_user_id: me.app_user_id, gap_policy_created_at: now() }
+  db.policies = [...db.policies, revised]
+  db.plannedPolicyId = revised.gap_policy_id
   audit(db, me, 'Ping 수신자·리마인드 변경', String(cycleId))
-  return pingSettings(db, cycleId)
+  return { ...pingSettings(db, cycleId), policy: revised }
 }
 
 function saveAdjustments(ctx: Ctx): S.Adjustment {
@@ -296,7 +396,7 @@ function saveAdjustments(ctx: Ctx): S.Adjustment {
   const cycleId = ctx.params[0]
   cyclePolicy(db, cycleId)
   const items = (Array.isArray(json.items) ? json.items : []) as S.AdjustmentItemInput[]
-  const valid = (item: S.AdjustmentItemInput) => /^\d{4}-\d{2}-01$/.test(item.adjustment_item_period_month) && /^-?\d+(\.\d+)?$/.test(item.adjustment_item_amount) && item.adjustment_item_reason.trim() !== ''
+  const valid = (item: S.AdjustmentItemInput) => /^\d{4}-(0[1-9]|1[0-2])$/.test(item.adjustment_item_period_month) && /^-?\d+(\.\d+)?$/.test(item.adjustment_item_amount) && item.adjustment_item_reason.trim() !== ''
   if (items.length === 0 || !items.every(valid)) fail(400, 'INVALID_REQUEST', '월, 금액, 근거를 모두 적으세요.')
   const previous = db.adjustmentSets.filter((s) => s.collection_cycle_id === cycleId).at(-1)
   const set: S.AdjustmentSet = { adjustment_set_id: nextId(db, 'adj'), collection_cycle_id: cycleId, adjustment_set_revision_no: (previous?.adjustment_set_revision_no ?? 0) + 1, app_user_id: me.app_user_id, adjustment_set_created_at: now() }
@@ -337,10 +437,11 @@ function gapOverview(ctx: Ctx): S.GapOverview {
   requirePlanning(ctx)
   const { db, query } = ctx
   const empty: S.GapOverview = { comparisons: [], gaps: [], cells: [], rows: [] }
-  // 계획비 말고 다른 비교 기준(전월·전분기·전년)은 합성 데이터에 해당 블록이 없어 빈 결과다.
-  if ((query.get('comparison_basis') ?? 'PLAN') !== 'PLAN') return empty
+  // BE와 같게: 기준을 생략하면 저장된 두 갭, PLAN이면 계획비만. 다른 기준(전월·전분기·전년)은 합성 데이터에 블록이 없어 빈 결과다.
+  const basis = query.get('comparison_basis')
+  if (basis && basis !== 'PLAN') return empty
   const organizationId = query.get('organization_id')
-  const kind = query.get('comparison_kind')
+  const kind = basis === 'PLAN' ? GAP_KIND.PLAN : query.get('comparison_kind')
   const month = query.get('period_month')
   const cellById = new Map(db.cells.map((cell) => [cell.cell_value_id, cell]))
   return db.targets.filter((t) => t.collection_cycle_id === query.get('collection_cycle_id')).reduce((result, target) => {
@@ -387,7 +488,7 @@ function consolidated(ctx: Ctx): S.ConsolidatedAggregate {
     used_versions: aggregate.used_versions, intercompany_elimination_applied: false,
     values: aggregate.values.map((value) => {
       const subsidiary = value.period_month === SUBSIDIARY_SAMPLE.month && (value.account_key === SUBSIDIARY_SAMPLE.account || value.account_key === null) ? SUBSIDIARY_SAMPLE.amount : 0
-      return { period_month: value.period_month, account_key: value.account_key, separate_amount: value.approved_amount, subsidiary_amount: dec(subsidiary), consolidated_amount: dec(Number(value.approved_amount ?? 0) + subsidiary) }
+      return { period_month: value.period_month, account_key: value.account_key, value_type: value.value_type, separate_amount: value.approved_amount, subsidiary_amount: dec(subsidiary), consolidated_amount: dec(Number(value.approved_amount ?? 0) + subsidiary) }
     }),
   }
 }
@@ -397,6 +498,7 @@ const routes: Route[] = [
   ['GET', /^\/me$/, ({ db, me }) => identity(db, me)],
   ['GET', /^\/users$/, (ctx) => (requirePlanning(ctx), ctx.db.users.map((u) => identity(ctx.db, u)))],
   ['PUT', new RegExp(`^/users/${ID}/assignment$`), assignUser],
+  ['DELETE', new RegExp(`^/users/${ID}$`), deleteUser],
   ['GET', /^\/organizations$/, ({ db, me }) => (isPlanning(me) ? db.orgs : db.orgs.filter((o) => myOrgIds(db, me).has(o.organization_id)))],
   ['GET', /^\/templates$/, ({ db }) => db.templates],
   ['POST', /^\/uploads$/, upload, 201],
@@ -453,6 +555,7 @@ const routes: Route[] = [
   }],
   ['POST', new RegExp(`^/versions/${ID}/reasons$`), saveReason, 201],
   ['POST', new RegExp(`^/versions/${ID}/review-requests$`), requestReview, 201],
+  ['POST', new RegExp(`^/reasons/${ID}/revisions$`), reviseReason, 201],
   ['POST', new RegExp(`^/reasons/${ID}/planning-revisions$`), savePlanningRevision, 201],
   ['POST', new RegExp(`^/versions/${ID}/approvals$`), (ctx) => {
     const version = checkDecision(ctx, WORKFLOW.PENDING, true)
@@ -541,7 +644,7 @@ export function createMockServer(delayMs = 0): MockServer {
       }
       return fail(404, 'NOT_FOUND', `목 서버에 없는 경로입니다: ${method} ${path}`)
     } catch (error) {
-      if (error instanceof MockError) return respond(error.status, { success: false, data: null, error: { code: error.code, message: error.message }, meta: {} })
+      if (error instanceof MockError) return respond(error.status, { success: false, data: null, error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) }, meta: {} })
       throw error
     }
   }

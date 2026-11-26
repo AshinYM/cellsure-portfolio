@@ -144,6 +144,20 @@ class CampusDeployTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'newer or diverging'):
                 deploy_campus.require_forward_release(cluster, IMAGES, SHA)
 
+    def test_deploy_rejects_wrong_aws_account_before_ecr_or_eks(self):
+        env = {'GITHUB_EVENT_NAME': 'push', 'GITHUB_REPOSITORY': deploy_campus.REPOSITORY,
+               'GITHUB_REF': 'refs/heads/main'}
+        with patch.dict(deploy_campus.os.environ, env, clear=True), \
+             patch.object(deploy_campus, 'run', side_effect=[SHA, '999999999999\n']) as run, \
+             patch.object(deploy_campus, 'active_docker_host', side_effect=AssertionError('Docker was reached')):
+            with self.assertRaisesRegex(RuntimeError, 'AWS caller account does not match'):
+                deploy_campus.deploy(CONFIG, SHA)
+        self.assertEqual([
+            ('git', 'rev-parse', 'HEAD'),
+            ('aws', 'sts', 'get-caller-identity', '--query', 'Account', '--output', 'text',
+             '--region', CONFIG['region']),
+        ], [call.args for call in run.call_args_list])
+
     def test_deploy_keeps_docker_desktop_socket_when_isolating_registry_login(self):
         socket = 'unix:///test-user/.docker/run/docker.sock'
         with tempfile.TemporaryDirectory() as temporary:
@@ -156,6 +170,8 @@ class CampusDeployTests(unittest.TestCase):
             def command(*args, **kwargs):
                 if args[:2] == ('git', 'rev-parse'):
                     return SHA + '\n'
+                if args[:3] == ('aws', 'sts', 'get-caller-identity'):
+                    return CONFIG['awsAccountId'] + '\n'
                 if args == ('docker', 'context', 'show'):
                     return 'desktop-linux\n'
                 if args[:3] == ('docker', 'context', 'inspect'):

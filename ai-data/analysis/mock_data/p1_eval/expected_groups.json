@@ -1,0 +1,106 @@
+[
+  {
+    "cluster_group": "G1",
+    "title": "추석 프로모션 비용 10월 반영",
+    "scope": "ENTERPRISE_COMMON",
+    "primary_tag": "PROMOTION_MKT",
+    "impact_nature": "TIMING",
+    "doc_ids": [
+      "EXP_202610_ORG_MKT_OPEX_01",
+      "EXP_202610_ORG_SALES_OPEX_02",
+      "EXP_202610_ORG_OPS_OPEX_01"
+    ],
+    "org_ids": [
+      "ORG_MKT",
+      "ORG_OPS",
+      "ORG_SALES"
+    ],
+    "unique_org_count": 3,
+    "total_abs_gap": 750000,
+    "max_org_gap_share": "0.6667",
+    "cell_keys": [
+      {
+        "org_id": "ORG_MKT",
+        "account_code": "OPEX_01",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_SALES",
+        "account_code": "OPEX_02",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_OPS",
+        "account_code": "OPEX_01",
+        "year_month": "2026-10"
+      }
+    ]
+  },
+  {
+    "cluster_group": "G2",
+    "title": "IT·클라우드 이용 단가 상승",
+    "scope": "ENTERPRISE_COMMON",
+    "primary_tag": "IT_INFRA_COST",
+    "impact_nature": "RECURRING",
+    "doc_ids": [
+      "EXP_202610_ORG_DEV_OPEX_05",
+      "EXP_202610_ORG_OPS_OPEX_05",
+      "EXP_202610_ORG_SALES_OPEX_05"
+    ],
+    "org_ids": [
+      "ORG_DEV",
+      "ORG_OPS",
+      "ORG_SALES"
+    ],
+    "unique_org_count": 3,
+    "total_abs_gap": 500000,
+    "max_org_gap_share": "0.6000",
+    "cell_keys": [
+      {
+        "org_id": "ORG_DEV",
+        "account_code": "OPEX_05",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_OPS",
+        "account_code": "OPEX_05",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_SALES",
+        "account_code": "OPEX_05",
+        "year_month": "2026-10"
+      }
+    ]
+  },
+  {
+    "cluster_group": "G3",
+    "title": "위탁 물량 증가로 수수료 상승(한 조직 집중)",
+    "scope": "LOCAL_ISSUE",
+    "primary_tag": "OUTSOURCING_FEE",
+    "impact_nature": "RECURRING",
+    "doc_ids": [
+      "EXP_202610_ORG_SALES_OPEX_04",
+      "EXP_202610_ORG_OPS_OPEX_04"
+    ],
+    "org_ids": [
+      "ORG_OPS",
+      "ORG_SALES"
+    ],
+    "unique_org_count": 2,
+    "total_abs_gap": 500000,
+    "max_org_gap_share": "0.7800",
+    "cell_keys": [
+      {
+        "org_id": "ORG_SALES",
+        "account_code": "OPEX_04",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_OPS",
+        "account_code": "OPEX_04",
+        "year_month": "2026-10"
+      }
+    ]
+  }
+]

@@ -13,7 +13,7 @@ import { buildMarks, gapEntries, type GapEntry } from '../../domain/marks'
 import { AuthorPanel } from './AuthorPanel'
 import { RecognitionPanel } from './RecognitionPanel'
 import { ReviewPanel } from './ReviewPanel'
-import { useVersionData, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
+import { canWriteReasons, useVersionData, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
 
 type Tab = 'recognition' | 'gaps'
 
@@ -124,7 +124,8 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   const sheet = grid.sheets.find((s) => s.version_sheet_id === sheetId)
   const hasReviewFlow = gapView != null
   const sourceFile = lineage.files.find((file) => file.file_asset_id === version.file_asset_id)
-  const authoring = showGaps && !isPlanning && version.document_version_workflow_status === WORKFLOW.PENDING
+  // 격자에서 갭을 골라 소명을 쓰는 것은 소명 전과 최신 반려본에서만 한다.
+  const authoring = showGaps && !isPlanning && canWriteReasons(data)
   const gapAddresses = new Set(entries.filter((e) => e.sheetId === sheetId).map((e) => e.address))
 
   return (

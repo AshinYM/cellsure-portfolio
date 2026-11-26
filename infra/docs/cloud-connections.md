@@ -16,19 +16,26 @@ Google 로그인(CELL-133 / FR-M8-01·02)은 [별도 안내](google-oauth.md)를
 | ConfigMap `s3-config` | 버킷 이름 | `S3_BUCKET` |
 | ConfigMap `s3-config` | 리전 | `AWS_REGION` |
 | ServiceAccount `s3-access` | 팀 S3 접근용 IRSA | Pod의 `serviceAccountName` |
-| Secret `harbor-cred` | 이미지 pull 인증 | Pod의 `imagePullSecrets` |
+| Secret `harbor-cred` | 구형 Harbor 배포의 이미지 pull 인증 | 구형 Pod의 `imagePullSecrets` |
 
 [백엔드 검토 템플릿](../k8s/backend.yaml.example)은 위 Secret·ConfigMap을 key별로
 참조하고 기존 서비스 계정을 사용한다. 리소스를 재생성하거나 비밀값을 복사하지 않는다.
 namespace·image는 교체가 필요한 자리표시자이므로 그대로 적용하지 않는다.
-실제 GitOps 매니페스트에 필요한 참조를 옮겨 사용한다.
+제품 배포는 [운영 Kustomize](../k8s/product/production/)에서 위 RDS·S3 참조를 사용한다.
+운영 노드는 클러스터 권한으로 ECR 이미지를 가져온다.
 
 ## RDS 연결 상태
 
-- 기존 DB Pod의 클라이언트로 읽기 전용 접속에 성공했다. 서버는 PostgreSQL18이며
-  TLS 사용을 확인했다. 확인 시 `public` 스키마의 기본 테이블은 0개였다.
-- 이 확인에서 데이터·스키마를 변경하지 않았다. 제품 백엔드의 기동·Flyway 마이그레이션·
-  PostgreSQL18 호환성은 아직 검증하지 않았다. 현재 CI의 PostgreSQL17.11 검증과 구분한다.
+- 2026-11-16 최초 읽기 전용 접속에서 PostgreSQL 18과 TLS 연결을 확인했다. 당시
+  `public` 스키마에는 기본 테이블이 없었다.
+- 2026-11-25 캠퍼스 `g1-3`의 일회성 Job이 백엔드와 같은 `rds-credentials`로
+  운영 PostgreSQL 18.3에 읽기 전용으로 연결했다. `flyway_schema_history`에서
+  V1과 V2가 모두 적용 성공 상태였으며, 두 마이그레이션의 운영 적용을 확인했다.
+  [캠퍼스 사전 점검 로그](https://github.com/SKALA4-YS/CELLSURE/actions/runs/45557131121)
+- 운영 최초 등록은 Flyway와 별도로 실행한다. 적용 직전에 PostgreSQL 18 클라이언트의
+  `pg_dump -Fc`로 팀 데이터베이스를 백업한다. 덤프의 보관 위치는 저장소와 Pod 밖으로
+  정하고, `pg_restore --list`로 아카이브를 읽을 수 있는지 확인한 뒤 적용한다.
+  팀 실행 경로에서 덤프를 생성하거나 안전하게 반출할 수 없으면 캠퍼스 운영진에게 요청한다.
 - `SPRING_DATASOURCE_*`는 Spring Boot의 datasource 설정에 직접 주입한다.
   로컬 개발용 `DB_*` 기본값이나 기존 PostgreSQL Secret으로 운영 접속을 대체하지 않는다.
 - 기존 DB/PVC는 유지한다. 데이터 이전·백업·복구를 검증하기 전에 삭제하지 않는다.
@@ -47,6 +54,17 @@ Java SDK를 선택할 때 해당 인증 방식에 필요한 모듈도 확인한�
 
 현재 백엔드는 `S3_BUCKET`을 지정하면 `S3FileStorage`를 선택하고, 비어 있으면 `LocalFileStorage`를 사용한다.
 운영과 같은 백엔드 이미지로 격리 리허설에서 합성 파일의 업로드·DB 버전 연결·Pod 교체 후 원본 다운로드를 검증했다.
+
+## 운영 업로드 한도 확인
+
+2026-11-25 운영 `/api/v1/uploads`에 `Expect: 100-continue`와 20MiB·21MiB의
+`Content-Length`를 선언하자 두 요청 모두 HTTP `100 Continue`를 받았다.
+이 점검은 헤더만 전송했으므로 Ingress가 두 크기를 헤더 단계에서 허용하는 것까지 확인했다.
+[캠퍼스 배포 결과](https://github.com/SKALA4-YS/CELLSURE/actions/runs/45565711206)
+
+백엔드는 파일과 multipart 요청 전체에 `CELLSURE_UPLOAD_MAX_FILE_SIZE` 기본값 20MiB를
+적용한다. 요청 전체에는 파일 외 필드와 multipart 구분자도 포함된다. 파일이 정확히
+20MiB이면 요청 한도를 넘을 수 있으므로, 인증된 실제 합성 파일 업로드에서 경계 동작을 확인한다.
 
 ## 배포 전 확인
 

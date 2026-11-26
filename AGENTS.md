@@ -16,11 +16,11 @@
 
 ## 1. 작업 시작 전에 읽을 것
 
-1. 맡은 작업과 현재 브랜치를 확인하고, 9장 표에 따라 기준 브랜치와 PR 대상을 정합니다. 프론트는 `frontend`, 백엔드는 `backend`, AI/Data는 `ai-data`, 인프라·공통 운영 문서는 `main`입니다.
+1. 맡은 작업과 현재 브랜치를 확인하고, 9장 표에 따라 기준 브랜치와 PR 대상을 정합니다. 프론트는 `frontend`, 백엔드는 `backend`, AI/Data 공통은 `ai-data`, 분석 트랙은 `ai-analysis`, 업무 자동화 트랙은 `ai-a2a`, 인프라·공통 운영 문서는 `main`입니다.
 2. `git config core.hooksPath`가 `.githooks`인지 확인합니다. 아니면 사람에게 `git config core.hooksPath .githooks` 실행을 요청합니다(9장).
 3. `python3 .githooks/check-sync`를 실행해 `origin/main`, 파트 기준 브랜치, 원격 작업 브랜치의 상태를 확인합니다. 파트는 통합 브랜치명 또는 `feat/CELL-번호-frontend-작업명`처럼 파트가 들어간 작업 브랜치명에서 읽습니다. 규칙 밖 이름이면 파트 기준이 자동 선택되지 않으므로 해당 파트와도 별도로 비교합니다. 원격에 로컬에 없는 변경이 있으면 **그 응답에서 다른 작업(파일 읽기 포함)을 하지 말고 질문 하나만 하고 멈춥니다.** 로컬만 앞선 경우·미커밋 변경·내용이 같은 병합 또는 squash 커밋 차이만으로는 묻지 않습니다. 조회 실패는 확인하지 못한 사실을 알리되 차단하지 않으며, 최신이라고 기록하지 않습니다.
    - 질문: 경고 내용을 그대로 보여 주고 "맞추고 진행 / 이대로 진행" 중 고르게 합니다. Claude Code는 질문 도구(AskUserQuestion)에 header `동기화`를 붙여 묻습니다.
-   - "맞추고 진행"을 고르면 **선택한 기준 브랜치와 이력 상태에 맞는 명령**을 에이전트가 실행합니다. 파트 작업 브랜치에 `origin/main`을 무조건 rebase·merge하지 않습니다. 개인 작업 브랜치는 해당 파트의 최신 변경을 반영하고, `main`의 공통 변경은 9장의 `main → 파트` 동기화 PR로 반영합니다. 공유·이미 push한 브랜치에는 임의 rebase·강제 push를 하지 않습니다. 커밋하지 않은 변경이 있으면 미추적 파일도 별도 백업 등으로 보존한 뒤 맞추고 복원합니다. 충돌이 나면 멈추고 사람에게 알립니다. 사람이 고르기 전에는 pull·rebase·merge하지 않습니다(4장 "이력 재작성").
+   - "맞추고 진행"을 고르면 **선택한 기준 브랜치와 이력 상태에 맞는 명령**을 에이전트가 실행합니다. 파트 작업 브랜치에 `origin/main`을 무조건 rebase·merge하지 않습니다. 개인 작업 브랜치는 해당 파트 또는 트랙의 최신 변경을 반영하고, `main`의 공통 변경은 9장의 동기화 PR 경로로 반영합니다. 공유·이미 push한 브랜치에는 임의 rebase·강제 push를 하지 않습니다. 커밋하지 않은 변경이 있으면 미추적 파일도 별도 백업 등으로 보존한 뒤 맞추고 복원합니다. 충돌이 나면 멈추고 사람에게 알립니다. 사람이 고르기 전에는 pull·rebase·merge하지 않습니다(4장 "이력 재작성").
    - "이대로 진행"을 고르면 맞추지 않고 작업하고, 인계서에 그 사실을 적습니다.
 4. `.handoff/<현재 브랜치명>.md`가 있으면 이 파일을 먼저 읽습니다(5장).
 5. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
@@ -160,7 +160,7 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 팀 LLM API 예산은 **월 $350**입니다(코딩 에이전트 비용과 별개).
 
 - MVP의 엑셀 구조 인식·값 판독·정규화·갭·승인 업무는 LLM 없이 양식 설정과 코드로 구현합니다(기획서 GR-4·5, 11.1).
-- LLM은 기획서 8·9장의 허용 범위인 개발용 합성 데이터의 산출근거·사유 문구(M7-1), 고도화 Agent의 질문 해석·조회·글 검색·요약(M6)과 연간 갭 분석·제언(E4)에 씁니다. 셀 값·금액을 LLM이 만들거나 고치게 하지 않으며, Agent가 답하는 숫자는 DB 조회 결과만 씁니다. 실제 데이터가 닿는 운영은 로컬 모델 원칙을 따릅니다.
+- LLM은 기획서 8·9장의 허용 범위인 개발용 합성 데이터의 산출근거·사유 문구(M7-1), 고도화 Agent의 질문 해석·조회·글 검색·요약과 소명·반려 사유·집계 검토 요약의 초안 작성(사람이 확정, M6), 연간 갭 분석·제언(E4)에 씁니다. 셀 값·금액을 LLM이 만들거나 고치게 하지 않으며, Agent가 답하는 숫자는 DB 조회 결과만 씁니다. 개발·시연·고객사 운영의 LLM 호출은 OpenAI API를 사용합니다. 운영 입력은 기획서 9.2와 자료 보안 규칙에 따라 승인 범위 안에서 최소화·가명화하고 검수합니다.
 - 테스트와 CI에서는 실제 LLM API를 부르지 않습니다. 녹화한 응답이나 목(mock)을 씁니다.
 - 모델을 바꾸거나 LLM 호출을 새로 추가하면 PR 본문에 호출 위치, 모델, 호출 1회 예상 토큰·비용을 적습니다.
 - API 키는 환경변수로만 받고, 프롬프트·응답 로그에 현업 원본이나 개인정보를 남기지 않습니다.
@@ -205,16 +205,21 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 | --- | --- | --- | --- |
 | 프론트 (`design-fe/`) | `origin/frontend` | `frontend` | `frontend → main` PR |
 | 백엔드 (`be/`) | `origin/backend` | `backend` | `backend → main` PR |
-| AI/Data (`ai-data/`) | `origin/ai-data` | `ai-data` | `ai-data → main` PR |
+| AI/Data 공통 (`ai-data/`) | `origin/ai-data` | `ai-data` | `ai-data → main` PR |
+| AI/Data 분석 트랙 (`ai-data/analysis/`) | `origin/ai-analysis` | `ai-analysis` | `ai-analysis → ai-data → main` PR |
+| AI/Data 업무 자동화 트랙 (`ai-data/a2a/`) | `origin/ai-a2a` | `ai-a2a` | `ai-a2a → ai-data → main` PR |
 | 인프라 (`infra/`) | `origin/main` | `main` | 작업 브랜치 → `main` PR |
 | 공통 운영 문서·에이전트 지침 | `origin/main` | `main` | 작업 브랜치 → `main` PR |
 
-- **개인 개발은 별도 작업 브랜치에서 합니다.** `main`·`frontend`·`backend`·`ai-data`에 직접 커밋하거나 push하지 않습니다. 이 브랜치들에 변경을 반영할 때는 PR을 사용합니다.
+- **개인 개발은 별도 작업 브랜치에서 합니다.** `main`·`frontend`·`backend`·`ai-data`·`ai-analysis`·`ai-a2a`에 직접 커밋하거나 push하지 않습니다. 이 브랜치들에 변경을 반영할 때는 PR을 사용합니다.
 - 새 작업은 최신 원격 기준에서 만듭니다. 예를 들어 백엔드는 `git fetch origin` 후 `git switch --no-track -c feat/CELL-번호-backend-작업명 origin/backend`를 사용합니다. 프론트·AI/Data·인프라·공통 문서는 위 표에 맞춰 기준과 작업명을 바꿉니다. 기존 작업 브랜치는 새로 만들거나 강제로 초기화하지 않고, 기존 변경과 기준 브랜치의 차이를 먼저 확인합니다.
+- AI/Data 트랙 개인 브랜치는 `feat/CELL-번호-analysis-작업명`, `feat/CELL-번호-a2a-작업명` 형식으로 만듭니다. Jira 키가 아직 없으면 `feat/analysis-작업명`, `feat/a2a-작업명`을 사용합니다. 기존 `feat/ai-data-analysis-…` 이름은 `ai-data` 파트로 읽히므로 Jira 키 발급 후 새 형식으로 바꿉니다. 트랙 브랜치에도 직접 push하지 않고 PR로만 반영하며, 트랙별 `requirements.txt`는 각 폴더에 둡니다.
 - **PR 생성 시 base를 명시합니다.** 예를 들어 백엔드 개인 PR은 `gh pr create --base backend`입니다. GitHub 기본 브랜치가 `main`이라는 이유로 개인 파트 작업 PR을 `main`으로 보내지 않습니다. 기존 PR의 base 변경은 작성자와 조율합니다.
 - PR의 변경 내용과 해당 테스트·빌드 결과를 확인한 뒤 병합합니다. 작성자가 직접 확인할 수 있으며, 팀원 리뷰는 필요할 때 요청합니다. 개인 작업 → 파트는 작업 목적이 하나인 경우 squash를 권장하고, 파트 → `main` 통합 PR은 브랜치 간 이력을 보존하도록 merge commit을 사용합니다.
+- AI/Data 파트 담당자가 `ai-analysis → ai-data`, `ai-a2a → ai-data` 통합 PR을 만들고 merge commit으로 병합합니다.
 - 파트 담당자가 `frontend → main`, `backend → main`, `ai-data → main` 통합 PR을 만듭니다. 해당 파트의 의도한 변경만 포함되는지 확인하고 다른 파트와의 연결도 검증합니다. PR 생성만으로 `main`에 반영되는 것은 아닙니다.
-- `main` 반영 후 공통 기준을 맞출 때는 `main → frontend/backend/ai-data` 동기화 PR을 사용합니다. 통합 브랜치를 강제 push·reset하지 않습니다.
+- `main` 반영 후 공통 기준을 맞출 때는 `main → frontend/backend/ai-data` 동기화 PR을 사용합니다. `ai-data`에 공통 변경을 반영한 뒤 `ai-data → ai-analysis`, `ai-data → ai-a2a` 동기화 PR로 트랙 기준을 맞춥니다. 통합 브랜치를 강제 push·reset하지 않습니다.
+- **`main → ai-data` 동기화 PR은 merge commit으로 병합합니다.** GitHub에서는 `Create a merge commit`, CLI에서는 `gh pr merge --merge`를 사용해 두 브랜치의 이력을 연결합니다.
 - 커밋·push·PR 생성·병합은 사람이 요청한 범위에서만 합니다. 문서·코드 수정 요청을 받았다는 이유로 자동 병합하지 않습니다. Actions를 실행시키는 push·PR은 4장에 따라 먼저 알립니다.
 
 ### main 최종 병합 담당자
@@ -237,7 +242,7 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 
 ### 공유 git 훅
 
-`.githooks/`의 훅이 위 규칙 일부를 강제합니다. GitHub Free라 서버 쪽 브랜치 보호가 없기 때문입니다. **현재 `pre-commit`·`pre-push`가 직접 커밋·push를 막는 브랜치는 `main`뿐**입니다. 파트 통합 브랜치에 직접 커밋·push하지 않는 규칙은 에이전트가 직접 지킵니다. `check-sync`는 `main`·브랜치명에서 읽은 파트 기준·추적 중인 원격 작업 브랜치를 비교하며, 이름 규칙 밖 파트는 1장에 따라 별도로 확인합니다. 클론마다 한 번 설치합니다.
+`.githooks/`의 훅이 위 규칙 일부를 강제합니다. GitHub Free라 서버 쪽 브랜치 보호가 없기 때문입니다. **현재 `pre-commit`·`pre-push`가 직접 커밋·push를 막는 브랜치는 `main`뿐**입니다. 파트·트랙 통합 브랜치에 직접 커밋·push하지 않는 규칙은 에이전트가 직접 지킵니다. `check-sync`는 `main`·브랜치명에서 읽은 파트 또는 트랙 기준(작업 브랜치명의 `analysis`→`ai-analysis`, `a2a`→`ai-a2a`)·추적 중인 원격 작업 브랜치를 비교하며, 이름 규칙 밖 파트는 1장에 따라 별도로 확인합니다. 클론마다 한 번 설치합니다.
 
 ```sh
 git config core.hooksPath .githooks
@@ -247,7 +252,7 @@ git config core.hooksPath .githooks
 | --- | --- |
 | `commit-msg` | 커밋 형식 위반(타입·범위 목록, 한글 설명, 50자, 마침표), AI 공동작성자 서명·"Generated with" 문구 |
 | `pre-commit` | `main` 직접 커밋, 비밀값·현업 자료·인계서·업무 파일 커밋(3장) |
-| `pre-push` | `main`으로 직접 push |
+| `pre-push` | `main` 직접 push 차단, 작업 브랜치의 푸시 대상 커밋을 Gitleaks로 검사 |
 | `post-checkout` | 막지 않음. 브랜치를 바꾸거나 만들 때 원격에 로컬에 없는 변경이 있으면 `[sync]` 경고를 보여 줌(`check-sync` 호출). 내용이 같은 커밋 차이는 제외 |
 | `check-sync --claude-gate` | Claude Code 전용(`.claude/settings.json`의 PreToolUse·PostToolUse). 원격의 새 변경에 `동기화` 답변을 받기 전까지 질문 도구 말고는 모두 막음. 답변은 ref·커밋별 유지, 10분마다 원격 재조회. 확인 실패는 안내만 함 |
 

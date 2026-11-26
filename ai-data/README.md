@@ -1,6 +1,11 @@
 # AI / Data
 
-엑셀 파싱·정규화와 AI/Data 처리 로직을 개발하는 영역입니다.
+엑셀 파싱·정규화와 AI/Data 처리 로직을 개발하는 영역입니다. 11/24부터 AI 고도화를 두 트랙으로 나눠 진행합니다.
+
+- **A2A·MCP 트랙(업무 자동화, AX)**: [`a2a/`](a2a/README.md), 통합 브랜치 `ai-a2a`
+- **분석·RAG 트랙**: [`analysis/`](analysis/README.md), 통합 브랜치 `ai-analysis`
+
+두 트랙은 코드와 의존성 파일(`requirements.txt`)을 따로 둡니다. 흐름은 `트랙 → ai-data → main`입니다.
 
 ## 담당 범위
 
@@ -30,6 +35,8 @@
 | `profile_loader.py` | `threshold_profile.json`을 읽고 검증한다. 단위는 `KRW_THOUSAND`(천원)만 받는다 |
 | `threshold_profile.json` | 갭 임계 프로파일 `SYN-01`(역할 B 소유). **합성 샘플용 가정**이며 현업 기준이 아니다 |
 | `evaluate_parser.py` | 정답표 기준 채점. `selfcheck`(파서 없이 자기 점검), `sweep`(임계 변화에 따른 지표) |
+| `a2a/` | AI 업무 자동화(AX) 트랙. 부서·경영기획 Agent(A2A), CellSure MCP 서버, AI Gateway(OpenAI 경유·가명화), 사람 확인 단계, 평가. 11/24 착수. 통합 브랜치는 `ai-a2a`. 셋업·구성·실행은 [`a2a/README.md`](a2a/README.md), 운영 설정은 [`a2a/docs/운영준비.md`](a2a/docs/운영준비.md) |
+| `analysis/` | AI 분석 파트(RAG 분석 에이전트·리포트·소명 검증). 11/24 착수. 통합 브랜치는 `ai-analysis`(폴더 이름은 `analysis`). 셋업과 구성은 `analysis/README.md`(공동 환경 PR 병합 후) |
 | `tests/` | 위 코드의 시험 |
 | `docs/` | 갭·오류 정의, 접점 I-1·I-3 합의, 합성 샘플 규칙, PM 수정 요청서(BE 전달용). 목록은 [docs/README.md](docs/README.md) |
 

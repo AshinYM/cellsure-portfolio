@@ -19,6 +19,7 @@ import com.g1_3.cellsure.domain.version.dto.DifferenceResponse;
  * - 같은 칸 = 행 의미 키 + 기간 시작·끝 + 값 유형(계획·실적·추정) + 값 종류가 같은 칸
  * - 의미 키가 없거나, 한쪽에서 같은 키가 두 번 이상 나오면 짝짓지 않는다(잘못된 차이를 내지 않으려고)
  * - 짝이 없는 칸은 반대쪽 null, delta null로 그대로 보여 준다
+ * - 짝지은 두 칸의 값이 같으면(delta 0) 결과에서 뺀다(UI-07 차이 표)
  * - 두 칸의 단위가 다르면 delta를 계산하지 않는다(D-05, D-18)
  */
 public final class VersionComparator {
@@ -52,6 +53,7 @@ public final class VersionComparator {
             }
         }
         return result.stream()
+                .filter(k -> !isUnchanged(k.difference()))
                 .sorted(Comparator.comparing(Keyed::businessKey, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(Keyed::difference, CELL_ORDER))
                 .map(Keyed::difference)
@@ -66,6 +68,11 @@ public final class VersionComparator {
         }
         List<ComparableCell> partners = other.get(key);
         return partners != null && partners.size() == 1 ? partners.getFirst() : null;
+    }
+
+    /** 차이 표라서 값이 같은 칸은 뺀다. 100과 100.00도 같은 값이라 signum으로 본다. */
+    private static boolean isUnchanged(DifferenceResponse d) {
+        return d.delta() != null && d.delta().signum() == 0;
     }
 
     private static DifferenceResponse difference(CellResponse left, CellResponse right) {

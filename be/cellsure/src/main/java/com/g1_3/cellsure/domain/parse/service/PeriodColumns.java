@@ -32,6 +32,14 @@ final class PeriodColumns {
     record PeriodColumn(int column, YearMonth month, ValueType blockKind) {
     }
 
+    /** 연도 블록의 연간 칸과 그 블록의 월 칸. 연간 칸이 월 합계와 같은지 본다(E14, FN-UP-05). */
+    record SumGroup(int totalColumn, List<Integer> monthColumns) {
+
+        SumGroup {
+            monthColumns = List.copyOf(monthColumns);
+        }
+    }
+
     private record BlockStart(int column, int year, ValueType kind) {
     }
 
@@ -60,6 +68,26 @@ final class PeriodColumns {
             columns.addAll(block);
         }
         return List.copyOf(columns);
+    }
+
+    /** 월 머리글을 1~12월로 읽은 블록마다 연간 칸(블록 첫 칸)과 월 칸. 머리글 경고는 read가 남긴다. */
+    static List<SumGroup> sumGroups(Sheet sheet, DataSheet layout) {
+        Row blockRow = sheet.getRow(layout.blockRow() - 1);
+        Row monthRow = sheet.getRow(layout.monthRow() - 1);
+        List<BlockStart> starts = blockStarts(blockRow);
+        if (monthRow == null) {
+            return List.of();
+        }
+        List<SumGroup> groups = new ArrayList<>();
+        for (int i = 0; i < starts.size(); i++) {
+            BlockStart start = starts.get(i);
+            int end = i + 1 < starts.size() ? starts.get(i + 1).column() : monthRow.getLastCellNum();
+            List<PeriodColumn> block = monthsOf(monthRow, start, end);
+            if (block.size() == MONTHS_PER_YEAR) {
+                groups.add(new SumGroup(start.column(), block.stream().map(PeriodColumn::column).toList()));
+            }
+        }
+        return List.copyOf(groups);
     }
 
     /** 월 이름(1~12)을 읽는다. 월이 아니면 빈 값. 답안지 경계 해석도 같은 규칙을 쓴다. */

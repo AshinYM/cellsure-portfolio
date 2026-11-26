@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 import uuid
 
+from build_backend import stage_validation_results
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -17,9 +19,18 @@ def main():
         with tempfile.TemporaryDirectory(prefix='cellsure-java21-') as temp:
             context = Path(temp)
             source = context / 'RuntimeProbe.java'
-            source.write_text('''public final class RuntimeProbe {
-  public static void main(String[] args) {
+            source.write_text('''import java.nio.file.Files;
+import java.nio.file.Path;
+
+public final class RuntimeProbe {
+  public static void main(String[] args) throws Exception {
     if (Runtime.version().feature() != 21) throw new IllegalStateException("Java 21 required");
+    Path results = Path.of(System.getenv("CELLSURE_VALIDATION_RESULTS_DIR"));
+    try (var files = Files.walk(results)) {
+      if (files.noneMatch(file -> file.toString().endsWith(".json") && Files.isRegularFile(file) && Files.isReadable(file))) {
+        throw new IllegalStateException("Readable validation report required");
+      }
+    }
     System.out.println("JAVA21_NONROOT_OK");
   }
 }
@@ -27,10 +38,11 @@ def main():
             subprocess.run(['javac', '--release', '21', str(source)], check=True)
             subprocess.run(['jar', '--create', '--file', str(context / 'app.jar'),
                             '--main-class', 'RuntimeProbe', '-C', str(context), 'RuntimeProbe.class'], check=True)
-            # Build from a jar-only context, excluding source files and local settings.
+            # Use the same validation-report input as the application runtime build.
             jar_context = context / 'image'
             jar_context.mkdir()
             shutil.copyfile(context / 'app.jar', jar_context / 'app.jar')
+            stage_validation_results(jar_context)
             subprocess.run(['docker', 'build', '--file', str(ROOT / 'infra/containers/backend.Dockerfile'),
                             '--tag', tag, str(jar_context)], check=True)
             uid = subprocess.run(['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'id', tag, '-u'], capture_output=True, text=True, check=True)
@@ -42,7 +54,7 @@ def main():
             assert result.stdout.strip() == 'JAVA21_NONROOT_OK', result.stdout
             report = {'checked_at': datetime.now(timezone.utc).isoformat(), 'java_major': 21,
                       'non_root_uid': 10001, 'read_only_rootfs': True, 'network_disabled': True,
-                      'scope': 'synthetic jar only; actual Spring Boot/Gradle project not yet present'}
+                      'validation_reports_readable': True, 'scope': 'synthetic Java runtime probe'}
             out = ROOT / '.cache/infra/java-runtime-validation.json'
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(json.dumps(report, indent=2) + '\n')
