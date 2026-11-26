@@ -12,13 +12,14 @@
 |---|---|---|
 | Python | **3.11.x** | AI/벡터DB 패키지 호환성 기준 버전 |
 | 벡터 DB | **Chroma (로컬 영속)** | `PersistentClient`, 영속 경로 `.chroma/` (Git 제외) |
-| 임베딩 모델 | `text-embedding-3-small` *(개발 기본값)* | **미결** — 합성 소명 ~20건으로 `small` vs `large` 비교 시험 후 팀 확정 |
-| LLM 모델 | `gpt-4o-mini` *(개발 기본값)* | **미결** — `4o-mini` vs `4o` 비교 시험 후 팀 확정 (Structured Output, 테스트/CI는 Mock) |
+| 임베딩 모델 | **`text-embedding-3-large`** | **확정** — P1 확인 세트 합격(`#391`, `cause_only` + `raw_d045`, F1 `0.9091`, FP `0`, 오병합 `0`) |
+| LLM 모델 | **`gpt-4o`** | **확정** — Structured Output 태깅·정성 요약 (테스트/CI는 100% Mock) |
 
 ### 금액·수치 규칙 요약 (상세: `AGENTS.md` 3장)
 - **저장·계산:** 천원(`KRW_THOUSAND`) **정수(`int`) 전용** (`contracts.py` 금액 필드 = `int`). `Decimal`은 비율·증감률 계산에만 사용(`float` 금지).
 - **억원 변환:** 리포트 표시 시점에만 Python 변환(`1억 = 100,000천원`). 소명 텍스트 금액(`"30억"`)도 추출 단계에서 천원 정수(`3,000,000`)로 바꾼 뒤 Python 합산.
 - **검증 오차:** 천원 정수 간 검증은 **정확 일치**, 답안지(억원) 대조 시에만 소수 둘째 자리 반올림 + 허용 오차 **`±0.01억원`(= `±1,000천원`)**.
+- **③ 정성 요약 입력 한계:** 금액·비율·건수는 payload 구성에서 제외하고 출력은 `verify_qualitative_bullets`로 차단한다(2중). 단 `title`·`common_cause` 안의 숫자 제거는 태깅 프롬프트 지시에 의존하며(확인 세트 `diag_normalized_cause_leaks` 1/20), `org_names`는 설계상 전달하고 출력 검증도 조직명은 검사하지 않는다. 실데이터 전환 전 입력 단계 점검 대상.
 
 ---
 
@@ -73,5 +74,6 @@ ai-data/analysis/
 ├── vector_store.py           # [담당 B] Chroma 로컬 영속 적재/검색 (9개 메타데이터)
 ├── reason_tagger_cluster.py  # [담당 B] P1: #tagging + 유사도 클러스터링 + 공통 패턴
 ├── report_r_builder.py       # [담당 B] P1: 전사 리포트(R) 3단 레이아웃 조립
+├── reconcile/                # [P2 소명 검증] amount_parser.py(담당 A): 소명 본문 금액을 정규식으로 찾아 천원 정수로
 └── tests/                    # [공동] pytest 기반 100% Mock 자동 테스트 (수치 환각 0% 검증)
 ```

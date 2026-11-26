@@ -415,8 +415,8 @@ def test_v2c_rejects_tampered_cache_and_v2_label_mismatch(v2_dataset, monkeypatc
     bad_preds = [
         {
             "doc_id": t.doc_id,
-            "primary_tag": evaluator.ReasonTag.OTHER.value if idx == 0 else t.primary_tag.value,
-            "impact_nature": t.impact_nature.value,
+            "primary_tag": evaluator.ReasonTag.OTHER.name if idx == 0 else t.primary_tag.name,
+            "impact_nature": t.impact_nature.name,
             "needs_followup": t.needs_followup,
         }
         for idx, t in enumerate(taggings)
@@ -424,6 +424,19 @@ def test_v2c_rejects_tampered_cache_and_v2_label_mismatch(v2_dataset, monkeypatc
     v2_path.write_text(json.dumps({"discovery": {"results": [{"predictions": bad_preds}]}}, ensure_ascii=False), encoding="utf-8")
     with pytest.raises(ValueError, match="문서별 예측 라벨과 일치하지 않습니다"):
         evaluator.verify_v2c_tagging_cache(taggings_raw, taggings, good_sha, v2_path)
+
+    # 3) 정상 캐시와 실제 저장 형식(.name)의 기록 예측이 일치하면 통과 (버그 .value 복구 시 RED)
+    good_preds = [
+        {
+            "doc_id": t.doc_id,
+            "primary_tag": t.primary_tag.name,
+            "impact_nature": t.impact_nature.name,
+            "needs_followup": t.needs_followup,
+        }
+        for t in taggings
+    ]
+    v2_path.write_text(json.dumps({"discovery": {"results": [{"predictions": good_preds}]}}, ensure_ascii=False), encoding="utf-8")
+    evaluator.verify_v2c_tagging_cache(taggings_raw, taggings, good_sha, v2_path)
 
 
 def test_v2c_holdout_execute_enforces_selection_hashes_and_single_run(v2_dataset, mock_v2_client, monkeypatch):
@@ -450,3 +463,58 @@ def test_v2c_holdout_execute_enforces_selection_hashes_and_single_run(v2_dataset
 
     with pytest.raises(ValueError, match="이미 기록되어 있습니다"):
         evaluator.run_v2c_holdout_execute(v2c_path, v2_dataset, "tag_nature", "raw_d045", use_mock=True)
+
+
+def test_v2d_pre_registration_and_tamper_guard(tmp_path):
+    v2d_path = tmp_path / "recorded_runs_v2d.json"
+    payload = evaluator.write_v2d_pre_registration(v2d_path)
+    pre = payload["pre_registration"]
+    assert pre["base_commit"] == "06e158d"
+    assert pre["expected_calls"] == 3
+    assert pre["selected_configuration"]["llm_model"] == "gpt-4o"
+    assert pre["selected_configuration"]["embedding_model"] == "text-embedding-3-large"
+    assert pre["selected_configuration"]["text_variant"] == "cause_only"
+    assert pre["selected_configuration"]["threshold_candidate"] == "raw_d045"
+    assert pre["selected_configuration"]["distance_threshold"] == 0.45
+    assert pre["selected_configuration"]["mean_center"] is False
+    assert "사후 선택" in pre["selection_disclosure"]
+    assert "EXP_202610_ORG_SALES_OPEX_05" in pre["selection_disclosure"]
+    assert "열람하지 않았음" in pre["holdout_not_inspected"]
+    assert payload["holdout"] is None
+
+    with pytest.raises(FileExistsError):
+        evaluator.write_v2d_pre_registration(v2d_path)
+
+    tampered = json.loads(v2d_path.read_text(encoding="utf-8"))
+    tampered["pre_registration"]["expected_calls"] = 99
+    v2d_path.write_text(json.dumps(tampered, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ValueError, match="사전 고정 스냅샷"):
+        evaluator.read_v2d_registration(v2d_path)
+
+
+def test_v2d_holdout_execute_uses_prod_defaults_and_enforces_hashes_and_single_run(
+    v2_dataset, mock_v2_client, monkeypatch
+):
+    hashes = {name: hashlib.sha256((v2_dataset / name).read_bytes()).hexdigest() for name in evaluator.HOLDOUT_HASHES}
+    v2d_path = v2_dataset / "recorded_runs_v2d.json"
+    # 해시 불일치 시 차단
+    evaluator.write_v2d_pre_registration(v2d_path)
+    with pytest.raises(ValueError, match="SHA-256 불일치"):
+        evaluator.run_v2d_holdout_execute(v2d_path, v2_dataset, use_mock=True)
+
+    # 정상 해시로 사전 고정 재생성 후 1회 실행
+    v2d_path.unlink()
+    monkeypatch.setattr(evaluator, "HOLDOUT_HASHES", hashes)
+    evaluator.write_v2d_pre_registration(v2d_path)
+    result = evaluator.run_v2d_holdout_execute(v2d_path, v2_dataset, use_mock=True)
+    assert result["holdout"]["llm_model"] == "gpt-4o"
+    assert result["holdout"]["embedding_model"] == "text-embedding-3-large"
+    assert result["holdout"]["text_variant"] == "cause_only"
+    assert result["holdout"]["threshold_candidate"] == "raw_d045"
+    assert result["holdout"]["distance_threshold"] == 0.45
+    assert result["holdout"]["mean_center"] is False
+    assert result["holdout"]["usage"]["total"]["calls"] == 3
+
+    # 2회차 재실행 차단
+    with pytest.raises(ValueError, match="이미 기록되어 있습니다"):
+        evaluator.run_v2d_holdout_execute(v2d_path, v2_dataset, use_mock=True)
