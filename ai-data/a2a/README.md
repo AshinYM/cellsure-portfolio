@@ -124,7 +124,7 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<평가용 키> AX_MODEL
 - Agent는 그 사용자 권한으로 BE를 부른다. 권한 확인은 프롬프트가 아니라 BE가 한다. MCP 서버는 요청 헤더 `X-CellSure-User`(개발용)를 BE `X-User-Id`로 넘긴다. 사내망에서는 MCP 입구가 사내 IdP(OIDC) 토큰을 검사하고(13단계), BE는 CELL-198 조회 전용 서비스 대리 인증으로 부른다(15단계).
 - 숫자는 도구 결과를 그대로 쓴다. 모델이 계산하거나 지어내지 않게 지침에 적는다.
 - **확정 도구는 MCP에 두지 않는다.** Agent는 `propose_*`로 확인 대기만 만들고, 확정은 사람이 `confirm_cli`(이후 FE)로 한다. 확인 대기 기록(`var/pending.sqlite`, git 제외)에 Agent 원안·사람이 확정한 내용·확정자·BE 결과가 함께 남는다.
-- **실데이터는 가명화·검수 뒤에만 OpenAI API로 보낸다(11/25 PM 결정, 기획서 M6-7·9.2).** Gateway의 데이터 등급 기본값은 `REAL`이고, 운영은 `AX_REAL_EXTERNAL=masked`로 가명화해 보낸다. 보내기 직전 가명 목록의 이름이 남아 있으면 보내지 않는다. 요청 헤더로 등급을 낮출 수 없다. 코드에 남은 로컬 모델 경로(`AX_LOCAL_BASE_URL`)는 폐기 대상이고 제거는 후속이다. 호출 기록(`var/gateway.jsonl`)에 프롬프트 내용은 남기지 않는다.
+- **실데이터는 가명화·검수 뒤에만 OpenAI API로 보낸다(11/25 PM 결정, 기획서 M6-7·9.2).** Gateway의 데이터 등급 기본값은 `REAL`이고, 운영은 `AX_REAL_EXTERNAL=masked`로 가명화해 보낸다. 보내기 직전 가명 목록의 이름이 남아 있으면 보내지 않는다. 요청 헤더로 등급을 낮출 수 없다. 로컬 모델 경로(`AX_LOCAL_BASE_URL`)는 11/26 코드에서 없앴다. 가명화가 꺼져 있으면 실데이터는 거절(503 `real_data_not_allowed`)한다. 호출 기록(`var/gateway.jsonl`)에 프롬프트 내용은 남기지 않는다.
 - **A2A는 알림·요청만, 상태 변경은 MCP·BE로만.** 기능 Agent마다 쓸 수 있는 MCP 도구를 목록으로 제한한다(예: 소명 검토 Agent는 조회 3개 + `propose_review_decision`).
 - **부서 Agent는 자기 부서 원장의 버전만 받는다.** 다른 부서 버전 요청은 BE를 부르기 전에 거절한다. 사업부코드는 실제 형식 코드라 Git에 넣지 않고 실행 때 등록부(`var/departments.json`)로만 만든다.
 - 현업 원본·합성 데이터 파일·API 키를 이 폴더에 두지 않는다.
