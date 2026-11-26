@@ -40,6 +40,23 @@
         order by agent_proposal_id
     </select>
 
+    <!-- 확정 이벤트(CELL-200 Q4). 본문·요약은 내지 않는다. 결정 값과 ID만 jsonb에서 꺼낸다. -->
+    <select id="findDecidedAfter" resultType="com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository$ProposalEventRow">
+        select agent_proposal_id, agent_proposal_kind, agent_proposal_status, owner_app_user_id,
+               decided_by_app_user_id, document_version_id, collection_cycle_id, agent_proposal_decided_at,
+               agent_proposal_final_payload ->> 'decision' as decision,
+               case when agent_proposal_result ->> 'gap_reason_id' ~ '^[0-9]+$'
+                    then (agent_proposal_result ->> 'gap_reason_id')::bigint end as gap_reason_id,
+               case when agent_proposal_kind = 'AGGREGATE_DECISION'
+                    then jsonb_path_query_array(agent_proposal_final_payload, '$.blockers[*].ledger_id')::text
+               end as blocker_ledger_ids
+        from agent_proposals
+        where agent_proposal_decided_at is not null
+        <if test="after != null">and agent_proposal_decided_at &gt; #{after}</if>
+        order by agent_proposal_decided_at, agent_proposal_id
+        limit #{limit}
+    </select>
+
     <update id="decide">
         update agent_proposals
         set agent_proposal_status = #{status}, decided_by_app_user_id = #{decidedBy},

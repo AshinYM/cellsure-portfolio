@@ -43,6 +43,10 @@ import tools.jackson.databind.json.JsonMapper;
  * 알림 전용 키(CELL-205, API-NT-04·05, 11/26 PM): cellsure.auth.notification-services에 적힌 이름의 키는
  * 알림 중계 두 경로만 쓴다. 사용자를 대신하지 않으므로 X-On-Behalf-Of를 받지 않는다.
  * 다른 서비스 키는 알림 중계 경로를 쓸 수 없다(403). 사람 세션은 SecurityConfig가 역할로 막는다(403).
+ *
+ * 확정 이벤트 조회(CELL-200 Q4, 11/26 PM): 알림 전용이 아닌 서비스 키는 GET /api/v1/agent-proposals/events를
+ * 사용자 대신 없이 부를 수 있다. AX가 사람이 FE에서 확정한 제안을 알아 A2A 후속을 보내기 위해서다.
+ * 내용 없이 ID·종류·결과만 돌려준다. 사람 세션은 SecurityConfig가 역할로 막는다(403).
  */
 class ServiceDelegationFilter extends OncePerRequestFilter {
 
@@ -58,6 +62,10 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
     /** 알림 중계기에게만 주는 권한. 알림 중계 경로는 이 권한만 들어온다(SecurityConfig). */
     static final String RELAY_ROLE = "NOTIFICATION_RELAY";
 
+    static final String EVENTS_PATH = "/api/v1/agent-proposals/events";
+    /** 확정 이벤트를 읽는 서비스에게만 주는 권한(SecurityConfig). */
+    static final String EVENTS_ROLE = "AGENT_PROPOSAL_EVENTS";
+
     private static final Logger log = LoggerFactory.getLogger(ServiceDelegationFilter.class);
 
     record DelegatedUser(long appUserId, String service) implements AuthenticatedUser {
@@ -65,6 +73,10 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
 
     /** 알림 중계기. 사용자가 아니므로 AuthenticatedUser가 아니다(@CurrentUserId를 쓰는 API는 401). */
     record NotificationRelay(String service) {
+    }
+
+    /** 확정 이벤트 조회. 사용자가 아니므로 AuthenticatedUser가 아니다. */
+    record ProposalEventReader(String service) {
     }
 
     private final Map<String, byte[]> keyHashes;
@@ -154,6 +166,10 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
             reject(response, ErrorCode.FORBIDDEN, "알림 전용 서비스 키가 아닙니다.");
             return;
         }
+        if (EVENTS_PATH.equals(request.getRequestURI())) {
+            events(request, response, chain, service.get());
+            return;
+        }
         boolean proposal = HttpMethod.POST.matches(request.getMethod()) && PROPOSAL_PATH.equals(request.getRequestURI());
         if (!HttpMethod.GET.matches(request.getMethod()) && !proposal) {
             reject(response, ErrorCode.FORBIDDEN, "서비스 계정은 조회만 할 수 있습니다.");
@@ -188,6 +204,23 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
         log.info("알림 중계: service={} {} {}", service, request.getMethod(), request.getRequestURI());
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 new NotificationRelay(service), null, List.of(new SimpleGrantedAuthority("ROLE_" + RELAY_ROLE))));
+        chain.doFilter(request, response);
+    }
+
+    /** 확정 이벤트 조회: GET 하나, 사용자 대신 없이 */
+    private void events(HttpServletRequest request, HttpServletResponse response, FilterChain chain, String service)
+            throws ServletException, IOException {
+        if (!HttpMethod.GET.matches(request.getMethod())) {
+            reject(response, ErrorCode.FORBIDDEN, "서비스 계정은 조회만 할 수 있습니다.");
+            return;
+        }
+        if (request.getHeader(USER_HEADER) != null) {
+            reject(response, ErrorCode.FORBIDDEN, "확정 이벤트 조회는 사용자를 대신하지 않습니다.");
+            return;
+        }
+        log.info("확정 이벤트 조회: service={}", service);
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                new ProposalEventReader(service), null, List.of(new SimpleGrantedAuthority("ROLE_" + EVENTS_ROLE))));
         chain.doFilter(request, response);
     }
 

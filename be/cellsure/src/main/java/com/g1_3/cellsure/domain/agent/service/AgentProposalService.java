@@ -10,6 +10,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.g1_3.cellsure.domain.agent.dto.AgentProposalEventResponse;
 import com.g1_3.cellsure.domain.agent.dto.AgentProposalRequests;
 import com.g1_3.cellsure.domain.agent.dto.AgentProposalResponse;
 import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository;
@@ -133,6 +134,21 @@ public class AgentProposalService {
 
     public List<AgentProposalResponse> list(long actorId, String status) {
         return proposals.findByOwner(actorId, status).stream().map(AgentProposalResponse::from).toList();
+    }
+
+    static final int EVENTS_DEFAULT_LIMIT = 100;
+    static final int EVENTS_MAX_LIMIT = 500;
+
+    /**
+     * 확정 이벤트(CELL-200 Q4): 결정된 제안을 결정 시각 순으로. 서비스(AX)가 사용자 대신 없이 읽는다.
+     * decided_after보다 늦게 결정된 것만(같은 시각은 빼므로 AX는 마지막 시각을 조금 겹쳐 묻고 ID로 거른다).
+     */
+    public List<AgentProposalEventResponse> events(OffsetDateTime decidedAfter, Integer limit) {
+        int size = limit == null ? EVENTS_DEFAULT_LIMIT : limit;
+        if (size < 1 || size > EVENTS_MAX_LIMIT) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "limit는 1~" + EVENTS_MAX_LIMIT + "입니다.");
+        }
+        return proposals.findDecidedAfter(decidedAfter, size).stream().map(AgentProposalEventResponse::from).toList();
     }
 
     public AgentProposalResponse get(long actorId, long id) {

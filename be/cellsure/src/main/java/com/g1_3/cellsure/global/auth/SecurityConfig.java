@@ -57,6 +57,9 @@ public class SecurityConfig {
                         // 알림 중계(API-NT-04·05)는 알림 전용 서비스 키만. 사람 세션은 로그인했어도 403(CELL-205).
                         .requestMatchers(ServiceDelegationFilter.OUTBOX_PATH, ServiceDelegationFilter.DELIVERY_PATH)
                         .hasRole(ServiceDelegationFilter.RELAY_ROLE)
+                        // 확정 이벤트(CELL-200 Q4)는 서비스 키만. 사람은 자기 제안을 /agent-proposals로 본다.
+                        .requestMatchers(ServiceDelegationFilter.EVENTS_PATH)
+                        .hasRole(ServiceDelegationFilter.EVENTS_ROLE)
                         .anyRequest().authenticated())
                 .oauth2Login(login -> login
                         // 명세 경로: GET /api/v1/auth/google, GET /api/v1/auth/google/callback
