@@ -11,7 +11,6 @@ from starlette.testclient import TestClient
 from cellsure_ax import gateway as gw
 
 EXTERNAL = gw.Upstream("EXTERNAL", "https://api.openai.com/v1", "sk-real", "gpt-5.4-mini")
-LOCAL = gw.Upstream("LOCAL", "http://127.0.0.1:11434/v1", "local", "qwen2.5:7b")
 KEYS = {"k-dept": {"agent": "dept-agent", "rpm": 2}}
 BODY = {"model": "ax-default", "messages": [{"role": "user", "content": "조직B 2월 실적 382,485천원"}]}
 
@@ -27,11 +26,11 @@ class GatewayTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.sent = []
 
-    def client(self, data_class="SYNTHETIC", local=LOCAL, clock=None):
+    def client(self, data_class="SYNTHETIC", clock=None):
         async def forward(upstream, payload):
             self.sent.append((upstream.name, payload["model"]))
             return 200, {"model": payload["model"], "choices": [], "usage": {"prompt_tokens": 5, "completion_tokens": 3}}
-        g = gw.Gateway(KEYS, data_class, EXTERNAL, local, forward=forward, **({"clock": clock} if clock else {}))
+        g = gw.Gateway(KEYS, data_class, EXTERNAL, forward=forward, **({"clock": clock} if clock else {}))
         return TestClient(gw.create_app(g))
 
     def post(self, client, key="k-dept", headers=None, body=BODY):
@@ -45,23 +44,20 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(self.sent, [("EXTERNAL", "gpt-5.4-mini")])
         self.assertEqual(r.json()["model"], "ax-default")
 
-    def test_실데이터는_로컬로만_간다(self):
-        self.post(self.client("REAL"))
+    def test_실데이터는_가명화가_꺼져_있으면_거절하고_보내지_않는다(self):
+        # 가명화해 보내는 경로는 test_pseudonym. 로컬 모델 경로는 11/25 PM 결정으로 없앴다
+        r = self.post(self.client("REAL"))
 
-        self.assertEqual(self.sent, [("LOCAL", "qwen2.5:7b")])
-
-    def test_실데이터인데_로컬이_없으면_거절하고_외부로_보내지_않는다(self):
-        r = self.post(self.client("REAL", local=None))
-
-        self.assertEqual((r.status_code, r.json()["error"]["code"]), (503, "local_model_unavailable"))
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (503, "real_data_not_allowed"))
         self.assertEqual(r.headers["x-should-retry"], "false")   # 클라이언트가 같은 거절을 다시 받지 않게
         self.assertEqual(self.sent, [])
 
     def test_요청으로_등급을_올릴_수는_있지만_낮출_수는_없다(self):
-        self.post(self.client("SYNTHETIC"), headers={"X-Data-Class": "REAL"})
-        self.post(self.client("REAL"), headers={"X-Data-Class": "SYNTHETIC"})
+        up = self.post(self.client("SYNTHETIC"), headers={"X-Data-Class": "REAL"})
+        down = self.post(self.client("REAL"), headers={"X-Data-Class": "SYNTHETIC"})
 
-        self.assertEqual([route for route, _ in self.sent], ["LOCAL", "LOCAL"])
+        self.assertEqual((up.status_code, down.status_code), (503, 503))   # 둘 다 실데이터로 보고 거절
+        self.assertEqual(self.sent, [])
 
     def test_키가_틀리면_401이고_모델_이름은_별칭만_받는다(self):
         c = self.client()
