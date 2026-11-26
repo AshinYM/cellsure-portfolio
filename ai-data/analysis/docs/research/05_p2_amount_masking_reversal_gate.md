@@ -6,7 +6,7 @@
 - **라벨링(§2)**: 계정 증감 방향과 손익 유불리 분리, 숫자 없는 상위 소계 판별, `structural_cue`(30자 원문 인용)를 판정 필드 앞에 배치, Few-shot 6종.
 - **후처리(§3)**: Envelope(`refusal`/`max_tokens`) 선검사, 1:1 전단사, 부모 참조·순환 차단, `△`/`(…)` 음수 vs `INCREASE` → `REJECT_SIGN_DIRECTION_CONFLICT`, 최종 부호 1회 적용.
 - **역분개 어휘 게이트(§4)**: K-IFRS 3계층(일반 일회성 하드 차단 → 직결 복합구 → 시점·행위 동시 출현) + 부정어 차단. `PRIOR_MONTH_ACCRUAL_TRUEUP`은 `MISSING_RECOVERY_MONTH` 면제, 혼재 시 `CONFLICT_MIXED_ACCOUNTING_REVIEW`.
-- **담당**: §0~§3 = F5 `reconcile/`(담당 A), §4 = F6 `audit/`(담당 B).
+- **담당**: F5 `reconcile/` 중 금액 파서·leaf 합산·상태 판정·보완 질문은 담당 A, 마스킹·LLM 라벨링(§2)·1:1 검증·부호 충돌 차단(§3)은 담당 B(`masking.py`·`labeling.py`). §4 어휘 게이트는 공용 `gates.py`(담당 B)로 두고 F5 단계 2와 F6 `audit/`가 함께 쓴다.
 
 **이식 시 수정 (함정)**
 - P2 F5·F6은 `03_p2_reconciliation_rag_audit.md`보다 이 문서를 우선한다(03은 LLM 직접 추출·허용 오차 판정 기반의 확정 전 설계).

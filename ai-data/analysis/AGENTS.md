@@ -78,8 +78,10 @@
 ## 4. 2인 병렬 작업 · 충돌 방지 규칙
 
 1. **작업 영역 분리:**
-   - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트, **P2 F5 `reconcile/`·`tests/reconcile/`**
-   - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **P2 F6 `audit/`·`tests/audit/`, `report_r_prime_builder.py`**
+   - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트, **P2 F5 `reconcile/` 패키지 소유**(금액 파서·leaf 합산·상태 판정·보완 질문)·`tests/reconcile/`
+   - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **P2 `reconcile/masking.py`·`reconcile/labeling.py`**(금액 마스킹, LLM 프롬프트·응답 스키마, 1:1 검증·부호 충돌 차단 — `reconcile/` 안에 PR로 추가), **P2 F6 `audit/`·`tests/audit/`, 공용 `gates.py`, `report_r_prime_builder.py`**
+   - **`4.6.6`(`CELL-191`) 분담:** 담당 A = 도구 래퍼·권한·승인본 연동 + 계층 A 오프라인 테스트 / 담당 B = 단일 Agent 라우팅(`DEFERRED_DEPENDENCY`) + Placeholder·Half-ULP 사후 검증기 + 25~28문항 평가
+   - **예외:** 4번의 `mock_data/p2_*_eval/`·`mock_data/p2_*_eval_holdout/` 폴더는 각 세트 제작자가 소유합니다.
    - **공동 합의 파일:** `contracts.py`, `llm_client.py` (변경 시 상대방과 먼저 합의, `contracts.py`는 아래 3번 예외 참고)
 2. **브랜치 · PR · 결함 기록:**
    - 개인 작업은 `origin/ai-analysis`에서 `feat/CELL-번호-analysis-작업명`(Jira 티켓 미지정 시 `feat/analysis-작업명`) 브랜치를 따서 작업하고 `ai-analysis`로 PR합니다. (`feat/ai-data-analysis-...` 형식은 훅이 `ai-data` 파트로 읽으므로 사용하지 않습니다.)
@@ -87,9 +89,11 @@
    - 테스트·빌드 실패나 실행 환경/동작 오류를 찾아 고쳤을 때는 루트 `AGENTS.md` 10장에 따라 `docs/결함조치/ai-data.md`에 기록하고 같은 PR에 올립니다.
    - 커밋·푸시·PR 생성은 사람이 요청했을 때만 실행합니다.
 3. **P2 패키지 경계 (`CELL-207`, 서로 기다리지 않기 위한 규칙):**
-   - `reconcile/`(F5)와 `audit/`(F6)는 서로 import하지 않습니다. 공용 모듈(`contracts.py`·`llm_client.py`·`data_adapter.py`·`vector_store.py`)만 참조하고, 두 패키지를 함께 import하는 곳은 `report_r_prime_builder.py` 하나뿐입니다.
+   - `reconcile/`(F5)와 `audit/`(F6)는 서로 import하지 않습니다. 공용 모듈(`contracts.py`·`llm_client.py`·`data_adapter.py`·`vector_store.py`·`gates.py`)만 참조하고, 두 패키지를 함께 import하는 곳은 `report_r_prime_builder.py` 하나뿐입니다.
+   - `gates.py`에는 F5·F6이 함께 쓰는 순수 함수(전월 추정 역분개 어휘 게이트 등)만 둡니다. 다른 분석 모듈을 import하지 않습니다.
    - 각 패키지는 `__init__.py`에 공개 함수 하나만 노출합니다. 패키지 밖에서는 그 함수와 `contracts.py` 타입만 씁니다.
    - F5 → F6·R' 경계 타입은 `MentionedAmountItem`·`ReconciliationSummary`입니다. 상대 구현을 기다리지 말고 이 타입으로 만든 fixture로 개발·테스트합니다.
+   - F5 안의 `labeling.py`(B) → 정산(A) 경계도 `tuple[MentionedAmountItem, ...]`로 고정합니다. `labeling.py`는 Envelope 선검사·1:1 전단사·부모 참조·순환·부호 충돌 검사를 마친 항목만 돌려주고, 담당 A는 이 타입 fixture로 정산을 개발합니다.
    - 패키지 안에서만 쓰는 타입(LLM 응답 스키마, 내부 거절 코드 등)은 패키지 안에 둡니다. `contracts.py`에는 패키지 밖으로 나가는 타입만 둡니다.
    - `contracts.py`에 **기본값 있는 필드를 추가만** 하는 변경은 상대에게 알리고 바로 진행합니다(승인 대기 없음). 기존 필드 삭제·이름·의미 변경은 먼저 합의합니다.
    - 패키지 안의 PR 리뷰는 경계(계약·import)와 1·2장 보안·비용 규칙만 확인합니다. 리뷰를 기다리는 동안 자기 브랜치에서 다음 작업을 이어 갑니다.
@@ -97,6 +101,8 @@
    - 개발 세트는 각자 자기 기능용으로 만듭니다: 담당 A → `mock_data/p2_f5_eval/`, 담당 B → `mock_data/p2_f6_eval/`.
    - 확인 세트는 상대 기능용으로 만들어 줍니다: 담당 A → `mock_data/p2_f6_eval_holdout/`, 담당 B → `mock_data/p2_f5_eval_holdout/` (각각 `MANIFEST.sha256` 포함).
    - 구현자는 자기 기능의 확인 세트 내용을 열지 않고 해시만 확인합니다. 확인 세트는 사전 고정 후 1회만 실행합니다.
+   - F5는 담당 B도 `masking.py`·`labeling.py`를 구현하므로 F5 확인 세트(B 제작)는 완전 미열람이 아닙니다. 담당 B는 확인 세트를 해시 고정 후 수정하지 않고, 확인 세트 문장을 프롬프트·Few-shot에 쓰지 않습니다.
+5. **테스트 폴더:** `tests/reconcile/`·`tests/audit/` 하위 폴더에는 `__init__.py` 없이 파일명 접두사를 붙입니다(`test_reconcile_*.py`, `test_audit_*.py`). 같은 파일명이 생기면 pytest 수집이 충돌하기 때문입니다. 신규 파일부터 적용하고, 기존 `tests/test_*.py` 이동은 별도로 합니다.
 
 ---
 
