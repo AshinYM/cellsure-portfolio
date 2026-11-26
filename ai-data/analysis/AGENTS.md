@@ -78,14 +78,25 @@
 ## 4. 2인 병렬 작업 · 충돌 방지 규칙
 
 1. **작업 영역 분리:**
-   - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트
-   - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`
-   - **공동 합의 파일:** `contracts.py`, `llm_client.py` (변경 시 상대방과 먼저 합의)
+   - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트, **P2 F5 `reconcile/`·`tests/reconcile/`**
+   - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **P2 F6 `audit/`·`tests/audit/`, `report_r_prime_builder.py`**
+   - **공동 합의 파일:** `contracts.py`, `llm_client.py` (변경 시 상대방과 먼저 합의, `contracts.py`는 아래 3번 예외 참고)
 2. **브랜치 · PR · 결함 기록:**
    - 개인 작업은 `origin/ai-analysis`에서 `feat/CELL-번호-analysis-작업명`(Jira 티켓 미지정 시 `feat/analysis-작업명`) 브랜치를 따서 작업하고 `ai-analysis`로 PR합니다. (`feat/ai-data-analysis-...` 형식은 훅이 `ai-data` 파트로 읽으므로 사용하지 않습니다.)
    - `ai-analysis`·`ai-data`·`main`에 직접 커밋·푸시하지 않습니다.
    - 테스트·빌드 실패나 실행 환경/동작 오류를 찾아 고쳤을 때는 루트 `AGENTS.md` 10장에 따라 `docs/결함조치/ai-data.md`에 기록하고 같은 PR에 올립니다.
    - 커밋·푸시·PR 생성은 사람이 요청했을 때만 실행합니다.
+3. **P2 패키지 경계 (`CELL-207`, 서로 기다리지 않기 위한 규칙):**
+   - `reconcile/`(F5)와 `audit/`(F6)는 서로 import하지 않습니다. 공용 모듈(`contracts.py`·`llm_client.py`·`data_adapter.py`·`vector_store.py`)만 참조하고, 두 패키지를 함께 import하는 곳은 `report_r_prime_builder.py` 하나뿐입니다.
+   - 각 패키지는 `__init__.py`에 공개 함수 하나만 노출합니다. 패키지 밖에서는 그 함수와 `contracts.py` 타입만 씁니다.
+   - F5 → F6·R' 경계 타입은 `MentionedAmountItem`·`ReconciliationSummary`입니다. 상대 구현을 기다리지 말고 이 타입으로 만든 fixture로 개발·테스트합니다.
+   - 패키지 안에서만 쓰는 타입(LLM 응답 스키마, 내부 거절 코드 등)은 패키지 안에 둡니다. `contracts.py`에는 패키지 밖으로 나가는 타입만 둡니다.
+   - `contracts.py`에 **기본값 있는 필드를 추가만** 하는 변경은 상대에게 알리고 바로 진행합니다(승인 대기 없음). 기존 필드 삭제·이름·의미 변경은 먼저 합의합니다.
+   - 패키지 안의 PR 리뷰는 경계(계약·import)와 1·2장 보안·비용 규칙만 확인합니다. 리뷰를 기다리는 동안 자기 브랜치에서 다음 작업을 이어 갑니다.
+4. **P2 평가 세트 (구현자 미열람 원칙):**
+   - 개발 세트는 각자 자기 기능용으로 만듭니다: 담당 A → `mock_data/p2_f5_eval/`, 담당 B → `mock_data/p2_f6_eval/`.
+   - 확인 세트는 상대 기능용으로 만들어 줍니다: 담당 A → `mock_data/p2_f6_eval_holdout/`, 담당 B → `mock_data/p2_f5_eval_holdout/` (각각 `MANIFEST.sha256` 포함).
+   - 구현자는 자기 기능의 확인 세트 내용을 열지 않고 해시만 확인합니다. 확인 세트는 사전 고정 후 1회만 실행합니다.
 
 ---
 
@@ -97,8 +108,12 @@
 | --- | --- | --- |
 | 01 | `docs/research/01_p1_report_tagging_clustering.md` | P1 태깅·클러스터링·전사/국소 판별·리포트 R(슬롯 바인딩·사후 검증)을 새로 설계하거나 크게 바꿀 때 |
 | 02 | `docs/research/02_calendar_baseline_synthetic.md` | 비교 기준 제안 룰, 한국형 캘린더(명절 이동·영업일수), 일평균 보정, 합성 소명 데이터를 다룰 때 |
-| 03 | `docs/research/03_p2_reconciliation_rag_audit.md` | P2 소명 금액 정합성(추출→정산), RAG 반복 감사, 소명 입력 템플릿, Golden 정답표를 작업할 때 |
+| 03 | `docs/research/03_p2_reconciliation_rag_audit.md` | P2 RAG 반복 감사 규칙, 소명 입력 템플릿, Golden 정답표(`TC-01`~`TC-12`)를 작업할 때 (금액 추출·마스킹·라벨링·역분개 게이트는 05 우선) |
 | 04 | `docs/research/04_p3_plan_challenge_whatif.md` | P3 차년도 계획 적정성 검증, 챌린지 Red Flags, What-if 시뮬레이터를 작업할 때 |
+| 05 | `docs/research/05_p2_amount_masking_reversal_gate.md` | P2 금액 추출·`DOC_nn:AMT_nn` 마스킹·LLM 구조 라벨링·1:1 검증(§0~§3, F5)이나 역분개 어휘 게이트(§4, F6)를 작업할 때 |
+| 06 | `docs/research/06_4.6.6_qna_orchestration_verifier.md` | `4.6.6` 대화형 QnA 오케스트레이션, Chroma 권한·승인본 필터(`4.6.2` 포함), 수치 사후 검증기, 2계층 평가를 작업할 때 (`4.6.6` 메인) |
+| 07 | `docs/research/07_4.6.6_qna_option_a_placeholder.md` | `4.6.6` Placeholder 치환·Fact-only fallback·`test_harness_has_teeth` 메타 테스트를 작업할 때 (06 보조) |
+| 08 | `docs/research/08_4.6.6_qna_option_b_phaseguard.md` | `4.6.6` `PhaseGuard` 런타임 가드나 Evidence Ledger 검증 함정을 확인할 때 (06 보조) |
 
 열람 규칙:
 - 작업 범위가 위 표의 한 행과 직접 일치할 때만 해당 문서 **1편**을 엽니다. 먼저 파일 맨 위의 `핵심 결정 요약 & 목차(TOC)`(약 20줄)를 보고, 필요한 섹션만 표의 라인 범위로 부분 열람합니다(`offset`/`limit`). 통째로 읽지 않습니다.
