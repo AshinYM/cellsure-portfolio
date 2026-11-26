@@ -96,9 +96,9 @@
 ### 확인 요청 (4건)
 
 1. **`4.6.7` 제외 범위:** 제외되는 것을 **대화형 QnA(F7)**로 이해했습니다. F6의 Vector DB 과거 이력 대조(동일 조직·계정의 과거 2~3개월 소명 검색)는 `4.6.7`에 유지되는 것으로 보고 있는데, 다르면 알려 주세요.
-2. **`contracts.py` 추가 2건 (담당 A·B 합의 필요):** F5 구현에 아래 두 필드가 필요합니다. 이미 예약된 `is_duplicate_or_subtotal`·`is_approximate`·`expected_reversal_month`로는 담을 수 없는 항목입니다.
+2. **`contracts.py` 추가 3건 (담당 A·B 합의 필요):** F5 구현에 아래 세 항목의 결정이 필요합니다. 이미 예약된 `is_duplicate_or_subtotal`·`is_approximate`·`expected_reversal_month`로는 담을 수 없는 항목입니다.
    - `ReconciliationSummary`에 **요약 수준 근사 사용 여부 플래그** (현재 필드는 `target_gap`·`explained_sum`·`unexplained_gap`·`coverage_rate`·`status` 5개)
    - `MentionedAmountItem`에 **범위 최소·최대** (현재는 `amount_str`·`unit`·`normalized_krw_thousand` 단일값 구조. `"약 18~22억"` 같은 범위 표현을 담으려면 필요)
    - **항목 단위 변동 성격의 보존 여부**: F5는 항목별로 변동 성격을 라벨링하는데 `MentionedAmountItem`에는 성격 필드가 없고 `ClaimedNature`는 문서 단위입니다. 항목 단위를 버리고 문서 단위로 집계할지, 항목에 성격 필드를 추가할지 정해야 합니다
 3. **금액 마스킹 범위 (미결, 담당 A 확인 중):** F5는 위와 같이 금액을 자리표시자로 가려 LLM에 전달합니다. 반면 P1의 `#tagging`(F3)은 소명 본문을 그대로 전달하며 확인 세트 20건 중 18건에 금액이 포함돼 있습니다. P1 프롬프트를 바꾸면 확인 세트 합격 기록(`#391`)의 재현 조건이 깨지므로, **F5만 마스킹하고 F3은 현행 유지**하는 비대칭을 제안합니다. 합의되면 그 근거를 1장 핵심 원칙에 명시하겠습니다.
-4. **AI Gateway 경유 범위 (11/25 결정·WBS `4.6.6` 확인):** WBS `4.6.6`(11/30~12/4)은 실적 분석 질의를 AI Gateway와 통합합니다. 분석 도구(F1~F6)의 LLM·임베딩 호출(`llm_client.py`)이 이 통합에 포함되는지 확인 부탁드립니다. `FR-M6-09`와 `M6-7`은 호출 주체를 Agent로 적고 있어 범위가 모호합니다. 현재 Gateway(`ai-a2a`의 `cellsure_ax/gateway.py`)는 `/v1/chat/completions` 한 경로뿐이라 임베딩 경로가 없고, 모델은 별칭 `ax-default`(기본 `gpt-5.4-mini`)만 허용해 `gpt-4o`·`text-embedding-3-large`가 나갈 수 없습니다. ① 포함되면 Gateway에 임베딩 경로와 모델 별칭 추가가 필요하고 `4.6.6` 시작(11/30) 전에 정해야 합니다. ② 포함되지 않으면(Agent의 LLM 호출만 경유) 분석 도구는 `llm_client.py` 직접 호출을 유지합니다. 어느 쪽인지 알려 주세요.
+4. **AI Gateway 경유 범위 (11/25 결정·WBS `4.6.6` 확인):** WBS `4.6.6`(11/30~12/4)은 실적 분석 질의를 AI Gateway와 통합합니다. 분석 도구(F1~F6)의 LLM·임베딩 호출(`llm_client.py`)이 이 통합에 포함되는지 확인 부탁드립니다. 기획서 `M6-7`(261행)과 265행은 LLM 호출 전체를 Gateway 경유로 적었지만 `FR-M6-09`는 호출 주체를 Agent로 적어 범위가 다릅니다. 현재 Gateway(`ai-a2a`의 `cellsure_ax/gateway.py`)는 `/v1/chat/completions` 한 경로뿐이라 임베딩 경로가 없고, 모델은 별칭 `ax-default`(기본 `gpt-5.4-mini`)만 허용해 `gpt-4o`·`text-embedding-3-large`가 나갈 수 없습니다. ① 포함되면 Gateway에 임베딩 경로와 모델 별칭 추가가 필요하고 `4.6.6` 시작(11/30) 전에 정해야 합니다. ② 포함되지 않으면(Agent의 LLM 호출만 경유) 분석 도구는 `llm_client.py` 직접 호출을 유지합니다. 어느 쪽인지 알려 주세요.
