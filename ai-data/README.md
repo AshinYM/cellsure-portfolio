@@ -27,6 +27,8 @@
 | `generate_monthly_set.py` | 기본 세트 `S02_연간60` 생성: 5조직 × 12개월 = xlsx 60개, 정답표 2개, `manifest.csv`, `변경목록.csv`. `verify`로 재계산한 파일을 대조 |
 | `generate_error_set.py` | 오류 변형본 `E01_오류3` 생성 (`S02` 조직A 2026-09 기반) |
 | `generate_boundary_set.py` | 경계 변형본 `G01_경계1` 생성 (`S02` 조직A 2026-09 기반) |
+| `block_error_set.py` | 차단·오류 변형본 `E02_차단7`의 계산(순수 계산): 변형 7종 정의와 정답 행 |
+| `generate_block_error_set.py` | 차단·오류 변형본 `E02_차단7` 생성 (`S02` 조직A 2026-09 기반): 차단 5종(E3·E6·E20·VALUE_UNDECIDED·CODE_NA)과 비차단 2종(E14·E11). `verify`로 심은 상태 점검 |
 | `scenario_set.py` | (폐기) 초기 시연 세트 `S01` 구성 코드. 현재 기본 세트는 `S02_연간60` |
 | `generate_attachment23_truth.py` | 첨부2·3(S03) 합성 샘플에서 독립 정답표 CSV를 만들고 BE 파서 덤프와 `evaluate_parser.py`로 채점 |
 | `recalc_excel.py` | 만든 xlsx를 엑셀(macOS)에서 열어 재계산·저장하고 작성자를 `synthetic`으로 되돌린다 |
@@ -36,7 +38,7 @@
 | `threshold_profile.json` | 갭 임계 프로파일 `SYN-01`(역할 B 소유). **합성 샘플용 가정**이며 현업 기준이 아니다 |
 | `evaluate_parser.py` | 정답표 기준 채점. `selfcheck`(파서 없이 자기 점검), `sweep`(임계 변화에 따른 지표) |
 | `a2a/` | AI 업무 자동화(AX) 트랙. 부서·경영기획 Agent(A2A), CellSure MCP 서버, AI Gateway(OpenAI 경유·가명화), 사람 확인 단계, 평가. 11/24 착수. 통합 브랜치는 `ai-a2a`. 셋업·구성·실행은 [`a2a/README.md`](a2a/README.md), 운영 설정은 [`a2a/docs/운영준비.md`](a2a/docs/운영준비.md) |
-| `analysis/` | AI 분석 파트(RAG 분석 에이전트·리포트·소명 검증). 11/24 착수. 통합 브랜치는 `ai-analysis`(폴더 이름은 `analysis`). 셋업과 구성은 `analysis/README.md`(공동 환경 PR 병합 후) |
+| `analysis/` | AI 분석 파트(RAG 분석 에이전트·리포트·소명 검증). 11/24 착수. 통합 브랜치는 `ai-analysis`(폴더 이름은 `analysis`). 셋업과 구성은 [`analysis/README.md`](analysis/README.md) |
 | `tests/` | 위 코드의 시험 |
 | `docs/` | 갭·오류 정의, 접점 I-1·I-3 합의, 합성 샘플 규칙, PM 수정 요청서(BE 전달용). 목록은 [docs/README.md](docs/README.md) |
 
@@ -59,12 +61,13 @@ python3 -m unittest discover -s CELLSURE/ai-data/tests       # 시험 (엑셀·C
 
 ## 샘플 세트 구조
 
-전달하는 샘플 묶음(zip)은 세트별 폴더로 나눈다. 규칙은 [합성 샘플 작성 규칙](docs/CellSure_합성샘플_작성규칙_v0_2_통합본_261110.md) 4.9(SR-M)에 있다. **기본 세트는 `S02_연간60`이며, 오류·경계 변형본은 `E01_오류3`·`G01_경계1`을 사용한다.** 첨부2·3 단위 변환 실측용 `S03_첨부23`도 함께 둔다.
+전달하는 샘플 묶음(zip)은 세트별 폴더로 나눈다. 규칙은 [합성 샘플 작성 규칙](docs/CellSure_합성샘플_작성규칙_v0_2_통합본_261110.md) 4.9(SR-M)에 있다. **기본 세트는 `S02_연간60`이며, 오류·경계 변형본은 `E01_오류3`·`E02_차단7`·`G01_경계1`을 사용한다.** 첨부2·3 단위 변환 실측용 `S03_첨부23`도 함께 둔다.
 
 | 세트 | 내용 | 상태 |
 | --- | --- | --- |
 | `S02_연간60` **(기본 세트)** | 5조직 × 2026년 1~12월 = 60파일 + 파일별 정답표 | 있음(11/16, `generate_monthly_set.py`) |
 | `E01_오류3` **(오류 변형본)** | S02 조직A 2026-09의 오류 변형본 3개(E24·E25·F1). 기본 세트와 별도 | 생성 코드 있음(`generate_error_set.py`); 결과 파일은 Git 제외 |
+| `E02_차단7` **(차단·오류 변형본)** | S02 조직A 2026-09의 변형본 7개(차단 5종 + 비차단 2종). E01과 별도. 오류 정의서 §9 | 생성 코드 있음(`generate_block_error_set.py`, 11/20); 결과 파일은 Git 제외, 아직 측정 기록 없음 |
 | `G01_경계1` **(경계 변형본)** | S02 조직A 2026-09의 임계 경계 6칸을 바꾼 변형본 1개 | 생성 코드 있음(`generate_boundary_set.py`); 결과 파일은 Git 제외 |
 | `S03_첨부23` | 첨부2·3 합성 파일 4개(역할 B 작성). 러프 세트이며 단위 변환 실측용 독립 정답표 생성·채점 코드 추가(11/23) | 있음(11/16); 채점 코드 있음(`generate_attachment23_truth.py`), 결과 파일은 Git 제외 |
 
