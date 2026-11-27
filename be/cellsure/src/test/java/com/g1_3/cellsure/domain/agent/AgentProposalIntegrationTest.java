@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * CELL-200(시제품): Agent 제안. 실제 보안 설정에 시험용 서비스 키 하나를 등록한다(CELL-198 시험과 같은 값).
- * 만들기는 서비스만, 확정·버리기는 사람 로그인만, 조회는 본인 것만. 실제 DB, 시험마다 롤백.
+ * 만들기는 서비스만, 확정·버리기는 사람 로그인만, 조회·확정은 확정 권한이 있는 사람만(PingPong 계약 A). 실제 DB, 시험마다 롤백.
  * 확정 실행 중 소명·승인·반려 경로와 실패 기록은 AgentProposalServiceTest(가짜 서비스)에서 본다.
  */
 @SpringBootTest(properties = "cellsure.auth.service-keys="
@@ -120,7 +120,7 @@ class AgentProposalIntegrationTest {
     // ---- 조회 ---------------------------------------------------------------------
 
     @Test
-    void 제안은_주인만_본다() throws Exception {
+    void 목록_기본값은_내가_받은_제안이고_확정_권한이_없으면_있다는_것도_모른다() throws Exception {
         long id = create(planner, holdProposal()).at("/agent_proposal_id").asLong();
 
         mockMvc.perform(get("/api/v1/agent-proposals?status=PENDING").with(loggedIn(planner)))
@@ -128,9 +128,12 @@ class AgentProposalIntegrationTest {
                 .andExpect(jsonPath("$.data[0].agent_proposal_id").value(String.valueOf(id)));
         mockMvc.perform(get("/api/v1/agent-proposals").with(loggedIn(otherPlanner)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data").isEmpty());
+                .andExpect(jsonPath("$.data").isEmpty());   // 기본 scope=mine
+        // 기획 제안은 다른 경영기획도 본다(PingPong 계약 A, 정·부 2인). 부서 사용자는 404.
         mockMvc.perform(get("/api/v1/agent-proposals/" + id).with(loggedIn(otherPlanner)))
-                .andExpect(status().isNotFound());   // 남의 제안은 있다는 것도 알리지 않는다
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/agent-proposals/" + id).with(loggedIn(member)))
+                .andExpect(status().isNotFound());
         // 서비스도 대신하는 사용자의 것만 본다(AX가 목록을 읽을 때)
         mockMvc.perform(get("/api/v1/agent-proposals/" + id).header("X-Service-Key", KEY)
                         .header("X-On-Behalf-Of", String.valueOf(planner)))
@@ -191,9 +194,9 @@ class AgentProposalIntegrationTest {
     }
 
     @Test
-    void 남의_제안은_확정할_수_없다() throws Exception {
+    void 확정_권한이_없는_사람은_확정할_수_없다() throws Exception {
         long id = create(planner, holdProposal()).at("/agent_proposal_id").asLong();
-        mockMvc.perform(post("/api/v1/agent-proposals/" + id + "/confirm").with(loggedIn(otherPlanner)).with(csrf())
+        mockMvc.perform(post("/api/v1/agent-proposals/" + id + "/confirm").with(loggedIn(member)).with(csrf())
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isNotFound());
         assertThat(statusOf(id)).isEqualTo("PENDING");

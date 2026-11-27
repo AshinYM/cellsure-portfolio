@@ -30,6 +30,8 @@ import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository;
 import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository.AgentProposalRow;
 import com.g1_3.cellsure.domain.agent.service.AgentProposalService;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.cycle.service.CycleCloseService;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.reason.dto.GapReasonResponse;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRevisionResponse;
@@ -75,7 +77,11 @@ class AgentProposalServiceTest {
         given(tm.getTransaction(any())).willReturn(new SimpleTransactionStatus());
         service = new AgentProposalService(proposals, reasonService, reviewRequestService, reviewDecisionService,
                 versions, parsed, mock(VersionAccessService.class), mock(UserQueryService.class),
-                mock(AuditEventRepository.class), new TransactionTemplate(tm), JSON, CLOCK);
+                mock(AuditEventRepository.class), mock(CycleCloseService.class),
+                mock(NotificationService.class), new TransactionTemplate(tm), JSON, CLOCK);
+        // 확정 권한 판정은 AgentProposalDecidersIntegrationTest(실제 DB)에서 본다. 여기서는 통과시킨다.
+        given(proposals.isDepartmentDecider(anyLong(), anyLong())).willReturn(true);
+        given(proposals.isActivePlanner(anyLong())).willReturn(true);
         DocumentVersion version = mock(DocumentVersion.class);
         given(version.getRowVersion()).willReturn(5);
         given(versions.findById(5102L)).willReturn(Optional.of(version));
@@ -142,7 +148,8 @@ class AgentProposalServiceTest {
     void 확정할_수_없는_제안은_실패로_남기지_않고_거절한다() {
         pending(44, "REVIEW_DECISION", PLANNER, Map.of("document_version_id", 5102, "decision", "APPROVE", "content", "x"));
 
-        assertThatThrownBy(() -> service.confirm(MEMBER, 44, null))   // 남의 제안
+        given(proposals.isActivePlanner(MEMBER)).willReturn(false);
+        assertThatThrownBy(() -> service.confirm(MEMBER, 44, null))   // 기획 제안을 부서 사용자가(확정 권한 없음)
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.confirm(PLANNER, 44, new AgentProposalRequests.Confirm(" ", null)))
                 .isInstanceOf(BusinessException.class);   // 빈 본문으로 고치기

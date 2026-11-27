@@ -27,6 +27,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.gap.dto.GapPolicyResponse;
@@ -54,6 +55,7 @@ class PingSettingsServiceTest {
     static final JsonMapper JSON = JsonMapper.builder().build();
     static final JsonNode RULES = JSON.readTree("{\"remind_after_days\":2}");
 
+    @Mock CycleLockGuard cycleLockGuard;
     @Mock UserQueryService userQueryService;
     @Mock GapContextQueryRepository gapContextQueryRepository;
     @Mock PingQueryRepository pingQueryRepository;
@@ -67,7 +69,7 @@ class PingSettingsServiceTest {
     @BeforeEach
     void setUp() {
         service = new PingSettingsService(userQueryService, gapContextQueryRepository, pingQueryRepository,
-                organizationMemberRepository, auditEventRepository, gapPolicyService, CLOCK);
+                organizationMemberRepository, auditEventRepository, gapPolicyService, CLOCK, cycleLockGuard);
         primary = OrganizationMember.create(5L, 7L, MemberResponsibility.PRIMARY, true, AT.minusDays(3));
         ReflectionTestUtils.setField(primary, "id", 40L);
         lenient().when(gapContextQueryRepository.findPolicyForCycle(CYCLE_ID)).thenReturn(Optional.of(policy(1L)));

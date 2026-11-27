@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.BeanUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.notification.entity.Notification;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.repository.PingQueryRepository;
@@ -49,6 +50,7 @@ class PingServiceTest {
     static final long PLANNER = 8L;
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
+    @Mock CycleLockGuard cycleLockGuard;
     @Mock DocumentVersionRepository documentVersionRepository;
     @Mock LedgerRepository ledgerRepository;
     @Mock PingQueryRepository pingQueryRepository;
@@ -60,7 +62,7 @@ class PingServiceTest {
     @BeforeEach
     void setUp() {
         service = new PingService(documentVersionRepository, ledgerRepository, pingQueryRepository,
-                notificationService, userQueryService, CLOCK);
+                notificationService, userQueryService, CLOCK, cycleLockGuard);
         Ledger ledger = BeanUtils.instantiateClass(Ledger.class);
         ReflectionTestUtils.setField(ledger, "id", LEDGER_ID);
         ReflectionTestUtils.setField(ledger, "organizationId", ORG_ID);

@@ -48,7 +48,7 @@ public interface NotificationRelayRepository {
     record DeliveryRow(Long notificationId, String notificationKind, String notificationStatus,
             Integer notificationAttemptCount, OffsetDateTime notificationScheduledAt,
             OffsetDateTime notificationSentAt, Integer notificationRowVersion, Long documentVersionId,
-            String organizationName, Long recipientAppUserId, String recipientEmail, String recipientDisplayName,
+            Long agentProposalId, String organizationName, Long recipientAppUserId, String recipientEmail, String recipientDisplayName,
             Boolean recipientActive) {
     }
 }

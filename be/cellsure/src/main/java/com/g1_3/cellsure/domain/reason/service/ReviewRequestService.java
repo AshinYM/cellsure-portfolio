@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
@@ -76,6 +77,7 @@ public class ReviewRequestService {
     private final ReasonGapRepository reasonGapRepository;
     private final ReviewStages reviewStages;
     private final Clock clock;
+    private final CycleLockGuard cycleLockGuard;
 
     public ReviewRequestService(DocumentVersionRepository documentVersionRepository,
             LedgerRepository ledgerRepository, GapReasonRepository gapReasonRepository,
@@ -83,7 +85,7 @@ public class ReviewRequestService {
             ReviewReasonRepository reviewReasonRepository, ParsedDataQueryRepository parsedDataQueryRepository,
             UserQueryService userQueryService, OrganizationMemberRepository organizationMemberRepository,
             AuditEventRepository auditEventRepository, ReasonGapRepository reasonGapRepository,
-            ReviewStages reviewStages, Clock clock) {
+            ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard) {
         this.documentVersionRepository = documentVersionRepository;
         this.ledgerRepository = ledgerRepository;
         this.gapReasonRepository = gapReasonRepository;
@@ -97,10 +99,12 @@ public class ReviewRequestService {
         this.reasonGapRepository = reasonGapRepository;
         this.reviewStages = reviewStages;
         this.clock = clock;
+        this.cycleLockGuard = cycleLockGuard;
     }
 
     @Transactional
     public ReviewDecisionResponse submit(Long documentVersionId, long actorId, ReviewSubmitRequest request) {
+        cycleLockGuard.requireOpenForVersion(documentVersionId);
         List<Long> revisionIds = validate(request);
         Ledger ledger = lockLedgerOf(documentVersionId);
         // 잠근 뒤에 읽어야 동시에 들어온 업로드의 대체 처리가 반영된 상태를 본다.
