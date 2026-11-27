@@ -19,4 +19,22 @@ public final class ServicePrincipals {
         }
         return Optional.empty();
     }
+
+    /** 알림 전용 서비스 키(CELL-205)면 서비스 이름, 아니면 비어 있다. */
+    public static Optional<String> notificationRelay() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof ServiceDelegationFilter.NotificationRelay relay) {
+            return Optional.of(relay.service());
+        }
+        return Optional.empty();
+    }
+
+    /** 확정 이벤트를 읽는 서비스(CELL-200 Q4)면 서비스 이름, 아니면 비어 있다. */
+    public static Optional<String> proposalEventReader() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof ServiceDelegationFilter.ProposalEventReader reader) {
+            return Optional.of(reader.service());
+        }
+        return Optional.empty();
+    }
 }

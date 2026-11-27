@@ -31,6 +31,14 @@ public interface AgentProposalRepository {
             @Param("finalPayload") JsonNode finalPayload, @Param("result") JsonNode result,
             @Param("decidedAt") OffsetDateTime decidedAt);
 
+    /** 결정된 제안을 (결정 시각, ID) 순으로. after가 없으면 처음부터. 확정 이벤트 조회(CELL-200 Q4). */
+    List<ProposalEventRow> findDecidedAfter(@Param("after") OffsetDateTime after, @Param("limit") int limit);
+
+    record ProposalEventRow(Long agentProposalId, String agentProposalKind, String agentProposalStatus,
+            Long ownerAppUserId, Long decidedByAppUserId, Long documentVersionId, Long collectionCycleId,
+            OffsetDateTime agentProposalDecidedAt, String decision, Long gapReasonId, JsonNode blockerLedgerIds) {
+    }
+
     record NewProposal(String kind, long ownerId, String proposedBy, String summary, Long documentVersionId,
             Long collectionCycleId, JsonNode payload) {
     }

@@ -6,9 +6,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -19,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -35,6 +39,14 @@ import tools.jackson.databind.json.JsonMapper;
  * - 읽기(GET)만 허용한다. 쓰기는 Agent 제안 만들기(POST /api/v1/agent-proposals, CELL-200) 하나뿐이다.
  *   AX의 확정(쓰기)은 사람이 자기 로그인으로 한다(AX 4장)
  * 키가 틀리면 다른 인증으로 넘어가지 않고 401이다. 키를 보냈다는 것은 서비스로 부르겠다는 뜻이기 때문이다.
+ *
+ * 알림 전용 키(CELL-205, API-NT-04·05, 11/26 PM): cellsure.auth.notification-services에 적힌 이름의 키는
+ * 알림 중계 두 경로만 쓴다. 사용자를 대신하지 않으므로 X-On-Behalf-Of를 받지 않는다.
+ * 다른 서비스 키는 알림 중계 경로를 쓸 수 없다(403). 사람 세션은 SecurityConfig가 역할로 막는다(403).
+ *
+ * 확정 이벤트 조회(CELL-200 Q4, 11/26 PM): 알림 전용이 아닌 서비스 키는 GET /api/v1/agent-proposals/events를
+ * 사용자 대신 없이 부를 수 있다. AX가 사람이 FE에서 확정한 제안을 알아 A2A 후속을 보내기 위해서다.
+ * 내용 없이 ID·종류·결과만 돌려준다. 사람 세션은 SecurityConfig가 역할로 막는다(403).
  */
 class ServiceDelegationFilter extends OncePerRequestFilter {
 
@@ -43,17 +55,39 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
     /** 서비스가 쓸 수 있는 유일한 경로. 제안을 만들 뿐 상태를 바꾸지 않는다(확정은 사람 세션만). */
     static final String PROPOSAL_PATH = "/api/v1/agent-proposals";
 
+    static final String OUTBOX_PATH = "/api/v1/notifications/outbox";
+    static final String DELIVERY_PATH = "/api/v1/notifications/{id}/delivery";
+    private static final Pattern DELIVERY_PATTERN =
+            Pattern.compile("^/api/v1/notifications/[0-9]+/delivery$");
+    /** 알림 중계기에게만 주는 권한. 알림 중계 경로는 이 권한만 들어온다(SecurityConfig). */
+    static final String RELAY_ROLE = "NOTIFICATION_RELAY";
+
+    static final String EVENTS_PATH = "/api/v1/agent-proposals/events";
+    /** 확정 이벤트를 읽는 서비스에게만 주는 권한(SecurityConfig). */
+    static final String EVENTS_ROLE = "AGENT_PROPOSAL_EVENTS";
+
     private static final Logger log = LoggerFactory.getLogger(ServiceDelegationFilter.class);
 
     record DelegatedUser(long appUserId, String service) implements AuthenticatedUser {
     }
 
+    /** 알림 중계기. 사용자가 아니므로 AuthenticatedUser가 아니다(@CurrentUserId를 쓰는 API는 401). */
+    record NotificationRelay(String service) {
+    }
+
+    /** 확정 이벤트 조회. 사용자가 아니므로 AuthenticatedUser가 아니다. */
+    record ProposalEventReader(String service) {
+    }
+
     private final Map<String, byte[]> keyHashes;
+    private final Set<String> notificationServices;
     private final AppUserRepository users;
     private final JsonMapper jsonMapper;
 
-    ServiceDelegationFilter(Map<String, byte[]> keyHashes, AppUserRepository users, JsonMapper jsonMapper) {
+    ServiceDelegationFilter(Map<String, byte[]> keyHashes, Set<String> notificationServices, AppUserRepository users,
+            JsonMapper jsonMapper) {
         this.keyHashes = Map.copyOf(keyHashes);
+        this.notificationServices = Set.copyOf(notificationServices);
         this.users = users;
         this.jsonMapper = jsonMapper;
     }
@@ -72,6 +106,34 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
             parsed.put(parts[0].strip(), HexFormat.of().parseHex(parts[1].strip()));
         }
         return parsed;
+    }
+
+    /** "이름,이름". 등록된 서비스 키 이름이어야 한다(오타로 알림 중계가 조용히 꺼지지 않게). */
+    static Set<String> parseNotificationServices(String config, Map<String, byte[]> keys) {
+        Set<String> names = new LinkedHashSet<>();
+        for (String name : config.split(",")) {
+            if (name.isBlank()) {
+                continue;
+            }
+            if (!keys.containsKey(name.strip())) {
+                throw new IllegalStateException("cellsure.auth.notification-services의 '" + name.strip()
+                        + "'는 cellsure.auth.service-keys에 없는 이름입니다.");
+            }
+            names.add(name.strip());
+        }
+        return names;
+    }
+
+    /** 알림 중계 두 경로(메서드까지 맞아야 한다) */
+    static boolean isRelayRequest(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return (HttpMethod.GET.matches(request.getMethod()) && OUTBOX_PATH.equals(uri))
+                || (HttpMethod.POST.matches(request.getMethod()) && DELIVERY_PATTERN.matcher(uri).matches());
+    }
+
+    /** 경로만 보고 알림 중계 경로인지(메서드 무관). 다른 키가 메서드를 바꿔 들어오는 것도 막는다. */
+    static boolean isRelayPath(String uri) {
+        return OUTBOX_PATH.equals(uri) || DELIVERY_PATTERN.matcher(uri).matches();
     }
 
     static byte[] sha256(String value) {
@@ -96,6 +158,18 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
             reject(response, ErrorCode.UNAUTHENTICATED, "서비스 키가 올바르지 않습니다.");
             return;
         }
+        if (notificationServices.contains(service.get())) {
+            relay(request, response, chain, service.get());
+            return;
+        }
+        if (isRelayPath(request.getRequestURI())) {
+            reject(response, ErrorCode.FORBIDDEN, "알림 전용 서비스 키가 아닙니다.");
+            return;
+        }
+        if (EVENTS_PATH.equals(request.getRequestURI())) {
+            events(request, response, chain, service.get());
+            return;
+        }
         boolean proposal = HttpMethod.POST.matches(request.getMethod()) && PROPOSAL_PATH.equals(request.getRequestURI());
         if (!HttpMethod.GET.matches(request.getMethod()) && !proposal) {
             reject(response, ErrorCode.FORBIDDEN, "서비스 계정은 조회만 할 수 있습니다.");
@@ -113,6 +187,40 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
                 request.getRequestURI());
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 new DelegatedUser(userId, service.get()), null, List.of()));
+        chain.doFilter(request, response);
+    }
+
+    /** 알림 전용 키: 알림 중계 두 경로만, 사용자 대신 없이 */
+    private void relay(HttpServletRequest request, HttpServletResponse response, FilterChain chain, String service)
+            throws ServletException, IOException {
+        if (!isRelayRequest(request)) {
+            reject(response, ErrorCode.FORBIDDEN, "알림 전용 서비스 키는 알림 중계만 할 수 있습니다.");
+            return;
+        }
+        if (request.getHeader(USER_HEADER) != null) {
+            reject(response, ErrorCode.FORBIDDEN, "알림 중계는 사용자를 대신하지 않습니다.");
+            return;
+        }
+        log.info("알림 중계: service={} {} {}", service, request.getMethod(), request.getRequestURI());
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                new NotificationRelay(service), null, List.of(new SimpleGrantedAuthority("ROLE_" + RELAY_ROLE))));
+        chain.doFilter(request, response);
+    }
+
+    /** 확정 이벤트 조회: GET 하나, 사용자 대신 없이 */
+    private void events(HttpServletRequest request, HttpServletResponse response, FilterChain chain, String service)
+            throws ServletException, IOException {
+        if (!HttpMethod.GET.matches(request.getMethod())) {
+            reject(response, ErrorCode.FORBIDDEN, "서비스 계정은 조회만 할 수 있습니다.");
+            return;
+        }
+        if (request.getHeader(USER_HEADER) != null) {
+            reject(response, ErrorCode.FORBIDDEN, "확정 이벤트 조회는 사용자를 대신하지 않습니다.");
+            return;
+        }
+        log.info("확정 이벤트 조회: service={}", service);
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                new ProposalEventReader(service), null, List.of(new SimpleGrantedAuthority("ROLE_" + EVENTS_ROLE))));
         chain.doFilter(request, response);
     }
 

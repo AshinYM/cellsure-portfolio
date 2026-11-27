@@ -11,6 +11,7 @@ info:
     2026-11-25 — 역할 미지정 사용자 삭제(API-AUTH-07), 고도화 시제품 Agent 제안 확인(API-AX-01~05, CELL-200, FR-M6-05) 본문 추가. Aggregate.organization_values는 FE 선택 필드로 BE 미구현(TBD(D-19)).
     2026-11-26 — AX 알림 중계 API-NT-04·05(보낼 알림 가져가기·결과 기록, 알림 전용 서비스 키, 실패 3회까지 5분 뒤 재시도). Aggregate.organization_values BE 구현(CELL-202). 리마인드 키 정렬(CELL-203)과 열린 회차 적용·종류별 발송 정책(CELL-204, API-NT-02·03). CELL-200 시제품의 BE 계약 대조 완료.
     2026-11-26 PM 결정 — Q-T3·C-05 안 A 채택. 분석 RAG는 기본으로 승인본만 조회한다. 경영기획이 버전을 지정해 비교하거나 소명 검증(FR-M6-14)을 할 때만 미승인·반려본을 조회하고 [미승인]·[반려]를 표시한다. E4 F8 연간 반복 원인·내년 계획 제언은 본 범위다. 고도화 질의의 전송 계약은 API 명세 부록 7.1·7.2에서 다룬다.
+    2026-11-26 — Agent 제안 확정 이벤트 서비스 전용 조회(API-AX-06, CELL-200 Q4, PM 승인) 추가.
 servers:
 - url: /api/v1
 paths:
@@ -5602,6 +5603,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /agent-proposals/events:
+    get:
+      operationId: apiAx06
+      summary: Agent 제안 확정 이벤트(서비스 전용)
+      description: >-
+          결정된(CONFIRMED·DISCARDED·FAILED) 제안을 결정 시각, ID 순으로 돌려준다. AX가 사람이 FE에서 확정한 제안을 알아
+          A2A 후속(제출 → 경영기획, 반려 → 부서 보완, 보류 → 부서)을 보내는 데 쓴다(11/26 PM 결정, 제안서 Q4).
+          요약·소명 본문·사유·금액은 내지 않고 ID·종류·결과만 낸다. decided_after보다 늦게 결정된 것만 돌려주므로
+          (같은 시각은 제외) 호출자는 마지막 시각을 조금 겹쳐 묻고 agent_proposal_id로 이미 처리한 것을 거른다.
+          알림 중계(API-NT-04)와 같은 pull 방식이다.
+
+          상태 변화: 조회 전용.
+      tags:
+      - AX
+      x-api-id: API-AX-06
+      x-fn-ids:
+      - FN-AI-01
+      x-fr-ids:
+      - FR-M6-05
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: 시제품(CELL-200 Q4, 11/26 PM 승인); 전송 계약 초안
+      x-authentication: 서비스 키(X-Service-Key)만, 사용자 대신(X-On-Behalf-Of) 없이. 알림 전용 키·사람 세션은 403
+      x-erd-tables:
+      - agent_proposals
+      parameters:
+      - name: decided_after
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+        description: 이 시각보다 늦게 결정된 것만(시간대 포함 ISO-8601, '+'는 %2B로). 없으면 처음부터
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+        description: 최대 건수
+      responses:
+        '200':
+          description: 성공. next_cursor는 항상 null(마지막 건의 결정 시각을 다음 decided_after로)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProposalEventListEnvelope'
+        '400':
+          description: INVALID_REQUEST. limit 범위 밖, 시각 형식 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED. 서비스 키 없음·틀림
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 사람 세션, 알림 전용 키, 사용자 대신 헤더가 있음
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /agent-proposals/{agent_proposal_id}:
     get:
       operationId: apiAx03
@@ -9222,6 +9290,96 @@ components:
           type: 'null'
         meta:
           $ref: '#/components/schemas/Meta'
+    AgentProposalEvent:
+      type: object
+      description: 결정된 Agent 제안 한 건(API-AX-06). 내용 없이 ID·종류·결과만
+      properties:
+        agent_proposal_id:
+          type: string
+          pattern: ^[0-9]+$
+          x-erd: agent_proposals.agent_proposal_id
+        agent_proposal_kind:
+          type: string
+          enum:
+          - SUBMIT_REASON
+          - REVIEW_DECISION
+          - AGGREGATE_DECISION
+        agent_proposal_status:
+          type: string
+          enum:
+          - CONFIRMED
+          - DISCARDED
+          - FAILED
+        owner_app_user_id:
+          type: string
+          pattern: ^[0-9]+$
+        decided_by_app_user_id:
+          type: string
+          pattern: ^[0-9]+$
+        document_version_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        collection_cycle_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        agent_proposal_decided_at:
+          type: string
+          format: date-time
+        decision:
+          type:
+          - string
+          - 'null'
+          enum:
+          - APPROVE
+          - REJECT
+          - CONFIRM
+          - HOLD
+          - null
+          description: 최종본의 결정. REVIEW_DECISION·AGGREGATE_DECISION만
+        gap_reason_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+          description: SUBMIT_REASON 확정 결과의 소명 ID
+        blocker_ledger_ids:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+            pattern: ^[0-9]+$
+          description: AGGREGATE_DECISION 최종본의 막는 원장 ID(중복 없이 오름차순)
+      required:
+      - agent_proposal_id
+      - agent_proposal_kind
+      - agent_proposal_status
+      - owner_app_user_id
+      - agent_proposal_decided_at
+      additionalProperties: false
+    AgentProposalEventListEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProposalEvent'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+      additionalProperties: false
     ApiAuth07Response:
       type: object
       properties:

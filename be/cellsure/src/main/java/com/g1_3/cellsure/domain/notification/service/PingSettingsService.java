@@ -85,6 +85,7 @@ public class PingSettingsService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "recipients와 gap_policy_ping_rules 객체는 필수입니다.");
         }
         validateRecipients(request.recipients());
+        ReminderRule.validate(request.gapPolicyPingRules());
         gapContextQueryRepository.findPolicyForCycle(collectionCycleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         List<OrganizationMember> members = cycleMembers(collectionCycleId);

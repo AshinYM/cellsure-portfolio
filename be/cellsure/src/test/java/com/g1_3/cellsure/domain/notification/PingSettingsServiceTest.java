@@ -117,6 +117,13 @@ class PingSettingsServiceTest {
     }
 
     @Test
+    void 리마인드_일수_형식이_틀리면_잘못된_요청이고_정책은_저장하지_않는다() {
+        assertRejected(new PingSettingsRequest(List.of(new RecipientRequest(40L, false, 1)),
+                JSON.readTree("{\"remind_before_due_days\": [3, 3]}")), ErrorCode.INVALID_REQUEST);
+        assertThat(primary.isReceivePing()).isTrue();
+    }
+
+    @Test
     void 없는_회차면_404다() {
         given(gapContextQueryRepository.findPolicyForCycle(CYCLE_ID)).willReturn(Optional.empty());
 

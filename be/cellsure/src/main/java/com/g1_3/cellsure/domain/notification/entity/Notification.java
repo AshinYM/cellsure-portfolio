@@ -14,7 +14,8 @@ import jakarta.persistence.Version;
 
 /**
  * Ping·리마인드·반려 알림의 발송 요청 기록(ERD notifications, FR-M8-04).
- * 실제 메일 발송(Gmail, WBS 4.11.3)은 이 행을 읽어 상태를 바꾼다. 여기서는 요청(PENDING)만 남긴다.
+ * 여기서는 요청(PENDING)만 남긴다. 실제 전달은 AX 알림 중계기가 API-NT-04·05로 가져가 사내 알림 MCP로 보내고
+ * 상태를 바꾼다(CELL-205, 11/26 PM 결정. Gmail은 쓰지 않는다).
  */
 @Entity
 @Table(name = "notifications")
