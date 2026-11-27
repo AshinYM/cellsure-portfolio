@@ -9,11 +9,12 @@
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import Enum
 import re
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 from contracts import ApprovalStatus, BoundSlot, NonEmpty, YearMonth
 
@@ -340,3 +341,49 @@ class VerificationResult(StrictQnAModel):
         if not self.passed and not self.violations:
             raise ValueError("passed=False이면 violations가 1건 이상 필요합니다")
         return self
+
+
+# ---------- 도구 실행 · 오케스트레이터 공동 경계 스키마 (A tools.py ↔ B orchestrator.py) ----------
+
+
+class ToolStatus(str, Enum):
+    OK = "OK"
+    NO_DATA_FOUND = "NO_DATA_FOUND"
+    PERMISSION_DENIED = "PERMISSION_DENIED"
+    UNAPPROVED_ACCESS_DENIED = "UNAPPROVED_ACCESS_DENIED"
+    DEFERRED_DEPENDENCY = "DEFERRED_DEPENDENCY"
+    TOOL_TIMEOUT_OR_ERROR = "TOOL_TIMEOUT_OR_ERROR"
+
+
+class ToolExecutionResult(StrictQnAModel):
+    """도구 실행 결과 계약(담당 A `qna/tools.py` 반환 → 담당 B `qna/orchestrator.py` 소비)."""
+
+    status: ToolStatus
+    facts: tuple[LedgerFact, ...] = ()
+    evidence_docs: tuple[EvidenceDocument, ...] = ()
+    masked_evidence: tuple[MaskedEvidenceItem, ...] = ()
+    error_code: str | None = None
+    message: str | None = None
+
+
+class QnARequestContext(StrictQnAModel):
+    """요청 단위 권한·슬롯·승인 정책 컨텍스트."""
+
+    user_query: NonEmpty
+    allowed_org_ids: frozenset[str]
+    base_version_id: NonEmpty
+    requested_org_ids: tuple[str, ...] = ()
+    requested_year_months: tuple[YearMonth, ...] = ()
+    can_view_unapproved: bool = False
+    include_unapproved: bool = False
+    include_unapproved_reason: Literal["VERSION_COMPARISON", "EXPLANATION_VERIFICATION"] | None = None
+
+    @field_validator("allowed_org_ids", mode="before")
+    @classmethod
+    def _reject_str_allowed_orgs(cls, value: Any) -> Any:
+        if isinstance(value, (str, bytes)):
+            raise TypeError("allowed_org_ids는 단일 문자열이 아니라 조직 ID 컬렉션이어야 합니다")
+        return value
+
+
+ToolHandler = Callable[[dict[str, Any], QnARequestContext], ToolExecutionResult]
