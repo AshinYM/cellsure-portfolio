@@ -11,7 +11,7 @@
 | 백엔드 포트·상태 확인 | **8080 확정**. Service·Ingress `/api`·probe가 같은 포트. `/actuator/health/readiness`(기동+DB)·`liveness`(앱만) | 없음 |
 | 프론트 | `design-fe/`의 React 19.3.1 + Vite 8.3.8 + TypeScript 7.0.2. **Node 24.22.2 LTS / npm 11.19.1**, `package-lock.json` 관리 | 없음 |
 | 파서 | 첨부1 양식 파서는 BE 안의 Java 코드다. 별도 프로세스·API 서버가 아님(AGENTS.md 6장) | 없음 |
-| 모델(LLM) | BE는 LLM을 호출하지 않는다. 고도화 Agent의 LLM 호출은 AI Gateway를 거쳐 OpenAI API로 연결(AGENTS.md 6장) | OpenAI 키·Gateway 접속 정보의 Secret 주입과 외부 연결은 아직 `infra/k8s`에 없음. AI/Data와 Infra가 모델 ID·오류·한도 동작과 함께 확인 |
+| 모델(LLM) | BE는 LLM을 호출하지 않는다. LLM 호출은 OpenAI API(AGENTS.md 6장). AX 업무 자동화(ai-data/a2a)는 AI Gateway를 거친다. 분석 트랙(ai-data/analysis)은 아직 `llm_client.py`에서 OpenAI를 직접 호출하며 Gateway 연결은 세부 WBS 4.6.6에서 확인 | OpenAI 키·Gateway 접속 정보의 Secret 주입과 외부 연결은 아직 `infra/k8s`에 없음. AI/Data와 Infra가 모델 ID·오류·한도 동작과 함께 확인 |
 | 알림 | Gmail은 쓰지 않는다(11/25). AX 알림 중계기가 `API-NT-04`로 보낼 알림을 가져가고 `API-NT-05`로 결과를 기록한다(pull, 실패 3회까지 5분 뒤 재시도). 알림 전용 서비스 키만 허용 | `CELLSURE_SERVICE_KEYS`·`CELLSURE_NOTIFICATION_SERVICES` 값 주입은 아직 `infra/k8s`에 없음(BE·Infra). 리마인드 스케줄러는 운영 Kustomize의 `CELLSURE_REMINDER_ENABLED=true`로 켬 |
 | 로컬·CI DB | PostgreSQL 17.11 공식 이미지, digest 고정. 개발·CI 전용 | 없음 |
 | 운영 DB | 캠퍼스 제공 RDS PostgreSQL 18.3. Secret `rds-credentials`를 `SPRING_DATASOURCE_*`로 주입. 11/26 읽기 전용 점검에서 Flyway V1~V3 성공(#382) | 팀 DB 백업·복원 검증과 최초 등록은 미실행([cloud-connections.md](cloud-connections.md)) |
