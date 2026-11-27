@@ -32,6 +32,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.reason.dto.PlanningRevisionRequest;
@@ -69,6 +70,7 @@ class ReasonServiceTest {
     static final long PLANNER = 8L;
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
+    @Mock CycleLockGuard cycleLockGuard;
     @Mock DocumentVersionRepository documentVersionRepository;
     @Mock LedgerRepository ledgerRepository;
     @Mock GapReasonRepository gapReasonRepository;
@@ -88,7 +90,7 @@ class ReasonServiceTest {
     void setUp() {
         service = new ReasonService(documentVersionRepository, ledgerRepository, gapReasonRepository,
                 reasonRevisionRepository, reasonGapRepository, reasonCellQueryRepository, reasonViewAssembler,
-                userQueryService, organizationMemberRepository, auditEventRepository, reviewStages, CLOCK);
+                userQueryService, organizationMemberRepository, auditEventRepository, reviewStages, CLOCK, cycleLockGuard);
         version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
         lenient().when(documentVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
         lenient().when(documentVersionRepository.findLedgerIdById(VERSION_ID)).thenReturn(Optional.of(LEDGER_ID));

@@ -31,6 +31,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
@@ -72,6 +73,7 @@ class ReviewRequestServiceTest {
     static final long PARSE_RUN_ID = 61L;
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-16T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
+    @Mock CycleLockGuard cycleLockGuard;
     @Mock DocumentVersionRepository documentVersionRepository;
     @Mock LedgerRepository ledgerRepository;
     @Mock GapReasonRepository gapReasonRepository;
@@ -95,7 +97,7 @@ class ReviewRequestServiceTest {
         service = new ReviewRequestService(documentVersionRepository, ledgerRepository, gapReasonRepository,
                 reasonRevisionRepository, reviewEventRepository, reviewReasonRepository, parsedDataQueryRepository,
                 userQueryService, organizationMemberRepository, auditEventRepository, reasonGapRepository, reviewStages,
-                CLOCK);
+                CLOCK, cycleLockGuard);
         version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
         first = revision(950L, 900L, 2, ReasonKind.ORIGINAL);
         second = revision(960L, 901L, 1, ReasonKind.ORIGINAL);

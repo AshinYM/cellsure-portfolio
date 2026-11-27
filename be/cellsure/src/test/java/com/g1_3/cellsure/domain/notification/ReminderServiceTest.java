@@ -64,8 +64,8 @@ class ReminderServiceTest {
                 new ReminderCandidate(23L, 10L, 5L, NOW.minusDays(6), null, RULES),
                 new ReminderCandidate(24L, 11L, 6L, NOW.minusDays(2), null, RULES)));
         givenStage(23L, Stage.REASON_PENDING);
-        given(notificationService.request(new NotificationTarget(23L, 5L), NotificationKind.REMINDER, null, null,
-                null, NOW)).willReturn(new Requested(List.of(), 2));
+        given(notificationService.request(new NotificationTarget(23L, 5L), NotificationKind.REMINDER,
+                ":AFTER_PING:5", null, null, null, NOW)).willReturn(new Requested(List.of(), 2));
 
         assertThat(service.remind()).isEqualTo(2);
         verify(ledgerRepository).findByIdForUpdate(10L);
@@ -81,7 +81,23 @@ class ReminderServiceTest {
         givenStage(24L, Stage.GAPS_NOT_READY);
 
         assertThat(service.remind()).isZero();
-        verify(notificationService, never()).request(any(), any(), any(), any(), any(), any());
+        verify(notificationService, never()).request(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void Ping_뒤_리마인드와_마감_전_리마인드는_종류별로_따로_요청한다() {
+        given(pingQueryRepository.findReminderCandidates()).willReturn(List.of(
+                new ReminderCandidate(23L, 10L, 5L, NOW.minusDays(6), NOW.plusDays(1),
+                        "{\"remind_after_days\": 5, \"remind_before_due_days\": 2}")));
+        givenStage(23L, Stage.REASON_PENDING);
+        NotificationTarget target = new NotificationTarget(23L, 5L);
+        given(notificationService.request(target, NotificationKind.REMINDER, ":AFTER_PING:5", null, null, null, NOW))
+                .willReturn(new Requested(List.of(), 0));
+        given(notificationService.request(target, NotificationKind.REMINDER, ":BEFORE_DUE:2", null, null, null, NOW))
+                .willReturn(new Requested(List.of(), 2));
+
+        assertThat(service.remind()).isEqualTo(2);
+        verify(ledgerRepository).findByIdForUpdate(10L);
     }
 
     private void givenStage(long versionId, Stage stage) {
@@ -96,6 +112,6 @@ class ReminderServiceTest {
                 new ReminderCandidate(23L, 10L, 5L, NOW.minusDays(30), NOW.minusDays(1), "{}")));
 
         assertThat(service.remind()).isZero();
-        verify(notificationService, never()).request(any(), any(), any(), any(), any(), any());
+        verify(notificationService, never()).request(any(), any(), any(), any(), any(), any(), any());
     }
 }

@@ -2,6 +2,7 @@ package com.g1_3.cellsure.global.auth;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -44,13 +45,29 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, GoogleOidcUserService googleOidcUserService,
             JsonMapper jsonMapper, ObjectProvider<AppUserRepository> appUserRepository,
             @Value("${cellsure.auth.dev-user-header:false}") boolean devUserHeader,
-            @Value("${cellsure.auth.service-keys:}") String serviceKeys) {
+            @Value("${cellsure.auth.service-keys:}") String serviceKeys,
+            @Value("${cellsure.auth.notification-services:}") String notificationServiceNames,
+            @Value("${cellsure.auth.agent-run-services:}") String agentRunServiceNames) {
         Map<String, byte[]> keys = ServiceDelegationFilter.parseKeys(serviceKeys);
+        Set<String> notificationServices = ServiceDelegationFilter.parseNotificationServices(notificationServiceNames, keys);
+        Set<String> agentRunServices = ServiceDelegationFilter.parseAgentRunServices(agentRunServiceNames, keys,
+                notificationServices);
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(AUTH_BASE + "/**").permitAll()
                         // Kubernetes probe는 로그인 없이 부른다. 응답에 상세 정보는 없다(application.yaml management).
                         .requestMatchers(HttpMethod.GET, HEALTH_PROBES).permitAll()
+                        // 알림 중계(API-NT-04·05)는 알림 전용 서비스 키만. 사람 세션은 로그인했어도 403(CELL-205).
+                        .requestMatchers(ServiceDelegationFilter.OUTBOX_PATH, ServiceDelegationFilter.DELIVERY_PATH)
+                        .hasRole(ServiceDelegationFilter.RELAY_ROLE)
+                        // Agent 실행 큐·결과(API-AX-10·11)는 실행 전용 서비스 키만. 사람 세션은 403(PingPong 계약 C).
+                        .requestMatchers(HttpMethod.GET, ServiceDelegationFilter.AGENT_RUN_QUEUE_PATH)
+                        .hasRole(ServiceDelegationFilter.AGENT_RUN_ROLE)
+                        .requestMatchers(HttpMethod.POST, ServiceDelegationFilter.AGENT_RUN_RESULT_PATH)
+                        .hasRole(ServiceDelegationFilter.AGENT_RUN_ROLE)
+                        // 확정 이벤트(CELL-200 Q4)는 서비스 키만. 사람은 자기 제안을 /agent-proposals로 본다.
+                        .requestMatchers(ServiceDelegationFilter.EVENTS_PATH)
+                        .hasRole(ServiceDelegationFilter.EVENTS_ROLE)
                         .anyRequest().authenticated())
                 .oauth2Login(login -> login
                         // 명세 경로: GET /api/v1/auth/google, GET /api/v1/auth/google/callback
@@ -79,8 +96,10 @@ public class SecurityConfig {
         if (!keys.isEmpty()) {
             // 사내 MCP 등 서비스가 사용자 대신 조회한다(CELL-198). 이름만 남기고 키는 남기지 않는다.
             // 저장소는 켤 때만 찾는다. 컨트롤러 조각 시험(@WebMvcTest)에는 저장소가 없다.
-            log.info("서비스 대리 인증 켬: {}", keys.keySet());
-            http.addFilterBefore(new ServiceDelegationFilter(keys, appUserRepository.getObject(), jsonMapper),
+            log.info("서비스 대리 인증 켬: {}, 알림 중계: {}, Agent 실행: {}", keys.keySet(), notificationServices,
+                    agentRunServices);
+            http.addFilterBefore(new ServiceDelegationFilter(keys, notificationServices, agentRunServices,
+                            appUserRepository.getObject(), jsonMapper),
                     AnonymousAuthenticationFilter.class);
         }
         if (devUserHeader) {

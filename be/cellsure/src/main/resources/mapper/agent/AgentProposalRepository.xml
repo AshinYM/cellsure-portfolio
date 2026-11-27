@@ -40,6 +40,75 @@
         order by agent_proposal_id
     </select>
 
+    <sql id="departmentDecider">
+        exists (select 1 from document_versions v
+                join ledgers l on l.ledger_id = v.ledger_id
+                join organization_members m on m.organization_id = l.organization_id
+                join app_users u on u.app_user_id = m.app_user_id
+                where v.document_version_id = ${versionColumn} and m.app_user_id = #{actorId}
+                  and m.organization_member_active and u.app_user_active
+                  and m.organization_member_responsibility in ('PRIMARY', 'BACKUP'))
+    </sql>
+
+    <sql id="activePlanner">
+        exists (select 1 from app_users u
+                where u.app_user_id = #{actorId} and u.app_user_active and u.app_user_role = 'PLANNER')
+    </sql>
+
+    <select id="findDecidable" resultType="com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository$AgentProposalRow">
+        select <include refid="columns"/> from agent_proposals p
+        where ((p.agent_proposal_kind = 'SUBMIT_REASON'
+                and <include refid="departmentDecider"><property name="versionColumn" value="p.document_version_id"/></include>)
+            or (p.agent_proposal_kind in ('REVIEW_DECISION', 'AGGREGATE_DECISION') and <include refid="activePlanner"/>))
+        <if test="status != null">and p.agent_proposal_status = #{status}</if>
+        order by p.agent_proposal_id
+    </select>
+
+    <select id="isDepartmentDecider" resultType="_boolean">
+        select <include refid="departmentDecider"><property name="versionColumn" value="#{documentVersionId}"/></include>
+    </select>
+
+    <select id="isActivePlanner" resultType="_boolean">
+        select <include refid="activePlanner"/>
+    </select>
+
+    <select id="findDeciders" resultType="com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository$Decider">
+        <choose>
+            <when test='kind == "SUBMIT_REASON"'>
+                select m.app_user_id, m.organization_member_id from document_versions v
+                join ledgers l on l.ledger_id = v.ledger_id
+                join organization_members m on m.organization_id = l.organization_id
+                join app_users u on u.app_user_id = m.app_user_id
+                where v.document_version_id = #{documentVersionId}
+                  and m.organization_member_active and u.app_user_active
+                  and m.organization_member_responsibility in ('PRIMARY', 'BACKUP')
+                order by m.app_user_id
+            </when>
+            <otherwise>
+                select u.app_user_id, cast(null as bigint) as organization_member_id from app_users u
+                where u.app_user_active and u.app_user_role = 'PLANNER'
+                order by u.app_user_id
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 확정 이벤트(CELL-200 Q4). 본문·요약은 내지 않는다. 결정 값과 ID만 jsonb에서 꺼낸다. -->
+    <select id="findDecidedAfter" resultType="com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository$ProposalEventRow">
+        select agent_proposal_id, agent_proposal_kind, agent_proposal_status, owner_app_user_id,
+               decided_by_app_user_id, document_version_id, collection_cycle_id, agent_proposal_decided_at,
+               agent_proposal_final_payload ->> 'decision' as decision,
+               case when agent_proposal_result ->> 'gap_reason_id' ~ '^[0-9]+$'
+                    then (agent_proposal_result ->> 'gap_reason_id')::bigint end as gap_reason_id,
+               case when agent_proposal_kind = 'AGGREGATE_DECISION'
+                    then jsonb_path_query_array(agent_proposal_final_payload, '$.blockers[*].ledger_id')::text
+               end as blocker_ledger_ids
+        from agent_proposals
+        where agent_proposal_decided_at is not null
+        <if test="after != null">and agent_proposal_decided_at &gt; #{after}</if>
+        order by agent_proposal_decided_at, agent_proposal_id
+        limit #{limit}
+    </select>
+
     <update id="decide">
         update agent_proposals
         set agent_proposal_status = #{status}, decided_by_app_user_id = #{decidedBy},

@@ -5,7 +5,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.FileAsset;
@@ -16,9 +15,11 @@ import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 import com.g1_3.cellsure.global.storage.FileStorage;
 
-/** 권한 내 원본 파일 열람(API-SY-03, FR-M8-05). 버전의 열람 범위를 따르고 원본을 바꾸지 않는다. */
+/**
+ * 권한 내 원본 파일 열람(API-SY-03, FR-M8-05). 버전의 열람 범위를 따르고 원본을 바꾸지 않는다.
+ * 트랜잭션으로 묶지 않는다: 묶으면 S3에서 파일을 읽는 동안 DB 연결을 붙잡는다. 버전·파일 행은 바뀌지 않아 따로 읽어도 된다.
+ */
 @Service
-@Transactional(readOnly = true)
 public class SourceService {
 
     private final VersionAccessService versionAccessService;

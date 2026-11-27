@@ -14,7 +14,9 @@
     <select id="findReminderCandidates"
             resultType="com.g1_3.cellsure.domain.notification.repository.PingQueryRepository$ReminderCandidate">
         select v.document_version_id, l.ledger_id, l.organization_id, c.collection_cycle_due_at as due_at,
-               p.gap_policy_ping_rules::text as ping_rules,
+               <!-- 리마인드 일수는 회차 정책이 아니라 최신 정책에서 읽는다. 설정 화면 저장이 바로 적용된다(CELL-204) -->
+               (select lp.gap_policy_ping_rules::text from gap_policies lp
+                order by lp.gap_policy_revision_no desc limit 1) as ping_rules,
                (select min(n.notification_scheduled_at) from notifications n
                 where n.document_version_id = v.document_version_id and n.notification_kind = 'PING')
                    as first_ping_at
@@ -22,7 +24,6 @@
         join ledgers l on l.ledger_id = v.ledger_id
         join cycle_targets t on t.cycle_target_id = v.cycle_target_id
         join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
-        join gap_policies p on p.gap_policy_id = c.gap_policy_id
         where v.document_version_workflow_status = 'PENDING_REVIEW'
           and c.collection_cycle_status = 'OPEN'
           and exists (select 1 from notifications n

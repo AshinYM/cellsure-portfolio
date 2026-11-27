@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
@@ -50,11 +51,12 @@ public class ReviewDecisionService {
     private final NotificationService notificationService;
     private final ReviewStages reviewStages;
     private final Clock clock;
+    private final CycleLockGuard cycleLockGuard;
 
     public ReviewDecisionService(LedgerRepository ledgerRepository,
             DocumentVersionRepository documentVersionRepository, ReviewEventRepository reviewEventRepository,
             UserQueryService userQueryService, AuditEventRepository auditEventRepository,
-            NotificationService notificationService, ReviewStages reviewStages, Clock clock) {
+            NotificationService notificationService, ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard) {
         this.ledgerRepository = ledgerRepository;
         this.documentVersionRepository = documentVersionRepository;
         this.reviewEventRepository = reviewEventRepository;
@@ -63,12 +65,14 @@ public class ReviewDecisionService {
         this.notificationService = notificationService;
         this.reviewStages = reviewStages;
         this.clock = clock;
+        this.cycleLockGuard = cycleLockGuard;
     }
 
     @Transactional
     public ReviewDecisionResponse approve(Long documentVersionId, Long parseRunId, int requestedRowVersion,
             Long actorId) {
         userQueryService.requirePlanner(actorId);
+        cycleLockGuard.requireOpenForVersion(documentVersionId);
         Ledger ledger = lockLedgerOf(documentVersionId);
         DocumentVersion version = readPendingForReview(documentVersionId, parseRunId, requestedRowVersion, actorId,
                 "승인");
@@ -86,6 +90,7 @@ public class ReviewDecisionService {
     public ReviewDecisionResponse reject(Long documentVersionId, Long parseRunId, String reason,
             int requestedRowVersion, Long actorId) {
         userQueryService.requirePlanner(actorId);
+        cycleLockGuard.requireOpenForVersion(documentVersionId);
         Ledger ledger = lockLedgerOf(documentVersionId);
         DocumentVersion version = readPendingForReview(documentVersionId, parseRunId, requestedRowVersion, actorId,
                 "반려");
@@ -107,6 +112,7 @@ public class ReviewDecisionService {
     public ReviewDecisionResponse revoke(Long documentVersionId, Long revokedReviewEventId, String reason,
             int requestedRowVersion, Long actorId) {
         userQueryService.requirePlanner(actorId);
+        cycleLockGuard.requireOpenForVersion(documentVersionId);
         Ledger ledger = lockLedgerOf(documentVersionId);
         DocumentVersion version = documentVersionRepository.findById(documentVersionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));

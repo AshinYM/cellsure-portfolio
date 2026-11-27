@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -19,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository;
 import com.g1_3.cellsure.domain.notification.entity.Notification;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.entity.NotificationStatus;
@@ -43,7 +45,8 @@ class NotificationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new NotificationService(notificationRepository, organizationMemberRepository);
+        service = new NotificationService(notificationRepository, organizationMemberRepository,
+                mock(AgentProposalRepository.class));
         given(organizationMemberRepository.findByOrganizationIdAndActiveTrueAndReceivePingTrueOrderByIdAsc(5L))
                 .willReturn(List.of(member(61L, 7L, MemberResponsibility.PRIMARY),
                         member(62L, 9L, MemberResponsibility.BACKUP)));
@@ -94,6 +97,15 @@ class NotificationServiceTest {
                 .willReturn(List.of());
 
         assertThat(service.request(TARGET, NotificationKind.REJECTED, 8L, 600L, null, NOW).created()).isTrue();
+    }
+
+    @Test
+    void 키_덧붙임이_다르면_같은_종류라도_다른_알림이다() {
+        given(notificationRepository.findByIdempotencyKeyIn(
+                List.of("23:7:REMINDER:BEFORE_DUE", "23:9:REMINDER:BEFORE_DUE"))).willReturn(List.of());
+
+        assertThat(service.request(TARGET, NotificationKind.REMINDER, ":BEFORE_DUE", null, null, null, NOW).created())
+                .isTrue();
     }
 
     private static OrganizationMember member(long id, long appUserId, MemberResponsibility responsibility) {
