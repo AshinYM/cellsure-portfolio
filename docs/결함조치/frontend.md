@@ -281,3 +281,63 @@
 - 해결방법 제안: 빈 칸을 저장 요청에서 빼고, 저장 버튼 조건을 "빈 칸 또는 1 이상의 정수"로 바꾸며, 표시를 최신 정책 기준으로 바꾼다.
 - 실제 해결방법: 위 제안대로 고쳤다. 꺼진 리마인드는 "꺼짐"으로 표시한다.
 - 검증 결과: 시험 3개(저장·표시, 빈 칸이면 키 제외, 0·소수 차단)를 먼저 써서 RED 확인. 수정 후 `npm run test:ci` 288개 통과(문장 96.61%·분기 86.28%·함수 96.97%·줄 98.07%), `npm run build` 통과(로컬 Node 26). 로컬 부하(load 12)가 높을 때 이번 변경과 무관한 화면 시험 2~3개가 1초 대기 초과로 실패한 실행이 있었다(같은 코드로 다시 돌리면 통과). 실제 BE 확인은 BE CELL-204 반영 뒤에 한다.
+
+## 2026-11-16 · FE · Astryx 내비의 선택 표시가 회색이고 항목 글자가 모두 초록
+- 관련 ID: CELL-41 (소급 기록, 출처: 커밋 1f9fe00)
+- 발생 현상: Astryx 내비를 쓰자 선택된 항목이 중립 회색으로 보였고, 항목 글자가 전역 링크 색을 받아 전부 초록으로 보였다(커밋 메시지 기준).
+- 대상: `design-fe/src/styles/app.css`의 내비 스타일
+- 목적: 내비에서 지금 화면만 브랜드 색으로 구분되게 한다.
+- 원래 의도한 결과: 선택 항목만 세이지 바탕이고 나머지 항목 글자는 일반 색이다.
+- 해결방법 제안: Astryx 강조 토큰을 기존 브랜드 토큰에 연결한다. 테마 파일(`defineTheme`) 방식은 화면 변화 없이 JS만 gzip 3.5kB 늘어 쓰지 않았다(커밋 메시지).
+- 실제 해결방법: `app.css`에 11줄을 더해 선택 항목만 세이지 바탕으로 표시하고 Astryx 강조 토큰을 브랜드 토큰에 연결했다.
+- 검증 결과: 커밋에 시험 결과가 적혀 있지 않다(CSS 변경). 2026-11-27 통합 브랜치에서 `npm run test:ci` 20개 파일 320개 통과, `npm run build` 통과로 현재 상태만 확인했고 선택 표시의 화면 색은 다시 보지 않았다.
+
+## 2026-11-20 · FE · 대용량 격자에서 셀 해석 바·시트 탭이 줄어들고 없어진 줄 갭의 검토 안내가 어긋남
+- 관련 ID: CELL-150, PR #194 (소급 기록, 출처: 커밋 80abdfb, PR #194)
+- 발생 현상: 커밋 diff 기준으로, 줄이 많은 격자 창에서 셀 해석 바와 시트 탭이 flex 영역에서 줄어들어 잘렸고, 갭 셀 목록의 주소 칸이 30px로 고정돼 긴 주소가 잘렸다. 또 이번 버전에서 없어진 줄의 갭에도 "이 칸 검토하기"와 "검토 화면이 이 칸을 고른 채로 열립니다"가 떠 실제와 달랐다.
+- 대상: `design-fe/src/styles/app.css`(`.cellbar`·`.sheet-tabs`·`.jump`), `design-fe/src/screens/GapAnalysis.tsx`
+- 목적: 큰 격자에서도 조작부가 잘리지 않고, 없어진 줄 갭의 안내가 사실과 맞게 한다.
+- 원래 의도한 결과: 셀 해석 바·시트 탭은 격자 높이와 상관없이 제 높이를 유지한다. 주소 칸은 주소 길이에 맞춘다. 없어진 줄은 "버전 검토하기"와 "갭 셀 목록에서 확인" 안내가 나온다.
+- 해결방법 제안: 두 영역에 `flex: none`, 주소 칸은 `minmax(4ch, max-content)`·`nowrap`, 없어진 줄(`gap.removed`)은 문구를 나눈다.
+- 실제 해결방법: 위 제안대로 `app.css` 4곳과 `GapAnalysis.tsx` 안내 문구를 바꿨다.
+- 검증 결과: 커밋에는 시험 결과가 적혀 있지 않고 이 변경 전용 시험도 없다(소급 기록). 2026-11-27 통합 브랜치에서 `npm run test:ci` 320개 통과로 현재 상태만 확인했다. 큰 격자의 화면 확인은 다시 하지 않았다.
+
+## 2026-11-20 · FE · 좁은 화면에서 업무 동선·안내 화면이 깨지고 검토 상태 표기가 읽기 어려움
+- 관련 ID: CELL-150, PR #194 (소급 기록, 출처: 커밋 0816693·75c689d, PR #194)
+- 발생 현상: 커밋 diff 기준으로, 모바일 폭에서 ① 모바일 탐색 메뉴가 화면을 옮겨도 열린 채 남을 수 있었고 ② 사용 안내의 마지막 단계에서 "완료" 단추가 닫기 단추와 겹쳐 나왔으며 ③ 제출·소명 표와 구성 카드, 배너, 단추 높이가 좁은 폭에서 읽기·누르기 어려웠다. 업무 홈·갭 분석·집계의 검토 상태 표기도 좁은 화면에서 읽기 어려웠다.
+- 대상: `design-fe/src/app/Shell.tsx`, `design-fe/src/screens/Welcome.tsx`, `design-fe/src/styles/app.css`, 업무 홈·갭 분석·전사 집계·제출 현황·사용자 관리 화면
+- 목적: 모바일·좁은 화면에서도 업무 동선과 안내 화면을 쓸 수 있게 한다.
+- 원래 의도한 결과: 화면을 옮기면 모바일 메뉴가 닫힌다. 안내 마지막 단계는 "완료" 단추 하나다. 좁은 폭에서 표는 한 건씩 세로로 읽히고 조작 단추는 44px 이상이다.
+- 해결방법 제안: 모바일 메뉴 열림 상태를 주소 변경 때 닫고, 안내 대화상자의 마지막 단계 단추를 하나로 합치며, 767px·700px 이하 스타일을 더한다.
+- 실제 해결방법: 위 제안대로 `Shell.tsx`(`mobileNav` 상태)·`Welcome.tsx`·`app.css`와 각 화면 문구·표 표기를 고쳤다. 관련 화면 시험(`screens.test.tsx`·`home.test.tsx`·`integration.test.tsx`)을 함께 갱신했다.
+- 검증 결과: 커밋에 실행 결과가 적혀 있지 않다(소급 기록). 2026-11-27 통합 브랜치에서 `npm run test:ci` 320개 통과, `npm run build` 통과로 현재 상태만 확인했고 모바일 폭의 화면은 다시 보지 않았다.
+
+## 2026-11-27 · FE · OpenAPI 타입 생성기가 enum의 null을 none으로 내보내 타입 검사 실패
+- 관련 ID: API-AGP(AgentProposalEvent), CELL-202, 통합 브랜치 fix/debug-20261127
+- 발생 현상: 통합 OpenAPI로 `schema.ts`를 다시 만들면 `AgentProposalEvent.decision`의 enum(`APPROVE`·`REJECT`·`CONFIRM`·`HOLD`·null)이 `... | none`으로 나와 `tsc --noEmit`이 `Cannot find name 'none'`(TS2304)으로 실패했다. 통합 병합 전 `schema.ts`는 이 타입이 없어 드러나지 않았다. 또 package.json에 생성 명령이 없어 README의 `python3` 명령을 따로 기억해야 했다.
+- 대상: `design-fe/scripts/gen_api_types.py`, `design-fe/src/api/schema.ts`, `design-fe/src/api/endpoints.ts`
+- 목적: OpenAPI에서 만든 타입이 그대로 컴파일되고 한 명령으로 다시 만들어진다.
+- 원래 의도한 결과: enum의 null은 TypeScript `null`로 나오고 `npm run gen:api` 한 번으로 `schema.ts`가 갱신된다. 손으로 덧댄 타입이 남지 않는다.
+- 해결방법 제안: 생성기의 enum 변환에서 `None`을 `null`로 바꾼다. `gen:api` 스크립트를 두고, 생성 타입이 이미 가진 `Aggregate.organization_values`·`ScenarioView.aggregate`를 쓰도록 `endpoints.ts`의 덧댄 `ScenarioDetail`을 걷는다.
+- 실제 해결방법: 위 제안대로 고쳤다. `PingSettingsInput`의 리마인드 일수는 OpenAPI가 정수만 적어 별도 타입으로 넓혔다(아래 CELL-206 기록).
+- 검증 결과: 생성기 단위 시험(`python3 -m unittest discover -s design-fe/scripts`)을 먼저 써서 `none` 때문에 실패(RED)하는 것을 확인했고, 수정 후 통과했다. 다시 생성한 뒤 `npx tsc --noEmit` 통과, `npm run test:ci` 320개 통과, `npm run build` 통과(로컬 Node 26, CI는 Node 24).
+
+## 2026-11-27 · FE · 경고 유형·반려 알림 코드가 BE enum과 달라 화면 표기가 비어 있음
+- 관련 ID: FR-M1-10·11, API-UP-01, API-NT-01, D-04
+- 발생 현상: 인식 결과의 "확인 필요 칸" 유형 표기가 FE 자체 코드(`MISSING_SHEET`·`OUT_OF_RANGE`·`UNKNOWN_CODE`·`TYPO` 등 8종)만 알고, BE가 실제로 저장하는 `ParseWarningCode` 15종과 이름이 달라 모두 "확인 필요"로만 나왔다. 알림 종류는 FE가 `REJECTED_NOTICE`를 쓰나 BE `NotificationKind`는 `REJECTED`라 실제 반려 알림이 "반려 알림" 대신 코드 그대로 나왔다. 목 서버도 같은 FE 자체 코드를 써서 시험이 이 차이를 잡지 못했다.
+- 대상: `design-fe/src/domain/codes.ts`, 목 API(`api/mock/seed.ts`·`server.ts`·`db.ts`)
+- 목적: BE가 주는 코드를 화면이 알아보고 분류 표기를 보인다.
+- 원래 의도한 결과: `ParseWarningCode` 15종 모두 분류 표기(파일·칸·값·기준 월·조직·줄·변동)가 나오고, 알림 종류 `REJECTED`는 "반려 알림"으로 나온다. 책임 부 전송값은 `BACKUP`이다.
+- 해결방법 제안: 코드표를 BE enum 이름으로 바꾸고, 15종과 `NOTIFICATION_KIND`를 시험으로 고정한다. 책임 부는 11/25 기록(CELL-139)으로 이미 `BACKUP`이다.
+- 실제 해결방법: `codes.ts`에 15종 분류 표기와 `NOTIFICATION_KIND`를 두고, 목 API를 BE 코드로 바꿨다. 책임 부(`BACKUP`)는 이미 맞아 코드는 바꾸지 않고 시험만 더했다. OpenAPI 설명(`parse_issue_issue_type`)은 14종이라 `LOOKUP_PARTIAL_NA`가 빠져 있다(PM 문서라 고치지 않음).
+- 검증 결과: BE 15종 표기·반려 알림 시험을 먼저 써서 16개 실패(RED)를 확인했고 수정 후 통과했다. `npm run test:ci` 20개 파일 320개 통과, `npx tsc --noEmit` 통과. BE `ParseWarningCode.java`의 상수 15개를 직접 세어 목록과 맞췄다(자동 대조 시험은 Vite의 파일 접근 제한 때문에 넣지 못했다).
+
+## 2026-11-27 · FE · 리마인드 설정이 일수를 하나만 저장·표시함
+- 관련 ID: CELL-206, CELL-204, UI-15, API-NT-03, FN-NT-02, D-10
+- 발생 현상: BE `ReminderRule`은 리마인드 일수를 정수 하나 또는 0~60 정수의 중복 없는 목록(최대 7개)으로 받고 일수마다 한 번씩 보내는데(CELL-206), 설정 화면(UI-15)은 숫자 칸 하나만 있어 여러 일수를 저장할 수 없었다. 서버에 목록이 저장돼 있으면 화면은 `Ping 뒤 3,7일`처럼 이어 붙이거나 입력란을 비웠다. 입력 최솟값도 1이라 BE가 받는 0을 막았다.
+- 대상: `design-fe/src/screens/Settings.tsx`, `design-fe/src/domain/reminderDays.ts`(신규), `design-fe/src/api/endpoints.ts`
+- 목적: 종류마다 여러 일수를 저장하고 다시 불러와 보이며, 기존 단일 값과 호환한다.
+- 원래 의도한 결과: 쉼표로 적은 일수가 오름차순으로 저장된다(하나는 정수, 여럿은 목록, 빈 칸은 키 생략). 0~60 밖·중복·8개 이상은 저장 전에 막고 이유를 보인다. 정수든 목록이든 서버 값을 입력란과 "현재 리마인드"에 보인다.
+- 해결방법 제안: 일수 읽기·쓰기를 `reminderDays.ts` 한 곳에 두고 입력 칸을 텍스트로 바꾼다. OpenAPI는 정수로만 적혀 있어(PM 문서) `endpoints.ts`에서 입력 타입만 넓힌다.
+- 실제 해결방법: 위 제안대로 고쳤다. 0은 BE 규격(0~60)에 맞춰 허용했다. 11/26 기록의 "1 이상" 제한은 빈 칸이 0으로 저장되던 결함의 방어였고, 빈 칸은 계속 키를 생략한다.
+- 검증 결과: 도메인 시험 13개와 화면 시험 3개(여러 일수 저장·목록 표시·입력 검증)를 먼저 써서 RED를 확인했고 수정 후 통과했다. `npm run test:ci` 20개 파일 320개 통과(문장 96.64%·분기 86.42%·함수 97%·줄 98.09%), `npm run build` 통과. 실제 BE에 목록을 저장해 보는 확인은 하지 않았다.
