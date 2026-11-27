@@ -2,9 +2,9 @@
 import { download, request, requestList } from './client'
 import type * as S from './schema'
 
-/** API-AG-01. organization_values는 11/25 OpenAPI에 선택 필드로 들어갔다(BE 구현 전이면 없고, 그때는 합계 줄만 보인다). */
+/** API-AG-01. organization_values는 OpenAPI 선택 필드다(BE가 안 주면 합계 줄만 보인다). 생성 타입을 그대로 쓴다. */
 export type AggregateView = S.Aggregate
-export type ScenarioDetail = Omit<S.ScenarioView, 'aggregate'> & { aggregate: AggregateView }
+export type ScenarioDetail = S.ScenarioView
 
 // 목록의 정렬은 계약에 없다(TBD D-23). 화면은 "마지막이 최신"으로 읽으므로 받는 자리에서 오래된 것부터로 맞춘다.
 function ordered<T>(items: T[], key: (item: T) => number): T[] {
