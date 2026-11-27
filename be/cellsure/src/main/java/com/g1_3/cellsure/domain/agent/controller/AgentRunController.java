@@ -42,7 +42,7 @@ public class AgentRunController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<AgentRunResponse> create(@RequestBody(required = false) AgentRunRequests.Create request,
             @CurrentUserId Long userId) {
-        requirePerson();
+        ServicePrincipals.requirePerson("Agent 실행 요청은 사람이 로그인해 합니다.");
         return ApiResponse.ok(service.create(userId, request));
     }
 
@@ -51,7 +51,7 @@ public class AgentRunController {
     public ApiResponse<List<AgentRunResponse>> list(@RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "cursor", required = false) Long cursor,
             @RequestParam(name = "page_size", required = false) Integer pageSize, @CurrentUserId Long userId) {
-        requirePerson();
+        ServicePrincipals.requirePerson("Agent 실행 요청은 사람이 로그인해 합니다.");
         CursorPage<AgentRunResponse> page = service.list(userId, status, cursor, pageSize);
         return ApiResponse.page(page.items(), page.nextCursor());
     }
@@ -66,7 +66,7 @@ public class AgentRunController {
     /** API-AX-09. 요청자 본인만(FE가 2초 간격으로 부른다) */
     @GetMapping("/{agentRunId}")
     public ApiResponse<AgentRunResponse> get(@PathVariable Long agentRunId, @CurrentUserId Long userId) {
-        requirePerson();
+        ServicePrincipals.requirePerson("Agent 실행 요청은 사람이 로그인해 합니다.");
         return ApiResponse.ok(service.get(userId, agentRunId));
     }
 
@@ -76,12 +76,6 @@ public class AgentRunController {
             @RequestBody(required = false) AgentRunRequests.Result request) {
         requireWorker();
         return ApiResponse.ok(service.result(agentRunId, request));
-    }
-
-    private static void requirePerson() {
-        if (ServicePrincipals.current().isPresent()) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "Agent 실행 요청은 사람이 로그인해 합니다.");
-        }
     }
 
     private static void requireWorker() {

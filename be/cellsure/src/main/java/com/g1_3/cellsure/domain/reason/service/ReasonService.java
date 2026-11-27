@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.version.service.LedgerLocks;
 import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
@@ -75,13 +76,14 @@ public class ReasonService {
     private final ReviewStages reviewStages;
     private final Clock clock;
     private final CycleLockGuard cycleLockGuard;
+    private final LedgerLocks ledgerLocks;
 
     public ReasonService(DocumentVersionRepository documentVersionRepository, LedgerRepository ledgerRepository,
             GapReasonRepository gapReasonRepository, ReasonRevisionRepository reasonRevisionRepository,
             ReasonGapRepository reasonGapRepository, ReasonCellQueryRepository reasonCellQueryRepository,
             ReasonViewAssembler reasonViewAssembler, UserQueryService userQueryService,
             OrganizationMemberRepository organizationMemberRepository, AuditEventRepository auditEventRepository,
-            ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard) {
+            ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard, LedgerLocks ledgerLocks) {
         this.documentVersionRepository = documentVersionRepository;
         this.ledgerRepository = ledgerRepository;
         this.gapReasonRepository = gapReasonRepository;
@@ -95,6 +97,7 @@ public class ReasonService {
         this.reviewStages = reviewStages;
         this.clock = clock;
         this.cycleLockGuard = cycleLockGuard;
+        this.ledgerLocks = ledgerLocks;
     }
 
     /** API-RS-01. 조직 담당자는 자기 조직, 경영기획은 전체를 본다. */
@@ -263,10 +266,7 @@ public class ReasonService {
 
     /** 같은 원장의 업로드(대체됨 처리)·승인과 순서를 맞추려고 원장을 잠근 뒤 버전을 읽고 첨부1인지 확인한다. */
     private Locked lockFullReview(Long documentVersionId) {
-        Long ledgerId = documentVersionRepository.findLedgerIdById(documentVersionId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        Ledger ledger = ledgerRepository.findByIdForUpdate(ledgerId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        Ledger ledger = ledgerLocks.lockOfVersion(documentVersionId);
         // 잠근 뒤에 읽어야 동시에 들어온 업로드의 대체 처리가 반영된 상태를 본다.
         DocumentVersion version = documentVersionRepository.findById(documentVersionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
@@ -302,7 +302,7 @@ public class ReasonService {
     }
 
     private boolean isMember(long actorId, Ledger ledger) {
-        return organizationMemberRepository.findByAppUserIdAndActiveTrue(actorId).stream()
-                .anyMatch(member -> member.getOrganizationId().equals(ledger.getOrganizationId()));
+        return organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(actorId,
+                ledger.getOrganizationId());
     }
 }

@@ -10,7 +10,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
@@ -30,9 +29,10 @@ import com.g1_3.cellsure.global.storage.FileStorage;
  * 승인 숫자 원래 양식 .xlsx 내려받기(CELL-95, API-AG-08, FR-M4-05). 경영기획만 한다. Contingency는 넣지 않는다(11/9).
  * shortcut: 빈 첨부1 .xlsx 양식이 없어(Q-C5) 승인된 버전이 올린 원본을 양식 사본으로 쓰고,
  * 출력 단위가 미결이라(D-07) 승인본 하나씩 내려받는다. 빈 양식·묶음 단위가 정해지면 이 서비스만 바꾼다.
+ * 트랜잭션으로 묶지 않는다: 묶으면 S3 원본 읽기·엑셀 생성 내내 DB 연결을 붙잡는다. 읽는 승인 사건·셀은 바뀌지 않는 값이고,
+ * 쓰는 것은 마지막 감사 기록 하나(저장소가 자기 트랜잭션으로 저장)다.
  */
 @Service
-@Transactional
 public class ExportService {
 
     static final String FULL_REVIEW = "FULL_REVIEW";

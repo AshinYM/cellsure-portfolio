@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.g1_3.cellsure.domain.notification.dto.NotificationDeliveryResponse;
 import com.g1_3.cellsure.domain.notification.service.NotificationRelayService;
 import com.g1_3.cellsure.domain.notification.service.NotificationService;
+import com.g1_3.cellsure.domain.notification.service.NotificationService.ProposalRecipient;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -121,7 +122,8 @@ class AgentProposalNotificationIntegrationTest {
                 "agent_proposal_payload", Map.of("document_version_id", version, "content", "환율 영향",
                         "gap_cell_ids", List.of(1))));
 
-        int created = notificationService.requestAgentProposal(id, "SUBMIT_REASON", version, OffsetDateTime.now());
+        List<ProposalRecipient> deciders = List.of(new ProposalRecipient(primary, null), new ProposalRecipient(backup, null));
+        int created = notificationService.requestAgentProposal(id, version, deciders, OffsetDateTime.now());
 
         assertThat(created).isZero();
         assertThat(countFor(id)).isEqualTo(2);

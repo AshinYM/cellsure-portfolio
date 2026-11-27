@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.version.service.LedgerLocks;
 import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
@@ -78,6 +79,7 @@ public class ReviewRequestService {
     private final ReviewStages reviewStages;
     private final Clock clock;
     private final CycleLockGuard cycleLockGuard;
+    private final LedgerLocks ledgerLocks;
 
     public ReviewRequestService(DocumentVersionRepository documentVersionRepository,
             LedgerRepository ledgerRepository, GapReasonRepository gapReasonRepository,
@@ -85,7 +87,7 @@ public class ReviewRequestService {
             ReviewReasonRepository reviewReasonRepository, ParsedDataQueryRepository parsedDataQueryRepository,
             UserQueryService userQueryService, OrganizationMemberRepository organizationMemberRepository,
             AuditEventRepository auditEventRepository, ReasonGapRepository reasonGapRepository,
-            ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard) {
+            ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard, LedgerLocks ledgerLocks) {
         this.documentVersionRepository = documentVersionRepository;
         this.ledgerRepository = ledgerRepository;
         this.gapReasonRepository = gapReasonRepository;
@@ -100,6 +102,7 @@ public class ReviewRequestService {
         this.reviewStages = reviewStages;
         this.clock = clock;
         this.cycleLockGuard = cycleLockGuard;
+        this.ledgerLocks = ledgerLocks;
     }
 
     @Transactional
@@ -229,14 +232,11 @@ public class ReviewRequestService {
     }
 
     private Ledger lockLedgerOf(Long documentVersionId) {
-        Long ledgerId = documentVersionRepository.findLedgerIdById(documentVersionId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        return ledgerRepository.findByIdForUpdate(ledgerId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return ledgerLocks.lockOfVersion(documentVersionId);
     }
 
     private boolean isMember(long actorId, Ledger ledger) {
-        return organizationMemberRepository.findByAppUserIdAndActiveTrue(actorId).stream()
-                .anyMatch(member -> member.getOrganizationId().equals(ledger.getOrganizationId()));
+        return organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(actorId,
+                ledger.getOrganizationId());
     }
 }

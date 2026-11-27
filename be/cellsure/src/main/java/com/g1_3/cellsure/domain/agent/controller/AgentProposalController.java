@@ -74,21 +74,15 @@ public class AgentProposalController {
     @PostMapping("/{agentProposalId}/confirm")
     public ApiResponse<AgentProposalResponse> confirm(@PathVariable Long agentProposalId,
             @RequestBody(required = false) AgentProposalRequests.Confirm request, @CurrentUserId Long userId) {
-        requirePerson();
+        ServicePrincipals.requirePerson("Agent 제안은 사람이 로그인해 확정합니다.");
         return ApiResponse.ok(service.confirm(userId, agentProposalId, request));
     }
 
     @PostMapping("/{agentProposalId}/discard")
     public ApiResponse<AgentProposalResponse> discard(@PathVariable Long agentProposalId,
             @RequestBody(required = false) AgentProposalRequests.Discard request, @CurrentUserId Long userId) {
-        requirePerson();
+        ServicePrincipals.requirePerson("Agent 제안은 사람이 로그인해 확정합니다.");
         return ApiResponse.ok(service.discard(userId, agentProposalId, request));
     }
 
-    /** 확정은 사람이 자기 로그인으로만(AX 4장). 서비스 필터도 막지만 여기서 한 번 더 막는다. */
-    private static void requirePerson() {
-        if (ServicePrincipals.current().isPresent()) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "Agent 제안은 사람이 로그인해 확정합니다.");
-        }
-    }
 }

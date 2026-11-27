@@ -52,11 +52,12 @@ public class ReviewDecisionService {
     private final ReviewStages reviewStages;
     private final Clock clock;
     private final CycleLockGuard cycleLockGuard;
+    private final LedgerLocks ledgerLocks;
 
     public ReviewDecisionService(LedgerRepository ledgerRepository,
             DocumentVersionRepository documentVersionRepository, ReviewEventRepository reviewEventRepository,
             UserQueryService userQueryService, AuditEventRepository auditEventRepository,
-            NotificationService notificationService, ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard) {
+            NotificationService notificationService, ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard, LedgerLocks ledgerLocks) {
         this.ledgerRepository = ledgerRepository;
         this.documentVersionRepository = documentVersionRepository;
         this.reviewEventRepository = reviewEventRepository;
@@ -66,6 +67,7 @@ public class ReviewDecisionService {
         this.reviewStages = reviewStages;
         this.clock = clock;
         this.cycleLockGuard = cycleLockGuard;
+        this.ledgerLocks = ledgerLocks;
     }
 
     @Transactional
@@ -148,10 +150,7 @@ public class ReviewDecisionService {
     }
 
     private Ledger lockLedgerOf(Long documentVersionId) {
-        Long ledgerId = documentVersionRepository.findLedgerIdById(documentVersionId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        return ledgerRepository.findByIdForUpdate(ledgerId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return ledgerLocks.lockOfVersion(documentVersionId);
     }
 
     /** 잠근 뒤에 읽어야 동시에 들어온 업로드의 대체 처리가 반영된 상태를 본다. */
