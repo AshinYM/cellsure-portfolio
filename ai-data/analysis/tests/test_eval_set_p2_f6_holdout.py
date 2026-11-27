@@ -22,6 +22,12 @@ from reconcile.amount_parser import extract_amounts
 MOCK_DIR = Path(__file__).resolve().parent.parent / "mock_data"
 HOLDOUT_DIR = MOCK_DIR / "p2_f6_eval_holdout"
 REQUIRED_FILES = ("monthly_pnl.json", "history_explanations.json", "cases.json", "expected.json")
+EXPECTED_SHA256: dict[str, str] = {
+    "monthly_pnl.json": "97c65760a1ae2a8e9cf60636023fa85c8afe02c8012c45ee35952b40e247e125",
+    "history_explanations.json": "fd72c69c7a44d858146f6f72115c26790aa1631a84fde8f53009cdb1f901d961",
+    "cases.json": "10b8f301096938b3b350e500c7ac1e9a716be075f80d0772550923582d7cc374",
+    "expected.json": "8e55fe09dfceacb7ef44f7a67bddf602db5e1f07130102dae516e04316f5f0b2",
+}
 EXPECTED_CASE_IDS = tuple(f"F6-H{i:02d}" for i in range(1, 21))
 CASE_FIELDS = frozenset({
     "case_id", "category", "doc_id", "org_id", "org_name", "account_code", "account_name",
@@ -97,8 +103,8 @@ def test_매니페스트_SHA256이_verify_eval_dir_hashes로_정확히_검증된
     manifest = _parse_manifest()
 
     assert set(manifest) == set(REQUIRED_FILES)
-    assert all(len(d) == 64 for d in manifest.values())
-    verify_eval_dir_hashes(HOLDOUT_DIR, manifest, required_files=REQUIRED_FILES)
+    assert manifest == EXPECTED_SHA256
+    verify_eval_dir_hashes(HOLDOUT_DIR, EXPECTED_SHA256, required_files=REQUIRED_FILES)
 
 
 def test_확인_세트_건수_필드_스키마_및_정렬이_정확하다(dataset):
@@ -308,7 +314,10 @@ def test_ZOMBIE_TIMING_3개월_창_달력_연속성_및_부호_회수_규칙이_
             d for d in cell_hist
             if d.metadata.gap_amount * curr_sign > 0 and TIMING_TAGS.intersection(d.metadata.tags)
         ]
-        has_opposite = any(d.metadata.gap_amount * curr_sign < 0 for d in cell_hist)
+        has_opposite = any(
+            d.metadata.gap_amount * curr_sign < 0 and "#이연회수" in d.metadata.tags
+            for d in cell_hist
+        )
         should_fire = (
             ImpactNature(case["claimed_impact_nature"]) is ImpactNature.TIMING
             and _has_consecutive_months([d.metadata.year_month for d in same_sign_timing], min_run=2)

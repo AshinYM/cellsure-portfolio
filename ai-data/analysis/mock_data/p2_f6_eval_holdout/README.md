@@ -50,11 +50,11 @@ shasum -a 256 -c MANIFEST.sha256
 | `expected_matched_history_doc_ids` | `list[str]` | 보조 지표(일치율 기록용, 합격 기준 아님) |
 | `notes` | `str` | 사후 오류 분석용 메모 |
 
-## 채점 규약
+## 채점 규약 (`AGENTS.md` 4장 3번 "F6 감사 경계 규칙" 정합)
 1. **이력 소명의 지속성 기준:** 정답표는 `history_explanations.json`의 `metadata.tags`로 확정했다. `#일회성` = 일회성, `#매출이연`·`#집행이연`·`#선집행이연` = 시점차 이연, `#이연회수` = 이연 회수. 구현이 태그가 아니라 본문 분류를 써도 되지만 정답표는 이 기준이다.
 2. **창 규칙:** 당월(`t`)은 제외하고 직전 N개월만 센다. `CHRONIC_ONE_OFF`는 `t-6~t-1`, `ZOMBIE_TIMING`은 `t-3~t-1`, `PHANTOM_REVERSAL`은 `t-2~t-1`이다. 승인 필터는 `APPROVED`만 센다. `CHRONIC_ONE_OFF`의 '유사한 원인' 판정 방식(유사도 등)은 구현 재량이며, 정답표는 같은 사건 유형이 반복되는 경우만 유사로 본다.
-3. **연속·부호:** "연속"은 달력상 인접한 월을 뜻한다. "반대 부호"는 두 값의 곱이 0보다 작을 때(`prev_gap * curr_gap < 0`)이고, 0원은 반대 부호가 아니다.
-4. **PHANTOM 판정:** `MonthlyPnl`로만 판정한다. 직전 2개월(`t-2~t-1`)에 당월과 반대 부호이면서 `abs(prev_gap) * 2 >= abs(curr_gap)`인 행이 있으면 정상 역분개(경고 없음), 아니면 발동한다. t-1 또는 t-2 중 어느 한 달이라도 조건을 만족하면 정상 역분개다. **과거 소명이 있든 없든 판정에 영향을 주지 않는다**(소명 유무는 PHANTOM 결과를 바꾸지 않는다). `MonthlyPnl` 행이 없으면 갭 0으로 본다. 단 PHANTOM은 소명 `text`가 `gates.evaluate_reversal_gate`에서 `PRIOR_MONTH_ACCRUAL_TRUEUP`으로 판정될 때만 평가한다. 다른 판정(`ONEOFF_EXCLUDED`·`NOT_APPLICABLE`·`CONFLICT_MIXED_ACCOUNTING_REVIEW` 등)에서는 `MonthlyPnl` 갭과 관계없이 발동하지 않는다.
+3. **연속·부호:** "연속"은 달력상 인접한 월을 뜻한다. "반대 부호"는 두 값의 곱이 0보다 작을 때(`prev_gap * curr_gap < 0`)이고, 0원은 반대 부호가 아니다. `ZOMBIE_TIMING`의 회수 이력은 같은 창(`t-3~t-1`)에 반대 부호이면서 `#이연회수` 태그를 가진 이력으로 본다.
+4. **PHANTOM 판정:** `MonthlyPnl`로만 판정한다. 직전 2개월(`t-2~t-1`)에 당월과 반대 부호이면서 `abs(prev_gap) * 2 >= abs(curr_gap)`인 행이 있으면 정상 역분개(경고 없음), 아니면 발동한다. t-1 또는 t-2 중 어느 한 달이라도 조건을 만족하면 정상 역분개다. **과거 소명이 있든 없든 판정에 영향을 주지 않는다**(소명 유무는 PHANTOM 결과를 바꾸지 않는다). `MonthlyPnl` 행이 없으면 갭 0으로 본다. 단 PHANTOM은 소명 `text`가 `gates.evaluate_reversal_gate`에서 `PRIOR_MONTH_ACCRUAL_TRUEUP`으로 판정될 때만 평가한다. 다른 판정(`ONEOFF_EXCLUDED`·`NOT_APPLICABLE`·`CONFLICT_MIXED_ACCOUNTING_REVIEW` 등)에서는 `MonthlyPnl` 갭과 관계없이 발동하지 않는다. `PHANTOM_REVERSAL` 단독 발동은 감사 후 지속성(`expected_audited_nature`)을 재분류하지 않고 기존 소명 성격을 유지한다.
 5. **셀 키:** `(org_id, account_code)` 쌍이다. 같은 `account_code`가 다른 조직에도 있으므로 `account_code`만으로 조회하면 안 된다.
 6. **`expect_reclassified_to_structural`:** 소명 주장이 `구조적_경상`이 아니었는데 감사 후 `구조적_경상`으로 바뀐 경우만 `true`다(소명 주장이 이미 `구조적_경상`이면 `false`).
 7. **`expected_matched_history_doc_ids`:** 합격 기준이 아니라 보조 지표다. 결과 리포트에 일치율만 기록한다. `CHRONIC_ONE_OFF`·`ZOMBIE_TIMING` 경고에만 채워지고 `PHANTOM_REVERSAL`은 항상 빈 목록(`[]`)이다.
@@ -70,6 +70,6 @@ shasum -a 256 -c MANIFEST.sha256
 | **합계** | **20** |
 
 ## 운영 원칙 (`AGENTS.md` 4장 4번)
-1. 담당 B는 F6(`audit/`) 구현·사전 고정 완료 전 `cases.json`·`history_explanations.json`·`monthly_pnl.json`·`expected.json` 내용을 열지 않고 `MANIFEST.sha256` 해시만 확인한다.
+1. 담당 B는 F6(`audit/`) 구현·사전 고정 완료 전 `cases.json`·`history_explanations.json`·`monthly_pnl.json`·`expected.json`과 테스트 파일(`tests/test_eval_set_p2_f6_holdout.py`) 내용을 열지 않고 `MANIFEST.sha256` 해시만 확인한다(**구현자 열람 금지**).
 2. 확인 세트는 **사전 고정 후 1회 실행으로 소진**한다. 결과를 본 뒤 코드를 고쳐 재실행하면 별도 실행으로 구분한다.
 3. 담당 A는 해시 고정 후 본 확인 세트를 수정하지 않는다.

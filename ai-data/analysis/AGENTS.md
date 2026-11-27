@@ -98,6 +98,11 @@
      - 유효 금액 항목이 0건(금액 미기재 또는 모든 항목 거절)이면 상태는 `ReconciliationStatus.NO_AMOUNT_MENTIONED`로 판정합니다.
      - `ReconciliationSummary.unit_check_rejections`에는 정산 단계의 금액 항목 거절 사유(단위 미상·비정수 천원 등)만 담습니다. 부호-방향 충돌은 정산 전에 `labeling.py`가 차단하므로 여기에 담지 않고, 확인 세트에서는 `expect_sign_direction_conflict`로만 채점합니다.
      - 범위 구간 내 일치(`is_range_match=True`)이면 `explained_sum = target_gap`으로 두고 `unexplained_gap = 0`으로 산출합니다.
+   - F6 감사 경계 규칙(확인 세트 채점 기준, `03` 문서보다 우선):
+     - 조회 창은 당월(`t`)을 제외한 직전 N개월(`CHRONIC_ONE_OFF`: `t-6~t-1`, `ZOMBIE_TIMING`: `t-3~t-1`, `PHANTOM_REVERSAL`: `t-2~t-1`)만 집계하며, 셀 키는 `(org_id, account_code)` 쌍, 이력 소명은 `APPROVED`만 사용합니다.
+     - `CHRONIC_ONE_OFF`의 유사 원인 판정 방식(유사도 등)은 구현 재량이며, 확인 세트 정답표는 `#일회성` 태그 이력 중 같은 사건 유형이 반복되는 경우만 유사로 봅니다.
+     - `ZOMBIE_TIMING`은 `t-3~t-1`에서 달력상 인접한 2개월 이상 동일 부호 이연 소명(`#매출이연`·`#집행이연`·`#선집행이연`)이 있고, 같은 창에 반대 부호(`prev_gap * curr_gap < 0`, 0원 제외) 회수 이력(`#이연회수` 태그)이 없을 때 발동합니다.
+     - `PHANTOM_REVERSAL`은 소명 `text`가 `gates.evaluate_reversal_gate`에서 `PRIOR_MONTH_ACCRUAL_TRUEUP`으로 판정될 때만 평가합니다. **과거 소명 유무와 무관하게 `MonthlyPnl`만으로 판정**하며, `t-1` 또는 `t-2` 중 어느 한 달이라도 당월과 반대 부호(`prev_gap * curr_gap < 0`)이면서 `abs(prev_gap) * 2 >= abs(curr_gap)`이면 정상 역분개(경고 없음), 아니면 발동합니다(`MonthlyPnl` 행이 없으면 갭 0). `PHANTOM_REVERSAL` 단독 발동은 감사 후 지속성(`audited_nature`)을 재분류하지 않고 기존 소명 성격을 유지하며(`expect_reclassified_to_structural=False`), 근거 이력 목록은 빈 목록(`[]`)으로 둡니다(`CHRONIC_ONE_OFF`·`ZOMBIE_TIMING` 발동 시에만 `구조적_경상` 재분류).
    - 패키지 안에서만 쓰는 타입(LLM 응답 스키마, 내부 거절 코드 등)은 패키지 안에 둡니다. `contracts.py`에는 패키지 밖으로 나가는 타입만 둡니다.
    - `contracts.py`에 **기본값 있는 필드를 추가만** 하는 변경은 상대에게 알리고 바로 진행합니다(승인 대기 없음). 기존 필드 삭제·이름·의미 변경은 먼저 합의합니다.
    - 패키지 안의 PR 리뷰는 경계(계약·import)와 1·2장 보안·비용 규칙만 확인합니다. 리뷰를 기다리는 동안 자기 브랜치에서 다음 작업을 이어 갑니다.
