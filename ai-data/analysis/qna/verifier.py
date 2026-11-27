@@ -44,9 +44,14 @@ from report_r_builder import FORBIDDEN_TERMS, RAW_NUMBER, SAFE_NON_NUMERIC_WORDS
 
 APPROVAL_LABEL_WINDOW_CHARS = 120
 
-_UNIT_END = r"(?=$|[\s,.)\]!?;]|(?:이|은|을|에|의|으?로|대|이상|이하|미만|초과|정도|가량|안팎|내외|짜리))"
+_NON_UNIT_WORD_START = (
+    r"(?:원(?:가|장|문|인|칙)|조(?:정|직|치|건|사|기|율|합)|배(?:송|분|당|정|치|경|출)"
+    r"|프로(?:모션|그램|젝트|세스|덕트))"
+)
 _METRIC_UNIT_SUFFIX = (
-    rf"\s*(?:억|%p|%|퍼센트|백만|만\s*원|천\s*원|(?:조|만|원|배|프로){_UNIT_END})"
+    rf"(?:\s*(?:억|%p|%|퍼센트|백만|만\s*원|천\s*원)"
+    rf"|(?:조|만|원|배|프로)"
+    rf"|\s+(?!{_NON_UNIT_WORD_START})(?:조|만|원|배|프로))"
 )
 
 # 자리표시자 밖에서 단위가 결합된 수치(금액·비율·배수)는 비재무 마스킹 전에 즉시 차단한다
