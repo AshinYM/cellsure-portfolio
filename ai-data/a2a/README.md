@@ -28,6 +28,7 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 15 | 서비스 대리 인증: 사내 MCP가 토큰으로 확인한 사용자 대신 운영 BE를 조회(BE CELL-198: 서비스 키 해시·활성 사용자·GET만). 사내 모드는 서비스 키 없이 시작하지 않는다 | `cellsure_api.py`, `mcp_server.py` |
 | 16 | 사내 알림 MCP(사내 MCP의 B): Agent가 CellSure 사용자에게 Teams·메일로 알린다. 받는 사람은 CellSure 활성 사용자 ID로만, 본문에 금액 없이 CellSure 링크로, 정해진 종류만, 10분 중복 막기, 감사 기록. 보내는 곳은 log(개발)·Microsoft Graph. 집계 보류·소명 반려가 오면 부서 Agent가 부서 담당자에게 할 일을 알린다(문구는 코드가 정함, 이미 해결된 반려는 알리지 않음) | `cellsure_ax/notify_mcp.py`, `dept_agent.py` |
 | 18 | 알림 중계기(CELL-205, 11/26 PM): BE가 쌓은 발송 요청(Ping·리마인드·반려)을 1분마다 가져가(BE API-NT-04, 알림 전용 서비스 키) 사내 알림 MCP로 보내고 결과를 BE에 남긴다(API-NT-05). LLM 없음, 문구는 종류별로 코드가 정한다. DUPLICATE는 보낸 것으로, 받는 사람 없음·문구 검사 실패는 다시 보내지 않는 실패로, 보내기 실패는 BE가 3회까지 5분 뒤 다시 내준다. 알림 MCP에 닿지 않으면 결과를 남기지 않는다. 반려 알림은 BE 하나로 보내고, 부서 Agent는 보완 초안을 만들었을 때만 "보완 초안 준비됨"을 알린다 | `cellsure_ax/notify_relay.py`, `notify_mcp.py`, `dept_agent.py` |
+| 19 | 확정 이벤트 따라가기(CELL-200 Q4, 11/26 PM): 사람이 FE에서 확정한 제안을 BE 확정 이벤트(API-AX-06, 서비스 키, ID·종류·결과만)로 1분마다 가져가 A2A 후속을 보낸다(제출 → 경영기획, 반려 → 부서 보완, 보류 → 부서). 보류 대상은 확정한 경영기획을 대신해 지금 다시 읽는다. 2분 겹쳐 묻고 처리한 ID로 거른다. 상대에 닿지 않으면 커서를 넘기지 않고 다음 주기에 다시 | `cellsure_ax/proposal_events.py` |
 
 ## 준비
 
@@ -112,6 +113,10 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<부서 Agent 키> AX_MO
 # AX_RELAY_SERVICE_KEY=<알림 키> AX_NOTIFY_URL=http://127.0.0.1:8767/mcp CELLSURE_API=<BE 주소> \
 #   .venv/bin/python -m cellsure_ax.notify_relay            # 1분마다. 한 번만: --once
 
+# 확정 이벤트 따라가기(19장): FE에서 확정한 제안의 A2A 후속. 경영기획·부서 Agent가 떠 있어야 한다
+# CELLSURE_SERVICE_KEY=<AX 키> CELLSURE_API=<BE 주소> .venv/bin/python -m cellsure_ax.proposal_events   # 1분마다. --once, --since
+#   이것을 돌릴 때 confirm_cli는 --no-notify로(후속을 두 번 보내지 않게)
+
 # 실데이터(운영 경로, 14장): 가명 목록을 만들고 Gateway를 가명화 모드로 띄운다. 11/25 결정으로 운영 LLM 호출은 이 경로만 쓴다
 # .venv/bin/python -m cellsure_ax.pseudonym build --user <사용자 목록을 볼 수 있는 계정> [--extra 더_가릴_말.tsv]
 #   → var/pseudonym_terms.json (Git 제외). 조직·사업부·실본부명, 조직코드, 사용자 이름·이메일
@@ -129,7 +134,7 @@ OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<평가용 키> AX_MODEL
 
 - Agent는 그 사용자 권한으로 BE를 부른다. 권한 확인은 프롬프트가 아니라 BE가 한다. MCP 서버는 요청 헤더 `X-CellSure-User`(개발용)를 BE `X-User-Id`로 넘긴다. 사내망에서는 MCP 입구가 사내 IdP(OIDC) 토큰을 검사하고(13단계), BE는 CELL-198 조회 전용 서비스 대리 인증으로 부른다(15단계).
 - 숫자는 도구 결과를 그대로 쓴다. 모델이 계산하거나 지어내지 않게 지침에 적는다.
-- **확정 도구는 MCP에 두지 않는다.** Agent는 `propose_*`로 확인 대기만 만들고, 확정은 사람이 `confirm_cli`(이후 FE)로 한다. 확인 대기 기록(`var/pending.sqlite`, git 제외)에 Agent 원안·사람이 확정한 내용·확정자·BE 결과가 함께 남는다.
+- **확정 도구는 MCP에 두지 않는다.** Agent는 `propose_*`로 확인 대기만 만들고, 확정은 사람이 `confirm_cli`(이후 FE)로 한다. 확인 대기는 BE(`/agent-proposals`, CELL-200)에 있고, 한 행에 Agent 원안·사람이 확정한 내용·확정자·BE 결과가 함께 남는다. 제안은 MCP가 서비스 키로 만들고(개발에서도 `CELLSURE_SERVICE_KEY`가 필요하다), 확정·버리기는 사람 로그인만 된다(개발은 `confirm_cli`가 개발 BE의 `X-User-Id`로, 운영은 FE 화면).
 - **실데이터는 가명화·검수 뒤에만 OpenAI API로 보낸다(11/25 PM 결정, 기획서 M6-7·9.2).** Gateway의 데이터 등급 기본값은 `REAL`이고, 운영은 `AX_REAL_EXTERNAL=masked`로 가명화해 보낸다. 보내기 직전 가명 목록의 이름이 남아 있으면 보내지 않는다. 요청 헤더로 등급을 낮출 수 없다. 로컬 모델 경로(`AX_LOCAL_BASE_URL`)는 11/26 코드에서 없앴다. 가명화가 꺼져 있으면 실데이터는 거절(503 `real_data_not_allowed`)한다. 호출 기록(`var/gateway.jsonl`)에 프롬프트 내용은 남기지 않는다.
 - **A2A는 알림·요청만, 상태 변경은 MCP·BE로만.** 기능 Agent마다 쓸 수 있는 MCP 도구를 목록으로 제한한다(예: 소명 검토 Agent는 조회 3개 + `propose_review_decision`).
 - **부서 Agent는 자기 부서 원장의 버전만 받는다.** 다른 부서 버전 요청은 BE를 부르기 전에 거절한다. 사업부코드는 실제 형식 코드라 Git에 넣지 않고 실행 때 등록부(`var/departments.json`)로만 만든다.
