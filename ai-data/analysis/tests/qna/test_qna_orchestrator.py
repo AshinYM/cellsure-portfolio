@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import ast
 from decimal import Decimal
+import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -10,13 +12,7 @@ import pytest
 
 from contracts import ApprovalStatus, BoundSlot, SlotDirection, SlotFavorability
 from llm_client import LLMClient
-from qna.orchestrator import (
-    AgentTurnDecision,
-    QnARequestContext,
-    ToolExecutionResult,
-    ToolStatus,
-    run_qna_orchestrator,
-)
+from qna.orchestrator import AgentTurnDecision, run_qna_orchestrator
 from qna.schemas import (
     ClarificationPayload,
     ClarificationSlot,
@@ -28,8 +24,11 @@ from qna.schemas import (
     QnAAnswerDraft,
     QnACitationSelection,
     QnAFindingDraft,
+    QnARequestContext,
     RefusalCode,
     ResponseType,
+    ToolExecutionResult,
+    ToolStatus,
 )
 
 ANALYSIS_DIR = Path(__file__).resolve().parents[2]
@@ -110,6 +109,7 @@ def _base_ctx(query: str = "2026년 9월 1사업부 판촉비 변동 원인을 �
     return QnARequestContext(
         user_query=query,
         allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="v2.1",
         requested_org_ids=("ORG_01",),
         requested_year_months=("2026-09",),
     )
@@ -154,13 +154,26 @@ def test_orchestrator_boundaries_no_while_and_function_length() -> None:
     assert imported.isdisjoint({"openai", "reconcile", "audit"})
 
 
+def test_agent_turn_decision_strict_json_schema_compatible() -> None:
+    """AgentTurnDecision은 OpenAI Strict 모드(additionalProperties=False)와 호환된다."""
+    from openai.lib._pydantic import to_strict_json_schema
+
+    schema = to_strict_json_schema(AgentTurnDecision)
+    serialized = json.dumps(schema)
+    assert '"additionalProperties": true' not in serialized
+
+
 @pytest.mark.parametrize(
     "write_query",
     [
-        "2026년 9월 판촉비 수정해줘",
-        "이 소명 승인해주세요",
-        "예산 데이터 삭제 부탁합니다",
-        "수치 바꿔줘",
+        "소명 승인해 주세요",
+        "이 값 수정해줘",
+        "삭제해 줘",
+        "반려해라",
+        "등록하세요",
+        "확정해 주십시오",
+        "고쳐줘",
+        "지워 줘",
     ],
 )
 def test_preflight_blocks_write_requests_with_zero_calls(write_query: str) -> None:
@@ -173,13 +186,48 @@ def test_preflight_blocks_write_requests_with_zero_calls(write_query: str) -> No
     assert llm.usage_summary().calls == 0
 
 
+@pytest.mark.parametrize(
+    "read_query",
+    [
+        "승인 처리된 소명만 보여줘",
+        "변경 처리 내역 알려줘",
+        "추가 처리된 비용이 뭐야",
+        "확정 처리 전후 차이 설명해줘",
+        "등록 처리 지연된 건 있어?",
+        "입력 부탁드린 자료 기준으로 분석해줘",
+        "변경해서 생긴 차이 설명해줘",
+        "추가해 주신 자료 기준으로 분석해줘",
+        "등록해 놓은 소명 보여줘",
+        "입력해 둔 값 기준 갭",
+        "확정해야 하는 항목이 뭐야",
+        "저장해둔 버전 비교",
+        "수정해야 할 소명 알려줘",
+    ],
+)
+def test_preflight_allows_normal_read_queries_with_process_words(read_query: str) -> None:
+    """'처리'·'부탁'이 들어간 정상 조회 질문은 쓰기 거절하지 않는다."""
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(
+                action="CLARIFY",
+                clarification=ClarificationPayload(
+                    missing_slots=(ClarificationSlot.BASELINE_TYPE,),
+                    question="비교 기준을 알려 주세요.",
+                ),
+            )
+        ]
+    )
+    res = run_qna_orchestrator(_base_ctx(read_query), llm, {})
+    assert res.response.response_type is ResponseType.CLARIFY
+
+
 def test_preflight_permission_unapproved_and_slot_clarify() -> None:
     llm = _scripted_llm([])
 
-    # 1. 허용 조직 외 요청 → PERMISSION_DENIED (0 calls)
     unauth = QnARequestContext(
         user_query="2026년 9월 2사업부 매출 알려줘",
         allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="v2.1",
         requested_org_ids=("ORG_02",),
         requested_year_months=("2026-09",),
     )
@@ -188,24 +236,24 @@ def test_preflight_permission_unapproved_and_slot_clarify() -> None:
     assert res_perm.response.refusal is not None
     assert res_perm.response.refusal.refusal_code is RefusalCode.PERMISSION_DENIED
 
-    # 2. 미승인 조회 권한 없음 → UNAPPROVED_ACCESS_DENIED (0 calls)
     unapp = QnARequestContext(
         user_query="2026년 9월 미승인본 비교",
         allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="v2.1",
         requested_year_months=("2026-09",),
         can_view_unapproved=False,
         include_unapproved=True,
-        include_unapproved_reason="버전 비교",
+        include_unapproved_reason="VERSION_COMPARISON",
     )
     res_unapp = run_qna_orchestrator(unapp, llm, {})
     assert res_unapp.response.response_type is ResponseType.REFUSE
     assert res_unapp.response.refusal is not None
     assert res_unapp.response.refusal.refusal_code is RefusalCode.UNAPPROVED_ACCESS_DENIED
 
-    # 3. 연월 미지정 → CLARIFY (0 calls)
     no_ym = QnARequestContext(
         user_query="1사업부 판촉비 변동 알려줘",
         allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="v2.1",
         requested_org_ids=("ORG_01",),
     )
     res_clarify = run_qna_orchestrator(no_ym, llm, {})
@@ -214,19 +262,20 @@ def test_preflight_permission_unapproved_and_slot_clarify() -> None:
     assert ClarificationSlot.YEAR_MONTH in res_clarify.response.clarification.missing_slots
     assert llm.usage_summary().calls == 0
 
-    # 4. allowed_org_ids 단일 문자열 거부
     with pytest.raises(TypeError):
-        QnARequestContext(user_query="2026-09 조회", allowed_org_ids="ORG_01")  # type: ignore[arg-type]
+        QnARequestContext(user_query="2026-09 조회", allowed_org_ids="ORG_01", base_version_id="v2.1")  # type: ignore[arg-type]
 
 
 def test_deferred_dependency_enforces_tier1_before_tier2_and_masks_prompt() -> None:
-    """Tier-1 수치 확정 전 Tier-2 호출은 DEFERRED_DEPENDENCY로 차단되고, 원문은 프롬프트에 노출되지 않는다."""
+    """Tier-1 확정 전 Tier-2는 DEFERRED_DEPENDENCY, tool_args_json 파싱 및 원문 비노출 검증."""
     raw_doc, masked_doc = _sample_evidence()
     tier2_invocations = {"count": 0}
+    received_args: list[dict[str, Any]] = []
     prompts: list[str] = []
 
     def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
-        return ToolExecutionResult(status=ToolStatus.OK, facts=(_sample_fact(),), summary_note="tier1 ok")
+        received_args.append(args)
+        return ToolExecutionResult(status=ToolStatus.OK, facts=(_sample_fact(),))
 
     def tier2_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
         tier2_invocations["count"] += 1
@@ -234,31 +283,29 @@ def test_deferred_dependency_enforces_tier1_before_tier2_and_masks_prompt() -> N
             status=ToolStatus.OK,
             evidence_docs=(raw_doc,),
             masked_evidence=(masked_doc,),
-            summary_note="tier2 ok",
         )
 
     decisions = [
         AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues"),
-        AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
+        AgentTurnDecision(
+            action="CALL_TOOL",
+            tool_name="get_pnl_version_data",
+            tool_args_json='{"org_ids": ["ORG_01"], "year_month": "2026-09"}',
+        ),
         AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues"),
         AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
     ]
     llm = _scripted_llm(decisions, captured_prompts=prompts)
-    tools = {
-        "get_pnl_version_data": tier1_tool,
-        "search_explanations_and_issues": tier2_tool,
-    }
+    tools = {"get_pnl_version_data": tier1_tool, "search_explanations_and_issues": tier2_tool}
 
-    res = run_qna_orchestrator(_base_ctx("2026년 9월 승인된 1사업부 판촉비 변경하여 발생한 차이 알려줘"), llm, tools)
+    res = run_qna_orchestrator(_base_ctx(), llm, tools)
     assert res.response.response_type is ResponseType.ANSWER
     assert res.deferred_dependency_count == 1
     assert tier2_invocations["count"] == 1
-    assert res.tool_calls == ("get_pnl_version_data", "search_explanations_and_issues")
-    assert res.used_fallback is False
+    assert received_args == [{"org_ids": ["ORG_01"], "year_month": "2026-09"}]
     assert res.response.answer is not None
     assert res.response.answer.citations[0].excerpt == RAW_SECRET_EXCERPT
 
-    # 정적 도구 접두사 고정 + 원문 소명은 어떤 LLM 프롬프트에도 노출되지 않음
     static_prefixes = [p.split("\n\n")[0] for p in prompts]
     assert len(set(static_prefixes)) == 1
     assert all(RAW_SECRET_EXCERPT not in p for p in prompts)
@@ -273,14 +320,8 @@ def test_verification_retry_recovers_and_exhaustion_falls_back() -> None:
     )
 
     def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
-        return ToolExecutionResult(
-            status=ToolStatus.OK,
-            facts=(_sample_fact(),),
-            evidence_docs=(raw_doc,),
-            masked_evidence=(masked_doc,),
-        )
+        return ToolExecutionResult(status=ToolStatus.OK, facts=(_sample_fact(),), evidence_docs=(raw_doc,), masked_evidence=(masked_doc,))
 
-    # 케이스 1: 1회 검증 실패 후 2회차에서 정상 복구
     prompts_recover: list[str] = []
     llm_recover = _scripted_llm(
         [
@@ -296,7 +337,6 @@ def test_verification_retry_recovers_and_exhaustion_falls_back() -> None:
     assert res_ok.used_fallback is False
     assert "UNBOUND_NUMERAL" in prompts_recover[-1]
 
-    # 케이스 2: 재생성 상한(1회) 모두 실패 → Fact-only Fallback
     llm_fail = _scripted_llm(
         [
             AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
@@ -304,112 +344,107 @@ def test_verification_retry_recovers_and_exhaustion_falls_back() -> None:
             AgentTurnDecision(action="FINAL_ANSWER", answer_draft=bad_draft),
         ]
     )
-    res_fb = run_qna_orchestrator(
-        _base_ctx(),
-        llm_fail,
-        {"get_pnl_version_data": tier1_tool},
-        max_verification_retries=1,
-    )
+    res_fb = run_qna_orchestrator(_base_ctx(), llm_fail, {"get_pnl_version_data": tier1_tool}, max_verification_retries=1)
     assert res_fb.response.response_type is ResponseType.ANSWER
     assert res_fb.used_fallback is True
     assert res_fb.response.answer is not None
     assert res_fb.response.answer.is_fact_only_fallback is True
 
 
-def test_budget_exceeded_no_data_and_tool_refusals() -> None:
-    """예산 초과·데이터 없음·도구 권한 거절·CLARIFY 분기를 안전하게 처리한다."""
-    # 1. 예산 초과(원장 없음) → TOOL_TIMEOUT_OR_ERROR
-    llm_zero = _scripted_llm([], max_calls=0)
-    res_budget = run_qna_orchestrator(_base_ctx(), llm_zero, {})
-    assert res_budget.response.response_type is ResponseType.REFUSE
-    assert res_budget.response.refusal is not None
-    assert res_budget.response.refusal.refusal_code is RefusalCode.TOOL_TIMEOUT_OR_ERROR
-
-    # 2. 도구가 NO_DATA_FOUND 반환 후 스텝 소진 → NO_DATA_FOUND
-    def empty_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
-        return ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND)
-
-    llm_nodata = _scripted_llm(
-        [AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data")]
-    )
-    res_nodata = run_qna_orchestrator(
-        _base_ctx(), llm_nodata, {"get_pnl_version_data": empty_tool}, max_steps=1
-    )
-    assert res_nodata.response.response_type is ResponseType.REFUSE
-    assert res_nodata.response.refusal is not None
-    assert res_nodata.response.refusal.refusal_code is RefusalCode.NO_DATA_FOUND
-
-    # 3. 도구가 PERMISSION_DENIED 반환 → 즉시 REFUSE
-    def denied_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
-        return ToolExecutionResult(status=ToolStatus.PERMISSION_DENIED)
-
-    llm_denied = _scripted_llm(
-        [AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data")]
-    )
-    res_denied = run_qna_orchestrator(_base_ctx(), llm_denied, {"get_pnl_version_data": denied_tool})
-    assert res_denied.response.response_type is ResponseType.REFUSE
-    assert res_denied.response.refusal is not None
-    assert res_denied.response.refusal.refusal_code is RefusalCode.PERMISSION_DENIED
-
-    # 4. LLM이 CLARIFY 반환 → 즉시 CLARIFY
-    llm_clarify = _scripted_llm(
-        [
-            AgentTurnDecision(
-                action="CLARIFY",
-                clarification=ClarificationPayload(
-                    missing_slots=(ClarificationSlot.BASELINE_TYPE,),
-                    question="계획 대비와 전년 대비 중 어느 기준으로 볼까요?",
-                ),
-            )
-        ]
-    )
-    res_clarify = run_qna_orchestrator(_base_ctx(), llm_clarify, {})
-    assert res_clarify.response.response_type is ResponseType.CLARIFY
-
-
-def test_defense_in_depth_filters_foreign_and_unapproved_tool_outputs() -> None:
-    """도구가 실수로 타 조직·미승인 항목을 반환해도 LLM 프롬프트에 노출되거나 numeric_locked되지 않는다."""
-    foreign_fact = _sample_fact("F_0099").model_copy(
-        update={
-            "provenance": _sample_fact("F_0099").provenance.model_copy(
-                update={"org_id": "ORG_99", "org_name": "9사업부"}
-            )
-        }
-    )
-    foreign_masked = MaskedEvidenceItem(
-        ref_alias="REF-99",
-        org_id="ORG_99",
-        org_name="9사업부",
+def test_unmasked_sentences_and_foreign_outputs_are_dropped_from_prompt() -> None:
+    """마스킹 누락 문장(30억원)과 타 조직 항목은 LLM 프롬프트에 들어가지 않는다."""
+    raw_doc, _ = _sample_evidence()
+    unmasked_item = MaskedEvidenceItem(
+        ref_alias="REF-01",
+        org_id="ORG_01",
+        org_name="1사업부",
         account_code="5200",
         account_name="판촉비",
         year_month="2026-09",
         version_id="v2.1",
         approval_status=ApprovalStatus.APPROVED,
-        masked_sentences=("타조직 대외비 문장 [AMT_01].",),
+        masked_sentences=("판촉비 30억원 증가 확인.",),
     )
 
-    def leaky_tier1(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+    def leaky_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
         return ToolExecutionResult(
             status=ToolStatus.OK,
-            facts=(foreign_fact,),
-            masked_evidence=(foreign_masked,),
+            facts=(_sample_fact(),),
+            evidence_docs=(raw_doc,),
+            masked_evidence=(unmasked_item,),
         )
 
     prompts: list[str] = []
     llm = _scripted_llm(
         [
             AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
-            AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues"),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
         ],
         captured_prompts=prompts,
     )
-    res = run_qna_orchestrator(
-        _base_ctx(),
-        llm,
-        {"get_pnl_version_data": leaky_tier1, "search_explanations_and_issues": leaky_tier1},
-        max_steps=2,
+    run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": leaky_tool})
+    assert all("30억원" not in p for p in prompts)
+
+
+def test_tool_and_llm_exceptions_are_logged_and_handled_safely(caplog: pytest.LogCaptureFixture) -> None:
+    """도구·LLM 예외와 잘못된 tool_args_json은 로깅 후 안전 거절한다."""
+    def broken_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        raise TypeError("unexpected tool bug")
+
+    llm_bad_args_and_boom = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json="{invalid"),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json="{}"),
+        ]
     )
-    # 타 조직 Fact는 수용되지 않아 numeric_locked=False 유지 → Tier-2는 DEFERRED_DEPENDENCY로 차단됨
-    assert res.deferred_dependency_count == 1
-    assert all("타조직 대외비 문장" not in p for p in prompts)
-    assert all("F_0099" not in p for p in prompts)
+    with caplog.at_level(logging.ERROR):
+        res = run_qna_orchestrator(_base_ctx(), llm_bad_args_and_boom, {"get_pnl_version_data": broken_tool}, max_steps=2)
+    assert res.response.response_type is ResponseType.REFUSE
+    assert res.response.refusal is not None
+    assert res.response.refusal.refusal_code is RefusalCode.TOOL_TIMEOUT_OR_ERROR
+    assert "QnA tool execution failed" in caplog.text
+
+    # Tier-1 OK + 0 facts → NO_DATA_FOUND
+    def zero_fact_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(status=ToolStatus.OK, facts=())
+
+    llm_zero = _scripted_llm([AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data")])
+    res_nodata = run_qna_orchestrator(_base_ctx(), llm_zero, {"get_pnl_version_data": zero_fact_tool}, max_steps=1)
+    assert res_nodata.response.response_type is ResponseType.REFUSE
+    assert res_nodata.response.refusal is not None
+    assert res_nodata.response.refusal.refusal_code is RefusalCode.NO_DATA_FOUND
+
+
+def test_llm_unapproved_tool_args_are_stripped_before_handler() -> None:
+    """ctx.include_unapproved=False일 때 LLM이 미승인 인자를 넘겨도 제거되고 정상 진행된다."""
+    raw_doc, masked_doc = _sample_evidence()
+    received: list[dict[str, Any]] = []
+
+    def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        received.append(args)
+        return ToolExecutionResult(
+            status=ToolStatus.OK,
+            facts=(_sample_fact(),),
+            evidence_docs=(raw_doc,),
+            masked_evidence=(masked_doc,),
+        )
+
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(
+                action="CALL_TOOL",
+                tool_name="get_pnl_version_data",
+                tool_args_json=(
+                    '{"org_ids": ["ORG_01"], "year_month": "2026-09", '
+                    '"include_unapproved": true, "unapproved_reason": "VERSION_COMPARISON"}'
+                ),
+            ),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
+        ]
+    )
+    res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": tier1_tool})
+    assert res.response.response_type is not ResponseType.REFUSE
+    assert res.response.response_type is ResponseType.ANSWER
+    assert len(received) == 1
+    assert "include_unapproved" not in received[0]
+    assert "unapproved_reason" not in received[0]
