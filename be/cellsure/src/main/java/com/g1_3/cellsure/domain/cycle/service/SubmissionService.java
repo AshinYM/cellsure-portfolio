@@ -33,6 +33,7 @@ import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
 import com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository;
+import com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository.VersionParseRun;
 import com.g1_3.cellsure.domain.version.repository.ReviewEventRepository;
 import com.g1_3.cellsure.domain.version.service.VersionAccessService;
 import com.g1_3.cellsure.global.error.BusinessException;
@@ -97,6 +98,10 @@ public class SubmissionService {
         return new CursorPage<>(assemble(targets.items(), status), targets.nextCursor());
     }
 
+    /**
+     * 대상마다 원장·버전·검토 사건·알림과 현재 버전의 소명·갭을 붙인다. 모두 대상 목록 단위로 한 번씩 조회한다.
+     * 대상마다 따로 조회하면 회차의 대상 수만큼 SQL이 늘어난다.
+     */
     private List<SubmissionResponse> assemble(List<CycleTargetResponse> targets, WorkflowStatus status) {
         if (targets.isEmpty()) {
             return List.of();
@@ -116,15 +121,24 @@ public class SubmissionService {
                 : notificationRepository.findByDocumentVersionIdInOrderByIdAsc(versionIds).stream()
                         .collect(Collectors.groupingBy(Notification::getDocumentVersionId));
 
-        return targets.stream()
+        List<CycleTargetResponse> matched = targets.stream()
                 .filter(target -> matches(versionsByTarget.getOrDefault(target.cycleTargetId(), List.of()), status))
+                .toList();
+        List<Long> currentIds = matched.stream()
+                .map(target -> versionsByTarget.getOrDefault(target.cycleTargetId(), List.of()))
+                .filter(versions -> !versions.isEmpty()).map(versions -> versions.getLast().getId()).toList();
+        Map<Long, List<ReasonView>> reasons = reasonsByVersion(currentIds);
+        Map<Long, List<GapCellResponse>> gaps = gapsByVersion(currentIds);
+        return matched.stream()
                 .map(target -> submission(target, ledgers.get(target.ledgerId()),
-                        versionsByTarget.getOrDefault(target.cycleTargetId(), List.of()), events, notifications))
+                        versionsByTarget.getOrDefault(target.cycleTargetId(), List.of()), events, notifications,
+                        reasons, gaps))
                 .toList();
     }
 
     private SubmissionResponse submission(CycleTargetResponse target, Ledger ledger, List<DocumentVersion> versions,
-            Map<Long, List<ReviewEvent>> events, Map<Long, List<Notification>> notifications) {
+            Map<Long, List<ReviewEvent>> events, Map<Long, List<Notification>> notifications,
+            Map<Long, List<ReasonView>> reasons, Map<Long, List<GapCellResponse>> gaps) {
         DocumentVersion current = versions.isEmpty() ? null : versions.getLast();
         return new SubmissionResponse(
                 target,
@@ -132,25 +146,40 @@ public class SubmissionService {
                 versions.stream().map(DocumentVersionResponse::from).toList(),
                 versions.stream().flatMap(v -> events.getOrDefault(v.getId(), List.of()).stream())
                         .map(ReviewEventResponse::from).toList(),
-                current == null ? List.of() : reasons(current.getId()),
-                current == null ? List.of() : gaps(current.getId()),
+                current == null ? List.of() : reasons.getOrDefault(current.getId(), List.of()),
+                current == null ? List.of() : gaps.getOrDefault(current.getId(), List.of()),
                 versions.stream().flatMap(v -> notifications.getOrDefault(v.getId(), List.of()).stream())
                         .map(NotificationResponse::from).toList());
     }
 
-    private List<ReasonView> reasons(Long documentVersionId) {
-        return reasonViewAssembler.views(gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(documentVersionId));
+    /** 현재 버전별 소명(오래된 것부터). */
+    private Map<Long, List<ReasonView>> reasonsByVersion(List<Long> documentVersionIds) {
+        if (documentVersionIds.isEmpty()) {
+            return Map.of();
+        }
+        return reasonViewAssembler.views(gapReasonRepository.findByDocumentVersionIdInOrderByIdAsc(documentVersionIds))
+                .stream().collect(Collectors.groupingBy(view -> view.reason().documentVersionId()));
     }
 
-    /** 현재 제출본의 최근 성공 실행 갭. 아직 파싱 전이면 비어 있다. */
-    private List<GapCellResponse> gaps(Long documentVersionId) {
-        List<Long> comparisonIds = parsedDataQueryRepository.findLatestSucceededParseRunId(documentVersionId)
-                .map(run -> gapComparisonRepository.findByCurrentParseRunIdOrderByIdAsc(run).stream()
-                        .map(GapComparison::getId).toList())
-                .orElse(List.of());
-        return comparisonIds.isEmpty() ? List.of()
-                : gapCellRepository.findByGapComparisonIdInOrderByIdAsc(comparisonIds).stream()
-                        .map(GapCellResponse::from).toList();
+    /** 현재 버전별로 가장 최근 성공 실행의 갭. 아직 파싱 전인 버전은 빠진다. */
+    private Map<Long, List<GapCellResponse>> gapsByVersion(List<Long> documentVersionIds) {
+        if (documentVersionIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> versionByRun = parsedDataQueryRepository.findLatestSucceededParseRunIds(documentVersionIds)
+                .stream().collect(Collectors.toMap(VersionParseRun::parseRunId, VersionParseRun::documentVersionId));
+        if (versionByRun.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> versionByComparison = gapComparisonRepository
+                .findByCurrentParseRunIdInOrderByIdAsc(versionByRun.keySet()).stream()
+                .collect(Collectors.toMap(GapComparison::getId, c -> versionByRun.get(c.getCurrentParseRunId())));
+        if (versionByComparison.isEmpty()) {
+            return Map.of();
+        }
+        return gapCellRepository.findByGapComparisonIdInOrderByIdAsc(versionByComparison.keySet()).stream()
+                .collect(Collectors.groupingBy(cell -> versionByComparison.get(cell.getGapComparisonId()),
+                        Collectors.mapping(GapCellResponse::from, Collectors.toList())));
     }
 
     private static boolean matches(List<DocumentVersion> versions, WorkflowStatus status) {

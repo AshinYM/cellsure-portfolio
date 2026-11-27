@@ -48,6 +48,7 @@ import com.g1_3.cellsure.domain.version.entity.WorkflowStatus;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.repository.LedgerRepository;
 import com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository;
+import com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository.VersionParseRun;
 import com.g1_3.cellsure.domain.version.repository.ReviewEventRepository;
 import com.g1_3.cellsure.domain.version.service.VersionAccessService;
 import com.g1_3.cellsure.global.error.BusinessException;
@@ -94,17 +95,20 @@ class SubmissionServiceTest {
         GapReason reason = BeanUtils.instantiateClass(GapReason.class);
         ReflectionTestUtils.setField(reason, "id", 900L);
         ReflectionTestUtils.setField(reason, "documentVersionId", 22L);
-        lenient().when(gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(22L)).thenReturn(List.of(reason));
+        lenient().when(gapReasonRepository.findByDocumentVersionIdInOrderByIdAsc(List.of(22L))).thenReturn(List.of(reason));
         lenient().when(reasonViewAssembler.views(List.of(reason))).thenReturn(List.of(
                 new ReasonView(new GapReasonResponse(900L, 22L, 7L, AT), List.of(), List.of(), List.of())));
-        lenient().when(parsedDataQueryRepository.findLatestSucceededParseRunId(22L)).thenReturn(Optional.of(61L));
+        lenient().when(parsedDataQueryRepository.findLatestSucceededParseRunIds(List.of(22L)))
+                .thenReturn(List.of(new VersionParseRun(22L, 61L)));
         GapComparison comparison = BeanUtils.instantiateClass(GapComparison.class);
         ReflectionTestUtils.setField(comparison, "id", 80L);
-        lenient().when(gapComparisonRepository.findByCurrentParseRunIdOrderByIdAsc(61L)).thenReturn(List.of(comparison));
+        ReflectionTestUtils.setField(comparison, "currentParseRunId", 61L);
+        lenient().when(gapComparisonRepository.findByCurrentParseRunIdInOrderByIdAsc(Set.of(61L)))
+                .thenReturn(List.of(comparison));
         GapCell cell = BeanUtils.instantiateClass(GapCell.class);
         ReflectionTestUtils.setField(cell, "id", 301L);
         ReflectionTestUtils.setField(cell, "gapComparisonId", 80L);
-        lenient().when(gapCellRepository.findByGapComparisonIdInOrderByIdAsc(List.of(80L))).thenReturn(List.of(cell));
+        lenient().when(gapCellRepository.findByGapComparisonIdInOrderByIdAsc(Set.of(80L))).thenReturn(List.of(cell));
         Notification notification = Notification.request(22L, 40L, NotificationKind.PING, "22:7:PING", null, null,
                 80L, AT);
         ReflectionTestUtils.setField(notification, "id", 1L);

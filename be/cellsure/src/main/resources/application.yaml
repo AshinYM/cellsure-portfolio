@@ -8,6 +8,9 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+    # 켜 두면(기본값) 요청이 끝날 때까지 DB 연결을 붙잡아, S3 원본 읽기·응답 직렬화 동안에도 연결 풀을 쓴다.
+    # 엔티티에 지연 로딩 연관관계가 없어 트랜잭션 밖에서 엔티티를 더 읽을 일이 없다.
+    open-in-view: false
   jackson:
     property-naming-strategy: SNAKE_CASE
   # 업로드 허용 크기는 TBD(D-24). 첨부1 한 파일이 들어가도록 잠정값을 둔다.

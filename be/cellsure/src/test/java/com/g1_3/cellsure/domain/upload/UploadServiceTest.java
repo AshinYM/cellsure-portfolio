@@ -29,6 +29,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -111,7 +113,9 @@ class UploadServiceTest {
         });
         lenient().when(documentVersionService.create(any())).thenReturn(version);
         lenient().when(documentVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
-        lenient().when(workbookLoadService.load(eq(VERSION_ID), eq(TEMPLATE_REVISION_ID), any(InputStream.class)))
+        lenient().when(workbookLoadService.prepare(eq(TEMPLATE_REVISION_ID), any(), any(InputStream.class)))
+                .thenReturn(null);
+        lenient().when(workbookLoadService.store(eq(VERSION_ID), any()))
                 .thenReturn(new LoadResult(PARSE_RUN_ID, 120, 118, List.of()));
         lenient().when(parsedDataQueryRepository.findParseRun(PARSE_RUN_ID)).thenReturn(Optional.of(
                 new ParseRunResponse(PARSE_RUN_ID, VERSION_ID, TEMPLATE_REVISION_ID, "workbook-parser/1", "SUCCEEDED",
@@ -160,7 +164,7 @@ class UploadServiceTest {
         UploadResponse response = service.upload(ACTOR, command("a.xlsx", XLSX, 3, CYCLE_TARGET_ID));
 
         InOrder order = inOrder(workbookLoadService, gapCalculationService);
-        order.verify(workbookLoadService).load(eq(VERSION_ID), eq(TEMPLATE_REVISION_ID), any(InputStream.class));
+        order.verify(workbookLoadService).store(eq(VERSION_ID), any());
         order.verify(gapCalculationService).calculate(VERSION_ID);
         assertThat(response.version().documentVersionRowVersion()).isEqualTo(2);
     }
@@ -172,6 +176,17 @@ class UploadServiceTest {
         UploadResponse response = service.upload(ACTOR, command("a.xlsx", XLSX, 3, CYCLE_TARGET_ID));
 
         assertThat(response.version().documentVersionId()).isEqualTo(VERSION_ID);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void 갭_계산이_예상하지_못한_오류로_실패하면_예외_종류와_스택을_로그에_남기고_업로드는_성공한다(CapturedOutput output) {
+        willThrow(new IllegalStateException()).given(gapCalculationService).calculate(VERSION_ID);
+
+        UploadResponse response = service.upload(ACTOR, command("a.xlsx", XLSX, 3, CYCLE_TARGET_ID));
+
+        assertThat(response.version().documentVersionId()).isEqualTo(VERSION_ID);
+        assertThat(output).contains("java.lang.IllegalStateException").contains("\tat ");
     }
 
     @Test
@@ -233,13 +248,24 @@ class UploadServiceTest {
     }
 
     @Test
-    void 파싱에_실패하면_저장한_원본을_지우고_오류를_그대로_알린다() {
-        given(workbookLoadService.load(anyLong(), anyLong(), any(InputStream.class)))
+    void 해석에_실패하면_원본을_저장하지_않고_오류를_그대로_알린다() {
+        given(workbookLoadService.prepare(anyLong(), any(), any(InputStream.class)))
                 .willThrow(new BusinessException(ErrorCode.UNREADABLE_FILE));
 
         assertThatThrownBy(() -> service.upload(ACTOR, command("a.xlsx", XLSX, null, CYCLE_TARGET_ID)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UNREADABLE_FILE));
+        verify(fileStorage, never()).store(any(), any());
+        verify(documentVersionService, never()).create(any());
+        verify(gapCalculationService, never()).calculate(any());
+    }
+
+    @Test
+    void 적재에_실패하면_저장한_원본을_지우고_오류를_그대로_알린다() {
+        given(workbookLoadService.store(anyLong(), any())).willThrow(new IllegalStateException("적재 실패"));
+
+        assertThatThrownBy(() -> service.upload(ACTOR, command("a.xlsx", XLSX, null, CYCLE_TARGET_ID)))
+                .isInstanceOf(IllegalStateException.class);
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
         verify(fileStorage).store(key.capture(), eq(XLSX));
         verify(fileStorage).delete(key.getValue());
