@@ -80,9 +80,9 @@
 1. **작업 영역 분리:**
    - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트, **P2 F5 `reconcile/` 패키지 소유**(금액 파서·leaf 합산·상태 판정·보완 질문)·`tests/reconcile/`
    - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **F8 `annual_plan/`**, **P2 `reconcile/masking.py`·`reconcile/labeling.py`**(금액 마스킹, LLM 프롬프트·응답 스키마, 1:1 검증·부호 충돌 차단 — `reconcile/` 안에 PR로 추가), **P2 F6 `audit/`·`tests/audit/`, 공용 `gates.py`, `report_r_prime_builder.py`**
-   - **`4.6.6`(`CELL-191`) 분담:** 담당 A = 도구 래퍼·권한·승인본 연동 + 계층 A 오프라인 테스트 / 담당 B = 단일 Agent 라우팅(`DEFERRED_DEPENDENCY`) + Placeholder·Half-ULP 사후 검증기 + 25~28문항 평가
+   - **`4.6.6`(`CELL-191`) `qna/` 분담:** 공동 경계 파일 = `qna/schemas.py`(`FactLedger`·`EvidenceStore`·`LedgerFact`·`Provenance`, 최종 응답 타입은 BE·FE 연동 확정 시 `contracts.py` 승격) / 담당 A = `qna/tools.py`·`qna/auth_filter.py`(도구 래퍼·권한·승인본 연동 + 계층 A 오프라인 테스트) / 담당 B = `qna/verifier.py`·`qna/orchestrator.py`(단일 Agent 라우팅 `DEFERRED_DEPENDENCY` + Placeholder·사후 검증기 + 25~28문항 평가)
    - **예외:** 4번의 `mock_data/p2_*_eval/`·`mock_data/p2_*_eval_holdout/` 폴더는 각 세트 제작자가 소유합니다.
-   - **공동 합의 파일:** `contracts.py`, `llm_client.py` (변경 시 상대방과 먼저 합의, `contracts.py`는 아래 3번 예외 참고)
+   - **공동 합의 파일:** `contracts.py`, `llm_client.py`, `qna/schemas.py` (변경 시 상대방과 먼저 합의, `contracts.py`는 아래 3번 예외 참고)
 2. **브랜치 · PR · 결함 기록:**
    - 개인 작업은 `origin/ai-analysis`에서 `feat/CELL-번호-analysis-작업명`(Jira 티켓 미지정 시 `feat/analysis-작업명`) 브랜치를 따서 작업하고 `ai-analysis`로 PR합니다. (`feat/ai-data-analysis-...` 형식은 훅이 `ai-data` 파트로 읽으므로 사용하지 않습니다.)
    - `ai-analysis`·`ai-data`·`main`에 직접 커밋·푸시하지 않습니다.
@@ -109,7 +109,7 @@
    - 라벨링 프롬프트·Few-shot의 SHA-256을 확인 세트 실행 전에 실행 기록에 남기며, 결과를 본 뒤 고치면 새 실행으로 구분합니다.
    - F5 확인 세트 1회 실행은 `labeling.py` 구현자가 아니라 담당 A가 합니다.
    - 결과 기록에 "확인 세트 제작자와 라벨링 구현자가 같음"을 한계로 적습니다.
-5. **테스트 폴더:** `tests/reconcile/`·`tests/audit/` 하위 폴더에는 `__init__.py` 없이 파일명 접두사를 붙입니다(`test_reconcile_*.py`, `test_audit_*.py`). 같은 파일명이 생기면 pytest 수집이 충돌하기 때문입니다. 신규 파일부터 적용하고, 기존 `tests/test_*.py` 이동은 별도로 합니다.
+5. **테스트 폴더:** `tests/reconcile/`·`tests/audit/`·`tests/qna/` 하위 폴더에는 `__init__.py` 없이 파일명 접두사를 붙입니다(`test_reconcile_*.py`, `test_audit_*.py`, `test_qna_*.py`). 같은 파일명이 생기면 pytest 수집이 충돌하기 때문입니다. 신규 파일부터 적용하고, 기존 `tests/test_*.py` 이동은 별도로 합니다.
 
 ---
 
