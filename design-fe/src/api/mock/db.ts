@@ -230,7 +230,7 @@ export function applySample(base: Specs, fileName: string): Specs {
   if (fileName !== REVIEW_SAMPLE.name || base.issues.length > 0 || !first || first.lines.length === 0) return base
   const lastNo = first.lines.length
   const lines = first.lines.map((line, index) => (index === lastNo - 1 ? ([...line.slice(0, -1), line[5].slice(0, -1) + 'O'] as SheetLine) : line))
-  return { sheets: [{ ...first, lines }, ...rest], issues: [{ sheet: first.name, range: `F${lastNo}`, type: 'TYPO', message: '오타로 보이는 값' }] }
+  return { sheets: [{ ...first, lines }, ...rest], issues: [{ sheet: first.name, range: `F${lastNo}`, type: 'VALUE_NOT_NUMERIC', message: '오타로 보이는 값' }] }
 }
 
 export interface ReviewInput {

@@ -338,7 +338,7 @@ function reject(ctx: Ctx): S.ReviewResult {
   const comment = String(ctx.json.review_event_review_comment ?? '').trim()
   if (!comment) fail(400, 'INVALID_REQUEST', '반려 사유를 적으세요.')
   const event = addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REJECT, toStatus: WORKFLOW.REJECTED, actorId: ctx.me.app_user_id, at: now(), comment })
-  notifyMembers(ctx.db, version, 'REJECTED_NOTICE', event.review_event_id, ctx.me.app_user_id)
+  notifyMembers(ctx.db, version, 'REJECTED', event.review_event_id, ctx.me.app_user_id)
   return reviewResult(ctx.db, event)
 }
 
