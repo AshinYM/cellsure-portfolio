@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- Agent 실행 요청 대기열(PingPong 계약 C). bigint[]는 array_to_json(...)::text로 읽어 JsonNodeTypeHandler가 받는다. -->
+<mapper namespace="com.g1_3.cellsure.domain.agent.repository.AgentRunRepository">
+
+    <sql id="columns">
+        agent_run_id, agent_run_kind, agent_run_status, requester_app_user_id, document_version_id,
+        collection_cycle_id, parent_agent_run_id, agent_run_message, agent_run_reply_text,
+        array_to_json(agent_run_proposal_ids)::text as agent_run_proposal_ids, agent_run_error_code,
+        agent_run_error_message, agent_run_attempt_count, agent_run_locked_at, agent_run_created_at,
+        agent_run_finished_at, agent_run_row_version
+    </sql>
+
+    <select id="insert" resultType="long" flushCache="true" useCache="false">
+        insert into agent_runs (agent_run_kind, requester_app_user_id, document_version_id, collection_cycle_id,
+                                parent_agent_run_id, agent_run_message)
+        values (#{row.kind}, #{row.requesterId}, #{row.documentVersionId,jdbcType=BIGINT},
+                #{row.collectionCycleId,jdbcType=BIGINT}, #{row.parentAgentRunId,jdbcType=BIGINT}, #{row.message})
+        returning agent_run_id
+    </select>
+
+    <select id="findById" resultType="com.g1_3.cellsure.domain.agent.repository.AgentRunRepository$AgentRunRow">
+        select <include refid="columns"/> from agent_runs where agent_run_id = #{id}
+    </select>
+
+    <select id="findByIdForUpdate" flushCache="true" useCache="false"
+            resultType="com.g1_3.cellsure.domain.agent.repository.AgentRunRepository$AgentRunRow">
+        select <include refid="columns"/> from agent_runs where agent_run_id = #{id} for update
+    </select>
+
+    <select id="findByRequester" resultType="com.g1_3.cellsure.domain.agent.repository.AgentRunRepository$AgentRunRow">
+        select <include refid="columns"/> from agent_runs
+        where requester_app_user_id = #{requesterId}
+        <if test="status != null">and agent_run_status = #{status}</if>
+        <if test="cursor != null">and agent_run_id &lt; #{cursor}</if>
+        order by agent_run_id desc
+        <if test="limit != null">limit #{limit}</if>
+    </select>
+
+    <select id="lockDue" resultType="long" flushCache="true" useCache="false">
+        select agent_run_id from agent_runs
+        where agent_run_attempt_count &lt; #{maxAttempts}
+          and (agent_run_status = 'PENDING'
+               or (agent_run_status = 'RUNNING' and agent_run_locked_at &lt;= #{staleBefore}))
+        order by agent_run_created_at, agent_run_id
+        limit #{limit}
+        for update skip locked
+    </select>
+
+    <select id="lockExhausted" resultType="long" flushCache="true" useCache="false">
+        select agent_run_id from agent_runs
+        where agent_run_status = 'RUNNING' and agent_run_locked_at &lt;= #{staleBefore}
+          and agent_run_attempt_count &gt;= #{maxAttempts}
+        for update skip locked
+    </select>
+
+    <update id="markRunning">
+        update agent_runs
+        set agent_run_status = 'RUNNING', agent_run_attempt_count = agent_run_attempt_count + 1,
+            agent_run_locked_at = #{now}, agent_run_row_version = agent_run_row_version + 1
+        where agent_run_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <update id="markExhausted">
+        update agent_runs
+        set agent_run_status = 'FAILED', agent_run_error_code = #{errorCode}, agent_run_finished_at = #{now},
+            agent_run_row_version = agent_run_row_version + 1
+        where agent_run_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <select id="findByIds" resultType="com.g1_3.cellsure.domain.agent.repository.AgentRunRepository$AgentRunRow">
+        select <include refid="columns"/> from agent_runs
+        where agent_run_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by agent_run_created_at, agent_run_id
+    </select>
+
+    <select id="findHistory" resultType="com.g1_3.cellsure.domain.agent.repository.AgentRunRepository$HistoryRow">
+        with recursive history as (
+            select child.agent_run_id as run_id, child.requester_app_user_id, parent.parent_agent_run_id,
+                   parent.agent_run_message, parent.agent_run_reply_text, 1 as depth
+            from agent_runs child
+            join agent_runs parent on parent.agent_run_id = child.parent_agent_run_id
+                and parent.requester_app_user_id = child.requester_app_user_id
+            where child.agent_run_id in
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            union all
+            select h.run_id, h.requester_app_user_id, parent.parent_agent_run_id,
+                   parent.agent_run_message, parent.agent_run_reply_text, h.depth + 1
+            from history h
+            join agent_runs parent on parent.agent_run_id = h.parent_agent_run_id
+                and parent.requester_app_user_id = h.requester_app_user_id
+            where h.depth &lt; #{maxTurns}
+        )
+        select run_id, agent_run_message as message, left(agent_run_reply_text, 8000) as reply_text
+        from history order by run_id, depth desc
+    </select>
+
+    <update id="finish">
+        update agent_runs
+        set agent_run_status = #{status}, agent_run_reply_text = #{replyText,jdbcType=VARCHAR},
+            agent_run_proposal_ids = cast(#{proposalIds} as bigint[]),
+            agent_run_error_code = #{errorCode,jdbcType=VARCHAR}, agent_run_error_message = #{errorMessage,jdbcType=VARCHAR},
+            agent_run_finished_at = #{now}, agent_run_row_version = agent_run_row_version + 1
+        where agent_run_id = #{id} and agent_run_status = 'RUNNING'
+    </update>
+</mapper>

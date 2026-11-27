@@ -76,6 +76,8 @@ python3 infra/scripts/verify_java_runtime.py
 
 [FE·BE 배포 검토 예시](k8s/product/README.md)에 프론트 Nginx 런타임, `/`·`/api` 경로와 기존 Secret 연결, 이미지·RDS·S3 검증 후 기동할 순서를 정리했습니다. 예시의 복제본 수는0이며 실제 기동 전에 이미지 digest·마이그레이션·원본 저장 조건을 확인합니다. 로컬에서 실제 API용 프론트 이미지를 만들려면 `python3 infra/scripts/build_frontend.py --image-tag cellsure-frontend:local`을 실행합니다. 이 명령은 테스트·운영 빌드·로컬 이미지 생성까지 수행합니다.
 
+AX(PingPong Agent) 이미지와 EKS 배포물은 [AX 배포 준비](k8s/product/ax/README.md)에 있고 `python3 infra/scripts/build_a2a.py --tag cellsure-ax:local`로 로컬 이미지를 만든다(푸시·적용 없음, 11/27).
+
 [제품 이미지 CI·ECR 안내](docs/product-images.md)에서 캠퍼스 러너 설정과 태그·digest 확인 방법을 볼 수 있습니다. 적용과 운영 확인은 [배포 점검 절차](docs/deployment-operations.md)를 따릅니다.
 
 [자료 보안 규칙](../docs/security.md) · [커밋 규칙](../docs/git-commit-convention.md)

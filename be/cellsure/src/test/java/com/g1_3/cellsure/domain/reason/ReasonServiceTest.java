@@ -32,6 +32,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.g1_3.cellsure.domain.version.service.LedgerLocks;
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.reason.dto.PlanningRevisionRequest;
@@ -69,6 +71,7 @@ class ReasonServiceTest {
     static final long PLANNER = 8L;
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
+    @Mock CycleLockGuard cycleLockGuard;
     @Mock DocumentVersionRepository documentVersionRepository;
     @Mock LedgerRepository ledgerRepository;
     @Mock GapReasonRepository gapReasonRepository;
@@ -88,7 +91,7 @@ class ReasonServiceTest {
     void setUp() {
         service = new ReasonService(documentVersionRepository, ledgerRepository, gapReasonRepository,
                 reasonRevisionRepository, reasonGapRepository, reasonCellQueryRepository, reasonViewAssembler,
-                userQueryService, organizationMemberRepository, auditEventRepository, reviewStages, CLOCK);
+                userQueryService, organizationMemberRepository, auditEventRepository, reviewStages, CLOCK, cycleLockGuard, new LedgerLocks(documentVersionRepository, ledgerRepository));
         version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
         lenient().when(documentVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
         lenient().when(documentVersionRepository.findLedgerIdById(VERSION_ID)).thenReturn(Optional.of(LEDGER_ID));
@@ -96,8 +99,8 @@ class ReasonServiceTest {
         lenient().when(ledgerRepository.findById(LEDGER_ID)).thenReturn(Optional.of(ledger(LEDGER_ID, ORG_ID)));
         lenient().when(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).thenReturn("FULL_REVIEW");
         lenient().when(userQueryService.requireActiveUser(WRITER)).thenReturn(user(WRITER, UserRole.ORG_MEMBER));
-        lenient().when(organizationMemberRepository.findByAppUserIdAndActiveTrue(WRITER))
-                .thenReturn(List.of(member(ORG_ID, WRITER)));
+        lenient().when(organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(WRITER, ORG_ID))
+                .thenReturn(true);
         lenient().when(reasonCellQueryRepository.findCells(anyList())).thenReturn(List.of(
                 cell(301, VERSION_ID, PREVIOUS_VS_CURRENT, true, "25000", "광고비"),
                 cell(302, VERSION_ID, PREVIOUS_VS_CURRENT, true, "-30000", "인건비")));
@@ -228,7 +231,7 @@ class ReasonServiceTest {
 
     @Test
     void 제출_조직_담당자가_아니면_FORBIDDEN이다() {
-        given(organizationMemberRepository.findByAppUserIdAndActiveTrue(WRITER)).willReturn(List.of(member(6L, WRITER)));
+        given(organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(WRITER, ORG_ID)).willReturn(false);
 
         assertRejected(new ReasonRequest("사유", List.of(301L)), ErrorCode.FORBIDDEN);
     }

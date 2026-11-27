@@ -180,6 +180,11 @@ class ConfirmCliTest(unittest.TestCase):
             (confirmed("REVIEW_DECISION", {"document_version_id": "1", "decision": "APPROVE"}), None),
             (confirmed("AGGREGATE_DECISION", {"collection_cycle_id": "788", "decision": "HOLD"}), "notify_hold"),
             (confirmed("AGGREGATE_DECISION", {"collection_cycle_id": "788", "decision": "CONFIRM"}), None),
+            # BE 계약 3.2: 집계 확정은 회차를 마감한다. 마감된 회차의 보류 알림은 없다
+            (confirmed("AGGREGATE_DECISION", {"collection_cycle_id": "788", "decision": "CONFIRM"},
+                       {"collection_cycle_status": "CLOSED"}), None),
+            (confirmed("AGGREGATE_DECISION", {"collection_cycle_id": "788", "decision": "HOLD"},
+                       {"collection_cycle_status": "CLOSED"}), None),
         ]
         for action, expected in cases:
             with mock.patch.object(confirm_cli.pending, "confirm", return_value=action), \

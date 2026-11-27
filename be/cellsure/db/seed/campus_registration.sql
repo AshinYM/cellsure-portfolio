@@ -106,12 +106,14 @@ JOIN templates t ON t.template_key = 'ATTACHMENT_1'
 ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 
 -- 회차 월 = 그 달까지 실적이 채워진 파일을 받는 회차. 마감은 다음 달 10일 18:00(KST).
+-- 마감된 회차에는 마감 시각이 있어야 한다(V4 collection_cycles_closed_check). 등록 때 닫는 달은 등록 시각으로 둔다.
 INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
-                               collection_cycle_due_at, collection_cycle_status)
+                               collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at)
 SELECT 2026, m::date,
        (SELECT gap_policy_id FROM gap_policies ORDER BY gap_policy_revision_no DESC LIMIT 1),
        (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul',
-       CASE WHEN m::date = DATE '2026-09-01' THEN 'OPEN' ELSE 'CLOSED' END
+       CASE WHEN m::date = DATE '2026-09-01' THEN 'OPEN' ELSE 'CLOSED' END,
+       CASE WHEN m::date = DATE '2026-09-01' THEN NULL ELSE now() END
 FROM generate_series(TIMESTAMP '2026-01-01', TIMESTAMP '2026-12-01', INTERVAL '1 month') AS m
 ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) DO NOTHING;
 

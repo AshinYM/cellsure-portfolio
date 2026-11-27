@@ -20,12 +20,20 @@ import argparse
 import copy
 import json
 import re
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 
 TERMS_PATH = Path(__file__).resolve().parent.parent / "var" / "pseudonym_terms.json"
-KINDS = ("ORG", "CODE", "PERSON", "EMAIL")
+KINDS = ("ORG", "CODE", "PERSON", "EMAIL", "COUNTERPARTY", "CONTRACT", "PHONE", "EMPLOYEE", "ACCOUNT")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])(ORG|CODE|PERSON|EMAIL)_(\d{3})(?!\d)")
+CONTACT_PATTERNS = {
+    "EMAIL": EMAIL_RE,
+    "PHONE": re.compile(r"(?<!\d)(?:\+82[- ]?1[016789]|01[016789])[- ]?\d{3,4}[- ]?\d{4}(?!\d)"),
+    "EMPLOYEE": re.compile(r"(사번(?:\s*[:：])?\s*)[A-Za-z]*[0-9]{4,12}(?![A-Za-z0-9])"),
+    "ACCOUNT": re.compile(r"((?:계좌번호|계좌)(?:\s*[:：])?\s*)(?:[0-9]{2,6}-){1,4}[0-9]{2,8}(?![0-9])|"
+                          r"((?:계좌번호|계좌)(?:\s*[:：])?\s*)[0-9]{8,18}(?![0-9])"),
+}
+TOKEN_RE = re.compile(rf"(?<![A-Za-z0-9_])(?:{'|'.join(KINDS)})_\d{{3,}}(?!\d)")
 MIN_LEN = 2   # 한 글자는 다른 말 속에 너무 흔하다
 
 
@@ -41,6 +49,8 @@ class Pseudonymizer:
     def __init__(self, terms):
         """terms: [{"kind": "ORG", "text": "조직B"}, ...]. 같은 글자가 두 번 오면 처음 것만 쓴다."""
         self.forward, counters = {}, dict.fromkeys(KINDS, 0)
+        self.source = None
+        self.version = None
         for t in terms:
             text, kind = t["text"].strip(), t["kind"]
             if kind not in KINDS or len(text) < MIN_LEN or text in self.forward:
@@ -48,14 +58,25 @@ class Pseudonymizer:
             counters[kind] += 1
             self.forward[text] = f"{kind}_{counters[kind]:03d}"
         self.reverse = {v: k for k, v in self.forward.items()}
-        self.next_email = counters["EMAIL"]
+        self.counters = counters
         # 긴 말부터: "조직B 첨부1"이 목록에 있으면 "조직B"보다 먼저 바꾼다. 한 번에 바꿔 가명 안을 다시 바꾸지 않는다
         ordered = sorted(self.forward, key=len, reverse=True)
         self.pattern = re.compile("|".join(_edge(t) for t in ordered)) if ordered else None
 
     @classmethod
     def load(cls, path=TERMS_PATH):
-        return cls(json.loads(Path(path).read_text(encoding="utf-8"))["terms"])
+        source = Path(path)
+        stat = source.stat()
+        instance = cls(json.loads(source.read_text(encoding="utf-8"))["terms"])
+        instance.source, instance.version = source, (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        return instance
+
+    def current(self):
+        if self.source is None:
+            return self
+        stat = self.source.stat()
+        version = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        return self if self.version == version else self.load(self.source)
 
     def session(self):
         return Session(self)
@@ -63,7 +84,9 @@ class Pseudonymizer:
     def leaks(self, payload):
         """가린 뒤에도 남은 목록의 이름·이메일 형식 개수. 0이 아니면 보내지 않는다(가리는 곳을 빠뜨린 것)."""
         text = json.dumps(payload, ensure_ascii=False)
-        return (len(self.pattern.findall(text)) if self.pattern else 0) + len(EMAIL_RE.findall(text))
+        return (len(self.pattern.findall(text)) if self.pattern else 0) + sum(
+            len(pattern.findall(text)) for pattern in CONTACT_PATTERNS.values()
+        )
 
 
 class Session:
@@ -71,6 +94,7 @@ class Session:
 
     def __init__(self, p: Pseudonymizer):
         self.p, self.extra, self.count = p, {}, 0
+        self.counters = dict(p.counters)
 
     # ---- 글 하나 -----------------------------------------------------------
     def mask(self, text):
@@ -81,18 +105,21 @@ class Session:
             self.count += 1
             return self.p.forward[m.group(0)]
 
-        def email(m):
-            value = m.group(0)
-            if value in self.p.forward:
-                return self.p.forward[value]
-            if value not in self.extra:
-                self.extra[value] = f"EMAIL_{self.p.next_email + len(self.extra) + 1:03d}"
-            self.count += 1
-            return self.extra[value]
-
         if self.p.pattern:
             text = self.p.pattern.sub(known, text)
-        return EMAIL_RE.sub(email, text)
+        for kind, pattern in CONTACT_PATTERNS.items():
+            text = pattern.sub(lambda match: self._contact(kind, match), text)
+        return text
+
+    def _contact(self, kind, match):
+        prefix = next((group for group in match.groups() if group), "")
+        value = match.group(0)[len(prefix):]
+        token = self.p.forward.get(value) or self.extra.get(value)
+        if token is None:
+            self.counters[kind] += 1
+            token = self.extra[value] = f"{kind}_{self.counters[kind]:03d}"
+        self.count += 1
+        return prefix + token
 
     def unmask(self, text):
         if not isinstance(text, str) or not text:
@@ -193,7 +220,14 @@ def main():
     terms = terms_from(api.get("/organizations"), api.get("/users"), depts, read_extra(a.extra) if a.extra else ())
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"version": 1, "terms": terms}, ensure_ascii=False, indent=1), encoding="utf-8")
+    with NamedTemporaryFile(mode="w", dir=out.parent, encoding="utf-8", delete=False) as scratch:
+        tmp = Path(scratch.name)
+        try:
+            json.dump({"version": 1, "terms": terms}, scratch, ensure_ascii=False, indent=1)
+            scratch.flush()
+            tmp.replace(out)
+        finally:
+            tmp.unlink(missing_ok=True)
     counts = Pseudonymizer(terms).forward.values()
     print(f"가명 목록 {out}: " + ", ".join(f"{k} {sum(v.startswith(k) for v in counts)}" for k in KINDS))
 

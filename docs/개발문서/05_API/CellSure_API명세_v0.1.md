@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
+| 수정일 | 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값, PingPong 실사용 계약 4건 PM 승인 반영: API-SY-05·06 회차 마감·재개와 마감 회차 쓰기 409 CYCLE_CLOSED, API-AX-02~05 정·부 2인 확정·scope, API-AX-07~11 Agent 실행 요청 대기열, AGENT_PROPOSAL 알림·NotificationDelivery 필드, 부록 7.8·YAML) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
 | 범위 | MVP-1·MVP-2와 고도화 Agent·알림 연동. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.2, 11/27) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.4, 11/27) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -61,7 +61,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | FORBIDDEN | 403 | 역할·조직·원본 파일 권한 없음 |
 | SELF_REVIEW_FORBIDDEN | 403 | 승인·반려 요청자가 해당 버전 업로더와 같음(11/9). 다른 경영기획 담당자가 처리 |
 | NOT_FOUND | 404 | 허용 범위 내 대상 없음 |
-| CONFLICT | 409 | row_version 충돌·확정된 상태 조건 충돌 |
+| CONFLICT | 409 | row_version 충돌·확정된 상태 조건 충돌. 마감된 회차의 쓰기는 message "마감된 회차입니다", `error.details[0].reason=CYCLE_CLOSED`(API-SY-05) |
 | REASON_INCOMPLETE | 409 | 검토 요청에 포함된 소명으로 설명되지 않은 기준 초과 갭이 있음. `error.details[]`에 누락된 `gap_cell_id`를 반환(API-RS-04) |
 | UNREADABLE_FILE | 422 | 손상·확장자 불일치로 수락 불가 |
 | UPLOAD_BLOCKED | 422 | 첨부1 파일 검증에서 차단 오류 발견. `error.details`에 위치별 사유를 반환(API-UP-03, FN-UP-05) |
@@ -138,6 +138,8 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-SY-01 | GET | `/cycles` | 회차 선택 목록 | FN-SY-02 | FR-M2-17, FR-M3-17, FR-M5-04 | MVP-2 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-SY-02 | GET | `/submissions` | 제출 대상·소명 요청·반영본·알림 현황 | FN-SY-02, FN-RS-02, FN-NT-01, FN-NT-02 | FR-M2-17, FR-M3-03, FR-M3-13, FR-M3-17, FR-M3-20, FR-M5-04, FR-E5-01 | MVP-2 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-SY-03 | GET | `/versions/{document_version_id}/source` | 권한 내 원본 파일 열람 | FN-SY-03 | FR-M8-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감(마감 회차 쓰기 차단) | - | - | 고도화 | 경영기획 사람 로그인만. 서비스 키 403 | BE | 11/27 PM 승인(PingPong 계약 B). 부록 7.8 |
+| API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개 | - | - | 고도화 | 같음 | BE | 11/27 PM 승인(PingPong 계약 B). 부록 7.8 |
 | API-SY-04 | GET | `/versions/{document_version_id}/review-history` | 버전 판단 이력·당시 소명 참조 | FN-SY-04 | FR-M3-16, FR-M8-06 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-QA-01 | GET | `/validation-results` | 인식률과 평가 지표 조회 | FN-QA-02 | FR-M7-04, FR-M7-05, FR-M7-06 | MVP-1 (MLflow 기록은 MVP 통합 이후) | 경영기획만 열람(D-20, CELL-139). 로그인한 조직 담당자와 미지정 계정은 403(FORBIDDEN)으로 응답한다 | AI/Data 결과 관리 · BE 조회 | MVP 파일 조회·열람 범위 확정 |
 | API-AX-01 | POST | `/agent-proposals` | Agent 제안 생성 | - | FR-M6-05 | 고도화 | 서비스 대리 인증 | BE2 | CELL-200 시제품 |
@@ -670,7 +672,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `parse_run` | ParseRun | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르거나 회차가 닫혔으면 400 INVALID_REQUEST다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
+첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT이며 error.details[0].reason은 CYCLE_CLOSED다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
 상태 변화: 수락 전 손상·확장자 검사. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신 승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리, 1.4). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에 적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
@@ -3059,7 +3061,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 }
 ```
 
-조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 준비하고 처음에는 2026-09만 연다(CELL-137). 재실행은 기존 회차 상태를 보존한다. 이후 회차 생성·마감 관리는 TBD(D-14)이며 MVP 관리 API는 없다. 닫힌 회차에는 업로드할 수 없고 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).
+조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 준비하고 처음에는 2026-09만 연다(CELL-137). 재실행은 기존 회차 상태를 보존한다. 회차 생성은 TBD(D-14)다. 경영기획은 API-SY-05·06으로 회차를 마감하거나 다시 연다. 닫힌 회차에는 업로드할 수 없고 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).
 
 ### API-SY-02 제출 대상·소명 요청·반영본·알림 현황
 
@@ -3567,7 +3569,9 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `collection_cycle_collection_month` | string | 예 | 수집 월 · API는 YYYY-MM, ERD date와 변환 | collection_cycles.collection_cycle_collection_month |
 | `gap_policy_id` | string | 예 | 고정 적용 정책 / gap_policies PK · bigint를 정밀도 손실 없이 문자열 전송 | collection_cycles.gap_policy_id |
 | `collection_cycle_due_at` | string/null | 예 | 소명 제출 마감 / NULL · ISO 8601 시간대 포함 | collection_cycles.collection_cycle_due_at |
-| `collection_cycle_status` | string | 예 | OPEN 또는 CLOSED · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | collection_cycles.collection_cycle_status |
+| `collection_cycle_status` | string | 예 | OPEN 또는 CLOSED(V4 CHECK). CLOSED면 쓰기가 막힌다(API-SY-05) | collection_cycles.collection_cycle_status |
+| `collection_cycle_closed_at` | string/null | 예 | 마감 시각. CLOSED일 때만 있다(V4 제약) · ISO 8601 시간대 포함 | collection_cycles.collection_cycle_closed_at |
+| `closed_by_app_user_id` | string/null | 예 | 마감한 경영기획. 시드·예전 데이터로 마감된 회차는 null일 수 있다 · bigint를 정밀도 손실 없이 문자열 전송 | collection_cycles.closed_by_app_user_id |
 | `collection_cycle_updated_at` | string | 예 | 최종 수정 시각 · ISO 8601 시간대 포함 | collection_cycles.collection_cycle_updated_at |
 | `collection_cycle_row_version` | integer | 예 | 낙관적 잠금 버전. 수정마다 1 증가, 다르면 저장 거부 | collection_cycles.collection_cycle_row_version |
 
@@ -3741,11 +3745,11 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `notification_id` | string | 예 | 발송 식별자 · bigint를 정밀도 손실 없이 문자열 전송 | notifications.notification_id |
-| `document_version_id` | string | 예 | 안내 대상 버전 / document_versions PK · bigint를 정밀도 손실 없이 문자열 전송 | notifications.document_version_id |
-| `organization_member_id` | string | 예 | 조직 책임 정 또는 부 / organization_members PK · bigint를 정밀도 손실 없이 문자열 전송 | notifications.organization_member_id |
+| `document_version_id` | string/null | 예 | 안내 대상 버전 / document_versions PK. 회차·기획 제안 알림은 NULL 가능(V4) · bigint를 정밀도 손실 없이 문자열 전송 | notifications.document_version_id |
+| `organization_member_id` | string/null | 예 | 조직 책임 정 또는 부 / organization_members PK. 경영기획 수신이면 NULL(V4, recipient_app_user_id 사용) · bigint를 정밀도 손실 없이 문자열 전송 | notifications.organization_member_id |
 | `review_event_id` | string/null | 예 | 반려 등 원인 사건 / review_events PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | notifications.review_event_id |
 | `app_user_id` | string/null | 예 | 수동 발송자 시스템이면 없음 / app_users PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | notifications.app_user_id |
-| `notification_kind` | string | 예 | PING REMINDER REJECTED · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | notifications.notification_kind |
+| `notification_kind` | string | 예 | PING REMINDER REJECTED AGENT_PROPOSAL(제안 확정 요청, 부록 7.8) · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | notifications.notification_kind |
 | `notification_status` | string | 예 | PENDING SENDING SENT FAILED · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조 | notifications.notification_status |
 | `notification_attempt_count` | integer | 예 | 발송 시도 횟수 | notifications.notification_attempt_count |
 | `notification_scheduled_at` | string | 예 | 발송 예정 시각 · ISO 8601 시간대 포함 | notifications.notification_scheduled_at |
@@ -4388,7 +4392,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-12) | 오래된 제출 승인 순서·최신 승인 선정. 동시 처리는 11/9 결정(원장 단위 잠금 + row_version, 1.4)으로 닫힘 | API-UP-*, API-RV-*, API-AG-* | FN-VE-01/RV-02; ERD README 9장 |
 | TBD(D-05) | 갭 두 종류 전송 코드·금액/증감률 결합·분모·경계·0/신규/삭제/부호 | API-GP-*, API-VE-* | P M2-4~7; FR-M2-10~12 |
 | TBD(Q-C7) | 실제 갭 기준값 미결. 비율/금액 기본값 없음 | API-GP-* | P M2-6; 질문사항 |
-| TBD(D-14) | 이후 회차 생성·마감 관리(초기 등록은 CELL-137, 관리 API 없음), 제출 대상 0건·복수 처리, as_of 의미(현재 409 DECISION_REQUIRED), 원장 연도 경계, 다음 회차 생성 시 새 갭 기준을 연결하는 절차, 기준선 승인 철회. 기준선·월별 회신 귀속, 닫힌 회차 거부·열린 회차의 지연 제출은 MVP 확정(CELL-138, API-UP-03) | API-VE-*, API-UP-*, API-GP-*, API-NT-*, API-AG-*, API-SY-*, API-RV-* | P 5장 1단계·M2-3; FN 9장 |
+| TBD(D-14) | 회차 생성(초기 등록은 CELL-137, 마감·재개는 API-SY-05·06), 제출 대상 0건·복수 처리, as_of 의미(현재 409 DECISION_REQUIRED), 원장 연도 경계, 다음 회차 생성 시 새 갭 기준을 연결하는 절차, 기준선 승인 철회. 기준선·월별 회신 귀속, 닫힌 회차 거부·열린 회차의 지연 제출은 MVP 확정(CELL-138, API-UP-03) | API-VE-*, API-UP-*, API-GP-*, API-NT-*, API-AG-*, API-SY-*, API-RV-* | P 5장 1단계·M2-3; FN 9장 |
 | TBD(D-03) | 철회 뒤 현재 승인 포인터·후속 버전 파급(저장 시나리오는 저장 시점 스냅샷이라 철회가 바꾸지 않음, 11/9); 철회 상태 복귀·로그는 확정 | API-RV-*, API-AG-*, API-VE-* | P M3-11; ERD README 5·6장 |
 | TBD(D-02) | 원장이 다른 버전 사이 항목 대응과 모호한 중복 행의 저장·집계 확정 | API-VE-*, API-GP-* | P M2-9; DR-02 |
 | TBD(D-16) | 세부/요약·연간/월 탐지 단위·중복 합산; UI-12 금액 합계는 근거 없어 미제공 | API-GP-*, API-SY-* | P M2-10; FR-M2-09·16; 화면 6장 |
@@ -4473,18 +4477,19 @@ AX Agent의 업무 확정(FR-M6-05)을 BE의 확인 대기로 옮긴 시제품�
 | API ID | 메서드 | 경로 | 하는 일 | 인증 |
 | --- | --- | --- | --- | --- |
 | API-AX-01 | POST | `/agent-proposals` | 제안 만들기(201, PENDING) | 서비스 대리 인증만(CELL-198 쓰기 예외 하나) |
-| API-AX-02 | GET | `/agent-proposals?status=` | 내 제안 목록 | 로그인 또는 대리 조회. 본인 것만 |
-| API-AX-03 | GET | `/agent-proposals/{agent_proposal_id}` | 한 건 | 본인 것만. 남의 것은 404 |
-| API-AX-04 | POST | `/agent-proposals/{agent_proposal_id}/confirm` | 확정. 확정하는 사람 권한으로 기존 서비스 실행 | 사람 로그인만 |
-| API-AX-05 | POST | `/agent-proposals/{agent_proposal_id}/discard` | 버리기 | 사람 로그인만 |
+| API-AX-02 | GET | `/agent-proposals?status=&scope=` | 제안 목록. `scope=mine`(기본, 받은 제안)·`team`(확정할 수 있는 제안) | 로그인 또는 대리 조회 |
+| API-AX-03 | GET | `/agent-proposals/{agent_proposal_id}` | 한 건 | 확정할 수 있는 사람만(11/27 계약 A). 아니면 404 |
+| API-AX-04 | POST | `/agent-proposals/{agent_proposal_id}/confirm` | 확정. 확정하는 사람 권한으로 기존 서비스 실행 | 사람 로그인만. 확정할 수 있는 사람만 |
+| API-AX-05 | POST | `/agent-proposals/{agent_proposal_id}/discard` | 버리기 | 사람 로그인만. 확정할 수 있는 사람만 |
 | API-AX-06 | GET | `/agent-proposals/events?decided_after=&limit=` | 결정된 제안(확정 이벤트). ID·종류·결과만 | 서비스 키만, 사용자 대신 없이(11/26 PM) |
 
-- kind: `SUBMIT_REASON`(API-RS-02 → API-RS-04), `REVIEW_DECISION`(API-RV-02·03), `AGGREGATE_DECISION`(집계 확정 API가 없어 결정만 기록, TBD(D-02·D-14)).
+- kind: `SUBMIT_REASON`(API-RS-02 → API-RS-04), `REVIEW_DECISION`(API-RV-02·03), `AGGREGATE_DECISION`(`CONFIRM`은 회차 마감 API-SY-05 실행, `HOLD`는 결정만 기록. 11/27 계약 B).
+- 확정할 수 있는 사람(11/27 계약 A): `SUBMIT_REASON`은 그 버전 원장 조직의 활성 PRIMARY·BACKUP, `REVIEW_DECISION`·`AGGREGATE_DECISION`은 활성 경영기획. `owner_app_user_id`는 Agent가 처음 보낸 사람(감사용)일 뿐 권한 판정에 쓰지 않는다.
 - 상태: `PENDING` → `CONFIRMED`·`DISCARDED`·`FAILED`. 실행이 업무 규칙으로 실패하면 실행은 되돌리고 200으로 `FAILED`와 오류를 남긴다. 이미 처리됐거나 row_version이 다르면 409.
 - 감사 기록: `AGENT_PROPOSAL_CONFIRMED`·`DISCARDED`·`FAILED`. 원안·최종본·확정자·결과가 한 행에 남는다.
 - 확정 이벤트(API-AX-06): AX가 FE 확정을 알아 A2A 후속을 보내는 pull 조회(제안서 Q4, 11/26 PM 승인). 요약·본문·사유·금액은 내지 않는다. `decided_after`보다 늦은 것만 주므로 AX는 시각을 겹쳐 묻고 ID로 거른다.
 - 11/26 BE 대조에서 API-AX-01~05의 메서드·경로·요청/응답·권한·상태 전이가 OpenAPI 계약과 일치함을 확인했다(CELL-200, #364). 캠퍼스 DB의 V3 적용은 11/26 읽기 전용 사전 점검으로 확인했다(#382, run 45730478368).
-- API-AX-06과 AX의 BE 확인 대기·이벤트 조회 연결은 디버깅 통합 브랜치에 포함됐다(#403·407·408). UI-16 실서버 연결과 운영 채택·종단 간 검증은 남아 있다.
+- API-AX-06과 AX의 BE 확인 대기·이벤트 조회 연결은 디버깅 통합 브랜치에 포함됐다(#403·407·408). UI-16 연결과 운영 채택은 11/27 PM 결정(부록 7.8)으로 진행하며 실서버 종단 간 검증이 남아 있다.
 
 ### 7.7 AX 알림 중계 — API-NT-04·05 (11/26 PM 결정)
 
@@ -4499,6 +4504,37 @@ BE는 Ping·리마인드·반려 알림을 notifications에 발송 요청(PENDIN
 - 실패 사유는 audit_events에만 남긴다(DB 스키마 변경 없음). 비밀값·개인정보·금액을 넣지 않는다.
 - 반려 알림은 BE의 REJECTED 하나로 보낸다. AX 부서 Agent는 반려 사실을 따로 알리지 않고 "보완 초안 준비됨"만 알린다(11/26 PM).
 - 담당: BE API와 AX 중계기 모두 BE2(11/26 PM). ai-data/a2a 변경은 A2A 담당이 리뷰한다. 종류별 문구·링크는 중계기에서 정하고 금액·증감률을 넣지 않는다.
+
+### 7.8 PingPong 실사용 계약 — API-SY-05·06, API-AX-07~11 (11/27 PM 승인)
+
+PingPong Agent를 12/4 캠퍼스 EKS에 실사용 수준으로 배포하기 위한 BE 계약이다(BE 구현 PR #436, Flyway V4 `pingpong_contracts`). 상세 요청·응답·오류는 YAML의 `SY`·`AX`·`NT` 태그를 따른다.
+
+| # | 결정 | 계약 |
+| --- | --- | --- |
+| A | 제안 확정은 정·부 2인 | API-AX-02~05 권한을 확정할 수 있는 사람으로 넓힘(7.6). `scope=team` 목록 |
+| B | 집계 확정 = 실제 회차 마감·잠금 | API-SY-05·06, 마감 회차 쓰기 409 `CYCLE_CLOSED`, AGGREGATE_DECISION CONFIRM 확정 시 차단 원장 재검증 → 마감 |
+| C | UI-16 대화형 소명 작성·집계 검토 | API-AX-07~11 실행 요청 대기열(FE → BE → AX pull) |
+| D | 제안이 생기면 확정할 사람에게 알림 | `AGENT_PROPOSAL` 알림, NotificationDelivery `agent_proposal_id`·`recipient_app_user_id` |
+
+| API ID | 메서드 | 경로 | 하는 일 | 인증 |
+| --- | --- | --- | --- | --- |
+| API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감. 본문 `collection_cycle_row_version`·`reason`(1~500자). 이미 마감·row_version 불일치 409 | 경영기획 사람 로그인만. 서비스 키 403 |
+| API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개. 마감 시각·마감자를 비움 | 같음 |
+| API-AX-07 | POST | `/agent-runs` | 실행 요청 만들기(201, PENDING) | 사람 로그인만 |
+| API-AX-08 | GET | `/agent-runs?status=&cursor=&page_size=` | 내 요청 목록(최신 순) | 사람 로그인만 |
+| API-AX-09 | GET | `/agent-runs/{agent_run_id}` | 상태·결과(FE 2초 간격). 남의 것은 404 | 요청자 본인만 |
+| API-AX-10 | GET | `/agent-runs/queue?limit=` | PENDING과 잠근 지 5분 넘은 RUNNING을 RUNNING으로 잠그며 가져감(SKIP LOCKED, 시도 +1) | 실행 전용 서비스 키만(X-On-Behalf-Of 없음) |
+| API-AX-11 | POST | `/agent-runs/{agent_run_id}/result` | 큐의 attempt_count와 SUCCEEDED·FAILED 결과 기록. RUNNING이 아니거나 시도 번호가 다르면 409 | 같음 |
+
+- **마감 회차 쓰기 차단**: 업로드(그 회차 제출 대상), 소명 작성·수정·정리본, 검토 요청, 승인·반려·철회(그 회차 제출 대상에 귀속된 버전), 조정 저장, 갭 기준 개정, Ping 설정 변경, Ping 수동 발송은 409 CONFLICT, message "마감된 회차입니다", `error.details[0].reason="CYCLE_CLOSED"`. 업로드의 닫힌 회차는 400에서 409로 바뀌었다(CELL-143 대체). 읽기(조회·집계·내보내기)는 그대로다. 리마인드는 마감 회차를 건너뛴다.
+- **집계 확정 재검증**: 제안 확정 시 회차 행을 잠그고 차단 원장을 다시 확인한다. 차단 원장이 있으면 제안은 FAILED(`result.error=CONFLICT`)가 되며 회차는 열린 채로 남는다.
+- **마감 기록**: `collection_cycle_closed_at`·`closed_by_app_user_id`(Cycle). 감사 기록 `CYCLE_CLOSED`·`CYCLE_REOPENED`(target `COLLECTION_CYCLE`), 상세(`audit_event_redacted_detail.reason`)에 사유.
+- **실행 요청 종류**: `DRAFT_REASON`·`REVISE_REASON`(버전 필수, 그 조직 활성 PRIMARY·BACKUP), `REVIEW_REASONS`(버전 필수, 경영기획), `REVIEW_AGGREGATE`(회차 필수, 경영기획), `ASK`(대상 선택). 마감 회차 대상이면 ASK를 빼고 409. `parent_agent_run_id`는 같은 요청자의 이전 실행만(아니면 404).
+- **실행 요청 상태**: PENDING → RUNNING → SUCCEEDED | FAILED. 시도는 잠금 만료 재배정을 포함해 3회까지, 넘으면 FAILED(`MAX_ATTEMPTS`). 큐는 실행 정보·`attempt_count`·같은 요청자의 연결된 이전 대화(`history`, 최대 6건, 오래된 순)를 반환한다. AX는 요청자 대리(CELL-198)로 기존 조회 API를 부른다. 감사(`AGENT_RUN_REQUESTED`·`AGENT_RUN_FINISHED`·`AGENT_RUN_EXHAUSTED`)에는 ID만 남기고 `message`·`reply_text`는 넣지 않는다.
+- **제안 알림**: 제안 생성(API-AX-01) 트랜잭션에서 확정할 수 있는 사람 전원에게 `AGENT_PROPOSAL` 요청. 멱등키 `agent_proposal:{id}:{app_user_id}`. Ping 수신 설정과 관계없이 보낸다. 경영기획 수신은 조직 배정·버전 없이 `recipient_app_user_id`로 담는다. 링크는 AX 중계기가 `/agent?proposal={id}`로 만든다.
+- **환경변수**: `CELLSURE_AGENT_RUN_SERVICES`(실행 전용 키 이름, `CELLSURE_SERVICE_KEYS`에 등록된 이름. 알림 전용 키와 겹치면 앱이 시작하지 않는다).
+- **운영 적용 순서**: DB 백업 → V4(앱 기동 시 Flyway) → 배포 → Secret에 실행 전용 키 해시·`CELLSURE_AGENT_RUN_SERVICES` 추가 → AX 실행기 키 배포.
+- **지시서 대비 조정 사항(PM 수용)**: ① 지시서의 `error.detail.reason`은 기존 오류 스키마(`error.details` 배열)에 맞춰 `error.details[0].reason` ② 마감 사유는 새 컬럼 없이 감사 상세에 저장 ③ 제안 알림은 Ping 수신 설정과 무관하게 발송.
 
 ## 11/16 문서 정렬 이력
 

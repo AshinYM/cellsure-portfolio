@@ -4,7 +4,7 @@ AI 파트는 두 트랙으로 나뉜다. 이 폴더는 **위쪽 트랙(A2A·MCP,
 
 AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검토)를 Agent로 돕는 코드다. 부서 Agent와 경영기획 Agent가 A2A로 협업하고, CellSure 작업은 MCP 도구로만 하며, LLM 호출은 AI Gateway를 거친다. 제출·승인·반려 같은 확정은 사람이 확인해야 실행된다.
 
-단계별로 쌓았다. 지금은 **18단계(알림 중계기)**까지 있다. 17장(확인 대기 BE 이관)은 BE 시제품(CELL-200)과 제안 문서라 이 표에 없다. 6단계(프레임워크 비교)는 평가(10단계)를 만든 뒤에 했고, 12단계(회고)는 코드 없이 구현 기록에만 있다.
+단계별로 쌓았다. 지금은 **20단계(UI-16 실행 요청 워커)**까지 있다. 17장(확인 대기 BE 이관)은 BE 시제품(CELL-200)과 제안 문서라 이 표에 없다. 6단계(프레임워크 비교)는 평가(10단계)를 만든 뒤에 했고, 12단계(회고)는 코드 없이 구현 기록에만 있다.
 
 - 흐름(화이트보드 위쪽 4개): 소명 보내기(7) · 소명 승인·반려(7·10) · 소명 보완(8·10) · 집계 검토(11)
 - 사내망·보안: 사내 MCP 입구 인증(13) · Gateway 가명화(14) · BE 서비스 대리 인증(15) · 사내 알림 MCP(16) · BE 알림 중계(18)
@@ -29,6 +29,7 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 16 | 사내 알림 MCP(사내 MCP의 B): Agent가 CellSure 사용자에게 Teams·메일로 알린다. 받는 사람은 CellSure 활성 사용자 ID로만, 본문에 금액 없이 CellSure 링크로, 정해진 종류만, 10분 중복 막기, 감사 기록. 보내는 곳은 log(개발)·Microsoft Graph. 집계 보류·소명 반려가 오면 부서 Agent가 부서 담당자에게 할 일을 알린다(문구는 코드가 정함, 이미 해결된 반려는 알리지 않음) | `cellsure_ax/notify_mcp.py`, `dept_agent.py` |
 | 18 | 알림 중계기(CELL-205, 11/26 PM): BE가 쌓은 발송 요청(Ping·리마인드·반려)을 1분마다 가져가(BE API-NT-04, 알림 전용 서비스 키) 사내 알림 MCP로 보내고 결과를 BE에 남긴다(API-NT-05). LLM 없음, 문구는 종류별로 코드가 정한다. DUPLICATE는 보낸 것으로, 받는 사람 없음·문구 검사 실패는 다시 보내지 않는 실패로, 보내기 실패는 BE가 3회까지 5분 뒤 다시 내준다. 알림 MCP에 닿지 않으면 결과를 남기지 않는다. 반려 알림은 BE 하나로 보내고, 부서 Agent는 보완 초안을 만들었을 때만 "보완 초안 준비됨"을 알린다 | `cellsure_ax/notify_relay.py`, `notify_mcp.py`, `dept_agent.py` |
 | 19 | 확정 이벤트 따라가기(CELL-200 Q4, 11/26 PM): 사람이 FE에서 확정한 제안을 BE 확정 이벤트(API-AX-06, 서비스 키, ID·종류·결과만)로 1분마다 가져가 A2A 후속을 보낸다(제출 → 경영기획, 반려 → 부서 보완, 보류 → 부서). 보류 대상은 확정한 경영기획을 대신해 지금 다시 읽는다. 2분 겹쳐 묻고 처리한 ID로 거른다. 상대에 닿지 않으면 커서를 넘기지 않고 다음 주기에 다시 | `cellsure_ax/proposal_events.py` |
+| 20 | UI-16에서 BE에 요청한 실행을 처리하고 답변과 제안 ID를 기록한다(API-AX-10·11). 조회·제안은 요청자 대리 권한, 결과 기록은 워커 전용 키를 사용한다 | `cellsure_ax/agent_runs.py`, `run_executors.py` |
 
 ## 준비
 
@@ -69,6 +70,7 @@ I01 통합검증 세트(팀 내부 전용, Git 금지)를 레포 밖에 받아 �
 .venv/bin/python -m cellsure_ax.confirm_cli --user <조직B 담당 id> confirm <pending_id> [--content "고친 본문"]
 
 # 5단계: AI Gateway를 띄우고(터미널 3) Agent는 Gateway 키만 들고 실행
+# AX_MODEL_PRICES_USD는 사용할 모델의 입력·출력 백만 토큰당 계약 단가로 설정
 AX_DATA_CLASS=SYNTHETIC AX_GATEWAY_KEYS='{"<Agent 키>": {"agent": "dept-agent", "rpm": 30}}' \
   .venv/bin/python -m cellsure_ax.gateway                            # http://127.0.0.1:8780, OPENAI_API_KEY는 Gateway에만
 OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<Agent 키> AX_MODEL=ax-default \

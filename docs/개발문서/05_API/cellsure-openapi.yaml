@@ -885,7 +885,7 @@ paths:
       summary: 파일 수락·새 버전 생성·파싱 시작
       description: '조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 
-        첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르거나 회차가 닫혔으면 400 INVALID_REQUEST다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
+        첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT(error.details[0].reason=CYCLE_CLOSED)다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
         상태 변화: 수락 전 손상·확장자 검사. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신
         승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
@@ -979,7 +979,7 @@ paths:
                 error: null
                 meta: {}
         '400':
-          description: INVALID_REQUEST (기준선 승인 전 월별 회신, 승인 후 회차 없음, 제출 대상 부재·원장 또는 계획 연도 불일치·닫힌 회차 등)
+          description: INVALID_REQUEST (기준선 승인 전 월별 회신, 승인 후 회차 없음, 제출 대상 부재·원장 또는 계획 연도 불일치 등)
           content:
             application/json:
               schema:
@@ -1003,7 +1003,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT; DECISION_REQUIRED
+          description: CONFLICT(마감 회차의 error.details[0].reason=CYCLE_CLOSED) 또는 DECISION_REQUIRED
           content:
             application/json:
               schema:
@@ -5006,7 +5006,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 준비하고 처음에는 2026-09만 연다(CELL-137). 재실행은 기존 회차 상태를 보존한다. 이후 회차 생성·마감 관리는 TBD(D-14)이며 MVP 관리 API는 없다. 닫힌 회차에는 업로드할 수 없고 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).'
+        조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 준비하고 처음에는 2026-09만 연다(CELL-137). 재실행은 기존 회차 상태를 보존한다. 회차 생성은 TBD(D-14)다. 마감·재개는 API-SY-05·06(PingPong 계약 B)으로 한다. 마감된 회차에는 쓸 수 없고(409 CYCLE_CLOSED) 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).'
       tags:
       - SY
       x-api-id: API-SY-01
@@ -5503,6 +5503,8 @@ paths:
           AGGREGATE_DECISION은 collection_cycle_id·decision(CONFIRM|HOLD)·content, 소유자가 경영기획.
 
           상태 변화: agent_proposals에 PENDING 행 추가. 업무 데이터는 바뀌지 않는다.
+          같은 트랜잭션에서 확정할 수 있는 사람(API-AX-03 참조) 전원에게 AGENT_PROPOSAL 알림 요청(notifications PENDING)을 남긴다.
+          멱등키는 agent_proposal:{agent_proposal_id}:{app_user_id}이고 Ping 수신 설정과 관계없이 보낸다(PingPong 계약 D).
       tags:
       - AX
       x-api-id: API-AX-01
@@ -5559,9 +5561,11 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
     get:
       operationId: apiAx02
-      summary: 내 Agent 제안 목록
+      summary: Agent 제안 목록
       description: >-
-          로그인한 사람(또는 대리 인증의 대신할 사용자) 본인이 소유한 제안만 돌려준다. status로 거를 수 있다.
+          scope=mine(기본)은 로그인한 사람(또는 대리 인증의 대신할 사용자)이 받은 제안(owner)만,
+          scope=team은 내가 확정할 수 있는 제안 전체를 돌려준다(PingPong 계약 A). status로 거를 수 있다.
+          확정할 수 있는 사람(PingPong 계약 A, 11/27 PM): SUBMIT_REASON은 그 버전 원장 조직에 활성 배정된 PRIMARY·BACKUP, REVIEW_DECISION·AGGREGATE_DECISION은 활성 경영기획. owner_app_user_id는 Agent가 처음 보낸 사람(감사용)이며 권한 판정에 쓰지 않는다.
 
           상태 변화: 조회 전용.
       tags:
@@ -5577,7 +5581,7 @@ paths:
       x-decision-status: 시제품(CELL-200, PR #364); BE 계약 대조 완료(11/26), 운영 채택 미결
       x-ui-ids:
       - UI-16
-      x-authentication: 서버 세션 인증 필수(CELL-133) 또는 서비스 대리 인증 조회. 본인 제안만
+      x-authentication: 서버 세션 인증 필수(CELL-133) 또는 서비스 대리 인증 조회. scope에 따라 받은 제안 또는 확정할 수 있는 제안
       x-erd-tables:
       - agent_proposals
       - audit_events
@@ -5593,6 +5597,16 @@ paths:
           - DISCARDED
           - FAILED
         description: 제안 상태 필터. 없으면 전체
+      - name: scope
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - mine
+          - team
+          default: mine
+        description: mine은 내가 받은 제안, team은 내가 확정할 수 있는 제안(PingPong 계약 A). 그 밖의 값은 400
       responses:
         '200':
           description: 성공. 정렬·페이지 상한 TBD(D-23·D-24), next_cursor는 현재 항상 null
@@ -5678,7 +5692,8 @@ paths:
       operationId: apiAx03
       summary: Agent 제안 한 건
       description: >-
-          본인 제안만 돌려준다. 남의 제안은 존재 여부를 알리지 않고 404로 응답한다.
+          확정할 수 있는 사람에게만 돌려준다. 권한이 없으면 존재 여부를 알리지 않고 404로 응답한다.
+          확정할 수 있는 사람(PingPong 계약 A, 11/27 PM): SUBMIT_REASON은 그 버전 원장 조직에 활성 배정된 PRIMARY·BACKUP, REVIEW_DECISION·AGGREGATE_DECISION은 활성 경영기획. owner_app_user_id는 Agent가 처음 보낸 사람(감사용)이며 권한 판정에 쓰지 않는다.
 
           상태 변화: 조회 전용.
       tags:
@@ -5694,7 +5709,7 @@ paths:
       x-decision-status: 시제품(CELL-200, PR #364); BE 계약 대조 완료(11/26), 운영 채택 미결
       x-ui-ids:
       - UI-16
-      x-authentication: 서버 세션 인증 필수(CELL-133) 또는 서비스 대리 인증 조회. 본인 제안만
+      x-authentication: 서버 세션 인증 필수(CELL-133) 또는 서비스 대리 인증 조회. 확정할 수 있는 사람만
       x-erd-tables:
       - agent_proposals
       - audit_events
@@ -5732,9 +5747,13 @@ paths:
       operationId: apiAx04
       summary: Agent 제안 확정(사람 전용)
       description: >-
-          소유자 본인이 자기 로그인으로 PENDING 제안을 확정하면 BE가 확정하는 사람의 권한으로 기존 서비스를 실행한다.
+          확정할 수 있는 사람이 자기 로그인으로 PENDING 제안을 확정하면 BE가 확정하는 사람의 권한으로 기존 서비스를 실행한다.
+          확정할 수 있는 사람(PingPong 계약 A, 11/27 PM): SUBMIT_REASON은 그 버전 원장 조직에 활성 배정된 PRIMARY·BACKUP, REVIEW_DECISION·AGGREGATE_DECISION은 활성 경영기획. owner_app_user_id는 Agent가 처음 보낸 사람(감사용)이며 권한 판정에 쓰지 않는다. 권한이 없으면 404.
+          두 사람이 같은 row_version으로 동시에 확정하면 한 명만 성공하고 다른 한 명은 409다.
           SUBMIT_REASON은 소명 저장(API-RS-02) 뒤 검토 요청(API-RS-04), REVIEW_DECISION은 승인(API-RV-02) 또는 반려(API-RV-03)와 같다.
-          AGGREGATE_DECISION은 BE에 집계 확정·마감 API가 없어 결정만 기록한다(result.recorded_only=true, TBD(D-02·D-14)).
+          AGGREGATE_DECISION은 decision=CONFIRM이면 확정하는 사람의 권한으로 회차를 마감(API-SY-05)하고
+          result에 collection_cycle_id·collection_cycle_status=CLOSED를 남긴다(PingPong 계약 B, 집계 확정 = 실제 회차 마감).
+          마감 전에 잠금 안에서 차단 원장을 다시 확인한다. 차단 원장이 있거나 이미 마감된 회차면 FAILED(result.error=CONFLICT). decision=HOLD는 결정만 기록한다(result.recorded_only=true). 보류 대상 부서 알림은 AX가 보낸다.
           final_content가 있으면 payload.content를 그 값으로 바꿔 실행하고 최종본(agent_proposal_final_payload)에 남긴다.
           자기 승인 금지·row_version 같은 기존 규칙이 그대로 적용된다.
 
@@ -5753,7 +5772,7 @@ paths:
       x-decision-status: 시제품(CELL-200, PR #364); BE 계약 대조 완료(11/26), 운영 채택 미결
       x-ui-ids:
       - UI-16
-      x-authentication: 서버 세션 인증 필수(CELL-133). 제안 소유자 본인만. 서비스 대리 인증(X-Service-Key)으로는 거부
+      x-authentication: 서버 세션 인증 필수(CELL-133). 확정할 수 있는 사람만(PingPong 계약 A). 서비스 대리 인증(X-Service-Key)으로는 거부
       x-erd-tables:
       - agent_proposals
       - audit_events
@@ -5815,7 +5834,8 @@ paths:
       operationId: apiAx05
       summary: Agent 제안 버리기(사람 전용)
       description: >-
-          소유자 본인이 PENDING 제안을 실행하지 않고 닫는다.
+          확정할 수 있는 사람이 PENDING 제안을 실행하지 않고 닫는다. 권한이 없으면 404.
+          확정할 수 있는 사람(PingPong 계약 A, 11/27 PM): SUBMIT_REASON은 그 버전 원장 조직에 활성 배정된 PRIMARY·BACKUP, REVIEW_DECISION·AGGREGATE_DECISION은 활성 경영기획. owner_app_user_id는 Agent가 처음 보낸 사람(감사용)이며 권한 판정에 쓰지 않는다.
 
           상태 변화: DISCARDED와 확정자·시각, 감사 기록 AGENT_PROPOSAL_DISCARDED. 업무 데이터는 바뀌지 않는다.
       tags:
@@ -5831,7 +5851,7 @@ paths:
       x-decision-status: 시제품(CELL-200, PR #364); BE 계약 대조 완료(11/26), 운영 채택 미결
       x-ui-ids:
       - UI-16
-      x-authentication: 서버 세션 인증 필수(CELL-133). 제안 소유자 본인만. 서비스 대리 인증(X-Service-Key)으로는 거부
+      x-authentication: 서버 세션 인증 필수(CELL-133). 확정할 수 있는 사람만(PingPong 계약 A). 서비스 대리 인증(X-Service-Key)으로는 거부
       x-erd-tables:
       - agent_proposals
       - audit_events
@@ -5878,6 +5898,462 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
           description: CONFLICT. 이미 처리된 제안 또는 agent_proposal_row_version 불일치
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /cycles/{collection_cycle_id}/close:
+    post:
+      operationId: apiSy05
+      summary: 회차 마감
+      description: >-
+          경영기획이 열린 회차를 마감한다(PingPong 계약 B, 11/27 PM: 집계 확정 = 실제 회차 마감·잠금).
+          마감된 회차에는 쓰기가 막힌다. 업로드(API-UP-03, 그 회차 제출 대상), 소명 작성·수정·정리본, 검토 요청, 승인·반려·철회
+          (그 회차 제출 대상에 귀속된 버전), 조정 저장, 갭 기준 개정, Ping 설정 변경, Ping 수동 발송은 409 CONFLICT
+          "마감된 회차입니다", error.details[0].reason=CYCLE_CLOSED. 읽기(조회·집계·내보내기)는 그대로다.
+          리마인드는 마감 회차를 건너뛴다(오류 아님). Agent 집계 확정(AGGREGATE_DECISION, CONFIRM) 제안 확정도 같은 마감을 실행한다.
+
+          상태 변화: collection_cycle_status=CLOSED, collection_cycle_closed_at·closed_by_app_user_id 기록, row_version +1,
+          감사 기록 CYCLE_CLOSED(target COLLECTION_CYCLE, 상세에 사유).
+      tags:
+      - SY
+      x-api-id: API-SY-05
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: PM 승인(11/27, PingPong 계약 B)
+      x-ui-ids:
+      - UI-13
+      - UI-16
+      x-authentication: 서버 세션 인증 필수(CELL-133). 경영기획만. 서비스 키(X-Service-Key)는 403
+      x-erd-tables:
+      - collection_cycles
+      - audit_events
+      parameters:
+      - name: collection_cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        description: 수집 회차 식별자
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CycleCloseRequest'
+      responses:
+        '200':
+          description: 마감됨. status=CLOSED, 마감 시각·마감자가 채워진 회차
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CycleEnvelope'
+        '400':
+          description: INVALID_REQUEST. row_version 누락, 사유가 비었거나 500자 초과
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 경영기획이 아니거나 서비스 키
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND. 회차 없음
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: CONFLICT. 이미 마감됨("이미 마감된 회차입니다.") 또는 row_version 불일치
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /cycles/{collection_cycle_id}/reopen:
+    post:
+      operationId: apiSy06
+      summary: 회차 재개
+      description: >-
+          경영기획이 마감된 회차를 다시 연다(PingPong 계약 B). 다시 쓸 수 있게 된다.
+
+          상태 변화: collection_cycle_status=OPEN, 마감 시각·마감자를 비움, row_version +1, 감사 기록 CYCLE_REOPENED(상세에 사유).
+      tags:
+      - SY
+      x-api-id: API-SY-06
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: PM 승인(11/27, PingPong 계약 B)
+      x-ui-ids:
+      - UI-13
+      x-authentication: 서버 세션 인증 필수(CELL-133). 경영기획만. 서비스 키(X-Service-Key)는 403
+      x-erd-tables:
+      - collection_cycles
+      - audit_events
+      parameters:
+      - name: collection_cycle_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        description: 수집 회차 식별자
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CycleCloseRequest'
+      responses:
+        '200':
+          description: 재개됨. status=OPEN, 마감 시각·마감자는 null
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CycleEnvelope'
+        '400':
+          description: INVALID_REQUEST. row_version 누락, 사유가 비었거나 500자 초과
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 경영기획이 아니거나 서비스 키
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND. 회차 없음
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: CONFLICT. 열린 회차("마감된 회차만 다시 열 수 있습니다.") 또는 row_version 불일치
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /agent-runs:
+    post:
+      operationId: apiAx07
+      summary: Agent 실행 요청 만들기(사람 전용)
+      description: >-
+          UI-16의 대화형 소명 작성·집계 검토를 요청한다(PingPong 계약 C). FE → BE → AX 실행 요청 대기열(pull)이며
+          알림 중계(API-NT-04·05)와 같은 방식이라 AX가 멈춰도 요청이 사라지지 않는다.
+          종류별 대상·역할: DRAFT_REASON·REVISE_REASON은 document_version_id 필수, 요청자가 그 버전 조직의 활성 PRIMARY·BACKUP(아니면 404).
+          REVIEW_REASONS는 document_version_id 필수, 경영기획(아니면 403). REVIEW_AGGREGATE는 collection_cycle_id 필수, 경영기획(아니면 403).
+          ASK는 대상 선택이며 고르면 볼 수 있는 대상이어야 한다.
+          마감 회차 대상이면 ASK를 빼고 409 CYCLE_CLOSED. parent_agent_run_id는 같은 요청자의 이전 실행이어야 한다(아니면 404).
+
+          상태 변화: agent_runs에 PENDING 행 추가, 감사 기록 AGENT_RUN_REQUESTED(ID만, message 없음).
+      tags:
+      - AX
+      x-api-id: API-AX-07
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: PM 승인(11/27, PingPong 계약 C)
+      x-ui-ids:
+      - UI-16
+      x-authentication: 서버 세션 인증 필수(CELL-133). 서비스 키는 403
+      x-erd-tables:
+      - agent_runs
+      - audit_events
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentRunCreateRequest'
+      responses:
+        '201':
+          description: 생성. PENDING 실행 요청
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRunEnvelope'
+        '400':
+          description: INVALID_REQUEST. 종류·필수 대상 누락, message가 비었거나 2000자 초과
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 서비스 키, 또는 검토 종류를 경영기획이 아닌 사람이 요청
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND. 볼 수 없는 버전·회차, 다른 조직 버전의 소명 작성, 남의 parent_agent_run_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: CONFLICT. 마감 회차 대상(error.details[0].reason=CYCLE_CLOSED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    get:
+      operationId: apiAx08
+      summary: 내 Agent 실행 요청 목록
+      description: >-
+          요청자 본인의 실행 요청을 최신 순으로 돌려준다. cursor는 마지막 항목의 agent_run_id이며 그보다 오래된 것을 준다.
+
+          상태 변화: 조회 전용.
+      tags:
+      - AX
+      x-api-id: API-AX-08
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: PM 승인(11/27, PingPong 계약 C)
+      x-ui-ids:
+      - UI-16
+      x-authentication: 서버 세션 인증 필수(CELL-133). 서비스 키는 403
+      x-erd-tables:
+      - agent_runs
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+        description: 상태 필터. 없으면 전체
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        description: 직전 페이지 meta.next_cursor
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: 한 페이지 건수. 없으면 전체
+      responses:
+        '200':
+          description: 성공. 다음 쪽이 있으면 meta.next_cursor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRunListEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 서비스 키
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /agent-runs/queue:
+    get:
+      operationId: apiAx10
+      summary: Agent 실행 요청 가져가기(실행 전용 서비스 키)
+      description: >-
+          AX 실행기가 PENDING과 잠근 지 5분 넘은 RUNNING을 RUNNING으로 잠그며 가져간다(FOR UPDATE SKIP LOCKED, 시도 +1).
+          동시에 불러도 같은 행을 두 번 주지 않는다. 시도는 잠금 만료 재배정을 포함해 3회까지이며, 다 쓴 채 잠금이 만료되면
+          FAILED(agent_run_error_code=MAX_ATTEMPTS)로 끝낸다. 이 실행과 같은 요청자의 연결된 이전 대화를 최대 6개까지 전달한다. AX는 요청자 대리(CELL-198)로 기존 업무 조회 API를 부른다.
+
+          상태 변화: 가져간 행 RUNNING·시도 +1·잠근 시각 기록. 시도를 다 쓴 행 FAILED, 감사 기록 AGENT_RUN_EXHAUSTED.
+      tags:
+      - AX
+      x-api-id: API-AX-10
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: PM 승인(11/27, PingPong 계약 C)
+      x-authentication: 실행 전용 서비스 키(CELLSURE_AGENT_RUN_SERVICES)만, X-On-Behalf-Of 없이. 사람 세션·다른 서비스 키는 403
+      x-erd-tables:
+      - agent_runs
+      - audit_events
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+        description: 가져갈 최대 건수
+      responses:
+        '200':
+          description: 가져간 실행 요청. 없으면 빈 배열
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRunQueueEnvelope'
+        '400':
+          description: INVALID_REQUEST. limit 범위 밖
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED. 서비스 키가 틀림
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 실행 전용 키가 아니거나 X-On-Behalf-Of를 보냄
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /agent-runs/{agent_run_id}:
+    get:
+      operationId: apiAx09
+      summary: Agent 실행 요청 한 건
+      description: >-
+          요청자 본인에게 상태·결과를 돌려준다. FE가 2초 간격으로 부른다. 남의 요청은 404.
+          결과의 agent_proposal_ids는 그 실행에서 만든 제안이며 FE는 UI-16에서 그 제안을 연다.
+
+          상태 변화: 조회 전용.
+      tags:
+      - AX
+      x-api-id: API-AX-09
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: PM 승인(11/27, PingPong 계약 C)
+      x-ui-ids:
+      - UI-16
+      x-authentication: 서버 세션 인증 필수(CELL-133). 요청자 본인만. 서비스 키는 403
+      x-erd-tables:
+      - agent_runs
+      parameters:
+      - name: agent_run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        description: Agent 실행 요청 식별자
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRunEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 서비스 키
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND. 없거나 남의 요청
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /agent-runs/{agent_run_id}/result:
+    post:
+      operationId: apiAx11
+      summary: Agent 실행 결과 기록(실행 전용 서비스 키)
+      description: >-
+          AX 실행기가 가져간(RUNNING) 실행에 결과를 한 번 적는다. 큐에서 받은 attempt_count가 현재 시도와 같아야 한다.
+
+          상태 변화: SUCCEEDED 또는 FAILED, 답변·제안 ID·오류 코드·메시지·끝난 시각, 감사 기록 AGENT_RUN_FINISHED(ID만, reply_text 없음).
+      tags:
+      - AX
+      x-api-id: API-AX-11
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: PM 승인(11/27, PingPong 계약 C)
+      x-authentication: 실행 전용 서비스 키(CELLSURE_AGENT_RUN_SERVICES)만, X-On-Behalf-Of 없이. 사람 세션·다른 서비스 키는 403
+      x-erd-tables:
+      - agent_runs
+      - audit_events
+      parameters:
+      - name: agent_run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        description: Agent 실행 요청 식별자
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentRunResultRequest'
+      responses:
+        '200':
+          description: 기록됨
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRunEnvelope'
+        '400':
+          description: INVALID_REQUEST. attempt_count 누락·범위 위반, status 또는 agent_proposal_ids 값 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED. 서비스 키가 틀림
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 실행 전용 키가 아니거나 X-On-Behalf-Of를 보냄
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND. 실행 요청 없음
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: CONFLICT. RUNNING이 아니거나 재배정으로 attempt_count가 달라짐
           content:
             application/json:
               schema:
@@ -6910,8 +7386,25 @@ components:
           format: date-time
         collection_cycle_status:
           type: string
-          description: OPEN 또는 CLOSED · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조
+          enum:
+          - OPEN
+          - CLOSED
+          description: OPEN 또는 CLOSED(V4 CHECK). CLOSED면 쓰기가 막힌다(API-SY-05, PingPong 계약 B)
           x-erd: collection_cycles.collection_cycle_status
+        collection_cycle_closed_at:
+          type:
+          - string
+          - 'null'
+          description: 마감 시각. CLOSED일 때만 있다(V4 제약) · ISO 8601 시간대 포함
+          x-erd: collection_cycles.collection_cycle_closed_at
+          format: date-time
+        closed_by_app_user_id:
+          type:
+          - string
+          - 'null'
+          description: 마감한 경영기획 / app_users PK. 시드·예전 데이터로 마감된 회차는 null일 수 있다 · bigint를 정밀도 손실 없이 문자열 전송
+          x-erd: collection_cycles.closed_by_app_user_id
+          pattern: ^[0-9]+$
         collection_cycle_updated_at:
           type: string
           description: 최종 수정 시각 · ISO 8601 시간대 포함
@@ -6930,6 +7423,8 @@ components:
       - gap_policy_id
       - collection_cycle_due_at
       - collection_cycle_status
+      - collection_cycle_closed_at
+      - closed_by_app_user_id
       - collection_cycle_updated_at
       - collection_cycle_row_version
     CycleTarget:
@@ -7520,7 +8015,7 @@ components:
           pattern: ^[0-9]+$
         notification_kind:
           type: string
-          description: PING REMINDER REJECTED · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조
+          description: PING REMINDER REJECTED AGENT_PROPOSAL(제안 확정 요청, PingPong 계약 D) · ERD 영문 코드는 설계안이며 확정 enum 아님. TBD(D-04), 세부 담당 쟁점은 6장 참조
           x-erd: notifications.notification_kind
         notification_status:
           type: string
@@ -7650,6 +8145,7 @@ components:
           description: >-
             UPLOAD_BLOCKED의 위치별 오류 또는 REASON_INCOMPLETE의 누락 갭.
             REASON_INCOMPLETE는 누락 갭마다 문자열 ID를 담은 {gap_cell_id} 객체 한 건을 반환한다.
+            마감된 회차의 쓰기를 막은 CONFLICT는 {reason: CYCLE_CLOSED} 한 건을 담는다(PingPong 계약 B). 다른 CONFLICT에는 없다.
           minItems: 1
       additionalProperties: false
       required:
@@ -7680,8 +8176,29 @@ components:
               items:
                 $ref: '#/components/schemas/MissingReasonDetail'
         else:
-          properties:
-            details: false
+          if:
+            properties:
+              code:
+                const: CONFLICT
+          then:
+            properties:
+              details:
+                maxItems: 1
+                items:
+                  $ref: '#/components/schemas/CycleClosedDetail'
+          else:
+            properties:
+              details: false
+    CycleClosedDetail:
+      type: object
+      description: 마감된 회차라 쓰기를 막은 이유(PingPong 계약 B). message는 "마감된 회차입니다"
+      properties:
+        reason:
+          type: string
+          const: CYCLE_CLOSED
+      additionalProperties: false
+      required:
+      - reason
     MissingReasonDetail:
       type: object
       properties:
@@ -9175,9 +9692,345 @@ components:
       - error
       - meta
       additionalProperties: false
+    CycleCloseRequest:
+      type: object
+      description: API-SY-05·06 회차 마감·재개 요청
+      properties:
+        collection_cycle_row_version:
+          type: integer
+          description: 화면이 읽은 회차 row_version. 다르면 409
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: 마감·재개 사유(1~500자, 이모지도 한 글자). 감사 기록 상세에 남는다
+      additionalProperties: false
+      required:
+      - collection_cycle_row_version
+      - reason
+    CycleEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/Cycle'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+      additionalProperties: false
+    AgentRunCreateRequest:
+      type: object
+      description: API-AX-07. 종류마다 필요한 대상은 API-AX-07 설명 참조
+      properties:
+        agent_run_kind:
+          type: string
+          enum:
+          - DRAFT_REASON
+          - REVISE_REASON
+          - REVIEW_REASONS
+          - REVIEW_AGGREGATE
+          - ASK
+        document_version_id:
+          type: string
+          pattern: ^[0-9]+$
+        collection_cycle_id:
+          type: string
+          pattern: ^[0-9]+$
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: 사람이 Agent에게 보내는 요청 문장(1~2000자). 감사 기록에는 넣지 않는다
+        parent_agent_run_id:
+          type: string
+          pattern: ^[0-9]+$
+          description: 같은 요청자의 이전 실행에 이어 묻기(대화 맥락)
+      additionalProperties: false
+      required:
+      - agent_run_kind
+      - message
+    AgentRunResultRequest:
+      type: object
+      description: API-AX-11. 실행기가 적는 결과
+      properties:
+        status:
+          type: string
+          enum:
+          - SUCCEEDED
+          - FAILED
+        attempt_count:
+          type: integer
+          minimum: 1
+          description: 큐에서 받은 현재 실행 시도 번호
+        reply_text:
+          type:
+          - string
+          - 'null'
+          description: Agent 답변. 감사 기록에는 넣지 않는다
+        agent_proposal_ids:
+          type: array
+          items:
+            type: string
+            pattern: ^[0-9]+$
+          description: 이 실행에서 만든 제안(API-AX-01). 없으면 빈 배열
+        error_code:
+          type:
+          - string
+          - 'null'
+        error_message:
+          type:
+          - string
+          - 'null'
+      additionalProperties: false
+      required:
+      - status
+      - attempt_count
+    AgentRun:
+      type: object
+      description: Agent 실행 요청(PingPong 계약 C, agent_runs). 요청자 본인에게만 보인다
+      properties:
+        agent_run_id:
+          type: string
+          pattern: ^[0-9]+$
+          x-erd: agent_runs.agent_run_id
+        agent_run_kind:
+          type: string
+          enum:
+          - DRAFT_REASON
+          - REVISE_REASON
+          - REVIEW_REASONS
+          - REVIEW_AGGREGATE
+          - ASK
+          x-erd: agent_runs.agent_run_kind
+        agent_run_status:
+          type: string
+          enum:
+          - PENDING
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+          description: PENDING → RUNNING → SUCCEEDED | FAILED
+          x-erd: agent_runs.agent_run_status
+        requester_app_user_id:
+          type: string
+          pattern: ^[0-9]+$
+          x-erd: agent_runs.requester_app_user_id
+        document_version_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+          x-erd: agent_runs.document_version_id
+        collection_cycle_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+          x-erd: agent_runs.collection_cycle_id
+        parent_agent_run_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+          x-erd: agent_runs.parent_agent_run_id
+        agent_run_message:
+          type: string
+          x-erd: agent_runs.agent_run_message
+        agent_run_reply_text:
+          type:
+          - string
+          - 'null'
+          x-erd: agent_runs.agent_run_reply_text
+        agent_proposal_ids:
+          type: array
+          items:
+            type: string
+            pattern: ^[0-9]+$
+          description: 이 실행에서 만든 제안. FE는 UI-16에서 연다
+          x-erd: agent_runs.agent_run_proposal_ids
+        agent_run_error_code:
+          type:
+          - string
+          - 'null'
+          description: 실패 코드. 시도를 다 쓰면 MAX_ATTEMPTS
+          x-erd: agent_runs.agent_run_error_code
+        agent_run_error_message:
+          type:
+          - string
+          - 'null'
+          x-erd: agent_runs.agent_run_error_message
+        agent_run_attempt_count:
+          type: integer
+          minimum: 0
+          description: 가져간 횟수(잠금 만료 재배정 포함). 3회를 넘기지 않는다
+          x-erd: agent_runs.agent_run_attempt_count
+        agent_run_created_at:
+          type: string
+          format: date-time
+          x-erd: agent_runs.agent_run_created_at
+        agent_run_finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          x-erd: agent_runs.agent_run_finished_at
+        agent_run_row_version:
+          type: integer
+          x-erd: agent_runs.agent_run_row_version
+      additionalProperties: false
+      required:
+      - agent_run_id
+      - agent_run_kind
+      - agent_run_status
+      - requester_app_user_id
+      - document_version_id
+      - collection_cycle_id
+      - parent_agent_run_id
+      - agent_run_message
+      - agent_run_reply_text
+      - agent_proposal_ids
+      - agent_run_error_code
+      - agent_run_error_message
+      - agent_run_attempt_count
+      - agent_run_created_at
+      - agent_run_finished_at
+      - agent_run_row_version
+    AgentRunQueueItem:
+      type: object
+      description: API-AX-10 큐 항목. AX가 실행에 필요한 최소값만 준다
+      properties:
+        agent_run_id:
+          type: string
+          pattern: ^[0-9]+$
+        agent_run_kind:
+          type: string
+          enum:
+          - DRAFT_REASON
+          - REVISE_REASON
+          - REVIEW_REASONS
+          - REVIEW_AGGREGATE
+          - ASK
+        requester_app_user_id:
+          type: string
+          pattern: ^[0-9]+$
+          description: AX가 이 사용자 대리(X-On-Behalf-Of)로 기존 조회 API를 부른다
+        document_version_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        collection_cycle_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        message:
+          type: string
+        parent_agent_run_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        attempt_count:
+          type: integer
+          minimum: 1
+          description: 이번 가져가기를 포함한 시도 횟수
+        history:
+          type: array
+          maxItems: 6
+          description: 같은 요청자의 연결된 이전 대화. 오래된 실행부터, 없으면 빈 배열
+          items:
+            $ref: '#/components/schemas/AgentRunHistoryTurn'
+      additionalProperties: false
+      required:
+      - agent_run_id
+      - agent_run_kind
+      - requester_app_user_id
+      - document_version_id
+      - collection_cycle_id
+      - message
+      - parent_agent_run_id
+      - attempt_count
+      - history
+    AgentRunHistoryTurn:
+      type: object
+      description: 이전 실행 한 건의 요청과 답변. 실행 전용 큐에서만 반환
+      required: [message, reply_text]
+      properties:
+        message:
+          type: string
+          maxLength: 2000
+        reply_text:
+          type: [string, 'null']
+          maxLength: 8000
+      additionalProperties: false
+    AgentRunEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/AgentRun'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+      additionalProperties: false
+    AgentRunListEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentRun'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+      additionalProperties: false
+    AgentRunQueueEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentRunQueueItem'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+      additionalProperties: false
     NotificationDelivery:
       type: object
-      description: AX 알림 중계기가 보낼 알림 한 건(API-NT-04·05). 본문 문구·링크는 중계기가 종류별로 정하고 금액·증감률은 넣지 않는다.
+      description: >-
+          AX 알림 중계기가 보낼 알림 한 건(API-NT-04·05). 본문 문구·링크는 중계기가 종류별로 정하고 금액·증감률은 넣지 않는다.
+          AGENT_PROPOSAL은 agent_proposal_id로 링크(/agent?proposal={id})를 만든다(PingPong 계약 D). 경영기획 수신 알림은 버전·조직이 없을 수 있다.
       required:
       - notification_id
       - notification_kind
@@ -9186,6 +10039,8 @@ components:
       - notification_scheduled_at
       - notification_row_version
       - document_version_id
+      - agent_proposal_id
+      - recipient_app_user_id
       - recipient
       properties:
         notification_id:
@@ -9198,6 +10053,7 @@ components:
           - PING
           - REMINDER
           - REJECTED
+          - AGENT_PROPOSAL
           x-erd: notifications.notification_kind
         notification_status:
           type: string
@@ -9226,14 +10082,29 @@ components:
           type: integer
           x-erd: notifications.notification_row_version
         document_version_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+          description: 안내 대상 버전. 회차·기획 제안 알림은 null일 수 있다(V4)
+          x-erd: notifications.document_version_id
+        agent_proposal_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+          description: AGENT_PROPOSAL 알림의 원인 제안. 다른 종류는 null
+          x-erd: notifications.agent_proposal_id
+        recipient_app_user_id:
           type: string
           pattern: ^[0-9]+$
-          x-erd: notifications.document_version_id
+          description: 받는 사용자(recipient.app_user_id와 같다). 조직 배정 없이 받는 경영기획도 담는다(V4)
+          x-erd: notifications.recipient_app_user_id 또는 organization_members.app_user_id
         organization_name:
           type:
           - string
           - 'null'
-          description: 안내 대상 버전의 조직 이름
+          description: 안내 대상 버전의 조직 이름. 버전이 없으면 null
           x-erd: organizations.organization_name
         recipient:
           type: object

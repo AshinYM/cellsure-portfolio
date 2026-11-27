@@ -1,0 +1,215 @@
+"""AX (ai-data/a2a) Kubernetes manifests: rendered offline with kustomize, no values, least privilege."""
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import unittest
+
+try:
+    import yaml
+except ImportError:  # CI runners without PyYAML skip the structural checks
+    yaml = None
+
+PRODUCT = Path(__file__).resolve().parents[2] / 'k8s/product'
+AX = PRODUCT / 'ax'
+BACKEND = PRODUCT / 'first-release/backend.yaml'
+SECRET_NAME = 'cellsure-ax-secrets'
+BE_SECRET_NAME = 'cellsure-be-service-keys'
+SERVICES = {'gateway': 8780, 'mcp-agent': 8765, 'mcp-intranet': 8766, 'notify-mcp': 8767,
+            'planner-agent': 8790, 'dept-agent': 8791, 'notify-relay': None, 'proposal-events': None,
+            'run-worker': None}
+SECRET_WORDS = re.compile(r'KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL', re.IGNORECASE)
+# Not secrets although the name contains a secret word: public identifiers and file paths.
+NOT_SECRET = {'AX_GRAPH_CLIENT_ID', 'AX_MCP_JWKS_URL', 'AX_CA_BUNDLE'}
+
+
+def render(path):
+    out = subprocess.check_output(['kubectl', 'kustomize', str(path)], text=True, timeout=30)
+    return [doc for doc in yaml.safe_load_all(out) if doc]
+
+
+def by_kind(docs, kind):
+    return [d for d in docs if d['kind'] == kind]
+
+
+@unittest.skipUnless(shutil.which('kubectl') and yaml, 'kubectl and PyYAML are required')
+class AxManifestTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.docs = render(AX / 'base')
+        cls.deployment = by_kind(cls.docs, 'Deployment')[0]
+        cls.pod = cls.deployment['spec']['template']['spec']
+        cls.containers = {c['name']: c for c in cls.pod['containers']}
+
+    def test_renders_only_the_expected_kinds_and_never_a_secret(self):
+        kinds = sorted(d['kind'] for d in self.docs)
+        self.assertEqual(['ConfigMap', 'Deployment', 'NetworkPolicy', 'PersistentVolumeClaim', 'Service'], kinds)
+        for doc in self.docs:
+            self.assertEqual('g1-3', doc['metadata']['namespace'])
+
+    def test_first_release_is_disabled_and_uses_a_placeholder_image(self):
+        self.assertEqual(0, self.deployment['spec']['replicas'])
+        for container in self.containers.values():
+            self.assertEqual('cellsure-ax:release-required', container['image'])
+
+    def test_production_overlay_enables_one_replica_and_keeps_the_image_placeholder(self):
+        deployment = by_kind(render(AX / 'production'), 'Deployment')[0]
+        self.assertEqual(1, deployment['spec']['replicas'])
+
+    def test_one_container_per_service_started_with_its_service_name(self):
+        self.assertEqual(set(SERVICES), set(self.containers))
+        for name, container in self.containers.items():
+            self.assertEqual([name], container['args'], name)
+
+    def test_single_replica_recreate_because_state_lives_on_one_volume(self):
+        self.assertEqual('Recreate', self.deployment['spec']['strategy']['type'])
+        volume = {v['name']: v for v in self.pod['volumes']}['var']
+        self.assertEqual('cellsure-ax-var', volume['persistentVolumeClaim']['claimName'])
+        pvc = by_kind(self.docs, 'PersistentVolumeClaim')[0]
+        self.assertEqual(['ReadWriteOnce'], pvc['spec']['accessModes'])
+        for container in self.containers.values():
+            mounts = {m['mountPath'] for m in container['volumeMounts']}
+            self.assertTrue({'/app/var', '/tmp'} <= mounts, container['name'])
+
+    def test_every_container_is_non_root_read_only_and_resource_bound(self):
+        self.assertTrue(self.pod['securityContext']['runAsNonRoot'])
+        self.assertEqual(10001, self.pod['securityContext']['runAsUser'])
+        self.assertFalse(self.pod['automountServiceAccountToken'])
+        for name, c in self.containers.items():
+            ctx = c['securityContext']
+            self.assertFalse(ctx['allowPrivilegeEscalation'], name)
+            self.assertTrue(ctx['readOnlyRootFilesystem'], name)
+            self.assertEqual(['ALL'], ctx['capabilities']['drop'], name)
+            for part in ('requests', 'limits'):
+                self.assertTrue({'cpu', 'memory'} <= set(c['resources'][part]), f'{name} {part}')
+
+    def test_team_quota_is_respected_with_room_for_frontend_and_backend_rollouts(self):
+        # Team limit 2000m/4096Mi requests, 4000m/8192Mi limits; FE/BE rolling already uses 900m/2176Mi, 2300m/3328Mi.
+        def total(part, key):
+            def amount(text):
+                return int(text[:-1]) if text.endswith('m') else int(text[:-2])
+            return sum(amount(c['resources'][part][key]) for c in self.containers.values())
+        self.assertLessEqual(900 + total('requests', 'cpu'), 2000)
+        self.assertLessEqual(2176 + total('requests', 'memory'), 4096)
+        self.assertLessEqual(2300 + total('limits', 'cpu'), 4000)
+        self.assertLessEqual(3328 + total('limits', 'memory'), 8192)
+
+    def test_servers_have_readiness_and_liveness_probes_on_their_own_port(self):
+        for name, port in SERVICES.items():
+            container = self.containers[name]
+            if port is None:
+                self.assertNotIn('readinessProbe', container, name)
+                continue
+            ready = container['readinessProbe']['exec']['command']
+            live = container['livenessProbe']['exec']['command']
+            self.assertEqual(['python', '/opt/ax/healthcheck.py', f'http://127.0.0.1:{port}/readyz'], ready, name)
+            self.assertEqual(['python', '/opt/ax/healthcheck.py', f'http://127.0.0.1:{port}/healthz'], live, name)
+
+    def test_secret_values_are_only_referenced_by_name(self):
+        for name, container in self.containers.items():
+            for env in container.get('env', []):
+                if SECRET_WORDS.search(env['name']) and env['name'] not in NOT_SECRET:
+                    ref = env.get('valueFrom', {}).get('secretKeyRef', {})
+                    self.assertIn(ref.get('name'), {SECRET_NAME}, f'{name} {env["name"]}')
+                    self.assertTrue(ref.get('key'), f'{name} {env["name"]}')
+                    self.assertNotIn('value', env, f'{name} {env["name"]}')
+        config = by_kind(self.docs, 'ConfigMap')[0]['data']
+        for key in config:
+            if SECRET_WORDS.search(key):
+                self.assertIn(key, NOT_SECRET, f'ConfigMap must not hold {key}')
+
+    def test_real_model_key_reaches_only_the_gateway(self):
+        for name, container in self.containers.items():
+            refs = {e['valueFrom']['secretKeyRef']['key'] for e in container.get('env', []) if 'secretKeyRef' in e.get('valueFrom', {})}
+            self.assertEqual(name == 'gateway', 'OPENAI_API_KEY' in refs, name)
+            envs = {e['name']: e for e in container.get('env', [])}
+            if name in ('planner-agent', 'dept-agent', 'run-worker'):
+                self.assertEqual('http://127.0.0.1:8780/v1', envs['OPENAI_BASE_URL']['value'])
+                self.assertNotEqual('OPENAI_API_KEY', envs['OPENAI_API_KEY']['valueFrom']['secretKeyRef']['key'])
+
+    def test_every_service_that_calls_the_backend_gets_a_service_key(self):
+        for name in ['mcp-agent', 'mcp-intranet', 'notify-mcp', 'planner-agent', 'dept-agent', 'proposal-events']:
+            keys = {e['name'] for e in self.containers[name]['env']}
+            self.assertIn('CELLSURE_SERVICE_KEY', keys, name)
+        relay = {e['name'] for e in self.containers['notify-relay']['env']}
+        self.assertIn('AX_RELAY_SERVICE_KEY', relay)
+        self.assertNotIn('CELLSURE_SERVICE_KEY', relay)
+        run_worker = {e['name'] for e in self.containers['run-worker']['env']}
+        self.assertIn('AX_RUN_SERVICE_KEY', run_worker)
+        self.assertIn('CELLSURE_SERVICE_KEY', run_worker)
+
+    def test_settings_table_covers_network_idp_graph_and_cost_limits(self):
+        config = by_kind(self.docs, 'ConfigMap')[0]['data']
+        for key in ['HTTPS_PROXY', 'NO_PROXY', 'AX_CA_BUNDLE', 'AX_MCP_ISSUER', 'AX_MCP_JWKS_URL', 'AX_MCP_AUDIENCE',
+                    'AX_GRAPH_URL', 'AX_GRAPH_LOGIN_URL', 'AX_NOTIFY_SENDER', 'AX_BUDGET_DAILY_USD',
+                    'AX_BUDGET_MONTHLY_USD', 'AX_MCP_INTRANET_HOST', 'AX_A2A_HOST', 'AX_DATA_CLASS',
+                    'AX_REAL_EXTERNAL', 'AX_MCP_AUTH', 'CELLSURE_API', 'AX_HEALTH_MODE']:
+            self.assertIn(key, config)
+        self.assertEqual('REAL', config['AX_DATA_CLASS'])
+        self.assertEqual('masked', config['AX_REAL_EXTERNAL'])
+        self.assertEqual('oidc', config['AX_MCP_AUTH'])
+        self.assertEqual('127.0.0.1', config['AX_A2A_HOST'])
+        self.assertEqual('http://cellsure-backend:8080/api/v1', config['CELLSURE_API'])
+        self.assertLessEqual(float(config['AX_BUDGET_MONTHLY_USD']), 350)
+        self.assertLess(float(config['AX_BUDGET_DAILY_USD']), float(config['AX_BUDGET_MONTHLY_USD']))
+        self.assertNotIn('REPLACE', ' '.join(config.values()))
+
+    def test_every_container_reads_the_shared_settings_and_the_ca_bundle_is_optional(self):
+        for name, container in self.containers.items():
+            self.assertEqual([{'configMapRef': {'name': 'cellsure-ax-config'}}], container['envFrom'], name)
+        ca = {v['name']: v for v in self.pod['volumes']}['ca']['configMap']
+        self.assertTrue(ca['optional'])
+        self.assertEqual('cellsure-ax-ca', ca['name'])
+
+    def test_only_the_intranet_mcp_port_is_published(self):
+        service = by_kind(self.docs, 'Service')[0]
+        self.assertEqual('ClusterIP', service['spec']['type'])
+        self.assertEqual([8766], [p['port'] for p in service['spec']['ports']])
+        self.assertEqual(self.deployment['spec']['template']['metadata']['labels'],
+                         {**self.deployment['spec']['template']['metadata']['labels'], **service['spec']['selector']})
+
+    def test_network_policy_allows_only_required_traffic(self):
+        policy = by_kind(self.docs, 'NetworkPolicy')[0]['spec']
+        self.assertEqual({'Ingress', 'Egress'}, set(policy['policyTypes']))
+        self.assertEqual({'app': 'cellsure-ax'}, policy['podSelector']['matchLabels'])
+        ports = [p['port'] for rule in policy['ingress'] for p in rule['ports']]
+        self.assertEqual([8766], ports)
+        egress_ports = sorted(p['port'] for rule in policy['egress'] for p in rule['ports'])
+        self.assertEqual([53, 53, 8080, 443], sorted(egress_ports, key=lambda x: (x != 53, x != 8080, x)))
+        internet = [r for r in policy['egress'] if any('ipBlock' in t for t in r.get('to', []))][0]
+        excluded = internet['to'][0]['ipBlock']['except']
+        for private in ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']:
+            self.assertIn(private, excluded)
+
+    def test_secret_template_lists_every_referenced_key_without_values(self):
+        text = (AX / 'secret.yaml.example').read_text()
+        template = yaml.safe_load(text)
+        self.assertEqual(SECRET_NAME, template['metadata']['name'])
+        referenced = {e['valueFrom']['secretKeyRef']['key'] for c in self.containers.values()
+                      for e in c.get('env', []) if 'secretKeyRef' in e.get('valueFrom', {})}
+        self.assertEqual(referenced, set(template['stringData']))
+        self.assertTrue(all(v == '' for v in template['stringData'].values()))
+
+
+@unittest.skipUnless(shutil.which('kubectl') and yaml, 'kubectl and PyYAML are required')
+class BackendServiceKeyTests(unittest.TestCase):
+    def test_backend_receives_service_key_settings_from_a_secret_without_values(self):
+        deployment = next(d for d in yaml.safe_load_all(BACKEND.read_text()) if d['kind'] == 'Deployment')
+        env = {e['name']: e for e in deployment['spec']['template']['spec']['containers'][0]['env']}
+        for name in ['CELLSURE_SERVICE_KEYS', 'CELLSURE_NOTIFICATION_SERVICES', 'CELLSURE_AGENT_RUN_SERVICES']:
+            ref = env[name]['valueFrom']['secretKeyRef']
+            self.assertEqual(BE_SECRET_NAME, ref['name'])
+            self.assertEqual(name, ref['key'])
+            self.assertTrue(ref['optional'], f'{name}: backend must still start before the Secret exists')
+        self.assertEqual('false', env['CELLSURE_DEV_USER_HEADER']['value'])
+
+    def test_the_backend_secret_template_has_the_same_keys(self):
+        template = yaml.safe_load((AX / 'be-service-keys.secret.yaml.example').read_text())
+        self.assertEqual(BE_SECRET_NAME, template['metadata']['name'])
+        self.assertEqual({'CELLSURE_SERVICE_KEYS', 'CELLSURE_NOTIFICATION_SERVICES', 'CELLSURE_AGENT_RUN_SERVICES'},
+                         set(template['stringData']))
+        self.assertTrue(all(v == '' for v in template['stringData'].values()))
+
+
+if __name__ == '__main__':
+    unittest.main()

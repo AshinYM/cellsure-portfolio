@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.dto.AuditEventResponse;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
@@ -52,10 +53,11 @@ public class PingSettingsService {
     private final AuditEventRepository auditEventRepository;
     private final GapPolicyService gapPolicyService;
     private final Clock clock;
+    private final CycleLockGuard cycleLockGuard;
 
     public PingSettingsService(UserQueryService userQueryService, GapContextQueryRepository gapContextQueryRepository,
             PingQueryRepository pingQueryRepository, OrganizationMemberRepository organizationMemberRepository,
-            AuditEventRepository auditEventRepository, GapPolicyService gapPolicyService, Clock clock) {
+            AuditEventRepository auditEventRepository, GapPolicyService gapPolicyService, Clock clock, CycleLockGuard cycleLockGuard) {
         this.userQueryService = userQueryService;
         this.gapContextQueryRepository = gapContextQueryRepository;
         this.pingQueryRepository = pingQueryRepository;
@@ -63,6 +65,7 @@ public class PingSettingsService {
         this.auditEventRepository = auditEventRepository;
         this.gapPolicyService = gapPolicyService;
         this.clock = clock;
+        this.cycleLockGuard = cycleLockGuard;
     }
 
     @Transactional(readOnly = true)
@@ -80,6 +83,7 @@ public class PingSettingsService {
     @Transactional
     public PingSettingsResponse save(Long collectionCycleId, long actorId, PingSettingsRequest request) {
         userQueryService.requirePlanner(actorId);
+        cycleLockGuard.requireOpen(collectionCycleId);
         if (request.recipients() == null || request.gapPolicyPingRules() == null
                 || !request.gapPolicyPingRules().isObject()) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "recipients와 gap_policy_ping_rules 객체는 필수입니다.");

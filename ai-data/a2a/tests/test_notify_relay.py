@@ -7,7 +7,7 @@ from unittest import mock
 
 from mcp import Client
 
-from cellsure_ax import notify_mcp, notify_relay
+from cellsure_ax import notify_mcp, notify_relay, store
 from cellsure_ax.cellsure_api import ApiError
 
 
@@ -43,6 +43,13 @@ class FakeNotify:
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+
+def proposal_item(nid="21", proposal="77", user="12", org="조직Y"):
+    """BE 계약 3.4: AGENT_PROPOSAL은 버전·조직 구성원 없이 수신자 사용자·제안으로 온다."""
+    return {"notification_id": nid, "notification_kind": "AGENT_PROPOSAL", "notification_status": "SENDING",
+            "notification_attempt_count": 0, "notification_row_version": 3, "document_version_id": None,
+            "organization_name": org, "agent_proposal_id": proposal, "recipient_app_user_id": user}
 
 
 class RelayTest(unittest.TestCase):
@@ -111,6 +118,61 @@ class RelayTest(unittest.TestCase):
         self.assertNotIn("부서Y 담당", text)
 
 
+class AgentProposalNoticeTest(unittest.TestCase):
+
+    def test_제안_알림은_수신자_사용자에게_제안_링크로_보낸다(self):
+        args = notify_relay.notice_for(proposal_item())
+        self.assertEqual((args["recipient_user_id"], args["kind"], args["link_path"]),
+                         ("12", "AGENT_PROPOSAL", "/agent?proposal=77"))
+        self.assertIsNone(notify_mcp.check_notice(args["kind"], args["title"], args["message"], args["link_path"]))
+
+    def test_조직_이름이_없는_기획_제안도_보낼_수_있다(self):
+        args = notify_relay.notice_for(proposal_item(org=None))
+        self.assertIn("확인", args["title"])
+
+    def test_수신자와_제안_ID가_없으면_다시_보내지_않는_실패로_남긴다(self):
+        broken = [{**proposal_item("1"), "agent_proposal_id": None},
+                  {k: v for k, v in proposal_item("2").items() if k != "recipient_app_user_id"}]
+        be, notify = FakeBe(broken), FakeNotify([])
+        notify_relay.relay_once(be, notify, log=lambda m: None)
+        self.assertEqual(notify.calls, [])
+        self.assertEqual([(b["failure_reason"], b["retryable"]) for _, b in be.recorded],
+                         [("INVALID_NOTICE", False)] * 2)
+
+    def test_제안_알림이_실제_사내_알림_MCP_인자_검사를_통과한다(self):
+        users = [{"user": {"app_user_id": 12, "app_user_email": "plan@corp.example",
+                           "app_user_display_name": "기획", "app_user_active": True}, "memberships": []}]
+
+        class FakeApi:
+            def __init__(self, uid):
+                pass
+
+            def get(self, path):
+                return users
+
+        class Sender:
+            name = "fake"
+
+            def send(self, channel, recipient, title, message, url):
+                self.url = url
+                return {"delivered": True, "provider_message_id": "req-9"}
+
+        sender = Sender()
+
+        async def go(args):
+            async with Client(notify_mcp.server) as c:
+                return json.loads((await c.call_tool("notify_person", args)).content[0].text)
+
+        with mock.patch.object(notify_mcp, "DIRECTORY", notify_mcp.Directory("1", api_factory=FakeApi)), \
+                mock.patch.object(notify_mcp, "SENDER", sender), mock.patch.object(notify_mcp, "DEDUP", store.Dedup(store.Db(store.MEMORY), 600)), \
+                mock.patch.object(notify_mcp, "_audit", lambda *a: None), \
+                mock.patch.object(notify_mcp, "WEB_URL", "https://cellsure.intra.example"):
+            out = asyncio.run(go(notify_relay.notice_for(proposal_item())))
+        self.assertEqual(out["status"], "SENT")
+        self.assertEqual(sender.url, "https://cellsure.intra.example/agent?proposal=77")
+        self.assertEqual(out["provider_message_id"], "req-9")
+
+
 class NoticeTest(unittest.TestCase):
 
     def test_종류마다_정해진_문구이고_모두_알림_검사를_통과한다(self):
@@ -156,7 +218,7 @@ class NoticeTest(unittest.TestCase):
 
         with mock.patch.object(notify_mcp, "DIRECTORY", notify_mcp.Directory("1", api_factory=FakeApi)), \
                 mock.patch.object(notify_mcp, "SENDER", Sender()), \
-                mock.patch.object(notify_mcp, "_recent", {}), \
+                mock.patch.object(notify_mcp, "DEDUP", store.Dedup(store.Db(store.MEMORY), 600)), \
                 mock.patch.object(notify_mcp, "_audit", lambda *a: None), \
                 mock.patch.object(notify_mcp, "WEB_URL", "https://cellsure.intra.example"):
             for kind in notify_relay.NOTICES:

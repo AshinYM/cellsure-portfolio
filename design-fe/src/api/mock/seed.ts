@@ -2,6 +2,7 @@
 import { REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, emptyDb, nextId, type Db, type SheetLine, type SheetSpec } from './db'
+import { seedAgentProposals } from './agent'
 import { aggregateOf, gapsOf } from './engine'
 
 export const CYCLE_ID = 'cycle-2026-11'
@@ -73,7 +74,7 @@ function seedStructure(db: Db): void {
   }]
   db.cycles = [{
     collection_cycle_id: CYCLE_ID, collection_cycle_planning_year: 2026, collection_cycle_collection_month: '2026-11-01', gap_policy_id: 'policy-1', collection_cycle_due_at: null,
-    collection_cycle_status: 'OPEN', collection_cycle_updated_at: at('01', '08:00'), collection_cycle_row_version: 1,
+    collection_cycle_status: 'OPEN', collection_cycle_closed_at: null, closed_by_app_user_id: null, collection_cycle_updated_at: at('01', '08:00'), collection_cycle_row_version: 1,
   }]
   db.targets = db.ledgers.map((ledger) => ({ cycle_target_id: `target-${ledger.ledger_id}`, collection_cycle_id: CYCLE_ID, ledger_id: ledger.ledger_id, cycle_target_requested_at: at('01', '08:30') }))
 }
@@ -156,6 +157,8 @@ export function createSeed(): Db {
 
   // S2(11-08 저장): A v1 · B v1 · C v2 → 640, Contingency -25 → 615
   scenario(db, 'S2 11-08 시점(예시)', '08', adjustment(db, '08', '-25', '(예시) 전사 유보'))
+
+  seedAgentProposals(db, aV3, CYCLE_ID, at)
 
   const measured = ([['recognition_rate', 480, 500], ['read_accuracy', 495, 500], ['unit_conversion_accuracy', 100, 100]] as const).map(([metric_name, numerator, denominator]): S.Metric => ({
     dataset_id: '합성 세트 S1', mlflow_run_id: null, metric_name, template_id: 'tpl-1', document_version_id: aV3,

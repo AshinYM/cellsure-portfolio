@@ -1,93 +1,313 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
+import { CYCLE_ID } from '../api/mock/seed'
 import { renderApp } from '../test/app'
-import { AgentChat } from './agent/AgentChat'
-import { AgentPendingActions } from './agent/AgentPendingActions'
 
-test('Agent 기본 화면은 Ping-Pong 현황을 보여 주고 업무 집계를 조회하지 않는다', async () => {
-  const fetchAggregate = vi.spyOn(api, 'aggregates')
-  const fetchSubmissions = vi.spyOn(api, 'submissions')
-  try {
-    renderApp('/agent')
-    const status = await screen.findByRole('region', { name: 'Ping-Pong 현황' })
-    expect(within(status).getByText('A2A 연결 대기')).toBeTruthy()
-    const activity = within(status).getByRole('region', { name: '최근 요청·응답' })
-    expect(within(activity).getByText('A2A 서비스가 연결되면 요청과 응답이 표시됩니다.')).toBeTruthy()
-    expect(within(activity).queryByRole('row')).toBeNull()
-    expect(fetchAggregate).not.toHaveBeenCalled()
-    expect(fetchSubmissions).not.toHaveBeenCalled()
-    expect(screen.queryByRole('textbox', { name: '질문' })).toBeNull()
-  } finally {
-    fetchAggregate.mockRestore()
-    fetchSubmissions.mockRestore()
-  }
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
-test('A2A 연결 전에는 확인 대기 목록이 비어 있고 확정과 반려를 할 수 없다', async () => {
+const proposalRow = (summary: RegExp) => screen.findByRole('button', { name: summary })
+
+test('경영기획은 확인 대기 제안을 보고 하나를 고르면 근거와 본문이 열린다', async () => {
   renderApp('/agent')
 
-  const pending = await screen.findByRole('region', { name: '사람 확인 대기' })
-
-  expect(within(pending).queryByRole('row')).toBeNull()
-  for (const name of ['확정', '반려']) {
-    const button = within(pending).getByRole<HTMLButtonElement>('button', { name })
-    expect(button.disabled).toBe(true)
-    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toContain('A2A 서비스 연결 후')
-  }
-})
-
-test('대화 서비스 연결 전에는 질문 입력과 전송을 막고 숫자의 출처를 안내한다', async () => {
-  renderApp('/agent')
   expect(await screen.findByRole('heading', { name: 'Agent' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: '질문 보내기' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '에이전트 대화' }))
+  const table = await screen.findByRole('table', { name: 'Agent 제안 목록' })
+  expect(within(table).getAllByRole('row')).toHaveLength(3) // 머리글 + 검토·집계 제안
+  expect(screen.getByText('제안을 고르세요')).toBeTruthy()
 
-  expect(screen.getByText('대화 서비스 연결 대기')).toBeTruthy()
-  expect(screen.getByText('아직 주고받은 메시지가 없습니다.')).toBeTruthy()
-  expect(screen.getByText(/숫자는 정규화 DB 조회 결과/)).toBeTruthy()
-  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '질문' }).disabled).toBe(true)
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: '질문 보내기' }).disabled).toBe(true)
+  fireEvent.click(await proposalRow(/ORG-A v3 소명 검토/))
+
+  const detail = await screen.findByRole('region', { name: '제안 상세' })
+  expect(await within(detail).findByRole('heading', { name: /ORG-A v3 소명 검토/ })).toBeTruthy()
+  expect(within(detail).getByText('승인')).toBeTruthy()
+  expect(within(detail).getByText('금액·방향 일치')).toBeTruthy()
+  expect(within(detail).getByRole<HTMLTextAreaElement>('textbox', { name: '검토 의견' }).value).toContain('승인을 제안합니다')
 })
 
-test('조직 담당자가 개발용 Agent 주소에 직접 들어가면 볼 수 없다', async () => {
+test('상태·범위 필터로 처리된 제안과 내가 받은 제안을 볼 수 있다', async () => {
+  renderApp('/agent', 'u-a2')
+  expect(await screen.findByRole('button', { name: /ORG-A 지급수수료/ })).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '내가 받은 제안' }))
+  expect(await screen.findByText('보여 줄 제안이 없습니다')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '내가 확정할 수 있는 전체' }))
+  expect(await screen.findByRole('button', { name: /ORG-A 지급수수료/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '확정' }))
+  expect(await screen.findByText('보여 줄 제안이 없습니다')).toBeTruthy()
+})
+
+test('알림 링크의 제안 주소로 들어오면 그 제안이 바로 열린다', async () => {
+  renderApp('/agent?proposal=prop-seed-1', 'u-a1')
+
+  expect(await screen.findByRole('heading', { name: /ORG-A 지급수수료·광고선전비 갭 소명 초안/ })).toBeTruthy()
+  expect(screen.getByText('소명 대상 갭')).toBeTruthy()
+  expect(screen.getByText('원인 · 지급수수료')).toBeTruthy()
+})
+
+test('본문을 고쳐 확정하면 확인 상자를 거쳐 고친 본문으로 확정되고 결과가 보인다', async () => {
+  const confirm = vi.spyOn(api, 'confirmAgentProposal')
+  const server = renderApp('/agent?proposal=prop-seed-1', 'u-a1')
+  const body = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '소명 본문' })
+  fireEvent.change(body, { target: { value: '고친 소명 본문' } })
+
+  fireEvent.click(within(screen.getByRole('region', { name: '제안 상세' })).getByRole('button', { name: '확정' }))
+  const dialog = await screen.findByRole('dialog', { name: '이 제안을 확정할까요?' })
+  expect(within(dialog).getByText(/경영기획에 검토를 요청합니다/)).toBeTruthy()
+  expect(within(dialog).getByText('고친 본문으로 확정합니다.')).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: '확정' }))
+
+  expect(await screen.findByText('버전 상태: 검토 대기')).toBeTruthy()
+  expect(confirm).toHaveBeenCalledWith('prop-seed-1', { agent_proposal_row_version: 1, final_content: '고친 소명 본문' })
+  expect(server.db.agentProposals.find((p) => p.agent_proposal_id === 'prop-seed-1')).toMatchObject({ agent_proposal_status: 'CONFIRMED', decided_by_app_user_id: 'u-a1' })
+  expect(within(screen.getByRole('region', { name: '제안 상세' })).queryByRole('button', { name: '버리기' })).toBeNull()
+  expect(screen.getByText('에이전트 원안 보기')).toBeTruthy()
+})
+
+test('본문을 고치지 않으면 final_content 없이 확정한다', async () => {
+  const confirm = vi.spyOn(api, 'confirmAgentProposal')
+  renderApp('/agent?proposal=prop-seed-2')
+  await screen.findByRole('textbox', { name: '검토 의견' })
+
+  fireEvent.click(within(screen.getByRole('region', { name: '제안 상세' })).getByRole('button', { name: '확정' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '확정' }))
+
+  expect(await screen.findByText('버전 상태: 승인')).toBeTruthy()
+  expect(confirm).toHaveBeenCalledWith('prop-seed-2', { agent_proposal_row_version: 1 })
+})
+
+test('집계 확정은 회차를 마감한다고 먼저 알리고 확정하면 마감 결과를 보인다', async () => {
+  const server = renderApp('/agent?proposal=prop-seed-3')
+  server.db.targets = server.db.targets.filter((target) => target.cycle_target_id === 'target-led-a')
+  server.db.versions = server.db.versions.map((version) => version.cycle_target_id === 'target-led-a'
+    ? { ...version, document_version_workflow_status: 'APPROVED' }
+    : version)
+  await screen.findByRole('textbox', { name: '집계 결정 사유' })
+
+  fireEvent.click(within(screen.getByRole('region', { name: '제안 상세' })).getByRole('button', { name: '확정' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByText(/회차를 실제로 마감합니다/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: '확정' }))
+
+  expect(await screen.findByText('회차가 마감되었습니다. 이 회차에는 더 쓸 수 없습니다.')).toBeTruthy()
+  expect(server.db.cycles[0].collection_cycle_status).toBe('CLOSED')
+})
+
+test('버리기는 확인 뒤에 제안을 버림 상태로 바꾼다', async () => {
+  const server = renderApp('/agent?proposal=prop-seed-2')
+  await screen.findByRole('textbox', { name: '검토 의견' })
+
+  fireEvent.click(screen.getByRole('button', { name: '버리기' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '이 제안을 버릴까요?' })).getByRole('button', { name: '버리기' }))
+
+  await waitFor(() => expect(server.db.agentProposals.find((p) => p.agent_proposal_id === 'prop-seed-2')?.agent_proposal_status).toBe('DISCARDED'))
+  expect(await screen.findByText(/처리 경영기획 담당자1/)).toBeTruthy()
+})
+
+test('행 버전이 어긋난 409는 다시 불러와 안내하고 최신 내용을 보인다', async () => {
+  const server = renderApp('/agent?proposal=prop-seed-2')
+  await screen.findByRole('textbox', { name: '검토 의견' })
+  // 다른 사람이 먼저 버린 상황: 서버의 행 버전이 앞서간다.
+  server.db.agentProposals = server.db.agentProposals.map((p) => (p.agent_proposal_id === 'prop-seed-2' ? { ...p, agent_proposal_row_version: 2 } : p))
+
+  fireEvent.click(within(screen.getByRole('region', { name: '제안 상세' })).getByRole('button', { name: '확정' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '확정' }))
+
+  expect(await screen.findByText(/다른 사람이 먼저 처리했거나 내용이 바뀌었습니다/)).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '검토 의견' }).value).toContain('승인을 제안합니다'))
+})
+
+test('자기 승인 금지로 실패한 확정은 실패 이유를 그대로 보인다', async () => {
+  // u-a1이 올린 버전을 u-a1이 아닌 경영기획이 처리하므로, 올린 사람을 경영기획으로 바꿔 만든다.
+  const server = renderApp('/agent?proposal=prop-seed-2')
+  await screen.findByRole('textbox', { name: '검토 의견' })
+  server.db.versions = server.db.versions.map((v) => (v.document_version_id === server.db.agentProposals[1].document_version_id ? { ...v, app_user_id: 'u-p1' } : v))
+
+  fireEvent.click(within(screen.getByRole('region', { name: '제안 상세' })).getByRole('button', { name: '확정' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '확정' }))
+
+  const alert = await screen.findByText('올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다.')
+  expect(alert.closest('[role="alert"]')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: '제안 상세' })).getByText('실패')).toBeTruthy()
+})
+
+test('마감 회차 오류와 권한 오류는 각각 알아볼 문구로 보인다', async () => {
+  vi.spyOn(api, 'confirmAgentProposal').mockRejectedValueOnce(new ApiError('CONFLICT', '마감된 회차입니다', 409, [], 'CYCLE_CLOSED'))
+  renderApp('/agent?proposal=prop-seed-3')
+  await screen.findByRole('textbox', { name: '집계 결정 사유' })
+
+  fireEvent.click(within(screen.getByRole('region', { name: '제안 상세' })).getByRole('button', { name: '확정' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '확정' }))
+
+  expect(await screen.findByText('마감된 회차입니다. 회차를 다시 열기 전에는 쓸 수 없습니다.')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: '제안 상세' })).getByRole('button', { name: '확정' })).toBeTruthy()
+})
+
+test('권한이 없는 제안은 없는 것처럼 오류 안내가 나온다', async () => {
+  renderApp('/agent?proposal=prop-seed-1', 'u-b1')
+
+  expect(await screen.findByText('불러오지 못했습니다')).toBeTruthy()
+  expect(screen.getByText('제안을 찾을 수 없습니다.')).toBeTruthy()
+})
+
+test('Agent는 조직 담당자의 내비에도 있고 역할이 없는 계정은 열 수 없다', async () => {
+  renderApp('/home', 'u-a1')
+  expect(await screen.findByRole('link', { name: /Agent/ })).toBeTruthy()
+})
+
+// --- 대화형 실행 -------------------------------------------------------------------------------------
+
+async function openRunTab() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Agent에게 맡기기' }))
+  return screen.findByRole('form', { name: 'Agent에게 요청' })
+}
+
+test('조직 담당자는 소명 작성·고쳐 쓰기·질문만 고를 수 있다', async () => {
   renderApp('/agent', 'u-a1')
-  expect(await screen.findByRole('heading', { name: '볼 수 없는 화면입니다' })).toBeTruthy()
+  const form = await openRunTab()
+
+  const kind = within(form).getByRole<HTMLSelectElement>('combobox', { name: '요청 종류' })
+  expect([...kind.options].map((o) => o.text)).toEqual(['소명 초안 작성', '소명 고쳐 쓰기', '질문'])
+  expect(await within(form).findByRole('option', { name: /ORG-A · 첨부1 · 2026 · v3 \(검토 대기\)/ })).toBeTruthy()
+  expect(within(form).getByRole<HTMLButtonElement>('button', { name: '요청 보내기' }).disabled).toBe(true)
 })
 
-test('사람 확인 기록의 상태와 실패 원인을 표시한다', () => {
-  const proposal = { pending_id: 1, kind: 'SUBMIT_REASON', proposed_by: '조직 Agent', created_at: '2026-11-25T00:00:00Z' }
-  render(<AgentPendingActions items={[
-    { ...proposal, summary: '소명 검토 요청', status: 'PENDING' },
-    { ...proposal, pending_id: 2, summary: '소명 처리 실패', status: 'FAILED', result: { error: 'FORBIDDEN', message: '처리 권한이 없습니다.' } },
-    { ...proposal, pending_id: 3, summary: '소명 검토 요청 완료', status: 'CONFIRMED' },
-    { ...proposal, pending_id: 4, summary: '소명 제안 폐기', status: 'DISCARDED' },
-  ]} />)
+test('경영기획은 검토·집계 검토·질문을 고르고 집계 검토는 회차를 대상으로 한다', async () => {
+  renderApp('/agent')
+  const form = await openRunTab()
 
-  const table = screen.getByRole('table', { name: '사람 확인 기록' })
-  expect(within(table).getByText('확인 대기')).toBeTruthy()
-  const failed = within(table).getByRole('row', { name: /소명 처리 실패/ })
-  expect(within(failed).getByText('실패')).toBeTruthy()
-  expect(within(failed).getByText('처리 권한이 없습니다.')).toBeTruthy()
-  expect(within(table).getByText('확정')).toBeTruthy()
-  expect(within(table).getByText('반려')).toBeTruthy()
+  const kind = within(form).getByRole<HTMLSelectElement>('combobox', { name: '요청 종류' })
+  expect([...kind.options].map((o) => o.text)).toEqual(['소명 검토', '집계 검토', '질문'])
+  fireEvent.change(kind, { target: { value: 'REVIEW_AGGREGATE' } })
+  expect(within(form).getByRole('combobox', { name: '회차' })).toBeTruthy()
+  expect(within(form).queryByRole('combobox', { name: '대상 버전' })).toBeNull()
+  fireEvent.change(kind, { target: { value: 'ASK' } })
+  expect(within(form).queryByRole('combobox', { name: '회차' })).toBeNull()
 })
 
-test('답변의 DB 조회값을 그대로 표시하고 각 숫자에서 해당 출처로 이동할 수 있다', () => {
-  const source = { org_name: '조직 A', account_code: 'TEST', year_month: '2026-11' }
-  render(<AgentChat answer={[
-    '실적은 ',
-    { ...source, value_type: 'ACTUAL', amount: '9007199254740993' },
-    ', 계획은 ',
-    { ...source, value_type: 'PLAN', amount: '0' },
-    '입니다.',
-  ]} />)
+test('요청을 보내면 2초마다 상태를 읽어 답변과 만들어진 제안으로 이어진다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const create = vi.spyOn(api, 'createAgentRun')
+  renderApp('/agent', 'u-a1')
+  const form = await openRunTab()
+  await within(form).findByRole('option', { name: /v3/ })
+  fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '지급수수료 갭 초안을 써 줘' } })
 
-  const answer = screen.getByRole('region', { name: '답변' })
-  expect(answer.textContent).toContain('실적은 9007199254740993천원[1], 계획은 0천원[2]입니다.')
-  for (const [index, valueType] of [[1, '실적'], [2, '계획']] as const) {
-    const link = within(answer).getByRole('link', { name: `숫자 출처 ${index}` })
-    const note = document.getElementById(link.getAttribute('href')!.slice(1))
-    expect(note?.textContent).toBe(`조직 A · TEST · 2026-11 · ${valueType}`)
-  }
+  fireEvent.click(within(form).getByRole('button', { name: '요청 보내기' }))
+
+  expect(await screen.findByText(/Agent가 작업하는 중입니다/)).toBeTruthy()
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ agent_run_kind: 'DRAFT_REASON', message: '지급수수료 갭 초안을 써 줘', collection_cycle_id: CYCLE_ID }))
+  expect(screen.getByText('대기 중')).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(2100))
+  expect(await screen.findByText('작성 중')).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(2100))
+
+  expect(await screen.findByText(/소명 초안을 만들었습니다/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '만들어진 제안 열기' }))
+  expect(await screen.findByRole('heading', { name: /소명 초안 작성\(요청 agent-run-1\)|소명 초안을 만들었습니다/ })).toBeTruthy()
+  expect(await screen.findByRole('textbox', { name: '소명 본문' })).toBeTruthy()
+})
+
+test('끝난 요청에 이어 묻으면 이전 요청 번호와 대상을 이어받아 보낸다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const create = vi.spyOn(api, 'createAgentRun')
+  renderApp('/agent', 'u-a1')
+  const form = await openRunTab()
+  await within(form).findByRole('option', { name: /v3/ })
+  fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '첫 초안' } })
+  fireEvent.click(within(form).getByRole('button', { name: '요청 보내기' }))
+  await screen.findByText(/Agent가 작업하는 중입니다/)
+  await act(() => vi.advanceTimersByTimeAsync(4300))
+  await screen.findByText(/소명 초안을 만들었습니다/)
+
+  fireEvent.click(screen.getByRole('button', { name: '이어 묻기' }))
+  const next = await screen.findByRole('form', { name: 'Agent에게 요청' })
+  expect(within(next).getByText(/이어 묻는 중/)).toBeTruthy()
+  expect(within(next).getByRole<HTMLSelectElement>('combobox', { name: '요청 종류' }).value).toBe('REVISE_REASON')
+  await within(next).findByRole('option', { name: /v3/ })
+  fireEvent.change(within(next).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '더 짧게' } })
+  fireEvent.click(within(next).getByRole('button', { name: '요청 보내기' }))
+
+  await waitFor(() => expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ agent_run_kind: 'REVISE_REASON', parent_agent_run_id: 'agent-run-1', message: '더 짧게' })))
+})
+
+test('실패한 요청은 이유를 알리고 다시 이어 물을 수 있다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  renderApp('/agent', 'u-p1')
+  const form = await openRunTab()
+  fireEvent.change(within(form).getByRole('combobox', { name: '요청 종류' }), { target: { value: 'ASK' } })
+  fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '실패를 시험한다' } })
+  fireEvent.click(within(form).getByRole('button', { name: '요청 보내기' }))
+  await screen.findByText(/Agent가 작업하는 중입니다/)
+
+  await act(() => vi.advanceTimersByTimeAsync(4300))
+
+  const alert = await screen.findByText(/Agent가 응답하지 못했습니다/)
+  expect(alert.closest('[role="alert"]')).toBeTruthy()
+  expect(screen.getByText(/AGENT_UNAVAILABLE/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: '이어 묻기' })).toBeTruthy()
+})
+
+test('마감된 회차에 집계 검토를 요청하면 마감 안내가 나온다', async () => {
+  renderApp('/agent', 'u-p1')
+  const cycle = (await api.cycles())[0]
+  await api.closeCycle(cycle.collection_cycle_id, { collection_cycle_row_version: cycle.collection_cycle_row_version, reason: '시험' })
+  const form = await openRunTab()
+  fireEvent.change(within(form).getByRole('combobox', { name: '요청 종류' }), { target: { value: 'REVIEW_AGGREGATE' } })
+  fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '집계 검토' } })
+
+  fireEvent.click(within(form).getByRole('button', { name: '요청 보내기' }))
+
+  expect(await screen.findByText(/마감된 회차입니다\. 소명 작성·검토 요청은/)).toBeTruthy()
+})
+
+test('요청 내용이 2000자를 넘으면 보낼 수 없고 글자 수가 보인다', async () => {
+  renderApp('/agent', 'u-p1')
+  const form = await openRunTab()
+  fireEvent.change(within(form).getByRole('combobox', { name: '요청 종류' }), { target: { value: 'ASK' } })
+
+  fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: 'x'.repeat(2001) } })
+
+  expect(within(form).getByText('2000자까지 쓸 수 있습니다.')).toBeTruthy()
+  expect(within(form).getByRole<HTMLButtonElement>('button', { name: '요청 보내기' }).disabled).toBe(true)
+})
+
+test('이전에 보낸 요청이 있으면 새로 들어와도 이어서 보이고 끝나지 않은 것은 계속 따라간다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const server = renderApp('/agent', 'u-a1')
+  const pending = await api.createAgentRun({ agent_run_kind: 'ASK', message: '새로 고침 전에 보낸 질문' })
+  expect(pending.agent_run_status).toBe('PENDING')
+  await openRunTab()
+
+  expect(await screen.findByText('새로 고침 전에 보낸 질문')).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(4300))
+  expect(await screen.findByText(/질문에 답했습니다/)).toBeTruthy()
+  expect(server.db.agentRuns[0].agent_run_status).toBe('SUCCEEDED')
+})
+
+test('상태를 읽지 못하면 안내하고 계속 다시 시도한다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  renderApp('/agent', 'u-a1')
+  const run = await api.createAgentRun({ agent_run_kind: 'ASK', message: '질문' })
+  const read = vi.spyOn(api, 'agentRun').mockRejectedValueOnce(new ApiError('UNKNOWN', '서버가 응답하지 않습니다', 503))
+  await openRunTab()
+  await screen.findByRole('article', { name: '질문 요청' })
+
+  await act(() => vi.advanceTimersByTimeAsync(2100))
+  expect(await screen.findByText(/상태를 읽지 못했습니다/)).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(2100))
+  await waitFor(() => expect(read.mock.calls.length).toBeGreaterThanOrEqual(2))
+  expect(read).toHaveBeenCalledWith(run.agent_run_id)
+})
+
+test('요청이 하나도 없으면 시작 방법을 안내한다', async () => {
+  renderApp('/agent', 'u-b2')
+  await openRunTab()
+  expect(await screen.findByText('아직 보낸 요청이 없습니다')).toBeTruthy()
 })

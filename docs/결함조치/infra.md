@@ -144,3 +144,13 @@
 - 해결방법 제안: 운영 Kustomize의 백엔드 패치에 환경변수를 추가
 - 실제 해결방법: 백엔드 컨테이너에 `CELLSURE_REMINDER_ENABLED=true`를 추가
 - 검증 결과: 2026-11-27 로컬 `kubectl kustomize infra/k8s/product/production`(클러스터 접속 없음)에서 렌더링된 백엔드 env에 해당 값 확인. 운영 Pod의 실제 기동과 리마인드 실발송은 미확인
+
+## 2026-11-27 · PM · AX 실행기 진입점과 서비스 키 참조 정렬
+- 관련 ID: CELL-211, API-AX-10·11
+- 발생 현상: 실행 워커 컨테이너가 구현에 없는 모듈을 지정했고 대리 인증 키와 Gateway 키 참조가 빠졌다.
+- 대상: AX 이미지 진입점, AX Pod 매니페스트
+- 목적: 운영 작업 요청을 가져가고 사람의 권한으로 필요한 조회를 수행한다.
+- 원래 의도한 결과: 워커가 기동하고 권한별 서비스 키와 Gateway를 사용한다.
+- 해결방법 제안: 실제 워커 모듈명과 역할별 Secret 참조를 맞춘다.
+- 실제 해결방법: run-worker를 cellsure_ax.agent_runs에 연결하고 기존 Gateway 및 대리 인증 Secret을 참조했다.
+- 검증 결과: Infra 로컬 테스트 142건 중 실패 0, 건너뜀 18. AX 프로덕션 kustomize 렌더링 확인.

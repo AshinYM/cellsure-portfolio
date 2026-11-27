@@ -6,6 +6,8 @@ import java.time.OffsetDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.version.service.LedgerLocks;
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.repository.PingQueryRepository;
 import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
@@ -33,25 +35,28 @@ public class PingService {
     private final NotificationService notificationService;
     private final UserQueryService userQueryService;
     private final Clock clock;
+    private final CycleLockGuard cycleLockGuard;
+    private final LedgerLocks ledgerLocks;
 
     public PingService(DocumentVersionRepository documentVersionRepository, LedgerRepository ledgerRepository,
             PingQueryRepository pingQueryRepository, NotificationService notificationService,
-            UserQueryService userQueryService, Clock clock) {
+            UserQueryService userQueryService, Clock clock, CycleLockGuard cycleLockGuard, LedgerLocks ledgerLocks) {
         this.documentVersionRepository = documentVersionRepository;
         this.ledgerRepository = ledgerRepository;
         this.pingQueryRepository = pingQueryRepository;
         this.notificationService = notificationService;
         this.userQueryService = userQueryService;
         this.clock = clock;
+        this.cycleLockGuard = cycleLockGuard;
+        this.ledgerLocks = ledgerLocks;
     }
 
     @Transactional
     public Requested ping(Long documentVersionId, long actorId) {
         userQueryService.requirePlanner(actorId);
-        Long ledgerId = documentVersionRepository.findLedgerIdById(documentVersionId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        Ledger ledger = ledgerRepository.findByIdForUpdate(ledgerId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        cycleLockGuard.requireOpenForVersion(documentVersionId);
+        Ledger ledger = ledgerLocks.lockOfVersion(documentVersionId);
+        Long ledgerId = ledger.getId();
         DocumentVersion version = documentVersionRepository.findById(documentVersionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
 

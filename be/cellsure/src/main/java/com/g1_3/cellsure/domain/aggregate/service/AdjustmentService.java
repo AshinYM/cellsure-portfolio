@@ -15,6 +15,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.aggregate.dto.AdjustmentItemResponse;
 import com.g1_3.cellsure.domain.aggregate.dto.AdjustmentRequest;
 import com.g1_3.cellsure.domain.aggregate.dto.AdjustmentResponse;
@@ -47,20 +48,23 @@ public class AdjustmentService {
     private final AdjustmentRepository adjustmentRepository;
     private final AuditEventRepository auditEventRepository;
     private final Clock clock;
+    private final CycleLockGuard cycleLockGuard;
 
     public AdjustmentService(UserQueryService userQueryService, CycleQueryRepository cycleQueryRepository,
-            AdjustmentRepository adjustmentRepository, AuditEventRepository auditEventRepository, Clock clock) {
+            AdjustmentRepository adjustmentRepository, AuditEventRepository auditEventRepository, Clock clock, CycleLockGuard cycleLockGuard) {
         this.userQueryService = userQueryService;
         this.cycleQueryRepository = cycleQueryRepository;
         this.adjustmentRepository = adjustmentRepository;
         this.auditEventRepository = auditEventRepository;
         this.clock = clock;
+        this.cycleLockGuard = cycleLockGuard;
     }
 
     /** API-AG-03. 항목이 비어 있으면 모든 달을 0으로 되돌리는 개정이다. 0·음수 금액도 받는다. */
     @Transactional
     public AdjustmentResponse save(long actorId, long collectionCycleId, AdjustmentRequest request) {
         userQueryService.requirePlanner(actorId);
+        cycleLockGuard.requireOpen(collectionCycleId);
         List<ValidItem> items = validate(request);
         requireCycle(collectionCycleId);
         OffsetDateTime now = OffsetDateTime.now(clock);
