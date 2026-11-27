@@ -10,7 +10,7 @@ export const RECOGNITION = { RECOGNIZED: 'RECOGNIZED', NEEDS_REVIEW: 'NEEDS_REVI
 export const VALUE_TYPE = { PLAN: 'PLAN', ACTUAL: 'ACTUAL', ESTIMATE: 'ESTIMATE' } as const
 export const WORKFLOW_SCOPE = { FULL: 'FULL_REVIEW', PARSE_ONLY: 'PARSE_ONLY' } as const
 export const CYCLE_STATUS = { OPEN: 'OPEN' } as const
-export const RESPONSIBILITY = { PRIMARY: 'PRIMARY', SECONDARY: 'SECONDARY' } as const
+export const RESPONSIBILITY = { PRIMARY: 'PRIMARY', BACKUP: 'BACKUP' } as const
 
 export type StatusTone = 'approved' | 'pending' | 'rejected' | 'muted'
 
@@ -38,7 +38,7 @@ const LABELS: Record<string, string> = {
   [VALUE_TYPE.ACTUAL]: '실적',
   [VALUE_TYPE.ESTIMATE]: '추정',
   [RESPONSIBILITY.PRIMARY]: '책임 정',
-  [RESPONSIBILITY.SECONDARY]: '책임 부',
+  [RESPONSIBILITY.BACKUP]: '책임 부',
   [REVIEW_ACTION.SUBMIT]: '검토 요청',
   [REVIEW_ACTION.APPROVE]: '승인',
   [REVIEW_ACTION.REJECT]: '반려',

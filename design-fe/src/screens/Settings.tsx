@@ -46,11 +46,14 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
   )
 }
 
-/** Ping 수신자와 리마인드. 리마인드 일수는 저장하면 새 정책 개정(다음 회차)이 되고 현재 회차 값은 그대로다(BE PingSettingsService). */
+/** 리마인드 일수 입력: 비우면 그 리마인드를 끄고(키를 보내지 않음), 채우면 1 이상의 정수다(CELL-204). */
+const validDays = (value: string) => value === '' || (Number.isInteger(Number(value)) && Number(value) >= 1)
+
+/** Ping 수신자와 리마인드. 리마인드 일수는 저장하면 새 정책 개정이 되고 BE가 1시간 안에 열린 회차에 적용한다(CELL-204). */
 function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettings; planned: GapPolicy | null; cycleId: string; reload: () => void }) {
   const { organizations, userName } = useSession()
-  const current = settings.policy.gap_policy_ping_rules as PingRules
-  const rules = (planned?.gap_policy_ping_rules ?? current) as PingRules
+  // 실제로 적용되는 값은 회차 정책이 아니라 최신 정책(planned)이다.
+  const rules = (planned?.gap_policy_ping_rules ?? settings.policy.gap_policy_ping_rules) as PingRules
   const [after, setAfter] = useState(String(rules.remind_after_days ?? ''))
   const [before, setBefore] = useState(String(rules.remind_before_due_days ?? ''))
   const [receive, setReceive] = useState(() => new Map(settings.memberships.map((m) => [m.organization_member_id, m.organization_member_receive_ping])))
@@ -61,7 +64,10 @@ function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettin
     void save.run(async () => {
       await api.savePingSettings(cycleId, {
         recipients: settings.memberships.map((m) => ({ organization_member_id: m.organization_member_id, organization_member_receive_ping: receive.get(m.organization_member_id) ?? false, organization_member_row_version: m.organization_member_row_version })),
-        gap_policy_ping_rules: { remind_after_days: Number(after), remind_before_due_days: Number(before) },
+        gap_policy_ping_rules: {
+          ...(after !== '' && { remind_after_days: Number(after) }),
+          ...(before !== '' && { remind_before_due_days: Number(before) }),
+        },
       })
       notify('Ping 수신자와 리마인드를 저장했습니다.')
       reload()
@@ -69,7 +75,7 @@ function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettin
   }
   return (
     <form onSubmit={submit} noValidate>
-      <p className="muted" style={{ marginBottom: 8 }}>현재 회차 리마인드: Ping 뒤 {current.remind_after_days ?? '—'}일 · 마감 {current.remind_before_due_days ?? '—'}일 전. 아래 값은 저장하면 다음 회차부터 적용됩니다.</p>
+      <p className="muted" style={{ marginBottom: 8 }}>현재 리마인드: {rules.remind_after_days == null ? 'Ping 뒤 꺼짐' : `Ping 뒤 ${rules.remind_after_days}일`} · {rules.remind_before_due_days == null ? '마감 전 꺼짐' : `마감 ${rules.remind_before_due_days}일 전`}. 저장하면 1시간 안에 열린 회차에 적용됩니다. 칸을 비우면 그 리마인드를 끕니다.</p>
       <div className="filters">
         <Field label="Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)">{(props) => <input {...props} type="number" min={1} value={after} onChange={(event) => setAfter(event.target.value)} />}</Field>
         <Field label="정산 마감 며칠 전 리마인드(일)">{(props) => <input {...props} type="number" min={1} value={before} onChange={(event) => setBefore(event.target.value)} />}</Field>
@@ -90,7 +96,7 @@ function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettin
         </table>
       </div>
       {save.error && <p className="form-error" role="alert">{save.error}</p>}
-      <button type="submit" className="btn" disabled={save.busy || !(Number(after) >= 1) || !(Number(before) >= 1)}>{save.busy ? '저장하는 중…' : 'Ping 설정 저장'}</button>
+      <button type="submit" className="btn" disabled={save.busy || !validDays(after) || !validDays(before)}>{save.busy ? '저장하는 중…' : 'Ping 설정 저장'}</button>
     </form>
   )
 }

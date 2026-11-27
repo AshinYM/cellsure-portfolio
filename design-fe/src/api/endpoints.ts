@@ -2,13 +2,8 @@
 import { download, request, requestList } from './client'
 import type * as S from './schema'
 
-/**
- * 계약 변경 제안: API-AG-01 응답에는 조직별 금액이 없어 화면 명세의 "조직별 월별 금액" 행을 그릴 수 없다.
- * 서버가 organization_values를 주면 보이고, 없으면 합계 줄만 보인다.
- */
-export type AggregateView = S.Aggregate & {
-  organization_values?: Array<{ ledger_id: string; period_month: string; account_key: string | null; approved_amount: string | null }>
-}
+/** API-AG-01. organization_values는 11/25 OpenAPI에 선택 필드로 들어갔다(BE 구현 전이면 없고, 그때는 합계 줄만 보인다). */
+export type AggregateView = S.Aggregate
 export type ScenarioDetail = Omit<S.ScenarioView, 'aggregate'> & { aggregate: AggregateView }
 
 // 목록의 정렬은 계약에 없다(TBD D-23). 화면은 "마지막이 최신"으로 읽으므로 받는 자리에서 오래된 것부터로 맞춘다.

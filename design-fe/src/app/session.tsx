@@ -4,10 +4,12 @@ import { api } from '../api/endpoints'
 import type { Cycle, Identity, Organization, Template } from '../api/schema'
 import mascot from '../assets/mascot.png'
 import { Async } from '../components/ui'
-import { CYCLE_STATUS, label, ROLE } from '../domain/codes'
+import { CYCLE_STATUS, label, RESPONSIBILITY, ROLE } from '../domain/codes'
 import { useAsync } from './hooks'
 
 export type OrgMember = { name: string; responsibility: string }
+// 책임 정을 먼저, 부를 다음에 보인다(값 이름의 알파벳 순서에 기대지 않는다).
+const rank = (responsibility: string) => (responsibility === RESPONSIBILITY.PRIMARY ? 0 : 1)
 
 type Session = {
   identity: Identity
@@ -46,7 +48,7 @@ async function loadSession(): Promise<Omit<Session, 'reload'>> {
     identity, isPlanning, organizations, templates, cycles,
     orgName: (id) => (id && orgNames.get(id)) || '—',
     userName: (id) => (id && userNames.get(id)) || '—',
-    orgMembers: (id) => (isPlanning ? members.filter((m) => m.organizationId === id).sort((a, b) => a.responsibility.localeCompare(b.responsibility)) : []),
+    orgMembers: (id) => (isPlanning ? members.filter((m) => m.organizationId === id).sort((a, b) => rank(a.responsibility) - rank(b.responsibility)) : []),
   }
 }
 

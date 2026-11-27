@@ -251,3 +251,33 @@
 - 해결방법 제안: `Page`의 `actions` 조건을 URL 파라미터 기반 `activeId` 대신 로드 완료된 `lineage.data` 기준으로 바꾼다.
 - 실제 해결방법: `Ledgers.tsx`의 `actions`를 `lineage.data && <Link className="btn" to={\`/upload?ledger=${lineage.data.ledger.ledger_id}\`}>새 버전 올리기</Link>`로 수정하고, 403 시 링크 미노출·정상 조회 시 링크 노출 테스트 2건을 추가했다.
 - 검증 결과: 실패 테스트 먼저 작성해 RED 확인 후 수정. origin/frontend(#322 병합본)에 옮긴 뒤 Node 24.22.2에서 다시 RED 확인, `npm run test:ci` 19/19 파일 281/281 테스트 통과(전체 커버리지 문장 96.56%·분기 86.01%·함수 96.92%·줄 98.09%) 및 `npm run build` 통과. 실제 BE 브라우저 확인은 수정 전 관찰(1단계)만 했다.
+
+## 2026-11-25 · FE · 책임 부 전송값을 BE 규격(BACKUP)에 맞춤
+- 관련 ID: CELL-139, D-20, FR-M8-02, API-AUTH-05, UI-02·15
+- 발생 현상: 사용자 관리(UI-02)에서 "책임 부"를 고르면 FE가 `SECONDARY`를 보냈으나 BE `MemberResponsibility`는 `PRIMARY`·`BACKUP`만 받는다. 목 API도 `SECONDARY`를 써서 시험은 통과했고 실제 BE 계약과 어긋난 채였다. 또 제출 현황의 "정 · 부" 순서가 값 이름의 알파벳 순서(PRIMARY < SECONDARY)에 기대고 있어, 실제 BE 값(BACKUP)이면 부가 정보다 먼저 보였다.
+- 대상: `design-fe/src/domain/codes.ts`, `design-fe/src/app/session.tsx`, 목 API(`api/mock/seed.ts`·`server.ts`)와 시험(`screens.test.tsx`·`api/mock/server.test.ts`)
+- 목적: 책임 부 배정이 실제 BE에서 저장되고, 화면에는 계속 "책임 부"로 보이게 한다.
+- 원래 의도한 결과: 전송값은 책임 정 `PRIMARY`, 책임 부 `BACKUP`(OpenAPI API-AUTH-05). 제출 현황은 정 다음 부 순서로 보인다.
+- 해결방법 제안: 코드표의 책임 부 값을 `BACKUP`으로 바꾸고 목 API·시드·시험을 같은 값으로 맞춘다. 정·부 정렬은 값 이름 대신 정을 먼저 두는 규칙으로 한다.
+- 실제 해결방법: `RESPONSIBILITY.SECONDARY`를 `RESPONSIBILITY.BACKUP`('BACKUP')으로 바꾸고 라벨 "책임 부"는 유지했다. 목 API의 최소 인원 검사·시드도 같은 상수를 쓴다. `session.tsx`의 조직 담당자 정렬을 "책임 정 먼저"로 바꿨다.
+- 검증 결과: 시험의 기대값을 `BACKUP`으로 먼저 바꿔 5개 실패(RED)를 확인했다. 수정 후 정렬 결함으로 2개가 더 실패해 정렬을 고쳤고, `npm run test:ci` 19개 파일 285개 통과(문장 96.57%·분기 86.09%·함수 96.89%·줄 98.07%), `npm run build` 통과(로컬 Node 26, CI는 Node 24). 실제 BE에서 책임 부 저장·재조회는 아직 확인하지 않았다.
+
+## 2026-11-26 · FE · 시나리오 비교의 Contingency 누락과 Ping 성공 문구
+- 관련 ID: UI-14, FN-AG-03, UI-09, API-NT-01
+- 발생 현상: 11/25~26 로컬 리허설(실제 BE·S02)에서 UI-13에 Contingency 100을 저장하고 시나리오 두 개를 비교하자, 비교 API는 HTTP 200으로 양쪽 조정 100을 돌려줬지만 화면에는 해당 월 Contingency가 `—`로 보였다. 또 수동 Ping 뒤 "Ping을 보냈습니다"라고 떴으나 서버 기록은 발송 요청(PENDING)뿐이었다.
+- 대상: `design-fe/src/screens/Scenarios.tsx`, `design-fe/src/screens/Submissions.tsx`와 시험(`integration.test.tsx`·`screens.test.tsx`)
+- 목적: 시나리오 화면이 실제 BE 집계 응답의 Contingency를 보이게 하고, Ping 안내가 실제 전달과 요청 수락을 구분하게 한다(OpenAPI API-NT-01).
+- 원래 의도한 결과: 값 유형이 있는 실서버 응답에서 Contingency는 계정 없는 행에서 읽어 지금 상태·두 시나리오·차이에 보인다. Ping 뒤에는 발송을 요청했다고 안내한다.
+- 해결방법 제안: 집계 화면(`Aggregates.tsx`)과 같은 규칙으로, 값 유형이 있는 응답이면 Contingency는 `adjustmentOf`로 계정 없는 행에서 읽고, 계정 행에 Contingency가 들어 있지 않은 합계 줄은 감춘다. Ping 문구는 "발송을 요청했습니다"로 바꾼다.
+- 실제 해결방법: `Scenarios.tsx`에 `partOf`·`partsOf`를 두어 위 규칙을 지금 상태 표와 비교 표에 적용했다(값 유형이 없는 옛 응답·목 서버는 기존 동작 유지). `Submissions.tsx`의 Ping 성공 안내를 "Ping 발송을 요청했습니다. 실제 전달은 알림 Agent가 처리합니다."로 바꿨다.
+- 검증 결과: 실서버 모양의 비교 응답을 흉내 낸 시험과 바뀐 Ping 문구 시험을 먼저 써서 각각 실패(RED)를 확인했다. 수정 후 `npm run test:ci` 19개 파일 286개 통과(문장 96.58%·분기 86.12%·함수 96.9%·줄 98.07%), `npm run build` 통과(로컬 Node 26, CI는 Node 24). 실제 BE 브라우저 재확인은 하지 않았다.
+
+## 2026-11-26 · FE · 리마인드 설정 빈 칸이 0일로 저장됨
+- 관련 ID: CELL-204, UI-15, API-NT-03, FN-NT-02
+- 발생 현상: 설정 화면(UI-15)의 리마인드 일수 칸을 비우면 `Number('')`가 0이 되어 "Ping 직후 바로 리마인드"로 저장될 수 있었다. 또 화면의 "현재 회차 리마인드"는 회차 정책 값을 보여 줬지만 실제로 적용되는 값은 최신 정책 값이었고, 안내는 "다음 회차부터 적용"이었다(11/26 BE가 저장 즉시 적용으로 바꿈).
+- 대상: `design-fe/src/screens/Settings.tsx`와 시험(`screens.test.tsx`)
+- 목적: 빈 칸은 그 리마인드를 끄고, 화면이 실제 적용 값과 적용 시점을 보이게 한다.
+- 원래 의도한 결과: 빈 칸이면 `remind_after_days`·`remind_before_due_days` 키를 보내지 않아 BE가 그 리마인드를 끈다. 채운 칸은 1 이상의 정수만 저장한다. "현재 리마인드"는 최신 정책 값을 보이고, 안내는 "저장하면 1시간 안에 열린 회차에 적용됩니다"다.
+- 해결방법 제안: 빈 칸을 저장 요청에서 빼고, 저장 버튼 조건을 "빈 칸 또는 1 이상의 정수"로 바꾸며, 표시를 최신 정책 기준으로 바꾼다.
+- 실제 해결방법: 위 제안대로 고쳤다. 꺼진 리마인드는 "꺼짐"으로 표시한다.
+- 검증 결과: 시험 3개(저장·표시, 빈 칸이면 키 제외, 0·소수 차단)를 먼저 써서 RED 확인. 수정 후 `npm run test:ci` 288개 통과(문장 96.61%·분기 86.28%·함수 96.97%·줄 98.07%), `npm run build` 통과(로컬 Node 26). 로컬 부하(load 12)가 높을 때 이번 변경과 무관한 화면 시험 2~3개가 1초 대기 초과로 실패한 실행이 있었다(같은 코드로 다시 돌리면 통과). 실제 BE 확인은 BE CELL-204 반영 뒤에 한다.
