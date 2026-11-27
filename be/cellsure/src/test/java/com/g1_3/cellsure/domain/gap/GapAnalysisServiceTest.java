@@ -74,7 +74,7 @@ class GapAnalysisServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(cycleQueryRepository.findCycle(CYCLE_ID)).thenReturn(Optional.of(
-                new CycleResponse(CYCLE_ID, 2026, LocalDate.of(2026, 9, 1), 1L, null, "OPEN", AT, 1)));
+                new CycleResponse(CYCLE_ID, 2026, LocalDate.of(2026, 9, 1), 1L, null, "OPEN", null, null, AT, 1)));
     }
 
     @Test

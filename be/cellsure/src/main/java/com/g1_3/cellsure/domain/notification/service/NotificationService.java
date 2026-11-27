@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository;
+import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository.Decider;
 import com.g1_3.cellsure.domain.notification.entity.Notification;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.repository.NotificationRepository;
@@ -29,11 +32,33 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
+    private final AgentProposalRepository agentProposalRepository;
 
     public NotificationService(NotificationRepository notificationRepository,
-            OrganizationMemberRepository organizationMemberRepository) {
+            OrganizationMemberRepository organizationMemberRepository, AgentProposalRepository agentProposalRepository) {
         this.notificationRepository = notificationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
+        this.agentProposalRepository = agentProposalRepository;
+    }
+
+    /**
+     * Agent 제안이 생기면 확정할 수 있는 사람 전원에게 알린다(PingPong 계약 D). 부서 제안은 그 조직 활성 PRIMARY·BACKUP,
+     * 기획 제안은 활성 경영기획. Ping 수신 설정과 관계없이 보낸다(확정할 사람이 알아야 한다).
+     * 멱등키 agent_proposal:{제안}:{사용자}라 같은 제안으로 다시 불러도 늘지 않는다. 새로 만든 건수를 돌려준다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int requestAgentProposal(long agentProposalId, String kind, Long documentVersionId, OffsetDateTime now) {
+        List<Decider> deciders = agentProposalRepository.findDeciders(kind, documentVersionId);
+        Map<String, Decider> byKey = deciders.stream().collect(Collectors.toMap(
+                d -> "agent_proposal:" + agentProposalId + ":" + d.appUserId(), Function.identity(), (a, b) -> a));
+        Set<String> existing = notificationRepository.findByIdempotencyKeyIn(byKey.keySet()).stream()
+                .map(Notification::getIdempotencyKey).collect(Collectors.toSet());
+        List<Notification> created = byKey.entrySet().stream().filter(e -> !existing.contains(e.getKey()))
+                .map(e -> Notification.requestAgentProposal(agentProposalId, documentVersionId,
+                        e.getValue().organizationMemberId(), e.getValue().appUserId(), e.getKey(), now))
+                .toList();
+        notificationRepository.saveAll(created);
+        return created.size();
     }
 
     /** 수신자는 그 조직의 활성 배정 중 Ping 수신을 켠 사람이다. 수신자 순서대로 돌려준다. */

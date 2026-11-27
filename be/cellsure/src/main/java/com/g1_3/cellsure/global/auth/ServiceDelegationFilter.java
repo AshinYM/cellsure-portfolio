@@ -47,6 +47,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 확정 이벤트 조회(CELL-200 Q4, 11/26 PM): 알림 전용이 아닌 서비스 키는 GET /api/v1/agent-proposals/events를
  * 사용자 대신 없이 부를 수 있다. AX가 사람이 FE에서 확정한 제안을 알아 A2A 후속을 보내기 위해서다.
  * 내용 없이 ID·종류·결과만 돌려준다. 사람 세션은 SecurityConfig가 역할로 막는다(403).
+ *
+ * 실행 전용 키(PingPong 계약 C, API-AX-10·11, 11/27 PM): cellsure.auth.agent-run-services에 적힌 이름의 키는
+ * Agent 실행 요청 큐 읽기와 결과 기록 두 경로만 쓴다. 사용자를 대신하지 않는다. 다른 서비스 키는 이 두 경로를 쓸 수 없다(403).
  */
 class ServiceDelegationFilter extends OncePerRequestFilter {
 
@@ -61,6 +64,12 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
             Pattern.compile("^/api/v1/notifications/[0-9]+/delivery$");
     /** 알림 중계기에게만 주는 권한. 알림 중계 경로는 이 권한만 들어온다(SecurityConfig). */
     static final String RELAY_ROLE = "NOTIFICATION_RELAY";
+
+    static final String AGENT_RUN_QUEUE_PATH = "/api/v1/agent-runs/queue";
+    static final String AGENT_RUN_RESULT_PATH = "/api/v1/agent-runs/*/result";
+    private static final Pattern AGENT_RUN_RESULT_PATTERN = Pattern.compile("^/api/v1/agent-runs/[0-9]+/result$");
+    /** Agent 실행기에게만 주는 권한. 큐·결과 경로는 이 권한만 들어온다(SecurityConfig). */
+    static final String AGENT_RUN_ROLE = "AGENT_RUN_WORKER";
 
     static final String EVENTS_PATH = "/api/v1/agent-proposals/events";
     /** 확정 이벤트를 읽는 서비스에게만 주는 권한(SecurityConfig). */
@@ -79,15 +88,21 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
     record ProposalEventReader(String service) {
     }
 
+    /** Agent 실행기(PingPong 계약 C). 사용자가 아니므로 AuthenticatedUser가 아니다(@CurrentUserId를 쓰는 API는 401). */
+    record AgentRunWorker(String service) {
+    }
+
     private final Map<String, byte[]> keyHashes;
     private final Set<String> notificationServices;
+    private final Set<String> agentRunServices;
     private final AppUserRepository users;
     private final JsonMapper jsonMapper;
 
-    ServiceDelegationFilter(Map<String, byte[]> keyHashes, Set<String> notificationServices, AppUserRepository users,
-            JsonMapper jsonMapper) {
+    ServiceDelegationFilter(Map<String, byte[]> keyHashes, Set<String> notificationServices,
+            Set<String> agentRunServices, AppUserRepository users, JsonMapper jsonMapper) {
         this.keyHashes = Map.copyOf(keyHashes);
         this.notificationServices = Set.copyOf(notificationServices);
+        this.agentRunServices = Set.copyOf(agentRunServices);
         this.users = users;
         this.jsonMapper = jsonMapper;
     }
@@ -110,18 +125,43 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
 
     /** "이름,이름". 등록된 서비스 키 이름이어야 한다(오타로 알림 중계가 조용히 꺼지지 않게). */
     static Set<String> parseNotificationServices(String config, Map<String, byte[]> keys) {
+        return parseServiceNames("cellsure.auth.notification-services", config, keys);
+    }
+
+    /** "이름,이름". 실행 전용 키(CELLSURE_AGENT_RUN_SERVICES). 알림 전용 키와 겹치면 시작하지 않는다(한 키는 한 일만). */
+    static Set<String> parseAgentRunServices(String config, Map<String, byte[]> keys, Set<String> notificationServices) {
+        Set<String> names = parseServiceNames("cellsure.auth.agent-run-services", config, keys);
+        names.stream().filter(notificationServices::contains).findFirst().ifPresent(name -> {
+            throw new IllegalStateException("'" + name + "'는 알림 전용 키와 실행 전용 키에 함께 있을 수 없습니다.");
+        });
+        return names;
+    }
+
+    private static Set<String> parseServiceNames(String setting, String config, Map<String, byte[]> keys) {
         Set<String> names = new LinkedHashSet<>();
         for (String name : config.split(",")) {
             if (name.isBlank()) {
                 continue;
             }
             if (!keys.containsKey(name.strip())) {
-                throw new IllegalStateException("cellsure.auth.notification-services의 '" + name.strip()
+                throw new IllegalStateException(setting + "의 '" + name.strip()
                         + "'는 cellsure.auth.service-keys에 없는 이름입니다.");
             }
             names.add(name.strip());
         }
         return names;
+    }
+
+    /** 실행기 두 경로(메서드까지 맞아야 한다) */
+    static boolean isAgentRunWorkerRequest(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return (HttpMethod.GET.matches(request.getMethod()) && AGENT_RUN_QUEUE_PATH.equals(uri))
+                || (HttpMethod.POST.matches(request.getMethod()) && AGENT_RUN_RESULT_PATTERN.matcher(uri).matches());
+    }
+
+    /** 경로만 보고 실행기 경로인지(메서드 무관). 다른 키가 메서드를 바꿔 들어오는 것도 막는다. */
+    static boolean isAgentRunWorkerPath(String uri) {
+        return AGENT_RUN_QUEUE_PATH.equals(uri) || AGENT_RUN_RESULT_PATTERN.matcher(uri).matches();
     }
 
     /** 알림 중계 두 경로(메서드까지 맞아야 한다) */
@@ -166,6 +206,14 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
             reject(response, ErrorCode.FORBIDDEN, "알림 전용 서비스 키가 아닙니다.");
             return;
         }
+        if (agentRunServices.contains(service.get())) {
+            agentRunWorker(request, response, chain, service.get());
+            return;
+        }
+        if (isAgentRunWorkerPath(request.getRequestURI())) {
+            reject(response, ErrorCode.FORBIDDEN, "실행 전용 서비스 키가 아닙니다.");
+            return;
+        }
         if (EVENTS_PATH.equals(request.getRequestURI())) {
             events(request, response, chain, service.get());
             return;
@@ -204,6 +252,23 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
         log.info("알림 중계: service={} {} {}", service, request.getMethod(), request.getRequestURI());
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 new NotificationRelay(service), null, List.of(new SimpleGrantedAuthority("ROLE_" + RELAY_ROLE))));
+        chain.doFilter(request, response);
+    }
+
+    /** 실행 전용 키: 큐 읽기·결과 기록 두 경로만, 사용자 대신 없이 */
+    private void agentRunWorker(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
+            String service) throws ServletException, IOException {
+        if (!isAgentRunWorkerRequest(request)) {
+            reject(response, ErrorCode.FORBIDDEN, "실행 전용 서비스 키는 Agent 실행 큐·결과 기록만 할 수 있습니다.");
+            return;
+        }
+        if (request.getHeader(USER_HEADER) != null) {
+            reject(response, ErrorCode.FORBIDDEN, "Agent 실행기는 사용자를 대신하지 않습니다.");
+            return;
+        }
+        log.info("Agent 실행기: service={} {} {}", service, request.getMethod(), request.getRequestURI());
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                new AgentRunWorker(service), null, List.of(new SimpleGrantedAuthority("ROLE_" + AGENT_RUN_ROLE))));
         chain.doFilter(request, response);
     }
 

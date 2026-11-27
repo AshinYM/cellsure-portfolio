@@ -261,3 +261,43 @@
 - 해결방법 제안: ① BE가 FE 키 `remind_after_days`를 읽도록 맞춤(DB에 이미 그 키로 저장됨, OpenAPI는 키 미정) ② FE가 BE 키로 저장하도록 바꿈. ①을 선택. 스케줄러 켜기는 Infra에 배포 환경변수 요청
 - 실제 해결방법: `ReminderRule`의 키를 `remind_after_days`로 변경. `remind_before_due_days`는 원래 일치. 스케줄러 설정은 Infra 요청(코드 변경 없음)
 - 검증 결과: `ReminderRuleTest`·`ReminderServiceTest`를 FE 키로 바꿔 4건 실패(RED) 확인 후 수정해 통과. `./gradlew test` 567건 실패 0. 배포 환경에서 스케줄러를 켠 뒤 실제 REMINDER 기록은 아직 확인하지 않음
+
+## 2026-11-27 · BE · 업로드가 엑셀 해석·원본 저장 동안 원장 잠금을 잡고 있음
+- 관련 ID: API-UP-03, FN-UP-01·05, FR-M2-01~04, ERD README 9장(원장 단위 잠금), CELL-210
+- 발생 현상: 업로드 트랜잭션이 원장 행을 `SELECT … FOR UPDATE`로 잠근 뒤 엑셀 해석(POI)까지 하고, 원본 저장(S3)도 같은 트랜잭션 안에서 함. 합성 S02 첨부1 파일(약 630KB) 10건 측정에서 원장 잠금 유지가 평균 364ms로 업로드 전체(372ms)와 거의 같음. 그동안 같은 원장의 승인·반려·다른 업로드가 기다리고 DB 연결도 붙잡힘
+- 대상: `UploadService.acceptInTransaction`, `WorkbookLoadService`
+- 목적: 업로드 한 건을 원자적으로 적재하되 잠금 구간은 DB 쓰기로만 한정
+- 원래 의도한 결과: 해석·S3 전송은 잠금 밖, 파일·버전·적재·감사 기록은 한 트랜잭션으로 함께 커밋
+- 해결방법 제안: `WorkbookLoadService`를 해석(`prepare`, 읽기만)과 적재(`store`, 트랜잭션)로 나누고, 업로드는 해석 → S3 저장 → 트랜잭션(파일·버전·적재·감사) 순서로 실행. 기존 `load`는 두 단계를 이어 부르도록 남겨 다른 호출부를 유지
+- 실제 해결방법: 제안대로 구현. 형식 오류(UPLOAD_BLOCKED)·해석 불가 파일은 이제 원본을 저장하기 전에 끝남. 트랜잭션 실패 시 저장한 원본을 지우는 동작은 유지
+- 검증 결과: `UploadTransactionBoundaryIntegrationTest.엑셀_해석과_원본_저장은_원장을_잠그는_업로드_트랜잭션_밖에서_한다` RED(두 단계 모두 트랜잭션 안) 확인 후 통과. 같은 S02 파일 10건 재측정 원장 잠금 유지 평균 364ms → 98ms(-73%), 업로드 전체 372ms → 383ms(측정 오차 범위). `./gradlew test` 597건 실패 0·9건 건너뜀
+
+## 2026-11-27 · BE · 원본 내려받기가 S3를 읽는 동안 DB 연결을 붙잡음
+- 관련 ID: API-SY-03, FR-M8-05, CELL-210
+- 발생 현상: `GET /api/v1/versions/{id}/source`가 S3에서 파일을 읽는 동안 Hikari 활성 연결이 1개. 원인 두 가지: ① `SourceService` 클래스 전체에 `@Transactional(readOnly = true)` ② `spring.jpa.open-in-view` 기본값(켜짐)으로 요청 끝까지 연결 유지. S3가 느리면 동시 내려받기 몇 건으로 연결 풀(기본 10개)이 바닥나 다른 API까지 멈출 수 있음
+- 대상: `SourceService`, `application.yaml`
+- 목적: 권한 확인과 메타데이터 조회만 DB를 쓰고, 파일 전송은 연결 없이 하기
+- 원래 의도한 결과: S3 읽기 중 활성 DB 연결 0
+- 해결방법 제안: `SourceService`의 클래스 단위 트랜잭션 제거(읽는 버전·파일 행은 바뀌지 않아 묶을 필요 없음), `open-in-view: false`(엔티티에 지연 로딩 연관관계가 없어 영향 없음)
+- 실제 해결방법: 제안대로 둘 다 적용. 트랜잭션만 빼고 open-in-view를 켜 두면 여전히 연결 1개를 붙잡는 것을 확인해 둘 다 필요함을 확인
+- 검증 결과: `UploadTransactionBoundaryIntegrationTest.원본을_읽는_동안에는_DB_연결을_붙잡지_않는다` RED(활성 1) 확인 후 통과. `SPRING_JPA_OPEN_IN_VIEW=true`로 다시 돌리면 실패하는 것도 확인. `./gradlew test` 597건 실패 0
+
+## 2026-11-27 · BE · 제출 현황 조회가 제출 대상마다 소명·갭을 따로 조회(N+1)
+- 관련 ID: API-CY-04(제출 현황), UI-08, CELL-210
+- 발생 현상: `SubmissionService.list`가 대상마다 현재 버전의 소명·최근 파싱 실행·갭 비교·갭 셀을 각각 조회. 합성 데이터에서 대상 1개 SQL 11개, 3개 19개(대상당 4개씩 증가). 회차 대상 60개면 약 247개
+- 대상: `SubmissionService.assemble`, `ParsedDataQueryRepository`, `GapReasonRepository`, `GapComparisonRepository`
+- 목적: 대상 수와 무관하게 정해진 횟수로 제출 현황을 조립
+- 원래 의도한 결과: 대상이 늘어도 SQL 수가 같음. 응답 내용·순서는 기존과 같음
+- 해결방법 제안: 현재 버전 ID를 모아 소명·최근 성공 실행(`distinct on`)·갭 비교·갭 셀을 한 번씩 묶어 조회하고 버전별로 나눔
+- 실제 해결방법: 제안대로 구현. 묶음 조회 메서드 3개 추가(`findByDocumentVersionIdInOrderByIdAsc`, `findLatestSucceededParseRunIds`, `findByCurrentParseRunIdInOrderByIdAsc`). 상태 필터로 빠지는 대상의 소명·갭은 조회하지 않음
+- 검증 결과: `SubmissionQueryCountIntegrationTest`(시험용 SQL 계수기 `SqlStatementCounter`) RED(11 대 19) 확인 후 통과(11 대 11). 기존 `SubmissionServiceTest`·`UploadIntegrationTest` 통과. `./gradlew test` 597건 실패 0
+
+## 2026-11-27 · BE · 업로드 뒤 갭 계산이 예상 못 한 오류로 실패하면 원인이 로그에 남지 않음
+- 관련 ID: API-UP-03, FN-GA-01, CELL-210
+- 발생 현상: 갭 계산 실패를 모두 `log.warn("… 원인={}", e.getMessage())`로만 남겨 NPE 같은 오류는 `원인=null`이 되고 예외 종류·스택이 사라짐
+- 대상: `UploadService.calculateGaps`
+- 목적: 업로드는 성공으로 두되, 갭 계산 실패 원인을 운영 로그로 추적
+- 원래 의도한 결과: 업무 예외(갭 기준 없음 등)는 안내문만, 그 밖의 예외는 종류와 스택까지 로그에 남음
+- 해결방법 제안: `BusinessException`과 그 밖의 `RuntimeException`을 나눠 잡고, 후자는 예외 객체를 함께 `log.error`
+- 실제 해결방법: 제안대로 구현. 업로드 성공 처리는 그대로
+- 검증 결과: `UploadServiceTest.갭_계산이_예상하지_못한_오류로_실패하면_예외_종류와_스택을_로그에_남기고_업로드는_성공한다` RED 확인 후 통과. `./gradlew test` 597건 실패 0

@@ -76,45 +76,83 @@ public class WorkbookLoadService {
         }
     }
 
+    /**
+     * 적재 전에 해석까지 마친 파일. 업로드는 이것을 원장 잠금 트랜잭션 밖에서 만들고 {@link #store}만 트랜잭션 안에서 부른다.
+     * 내용은 이 패키지 밖에 드러내지 않는다.
+     */
+    public static final class Prepared {
+
+        private final long templateRevisionId;
+        private final OffsetDateTime startedAt;
+        private final List<NormalizedRows.Row> rows;
+        private final List<ParseWarning> warnings;
+        private final LongFunction<Map<String, Long>> insertSheets;
+
+        private Prepared(long templateRevisionId, OffsetDateTime startedAt, List<NormalizedRows.Row> rows,
+                List<ParseWarning> warnings, LongFunction<Map<String, Long>> insertSheets) {
+            this.templateRevisionId = templateRevisionId;
+            this.startedAt = startedAt;
+            this.rows = List.copyOf(rows);
+            this.warnings = List.copyOf(warnings);
+            this.insertSheets = insertSheets;
+        }
+    }
+
+    /** 기존 버전에 다시 적재할 때(시험·샘플 대조). 업로드는 {@link #prepare}와 {@link #store}를 나눠 부른다. */
     @Transactional
     public LoadResult load(long documentVersionId, long templateRevisionId, InputStream file) {
         Integer throughMonth = repository.findVersion(documentVersionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
                 .actualThroughMonth();
+        return store(documentVersionId, prepare(templateRevisionId, throughMonth, file));
+    }
+
+    /**
+     * 파일을 양식 설정대로 해석하고 정규화한다. DB는 읽기만 하므로(양식 설정·조직 코드) 트랜잭션 없이 부른다.
+     * 해석할 수 없거나(UNREADABLE_FILE) 형식 오류로 막히면(UPLOAD_BLOCKED) 여기서 끝난다.
+     */
+    public Prepared prepare(long templateRevisionId, Integer throughMonth, InputStream file) {
         String mappingRules = repository.findMappingRules(templateRevisionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         OffsetDateTime startedAt = OffsetDateTime.now(clock);
         return switch (TemplateLayout.templateKey(mappingRules)) {
             case Attachment2Layout.TEMPLATE_KEY -> {
                 Attachment2Layout layout = Attachment2Layout.fromJson(mappingRules);
-                yield loadParseOnly(documentVersionId, templateRevisionId, file, startedAt, layout,
+                yield prepareParseOnly(templateRevisionId, file, startedAt, layout,
                         (workbook, warnings) -> Attachment2Reader.read(layout, workbook, warnings));
             }
             case Attachment3Layout.TEMPLATE_KEY -> {
                 Attachment3Layout layout = Attachment3Layout.fromJson(mappingRules);
-                yield loadParseOnly(documentVersionId, templateRevisionId, file, startedAt, layout,
+                yield prepareParseOnly(templateRevisionId, file, startedAt, layout,
                         (workbook, warnings) -> Attachment3Reader.read(layout, workbook, warnings));
             }
-            default -> loadAttachment1(documentVersionId, templateRevisionId, file, startedAt,
-                    TemplateLayout.fromJson(mappingRules), throughMonth);
+            default -> prepareAttachment1(templateRevisionId, file, startedAt, TemplateLayout.fromJson(mappingRules),
+                    throughMonth);
         };
     }
 
-    private LoadResult loadAttachment1(long documentVersionId, long templateRevisionId, InputStream file,
-            OffsetDateTime startedAt, TemplateLayout layout, Integer throughMonth) {
+    /** 해석한 결과를 한 파싱 실행으로 적재한다. 호출한 쪽의 트랜잭션(업로드)에 함께 묶인다. */
+    @Transactional
+    public LoadResult store(long documentVersionId, Prepared prepared) {
+        return insert(documentVersionId, prepared.templateRevisionId, prepared.startedAt, prepared.rows,
+                prepared.warnings, prepared.insertSheets);
+    }
+
+    private Prepared prepareAttachment1(long templateRevisionId, InputStream file, OffsetDateTime startedAt,
+            TemplateLayout layout, Integer throughMonth) {
         ParsedWorkbook parsed = parser.parse(layout, file, throughMonth);
         requireTemplateSheets(parsed.sheets());
         List<ParseWarning> warnings = new ArrayList<>(parsed.warnings());
         Map<String, Long> organizationIds = repository.findOrganizationIds(NormalizedRows.divisionCodes(parsed.rows()));
         List<NormalizedRows.Row> rows = NormalizedRows.of(layout, parsed.rows(), organizationIds, warnings);
         requireNotBlocked(warnings);
-        return store(documentVersionId, templateRevisionId, startedAt, rows, warnings,
+        return new Prepared(templateRevisionId, startedAt, rows, warnings,
                 parseRunId -> insertSheets(parseRunId, layout, parsed));
     }
 
     /** 첨부2·3은 승인 흐름이 없어 조직 대조 없이 시트의 줄을 그대로 적재한다(CELL-91, FR-E1-01·04). */
-    private LoadResult loadParseOnly(long documentVersionId, long templateRevisionId, InputStream file,
-            OffsetDateTime startedAt, Object layout, BiFunction<Workbook, List<ParseWarning>, FormCells.Read> reader) {
+    private Prepared prepareParseOnly(long templateRevisionId, InputStream file, OffsetDateTime startedAt,
+            Object layout, BiFunction<Workbook, List<ParseWarning>, FormCells.Read> reader) {
         List<ParseWarning> warnings = new ArrayList<>();
         FormCells.Read read;
         try (Workbook workbook = WorkbookParser.open(file)) {
@@ -123,7 +161,7 @@ public class WorkbookLoadService {
             throw new UncheckedIOException(e);
         }
         requireTemplateSheets(read.sheets());
-        return store(documentVersionId, templateRevisionId, startedAt, read.rows(), warnings,
+        return new Prepared(templateRevisionId, startedAt, read.rows(), warnings,
                 parseRunId -> read.sheets().stream().collect(Collectors.toMap(ReadSheet::name, sheet -> repository
                         .insertVersionSheet(parseRunId, sheet.name(), sheet.order(), DETAIL, layout, sheet.display()))));
     }
@@ -139,7 +177,7 @@ public class WorkbookLoadService {
         }
     }
 
-    private LoadResult store(long documentVersionId, long templateRevisionId, OffsetDateTime startedAt,
+    private LoadResult insert(long documentVersionId, long templateRevisionId, OffsetDateTime startedAt,
             List<NormalizedRows.Row> rows, List<ParseWarning> warnings, LongFunction<Map<String, Long>> insertSheets) {
         // 인식률(D-08) = 후보 칸 가운데 조직·계정·기간·단위를 확정한 칸 / 후보 칸. 후보가 아닌 칸도 적재는 한다.
         List<NormalizedRows.Cell> candidates = rows.stream().flatMap(row -> row.cells().stream())

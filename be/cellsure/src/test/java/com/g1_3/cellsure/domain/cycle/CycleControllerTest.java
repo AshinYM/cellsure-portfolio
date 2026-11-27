@@ -13,6 +13,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.g1_3.cellsure.domain.cycle.controller.CycleController;
+import com.g1_3.cellsure.domain.cycle.service.CycleCloseService;
 import com.g1_3.cellsure.domain.cycle.service.CycleService;
 import com.g1_3.cellsure.global.auth.ApiControllerTest;
 import com.g1_3.cellsure.global.response.CursorPage;
@@ -22,6 +23,9 @@ class CycleControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @MockitoBean
+    CycleCloseService cycleCloseService;
 
     @MockitoBean
     CycleService cycleService;

@@ -1,21 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<!-- AX 알림 중계(CELL-205, API-NT-04·05). 받는 사람은 organization_members → app_users, 조직 이름은 버전의 원장 조직이다. -->
+<!-- AX 알림 중계(CELL-205, API-NT-04·05). 받는 사람은 조직 배정(organization_members → app_users)이 있으면 그 사람,
+     없으면 recipient_app_user_id(경영기획 제안 알림, V4). 조직 이름은 버전의 원장 조직이며 버전이 없으면 null이다. -->
 <mapper namespace="com.g1_3.cellsure.domain.notification.repository.NotificationRelayRepository">
 
     <sql id="delivery">
         select n.notification_id, n.notification_kind, n.notification_status, n.notification_attempt_count,
                n.notification_scheduled_at, n.notification_sent_at, n.notification_row_version, n.document_version_id,
-               o.organization_name,
+               n.agent_proposal_id, o.organization_name,
                u.app_user_id as recipient_app_user_id, u.app_user_email as recipient_email,
                u.app_user_display_name as recipient_display_name,
-               (u.app_user_active and m.organization_member_active) as recipient_active
+               (u.app_user_active and coalesce(m.organization_member_active, true)) as recipient_active
         from notifications n
-        join organization_members m on m.organization_member_id = n.organization_member_id
-        join app_users u on u.app_user_id = m.app_user_id
-        join document_versions v on v.document_version_id = n.document_version_id
-        join ledgers l on l.ledger_id = v.ledger_id
-        join organizations o on o.organization_id = l.organization_id
+        left join organization_members m on m.organization_member_id = n.organization_member_id
+        join app_users u on u.app_user_id = coalesce(m.app_user_id, n.recipient_app_user_id)
+        left join document_versions v on v.document_version_id = n.document_version_id
+        left join ledgers l on l.ledger_id = v.ledger_id
+        left join organizations o on o.organization_id = l.organization_id
     </sql>
 
     <select id="lockDue" resultType="long" flushCache="true" useCache="false">
