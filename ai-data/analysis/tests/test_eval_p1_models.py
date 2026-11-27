@@ -518,3 +518,23 @@ def test_v2d_holdout_execute_uses_prod_defaults_and_enforces_hashes_and_single_r
     # 2회차 재실행 차단
     with pytest.raises(ValueError, match="이미 기록되어 있습니다"):
         evaluator.run_v2d_holdout_execute(v2d_path, v2_dataset, use_mock=True)
+
+
+def test_verify_eval_dir_hashes_accepts_custom_required_files_and_manifest(tmp_path):
+    (tmp_path / "cases.json").write_text("[]\n", encoding="utf-8")
+    (tmp_path / "expected.json").write_text("[]\n", encoding="utf-8")
+    h_cases = hashlib.sha256((tmp_path / "cases.json").read_bytes()).hexdigest()
+    h_exp = hashlib.sha256((tmp_path / "expected.json").read_bytes()).hexdigest()
+    manifest = tmp_path / "MANIFEST.sha256"
+    manifest.write_text(f"{h_cases}  cases.json\n{h_exp}  expected.json\n", encoding="utf-8")
+
+    parsed = evaluator.parse_sha256_manifest(manifest)
+    assert parsed == {"cases.json": h_cases, "expected.json": h_exp}
+
+    evaluator.verify_eval_dir_hashes(tmp_path, parsed, required_files=("cases.json", "expected.json"))
+
+    with pytest.raises(ValueError, match="필수 파일"):
+        evaluator.verify_eval_dir_hashes(tmp_path, parsed, required_files=("cases.json",))
+
+    with pytest.raises(ValueError, match="1개 이상"):
+        evaluator.verify_eval_dir_hashes(tmp_path, parsed, required_files=())
