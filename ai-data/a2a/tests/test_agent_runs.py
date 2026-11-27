@@ -37,9 +37,15 @@ class FakeBe:
                     r.update(status="FAILED", error_code="MAX_ATTEMPTS")
                     continue
                 r.update(status="RUNNING", locked_at=self.now, attempt_count=r["attempt_count"] + 1)
-                out.append({k: r[k] for k in ("agent_run_id", "agent_run_kind", "requester_app_user_id",
-                                              "document_version_id", "collection_cycle_id", "message",
-                                              "parent_agent_run_id", "attempt_count")})
+                item = {k: r[k] for k in ("agent_run_id", "agent_run_kind", "requester_app_user_id",
+                                         "document_version_id", "collection_cycle_id", "message",
+                                         "parent_agent_run_id", "attempt_count")}
+                turns = []
+                parent = self.rows.get(r["parent_agent_run_id"])
+                while parent and parent["requester_app_user_id"] == r["requester_app_user_id"] and len(turns) < 6:
+                    turns.append({"message": parent["message"], "reply_text": parent.get("reply_text")})
+                    parent = self.rows.get(parent["parent_agent_run_id"])
+                out.append({**item, "history": list(reversed(turns))})
         return out
 
     def result(self, run_id, body):
@@ -48,7 +54,7 @@ class FakeBe:
         row = self.rows[str(run_id)]
         if row["status"] in ("SUCCEEDED", "FAILED"):
             raise ApiError(409, "CONFLICT", "이미 끝난 실행")
-        row.update(status=body["status"], error_code=body.get("error_code"))
+        row.update(status=body["status"], error_code=body.get("error_code"), reply_text=body.get("reply_text"))
         self.results.append((str(run_id), body))
 
 
@@ -82,7 +88,7 @@ class SuccessTest(unittest.TestCase):
         self.assertEqual(counts["SUCCEEDED"], 1)
         run_id, body = be.results[0]
         self.assertEqual((run_id, body), ("1", {"status": "SUCCEEDED", "reply_text": "초안입니다",
-                                               "agent_proposal_ids": [41, 42]}))
+                                               "agent_proposal_ids": [41, 42], "attempt_count": 1}))
 
     def test_한_번에_limit_건만_가져간다(self):
         be = FakeBe()
@@ -122,21 +128,34 @@ class HistoryTest(unittest.TestCase):
 
         w = worker(be, execute)
         be.add(1, message="열린 회차?")
+        self.assertEqual(go(w)["SUCCEEDED"], 1)
         be.add(2, message="그 중 미제출?", parent="1")
+        self.assertEqual(go(w)["SUCCEEDED"], 1)
         be.add(3, message="원인도 알려줘", parent="2")
-        self.assertEqual(go(w)["SUCCEEDED"], 3)
+        self.assertEqual(go(w)["SUCCEEDED"], 1)
         self.assertEqual(histories[-1], [("열린 회차?", "답 1"), ("그 중 미제출?", "답 2")])
 
-    def test_이력이_없거나_다른_사용자면_실행_전에_실패한다(self):
+    def test_새_워커도_BE가_준_이력을_사용한다(self):
+        be = FakeBe()
+        be.add(1, message="이전 질문")
+        go(worker(be, done("이전 답")))
+        be.add(2, parent="1")
+        seen = []
+
+        async def execute(run, history):
+            seen.extend(history)
+            return {"reply_text": "새 답", "agent_proposal_ids": []}
+
+        self.assertEqual(go(worker(be, execute))["SUCCEEDED"], 1)
+        self.assertEqual(seen, [("이전 질문", "이전 답")])
+
+    def test_BE가_이력을_주지_않으면_실행_전에_실패한다(self):
         be = FakeBe()
         be.add(1)
         go(worker(be, done()))
-        be.add(2, parent="1")
-        w = worker(be, done())
-        self.assertEqual(go(w)["FAILED"], 1)
+        be.add(2, parent="1", user="9")
+        self.assertEqual(go(worker(be, done()))["FAILED"], 1)
         self.assertEqual(be.results[-1][1]["error_code"], "HISTORY_UNAVAILABLE")
-        be.add(3, user="9", parent="2")
-        self.assertEqual(go(w)["FAILED"], 1)
 
     def test_대화_깊이에_상한이_있다(self):
         be = FakeBe()
@@ -228,6 +247,24 @@ class FailureTest(unittest.TestCase):
         be.fail_result = ApiError(503, "UNAVAILABLE", "")
         counts = go(worker(be, done()))
         self.assertEqual(counts["UNREPORTED"], 2)
+
+    def test_결과_재전송은_새_시도_번호를_쓰고_Agent를_다시_부르지_않는다(self):
+        be = FakeBe()
+        be.add(1)
+        be.fail_result = ApiError(503, "UNAVAILABLE", "")
+        calls = []
+
+        async def execute(run, history):
+            calls.append(run["agent_run_id"])
+            return {"reply_text": "같은 답", "agent_proposal_ids": []}
+
+        w = worker(be, execute)
+        self.assertEqual(go(w)["UNREPORTED"], 1)
+        be.fail_result = None
+        be.now += LOCK_SECONDS + 1
+        self.assertEqual(go(w)["SUCCEEDED"], 1)
+        self.assertEqual(calls, ["1"])
+        self.assertEqual(be.results[0][1]["attempt_count"], 2)
 
     def test_모르는_종류는_실행기가_거절한_대로_FAILED(self):
         be = FakeBe()

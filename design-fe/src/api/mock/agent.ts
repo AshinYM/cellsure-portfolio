@@ -1,5 +1,5 @@
 // 목 서버의 Agent 제안(API-AX-02~05)·실행 요청(API-AX-07~09)·회차 마감(API-SY-05·06).
-// 계약 출처: .handoff/BE_PingPong_계약_구현지시_20261127.md 3장(11/27 PM 승인). BE가 구현하면 실제 응답과 다시 맞춘다.
+// 계약 출처: cellsure-openapi.yaml 및 BE의 PingPong 계약.
 import { CYCLE_STATUS, REVIEW_ACTION, WORKFLOW } from '../../domain/codes'
 import type { AgentRun, AgentRunKind, CycleWithClosing } from '../agent'
 import type * as S from '../schema'
@@ -98,13 +98,25 @@ function executeReview(db: Db, me: S.User, proposal: S.AgentProposal, content: s
   return { status: 'CONFIRMED', result: { document_version_workflow_status: approve ? WORKFLOW.APPROVED : WORKFLOW.REJECTED } }
 }
 
+function hasAggregateBlockers(db: Db, cycleId: string): boolean {
+  return db.targets.filter((target) => target.collection_cycle_id === cycleId).some((target) => {
+    const versions = db.versions
+      .filter((version) => version.cycle_target_id === target.cycle_target_id && version.document_version_workflow_status !== WORKFLOW.SUPERSEDED)
+      .toSorted((left, right) => right.document_version_version_no - left.document_version_version_no)
+    const latest = versions[0]?.document_version_workflow_status
+    return latest !== WORKFLOW.APPROVED
+      && !(latest === WORKFLOW.REJECTED && versions.some((version) => version.document_version_workflow_status === WORKFLOW.APPROVED))
+  })
+}
+
 function executeAggregate(db: Db, me: S.User, proposal: S.AgentProposal): Execution {
   if (proposal.agent_proposal_payload.decision !== 'CONFIRM') return { status: 'CONFIRMED', result: { recorded_only: true } }
   const cycle = db.cycles.find((c) => c.collection_cycle_id === proposal.collection_cycle_id)
   if (!cycle) return failed('NOT_FOUND', '회차를 찾을 수 없습니다.')
-  if (cycle.collection_cycle_status === CYCLE_STATUS.CLOSED) return failed('CYCLE_CLOSED', CYCLE_CLOSED)
+  if (cycle.collection_cycle_status === CYCLE_STATUS.CLOSED) return failed('CONFLICT', CYCLE_CLOSED)
+  if (hasAggregateBlockers(db, cycle.collection_cycle_id)) return failed('CONFLICT', '확정을 막는 제출 대상이 있습니다. 현재 제출 상태를 확인해 주세요.')
   setCycleStatus(db, cycle, me, true)
-  return { status: 'CONFIRMED', result: { collection_cycle_status: CYCLE_STATUS.CLOSED } }
+  return { status: 'CONFIRMED', result: { collection_cycle_id: cycle.collection_cycle_id, collection_cycle_status: CYCLE_STATUS.CLOSED } }
 }
 
 function execute(db: Db, me: S.User, proposal: S.AgentProposal, content: string): Execution {
@@ -204,7 +216,9 @@ function proposalFromRun(db: Db, run: AgentRun): S.AgentProposal | null {
   const payload: Record<string, unknown> =
     kind === 'SUBMIT_REASON' ? { document_version_id: run.document_version_id, content: '(목) 요청하신 내용을 반영한 소명 초안입니다.', gap_cell_ids: version ? gapsOf(db, version).gaps.slice(0, 2).map((g) => g.gap_cell_id) : [] }
     : kind === 'REVIEW_DECISION' ? { document_version_id: run.document_version_id, decision: 'APPROVE', content: '(목) 소명이 금액과 방향에 맞아 승인을 제안합니다.', criteria: { amount_match: { met: true, evidence: ['(목) 갭 금액과 소명 금액 일치'] }, all_gaps_linked: false } }
-    : { collection_cycle_id: run.collection_cycle_id, decision: 'CONFIRM', content: '(목) 승인 대기 제출이 없어 집계 확정을 제안합니다.' }
+    : run.collection_cycle_id && hasAggregateBlockers(db, run.collection_cycle_id)
+      ? { collection_cycle_id: run.collection_cycle_id, decision: 'HOLD', content: '(목) 확정을 막는 제출이 있어 보류를 제안합니다.' }
+      : { collection_cycle_id: run.collection_cycle_id, decision: 'CONFIRM', content: '(목) 승인 대기 제출이 없어 집계 확정을 제안합니다.' }
   return {
     agent_proposal_id: nextKey('prop', db.agentProposals.map((p) => p.agent_proposal_id)), agent_proposal_kind: kind, agent_proposal_status: 'PENDING', owner_app_user_id: run.requester_app_user_id,
     agent_proposal_proposed_by: 'ax/agent', agent_proposal_summary: `${REPLY[run.agent_run_kind].split('.')[0]}(요청 ${run.agent_run_id})`, document_version_id: run.document_version_id, collection_cycle_id: run.collection_cycle_id,

@@ -59,12 +59,12 @@ docker run --rm cellsure-ax:local gateway                       # 서비스 하�
 
 ## 배포 순서(12/3)
 
-1. **BE 먼저**: BE 계약(CELL-200 PingPong, `.handoff` 지시서 3장) 구현이 캠퍼스 BE에 올라 있어야 한다. 백업 → Flyway V4 → BE 배포 → Secret 순서(BE 담당 PR 본문).
+1. **BE 먼저**: BE의 CELL-200 PingPong 계약과 실행 시도 번호·대화 이력 후속 계약이 캠퍼스 BE에 올라 있어야 한다. 백업 → Flyway V4 → BE 배포 → Secret 순서(BE 담당 PR 본문).
 2. **Secret 두 개**를 만든다(`cellsure-ax-secrets`, `cellsure-be-service-keys`). BE Pod를 한 번 재시작하고 로그의 `서비스 대리 인증 켬: [...]`를 확인한다.
 3. **이미지**를 ECR에 `ax-<SHA>`로 게시하고 digest를 얻는다(`publish_image`·`deploy_campus`와 같은 방식, 수동).
 4. 복제본 0인 채로 `base`를 적용(PVC·ConfigMap·Service·NetworkPolicy·Deployment)한다.
 5. **가명 목록**: `bootstrap-job.yaml.example`의 이미지·`AX_BOOTSTRAP_USER_ID`를 채워 Job을 돌리고 완료를 확인한다. 부서 등록부는 엑셀(민감)이 필요해 Pod에서 직접 만든다(`kubectl cp`로 `/tmp`에 올려 `python -m cellsure_ax.departments`, 끝나면 삭제).
-6. `production` overlay로 복제본을 1로 올린다. 컨테이너 8개가 Ready인지(`mcp-intranet`은 놀고 있어도 Ready) 본다.
+6. `production` overlay로 복제본을 1로 올린다. 컨테이너 9개가 Ready인지(`mcp-intranet`은 놀고 있어도 Ready) 본다.
 7. 확인: `운영준비.md` 7절 표(서비스 키 범위·Gateway 가명화·알림 `log`). 알림을 `graph`로 바꾸는 것은 고객사 Entra 앱 등록 뒤다.
 
 ## 운영 Runbook

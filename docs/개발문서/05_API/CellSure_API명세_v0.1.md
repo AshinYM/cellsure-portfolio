@@ -672,7 +672,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `parse_run` | ParseRun | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르거나 회차가 닫혔으면 400 INVALID_REQUEST다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
+첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT이며 error.details[0].reason은 CYCLE_CLOSED다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
 상태 변화: 수락 전 손상·확장자 검사. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신 승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리, 1.4). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에 적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
@@ -3061,7 +3061,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 }
 ```
 
-조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 준비하고 처음에는 2026-09만 연다(CELL-137). 재실행은 기존 회차 상태를 보존한다. 이후 회차 생성·마감 관리는 TBD(D-14)이며 MVP 관리 API는 없다. 닫힌 회차에는 업로드할 수 없고 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).
+조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 준비하고 처음에는 2026-09만 연다(CELL-137). 재실행은 기존 회차 상태를 보존한다. 회차 생성은 TBD(D-14)다. 경영기획은 API-SY-05·06으로 회차를 마감하거나 다시 연다. 닫힌 회차에는 업로드할 수 없고 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).
 
 ### API-SY-02 제출 대상·소명 요청·반영본·알림 현황
 
@@ -4392,7 +4392,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-12) | 오래된 제출 승인 순서·최신 승인 선정. 동시 처리는 11/9 결정(원장 단위 잠금 + row_version, 1.4)으로 닫힘 | API-UP-*, API-RV-*, API-AG-* | FN-VE-01/RV-02; ERD README 9장 |
 | TBD(D-05) | 갭 두 종류 전송 코드·금액/증감률 결합·분모·경계·0/신규/삭제/부호 | API-GP-*, API-VE-* | P M2-4~7; FR-M2-10~12 |
 | TBD(Q-C7) | 실제 갭 기준값 미결. 비율/금액 기본값 없음 | API-GP-* | P M2-6; 질문사항 |
-| TBD(D-14) | 이후 회차 생성·마감 관리(초기 등록은 CELL-137, 관리 API 없음), 제출 대상 0건·복수 처리, as_of 의미(현재 409 DECISION_REQUIRED), 원장 연도 경계, 다음 회차 생성 시 새 갭 기준을 연결하는 절차, 기준선 승인 철회. 기준선·월별 회신 귀속, 닫힌 회차 거부·열린 회차의 지연 제출은 MVP 확정(CELL-138, API-UP-03) | API-VE-*, API-UP-*, API-GP-*, API-NT-*, API-AG-*, API-SY-*, API-RV-* | P 5장 1단계·M2-3; FN 9장 |
+| TBD(D-14) | 회차 생성(초기 등록은 CELL-137, 마감·재개는 API-SY-05·06), 제출 대상 0건·복수 처리, as_of 의미(현재 409 DECISION_REQUIRED), 원장 연도 경계, 다음 회차 생성 시 새 갭 기준을 연결하는 절차, 기준선 승인 철회. 기준선·월별 회신 귀속, 닫힌 회차 거부·열린 회차의 지연 제출은 MVP 확정(CELL-138, API-UP-03) | API-VE-*, API-UP-*, API-GP-*, API-NT-*, API-AG-*, API-SY-*, API-RV-* | P 5장 1단계·M2-3; FN 9장 |
 | TBD(D-03) | 철회 뒤 현재 승인 포인터·후속 버전 파급(저장 시나리오는 저장 시점 스냅샷이라 철회가 바꾸지 않음, 11/9); 철회 상태 복귀·로그는 확정 | API-RV-*, API-AG-*, API-VE-* | P M3-11; ERD README 5·6장 |
 | TBD(D-02) | 원장이 다른 버전 사이 항목 대응과 모호한 중복 행의 저장·집계 확정 | API-VE-*, API-GP-* | P M2-9; DR-02 |
 | TBD(D-16) | 세부/요약·연간/월 탐지 단위·중복 합산; UI-12 금액 합계는 근거 없어 미제공 | API-GP-*, API-SY-* | P M2-10; FR-M2-09·16; 화면 6장 |
@@ -4512,7 +4512,7 @@ PingPong Agent를 12/4 캠퍼스 EKS에 실사용 수준으로 배포하기 위�
 | # | 결정 | 계약 |
 | --- | --- | --- |
 | A | 제안 확정은 정·부 2인 | API-AX-02~05 권한을 확정할 수 있는 사람으로 넓힘(7.6). `scope=team` 목록 |
-| B | 집계 확정 = 실제 회차 마감·잠금 | API-SY-05·06, 마감 회차 쓰기 409 `CYCLE_CLOSED`, AGGREGATE_DECISION CONFIRM 확정 → 마감 |
+| B | 집계 확정 = 실제 회차 마감·잠금 | API-SY-05·06, 마감 회차 쓰기 409 `CYCLE_CLOSED`, AGGREGATE_DECISION CONFIRM 확정 시 차단 원장 재검증 → 마감 |
 | C | UI-16 대화형 소명 작성·집계 검토 | API-AX-07~11 실행 요청 대기열(FE → BE → AX pull) |
 | D | 제안이 생기면 확정할 사람에게 알림 | `AGENT_PROPOSAL` 알림, NotificationDelivery `agent_proposal_id`·`recipient_app_user_id` |
 
@@ -4524,16 +4524,17 @@ PingPong Agent를 12/4 캠퍼스 EKS에 실사용 수준으로 배포하기 위�
 | API-AX-08 | GET | `/agent-runs?status=&cursor=&page_size=` | 내 요청 목록(최신 순) | 사람 로그인만 |
 | API-AX-09 | GET | `/agent-runs/{agent_run_id}` | 상태·결과(FE 2초 간격). 남의 것은 404 | 요청자 본인만 |
 | API-AX-10 | GET | `/agent-runs/queue?limit=` | PENDING과 잠근 지 5분 넘은 RUNNING을 RUNNING으로 잠그며 가져감(SKIP LOCKED, 시도 +1) | 실행 전용 서비스 키만(X-On-Behalf-Of 없음) |
-| API-AX-11 | POST | `/agent-runs/{agent_run_id}/result` | SUCCEEDED·FAILED와 답변·제안 ID·오류 기록. RUNNING이 아니면 409 | 같음 |
+| API-AX-11 | POST | `/agent-runs/{agent_run_id}/result` | 큐의 attempt_count와 SUCCEEDED·FAILED 결과 기록. RUNNING이 아니거나 시도 번호가 다르면 409 | 같음 |
 
 - **마감 회차 쓰기 차단**: 업로드(그 회차 제출 대상), 소명 작성·수정·정리본, 검토 요청, 승인·반려·철회(그 회차 제출 대상에 귀속된 버전), 조정 저장, 갭 기준 개정, Ping 설정 변경, Ping 수동 발송은 409 CONFLICT, message "마감된 회차입니다", `error.details[0].reason="CYCLE_CLOSED"`. 업로드의 닫힌 회차는 400에서 409로 바뀌었다(CELL-143 대체). 읽기(조회·집계·내보내기)는 그대로다. 리마인드는 마감 회차를 건너뛴다.
+- **집계 확정 재검증**: 제안 확정 시 회차 행을 잠그고 차단 원장을 다시 확인한다. 차단 원장이 있으면 제안은 FAILED(`result.error=CONFLICT`)가 되며 회차는 열린 채로 남는다.
 - **마감 기록**: `collection_cycle_closed_at`·`closed_by_app_user_id`(Cycle). 감사 기록 `CYCLE_CLOSED`·`CYCLE_REOPENED`(target `COLLECTION_CYCLE`), 상세(`audit_event_redacted_detail.reason`)에 사유.
 - **실행 요청 종류**: `DRAFT_REASON`·`REVISE_REASON`(버전 필수, 그 조직 활성 PRIMARY·BACKUP), `REVIEW_REASONS`(버전 필수, 경영기획), `REVIEW_AGGREGATE`(회차 필수, 경영기획), `ASK`(대상 선택). 마감 회차 대상이면 ASK를 빼고 409. `parent_agent_run_id`는 같은 요청자의 이전 실행만(아니면 404).
-- **실행 요청 상태**: PENDING → RUNNING → SUCCEEDED | FAILED. 시도는 잠금 만료 재배정을 포함해 3회까지, 넘으면 FAILED(`MAX_ATTEMPTS`). 큐 항목은 `agent_run_id, agent_run_kind, requester_app_user_id, document_version_id, collection_cycle_id, message, parent_agent_run_id, attempt_count`만 준다. AX는 요청자 대리(CELL-198)로 기존 조회 API를 부른다. 감사(`AGENT_RUN_REQUESTED`·`AGENT_RUN_FINISHED`·`AGENT_RUN_EXHAUSTED`)에는 ID만 남기고 `message`·`reply_text`는 넣지 않는다.
+- **실행 요청 상태**: PENDING → RUNNING → SUCCEEDED | FAILED. 시도는 잠금 만료 재배정을 포함해 3회까지, 넘으면 FAILED(`MAX_ATTEMPTS`). 큐는 실행 정보·`attempt_count`·같은 요청자의 연결된 이전 대화(`history`, 최대 6건, 오래된 순)를 반환한다. AX는 요청자 대리(CELL-198)로 기존 조회 API를 부른다. 감사(`AGENT_RUN_REQUESTED`·`AGENT_RUN_FINISHED`·`AGENT_RUN_EXHAUSTED`)에는 ID만 남기고 `message`·`reply_text`는 넣지 않는다.
 - **제안 알림**: 제안 생성(API-AX-01) 트랜잭션에서 확정할 수 있는 사람 전원에게 `AGENT_PROPOSAL` 요청. 멱등키 `agent_proposal:{id}:{app_user_id}`. Ping 수신 설정과 관계없이 보낸다. 경영기획 수신은 조직 배정·버전 없이 `recipient_app_user_id`로 담는다. 링크는 AX 중계기가 `/agent?proposal={id}`로 만든다.
 - **환경변수**: `CELLSURE_AGENT_RUN_SERVICES`(실행 전용 키 이름, `CELLSURE_SERVICE_KEYS`에 등록된 이름. 알림 전용 키와 겹치면 앱이 시작하지 않는다).
 - **운영 적용 순서**: DB 백업 → V4(앱 기동 시 Flyway) → 배포 → Secret에 실행 전용 키 해시·`CELLSURE_AGENT_RUN_SERVICES` 추가 → AX 실행기 키 배포.
-- **지시서와 다르게 정한 것(PM 확인)**: ① 지시서의 `error.detail.reason`은 기존 오류 스키마(`error.details` 배열)에 맞춰 `error.details[0].reason` ② 마감 사유는 새 컬럼 없이 감사 상세에 저장 ③ 제안 알림은 Ping 수신 설정과 무관하게 발송.
+- **지시서 대비 조정 사항(PM 수용)**: ① 지시서의 `error.detail.reason`은 기존 오류 스키마(`error.details` 배열)에 맞춰 `error.details[0].reason` ② 마감 사유는 새 컬럼 없이 감사 상세에 저장 ③ 제안 알림은 Ping 수신 설정과 무관하게 발송.
 
 ## 11/16 문서 정렬 이력
 

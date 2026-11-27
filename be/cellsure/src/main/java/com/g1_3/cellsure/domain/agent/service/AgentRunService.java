@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -12,10 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.agent.dto.AgentRunRequests;
 import com.g1_3.cellsure.domain.agent.dto.AgentRunResponse;
+import com.g1_3.cellsure.domain.agent.dto.AgentRunResponse.HistoryTurn;
 import com.g1_3.cellsure.domain.agent.dto.AgentRunResponse.QueueItem;
 import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository;
 import com.g1_3.cellsure.domain.agent.repository.AgentRunRepository;
 import com.g1_3.cellsure.domain.agent.repository.AgentRunRepository.AgentRunRow;
+import com.g1_3.cellsure.domain.agent.repository.AgentRunRepository.HistoryRow;
 import com.g1_3.cellsure.domain.agent.repository.AgentRunRepository.NewRun;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
@@ -40,6 +43,7 @@ public class AgentRunService {
     static final int MAX_MESSAGE_LENGTH = 2000;
     /** 잠금 만료 재배정을 포함한 시도 한도. 넘으면 FAILED(MAX_ATTEMPTS). */
     static final int MAX_ATTEMPTS = 3;
+    static final int MAX_HISTORY_TURNS = 6;
     static final Duration LOCK_TIMEOUT = Duration.ofMinutes(5);
     static final int QUEUE_DEFAULT_LIMIT = 10;
     static final int QUEUE_MAX_LIMIT = 50;
@@ -124,7 +128,12 @@ public class AgentRunService {
             return List.of();
         }
         runs.markRunning(due, now);
-        return runs.findByIds(due).stream().map(QueueItem::from).toList();
+        Map<Long, List<HistoryTurn>> history = runs.findHistory(due, MAX_HISTORY_TURNS).stream()
+                .collect(Collectors.groupingBy(HistoryRow::runId,
+                        Collectors.mapping(row -> new HistoryTurn(row.message(), row.replyText()), Collectors.toList())));
+        return runs.findByIds(due).stream()
+                .map(row -> QueueItem.from(row, history.getOrDefault(row.agentRunId(), List.of())))
+                .toList();
     }
 
     /** API-AX-11. 가져간(RUNNING) 실행에만 한 번 적는다. 끝난 실행에 다시 보내면 409. */
@@ -137,6 +146,13 @@ public class AgentRunService {
         AgentRunRow row = runs.findByIdForUpdate(agentRunId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (!"RUNNING".equals(row.agentRunStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "실행 중인 요청이 아닙니다(" + row.agentRunStatus() + ").");
+        }
+        Integer attempt = request.attemptCount();
+        if (attempt == null || attempt < 1) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "attempt_count는 큐에서 받은 시도 번호를 적어 주세요.");
+        }
+        if (!attempt.equals(row.agentRunAttemptCount())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "이미 다른 실행기에게 재배정됐습니다.");
         }
         runs.finish(agentRunId, status, request.replyText(), proposalIdsArray(request.agentProposalIds()),
                 request.errorCode(), request.errorMessage(), OffsetDateTime.now(clock));

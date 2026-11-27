@@ -2,11 +2,24 @@
 
 CellSure는 조직에서 제출한 엑셀을 읽고, 변경된 숫자에 소명을 연결한 뒤, 경영기획이 승인한 버전으로 전사 추정을 만드는 서비스다.
 
-ERD는 이 과정에서 **누가 어떤 파일을 제출했고, 어떤 숫자가 왜 달라졌으며, 어떤 승인본이 집계에 사용됐는지** 추적할 수 있도록 구성했다. 디버깅 통합 브랜치의 Flyway V1~V3 기준 33개 테이블이다. 논리 설계의 32개 테이블과 V3의 `agent_proposals`를 데이터 생성 순서에 따라 설명한다.
+ERD는 이 과정에서 **누가 어떤 파일을 제출했고, 어떤 숫자가 왜 달라졌으며, 어떤 승인본이 집계에 사용됐는지** 추적할 수 있도록 구성했다. Flyway V1~V4 기준으로 업무 테이블은 34개다. 논리 설계 32개 테이블에 V3의 `agent_proposals`와 V4의 `agent_runs`가 추가됐다.
 
 > 테이블과 컬럼은 명세서를 구현하기 위한 설계안이다. 상태 코드·업무 제약 등 미결 사항까지 팀 최종 정책으로 확정한 것은 아니다.
 > 
 
+
+## 11/27 PingPong 물리 스키마 변경(Flyway V4)
+
+반영 기준은 [V4 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/V4__pingpong_contracts.sql)이다. 기존 논리 ERD와 참조 DDL은 초기 설계 기준 자료다.
+
+| 대상 | V4 반영 내용 |
+| --- | --- |
+| `collection_cycles` | `collection_cycle_closed_at`, `closed_by_app_user_id` 추가. 상태는 OPEN·CLOSED이고 CLOSED일 때만 마감 시각이 있다. 기존 CLOSED 행의 마감 시각은 갱신 시각으로 채운다. |
+| `notifications` | `recipient_app_user_id → app_users`, `agent_proposal_id → agent_proposals` 추가. 문서 버전과 조직 담당자 FK는 NULL을 허용한다. 수신자 식별에는 사용자가 직접 연결되거나 조직 담당자 연결이 필요하다. |
+| `agent_runs` | 실행 요청자·문서 버전·회차·부모 실행 FK, 요청·답변·제안 ID 배열, 시도·잠금·종료·상태를 저장한다. 큐용 상태·등록 시각과 사용자별 등록 시각에 인덱스를 둔다. |
+| `audit_events` | 마감·재개 사유는 기존 `audit_event_redacted_detail.reason`에 기록한다. |
+
+실행 결과의 시도 번호 검증과 큐의 이전 대화는 기존 `agent_run_attempt_count` 및 부모 실행 관계를 사용한다. 추가 테이블이나 마이그레이션 없이 적용한다.
 
 ## 11/16 판정 정책 정렬 (수정요청 AD-01~16·GD-26)
 

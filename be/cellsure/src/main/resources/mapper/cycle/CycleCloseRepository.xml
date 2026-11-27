@@ -13,6 +13,28 @@
         for update
     </select>
 
+    <select id="hasAggregateBlockers" resultType="_boolean">
+        select exists (
+            select 1
+            from cycle_targets t
+            left join lateral (
+                select v.document_version_workflow_status as status
+                from document_versions v
+                where v.cycle_target_id = t.cycle_target_id
+                  and v.document_version_workflow_status is distinct from 'SUPERSEDED'
+                order by v.document_version_version_no desc
+                limit 1
+            ) latest on true
+            where t.collection_cycle_id = #{id}
+              and latest.status is distinct from 'APPROVED'
+              and not (latest.status is not distinct from 'REJECTED' and exists (
+                  select 1 from document_versions approved
+                  where approved.cycle_target_id = t.cycle_target_id
+                    and approved.document_version_workflow_status = 'APPROVED'
+              ))
+        )
+    </select>
+
     <update id="close">
         update collection_cycles
         set collection_cycle_status = 'CLOSED', collection_cycle_closed_at = #{now}, closed_by_app_user_id = #{actorId},

@@ -84,6 +84,10 @@ test('본문을 고치지 않으면 final_content 없이 확정한다', async ()
 
 test('집계 확정은 회차를 마감한다고 먼저 알리고 확정하면 마감 결과를 보인다', async () => {
   const server = renderApp('/agent?proposal=prop-seed-3')
+  server.db.targets = server.db.targets.filter((target) => target.cycle_target_id === 'target-led-a')
+  server.db.versions = server.db.versions.map((version) => version.cycle_target_id === 'target-led-a'
+    ? { ...version, document_version_workflow_status: 'APPROVED' }
+    : version)
   await screen.findByRole('textbox', { name: '집계 결정 사유' })
 
   fireEvent.click(within(screen.getByRole('region', { name: '제안 상세' })).getByRole('button', { name: '확정' }))

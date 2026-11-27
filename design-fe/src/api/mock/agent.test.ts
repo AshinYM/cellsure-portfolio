@@ -75,6 +75,10 @@ test('확정하면 확정자·행 버전·고친 본문이 남고 같은 행 버
 })
 
 test('집계 확정 제안을 확정하면 회차가 실제로 마감되고 이미 마감된 회차의 확정은 실패 행이 된다', async () => {
+  server.db.targets = server.db.targets.filter((target) => target.cycle_target_id === 'target-led-a')
+  server.db.versions = server.db.versions.map((version) => version.cycle_target_id === 'target-led-a'
+    ? { ...version, document_version_workflow_status: 'APPROVED' }
+    : version)
   const aggregate = await proposalOf('u-p1', 'AGGREGATE_DECISION')
 
   const done = await api.confirmAgentProposal(aggregate.agent_proposal_id, { agent_proposal_row_version: aggregate.agent_proposal_row_version })
@@ -90,7 +94,15 @@ test('집계 확정 제안을 확정하면 회차가 실제로 마감되고 이�
   server.db.agentProposals = [...server.db.agentProposals, second]
   const failed = await api.confirmAgentProposal('prop-extra', {})
   expect(failed.agent_proposal_status).toBe('FAILED')
-  expect(failed.agent_proposal_result).toMatchObject({ error: 'CYCLE_CLOSED' })
+  expect(failed.agent_proposal_result).toMatchObject({ error: 'CONFLICT' })
+})
+
+test('차단 원장이 있는 집계 확정은 실패하고 회차가 열린 상태로 남는다', async () => {
+  const aggregate = await proposalOf('u-p1', 'AGGREGATE_DECISION')
+  const result = await api.confirmAgentProposal(aggregate.agent_proposal_id, {})
+  expect(result.agent_proposal_status).toBe('FAILED')
+  expect(result.agent_proposal_result).toMatchObject({ error: 'CONFLICT' })
+  expect((await api.cycles())[0].collection_cycle_status).toBe('OPEN')
 })
 
 test('집계 보류는 결정만 기록하고 회차는 열려 있다', async () => {

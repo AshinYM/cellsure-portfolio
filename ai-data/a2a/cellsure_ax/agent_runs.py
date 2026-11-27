@@ -51,19 +51,18 @@ class RunWorker:
         self.completed = OrderedDict()
 
     def history(self, run):
-        parent = run.get("parent_agent_run_id")
-        user = str(run["requester_app_user_id"])
+        turns = run.get("history", [])
+        if not isinstance(turns, list) or (run.get("parent_agent_run_id") and not turns):
+            raise run_executors.RunRejected("HISTORY_UNAVAILABLE", "이전 대화를 불러올 수 없습니다. 새 질문을 시작해 주세요.")
         history = []
-        while parent and len(history) < MAX_HISTORY_TURNS:
-            entry = self.completed.get((user, str(parent)))
-            if entry is None:
-                if history:
-                    break
-                # shortcut: 재시작 전 대화는 이어가지 못한다. BE가 워커 전용 이력 계약을 제공하면 조회한다.
-                raise run_executors.RunRejected("HISTORY_UNAVAILABLE", "이전 대화를 불러올 수 없습니다. 새 질문을 시작해 주세요.")
-            message, parent, result = entry
-            history.append((message, result.get("reply_text")))
-        return list(reversed(history))
+        for turn in turns[-MAX_HISTORY_TURNS:]:
+            if not isinstance(turn, dict) or not isinstance(turn.get("message"), str):
+                raise run_executors.RunRejected("INVALID_RUN", "이전 대화 형식이 올바르지 않습니다.")
+            reply = turn.get("reply_text")
+            if reply is not None and not isinstance(reply, str):
+                raise run_executors.RunRejected("INVALID_RUN", "이전 대화 형식이 올바르지 않습니다.")
+            history.append((turn["message"], reply))
+        return history
 
     async def execute_one(self, run, timeout):
         try:
@@ -87,16 +86,17 @@ class RunWorker:
     async def finish(self, run, timeout):
         run_id = str(run["agent_run_id"])
         key = (str(run["requester_app_user_id"]), run_id)
-        previous = self.completed.get(key)
-        body = previous[2] if previous else await self.execute_one(run, timeout)
+        body = self.completed.get(key)
+        if body is None:
+            body = await self.execute_one(run, timeout)
         if body is None:
             return "RETRY"
-        self.completed[key] = (run["message"], run.get("parent_agent_run_id"), body)
+        self.completed[key] = body
         self.completed.move_to_end(key)
         if len(self.completed) > CACHED_RUNS:
             self.completed.popitem(last=False)
         try:
-            await asyncio.to_thread(self.api.result, run_id, body)
+            await asyncio.to_thread(self.api.result, run_id, {**body, "attempt_count": run["attempt_count"]})
         except ApiError as error:
             self.log(f"실행 {run_id} 결과 기록 {error.status}")
             return "CONFLICT" if error.status == 409 else "UNREPORTED"

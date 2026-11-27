@@ -885,7 +885,7 @@ paths:
       summary: 파일 수락·새 버전 생성·파싱 시작
       description: '조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 
-        첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르거나 회차가 닫혔으면 400 INVALID_REQUEST다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
+        첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT(error.details[0].reason=CYCLE_CLOSED)다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
         상태 변화: 수락 전 손상·확장자 검사. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신
         승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
@@ -979,7 +979,7 @@ paths:
                 error: null
                 meta: {}
         '400':
-          description: INVALID_REQUEST (기준선 승인 전 월별 회신, 승인 후 회차 없음, 제출 대상 부재·원장 또는 계획 연도 불일치·닫힌 회차 등)
+          description: INVALID_REQUEST (기준선 승인 전 월별 회신, 승인 후 회차 없음, 제출 대상 부재·원장 또는 계획 연도 불일치 등)
           content:
             application/json:
               schema:
@@ -1003,7 +1003,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT; DECISION_REQUIRED
+          description: CONFLICT(마감 회차의 error.details[0].reason=CYCLE_CLOSED) 또는 DECISION_REQUIRED
           content:
             application/json:
               schema:
@@ -5753,7 +5753,7 @@ paths:
           SUBMIT_REASON은 소명 저장(API-RS-02) 뒤 검토 요청(API-RS-04), REVIEW_DECISION은 승인(API-RV-02) 또는 반려(API-RV-03)와 같다.
           AGGREGATE_DECISION은 decision=CONFIRM이면 확정하는 사람의 권한으로 회차를 마감(API-SY-05)하고
           result에 collection_cycle_id·collection_cycle_status=CLOSED를 남긴다(PingPong 계약 B, 집계 확정 = 실제 회차 마감).
-          이미 마감된 회차면 FAILED(result.error=CONFLICT). decision=HOLD는 결정만 기록한다(result.recorded_only=true). 보류 대상 부서 알림은 AX가 보낸다.
+          마감 전에 잠금 안에서 차단 원장을 다시 확인한다. 차단 원장이 있거나 이미 마감된 회차면 FAILED(result.error=CONFLICT). decision=HOLD는 결정만 기록한다(result.recorded_only=true). 보류 대상 부서 알림은 AX가 보낸다.
           final_content가 있으면 payload.content를 그 값으로 바꿔 실행하고 최종본(agent_proposal_final_payload)에 남긴다.
           자기 승인 금지·row_version 같은 기존 규칙이 그대로 적용된다.
 
@@ -6188,7 +6188,7 @@ paths:
       description: >-
           AX 실행기가 PENDING과 잠근 지 5분 넘은 RUNNING을 RUNNING으로 잠그며 가져간다(FOR UPDATE SKIP LOCKED, 시도 +1).
           동시에 불러도 같은 행을 두 번 주지 않는다. 시도는 잠금 만료 재배정을 포함해 3회까지이며, 다 쓴 채 잠금이 만료되면
-          FAILED(agent_run_error_code=MAX_ATTEMPTS)로 끝낸다. 실행에 필요한 최소값만 준다. AX는 이 요청자 대리(CELL-198)로 기존 조회 API를 부른다.
+          FAILED(agent_run_error_code=MAX_ATTEMPTS)로 끝낸다. 이 실행과 같은 요청자의 연결된 이전 대화를 최대 6개까지 전달한다. AX는 요청자 대리(CELL-198)로 기존 업무 조회 API를 부른다.
 
           상태 변화: 가져간 행 RUNNING·시도 +1·잠근 시각 기록. 시도를 다 쓴 행 FAILED, 감사 기록 AGENT_RUN_EXHAUSTED.
       tags:
@@ -6294,7 +6294,7 @@ paths:
       operationId: apiAx11
       summary: Agent 실행 결과 기록(실행 전용 서비스 키)
       description: >-
-          AX 실행기가 가져간(RUNNING) 실행에 결과를 한 번 적는다. 이미 끝났거나 아직 가져가지 않은 실행이면 409.
+          AX 실행기가 가져간(RUNNING) 실행에 결과를 한 번 적는다. 큐에서 받은 attempt_count가 현재 시도와 같아야 한다.
 
           상태 변화: SUCCEEDED 또는 FAILED, 답변·제안 ID·오류 코드·메시지·끝난 시각, 감사 기록 AGENT_RUN_FINISHED(ID만, reply_text 없음).
       tags:
@@ -6329,7 +6329,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AgentRunEnvelope'
         '400':
-          description: INVALID_REQUEST. status가 SUCCEEDED·FAILED가 아니거나 agent_proposal_ids에 ID가 아닌 값
+          description: INVALID_REQUEST. attempt_count 누락·범위 위반, status 또는 agent_proposal_ids 값 오류
           content:
             application/json:
               schema:
@@ -6353,7 +6353,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT. RUNNING이 아님(이미 끝났거나 아직 가져가지 않음)
+          description: CONFLICT. RUNNING이 아니거나 재배정으로 attempt_count가 달라짐
           content:
             application/json:
               schema:
@@ -9765,6 +9765,10 @@ components:
           enum:
           - SUCCEEDED
           - FAILED
+        attempt_count:
+          type: integer
+          minimum: 1
+          description: 큐에서 받은 현재 실행 시도 번호
         reply_text:
           type:
           - string
@@ -9787,6 +9791,7 @@ components:
       additionalProperties: false
       required:
       - status
+      - attempt_count
     AgentRun:
       type: object
       description: Agent 실행 요청(PingPong 계약 C, agent_runs). 요청자 본인에게만 보인다
@@ -9937,6 +9942,12 @@ components:
           type: integer
           minimum: 1
           description: 이번 가져가기를 포함한 시도 횟수
+        history:
+          type: array
+          maxItems: 6
+          description: 같은 요청자의 연결된 이전 대화. 오래된 실행부터, 없으면 빈 배열
+          items:
+            $ref: '#/components/schemas/AgentRunHistoryTurn'
       additionalProperties: false
       required:
       - agent_run_id
@@ -9947,6 +9958,19 @@ components:
       - message
       - parent_agent_run_id
       - attempt_count
+      - history
+    AgentRunHistoryTurn:
+      type: object
+      description: 이전 실행 한 건의 요청과 답변. 실행 전용 큐에서만 반환
+      required: [message, reply_text]
+      properties:
+        message:
+          type: string
+          maxLength: 2000
+        reply_text:
+          type: [string, 'null']
+          maxLength: 8000
+      additionalProperties: false
     AgentRunEnvelope:
       type: object
       properties:
