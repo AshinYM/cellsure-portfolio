@@ -79,7 +79,7 @@
 
 1. **작업 영역 분리:**
    - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트, **P2 F5 `reconcile/` 패키지 소유**(금액 파서·leaf 합산·상태 판정·보완 질문)·`tests/reconcile/`
-   - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **P2 `reconcile/masking.py`·`reconcile/labeling.py`**(금액 마스킹, LLM 프롬프트·응답 스키마, 1:1 검증·부호 충돌 차단 — `reconcile/` 안에 PR로 추가), **P2 F6 `audit/`·`tests/audit/`, 공용 `gates.py`, `report_r_prime_builder.py`**
+   - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **F8 `annual_plan/`**, **P2 `reconcile/masking.py`·`reconcile/labeling.py`**(금액 마스킹, LLM 프롬프트·응답 스키마, 1:1 검증·부호 충돌 차단 — `reconcile/` 안에 PR로 추가), **P2 F6 `audit/`·`tests/audit/`, 공용 `gates.py`, `report_r_prime_builder.py`**
    - **`4.6.6`(`CELL-191`) 분담:** 담당 A = 도구 래퍼·권한·승인본 연동 + 계층 A 오프라인 테스트 / 담당 B = 단일 Agent 라우팅(`DEFERRED_DEPENDENCY`) + Placeholder·Half-ULP 사후 검증기 + 25~28문항 평가
    - **예외:** 4번의 `mock_data/p2_*_eval/`·`mock_data/p2_*_eval_holdout/` 폴더는 각 세트 제작자가 소유합니다.
    - **공동 합의 파일:** `contracts.py`, `llm_client.py` (변경 시 상대방과 먼저 합의, `contracts.py`는 아래 3번 예외 참고)
