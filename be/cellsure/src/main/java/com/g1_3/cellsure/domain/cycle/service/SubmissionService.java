@@ -127,18 +127,24 @@ public class SubmissionService {
         List<Long> currentIds = matched.stream()
                 .map(target -> versionsByTarget.getOrDefault(target.cycleTargetId(), List.of()))
                 .filter(versions -> !versions.isEmpty()).map(versions -> versions.getLast().getId()).toList();
-        Map<Long, List<ReasonView>> reasons = reasonsByVersion(currentIds);
-        Map<Long, List<GapCellResponse>> gaps = gapsByVersion(currentIds);
+        Related related = new Related(events, notifications, reasonsByVersion(currentIds), gapsByVersion(currentIds));
         return matched.stream()
                 .map(target -> submission(target, ledgers.get(target.ledgerId()),
-                        versionsByTarget.getOrDefault(target.cycleTargetId(), List.of()), events, notifications,
-                        reasons, gaps))
+                        versionsByTarget.getOrDefault(target.cycleTargetId(), List.of()), related))
                 .toList();
     }
 
-    private SubmissionResponse submission(CycleTargetResponse target, Ledger ledger, List<DocumentVersion> versions,
-            Map<Long, List<ReviewEvent>> events, Map<Long, List<Notification>> notifications,
+    /** 대상 목록 단위로 한 번씩 읽은 버전별 연관 자료(검토 사건·알림은 모든 버전, 소명·갭은 현재 버전). */
+    private record Related(Map<Long, List<ReviewEvent>> events, Map<Long, List<Notification>> notifications,
             Map<Long, List<ReasonView>> reasons, Map<Long, List<GapCellResponse>> gaps) {
+    }
+
+    private SubmissionResponse submission(CycleTargetResponse target, Ledger ledger, List<DocumentVersion> versions,
+            Related related) {
+        Map<Long, List<ReviewEvent>> events = related.events();
+        Map<Long, List<Notification>> notifications = related.notifications();
+        Map<Long, List<ReasonView>> reasons = related.reasons();
+        Map<Long, List<GapCellResponse>> gaps = related.gaps();
         DocumentVersion current = versions.isEmpty() ? null : versions.getLast();
         return new SubmissionResponse(
                 target,

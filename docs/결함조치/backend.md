@@ -301,3 +301,33 @@
 - 해결방법 제안: `BusinessException`과 그 밖의 `RuntimeException`을 나눠 잡고, 후자는 예외 객체를 함께 `log.error`
 - 실제 해결방법: 제안대로 구현. 업로드 성공 처리는 그대로
 - 검증 결과: `UploadServiceTest.갭_계산이_예상하지_못한_오류로_실패하면_예외_종류와_스택을_로그에_남기고_업로드는_성공한다` RED 확인 후 통과. `./gradlew test` 597건 실패 0
+
+## 2026-11-27 · BE · 로컬 저장소가 모든 읽기 실패를 "원본 파일 없음(404)"으로 숨김
+- 관련 ID: API-SY-03, FR-M8-05, CELL-215
+- 발생 현상: `LocalFileStorage.open`이 `IOException`을 모두 `NOT_FOUND`("원본 파일이 없습니다.")로 바꿨다. 파일은 있는데 권한 등으로 읽지 못해도 사용자에게 404가 가고, 서버 로그에는 원인이 남지 않았다
+- 대상: `LocalFileStorage.open`
+- 목적: 원본이 없을 때와 읽기 자체가 실패했을 때를 구분해 운영에서 원인을 찾을 수 있게 하기
+- 원래 의도한 결과: 파일이 없으면 404, 그 밖의 읽기 실패는 원인을 담은 서버 오류(500, 처리기에서 스택 로그)
+- 해결방법 제안: `NoSuchFileException`만 404로, 나머지 `IOException`은 `UncheckedIOException`으로 원인과 함께 올림(저장·삭제와 같은 방식)
+- 실제 해결방법: 제안대로 구현
+- 검증 결과: `LocalFileStorageTest`에 없는 파일 404·읽기 권한 없는 파일(root가 아닐 때) 시험 추가, 후자는 수정 전 RED 확인 후 GREEN. `./gradlew test` 642건 실패 0·9건 건너뜀
+
+## 2026-11-27 · BE · 승인본 내려받기에서 원본을 못 열면 원인이 사라짐
+- 관련 ID: API-AG-08, CELL-215
+- 발생 현상: `ApprovedWorkbookWriter.open`이 `IOException`·`RuntimeException`을 잡아 `PROCESSING_FAILED`로 바꾸면서 예외를 버리고 로그도 남기지 않았다. 내려받기가 실패해도 왜 실패했는지 알 수 없었다
+- 대상: `ApprovedWorkbookWriter.open`
+- 목적: 사용자에게는 처리 실패만 알리고, 원인은 서버 로그로 추적
+- 원래 의도한 결과: 응답은 그대로(422 PROCESSING_FAILED), 서버 로그에 예외 종류·스택
+- 해결방법 제안: 업무 예외로 바꾸기 전에 `log.error(..., e)`로 원인을 남김(원본 바이트 내용은 남기지 않고 크기만)
+- 실제 해결방법: 제안대로 구현
+- 검증 결과: `ApprovedWorkbookWriterTest`에 xlsx가 아닌 원본 시험 추가(OutputCapture로 로그 확인), RED 확인 후 GREEN. `./gradlew test` 642건 실패 0
+
+## 2026-11-27 · BE · 승인본 내려받기가 S3 원본 읽기·엑셀 생성 동안 DB 연결을 붙잡음
+- 관련 ID: API-AG-08, FR-M4-05, CELL-215
+- 발생 현상: `ExportService` 클래스 전체에 `@Transactional`이 걸려 있어, 승인본 내려받기가 S3에서 원본을 읽고 POI로 엑셀을 다시 쓰는 동안 활성 DB 연결 1개를 붙잡았다. 원본 내려받기(API-SY-03, CELL-210에서 고침)와 같은 원인이다
+- 대상: `ExportService`
+- 목적: 조회·감사 기록만 DB를 쓰고, 파일 읽기·엑셀 생성은 연결 없이 하기
+- 원래 의도한 결과: S3 읽기 중 활성 DB 연결 0
+- 해결방법 제안: 클래스 단위 트랜잭션 제거. 읽는 승인 사건·셀은 바뀌지 않는 값이고, 쓰는 것은 마지막 감사 기록 하나(저장소 자체 트랜잭션)
+- 실제 해결방법: 제안대로 구현
+- 검증 결과: `UploadTransactionBoundaryIntegrationTest.승인본을_내려받는_동안에는_DB_연결을_붙잡지_않는다` RED(활성 1) 확인 후 GREEN. `./gradlew test` 643건 실패 0·9건 건너뜀

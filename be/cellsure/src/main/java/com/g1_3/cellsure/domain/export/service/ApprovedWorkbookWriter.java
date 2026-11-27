@@ -1,5 +1,7 @@
 package com.g1_3.cellsure.domain.export.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -22,6 +24,8 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * 수식 칸은 쓰지 않고, 서식·레이아웃·다른 칸은 원본 그대로다. 합계 수식은 파일을 열 때 다시 계산되게 한다.
  */
 public final class ApprovedWorkbookWriter {
+
+    private static final Logger log = LoggerFactory.getLogger(ApprovedWorkbookWriter.class);
 
     public record ApprovedCell(String sheet, String cell, BigDecimal value) {
     }
@@ -49,10 +53,12 @@ public final class ApprovedWorkbookWriter {
         }
     }
 
+    /** 사용자에게는 처리 실패만 알리고, 왜 못 열었는지(예외 종류·스택)는 서버 로그에 남긴다. */
     private static XSSFWorkbook open(byte[] original) {
         try {
             return new XSSFWorkbook(new ByteArrayInputStream(original));
         } catch (IOException | RuntimeException e) {
+            log.error("보관된 원본을 열 수 없음: bytes={}", original.length, e);
             throw new BusinessException(ErrorCode.PROCESSING_FAILED, "보관된 원본을 열 수 없습니다.");
         }
     }

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
@@ -36,12 +37,15 @@ public class LocalFileStorage implements FileStorage {
         }
     }
 
+    /** 파일이 없을 때만 404다. 권한·디렉터리 같은 읽기 실패는 원인을 담아 서버 오류로 올린다(404로 숨기지 않는다). */
     @Override
     public InputStream open(String key) {
         try {
             return Files.newInputStream(resolve(key));
-        } catch (IOException e) {
+        } catch (NoSuchFileException e) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "원본 파일이 없습니다.");
+        } catch (IOException e) {
+            throw new UncheckedIOException("원본 읽기 실패: " + key, e);
         }
     }
 
