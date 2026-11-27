@@ -44,7 +44,10 @@ from report_r_builder import FORBIDDEN_TERMS, RAW_NUMBER, SAFE_NON_NUMERIC_WORDS
 
 APPROVAL_LABEL_WINDOW_CHARS = 120
 
-_METRIC_UNIT_SUFFIX = r"(?:\s*(?:억|%p|%|퍼센트)|(?:조|백만|만|천\s*원|원|배|프로))"
+_UNIT_END = r"(?=$|[\s,.)\]!?;]|(?:이|은|을|에|의|으?로|대|이상|이하|미만|초과|정도|가량|안팎|내외|짜리))"
+_METRIC_UNIT_SUFFIX = (
+    rf"\s*(?:억|%p|%|퍼센트|백만|만\s*원|천\s*원|(?:조|만|원|배|프로){_UNIT_END})"
+)
 
 # 자리표시자 밖에서 단위가 결합된 수치(금액·비율·배수)는 비재무 마스킹 전에 즉시 차단한다
 METRIC_NUMERAL_RE = re.compile(
@@ -62,7 +65,7 @@ NON_METRIC_PATTERNS = re.compile(
     r"|\bv\d+(?:\.\d+)*\b"
     r"|(?:상위|하위|Top|TOP)\s*\d+\s*(?:개|위|건)"
     r"|(?<!\d)\d+위"
-    r"|REF-\d{2,}"
+    rf"|REF-\d{{2,}}(?!{_METRIC_UNIT_SUFFIX})"
     r")"
 )
 
@@ -406,8 +409,8 @@ def _build_fallback_finding(
     prefix = APPROVAL_STATUS_LABELS.get(prov.approval_status)
     label_part = f"{prefix} " if prefix else ""
     text = f"{label_part}{prov.org_name} {prov.account_name}({prov.year_month}): {fact.slot.formatted}"
-    matched_doc = doc_ids_by_key.get((prov.org_name, prov.account_code, prov.year_month))
-    cite_ids = (matched_doc,) if matched_doc else (prov.source_row_id or fact.fact_id,)
+    matched_doc = doc_ids_by_key.get((prov.org_id, prov.account_code, prov.year_month))
+    cite_ids = (matched_doc,) if matched_doc else ()
     return FindingItem(category=FindingCategory.VARIANCE_DRIVER, text=text, citation_ids=cite_ids)
 
 
@@ -435,15 +438,15 @@ def build_fact_only_fallback(
             ),
         )
 
-    fact_keys = {(f.provenance.org_name, f.provenance.account_code, f.provenance.year_month) for f in permitted_facts}
+    fact_keys = {(f.provenance.org_id, f.provenance.account_code, f.provenance.year_month) for f in permitted_facts}
     permitted_docs = [
         doc for doc in evidence_store.documents
         if doc.org_id in allowed_orgs
         and (include_unapproved or doc.approval_status is ApprovalStatus.APPROVED)
-        and (doc.org_name, doc.account_code, doc.year_month) in fact_keys
+        and (doc.org_id, doc.account_code, doc.year_month) in fact_keys
     ]
     citations = tuple(_build_citation_item(doc, None) for doc in permitted_docs)
-    doc_ids_by_key = {(c.org_name, c.account_code, c.year_month): c.doc_id for c in citations}
+    doc_ids_by_key = {(doc.org_id, doc.account_code, doc.year_month): doc.doc_id for doc in permitted_docs}
     statuses = tuple(dict.fromkeys(fact.provenance.approval_status for fact in permitted_facts))
     findings = tuple(_build_fallback_finding(fact, doc_ids_by_key) for fact in permitted_facts)
     status_tags = " ".join(APPROVAL_STATUS_LABELS[s] for s in statuses if s in APPROVAL_STATUS_LABELS)

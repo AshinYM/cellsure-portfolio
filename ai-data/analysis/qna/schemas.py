@@ -106,7 +106,7 @@ class EvidenceDocument(StrictQnAModel):
     year_month: YearMonth
     version_id: NonEmpty
     approval_status: ApprovalStatus
-    sentences: tuple[NonEmpty, ...] = ()
+    sentences: tuple[NonEmpty, ...] = Field(default=(), repr=False)
 
     def get_sentence(self, sentence_idx: int) -> str | None:
         if 0 <= sentence_idx < len(self.sentences):
@@ -121,6 +121,22 @@ class EvidenceDocument(StrictQnAModel):
             f"approval_status={self.approval_status.value!r}, "
             f"sentence_count={len(self.sentences)})"
         )
+
+    __str__ = __repr__
+
+
+class MaskedEvidenceItem(StrictQnAModel):
+    """LLM 입력용 마스킹 근거 문서(원문 `EvidenceDocument`와 분리, `ref_alias`로 매핑)."""
+
+    ref_alias: DocRefAlias
+    org_id: NonEmpty
+    org_name: NonEmpty
+    account_code: NonEmpty
+    account_name: NonEmpty
+    year_month: YearMonth
+    version_id: NonEmpty
+    approval_status: ApprovalStatus
+    masked_sentences: tuple[NonEmpty, ...] = ()
 
 
 class EvidenceStore(StrictQnAModel):
@@ -156,6 +172,8 @@ class EvidenceStore(StrictQnAModel):
     def __repr__(self) -> str:
         refs = tuple(doc.ref_alias for doc in self.documents)
         return f"EvidenceStore(document_count={len(self.documents)}, refs={refs!r})"
+
+    __str__ = __repr__
 
 
 class FindingCategory(str, Enum):

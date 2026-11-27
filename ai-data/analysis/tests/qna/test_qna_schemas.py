@@ -16,6 +16,7 @@ from qna.schemas import (
     FactLedger,
     FinalQnAResponse,
     LedgerFact,
+    MaskedEvidenceItem,
     Provenance,
     RefusalCode,
     RefusalPayload,
@@ -98,9 +99,26 @@ def test_evidence_store_unique_keys_and_no_raw_text_in_repr() -> None:
     assert doc1.get_sentence(0) == secret_sentence
     assert doc1.get_sentence(1) is None
 
-    # 원문 저장소는 로그에 원문을 남기지 않아야 한다
+    # 원문 저장소는 repr·str·f-string 어디에도 원문을 남기지 않아야 한다
     assert secret_sentence not in repr(doc1)
+    assert secret_sentence not in str(doc1)
+    assert secret_sentence not in f"{doc1}"
     assert secret_sentence not in repr(store)
+    assert secret_sentence not in str(store)
+    assert secret_sentence not in f"{store}"
+
+    masked_item = MaskedEvidenceItem(
+        ref_alias="REF-01",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        account_name="판촉비",
+        year_month="2026-09",
+        version_id="v2.1",
+        approval_status=ApprovalStatus.APPROVED,
+        masked_sentences=("신규 프로모션 집행으로 [AMT_01] 증가했습니다.",),
+    )
+    assert masked_item.ref_alias == "REF-01"
 
     dup_ref = doc1.model_copy(update={"doc_id": "DOC-REAL-002"})
     with pytest.raises(ValidationError):

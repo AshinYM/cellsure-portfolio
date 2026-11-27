@@ -292,6 +292,11 @@ def test_fact_only_fallback_filters_and_fails_closed() -> None:
         ("1사업부 판촉비가 하위 30% 감소했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 판촉비가 상위 500억원 규모입니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 판촉비가 추가로 5200억원 변동했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
+        ("1사업부 판촉비 5200 원 변동했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
+        ("1사업부 판촉비 5200 만원 변동했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
+        ("1사업부 판촉비 5200 조 변동했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
+        ("1사업부 판촉비 5200 배 변동했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
+        ("1사업부 REF-5200억원 변동했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 손실 -5200억원 발생했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 판촉비,5200억원 변동했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 판촉비가 두 배 증가했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
@@ -439,3 +444,80 @@ def test_long_digit_input_no_catastrophic_backtracking() -> None:
     assert res.passed is False
     assert any(v.code is VerificationErrorCode.UNBOUND_NUMERAL for v in res.violations)
     assert elapsed < 1.0, f"긴 숫자열 검증 시간 초과: {elapsed:.3f}s"
+
+
+def test_isolated_permission_and_approval_mutations() -> None:
+    """타 조직 Fact/Citation 단독 차단 및 승인 정책·본문 라벨 변이를 각각 독립 검증한다."""
+    ledger, store, draft = _make_fixture()
+
+    # 1. Citation은 허용 조직(ORG_01), Fact만 타 조직(ORG_99) → POLICY 차단
+    foreign_fact_ledger = FactLedger(
+        facts=(
+            _make_fact("F_0001", "+30.00억원", org_id="ORG_99", org_name="9사업부"),
+            _make_fact("F_0002", "+15.0%", org_id="ORG_01"),
+        )
+    )
+    res_f = verify_and_render_answer(draft, foreign_fact_ledger, store, allowed_org_ids={"ORG_01"})
+    assert res_f.passed is False
+    assert any(v.code is VerificationErrorCode.POLICY and "F_0001" in v.detail for v in res_f.violations)
+
+    # 2. Fact는 허용 조직(ORG_01), Citation만 타 조직(ORG_99) → POLICY 차단
+    foreign_store = EvidenceStore(
+        documents=(
+            store.documents[0].model_copy(update={"org_id": "ORG_99", "org_name": "9사업부"}),
+            store.documents[1],
+        )
+    )
+    res_c = verify_and_render_answer(draft, ledger, foreign_store, allowed_org_ids={"ORG_01"})
+    assert res_c.passed is False
+    assert any(v.code is VerificationErrorCode.POLICY and "REF-01" in v.detail for v in res_c.violations)
+
+    # 3. include_unapproved=False이면 본문에 [미승인] 라벨이 있어도 미승인 Fact·인용 모두 차단
+    labeled_draft = draft.model_copy(
+        update={
+            "summary_template": "[미승인] 1사업부 판촉비는 ⟨F_0001⟩(⟨F_0002⟩) 변동했습니다.",
+            "findings": (
+                QnAFindingDraft(
+                    category=FindingCategory.VARIANCE_DRIVER,
+                    template="[미승인] 프로모션 집행으로 ⟨F_0001⟩ 변동.",
+                    citation_refs=("REF-01",),
+                ),
+            ),
+            "citations": (QnACitationSelection(ref_alias="REF-01", sentence_idx=0),),
+        }
+    )
+    unapp_ledger = FactLedger(
+        facts=(
+            _make_fact("F_0001", "+30.00억원", approval_status=ApprovalStatus.UNAPPROVED),
+            _make_fact("F_0002", "+15.0%"),
+        )
+    )
+    unapp_store = EvidenceStore(
+        documents=(
+            store.documents[0].model_copy(update={"approval_status": ApprovalStatus.UNAPPROVED}),
+            store.documents[1],
+        )
+    )
+    res_disallowed_fact = verify_and_render_answer(
+        labeled_draft, unapp_ledger, store, allowed_org_ids={"ORG_01"}, include_unapproved=False
+    )
+    assert res_disallowed_fact.passed is False
+    assert any(v.code is VerificationErrorCode.POLICY for v in res_disallowed_fact.violations)
+
+    res_disallowed_cite = verify_and_render_answer(
+        labeled_draft, ledger, unapp_store, allowed_org_ids={"ORG_01"}, include_unapproved=False
+    )
+    assert res_disallowed_cite.passed is False
+    assert any(v.code is VerificationErrorCode.POLICY for v in res_disallowed_cite.violations)
+
+    # 4. include_unapproved=True + 사유 있음에서 미승인 Citation만 포함(Fact는 APPROVED)인데 본문 라벨 누락 → POLICY 차단
+    res_missing_body_label = verify_and_render_answer(
+        draft,
+        ledger,
+        unapp_store,
+        allowed_org_ids={"ORG_01"},
+        include_unapproved=True,
+        include_unapproved_reason="버전 비교",
+    )
+    assert res_missing_body_label.passed is False
+    assert any(v.code is VerificationErrorCode.POLICY and v.field == "included_statuses" for v in res_missing_body_label.violations)
