@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 회차 마감·재개(API-SY-05·06). 마감 시각이 있으면 CLOSED라는 제약(V4 collection_cycles_closed_check)을 함께 지킨다. -->
+<mapper namespace="com.g1_3.cellsure.domain.cycle.repository.CycleCloseRepository">
+
+    <select id="findForUpdate" flushCache="true" useCache="false"
+            resultType="com.g1_3.cellsure.domain.cycle.dto.CycleResponse">
+        select collection_cycle_id, collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
+               collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at, closed_by_app_user_id,
+               collection_cycle_updated_at, collection_cycle_row_version
+        from collection_cycles
+        where collection_cycle_id = #{id}
+        for update
+    </select>
+
+    <update id="close">
+        update collection_cycles
+        set collection_cycle_status = 'CLOSED', collection_cycle_closed_at = #{now}, closed_by_app_user_id = #{actorId},
+            collection_cycle_updated_at = #{now}, collection_cycle_row_version = collection_cycle_row_version + 1
+        where collection_cycle_id = #{id} and collection_cycle_status = 'OPEN'
+    </update>
+
+    <update id="reopen">
+        update collection_cycles
+        set collection_cycle_status = 'OPEN', collection_cycle_closed_at = null, closed_by_app_user_id = null,
+            collection_cycle_updated_at = #{now}, collection_cycle_row_version = collection_cycle_row_version + 1
+        where collection_cycle_id = #{id} and collection_cycle_status = 'CLOSED'
+    </update>
+
+    <insert id="insertAudit">
+        insert into audit_events (app_user_id, audit_event_action, audit_event_target_type, audit_event_target_key,
+                                  audit_event_redacted_detail, audit_event_occurred_at)
+        values (#{actorId}, #{action}, 'COLLECTION_CYCLE', cast(#{cycleId} as text), cast(#{detail} as jsonb), #{now})
+    </insert>
+</mapper>

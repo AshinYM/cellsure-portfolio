@@ -156,9 +156,9 @@ class CycleQueryRepositoryIntegrationTest {
     private long insertCycle(LocalDate month, OffsetDateTime dueAt, String status) {
         return jdbc.queryForObject("""
                 insert into collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month,
-                    gap_policy_id, collection_cycle_due_at, collection_cycle_status)
-                values (?, ?, ?, ?, ?) returning collection_cycle_id
-                """, Long.class, YEAR, month, policy, dueAt, status);
+                    gap_policy_id, collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at)
+                values (?, ?, ?, ?, ?, case when ? = 'CLOSED' then now() end) returning collection_cycle_id
+                """, Long.class, YEAR, month, policy, dueAt, status, status);
     }
 
     private long insertOrganization(String key) {

@@ -154,10 +154,17 @@ class UploadIntegrationTest {
     @Test
     void 닫힌_회차의_제출_대상으로는_올릴_수_없다() {
         approve(upload(ledger, template, null, 1000));
-        jdbc.update("update collection_cycles set collection_cycle_status = 'CLOSED' where collection_cycle_id = ?",
-                cycle);
+        jdbc.update("""
+                update collection_cycles set collection_cycle_status = 'CLOSED', collection_cycle_closed_at = now()
+                where collection_cycle_id = ?
+                """, cycle);
 
-        assertRejected(() -> upload(ledger, template, target, 1500), "닫힌 회차");
+        // PingPong 계약 B(11/27 PM): 마감 회차 쓰기는 400이 아니라 409 CYCLE_CLOSED다(CELL-143 때는 400).
+        assertThatThrownBy(() -> upload(ledger, template, target, 1500))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(e.getMessage()).isEqualTo("마감된 회차입니다");
+                });
     }
 
     @Test

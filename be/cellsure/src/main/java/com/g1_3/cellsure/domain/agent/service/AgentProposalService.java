@@ -18,6 +18,9 @@ import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository.AgentPr
 import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository.NewProposal;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.cycle.dto.CycleResponse;
+import com.g1_3.cellsure.domain.cycle.service.CycleCloseService;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRequest;
 import com.g1_3.cellsure.domain.reason.dto.ReasonRevisionResponse;
 import com.g1_3.cellsure.domain.reason.dto.ReasonView;
@@ -48,6 +51,7 @@ public class AgentProposalService {
 
     static final Set<String> KINDS = Set.of("SUBMIT_REASON", "REVIEW_DECISION", "AGGREGATE_DECISION");
     static final String AUDIT_TARGET = "AGENT_PROPOSAL";
+    static final String AGGREGATE_CLOSE_REASON = "Agent 집계 확정 제안을 확정";
 
     private final AgentProposalRepository proposals;
     private final ReasonService reasonService;
@@ -58,6 +62,8 @@ public class AgentProposalService {
     private final VersionAccessService versionAccessService;
     private final UserQueryService userQueryService;
     private final AuditEventRepository auditEventRepository;
+    private final CycleCloseService cycleCloseService;
+    private final NotificationService notificationService;
     private final TransactionTemplate tx;
     private final JsonMapper jsonMapper;
     private final Clock clock;
@@ -66,7 +72,8 @@ public class AgentProposalService {
             ReviewRequestService reviewRequestService, ReviewDecisionService reviewDecisionService,
             DocumentVersionRepository documentVersionRepository, ParsedDataQueryRepository parsedDataQueryRepository,
             VersionAccessService versionAccessService, UserQueryService userQueryService,
-            AuditEventRepository auditEventRepository, TransactionTemplate tx, JsonMapper jsonMapper, Clock clock) {
+            AuditEventRepository auditEventRepository, CycleCloseService cycleCloseService,
+            NotificationService notificationService, TransactionTemplate tx, JsonMapper jsonMapper, Clock clock) {
         this.proposals = proposals;
         this.reasonService = reasonService;
         this.reviewRequestService = reviewRequestService;
@@ -76,6 +83,8 @@ public class AgentProposalService {
         this.versionAccessService = versionAccessService;
         this.userQueryService = userQueryService;
         this.auditEventRepository = auditEventRepository;
+        this.cycleCloseService = cycleCloseService;
+        this.notificationService = notificationService;
         this.tx = tx;
         this.jsonMapper = jsonMapper;
         this.clock = clock;
@@ -126,14 +135,29 @@ public class AgentProposalService {
         NewProposal row = new NewProposal(kind, ownerId, proposedBy, request.agentProposalSummary().strip(), versionId,
                 cycleId, p);
         Long[] id = new Long[1];
-        tx.executeWithoutResult(s -> id[0] = proposals.insert(row));
+        Long documentVersionId = versionId;
+        tx.executeWithoutResult(s -> {
+            id[0] = proposals.insert(row);
+            // 확정할 사람 전원에게 알린다(PingPong 계약 D). 제안과 같은 트랜잭션이라 함께 남거나 함께 사라진다.
+            notificationService.requestAgentProposal(id[0], kind, documentVersionId, OffsetDateTime.now(clock));
+        });
         return get(ownerId, id[0]);
     }
 
-    // ---- 조회(본인) -------------------------------------------------------------
+    // ---- 조회 -------------------------------------------------------------------
 
-    public List<AgentProposalResponse> list(long actorId, String status) {
-        return proposals.findByOwner(actorId, status).stream().map(AgentProposalResponse::from).toList();
+    static final String SCOPE_MINE = "mine";
+    static final String SCOPE_TEAM = "team";
+
+    /** scope=mine(기본): Agent가 나에게 보낸 제안. scope=team: 내가 확정할 수 있는 제안 전체(PingPong 계약 A). */
+    public List<AgentProposalResponse> list(long actorId, String status, String scope) {
+        String resolved = scope == null ? SCOPE_MINE : scope;
+        List<AgentProposalRow> rows = switch (resolved) {
+            case SCOPE_MINE -> proposals.findByOwner(actorId, status);
+            case SCOPE_TEAM -> proposals.findDecidable(actorId, status);
+            default -> throw new BusinessException(ErrorCode.INVALID_REQUEST, "scope는 mine 또는 team입니다.");
+        };
+        return rows.stream().map(AgentProposalResponse::from).toList();
     }
 
     static final int EVENTS_DEFAULT_LIMIT = 100;
@@ -153,7 +177,7 @@ public class AgentProposalService {
 
     public AgentProposalResponse get(long actorId, long id) {
         AgentProposalRow row = proposals.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        requireOwner(row, actorId);
+        requireDecider(row, actorId);
         return AgentProposalResponse.from(row);
     }
 
@@ -245,10 +269,18 @@ public class AgentProposalService {
                 out.put("version_status", decision.version().documentVersionWorkflowStatus().name());
             }
             default -> {
-                // 집계 확정·마감 API가 아직 없다(AX 11장). 사람이 결정했다는 기록만 남긴다.
                 userQueryService.requirePlanner(actorId);
-                out.put("recorded_only", true);
-                out.put("note", "BE에 집계 확정 API가 없어 결정만 기록했습니다.");
+                long cycleId = requireLong(p, "collection_cycle_id");
+                if ("CONFIRM".equals(p.get("decision").asString())) {
+                    // 집계 확정 = 실제 회차 마감(PingPong 계약 B). 이미 마감이면 409 → FAILED 행으로 남는다.
+                    CycleResponse closed = cycleCloseService.close(actorId, cycleId, null, AGGREGATE_CLOSE_REASON);
+                    out.put("collection_cycle_id", closed.collectionCycleId());
+                    out.put("collection_cycle_status", closed.collectionCycleStatus());
+                } else {
+                    // 보류는 결정만 기록한다. 보류 대상 부서 알림은 AX가 보낸다.
+                    out.put("recorded_only", true);
+                    out.put("note", "보류 결정을 기록했습니다.");
+                }
             }
         }
         return out;
@@ -258,7 +290,7 @@ public class AgentProposalService {
 
     private AgentProposalRow lockOpen(long actorId, long id, Integer requestedRowVersion) {
         AgentProposalRow row = proposals.findByIdForUpdate(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        requireOwner(row, actorId);
+        requireDecider(row, actorId);
         if (!"PENDING".equals(row.agentProposalStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 처리된 제안입니다(" + row.agentProposalStatus() + ").");
         }
@@ -268,9 +300,16 @@ public class AgentProposalService {
         return row;
     }
 
-    /** 확정·버리기·조회는 제안을 요청한 본인만(AX pending과 같은 규칙). 남의 제안은 있다는 것도 알리지 않는다. */
-    private static void requireOwner(AgentProposalRow row, long actorId) {
-        if (row.ownerAppUserId() != actorId) {
+    /**
+     * 조회·확정·버리기는 확정할 수 있는 사람만(PingPong 계약 A, 정·부 2인). 부서 제안은 그 버전 원장 조직의 활성 PRIMARY·BACKUP,
+     * 기획 제안은 활성 경영기획. owner는 Agent가 처음 보낸 사람(감사)일 뿐 판정에 쓰지 않는다.
+     * 권한이 없으면 있다는 것도 알리지 않는다(404).
+     */
+    private void requireDecider(AgentProposalRow row, long actorId) {
+        boolean allowed = "SUBMIT_REASON".equals(row.agentProposalKind())
+                ? proposals.isDepartmentDecider(row.documentVersionId(), actorId)
+                : proposals.isActivePlanner(actorId);
+        if (!allowed) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
     }

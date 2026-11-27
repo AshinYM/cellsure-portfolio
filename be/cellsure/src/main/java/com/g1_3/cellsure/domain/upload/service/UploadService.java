@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.gap.service.GapCalculationService;
@@ -72,13 +73,14 @@ public class UploadService {
     private final AuditEventRepository auditEventRepository;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final CycleLockGuard cycleLockGuard;
 
     public UploadService(VersionAccessService versionAccessService, UploadQueryRepository uploadQueryRepository,
             FileStorage fileStorage, FileAssetRepository fileAssetRepository,
             DocumentVersionService documentVersionService, DocumentVersionRepository documentVersionRepository,
             WorkbookLoadService workbookLoadService, ParsedDataQueryRepository parsedDataQueryRepository,
             GapCalculationService gapCalculationService, AuditEventRepository auditEventRepository,
-            TransactionTemplate transactionTemplate, Clock clock) {
+            TransactionTemplate transactionTemplate, Clock clock, CycleLockGuard cycleLockGuard) {
         this.versionAccessService = versionAccessService;
         this.uploadQueryRepository = uploadQueryRepository;
         this.fileStorage = fileStorage;
@@ -91,6 +93,7 @@ public class UploadService {
         this.auditEventRepository = auditEventRepository;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
+        this.cycleLockGuard = cycleLockGuard;
     }
 
     public UploadResponse upload(long actorId, UploadCommand command) {
@@ -123,6 +126,7 @@ public class UploadService {
         try {
             fileStorage.store(storageKey, command.content());
             return transactionTemplate.execute(status -> {
+                cycleLockGuard.requireOpenForTarget(command.cycleTargetId());
                 OffsetDateTime now = OffsetDateTime.now(clock);
                 FileAsset asset = fileAssetRepository.save(FileAsset.create(storageKey, command.originalName(), XLSX,
                         sha256(command.content()), command.content().length, DATA_ORIGIN, actorId, now));
@@ -193,9 +197,10 @@ public class UploadService {
         if (target.planningYear() != ledgerYear) {
             throw invalid("회차 제출 대상의 회차 연도가 원장의 계획 연도와 다릅니다.");
         }
-        // D-14 미결: 닫힌 회차는 받지 않는다(MVP 추천안). 마감일이 지나도 열린 회차는 지연 제출로 받는다.
+        // 마감 회차는 받지 않는다(PingPong 계약 B, 11/27 PM. 409 CYCLE_CLOSED). 마감일이 지나도 열린 회차는 지연 제출로 받는다.
+        // 여기서는 해석 전에 빨리 거르고, 마감과 엇갈린 경우는 트랜잭션 안의 CycleLockGuard가 막는다.
         if (!target.cycleOpen()) {
-            throw invalid("닫힌 회차의 제출 대상에는 올릴 수 없습니다. 열린 회차를 선택하세요.");
+            throw CycleLockGuard.closed();
         }
     }
 

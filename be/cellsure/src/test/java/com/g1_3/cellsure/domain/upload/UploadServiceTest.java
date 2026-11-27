@@ -35,6 +35,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.gap.service.GapCalculationService;
@@ -76,6 +77,7 @@ class UploadServiceTest {
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-16T00:00:00Z"), ZoneId.of("Asia/Seoul"));
     static final OffsetDateTime NOW = OffsetDateTime.now(CLOCK);
 
+    @Mock CycleLockGuard cycleLockGuard;
     @Mock VersionAccessService versionAccessService;
     @Mock UploadQueryRepository uploadQueryRepository;
     @Mock FileStorage fileStorage;
@@ -95,7 +97,7 @@ class UploadServiceTest {
     void setUp() {
         service = new UploadService(versionAccessService, uploadQueryRepository, fileStorage, fileAssetRepository,
                 documentVersionService, documentVersionRepository, workbookLoadService, parsedDataQueryRepository,
-                gapCalculationService, auditEventRepository, new TransactionTemplate(transactionManager), CLOCK);
+                gapCalculationService, auditEventRepository, new TransactionTemplate(transactionManager), CLOCK, cycleLockGuard);
         version = DocumentVersion.create(LEDGER_ID, 900L, CYCLE_TARGET_ID, 2, 22L, 501L, "3월 회신", 3,
                 WorkflowStatus.PENDING_REVIEW, ACTOR, NOW);
         ReflectionTestUtils.setField(version, "id", VERSION_ID);

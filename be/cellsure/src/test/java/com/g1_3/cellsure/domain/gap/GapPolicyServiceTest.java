@@ -27,6 +27,7 @@ import org.springframework.dao.DuplicateKeyException;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.cycle.dto.CycleResponse;
@@ -51,6 +52,7 @@ class GapPolicyServiceTest {
     static final OffsetDateTime AT = OffsetDateTime.now(CLOCK);
     static final JsonMapper JSON = JsonMapper.builder().build();
 
+    @Mock CycleLockGuard cycleLockGuard;
     @Mock UserQueryService userQueryService;
     @Mock CycleQueryRepository cycleQueryRepository;
     @Mock GapContextQueryRepository gapContextQueryRepository;
@@ -62,9 +64,9 @@ class GapPolicyServiceTest {
     @BeforeEach
     void setUp() {
         service = new GapPolicyService(userQueryService, cycleQueryRepository, gapContextQueryRepository,
-                gapPolicyRepository, auditEventRepository, CLOCK);
+                gapPolicyRepository, auditEventRepository, CLOCK, cycleLockGuard);
         lenient().when(cycleQueryRepository.findCycle(CYCLE_ID)).thenReturn(Optional.of(
-                new CycleResponse(CYCLE_ID, 2026, LocalDate.of(2026, 3, 1), 1L, null, "OPEN", AT, 1)));
+                new CycleResponse(CYCLE_ID, 2026, LocalDate.of(2026, 3, 1), 1L, null, "OPEN", null, null, AT, 1)));
         lenient().when(gapContextQueryRepository.findPolicyForCycle(CYCLE_ID)).thenReturn(Optional.of(policy(1L, 1)));
         lenient().when(gapPolicyRepository.findLatestPolicy()).thenReturn(Optional.of(policy(2L, 2)));
         lenient().when(gapPolicyRepository.insert(any())).thenReturn(3L);

@@ -26,12 +26,21 @@ public class Notification {
     @Column(name = "notification_id")
     private Long id;
 
-    @Column(name = "document_version_id", nullable = false, updatable = false)
+    /** 알림 대상 버전. 회차·기획 제안 알림은 없을 수 있다(V4) */
+    @Column(name = "document_version_id", updatable = false)
     private Long documentVersionId;
 
-    /** 수신자(조직 책임 정 또는 부) */
-    @Column(name = "organization_member_id", nullable = false, updatable = false)
+    /** 수신자(조직 책임 정 또는 부). 경영기획 수신이면 없다(V4) */
+    @Column(name = "organization_member_id", updatable = false)
     private Long organizationMemberId;
+
+    /** 받는 사용자. 조직 배정 없이 받는 경영기획 알림에 쓴다(V4, PingPong 계약 D) */
+    @Column(name = "recipient_app_user_id", updatable = false)
+    private Long recipientAppUserId;
+
+    /** 알림 원인 Agent 제안(AGENT_PROPOSAL) */
+    @Column(name = "agent_proposal_id", updatable = false)
+    private Long agentProposalId;
 
     /** 반려 등 원인 사건 */
     @Column(name = "review_event_id", updatable = false)
@@ -96,8 +105,29 @@ public class Notification {
         return notification;
     }
 
+    /**
+     * Agent 제안 알림(PingPong 계약 D). 부서 제안은 조직 배정(organizationMemberId)과 사용자를 함께,
+     * 기획 제안은 사용자만 둔다. 자동 요청이라 발송자(app_user_id)는 없다.
+     */
+    public static Notification requestAgentProposal(Long agentProposalId, Long documentVersionId,
+            Long organizationMemberId, Long recipientAppUserId, String idempotencyKey, OffsetDateTime now) {
+        Notification notification = request(documentVersionId, organizationMemberId, NotificationKind.AGENT_PROPOSAL,
+                idempotencyKey, null, null, null, now);
+        notification.recipientAppUserId = recipientAppUserId;
+        notification.agentProposalId = agentProposalId;
+        return notification;
+    }
+
     public Long getId() {
         return id;
+    }
+
+    public Long getRecipientAppUserId() {
+        return recipientAppUserId;
+    }
+
+    public Long getAgentProposalId() {
+        return agentProposalId;
     }
 
     public Long getDocumentVersionId() {

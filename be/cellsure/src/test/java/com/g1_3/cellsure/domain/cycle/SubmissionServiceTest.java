@@ -81,7 +81,7 @@ class SubmissionServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(cycleQueryRepository.findCycle(CYCLE_ID)).thenReturn(Optional.of(
-                new CycleResponse(CYCLE_ID, 2026, LocalDate.of(2026, 9, 1), 1L, null, "OPEN", AT, 1)));
+                new CycleResponse(CYCLE_ID, 2026, LocalDate.of(2026, 9, 1), 1L, null, "OPEN", null, null, AT, 1)));
         lenient().when(versionAccessService.visibleOrganizationIds(ACTOR)).thenReturn(Optional.empty());
         lenient().when(cycleQueryRepository.findTargets(CYCLE_ID, null, null, null, null))
                 .thenReturn(List.of(target(70L, 10L), target(71L, 11L)));
