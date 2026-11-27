@@ -5,10 +5,23 @@ import java.util.Optional;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
+
 /** 지금 요청이 서비스 대리 인증(CELL-198)인지. 사람만 할 수 있는 일(Agent 제안 확정)을 가를 때 쓴다(CELL-200). */
 public final class ServicePrincipals {
 
     private ServicePrincipals() {
+    }
+
+    /**
+     * 사람이 자기 로그인으로 해야 하는 일(확정·마감·실행 요청)에서 서비스 대리 요청을 막는다(403).
+     * 서비스 필터도 서비스 키의 쓰기를 막지만 컨트롤러에서 한 번 더 막는다.
+     */
+    public static void requirePerson(String message) {
+        if (current().isPresent()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, message);
+        }
     }
 
     /** 서비스 대리 요청이면 서비스 이름, 사람 로그인이면 비어 있다. */

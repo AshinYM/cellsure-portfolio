@@ -24,6 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.g1_3.cellsure.domain.version.service.LedgerLocks;
 import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
@@ -86,7 +87,7 @@ class ReviewDecisionServiceTest {
     @BeforeEach
     void setUp() {
         service = new ReviewDecisionService(ledgerRepository, documentVersionRepository, reviewEventRepository,
-                userQueryService, auditEventRepository, notificationService, reviewStages, CLOCK, cycleLockGuard);
+                userQueryService, auditEventRepository, notificationService, reviewStages, CLOCK, cycleLockGuard, new LedgerLocks(documentVersionRepository, ledgerRepository));
         ledger = TestEntities.ledger(LEDGER_ID, 3L, PREVIOUS_APPROVAL_ID);
         version = TestEntities.version(VERSION_ID, LEDGER_ID, 2, WorkflowStatus.PENDING_REVIEW, UPLOADER_ID);
         lenient().when(documentVersionRepository.findLedgerIdById(VERSION_ID)).thenReturn(Optional.of(LEDGER_ID));

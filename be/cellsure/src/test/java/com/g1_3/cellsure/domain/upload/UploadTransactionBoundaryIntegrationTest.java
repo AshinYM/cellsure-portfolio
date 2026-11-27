@@ -41,6 +41,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.g1_3.cellsure.domain.export.service.ExportService;
 import com.g1_3.cellsure.domain.parse.TestWorkbook;
 import com.g1_3.cellsure.domain.parse.service.WorkbookParser;
 import com.g1_3.cellsure.domain.upload.dto.UploadCommand;
@@ -77,6 +78,9 @@ class UploadTransactionBoundaryIntegrationTest {
 
     @Autowired
     ReviewDecisionService reviewDecisionService;
+
+    @Autowired
+    ExportService exportService;
 
     @Autowired
     DataSource dataSource;
@@ -233,6 +237,32 @@ class UploadTransactionBoundaryIntegrationTest {
                 select count(*) from review_events where document_version_id = ?
                 and review_event_action in ('APPROVE', 'REJECT')
                 """, Integer.class, version)).isOne();
+    }
+
+    /**
+     * 승인본 내려받기(API-AG-08)도 S3에서 원본을 읽고 엑셀을 다시 만든다. 그동안 DB 연결을 붙잡으면
+     * 원본 내려받기와 같은 이유로 연결 풀이 바닥난다. 쓰는 것은 마지막 감사 기록 하나뿐이다.
+     */
+    @Test
+    void 승인본을_내려받는_동안에는_DB_연결을_붙잡지_않는다() {
+        long approver = jdbc.queryForObject("""
+                insert into app_users (app_user_oauth_subject, app_user_email, app_user_display_name, app_user_role)
+                values (?, 'it-tx-exporter@example.com', 'IT3', 'PLANNER') returning app_user_id
+                """, Long.class, KEY + "-exporter");
+        UploadResponse uploaded = uploadService.upload(uploader,
+                new UploadCommand("a.xlsx", workbook(), ledger, template, "", null, null));
+        long approval = reviewDecisionService.approve(uploaded.version().documentVersionId(),
+                uploaded.parseRun().parseRunId(), uploaded.version().documentVersionRowVersion(), approver)
+                .event().reviewEventId();
+        List<Integer> activeWhileReading = new ArrayList<>();
+        doAnswer(invocation -> {
+            activeWhileReading.add(((HikariDataSource) dataSource).getHikariPoolMXBean().getActiveConnections());
+            return invocation.callRealMethod();
+        }).when(fileStorage).open(anyString());
+
+        exportService.export(approver, List.of(approval));
+
+        assertThat(activeWhileReading).containsExactly(0);
     }
 
     private record Outcome(Throwable error) {
