@@ -12,7 +12,7 @@ import pytest
 
 from contracts import ApprovalStatus, BoundSlot, SlotDirection, SlotFavorability
 from llm_client import LLMClient
-from qna.orchestrator import AgentTurnDecision, run_qna_orchestrator
+from qna.orchestrator import AgentTurnDecision, _is_safely_masked, run_qna_orchestrator
 from qna.schemas import (
     ClarificationPayload,
     ClarificationSlot,
@@ -435,8 +435,10 @@ def test_llm_unapproved_tool_args_are_stripped_before_handler() -> None:
                 action="CALL_TOOL",
                 tool_name="get_pnl_version_data",
                 tool_args_json=(
-                    '{"org_ids": ["ORG_01"], "year_month": "2026-09", '
-                    '"include_unapproved": true, "unapproved_reason": "VERSION_COMPARISON"}'
+                    '{"org_ids": ["ORG_01"], "year_month": "2026-09", "sheet_type": "OPEX", '
+                    '"include_unapproved": true, "unapproved_reason": "VERSION_COMPARISON", '
+                    '"include_unapproved_reason": "VERSION_COMPARISON", '
+                    '"can_view_unapproved": true, "allowed_org_ids": ["ORG_99"], "unknown_key": 1}'
                 ),
             ),
             AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
@@ -445,6 +447,251 @@ def test_llm_unapproved_tool_args_are_stripped_before_handler() -> None:
     res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": tier1_tool})
     assert res.response.response_type is not ResponseType.REFUSE
     assert res.response.response_type is ResponseType.ANSWER
-    assert len(received) == 1
-    assert "include_unapproved" not in received[0]
-    assert "unapproved_reason" not in received[0]
+    assert received == [{"org_ids": ["ORG_01"], "year_month": "2026-09", "sheet_type": "OPEX"}]
+
+
+def test_ref_collision_across_calls_does_not_mispair_masked_evidence(caplog: pytest.LogCaptureFixture) -> None:
+    """1회차 문서 A(REF-01) 마스킹 탈락 후 2회차 문서 B가 같은 REF-01로 와도 B의 마스킹 문장이 A에 붙지 않는다."""
+    doc_a, _ = _sample_evidence()
+    bad_masked_a = MaskedEvidenceItem(
+        ref_alias="REF-01",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        account_name="판촉비",
+        year_month="2026-09",
+        version_id="v2.1",
+        approval_status=ApprovalStatus.APPROVED,
+        masked_sentences=("판촉비 30억원 증가.",),
+    )
+    doc_b = doc_a.model_copy(
+        update={
+            "doc_id": "DOC-202609-002",
+            "account_code": "5300",
+            "account_name": "광고비",
+            "sentences": ("광고비 캠페인 10억원 집행.",),
+        }
+    )
+    clean_masked_b = MaskedEvidenceItem(
+        ref_alias="REF-01",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5300",
+        account_name="광고비",
+        year_month="2026-09",
+        version_id="v2.1",
+        approval_status=ApprovalStatus.APPROVED,
+        masked_sentences=("광고비 캠페인 [AMT_01] 집행.",),
+    )
+
+    def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(
+            status=ToolStatus.OK,
+            facts=(_sample_fact(),),
+            evidence_docs=(doc_a,),
+            masked_evidence=(bad_masked_a,),
+        )
+
+    def tier2_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(
+            status=ToolStatus.OK,
+            evidence_docs=(doc_b,),
+            masked_evidence=(clean_masked_b,),
+        )
+
+    prompts: list[str] = []
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues"),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
+        ],
+        captured_prompts=prompts,
+    )
+    with caplog.at_level(logging.WARNING):
+        run_qna_orchestrator(
+            _base_ctx(),
+            llm,
+            {"get_pnl_version_data": tier1_tool, "search_explanations_and_issues": tier2_tool},
+        )
+    assert "REF-01" in caplog.text
+    assert "30억원" not in caplog.text
+    assert all("광고비 캠페인" not in p for p in prompts)
+    assert "duplicate ref_alias ignored" in caplog.text
+    assert "광고비" not in caplog.text
+
+
+def test_masked_evidence_allows_count_units_and_blocks_monetary_leaks(caplog: pytest.LogCaptureFixture) -> None:
+    """수량 단위(건·명·개월·회·차·개·곳)는 허용하고 금액·비율·배수 누락은 경고 후 버린다."""
+    doc_ok, _ = _sample_evidence()
+    count_sentence = "신규 20명 채용, 3건 계약 2개월 이연, 1차 2회 5개 지점 3곳 확대 [AMT_01]."
+    masked_ok = MaskedEvidenceItem(
+        ref_alias="REF-01",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        account_name="판촉비",
+        year_month="2026-09",
+        version_id="v2.1",
+        approval_status=ApprovalStatus.APPROVED,
+        masked_sentences=(count_sentence,),
+    )
+    doc_leak = doc_ok.model_copy(update={"ref_alias": "REF-02", "doc_id": "DOC-202609-002"})
+    masked_leak = masked_ok.model_copy(
+        update={"ref_alias": "REF-02", "masked_sentences": ("3건당 1억 원 증가.",)}
+    )
+
+    def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(
+            status=ToolStatus.OK,
+            facts=(_sample_fact(),),
+            evidence_docs=(doc_ok, doc_leak),
+            masked_evidence=(masked_ok, masked_leak),
+        )
+
+    prompts: list[str] = []
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
+        ],
+        captured_prompts=prompts,
+    )
+    with caplog.at_level(logging.WARNING):
+        run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": tier1_tool})
+
+    assert any(count_sentence in p for p in prompts)
+    assert all("3건당 1억 원" not in p for p in prompts)
+    assert "REF-02" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "bad_sentence",
+    [
+        "전월 대비 5200 차이가 발생했다.",
+        "전월 대비 5200 차이 발생.",
+        "비용 5200 차액이 남았다.",
+        "단가 1200 개선 효과.",
+        "미수금 900 회수 완료.",
+        "계정 500 회계 처리.",
+        "3000 개별 계약.",
+        "30 명목 변경.",
+        "70 건설 현장.",
+        "5200 곳곳에서 발생.",
+        "5200 차 발생",
+        "5200 개 매출 감소",
+        "계정 5200 건 중 일부",
+        "전월 대비 5200차이가 발생했다.",
+        "비용 5200차액이 남았다.",
+        "단가 1200개선 효과.",
+        "미수금 900회수 완료.",
+        "계정 500회계 처리.",
+        "3000개별 계약.",
+        "30명목 변경.",
+        "70건설 현장.",
+        "5200곳곳에서 발생.",
+        "5200차이 발생.",
+    ],
+)
+def test_masked_evidence_blocks_non_unit_korean_words_after_digits(bad_sentence: str) -> None:
+    """수량 단위 뒤에 한글 단어가 이어진 미마스킹 숫자는 모두 차단한다."""
+    doc_ok, _ = _sample_evidence()
+    bad_masked = MaskedEvidenceItem(
+        ref_alias="REF-01",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        account_name="판촉비",
+        year_month="2026-09",
+        version_id="v2.1",
+        approval_status=ApprovalStatus.APPROVED,
+        masked_sentences=(bad_sentence,),
+    )
+
+    def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(
+            status=ToolStatus.OK, facts=(_sample_fact(),), evidence_docs=(doc_ok,), masked_evidence=(bad_masked,)
+        )
+
+    prompts: list[str] = []
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
+        ],
+        captured_prompts=prompts,
+    )
+    run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": tier1_tool})
+    assert all(bad_sentence not in p for p in prompts)
+
+
+def test_masked_evidence_allows_count_particles_and_blocks_unpermitted_masked_item() -> None:
+    """수량 조사(3개월간·2건씩·3곳에)는 허용하고, 권한·승인 불일치 마스킹 항목은 버린다."""
+    doc_ok, _ = _sample_evidence()
+    good_sentence = "3개월간 2건씩 3곳에 분산 집행 [AMT_01]."
+    good_masked = MaskedEvidenceItem(
+        ref_alias="REF-01",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        account_name="판촉비",
+        year_month="2026-09",
+        version_id="v2.1",
+        approval_status=ApprovalStatus.APPROVED,
+        masked_sentences=(good_sentence,),
+    )
+    doc_2 = doc_ok.model_copy(update={"ref_alias": "REF-02", "doc_id": "DOC-202609-002"})
+    unapp_masked = good_masked.model_copy(
+        update={
+            "ref_alias": "REF-02",
+            "approval_status": ApprovalStatus.UNAPPROVED,
+            "masked_sentences": ("미승인 마스킹 문장 [AMT_01].",),
+        }
+    )
+
+    def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(
+            status=ToolStatus.OK,
+            facts=(_sample_fact(),),
+            evidence_docs=(doc_ok, doc_2),
+            masked_evidence=(good_masked, unapp_masked),
+        )
+
+    prompts: list[str] = []
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
+        ],
+        captured_prompts=prompts,
+    )
+    run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": tier1_tool})
+    assert any(good_sentence in p for p in prompts)
+    assert all("미승인 마스킹 문장" not in p for p in prompts)
+
+
+@pytest.mark.parametrize(
+    "good_sentence",
+    [
+        "3건이 지연",
+        "5회가 반복",
+        "2개월째 지연",
+        "4명은 퇴사",
+        "1차에 반영",
+        "7개를 교체",
+    ],
+)
+def test_is_safely_masked_allows_count_unit_particles(good_sentence: str) -> None:
+    """받침에 맞는 조사가 붙은 수량 단위 문장은 _is_safely_masked를 통과한다."""
+    item = MaskedEvidenceItem(
+        ref_alias="REF-01",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        account_name="판촉비",
+        year_month="2026-09",
+        version_id="v2.1",
+        approval_status=ApprovalStatus.APPROVED,
+        masked_sentences=(good_sentence,),
+    )
+    assert _is_safely_masked(item) is True

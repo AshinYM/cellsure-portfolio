@@ -71,3 +71,13 @@
 - 해결방법 제안: 창 안에 1~12월이 모두 있을 때만 쏠림·집중 집행을 계산하고, 1월 급감은 직전 회계연도 10~12월과 비교
 - 실제 해결방법: 위 기준으로 변경. 직전 회계연도 10~12월은 창 밖이어도 그 계정의 전체 이력에서 찾고, 조건이 안 맞으면 `None`(판단 불가)으로 둠. 롤링 창에서 연도를 섞어 진단하지 않는지 확인하는 테스트 1건 추가, 기존 계절 진단 테스트는 회계연도 전체 창(2025-10~2026-12 데이터, `end_month=2026-12`)으로 변경
 - 검증 결과: 위와 같음(PR #425 기준 406 passed). 회계연도 전체 창에서 Q4 비중 +9.1%p, 12월/1~11월 평균 1.86, 1월/직전 10~12월 평균 0.45를 손계산과 대조함
+
+## 2026-11-27 · AI/Data · QnA 오케스트레이터 REF 번호 충돌 시 타 문서 오인용 및 수량 문장 과잉 폐기
+- 관련 ID: CELL-191, PR #442(결함 유입, 커밋 31be7ac / 병합 08aaf84), PR #443(수정, 커밋 4ed49b0)
+- 발생 현상: `qna/orchestrator.py` 병합 후 `tools.py` 연동 전 교차 점검에서 2건의 동작 결함과 1건의 예방 보강 대상을 확인함. (1) 1회차 도구 호출에서 `REF-01`로 저장된 문서 A의 마스킹 문장이 숫자 누락으로 폐기된 뒤, 2회차 호출에서 다른 문서 B가 같은 `REF-01`로 들어오면 `evidence_by_ref["REF-01"]`은 문서 A인데 `masked_by_ref["REF-01"]`에 문서 B가 들어가 LLM이 B를 보고 `REF-01`을 인용할 때 사용자에게 A 원문이 나가는 오인용이 발생함. (2) 마스킹 검사 허용 패턴이 `[AMT_nn]`만 허용해 `3건`·`20명`·`2개월`·`1차`·`2회` 같은 정상 수량 표현이 든 마스킹 문장이 경고 없이 전부 폐기됨. (3) (예방 보강) 도구 인자 차단이 `include_unapproved`·`unapproved_reason` 2개 블랙리스트 방식이라 `include_unapproved_reason`·`can_view_unapproved`·`allowed_org_ids` 등 향후 추가될 수 있는 미허용 키가 통과할 여지가 있었음
+- 대상: `ai-data/analysis/qna/orchestrator.py`(`_MASKED_TOKEN_RE`, `TOOL_ALLOWED_ARGS`, `_merge_tool_output`, `_handle_tool_call`), `ai-data/analysis/tests/qna/test_qna_orchestrator.py`
+- 목적: 다회 도구 호출에서 `REF-nn`과 원문·마스킹 문장이 항상 1:1로 일치하고, 정상 수량 표현을 살리면서 금액·비율 누락만 차단하며, 허용된 도구 인자만 핸들러에 전달
+- 원래 의도한 결과: 동일 `REF-nn`이 중복 들어와도 다른 문서의 마스킹 문장이 섞이지 않고, 수량 단위 문장은 LLM 프롬프트에 유지되며, `TOOL_ARG_SPECS`에 정의된 인자만 도구에 전달됨
+- 해결방법 제안: (1) 이번 호출에서 새로 수용된 `accepted_refs`에 속한 `REF`의 마스킹 항목만 수용, (2) `_MASKED_TOKEN_RE`에 비금액 수량 단위(`건|명|개월|회|차|개|곳`, 뒤 `원` 제외)를 추가하고 폐기 시 원문 없이 `logger.warning(ref_alias)` 기록, (3) `TOOL_ARG_SPECS`의 `required + optional` 키만 통과시키는 화이트리스트(`TOOL_ALLOWED_ARGS`) 적용
+- 실제 해결방법: 제안대로 3건 모두 반영. `verifier.py`의 `NON_METRIC_PATTERNS`는 건드리지 않고 오케스트레이터 마스킹 허용 패턴만 확장(받침별 조사 + `(?![가-힣])` 오른쪽 경계로 `5200 차이/차액/개선/회수/회계/개별/명목/건설/곳곳` 차단, 숫자와 단위 사이 공백(`\s*`)과 효과 없는 `(?<!\d)` 제거로 `5200 차 발생`·`5200 개 매출 감소`·`계정 5200 건 중 일부` 차단)했으며, 회귀 테스트 32건 추가 및 기존 화이트리스트 테스트(optional 키 통과 포함) 1건 보강함. 숫자와 단위 사이에 공백이 있는 수량 표현(예: `20 명`)은 안전한 쪽으로 폐기됨
+- 검증 결과: `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests/qna -q` 105 passed, `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests -q` 654 passed(회귀 622 + 신규 32, 외부 API 호출 0회)

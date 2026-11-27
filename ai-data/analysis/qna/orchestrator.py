@@ -56,7 +56,12 @@ WRITE_INTENT_RE = re.compile(
     r"|(?:덮어써|바꿔\s*줘|고쳐\s*줘|지워\s*줘)"
 )
 QUERY_YEAR_MONTH_RE = re.compile(r"(?:19|20)\d{2}[-./년]\s*(?:0?[1-9]|1[0-2])(?:월)?")
-_MASKED_TOKEN_RE = re.compile(r"\[AMT_\d+\]")
+_MASKED_TOKEN_RE = re.compile(
+    r"\[AMT_\d+\]|\d+(?:"
+    r"(?:건|명|개월|곳)(?:당|씩|간|째|이|은|을|의|에|도|만|과|으로)?"
+    r"|(?:회|차|개)(?:당|씩|간|째|가|는|를|의|에|도|만|와|로)?"
+    r")(?![가-힣])"
+)
 
 # 담당 A(tools.py)와 합의한 도구별 인자 스펙(tool_args_json 키 가이드, 미승인 정책은 ctx 전용)
 TOOL_ARG_SPECS: dict[str, dict[str, object]] = {
@@ -88,6 +93,10 @@ TOOL_ARG_SPECS: dict[str, dict[str, object]] = {
 }
 
 TIER_1_TOOLS = frozenset(n for n, s in TOOL_ARG_SPECS.items() if s["tier"] == "TIER_1")
+TOOL_ALLOWED_ARGS: dict[str, frozenset[str]] = {
+    name: frozenset((*spec["required"], *spec["optional"]))  # type: ignore[misc]
+    for name, spec in TOOL_ARG_SPECS.items()
+}
 
 ORCHESTRATOR_SYSTEM_PROMPT = """
 조회·분석 전용 FP&A QnA 단일 에이전트다.
@@ -220,18 +229,22 @@ def _merge_tool_output(
             if fact.fact_id not in state.facts:
                 state.facts[fact.fact_id] = fact
                 added_facts += 1
+    accepted_refs: set[str] = set()
     for doc in result.evidence_docs:
         if _is_permitted(doc.org_id, doc.approval_status, ctx):
-            if doc.ref_alias not in state.evidence_by_ref and doc.doc_id not in state.evidence_doc_ids:
+            if doc.ref_alias in state.evidence_by_ref:
+                logger.warning("QnA duplicate ref_alias ignored: ref_alias=%s", doc.ref_alias)
+            elif doc.doc_id not in state.evidence_doc_ids:
                 state.evidence_by_ref[doc.ref_alias] = doc
                 state.evidence_doc_ids.add(doc.doc_id)
+                accepted_refs.add(doc.ref_alias)
     for masked in result.masked_evidence:
-        if (
-            masked.ref_alias in state.evidence_by_ref
-            and _is_permitted(masked.org_id, masked.approval_status, ctx)
-            and _is_safely_masked(masked)
-        ):
-            state.masked_by_ref.setdefault(masked.ref_alias, masked)
+        if masked.ref_alias not in accepted_refs or not _is_permitted(masked.org_id, masked.approval_status, ctx):
+            continue
+        if not _is_safely_masked(masked):
+            logger.warning("QnA masked evidence dropped due to unmasked numeral: ref_alias=%s", masked.ref_alias)
+            continue
+        state.masked_by_ref[masked.ref_alias] = masked
     if is_tier1:
         if added_facts > 0:
             state.numeric_locked = True
@@ -267,9 +280,9 @@ def _handle_tool_call(
     if parsed_args is None:
         state.trace.append(json.dumps({"status": "TOOL_TIMEOUT_OR_ERROR", "tool": tool_name, "error": "INVALID_TOOL_ARGS_JSON"}, ensure_ascii=False))
         return None
-    # 미승인 정책은 ctx에서만 읽는다(LLM 인자 무시)
-    for key in ("include_unapproved", "unapproved_reason"):
-        parsed_args.pop(key, None)
+    # 허용 스펙(required+optional) 외 LLM 인자는 모두 제거한다(미승인·권한 정책은 ctx 전용)
+    allowed_keys = TOOL_ALLOWED_ARGS.get(tool_name, frozenset())
+    parsed_args = {k: v for k, v in parsed_args.items() if k in allowed_keys}
     state.tool_calls.append(tool_name)
     try:
         res = handler(parsed_args, ctx)
