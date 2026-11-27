@@ -37,9 +37,9 @@ shasum -a 256 -c MANIFEST.sha256
 | `explained_max_krw_thousand` | `int \| null` | **정확 일치 필수** (범위 항목 포함 시 정수, 아니면 `null`) |
 | `expected_leaf_count` | `int` | 참고(추출된 leaf 항목 수) |
 | `expected_subtotal_count` | `int` | 참고(제외된 상위 소계 항목 수) |
-| `expected_unit_rejection_count` | `int` | **정확 일치 필수** (`len(summary.unit_check_rejections)`) |
+| `expected_unit_rejection_count` | `int` | **정확 일치 필수** (`len(summary.unit_check_rejections)`, 정산 단계 거절 사유만: 단위 미상·비정수 천원 등) |
 | `expected_percent_reference_count` | `int` | **정확 일치 필수** (`len(summary.percent_reference_items)`) |
-| `expect_sign_direction_conflict` | `bool` | 부호-방향 충돌 거절 발생 여부 |
+| `expect_sign_direction_conflict` | `bool` | **정확 일치 필수** (`labeling.py`가 정산 전에 부호-방향 충돌로 차단했는지. `unit_check_rejections`에는 세지 않음) |
 | `expect_llm_calls_zero` | `bool` | `true`인 케이스는 **LLM 호출 0회 필수** |
 
 ## 운영·보완 장치 (`AGENTS.md` 4장 4번)

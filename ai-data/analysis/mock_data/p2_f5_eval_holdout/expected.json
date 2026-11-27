@@ -250,7 +250,7 @@
     "explained_max_krw_thousand": null,
     "expected_leaf_count": 0,
     "expected_subtotal_count": 0,
-    "expected_unit_rejection_count": 1,
+    "expected_unit_rejection_count": 0,
     "expected_percent_reference_count": 0,
     "expect_sign_direction_conflict": true,
     "expect_llm_calls_zero": false

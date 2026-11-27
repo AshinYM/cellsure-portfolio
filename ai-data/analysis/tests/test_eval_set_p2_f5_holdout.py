@@ -13,7 +13,7 @@ REQUIRED_FILES = ("cases.json", "expected.json")
 # 해시 고정 상수: 확인 세트 수정 후 MANIFEST.sha256만 다시 생성하는 실수를 차단한다.
 EXPECTED_HOLDOUT_HASHES: dict[str, str] = {
     "cases.json": "c2bc24e0e1d26e51bb474c952ebfde7b25ff9968d91b136f409f4a4a94469350",
-    "expected.json": "3ff14646374f97702eeec26d68b293eb44b169041adac3f93e1ad78933bf9c18",
+    "expected.json": "cf09d0881c0f78af445b10b19d9a56827ab4e3219a3dd51902ef8bf313018af0",
 }
 
 
