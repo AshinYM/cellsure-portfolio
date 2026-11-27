@@ -723,6 +723,21 @@ def test_vector_store_semantic_clustering_splits_same_tag_distinct_causes(tmp_pa
             cause="모바일 앱 UI 개편 개발 외주",
             quote="모바일 앱 UI 개편 개발 외주 비용 발생",
         ),
+        # 미승인으로 저장된 보안 계열 소명: 기본 조회에서 빠지지 않으면 보안 군집 월에 2026-06이 끼어든다
+        _make_doc_and_tag(
+            doc_id="VEC_SEC_06_DRAFT",
+            org_id="ORG_MKT",
+            org_name="마케팅본부",
+            account_code="OPEX_01",
+            sheet_type=SheetType.OPEX,
+            year_month="2026-06",
+            gap_amount=pnl_map[("ORG_MKT", "OPEX_01", "2026-06")].gap_amount,
+            primary_tag=ReasonTag.OUTSOURCING_FEE,
+            impact_nature=ImpactNature.RECURRING,
+            cause="정보보안 방화벽 점검 외주 초안",
+            quote="정보보안 방화벽 점검 외주 초안 비용 발생",
+            approval_status=ApprovalStatus.UNAPPROVED,
+        ),
     ]
     docs = [d for d, _ in records]
     tags = [t for _, t in records]
@@ -732,31 +747,27 @@ def test_vector_store_semantic_clustering_splits_same_tag_distinct_causes(tmp_pa
         [0.98, 0.02, 0.0, 0.0],
         [0.0, 1.0, 0.0, 0.0],
         [0.02, 0.98, 0.0, 0.0],
+        [0.97, 0.03, 0.0, 0.0],
     ]
     store.upsert(docs, tags, embeddings)
 
-    # vector_store 메타데이터에는 아직 approval_status가 없어(4.6.2 전) Chroma 전용 소명은 미승인으로 본다 → 기본 조회 제외
-    default_report = generate_next_year_plan_advice(pnl, end_month="2026-10", vector_store=store, llm_client=None)
-    assert default_report.recurring_causes == ()
-
-    # include_unapproved=True면 Chroma에서 12개월 조회 + 의미 군집 분리, 각주에는 [미승인] 표시
-    report = generate_next_year_plan_advice(
-        pnl,
-        end_month="2026-10",
-        vector_store=store,
-        include_unapproved=True,
-        llm_client=None,
-    )
-    assert all(c.approval_status is ApprovalStatus.UNAPPROVED for c in report.citations)
-    assert "[미승인]" in report.markdown
+    # 4.6.2: vector_store가 approval_status를 저장하므로 승인본은 기본 조회에 포함되고, 미승인으로 저장된 소명은 빠진다
+    expected_months = {("2026-07", "2026-08"), ("2026-09", "2026-10")}
+    report = generate_next_year_plan_advice(pnl, end_month="2026-10", vector_store=store, llm_client=None)
+    assert all(c.approval_status is ApprovalStatus.APPROVED for c in report.citations)
+    assert "[미승인]" not in report.markdown
     assert len(report.recurring_causes) == 2
     assert all(c.grouping_mode == "SEMANTIC_CLUSTER" for c in report.recurring_causes)
-    assert {c.months for c in report.recurring_causes} == {
-        ("2026-07", "2026-08"),
-        ("2026-09", "2026-10"),
-    }
+    assert {c.months for c in report.recurring_causes} == expected_months
     assert "의미 군집" in report.markdown
     assert report.db_verification_passed is True
+
+    # F8의 include_unapproved는 Chroma 조회에 열람 사유를 넘기지 않으므로, 저장된 미승인 소명은 이 경로로 열리지 않는다(한계)
+    opened = generate_next_year_plan_advice(
+        pnl, end_month="2026-10", vector_store=store, include_unapproved=True, llm_client=None,
+    )
+    assert {c.months for c in opened.recurring_causes} == expected_months
+    assert all(c.approval_status is ApprovalStatus.APPROVED for c in opened.citations)
 
 
 def test_next_year_calendar_summary_computed_deterministically():
