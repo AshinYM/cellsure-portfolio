@@ -292,6 +292,8 @@ def test_fact_only_fallback_filters_and_fails_closed() -> None:
         ("1사업부 판촉비가 하위 30% 감소했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 판촉비가 상위 500억원 규모입니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 판촉비가 추가로 5200억원 변동했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
+        ("1사업부 손실 -5200억원 발생했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
+        ("1사업부 판촉비,5200억원 변동했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 판촉비가 두 배 증가했습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 판촉비가 절반 수준으로 줄었습니다.", VerificationErrorCode.UNBOUND_NUMERAL),
         ("1사업부 판촉비는 ⟨F_9999⟩ 변동했습니다.", VerificationErrorCode.LEDGER_MISMATCH),

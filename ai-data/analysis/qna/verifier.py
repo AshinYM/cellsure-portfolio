@@ -44,10 +44,11 @@ from report_r_builder import FORBIDDEN_TERMS, RAW_NUMBER, SAFE_NON_NUMERIC_WORDS
 
 APPROVAL_LABEL_WINDOW_CHARS = 120
 
+_METRIC_UNIT_SUFFIX = r"(?:\s*(?:억|%p|%|퍼센트)|(?:조|백만|만|천\s*원|원|배|프로))"
+
 # 자리표시자 밖에서 단위가 결합된 수치(금액·비율·배수)는 비재무 마스킹 전에 즉시 차단한다
 METRIC_NUMERAL_RE = re.compile(
-    r"(?<![A-Za-z0-9.,\-])\d+(?:,\d{3})*(?:\.\d+)?"
-    r"(?:\s*(?:억|%p|%|퍼센트)|(?:조|백만|만|천\s*원|원|배|프로))"
+    rf"(?<![A-Za-z0-9.,\-])\d+(?:,\d{3})*(?:\.\d+)?{_METRIC_UNIT_SUFFIX}"
 )
 
 # 06 §4 비재무 숫자 예외 패턴(회계기준·물류·조직명·연월·버전·순위·인용 별칭)
@@ -89,7 +90,13 @@ def _collect_allow_tokens(
     ordered = sorted((t for t in tokens if t), key=len, reverse=True)
     if not ordered:
         return None
-    return re.compile(r"(?<![0-9A-Za-z])(?:" + "|".join(map(re.escape, ordered)) + r")(?![0-9A-Za-z])")
+    return re.compile(
+        r"(?<![0-9A-Za-z])(?:"
+        + "|".join(map(re.escape, ordered))
+        + r")(?![0-9A-Za-z])(?!"
+        + _METRIC_UNIT_SUFFIX
+        + r")"
+    )
 
 
 def _has_unbound_numeral(template: str, allow_pattern: re.Pattern[str] | None) -> bool:
