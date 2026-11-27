@@ -1,0 +1,106 @@
+[
+  {
+    "cluster_group": "G1",
+    "title": "위탁·외주 업체 단가 인상",
+    "scope": "ENTERPRISE_COMMON",
+    "primary_tag": "OUTSOURCING_FEE",
+    "impact_nature": "RECURRING",
+    "doc_ids": [
+      "HLD_202610_ORG_DEV_OPEX_04",
+      "HLD_202610_ORG_OPS_OPEX_04",
+      "HLD_202610_ORG_SUP_OPEX_06"
+    ],
+    "org_ids": [
+      "ORG_DEV",
+      "ORG_OPS",
+      "ORG_SUP"
+    ],
+    "unique_org_count": 3,
+    "total_abs_gap": 480000,
+    "max_org_gap_share": "0.5000",
+    "cell_keys": [
+      {
+        "org_id": "ORG_DEV",
+        "account_code": "OPEX_04",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_OPS",
+        "account_code": "OPEX_04",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_SUP",
+        "account_code": "OPEX_06",
+        "year_month": "2026-10"
+      }
+    ]
+  },
+  {
+    "cluster_group": "G2",
+    "title": "대금 청구·지급 11월 이월",
+    "scope": "ENTERPRISE_COMMON",
+    "primary_tag": "TIMING_DEFER",
+    "impact_nature": "TIMING",
+    "doc_ids": [
+      "HLD_202610_ORG_MKT_OPEX_01",
+      "HLD_202610_ORG_SALES_OPEX_02",
+      "HLD_202610_ORG_SUP_OPEX_05"
+    ],
+    "org_ids": [
+      "ORG_MKT",
+      "ORG_SALES",
+      "ORG_SUP"
+    ],
+    "unique_org_count": 3,
+    "total_abs_gap": 360000,
+    "max_org_gap_share": "0.5000",
+    "cell_keys": [
+      {
+        "org_id": "ORG_MKT",
+        "account_code": "OPEX_01",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_SALES",
+        "account_code": "OPEX_02",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_SUP",
+        "account_code": "OPEX_05",
+        "year_month": "2026-10"
+      }
+    ]
+  },
+  {
+    "cluster_group": "G3",
+    "title": "초과근무수당 증가",
+    "scope": "LOCAL_ISSUE",
+    "primary_tag": "HEADCOUNT_LABOR",
+    "impact_nature": "RECURRING",
+    "doc_ids": [
+      "HLD_202610_ORG_OPS_OPEX_03",
+      "HLD_202610_ORG_SALES_OPEX_03"
+    ],
+    "org_ids": [
+      "ORG_OPS",
+      "ORG_SALES"
+    ],
+    "unique_org_count": 2,
+    "total_abs_gap": 400000,
+    "max_org_gap_share": "0.7750",
+    "cell_keys": [
+      {
+        "org_id": "ORG_OPS",
+        "account_code": "OPEX_03",
+        "year_month": "2026-10"
+      },
+      {
+        "org_id": "ORG_SALES",
+        "account_code": "OPEX_03",
+        "year_month": "2026-10"
+      }
+    ]
+  }
+]

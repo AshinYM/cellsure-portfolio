@@ -7,7 +7,7 @@
 - 받는 사람은 CellSure 활성 사용자만. 주소를 직접 받지 않고 app_user_id를 받아 BE에서 찾는다(아무 주소로나 보내지 못하게)
 - 알림 종류는 정해진 것만(KINDS)
 - 본문에 금액·증감률을 넣지 않는다. 숫자는 로그인 후 CellSure 안에서만 본다(기획서 9.2). 링크는 CellSure 안 경로만
-- 같은 사람에게 같은 알림을 10분 안에 다시 보내지 않는다(Agent 재시도·중복 이벤트)
+- 같은 사람에게 같은 알림(종류·제목·링크가 같음)을 10분 안에 다시 보내지 않는다(Agent 재시도·중복 이벤트)
 - 감사 기록(var/notify_audit.jsonl): 누가·누구에게·종류·경로·결과. 본문은 남기지 않는다
 
 보내는 곳(AX_NOTIFY_SENDER)
@@ -43,8 +43,13 @@ OUTBOX_PATH = VAR / "notify_outbox.jsonl"
 WEB_URL = os.environ.get("AX_WEB_URL", "http://localhost:5173")
 KINDS = {
     "AGGREGATE_HOLD": "집계 보류 — 부서가 할 일",
-    "REASON_REJECTED": "소명 반려 — 보완 필요",
     "REVIEW_REQUESTED": "소명 검토 요청",
+    # 부서 Agent가 반려를 받아 보완 초안을 만들었다(확인 대기). 반려 사실은 BE가 알린다(11/26 PM)
+    "REVISION_DRAFT_READY": "보완 초안 준비됨",
+    # BE 발송 요청을 알림 중계기(notify_relay, CELL-205)가 보낼 때. BE notification_kind PING·REMINDER·REJECTED
+    "GAP_PING": "갭 소명 요청",
+    "GAP_REMINDER": "갭 소명 리마인드",
+    "REASON_REJECTED": "소명 반려 — 보완 필요",
 }
 # 금액(천 단위 쉼표, 단위가 붙은 숫자)·증감률. 날짜(2026-02)·회차 번호 같은 숫자는 막지 않는다
 AMOUNT_RE = re.compile(r"\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?\s*(?:천원|만원|억원|백만원|원|%)")
@@ -184,7 +189,8 @@ def check_notice(kind, title, message, link_path):
 @server.tool(annotations=SEND)
 def notify_person(
     recipient_user_id: Annotated[str, Field(description="받는 사람의 CellSure app_user_id(주소가 아니다)")],
-    kind: Annotated[Literal["AGGREGATE_HOLD", "REASON_REJECTED", "REVIEW_REQUESTED"], Field(description="알림 종류")],
+    kind: Annotated[Literal["AGGREGATE_HOLD", "REVIEW_REQUESTED", "REVISION_DRAFT_READY", "GAP_PING", "GAP_REMINDER",
+                            "REASON_REJECTED"], Field(description="알림 종류")],
     title: Annotated[str, Field(description="한 줄 제목", min_length=2, max_length=80)],
     message: Annotated[str, Field(description="할 일 안내. 금액·증감률은 넣지 않는다", min_length=2, max_length=500)],
     link_path: Annotated[str, Field(description="CellSure 안 경로. 예: /cycles/788")],
@@ -206,7 +212,8 @@ def notify_person(
         _audit(agent, recipient_user_id, kind, channel, "RECIPIENT_NOT_FOUND")
         return {"error": "RECIPIENT_NOT_FOUND", "message": "CellSure 활성 사용자가 아니라 보내지 않았습니다."}
 
-    key = (str(recipient_user_id), kind, title, channel)
+    # 링크까지 같아야 같은 알림이다. 같은 원장에 새 버전을 올리면 제목이 같아도 다른 알림이다(CELL-205 중계 시 발견)
+    key = (str(recipient_user_id), kind, title, channel, link_path)
     last = _recent.get(key)
     if last and time.monotonic() - last < DEDUP_SECONDS:
         _audit(agent, recipient_user_id, kind, channel, "DUPLICATE")

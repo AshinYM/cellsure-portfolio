@@ -76,11 +76,19 @@ async def revise(api, user, version, department, facts=None, agent_name="dept-ag
                  server=None, verbose=True):
     """소명 보완 기능 Agent 한 번 실행. A2A handler와 평가(10장)가 같은 함수를 쓴다.
     facts: 담당자가 보충한 사실(선택). 없으면 Agent는 담당자만 아는 사실을 [확인 필요]로 남긴다."""
+    # 10장: 다시 올린 검토 대기 버전이 있는지도 코드가 정한다. 평가에서 Agent가 이 판단을 자주 틀렸다.
+    found = resubmission_state(api, version)
+    if found["state"] == "RESOLVED":
+        # 다시 올린 버전이 이미 승인됐다. 보완할 것이 없으니 LLM을 부르지 않는다(필요한 곳에만 LLM).
+        return {"answer": f"상태: 해결됨\n반려 뒤 다시 올린 버전 {found['version']}가 이미 승인돼 보완할 것이 없습니다.",
+                # 답의 버전 번호가 어디서 왔는지 남긴다(평가의 '근거 없는 숫자' 지표가 출처로 본다)
+                "trace": [], "steps": 0, "retried": False, "resubmitted_version": None,
+                "question": f"버전 {version}의 소명이 반려됐다. (코드 확인: 반려 뒤 다시 올린 버전 {found['version']}가 승인됨)",
+                "approved_version": found["version"], "status": "ALREADY_RESOLVED"}
+    resubmission = found["version"]
     # 꼭 필요한 맥락은 Agent가 도구를 부르길 기대하지 않고 코드가 먼저 읽어 넘긴다(8장).
     rejections = [e for e in tools.get_review_history(api, version) if e["action"] == "REJECT"]
     previous = tools.get_reasons(api, version)
-    # 10장: 다시 올린 검토 대기 버전이 있는지도 코드가 정한다. 평가에서 Agent가 이 판단을 자주 틀렸다.
-    resubmission = resubmitted_version(api, version)
     context = json.dumps({"rejection": rejections[-1] if rejections else None, "previous_reasons": previous,
                           "resubmitted_version": resubmission and tools.get_gaps(api, resubmission)},
                          ensure_ascii=False)
@@ -109,13 +117,38 @@ async def revise(api, user, version, department, facts=None, agent_name="dept-ag
     return out
 
 
+def resubmission_state(api, rejected_version):
+    """반려된 버전 뒤에 같은 원장·같은 회차로 무엇이 올라왔나. 코드가 정한다(10장).
+    - RESUBMITTED: 검토 대기 버전이 있다 → 그 버전에 보완 초안
+    - RESOLVED: 뒤에 올린 버전이 이미 승인됐다 → 보완할 것이 없다
+    - NONE: 아무것도 없다 → 다시 올려야 한다
+    16장 실제 흐름: 예전에는 '열린 회차 어디든 최신이 검토 대기인가'만 봐서, 다시 올려 승인까지 끝난 부서에
+    "다시 올려 주세요"라고 알렸다. 다른 원장의 검토 대기 버전을 다시 올린 버전으로 볼 수도 있었다."""
+    rejected = str(rejected_version)
+    for cycle in api.get("/cycles"):
+        if cycle["collection_cycle_status"] != "OPEN":
+            continue
+        for sub in api.get(f"/submissions?collection_cycle_id={cycle['collection_cycle_id']}"):
+            versions = sorted(sub["versions"], key=lambda v: v["document_version_version_no"])
+            no = next((v["document_version_version_no"] for v in versions if str(v["document_version_id"]) == rejected), None)
+            if no is None:
+                continue   # 다른 원장·회차
+            later = [v for v in versions if v["document_version_version_no"] > no
+                     and v["document_version_workflow_status"] != "SUPERSEDED"]
+            pending = [v for v in later if v["document_version_workflow_status"] == "PENDING_REVIEW"]
+            if pending:
+                return {"state": "RESUBMITTED", "version": str(pending[-1]["document_version_id"])}
+            approved = [v for v in later if v["document_version_workflow_status"] == "APPROVED"]
+            if approved:
+                return {"state": "RESOLVED", "version": str(approved[-1]["document_version_id"])}
+            return {"state": "NONE", "version": None}
+    return {"state": "NONE", "version": None}
+
+
 def resubmitted_version(api, rejected_version):
-    """같은 회차에 다시 올린 검토 대기 버전 ID(없으면 None). 부서 담당자는 자기 조직 원장만 본다."""
-    for s in tools.list_open_submissions(api):
-        latest = s["latest_document_version_id"]
-        if s["latest_status"] == "PENDING_REVIEW" and latest and str(latest) != str(rejected_version):
-            return str(latest)
-    return None
+    """같은 원장·회차에 다시 올린 검토 대기 버전 ID(없으면 None)."""
+    found = resubmission_state(api, rejected_version)
+    return found["version"] if found["state"] == "RESUBMITTED" else None
 
 
 def placeholder_questions(answer):
@@ -165,6 +198,13 @@ HOLD_ACTIONS = {
 }
 
 
+# 반려 → 보완 초안이 실제로 만들어졌을 때만 담당자에게 알린다(16장, 11/26 PM). 반려 사실은 BE REJECTED 알림 하나로
+# 보낸다(알림 중계기 CELL-205). 그래서 초안 없이 끝난 결과(사실 요청·다시 올리기)는 따로 알리지 않는다.
+# 문구는 코드가 정한다. 보완 Agent의 답에는 금액이 있어 그대로 보내지 않는다.
+DRAFT_READY_NOTICE = ("보완 초안 준비됨", "반려 사유를 반영한 소명 보완 초안을 Agent가 만들었습니다(확인 대기 #{pending}). "
+                                         "CellSure에서 초안을 확인하고 제출해 주세요.")
+
+
 class McpNotifier:
     """16장: 사내 알림 MCP(notify_mcp)의 notify_person을 부른다. 부서 Agent는 Teams·메일을 직접 모른다."""
 
@@ -206,20 +246,37 @@ class DeptAgent:
         ])
         return todo
 
-    async def notify_hold(self, task, data, todo):
-        """보류가 확정됐으니 부서 담당자(사람)에게도 알린다. 할 일이 있는 원장만, 숫자 없이 링크로."""
-        todo = [t for t in todo if t["state"] != "PENDING_REVIEW"]   # 경영기획 검토 중이면 부서가 할 일이 없다
-        user, cycle = self.dept.get("user_id"), data.get("collection_cycle_id")
-        if not (self.notifier and todo and user and cycle):
+    async def _notify_person(self, task, **notice):
+        """부서 담당자(사람)에게 알린다. 실패해도 A2A 응답은 그대로 둔다(알림은 부가 기능)."""
+        user = self.dept.get("user_id")
+        if not (self.notifier and user):
             return None
         try:
-            out = await self.notifier.notify(
-                recipient_user_id=str(user), kind="AGGREGATE_HOLD", title=f"회차 {cycle} 집계 보류 — 할 일 {len(todo)}건",
-                message="\n".join(f"{t['ledger_name']}: {t['action']}" for t in todo), link_path=f"/cycles/{cycle}")
-        except Exception as e:   # 알림이 실패해도 보류 응답(A2A)은 그대로 둔다
+            out = await self.notifier.notify(recipient_user_id=str(user), **notice)
+        except Exception as e:
             out = {"error": "NOTIFY_FAILED", "message": type(e).__name__}
         a2a.add_artifact(task, "person_notice", [a2a.data_part(out)])
         return out
+
+    async def notify_hold(self, task, data, todo):
+        """보류가 확정됐으니 부서 담당자에게도 알린다. 할 일이 있는 원장만, 숫자 없이 링크로."""
+        todo = [t for t in todo if t["state"] != "PENDING_REVIEW"]   # 경영기획 검토 중이면 부서가 할 일이 없다
+        cycle = data.get("collection_cycle_id")
+        if not (todo and cycle):
+            return None
+        return await self._notify_person(
+            task, kind="AGGREGATE_HOLD", title=f"회차 {cycle} 집계 보류 — 할 일 {len(todo)}건",
+            message="\n".join(f"{t['ledger_name']}: {t['action']}" for t in todo), link_path=f"/cycles/{cycle}")
+
+    async def notify_draft_ready(self, task, version, status, pending_id=None, proposed_on=None):
+        """보완 초안이 확인 대기에 올라갔을 때만 담당자에게 알린다. 초안이 있는 버전으로 안내한다."""
+        if status != "PROPOSED":
+            return None
+        title, message = DRAFT_READY_NOTICE
+        draft_on = proposed_on or version
+        return await self._notify_person(
+            task, kind="REVISION_DRAFT_READY", title=f"버전 {draft_on} {title}",
+            message=message.format(pending=pending_id), link_path=f"/versions/{draft_on}")
 
     async def handle(self, task, msg):
         data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
@@ -262,6 +319,9 @@ class DeptAgent:
                            "warnings": check_claims(out["answer"], out["trace"]),
                            "tool_calls": [t["tool"] for t in out["trace"]]}),
         ])
+        await self.notify_draft_ready(task, version, out["status"],
+                                   pending_id=proposals[-1]["pending_id"] if proposals else None,
+                                   proposed_on=proposals[-1]["args"]["document_version_id"] if proposals else None)
 
 
 def create_app(depts, base_url=BASE_URL, api_factory=CellSureApi, notify_url=None):

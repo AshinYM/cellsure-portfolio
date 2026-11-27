@@ -23,6 +23,9 @@ patches:
             containers:
               - name: backend
                 image: cellsure-backend:release-required
+                env:
+                  - name: CELLSURE_REMINDER_ENABLED
+                    value: "true"
   - patch: |-
       apiVersion: apps/v1
       kind: Deployment
