@@ -50,7 +50,7 @@ DIRECT_ACCRUAL_TRUEUP_RE = re.compile(
     r"|추정\s*대\s*실적\s*(?:차액|정산))"
 )
 
-_COMPARATIVE_LOOKAHEAD = r"(?!(?:\s*[가-힣]+){0,2}?\s*(?:대비|보다|[과와]\s*비교|에\s*비해))"
+_COMPARATIVE_LOOKAHEAD = r"(?!(?:\s*[가-힣]{1,12}){0,2}?\s*(?:대비|보다|[과와]\s*비교|에\s*비해))"
 
 # Tier 3-A1: 단기/전월 시점 단독 앵커 (강한 행위 어휘와만 결합, 일반 '정산'은 제외)
 PRIOR_TEMPORAL_ONLY_RE = re.compile(

@@ -5,6 +5,7 @@ import ast
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 import sys
+import time
 
 import pytest
 
@@ -227,6 +228,8 @@ def test_tier3_temporal_and_action_cooccurrence(text: str) -> None:
         "월말 매출이 감소했으며 계약금 환입 처리",
         "월말 비용이 늘었지만 계약금 환입 처리",
         "전년 동월 대비 매출 증가",
+        # 의도된 보수적 동작 고정: '미지급+비목명' 변형은 이번 PR에서 앵커 확장하지 않음
+        "월말 미지급 광고비 정산으로 비용 감소",
     ],
 )
 def test_not_applicable_cases(text: str) -> None:
@@ -360,3 +363,26 @@ def test_result_is_immutable_and_deterministic() -> None:
 
     with pytest.raises(FrozenInstanceError):
         first.decision = ReversalGateDecision.NOT_APPLICABLE  # type: ignore[misc]
+
+
+def test_tier3_max_distance_boundary() -> None:
+    """Tier 3 앵커·행위 어휘 간 30자 거리 제한이 실제로 동작하는지 변이 경계로 검증한다."""
+    far_text = "전월 추정 비용이 " + "가" * 40 + " 환입"
+    near_text = "전월 추정 비용이 " + "가" * 20 + " 환입"
+
+    assert evaluate_reversal_gate(far_text).decision is ReversalGateDecision.NOT_APPLICABLE
+
+    near_result = evaluate_reversal_gate(near_text)
+    assert near_result.decision is ReversalGateDecision.PRIOR_MONTH_ACCRUAL_TRUEUP
+    assert near_result.matched_tier == 3
+
+
+def test_long_korean_input_no_catastrophic_backtracking() -> None:
+    """공백 없는 긴 한글 입력에서도 정규식 백트래킹 지연이 발생하지 않아야 한다."""
+    long_text = "전월" + "가" * 20_000
+    started = time.perf_counter()
+    result = evaluate_reversal_gate(long_text)
+    elapsed = time.perf_counter() - started
+
+    assert result.decision is ReversalGateDecision.NOT_APPLICABLE
+    assert elapsed < 1.0, f"긴 한글 입력 처리 시간 초과: {elapsed:.3f}s"
