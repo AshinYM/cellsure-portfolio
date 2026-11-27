@@ -371,3 +371,242 @@ def test_approval_status_defaults_to_approved_and_accepts_unapproved_and_rejecte
                   year_month="2026-10", gap_amount=1000, tags=["#태그"])
     assert ExplanationMeta(**fields).approval_status is ApprovalStatus.APPROVED
     assert ExplanationMeta(**fields, approval_status=ApprovalStatus.REJECTED).approval_status is ApprovalStatus.REJECTED
+
+
+def test_amount_unit_adds_krw1_percent_and_unknown_keeping_existing_units() -> None:
+    assert {u.value for u in AmountUnit} == {
+        "KRW_THOUSAND",
+        "KRW_MILLION",
+        "KRW_100M",
+        "KRW_TRILLION",
+        "KRW_1",
+        "PERCENT",
+        "UNKNOWN",
+    }
+
+
+def test_mentioned_amount_item_p2_extra_fields_default_to_none_and_roundtrip() -> None:
+    default_item = _amount_item()
+    assert default_item.amount_min_str is None
+    assert default_item.amount_max_str is None
+    assert default_item.placeholder_id is None
+    assert default_item.percent_base is None
+
+    ranged = MentionedAmountItem(
+        raw_text="가을 캠페인 약 18~22억 수준 집행",
+        amount_str="18~22",
+        unit=AmountUnit.KRW_100M,
+        direction=AmountDirection.INCREASE,
+        is_duplicate_or_subtotal=False,
+        amount_min_str="18",
+        amount_max_str="22",
+        placeholder_id="DOC_01:AMT_01",
+        is_approximate=True,
+        normalized_min_krw_thousand=1_800_000,
+        normalized_max_krw_thousand=2_200_000,
+    )
+    assert (ranged.amount_min_str, ranged.amount_max_str) == ("18", "22")
+    assert ranged.placeholder_id == "DOC_01:AMT_01"
+    assert MentionedAmountItem.model_validate_json(ranged.model_dump_json()) == ranged
+
+    pct = MentionedAmountItem(
+        raw_text="전년비 단가 10% 상승",
+        amount_str="10",
+        unit=AmountUnit.PERCENT,
+        direction=AmountDirection.INCREASE,
+        is_duplicate_or_subtotal=False,
+        percent_base="PY",
+        placeholder_id="DOC_02:AMT_01",
+    )
+    assert pct.unit is AmountUnit.PERCENT and pct.percent_base == "PY"
+    assert MentionedAmountItem.model_validate_json(pct.model_dump_json()) == pct
+
+    # amount_min_str / amount_max_str은 쌍으로만 허용
+    with pytest.raises(ValidationError, match="쌍"):
+        _amount_item(amount_min_str="18")
+    with pytest.raises(ValidationError, match="쌍"):
+        _amount_item(amount_max_str="22")
+    with pytest.raises(ValidationError):
+        _amount_item(placeholder_id="")
+
+
+def test_percent_reference_item_is_frozen_strict_int_and_estimate_only() -> None:
+    from contracts import PercentReferenceItem
+
+    ref = PercentReferenceItem(
+        raw_text="전년비 단가 10% 상승 영향",
+        percent_str="10",
+        direction=AmountDirection.INCREASE,
+        percent_base="PY",
+        estimated_krw_thousand=250_000,
+    )
+    assert ref.is_estimate is True
+    assert ref.estimated_krw_thousand == 250_000
+    assert PercentReferenceItem.model_validate_json(ref.model_dump_json()) == ref
+
+    minimal = PercentReferenceItem(
+        raw_text="단가 5% 하락",
+        percent_str="5",
+        direction=AmountDirection.DECREASE,
+    )
+    assert minimal.percent_base is None and minimal.estimated_krw_thousand is None and minimal.is_estimate is True
+
+    with pytest.raises(ValidationError):
+        ref.percent_str = "20"  # type: ignore[misc]
+    with pytest.raises(ValidationError):
+        PercentReferenceItem(
+            raw_text="단가 10% 상승",
+            percent_str="10",
+            direction=AmountDirection.INCREASE,
+            estimated_krw_thousand=250_000.5,  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValidationError):
+        PercentReferenceItem(
+            raw_text="단가 10% 상승",
+            percent_str="10",
+            direction=AmountDirection.INCREASE,
+            is_estimate=False,  # type: ignore[arg-type]
+        )
+
+
+def test_reconciliation_summary_p2_fields_defaults_and_tuple_immutability() -> None:
+    summary = ReconciliationSummary(
+        target_gap=5_000_000,
+        explained_sum=5_000_000,
+        unexplained_gap=0,
+        coverage_rate=Decimal("1.0000"),
+        status=ReconciliationStatus.MATCHED,
+    )
+    assert summary.is_range_match is False
+    assert summary.within_materiality_tolerance is False
+    assert summary.explained_min_krw_thousand is None
+    assert summary.explained_max_krw_thousand is None
+    assert summary.unit_check_rejections == ()
+    assert summary.percent_reference_items == ()
+    assert summary.needs_cell_split_followup is False
+    assert summary.combined_gap_has_offset is False
+    assert summary.followup_questions == ()
+    assert isinstance(summary.unit_check_rejections, tuple)
+    assert isinstance(summary.percent_reference_items, tuple)
+    assert isinstance(summary.followup_questions, tuple)
+
+
+def test_reconciliation_summary_within_materiality_tolerance_does_not_change_status() -> None:
+    from contracts import PercentReferenceItem
+
+    ref = PercentReferenceItem(
+        raw_text="전년비 단가 10% 상승",
+        percent_str="10",
+        direction=AmountDirection.INCREASE,
+        percent_base="PY",
+        estimated_krw_thousand=300_000,
+    )
+    # 갭 +50억, 소명 +46억 → 잔액 +4억(중요성 이내)이어도 상태는 UNDER_EXPLAINED 유지
+    under = ReconciliationSummary(
+        target_gap=5_000_000,
+        explained_sum=4_600_000,
+        unexplained_gap=400_000,
+        coverage_rate=Decimal("0.9200"),
+        status=ReconciliationStatus.UNDER_EXPLAINED,
+        within_materiality_tolerance=True,
+        explained_min_krw_thousand=4_600_000,
+        explained_max_krw_thousand=4_600_000,
+        unit_check_rejections=("1,500원: 천원 단위 정수가 아니므로 단위 확인 필요",),
+        percent_reference_items=(ref,),
+        needs_cell_split_followup=True,
+        combined_gap_has_offset=True,
+        followup_questions=("[셀 분리 요청] 다중 셀 연결 항목의 셀별 금액을 기재해 주세요.",),
+    )
+    assert under.status is ReconciliationStatus.UNDER_EXPLAINED
+    assert under.within_materiality_tolerance is True
+    assert under.is_range_match is False
+    assert ReconciliationSummary.model_validate_json(under.model_dump_json()) == under
+
+    # 범위 구간 일치 시 MATCHED + is_range_match=True
+    range_matched = ReconciliationSummary(
+        target_gap=2_000_000,
+        explained_sum=2_000_000,
+        unexplained_gap=0,
+        coverage_rate=Decimal("1.0000"),
+        status=ReconciliationStatus.MATCHED,
+        has_approximate_item=True,
+        is_range_match=True,
+        explained_min_krw_thousand=1_800_000,
+        explained_max_krw_thousand=2_200_000,
+    )
+    assert range_matched.status is ReconciliationStatus.MATCHED
+    assert range_matched.is_range_match is True and range_matched.has_approximate_item is True
+    with pytest.raises(ValidationError):
+        range_matched.is_range_match = False  # type: ignore[misc]
+
+
+def test_reconciliation_summary_rejects_float_bounds_inverted_range_and_unknown_fields() -> None:
+    base = dict(target_gap=2_500_000, explained_sum=2_200_000, unexplained_gap=300_000, status=ReconciliationStatus.UNDER_EXPLAINED)
+    with pytest.raises(ValidationError):
+        ReconciliationSummary(**base, explained_min_krw_thousand=1_800_000.5)  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        ReconciliationSummary(**base, explained_max_krw_thousand=2_200_000.5)  # type: ignore[arg-type]
+    with pytest.raises(ValidationError, match="하한"):
+        ReconciliationSummary(**base, explained_min_krw_thousand=2_200_000, explained_max_krw_thousand=1_800_000)
+    with pytest.raises(ValidationError):
+        ReconciliationSummary(**base, unit_check_rejections=("",))
+    with pytest.raises(ValidationError):
+        ReconciliationSummary(**base, followup_questions=("",))
+    with pytest.raises(ValidationError):
+        ReconciliationSummary(**base, unknown_extra=True)  # type: ignore[call-arg]
+
+
+def test_reconciliation_summary_range_match_requires_matched_status() -> None:
+    for bad_status in (
+        ReconciliationStatus.UNDER_EXPLAINED,
+        ReconciliationStatus.OVER_EXPLAINED,
+        ReconciliationStatus.SIGN_MISMATCH,
+        ReconciliationStatus.NO_AMOUNT_MENTIONED,
+    ):
+        with pytest.raises(ValidationError, match="MATCHED"):
+            ReconciliationSummary(
+                target_gap=2_000_000,
+                explained_sum=1_500_000,
+                unexplained_gap=500_000,
+                status=bad_status,
+                is_range_match=True,
+            )
+
+
+def test_mentioned_amount_item_percent_forbids_normalized_krw_amounts() -> None:
+    base = dict(
+        raw_text="전년비 단가 10% 상승",
+        amount_str="10",
+        unit=AmountUnit.PERCENT,
+        direction=AmountDirection.INCREASE,
+        is_duplicate_or_subtotal=False,
+        percent_base="PY",
+    )
+    ok = MentionedAmountItem(**base)
+    assert ok.normalized_krw_thousand is None
+
+    with pytest.raises(ValidationError, match="PERCENT"):
+        MentionedAmountItem(**base, normalized_krw_thousand=100_000)
+    with pytest.raises(ValidationError, match="PERCENT"):
+        MentionedAmountItem(**base, normalized_min_krw_thousand=100_000, normalized_max_krw_thousand=200_000)
+
+
+def test_mentioned_amount_item_placeholder_id_pattern() -> None:
+    assert _amount_item(placeholder_id="DOC_01:AMT_01").placeholder_id == "DOC_01:AMT_01"
+    assert _amount_item(placeholder_id="DOC_100:AMT_12").placeholder_id == "DOC_100:AMT_12"
+    for bad in ("DOC_1:AMT_01", "DOC_01:AMT_1", "AMT_01", "doc_01:amt_01", "DOC_01:AMT_01 "):
+        with pytest.raises(ValidationError):
+            _amount_item(placeholder_id=bad)
+
+
+def test_min_max_integer_bounds_require_pairs() -> None:
+    with pytest.raises(ValidationError, match="쌍"):
+        _amount_item(normalized_min_krw_thousand=1_800_000)
+    with pytest.raises(ValidationError, match="쌍"):
+        _amount_item(normalized_max_krw_thousand=2_200_000)
+
+    base = dict(target_gap=2_500_000, explained_sum=2_200_000, unexplained_gap=300_000, status=ReconciliationStatus.UNDER_EXPLAINED)
+    with pytest.raises(ValidationError, match="쌍"):
+        ReconciliationSummary(**base, explained_min_krw_thousand=1_800_000)
+    with pytest.raises(ValidationError, match="쌍"):
+        ReconciliationSummary(**base, explained_max_krw_thousand=2_200_000)

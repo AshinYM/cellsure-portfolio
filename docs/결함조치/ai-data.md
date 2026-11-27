@@ -41,3 +41,33 @@
 - 해결방법 제안: 평가 러너의 임시 ID 방식을 운영 함수로 옮김
 - 실제 해결방법: 배치마다 원본 `doc_id`를 임시 ID(`DOC_01..NN`, 배치 간 전역 번호)로 치환해 보내고 응답을 원본 ID로 복원함. 응답 ID가 입력 임시 ID와 1:1로 맞지 않으면 거부함. 테스트 보강 3건(불일치 거부 케이스 `("a","b")` 추가, 프롬프트 미노출 검사에 원본 `doc_id` 미포함 단정 추가, 복원된 `doc_id` 순서 단정 추가)
 - 검증 결과: 변경 후 운영 프롬프트가 평가 러너가 실호출한 프롬프트와 바이트 동일하고, 변경 전 운영 프롬프트는 원본 `doc_id`를 포함했다. PR #392 본문의 "변경 전/후 태깅 프롬프트가 바이트 단위로 동일"은 정확하지 않아 이 문장으로 바로잡음. PR #392 본문 기준 `env -u OPENAI_API_KEY pytest ai-data/analysis -q` 265 passed(기준 `1a87136`은 264, #395와 함께 적용 시 266), 실 API 호출 0회. 2026-11-26 재실행: 실 API 없이 가짜 클라이언트로 프롬프트만 캡처해 탐색·확인 세트(각 20건, 2배치)에서 대조함. 변경 후 운영 프롬프트(시스템+사용자)는 #391 시점 러너 경로(변경 전 함수 + 임시 ID 문서)와 바이트 동일했고, 변경 전 운영 프롬프트에는 원본 `doc_id` 20건이 모두 들어 있었으며, 변경 후에는 0건. `TAGGING_SYSTEM_PROMPT` 해시는 `recorded_runs_v2d.json` 사전 고정 값과 같음. `origin/ai-analysis` `04eb199`에서 `env -u OPENAI_API_KEY .venv/bin/pytest ai-data/analysis/tests -q` 266 passed
+
+## 2026-11-26 · AI/Data · F8이 소명 원문 숫자를 LLM에 그대로 전달
+- 관련 ID: CELL-208, PR #423(결함 유입, 커밋 b5768ae), PR #425
+- 발생 현상: F8 정성 제언 생성 시 Chroma에서 읽은 소명 원문(예: "…5억 증가했습니다")이 `cause_summaries`와 각주 요약(`allowed_citations[].summary`)에 그대로 들어가 LLM 입력으로 전달됨. "LLM에 숫자·금액 미전달"이라는 설계·PR #423 본문과 달랐고, 숫자 유출 검사 실패 → 재시도 → 안전 템플릿 폴백으로 이어질 수 있었음. 실 API 호출 전 셀프 리뷰에서 발견함
+- 대상: `ai-data/analysis/annual_plan/advisor.py`(LLM 입력 생성 `_advice_payload`), `ai-data/analysis/tests/test_annual_plan_advisor.py`
+- 목적: 정성 제언 생성에 숫자·금액을 일절 보내지 않음
+- 원래 의도한 결과: LLM 입력에 금액·비율·월 표현이 없음
+- 해결방법 제안: 모든 경로가 지나는 입력 생성 한 곳에서 숫자를 가림
+- 실제 해결방법: `mask_numbers`로 `cause_summaries`와 각주 요약의 금액·비율·월 표현을 `[수치]`로 바꿈. 각주 원문 표시(리포트 5절)는 Python이 그대로 렌더링함. 숫자 가림 단위 테스트 1건과 Chroma 원문 금액이 LLM 입력에서 가려지는지 확인하는 테스트 1건 추가
+- 검증 결과: PR #425 기준 `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests -q` 406 passed(외부 API 호출 0회). 담당 A 리뷰에서 #425 수정을 하나씩 되돌린 변이 6건을 테스트가 모두 잡음을 확인함
+
+## 2026-11-26 · AI/Data · 승인 상태가 없는 Chroma 소명이 승인본으로 간주됨
+- 관련 ID: CELL-208, PR #423(결함 유입, 커밋 b5768ae), PR #425
+- 발생 현상: `vector_store.py` 메타데이터에는 아직 `approval_status`가 없는데(`4.6.2` 전), F8의 Chroma 조회가 값이 없으면 `APPROVED`로 간주해 미승인·반려 소명이 기본 조회(승인본 전용)를 통과할 수 있었음
+- 대상: `ai-data/analysis/annual_plan/advisor.py`(`_load_from_vector_store`), `ai-data/analysis/annual_plan/report.py`(각주 렌더링), `ai-data/analysis/tests/test_annual_plan_advisor.py`
+- 목적: 승인본만 기본으로 집계하고, 미승인·반려는 `include_unapproved=True`일 때만 표시
+- 원래 의도한 결과: 승인 상태를 알 수 없는 소명은 기본 조회에서 제외됨
+- 해결방법 제안: 값이 없으면 미승인으로 보는 Fail-Closed
+- 실제 해결방법: 기본값을 `UNAPPROVED`로 바꾸고, 포함 조회 시 각주에 `[미승인]`/`[반려]`를 표시함. Chroma 의미 군집 테스트에 "기본 조회 제외"와 `[미승인]` 표시 단정을 추가함
+- 검증 결과: 위와 같음(PR #425 기준 406 passed, 외부 API 호출 0회)
+
+## 2026-11-26 · AI/Data · 계절 진단이 12개월 롤링 창에서 서로 다른 회계연도를 섞어 계산
+- 관련 ID: CELL-208, PR #423(결함 유입, 커밋 b5768ae), PR #425
+- 발생 현상: `end_month=2026-10` 창(2025-11~2026-10)에서 연말 분기 쏠림의 4분기가 2025-11·2025-12·2026-10으로 섞이고, 1월 급감이 그보다 뒤인 2026-10을 포함한 평균과 비교됨. 12월 집중 집행도 같은 창의 다른 회계연도 월을 함께 평균함
+- 대상: `ai-data/analysis/annual_plan/diagnostics.py`(`diagnose_account_bias`), `ai-data/analysis/tests/test_annual_plan_advisor.py`
+- 목적: 연말 분기 쏠림·12월 집중 집행·1월 급감을 같은 회계연도 기준으로 진단
+- 원래 의도한 결과: 한 회계연도 안의 값끼리만 비교됨
+- 해결방법 제안: 창 안에 1~12월이 모두 있을 때만 쏠림·집중 집행을 계산하고, 1월 급감은 직전 회계연도 10~12월과 비교
+- 실제 해결방법: 위 기준으로 변경. 직전 회계연도 10~12월은 창 밖이어도 그 계정의 전체 이력에서 찾고, 조건이 안 맞으면 `None`(판단 불가)으로 둠. 롤링 창에서 연도를 섞어 진단하지 않는지 확인하는 테스트 1건 추가, 기존 계절 진단 테스트는 회계연도 전체 창(2025-10~2026-12 데이터, `end_month=2026-12`)으로 변경
+- 검증 결과: 위와 같음(PR #425 기준 406 passed). 회계연도 전체 창에서 Q4 비중 +9.1%p, 12월/1~11월 평균 1.86, 1월/직전 10~12월 평균 0.45를 손계산과 대조함
