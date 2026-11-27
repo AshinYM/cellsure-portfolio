@@ -313,7 +313,7 @@
 - 검증 결과: 커밋에 실행 결과가 적혀 있지 않다(소급 기록). 2026-11-27 통합 브랜치에서 `npm run test:ci` 320개 통과, `npm run build` 통과로 현재 상태만 확인했고 모바일 폭의 화면은 다시 보지 않았다.
 
 ## 2026-11-27 · FE · OpenAPI 타입 생성기가 enum의 null을 none으로 내보내 타입 검사 실패
-- 관련 ID: API-AGP(AgentProposalEvent), CELL-202, 통합 브랜치 fix/debug-20261127
+- 관련 ID: API-AX-06, 통합 브랜치 fix/debug-20261127
 - 발생 현상: 통합 OpenAPI로 `schema.ts`를 다시 만들면 `AgentProposalEvent.decision`의 enum(`APPROVE`·`REJECT`·`CONFIRM`·`HOLD`·null)이 `... | none`으로 나와 `tsc --noEmit`이 `Cannot find name 'none'`(TS2304)으로 실패했다. 통합 병합 전 `schema.ts`는 이 타입이 없어 드러나지 않았다. 또 package.json에 생성 명령이 없어 README의 `python3` 명령을 따로 기억해야 했다.
 - 대상: `design-fe/scripts/gen_api_types.py`, `design-fe/src/api/schema.ts`, `design-fe/src/api/endpoints.ts`
 - 목적: OpenAPI에서 만든 타입이 그대로 컴파일되고 한 명령으로 다시 만들어진다.
@@ -323,7 +323,7 @@
 - 검증 결과: 생성기 단위 시험(`python3 -m unittest discover -s design-fe/scripts`)을 먼저 써서 `none` 때문에 실패(RED)하는 것을 확인했고, 수정 후 통과했다. 다시 생성한 뒤 `npx tsc --noEmit` 통과, `npm run test:ci` 320개 통과, `npm run build` 통과(로컬 Node 26, CI는 Node 24).
 
 ## 2026-11-27 · FE · 경고 유형·반려 알림 코드가 BE enum과 달라 화면 표기가 비어 있음
-- 관련 ID: FR-M1-10·11, API-UP-01, API-NT-01, D-04
+- 관련 ID: FR-M1-10·11, API-UP-04, API-NT-01, D-04
 - 발생 현상: 인식 결과의 "확인 필요 칸" 유형 표기가 FE 자체 코드(`MISSING_SHEET`·`OUT_OF_RANGE`·`UNKNOWN_CODE`·`TYPO` 등 8종)만 알고, BE가 실제로 저장하는 `ParseWarningCode` 15종과 이름이 달라 모두 "확인 필요"로만 나왔다. 알림 종류는 FE가 `REJECTED_NOTICE`를 쓰나 BE `NotificationKind`는 `REJECTED`라 실제 반려 알림이 "반려 알림" 대신 코드 그대로 나왔다. 목 서버도 같은 FE 자체 코드를 써서 시험이 이 차이를 잡지 못했다.
 - 대상: `design-fe/src/domain/codes.ts`, 목 API(`api/mock/seed.ts`·`server.ts`·`db.ts`)
 - 목적: BE가 주는 코드를 화면이 알아보고 분류 표기를 보인다.
