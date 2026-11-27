@@ -89,8 +89,11 @@ def _make_tagging(doc: ExplanationDoc) -> TaggingResult:
 
 def _sample_taggings_and_clusters(docs: list[ExplanationDoc]):
     taggings = [_make_tagging(doc) for doc in docs]
+    dim = len(docs) + 1
     embeddings = [
-        [1.0, 0.0, 0.0] if "#추석프로모션" in doc.metadata.tags else [0.0, float(i + 1), float((i + 1) ** 2)]
+        [1.0] + [0.0] * (dim - 1)
+        if "#추석프로모션" in doc.metadata.tags
+        else [1.0 if j == i + 1 else 0.0 for j in range(dim)]
         for i, doc in enumerate(docs)
     ]
     clusters = cluster_reasons(docs, taggings, embeddings, distance_threshold=0.2)

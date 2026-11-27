@@ -34,10 +34,10 @@ def reason(doc_id, *, month="2026-10", org="ORG_A", sheet=SheetType.OPEX, tags=(
 
 
 @pytest.mark.parametrize("sheet", [SheetType.OPEX, SheetType.REVENUE])
-def test_임베딩_입력에_enum_값을_쓴다(sheet):
+def test_임베딩_입력은_프리픽스_없이_순수_원인구만_쓴다(sheet):
     doc, tagging = reason("reason-1", sheet=sheet)
 
-    assert build_embed_text(doc, tagging) == f"[{sheet.value}|#마케팅_프로모션] 프로모션 집행 증가"
+    assert build_embed_text(doc, tagging) == "프로모션 집행 증가"
 
 
 def test_저장_프로세스가_종료돼도_문서_벡터와_메타데이터_9개가_유지된다(tmp_path):

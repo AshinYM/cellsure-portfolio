@@ -329,3 +329,45 @@ def test_mentioned_amount_item_accepts_approximate_flag_and_reversal_month() -> 
 def test_mentioned_amount_item_still_rejects_unknown_fields() -> None:
     with pytest.raises(ValidationError):
         _amount_item(linked_cells=())
+
+
+# ---------- P2 계약 확장 (CELL-207, 담당 A·B 합의 11/26): 모두 기본값이 있어 기존 호출은 그대로 동작 ----------
+def test_mentioned_amount_item_range_nature_and_target_cell_default_to_none() -> None:
+    item = _amount_item()
+    assert (item.normalized_min_krw_thousand, item.normalized_max_krw_thousand) == (None, None)
+    assert item.impact_nature is None and item.target_cell is None
+
+
+def test_mentioned_amount_item_accepts_integer_range_and_item_nature() -> None:
+    from contracts import CellKey, ImpactNature
+    cell = CellKey(org_id="ORG_1", account_code="OPEX_01", year_month="2026-10")
+    item = _amount_item(
+        is_approximate=True, normalized_min_krw_thousand=1_800_000, normalized_max_krw_thousand=2_200_000,
+        impact_nature=ImpactNature.ONE_OFF, target_cell=cell,
+    )
+    assert (item.normalized_min_krw_thousand, item.normalized_max_krw_thousand) == (1_800_000, 2_200_000)
+    assert item.impact_nature is ImpactNature.ONE_OFF and item.target_cell == cell
+    assert MentionedAmountItem.model_validate_json(item.model_dump_json()) == item
+
+
+def test_mentioned_amount_item_rejects_float_range_and_inverted_range() -> None:
+    with pytest.raises(ValidationError):
+        _amount_item(normalized_min_krw_thousand=1.5)
+    with pytest.raises(ValidationError):
+        _amount_item(normalized_min_krw_thousand=2_200_000, normalized_max_krw_thousand=1_800_000)
+
+
+def test_reconciliation_summary_has_approximate_item_flag_does_not_change_status() -> None:
+    base = dict(target_gap=2_000_000, explained_sum=2_000_000, unexplained_gap=0, status=ReconciliationStatus.MATCHED)
+    assert ReconciliationSummary(**base).has_approximate_item is False
+    flagged = ReconciliationSummary(**base, has_approximate_item=True)
+    assert flagged.has_approximate_item is True and flagged.status is ReconciliationStatus.MATCHED
+
+
+def test_approval_status_defaults_to_approved_and_accepts_unapproved_and_rejected() -> None:
+    from contracts import ApprovalStatus, ExplanationMeta, SheetType
+    assert {s.value for s in ApprovalStatus} == {"APPROVED", "UNAPPROVED", "REJECTED"}
+    fields = dict(org_id="O", org_name="조직", account_code="A", sheet_type=SheetType.OPEX,
+                  year_month="2026-10", gap_amount=1000, tags=["#태그"])
+    assert ExplanationMeta(**fields).approval_status is ApprovalStatus.APPROVED
+    assert ExplanationMeta(**fields, approval_status=ApprovalStatus.REJECTED).approval_status is ApprovalStatus.REJECTED

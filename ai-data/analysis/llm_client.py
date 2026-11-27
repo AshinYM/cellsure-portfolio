@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 # ---------- 기본 안전 상한 (AGENTS.md 2장 · .env.example 정렬) ----------
-DEFAULT_LLM_MODEL = "gpt-4o-mini"
-DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
+DEFAULT_LLM_MODEL = "gpt-4o"
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-large"
 DEFAULT_MAX_LLM_CALLS = 20
 DEFAULT_MAX_LLM_RETRIES = 2
 DEFAULT_TIMEOUT_SECONDS = 30

@@ -15,7 +15,9 @@ COLLECTION_NAME = "reason_explanations"
 
 
 def build_embed_text(doc: ExplanationDoc, tagging: TaggingResult) -> str:
-    return f"[{doc.metadata.sheet_type.value}|{tagging.primary_tag.value}] {tagging.normalized_cause}"
+    """안 C 평가 결과에 따라 시트·태그 프리픽스 없이 순수 원인구(cause_only)만 임베딩한다."""
+    _ = doc
+    return tagging.normalized_cause
 
 
 def decode_raw_tags(raw_tags: str) -> list[str]:
