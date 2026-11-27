@@ -5,40 +5,12 @@ import { API_BASE } from '../client'
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
 import { aggregateDifferences, aggregateOf, dec, gapsOf, reasonView } from './engine'
+import { agentRoutes } from './agent'
+import { fail, isPlanning, MockError, myOrgIds, now, requirePlanning, type Ctx, type Route } from './context'
 import { createSeed } from './seed'
 import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
 
 const SUBSIDIARY_SAMPLE = { month: '2026-04-01', account: '외주용역비', amount: 120 } // 0.2 기준표: 자회사(첨부2) 120
-
-class MockError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, readonly details?: unknown[]) {
-    super(message)
-  }
-}
-
-interface Ctx {
-  db: Db
-  me: S.User
-  params: string[]
-  query: URLSearchParams
-  json: Record<string, unknown>
-  form: FormData | null
-}
-type Route = [method: string, pattern: RegExp, handler: (ctx: Ctx) => unknown, status?: number]
-
-const now = () => new Date(Date.now() + 9 * 3_600_000).toISOString().replace(/\.\d+Z$/, '+09:00')
-const isPlanning = (me: S.User) => me.app_user_role === ROLE.PLANNING
-const fail = (status: number, code: string, message: string, details?: unknown[]): never => {
-  throw new MockError(status, code, message, details)
-}
-
-function requirePlanning({ me }: Ctx): void {
-  if (!isPlanning(me)) fail(403, 'FORBIDDEN', '경영기획만 쓸 수 있는 기능입니다.')
-}
-
-function myOrgIds(db: Db, me: S.User): Set<string> {
-  return new Set(db.memberships.filter((m) => m.app_user_id === me.app_user_id && m.organization_member_active).map((m) => m.organization_id))
-}
 
 function visibleLedgers({ db, me }: Ctx): S.Ledger[] {
   if (isPlanning(me)) return db.ledgers
@@ -583,6 +555,7 @@ const routes: Route[] = [
   ['POST', /^\/exports$/, () => fail(422, 'PROCESSING_FAILED', '목 서버는 .xlsx를 만들지 않습니다. 백엔드 내보내기가 연결되면 동작합니다.')],
   ['GET', /^\/consolidated-aggregates$/, consolidated],
   ['GET', /^\/cycles$/, ({ db }) => db.cycles],
+  ...agentRoutes,
   ['GET', /^\/submissions$/, submissions],
   ['GET', new RegExp(`^/versions/${ID}/source$`), (ctx) => (versionOf(ctx, ctx.params[0]), fail(404, 'NOT_FOUND', '목 서버에는 원본 파일이 없습니다.'))],
   ['GET', /^\/validation-results$/, (ctx) => (requirePlanning(ctx), ctx.db.metrics)],
@@ -644,7 +617,7 @@ export function createMockServer(delayMs = 0): MockServer {
       }
       return fail(404, 'NOT_FOUND', `목 서버에 없는 경로입니다: ${method} ${path}`)
     } catch (error) {
-      if (error instanceof MockError) return respond(error.status, { success: false, data: null, error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) }, meta: {} })
+      if (error instanceof MockError) return respond(error.status, { success: false, data: null, error: { code: error.code, message: error.message, ...(error.reason ? { details: [{ reason: error.reason }] } : error.details ? { details: error.details } : {}) }, meta: {} })
       throw error
     }
   }

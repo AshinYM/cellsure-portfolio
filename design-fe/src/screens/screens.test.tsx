@@ -856,11 +856,11 @@ test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
   expect(screen.queryByRole('link', { name: '사용자 관리' })).toBeNull()
 })
 
-test('운영 환경에서 Agent 준비 화면 주소는 열리지 않는다', async () => {
+test('운영 환경에서도 조직 담당자가 Agent 화면을 열 수 있다', async () => {
   vi.stubEnv('DEV', false)
   try {
-    renderApp('/agent')
-    expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
+    renderApp('/agent', 'u-a1')
+    expect(await screen.findByRole('heading', { name: 'Agent' })).toBeTruthy()
   } finally {
     vi.unstubAllEnvs()
   }

@@ -101,3 +101,23 @@
 - 해결방법 제안: 기존 기록은 두고 정정 기록을 덧붙이며, 현재 테스트를 다시 실행한다
 - 실제 해결방법: 현재 `gateway.py`에서 두 거절 분기 모두 `x-should-retry: false`를 붙이는 것을 확인했다. 코드 변경 없음
 - 검증 결과: 2026-11-27 `ai-data/a2a`에서 `python -m unittest tests.test_gateway` 6건 통과(헤더 단정 포함). 실제 OpenAI 클라이언트로 요청 수를 다시 세지는 않았다
+
+## 2026-11-27 · AI/Data · 집계 보류 알림의 링크가 FE에 없는 주소(/cycles/{회차})를 가리킴
+- 관련 ID: UI-16 계열 알림, 알림 MCP `AGGREGATE_HOLD`(16장), PingPong F2
+- 발생 현상: 부서 Agent가 집계 보류를 부서 담당자에게 알릴 때 링크를 `/cycles/{회차}`로 보냈는데 `design-fe/src/app/App.tsx`에 이 라우트가 없어 "없는 화면입니다"가 뜸. 대신 `/aggregates`로 바꾸려 했으나 그 화면은 경영기획 전용(`PlanningOnly`)이라 받는 사람인 부서 담당자는 "볼 수 없는 화면입니다"를 보게 됨
+- 대상: `ai-data/a2a/cellsure_ax/dept_agent.py`(`notify_hold`), `ai-data/a2a/tests/test_notify_mcp.py`
+- 목적: 알림을 누른 부서 담당자가 할 일을 하는 화면에 도착
+- 원래 의도한 결과: 부서가 열 수 있는 화면으로 연결
+- 해결방법 제안: 받는 사람이 부서 담당자이므로 부서도 여는 제출 현황 `/submissions`로 보낸다
+- 실제 해결방법: 링크를 상수 `HOLD_NOTICE_PATH = "/submissions"`로 두고 시험 단정을 같은 값으로 바꿈
+- 검증 결과: 2026-11-27 `ai-data/a2a`에서 `python -m unittest tests.test_notify_mcp tests.test_notify_relay` 통과. 실제 FE 화면 열기는 하지 않았고 라우트·가드는 `App.tsx` 코드로만 확인
+
+## 2026-11-27 · PM · PingPong 실행 워커와 Gateway 준비 상태
+- 관련 ID: CELL-200, API-AX-10·11, API-NT-04, UI-16
+- 발생 현상: 실행 큐를 소비할 모듈이 없었고 Gateway가 배포 프로브에 404를 반환했다.
+- 대상: AX 실행 워커, 사내 알림 MCP, Gateway
+- 목적: 실행 요청을 사용자 권한으로 처리하고 상태를 BE에 반환한다.
+- 원래 의도한 결과: API 계약대로 요청이 소비되고 준비 상태가 확인된다.
+- 해결방법 제안: 실행 전용 큐 API와 요청자 대리 조회를 분리하고 공통 프로브를 연결한다.
+- 실제 해결방법: 실행 모듈을 추가하고 Gateway 공통 프로브를 사용한다. 알림 저장소와 폴백 변경을 통합했다.
+- 검증 결과: AX 로컬 테스트 336건 통과.

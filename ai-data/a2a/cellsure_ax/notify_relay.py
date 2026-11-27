@@ -1,6 +1,6 @@
 """18장: 알림 중계기(CELL-205). BE에 쌓인 발송 요청을 사내 알림 MCP로 보내고 결과를 BE에 남긴다.
 
-BE는 Ping·리마인드·반려 때 notifications에 PENDING만 기록한다(Gmail 미사용, 11/25). 이 중계기가 1분마다
+BE는 Ping·리마인드·반려·Agent 제안(AGENT_PROPOSAL, 11/27) 때 notifications에 PENDING만 기록한다(Gmail 미사용, 11/25). 이 중계기가 1분마다
 가져가(pull) 보낸다(11/26 PM 결정, API-NT-04·05). LLM은 쓰지 않는다. 문구는 종류별로 코드가 정한다.
 
   BE GET /notifications/outbox ──▶ 중계기 ──▶ 사내 알림 MCP notify_person ──▶ Teams·메일
@@ -14,7 +14,7 @@ BE는 Ping·리마인드·반려 때 notifications에 PENDING만 기록한다(Gm
   - 보내기 실패·사용자 목록 조회 실패 → FAILED, 다시 보낸다(BE가 3회까지 5분 뒤)
 - 사내 알림 MCP에 닿지 않으면 결과를 남기지 않고 이번 주기를 멈춘다. BE가 5분 뒤 다시 내준다(시도 횟수를 쓰지 않는다)
 - 실패 사유는 MCP 오류 코드만 보낸다. 주소·이름·본문은 보내지 않는다(감사에는 비밀값·개인정보·금액 금지)
-- 문구·링크에 금액을 넣지 않는다. 링크는 CellSure 안 경로(/versions/{버전})만
+- 문구·링크에 금액을 넣지 않는다. 링크는 CellSure 안 경로(/versions/{버전}, 제안은 /agent?proposal={id})만
 
 실행: python -m cellsure_ax.notify_relay [--once] [--interval 60]
 환경변수: CELLSURE_API, AX_RELAY_SERVICE_KEY(알림 전용 키), AX_NOTIFY_URL(예: http://127.0.0.1:8767/mcp)
@@ -40,8 +40,11 @@ NOTICES = {
     "REJECTED": ("REASON_REJECTED", "소명 반려 — {org}",
                  "경영기획이 {org} 제출본의 소명을 반려했습니다. CellSure에서 반려 사유를 확인하고 보완해 주세요."),
 }
+# BE 계약 3.4(API-NT-04): 수신자 사용자·제안 단위 알림. 링크는 FE의 Agent 화면(UI-16)이 제안 ID로 연다
+PROPOSAL_NOTICE = ("AGENT_PROPOSAL", "Agent 제안 확인 요청{org}",
+                   "PingPong Agent가 확인할 제안을 올렸습니다. CellSure에서 내용을 확인하고 확정하거나 버려 주세요.")
 SENT_STATUSES = {"SENT", "QUEUED", "DUPLICATE"}
-RETRYABLE_ERRORS = {"SEND_FAILED", "DIRECTORY_UNAVAILABLE", "NOTIFY_FAILED"}
+RETRYABLE_ERRORS = {"SEND_FAILED", "DIRECTORY_UNAVAILABLE", "NOTIFY_FAILED", "RATE_LIMITED"}
 
 
 class NotifyUnavailable(Exception):
@@ -63,14 +66,32 @@ class RelayApi(ServiceKeyApi):
         return self._send("POST", f"/notifications/{notification_id}/delivery", body)
 
 
+def recipient_id(item):
+    """수신자 app_user_id. 제안 알림은 recipient_app_user_id, 조직 구성원 알림은 recipient 객체로 온다."""
+    direct = item.get("recipient_app_user_id")
+    return direct if direct is not None else (item.get("recipient") or {}).get("app_user_id")
+
+
 def notice_for(item):
-    """BE 알림 한 건 → notify_person 인자. 모르는 종류면 None."""
-    spec = NOTICES.get(item.get("notification_kind"))
-    if spec is None:
+    """BE 알림 한 건 → notify_person 인자. 모르는 종류거나 보낼 대상이 비어 있으면 None."""
+    kind = item.get("notification_kind")
+    to = recipient_id(item)
+    if to is None:
         return None
-    kind, title, message = spec
+    if kind == "AGENT_PROPOSAL":
+        if item.get("agent_proposal_id") is None:
+            return None
+        mcp_kind, title, message = PROPOSAL_NOTICE
+        org = item.get("organization_name")
+        return {"recipient_user_id": str(to), "kind": mcp_kind,
+                "title": title.format(org=f" — {org}" if org else "")[:TITLE_MAX], "message": message,
+                "link_path": f"/agent?proposal={item['agent_proposal_id']}"}
+    spec = NOTICES.get(kind)
+    if spec is None or item.get("document_version_id") is None:
+        return None
+    mcp_kind, title, message = spec
     org = item.get("organization_name") or "소속 조직"
-    return {"recipient_user_id": str(item["recipient"]["app_user_id"]), "kind": kind,
+    return {"recipient_user_id": str(to), "kind": mcp_kind,
             "title": title.format(org=org)[:TITLE_MAX], "message": message.format(org=org),
             "link_path": f"/versions/{item['document_version_id']}"}
 
@@ -110,7 +131,8 @@ def relay_once(api, notify, limit=50, log=print):
     for i, item in enumerate(items):
         args = notice_for(item)
         if args is None:
-            out = {"error": "UNKNOWN_KIND"}
+            known = item.get("notification_kind") in NOTICES or item.get("notification_kind") == "AGENT_PROPOSAL"
+            out = {"error": "INVALID_NOTICE" if known else "UNKNOWN_KIND"}
         else:
             try:
                 out = notify(**args)

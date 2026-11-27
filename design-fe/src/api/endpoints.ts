@@ -1,5 +1,6 @@
 // OpenAPI의 API ID 순서대로 둔다. 경로·필드는 docs/개발문서/05_API/cellsure-openapi.yaml이 기준이다.
 import { download, request, requestList } from './client'
+import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
 import type * as S from './schema'
 
 /** API-AG-01. organization_values는 OpenAPI 선택 필드다(BE가 안 주면 합계 줄만 보인다). 생성 타입을 그대로 쓴다. */
@@ -66,9 +67,21 @@ export const api = {
   scenarioComparison: (left: string, right: string) => get<S.ScenarioDifference>('/scenario-comparisons', { left_scenario_id: left, right_scenario_id: right }),
   exportXlsx: (input: S.ExportInput) => download('POST', '/exports', { json: input }),
   consolidated: (cycleId: string) => get<S.ConsolidatedAggregate>('/consolidated-aggregates', { collection_cycle_id: cycleId }),
-  cycles: () => list<S.Cycle>('/cycles').then((list) => ordered(list, (c) => time(c.collection_cycle_collection_month))),
+  cycles: () => list<CycleWithClosing>('/cycles').then((list) => ordered(list, (c) => time(c.collection_cycle_collection_month))),
   submissions: (cycleId: string) => list<S.Submission>('/submissions', { collection_cycle_id: cycleId }).then((list) => list.map((s) => ({ ...orderLineage(s), reasons: orderReasons(s.reasons) }))),
   source: (versionId: string) => download('GET', `/versions/${id(versionId)}/source`),
   reviewHistory: (versionId: string) => get<S.ReviewHistory>(`/versions/${id(versionId)}/review-history`),
+  /** API-SY-05·06(BE 계약 초안 3.2). 경영기획만. 마감 회차에는 쓰기가 막힌다. */
+  closeCycle: (cycleId: string, input: CycleCloseInput) => post<CycleWithClosing>(`/cycles/${id(cycleId)}/close`, input),
+  reopenCycle: (cycleId: string, input: CycleCloseInput) => post<CycleWithClosing>(`/cycles/${id(cycleId)}/reopen`, input),
+  /** API-AX-02. scope=team은 계약 초안 3.1(OpenAPI에 아직 없음). 최신 제안이 맨 앞이다. */
+  agentProposals: (scope: ProposalScope = 'mine', status?: ProposalStatus) => list<S.AgentProposal>('/agent-proposals', { scope, status }).then((items) => ordered(items, (p) => -time(p.agent_proposal_created_at))),
+  agentProposal: (proposalId: string) => get<S.AgentProposal>(`/agent-proposals/${id(proposalId)}`),
+  confirmAgentProposal: (proposalId: string, input: ProposalConfirmInput = {}) => post<S.AgentProposal>(`/agent-proposals/${id(proposalId)}/confirm`, input),
+  discardAgentProposal: (proposalId: string, input: ProposalDiscardInput = {}) => post<S.AgentProposal>(`/agent-proposals/${id(proposalId)}/discard`, input),
+  /** API-AX-07~09(BE 계약 초안 3.3). 요청은 대기열에 쌓이고 AX가 가져가 처리한다. 결과는 조회(폴링)로 받는다. */
+  createAgentRun: (input: AgentRunInput) => post<AgentRun>('/agent-runs', input),
+  agentRuns: (status?: AgentRun['agent_run_status']) => list<AgentRun>('/agent-runs', { status }),
+  agentRun: (runId: string) => get<AgentRun>(`/agent-runs/${id(runId)}`),
   validationResults: () => list<S.Metric>('/validation-results'),
 }

@@ -9,7 +9,7 @@ export const REVIEW_ACTION = { SUBMIT: 'SUBMIT', APPROVE: 'APPROVE', REJECT: 'RE
 export const RECOGNITION = { RECOGNIZED: 'RECOGNIZED', NEEDS_REVIEW: 'NEEDS_REVIEW' } as const
 export const VALUE_TYPE = { PLAN: 'PLAN', ACTUAL: 'ACTUAL', ESTIMATE: 'ESTIMATE' } as const
 export const WORKFLOW_SCOPE = { FULL: 'FULL_REVIEW', PARSE_ONLY: 'PARSE_ONLY' } as const
-export const CYCLE_STATUS = { OPEN: 'OPEN' } as const
+export const CYCLE_STATUS = { OPEN: 'OPEN', CLOSED: 'CLOSED' } as const
 export const RESPONSIBILITY = { PRIMARY: 'PRIMARY', BACKUP: 'BACKUP' } as const
 /** BE NotificationKind. 반려 알림은 REJECTED 하나다. */
 export const NOTIFICATION_KIND = { PING: 'PING', REMINDER: 'REMINDER', REJECTED: 'REJECTED' } as const

@@ -2,6 +2,7 @@
 import { RECOGNITION, VALUE_TYPE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
 import type { SheetLayout } from '../../domain/grid'
 import type * as S from '../schema'
+import type { AgentRun, CycleWithClosing } from '../agent'
 import type { ScenarioDetail } from '../endpoints'
 import { MOCK_SAMPLES } from './shared'
 
@@ -23,7 +24,7 @@ export interface Db {
   reasons: S.Reason[]
   revisions: S.ReasonRevision[]
   links: S.ReasonGap[]
-  cycles: S.Cycle[]
+  cycles: CycleWithClosing[]
   targets: S.CycleTarget[]
   policies: S.GapPolicy[]
   plannedPolicyId: string | null
@@ -33,13 +34,15 @@ export interface Db {
   notifications: S.Notification[]
   metrics: S.Metric[]
   auditEvents: S.AuditEvent[]
+  agentProposals: S.AgentProposal[]
+  agentRuns: AgentRun[]
 }
 
 export function emptyDb(): Db {
   return {
     seq: 0, users: [], memberships: [], orgs: [], templates: [], ledgers: [], files: [], versions: [], parseRuns: [], sheets: [], rows: [], cells: [], issues: [],
     reviewEvents: [], reasons: [], revisions: [], links: [], cycles: [], targets: [], policies: [], plannedPolicyId: null, adjustmentSets: [], adjustmentItems: [],
-    scenarios: [], notifications: [], metrics: [], auditEvents: [],
+    scenarios: [], notifications: [], metrics: [], auditEvents: [], agentProposals: [], agentRuns: [],
   }
 }
 

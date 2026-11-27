@@ -1,0 +1,17 @@
+# Only the intranet MCP is published. Every other AX port listens on 127.0.0.1 inside the Pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: cellsure-ax-mcp
+  namespace: g1-3
+  labels:
+    app.kubernetes.io/name: cellsure-ax
+    app.kubernetes.io/part-of: cellsure
+spec:
+  type: ClusterIP
+  selector:
+    app: cellsure-ax
+  ports:
+    - name: mcp
+      port: 8766
+      targetPort: p8766
