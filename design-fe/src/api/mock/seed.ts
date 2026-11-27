@@ -27,9 +27,9 @@ const A_V3: SheetLine[] = [
   ['T-9X', '(조회 실패)', '30', '30', '30', '3O'],
 ]
 const A_V3_ISSUES = [
-  { sheet: 'OpEx 세부(예시)', range: 'A4', type: 'UNKNOWN_CODE', message: '코드표에 없는 코드' },
-  { sheet: 'OpEx 세부(예시)', range: 'B5', type: 'OUT_OF_RANGE', message: '입력 칸이 아닌 곳에 입력' },
-  { sheet: 'OpEx 세부(예시)', range: 'F4', type: 'TYPO', message: '오타로 보이는 값("3O")' },
+  { sheet: 'OpEx 세부(예시)', range: 'A4', type: 'CODE_NOT_FOUND', message: '코드표에 없는 코드' },
+  { sheet: 'OpEx 세부(예시)', range: 'B5', type: 'OUTSIDE_INPUT_CELL', message: '입력 칸이 아닌 곳에 입력' },
+  { sheet: 'OpEx 세부(예시)', range: 'F4', type: 'VALUE_NOT_NUMERIC', message: '오타로 보이는 값("3O")' },
 ]
 
 function user(id: string, name: string, role: string): S.User {
@@ -147,7 +147,7 @@ export function createSeed(): Db {
   scenario(db, 'S1 11-07 시점(예시)', '07', adjustment(db, '07', '-20', '(이력) 이전 값'))
 
   const bRejected = review(db, bV2, REVIEW_ACTION.REJECT, WORKFLOW.REJECTED, '07', '4월 외주용역비 근거 보완 후 재제출(예시)')
-  notify(db, bV2, 'mem-u-b1', 'REJECTED_NOTICE', '07', bRejected.review_event_id)
+  notify(db, bV2, 'mem-u-b1', 'REJECTED', '07', bRejected.review_event_id)
   review(db, upload(db, 'c', '07', '4월 추정 상향', single('300', '340'), 'target-led-c'), REVIEW_ACTION.APPROVE, WORKFLOW.APPROVED, '08')
   const aV3 = upload(db, 'a', '08', '반려 사유 반영', opex(A_V3, { B5: '메모 글' }), 'target-led-a', A_V3_ISSUES)
   addReason(db, aV3, '외주 일정 앞당김(예시)', ['E1'])

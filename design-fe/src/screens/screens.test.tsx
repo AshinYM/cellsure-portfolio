@@ -620,15 +620,42 @@ test('리마인드 칸을 비우면 그 키를 보내지 않아 그 리마인드
   await waitFor(() => expect(screen.getByText(/현재 리마인드: Ping 뒤 5일 · 마감 전 꺼짐/)).toBeTruthy())
 })
 
-test('리마인드 일수는 1 이상의 정수만 저장할 수 있다', async () => {
-  renderApp('/settings')
+test('리마인드 일수는 쉼표로 여러 개를 저장하고 다시 불러와 보인다(CELL-206)', async () => {
+  const server = renderApp('/settings')
 
-  fireEvent.change(await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '0' } })
-  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '1.5' } })
-  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.change(screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '' } })
-  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(false)
+  fireEvent.change(await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '7, 3' } })
+  fireEvent.change(screen.getByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '5' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
+
+  expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
+  // 여러 개는 목록으로, 하나는 기존처럼 정수로 보낸다.
+  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: [3, 7], remind_before_due_days: 5 })
+  await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3, 7'))
+  expect(screen.getByText(/현재 리마인드: Ping 뒤 3일·7일 · 마감 5일 전/)).toBeTruthy()
+})
+
+test('서버에 목록으로 저장된 리마인드 일수를 입력란과 현재 값에 보인다', async () => {
+  const server = renderApp('/settings')
+  server.db.policies = server.db.policies.map((p) => ({ ...p, gap_policy_ping_rules: { remind_after_days: [2, 4], remind_before_due_days: [1, 3, 10] } }))
+
+  expect(await screen.findByText(/현재 리마인드: Ping 뒤 2일·4일 · 마감 1일·3일·10일 전/)).toBeTruthy()
+  expect((screen.getByLabelText('정산 마감 며칠 전 리마인드(일)') as HTMLInputElement).value).toBe('1, 3, 10')
+})
+
+test('리마인드 일수는 0~60 정수를 중복 없이 7개까지만 저장할 수 있다', async () => {
+  renderApp('/settings')
+  const input = await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)')
+  const save = screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement
+  const saveEnabled = (value: string) => { fireEvent.change(input, { target: { value } }); return !save.disabled }
+
+  expect(saveEnabled('1.5')).toBe(false)
+  expect(saveEnabled('3, 3')).toBe(false)
+  expect(saveEnabled('61')).toBe(false)
+  expect(saveEnabled('1,2,3,4,5,6,7,8')).toBe(false)
+  expect(screen.getByRole('alert').textContent).toContain('7개')
+  expect(saveEnabled('0')).toBe(true)
+  expect(saveEnabled('1,2,3,4,5,6,7')).toBe(true)
+  expect(saveEnabled('')).toBe(true)
 })
 
 test('갭 기준은 두 칸을 모두 비우면 저장할 수 없다', async () => {

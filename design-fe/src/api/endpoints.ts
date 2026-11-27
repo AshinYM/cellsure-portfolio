@@ -1,10 +1,13 @@
 // OpenAPI의 API ID 순서대로 둔다. 경로·필드는 docs/개발문서/05_API/cellsure-openapi.yaml이 기준이다.
 import { download, request, requestList } from './client'
+import type { ReminderDays } from '../domain/reminderDays'
 import type * as S from './schema'
 
-/** API-AG-01. organization_values는 11/25 OpenAPI에 선택 필드로 들어갔다(BE 구현 전이면 없고, 그때는 합계 줄만 보인다). */
+/** API-AG-01. organization_values는 OpenAPI 선택 필드다(BE가 안 주면 합계 줄만 보인다). 생성 타입을 그대로 쓴다. */
 export type AggregateView = S.Aggregate
-export type ScenarioDetail = Omit<S.ScenarioView, 'aggregate'> & { aggregate: AggregateView }
+export type ScenarioDetail = S.ScenarioView
+/** API-NT-03 입력. OpenAPI는 리마인드 일수를 정수로만 적지만 BE ReminderRule은 정수 하나 또는 목록(0~60, 최대 7개)을 받는다(CELL-206). */
+export type PingSettingsInput = Omit<S.PingSettingsInput, 'gap_policy_ping_rules'> & { gap_policy_ping_rules: { remind_after_days?: ReminderDays; remind_before_due_days?: ReminderDays } }
 
 // 목록의 정렬은 계약에 없다(TBD D-23). 화면은 "마지막이 최신"으로 읽으므로 받는 자리에서 오래된 것부터로 맞춘다.
 function ordered<T>(items: T[], key: (item: T) => number): T[] {
@@ -54,7 +57,7 @@ export const api = {
   revoke: (versionId: string, input: S.RevokeInput) => post<S.ReviewResult>(`/versions/${id(versionId)}/revocations`, input),
   ping: (input: S.PingInput) => post<S.Notification[]>('/pings', input),
   pingSettings: (cycleId: string) => get<S.PingSettings>('/ping-settings', { collection_cycle_id: cycleId }),
-  savePingSettings: (cycleId: string, input: S.PingSettingsInput) => request<S.PingSettings>('PUT', '/ping-settings', { json: input, query: { collection_cycle_id: cycleId } }),
+  savePingSettings: (cycleId: string, input: PingSettingsInput) => request<S.PingSettings>('PUT', '/ping-settings', { json: input, query: { collection_cycle_id: cycleId } }),
   aggregates: (cycleId: string) => get<AggregateView>('/aggregates', { collection_cycle_id: cycleId }),
   /** 최신 개정이 맨 앞이다. */
   adjustments: (cycleId: string) => list<S.Adjustment>('/adjustments', { collection_cycle_id: cycleId }).then((list) => ordered(list, (a) => -a.set.adjustment_set_revision_no)),
