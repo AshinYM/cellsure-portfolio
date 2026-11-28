@@ -77,7 +77,7 @@ ai-data/analysis/
 ├── annual_plan/              # [담당 B] F8: 연간 반복 원인 & 내년 계획 제언 (공개 함수 generate_next_year_plan_advice)
 ├── gates.py                  # [담당 B] P2 공용 순수 함수: K-IFRS 전월 추정 역분개·정산 어휘 게이트
 ├── qna/                      # [공동] 4.6.6 대화형 QnA (schemas 공동 / tools·auth_filter A / verifier·orchestrator B)
-├── reconcile/                # [P2 F5 소명 금액 정합성] amount_parser.py(A) 등
+├── reconcile/                # [P2 소명 검증] amount_parser.py(담당 A): 소명 본문 금액을 정규식으로 찾아 천원 정수로
 ├── audit/                    # [담당 B] P2 F6 과거 이력 대조 감사 (공개 함수 audit_explanation)
 └── tests/                    # [공동] pytest 기반 100% Mock 자동 테스트 (수치 환각 0% 검증)
 ```

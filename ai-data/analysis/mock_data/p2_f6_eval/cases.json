@@ -776,5 +776,71 @@
       "requires_mixed_accounting_review": true,
       "evidence_doc_ids": []
     }
+  },
+  {
+    "case_id": "F6_DEV_15",
+    "description": "CHRONIC_ONE_OFF 미발동: 같은 셀·창·동일 임베딩이나 #일회성 태그가 없는 APPROVED 이력 2건",
+    "claimed_nature": "일회성",
+    "current_doc": {
+      "doc_id": "DEV_15_CURR",
+      "text": "가을 시즌 일회성 포털 배너 광고 집행으로 광고선전비가 1,200만원 초과했습니다.",
+      "metadata": {
+        "org_id": "ORG_MKT",
+        "org_name": "마케팅본부",
+        "account_code": "OPEX_02",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 12000,
+        "tags": ["#광고비", "#일회성"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": [1.0, 0.0, 0.0],
+    "history_docs": [
+      {
+        "doc_id": "DEV_15_H1",
+        "text": "정기 포털 배너 광고 집행으로 광고선전비가 900만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-07",
+          "gap_amount": 9000,
+          "tags": ["#광고비"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_15_H2",
+        "text": "정기 포털 배너 광고 집행으로 광고선전비가 1,100만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-09",
+          "gap_amount": 11000,
+          "tags": ["#광고비"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {
+      "DEV_15_H1": [1.0, 0.0, 0.0],
+      "DEV_15_H2": [1.0, 0.0, 0.0]
+    },
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 62000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "일회성",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
   }
 ]

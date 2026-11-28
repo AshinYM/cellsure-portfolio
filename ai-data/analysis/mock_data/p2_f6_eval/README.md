@@ -3,7 +3,7 @@
 담당 B가 `ai-data/analysis/audit/` 구현·회귀 검증용으로 제작한 100% 가상 합성 개발셋입니다.
 (확인 세트 `mock_data/p2_f6_eval_holdout/`과는 완전히 독립된 별도 데이터입니다.)
 
-## 구성 (`cases.json`, 총 14건)
+## 구성 (`cases.json`, 총 15건)
 
 | Case ID | 검증 대상 | 기대 경고 | 기대 재분류 |
 | :--- | :--- | :--- | :---: |
@@ -21,6 +21,7 @@
 | `F6_DEV_12` | `PHANTOM_REVERSAL` 정상 (50% 정확 경계 `5000 * 2 == 10000`) | 없음 | `False` |
 | `F6_DEV_13` | 역분개 게이트 Tier 1-A 제외 (`ONEOFF_EXCLUDED`) | 없음 | `False` |
 | `F6_DEV_14` | 역분개 게이트 혼재 (`CONFLICT_MIXED_ACCOUNTING_REVIEW`) | 없음 | `False` |
+| `F6_DEV_15` | `CHRONIC_ONE_OFF` 미발동 (동일 셀·창·임베딩, `#일회성` 태그 없음) | 없음 | `False` |
 
 - 모든 금액은 천원(`KRW_THOUSAND`) 정수이며, 현업 원본·실명·회사명을 포함하지 않습니다.
 - 테스트 실행: `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests/audit -q`

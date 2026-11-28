@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import math
 from pathlib import Path
 
 import pytest
@@ -392,3 +393,35 @@ def test_current_tags_do_not_trigger_chronic_or_zombie_when_claimed_nature_unkno
     assert res_zombie.alert_codes == ()
     assert res_zombie.audited_nature is ImpactNature.UNKNOWN
     assert res_zombie.is_reclassified_to_structural is False
+
+
+def test_chronic_one_off_triggers_at_exact_similarity_threshold() -> None:
+    curr = _make_doc("CURR_EQ", "2026-10", "일회성 배너", tags=["#일회성"])
+    history = [
+        _make_doc("H_EQ1", "2026-07", "일회성 배너 1", tags=["#일회성"]),
+        _make_doc("H_EQ2", "2026-09", "일회성 배너 2", tags=["#일회성"]),
+    ]
+    exact_vec = [0.62, math.sqrt(1.0 - 0.62**2)]
+    res_exact = audit_explanation(
+        curr,
+        claimed_nature=ImpactNature.ONE_OFF,
+        monthly_pnl=[_make_pnl("2026-10", 10_000)],
+        history_docs=history,
+        query_embedding=[1.0, 0.0],
+        history_embeddings={"H_EQ1": exact_vec, "H_EQ2": exact_vec},
+    )
+    assert res_exact.alert_codes == (AuditAlertCode.CHRONIC_ONE_OFF,)
+    assert res_exact.audited_nature is ImpactNature.RECURRING
+    assert res_exact.is_reclassified_to_structural is True
+    assert res_exact.evidence_doc_ids == ("H_EQ1", "H_EQ2")
+
+    below_vec = [0.6199, math.sqrt(1.0 - 0.6199**2)]
+    res_below = audit_explanation(
+        curr,
+        claimed_nature=ImpactNature.ONE_OFF,
+        monthly_pnl=[_make_pnl("2026-10", 10_000)],
+        history_docs=history,
+        query_embedding=[1.0, 0.0],
+        history_embeddings={"H_EQ1": below_vec, "H_EQ2": below_vec},
+    )
+    assert res_below.alert_codes == ()
