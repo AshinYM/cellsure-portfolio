@@ -99,6 +99,7 @@
      - `ReconciliationSummary.unit_check_rejections`에는 정산 단계의 금액 항목 거절 사유(단위 미상·비정수 천원 등)만 담습니다. 부호-방향 충돌은 정산 전에 `labeling.py`가 차단하므로 여기에 담지 않고, 확인 세트에서는 `expect_sign_direction_conflict`로만 채점합니다.
      - 범위 구간 내 일치(`is_range_match=True`)이면 `explained_sum = target_gap`으로 두고 `unexplained_gap = 0`으로 산출합니다.
    - F6 감사 경계 규칙(확인 세트 채점 기준, `03` 문서보다 우선):
+     - 당월 발동 조건: `CHRONIC_ONE_OFF`는 당월 `claimed_impact_nature`가 `일회성`, `ZOMBIE_TIMING`은 `시점차_이연`일 때만 평가합니다. 당월 `tags`는 발동 조건에 쓰지 않습니다(`03` §2 320–321행, A·B 11/28 합의).
      - 조회 창은 당월(`t`)을 제외한 직전 N개월(`CHRONIC_ONE_OFF`: `t-6~t-1`, `ZOMBIE_TIMING`: `t-3~t-1`, `PHANTOM_REVERSAL`: `t-2~t-1`)만 집계하며, 셀 키는 `(org_id, account_code)` 쌍, 이력 소명은 `APPROVED`만 사용합니다.
      - `CHRONIC_ONE_OFF`의 유사 원인 판정 방식(유사도 등)은 구현 재량이며, 확인 세트 정답표는 `#일회성` 태그 이력 중 같은 사건 유형이 반복되는 경우만 유사로 봅니다.
      - `ZOMBIE_TIMING`은 `t-3~t-1`에서 달력상 인접한 2개월 이상 동일 부호 이연 소명(`#매출이연`·`#집행이연`·`#선집행이연`)이 있고, 같은 창에 반대 부호(`prev_gap * curr_gap < 0`, 0원 제외) 회수 이력(`#이연회수` 태그)이 없을 때 발동합니다.
