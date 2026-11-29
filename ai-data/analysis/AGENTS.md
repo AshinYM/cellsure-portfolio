@@ -78,7 +78,7 @@
 ## 4. 2인 병렬 작업 · 충돌 방지 규칙
 
 1. **작업 영역 분리:**
-   - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트, **P2 F5 `reconcile/` 패키지 소유**(금액 파서·leaf 합산·상태 판정·보완 질문)·`tests/reconcile/`
+   - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트, **공용 `amount_parser.py`**, **P2 F5 `reconcile/` 패키지 소유**(금액 정산기·leaf 합산·상태 판정·보완 질문)·`tests/reconcile/`
    - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **F8 `annual_plan/`**, **P2 `reconcile/masking.py`·`reconcile/labeling.py`**(금액 마스킹, LLM 프롬프트·응답 스키마, 1:1 검증·부호 충돌 차단 — `reconcile/` 안에 PR로 추가), **P2 F6 `audit/`·`tests/audit/`, 공용 `gates.py`, `report_r_prime_builder.py`**
    - **`4.6.6`(`CELL-191`) `qna/` 분담:** 공동 경계 파일 = `qna/schemas.py`(`FactLedger`·`EvidenceStore`·`LedgerFact`·`Provenance`, 최종 응답 타입은 BE·FE 연동 확정 시 `contracts.py` 승격) / 담당 A = `qna/tools.py`·`qna/auth_filter.py`(도구 래퍼·권한·승인본 연동 + 계층 A 오프라인 테스트) / 담당 B = `qna/verifier.py`·`qna/orchestrator.py`(단일 Agent 라우팅 `DEFERRED_DEPENDENCY` + Placeholder·사후 검증기 + 25~28문항 평가)
    - **예외:** 4번의 `mock_data/p2_*_eval/`·`mock_data/p2_*_eval_holdout/` 폴더는 각 세트 제작자가 소유합니다.
@@ -89,8 +89,9 @@
    - 테스트·빌드 실패나 실행 환경/동작 오류를 찾아 고쳤을 때는 루트 `AGENTS.md` 10장에 따라 `docs/결함조치/ai-data.md`에 기록하고 같은 PR에 올립니다.
    - 커밋·푸시·PR 생성은 사람이 요청했을 때만 실행합니다.
 3. **P2 패키지 경계 (`CELL-207`, 서로 기다리지 않기 위한 규칙):**
-   - `reconcile/`(F5)와 `audit/`(F6)는 서로 import하지 않습니다. 공용 모듈(`contracts.py`·`llm_client.py`·`data_adapter.py`·`vector_store.py`·`gates.py`)만 참조하고, 두 패키지를 함께 import하는 곳은 `report_r_prime_builder.py` 하나뿐입니다.
+   - `reconcile/`(F5)와 `audit/`(F6)는 서로 import하지 않습니다. 공용 모듈(`contracts.py`·`llm_client.py`·`data_adapter.py`·`vector_store.py`·`gates.py`·`amount_parser.py`)만 참조하고, 두 패키지를 함께 import하는 곳은 `report_r_prime_builder.py` 하나뿐입니다.
    - `gates.py`에는 F5·F6이 함께 쓰는 순수 함수(전월 추정 역분개 어휘 게이트 등)만 둡니다. 다른 분석 모듈을 import하지 않습니다.
+   - `amount_parser.py`에는 F5·`4.6.6` `qna/`가 함께 쓰는 **금액·비율 표현 → 숫자 변환**(`extract_amounts`·`extract_percent_mentions`·`ExtractedAmount`·`ExtractedPercent`)만 둡니다. 다른 분석 모듈을 import하지 않으며, 마스킹·유출 검사 정규식(`annual_plan/advisor.py`·`qna/verifier.py`·`qna/orchestrator.py`·`report_r_builder.py`)은 목적(재현율 우선)이 달라 각자 유지합니다. 기존 `reconcile/amount_parser.py`는 호환용 재노출만 남깁니다.
    - 각 패키지는 `__init__.py`에 공개 함수 하나만 노출합니다. 패키지 밖에서는 그 함수와 `contracts.py` 타입만 씁니다.
    - F5 → F6·R' 경계 타입은 `MentionedAmountItem`·`ReconciliationSummary`입니다. 상대 구현을 기다리지 말고 이 타입으로 만든 fixture로 개발·테스트합니다.
    - F5 안의 `labeling.py`(B) → 정산(A) 경계도 `tuple[MentionedAmountItem, ...]`로 고정합니다. `labeling.py`는 Envelope 선검사·1:1 전단사·부모 참조·순환·부호 충돌 검사를 마친 항목만 돌려주고, 담당 A는 이 타입 fixture로 정산을 개발합니다.
