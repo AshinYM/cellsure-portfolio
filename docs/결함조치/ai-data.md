@@ -41,3 +41,74 @@
 - 해결방법 제안: 평가 러너의 임시 ID 방식을 운영 함수로 옮김
 - 실제 해결방법: 배치마다 원본 `doc_id`를 임시 ID(`DOC_01..NN`, 배치 간 전역 번호)로 치환해 보내고 응답을 원본 ID로 복원함. 응답 ID가 입력 임시 ID와 1:1로 맞지 않으면 거부함. 테스트 보강 3건(불일치 거부 케이스 `("a","b")` 추가, 프롬프트 미노출 검사에 원본 `doc_id` 미포함 단정 추가, 복원된 `doc_id` 순서 단정 추가)
 - 검증 결과: 변경 후 운영 프롬프트가 평가 러너가 실호출한 프롬프트와 바이트 동일하고, 변경 전 운영 프롬프트는 원본 `doc_id`를 포함했다. PR #392 본문의 "변경 전/후 태깅 프롬프트가 바이트 단위로 동일"은 정확하지 않아 이 문장으로 바로잡음. PR #392 본문 기준 `env -u OPENAI_API_KEY pytest ai-data/analysis -q` 265 passed(기준 `1a87136`은 264, #395와 함께 적용 시 266), 실 API 호출 0회. 2026-11-26 재실행: 실 API 없이 가짜 클라이언트로 프롬프트만 캡처해 탐색·확인 세트(각 20건, 2배치)에서 대조함. 변경 후 운영 프롬프트(시스템+사용자)는 #391 시점 러너 경로(변경 전 함수 + 임시 ID 문서)와 바이트 동일했고, 변경 전 운영 프롬프트에는 원본 `doc_id` 20건이 모두 들어 있었으며, 변경 후에는 0건. `TAGGING_SYSTEM_PROMPT` 해시는 `recorded_runs_v2d.json` 사전 고정 값과 같음. `origin/ai-analysis` `04eb199`에서 `env -u OPENAI_API_KEY .venv/bin/pytest ai-data/analysis/tests -q` 266 passed
+
+## 2026-11-26 · AI/Data · F8이 소명 원문 숫자를 LLM에 그대로 전달
+- 관련 ID: CELL-208, PR #423(결함 유입, 커밋 b5768ae), PR #425
+- 발생 현상: F8 정성 제언 생성 시 Chroma에서 읽은 소명 원문(예: "…5억 증가했습니다")이 `cause_summaries`와 각주 요약(`allowed_citations[].summary`)에 그대로 들어가 LLM 입력으로 전달됨. "LLM에 숫자·금액 미전달"이라는 설계·PR #423 본문과 달랐고, 숫자 유출 검사 실패 → 재시도 → 안전 템플릿 폴백으로 이어질 수 있었음. 실 API 호출 전 셀프 리뷰에서 발견함
+- 대상: `ai-data/analysis/annual_plan/advisor.py`(LLM 입력 생성 `_advice_payload`), `ai-data/analysis/tests/test_annual_plan_advisor.py`
+- 목적: 정성 제언 생성에 숫자·금액을 일절 보내지 않음
+- 원래 의도한 결과: LLM 입력에 금액·비율·월 표현이 없음
+- 해결방법 제안: 모든 경로가 지나는 입력 생성 한 곳에서 숫자를 가림
+- 실제 해결방법: `mask_numbers`로 `cause_summaries`와 각주 요약의 금액·비율·월 표현을 `[수치]`로 바꿈. 각주 원문 표시(리포트 5절)는 Python이 그대로 렌더링함. 숫자 가림 단위 테스트 1건과 Chroma 원문 금액이 LLM 입력에서 가려지는지 확인하는 테스트 1건 추가
+- 검증 결과: PR #425 기준 `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests -q` 406 passed(외부 API 호출 0회). 담당 A 리뷰에서 #425 수정을 하나씩 되돌린 변이 6건을 테스트가 모두 잡음을 확인함
+
+## 2026-11-26 · AI/Data · 승인 상태가 없는 Chroma 소명이 승인본으로 간주됨
+- 관련 ID: CELL-208, PR #423(결함 유입, 커밋 b5768ae), PR #425
+- 발생 현상: `vector_store.py` 메타데이터에는 아직 `approval_status`가 없는데(`4.6.2` 전), F8의 Chroma 조회가 값이 없으면 `APPROVED`로 간주해 미승인·반려 소명이 기본 조회(승인본 전용)를 통과할 수 있었음
+- 대상: `ai-data/analysis/annual_plan/advisor.py`(`_load_from_vector_store`), `ai-data/analysis/annual_plan/report.py`(각주 렌더링), `ai-data/analysis/tests/test_annual_plan_advisor.py`
+- 목적: 승인본만 기본으로 집계하고, 미승인·반려는 `include_unapproved=True`일 때만 표시
+- 원래 의도한 결과: 승인 상태를 알 수 없는 소명은 기본 조회에서 제외됨
+- 해결방법 제안: 값이 없으면 미승인으로 보는 Fail-Closed
+- 실제 해결방법: 기본값을 `UNAPPROVED`로 바꾸고, 포함 조회 시 각주에 `[미승인]`/`[반려]`를 표시함. Chroma 의미 군집 테스트에 "기본 조회 제외"와 `[미승인]` 표시 단정을 추가함
+- 검증 결과: 위와 같음(PR #425 기준 406 passed, 외부 API 호출 0회)
+
+## 2026-11-26 · AI/Data · 계절 진단이 12개월 롤링 창에서 서로 다른 회계연도를 섞어 계산
+- 관련 ID: CELL-208, PR #423(결함 유입, 커밋 b5768ae), PR #425
+- 발생 현상: `end_month=2026-10` 창(2025-11~2026-10)에서 연말 분기 쏠림의 4분기가 2025-11·2025-12·2026-10으로 섞이고, 1월 급감이 그보다 뒤인 2026-10을 포함한 평균과 비교됨. 12월 집중 집행도 같은 창의 다른 회계연도 월을 함께 평균함
+- 대상: `ai-data/analysis/annual_plan/diagnostics.py`(`diagnose_account_bias`), `ai-data/analysis/tests/test_annual_plan_advisor.py`
+- 목적: 연말 분기 쏠림·12월 집중 집행·1월 급감을 같은 회계연도 기준으로 진단
+- 원래 의도한 결과: 한 회계연도 안의 값끼리만 비교됨
+- 해결방법 제안: 창 안에 1~12월이 모두 있을 때만 쏠림·집중 집행을 계산하고, 1월 급감은 직전 회계연도 10~12월과 비교
+- 실제 해결방법: 위 기준으로 변경. 직전 회계연도 10~12월은 창 밖이어도 그 계정의 전체 이력에서 찾고, 조건이 안 맞으면 `None`(판단 불가)으로 둠. 롤링 창에서 연도를 섞어 진단하지 않는지 확인하는 테스트 1건 추가, 기존 계절 진단 테스트는 회계연도 전체 창(2025-10~2026-12 데이터, `end_month=2026-12`)으로 변경
+- 검증 결과: 위와 같음(PR #425 기준 406 passed). 회계연도 전체 창에서 Q4 비중 +9.1%p, 12월/1~11월 평균 1.86, 1월/직전 10~12월 평균 0.45를 손계산과 대조함
+
+## 2026-11-27 · AI/Data · QnA 오케스트레이터 REF 번호 충돌 시 타 문서 오인용 및 수량 문장 과잉 폐기
+- 관련 ID: CELL-191, PR #442(결함 유입, 커밋 31be7ac / 병합 08aaf84), PR #443(수정, 커밋 4ed49b0)
+- 발생 현상: `qna/orchestrator.py` 병합 후 `tools.py` 연동 전 교차 점검에서 2건의 동작 결함과 1건의 예방 보강 대상을 확인함. (1) 1회차 도구 호출에서 `REF-01`로 저장된 문서 A의 마스킹 문장이 숫자 누락으로 폐기된 뒤, 2회차 호출에서 다른 문서 B가 같은 `REF-01`로 들어오면 `evidence_by_ref["REF-01"]`은 문서 A인데 `masked_by_ref["REF-01"]`에 문서 B가 들어가 LLM이 B를 보고 `REF-01`을 인용할 때 사용자에게 A 원문이 나가는 오인용이 발생함. (2) 마스킹 검사 허용 패턴이 `[AMT_nn]`만 허용해 `3건`·`20명`·`2개월`·`1차`·`2회` 같은 정상 수량 표현이 든 마스킹 문장이 경고 없이 전부 폐기됨. (3) (예방 보강) 도구 인자 차단이 `include_unapproved`·`unapproved_reason` 2개 블랙리스트 방식이라 `include_unapproved_reason`·`can_view_unapproved`·`allowed_org_ids` 등 향후 추가될 수 있는 미허용 키가 통과할 여지가 있었음
+- 대상: `ai-data/analysis/qna/orchestrator.py`(`_MASKED_TOKEN_RE`, `TOOL_ALLOWED_ARGS`, `_merge_tool_output`, `_handle_tool_call`), `ai-data/analysis/tests/qna/test_qna_orchestrator.py`
+- 목적: 다회 도구 호출에서 `REF-nn`과 원문·마스킹 문장이 항상 1:1로 일치하고, 정상 수량 표현을 살리면서 금액·비율 누락만 차단하며, 허용된 도구 인자만 핸들러에 전달
+- 원래 의도한 결과: 동일 `REF-nn`이 중복 들어와도 다른 문서의 마스킹 문장이 섞이지 않고, 수량 단위 문장은 LLM 프롬프트에 유지되며, `TOOL_ARG_SPECS`에 정의된 인자만 도구에 전달됨
+- 해결방법 제안: (1) 이번 호출에서 새로 수용된 `accepted_refs`에 속한 `REF`의 마스킹 항목만 수용, (2) `_MASKED_TOKEN_RE`에 비금액 수량 단위(`건|명|개월|회|차|개|곳`, 뒤 `원` 제외)를 추가하고 폐기 시 원문 없이 `logger.warning(ref_alias)` 기록, (3) `TOOL_ARG_SPECS`의 `required + optional` 키만 통과시키는 화이트리스트(`TOOL_ALLOWED_ARGS`) 적용
+- 실제 해결방법: 제안대로 3건 모두 반영. `verifier.py`의 `NON_METRIC_PATTERNS`는 건드리지 않고 오케스트레이터 마스킹 허용 패턴만 확장(받침별 조사 + `(?![가-힣])` 오른쪽 경계로 `5200 차이/차액/개선/회수/회계/개별/명목/건설/곳곳` 차단, 숫자와 단위 사이 공백(`\s*`)과 효과 없는 `(?<!\d)` 제거로 `5200 차 발생`·`5200 개 매출 감소`·`계정 5200 건 중 일부` 차단)했으며, 회귀 테스트 32건 추가 및 기존 화이트리스트 테스트(optional 키 통과 포함) 1건 보강함. 숫자와 단위 사이에 공백이 있는 수량 표현(예: `20 명`)은 안전한 쪽으로 폐기됨
+- 검증 결과: `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests/qna -q` 105 passed, `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests -q` 654 passed(회귀 622 + 신규 32, 외부 API 호출 0회)
+
+## 2026-11-29 · AI/Data · F5 마스킹이 외화를 원화로 오인하고 미파싱 잔존 숫자를 LLM에 노출
+- 관련 ID: CELL-207, 브랜치 `feat/CELL-207-analysis-p2-f5-masking-labeling` (커밋 `6638eac8`·`83b4e977` 사전 검수 중 발견)
+- 발생 현상: PR 생성 전 검수에서 2건의 마스킹 누락과 1건의 테스트 공백을 확인함. (1) `amount_parser.extract_amounts`가 외화를 따로 거르지 않아 `'3억 달러'`가 원화 `300,000`천원 슬롯으로 들어감. (2) `'매출 5 억 감소'`·`'1,200,000 감소'`처럼 금액·비율 파서가 놓친 숫자가 가려지지 않은 채 `masked_text`에 남아 LLM 입력으로 노출됨. (3) `labeling._effective_sign`에서 `NEUTRAL` + 명시 음수 부호(`-1`) 경로를 검증하는 테스트가 없어 `return 1`로 변이해도 통과함
+- 대상: `ai-data/analysis/reconcile/masking.py`(`_extract_foreign_currency_matches`, `_extract_unparsed_number_matches`, `mask_explanation_amounts`), `ai-data/analysis/tests/reconcile/test_reconcile_masking.py`, `ai-data/analysis/tests/reconcile/test_reconcile_labeling.py`
+- 목적: 외화가 원화 천원 슬롯으로 혼입되거나 미파싱 금액성 숫자가 LLM에 노출되는 경로를 차단하되, 정상 날짜·건수·영문 식별자의 오탐 거절을 방지하고 `NEUTRAL` 명시 부호 바인딩을 테스트로 고정
+- 원래 의도한 결과: 외화는 `UNSUPPORTED_CURRENCY`로 거절·가림 처리되고, 날짜·건수·식별자(`10월에`, `5명이`, `5G`, `B2B` 등)를 제외한 미파싱 숫자는 `UNPARSED_NUMBER`로 거절·가림 처리되며, `NEUTRAL` + `-1`은 음수 천원으로 바인딩됨
+- 해결방법 제안: (1) 05 문서 §1의 `FOREIGN_CURR_RE`(`(?![가-힣A-Za-z])` 포함)로 외화를 선점 차단해 `UNSUPPORTED_CURRENCY`로 거절·가림, (2) 원문에서 `occupied` 구간과 05 문서 `NON_MONETARY_RE`·영문 숫자 식별자(`5G`, `B2B`)를 제외한 잔존 숫자를 `UNPARSED_NUMBER`로 거절·가림, (3) 차단/통과 한 쌍 회귀 테스트·긴 입력 시간 테스트·`NEUTRAL` 부호 테스트 추가
+- 실제 해결방법: 제안대로 `_extract_foreign_currency_matches`·`_extract_unparsed_number_matches` 도우미 함수를 분리해 `mask_explanation_amounts`에 연결하고(전 함수 50줄 미만 유지), 외화 차단/통과(`3억 달러` vs `3억 불확실`·`5억엔진`), 잔존 숫자 차단/통과(`5 억`·`1,200,000` vs `10월에`·`11월로`·`5명이`·`5G`·`B2B`), 긴 입력(약 4만~5만 자) 시간 테스트, `NEUTRAL` + `-1`/무부호 테스트를 추가함
+- 검증 결과: `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests -q` **971 passed (3.38s)**(외부 API 호출 0회), 확인 세트 제외 저장소 합성 소명 전체 118건(`explanations.json` 10·`history_13m` 52·`p1_eval` 20·`p2_f6_eval` 36) 대상 오탐 거절 0건, `prompt_and_fewshot_sha256()` 불변(`ded506560abe89e5569a38d320cce4821313631778cb8be68ee4e8e2db7ae096`), `p2_f5_eval_holdout/MANIFEST.sha256` OK
+
+## 2026-11-29 · AI/Data · F5 마스킹 O(n²) 정규식·겹침 검사 지연 및 일반 숫자 과잉 거절
+- 관련 ID: CELL-207, 브랜치 `feat/CELL-207-analysis-p2-f5-masking-labeling` (커밋 `bb01d55c` 후속 검수 중 발견)
+- 발생 현상: `bb01d55c` 검수에서 2건을 확인함. (1) `_FOREIGN_CURR_RE`·`_NON_MONETARY_RE`·`_RESIDUAL_NUM_RE`의 무제한 `\s*`와 리스트 순회 `_overlaps`가 O(n²)로 동작해 `"1" + " " * 50000 + "억"`이 15.6초, `"1~" * 25000`이 7.2초 걸림. (2) `'2026 회계연도'`·`'10/15'`·`'3/4분기'`·`'제3자'`·`'D+3'`·`'1인당'`·`'Top 10'`·`'1:1'`·`'ISO 9001'`처럼 금액이 아닌 일반 숫자가 `UNPARSED_NUMBER`로 거절되어 `unit_rejections` 오탐을 유발함
+- 대상: `ai-data/analysis/reconcile/masking.py`(`_FOREIGN_CURR_RE`, `_NON_MONETARY_RE`, `_RESIDUAL_NUM_RE`, `_is_occupied`, `_mark_occupied`, `_is_monetary_like_residual`, `_extract_unparsed_number_matches`), `ai-data/analysis/tests/reconcile/test_reconcile_masking.py`
+- 목적: 적대적 긴 입력에서도 선형 시간(1초 이내)에 종료되고, 잔존 숫자는 전부 가리되 금액성 숫자만 거절해 일반 숫자 오탐을 차단
+- 원래 의도한 결과: `"1"+공백 5만+"억"`·`"1~"×25000`·긴 혼합 입력이 모두 1초 안에 끝나고, 일반 숫자는 `[NUMBER]`로만 가려져 `unit_rejections`에 들어가지 않으며 단위 붙음·쉼표 그룹·5자리 이상 숫자만 `UNPARSED_NUMBER`로 거절됨
+- 해결방법 제안: 정규식의 `\s*`를 `[ \u00a0]{0,2}`로 제한하고 겹침 검사를 `bytearray` 비트맵 O(n)으로 교체하며, 잔존 숫자 거절 조건을 단위 붙음·쉼표 그룹·5자리 이상으로 한정하고 나머지는 `[NUMBER]`로만 치환
+- 실제 해결방법: 제안대로 `_SP = r"[ \u00a0]{0,2}"` 적용, `occupied`/`allowed`를 `bytearray(len(text))` 기반 `_is_occupied`·`_mark_occupied`로 교체, `_is_monetary_like_residual`로 거절(`EXCLUDED_AMOUNT_TOKEN` + `UNPARSED_NUMBER`)과 단순 가림(`NUMBER_TOKEN`)을 분리함. 일반 숫자 9종 통과 테스트와 3종 적대적 입력(<1초) 테스트를 추가함
+- 검증 결과: `"1"+공백 5만+"억"` **0.0083s**, `"1~"×25000` **0.1273s**, 긴 혼합 입력 **0.0191s**, `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests -q` **972 passed (3.10s)**(외부 API 호출 0회)
+- 후속 보강(`4d3f1518` 검수): 숫자만 5만 자 이어진 `"1"*50000` 입력에서 `_FOREIGN_CURR_RE`·`_NON_MONETARY_RE`·`_ALNUM_IDENT_RE`가 숫자 중간부터 재시도해 8초를 초과하던 문제를 확인해, 숫자 시작부 `(?<![\d,.])`와 영문 식별자 앞 `(?<![A-Za-z0-9])` 선두 앵커를 추가함. `"1"*50000` **0.0195s**로 단축, `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests -q` **972 passed (3.32s)**(외부 API 호출 0회)
+
+## 2026-11-29 · AI/Data · F5 수량 단위 오탐 거절 및 공백 1글자 단위 숫자 누출
+- 관련 ID: CELL-207, PR #449 (커밋 `a66f9c30` 리뷰·교차 검수 중 발견)
+- 발생 현상: PR #449 리뷰 및 추가 검수에서 2건의 마스킹 결함과 2건의 라벨링 보강 사항을 확인함. (1) `amount_parser`가 수량으로 제외한 `고객 3만 명`·`주문 2천 건`·`계약 12345번`·`티켓 123456장` 등 10종이 `masking.py`의 잔존 숫자 검사에서 `UNPARSED_NUMBER`로 오탐 거절됨. (2) `_NON_MONETARY_RE`가 공백 뒤 1글자 수량 단위(`차`·`대`·`일`)와 조사(`이`·`가`)를 허용해 `1,200,000 차이 발생`·`1,200,000 대가 지급`·`1,200,000 일이 지연`이 거절도 가림도 되지 않고 숫자가 그대로 LLM에 노출됨. (3) `labeling._LabeledSlotPayload.structural_cue`의 `Field(max_length=30)`이 31자 이상 응답 시 문서 전체를 `ENVELOPE_ERROR`로 실패시킴. (4) `prompt_and_fewshot_sha256()`이 `_build_user_prompt`의 고정 틀을 포함하지 않음
+- 대상: `ai-data/analysis/reconcile/masking.py`(`_NON_MONETARY_RE`, `_has_counter_suffix`, `_mark_allowed_non_monetary`, `_extract_unparsed_number_matches`), `ai-data/analysis/reconcile/labeling.py`(`_LabeledSlotPayload`, `USER_PROMPT_TEMPLATE`, `prompt_and_fewshot_sha256`), `ai-data/analysis/tests/reconcile/test_reconcile_masking.py`, `ai-data/analysis/tests/reconcile/test_reconcile_labeling.py`
+- 목적: 수량 표현은 거절 없이 `[NUMBER]`로만 가리되 `1,200,000 회수 예정`·`5 억 부족`·`1,200,000 차이 발생` 같은 금액성 숫자 누출·거절 누락을 막고, `structural_cue` 초과 길이를 안전하게 절단하며, 사용자 프롬프트 고정 틀까지 해시에 포함
+- 원래 의도한 결과: 수량 10종·대형 수량(`10,000건`, `1,200명`, `12345호`)은 거절 0건 + `[NUMBER]` 가림, 복합어 6종 및 `차이`·`대가`·`일이` 3종은 `UNPARSED_NUMBER` 거절 + `[EXCLUDED_AMOUNT]` 가림, 31자 이상 `structural_cue`는 30자로 절단되어 정상 통과
+- 해결방법 제안: (1) 수량 예외는 단위 없음(붙여 쓴 수량 단위만)·`만`/`천`(공백 0~2칸 + `_PARTICLE_OR_BOUNDARY`)일 때만 적용, (2) `_NON_MONETARY_RE`의 1글자 수량 단위는 숫자에 붙어 쓸 때만 허용하고 허용 구간 내 쉼표·5자리 이상 숫자는 `[NUMBER]`로 가림, (3) `structural_cue`의 `Field(max_length=30)` 제거 + `before` validator 30자 절단, (4) `USER_PROMPT_TEMPLATE` 상수화 후 해시에 포함
+- 실제 해결방법: 제안대로 모두 반영하고 수량 10종 통과 / 복합어 6종 거절 / `차이`·`대가`·`일이` 3종 차단 / 대형 수량 가림 / 31자 이상 `structural_cue` 절단 및 스키마 `maxLength` 부재 테스트를 추가함
+- 검증 결과: `env -u OPENAI_API_KEY .venv/bin/python -m pytest ai-data/analysis/tests -q` **975 passed (3.06s)**(기존 942 + 신규 33, 외부 API 호출 0회), 확인 세트 제외 합성 소명 118건 오탐 거절 0건, 적대 입력 `"1"*50000` 0.0178s·공백 5만 0.0097s·`"1~"*25000` 0.1308s, 새 해시 `26dc7b59ac6ca28e8b704b9e81919f7fe888cc62e81202e2e04f8e2bdb266077`, `p2_f5_eval_holdout/MANIFEST.sha256` OK
