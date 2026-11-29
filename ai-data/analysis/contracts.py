@@ -12,9 +12,12 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
+
+from gates import ReversalGateDecision
 
 RATE_QUANT = Decimal("0.0001")
 YEAR_MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
@@ -475,3 +478,133 @@ class ReportR(BaseModel):
     verification_passed: bool
     used_fallback: bool
     markdown: NonEmpty
+
+
+# ---------- 리포트 R' (P2 소명 검증 · 일시/구조 감사 통합 산출물, CELL-207) ----------
+
+_PLACEHOLDER_LEAK_RE = re.compile(PLACEHOLDER_ID_PATTERN.removeprefix("^").removesuffix("$"))
+_EXPECTED_APPROVAL_STATUS_LABELS: dict[ApprovalStatus, str] = {
+    ApprovalStatus.APPROVED: "",
+    ApprovalStatus.UNAPPROVED: "[미승인]",
+    ApprovalStatus.REJECTED: "[반려]",
+}
+
+
+class AuditAlertCode(str, Enum):
+    """P2 F6 과거 이력 대조 감사 경고 코드 (1차 확정 3종)."""
+
+    CHRONIC_ONE_OFF = "CHRONIC_ONE_OFF"
+    ZOMBIE_TIMING = "ZOMBIE_TIMING"
+    PHANTOM_REVERSAL = "PHANTOM_REVERSAL"
+
+
+class AuditSeverity(str, Enum):
+    """P2 F6 감사 경고 심각도."""
+
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+
+
+class AuditHistoryRef(BaseModel):
+    """P2 F6 감사 경고의 근거가 된 과거 승인 소명 이력 1건."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    doc_id: NonEmpty
+    year_month: YearMonth
+    gap_amount: StrictInt
+    similarity: Decimal | None = None
+    text: NonEmpty
+
+
+class AuditAlert(BaseModel):
+    """P2 F6 개별 감사 규칙 발동 경고."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    code: AuditAlertCode
+    severity: AuditSeverity
+    message: NonEmpty
+    matched_history: tuple[AuditHistoryRef, ...] = ()
+
+    @model_validator(mode="after")
+    def _check_phantom_reversal_history(self) -> "AuditAlert":
+        if self.code is AuditAlertCode.PHANTOM_REVERSAL and self.matched_history:
+            raise ValueError("PHANTOM_REVERSAL 경고의 근거 이력 목록은 비어 있어야 합니다")
+        return self
+
+
+class AuditSummary(BaseModel):
+    """P2 F6 과거 이력 대조 감사 요약 (R' 출력 계약)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    claimed_nature: ImpactNature
+    audited_nature: ImpactNature
+    is_reclassified_to_structural: bool
+    alert_codes: tuple[AuditAlertCode, ...] = ()
+    alerts: tuple[AuditAlert, ...] = ()
+    reversal_gate_decision: ReversalGateDecision
+    exempt_missing_recovery_month: bool = False
+    requires_mixed_accounting_review: bool = False
+    evidence_doc_ids: tuple[NonEmpty, ...] = ()
+
+    @model_validator(mode="after")
+    def _check_audit_consistency(self) -> "AuditSummary":
+        expected_codes = tuple(sorted((a.code for a in self.alerts), key=lambda c: c.value))
+        if self.alert_codes != expected_codes:
+            raise ValueError("alert_codes는 alerts의 코드 목록을 정렬한 값과 일치해야 합니다")
+        expected_reclassified = (
+            self.audited_nature is ImpactNature.RECURRING
+            and self.claimed_nature is not ImpactNature.RECURRING
+        )
+        if self.is_reclassified_to_structural != expected_reclassified:
+            raise ValueError(
+                "is_reclassified_to_structural이 claimed_nature·audited_nature와 일치하지 않습니다"
+            )
+        if self.alert_codes == (AuditAlertCode.PHANTOM_REVERSAL,):
+            if self.is_reclassified_to_structural:
+                raise ValueError("PHANTOM_REVERSAL 단독 발동은 구조적_경상으로 재분류할 수 없습니다")
+            if self.evidence_doc_ids:
+                raise ValueError("PHANTOM_REVERSAL 단독 발동은 evidence_doc_ids가 비어 있어야 합니다")
+        return self
+
+
+class ReportRPrime(BaseModel):
+    """P2 소명 검증(F5 금액 정합성 + F6 일시/구조 감사) 통합 리포트 R' 최종 산출물 (FR-M6-14).
+
+    판별 결과는 참고·검토용이며 소명 승인·반려를 자동 결정하지 않는다.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    doc_id: NonEmpty
+    org_id: NonEmpty
+    org_name: NonEmpty
+    account_code: NonEmpty
+    account_name: NonEmpty | None = None
+    sheet_type: SheetType
+    year_month: YearMonth
+    approval_status: ApprovalStatus
+    status_label: str = ""
+    mentioned_items: tuple[MentionedAmountItem, ...] = ()
+    reconciliation: ReconciliationSummary
+    audit: AuditSummary
+    detected_defects: tuple[NonEmpty, ...] = ()
+    followup_questions: tuple[NonEmpty, ...] = ()
+    markdown: NonEmpty
+
+    @model_validator(mode="after")
+    def _check_report_r_prime_invariants(self) -> "ReportRPrime":
+        expected_label = _EXPECTED_APPROVAL_STATUS_LABELS[self.approval_status]
+        if self.status_label != expected_label:
+            raise ValueError(
+                f"approval_status={self.approval_status.value}의 status_label은 "
+                f"{expected_label!r}이어야 합니다 (받은 값: {self.status_label!r})"
+            )
+        if _PLACEHOLDER_LEAK_RE.search(self.markdown):
+            raise ValueError("markdown 출력에 내부 자리표시자(DOC_nn:AMT_nn)가 노출될 수 없습니다")
+        for q in self.followup_questions:
+            if _PLACEHOLDER_LEAK_RE.search(q):
+                raise ValueError("followup_questions에 내부 자리표시자(DOC_nn:AMT_nn)가 노출될 수 없습니다")
+        return self

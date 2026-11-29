@@ -1,6 +1,6 @@
 """P2 F5 소명 금액 마스킹 및 비율 분리 모듈 (담당 B · FR-M6-14 · CELL-207).
 
-`reconcile.amount_parser`의 결정론적 추출 결과(`extract_amounts`, `extract_percent_mentions`)를 받아:
+`amount_parser`의 결정론적 추출 결과(`extract_amounts`, `extract_percent_mentions`)를 받아:
 1. 외화 표현(`3억 달러`, `USD 50만` 등)은 `UNSUPPORTED_CURRENCY`로 거절하고 가린다.
 2. 유효 원화 금액 표현을 `DOC_nn:AMT_nn` 자리표시자로 치환한다(명시 부호는 바깥 보존, 범위는 1개 묶음).
 3. 단위 미상(`unit_ambiguous`)·비정수 천원(`is_rounded`) 항목은 `unit_rejections`에 기록하고 가린다.
@@ -17,7 +17,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from contracts import AmountDirection, AmountUnit, NonEmpty, PercentReferenceItem, PlaceholderId
-from reconcile.amount_parser import (
+from amount_parser import (
     ExtractedAmount,
     ExtractedPercent,
     extract_amounts,
