@@ -1,61 +1,22 @@
 """P2 F6 감사 패키지 내부 입출력 스키마 (담당 B, CELL-207).
 
-패키지 경계 규칙(`AGENTS.md` 4장 3번)에 따라 감사 전용 결과 타입은 `audit/` 내부에 둔다.
-추후 `report_r_prime_builder.py` 연동 시 필요하면 `contracts.py`로 승격한다.
+공용 감사 경고·이력 타입(`AuditAlertCode`·`AuditSeverity`·`AuditHistoryRef`·`AuditAlert`)은
+`contracts.py`로 승격하여 단일 정의를 유지하고, `audit/schemas.py`는 이를 재노출한다.
 """
 from __future__ import annotations
 
-from decimal import Decimal
-from enum import Enum
+from pydantic import BaseModel, ConfigDict, model_validator
 
-from pydantic import BaseModel, ConfigDict, StrictInt, model_validator
-
-from contracts import ImpactNature, NonEmpty, YearMonth
+from contracts import (
+    AuditAlert,
+    AuditAlertCode,
+    AuditHistoryRef,
+    AuditSeverity,
+    ImpactNature,
+    NonEmpty,
+    YearMonth,
+)
 from gates import ReversalGateDecision
-
-
-class AuditAlertCode(str, Enum):
-    """F6 과거 이력 대조 감사 경고 코드 (1차 확정 3종, UNVERIFIED_SEASONAL 제외)."""
-
-    CHRONIC_ONE_OFF = "CHRONIC_ONE_OFF"
-    ZOMBIE_TIMING = "ZOMBIE_TIMING"
-    PHANTOM_REVERSAL = "PHANTOM_REVERSAL"
-
-
-class AuditSeverity(str, Enum):
-    """F6 감사 경고 심각도."""
-
-    HIGH = "HIGH"
-    MEDIUM = "MEDIUM"
-
-
-class AuditHistoryRef(BaseModel):
-    """감사 경고의 근거가 된 과거 승인 소명 이력 1건."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    doc_id: NonEmpty
-    year_month: YearMonth
-    gap_amount: StrictInt
-    similarity: Decimal | None = None
-    text: NonEmpty
-
-
-class AuditAlert(BaseModel):
-    """개별 감사 규칙 발동 경고."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    code: AuditAlertCode
-    severity: AuditSeverity
-    message: NonEmpty
-    matched_history: tuple[AuditHistoryRef, ...] = ()
-
-    @model_validator(mode="after")
-    def _check_phantom_reversal_history(self) -> "AuditAlert":
-        if self.code is AuditAlertCode.PHANTOM_REVERSAL and self.matched_history:
-            raise ValueError("PHANTOM_REVERSAL 경고의 근거 이력 목록은 비어 있어야 합니다")
-        return self
 
 
 class AuditResult(BaseModel):
