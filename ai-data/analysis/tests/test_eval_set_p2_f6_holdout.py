@@ -17,7 +17,7 @@ import pytest
 from contracts import ApprovalStatus, ExplanationDoc, ImpactNature, MonthlyPnl, ReasonTag, SheetType
 from eval_p1_models import verify_eval_dir_hashes
 from gates import ReversalGateDecision, evaluate_reversal_gate
-from reconcile.amount_parser import extract_amounts
+from amount_parser import extract_amounts
 
 MOCK_DIR = Path(__file__).resolve().parent.parent / "mock_data"
 HOLDOUT_DIR = MOCK_DIR / "p2_f6_eval_holdout"

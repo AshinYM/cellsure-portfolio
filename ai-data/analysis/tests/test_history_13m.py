@@ -209,7 +209,7 @@ def test_기존_explanations_10건은_변경되지_않았다():
 
 
 def test_과거_12개월_소명_본문_금액이_gap_amount와_정확히_일치한다(history_docs):
-    from reconcile.amount_parser import extract_amounts
+    from amount_parser import extract_amounts
 
     no_amount_ids: set[str] = set()
     for doc in history_docs:
