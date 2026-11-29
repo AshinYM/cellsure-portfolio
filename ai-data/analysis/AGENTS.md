@@ -95,7 +95,7 @@
    - F5 → F6·R' 경계 타입은 `MentionedAmountItem`·`ReconciliationSummary`입니다. 상대 구현을 기다리지 말고 이 타입으로 만든 fixture로 개발·테스트합니다.
    - F5 안의 `labeling.py`(B) → 정산(A) 경계도 `tuple[MentionedAmountItem, ...]`로 고정합니다. `labeling.py`는 Envelope 선검사·1:1 전단사·부모 참조·순환·부호 충돌 검사를 마친 항목만 돌려주고, 담당 A는 이 타입 fixture로 정산을 개발합니다.
    - F5 정산 경계 규칙(확인 세트 채점 기준):
-     - 유효 금액 항목이 0건(금액 미기재 또는 모든 항목 거절)이면 상태는 `ReconciliationStatus.NO_AMOUNT_MENTIONED`로 판정합니다.
+     - 합산 대상(leaf)이 0건(금액 미기재·비교 기준 금액(`NEUTRAL`) 또는 소계(`is_duplicate_or_subtotal=True`)만 존재·모든 항목 거절)이면 상태는 `ReconciliationStatus.NO_AMOUNT_MENTIONED`로 판정합니다.
      - `ReconciliationSummary.unit_check_rejections`에는 정산 단계의 금액 항목 거절 사유(단위 미상·비정수 천원 등)만 담습니다. 부호-방향 충돌은 정산 전에 `labeling.py`가 차단하므로 여기에 담지 않고, 확인 세트에서는 `expect_sign_direction_conflict`로만 채점합니다.
      - 범위 구간 내 일치(`is_range_match=True`)이면 `explained_sum = target_gap`으로 두고 `unexplained_gap = 0`으로 산출합니다.
    - F6 감사 경계 규칙(확인 세트 채점 기준, `03` 문서보다 우선):
