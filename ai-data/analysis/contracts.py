@@ -338,12 +338,15 @@ class ReconciliationSummary(BaseModel):
     percent_reference_items: tuple[PercentReferenceItem, ...] = ()         # 합산 제외된 비율(%) 참고 항목(tuple 불변)
     needs_cell_split_followup: bool = False                                # 다중 셀 미지정 항목의 셀별 금액 분리 보완 요청 여부
     combined_gap_has_offset: bool = False                                  # 다중 셀 합산 참고 비교 시 부호 상쇄 존재 표시
+    sign_direction_conflict: bool = False                                  # 라벨링 단계 부호-방향 충돌 차단 여부(unit_check_rejections 미포함, 11/29 A·B 합의)
     followup_questions: tuple[NonEmpty, ...] = ()                          # Python 슬롯 바인딩 보완 질문(tuple 불변)
 
     @model_validator(mode="after")
     def _check_explained_range_order(self) -> "ReconciliationSummary":
         if self.is_range_match and self.status is not ReconciliationStatus.MATCHED:
             raise ValueError("is_range_match=True이면 status는 MATCHED여야 합니다")
+        if self.sign_direction_conflict and self.status is not ReconciliationStatus.NO_AMOUNT_MENTIONED:
+            raise ValueError("sign_direction_conflict=True이면 status는 NO_AMOUNT_MENTIONED여야 합니다")
         low, high = self.explained_min_krw_thousand, self.explained_max_krw_thousand
         if (low is None) != (high is None):
             raise ValueError("explained_min_krw_thousand와 explained_max_krw_thousand는 쌍으로 지정해야 합니다")
