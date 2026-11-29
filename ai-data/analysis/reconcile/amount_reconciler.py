@@ -203,6 +203,44 @@ def _is_within_materiality(
     return Decimal(abs(unexplained_gap)) <= allowed
 
 
+def _status_followup_question(
+    *,
+    target_gap: int,
+    explained_sum: int,
+    unexplained_gap: int,
+    status: ReconciliationStatus,
+    within_materiality: bool,
+    sign_direction_conflict: bool,
+) -> str | None:
+    if status is ReconciliationStatus.NO_AMOUNT_MENTIONED:
+        if sign_direction_conflict:
+            return (
+                f"[부호 확인] 소명 문장의 명시 부호(+/-)와 증감 방향이 서로 충돌하여 "
+                f"실제 갭 {_format_eok(target_gap)}에 대한 금액 합산을 중단했습니다. "
+                "증감 방향과 금액 부호를 확인해 주세요."
+            )
+        return (
+            f"[금액 미기재] 실제 갭 {_format_eok(target_gap)}에 대한 원인별 금액 내역이 확인되지 않았습니다. "
+            "주요 원인별 금액을 기입해 주세요."
+        )
+    if status is ReconciliationStatus.SIGN_MISMATCH:
+        return (
+            f"[방향 불일치] 실제 갭은 {_format_eok(target_gap)}이나 소명 합계는 반대 방향({_format_eok(explained_sum)})입니다. "
+            "증감 방향과 금액 부호를 확인해 주세요."
+        )
+    if status is ReconciliationStatus.UNDER_EXPLAINED and not within_materiality:
+        return (
+            f"[금액 미소명] 실제 갭 {_format_eok(target_gap)} 중 {_format_eok(explained_sum)}만 소명되어 "
+            f"미소명 잔액 {_format_eok(unexplained_gap)}이 남아 있습니다. 잔액의 주요 원인 항목과 금액을 회신해 주세요."
+        )
+    if status is ReconciliationStatus.OVER_EXPLAINED and not within_materiality:
+        return (
+            f"[금액 초과] 소명 합계({_format_eok(explained_sum)})가 실제 갭({_format_eok(target_gap)})을 "
+            f"{_format_eok(unexplained_gap, signed=False)} 초과합니다. 중복 기재, 단위 오기 또는 상쇄(감소) 요인 누락을 확인해 주세요."
+        )
+    return None
+
+
 def _build_followup_questions(
     *,
     target_gap: int,
@@ -210,32 +248,20 @@ def _build_followup_questions(
     unexplained_gap: int,
     status: ReconciliationStatus,
     within_materiality: bool,
+    sign_direction_conflict: bool,
     rejections: tuple[str, ...],
     needs_cell_split: bool,
     combined_offset: bool,
     detected_defects: Sequence[str],
 ) -> tuple[str, ...]:
     questions: list[str] = []
-    if status is ReconciliationStatus.NO_AMOUNT_MENTIONED:
-        questions.append(
-            f"[금액 미기재] 실제 갭 {_format_eok(target_gap)}에 대한 원인별 금액 내역이 확인되지 않았습니다. "
-            "주요 원인별 금액을 기입해 주세요."
-        )
-    elif status is ReconciliationStatus.SIGN_MISMATCH:
-        questions.append(
-            f"[방향 불일치] 실제 갭은 {_format_eok(target_gap)}이나 소명 합계는 반대 방향({_format_eok(explained_sum)})입니다. "
-            "증감 방향과 금액 부호를 확인해 주세요."
-        )
-    elif status is ReconciliationStatus.UNDER_EXPLAINED and not within_materiality:
-        questions.append(
-            f"[금액 미소명] 실제 갭 {_format_eok(target_gap)} 중 {_format_eok(explained_sum)}만 소명되어 "
-            f"미소명 잔액 {_format_eok(unexplained_gap)}이 남아 있습니다. 잔액의 주요 원인 항목과 금액을 회신해 주세요."
-        )
-    elif status is ReconciliationStatus.OVER_EXPLAINED and not within_materiality:
-        questions.append(
-            f"[금액 초과] 소명 합계({_format_eok(explained_sum)})가 실제 갭({_format_eok(target_gap)})을 "
-            f"{_format_eok(unexplained_gap, signed=False)} 초과합니다. 중복 기재, 단위 오기 또는 상쇄(감소) 요인 누락을 확인해 주세요."
-        )
+    status_q = _status_followup_question(
+        target_gap=target_gap, explained_sum=explained_sum, unexplained_gap=unexplained_gap,
+        status=status, within_materiality=within_materiality,
+        sign_direction_conflict=sign_direction_conflict,
+    )
+    if status_q:
+        questions.append(status_q)
     if rejections:
         questions.append(
             f"[단위 확인] 단위 미상 또는 비정수 천원 금액 {len(rejections)}건이 합산에서 제외되었습니다. 정확한 단위와 금액을 확인해 주세요."
@@ -274,6 +300,25 @@ def _filter_defects(detected_defects: Sequence[str], raw_text: str | None) -> tu
     return tuple(detected_defects)
 
 
+def _validate_reconcile_args(
+    target_gap: int,
+    items: Sequence[MentionedAmountItem],
+    tolerance_rate: Decimal,
+    tolerance_abs_krw_thousand: int,
+    sign_direction_conflict: bool,
+) -> tuple[int, Decimal, int]:
+    gap = _require_strict_int(target_gap, "target_gap")
+    rate = _require_non_negative_decimal(tolerance_rate, "tolerance_rate")
+    abs_tol = _require_strict_int(tolerance_abs_krw_thousand, "tolerance_abs_krw_thousand")
+    if abs_tol < 0:
+        raise ValueError(f"tolerance_abs_krw_thousand는 0 이상이어야 합니다: {abs_tol}")
+    if not isinstance(sign_direction_conflict, bool):
+        raise TypeError(f"sign_direction_conflict는 bool이어야 합니다: {sign_direction_conflict!r}")
+    if sign_direction_conflict and items:
+        raise ValueError("sign_direction_conflict=True일 때는 items가 비어 있어야 합니다")
+    return gap, rate, abs_tol
+
+
 def reconcile_amounts(
     target_gap: int,
     items: Sequence[MentionedAmountItem],
@@ -283,16 +328,14 @@ def reconcile_amounts(
     percent_reference_items: Sequence[PercentReferenceItem] = (),
     detected_defects: Sequence[str] = (),
     linked_cell_gaps: Sequence[int] | None = None,
+    sign_direction_conflict: bool = False,
     tolerance_rate: Decimal = DEFAULT_MATERIALITY_RATE,
     tolerance_abs_krw_thousand: int = DEFAULT_MATERIALITY_ABS_KRW_THOUSAND,
 ) -> ReconciliationSummary:
     """구조 라벨링 완료 금액 항목을 천원 정수로 합산해 정합 상태와 보완 질문을 산출한다."""
-    gap = _require_strict_int(target_gap, "target_gap")
-    rate = _require_non_negative_decimal(tolerance_rate, "tolerance_rate")
-    abs_tol = _require_strict_int(tolerance_abs_krw_thousand, "tolerance_abs_krw_thousand")
-    if abs_tol < 0:
-        raise ValueError(f"tolerance_abs_krw_thousand는 0 이상이어야 합니다: {abs_tol}")
-
+    gap, rate, abs_tol = _validate_reconcile_args(
+        target_gap, items, tolerance_rate, tolerance_abs_krw_thousand, sign_direction_conflict,
+    )
     prep = _prepare_items(items, unit_check_rejections, percent_reference_items)
     needs_split, has_offset = _resolve_multi_cell_flags(linked_cell_gaps, prep.has_unassigned_cell)
     active_defects = _filter_defects(detected_defects, raw_text)
@@ -309,8 +352,9 @@ def reconcile_amounts(
 
     questions = _build_followup_questions(
         target_gap=gap, explained_sum=explained, unexplained_gap=unexplained,
-        status=status, within_materiality=within_mat, rejections=prep.rejections,
-        needs_cell_split=needs_split, combined_offset=has_offset, detected_defects=active_defects,
+        status=status, within_materiality=within_mat, sign_direction_conflict=sign_direction_conflict,
+        rejections=prep.rejections, needs_cell_split=needs_split, combined_offset=has_offset,
+        detected_defects=active_defects,
     )
     return ReconciliationSummary(
         target_gap=gap, explained_sum=explained, unexplained_gap=unexplained,
@@ -320,5 +364,5 @@ def reconcile_amounts(
         explained_min_krw_thousand=exp_min, explained_max_krw_thousand=exp_max,
         unit_check_rejections=prep.rejections, percent_reference_items=prep.percent_refs,
         needs_cell_split_followup=needs_split, combined_gap_has_offset=has_offset,
-        followup_questions=questions,
+        sign_direction_conflict=sign_direction_conflict, followup_questions=questions,
     )
