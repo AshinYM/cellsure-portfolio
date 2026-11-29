@@ -1,12 +1,16 @@
-"""소명 본문 금액 파서 (담당 A, P2 F5 · FR-M6-14 · CELL-207).
+"""소명 본문 금액·비율 파서 (담당 A, P2 F5 · FR-M6-14 · CELL-207).
 
 정규식과 `Decimal`만 쓰는 결정론 파서다. LLM은 금액 표현을 찾지도, 숫자를 만들지도 않는다.
 금액은 천원 정수(`int`)로만 내보내고(`AGENTS.md` 3장), 증가·감소 방향은 여기서 정하지 않는다.
 문장 앞에 붙은 부호(+, -, −, △, ▲)만 `explicit_sign`으로 따로 알려 준다.
 
-읽는 표기: 조·억·만 단위('1조 5천억', '32억', '5000만원'), 천·백·십 묶음('3천5백만원', '600백만원'),
-쉼표·소수('1,200,000원', '1.8억'), 억 뒤 천·백 생략('1억 5천' = 1억 5천만원), 범위('18~22억', '18억~22억').
-한계: 한글 숫자('오억')와 '5억 원'처럼 공백을 둔 '원'은 읽지 않는다. 비율(%)은 금액이 아니라 찾지 않는다.
+읽는 금액 표기: 조·억·만 단위('1조 5천억', '32억', '5000만원'), 천·백·십 묶음('3천5백만원', '600백만원'),
+쉼표·소수('1,200,000원', '1.8억'), 억 뒤 천·백 생략('1억 5천' = 1억 5천만원), 범위('18~22억', '18억~22억'),
+공백(스페이스·NBSP 1~2칸)을 낀 '원'('5억 원', '1억 5천 원', 조사 결합 포함).
+비율 보조 추출: `extract_percent_mentions`로 `%`, `％`, `%p`, `%pt`, `%포인트`, `％포인트`, `bp`(`bps`), `퍼센트`, `퍼센트포인트`와 범위(`10~15%`, `20~30bp`)를
+`Decimal`로 별도 추출한다(`bp`/`bps`는 `1bp = 0.01%p`로 환산해 `is_point=True`로 표시하며, `extract_amounts`의 반환과 합산에는 관여하지 않는다).
+한계: 한글 숫자('오억')는 읽지 않으며, 줄바꿈·3칸 이상 공백을 넘긴 '원'과 공백 뒤 '원가'·'원인'·'원천징수'·'원재료'·'원본'·'원래'·'원칙'·'원장'처럼
+'원'으로 시작하는 명사는 통화 단위로 보지 않는다. 공백을 낀 '원인데'도 '원인' 명사와 구별할 수 없어 통화 단위로 보지 않는다.
 
 단위를 알 수 없는 표기('3천', '5000만')는 금액 값을 비우고 `unit_ambiguous`로 표시한다.
 추측으로 합산하지 않고 보완 질문으로 돌리기 위해서다. '3만 명'처럼 건수 뒤에 오면 금액이 아니라고 본다.
@@ -16,7 +20,7 @@ from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 _NUM = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"
 _NUM_RE = re.compile(_NUM)
@@ -26,6 +30,22 @@ _RANGE_HEAD_RE = re.compile(rf"({_NUM})\s*[~∼〜]\s*(?=\d)")
 _APPROX_PREFIX_RE = re.compile(r"(?<![가-힣])(?:약|대략)$")
 _APPROX_SUFFIX_RE = re.compile(r"\s*(?:가량|안팎|내외|정도|쯤)")
 _COUNTER_RE = re.compile(r"\s*(?:명|건|개|회|대|곳|부|점|층|배|세|분|초|일|주|월|년|시)")
+_WON_SPACE_RE = re.compile(r"[ \u00a0]{1,2}원")            # 줄바꿈 없이 스페이스·NBSP 1~2칸 뒤 '원'만 허용(0칸은 직접 처리)
+# 공백 낀 '원'은 받침(ㄴ) 뒤 허용 조사·접미사(연결 조사 1회 결합 포함) 긍정 허용목록으로 '원가'·'원인'·'원천징수' 등 명사 오탐을 차단한다.
+_WON_AFTER_RE = re.compile(
+    r"(?![가-힣])|"
+    r"(?:에서|에게|으로|으로써|으로서|까지|부터|보다|만큼|처럼|마저|조차|밖에|"
+    r"이나|이며|이고|이다|이라|이란|이라고|이라는|이라면|이던|이었던|이었|이었다|입니다|이에요|예요|"
+    r"가량|정도|내외|안팎|짜리|이상|이하|초과|미만|이내|씩이나|대로|대에|대의|대를|대가|"
+    r"[이은을의에도만과씩쯤대선])(?:는|도|만|라도|이라도)?(?![가-힣])"
+)
+_PERCENT_UNIT_RE = re.compile(
+    r"[ \u00a0]?(?:"
+    r"(?P<point>[%％](?:[pP][tT]?(?![A-Za-z])|[ \u00a0]?포인트)|퍼센트[ \u00a0]?포인트)"
+    r"|(?P<bp>[bB][pP][sS]?(?![A-Za-z]))"
+    r"|(?P<pct>[%％]|퍼센트))"
+)
+_BP_TO_PERCENT_POINT = Decimal("0.01")
 
 _GROUP_SCALE = {"조": Decimal(10) ** 12, "억": Decimal(10) ** 8, "만": Decimal(10) ** 4}
 _GROUP_LEVEL = {"조": 4, "억": 3, "만": 2}
@@ -135,7 +155,13 @@ def _read_inner(text: str, pos: int) -> _Inner | None:
 
 
 def _won_end(text: str, pos: int) -> int | None:
-    return pos + 1 if text.startswith("원", pos) else None
+    if text.startswith("원", pos):
+        return pos + 1
+    match = _WON_SPACE_RE.match(text, pos)
+    if match is None:
+        return None
+    end = match.end()
+    return end if _WON_AFTER_RE.match(text, end) is not None else None
 
 
 def _read_part(text: str, pos: int, prev_level: int | None) -> _Part | None:
@@ -268,5 +294,132 @@ def extract_amounts(text: str) -> tuple[ExtractedAmount, ...]:
             pos = _NUM_RE.match(text, match.start()).end()
             continue
         found.append(_to_amount(text, span))
+        pos = span.end
+    return tuple(found)
+
+
+# ---------- 비율(%) 보조 추출 (금액 합산 미관여, masking.py span 연동용) ----------
+
+
+class ExtractedPercent(BaseModel):
+    """소명 본문에서 찾은 비율(%) 표현 하나. 위치는 원문 `text[start:end] == raw_text`와 맞는다."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    raw_text: str = Field(min_length=1)
+    start: StrictInt = Field(ge=0)
+    end: StrictInt = Field(gt=0)
+    percent_min: Decimal = Field(ge=Decimal(0))
+    percent_max: Decimal = Field(ge=Decimal(0))
+    is_range: bool
+    is_point: bool                                      # %p · 퍼센트포인트처럼 증감 폭이면 True
+    explicit_sign: Literal[1, -1] | None
+    is_approximate: bool
+
+    @field_validator("percent_min", "percent_max", mode="before")
+    @classmethod
+    def _reject_float_percent(cls, value: object) -> object:
+        if isinstance(value, (bool, float)):
+            raise ValueError("비율 값은 Decimal만 허용합니다(float 금지)")
+        return value
+
+    @model_validator(mode="after")
+    def _check_percent_consistency(self) -> "ExtractedPercent":
+        if not (self.percent_min.is_finite() and self.percent_max.is_finite()):
+            raise ValueError("비율 값은 유한한 Decimal이어야 합니다")
+        if self.percent_min > self.percent_max:
+            raise ValueError("최소 비율이 최대 비율보다 클 수 없습니다")
+        if not self.is_range and self.percent_min != self.percent_max:
+            raise ValueError("단일 비율은 최소·최대 값이 같아야 합니다")
+        if self.end - self.start != len(self.raw_text):
+            raise ValueError("start·end가 raw_text 길이와 다릅니다")
+        return self
+
+
+@dataclass(frozen=True)
+class _PercentToken:
+    end: int
+    value: Decimal
+    unit_kind: Literal["pct", "point", "bp"]
+    scale: Decimal
+
+    @property
+    def is_point(self) -> bool:
+        return self.unit_kind in ("point", "bp")
+
+
+@dataclass(frozen=True)
+class _PercentSpan:
+    start: int
+    end: int
+    low: Decimal
+    high: Decimal
+    is_range: bool
+    is_point: bool
+
+
+def _read_percent_single(text: str, start: int) -> _PercentToken | None:
+    num = _NUM_RE.match(text, start)
+    if num is None:
+        return None
+    unit = _PERCENT_UNIT_RE.match(text, num.end())
+    if unit is None:
+        return None
+    if unit.group("bp") is not None:
+        unit_kind: Literal["pct", "point", "bp"] = "bp"
+        scale = _BP_TO_PERCENT_POINT
+    elif unit.group("point") is not None:
+        unit_kind, scale = "point", Decimal(1)
+    else:
+        unit_kind, scale = "pct", Decimal(1)
+    value = Decimal(num.group().replace(",", "")) * scale
+    return _PercentToken(unit.end(), value, unit_kind, scale)
+
+
+def _read_percent_span(text: str, start: int) -> _PercentSpan | None:
+    first = _read_percent_single(text, start)
+    if first is not None:
+        sep = _RANGE_SEP_RE.match(text, first.end)
+        second = None if sep is None else _read_percent_single(text, sep.end())
+        if second is not None and second.unit_kind == first.unit_kind:
+            return _PercentSpan(
+                start, second.end, min(first.value, second.value), max(first.value, second.value),
+                True, first.is_point,
+            )
+        return _PercentSpan(start, first.end, first.value, first.value, False, first.is_point)
+    head = _RANGE_HEAD_RE.match(text, start)
+    if head is None:
+        return None
+    upper = _read_percent_single(text, head.end())
+    if upper is None:
+        return None
+    lower = Decimal(head.group(1).replace(",", "")) * upper.scale
+    return _PercentSpan(start, upper.end, min(lower, upper.value), max(lower, upper.value), True, upper.is_point)
+
+
+def _to_percent(text: str, span: _PercentSpan) -> ExtractedPercent:
+    return ExtractedPercent(
+        raw_text=text[span.start:span.end],
+        start=span.start,
+        end=span.end,
+        percent_min=span.low,
+        percent_max=span.high,
+        is_range=span.is_range,
+        is_point=span.is_point,
+        explicit_sign=_explicit_sign(text, span.start),
+        is_approximate=span.is_range or _has_approx_marker(text, span.start, span.end),
+    )
+
+
+def extract_percent_mentions(text: str) -> tuple[ExtractedPercent, ...]:
+    """소명 본문에서 비율(%) 표현을 앞에서부터 찾아 위치와 함께 돌려준다. 서로 겹치지 않고 위치순이다."""
+    found: list[ExtractedPercent] = []
+    pos = 0
+    while (match := _START_RE.search(text, pos)) is not None:
+        span = _read_percent_span(text, match.start())
+        if span is None:
+            pos = _NUM_RE.match(text, match.start()).end()
+            continue
+        found.append(_to_percent(text, span))
         pos = span.end
     return tuple(found)
