@@ -391,6 +391,7 @@ def test_enable_logic_defects_연결_시_account_name_전달_중복제거_및_�
     assert summary.followup_questions.count(_DEFECT_QUESTION_MAP[DEFECT_TAUTOLOGY]) == 1
     assert summary.followup_questions.count(_DEFECT_QUESTION_MAP[DEFECT_VAGUE_CAUSE]) == 1
     assert sum("[이연 시점]" in q for q in summary.followup_questions) == 1
+    assert summary.detected_defects == (DEFECT_VAGUE_CAUSE, DEFECT_TAUTOLOGY, "MISSING_RECOVERY_MONTH")
 
 
 def test_enable_logic_defects_금액0건_소명_호출1회_및_공백_입력_호출0회를_검증한다() -> None:
@@ -533,3 +534,25 @@ def test_extra_defects가_결함_판정_결과보다_보완질문_앞에_정렬�
         enable_logic_defects=True,
     )
     assert summary2.followup_questions.index(q_vague) < summary2.followup_questions.index(q_taut)
+    assert summary1.detected_defects == (DEFECT_TAUTOLOGY, DEFECT_VAGUE_CAUSE)
+    assert summary2.detected_defects == (DEFECT_VAGUE_CAUSE, DEFECT_TAUTOLOGY)
+
+
+def test_ReconciliationSummary_detected_defects는_역분개_면제와_중복제거를_반영하고_기본값은_빈튜플이다() -> None:
+    default_summary = ReconciliationSummary(
+        target_gap=0,
+        explained_sum=0,
+        unexplained_gap=0,
+        status=ReconciliationStatus.MATCHED,
+    )
+    assert default_summary.detected_defects == ()
+
+    # 전월 추정 역분개 면제 시 MISSING_RECOVERY_MONTH는 detected_defects에서도 제거되고 논리 결함은 중복 제거 유지
+    exempt_summary = reconcile_amounts(
+        -1 * EOK,
+        (),
+        raw_text="전월 추정 비용 과대 계상분 환입으로 비용 1억 감소.",
+        detected_defects=(DEFECT_TAUTOLOGY, "MISSING_RECOVERY_MONTH", DEFECT_TAUTOLOGY),
+    )
+    assert exempt_summary.detected_defects == (DEFECT_TAUTOLOGY,)
+    assert all("[이연 시점]" not in q for q in exempt_summary.followup_questions)
