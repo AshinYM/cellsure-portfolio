@@ -940,12 +940,12 @@ paths:
   /uploads:
     post:
       operationId: apiUp03
-      summary: 파일 수락·새 버전 생성·파싱 시작
+      summary: XLSX 업로드·파싱·새 버전 적재
       description: '조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 
         첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT(error.details[0].reason=CYCLE_CLOSED)다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
-        상태 변화: 수락 전 손상·확장자 검사. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신
+        상태 변화: 확장자·손상 검사와 파일 해석 후 원본을 보관하고 적재한다. 기본 BE 설정에서 파일과 전체 multipart 요청의 한도는 각각 20 MiB다. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신
         승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
         적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
@@ -999,7 +999,7 @@ paths:
       parameters: []
       responses:
         '201':
-          description: 성공. 파싱/발송 요청 수락은 실제 완료와 구분.
+          description: 파싱·정규화 및 버전 적재 완료. 후속 갭 계산 실패는 로그에 남기고 적재를 유지한다.
           content:
             application/json:
               schema:
@@ -1029,7 +1029,7 @@ paths:
                     document_version_id: '1'
                     template_revision_id: '1'
                     parse_run_parser_version: TBD(D-04)
-                    parse_run_status: TBD(D-04)
+                    parse_run_status: SUCCEEDED
                     parse_run_candidate_cell_count: 1
                     parse_run_recognized_cell_count: 1
                     parse_run_started_at: null
@@ -1037,7 +1037,7 @@ paths:
                 error: null
                 meta: {}
         '400':
-          description: INVALID_REQUEST (기준선 승인 전 월별 회신, 승인 후 회차 없음, 제출 대상 부재·원장 또는 계획 연도 불일치 등)
+          description: INVALID_REQUEST (multipart 한도 초과, 기준선 승인 전 월별 회신, 승인 후 회차 없음, 제출 대상 부재·원장 또는 계획 연도 불일치 등)
           content:
             application/json:
               schema:
@@ -8870,7 +8870,7 @@ components:
       properties:
         file:
           type: string
-          description: 업로드 원본. 파일 형식·손상 검사; 허용 크기·암호 파일 TBD(D-24), .xlsb/.xlsx TBD(Q-C5), TBD(Q-I1)
+          description: 현재 .xlsx를 받으며 손상 여부를 검사한다. 운영 허용 크기·암호 파일은 TBD(D-24), 원본 확보·.xlsb 변환은 TBD(Q-C5·Q-I1)다.
           x-erd: file_assets; S3 원본
           format: binary
         ledger_id:

@@ -44,7 +44,7 @@
 {"success":true,"data":[],"error":null,"meta":{"next_cursor":null}}
 ```
 
-실패는 `success=false,data=null,error={code,message},meta={}`. 조회/쓰기 성공은 JSON envelope, OAuth는 302 Location, 원본·xlsx는 바이너리 응답으로 예외다. 바이너리도 실패는 JSON envelope. 업로드 성공은 수락/파싱 실행 생성(201)이며 파싱 완료를 뜻하지 않는다. 나머지 생성/판단/설정은 아래 목록과 YAML의 성공 상태를 따른다. 미결 규칙에 의존해 실행할 수 없는 동작은 `DECISION_REQUIRED`로 표시하는 초안 계약이며 실패를 완료로 만들지 않는다.
+실패는 `success=false,data=null,error={code,message},meta={}`. 조회/쓰기 성공은 JSON envelope, OAuth는 302 Location, 원본·xlsx는 바이너리 응답으로 예외다. 바이너리도 실패는 JSON envelope. 업로드 HTTP 201은 파싱·정규화 결과와 새 버전의 적재가 끝났음을 뜻한다. 후속 갭 계산 실패는 로그에 남기고 적재를 유지한다. 나머지 생성/판단/설정은 아래 목록과 YAML의 성공 상태를 따른다. 미결 규칙에 의존해 실행할 수 없는 동작은 `DECISION_REQUIRED`로 표시하는 초안 계약이며 실패를 완료로 만들지 않는다.
 
 목록/격자에 `cursor`, `page_size`와 `meta.next_cursor`를 사용한다(전송 설계안). 첫 커서는 생략, 기본 건수·상한·정렬·기술 구현은 TBD(D-24); 임의 기본값 없음. 조회 중 버전/파싱 실행을 바꾸지 않는다. 페이지별 결과만으로 전체 갭 수·금액을 단정하지 않는다. 배열을 갖는 단일 결과 중 별도 커서 없는 것은 완전한 한 결과다. 큰 결과 전송 한계는 TBD(D-24).
 
@@ -99,7 +99,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-AUTH-08 | POST | `/auth/logout` | 로그아웃 | FN-SY-01 | FR-M8-01 | MVP-1 | 세션 없이도 호출 가능, CSRF 필수 | BE | 확정(11/30 PM 요청); 전송 계약 초안 |
 | API-UP-01 | GET | `/templates` | 양식 목록·MVP 처리 범위 | FN-UP-01, FN-UP-02 | FR-E1-02 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-02 | GET | `/templates/{template_id}/revisions/{template_revision_id}` | 적용 양식 설정 개정·코드표 조회 | FN-UP-02 | FR-M1-01, FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-13, FR-M2-14, FR-E1-01, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-UP-03 | POST | `/uploads` | 파일 수락·새 버전 생성·파싱 시작 | FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 | FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-UP-03 | POST | `/uploads` | XLSX 업로드·파싱·새 버전 적재 | FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 | FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-04 | GET | `/versions/{document_version_id}/recognition` | 처리 상태·인식률·확인 필요 목록 | FN-UP-04, FN-UP-05, FN-RV-04 | FR-M1-09, FR-M1-10, FR-M1-11, FR-M1-12, FR-M2-13, FR-M2-18, FR-M5-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-05 | GET | `/parse-runs/{parse_run_id}/grid` | 원본형 격자 데이터 페이지 | FN-UP-06 | FR-M5-01, FR-M5-02, FR-M5-03, FR-M5-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-06 | GET | `/cells/{cell_value_id}` | 셀 해석·원천 추적 | FN-UP-06, FN-SY-03 | FR-M5-01, FR-M5-03, FR-M8-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
@@ -669,9 +669,9 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 
 양식 설정 개정과 코드표의 읽기 전용 조회다. 캠퍼스의 첨부1·2·3 확정 양식 개정은 첫 경영기획 로그인 뒤 별도 등록 SQL로 준비한다(CELL-137·142·149). 작성·수정 화면과 API는 MVP 미지원(D-20)이다. 경계 월 충돌은 TBD(D-18)다.
 
-### API-UP-03 파일 수락·새 버전 생성·파싱 시작
+### API-UP-03 XLSX 업로드·파싱·새 버전 적재
 
-- 목적: 파일 수락·새 버전 생성·파싱 시작
+- 목적: XLSX 업로드·파싱·새 버전 적재
 - FN·FR: FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 / FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04
 - 단계: MVP-1 (동일 API의 후속 단계 확장은 상태 변화/미결 참조)
 - 권한·열람 범위: 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
@@ -690,7 +690,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
-| `file` | string | 예 | 업로드 원본. 파일 형식·손상 검사; 허용 크기·암호 파일 TBD(D-24), .xlsb/.xlsx TBD(Q-C5), TBD(Q-I1) | file_assets; S3 원본 |
+| `file` | string | 예 | 현재 `.xlsx`를 받으며 손상 여부를 검사한다. 운영 허용 크기·암호 파일은 TBD(D-24), 원본 확보·.xlsb 변환은 TBD(Q-C5·Q-I1)다. | file_assets; S3 원본 |
 | `ledger_id` | string | 예 | 선택 원장. 첨부1·2·3의 업로드·열람에 동일한 원장 접근 범위를 적용한다(D-20) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.ledger_id |
 | `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(C-06) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
 | `document_version_upload_comment` | string | 아니오 | 파일 전체 생성 사유 | document_versions.document_version_upload_comment |
@@ -706,7 +706,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 
 첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT이며 error.details[0].reason은 CYCLE_CLOSED다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
-상태 변화: 수락 전 손상·확장자 검사. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신 승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리, 1.4). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에 적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
+상태 변화: 확장자·손상 검사와 파일 해석 후 원본을 보관하고 적재한다. 기본 BE 설정에서 파일과 전체 multipart 요청의 한도는 각각 20 MiB다. BE에서 한도를 초과하면 400 `INVALID_REQUEST`를 반환한다(CELL-148·166). file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신 승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리, 1.4). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에 적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, UPLOAD_BLOCKED, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
@@ -763,7 +763,7 @@ HTTP 201 예시 JSON(합성)
       "document_version_id": "1",
       "template_revision_id": "1",
       "parse_run_parser_version": "TBD(D-04)",
-      "parse_run_status": "TBD(D-04)",
+      "parse_run_status": "SUCCEEDED",
       "parse_run_candidate_cell_count": 1,
       "parse_run_recognized_cell_count": 1,
       "parse_run_started_at": null,
@@ -2968,7 +2968,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 | --- | --- | --- | --- | --- |
 | `review_event_ids` | array<string> | 예 | 승인본만. 대상 범위 확정 전 출력 불가. TBD(D-07) | 파생 조회; 하위 스키마 ERD 대응 참조 |
 
-응답: HTTP 200. 바이너리 파일. 원본은 원본 형식(`application/octet-stream`), 내보내기는 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. JSON data 없음. Content-Disposition 파일명은 안전하게 처리한다.
+응답은 HTTP 200 바이너리(`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)다. 첨부 파일명은 `Content-Disposition`으로 전달한다.
 
 상태 변화: 승인 숫자를 원래 양식 사본의 입력 칸에만 기록하여 .xlsx 반환. Contingency는 기록하지 않는다. 원본·수식·레이아웃 보존. export 작업 테이블·잡 조회 API 근거 없음. 다운로드 요청 audit_events 기록.
 
@@ -3170,7 +3170,7 @@ TBD(Q-T8). `Submission` 응답은 갭 비교 여부를 제공하지 않는다. �
 | --- | --- | --- | --- | --- |
 | 없음 | - | - | 요청 본문 없음 | - |
 
-응답: HTTP 200. 바이너리 파일. 원본은 원본 형식(`application/octet-stream`), 내보내기는 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. JSON data 없음. Content-Disposition 파일명은 안전하게 처리한다.
+응답은 HTTP 200 바이너리(`application/octet-stream`)다. 첨부 파일명은 `Content-Disposition`으로 전달한다.
 
 상태 변화: 조회 전용. 업무 상태 변경 없음.
 
@@ -3890,7 +3890,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 
 | 필드 | 타입 | 필수 | 설명 | ERD 대응 |
 | --- | --- | --- | --- | --- |
-| `file` | string | 예 | 업로드 원본. 파일 형식·손상 검사; 허용 크기·암호 파일 TBD(D-24), .xlsb/.xlsx TBD(Q-C5), TBD(Q-I1) | file_assets; S3 원본 |
+| `file` | string | 예 | 현재 `.xlsx`를 받으며 손상 여부를 검사한다. 운영 허용 크기·암호 파일은 TBD(D-24), 원본 확보·.xlsb 변환은 TBD(Q-C5·Q-I1)다. | file_assets; S3 원본 |
 | `ledger_id` | string | 예 | 선택 원장. 첨부1·2·3의 업로드·열람에 동일한 원장 접근 범위를 적용한다(D-20) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.ledger_id |
 | `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(C-06) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
 | `document_version_upload_comment` | string | 아니오 | 파일 전체 생성 사유 | document_versions.document_version_upload_comment |
