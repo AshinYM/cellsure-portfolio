@@ -6,6 +6,7 @@ from decimal import Decimal
 import json
 import logging
 from pathlib import Path
+import time
 from typing import Any
 
 import pytest
@@ -865,3 +866,190 @@ def test_same_doc_id_reconcile_drops_unmasked_r_prime_sentences(caplog: pytest.L
         )
     assert all("15억원" not in p for p in prompts)
     assert "unmasked numeral" in caplog.text
+
+
+def test_orchestrator_drops_half_ulp_bad_fact_on_merge_without_wasting_retries(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """도구 결과에 Half-ULP 위반 Fact가 섞여도 병합 단계에서 경고 후 버려 재시도 낭비와 오표기 노출을 차단한다."""
+    good_fact = _sample_fact("F_0001")
+    bad_fact = good_fact.model_copy(
+        update={
+            "fact_id": "F_BAD",
+            "slot": good_fact.slot.model_copy(update={"slot_id": "F_BAD", "formatted": "+99.00억원"}),
+        }
+    )
+    raw_doc, masked_doc = _sample_evidence()
+
+    def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(
+            status=ToolStatus.OK,
+            facts=(good_fact, bad_fact),
+            evidence_docs=(raw_doc,),
+            masked_evidence=(masked_doc,),
+        )
+
+    prompts: list[str] = []
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
+        ],
+        captured_prompts=prompts,
+    )
+    with caplog.at_level(logging.WARNING):
+        res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": tier1_tool})
+
+    assert res.response.response_type is ResponseType.ANSWER
+    assert res.verification_retries == 0
+    assert res.used_fallback is False
+    assert "F_BAD" in caplog.text
+    assert all("F_BAD" not in p for p in prompts)
+    assert res.response.answer is not None
+    assert "+99.00억원" not in res.response.answer.summary
+
+
+def test_same_doc_id_three_merges_preserve_sentence_index_alignment() -> None:
+    """2회차 마스킹 누출로 버려져도 원문이 먼저 붙지 않아 3회차 정상 문장의 sentence_idx가 정확히 일치한다."""
+    raw_1, masked_1 = _sample_evidence()
+    raw_2 = raw_1.model_copy(
+        update={
+            "ref_alias": "REF-02",
+            "sentences": (RAW_SECRET_EXCERPT, "미소명 잔액 15억원 확인 필요."),
+        }
+    )
+    masked_2_leaky = masked_1.model_copy(
+        update={
+            "ref_alias": "REF-02",
+            "masked_sentences": (MASKED_EXCERPT, "미소명 잔액 15억원 확인 필요."),
+        }
+    )
+    followup = "계약서 사본을 제출해 주세요."
+    raw_3 = raw_1.model_copy(
+        update={
+            "ref_alias": "REF-03",
+            "sentences": (RAW_SECRET_EXCERPT, followup),
+        }
+    )
+    masked_3_clean = masked_1.model_copy(
+        update={
+            "ref_alias": "REF-03",
+            "masked_sentences": (MASKED_EXCERPT, followup),
+        }
+    )
+    call_no = {"n": 0}
+
+    def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(status=ToolStatus.OK, facts=(_sample_fact(),))
+
+    def tier2_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        call_no["n"] += 1
+        if call_no["n"] == 1:
+            return ToolExecutionResult(status=ToolStatus.OK, evidence_docs=(raw_1,), masked_evidence=(masked_1,))
+        if call_no["n"] == 2:
+            return ToolExecutionResult(status=ToolStatus.OK, evidence_docs=(raw_2,), masked_evidence=(masked_2_leaky,))
+        return ToolExecutionResult(status=ToolStatus.OK, evidence_docs=(raw_3,), masked_evidence=(masked_3_clean,))
+
+    draft = _valid_draft().model_copy(
+        update={"citations": (QnACitationSelection(ref_alias="REF-01", sentence_idx=1),)}
+    )
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues"),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify"),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify"),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=draft),
+        ]
+    )
+    res = run_qna_orchestrator(
+        _base_ctx(),
+        llm,
+        {
+            "get_pnl_version_data": tier1_tool,
+            "search_explanations_and_issues": tier2_tool,
+            "reconcile_explanation_and_classify": tier2_tool,
+        },
+    )
+    assert res.response.response_type is ResponseType.ANSWER
+    assert res.response.answer is not None
+    assert res.response.answer.citations[0].excerpt == followup
+
+
+def test_same_doc_id_merge_conservative_status_and_length_mismatch_guard() -> None:
+    """동일 doc_id 병합 시 승인 상태는 보수적(APPROVED→UNAPPROVED)으로 갱신되고 길이 불일치는 원문도 추가하지 않는다."""
+    raw_approved, masked_approved = _sample_evidence()
+    raw_unapproved = raw_approved.model_copy(
+        update={
+            "ref_alias": "REF-02",
+            "approval_status": ApprovalStatus.UNAPPROVED,
+            "sentences": (RAW_SECRET_EXCERPT, "보완 소명 요청 문장입니다."),
+        }
+    )
+    # 문장 길이가 맞지 않는 마스킹 항목(1개 vs 2개) → 문장 추가는 무시되되 승인 상태는 UNAPPROVED로 보수 병합
+    masked_len_mismatch = masked_approved.model_copy(
+        update={
+            "ref_alias": "REF-02",
+            "approval_status": ApprovalStatus.UNAPPROVED,
+            "masked_sentences": (MASKED_EXCERPT,),
+        }
+    )
+
+    def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(status=ToolStatus.OK, facts=(_sample_fact(),))
+
+    def search_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(status=ToolStatus.OK, evidence_docs=(raw_approved,), masked_evidence=(masked_approved,))
+
+    def reconcile_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(status=ToolStatus.OK, evidence_docs=(raw_unapproved,), masked_evidence=(masked_len_mismatch,))
+
+    ctx = QnARequestContext(
+        user_query="2026년 9월 1사업부 판촉비 소명 검증해줘",
+        allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="v2.1",
+        requested_org_ids=("ORG_01",),
+        requested_year_months=("2026-09",),
+        can_view_unapproved=True,
+        include_unapproved=True,
+        include_unapproved_reason="EXPLANATION_VERIFICATION",
+    )
+    labeled_draft = _valid_draft().model_copy(
+        update={"summary_template": "[미승인] 2026년 9월 1사업부 판촉비는 ⟨F_0001⟩ 변동했습니다."}
+    )
+    oob_draft = labeled_draft.model_copy(
+        update={"citations": (QnACitationSelection(ref_alias="REF-01", sentence_idx=1),)}
+    )
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues"),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify"),
+            # 길이 불일치로 idx=1이 추가되지 않았으므로 CITATION_GAP → 재시도에서 idx=0으로 복구
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=oob_draft),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=labeled_draft),
+        ]
+    )
+    res = run_qna_orchestrator(
+        ctx,
+        llm,
+        {
+            "get_pnl_version_data": tier1_tool,
+            "search_explanations_and_issues": search_tool,
+            "reconcile_explanation_and_classify": reconcile_tool,
+        },
+    )
+    assert res.response.response_type is ResponseType.ANSWER
+    assert res.verification_retries == 1
+    assert res.response.answer is not None
+    assert res.response.answer.citations[0].approval_status is ApprovalStatus.UNAPPROVED
+    assert res.response.answer.citations[0].status_label == "[미승인]"
+
+
+@pytest.mark.parametrize("payload", ["1" * 20_000, "1건" * 10_000])
+def test_masked_token_re_no_catastrophic_backtracking(payload: str) -> None:
+    """MASKED_TOKEN_RE는 2만 자 숫자열·반복 수량 입력에서도 50ms 이내에 종료된다."""
+    started = time.perf_counter()
+    MASKED_TOKEN_RE.sub(" ", payload)
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    assert elapsed_ms < 50.0, f"MASKED_TOKEN_RE 처리 시간 초과: {elapsed_ms:.2f}ms"

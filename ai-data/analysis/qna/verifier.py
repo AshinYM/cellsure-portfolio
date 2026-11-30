@@ -210,20 +210,30 @@ def _verify_rate_slot(
     return None
 
 
+def verify_fact_half_ulp(
+    fact: LedgerFact,
+    *,
+    field: str | None = None,
+) -> VerificationViolation | None:
+    """단건 `LedgerFact.slot.formatted` 표기값을 역파싱해 원장 값과 Half-ULP 이내 일치 여부를 검증한다."""
+    slot = fact.slot
+    target_field = field or f"fact_ledger.{fact.fact_id}"
+    norm_unit = slot.unit.strip().lower()
+    if norm_unit in _PERCENT_UNITS or norm_unit in _POINT_UNITS:
+        if slot.rate_decimal is not None:
+            return _verify_rate_slot(fact, target_field, expect_point=(norm_unit in _POINT_UNITS))
+        return None
+    if slot.amount_krw_thousand is not None:
+        return _verify_amount_slot(fact, target_field)
+    if slot.rate_decimal is not None:
+        return _verify_rate_slot(fact, target_field, expect_point=None)
+    return None
+
+
 def _verify_ledger_half_ulp(fact_ledger: FactLedger) -> list[VerificationViolation]:
     violations: list[VerificationViolation] = []
     for fact in fact_ledger.facts:
-        slot = fact.slot
-        field = f"fact_ledger.{fact.fact_id}"
-        norm_unit = slot.unit.strip().lower()
-        violation: VerificationViolation | None = None
-        if norm_unit in _PERCENT_UNITS or norm_unit in _POINT_UNITS:
-            if slot.rate_decimal is not None:
-                violation = _verify_rate_slot(fact, field, expect_point=(norm_unit in _POINT_UNITS))
-        elif slot.amount_krw_thousand is not None:
-            violation = _verify_amount_slot(fact, field)
-        elif slot.rate_decimal is not None:
-            violation = _verify_rate_slot(fact, field, expect_point=None)
+        violation = verify_fact_half_ulp(fact)
         if violation is not None:
             violations.append(violation)
     return violations
@@ -546,6 +556,7 @@ def build_fact_only_fallback(
         fact for fact in fact_ledger.facts
         if fact.provenance.org_id in allowed_orgs
         and (include_unapproved or fact.provenance.approval_status is ApprovalStatus.APPROVED)
+        and verify_fact_half_ulp(fact) is None
     ]
     if not permitted_facts:
         return FinalQnAResponse(
@@ -589,4 +600,5 @@ __all__ = [
     "build_fact_only_fallback",
     "has_unbound_numeral",
     "verify_and_render_answer",
+    "verify_fact_half_ulp",
 ]

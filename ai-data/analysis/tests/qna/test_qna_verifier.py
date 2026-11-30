@@ -561,6 +561,7 @@ def test_public_has_unbound_numeral_and_legacy_alias() -> None:
         ("15.1%", None, Decimal("0.1505"), "%"),
         ("-1.25%p", None, Decimal("-0.0125"), "%p"),
         ("+25bp", None, Decimal("0.0025"), "bp"),
+        ("+26bp", None, Decimal("0.00255"), "bp"),
         # 건수/일수 Fact (금액·비율 원본 없음)
         ("21일", None, None, "일"),
     ],
@@ -604,6 +605,8 @@ def test_half_ulp_valid_boundaries_pass(
         ("+15.00%p", None, Decimal("0.1500"), "%"),
         ("+15.00%", None, Decimal("0.1500"), "%p"),
         ("+15.00억원", None, Decimal("0.1500"), "%"),
+        ("+26bp", None, Decimal("0.00254"), "bp"),
+        ("+26bp", None, Decimal("0.0025"), "bp"),
     ],
 )
 def test_half_ulp_mismatches_return_ledger_mismatch(
@@ -623,3 +626,26 @@ def test_half_ulp_mismatches_return_ledger_mismatch(
     res = verify_and_render_answer(draft, ledger, store, allowed_org_ids={"ORG_01"})
     assert res.passed is False
     assert any(v.code is VerificationErrorCode.LEDGER_MISMATCH and v.field == "fact_ledger.F_0001" for v in res.violations)
+
+
+def test_fact_only_fallback_excludes_half_ulp_violating_facts() -> None:
+    """build_fact_only_fallback은 Half-ULP 위반 Fact를 제외하고, 유효 Fact가 0건이면 VERIFICATION_BLOCKED로 거절한다."""
+    _, store, _ = _make_fixture()
+    mixed_ledger = FactLedger(
+        facts=(
+            _make_fact("F_0001", "+30.00억원", amount=3_000_000, unit="억원"),
+            _make_fact("F_BAD", "+99.00억원", amount=3_000_000, unit="억원"),
+        )
+    )
+    fb = build_fact_only_fallback(mixed_ledger, store, base_version_id="v2.1", allowed_org_ids={"ORG_01"})
+    assert fb.response_type is ResponseType.ANSWER
+    assert fb.answer is not None
+    assert len(fb.answer.findings) == 1
+    assert "+30.00억원" in fb.answer.findings[0].text
+    assert "+99.00억원" not in fb.answer.findings[0].text
+
+    bad_only_ledger = FactLedger(facts=(_make_fact("F_BAD", "+99.00억원", amount=3_000_000, unit="억원"),))
+    blocked = build_fact_only_fallback(bad_only_ledger, store, base_version_id="v2.1", allowed_org_ids={"ORG_01"})
+    assert blocked.response_type is ResponseType.REFUSE
+    assert blocked.refusal is not None
+    assert blocked.refusal.refusal_code is RefusalCode.VERIFICATION_BLOCKED
