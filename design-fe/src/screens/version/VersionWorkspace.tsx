@@ -87,28 +87,14 @@ function Lede({ data, tab, entries }: { data: VersionData; tab: Tab; entries: Ga
   )
 }
 
-function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload: () => void }) {
-  const { isPlanning, orgName } = useSession()
-  const { recognition, lineage, grid, gapView, reasons, baselineCells, baselineRows } = data
-  const { version, issues } = recognition
+/** 격자에서 보고 있는 시트·칸·선택과, 목록에서 칸으로 옮겨 가는 동작. */
+function useGridCursor(grid: VersionData['grid']) {
   const [params] = useSearchParams()
-  const { state } = useLocation()
-  const back = backOf(state)
   const [target] = useState(() => targetOf(grid, params))
   const [sheetId, setSheetId] = useState(target?.sheetId ?? grid.sheets[0]?.version_sheet_id ?? '')
   const [active, setActive] = useState<string | null>(target?.address ?? null)
   const [reveal, setReveal] = useState<{ address: string; nonce: number } | null>(target && { address: target.address, nonce: 1 })
   const [selection, setSelection] = useState<Set<string>>(new Set())
-  const [highlightedReasonId, setHighlightedReasonId] = useState<string | null>(null)
-
-  const model = useMemo(() => buildGridModel(grid, sheetId), [grid, sheetId])
-  const entries = useMemo(() => gapEntries(grid, gapView, reasons, baselineCells, baselineRows), [grid, gapView, reasons, baselineCells, baselineRows])
-  const showGaps = tab === 'gaps'
-  const marks = useMemo(
-    () => buildMarks(sheetId, issues, showGaps ? entries : [], showGaps ? reasons : [], highlightedReasonId),
-    [sheetId, issues, entries, reasons, highlightedReasonId, showGaps],
-  )
-
   const changeSheet = (next: string) => {
     setSheetId(next)
     setSelection(new Set())
@@ -119,10 +105,55 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
     setActive(address)
     setReveal((previous) => ({ address, nonce: (previous?.nonce ?? 0) + 1 }))
   }
+  return { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump }
+}
 
-  const sheet = grid.sheets.find((s) => s.version_sheet_id === sheetId)
-  const hasReviewFlow = gapView != null
+/** 이 버전에서 갈 수 있는 곳: 들어온 화면, 원장 계보, 원본 파일. */
+function VersionActions({ data, back }: { data: VersionData; back: ReturnType<typeof backOf> }) {
+  const { recognition: { version }, lineage } = data
   const sourceFile = lineage.files.find((file) => file.file_asset_id === version.file_asset_id)
+  return <>
+    {back && <Link className="btn" to={back.to}>{back.label}</Link>}
+    <Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보로</Link>
+    <SourceDownloadButton versionId={version.document_version_id} fileName={sourceFile?.file_asset_original_name} />
+  </>
+}
+
+function VersionTabs({ data, state }: { data: VersionData; state: unknown }) {
+  const { isPlanning } = useSession()
+  const versionId = data.recognition.version.document_version_id
+  return (
+    <nav className="tabs" aria-label="버전 작업">
+      <NavLink to={`/versions/${versionId}/recognition`} state={state}>인식 결과</NavLink>
+      {data.gapView != null && <NavLink to={`/versions/${versionId}/gaps`} state={state}>{isPlanning ? '검토·승인' : '갭·소명'}</NavLink>}
+    </nav>
+  )
+}
+
+/** 시트의 격자 모델, 갭 항목, 칸 표식. 갭 탭이 아니면 갭·소명 표식을 달지 않는다. */
+function useGridView(data: VersionData, sheetId: string, showGaps: boolean, highlightedReasonId: string | null) {
+  const { grid, gapView, reasons, baselineCells, baselineRows } = data
+  const { issues } = data.recognition
+  const model = useMemo(() => buildGridModel(grid, sheetId), [grid, sheetId])
+  const entries = useMemo(() => gapEntries(grid, gapView, reasons, baselineCells, baselineRows), [grid, gapView, reasons, baselineCells, baselineRows])
+  const marks = useMemo(
+    () => buildMarks(sheetId, issues, showGaps ? entries : [], showGaps ? reasons : [], highlightedReasonId),
+    [sheetId, issues, entries, reasons, highlightedReasonId, showGaps],
+  )
+  return { model, entries, marks }
+}
+
+function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload: () => void }) {
+  const { isPlanning, orgName } = useSession()
+  const { lineage, grid } = data
+  const { version } = data.recognition
+  const { state } = useLocation()
+  const { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump } = useGridCursor(grid)
+  const [highlightedReasonId, setHighlightedReasonId] = useState<string | null>(null)
+
+  const showGaps = tab === 'gaps'
+  const { model, entries, marks } = useGridView(data, sheetId, showGaps, highlightedReasonId)
+  const sheet = grid.sheets.find((s) => s.version_sheet_id === sheetId)
   // 격자에서 갭을 골라 소명을 쓰는 것은 소명 전과 최신 반려본에서만 한다.
   const authoring = showGaps && !isPlanning && canWriteReasons(data)
   const gapAddresses = new Set(entries.filter((e) => e.sheetId === sheetId).map((e) => e.address))
@@ -133,17 +164,9 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       title={`${lineage.ledger.ledger_name} v${version.document_version_version_no}`}
       purpose={purposeOf(tab, isPlanning)}
       context={<HeadContext data={data} />}
-      actions={<>
-        {back && <Link className="btn" to={back.to}>{back.label}</Link>}
-        <Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보로</Link>
-        <SourceDownloadButton versionId={version.document_version_id} fileName={sourceFile?.file_asset_original_name} />
-      </>}
+      actions={<VersionActions data={data} back={backOf(state)} />}
     >
-      <nav className="tabs" aria-label="버전 작업">
-        <NavLink to={`/versions/${version.document_version_id}/recognition`} state={state}>인식 결과</NavLink>
-        {hasReviewFlow && <NavLink to={`/versions/${version.document_version_id}/gaps`} state={state}>{isPlanning ? '검토·승인' : '갭·소명'}</NavLink>}
-      </nav>
-
+      <VersionTabs data={data} state={state} />
       <Lede data={data} tab={tab} entries={entries} />
       {showGaps && version.document_version_workflow_status === WORKFLOW.SUPERSEDED && <Banner tone="info"><span>새 파일이 올라와 <b>대체됨</b>이 된 버전입니다. 검토 큐에서 빠졌고 기록으로만 남습니다.</span></Banner>}
 
