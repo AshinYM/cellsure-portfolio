@@ -13,6 +13,13 @@ describe('대화방 시간순', () => {
     )
     expect(items.map((i) => i.key)).toEqual(['m1', 'm2', 'p41'])
   })
+
+  it('제안을 설명하는 메시지가 있으면 카드는 그 뒤에(제안이 설명보다 먼저 만들어져도)', () => {
+    const explain = message({ agent_message_id: '2', agent_proposal_id: '41', agent_message_created_at: '2026-11-30T11:41:00+09:00' })
+    const later = message({ agent_message_id: '3', agent_message_created_at: '2026-11-30T11:50:00+09:00' })
+    const items = timeline([later, explain, message()], [proposal({ agent_proposal_created_at: '2026-11-30T11:40:59+09:00' })])
+    expect(items.map((i) => i.key)).toEqual(['m1', 'm2', 'p41', 'm3'])
+  })
 })
 
 describe('확인 카드 문구(설계 6절)', () => {

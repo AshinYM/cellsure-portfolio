@@ -6,13 +6,28 @@ export type TimelineItem =
   | { type: 'message'; at: string; key: string; message: AgentMessage }
   | { type: 'proposal'; at: string; key: string; proposal: AgentProposal }
 
-/** 메시지와 제안을 시간순으로 한 줄에. 같은 시각이면 메시지가 먼저(제안은 그 대화의 결과이므로). */
+/**
+ * 메시지와 제안을 시간순으로 한 줄에. 같은 시각이면 메시지가 먼저(제안은 그 대화의 결과이므로).
+ * 제안을 설명하는 메시지(agent_proposal_id로 이어진 Agent의 끝낸 말)가 있으면 제안 카드는 그 메시지 바로 뒤에 둔다.
+ * Agent는 제안을 먼저 만들고 설명을 나중에 남기므로 시각만 보면 카드가 설명보다 앞에 온다.
+ */
 export function timeline(messages: readonly AgentMessage[], proposals: readonly AgentProposal[]): TimelineItem[] {
+  const explained = new Set(messages.map((m) => m.agent_proposal_id).filter((id): id is string => id != null))
   const items: TimelineItem[] = [
     ...messages.map((m): TimelineItem => ({ type: 'message', at: m.agent_message_created_at, key: 'm' + m.agent_message_id, message: m })),
-    ...proposals.map((p): TimelineItem => ({ type: 'proposal', at: p.agent_proposal_created_at, key: 'p' + p.agent_proposal_id, proposal: p })),
+    ...proposals.filter((p) => !explained.has(p.agent_proposal_id))
+      .map((p): TimelineItem => ({ type: 'proposal', at: p.agent_proposal_created_at, key: 'p' + p.agent_proposal_id, proposal: p })),
   ]
-  return items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.type === b.type ? 0 : a.type === 'message' ? -1 : 1))
+  items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.type === b.type ? 0 : a.type === 'message' ? -1 : 1))
+  const byId = new Map(proposals.map((p) => [p.agent_proposal_id, p]))
+  const placed = new Set<string>()
+  return items.flatMap((item): TimelineItem[] => {
+    const id = item.type === 'message' ? item.message.agent_proposal_id : null
+    const p = id ? byId.get(id) : undefined
+    if (!p || placed.has(p.agent_proposal_id)) return [item]
+    placed.add(p.agent_proposal_id)
+    return [item, { type: 'proposal', at: p.agent_proposal_created_at, key: 'p' + p.agent_proposal_id, proposal: p }]
+  })
 }
 
 export interface CardCopy {
