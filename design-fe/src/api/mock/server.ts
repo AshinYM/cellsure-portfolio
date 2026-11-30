@@ -78,6 +78,11 @@ function latestVersion(db: Db, ledgerId: string): S.Version | undefined {
   return db.versions.filter((v) => v.ledger_id === ledgerId).at(-1)
 }
 
+/** 회차 제출 대상에 연결된 가장 최신 버전. BE는 원장의 최신이 아니라 cycle_target_id로 이어진 버전만 회차 화면에 쓴다. */
+function latestVersionOfTarget(db: Db, target: S.CycleTarget): S.Version | undefined {
+  return db.versions.filter((v) => v.cycle_target_id === target.cycle_target_id).at(-1)
+}
+
 function cyclePolicy(db: Db, cycleId: string | null): { cycle: S.Cycle; policy: S.GapPolicy } {
   const cycle = db.cycles.find((c) => c.collection_cycle_id === cycleId) ?? fail(404, 'NOT_FOUND', '회차를 찾을 수 없습니다.')
   return { cycle, policy: db.policies.find((p) => p.gap_policy_id === cycle.gap_policy_id)! }
@@ -418,7 +423,7 @@ function gapOverview(ctx: Ctx): S.GapOverview {
   const cellById = new Map(db.cells.map((cell) => [cell.cell_value_id, cell]))
   return db.targets.filter((t) => t.collection_cycle_id === query.get('collection_cycle_id')).reduce((result, target) => {
     const ledger = db.ledgers.find((l) => l.ledger_id === target.ledger_id)!
-    const version = latestVersion(db, ledger.ledger_id)
+    const version = latestVersionOfTarget(db, target)
     if (!version || (organizationId && ledger.organization_id !== organizationId)) return result
     const { comparisons, gaps } = gapsOf(db, version)
     const kept = comparisons.filter((c) => !kind || c.gap_comparison_comparison_kind === kind)
@@ -515,7 +520,7 @@ const routes: Route[] = [
   ['GET', /^\/gap-analysis$/, gapOverview],
   ['GET', /^\/gap-analysis\/reasons$/, (ctx) => {
     requirePlanning(ctx)
-    const latest = new Set(ctx.db.targets.filter((t) => t.collection_cycle_id === ctx.query.get('collection_cycle_id')).map((t) => latestVersion(ctx.db, t.ledger_id)?.document_version_id))
+    const latest = new Set(ctx.db.targets.filter((t) => t.collection_cycle_id === ctx.query.get('collection_cycle_id')).map((t) => latestVersionOfTarget(ctx.db, t)?.document_version_id))
     const reasons = ctx.db.reasons.filter((r) => latest.has(r.document_version_id)).map((r) => reasonView(ctx.db, r))
     if (!ctx.query.get('period_month')) return reasons
     const gaps = new Set(gapOverview(ctx).gaps.map((g) => g.gap_cell_id))

@@ -361,3 +361,13 @@
 - 해결방법 제안: Vite의 `?raw` 가져오기는 `design-fe` 밖 파일을 `Denied ID`로 막으므로, 시험에서 Node `readFileSync`로 BE 파일을 읽어 enum 상수를 대조한다.
 - 실제 해결방법: 위 제안대로 대조 시험을 추가했다. `@types/node`를 새로 넣지 않고 `readFileSync`만 선언했다. 시험은 `design-fe` 폴더에서 실행한다는 전제다.
 - 검증 결과: 목록에서 `LOOKUP_PARTIAL_NA`를 뺀 상태로 시험이 실패(RED)하는 것을 확인했고 되돌린 뒤 통과했다. `npx tsc --noEmit` 통과.
+
+## 2026-11-30 · FE · 목 서버의 회차 갭 분석이 원장의 최신 버전을 회차에 끌어옴
+- 관련 ID: CELL-147, D-14, API-GP-04
+- 발생 현상: 목 서버의 회차 갭 분석(`/gap-analysis`)과 소명 목록(`/gap-analysis/reasons`)이 회차 제출 대상(`cycle_target_id`)에 이어진 버전이 아니라 원장의 가장 최근 버전을 그 회차의 것으로 골랐다. 다른 회차에 올린 버전이나 회차 없는 기준선이 최신이면 이번 회차 화면에 섞였다. 실제 BE(`GapAnalysisQueryRepository.xml`)는 `cycle_target_id`별 최신 버전만 쓴다. 업로드 시 회차를 자동으로 붙이는 동작은 11/19 커밋 3293eb8에서 이미 빠졌고 남은 곳은 이 두 조회였다.
+- 대상: `design-fe/src/api/mock/server.ts`, `design-fe/src/api/mock/server.test.ts`
+- 목적: 목 서버가 실제 BE처럼 회차 제출 대상에 이어진 버전만 회차 화면에 보인다.
+- 원래 의도한 결과: 회차 갭 분석·소명 목록은 그 회차 제출 대상에 이어진 최신 버전만 사용한다.
+- 해결방법 제안: 원장 기준 `latestVersion` 대신 제출 대상 기준 조회를 두 곳에 쓴다.
+- 실제 해결방법: `latestVersionOfTarget`을 추가해 두 조회에서 쓴다. 원장 계보용 `latestVersion`은 업로드의 직전 버전 찾기에만 남겼다.
+- 검증 결과: 다른 회차 대상에 업로드한 뒤 이번 회차 갭 분석에 그 버전이 섞이지 않는지 보는 시험을 먼저 써서 실패(RED)를 확인했고 수정 후 통과했다. `npm run test:ci`는 마지막에 전체로 다시 돌린다. 실제 BE 브라우저 E2E는 하지 않았다(CELL-147 E2E는 별도 남음).

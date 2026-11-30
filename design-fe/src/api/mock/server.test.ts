@@ -132,6 +132,19 @@ test('확장자가 다르거나 빈 파일은 업로드를 받지 않는다', as
   expect(server.db.versions.filter((v) => v.ledger_id === 'led-a')).toHaveLength(3)
 })
 
+test('갭 분석은 회차 제출 대상에 연결된 버전만 보이고 다른 회차의 최신 버전을 끌어오지 않는다', async () => {
+  const otherCycle = { ...server.db.cycles[0], collection_cycle_id: 'cycle-2026-12', collection_cycle_collection_month: '2026-12-01' }
+  server.db.cycles = [...server.db.cycles, otherCycle]
+  server.db.targets = [...server.db.targets, { cycle_target_id: 'target-led-a-12', collection_cycle_id: otherCycle.collection_cycle_id, ledger_id: 'led-a', cycle_target_requested_at: '2026-12-01T08:30:00Z' }]
+  as('u-a1')
+  await api.upload(uploadForm('led-a', xlsx(), 'target-led-a-12'))
+
+  as('u-p1')
+  const view = await api.gapAnalysis({ collection_cycle_id: CYCLE_ID })
+
+  expect(view.comparisons.map((c) => c.cycle_target_id)).toEqual(['target-led-a', 'target-led-a', 'target-led-b', 'target-led-b', 'target-led-c', 'target-led-c'])
+})
+
 test('회차 없는 기준선은 제출 현황에 나오지 않고 명시한 대상의 월별 회신만 표시된다', async () => {
   as('u-d1')
   const baselineForm = uploadForm('led-d', xlsx('기준선.xlsx'), null)
