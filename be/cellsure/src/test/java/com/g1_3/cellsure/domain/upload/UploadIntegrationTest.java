@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.domain.upload;
 
+import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -9,9 +10,11 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,6 +38,9 @@ import com.g1_3.cellsure.global.error.ErrorCode;
 @SpringBootTest
 @Transactional
 class UploadIntegrationTest {
+
+    @TempDir
+    Path uploads;
 
     static final int YEAR = 2099;
 
@@ -204,7 +210,7 @@ class UploadIntegrationTest {
     }
 
     private UploadResponse upload(long ledgerId, long templateId, Long cycleTargetId, int amount) {
-        return uploadService.upload(uploader, new UploadCommand("it-upload.xlsx", workbook(amount), ledgerId,
+        return uploadService.upload(uploader, new UploadCommand("it-upload.xlsx", write(uploads, workbook(amount)), ledgerId,
                 templateId, "", null, cycleTargetId));
     }
 

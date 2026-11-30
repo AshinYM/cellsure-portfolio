@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.domain.cycle;
 
+import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -12,10 +13,12 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.nio.file.Path;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -54,6 +57,9 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @Transactional
 class CycleLockIntegrationTest {
+
+    @TempDir
+    Path uploads;
 
     static final int YEAR = 2099;
 
@@ -192,7 +198,7 @@ class CycleLockIntegrationTest {
                 .set(TestWorkbook.SALES, "I5", 500)
                 .bytes();
         return uploadService.upload(uploader,
-                new UploadCommand("it-lock.xlsx", workbook, ledger, template, "", null, cycleTargetId));
+                new UploadCommand("it-lock.xlsx", write(uploads, workbook), ledger, template, "", null, cycleTargetId));
     }
 
     private long user(String key, String role) {
