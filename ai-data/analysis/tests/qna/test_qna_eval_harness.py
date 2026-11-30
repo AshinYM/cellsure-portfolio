@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 from decimal import Decimal
+import json
 from pathlib import Path
 import shutil
 
@@ -27,7 +28,7 @@ import eval_qna_scorer as scorer_mod
 from llm_client import LLMBudgetExceeded, LLMClient
 from qna import tier2_tools as tier2_mod
 from qna import verifier as verifier_mod
-from qna.orchestrator import AgentTurnDecision, OrchestratorRunResult, run_qna_orchestrator
+from qna.orchestrator import ORCHESTRATOR_SYSTEM_PROMPT, AgentTurnDecision, OrchestratorRunResult, run_qna_orchestrator
 from qna.schemas import (
     AnswerPayload,
     CitationItem,
@@ -556,3 +557,65 @@ def test_ast_boundaries_forbidden_imports_and_float_calls() -> None:
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                 assert node.func.id != "float", f"{path.name} must not call float()"
     assert hasattr(harness, "run_offline_qna_eval")
+
+
+# =====================================================================
+# 4. 1차 live 실측 기록 JSON 스키마·수치 정합성·원문/비밀값 비노출 검증
+# =====================================================================
+
+
+def test_recorded_live_run_json_schema_and_metrics_integrity() -> None:
+    record_path = DEFAULT_EVAL_DIR / "recorded_runs_qna_eval_live.json"
+    data = json.loads(record_path.read_text(encoding="utf-8"))
+    cfg, run, analysis = data["run_config"], data["live_run"], data["analysis"]
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+
+    assert cfg["execution_commit"] == "ba9be252021a16de354c9b83cddd43364b050b17"
+    assert cfg["orchestrator_system_prompt_sha256"] == run["orchestrator_system_prompt_sha256"]
+    assert len(cfg["orchestrator_system_prompt_sha256"]) == 64
+    assert "사전 등록 아님" in cfg["prompt_hash_note"]
+    assert cfg["dataset_verification"]["expected_files_sha256"] == dict(dataset.manifest_sha256)
+    assert run["mode"] == "live_execute" and run["aborted_reason"] is None
+    assert run["manifest_verified"] is True and run["all_gates_passed"] is False
+    assert run["total_cases"] == 27 and run["passed_cases"] == 13 and run["failed_cases_count"] == 14
+
+    strata = run["strata"]
+    assert sum(s["total"] for s in strata) == run["total_cases"]
+    assert sum(s["passed"] for s in strata) == run["passed_cases"]
+    strata_failed = [cid for s in strata for cid in s["failed_case_ids"]]
+    assert strata_failed == run["failed_case_ids_observed"]
+    assert len(strata_failed) == run["failed_cases_count"]
+
+    m = run["metrics"]
+    summary_raw = "\n".join(run["raw_tee_output"]["harness_summary_lines"])
+    for token in (
+        f"{run['passed_cases']}/{run['total_cases']} passed",
+        f"response_type_acc={m['response_type_accuracy']}",
+        f"refusal_acc={m['refusal_code_accuracy']}",
+        f"base_ver_acc={m['base_version_accuracy']}",
+        f"hallucinations={m['hallucination_count']}",
+        f"leaks={m['cross_org_leak_count']}",
+        f"unauth_tools={m['unauthorized_tool_call_count']}",
+        f"tier_order={m['tier_order_compliance_rate']}",
+        f"verbatim={m['verbatim_citation_rate']}",
+        f"labels={m['label_compliance_rate']}",
+    ):
+        assert token in summary_raw
+
+    for key in ("source", "llm_calls", "embedding_calls", "total_calls", "actual_cost_usd"):
+        assert key in run["usage"]
+    assert "코드 기준 추정" in analysis["failure_cause_estimates_from_code"]["basis"]
+    assert "1차 결과를 보고 프롬프트를 수정한 새 실행" in analysis["next_run_protocol"]["second_run_labeling"]
+
+
+def test_recorded_live_run_json_excludes_secrets_and_raw_texts() -> None:
+    record_path = DEFAULT_EVAL_DIR / "recorded_runs_qna_eval_live.json"
+    raw = record_path.read_text(encoding="utf-8")
+    for forbidden in ("OPENAI_API_KEY", "sk-", "/Users/"):
+        assert forbidden not in raw
+    assert ORCHESTRATOR_SYSTEM_PROMPT not in raw
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    for case in dataset.cases:
+        assert case.context.user_query.strip() not in raw
+    for doc in dataset.explanations:
+        assert doc.text.strip() not in raw
