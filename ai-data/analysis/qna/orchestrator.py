@@ -42,7 +42,12 @@ from qna.schemas import (
     VerificationViolation,
     format_fact_placeholder,
 )
-from qna.verifier import _has_unbound_numeral, build_fact_only_fallback, verify_and_render_answer
+from qna.verifier import (
+    build_fact_only_fallback,
+    has_unbound_numeral,
+    verify_and_render_answer,
+    verify_fact_half_ulp,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,12 +61,20 @@ WRITE_INTENT_RE = re.compile(
     r"|(?:덮어써|바꿔\s*줘|고쳐\s*줘|지워\s*줘)"
 )
 QUERY_YEAR_MONTH_RE = re.compile(r"(?:19|20)\d{2}[-./년]\s*(?:0?[1-9]|1[0-2])(?:월)?")
-_MASKED_TOKEN_RE = re.compile(
-    r"\[AMT_\d+\]|\d+(?:"
+MASKED_TOKEN_RE = re.compile(
+    r"\[AMT_\d+\]|(?<!\d)\d+(?:"
     r"(?:건|명|개월|곳)(?:당|씩|간|째|이|은|을|의|에|도|만|과|으로)?"
     r"|(?:회|차|개)(?:당|씩|간|째|가|는|를|의|에|도|만|와|로)?"
     r")(?![가-힣])"
 )
+# 하위 호환 별칭 (PR #486 이전 내부 이름 유지)
+_MASKED_TOKEN_RE = MASKED_TOKEN_RE
+
+_STATUS_SEVERITY: dict[ApprovalStatus, int] = {
+    ApprovalStatus.APPROVED: 0,
+    ApprovalStatus.UNAPPROVED: 1,
+    ApprovalStatus.REJECTED: 2,
+}
 
 # 담당 A(tools.py)와 합의한 도구별 인자 스펙(tool_args_json 키 가이드, 미승인 정책은 ctx 전용)
 TOOL_ARG_SPECS: dict[str, dict[str, object]] = {
@@ -144,7 +157,7 @@ class _OrchestratorState:
     numeric_locked: bool = False
     facts: dict[str, LedgerFact] = field(default_factory=dict)
     evidence_by_ref: dict[str, EvidenceDocument] = field(default_factory=dict)
-    evidence_doc_ids: set[str] = field(default_factory=set)
+    evidence_ref_by_doc_id: dict[str, str] = field(default_factory=dict)
     masked_by_ref: dict[str, MaskedEvidenceItem] = field(default_factory=dict)
     trace: list[str] = field(default_factory=list)
     tool_calls: list[str] = field(default_factory=list)
@@ -214,7 +227,77 @@ def _is_permitted(org_id: str, status: ApprovalStatus, ctx: QnARequestContext) -
 
 
 def _is_safely_masked(item: MaskedEvidenceItem) -> bool:
-    return all(not _has_unbound_numeral(sentence, _MASKED_TOKEN_RE) for sentence in item.masked_sentences)
+    return all(not has_unbound_numeral(sentence, MASKED_TOKEN_RE) for sentence in item.masked_sentences)
+
+
+def _more_conservative_status(left: ApprovalStatus, right: ApprovalStatus) -> ApprovalStatus:
+    return left if _STATUS_SEVERITY[left] >= _STATUS_SEVERITY[right] else right
+
+
+def _merge_new_evidence(
+    state: _OrchestratorState,
+    doc: EvidenceDocument,
+    incoming_masked: MaskedEvidenceItem | None,
+    ctx: QnARequestContext,
+) -> None:
+    if doc.ref_alias in state.evidence_by_ref:
+        logger.warning("QnA duplicate ref_alias ignored: ref_alias=%s", doc.ref_alias)
+        return
+    state.evidence_by_ref[doc.ref_alias] = doc
+    state.evidence_ref_by_doc_id[doc.doc_id] = doc.ref_alias
+    if incoming_masked is None or not _is_permitted(incoming_masked.org_id, incoming_masked.approval_status, ctx):
+        return
+    if not _is_safely_masked(incoming_masked):
+        logger.warning("QnA masked evidence dropped due to unmasked numeral: ref_alias=%s", incoming_masked.ref_alias)
+        return
+    state.masked_by_ref[doc.ref_alias] = incoming_masked
+
+
+def _merge_existing_evidence(
+    state: _OrchestratorState,
+    existing_ref: str,
+    doc: EvidenceDocument,
+    incoming_masked: MaskedEvidenceItem | None,
+    ctx: QnARequestContext,
+) -> None:
+    existing_doc = state.evidence_by_ref[existing_ref]
+    if existing_doc.org_id != doc.org_id:
+        return
+    merged_status = _more_conservative_status(existing_doc.approval_status, doc.approval_status)
+    existing_masked = state.masked_by_ref.get(existing_ref)
+    if merged_status is not existing_doc.approval_status:
+        state.evidence_by_ref[existing_ref] = existing_doc.model_copy(update={"approval_status": merged_status})
+        existing_doc = state.evidence_by_ref[existing_ref]
+        if existing_masked is not None:
+            state.masked_by_ref[existing_ref] = existing_masked.model_copy(update={"approval_status": merged_status})
+            existing_masked = state.masked_by_ref[existing_ref]
+    if incoming_masked is None or not _is_permitted(incoming_masked.org_id, incoming_masked.approval_status, ctx):
+        return
+    if not _is_safely_masked(incoming_masked):
+        logger.warning("QnA masked evidence dropped due to unmasked numeral: ref_alias=%s", incoming_masked.ref_alias)
+        return
+    if len(incoming_masked.masked_sentences) != len(doc.sentences):
+        return
+    existing_set = set(existing_doc.sentences)
+    new_indices = [idx for idx, sentence in enumerate(doc.sentences) if sentence not in existing_set]
+    if not new_indices:
+        return
+    new_raw = tuple(doc.sentences[idx] for idx in new_indices)
+    new_masked = tuple(incoming_masked.masked_sentences[idx] for idx in new_indices)
+    if existing_masked is not None:
+        state.evidence_by_ref[existing_ref] = existing_doc.model_copy(
+            update={"sentences": existing_doc.sentences + new_raw}
+        )
+        state.masked_by_ref[existing_ref] = existing_masked.model_copy(
+            update={"masked_sentences": existing_masked.masked_sentences + new_masked}
+        )
+    elif not existing_doc.sentences:
+        state.evidence_by_ref[existing_ref] = existing_doc.model_copy(
+            update={"sentences": new_raw}
+        )
+        state.masked_by_ref[existing_ref] = incoming_masked.model_copy(
+            update={"ref_alias": existing_ref, "masked_sentences": new_masked, "approval_status": merged_status}
+        )
 
 
 def _merge_tool_output(
@@ -225,26 +308,24 @@ def _merge_tool_output(
 ) -> None:
     added_facts = 0
     for fact in result.facts:
-        if _is_permitted(fact.provenance.org_id, fact.provenance.approval_status, ctx):
-            if fact.fact_id not in state.facts:
-                state.facts[fact.fact_id] = fact
-                added_facts += 1
-    accepted_refs: set[str] = set()
+        if not _is_permitted(fact.provenance.org_id, fact.provenance.approval_status, ctx):
+            continue
+        if verify_fact_half_ulp(fact) is not None:
+            logger.warning("QnA fact dropped due to Half-ULP mismatch: fact_id=%s", fact.fact_id)
+            continue
+        if fact.fact_id not in state.facts:
+            state.facts[fact.fact_id] = fact
+            added_facts += 1
+    masked_by_incoming_ref = {item.ref_alias: item for item in result.masked_evidence}
     for doc in result.evidence_docs:
-        if _is_permitted(doc.org_id, doc.approval_status, ctx):
-            if doc.ref_alias in state.evidence_by_ref:
-                logger.warning("QnA duplicate ref_alias ignored: ref_alias=%s", doc.ref_alias)
-            elif doc.doc_id not in state.evidence_doc_ids:
-                state.evidence_by_ref[doc.ref_alias] = doc
-                state.evidence_doc_ids.add(doc.doc_id)
-                accepted_refs.add(doc.ref_alias)
-    for masked in result.masked_evidence:
-        if masked.ref_alias not in accepted_refs or not _is_permitted(masked.org_id, masked.approval_status, ctx):
+        if not _is_permitted(doc.org_id, doc.approval_status, ctx):
             continue
-        if not _is_safely_masked(masked):
-            logger.warning("QnA masked evidence dropped due to unmasked numeral: ref_alias=%s", masked.ref_alias)
-            continue
-        state.masked_by_ref[masked.ref_alias] = masked
+        incoming_masked = masked_by_incoming_ref.get(doc.ref_alias)
+        existing_ref = state.evidence_ref_by_doc_id.get(doc.doc_id)
+        if existing_ref is None:
+            _merge_new_evidence(state, doc, incoming_masked, ctx)
+        else:
+            _merge_existing_evidence(state, existing_ref, doc, incoming_masked, ctx)
     if is_tier1:
         if added_facts > 0:
             state.numeric_locked = True
@@ -394,6 +475,7 @@ def run_qna_orchestrator(
 __all__ = [
     "DEFAULT_MAX_ORCHESTRATOR_STEPS",
     "DEFAULT_MAX_VERIFICATION_RETRIES",
+    "MASKED_TOKEN_RE",
     "ORCHESTRATOR_SYSTEM_PROMPT",
     "TIER_1_TOOLS",
     "TOOL_ARG_SPECS",

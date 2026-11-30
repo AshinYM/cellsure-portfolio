@@ -1,11 +1,11 @@
 """4.6.6(CELL-191) QnA Placeholder 치환 · 사후 검증기 · Fact-only Fallback (`qna/verifier.py`, 담당 B).
 
-PR 1 범위:
+주요 검증 범위:
 - LLM 초안(`QnAAnswerDraft`)의 `⟨F_xxxx⟩` 자리표시자를 `FactLedger` 원장 값으로 치환
 - 자리표시자 밖 `숫자+단위`(억·조·만·천원·원·%·%p·배 등)를 마스킹 전에 선차단하고,
   `NON_METRIC_PATTERNS` + 원장 동적 `allow_tokens` 마스킹 후 `report_r_builder.RAW_NUMBER`로 미등록 숫자 탐지
   (`UNBOUND_NUMERAL`은 LLM 본문에만 적용, 서버 바인딩 `citations[].excerpt`는 제외)
-- 원장 집합 포함 검사(`LEDGER_MISMATCH`, `base_version_id` 일치 검사 포함) — 표기값 역파싱·Half-ULP 비교는 PR 2
+- 원장 집합 포함 검사 + `base_version_id` 일치 검사 + 공용 `amount_parser.py` 기반 Half-ULP 표기값 역파싱 대조(`LEDGER_MISMATCH`)
 - `EvidenceStore` 기반 `ref_alias(REF-nn) → doc_id` 매핑 및 `sentence_idx` 원문 발췌 서버 바인딩(`CITATION_GAP`)
 - 승인본·조직 권한(`allowed_org_ids` 필수)·`[미승인]`/`[반려]` 라벨 정책 검증(`POLICY`)
 - 검증 실패 시 산문 폐기 후 원장 사실 표만 반환하는 Fail-Closed Fallback(`build_fact_only_fallback`)
@@ -13,8 +13,10 @@ PR 1 범위:
 from __future__ import annotations
 
 from collections.abc import Collection
+from decimal import Decimal
 import re
 
+from amount_parser import extract_amounts, extract_percent_mentions
 from contracts import ApprovalStatus
 from qna.schemas import (
     APPROVAL_STATUS_LABELS,
@@ -43,6 +45,13 @@ from qna.schemas import (
 from report_r_builder import FORBIDDEN_TERMS, RAW_NUMBER, SAFE_NON_NUMERIC_WORDS
 
 APPROVAL_LABEL_WINDOW_CHARS = 120
+_HALF = Decimal("0.5")
+_HUNDRED = Decimal(100)
+_BP_SCALE = Decimal("0.01")
+_PERCENT_UNITS = frozenset({"%", "％", "퍼센트"})
+_POINT_UNITS = frozenset({"%p", "%pt", "%포인트", "％포인트", "퍼센트포인트", "bp", "bps"})
+_BP_UNIT_RE = re.compile(r"bp(?:s)?(?![A-Za-z])", re.IGNORECASE)
+_NUM_TOKEN_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 
 _NON_UNIT_WORD_START = (
     r"(?:원(?:가|장|문|인|칙)|조(?:정|직|치|건|사|기|율|합)|배(?:송|분|당|정|치|경|출)"
@@ -107,7 +116,8 @@ def _collect_allow_tokens(
     )
 
 
-def _has_unbound_numeral(template: str, allow_pattern: re.Pattern[str] | None) -> bool:
+def has_unbound_numeral(template: str, allow_pattern: re.Pattern[str] | None) -> bool:
+    """자리표시자·허용 토큰·비재무 패턴 밖의 미등록 숫자·배수 표현 존재 여부를 반환한다."""
     without_placeholders = FACT_PLACEHOLDER_RE.sub(" ", template)
     if METRIC_NUMERAL_RE.search(without_placeholders):
         return True
@@ -115,6 +125,118 @@ def _has_unbound_numeral(template: str, allow_pattern: re.Pattern[str] | None) -
     masked = NON_METRIC_PATTERNS.sub(" ", masked)
     masked = SAFE_NON_NUMERIC_WORDS.sub(" ", masked)
     return bool(RAW_NUMBER.search(masked))
+
+
+# 하위 호환 별칭 (PR #486 이전 내부 이름 유지)
+_has_unbound_numeral = has_unbound_numeral
+
+
+def _percent_half_ulp(raw_text: str) -> Decimal | None:
+    match = _NUM_TOKEN_RE.search(raw_text)
+    if match is None:
+        return None
+    token = match.group(0)
+    decimals = len(token.split(".")[1]) if "." in token else 0
+    scale = _BP_SCALE if _BP_UNIT_RE.search(raw_text) else Decimal(1)
+    return _HALF * Decimal(1).scaleb(-decimals) * scale
+
+
+def _apply_sign_and_check(
+    magnitude: Decimal,
+    explicit_sign: int | None,
+    expected: Decimal,
+) -> tuple[Decimal | None, str | None]:
+    if explicit_sign == -1:
+        if expected > 0:
+            return None, "표기 부호(-)가 원장 양수 값과 불일치합니다"
+        return -magnitude, None
+    if explicit_sign == 1:
+        if expected < 0:
+            return None, "표기 부호(+)가 원장 음수 값과 불일치합니다"
+        return magnitude, None
+    return magnitude, None
+
+
+def _verify_amount_slot(fact: LedgerFact, field: str) -> VerificationViolation | None:
+    actual = fact.slot.amount_krw_thousand
+    assert actual is not None
+    extracted = extract_amounts(fact.slot.formatted)
+    if len(extracted) != 1:
+        return _violation(VerificationErrorCode.LEDGER_MISMATCH, field, f"금액 표기 역파싱 실패: {fact.slot.formatted!r}")
+    item = extracted[0]
+    if item.unit_ambiguous or item.is_range or item.krw_thousand_min is None:
+        return _violation(VerificationErrorCode.LEDGER_MISMATCH, field, f"단위 모호 또는 범위 금액 표기: {fact.slot.formatted!r}")
+    expected = Decimal(actual)
+    signed_val, sign_err = _apply_sign_and_check(Decimal(item.krw_thousand_min), item.explicit_sign, expected)
+    if sign_err is not None or signed_val is None:
+        return _violation(VerificationErrorCode.LEDGER_MISMATCH, field, f"{sign_err}: {fact.slot.formatted!r}")
+    half_ulp = Decimal(item.resolution_krw_thousand) * _HALF
+    if abs(signed_val - expected) > half_ulp:
+        return _violation(
+            VerificationErrorCode.LEDGER_MISMATCH,
+            field,
+            f"금액 표기({fact.slot.formatted!r})가 원장 값({actual}천원)과 Half-ULP(±{half_ulp}천원) 초과 불일치",
+        )
+    return None
+
+
+def _verify_rate_slot(
+    fact: LedgerFact,
+    field: str,
+    *,
+    expect_point: bool | None,
+) -> VerificationViolation | None:
+    actual_rate = fact.slot.rate_decimal
+    assert actual_rate is not None
+    extracted = extract_percent_mentions(fact.slot.formatted)
+    if len(extracted) != 1:
+        return _violation(VerificationErrorCode.LEDGER_MISMATCH, field, f"비율 표기 역파싱 실패: {fact.slot.formatted!r}")
+    item = extracted[0]
+    if item.is_range:
+        return _violation(VerificationErrorCode.LEDGER_MISMATCH, field, f"범위 비율 표기 불허: {fact.slot.formatted!r}")
+    if expect_point is not None and item.is_point != expect_point:
+        return _violation(VerificationErrorCode.LEDGER_MISMATCH, field, f"비율 단위 유형 불일치({fact.slot.unit!r}): {fact.slot.formatted!r}")
+    expected_pct = actual_rate * _HUNDRED
+    signed_val, sign_err = _apply_sign_and_check(item.percent_min, item.explicit_sign, expected_pct)
+    if sign_err is not None or signed_val is None:
+        return _violation(VerificationErrorCode.LEDGER_MISMATCH, field, f"{sign_err}: {fact.slot.formatted!r}")
+    half_ulp = _percent_half_ulp(item.raw_text)
+    if half_ulp is None or abs(signed_val - expected_pct) > half_ulp:
+        return _violation(
+            VerificationErrorCode.LEDGER_MISMATCH,
+            field,
+            f"비율 표기({fact.slot.formatted!r})가 원장 값({expected_pct}%)과 Half-ULP(±{half_ulp}%) 초과 불일치",
+        )
+    return None
+
+
+def verify_fact_half_ulp(
+    fact: LedgerFact,
+    *,
+    field: str | None = None,
+) -> VerificationViolation | None:
+    """단건 `LedgerFact.slot.formatted` 표기값을 역파싱해 원장 값과 Half-ULP 이내 일치 여부를 검증한다."""
+    slot = fact.slot
+    target_field = field or f"fact_ledger.{fact.fact_id}"
+    norm_unit = slot.unit.strip().lower()
+    if norm_unit in _PERCENT_UNITS or norm_unit in _POINT_UNITS:
+        if slot.rate_decimal is not None:
+            return _verify_rate_slot(fact, target_field, expect_point=(norm_unit in _POINT_UNITS))
+        return None
+    if slot.amount_krw_thousand is not None:
+        return _verify_amount_slot(fact, target_field)
+    if slot.rate_decimal is not None:
+        return _verify_rate_slot(fact, target_field, expect_point=None)
+    return None
+
+
+def _verify_ledger_half_ulp(fact_ledger: FactLedger) -> list[VerificationViolation]:
+    violations: list[VerificationViolation] = []
+    for fact in fact_ledger.facts:
+        violation = verify_fact_half_ulp(fact)
+        if violation is not None:
+            violations.append(violation)
+    return violations
 
 
 def _validate_template_syntax(
@@ -130,7 +252,7 @@ def _validate_template_syntax(
     stripped_valid = FACT_PLACEHOLDER_RE.sub("", cleaned)
     if FACT_PLACEHOLDER_PREFIX in stripped_valid or FACT_PLACEHOLDER_SUFFIX in stripped_valid:
         violations.append(_violation(VerificationErrorCode.RENDER_INTEGRITY, field, "형식이 잘못되거나 미치환된 자리표시자(⟨...⟩)가 남아 있습니다"))
-    if _has_unbound_numeral(cleaned, allow_pattern):
+    if has_unbound_numeral(cleaned, allow_pattern):
         violations.append(_violation(VerificationErrorCode.UNBOUND_NUMERAL, field, "자리표시자 밖에 미등록 숫자 또는 배수 표현이 포함되었습니다"))
     return violations
 
@@ -378,6 +500,7 @@ def verify_and_render_answer(
         draft.base_version_id, fact_ledger, evidence_store,
         include_unapproved=include_unapproved, include_unapproved_reason=include_unapproved_reason,
     )
+    violations.extend(_verify_ledger_half_ulp(fact_ledger))
     fact_map = fact_ledger.by_id()
     allow_pattern = _collect_allow_tokens(fact_ledger, evidence_store)
     citations, citations_by_ref, cite_violations = _resolve_citations(
@@ -433,6 +556,7 @@ def build_fact_only_fallback(
         fact for fact in fact_ledger.facts
         if fact.provenance.org_id in allowed_orgs
         and (include_unapproved or fact.provenance.approval_status is ApprovalStatus.APPROVED)
+        and verify_fact_half_ulp(fact) is None
     ]
     if not permitted_facts:
         return FinalQnAResponse(
@@ -474,5 +598,7 @@ __all__ = [
     "METRIC_NUMERAL_RE",
     "NON_METRIC_PATTERNS",
     "build_fact_only_fallback",
+    "has_unbound_numeral",
     "verify_and_render_answer",
+    "verify_fact_half_ulp",
 ]
