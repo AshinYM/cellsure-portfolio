@@ -351,3 +351,13 @@
 - 해결방법 제안: 실제 OpenAPI로 타입을 생성하고 폴링을 직렬로 실행한다.
 - 실제 해결방법: 생성 타입·목 응답을 정렬하고, 오류 상세의 첫 항목과 실행 결과의 제안 ID를 읽는다. 요청 완료 후 다음 폴링을 예약한다.
 - 검증 결과: FE 364건 및 프로덕션 빌드 통과.
+
+## 2026-11-30 · FE · 경고 코드 목록이 BE enum과 어긋나도 시험이 잡지 못함
+- 관련 ID: FR-M1-10·11, API-UP-04, D-04
+- 발생 현상: 11/27 기록처럼 FE의 `ParseWarningCode` 15종 목록은 BE `ParseWarningCode.java`를 사람이 세어 맞춘 값이라, BE가 상수를 늘리거나 바꿔도 FE 시험이 계속 통과했다.
+- 대상: `design-fe/src/domain/codes.test.ts`, `design-fe/src/test/node-fs.d.ts`(신규, 시험용 타입 선언)
+- 목적: BE enum과 FE 목록이 어긋나면 시험이 실패한다.
+- 원래 의도한 결과: BE 상수 이름·개수가 FE 목록과 다르면 `npm run test:ci`가 실패한다.
+- 해결방법 제안: Vite의 `?raw` 가져오기는 `design-fe` 밖 파일을 `Denied ID`로 막으므로, 시험에서 Node `readFileSync`로 BE 파일을 읽어 enum 상수를 대조한다.
+- 실제 해결방법: 위 제안대로 대조 시험을 추가했다. `@types/node`를 새로 넣지 않고 `readFileSync`만 선언했다. 시험은 `design-fe` 폴더에서 실행한다는 전제다.
+- 검증 결과: 목록에서 `LOOKUP_PARTIAL_NA`를 뺀 상태로 시험이 실패(RED)하는 것을 확인했고 되돌린 뒤 통과했다. `npx tsc --noEmit` 통과.
