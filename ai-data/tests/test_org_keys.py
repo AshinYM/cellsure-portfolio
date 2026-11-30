@@ -2,8 +2,12 @@
 
 현업 사업부코드는 git에 두지 않으므로 시험은 가짜 코드(TEST-*)로 돈다.
 실행: python3 -m unittest discover -s ai-data/tests  (저장소 루트에서)
+SeedPlaceholderTest는 ai-data 밖의 be/cellsure/db/seed/*.sql을 읽기 전용으로 본다(없으면 건너뜀).
 """
+import contextlib
 import csv
+import io
+import re
 import sys
 import tempfile
 import unittest
@@ -109,16 +113,77 @@ class CompareTest(unittest.TestCase):
         self.assertTrue(any("조직E" in p for p in chk.compare(dict(FAKE), truth)))
 
 
+class DuplicateKeyTest(unittest.TestCase):
+    def test_같은_변수가_두_번_나오면_오류를_낸다(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            text = "".join(f"\\set {v} TEST-{i}\n" for i, v in enumerate(VARS)) + "\\set org_a TEST-9\n"
+            path = write(Path(tmp) / "keys.psql", text)
+            with self.assertRaises(ValueError):
+                chk.read_org_keys(path)
+
+
+class MainExitCodeTest(unittest.TestCase):
+    """CLI 종료코드: 일치 0, 어긋남 1, 인자·읽기 오류 2. 어긋남 출력에 코드 값이 없어야 한다."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.truth = self.dir / "정답표_첨부1.csv"
+        write_truth(self.truth, FAKE)
+
+    def keys_file(self, codes):
+        return write(self.dir / "keys.psql", "".join(f"\\set {v} {c}\n" for v, c in zip(VARS, codes)))
+
+    def run_main(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = chk.main(["check_org_keys.py", *map(str, args)])
+        return code, out.getvalue()
+
+    def test_일치하면_0을_돌려준다(self):
+        code, _ = self.run_main(self.keys_file(FAKE.values()), self.truth)
+        self.assertEqual(code, 0)
+
+    def test_어긋나면_1을_돌려주고_코드_값은_출력하지_않는다(self):
+        codes = list(FAKE.values())
+        codes[2] = "TEST-OTHER"
+        code, out = self.run_main(self.keys_file(codes), self.truth)
+        self.assertEqual(code, 1)
+        self.assertIn("조직C", out)
+        self.assertNotIn("TEST-", out)
+
+    def test_인자_수가_틀리면_2를_돌려준다(self):
+        code, _ = self.run_main(self.truth)
+        self.assertEqual(code, 2)
+
+    def test_읽을_수_없는_파일이면_2를_돌려준다(self):
+        code, _ = self.run_main(self.dir / "없음.psql", self.truth)
+        self.assertEqual(code, 2)
+
+
+# 자리표시 ORG-A~E, psql 변수 org_a~e, 조직 이름 조직A~E가 한 줄에서 같은 순서로 이어지는지 본다.
+CAMPUS_TRIPLE = re.compile(r"\('(ORG-[A-E])',\s*:'(org_[a-e])',\s*'(조직[A-E])'\)")
+DEV_PAIR = re.compile(r"\(:'(org_[a-e])',\s*'TEAM',\s*'(조직[A-E])'\)")
+
+
 class SeedPlaceholderTest(unittest.TestCase):
-    """키 파일 없이 실행할 때 쓰는 ORG-A~E 자리표시가 조직A~E와 같은 순서로 이어지는지 본다."""
+    """BE 시드 SQL(`be/cellsure/db/seed/`)을 읽기 전용으로 본다. BE가 서식을 바꾸면 여기서 깨진다."""
 
-    def test_최초_등록_SQL의_조직_변수_이름_순서가_생성기와_같다(self):
-        sql = (SEED_DIR / "campus_registration.sql").read_text(encoding="utf-8")
-        self.assertEqual(chk.sql_org_names(sql), dict(zip(VARS, ms.ORGS)))
+    def read_seed(self, name):
+        path = SEED_DIR / name
+        if not path.exists():
+            self.skipTest(f"BE 시드 파일이 없습니다: {name}")
+        return path.read_text(encoding="utf-8")
 
-    def test_개발_시드의_조직_변수_이름_순서가_생성기와_같다(self):
-        sql = (SEED_DIR / "dev_seed.sql").read_text(encoding="utf-8")
-        self.assertEqual(chk.sql_org_names(sql), dict(zip(VARS, ms.ORGS)))
+    def test_최초_등록_SQL의_자리표시_변수_조직이름이_같은_순서로_이어진다(self):
+        found = CAMPUS_TRIPLE.findall(self.read_seed("campus_registration.sql"))
+        expected = [(f"ORG-{o[-1]}", v, o) for v, o in zip(VARS, ms.ORGS)]
+        self.assertEqual(found, expected)
+
+    def test_개발_시드의_변수_조직이름이_같은_순서로_이어진다(self):
+        found = DEV_PAIR.findall(self.read_seed("dev_seed.sql"))
+        self.assertEqual(found, list(zip(VARS, ms.ORGS)))
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@
 - 키 파일: BE `campus_registration.sql`·`dev_seed.sql`이 먼저 읽는 psql 변수 파일(`\\set org_a <코드>` 다섯 줄)
 - 정답표: `generate_monthly_set.py`가 만든 S02 `정답표_첨부1.csv`(`파일`·`사업부코드` 열)
 - 사업부코드는 현업 코드라 출력하지 않는다. 어느 조직이 어긋났는지만 알린다(docs/security.md).
-- 코드 없이 확인되는 부분(SQL의 조직 변수와 조직 이름 순서)은 tests/test_org_keys.py가 본다.
+- 코드 없이 확인되는 부분(SQL의 자리표시 ORG-X·조직 변수·조직 이름 순서)은 tests/test_org_keys.py가 본다.
 """
 import csv
 import re
@@ -19,16 +19,16 @@ from monthly_set import ORGS
 ORG_VARS = ("org_a", "org_b", "org_c", "org_d", "org_e")
 SET_LINE = re.compile(r"^\\set\s+(org_[a-e])\s+(\S+)\s*$")
 FILE_ORG = re.compile(r"_(조직[A-E])_")
-# campus_registration.sql: ('ORG-A', :'org_a', '조직A') / dev_seed.sql: (:'org_a', 'TEAM', '조직A')
-SQL_ORG = re.compile(r":'(org_[a-e])'[^()]*?'(조직[A-E])'")
 
 
 def read_org_keys(path: Path) -> dict:
-    """키 파일 → {조직 이름: 코드}. 다섯 조직이 모두 없으면 ValueError"""
+    """키 파일 → {조직 이름: 코드}. 다섯 조직이 모두 없거나 변수가 중복되면 ValueError"""
     found = {}
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         m = SET_LINE.match(line.strip())
         if m:
+            if m.group(1) in found:
+                raise ValueError(f"키 파일에 {m.group(1)} 줄이 두 번 나옵니다")
             found[m.group(1)] = m.group(2).strip("'\"")
     missing = [v for v in ORG_VARS if v not in found]
     if missing:
@@ -64,11 +64,6 @@ def compare(keys: dict, truth: dict) -> list:
     if len(set(keys.values())) < len(keys):
         problems.append("키 파일에서 서로 다른 조직이 같은 코드를 씁니다")
     return problems
-
-
-def sql_org_names(sql_text: str) -> dict:
-    """SQL의 `org_x` 변수 → 조직 이름. 자리표시 ORG-A~E와 조직A~E의 짝을 확인할 때 쓴다"""
-    return dict(SQL_ORG.findall(sql_text))
 
 
 def main(argv: list) -> int:

@@ -31,7 +31,7 @@
 | `generate_block_error_set.py` | 차단·오류 변형본 `E02_차단7` 생성 (`S02` 조직A 2026-09 기반): 차단 5종(E3·E6·E20·VALUE_UNDECIDED·CODE_NA)과 비차단 2종(E14·E11). `verify`로 심은 상태 점검 |
 | `scenario_set.py` | (폐기) 초기 시연 세트 `S01` 구성 코드. 현재 기본 세트는 `S02_연간60` |
 | `generate_attachment23_truth.py` | 첨부2·3(S03) 합성 샘플에서 독립 정답표 CSV를 만들고 BE 파서 덤프와 `evaluate_parser.py`로 채점 |
-| `check_org_keys.py` | 조직 키 대조(CELL-140). S02 정답표의 사업부코드가 BE 최초 등록 키 파일(`be/cellsure/db/seed/.env.org-keys.psql`)과 같은지 본다. 코드 값은 출력하지 않고 어긋난 조직만 알린다. 사용: `python3 ai-data/check_org_keys.py <키 파일> <정답표_첨부1.csv>`. 현업 코드는 저장소에 없어 시험(`tests/test_org_keys.py`)은 가짜 코드와, 등록 SQL·시드의 조직 변수 순서가 조직A~E와 같은지만 본다 |
+| `check_org_keys.py` | 조직 키 대조(CELL-140). S02 정답표의 사업부코드가 BE 최초 등록 키 파일(`be/cellsure/db/seed/.env.org-keys.psql`)과 같은지 본다. 코드 값은 출력하지 않고 어긋난 조직만 알린다. 사용: `python3 ai-data/check_org_keys.py <키 파일> <정답표_첨부1.csv>`. 현업 코드는 저장소에 없어 시험(`tests/test_org_keys.py`)은 가짜 코드로 대조·종료코드를 보고, 등록 SQL·시드(`be/cellsure/db/seed/`, 읽기 전용·없으면 건너뜀)의 자리표시 ORG-X·조직 변수·조직 이름 순서가 조직A~E와 같은지 본다 |
 | `recalc_excel.py` | 만든 xlsx를 엑셀(macOS)에서 열어 재계산·저장하고 작성자를 `synthetic`으로 되돌린다 |
 | `basis_text.py` | 산출근거 문장 생성(CELL-73). 계정별 수량·단가 표와 `make_basis()`. 수량 × 단가 × 12개월 + 조정의 합이 그 줄의 연간 계획과 정확히 맞는다(SR-T2) |
 | `answer_key_columns.py` | 정답표에 덧붙이는 갭 종류 세 열(`gap_comparison_comparison_kind`, `baseline_value_type`, `current_value_type`) |
