@@ -1,0 +1,53 @@
+name: Campus AX image publish
+
+# CELL-211: build the AX (ai-data/a2a) image on the campus runner and publish it to ECR as ax-<sha>.
+# Manual only. Publishes the image and reports its digest; it never changes Kubernetes.
+on:
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: cellsure-campus-ax-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'SKALA4-YS/CELLSURE' &&
+      github.ref == 'refs/heads/main' &&
+      vars.CAMPUS_DEPLOY_CONFIG != ''
+    runs-on: [self-hosted, macos, arm64, cellsure-campus]
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate campus settings
+        id: campus
+        env:
+          CAMPUS_DEPLOY_CONFIG: ${{ vars.CAMPUS_DEPLOY_CONFIG }}
+        run: |
+          python3 infra/scripts/deploy_campus.py prepare
+          python3 -m unittest discover -s infra/scripts/tests -p test_campus_deploy.py
+          python3 -m unittest discover -s infra/scripts/tests -p test_build_a2a.py
+          docker info --format '{{.ServerVersion}}'
+      - name: Test and build AX image
+        run: |
+          venv="$RUNNER_TEMP/ax-venv"
+          python3 -m venv "$venv"
+          "$venv/bin/python" -m pip install --quiet --no-cache-dir -r ai-data/a2a/requirements.txt
+          "$venv/bin/python" infra/scripts/build_a2a.py --tag cellsure-ax:campus --platform linux/amd64
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ steps.campus.outputs.role_arn }}
+          aws-region: ap-northeast-2
+          mask-aws-account-id: true
+          unset-current-credentials: true
+      - name: Publish AX image to ECR
+        env:
+          CAMPUS_DEPLOY_CONFIG: ${{ vars.CAMPUS_DEPLOY_CONFIG }}
+          AWS_PAGER: ''
+        run: python3 infra/scripts/deploy_campus.py publish-ax
