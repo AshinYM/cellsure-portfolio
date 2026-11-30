@@ -10,11 +10,15 @@ Spring Boot 기반 업무 API를 개발하는 영역입니다.
 
 **Java 21 + Gradle**을 사용합니다. Spring Boot 프로젝트는 `be/cellsure`에 있습니다. 자세한 [실행 조건](../infra/docs/runtime-contract.md)을 확인합니다.
 
+Gradle Wrapper는 9.8.2 배포본의 SHA-256을 검증합니다. Wrapper 버전을 바꿀 때 `distributionSha256Sum`도 해당 배포본의 공식 값으로 갱신합니다.
+
 ## 구현과 문서 기준
 
 첨부1 파서는 `be/cellsure/` 내부 Java 컴포넌트입니다. AI/Data의 Python 합성·평가 도구와 별도이며 FastAPI 파서 서버를 전제로 두지 않습니다. 첨부2·3은 양식 설정·업로드·정규화·적재·인식 결과까지 MVP-1 범위지만, 공통 업로드 기반만으로 양식별 구현·합성 파일 검증 완료로 판단하지 않습니다(FR-E1-01·04, CELL-80·91).
 
 정책은 [기획서](../docs/개발문서/01_기획/CellSure_기획서_261107.md)·[OpenAPI](../docs/개발문서/05_API/cellsure-openapi.yaml)를 따릅니다. 11/16 최신 MVP 정책과 실제 구현 차이는 [갭 정의서 GD-26](../ai-data/docs/CellSure_갭정의서_v0.2_261112.md)·[오류 정의서 9장](../ai-data/docs/CellSure_오류정의서_v0.1_261112.md)에 남겼습니다.
+
+Google 세션 로그아웃(API-AUTH-08)은 `POST /api/v1/auth/logout`으로 요청합니다. 브라우저는 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보냅니다. BE는 세션을 무효화하고 `JSESSIONID` 삭제 헤더와 HTTP 200 JSON을 반환합니다. CSRF 검증에 실패하면 403을 반환하고 세션을 유지합니다. [로그아웃 API 명세](../docs/개발문서/05_API/CellSure_API명세_v0.1.md#api-auth-08-로그아웃)
 
 ## 로컬 PostgreSQL 연결
 
@@ -103,8 +107,10 @@ psql -h <호스트> -d <DB> \
 ```
 
 - 캠퍼스는 AI/Data가 별도 전달한 S02 조직 키 파일을 받아야 등록합니다. 첫 경영기획 로그인과 키 파일을 확인한 뒤 Infra가 DB를 백업하고 일회성 Pod 또는 Job에서 위 SQL을 적용합니다. 키 파일은 실행 환경에만 임시로 두고 적용 직후 삭제합니다(CELL-137·140·149). 자리표시 조직 키는 로컬 개발용입니다.
-- 한 트랜잭션이며 `ON_ERROR_STOP`입니다. 변수가 빠지거나 끝의 등록 결과 확인이 맞지 않으면 아무것도 남기지 않고 종료 코드 3으로 끝납니다
+- 한 트랜잭션이며 `ON_ERROR_STOP`입니다. 변수가 빠지면 종료 코드 3으로 끝납니다. 등록 결과가 기대와 다르면 빠진 항목을 오류에 표시하고 전체를 되돌린 뒤 종료 코드 3으로 끝납니다(CELL-142, #465).
 - 다시 실행해도 결과가 같습니다(기존 고유 제약으로 건너뜀). 이미 있는 회차의 상태는 바꾸지 않고, 갭 기준이 하나라도 있으면 새로 넣지 않습니다
+
+11/30 일회용 PostgreSQL에서 최초 등록 건수(조직 5·회차 12·제출 대상 60), 재실행 시 신규 행 0건, 검증 실패 시 롤백을 확인했습니다. 실제 캠퍼스 최초 등록은 CELL-149에서 확인합니다. [BE 결함 조치 기록](../docs/결함조치/backend.md)
 
 ## 회차 마감·재개(PingPong 계약 B, V4)
 

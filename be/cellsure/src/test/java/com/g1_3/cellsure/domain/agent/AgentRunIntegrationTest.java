@@ -204,7 +204,7 @@ class AgentRunIntegrationTest {
         assertThat(item.get("attempt_count").asInt()).isEqualTo(1);
         assertThat(queue()).isEmpty();   // 잠긴 것은 다시 나오지 않는다
 
-        result(id, Map.of("status", "SUCCEEDED", "reply_text", "초안을 만들었습니다.", "agent_proposal_ids", List.of(71, 72)))
+        result(id, Map.of("status", "SUCCEEDED", "attempt_count", 1, "reply_text", "초안을 만들었습니다.", "agent_proposal_ids", List.of(71, 72)))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/agent-runs/" + id).with(loggedIn(primary)))
                 .andExpect(jsonPath("$.data.agent_run_status").value("SUCCEEDED"))
@@ -235,10 +235,100 @@ class AgentRunIntegrationTest {
         result(id, Map.of("status", "SUCCEEDED")).andExpect(status().isConflict());   // 아직 PENDING
         queue();
         result(id, Map.of("status", "DONE")).andExpect(status().isBadRequest());
-        result(id, Map.of("status", "FAILED", "error_code", "LLM_TIMEOUT", "error_message", "응답 시간 초과"))
+        result(id, Map.of("status", "SUCCEEDED")).andExpect(status().isBadRequest());
+        result(id, Map.of("status", "FAILED", "attempt_count", 1, "error_code", "LLM_TIMEOUT", "error_message", "응답 시간 초과"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.agent_run_status").value("FAILED"))
                 .andExpect(jsonPath("$.data.agent_run_error_code").value("LLM_TIMEOUT"));
+    }
+
+    @Test
+    void 재배정된_실행은_이전_시도의_결과를_거부한다() throws Exception {
+        long id = created(primary, draft("초안")).get("agent_run_id").asLong();
+        assertThat(queue().get(0).get("attempt_count").asInt()).isEqualTo(1);
+        jdbc.update("update agent_runs set agent_run_locked_at = now() - interval '6 minutes' where agent_run_id = ?", id);
+        assertThat(queue().get(0).get("attempt_count").asInt()).isEqualTo(2);
+
+        result(id, Map.of("status", "FAILED", "attempt_count", 1)).andExpect(status().isConflict());
+        result(id, Map.of("status", "SUCCEEDED", "attempt_count", 2, "reply_text", "두 번째 답"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.agent_run_reply_text").value("두 번째 답"));
+    }
+
+    @Test
+    void 큐는_요청자의_이전_대화만_오래된_순으로_전달한다() throws Exception {
+        long first = created(primary, Map.of("agent_run_kind", "ASK", "message", "첫 질문"))
+                .get("agent_run_id").asLong();
+        queue();
+        result(first, Map.of("status", "SUCCEEDED", "attempt_count", 1, "reply_text", "첫 답"))
+                .andExpect(status().isOk());
+        long second = created(primary, Map.of("agent_run_kind", "ASK", "message", "두 번째 질문",
+                "parent_agent_run_id", first)).get("agent_run_id").asLong();
+        assertThat(queue().get(0).at("/history/0/message").asString()).isEqualTo("첫 질문");
+        result(second, Map.of("status", "SUCCEEDED", "attempt_count", 1, "reply_text", "두 번째 답"))
+                .andExpect(status().isOk());
+
+        created(primary, Map.of("agent_run_kind", "ASK", "message", "세 번째 질문", "parent_agent_run_id", second));
+        JsonNode history = queue().get(0).get("history");
+        assertThat(history.size()).isEqualTo(2);
+        assertThat(history.get(0).get("reply_text").asString()).isEqualTo("첫 답");
+        assertThat(history.get(1).get("reply_text").asString()).isEqualTo("두 번째 답");
+    }
+
+    @Test
+    void 큐는_잘못_연결된_다른_사람의_이력을_내보내지_않는다() throws Exception {
+        long foreign = created(otherPrimary, Map.of("agent_run_kind", "ASK", "message", "다른 사람의 질문"))
+                .get("agent_run_id").asLong();
+        queue();
+        long child = created(primary, Map.of("agent_run_kind", "ASK", "message", "내 질문"))
+                .get("agent_run_id").asLong();
+        jdbc.update("update agent_runs set parent_agent_run_id = ? where agent_run_id = ?", foreign, child);
+
+        JsonNode item = queue().get(0);
+        assertThat(item.get("agent_run_id").asLong()).isEqualTo(child);
+        assertThat(item.get("history").size()).isZero();
+    }
+
+    @Test
+    void 큐는_성공한_같은_대상_부모까지만_이력을_전달한다() throws Exception {
+        for (String mismatch : List.of("FAILED", "VERSION", "CYCLE")) {
+            long parent = created(primary, Map.of("agent_run_kind", "ASK", "message", "부모 질문"))
+                    .get("agent_run_id").asLong();
+            queue();
+            result(parent, Map.of("status", "SUCCEEDED", "attempt_count", 1, "reply_text", "부모 답"))
+                    .andExpect(status().isOk());
+            long child = created(primary, Map.of("agent_run_kind", "ASK", "message", "새 질문"))
+                    .get("agent_run_id").asLong();
+            jdbc.update("update agent_runs set parent_agent_run_id = ? where agent_run_id = ?", parent, child);
+            if (mismatch.equals("FAILED")) {
+                jdbc.update("update agent_runs set agent_run_status = 'FAILED' where agent_run_id = ?", parent);
+            } else if (mismatch.equals("VERSION")) {
+                jdbc.update("update agent_runs set document_version_id = ? where agent_run_id = ?", version, parent);
+            } else {
+                jdbc.update("update agent_runs set collection_cycle_id = ? where agent_run_id = ?", cycle, parent);
+            }
+            assertThat(queue().get(0).get("history").size()).as(mismatch).isZero();
+            result(child, Map.of("status", "FAILED", "attempt_count", 1)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void 큐는_이력_중간에_다른_대상을_만나면_체인을_끊는다() throws Exception {
+        long first = created(primary, Map.of("agent_run_kind", "ASK", "message", "다른 대상 질문"))
+                .get("agent_run_id").asLong();
+        queue();
+        result(first, Map.of("status", "SUCCEEDED", "attempt_count", 1, "reply_text", "첫 답"))
+                .andExpect(status().isOk());
+        long second = created(primary, Map.of("agent_run_kind", "ASK", "document_version_id", version,
+                "message", "같은 대상 질문", "parent_agent_run_id", first)).get("agent_run_id").asLong();
+        queue();
+        result(second, Map.of("status", "SUCCEEDED", "attempt_count", 1, "reply_text", "두 번째 답"))
+                .andExpect(status().isOk());
+        created(primary, Map.of("agent_run_kind", "ASK", "document_version_id", version,
+                "message", "이어 묻기", "parent_agent_run_id", second));
+        JsonNode history = queue().get(0).get("history");
+        assertThat(history.size()).isEqualTo(1);
+        assertThat(history.get(0).get("message").asString()).isEqualTo("같은 대상 질문");
     }
 
     // ---- 도우미 ------------------------------------------------------------------

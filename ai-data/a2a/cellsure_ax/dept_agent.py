@@ -26,13 +26,17 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
-from . import a2a, departments, tools
+from . import a2a, departments, obs, store, tools
 from .cellsure_api import ApiError, CellSureApi
 from .guardrails import check_claims, check_reason_basis, proposals as real_proposals
 from .engine import run
 
 PORT = int(os.environ.get("AX_DEPT_PORT", 8791))
 BASE_URL = os.environ.get("AX_DEPT_BASE_URL", f"http://127.0.0.1:{PORT}")
+
+# 보류 알림을 받는 쪽은 부서 담당자다. /aggregates·/validation은 경영기획 전용 화면(PlanningOnly)이라 부서가 열 수 없다.
+# 부서가 할 일(파일 올리기·재제출)은 제출 현황 화면에서 한다(design-fe App.tsx). 옛 /cycles/{id}는 FE에 없는 라우트였다.
+HOLD_NOTICE_PATH = "/submissions"
 
 REVISER_TOOLS = {"list_open_submissions", "get_gaps", "get_reasons", "get_review_history", "list_my_pending",
                  "propose_reason_submission"}
@@ -224,12 +228,12 @@ class McpNotifier:
 class DeptAgent:
     """부서 하나 = 부서 Agent 하나. 담당자·원장·Card가 부서마다 다르다."""
 
-    def __init__(self, dept, base_url=BASE_URL, api_factory=CellSureApi, notifier=None):
+    def __init__(self, dept, base_url=BASE_URL, api_factory=CellSureApi, notifier=None, auth=None, db=None):
         self.dept = dept
         self.notifier = notifier
         self.card = card_for(dept, base_url)
         self.api_factory = api_factory
-        self.server = a2a.A2AServer(self.card, self.handle)
+        self.server = a2a.A2AServer(self.card, self.handle, auth=auth, db=db)
 
     def handle_hold(self, task, data):
         """화이트보드 4 → 부서: 집계 보류 알림. 판단할 것이 없어 LLM 없이 코드로 답한다(필요한 곳에만 LLM)."""
@@ -266,7 +270,7 @@ class DeptAgent:
             return None
         return await self._notify_person(
             task, kind="AGGREGATE_HOLD", title=f"회차 {cycle} 집계 보류 — 할 일 {len(todo)}건",
-            message="\n".join(f"{t['ledger_name']}: {t['action']}" for t in todo), link_path=f"/cycles/{cycle}")
+            message="\n".join(f"{t['ledger_name']}: {t['action']}" for t in todo), link_path=HOLD_NOTICE_PATH)
 
     async def notify_draft_ready(self, task, version, status, pending_id=None, proposed_on=None):
         """보완 초안이 확인 대기에 올라갔을 때만 담당자에게 알린다. 초안이 있는 버전으로 안내한다."""
@@ -324,21 +328,31 @@ class DeptAgent:
                                    proposed_on=proposals[-1]["args"]["document_version_id"] if proposals else None)
 
 
-def create_app(depts, base_url=BASE_URL, api_factory=CellSureApi, notify_url=None):
+def create_app(depts, base_url=BASE_URL, api_factory=CellSureApi, notify_url=None, auth=None, db=None):
     notify_url = notify_url or os.environ.get("AX_NOTIFY_URL")   # 예: http://127.0.0.1:8767/mcp (16장)
     agents = [DeptAgent(d, base_url, api_factory,
-                        McpNotifier(notify_url, f"dept-agent/{d['slug']}") if notify_url else None) for d in depts]
+                        McpNotifier(notify_url, f"dept-agent/{d['slug']}") if notify_url else None,
+                        auth=auth, db=db) for d in depts]
     index = lambda r: JSONResponse([a.card for a in agents])
-    return Starlette(routes=[Route("/dept/", index)] +
-                     [Mount(f"/dept/{a.dept['slug']}", app=a.server.app()) for a in agents])
+    # 부서마다 Agent가 따로 있어도 프로세스는 하나다. 헬스체크는 프로세스에 한 번(첫 부서의 저장소를 본다)
+    checks = {"task-store": agents[0].server.tasks.ping} if agents else {}
+    app = Starlette(routes=[Route("/dept/", index), *obs.health_routes("dept-agent", checks)] +
+                    [Mount(f"/dept/{a.dept['slug']}", app=a.server.app()) for a in agents])
+    app.agents = agents
+    return app
 
 
 def main():
     depts = departments.load()
-    print(f"부서 Agent {len(depts)}개: {BASE_URL}/dept/")
+    auth, host = a2a.TokenAuth.from_env(), a2a.bind_host()
+    a2a.check_bind(host, auth)
+    app = create_app(depts, auth=auth, db=store.open_default())
+    recovered = sum(a.server.recover() for a in app.agents)
+    print(f"부서 Agent {len(depts)}개: {BASE_URL}/dept/ (바인드 {host}, 입구 인증 {'켬' if auth else '끔'}, "
+          f"재시작으로 닫은 작업 {recovered}건)")
     for d in depts:
         print(f"  /dept/{d['slug']}/  {departments.display_name(d)}  담당자 {d['user_id'] or '없음'}  원장 {d['ledger_ids']}")
-    uvicorn.run(create_app(depts), host="127.0.0.1", port=PORT)
+    uvicorn.run(obs.wrap(app, "dept-agent"), host=host, port=PORT)
 
 
 if __name__ == "__main__":

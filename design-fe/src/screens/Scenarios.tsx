@@ -1,18 +1,27 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { api, type AggregateView } from '../api/endpoints'
-import type { Scenario, ScenarioDifference } from '../api/schema'
+import type { AggregateValue, Scenario, ScenarioDifference } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Async, Delta, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
-import { AccountSelect, accountsOf, defaultAccount, monthsOf, pick } from './aggregateShared'
+import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsOf, pick } from './aggregateShared'
 
 const PARTS = [
   { key: 'approved_amount', text: '조직 승인분' },
   { key: 'adjustment_amount', text: 'Contingency' },
   { key: 'total_amount', text: '합계' },
 ] as const
+
+const isTyped = (values: AggregateValue[]) => values.some(({ value_type }) => value_type !== undefined)
+
+/** 값 유형이 있는 실서버 응답은 Contingency를 계정 없는 행으로 따로 주고 계정 행 합계에 넣지 않는다(집계 화면과 같은 규칙). */
+const partsOf = (values: AggregateValue[]) => (isTyped(values) ? PARTS.filter((part) => part.key !== 'total_amount') : PARTS)
+
+function partOf(values: AggregateValue[], account: string, month: string, key: (typeof PARTS)[number]['key']) {
+  return isTyped(values) && key === 'adjustment_amount' ? adjustmentOf(values, month) : pick(values, account, month)?.[key]
+}
 
 function composition(aggregate: AggregateView['used_versions'], orgName: (id: string) => string): string {
   return aggregate.filter((u) => u.version).map((u) => `${orgName(u.ledger.organization_id)} v${u.version!.document_version_version_no}`).join(' · ')
@@ -39,10 +48,10 @@ function SaveCurrent({ current, account, cycleId, templateId, reload }: { curren
         <table className="data">
           <thead><tr><th>지금 상태</th>{months.map((m) => <th key={m} className="num">{formatMonth(m)}</th>)}</tr></thead>
           <tbody>
-            {PARTS.map((part) => (
+            {partsOf(current.values).map((part) => (
               <tr key={part.key} className={part.key === 'total_amount' ? 'total' : undefined}>
                 <th scope="row">{part.text}</th>
-                {months.map((m) => <td key={m} className="num">{formatAmount(pick(current.values, account, m)?.[part.key])}</td>)}
+                {months.map((m) => <td key={m} className="num">{formatAmount(partOf(current.values, account, m, part.key))}</td>)}
               </tr>
             ))}
           </tbody>
@@ -64,13 +73,13 @@ function Comparison({ result, account }: { result: ScenarioDifference; account: 
         <table className="data">
           <thead><tr><th>월</th><th>구분</th><th className="num">{result.left.scenario.scenario_name}</th><th className="num">{result.right.scenario.scenario_name}</th><th className="num">차이</th></tr></thead>
           <tbody>
-            {months.flatMap((month) => PARTS.map((part) => (
+            {months.flatMap((month) => partsOf(result.differences).map((part) => (
               <tr key={month + part.key} className={part.key === 'total_amount' ? 'total' : undefined}>
                 <th scope="row">{part.key === 'approved_amount' ? formatMonth(month) : ''}</th>
                 <td>{part.text}</td>
-                <td className="num">{formatAmount(pick(result.left.aggregate.values, account, month)?.[part.key])}</td>
-                <td className="num">{formatAmount(pick(result.right.aggregate.values, account, month)?.[part.key])}</td>
-                <td className="num strong"><Delta value={pick(result.differences, account, month)?.[part.key]} /></td>
+                <td className="num">{formatAmount(partOf(result.left.aggregate.values, account, month, part.key))}</td>
+                <td className="num">{formatAmount(partOf(result.right.aggregate.values, account, month, part.key))}</td>
+                <td className="num strong"><Delta value={partOf(result.differences, account, month, part.key)} /></td>
               </tr>
             )))}
           </tbody>
@@ -102,8 +111,32 @@ export function Scenarios() {
   )
 }
 
+type ScenarioListProps = { scenarios: Scenario[]; picked: string[]; onToggle: (scenario: Scenario) => void }
+
+/** 저장된 시나리오 목록. 비교에 넣을 두 개를 체크로 고른다. */
+function ScenarioList({ scenarios, picked, onToggle }: ScenarioListProps) {
+  const { userName } = useSession()
+  if (scenarios.length === 0) return <Empty title="저장한 시나리오가 없습니다" />
+  return (
+    <div className="table-wrap">
+      <table className="data">
+        <thead><tr><th>비교</th><th>이름</th><th>저장</th></tr></thead>
+        <tbody>
+          {scenarios.map((scenario) => (
+            <tr key={scenario.scenario_id}>
+              <td className="cell-check"><label><input type="checkbox" aria-label={`${scenario.scenario_name} 비교에 넣기`} checked={picked.includes(scenario.scenario_id)} onChange={() => onToggle(scenario)} /></label></td>
+              <th scope="row">{scenario.scenario_name}</th>
+              <td>{userName(scenario.app_user_id)} · {formatDateTime(scenario.scenario_created_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
-  const { templates, userName } = useSession()
+  const { templates } = useSession()
   const [chosenAccount, setAccount] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const state = useAsync(() => Promise.all([api.scenarios(cycleId), api.aggregates(cycleId)]), [cycleId])
@@ -122,22 +155,7 @@ function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
             <div className="two-col">
               <section>
                 <h2 style={{ fontSize: 14, marginBottom: 8 }}>저장된 시나리오</h2>
-                {scenarios.length === 0 ? <Empty title="저장한 시나리오가 없습니다" /> : (
-                  <div className="table-wrap">
-                    <table className="data">
-                      <thead><tr><th>비교</th><th>이름</th><th>저장</th></tr></thead>
-                      <tbody>
-                        {scenarios.map((scenario) => (
-                          <tr key={scenario.scenario_id}>
-                            <td className="cell-check"><label><input type="checkbox" aria-label={`${scenario.scenario_name} 비교에 넣기`} checked={picked.includes(scenario.scenario_id)} onChange={() => toggle(scenario)} /></label></td>
-                            <th scope="row">{scenario.scenario_name}</th>
-                            <td>{userName(scenario.app_user_id)} · {formatDateTime(scenario.scenario_created_at)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                <ScenarioList scenarios={scenarios} picked={picked} onToggle={toggle} />
               </section>
               <section>
                 <h2 style={{ fontSize: 14, marginBottom: 8 }}>현재 상태 저장</h2>

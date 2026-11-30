@@ -11,7 +11,6 @@ max_steps는 모델이 도구를 끝없이 부르는 사고를 막는 안전장�
 
 import argparse
 import json
-import os
 import sys
 
 from openai import OpenAI
@@ -19,7 +18,7 @@ from openai import OpenAI
 from .cellsure_api import CellSureApi
 from .tools import TOOL_SPECS, run_tool
 
-MODEL = os.environ.get("AX_MODEL", "gpt-5.4-mini")
+from .llm import MODEL   # 모델 기본값은 llm.py 한 곳
 
 SYSTEM_PROMPT = """너는 CellSure의 부서 담당자를 돕는 Agent다.
 - CellSure: 부서가 올린 실적·추정 엑셀에서 기준 대비 갭을 찾고, 부서가 갭의 사유(소명)를 쓰면 경영기획이 승인·반려한다.

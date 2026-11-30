@@ -13,7 +13,7 @@ def ts(schema):
     if '$ref' in schema:
         return schema['$ref'].rsplit('/', 1)[-1]
     if 'enum' in schema:
-        return ' | '.join(repr(v).replace("'", '"') if isinstance(v, str) else str(v).lower() for v in schema['enum'])
+        return ' | '.join(repr(v).replace("'", '"') if isinstance(v, str) else 'null' if v is None else str(v).lower() for v in schema['enum'])
     for key in ('oneOf', 'anyOf'):
         if key in schema:
             return ' | '.join(ts(s) for s in schema[key])

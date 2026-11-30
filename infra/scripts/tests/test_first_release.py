@@ -55,6 +55,19 @@ class FirstReleaseTests(unittest.TestCase):
         )
         self.assertEqual([('cellsure-backend', '8080', '/api'), ('cellsure-frontend', '80', '/')], routes)
 
+    @unittest.skipUnless(shutil.which('kubectl'), 'kubectl is required for Kustomize rendering')
+    def test_production_backend_reads_service_keys_from_secret(self):
+        rendered = subprocess.check_output(
+            ['kubectl', 'kustomize', str(PRODUCT / 'production')], text=True, timeout=15,
+        )
+        backend = next(r for r in rendered.split('\n---\n') if 'name: cellsure-backend\n  namespace' in r and 'kind: Deployment' in r)
+        for key in ('CELLSURE_SERVICE_KEYS', 'CELLSURE_NOTIFICATION_SERVICES', 'CELLSURE_AGENT_RUN_SERVICES'):
+            self.assertRegex(
+                backend,
+                rf'- name: {key}\n\s+valueFrom:\n\s+secretKeyRef:\n\s+key: {key}\n\s+name: cellsure-service-keys\n',
+            )
+        self.assertNotRegex(backend, r'- name: CELLSURE_SERVICE_KEYS\n\s+value:')
+
 
 if __name__ == '__main__':
     unittest.main()

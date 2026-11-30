@@ -21,9 +21,10 @@ from agents import (Agent, OpenAIChatCompletionsModel, Runner, ToolGuardrailFunc
 from agents.items import ToolCallItem, ToolCallOutputItem
 from agents.mcp import MCPServer as SdkMCPServer, MCPServerStreamableHttp
 from mcp import Client
-from openai import AsyncOpenAI
 
-from .step02_tool_loop import MODEL, SYSTEM_PROMPT
+from . import llm, obs
+from .llm import MODEL
+from .step02_tool_loop import SYSTEM_PROMPT
 
 set_tracing_disabled(True)   # 실행 기록을 밖으로 보내지 않는다(Gateway 우회 방지)
 
@@ -118,13 +119,14 @@ async def run(question, user_id, max_steps=8, verbose=True, server=None, system_
     guards = [_guardrail(tool_guards)] if tool_guards else None
     if server is None:
         mcp = MCPServerStreamableHttp(
-            params={"url": MCP_URL, "headers": {"X-CellSure-User": str(user_id), "X-CellSure-Agent": agent_name}},
+            params={"url": MCP_URL, "headers": {"X-CellSure-User": str(user_id), "X-CellSure-Agent": agent_name,
+                                                 **obs.outgoing_headers()}},
             tool_filter={"allowed_tool_names": sorted(allowed_tools)} if allowed_tools else None,
             use_structured_content=True, tool_input_guardrails=guards, cache_tools_list=True)
     else:
         mcp = InProcessMCP(server, allowed_tools, tool_input_guardrails=guards)
     agent = Agent(name=agent_name, instructions=system_prompt, mcp_servers=[mcp],
-                  model=OpenAIChatCompletionsModel(model=MODEL, openai_client=AsyncOpenAI()))
+                  model=OpenAIChatCompletionsModel(model=MODEL, openai_client=llm.make_client()))
     await mcp.connect()
     try:
         result = await Runner.run(agent, question, max_turns=max_steps)

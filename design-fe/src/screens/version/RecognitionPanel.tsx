@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import { useSession } from '../../app/session'
 import { issueKindLabel } from '../../domain/codes'
 import type { VersionData } from './useVersionData'
-import type { Jump } from './VersionWorkspace'
+import type { Jump } from './types'
 
 type Props = {
   data: VersionData

@@ -129,3 +129,21 @@ test('내려받은 파일은 이름을 붙여 저장하고, 저장이 시작된 
   expect(revoke).toHaveBeenCalledWith('blob:mock')
   vi.useRealTimers()
 })
+
+test('오류 응답의 details[0].reason을 ApiError.reason으로 읽는다', async () => {
+  globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(reply({ success: false, data: null, error: { code: 'CONFLICT', message: '마감된 회차입니다', details: [{ reason: 'CYCLE_CLOSED' }] } }, 409))
+
+  const error = await request('POST', '/agent-runs', { json: {} }).catch((caught: unknown) => caught)
+
+  expect(error).toBeInstanceOf(ApiError)
+  expect((error as ApiError).reason).toBe('CYCLE_CLOSED')
+  expect((error as ApiError).status).toBe(409)
+})
+
+test('detail이 없거나 이유가 문자열이 아니면 reason은 null이다', async () => {
+  globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(reply({ success: false, data: null, error: { code: 'CONFLICT', message: 'x', detail: { reason: 3 } } }, 409))
+
+  const error = await request('GET', '/x').catch((caught: unknown) => caught)
+
+  expect((error as ApiError).reason).toBeNull()
+})

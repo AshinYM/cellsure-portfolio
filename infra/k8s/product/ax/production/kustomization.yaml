@@ -1,0 +1,10 @@
+# Enable AX after the Secret, the pseudonym list and the image digest exist (README "배포 순서").
+# deploy-time image: kubectl set image or a kustomize `images:` entry with the ECR digest; never a floating tag.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: g1-3
+resources:
+  - ../base
+replicas:
+  - name: cellsure-ax
+    count: 1

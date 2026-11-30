@@ -22,6 +22,7 @@ import jwt
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 
+from . import audit_sink, netconf
 from .cellsure_api import CellSureApi
 
 log = logging.getLogger(__name__)
@@ -61,7 +62,8 @@ class JwtVerifier:
 
     def __init__(self, cfg: OidcConfig):
         self.cfg = cfg
-        self._jwk_client = jwt.PyJWKClient(cfg.jwks_url, cache_keys=True) if cfg.jwks_url else None
+        self._jwk_client = jwt.PyJWKClient(cfg.jwks_url, cache_keys=True, ssl_context=netconf.ssl_context()) \
+            if cfg.jwks_url else None   # 서명 키 주소도 사내 CA 번들을 따른다(C8)
         self._jwks = jwt.PyJWKSet.from_dict(cfg.jwks) if cfg.jwks else None
 
     def _key(self, token):
@@ -151,4 +153,5 @@ def audit(user_id, client, tool, outcome, seconds, path=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    audit_sink.record("mcp", entry)
 

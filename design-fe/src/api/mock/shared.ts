@@ -4,7 +4,7 @@
 export const MOCK_USER_KEY = 'cellsure.mock.user'
 
 /** 목 DB를 이어 가는 sessionStorage 키. 시드 구조가 바뀌면 끝 번호를 올린다. */
-export const MOCK_DB_KEY = 'cellsure.mock.db.v1'
+export const MOCK_DB_KEY = 'cellsure.mock.db.v2'
 
 /** 목은 파일 내용을 읽지 못해 파일 이름으로 합성 시나리오를 고른다. 빈 파일은 손상 파일로 거절된다. */
 export const MOCK_SAMPLES = [

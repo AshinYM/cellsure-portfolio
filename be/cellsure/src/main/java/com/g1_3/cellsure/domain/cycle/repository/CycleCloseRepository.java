@@ -18,6 +18,8 @@ public interface CycleCloseRepository {
 
     Optional<CycleResponse> findForUpdate(@Param("id") long collectionCycleId);
 
+    boolean hasAggregateBlockers(@Param("id") long collectionCycleId);
+
     int close(@Param("id") long collectionCycleId, @Param("actorId") long actorId, @Param("now") OffsetDateTime now);
 
     int reopen(@Param("id") long collectionCycleId, @Param("now") OffsetDateTime now);

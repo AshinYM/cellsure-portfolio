@@ -134,25 +134,25 @@ DECLARE
     missing text[] := ARRAY[]::text[];
 BEGIN
     IF (SELECT count(*) FROM campus_orgs m JOIN organizations o ON o.organization_key = m.org_key) <> 5 THEN
-        missing := missing || '조직 5곳';
+        missing := array_append(missing, '조직 5곳');
     END IF;
     IF (SELECT count(DISTINCT t.template_key) FROM campus_templates c
         JOIN templates t ON t.template_key = c.template_key
         JOIN template_revisions r ON r.template_id = t.template_id AND r.template_revision_status = 'CONFIRMED') <> 3 THEN
-        missing := missing || '첨부1·2·3 확정 양식 개정';
+        missing := array_append(missing, '첨부1·2·3 확정 양식 개정');
     END IF;
     IF (SELECT count(*) FROM campus_orgs m
         JOIN organizations o ON o.organization_key = m.org_key
         JOIN templates t ON t.template_key = 'ATTACHMENT_1'
         JOIN ledgers l ON l.organization_id = o.organization_id AND l.template_id = t.template_id
                       AND l.ledger_planning_year = 2026) <> 5 THEN
-        missing := missing || '첨부1 원장 5개(2026)';
+        missing := array_append(missing, '첨부1 원장 5개(2026)');
     END IF;
     IF NOT EXISTS (SELECT 1 FROM gap_policies) THEN
-        missing := missing || '갭 기준';
+        missing := array_append(missing, '갭 기준');
     END IF;
     IF (SELECT count(*) FROM collection_cycles WHERE collection_cycle_planning_year = 2026) <> 12 THEN
-        missing := missing || '2026 회차 12개';
+        missing := array_append(missing, '2026 회차 12개');
     END IF;
     IF (SELECT count(*) FROM cycle_targets ct
         JOIN collection_cycles c ON c.collection_cycle_id = ct.collection_cycle_id
@@ -161,7 +161,7 @@ BEGIN
         JOIN campus_orgs m ON m.org_key = o.organization_key
         JOIN templates t ON t.template_id = l.template_id AND t.template_key = 'ATTACHMENT_1'
         WHERE c.collection_cycle_planning_year = 2026 AND l.ledger_planning_year = 2026) <> 60 THEN
-        missing := missing || '제출 대상 60개(회차 12 × 원장 5)';
+        missing := array_append(missing, '제출 대상 60개(회차 12 × 원장 5)');
     END IF;
     IF cardinality(missing) > 0 THEN
         RAISE EXCEPTION '등록 결과가 맞지 않아 되돌립니다: %', array_to_string(missing, ', ');

@@ -11,13 +11,12 @@ import argparse
 import asyncio
 import json
 import os
-import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from cellsure_ax import dept_agent, mcp_server, pending, planner_agent
+from cellsure_ax import dept_agent, mcp_server, planner_agent
 from cellsure_ax.guardrails import check_claims, proposals as real_proposals
 from cellsure_ax.step02_tool_loop import MODEL
 
@@ -52,9 +51,8 @@ def comparisons_of(case):
 async def run_case(suite, case):
     fake = FakeCellSure(case)
     user = "eval-dept" if suite == "revise" else "eval-planner"
-    with tempfile.TemporaryDirectory() as tmp, \
-            mock.patch.object(mcp_server, "CellSureApi", fake), \
-            mock.patch.object(pending, "DB_PATH", Path(tmp) / "pending.sqlite"), \
+    # 확인 대기는 가짜 BE가 사례마다 새로 들고 있다(CELL-200 뒤 BE /agent-proposals)
+    with mock.patch.object(mcp_server, "CellSureApi", fake), \
             mock.patch.dict(os.environ, {"CELLSURE_USER_ID": user}):
         started = time.monotonic()
         if suite == "aggregate":

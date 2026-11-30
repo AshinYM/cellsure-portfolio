@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -130,6 +132,20 @@ class PingSettingsServiceTest {
         given(gapContextQueryRepository.findPolicyForCycle(CYCLE_ID)).willReturn(Optional.empty());
 
         assertRejected(new PingSettingsRequest(List.of(), RULES), ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void 경영기획이_아니면_설정을_읽거나_저장할_수_없고_아무것도_바꾸지_않는다() {
+        willThrow(new BusinessException(ErrorCode.FORBIDDEN)).given(userQueryService).requirePlanner(7L);
+
+        assertThatThrownBy(() -> service.settings(CYCLE_ID, 7L)).isInstanceOfSatisfying(BusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        assertThatThrownBy(() -> service.save(CYCLE_ID, 7L,
+                new PingSettingsRequest(List.of(new RecipientRequest(40L, false, 1)), RULES)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        assertThat(primary.isReceivePing()).isTrue();
+        verifyNoInteractions(gapPolicyService, auditEventRepository);
     }
 
     private void assertRejected(PingSettingsRequest request, ErrorCode code) {

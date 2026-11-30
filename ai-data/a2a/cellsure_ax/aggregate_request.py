@@ -20,7 +20,7 @@ def main():
     task = a2a.send_message(PLANNER_AGENT_URL, [
         a2a.text_part(f"회차 {a.collection_cycle_id} 집계를 검토해 주세요."),
         a2a.data_part({"event": "AGGREGATE_REVIEW_REQUESTED", "collection_cycle_id": a.collection_cycle_id}),
-    ])
+    ], sender="경영기획 담당자")
     print(f"Task {task['id'][:8]} 상태 {task['status']['state']}")
     if a.wait:
         task = a2a.wait_task(PLANNER_AGENT_URL, task["id"])

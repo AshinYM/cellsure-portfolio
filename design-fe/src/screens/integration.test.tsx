@@ -80,3 +80,53 @@ test('전사 집계는 값 유형이 있는 응답에서 승인 추정과 월별
     response.mockRestore()
   }
 })
+
+test('전사 집계의 조직별 금액은 값 유형이 섞인 응답에서 추정 행만 쓴다', async () => {
+  const server = installMockServer()
+  const original = api.aggregates
+  const spy = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => {
+    const aggregate = await original(id)
+    const plans = (aggregate.organization_values ?? []).map((v) => ({ ...v, value_type: 'PLAN' as const, approved_amount: '987654' }))
+    return { ...aggregate, organization_values: [...plans, ...(aggregate.organization_values ?? [])] }
+  })
+  try {
+    renderApp('/aggregates', 'u-p1', server)
+    await screen.findByRole('rowheader', { name: '조정 후 전사 추정' })
+    expect(screen.queryByText(/987,654/)).toBeNull()
+  } finally {
+    spy.mockRestore()
+  }
+})
+
+test('시나리오 비교는 값 유형이 있는 응답에서 계정 없는 Contingency 행을 읽는다', async () => {
+  const typed = (approved: string, adjustment: string) => [
+    { period_month: '2026-04', account_key: '외주용역비', value_type: 'ESTIMATE', approved_amount: approved, adjustment_amount: null, total_amount: approved },
+    { period_month: '2026-04', account_key: null, value_type: null, approved_amount: null, adjustment_amount: adjustment, total_amount: adjustment },
+  ]
+  const original = api.scenarioComparison
+  const spy = vi.spyOn(api, 'scenarioComparison').mockImplementation(async (left, right) => {
+    const result = await original(left, right)
+    return {
+      left: { ...result.left, aggregate: { ...result.left.aggregate, values: typed('110', '100') } },
+      right: { ...result.right, aggregate: { ...result.right.aggregate, values: typed('120', '130') } },
+      differences: [
+        { period_month: '2026-04', account_key: '외주용역비', value_type: 'ESTIMATE', approved_amount: '10', adjustment_amount: null, total_amount: '10' },
+        { period_month: '2026-04', account_key: null, value_type: null, approved_amount: null, adjustment_amount: '30', total_amount: '30' },
+      ],
+    }
+  })
+  try {
+    renderApp('/scenarios')
+    await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
+    fireEvent.change(screen.getByLabelText('계정'), { target: { value: '외주용역비' } })
+    fireEvent.click(screen.getByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
+    fireEvent.click(screen.getByLabelText('S2 11-08 시점(예시) 비교에 넣기'))
+
+    const contingency = (await screen.findByText('130')).closest('tr')!
+    expect(within(contingency).getByText('Contingency')).toBeTruthy()
+    expect(within(contingency).getByText('100')).toBeTruthy()
+    expect(within(contingency).getByText('+30')).toBeTruthy()
+  } finally {
+    spy.mockRestore()
+  }
+})

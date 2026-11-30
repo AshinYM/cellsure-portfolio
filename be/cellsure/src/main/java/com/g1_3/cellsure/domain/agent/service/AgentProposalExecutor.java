@@ -100,7 +100,7 @@ public class AgentProposalExecutor {
                 long cycleId = ProposalPayloads.requireLong(p, "collection_cycle_id");
                 if (ProposalPayloads.CONFIRM.equals(p.get("decision").asString())) {
                     // 집계 확정 = 실제 회차 마감(PingPong 계약 B). 이미 마감이면 409 → FAILED 행으로 남는다.
-                    CycleResponse closed = cycleCloseService.close(actorId, cycleId, null, AGGREGATE_CLOSE_REASON);
+                    CycleResponse closed = cycleCloseService.closeForAggregate(actorId, cycleId, AGGREGATE_CLOSE_REASON);
                     out.put("collection_cycle_id", closed.collectionCycleId());
                     out.put("collection_cycle_status", closed.collectionCycleStatus());
                 } else {

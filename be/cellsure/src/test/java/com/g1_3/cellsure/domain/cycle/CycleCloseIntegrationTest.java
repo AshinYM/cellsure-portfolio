@@ -127,6 +127,16 @@ class CycleCloseIntegrationTest {
     }
 
     @Test
+    void 부서_사용자는_마감된_회차를_재개할_수_없다() throws Exception {
+        close(planner, 1, "마감").andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/cycles/" + cycle + "/reopen").with(loggedIn(member)).with(csrf())
+                        .contentType("application/json").content(body(2, "재개")))
+                .andExpect(status().isForbidden());
+        assertThat(statusOf()).isEqualTo("CLOSED");
+    }
+
+    @Test
     void 열린_회차는_재개할_수_없다() throws Exception {
         mockMvc.perform(post("/api/v1/cycles/" + cycle + "/reopen").with(loggedIn(planner)).with(csrf())
                         .contentType("application/json").content(body(1, "재개")))

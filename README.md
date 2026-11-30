@@ -69,7 +69,7 @@ DB는 `127.0.0.1:15432`에서 실행됩니다. 작업 후 `python3 infra/dev/man
 
 ## 협업 규칙
 
-[파트별 브랜치 안내](docs/branch-workflow.md)에 따라 프론트·AI/Data·백엔드는 작업 브랜치 → 파트 통합 브랜치(`frontend`·`ai-data`·`backend`) → `main` 순서로 PR을 작성합니다. 인프라는 기존 작업 브랜치 → `main` 방식을 유지합니다. 리뷰·보안 기준은 [협업 방법](CONTRIBUTING.md)을 따릅니다.
+[파트별 브랜치 안내](docs/branch-workflow.md)에 따라 프론트·AI/Data·백엔드·모바일은 작업 브랜치 → 파트 통합 브랜치(`frontend`·`ai-data`·`backend`·`mobile`) → `main` 순서로 PR을 작성합니다. 인프라 작업 브랜치의 PR 대상은 `main`입니다. 리뷰·보안 기준은 [협업 방법](CONTRIBUTING.md)을 따릅니다.
 
 커밋 전 [Git 커밋 컨벤션](docs/git-commit-convention.md)을 확인합니다.
 
