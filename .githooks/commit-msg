@@ -8,7 +8,7 @@ import sys
 
 TYPES = "feat|fix|docs|style|refactor|perf|test|ci|build|chore|revert"
 # 새 scope는 팀 합의 후 docs/git-commit-convention.md와 이 목록에 함께 추가한다.
-SCOPES = "parser|normalize|version|agent|eval|api|web|infra|data"
+SCOPES = "parser|normalize|version|agent|eval|api|web|mobile|infra|data"
 TITLE_RE = re.compile(rf"^({TYPES})(\(({SCOPES})\))?!?: (?P<desc>\S.*)$")
 MAX_TITLE_LEN = 50
 SKIP_PREFIXES = ("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")

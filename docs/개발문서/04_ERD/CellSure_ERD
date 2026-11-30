@@ -5,7 +5,7 @@
 [ERD 그림 PNG](CellSure_ERD_image.png) · [SVG](CellSure_ERD_image.svg) · [README](CellSure_ERD_README) · [생성도구](생성도구/)
 
 
-11/27 디버깅 통합 브랜치의 Flyway V1~V3에는 총 **33개 테이블**이 있다. 아래 32개 테이블의 논리 설계·그림에 더해 CELL-200의 `agent_proposals`가 적용된다. [구현 기준인 V3 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/V3__agent_proposals.sql)에서 실제 컬럼·제약을 확인한다.
+11/30 통합 기준의 Flyway V1~V5에는 총 **38개 업무 테이블**이 있다. 아래 초기 논리 설계와 그림은 32개 테이블을 설명한다. 현행 컬럼·제약은 [BE Flyway 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/)을 따른다.
 
 ## 11/16 판정 정책 정렬 (수정요청 AD-01~16·GD-26)
 
