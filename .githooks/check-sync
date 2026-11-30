@@ -24,7 +24,7 @@ import time
 
 REMOTE = "origin"
 BASE_BRANCH = "main"
-PART_BRANCHES = ("frontend", "backend", "ai-data", "ai-analysis", "ai-a2a")
+PART_BRANCHES = ("frontend", "backend", "ai-data", "ai-analysis", "ai-a2a", "mobile")
 TRACK_PARENT = {"ai-analysis": "ai-data", "ai-a2a": "ai-data"}  # 트랙은 main 변경을 ai-data를 거쳐 받는다(AGENTS.md 9장)
 TRACK_ALIASES = {"analysis": "ai-analysis", "a2a": "ai-a2a"}  # 작업 브랜치명에 쓰는 트랙 약칭
 # AGENTS.md 9장 브랜치명 규칙(타입/CELL-번호-파트-작업명)에서 파트를 읽는다. 규칙 밖 이름은 main만 비교한다.

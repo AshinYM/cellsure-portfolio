@@ -55,6 +55,9 @@ class CommitMsgTest(RepoTestCase):
     def test_accepts_convention_title(self):
         self.assertEqual(self.commit("feat(parser): 병합 머리글 인식 추가").returncode, 0)
 
+    def test_accepts_mobile_scope(self):
+        self.assertEqual(self.commit("feat(mobile): 제안 확인 화면 추가").returncode, 0)
+
     def test_accepts_breaking_change_and_body(self):
         msg = "feat(api)!: 버전 조회 응답 필드명 변경\n\nBREAKING CHANGE: 필드명 변경\n[skip ci]"
         self.assertEqual(self.commit(msg).returncode, 0)
@@ -349,6 +352,21 @@ class SyncCheckTest(unittest.TestCase):
         result = self.check()
         self.assertIn("origin/frontend", result.stdout)
         self.assertNotIn("origin/main", result.stdout)
+
+    def test_mobile_work_branch_compares_with_mobile(self):
+        self.start_part_work("feat/CELL-216-mobile-app", "mobile")
+        self.push_from_other(branch="mobile")
+        result = self.check()
+        self.assertEqual(re.findall(r"^\[sync\] (origin/\S+)에 ", result.stdout, re.MULTILINE),
+                         ["origin/mobile"])
+
+    def test_mobile_integration_branch_suggests_fast_forward_and_sync_pr(self):
+        self.start_part_work("mobile", "mobile")
+        self.push_from_other(branch="mobile")
+        self.push_from_other()
+        result = self.check()
+        self.assertIn("git pull --ff-only origin mobile", result.stdout)
+        self.assertIn("main → mobile", result.stdout)
 
     def test_ai_data_and_track_work_branches_compare_the_expected_remote(self):
         for part in ("ai-analysis", "ai-a2a", "ai-data"):
