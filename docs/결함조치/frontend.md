@@ -371,3 +371,13 @@
 - 해결방법 제안: 원장 기준 `latestVersion` 대신 제출 대상 기준 조회를 두 곳에 쓴다.
 - 실제 해결방법: `latestVersionOfTarget`을 추가해 두 조회에서 쓴다. 원장 계보용 `latestVersion`은 업로드의 직전 버전 찾기에만 남겼다.
 - 검증 결과: 다른 회차 대상에 업로드한 뒤 이번 회차 갭 분석에 그 버전이 섞이지 않는지 보는 시험을 먼저 써서 실패(RED)를 확인했고 수정 후 통과했다. `npm run test:ci`는 마지막에 전체로 다시 돌린다. 실제 BE 브라우저 E2E는 하지 않았다(CELL-147 E2E는 별도 남음).
+
+## 2026-11-30 · FE · 프로덕션 빌드의 500KB 초과 청크 경고
+- 관련 ID: 11/27 인계(번들 708KB 청크 경고)
+- 발생 현상: `npm run build`가 `index-*.js` 708.52KB(gzip 227KB) 청크로 "Some chunks are larger than 500 kB" 경고를 냈다. 소스맵으로 보니 진입 청크의 대부분이 Astryx 코어와 react-dom이었다. 화면은 이미 라우트 단위로 지연 로딩이라 화면 코드가 원인이 아니었다.
+- 대상: `design-fe/vite.config.ts`
+- 목적: 새 의존성 없이 경고를 없애고 변하지 않는 라이브러리를 별도 파일로 캐시한다.
+- 원래 의도한 결과: 빌드 경고가 없고 모든 청크가 500KB 미만이다.
+- 해결방법 제안: Vite 8(rolldown)의 `build.rolldownOptions.output.codeSplitting.groups`로 React와 Astryx를 떼고, Astryx는 `maxSize`로 나눈다.
+- 실제 해결방법: `react-vendor`(약 219KB)와 `astryx-vendor`(450KB 이하 17개 조각)로 나누었다. 진입 `index-*.js`는 약 43KB가 되었다. `chunkSizeWarningLimit`을 올려 경고만 숨기지 않았다.
+- 검증 결과: `npm run build` 통과, "larger than 500 kB" 경고 없음, 최대 청크 약 219KB. 브라우저에서 실제로 화면을 열어 본 확인은 하지 않았다.
