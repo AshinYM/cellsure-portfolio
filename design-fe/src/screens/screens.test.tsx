@@ -76,15 +76,15 @@ test('소명할 갭이 없는 반려 행은 새 버전 올리기만 준다', asy
   expect(within(row).getByRole('link', { name: '새 버전 올리기' })).toBeTruthy()
 })
 
-test('경영기획이 직접 올린 파일에는 수동 Ping 단추가 꺼지고 이유를 보인다', async () => {
+test('경영기획이 직접 올린 파일도 자동 Ping처럼 수동 Ping을 보낼 수 있다', async () => {
   const server = installMockServer()
   const id = versionId(server, 'led-a', 3)
   server.db.versions = server.db.versions.map((v) => (v.document_version_id === id ? { ...v, app_user_id: 'u-p1' } : v))
   renderApp('/submissions', 'u-p1', server)
 
   const ping = await screen.findByRole('button', { name: '소명 요청 Ping' }) as HTMLButtonElement
-  expect(ping.disabled).toBe(true)
-  expect(within(rowOf('ORG-A')).getByText(/본인이 올린 파일은 Ping을 보낼 수 없습니다/)).toBeTruthy()
+  expect(ping.disabled).toBe(false)
+  expect(within(rowOf('ORG-A')).queryByText(/본인이 올린 파일은 Ping을 보낼 수 없습니다/)).toBeNull()
 })
 
 test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될 버전을 미리 알린다', async () => {
@@ -720,7 +720,7 @@ test('Google로 로그인은 백엔드의 로그인 시작 주소로 간다', as
   localStorage.setItem(MOCK_USER_KEY, 'nobody')
   render(<SessionProvider><p>업무 화면</p></SessionProvider>)
 
-  expect((await screen.findByRole('link', { name: 'Google로 로그인' })).getAttribute('href')).toBe('/api/v1/auth/google')
+  expect((await screen.findByRole('link', { name: 'Google로 로그인' })).getAttribute('href')).toBe('/api/v1/auth/google?return_to=%2F')
   expect(screen.queryByLabelText('목 사용자 전환')).toBeNull()
 })
 

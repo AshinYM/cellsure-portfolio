@@ -59,7 +59,8 @@ test('Google 로그인이 실패하고 돌아오면 실패 이유와 다시 시�
   // Assert
   expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
   expect(screen.getByRole('alert').textContent).toContain('Google 로그인에 실패했습니다')
-  expect(screen.getByRole('link', { name: 'Google로 다시 로그인' })).toBeTruthy()
+  const retry = screen.getByRole('link', { name: 'Google로 다시 로그인' })
+  expect(new URL(retry.getAttribute('href')!, window.location.origin).searchParams.get('return_to')).toBe('/')
 })
 
 test('처음 로그인 화면에는 실패 안내를 보이지 않는다', async () => {
@@ -68,4 +69,20 @@ test('처음 로그인 화면에는 실패 안내를 보이지 않는다', async
   expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
+})
+
+
+test('비로그인으로 연 업무 경로와 쿼리·선택 위치를 로그인 시작에 전달한다', async () => {
+  window.history.pushState({}, '', '/agent?proposal=42#detail')
+  renderApp('/agent?proposal=42', '')
+  const link = await screen.findByRole('link', { name: 'Google로 로그인' })
+  expect(new URL(link.getAttribute('href')!, window.location.origin).searchParams.get('return_to')).toBe('/agent?proposal=42#detail')
+})
+
+
+test('로그인 실패 뒤 다시 시도할 때 서버가 돌려준 원래 경로를 전달한다', async () => {
+  window.history.pushState({}, '', '/?login=failed&return_to=%2Faggregates%3Faccount%3Dtest')
+  renderApp('/', '')
+  const link = await screen.findByRole('link', { name: 'Google로 다시 로그인' })
+  expect(new URL(link.getAttribute('href')!, window.location.origin).searchParams.get('return_to')).toBe('/aggregates?account=test')
 })

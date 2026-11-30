@@ -385,3 +385,23 @@
 - 해결방법 제안: `UploadService`와 `WorkbookLoadService`의 실행 순서에 맞춰 문서의 응답 설명과 예시를 갱신한다.
 - 실제 해결방법: 파일 해석·정규화와 버전·파싱 결과 적재를 201 이전으로 정리하고 예시의 `parse_run_status`를 `SUCCEEDED`로 맞췄다.
 - 검증 결과: `UploadService.upload`의 적재·후속 갭 계산·응답 순서와 `WorkbookLoadService.store`의 성공 상태 저장을 정적으로 대조했다. 이 문서 작업에서 앱 업로드는 재실행하지 않았다.
+
+## 2026-11-30 · BE1 · CELL-217 Agent 부모 이력 대상 필터
+- 관련 ID: CELL-217, API-AX-10, UI-16
+- 발생 현상: findHistory가 같은 요청자 조건만 검사해 실패한 부모와 다른 버전·회차의 부모 대화까지 실행 맥락에 포함했다.
+- 대상: be/cellsure/src/main/resources/mapper/agent/AgentRunRepository.xml
+- 목적: 현재 실행과 같은 대상의 성공한 대화만 이전 맥락으로 제공
+- 원래 의도한 결과: 같은 요청자의 SUCCEEDED 부모만 읽고 대상 버전·회차가 달라지면 체인을 중단한다.
+- 해결방법 제안: 재귀 쿼리의 첫 부모와 후속 부모 모두에 성공 상태·null 안전한 대상 일치 조건 추가
+- 실제 해결방법: requester와 함께 document_version_id·collection_cycle_id를 재귀에 전달하고 IS NOT DISTINCT FROM으로 비교했다. 실패 상태나 대상 불일치에서 부모 체인을 중단한다.
+- 검증 결과: 실제 PostgreSQL 회귀 시험 RED 확인 후 AgentRunIntegrationTest 통과. 전체 BE 시험·커버리지·JAR 빌드 통과(최종 집계는 PR 본문 참조). 외부 API·DB 스키마 변경 없음.
+
+## 2026-11-30 · BE1 · CELL-217 로그인 후 원래 업무 경로 복귀
+- 관련 ID: CELL-217, UI-01, FR-M8-01, API-AUTH-01·02
+- 발생 현상: 비로그인으로 알림·업무 URL을 열어도 Google 로그인 성공 후 항상 루트로 이동해 원래 대상이 사라졌다.
+- 대상: global/auth/{SecurityConfig,MobileLoginHandlers,WebLoginRedirectFilter}
+- 목적: 로그인 성공 후 사용자가 열었던 업무 화면으로 복귀
+- 원래 의도한 결과: 같은 출처의 상대 경로만 보관·복원하며 외부 주소와 위험한 인코딩은 루트로 대체한다.
+- 해결방법 제안: 로그인 시작의 return_to 쿼리를 OAuth 리다이렉트 전에 검증해 세션에 저장하고 성공 때 소비한다.
+- 실제 해결방법: / 시작 상대 경로만 허용하고 //·스킴·백슬래시·제어문자·잘못된 URI와 인코딩 우회를 거부했다. 성공·실패 때 세션 값을 소비하고 실패 시 검증한 경로를 재시도 URL에 전달한다. 모바일 딥링크 인증은 기존 동작을 유지한다.
+- 검증 결과: RED(필터 미구현) 확인 뒤 복귀·세션 소비·외부 주소·스킴·백슬래시·인코딩·실패 재시도 시험 및 실제 보안 필터 연결 시험 통과. BE 전체 test·jacocoTestReport·bootJar 통과. 실제 Google 인증은 미실행.

@@ -157,28 +157,30 @@ class A2AServer:
     def send(self, msg):
         task = {"kind": "task", "id": uuid.uuid4().hex, "contextId": msg.get("contextId") or uuid.uuid4().hex,
                 "status": {"state": "submitted", "timestamp": now()}, "artifacts": [], "history": [msg]}
-        self.live[task["id"]] = task
         self.tasks.put(task)
+        self.live[task["id"]] = task
         job = asyncio.create_task(self._run(task, msg, obs.current_trace_id()))   # 응답은 바로 돌려주고 일은 뒤에서 한다
         self.background.add(job)
         job.add_done_callback(self.background.discard)
         return task
 
     async def _run(self, task, msg, trace_id=None):
-        with obs.trace(trace_id):
-            set_state(task, "working")
-            self.tasks.put(task)
-            try:
-                await self.handler(task, msg)
-            except Exception as e:  # 상대 Agent가 원인을 볼 수 있게 failed 상태와 메시지로 남긴다
-                set_state(task, "failed", f"{type(e).__name__}: {e}")
-                obs.log("a2a", "task_failed", level="warn", task=task["id"], error=type(e).__name__)
-            else:
-                if task["status"]["state"] not in TERMINAL:
-                    set_state(task, "completed")
-            self.tasks.put(task)
+        try:
+            with obs.trace(trace_id):
+                set_state(task, "working")
+                self.tasks.put(task)
+                try:
+                    await self.handler(task, msg)
+                except Exception as e:  # 상대 Agent가 원인을 볼 수 있게 failed 상태와 메시지로 남긴다
+                    set_state(task, "failed", f"{type(e).__name__}: {e}")
+                    obs.log("a2a", "task_failed", level="warn", task=task["id"], error=type(e).__name__)
+                else:
+                    if task["status"]["state"] not in TERMINAL:
+                        set_state(task, "completed")
+                self.tasks.put(task)
+                await asyncio.to_thread(self._record_reply, task, msg)
+        finally:
             self.live.pop(task["id"], None)
-            await asyncio.to_thread(self._record_reply, task, msg)
 
     def _record_reply(self, task, msg):
         """끝낸 말을 BE 대화에 남긴다. 대화방은 받은 메시지의 버전·회차다."""

@@ -13,7 +13,7 @@ info:
     2026-11-26 PM 결정 — Q-T3·C-05 안 A 채택. 분석 RAG는 기본으로 승인본만 조회한다. 경영기획이 버전을 지정해 비교하거나 소명 검증(FR-M6-14)을 할 때만 미승인·반려본을 조회하고 [미승인]·[반려]를 표시한다. E4 F8 연간 반복 원인·내년 계획 제언은 본 범위다. 고도화 질의의 전송 계약은 API 명세 부록 7.1·7.2에서 다룬다.
     2026-11-26 — Agent 제안 확정 이벤트 서비스 전용 조회(API-AX-06, CELL-200 Q4, PM 승인) 추가.
     2026-11-27 — CELL-206 복수 리마인드 일수, CELL-139 책임 정·부 전송값, 파서 경고 15종과 API-QA-01 현재 쿼리 처리 범위를 반영.
-    2026-11-30 — 로그아웃(API-AUTH-08, POST /auth/logout, PM 요청) 추가.
+    2026-11-30 — 로그아웃(API-AUTH-08, POST /auth/logout, PM 요청) 추가. API-AUTH-01 선택 쿼리 return_to 및 API-AUTH-02 성공·실패 Location 복귀 경로 반영(CELL-217, PR #500).
 servers:
 - url: /api/v1
 paths:
@@ -23,9 +23,9 @@ paths:
       summary: Google 로그인 시작
       description: '미인증 진입
 
-        상태 변화: 조회 전용. 업무 상태 변경 없음.
+        상태 변화: 선택 쿼리 return_to가 있으면 같은 출처 상대 경로(단일 /로 시작, //·스킴·authority·백슬래시·제어문자·잘못된 URI/인코딩 제외)만 검증해 세션에 보관하고(유효하지 않거나 생략하면 /), return_to가 전달되면 기존 모바일 로그인 세션 표시를 해제한다. 업무 상태 변경 없음.
 
-        OAuth state와 반환 경로를 검증한다(CELL-133).'
+        OAuth state와 반환 경로를 검증한다(CELL-133·217, PR #500).'
       tags:
       - AUTH
       x-api-id: API-AUTH-01
@@ -41,7 +41,15 @@ paths:
       x-authentication: Google OAuth 응답 검증 또는 미인증 진입
       x-erd-tables:
       - app_users
-      parameters: []
+      parameters:
+      - name: return_to
+        in: query
+        required: false
+        schema:
+          type: string
+          description: 로그인 후 복귀할 같은 출처 상대 경로(경로·쿼리·해시). 단일 /로 시작해야 하며 //·스킴·authority·백슬래시·제어문자·잘못된 URI/인코딩 우회는 /로 대체
+          x-erd: 파생·전송 전용(저장 컬럼 없음)
+        description: 로그인 후 복귀할 같은 출처 상대 경로(경로·쿼리·해시). 단일 /로 시작해야 하며 //·스킴·authority·백슬래시·제어문자·잘못된 URI/인코딩 우회는 /로 대체
       responses:
         '302':
           description: 검증된 로그인 이동 경로로 전환
@@ -98,7 +106,7 @@ paths:
       summary: Google 로그인 결과 처리
       description: 'Google 인증 응답 검증
 
-        상태 변화: Google 검증 후 app_users 식별·최초 계정 기록, 서버 세션 생성. 신규 계정은 UNASSIGNED이며 최초 로그인에서 운영 설정 목록과 일치하는 Google 확인 이메일에만 PLANNER를 부여해 감사 기록을 남긴다(CELL-133).
+        상태 변화: Google 검증 후 app_users 식별·최초 계정 기록, 서버 세션 생성. 신규 계정은 UNASSIGNED이며 최초 로그인에서 운영 설정 목록과 일치하는 Google 확인 이메일에만 PLANNER를 부여해 감사 기록을 남긴다(CELL-133). 세션에 보관된 웹 복귀 경로(return_to)는 콜백 처리 시 한 번 소비하고 제거한다(PR #500).
 
         미지정 계정은 현재 사용자(/me)를 조회할 수 있으며 업무 API 접근은 제한된다. 운영 초기 역할 부여는 CELL-148·149에서 검증한다. 운영 인증 한도는 TBD(D-25)다.'
       tags:
@@ -140,7 +148,7 @@ paths:
           description: 검증된 로그인 이동 경로로 전환
           headers:
             Location:
-              description: '로그인 성공 시 /, 실패 시 /?login=failed. state 검증 필수.'
+              description: '웹 로그인 성공 시 세션에 보관된 검증 상대 경로(없거나 /이면 기본 /), 실패 시 /?login=failed(복귀 경로가 /가 아니면 &return_to=<URL인코딩 경로> 포함). 모바일 로그인(API-AUTH-09)은 기존 cellsure://auth 딥링크 유지. state 검증 필수.'
               schema:
                 type: string
         '400':
@@ -3704,9 +3712,9 @@ paths:
     post:
       operationId: apiNt01
       summary: 책임 정·부 수동 Ping 요청
-      description: '경영기획 담당자: 전체. 업로더 본인의 수동 Ping은 MVP 미지원(D-20).
+      description: '경영기획 담당자: 전체(경영기획이 직접 올린 파일도 자동 Ping과 동일하게 발송 가능, 11/30 PM 결정·PR #497).
 
-        상태 변화: 해당 버전 조직의 responsibility·receive_ping 배정 확인 후 notifications 요청 기록. 중복 방지: 서버가 document_version_id + 수신자 app_user_id + 알림 종류로 notification_idempotency_key를 만들어 UNIQUE로 막고, 같은 키가 있으면 새 행·메일 없이 기존 알림을 200으로 돌려준다. 클라이언트는 키를 보내지 않는다. 실제 발송 성공과 요청 수락 구분; 이 API는 발송 요청(PENDING)만 기록하고 실제 전달은 AX 사내 알림 MCP가 한다(API-NT-04·05).
+        상태 변화: 해당 버전 조직의 responsibility·receive_ping 배정 확인 후 notifications 요청 기록. 자동 Ping과 같은 순서로 처음 기준 초과 비교 ID를 gap_comparison_id에 기록한다(기준 초과 갭 없으면 409 DECISION_REQUIRED, D-10). 받을 사람이 0명이면 수동 Ping은 400 INVALID_REQUEST를 유지하고 자동 Ping은 업로드를 실패시키지 않고 경고 로그를 남긴다(11/30 PM 결정·PR #497). 중복 방지: 서버가 document_version_id + 수신자 app_user_id + 알림 종류로 notification_idempotency_key를 만들어 UNIQUE로 막고, 같은 키가 있으면 새 행·메일 없이 기존 알림을 200으로 돌려준다. 클라이언트는 키를 보내지 않는다. 실제 발송 성공과 요청 수락 구분; 이 API는 발송 요청(PENDING)만 기록하고 실제 전달은 AX 사내 알림 MCP가 한다(API-NT-04·05).
         자동 Ping은 두 종류 초과 갭을 내부 처리하며 별도 공개 API 없음.
 
         미결: 첨부1만. 같은 버전 재발송 허용(키에 날짜 포함 여부)·기준 미만 수동 Ping·트리거·묶음·재시도 TBD(D-10), 본문 링크만은 제안 TBD(Q-T5).'
@@ -3750,7 +3758,7 @@ paths:
                 error: null
                 meta: {}
         '400':
-          description: INVALID_REQUEST
+          description: INVALID_REQUEST (수신 가능 책임 정·부 0명 포함)
           content:
             application/json:
               schema:
@@ -3774,7 +3782,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT 또는 DECISION_REQUIRED (업로더 본인의 수동 Ping MVP 미지원 등)
+          description: CONFLICT(마감 회차의 error.details[0].reason=CYCLE_CLOSED 등) 또는 DECISION_REQUIRED (기준 초과 갭 없는 수동 Ping 등, D-10)
           content:
             application/json:
               schema:
@@ -12031,7 +12039,7 @@ components:
               message: 파싱 또는 출력 실패. 정상 완료와 구별
             meta: {}
     DECISION_REQUIRED:
-      description: 필요 업무 규칙 미결 또는 업로더 본인의 수동 Ping·소명 정리 MVP 미지원(D-20)
+      description: 필요 업무 규칙 미결 또는 업로더 본인의 소명 정리 MVP 미지원(D-20)
       content:
         application/json:
           schema:
@@ -12041,7 +12049,7 @@ components:
             data: null
             error:
               code: DECISION_REQUIRED
-              message: 필요 업무 규칙 미결 또는 업로더 본인의 수동 Ping·소명 정리 MVP 미지원(D-20)
+              message: 필요 업무 규칙 미결 또는 업로더 본인의 소명 정리 MVP 미지원(D-20)
             meta: {}
     INTERNAL_ERROR:
       description: 내부 처리 실패. 민감 상세 미노출

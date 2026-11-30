@@ -17,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
 import com.g1_3.cellsure.domain.mobile.service.MobileAuthService;
@@ -35,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class SecurityConfig {
 
     static final String AUTH_BASE = "/api/v1/auth";
-    /** 로그인 성공·실패 뒤 돌아갈 FE 경로. 외부 주소로 보내지 않도록 고정 경로만 쓴다. */
+    /** 복귀 경로가 없거나 잘못됐을 때의 FE 기본 경로. */
     static final String AFTER_LOGIN = "/";
     static final String AFTER_LOGIN_FAILURE = "/?login=failed";
     /** 앱 로그인 코드 교환·개발용 토큰(CELL-216). 세션 쿠키를 쓰지 않는다. */
@@ -134,6 +135,7 @@ public class SecurityConfig {
         if (users != null) {
             http.addFilterAfter(new DeletedUserSessionFilter(users, jsonMapper), AnonymousAuthenticationFilter.class);
         }
+        http.addFilterBefore(new WebLoginRedirectFilter(), OAuth2AuthorizationRequestRedirectFilter.class);
         return http.build();
     }
 

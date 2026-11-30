@@ -228,7 +228,7 @@ test('끝난 요청에 이어 묻으면 이전 요청 번호와 대상을 이어
 
   fireEvent.click(screen.getByRole('button', { name: '이어 묻기' }))
   const next = await screen.findByRole('form', { name: 'Agent에게 요청' })
-  expect(within(next).getByText(/이어 묻는 중/)).toBeTruthy()
+  expect(await within(next).findByText(/이어 묻는 중/)).toBeTruthy()
   expect(within(next).getByRole<HTMLSelectElement>('combobox', { name: '요청 종류' }).value).toBe('REVISE_REASON')
   await within(next).findByRole('option', { name: /v3/ })
   fireEvent.change(within(next).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '더 짧게' } })
@@ -237,8 +237,9 @@ test('끝난 요청에 이어 묻으면 이전 요청 번호와 대상을 이어
   await waitFor(() => expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ agent_run_kind: 'REVISE_REASON', parent_agent_run_id: 'agent-run-1', message: '더 짧게' })))
 })
 
-test('실패한 요청은 이유를 알리고 다시 이어 물을 수 있다', async () => {
+test('실패한 요청은 이유를 알리고 부모 이력 없이 다시 요청할 수 있다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
+  const create = vi.spyOn(api, 'createAgentRun')
   renderApp('/agent', 'u-p1')
   const form = await openRunTab()
   fireEvent.change(within(form).getByRole('combobox', { name: '요청 종류' }), { target: { value: 'ASK' } })
@@ -251,7 +252,13 @@ test('실패한 요청은 이유를 알리고 다시 이어 물을 수 있다', 
   const alert = await screen.findByText(/Agent가 응답하지 못했습니다/)
   expect(alert.closest('[role="alert"]')).toBeTruthy()
   expect(screen.getByText(/AGENT_UNAVAILABLE/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: '이어 묻기' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '이어 묻기' }))
+  const next = await screen.findByRole('form', { name: 'Agent에게 요청' })
+  expect(within(next).getByText(/새 질문으로 요청/)).toBeTruthy()
+  fireEvent.change(within(next).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '다시 조회해 줘' } })
+  fireEvent.click(within(next).getByRole('button', { name: '요청 보내기' }))
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2))
+  expect(create.mock.calls[1][0].parent_agent_run_id).toBeUndefined()
 })
 
 test('마감된 회차에 집계 검토를 요청하면 마감 안내가 나온다', async () => {
@@ -310,4 +317,35 @@ test('요청이 하나도 없으면 시작 방법을 안내한다', async () => 
   renderApp('/agent', 'u-b2')
   await openRunTab()
   expect(await screen.findByText('아직 보낸 요청이 없습니다')).toBeTruthy()
+})
+
+
+test('이어 묻기의 이전 버전이 최신 목록에서 빠지면 대상을 직접 고르기 전에는 보내지 않는다', async () => {
+  const server = renderApp('/agent', 'u-a1')
+  const form = await openRunTab()
+  await within(form).findByRole('option', { name: /v3/ })
+  const version = within(form).getByRole<HTMLSelectElement>('combobox', { name: '대상 버전' }).value
+  const cycle = within(form).getByRole<HTMLSelectElement>('combobox', { name: '회차' }).value
+  const old = await api.createAgentRun({ agent_run_kind: 'DRAFT_REASON', document_version_id: version, collection_cycle_id: cycle, message: '첫 초안' })
+  server.db.agentRuns = server.db.agentRuns.map((run) => ({ ...run, agent_run_status: 'SUCCEEDED' as const, agent_run_reply_text: '첫 답' }))
+  // 최신 제출 목록에서 부모 버전이 사라진 뒤 이력 탭을 다시 연다.
+  const submissions = await api.submissions(cycle)
+  vi.spyOn(api, 'submissions').mockResolvedValue(submissions.map((s) => ({ ...s, versions: s.versions.filter((v) => v.document_version_id !== version) })))
+  cleanup()
+  renderApp('/agent', 'u-a1', server)
+  await openRunTab()
+  fireEvent.click(await screen.findByRole('button', { name: '이어 묻기' }))
+  const next = await screen.findByRole('form', { name: 'Agent에게 요청' })
+  await waitFor(() => expect(within(next).queryByText('불러오는 중')).toBeNull())
+  fireEvent.change(within(next).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '더 짧게' } })
+  expect(within(next).getByRole<HTMLSelectElement>('combobox', { name: '대상 버전' }).value).toBe('')
+  expect(within(next).getByRole<HTMLButtonElement>('button', { name: '요청 보내기' }).disabled).toBe(true)
+  const choices = within(next).getByRole<HTMLSelectElement>('combobox', { name: '대상 버전' })
+  const selected = [...choices.options].find((option) => option.value !== '')!.value
+  const create = vi.spyOn(api, 'createAgentRun').mockResolvedValue(old)
+  fireEvent.change(choices, { target: { value: selected } })
+  fireEvent.click(within(next).getByRole('button', { name: '요청 보내기' }))
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+  expect(create.mock.calls[0][0].document_version_id).toBe(selected)
+  expect(create.mock.calls[0][0].parent_agent_run_id).toBeUndefined()
 })

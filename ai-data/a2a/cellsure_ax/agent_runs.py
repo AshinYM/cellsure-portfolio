@@ -65,6 +65,10 @@ class RunWorker:
         return history
 
     async def execute_one(self, run, timeout):
+        writes = run.get("agent_run_kind") in ("DRAFT_REASON", "REVISE_REASON", "REVIEW_REASONS", "REVIEW_AGGREGATE")
+        # 응답 유실·워커 재시작 뒤에는 제안 생성 여부를 알 수 없어 쓰기 실행을 다시 하지 않는다.
+        if writes and run["attempt_count"] > 1:
+            return _failure("PROPOSAL_OUTCOME_UNCERTAIN", "이전 실행이 중단됐습니다. 확인 대기 제안을 먼저 확인해 주세요.")
         try:
             history = self.history(run)
             output = await asyncio.wait_for(self.execute(run, history), timeout)
@@ -79,6 +83,8 @@ class RunWorker:
         else:
             return {"status": "SUCCEEDED", "reply_text": output["reply_text"][:MAX_REPLY_CHARS],
                     "agent_proposal_ids": output["agent_proposal_ids"]}
+        if writes:
+            return _failure("PROPOSAL_OUTCOME_UNCERTAIN", "실행이 중단됐습니다. 확인 대기 제안을 먼저 확인해 주세요.")
         if run["attempt_count"] >= MAX_ATTEMPTS:
             return _failure("AGENT_UNAVAILABLE", "Agent에 연결하지 못했습니다. 잠시 뒤 다시 요청해 주세요.")
         return None
