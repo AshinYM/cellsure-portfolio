@@ -35,7 +35,7 @@
 | `basis_text.py` | 산출근거 문장 생성(CELL-73). 계정별 수량·단가 표와 `make_basis()`. 수량 × 단가 × 12개월 + 조정의 합이 그 줄의 연간 계획과 정확히 맞는다(SR-T2) |
 | `answer_key_columns.py` | 정답표에 덧붙이는 갭 종류 세 열(`gap_comparison_comparison_kind`, `baseline_value_type`, `current_value_type`) |
 | `profile_loader.py` | `threshold_profile.json`을 읽고 검증한다. 단위는 `KRW_THOUSAND`(천원)만 받는다 |
-| `threshold_profile.json` | 갭 임계 프로파일 `SYN-01`(역할 B 소유). **합성 샘플용 가정**이며 현업 기준이 아니다 |
+| `threshold_profile.json` | 갭 임계 프로파일 `SYN-01`(AI/Data1 소유). **합성 샘플용 가정**이며 현업 기준이 아니다 |
 | `evaluate_parser.py` | 정답표 기준 채점. `selfcheck`(파서 없이 자기 점검), `sweep`(임계 변화에 따른 지표) |
 | `a2a/` | AI 업무 자동화(AX) 트랙. 부서·경영기획 Agent(A2A), CellSure MCP 서버, AI Gateway(OpenAI 경유·가명화), 사람 확인 단계, 평가. 11/24 착수. 통합 브랜치는 `ai-a2a`. 셋업·구성·실행은 [`a2a/README.md`](a2a/README.md), 운영 설정은 [`a2a/docs/운영준비.md`](a2a/docs/운영준비.md) |
 | `analysis/` | AI 분석 파트(RAG 분석 에이전트·리포트·소명 검증). 11/24 착수. 통합 브랜치는 `ai-analysis`(폴더 이름은 `analysis`). 셋업과 구성은 [`analysis/README.md`](analysis/README.md) |
@@ -69,7 +69,7 @@ python3 -m unittest discover -s CELLSURE/ai-data/tests       # 시험 (엑셀·C
 | `E01_오류3` **(오류 변형본)** | S02 조직A 2026-09의 오류 변형본 3개(E24·E25·F1). 기본 세트와 별도 | 생성 코드 있음(`generate_error_set.py`); 결과 파일은 Git 제외 |
 | `E02_차단7` **(차단·오류 변형본)** | S02 조직A 2026-09의 변형본 7개(차단 5종 + 비차단 2종). E01과 별도. 오류 정의서 §8 표(§9는 BE 구현 대응) | 생성 코드 있음(`generate_block_error_set.py`, 11/20); 결과 파일은 Git 제외, 아직 측정 기록 없음 |
 | `G01_경계1` **(경계 변형본)** | S02 조직A 2026-09의 임계 경계 6칸을 바꾼 변형본 1개 | 생성 코드 있음(`generate_boundary_set.py`); 결과 파일은 Git 제외 |
-| `S03_첨부23` | 첨부2·3 합성 파일 4개(역할 B 작성). 러프 세트이며 단위 변환 실측용 독립 정답표 생성·채점 코드 추가(11/23) | 있음(11/16); 채점 코드 있음(`generate_attachment23_truth.py`), 결과 파일은 Git 제외 |
+| `S03_첨부23` | 첨부2·3 합성 파일 4개(AI/Data1 작성). 러프 세트이며 단위 변환 실측용 독립 정답표 생성·채점 코드(`generate_attachment23_truth.py`)가 있다 | 합성 파일 있음(11/16); 1차 측정 결과 JSON 있음(11/23, `measure_results/read_conversion/`); 합성·정답표 파일은 Git 제외 |
 
 - `S01_시연7`은 폐기했다(초기 시연용 세트, 현재 기본 세트는 `S02_연간60`).
 
