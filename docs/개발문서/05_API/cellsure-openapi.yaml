@@ -13,7 +13,7 @@ info:
     2026-11-26 PM 결정 — Q-T3·C-05 안 A 채택. 분석 RAG는 기본으로 승인본만 조회한다. 경영기획이 버전을 지정해 비교하거나 소명 검증(FR-M6-14)을 할 때만 미승인·반려본을 조회하고 [미승인]·[반려]를 표시한다. E4 F8 연간 반복 원인·내년 계획 제언은 본 범위다. 고도화 질의의 전송 계약은 API 명세 부록 7.1·7.2에서 다룬다.
     2026-11-26 — Agent 제안 확정 이벤트 서비스 전용 조회(API-AX-06, CELL-200 Q4, PM 승인) 추가.
     2026-11-27 — CELL-206 복수 리마인드 일수, CELL-139 책임 정·부 전송값, 파서 경고 15종과 API-QA-01 현재 쿼리 처리 범위를 반영.
-    2026-11-30 — 로그아웃(API-AUTH-08, POST /auth/logout, PM 요청) 추가.
+    2026-11-30 — 로그아웃(API-AUTH-08, POST /auth/logout, PM 요청) 추가. API-AUTH-01 선택 쿼리 return_to 및 API-AUTH-02 성공·실패 Location 복귀 경로 반영(CELL-217, PR #500).
 servers:
 - url: /api/v1
 paths:
@@ -23,9 +23,9 @@ paths:
       summary: Google 로그인 시작
       description: '미인증 진입
 
-        상태 변화: 조회 전용. 업무 상태 변경 없음.
+        상태 변화: 선택 쿼리 return_to가 있으면 같은 출처 상대 경로(단일 /로 시작, //·스킴·authority·백슬래시·제어문자·잘못된 URI/인코딩 제외)만 검증해 세션에 보관하고(유효하지 않거나 생략하면 /), return_to가 전달되면 기존 모바일 로그인 세션 표시를 해제한다. 업무 상태 변경 없음.
 
-        OAuth state와 반환 경로를 검증한다(CELL-133).'
+        OAuth state와 반환 경로를 검증한다(CELL-133·217, PR #500).'
       tags:
       - AUTH
       x-api-id: API-AUTH-01
@@ -41,7 +41,15 @@ paths:
       x-authentication: Google OAuth 응답 검증 또는 미인증 진입
       x-erd-tables:
       - app_users
-      parameters: []
+      parameters:
+      - name: return_to
+        in: query
+        required: false
+        schema:
+          type: string
+          description: 로그인 후 복귀할 같은 출처 상대 경로(경로·쿼리·해시). 단일 /로 시작해야 하며 //·스킴·authority·백슬래시·제어문자·잘못된 URI/인코딩 우회는 /로 대체
+          x-erd: 파생·전송 전용(저장 컬럼 없음)
+        description: 로그인 후 복귀할 같은 출처 상대 경로(경로·쿼리·해시). 단일 /로 시작해야 하며 //·스킴·authority·백슬래시·제어문자·잘못된 URI/인코딩 우회는 /로 대체
       responses:
         '302':
           description: 검증된 로그인 이동 경로로 전환
@@ -98,7 +106,7 @@ paths:
       summary: Google 로그인 결과 처리
       description: 'Google 인증 응답 검증
 
-        상태 변화: Google 검증 후 app_users 식별·최초 계정 기록, 서버 세션 생성. 신규 계정은 UNASSIGNED이며 최초 로그인에서 운영 설정 목록과 일치하는 Google 확인 이메일에만 PLANNER를 부여해 감사 기록을 남긴다(CELL-133).
+        상태 변화: Google 검증 후 app_users 식별·최초 계정 기록, 서버 세션 생성. 신규 계정은 UNASSIGNED이며 최초 로그인에서 운영 설정 목록과 일치하는 Google 확인 이메일에만 PLANNER를 부여해 감사 기록을 남긴다(CELL-133). 세션에 보관된 웹 복귀 경로(return_to)는 콜백 처리 시 한 번 소비하고 제거한다(PR #500).
 
         미지정 계정은 현재 사용자(/me)를 조회할 수 있으며 업무 API 접근은 제한된다. 운영 초기 역할 부여는 CELL-148·149에서 검증한다. 운영 인증 한도는 TBD(D-25)다.'
       tags:
@@ -140,7 +148,7 @@ paths:
           description: 검증된 로그인 이동 경로로 전환
           headers:
             Location:
-              description: '로그인 성공 시 /, 실패 시 /?login=failed. state 검증 필수.'
+              description: '웹 로그인 성공 시 세션에 보관된 검증 상대 경로(없거나 /이면 기본 /), 실패 시 /?login=failed(복귀 경로가 /가 아니면 &return_to=<URL인코딩 경로> 포함). 모바일 로그인(API-AUTH-09)은 기존 cellsure://auth 딥링크 유지. state 검증 필수.'
               schema:
                 type: string
         '400':
