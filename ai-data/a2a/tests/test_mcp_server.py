@@ -103,10 +103,12 @@ class McpServerTest(unittest.TestCase):
 class ReasonProposalGuardTest(unittest.TestCase):
     """제안 도구 입구의 가드레일(8장)."""
 
-    def check(self, status="PENDING_REVIEW", gap_ids=("10",), content="2월 외주 계약 착수가 3월로 밀렸습니다."):
-        fake = {"status": status, "gaps": [{"gap_cell_id": "10", "comparison": "PREVIOUS_VS_CURRENT",
-                                            "comparison_meaning": "직전 승인본 대비"}]}
-        with mock.patch.object(mcp_server.tools, "get_gaps", return_value=fake):
+    def check(self, status="PENDING_REVIEW", gap_ids=("10",), content="2월 외주 계약 착수가 3월로 밀렸습니다.",
+              extra_gaps=(), reasons=()):
+        fake = {"status": status, "gaps": [{"gap_cell_id": g, "comparison": "PREVIOUS_VS_CURRENT",
+                                            "comparison_meaning": "직전 승인본 대비"} for g in ("10", *extra_gaps)]}
+        with mock.patch.object(mcp_server.tools, "get_gaps", return_value=fake), \
+                mock.patch.object(mcp_server.tools, "get_reasons", return_value=list(reasons)):
             return mcp_server._check_reason_proposal(object(), "7", list(gap_ids), content)
 
     def test_정상이면_통과한다(self):
@@ -125,6 +127,15 @@ class ReasonProposalGuardTest(unittest.TestCase):
 
     def test_틀린_갭_ID면_맞는_ID를_알려준다(self):
         self.assertEqual(self.check(gap_ids=("99",))["valid_gaps"], [{"gap_cell_id": "10", "account_code": None}])
+
+    def test_기준_초과_갭이_빠지면_확정해도_실패하므로_제안하지_않는다(self):
+        # 20장 실기기 시연: 9건 중 1건만 소명해 제안 → 사람이 확정하자 BE가 REASON_INCOMPLETE로 실패했다
+        out = self.check(extra_gaps=("11", "12"))
+        self.assertEqual(out["error"], "REASON_INCOMPLETE")
+        self.assertEqual([g["gap_cell_id"] for g in out["missing_gaps"]], ["11", "12"])
+        # 이미 쓴 소명에 연결된 갭은 채운 것으로 본다
+        self.assertIsNone(self.check(extra_gaps=("11",), reasons=[{"gap_cell_ids": ["11"]}]))
+        self.assertIsNone(self.check(gap_ids=("10", "11"), extra_gaps=("11",)))
 
     def test_확인_필요가_남은_초안은_제안할_수_없다(self):
         self.assertEqual(self.check(content="원인은 [확인 필요: 계약명]입니다.")["error"], "UNRESOLVED_PLACEHOLDER")
