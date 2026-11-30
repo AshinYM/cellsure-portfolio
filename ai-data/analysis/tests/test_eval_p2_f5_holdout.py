@@ -501,6 +501,10 @@ def test_기록된_F5_확인세트_1회_실행_결과_JSON의_무결성을_검�
     assert pre["execution_commit"] == "8311d94fa6d1b4ce30318c8de144a0aa1a0478e3"
     assert pre["labeling_prompt_sha256"] == scorer.EXPECTED_LABELING_PROMPT_SHA256
     assert pre["holdout_verification"]["expected_files_sha256"] == scorer.HOLDOUT_EXPECTED_SHA256
+    assert (
+        pre["holdout_verification"]["post_consumption_inspection"]
+        == "담당 B는 1회 소진 후 원인 분석을 위해 F5-H16 1건(문장·정답)만 열람했고, labeling.py 수정은 이 열람 후에 이뤄짐"
+    )
     assert pre["limitation_note"] == scorer.LIMITATION_NOTE
     assert pre["pass_criteria"] == "사전 고정 합격 기준 없음"
 
