@@ -51,6 +51,24 @@ public final class ServicePrincipals {
         return Optional.empty();
     }
 
+    /** 앱 토큰 로그인(CELL-216)이면 앱 세션 ID, 아니면 비어 있다. */
+    public static Optional<Long> mobileSession() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof MobileUser user) {
+            return Optional.of(user.mobileSessionId());
+        }
+        return Optional.empty();
+    }
+
+    /** A2A 대화를 기록하는 서비스(CELL-216)면 서비스 이름, 아니면 비어 있다. */
+    public static Optional<String> agentMessageWriter() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof ServiceDelegationFilter.AgentMessageWriter writer) {
+            return Optional.of(writer.service());
+        }
+        return Optional.empty();
+    }
+
     /** 확정 이벤트를 읽는 서비스(CELL-200 Q4)면 서비스 이름, 아니면 비어 있다. */
     public static Optional<String> proposalEventReader() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
