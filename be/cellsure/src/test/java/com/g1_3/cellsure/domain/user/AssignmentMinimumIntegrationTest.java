@@ -7,6 +7,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -137,6 +139,34 @@ class AssignmentMinimumIntegrationTest {
         service.assign(planner, oldPrimary, keep(UserRole.ORG_MEMBER, organization, PRIMARY, false));
 
         assertThat(activeOf(oldPrimary, organization)).isFalse();
+    }
+
+    /** 정 자리로 세지 않는 배정이 같은 조직에 있어도, 활성 정 담당자가 한 명뿐이면 그 정은 해제할 수 없다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"INACTIVE_MEMBERSHIP", "PLANNER_ROLE", "INACTIVE_ACCOUNT"})
+    void 정_자리로_세지_않는_배정이_있어도_마지막_활성_정은_해제할_수_없다(String ghost) {
+        long planner = twoPlanners();
+        long organization = organization("AM-ORG-1");
+        long primary = member("am-m1", organization, PRIMARY);
+        member("am-m2", organization, BACKUP);
+        ghostPrimary(ghost, organization);
+
+        assertConflict(() -> service.assign(planner, primary, keep(UserRole.ORG_MEMBER, organization, PRIMARY, false)),
+                "AM-ORG-1", "정");
+        assertThat(activeOf(primary, organization)).isTrue();
+    }
+
+    private void ghostPrimary(String kind, long organization) {
+        UserRole role = "PLANNER_ROLE".equals(kind) ? UserRole.PLANNER : UserRole.ORG_MEMBER;
+        long user = user("am-ghost-" + kind, role);
+        jdbc.update("""
+                insert into organization_members (organization_id, app_user_id, organization_member_responsibility,
+                    organization_member_active)
+                values (?, ?, 'PRIMARY', ?)
+                """, organization, user, !"INACTIVE_MEMBERSHIP".equals(kind));
+        if ("INACTIVE_ACCOUNT".equals(kind)) {
+            jdbc.update("update app_users set app_user_active = false where app_user_id = ?", user);
+        }
     }
 
     private long twoPlanners() {

@@ -26,20 +26,32 @@ function columnWidths(model: GridModel) {
   return [ROW_NUMBER_WIDTH, ...widths]
 }
 
-export type GridProps = {
-  label: string
+export type GridTabs = {
   sheets: Sheet[]
-  sheetId: string
-  onSheetChange: (sheetId: string) => void
-  model: GridModel
-  marks?: ReadonlyMap<string, CellMarks>
-  /** 지금 보고 있는 셀(셀 해석 바에 뜨는 셀) */
+  activeId: string
+  onChange: (sheetId: string) => void
+}
+
+/** 지금 보고 있는 셀(셀 해석 바에 뜨는 셀) */
+export type GridCursor = {
   active: string | null
   onActive: (address: string) => void
-  /** 여러 셀 선택 모드(갭 확인·소명 작성). 조건에 맞는 셀만 고를 수 있다 */
-  selection?: ReadonlySet<string>
-  onSelect?: (next: Set<string>) => void
-  selectable?: (address: string) => boolean
+}
+
+/** 여러 셀 선택 모드(갭 확인·소명 작성). 조건에 맞는 셀만 고를 수 있다 */
+export type GridMultiSelect = {
+  selected: ReadonlySet<string>
+  onChange: (next: Set<string>) => void
+  isSelectable?: (address: string) => boolean
+}
+
+export type GridProps = {
+  label: string
+  tabs: GridTabs
+  model: GridModel
+  marks?: ReadonlyMap<string, CellMarks>
+  cursor: GridCursor
+  multiSelect?: GridMultiSelect
   /** 목록에서 고른 셀로 스크롤한다. 같은 셀을 다시 고를 수 있게 nonce를 함께 받는다 */
   reveal?: { address: string; nonce: number } | null
 }
@@ -58,13 +70,11 @@ function cellClass(cell: GridCellView, marks: CellMarks, isCursor: boolean): str
   return names.length > 0 ? names.join(' ') : undefined
 }
 
-type Selection = Pick<GridProps, 'model' | 'selection' | 'onSelect' | 'selectable'>
-
 /** 여러 셀 선택: 클릭은 한 칸, Ctrl(⌘) 클릭은 더하기·빼기, 끌기는 직사각형. 행·월 머리글 일괄 선택은 두지 않는다(P M3-4). */
-function useMultiSelect({ model, selection, onSelect, selectable }: Selection) {
+function useMultiSelect(model: GridModel, multiSelect: GridMultiSelect | undefined) {
   const dragAnchor = useRef<string | null>(null)
-  const enabled = selection !== undefined && onSelect !== undefined
-  const canSelect = (address: string) => enabled && (selectable?.(address) ?? true)
+  const enabled = multiSelect !== undefined
+  const canSelect = (address: string) => enabled && (multiSelect.isSelectable?.(address) ?? true)
 
   useEffect(() => {
     const stop = () => (dragAnchor.current = null)
@@ -74,22 +84,22 @@ function useMultiSelect({ model, selection, onSelect, selectable }: Selection) {
 
   const toggle = (address: string) => {
     if (!enabled || !canSelect(address)) return
-    const next = new Set(selection)
+    const next = new Set(multiSelect.selected)
     if (next.has(address)) next.delete(address)
     else next.add(address)
-    onSelect(next)
+    multiSelect.onChange(next)
   }
   const press = (event: MouseEvent, address: string) => {
     if (!enabled || !canSelect(address)) return
     if (event.ctrlKey || event.metaKey) return toggle(address)
     dragAnchor.current = address
-    onSelect(new Set([address]))
+    multiSelect.onChange(new Set([address]))
   }
   const dragOver = (address: string) => {
-    if (enabled && dragAnchor.current) onSelect(new Set(rectangle(model, dragAnchor.current, address).filter(canSelect)))
+    if (enabled && dragAnchor.current) multiSelect.onChange(new Set(rectangle(model, dragAnchor.current, address).filter(canSelect)))
   }
-  const clear = () => enabled && onSelect(new Set())
-  return { enabled, toggle, press, dragOver, clear, isSelected: (address: string) => enabled && selection.has(address) }
+  const clear = () => enabled && multiSelect.onChange(new Set())
+  return { enabled, toggle, press, dragOver, clear, isSelected: (address: string) => enabled && multiSelect.selected.has(address) }
 }
 
 function GridHead({ model }: { model: GridModel }) {
@@ -114,19 +124,18 @@ function Spacer({ rows, columns }: { rows: number; columns: number }) {
   return <tr aria-hidden="true"><td colSpan={columns} style={{ height: rows * ROW_HEIGHT, padding: 0, border: 0 }} /></tr>
 }
 
-type CellProps = {
-  cell: GridCellView
-  marks: CellMarks
-  isSelected: boolean
-  isCursor: boolean
-  isTabStop: boolean
+type CellState = { isSelected: boolean; isCursor: boolean; isTabStop: boolean }
+
+type CellHandlers = {
   onMouseDown: (event: MouseEvent, address: string) => void
   onMouseEnter: (address: string) => void
   onFocus: (address: string) => void
   onKeyDown: (event: KeyboardEvent, address: string) => void
 }
 
-function GridCell({ cell, marks, isSelected, isCursor, isTabStop, onMouseDown, onMouseEnter, onFocus, onKeyDown }: CellProps) {
+type CellProps = { cell: GridCellView; marks: CellMarks; state: CellState; handlers: CellHandlers }
+
+function GridCell({ cell, marks, state: { isSelected, isCursor, isTabStop }, handlers: { onMouseDown, onMouseEnter, onFocus, onKeyDown } }: CellProps) {
   const words = markWords(marks)
   return (
     <td
@@ -201,31 +210,30 @@ function useViewport(model: GridModel, widths: readonly number[]) {
   return { scroller, scrollTop, setScrollTop, range: visibleRange(scrollTop, height, ROW_HEIGHT, model.rows.length), scrollToCell }
 }
 
-/** CP-01 엑셀형 격자. 읽기 전용이며 값 편집·붙여넣기·행 추가가 없다(GR-1). */
-export function Grid({ label, sheets, sheetId, onSheetChange, model, marks, active, onActive, selection, onSelect, selectable, reveal }: GridProps) {
-  const multi = useMultiSelect({ model, selection, onSelect, selectable })
-  const columns = useMemo(() => columnWidths(model), [model])
-  const { scroller, scrollTop, setScrollTop, range, scrollToCell } = useViewport(model, columns)
+type NavigationInput = {
+  model: GridModel
+  cursor: GridCursor
+  multi: ReturnType<typeof useMultiSelect>
+  viewport: ReturnType<typeof useViewport>
+}
+
+/** 마우스·키보드로 칸을 옮기고 고른다. 방향키로 옮긴 셀은 가상 스크롤로 새로 그려진 뒤에 포커스를 준다. */
+function useCellNavigation({ model, cursor, multi, viewport }: NavigationInput) {
+  const { active, onActive } = cursor
+  const { scroller, scrollTop, scrollToCell } = viewport
   const wantsFocus = useRef(false)
-  const tableWidth = columns.reduce((width, column) => width + column, 0)
 
-  // 목록에서 셀을 고를 때(nonce)만 스크롤한다. 저장 뒤 다시 불러와 모델이 바뀌어도 보던 자리를 지킨다.
-  useEffect(() => {
-    if (reveal) scrollToCell(reveal.address)
-  }, [reveal?.address, reveal?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // 방향키로 옮긴 셀이 가상 스크롤로 새로 그려진 뒤에 포커스를 준다.
   useEffect(() => {
     if (!wantsFocus.current || !active) return
     wantsFocus.current = false
     scroller.current?.querySelector<HTMLElement>(`[data-address="${active}"]`)?.focus({ preventScroll: true })
   }, [active, scrollTop, scroller])
 
-  const handleMouseDown = (event: MouseEvent, address: string) => {
+  const onMouseDown = (event: MouseEvent, address: string) => {
     onActive(address)
     multi.press(event, address)
   }
-  const handleKeyDown = (event: KeyboardEvent, address: string) => {
+  const onKeyDown = (event: KeyboardEvent, address: string) => {
     if (event.key.startsWith('Arrow')) {
       event.preventDefault()
       const next = step(model, address, event.key)
@@ -239,17 +247,71 @@ export function Grid({ label, sheets, sheetId, onSheetChange, model, marks, acti
       multi.clear()
     }
   }
+  return { onMouseDown, onKeyDown }
+}
 
-  const tabStop = tabStopOf(model, range, active)
-  const panelId = useId()
-  const sheetKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+function SheetTabs({ tabs, panelId }: { tabs: GridTabs; panelId: string }) {
+  const { sheets, activeId, onChange } = tabs
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const move = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-    const next = sheets[sheets.findIndex((s) => s.version_sheet_id === sheetId) + move]
+    const next = sheets[sheets.findIndex((s) => s.version_sheet_id === activeId) + move]
     if (move === 0 || !next) return
     event.preventDefault()
-    onSheetChange(next.version_sheet_id)
+    onChange(next.version_sheet_id)
     event.currentTarget.querySelector<HTMLElement>(`[data-sheet="${next.version_sheet_id}"]`)?.focus()
   }
+  return (
+    <div className="sheet-tabs" role="tablist" aria-label="시트" onKeyDown={onKeyDown}>
+      {sheets.map((sheet) => (
+        <button key={sheet.version_sheet_id} type="button" role="tab" data-sheet={sheet.version_sheet_id} aria-controls={panelId} aria-selected={sheet.version_sheet_id === activeId} tabIndex={sheet.version_sheet_id === activeId ? 0 : -1} onClick={() => onChange(sheet.version_sheet_id)}>
+          {sheet.version_sheet_sheet_name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+type RowsProps = {
+  model: GridModel
+  range: { start: number; end: number }
+  headRows: number
+  marks?: ReadonlyMap<string, CellMarks>
+  active: string | null
+  tabStop: string | null
+  multi: ReturnType<typeof useMultiSelect>
+  handlers: CellHandlers
+}
+
+function GridRows({ model, range, headRows, marks, active, tabStop, multi, handlers }: RowsProps) {
+  return model.rows.slice(range.start, range.end).map((row, offset) => (
+    <tr key={row.rowNo} aria-rowindex={headRows + range.start + offset + 1}>
+      <th scope="row">{row.rowNo}</th>
+      {row.cells.map((cell) => (
+        <GridCell
+          key={cell.address} cell={cell} marks={marks?.get(cell.address) ?? NO_MARKS} handlers={handlers}
+          state={{ isSelected: multi.enabled ? multi.isSelected(cell.address) : cell.address === active, isCursor: multi.enabled && cell.address === active, isTabStop: cell.address === tabStop }}
+        />
+      ))}
+    </tr>
+  ))
+}
+
+/** CP-01 엑셀형 격자. 읽기 전용이며 값 편집·붙여넣기·행 추가가 없다(GR-1). */
+export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal }: GridProps) {
+  const multi = useMultiSelect(model, multiSelect)
+  const columns = useMemo(() => columnWidths(model), [model])
+  const viewport = useViewport(model, columns)
+  const { scroller, setScrollTop, range, scrollToCell } = viewport
+  const navigation = useCellNavigation({ model, cursor, multi, viewport })
+  const tableWidth = columns.reduce((width, column) => width + column, 0)
+
+  // 목록에서 셀을 고를 때(nonce)만 스크롤한다. 저장 뒤 다시 불러와 모델이 바뀌어도 보던 자리를 지킨다.
+  useEffect(() => {
+    if (reveal) scrollToCell(reveal.address)
+  }, [reveal?.address, reveal?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handlers: CellHandlers = { ...navigation, onMouseEnter: multi.dragOver, onFocus: (address) => address !== cursor.active && cursor.onActive(address) }
+  const panelId = useId()
   const columnCount = model.columns.length + 1
   // 낭독기가 읽는 행 번호는 머리글(열 이름 한 줄 + 양식 머리글)을 포함해 1부터 센다.
   const headRows = model.headerRows.length + 1
@@ -261,30 +323,12 @@ export function Grid({ label, sheets, sheetId, onSheetChange, model, marks, acti
           <GridHead model={model} />
           <tbody>
             <Spacer rows={range.start} columns={columnCount} />
-            {model.rows.slice(range.start, range.end).map((row, offset) => (
-              <tr key={row.rowNo} aria-rowindex={headRows + range.start + offset + 1}>
-                <th scope="row">{row.rowNo}</th>
-                {row.cells.map((cell) => (
-                  <GridCell
-                    key={cell.address} cell={cell} marks={marks?.get(cell.address) ?? NO_MARKS}
-                    isSelected={multi.enabled ? multi.isSelected(cell.address) : cell.address === active}
-                    isCursor={multi.enabled && cell.address === active} isTabStop={cell.address === tabStop}
-                    onMouseDown={handleMouseDown} onMouseEnter={multi.dragOver} onFocus={(address) => address !== active && onActive(address)} onKeyDown={handleKeyDown}
-                  />
-                ))}
-              </tr>
-            ))}
+            <GridRows model={model} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(model, range, cursor.active)} multi={multi} handlers={handlers} />
             <Spacer rows={model.rows.length - range.end} columns={columnCount} />
           </tbody>
         </table>
       </div>
-      <div className="sheet-tabs" role="tablist" aria-label="시트" onKeyDown={sheetKeys}>
-        {sheets.map((sheet) => (
-          <button key={sheet.version_sheet_id} type="button" role="tab" data-sheet={sheet.version_sheet_id} aria-controls={panelId} aria-selected={sheet.version_sheet_id === sheetId} tabIndex={sheet.version_sheet_id === sheetId ? 0 : -1} onClick={() => onSheetChange(sheet.version_sheet_id)}>
-            {sheet.version_sheet_sheet_name}
-          </button>
-        ))}
-      </div>
+      <SheetTabs tabs={tabs} panelId={panelId} />
     </div>
   )
 }

@@ -9,8 +9,10 @@ export const REVIEW_ACTION = { SUBMIT: 'SUBMIT', APPROVE: 'APPROVE', REJECT: 'RE
 export const RECOGNITION = { RECOGNIZED: 'RECOGNIZED', NEEDS_REVIEW: 'NEEDS_REVIEW' } as const
 export const VALUE_TYPE = { PLAN: 'PLAN', ACTUAL: 'ACTUAL', ESTIMATE: 'ESTIMATE' } as const
 export const WORKFLOW_SCOPE = { FULL: 'FULL_REVIEW', PARSE_ONLY: 'PARSE_ONLY' } as const
-export const CYCLE_STATUS = { OPEN: 'OPEN' } as const
-export const RESPONSIBILITY = { PRIMARY: 'PRIMARY', SECONDARY: 'SECONDARY' } as const
+export const CYCLE_STATUS = { OPEN: 'OPEN', CLOSED: 'CLOSED' } as const
+export const RESPONSIBILITY = { PRIMARY: 'PRIMARY', BACKUP: 'BACKUP' } as const
+/** BE NotificationKind. 반려 알림은 REJECTED 하나다. */
+export const NOTIFICATION_KIND = { PING: 'PING', REMINDER: 'REMINDER', REJECTED: 'REJECTED' } as const
 
 export type StatusTone = 'approved' | 'pending' | 'rejected' | 'muted'
 
@@ -38,7 +40,7 @@ const LABELS: Record<string, string> = {
   [VALUE_TYPE.ACTUAL]: '실적',
   [VALUE_TYPE.ESTIMATE]: '추정',
   [RESPONSIBILITY.PRIMARY]: '책임 정',
-  [RESPONSIBILITY.SECONDARY]: '책임 부',
+  [RESPONSIBILITY.BACKUP]: '책임 부',
   [REVIEW_ACTION.SUBMIT]: '검토 요청',
   [REVIEW_ACTION.APPROVE]: '승인',
   [REVIEW_ACTION.REJECT]: '반려',
@@ -46,19 +48,27 @@ const LABELS: Record<string, string> = {
   [REVIEW_ACTION.SUPERSEDE]: '대체됨',
   PING: 'Ping',
   REMINDER: '리마인드',
-  REJECTED_NOTICE: '반려 알림',
+  [NOTIFICATION_KIND.REJECTED]: '반려 알림',
   SENT: '발송',
   FAILED: '발송 실패',
   PENDING: '발송 예정',
   SENDING: '발송 중',
-  MISSING_SHEET: '파일',
-  OUT_OF_RANGE: '칸',
-  MISPLACED: '칸',
-  UNDETERMINED: '칸',
-  UNKNOWN_CODE: '값',
-  TOTAL_MISMATCH: '값',
-  TYPO: '값',
-  FIXED_VALUE_CHANGED: '변동',
+  // BE ParseWarningCode 15종(parse_issue_issue_type). 화면에는 어디가 문제인지 분류만 적고 문구는 detail.message에 맡긴다.
+  SHEET_MISSING: '파일',
+  HEADER_UNREADABLE: '칸',
+  OUTSIDE_INPUT_CELL: '칸',
+  CODE_NOT_FOUND: '값',
+  CODE_LEVEL_MISMATCH: '값',
+  CODE_TYPO: '값',
+  VALUE_NOT_NUMERIC: '값',
+  VALUE_UNDECIDED: '값',
+  SUM_MISMATCH: '값',
+  LOOKUP_PARTIAL_NA: '값',
+  BOUNDARY_MISMATCH: '기준 월',
+  BOUNDARY_UNKNOWN: '기준 월',
+  ORGANIZATION_NOT_FOUND: '조직',
+  DUPLICATE_ROW_KEY: '줄',
+  CONFIRMED_VALUE_CHANGED: '변동',
   read_accuracy: '판독 정확도',
   negative_conversion_accuracy: '음수 변환 정확도',
   blank_to_zero_accuracy: '공란 변환 정확도',

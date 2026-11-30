@@ -1,15 +1,13 @@
 // OpenAPI의 API ID 순서대로 둔다. 경로·필드는 docs/개발문서/05_API/cellsure-openapi.yaml이 기준이다.
 import { download, request, requestList } from './client'
+import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
 import type * as S from './schema'
 
-/**
- * 계약 변경 제안: API-AG-01 응답에는 조직별 금액이 없어 화면 명세의 "조직별 월별 금액" 행을 그릴 수 없다.
- * 서버가 organization_values를 주면 보이고, 없으면 합계 줄만 보인다.
- */
-export type AggregateView = S.Aggregate & {
-  organization_values?: Array<{ ledger_id: string; period_month: string; account_key: string | null; approved_amount: string | null }>
-}
-export type ScenarioDetail = Omit<S.ScenarioView, 'aggregate'> & { aggregate: AggregateView }
+/** API-AG-01. organization_values는 OpenAPI 선택 필드다(BE가 안 주면 합계 줄만 보인다). 생성 타입을 그대로 쓴다. */
+export type AggregateView = S.Aggregate
+export type ScenarioDetail = S.ScenarioView
+/** API-NT-03 입력. 리마인드 일수는 정수 하나 또는 목록(0~60, 최대 7개, CELL-206)이며 OpenAPI ReminderDays와 같다. */
+export type PingSettingsInput = S.PingSettingsInput
 
 // 목록의 정렬은 계약에 없다(TBD D-23). 화면은 "마지막이 최신"으로 읽으므로 받는 자리에서 오래된 것부터로 맞춘다.
 function ordered<T>(items: T[], key: (item: T) => number): T[] {
@@ -30,6 +28,8 @@ const post = <T>(path: string, json: unknown, query?: Record<string, string | nu
 
 export const api = {
   me: () => get<S.Identity>('/me'),
+  /** 로그아웃(API-AUTH-08). 세션이 없어도 성공한다. */
+  logout: () => request<null>('POST', '/auth/logout'),
   users: () => list<S.Identity>('/users'),
   assignUser: (userId: string, input: S.UserAssignmentInput) => request<S.Identity>('PUT', `/users/${id(userId)}/assignment`, { json: input }),
   deleteUser: (userId: string) => request<{ app_user_id: string }>('DELETE', `/users/${id(userId)}`),
@@ -59,7 +59,7 @@ export const api = {
   revoke: (versionId: string, input: S.RevokeInput) => post<S.ReviewResult>(`/versions/${id(versionId)}/revocations`, input),
   ping: (input: S.PingInput) => post<S.Notification[]>('/pings', input),
   pingSettings: (cycleId: string) => get<S.PingSettings>('/ping-settings', { collection_cycle_id: cycleId }),
-  savePingSettings: (cycleId: string, input: S.PingSettingsInput) => request<S.PingSettings>('PUT', '/ping-settings', { json: input, query: { collection_cycle_id: cycleId } }),
+  savePingSettings: (cycleId: string, input: PingSettingsInput) => request<S.PingSettings>('PUT', '/ping-settings', { json: input, query: { collection_cycle_id: cycleId } }),
   aggregates: (cycleId: string) => get<AggregateView>('/aggregates', { collection_cycle_id: cycleId }),
   /** 최신 개정이 맨 앞이다. */
   adjustments: (cycleId: string) => list<S.Adjustment>('/adjustments', { collection_cycle_id: cycleId }).then((list) => ordered(list, (a) => -a.set.adjustment_set_revision_no)),
@@ -69,9 +69,21 @@ export const api = {
   scenarioComparison: (left: string, right: string) => get<S.ScenarioDifference>('/scenario-comparisons', { left_scenario_id: left, right_scenario_id: right }),
   exportXlsx: (input: S.ExportInput) => download('POST', '/exports', { json: input }),
   consolidated: (cycleId: string) => get<S.ConsolidatedAggregate>('/consolidated-aggregates', { collection_cycle_id: cycleId }),
-  cycles: () => list<S.Cycle>('/cycles').then((list) => ordered(list, (c) => time(c.collection_cycle_collection_month))),
+  cycles: () => list<CycleWithClosing>('/cycles').then((list) => ordered(list, (c) => time(c.collection_cycle_collection_month))),
   submissions: (cycleId: string) => list<S.Submission>('/submissions', { collection_cycle_id: cycleId }).then((list) => list.map((s) => ({ ...orderLineage(s), reasons: orderReasons(s.reasons) }))),
   source: (versionId: string) => download('GET', `/versions/${id(versionId)}/source`),
   reviewHistory: (versionId: string) => get<S.ReviewHistory>(`/versions/${id(versionId)}/review-history`),
+  /** API-SY-05·06(BE 계약 초안 3.2). 경영기획만. 마감 회차에는 쓰기가 막힌다. */
+  closeCycle: (cycleId: string, input: CycleCloseInput) => post<CycleWithClosing>(`/cycles/${id(cycleId)}/close`, input),
+  reopenCycle: (cycleId: string, input: CycleCloseInput) => post<CycleWithClosing>(`/cycles/${id(cycleId)}/reopen`, input),
+  /** API-AX-02. scope=team은 계약 초안 3.1(OpenAPI에 아직 없음). 최신 제안이 맨 앞이다. */
+  agentProposals: (scope: ProposalScope = 'mine', status?: ProposalStatus) => list<S.AgentProposal>('/agent-proposals', { scope, status }).then((items) => ordered(items, (p) => -time(p.agent_proposal_created_at))),
+  agentProposal: (proposalId: string) => get<S.AgentProposal>(`/agent-proposals/${id(proposalId)}`),
+  confirmAgentProposal: (proposalId: string, input: ProposalConfirmInput = {}) => post<S.AgentProposal>(`/agent-proposals/${id(proposalId)}/confirm`, input),
+  discardAgentProposal: (proposalId: string, input: ProposalDiscardInput = {}) => post<S.AgentProposal>(`/agent-proposals/${id(proposalId)}/discard`, input),
+  /** API-AX-07~09(BE 계약 초안 3.3). 요청은 대기열에 쌓이고 AX가 가져가 처리한다. 결과는 조회(폴링)로 받는다. */
+  createAgentRun: (input: AgentRunInput) => post<AgentRun>('/agent-runs', input),
+  agentRuns: (status?: AgentRun['agent_run_status']) => list<AgentRun>('/agent-runs', { status }),
+  agentRun: (runId: string) => get<AgentRun>(`/agent-runs/${id(runId)}`),
   validationResults: () => list<S.Metric>('/validation-results'),
 }

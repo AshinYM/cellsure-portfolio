@@ -45,21 +45,26 @@ public class CycleCloseService {
     /** API-SY-05 */
     @Transactional
     public CycleResponse close(long actorId, long collectionCycleId, CycleCloseRequest request) {
-        return close(actorId, collectionCycleId, requireRowVersion(request), requireReason(request));
+        return close(actorId, collectionCycleId, requireRowVersion(request), requireReason(request), false);
     }
 
-    /**
-     * 마감. requestedRowVersion이 null이면 비교하지 않는다(제안 확정은 제안 행의 row_version으로 경합을 막는다).
-     * 이미 마감된 회차는 409다.
-     */
+    /** 집계 제안 확정 시 회차 잠금 안에서 현재 제출 상태를 다시 확인한다. */
     @Transactional
-    public CycleResponse close(long actorId, long collectionCycleId, Integer requestedRowVersion, String reason) {
+    public CycleResponse closeForAggregate(long actorId, long collectionCycleId, String reason) {
+        return close(actorId, collectionCycleId, null, reason, true);
+    }
+
+    private CycleResponse close(long actorId, long collectionCycleId, Integer requestedRowVersion, String reason,
+            boolean checkSubmissions) {
         userQueryService.requirePlanner(actorId);
         CycleResponse cycle = lock(collectionCycleId);
         if (CycleLockGuard.CLOSED.equals(cycle.collectionCycleStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 마감된 회차입니다.");
         }
         verify(requestedRowVersion, cycle);
+        if (checkSubmissions && repository.hasAggregateBlockers(collectionCycleId)) {
+            throw new BusinessException(ErrorCode.CONFLICT, "확정을 막는 제출 대상이 있습니다. 현재 제출 상태를 확인해 주세요.");
+        }
         OffsetDateTime now = OffsetDateTime.now(clock);
         repository.close(collectionCycleId, actorId, now);
         repository.insertAudit(actorId, AUDIT_CLOSED, collectionCycleId, detail(reason), now);

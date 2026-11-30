@@ -77,6 +77,27 @@
         order by agent_run_created_at, agent_run_id
     </select>
 
+    <select id="findHistory" resultType="com.g1_3.cellsure.domain.agent.repository.AgentRunRepository$HistoryRow">
+        with recursive history as (
+            select child.agent_run_id as run_id, child.requester_app_user_id, parent.parent_agent_run_id,
+                   parent.agent_run_message, parent.agent_run_reply_text, 1 as depth
+            from agent_runs child
+            join agent_runs parent on parent.agent_run_id = child.parent_agent_run_id
+                and parent.requester_app_user_id = child.requester_app_user_id
+            where child.agent_run_id in
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            union all
+            select h.run_id, h.requester_app_user_id, parent.parent_agent_run_id,
+                   parent.agent_run_message, parent.agent_run_reply_text, h.depth + 1
+            from history h
+            join agent_runs parent on parent.agent_run_id = h.parent_agent_run_id
+                and parent.requester_app_user_id = h.requester_app_user_id
+            where h.depth &lt; #{maxTurns}
+        )
+        select run_id, agent_run_message as message, left(agent_run_reply_text, 8000) as reply_text
+        from history order by run_id, depth desc
+    </select>
+
     <update id="finish">
         update agent_runs
         set agent_run_status = #{status}, agent_run_reply_text = #{replyText,jdbcType=VARCHAR},

@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats } from '../components/viz'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
-import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsOf, pick } from './aggregateShared'
+import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsOf, orgEstimate, pick } from './aggregateShared'
 
 type Loaded = { aggregate: AggregateView; adjustments: Adjustment[]; consolidated: ConsolidatedAggregate; submissions: Submission[] }
 
@@ -26,7 +26,7 @@ function AggregateTable({ data, account }: { data: Loaded; account: string }) {
   const months = monthsOf(aggregate.values)
   const typed = aggregate.values.some(({ value_type }) => value_type !== undefined)
   const adjustment = (month: string) => typed ? adjustmentOf(aggregate.values, month) : pick(aggregate.values, account, month)?.adjustment_amount
-  const orgAmount = (ledgerId: string, month: string) => aggregate.organization_values?.find((v) => v.ledger_id === ledgerId && v.period_month === month && (v.account_key ?? '') === account)?.approved_amount
+  const orgAmount = (ledgerId: string, month: string) => orgEstimate(aggregate, ledgerId, month, account)
   return (
     <>
       {!aggregate.organization_values && <p className="hint muted">조직별 금액 상세는 제공되지 않습니다.</p>}
@@ -78,7 +78,7 @@ function Composition({ data, account }: { data: Loaded; account: string }) {
   const { orgName } = useSession()
   const { aggregate } = data
   const shares = (month: string) => aggregate.used_versions.flatMap((used) => {
-    const value = aggregate.organization_values?.find((v) => v.ledger_id === used.ledger.ledger_id && v.period_month === month && (v.account_key ?? '') === account)?.approved_amount
+    const value = orgEstimate(aggregate, used.ledger.ledger_id, month, account)
     return value != null ? [{ label: orgName(used.ledger.organization_id), value: Number(value), tone: 'share' as const }] : []
   })
   return (
@@ -204,20 +204,50 @@ const AGGREGATE_PAGE = {
 /** 내보낼 수 있는 승인본. BE는 D-07이 정해질 때까지 한 번에 승인 사건 하나만 받는다(ExportService). */
 const exportable = (aggregate: AggregateView) => aggregate.used_versions.flatMap((u) => (u.review_event && u.version ? [{ eventId: u.review_event.review_event_id, ledger: u.ledger, versionNo: u.version.document_version_version_no }] : []))
 
-function AggregateWorkspace({ cycleId }: { cycleId: string }) {
-  const { orgName } = useSession()
-  const [chosenAccount, setAccount] = useState('')
+/** 승인본 하나를 골라 .xlsx로 내보낸다. 고른 승인본이 집계에서 빠지면 첫 승인본으로 돌아간다. */
+function useAggregateExport(aggregate: AggregateView | undefined) {
   const [chosenExport, setChosenExport] = useState('')
   const exporting = useAction()
+  const choices = aggregate ? exportable(aggregate) : []
+  const exportId = choices.some((c) => c.eventId === chosenExport) ? chosenExport : (choices[0]?.eventId ?? '')
+  const exportXlsx = () => exporting.run(async () => {
+    saveBlob(await api.exportXlsx({ review_event_ids: [exportId] }), 'cellsure-approved.xlsx')
+  })
+  return { choices, exportId, setChosenExport, exporting, exportXlsx }
+}
+
+/** 집계 본문. 계정을 바꿔 보는 상태를 여기서 쥔다. */
+function AggregateBody({ data, cycleId, reload }: { data: Loaded; cycleId: string; reload: () => void }) {
+  const [chosenAccount, setAccount] = useState('')
+  const accounts = accountsOf(data.aggregate.values)
+  const account = chosenAccount || defaultAccount(data.aggregate)
+  return (
+    <>
+      <Overview data={data} />
+      <div className="filters"><AccountSelect accounts={accounts} value={account} onChange={setAccount} /></div>
+      {data.aggregate.organization_values?.length ? <Composition data={data} account={account} /> : null}
+      <div style={{ height: 12 }} />
+      <AggregateTable data={data} account={account} />
+      <p className="hint muted" style={{ marginTop: 6 }}>금액 단위는 천원입니다. 내보내기는 고른 조직의 승인본 하나를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>
+      <section className="section">
+        <h2>Contingency<small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>
+        <Contingency adjustments={data.adjustments} cycleId={cycleId} reload={reload} />
+      </section>
+      <section className="section">
+        <h2>연결 합산</h2>
+        <Consolidated consolidated={data.consolidated} account={account} />
+      </section>
+    </>
+  )
+}
+
+function AggregateWorkspace({ cycleId }: { cycleId: string }) {
+  const { orgName } = useSession()
   const state = useAsync<Loaded>(async () => {
     const [aggregate, adjustments, consolidated, submissions] = await Promise.all([api.aggregates(cycleId), api.adjustments(cycleId), api.consolidated(cycleId), api.submissions(cycleId)])
     return { aggregate, adjustments, consolidated, submissions }
   }, [cycleId])
-  const exportXlsx = (eventId: string) => exporting.run(async () => {
-    saveBlob(await api.exportXlsx({ review_event_ids: [eventId] }), 'cellsure-approved.xlsx')
-  })
-  const choices = state.data ? exportable(state.data.aggregate) : []
-  const exportId = choices.some((c) => c.eventId === chosenExport) ? chosenExport : (choices[0]?.eventId ?? '')
+  const { choices, exportId, setChosenExport, exporting, exportXlsx } = useAggregateExport(state.data?.aggregate)
   return (
     <Page
       {...AGGREGATE_PAGE}
@@ -226,34 +256,11 @@ function AggregateWorkspace({ cycleId }: { cycleId: string }) {
         <select aria-label="내보낼 승인본" value={exportId} onChange={(event) => setChosenExport(event.target.value)} disabled={choices.length === 0}>
           {choices.map((c) => <option key={c.eventId} value={c.eventId}>{orgName(c.ledger.organization_id)} · v{c.versionNo}</option>)}
         </select>
-        <button type="button" className="btn primary" disabled={exporting.busy || !exportId} onClick={() => exportXlsx(exportId)}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
+        <button type="button" className="btn primary" disabled={exporting.busy || !exportId} onClick={exportXlsx}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
       </>}
     >
       {exporting.error && <Banner><span><b>내보내지 못했습니다.</b> {exporting.error}</span></Banner>}
-      <Async state={state}>
-        {(data) => {
-          const accounts = accountsOf(data.aggregate.values)
-          const account = chosenAccount || defaultAccount(data.aggregate)
-          return (
-          <>
-            <Overview data={data} />
-            <div className="filters"><AccountSelect accounts={accounts} value={account} onChange={setAccount} /></div>
-            {data.aggregate.organization_values?.length ? <Composition data={data} account={account} /> : null}
-            <div style={{ height: 12 }} />
-            <AggregateTable data={data} account={account} />
-            <p className="hint muted" style={{ marginTop: 6 }}>금액 단위는 천원입니다. 내보내기는 고른 조직의 승인본 하나를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>
-            <section className="section">
-              <h2>Contingency<small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>
-              <Contingency adjustments={data.adjustments} cycleId={cycleId} reload={state.reload} />
-            </section>
-            <section className="section">
-              <h2>연결 합산</h2>
-              <Consolidated consolidated={data.consolidated} account={account} />
-            </section>
-          </>
-          )
-        }}
-      </Async>
+      <Async state={state}>{(data) => <AggregateBody data={data} cycleId={cycleId} reload={state.reload} />}</Async>
     </Page>
   )
 }

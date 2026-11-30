@@ -21,6 +21,8 @@
 """
 
 import argparse
+import contextlib
+import contextvars
 import functools
 import os
 import re
@@ -33,8 +35,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import intranet_auth, pending, tools
-from .cellsure_api import ApiError, CellSureApi
+from . import intranet_auth, obs, pending, tools
+from .cellsure_api import BASE_URL, ApiError, CellSureApi
 from .guardrails import ITEM_CUES, missing_gap_amounts, squash
 
 USER_HEADER = "x-cellsure-user"
@@ -60,9 +62,24 @@ AUTH: intranet_auth.IntranetAuth | None = None
 AUDIT = False
 
 
+# 같은 프로세스에서 이 서버에 붙는 실행 요청 워커가 지금 대신하는 사람(PingPong F1). 네트워크로 열린 서버에는 쓰지 않는다
+_ACTING_USER: contextvars.ContextVar[str | None] = contextvars.ContextVar("cellsure_acting_user", default=None)
+
+
+@contextlib.contextmanager
+def acting_as(user_id):
+    """이 블록 안에서 도구를 부르면 user_id의 권한으로 BE를 부른다(개발 모드 서버, 프로세스 안 연결 전용).
+    사내 모드(AUTH)에서는 무시된다. 토큰이 말하는 사람만 믿는 규칙은 그대로다."""
+    token = _ACTING_USER.set(str(user_id))
+    try:
+        yield
+    finally:
+        _ACTING_USER.reset(token)
+
+
 def _user_id(ctx: Context):
     if AUTH is None:
-        return _header(ctx, USER_HEADER) or os.environ.get("CELLSURE_USER_ID")
+        return _header(ctx, USER_HEADER) or _ACTING_USER.get() or os.environ.get("CELLSURE_USER_ID")
     token = get_access_token()
     if token is None:
         raise ToolError("인증되지 않은 요청입니다.")
@@ -96,26 +113,32 @@ def _tool(annotations):
     def deco(fn):
         @functools.wraps(fn)
         def wrapped(*args, **kwargs):
-            if not AUDIT:
-                return fn(*args, **kwargs)
             ctx = next((v for v in (*args, *kwargs.values()) if isinstance(v, Context)), None)
-            started, outcome, user = time.monotonic(), "ok", None
-            try:
-                user = _user_id(ctx)
-                result = fn(*args, **kwargs)
-                if isinstance(result, dict) and "error" in result:
-                    outcome = result["error"]
-                return result
-            except ToolError:
-                outcome = "REFUSED"
-                raise
-            except Exception:
-                outcome = "FAILED"
-                raise
-            finally:
-                intranet_auth.audit(user, _agent(ctx), fn.__name__, outcome, time.monotonic() - started)
+            # 호출한 Agent의 trace_id를 이어받는다(C9). BE 호출 헤더와 로그에 같은 ID가 남는다
+            with obs.trace(obs.clean_trace_id(_header(ctx, "x-trace-id")) if ctx else None):
+                return _audited(fn, ctx, args, kwargs)
         return server.tool(annotations=annotations)(wrapped)
     return deco
+
+
+def _audited(fn, ctx, args, kwargs):
+    if not AUDIT:
+        return fn(*args, **kwargs)
+    started, outcome, user = time.monotonic(), "ok", None
+    try:
+        user = _user_id(ctx)
+        result = fn(*args, **kwargs)
+        if isinstance(result, dict) and "error" in result:
+            outcome = result["error"]
+        return result
+    except ToolError:
+        outcome = "REFUSED"
+        raise
+    except Exception:
+        outcome = "FAILED"
+        raise
+    finally:
+        intranet_auth.audit(user, _agent(ctx), fn.__name__, outcome, time.monotonic() - started)
 
 
 def _call(fn, ctx, **kwargs):
@@ -185,6 +208,20 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
         return {"error": "UNKNOWN_GAP_CELL",
                 "message": f"이 버전의 소명 대상 갭이 아닙니다: {sorted(unknown)}. 아래 gap_cell_id로 다시 제안하세요.",
                 "valid_gaps": valid}
+    # 20장 실기기 시연: 다시 올린 버전의 기준 초과 갭 9건 중 반려 사유의 1건만 소명해 제안했고, 사람이 확정하자
+    # BE가 REASON_INCOMPLETE(8건 누락)로 실패했다. 제출은 기준 초과 갭이 모두 소명돼야 되므로, 확정해도 실패할 제안은
+    # 만들지 않는다. 이미 쓴 소명에 연결된 갭은 채운 것으로 본다.
+    try:
+        covered = {str(c) for r in tools.get_reasons(api, document_version_id) for c in r["gap_cell_ids"] if c}
+    except ApiError:
+        covered = set()
+    missing = [g for g in gaps["gaps"] if g["gap_cell_id"] not in set(map(str, gap_cell_ids)) | covered]
+    if missing:
+        return {"error": "REASON_INCOMPLETE",
+                "message": f"기준 초과 갭 {len(missing)}건이 소명에 빠져 있어 제출하면 실패합니다. 모두 gap_cell_ids에 넣고 "
+                           "원인을 모르는 갭은 [확인 필요]로 남겨 담당자에게 물어보세요.",
+                "missing_gaps": [{"gap_cell_id": g["gap_cell_id"], "account_code": g.get("account_code"),
+                                  "delta_thousand_krw": g.get("delta_thousand_krw")} for g in missing]}
     return None
 
 
@@ -192,6 +229,14 @@ class BasisItem(BaseModel):
     item: Literal["cause", "persistence", "plan_impact"] = Field(description="원인 | 지속성 | 계획 영향")
     quote: str = Field(description="근거 구절(담당자가 준 사실·이전 소명에서 그대로)")
     account: str | None = Field(default=None, description="이 근거가 설명하는 계정(갭이 여럿일 때). quote에는 붙이지 않는다")
+
+
+def _propose(api, kind, agent, summary, payload):
+    """확인 대기를 BE에 만든다(CELL-200). BE가 거절하면(서비스 키 없음·권한 밖) 예외 대신 오류로 돌려준다."""
+    try:
+        return pending.propose(api, kind, agent, summary, payload)
+    except ApiError as e:
+        return {"error": e.code, "message": e.message}
 
 
 @_tool(PROPOSE)
@@ -211,11 +256,12 @@ def propose_reason_submission(
     problem = _check_reason_proposal(api, document_version_id, gap_cell_ids, content)
     if problem:
         return problem
-    action = pending.propose(
-        "SUBMIT_REASON", api.user_id, _agent(ctx),
+    action = _propose(api, "SUBMIT_REASON", _agent(ctx),
         f"버전 {document_version_id} 갭 {len(gap_cell_ids)}건 소명 제출",
         {"document_version_id": document_version_id, "gap_cell_ids": gap_cell_ids, "content": content,
          "basis": [b.model_dump() for b in basis]})   # 담당자가 확인할 때 문장별 근거를 같이 본다
+    if "error" in action:
+        return action
     return {"pending_id": action["pending_id"], "status": action["status"],
             "next": "담당자 확인 대기. 확인 전에는 CellSure에 제출되지 않습니다."}
 
@@ -308,11 +354,12 @@ def propose_review_decision(
     if problem:
         return problem
     label = "승인" if decision == "APPROVE" else "반려"
-    action = pending.propose(
-        "REVIEW_DECISION", api.user_id, _agent(ctx),
+    action = _propose(api, "REVIEW_DECISION", _agent(ctx),
         f"버전 {document_version_id} {label} 제안",
         {"document_version_id": document_version_id, "decision": decision, "content": content,
          "criteria": criteria.model_dump()})   # 담당자가 확인할 때 기준별 판단도 같이 본다
+    if "error" in action:
+        return action
     return {"pending_id": action["pending_id"], "status": action["status"],
             "next": f"경영기획 담당자 확인 대기. 확인 전에는 {label}되지 않습니다."}
 
@@ -349,11 +396,12 @@ def propose_aggregate_decision(
         if missing:   # 보류 사유가 대상을 빠뜨리면 부서가 무엇을 해야 할지 모른다
             return {"error": "HOLD_REASON_INCOMPLETE", "message": f"보류 사유에 다음 대상이 빠졌습니다: {missing}. 대상별로 남은 일을 쓰세요."}
     label = "확정" if decision == "CONFIRM" else "보류"
-    action = pending.propose(
-        "AGGREGATE_DECISION", api.user_id, _agent(ctx),
+    action = _propose(api, "AGGREGATE_DECISION", _agent(ctx),
         f"회차 {collection_cycle_id}({review['collection_month']}) 집계 {label} 제안",
         {"collection_cycle_id": str(collection_cycle_id), "decision": decision, "content": content,
          "blockers": review["blockers"]})
+    if "error" in action:
+        return action
     return {"pending_id": action["pending_id"], "status": action["status"],
             "next": f"경영기획 담당자 확인 대기. BE에 집계 확정 API가 없어 확인하면 결정이 기록만 됩니다."}
 
@@ -361,8 +409,11 @@ def propose_aggregate_decision(
 @_tool(READ_ONLY)
 def list_my_pending(ctx: Context) -> list[dict]:
     """내가 확인해야 할 제안 목록(확인 대기). 같은 소명을 두 번 제안하지 않도록 제안 전에 본다."""
-    return [{k: a[k] for k in ("pending_id", "kind", "summary", "created_at", "proposed_by")}
-            for a in pending.list_for(_api(ctx).user_id)]
+    try:
+        rows = pending.list_for(_api(ctx))
+    except ApiError as e:
+        return [{"error": e.code, "message": e.message}]
+    return [{k: a[k] for k in ("pending_id", "kind", "summary", "created_at", "proposed_by")} for a in rows]
 
 
 # 확정(confirm) 도구는 일부러 MCP에 두지 않는다. Agent가 스스로 확정할 길을 막는다(4장).
@@ -400,7 +451,8 @@ def main():
         return
     intranet_auth.check_bind(a.host, mode)
     configure(mode)
-    server.run("streamable-http", host=a.host, port=a.port)
+    # 준비 확인은 BE에 TCP로 닿는지만 본다(요청을 보내지 않는다). /healthz·/readyz는 인증 없이 열린다
+    obs.serve_mcp(server, "cellsure-mcp", a.host, a.port, {"be": obs.tcp_check(os.environ.get("CELLSURE_API", BASE_URL))})
 
 
 if __name__ == "__main__":

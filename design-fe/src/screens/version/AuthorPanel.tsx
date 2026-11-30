@@ -9,17 +9,15 @@ import { selectionKey, splitRevisions, type GapEntry } from '../../domain/marks'
 import { GAPS_NOT_READY_TEXT, latestOriginalRevisionIds, missingReasonGapIds, REVIEW_STAGE } from '../../domain/reviewStage'
 import { GapList, ReasonList } from './GapList'
 import { canWriteReasons, isResubmittableVersion, isReviewRequested, rejectionGuideOf, stageOf, type VersionData } from './useVersionData'
-import type { Jump } from './VersionWorkspace'
+import type { HighlightControl, Jump, SelectionControl } from './types'
 
 type Props = {
   data: VersionData
   entries: GapEntry[]
   sheetId: string
-  selection: ReadonlySet<string>
-  onSelect: (next: Set<string>) => void
+  select: SelectionControl
+  highlight: HighlightControl
   onJump: Jump
-  highlightedReasonId: string | null
-  onHighlight: (reasonId: string | null) => void
   reload: () => void
 }
 
@@ -28,6 +26,25 @@ type Editing = { view: ReasonView; keptGapIds: string[]; keptCells: number }
 
 /** candidates: 이 시트의 갭과, 시트에 속하지 않는 없어진 줄의 갭. editing이 있으면 그 소명을 새 개정으로 고친다(API-RS-03). */
 type ComposerProps = { versionId: string; candidates: GapEntry[]; selection: ReadonlySet<string>; onSelect: (next: Set<string>) => void; editing: Editing | null; onEndEdit: () => void; reload: () => void }
+
+type SelectedGapsProps = { selected: GapEntry[]; inSheetCount: number; candidateCount: number }
+
+/** 고른 갭 셀의 주소·계정·차이 금액. 고른 것이 없으면 고르는 방법을 안내한다. */
+function SelectedGaps({ selected, inSheetCount, candidateCount }: SelectedGapsProps) {
+  if (selected.length === 0) {
+    return <p className="muted" style={{ marginBottom: 10 }}>{inSheetCount === 0 ? '이 시트에는 갭이 없습니다.' : '격자에서 갭 셀을 누르거나 끌어서 고르세요. Ctrl(⌘)을 누른 채 누르면 여러 칸을 따로 고를 수 있습니다.'}{candidateCount > inSheetCount && ' 없어진 줄은 위 갭 셀 목록에서 눌러 고릅니다.'}</p>
+  }
+  return (
+    <dl className="kv" style={{ marginBottom: 10 }}>
+      {selected.map((entry) => (
+        <div key={entry.cellId} style={{ display: 'contents' }}>
+          <dt><span className="mono">{entry.removed ? '삭제' : entry.address}</span> {entry.account}</dt>
+          <dd><Delta value={entry.planDelta ?? entry.estimateDelta} /></dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
 
 /** 고른 갭 셀을 묶어 소명을 쓰거나 고친다. 금액은 입력받지 않고 저장 뒤 서버가 계정별로 요약한다(FR-M3-08). */
 function Composer({ versionId, candidates, selection, onSelect, editing, onEndEdit, reload }: ComposerProps) {
@@ -61,18 +78,7 @@ function Composer({ versionId, candidates, selection, onSelect, editing, onEndEd
         <button type="button" className="btn" disabled={selectable.length === 0} onClick={() => onSelect(new Set([...selection, ...selectable.map((e) => e.address)]))}>이 시트의 갭 전체 선택</button>
         <button type="button" className="btn quiet" onClick={() => onSelect(new Set())} disabled={selection.size === 0}>선택 해제</button>
       </div>
-      {selected.length === 0 ? (
-        <p className="muted" style={{ marginBottom: 10 }}>{inSheet.length === 0 ? '이 시트에는 갭이 없습니다.' : '격자에서 갭 셀을 누르거나 끌어서 고르세요. Ctrl(⌘)을 누른 채 누르면 여러 칸을 따로 고를 수 있습니다.'}{candidates.length > inSheet.length && ' 없어진 줄은 위 갭 셀 목록에서 눌러 고릅니다.'}</p>
-      ) : (
-        <dl className="kv" style={{ marginBottom: 10 }}>
-          {selected.map((entry) => (
-            <div key={entry.cellId} style={{ display: 'contents' }}>
-              <dt><span className="mono">{entry.removed ? '삭제' : entry.address}</span> {entry.account}</dt>
-              <dd><Delta value={entry.planDelta ?? entry.estimateDelta} /></dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <SelectedGaps selected={selected} inSheetCount={inSheet.length} candidateCount={candidates.length} />
       <Field label="소명" hint="금액은 적지 않아도 됩니다. 저장하면 계정별 금액이 자동으로 요약됩니다." error={save.error}>
         {(props) => <textarea {...props} value={content} onChange={(event) => setContent(event.target.value)} placeholder="왜 달라졌는지 적으세요" />}
       </Field>
@@ -144,18 +150,37 @@ function QueuedNotice({ data }: { data: VersionData }) {
   return <p className="muted">검토 요청 완료 · {formatDateTime(requestedAt)}. 검토 요청 뒤에는 소명을 고칠 수 없습니다. 경영기획이 반려하면 소명을 보완해 다시 요청하거나 엑셀을 고쳐 새 버전을 올립니다.</p>
 }
 
-/** 갭 확인·소명 작성(UI-10)의 오른쪽. 조직 담당자가 갭 셀을 묶어 소명을 쓰고 고치고 검토를 (재)요청한다. */
-export function AuthorPanel({ data, entries, sheetId, selection, onSelect, onJump, highlightedReasonId, onHighlight, reload }: Props) {
-  const { recognition: { version }, lineage, reasons } = data
-  // 소명은 소명 전과 제출 대상의 최신 반려본에서만 쓰고 고친다. 검토 큐·대체됨·최신 아닌 반려본은 읽기 전용이다.
+/** 갭이 아직 준비되지 않았거나 검토 큐에 들어간 버전의 "검토 요청" 안내. 그 밖의 단계는 아무것도 보이지 않는다. */
+function StageNotice({ data }: { data: VersionData }) {
   const stage = stageOf(data)
+  if (stage !== REVIEW_STAGE.GAPS_NOT_READY && stage !== REVIEW_STAGE.IN_QUEUE) return null
+  return <section className="section"><h2>검토 요청</h2>{stage === REVIEW_STAGE.IN_QUEUE ? <QueuedNotice data={data} /> : <p className="muted">{GAPS_NOT_READY_TEXT}</p>}</section>
+}
+
+/** 반려된 버전이면 반려 사유와 새 버전 업로드 안내를 보인다. */
+function RejectedBanner({ data }: { data: VersionData }) {
+  const { recognition: { version }, lineage } = data
+  const guide = rejectionGuideOf(data)
+  if (!guide) return null
+  const rejection = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.REJECT).at(-1)
+  return (
+    <Banner>
+      <span><b>반려된 버전입니다.</b> {rejection?.review_event_review_comment} — <UploadGuide guide={guide} to={`/upload?ledger=${version.ledger_id}`} /></span>
+    </Banner>
+  )
+}
+
+/** 갭 확인·소명 작성(UI-10)의 오른쪽. 조직 담당자가 갭 셀을 묶어 소명을 쓰고 고치고 검토를 (재)요청한다. */
+export function AuthorPanel({ data, entries, sheetId, select, highlight, onJump, reload }: Props) {
+  const { recognition: { version }, reasons } = data
+  const { selected: selection, onChange: onSelect } = select
+  const { reasonId: highlightedReasonId, onChange: onHighlight } = highlight
+  // 소명은 소명 전과 제출 대상의 최신 반려본에서만 쓰고 고친다. 검토 큐·대체됨·최신 아닌 반려본은 읽기 전용이다.
   const editable = canWriteReasons(data)
   const resubmit = isResubmittableVersion(data)
   // 시트를 바꾸면 선택이 비므로 고치던 소명도 놓는다.
   const [editingAt, setEditingAt] = useState<{ reasonId: string; sheetId: string } | null>(null)
   const editing = editable && editingAt?.sheetId === sheetId ? editingOf(reasons, entries, editingAt.reasonId, sheetId) : null
-  const rejection = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.REJECT).at(-1)
-  const guide = rejectionGuideOf(data)
   const highlighted = editable ? reasons.find((r) => r.reason.gap_reason_id === highlightedReasonId) : undefined
   const pick = (entry: GapEntry) => {
     if (entry.removed) {
@@ -177,11 +202,7 @@ export function AuthorPanel({ data, entries, sheetId, selection, onSelect, onJum
   return (
     <>
       {/* 반려 여부는 버전 상태로 가린다. 사유는 반려 사건이 있으면 붙인다. */}
-      {guide && (
-        <Banner>
-          <span><b>반려된 버전입니다.</b> {rejection?.review_event_review_comment} — <UploadGuide guide={guide} to={`/upload?ledger=${version.ledger_id}`} /></span>
-        </Banner>
-      )}
+      <RejectedBanner data={data} />
       <section className="section">
         <h2>갭 셀<small>누르면 격자에서 그 칸으로 갑니다</small></h2>
         <GapList entries={entries} isSelected={(entry) => (entry.removed || entry.sheetId === sheetId) && selection.has(selectionKey(entry))} canPickRemoved={editable} onPick={pick} />
@@ -194,8 +215,7 @@ export function AuthorPanel({ data, entries, sheetId, selection, onSelect, onJum
       </section>
       {/* 소명이 남았으면 주 동작은 소명 저장이고, 모든 갭에 소명이 붙으면 검토 요청이 주 동작이 된다. */}
       {editable && <ReviewRequest data={data} entries={entries} isNext={entries.every((entry) => entry.reasonIds.length > 0)} resubmit={resubmit} onJump={onJump} onSelect={onSelect} reload={reload} />}
-      {stage === REVIEW_STAGE.GAPS_NOT_READY && <section className="section"><h2>검토 요청</h2><p className="muted">{GAPS_NOT_READY_TEXT}</p></section>}
-      {stage === REVIEW_STAGE.IN_QUEUE && <section className="section"><h2>검토 요청</h2><QueuedNotice data={data} /></section>}
+      <StageNotice data={data} />
     </>
   )
 }

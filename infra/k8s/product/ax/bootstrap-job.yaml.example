@@ -1,0 +1,55 @@
+# REVIEW ONLY: one-shot job that builds var/pseudonym_terms.json on the AX volume. The gateway refuses to start
+# without it. Run it while cellsure-ax has 0 replicas (the volume is ReadWriteOnce), then scale AX to 1.
+# Set AX_BOOTSTRAP_USER_ID in the ConfigMap (a CellSure user who may list /users) and the image to the AX digest.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cellsure-ax-pseudonym-build
+  namespace: g1-3
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pseudonym-build
+          image: REPLACE_WITH_AX_IMAGE_AT_SHA256_DIGEST
+          args: ["pseudonym-build"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: CELLSURE_SERVICE_KEY
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 200m, memory: 192Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: var
+          persistentVolumeClaim:
+            claimName: cellsure-ax-var
+        - name: temporary
+          emptyDir:
+            sizeLimit: 64Mi

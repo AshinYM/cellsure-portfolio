@@ -6,8 +6,7 @@ import { SessionProvider, useSession } from './session'
 import { Shell } from './Shell'
 
 const Aggregates = lazy(() => import('../screens/Aggregates').then((m) => ({ default: m.Aggregates })))
-const AgentWorkspace = import.meta.env.DEV
-  ? lazy(() => import('../screens/AgentWorkspace').then((m) => ({ default: m.AgentWorkspace }))) : null
+const AgentWorkspace = lazy(() => import('../screens/AgentWorkspace').then((m) => ({ default: m.AgentWorkspace })))
 const Baseline = lazy(() => import('../screens/Baseline').then((m) => ({ default: m.Baseline })))
 const Compare = lazy(() => import('../screens/Compare').then((m) => ({ default: m.Compare })))
 const GapAnalysis = lazy(() => import('../screens/GapAnalysis').then((m) => ({ default: m.GapAnalysis })))
@@ -59,7 +58,7 @@ export function AppRoutes() {
       <Route path="/scenarios" element={<PlanningOnly><Scenarios /></PlanningOnly>} />
       <Route path="/settings" element={<PlanningOnly><Settings /></PlanningOnly>} />
       <Route path="/users" element={<PlanningOnly><Users /></PlanningOnly>} />
-      {import.meta.env.DEV && AgentWorkspace && <Route path="/agent" element={<PlanningOnly><AgentWorkspace /></PlanningOnly>} />}
+      <Route path="/agent" element={<AgentWorkspace />} />
       <Route path="*" element={<Notice title="없는 화면입니다">주소를 다시 확인하세요.</Notice>} />
     </Routes>
     </Suspense>

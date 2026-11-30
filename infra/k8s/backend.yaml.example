@@ -82,6 +82,26 @@ spec:
               value: "true"
             - name: CELLSURE_DEV_USER_HEADER
               value: "false"
+            # CELL-211: AX service keys (SHA-256 only) and which keys may relay notifications / run Agent requests.
+            # optional: the BE starts without the Secret (service delegation stays off) until Infra creates it.
+            - name: CELLSURE_SERVICE_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-be-service-keys
+                  key: CELLSURE_SERVICE_KEYS
+                  optional: true
+            - name: CELLSURE_NOTIFICATION_SERVICES
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-be-service-keys
+                  key: CELLSURE_NOTIFICATION_SERVICES
+                  optional: true
+            - name: CELLSURE_AGENT_RUN_SERVICES
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-be-service-keys
+                  key: CELLSURE_AGENT_RUN_SERVICES
+                  optional: true
           resources:
             requests:
               cpu: 100m

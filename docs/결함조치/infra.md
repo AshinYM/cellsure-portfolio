@@ -104,3 +104,53 @@
 - **해결방법 제안** · 배포 시작 시 AWS STS의 호출자 계정을 조회해 캠퍼스 배포 설정과 비교한다.
 - **실제 해결방법** · 스크립트에서 계정을 대조하고 불일치 시 계정 번호를 출력하지 않고 실패한다. 워크플로의 미지원 입력과 불필요해진 출력은 제거했다.
 - **검증 결과** · 수정 전에는 다른 계정의 응답을 주어도 Docker 확인 단계에 진입했다. 수정 후에는 해당 경로가 사전에 차단되며 정상 계정에서는 이미지 게시 경로가 유지된다. 로컬 인프라 테스트 87개를 통과했다.
+
+## 2026-11-25 · Infra · 캠퍼스 DB 사전 점검이 Job 삭제 권한 부재로 중단됨
+- 관련 ID: CELL-149, PR #330 (소급 기록, 출처: 커밋 8b69ce9)
+- 발생 현상: 캠퍼스 러너 역할에 Job 삭제 권한이 없어 읽기 전용 점검이 권한 확인과 정리 단계에서 중단됨
+- 대상: `infra/scripts/campus_db_preflight.py`, `infra/scripts/tests/test_campus_db_preflight.py`
+- 목적: 캠퍼스 RDS에 읽기 전용으로 접속해 PostgreSQL 버전과 Flyway 상태를 확인
+- 원래 의도한 결과: 삭제 권한 없이도 점검 Job을 만들어 결과를 읽고 정리까지 끝남
+- 해결방법 제안: 사전 권한 목록에서 `delete`를 빼고 Job 삭제 호출을 없앤 뒤 완료 Job의 TTL로 정리
+- 실제 해결방법: `delete jobs.batch` 권한 확인과 삭제 호출을 제거하고 `ttlSecondsAfterFinished`를 300초에서 120초로 줄임. 점검 테스트를 TTL 방식에 맞게 수정
+- 검증 결과: 커밋 시점의 실행 결과는 기록이 남아 있지 않음. 2026-11-27 로컬에서 인프라 테스트 92개 통과 확인(클러스터 접속 없음)
+
+## 2026-11-25 · Infra · 사전 점검 결과를 Actions Summary 밖에서 확인할 수 없음
+- 관련 ID: CELL-149, PR #331 (소급 기록, 출처: 커밋 75680bc)
+- 발생 현상: 점검 결과가 Actions Summary에만 기록되어 Summary를 열 수 없는 환경에서는 PostgreSQL 버전과 Flyway 상태를 볼 수 없음
+- 대상: `infra/scripts/campus_db_preflight.py`
+- 목적: 캠퍼스 읽기 전용 점검 결과를 CLI로도 확인
+- 원래 의도한 결과: 검증된 PostgreSQL 버전과 Flyway 상태가 Summary와 작업 로그 양쪽에 남음
+- 해결방법 제안: Summary에 쓰는 보고 문자열을 표준 출력에도 출력
+- 실제 해결방법: 보고 문자열을 변수로 만들어 Summary 기록과 `print`에 함께 사용. 원본 Job 로그는 기존처럼 가공된 증거만 출력
+- 검증 결과: 커밋 시점의 실행 결과는 기록이 남아 있지 않음. 2026-11-27 로컬에서 인프라 테스트 92개 통과 확인(클러스터 접속 없음)
+
+## 2026-11-26 · Infra · 최초 등록 전 백업 가능 여부를 점검이 확인하지 못함
+- 관련 ID: CELL-149, CELL-148, PR #382 (소급 기록, 출처: 커밋 1ea02b7)
+- 발생 현상: 캠퍼스 사전 점검이 DB 상태만 보고 Pod `exec` 권한을 확인하지 않아, 최초 등록 직전 `pg_dump` 백업을 팀 실행 경로로 만들 수 있는지 알 수 없음
+- 대상: `infra/scripts/campus_db_preflight.py`, 테스트, `infra/docs/cloud-connections.md`
+- 목적: 최초 등록 전 백업 가능 여부를 읽기 전용으로 미리 확인
+- 원래 의도한 결과: 점검 보고에 Pod `exec` 권한(get·create) 결과가 나오고, 백업 절차 문서가 점검 한계를 설명
+- 해결방법 제안: `kubectl auth can-i`로 권한만 조회하고, 조회 실패는 DB 점검 결과와 분리해 `unavailable`로 표시
+- 실제 해결방법: `pod_exec_access`를 추가해 `allowed`·`denied`·`unavailable`을 보고에 포함. 이 결과가 덤프 파일 반출을 보증하지 않는다는 문구와 11/26 Flyway V1~V3 확인(run 45730478368)을 문서에 기록
+- 검증 결과: 거부·실패 응답을 모의한 단위 테스트를 추가. 2026-11-27 로컬에서 인프라 테스트 92개 통과 확인. 실제 백업·덤프 반출은 실행하지 않았으며 미확인
+
+## 2026-11-26 · Infra · 운영 배포에서 리마인드 스케줄러가 꺼져 있음
+- 관련 ID: CELL-203, PR #393 (소급 기록, 출처: 커밋 9a407ad4)
+- 발생 현상: 백엔드의 `ReminderScheduler`는 `cellsure.reminder.enabled=true`일 때만 만들어지는데 운영 매니페스트에 해당 설정이 없어 리마인드 알림이 자동 생성되지 않음
+- 대상: `infra/k8s/product/production/kustomization.yaml`
+- 목적: 운영 백엔드에서 제출 리마인드 스케줄러 실행
+- 원래 의도한 결과: 운영 백엔드가 `CELLSURE_REMINDER_ENABLED=true`로 기동해 스케줄러가 동작
+- 해결방법 제안: 운영 Kustomize의 백엔드 패치에 환경변수를 추가
+- 실제 해결방법: 백엔드 컨테이너에 `CELLSURE_REMINDER_ENABLED=true`를 추가
+- 검증 결과: 2026-11-27 로컬 `kubectl kustomize infra/k8s/product/production`(클러스터 접속 없음)에서 렌더링된 백엔드 env에 해당 값 확인. 운영 Pod의 실제 기동과 리마인드 실발송은 미확인
+
+## 2026-11-27 · PM · AX 실행기 진입점과 서비스 키 참조 정렬
+- 관련 ID: CELL-211, API-AX-10·11
+- 발생 현상: 실행 워커 컨테이너가 구현에 없는 모듈을 지정했고 대리 인증 키와 Gateway 키 참조가 빠졌다.
+- 대상: AX 이미지 진입점, AX Pod 매니페스트
+- 목적: 운영 작업 요청을 가져가고 사람의 권한으로 필요한 조회를 수행한다.
+- 원래 의도한 결과: 워커가 기동하고 권한별 서비스 키와 Gateway를 사용한다.
+- 해결방법 제안: 실제 워커 모듈명과 역할별 Secret 참조를 맞춘다.
+- 실제 해결방법: run-worker를 cellsure_ax.agent_runs에 연결하고 기존 Gateway 및 대리 인증 Secret을 참조했다.
+- 검증 결과: Infra 로컬 테스트 142건 중 실패 0, 건너뜀 18. AX 프로덕션 kustomize 렌더링 확인.

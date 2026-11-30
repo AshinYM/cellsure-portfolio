@@ -40,6 +40,9 @@ public class SecurityConfig {
     static final String AFTER_LOGIN_FAILURE = "/?login=failed";
     /** 앱 로그인 코드 교환·개발용 토큰(CELL-216). 세션 쿠키를 쓰지 않는다. */
     static final String[] MOBILE_TOKEN_PATHS = {AUTH_BASE + "/mobile/token", AUTH_BASE + "/mobile/dev-token"};
+    static final String LOGOUT_PATH = AUTH_BASE + "/logout";
+    /** 서블릿 컨테이너 기본 세션 쿠키 이름(application.yaml에서 바꾸지 않음). */
+    static final String SESSION_COOKIE = "JSESSIONID";
     static final String[] HEALTH_PROBES = {"/actuator/health/readiness", "/actuator/health/liveness"};
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
@@ -101,8 +104,12 @@ public class SecurityConfig {
                                 writeError(response, jsonMapper, ErrorCode.UNAUTHENTICATED))
                         .accessDeniedHandler((request, response, e) ->
                                 writeError(response, jsonMapper, ErrorCode.FORBIDDEN)))
-                // 명세에 없는 기본 화면·경로는 열지 않는다.
-                .logout(AbstractHttpConfigurer::disable)
+                // 로그아웃(API-AUTH-08)은 POST + CSRF만. 세션을 끊고 세션 쿠키를 지운 뒤 화면 이동 없이 JSON으로 답한다.
+                .logout(logout -> logout
+                        .logoutUrl(LOGOUT_PATH)
+                        .deleteCookies(SESSION_COOKIE)
+                        .logoutSuccessHandler((request, response, authentication) ->
+                                writeOk(response, jsonMapper)))
                 .requestCache(AbstractHttpConfigurer::disable);
         if (!keys.isEmpty()) {
             // 사내 MCP 등 서비스가 사용자 대신 조회한다(CELL-198). 이름만 남기고 키는 남기지 않는다.
@@ -128,6 +135,13 @@ public class SecurityConfig {
             http.addFilterAfter(new DeletedUserSessionFilter(users, jsonMapper), AnonymousAuthenticationFilter.class);
         }
         return http.build();
+    }
+
+    private static void writeOk(HttpServletResponse response, JsonMapper jsonMapper) throws IOException {
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+        jsonMapper.writeValue(response.getOutputStream(), ApiResponse.ok(null));
     }
 
     private static void writeError(HttpServletResponse response, JsonMapper jsonMapper, ErrorCode code)

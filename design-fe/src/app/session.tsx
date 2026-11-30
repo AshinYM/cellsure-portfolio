@@ -3,11 +3,13 @@ import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Cycle, Identity, Organization, Template } from '../api/schema'
 import mascot from '../assets/mascot.png'
-import { Async } from '../components/ui'
-import { CYCLE_STATUS, label, ROLE } from '../domain/codes'
+import { Async, useAction } from '../components/ui'
+import { CYCLE_STATUS, label, RESPONSIBILITY, ROLE } from '../domain/codes'
 import { useAsync } from './hooks'
 
 export type OrgMember = { name: string; responsibility: string }
+// 책임 정을 먼저, 부를 다음에 보인다(값 이름의 알파벳 순서에 기대지 않는다).
+const rank = (responsibility: string) => (responsibility === RESPONSIBILITY.PRIMARY ? 0 : 1)
 
 type Session = {
   identity: Identity
@@ -46,7 +48,7 @@ async function loadSession(): Promise<Omit<Session, 'reload'>> {
     identity, isPlanning, organizations, templates, cycles,
     orgName: (id) => (id && orgNames.get(id)) || '—',
     userName: (id) => (id && userNames.get(id)) || '—',
-    orgMembers: (id) => (isPlanning ? members.filter((m) => m.organizationId === id).sort((a, b) => a.responsibility.localeCompare(b.responsibility)) : []),
+    orgMembers: (id) => (isPlanning ? members.filter((m) => m.organizationId === id).sort((a, b) => rank(a.responsibility) - rank(b.responsibility)) : []),
   }
 }
 
@@ -70,11 +72,32 @@ function Gate({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+/** 로그아웃(API-AUTH-08). 세션을 끊은 뒤 세션을 다시 읽어 로그인 화면(UI-01)으로 돌아간다. */
+export function LogoutButton({ onDone, className = 'btn' }: { onDone: () => void; className?: string }) {
+  const action = useAction()
+  const logout = () => action.run(async () => {
+    await api.logout()
+    onDone()
+  })
+  return (
+    <>
+      <button type="button" className={className} disabled={action.busy} onClick={() => void logout()}>로그아웃</button>
+      {action.error && <p role="alert">로그아웃하지 못했습니다. {action.error}</p>}
+    </>
+  )
+}
+
+/** BE가 Google 로그인 실패 뒤 돌려보내는 표시(API-AUTH-02 실패 Location `/?login=failed`). */
+const LOGIN_FAILED = 'failed'
+
 function SignIn() {
+  // 서버 리다이렉트로 온 주소라 라우터 밖에서도 읽을 수 있게 브라우저 주소를 직접 본다.
+  const failed = new URLSearchParams(window.location.search).get('login') === LOGIN_FAILED
   return (
     <Gate title="로그인이 필요합니다">
+      {failed && <p role="alert">Google 로그인에 실패했습니다. 계정을 확인하고 다시 시도하세요.</p>}
       <p>배정된 조직의 제출과 검토 업무를 시작하세요.</p>
-      <a className="btn primary" href="/api/v1/auth/google">Google로 로그인</a>
+      <a className="btn primary" href="/api/v1/auth/google">{failed ? 'Google로 다시 로그인' : 'Google로 로그인'}</a>
     </Gate>
   )
 }
@@ -84,6 +107,7 @@ function Waiting({ identity, onRecheck }: { identity: Identity; onRecheck: () =>
     <Gate title="역할 지정을 기다리고 있습니다">
       <p>{identity.user.app_user_display_name} 계정은 아직 {label(ROLE.NONE)} 상태입니다. 경영기획 담당자가 역할과 담당 조직을 지정하면 화면이 열립니다.</p>
       <button type="button" className="btn" onClick={onRecheck}>다시 확인</button>
+      <LogoutButton onDone={onRecheck} />
     </Gate>
   )
 }

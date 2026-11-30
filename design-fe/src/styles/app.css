@@ -536,19 +536,28 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .queue-footer { display: flex; border-top: 1px solid var(--line); }
 .queue-footer a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; }
 .home-section > h2 + .todo { margin-top: 12px; }
-.agent-workspace { display: grid; gap: 16px; max-width: 1080px; }
-.agent-views { display: flex; flex-wrap: wrap; gap: 8px; }
-.agent-status { min-width: 0; }
-.agent-status > .home-section-head { align-items: center; }
-.agent-status > .home-section-head h2 { font-size: var(--fs-4); }
-.agent-status .table-wrap td[colspan] { color: var(--muted); white-space: normal; }
-.agent-chat { display: grid; gap: 12px; width: 100%; max-width: 760px; }
-.agent-chat .home-section-head { margin-bottom: 0; }
-.agent-messages { display: grid; place-items: center; min-height: 180px; padding: 16px; border-radius: var(--r-sm); background: var(--surface); }
-.agent-composer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.agent-composer label { width: 100%; font-weight: 600; }
-.agent-composer textarea { width: 100%; }
-.agent-composer .btn { margin-inline-start: auto; }
+/* Agent(UI-16): 제안 목록 62 · 상세 38, 요청 기록 62 · 새 요청 38 */
+.agent-workspace { display: grid; gap: 16px; max-width: 1180px; }
+.agent-proposals { display: grid; gap: 4px; min-width: 0; }
+.agent-split { display: grid; grid-template-columns: minmax(0, 62fr) minmax(300px, 38fr); gap: 16px; align-items: start; }
+.agent-split > * { min-width: 0; }
+.agent-detail, .agent-composer, .agent-run { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: var(--shadow-card); }
+.agent-detail h3, .agent-run h3 { font-size: var(--fs-3); font-weight: 650; }
+.agent-detail h4 { margin-bottom: 4px; font-size: var(--fs-2); font-weight: 650; }
+.agent-detail header { display: grid; gap: 4px; }
+.agent-basis { display: grid; gap: 4px; font-size: var(--fs-2); }
+.agent-basis > div { display: grid; grid-template-columns: minmax(96px, 30%) 1fr; gap: 8px; }
+.agent-basis dt { color: var(--muted); font-weight: 600; }
+.agent-content { white-space: pre-wrap; line-height: 1.6; }
+.agent-line { display: block; }
+.agent-thread { display: grid; gap: 12px; }
+.agent-run header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.agent-run header time { margin-inline-start: auto; font-size: var(--fs-1); }
+.agent-ask { padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface); white-space: pre-wrap; }
+.agent-reply { display: grid; gap: 8px; white-space: pre-wrap; }
+.agent-composer .field { margin-bottom: 0; }
+.agent-composer :is(select, textarea) { width: 100%; }
+@media (max-width: 1080px) { .agent-split { grid-template-columns: 1fr; } }
 .panel .guide { margin: 16px 0 0; }
 @media (max-width: 660px) {
   .home-section { padding: 14px; }

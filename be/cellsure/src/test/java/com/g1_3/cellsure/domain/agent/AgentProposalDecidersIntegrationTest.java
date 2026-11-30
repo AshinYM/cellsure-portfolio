@@ -176,6 +176,31 @@ class AgentProposalDecidersIntegrationTest {
     }
 
     @Test
+    void 승인본_이후_검토대기본이_생기면_집계_확정으로_회차를_마감하지_않는다() throws Exception {
+        long ledger = jdbc.queryForObject("select ledger_id from document_versions where document_version_id = ?",
+                Long.class, version);
+        long target = jdbc.queryForObject("""
+                insert into cycle_targets (collection_cycle_id, ledger_id) values (?, ?) returning cycle_target_id
+                """, Long.class, cycle, ledger);
+        jdbc.update("""
+                update document_versions set cycle_target_id = ?, document_version_workflow_status = 'APPROVED'
+                where document_version_id = ?
+                """, target, version);
+        long id = create(planner, aggregateProposal("CONFIRM"));
+        jdbc.update("""
+                insert into document_versions (ledger_id, file_asset_id, cycle_target_id, document_version_version_no,
+                    document_version_upload_comment, document_version_workflow_status, app_user_id)
+                select ledger_id, file_asset_id, cycle_target_id, 2, '', 'PENDING_REVIEW', app_user_id
+                from document_versions where document_version_id = ?
+                """, version);
+
+        decide(otherPlanner, id, "confirm").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.agent_proposal_status").value("FAILED"))
+                .andExpect(jsonPath("$.data.agent_proposal_result.error").value("CONFLICT"));
+        assertThat(cycleStatus()).isEqualTo("OPEN");
+    }
+
+    @Test
     void 이미_마감된_회차의_CONFIRM_제안을_확정하면_실패와_이유가_남는다() throws Exception {
         long id = create(planner, aggregateProposal("CONFIRM"));
         jdbc.update("""

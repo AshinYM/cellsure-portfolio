@@ -1,0 +1,142 @@
+"""F1: 실행 요청 종류별 Agent 실행. 모델은 가짜(engine.run 대체), BE·MCP는 건드리지 않는다."""
+
+import asyncio
+import json
+import unittest
+from unittest import mock
+
+from cellsure_ax import mcp_server, planner_agent, run_executors as rx
+
+
+def proposal_trace(tool, args, pending_id=7):
+    return [{"step": 1, "tool": tool, "args": args, "result": json.dumps({"pending_id": pending_id, "status": "PENDING"})}]
+
+
+class FakeEngine:
+    """engine.run 대신. 부른 인자를 모으고, 그때 acting_as가 정한 사용자도 기록한다."""
+
+    def __init__(self, answer="답", trace=None, error=None):
+        self.calls, self.answer, self.trace, self.error = [], answer, trace or [], error
+
+    async def __call__(self, question, user, **kw):
+        self.calls.append({"question": question, "user": user, "acting": mcp_server._ACTING_USER.get(), **kw})
+        out = {"answer": self.answer, "steps": 2, "trace": self.trace}
+        if self.error:
+            out["error"] = self.error
+        return out
+
+
+def run_with(fake, run, history=()):
+    with mock.patch.object(rx.engine, "run", fake):
+        return asyncio.run(rx.execute(run, history))
+
+
+def req(kind, message="요청", **over):
+    return {"agent_run_id": "9", "agent_run_kind": kind, "requester_app_user_id": "8", "message": message,
+            "document_version_id": None, "collection_cycle_id": None, "parent_agent_run_id": None,
+            "attempt_count": 1, **over}
+
+
+class DispatchTest(unittest.TestCase):
+
+    def test_소명_작성은_부서_도구만_요청자_권한으로_프로세스_안_서버에_붙는다(self):
+        fake = FakeEngine("상태: 정보 필요\n질문: 원인\n초안: …")
+        out = run_with(fake, req("DRAFT_REASON", "원인은 계약 이연", document_version_id="5001"))
+
+        call = fake.calls[0]
+        self.assertEqual((call["user"], call["acting"]), ("8", "8"))
+        self.assertIs(call["server"], mcp_server.server)
+        self.assertEqual(set(call["allowed_tools"]), rx.DRAFTER_TOOLS)
+        self.assertIn("propose_reason_submission", rx.DRAFTER_TOOLS)
+        self.assertNotIn("propose_review_decision", rx.DRAFTER_TOOLS)   # 부서 Agent는 승인·반려를 제안하지 못한다
+        self.assertIn("5001", call["question"])
+        self.assertIn("원인은 계약 이연", call["question"])
+        self.assertEqual(out["reply_text"], "상태: 정보 필요\n질문: 원인\n초안: …")
+        self.assertEqual(out["agent_proposal_ids"], [])
+
+    def test_소명_수정도_같은_부서_Agent가_기존_소명을_고친다(self):
+        fake = FakeEngine()
+        run_with(fake, req("REVISE_REASON", "지속성 문장 추가", document_version_id="5001"))
+        self.assertEqual(set(fake.calls[0]["allowed_tools"]), rx.DRAFTER_TOOLS)
+        self.assertIn("수정", fake.calls[0]["question"])
+
+    def test_제안이_만들어졌으면_제안_ID를_결과에_담는다(self):
+        trace = proposal_trace("propose_reason_submission", {"document_version_id": "5001"}, pending_id=41)
+        out = run_with(FakeEngine("상태: 제안함(pending_id=41)", trace), req("DRAFT_REASON", document_version_id="5001"))
+        self.assertEqual(out["agent_proposal_ids"], [41])
+
+    def test_제안했다고_말만_하면_경고를_답에_붙인다(self):
+        out = run_with(FakeEngine("pending_id 99로 제안했습니다"), req("DRAFT_REASON", document_version_id="5001"))
+        self.assertEqual(out["agent_proposal_ids"], [])
+        self.assertIn("점검", out["reply_text"])
+
+    def test_근거_인용은_담당자_말과_이전_소명_이전_대화에서만_인정한다(self):
+        fake = FakeEngine()
+        history = [("원인은 A사 계약 이연이다", "초안 …")]
+        run_with(fake, req("DRAFT_REASON", "일시적이고 연간 영향 없음", document_version_id="5001"), history)
+        guard = fake.calls[0]["tool_guards"]["propose_reason_submission"]
+        basis = [{"item": "cause", "quote": "A사 계약 이연"}, {"item": "persistence", "quote": "일시적이고"},
+                 {"item": "plan_impact", "quote": "연간 영향 없음"}]
+        self.assertIsNone(guard({"basis": basis}))
+        made_up = [{"item": "cause", "quote": "원재료 가격이 올랐다"}] + basis[1:]
+        self.assertEqual(guard({"basis": made_up})["error"], "BASIS_NOT_FOUND")
+
+    def test_소명_검토는_경영기획_도구로_제안만_한다(self):
+        trace = proposal_trace("propose_review_decision", {"document_version_id": "5001", "decision": "REJECT"}, 12)
+        fake = FakeEngine("권고: 반려", trace)
+        out = run_with(fake, req("REVIEW_REASONS", "지속성 위주로 봐줘", document_version_id="5001"))
+
+        call = fake.calls[0]
+        self.assertEqual(set(call["allowed_tools"]), planner_agent.REVIEWER_TOOLS)
+        self.assertEqual(call["agent_name"], planner_agent.REVIEWER_NAME)
+        self.assertIn("지속성 위주로 봐줘", call["question"])
+        self.assertEqual(out["agent_proposal_ids"], [12])
+
+    def test_집계_검토는_회차로_집계_도구만_쓴다(self):
+        trace = proposal_trace("propose_aggregate_decision", {"collection_cycle_id": "788", "decision": "HOLD"}, 13)
+        fake = FakeEngine("권고: 보류", trace)
+        out = run_with(fake, req("REVIEW_AGGREGATE", "집계 검토", collection_cycle_id="788"))
+        self.assertEqual(set(fake.calls[0]["allowed_tools"]), planner_agent.AGGREGATOR_TOOLS)
+        self.assertIn("788", fake.calls[0]["question"])
+        self.assertEqual(out["agent_proposal_ids"], [13])
+
+    def test_조회_대화는_읽기_도구만_쓰고_이전_대화를_맥락으로_준다(self):
+        fake = FakeEngine("열린 회차는 1건입니다.")
+        out = run_with(fake, req("ASK", "그 중 소명 안 한 건?", collection_cycle_id="788"),
+                       [("열린 회차 알려줘", "회차 788이 열려 있습니다.")])
+
+        call = fake.calls[0]
+        self.assertEqual(set(call["allowed_tools"]), rx.ASK_TOOLS)
+        self.assertFalse({t for t in call["allowed_tools"] if t.startswith("propose_")})
+        self.assertIn("열린 회차 알려줘", call["question"])
+        self.assertIn("회차 788이 열려 있습니다.", call["question"])
+        self.assertIn("그 중 소명 안 한 건?", call["question"])
+        self.assertEqual(out["agent_proposal_ids"], [])
+
+
+class RejectionTest(unittest.TestCase):
+
+    def test_필수_대상이_없으면_모델을_부르지_않고_거절한다(self):
+        for kind in ("DRAFT_REASON", "REVISE_REASON", "REVIEW_REASONS", "REVIEW_AGGREGATE"):
+            fake = FakeEngine()
+            with self.assertRaises(rx.RunRejected, msg=kind) as e:
+                run_with(fake, req(kind))
+            self.assertEqual(e.exception.code, "INVALID_RUN")
+            self.assertEqual(fake.calls, [], kind)
+
+    def test_모르는_종류는_거절한다(self):
+        with self.assertRaises(rx.RunRejected) as e:
+            run_with(FakeEngine(), req("DELETE_EVERYTHING"))
+        self.assertEqual(e.exception.code, "UNSUPPORTED_KIND")
+
+    def test_답이_없으면_다시_시도할_수_있는_오류(self):
+        with self.assertRaises(rx.AgentUnavailable):
+            run_with(FakeEngine(answer=None, error="max_steps 초과"), req("ASK"))
+
+    def test_답이_너무_길면_자른다(self):
+        out = run_with(FakeEngine("가" * (rx.MAX_REPLY_CHARS + 50)), req("ASK"))
+        self.assertEqual(len(out["reply_text"]), rx.MAX_REPLY_CHARS)
+
+
+if __name__ == "__main__":
+    unittest.main()
