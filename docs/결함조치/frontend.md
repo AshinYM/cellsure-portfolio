@@ -359,8 +359,8 @@
 - 목적: BE enum과 FE 목록이 어긋나면 시험이 실패한다.
 - 원래 의도한 결과: BE 상수 이름·개수가 FE 목록과 다르면 `npm run test:ci`가 실패한다.
 - 해결방법 제안: Vite의 `?raw` 가져오기는 `design-fe` 밖 파일을 `Denied ID`로 막으므로, 시험에서 Node `readFileSync`로 BE 파일을 읽어 enum 상수를 대조한다.
-- 실제 해결방법: 위 제안대로 대조 시험을 추가했다. `@types/node`를 새로 넣지 않고 `readFileSync`만 선언했다. 시험은 `design-fe` 폴더에서 실행한다는 전제다.
-- 검증 결과: 목록에서 `LOOKUP_PARTIAL_NA`를 뺀 상태로 시험이 실패(RED)하는 것을 확인했고 되돌린 뒤 통과했다. `npx tsc --noEmit` 통과.
+- 실제 해결방법: 위 제안대로 대조 시험을 추가했다. 이는 11/27 기록의 "자동 대조 시험은 넣지 못했다"를 대체한다. BE 파일 경로는 시험 파일 위치(`import.meta.dirname`) 기준이라 저장소 루트에서 실행해도 같다. `@types/node`를 새로 넣지 않고 `readFileSync`와 `ImportMeta.dirname`만 선언했다. 한계: 이 시험은 FE 시험을 돌릴 때만 실행된다. `frontend.yml`은 `design-fe/**` 등만 보므로 BE만 바꾼 PR은 이 시험을 돌리지 않고, 다음 FE PR에서 드러난다. FE 시험이 `be/` 경로 구조에 기대는 영역 간 의존은 PM에게 알린다(AGENTS.md 2장).
+- 검증 결과: 목록에서 `LOOKUP_PARTIAL_NA`를 뺀 상태로 시험이 실패(RED)하는 것을 확인했고 되돌린 뒤 통과했다. `npx tsc --noEmit` 통과. 저장소 루트와 `design-fe` 양쪽에서 이 시험이 통과하는 것을 확인했다.
 
 ## 2026-11-30 · FE · 목 서버의 회차 갭 분석이 원장의 최신 버전을 회차에 끌어옴
 - 관련 ID: CELL-147, D-14, API-GP-04
@@ -370,14 +370,14 @@
 - 원래 의도한 결과: 회차 갭 분석·소명 목록은 그 회차 제출 대상에 이어진 최신 버전만 사용한다.
 - 해결방법 제안: 원장 기준 `latestVersion` 대신 제출 대상 기준 조회를 두 곳에 쓴다.
 - 실제 해결방법: `latestVersionOfTarget`을 추가해 두 조회에서 쓴다. 원장 계보용 `latestVersion`은 업로드의 직전 버전 찾기에만 남겼다.
-- 검증 결과: 다른 회차 대상에 업로드한 뒤 이번 회차 갭 분석에 그 버전이 섞이지 않는지 보는 시험을 먼저 써서 실패(RED)를 확인했고 수정 후 통과했다. `npm run test:ci`는 마지막에 전체로 다시 돌린다. 실제 BE 브라우저 E2E는 하지 않았다(CELL-147 E2E는 별도 남음).
+- 검증 결과: 다른 회차 대상에 업로드한 뒤 이번 회차 갭 분석에 그 버전이 섞이지 않는지 보는 시험을 먼저 써서 실패(RED)를 확인했고 수정 후 통과했다. 소명 목록(`/gap-analysis/reasons`)도 같은 방식으로 다른 회차 버전의 소명이 빠지는 시험을 추가해, 조회를 원장 기준으로 되돌리면 실패(RED)하는 것을 확인했다. `npm run test:ci` 22개 파일 369개 통과. 실제 BE 브라우저 E2E는 하지 않았다(CELL-147 E2E는 별도 남음). 관련 ID의 CELL-147은 범위 문서 F5의 표기를 따랐고 Jira 대조는 하지 않았다.
 
-## 2026-11-30 · FE · 프로덕션 빌드의 500KB 초과 청크 경고
-- 관련 ID: 11/27 인계(번들 708KB 청크 경고)
-- 발생 현상: `npm run build`가 `index-*.js` 708.52KB(gzip 227KB) 청크로 "Some chunks are larger than 500 kB" 경고를 냈다. 소스맵으로 보니 진입 청크의 대부분이 Astryx 코어와 react-dom이었다. 화면은 이미 라우트 단위로 지연 로딩이라 화면 코드가 원인이 아니었다.
+## 2026-11-30 · FE · 프로덕션 빌드의 500KB 초과 청크 경고와 Astryx 분할의 실행 오류
+- 관련 ID: 해당 없음(11/27 인계의 번들 708KB 청크 경고)
+- 발생 현상: `npm run build`가 `index-*.js` 708.52KB(gzip 227KB) 청크로 "Some chunks are larger than 500 kB" 경고를 냈다. 처음에는 `rolldownOptions.output.codeSplitting`에서 Astryx를 `maxSize: 450KB`로 17개 조각으로 나눠 경고를 없앴는데, 빌드는 통과해도 브라우저에서 화면이 뜨지 않았다(`Cannot read properties of undefined (reading '--astryx-press-alpha')`). 조각이 서로 먼저 초기화되는 순서가 깨진 것이다. 분할을 되돌린 빌드는 같은 화면이 정상으로 뜬다.
 - 대상: `design-fe/vite.config.ts`
-- 목적: 새 의존성 없이 경고를 없애고 변하지 않는 라이브러리를 별도 파일로 캐시한다.
-- 원래 의도한 결과: 빌드 경고가 없고 모든 청크가 500KB 미만이다.
-- 해결방법 제안: Vite 8(rolldown)의 `build.rolldownOptions.output.codeSplitting.groups`로 React와 Astryx를 떼고, Astryx는 `maxSize`로 나눈다.
-- 실제 해결방법: `react-vendor`(약 219KB)와 `astryx-vendor`(450KB 이하 17개 조각)로 나누었다. 진입 `index-*.js`는 약 43KB가 되었다. `chunkSizeWarningLimit`을 올려 경고만 숨기지 않았다.
-- 검증 결과: `npm run build` 통과, "larger than 500 kB" 경고 없음, 최대 청크 약 219KB. 브라우저에서 실제로 화면을 열어 본 확인은 하지 않았다.
+- 목적: 새 의존성 없이 변하지 않는 라이브러리를 별도 파일로 캐시하고, 화면이 실제로 뜨는 빌드를 낸다.
+- 원래 의도한 결과: 빌드 경고가 없고 모든 청크가 500KB 미만이며 화면이 정상으로 뜬다.
+- 해결방법 제안: Astryx를 쪼개지 않고 한 덩어리로 두고, 쪼갤 수 없는 그 덩어리만 경고 한도에 맞춘다.
+- 실제 해결방법: `react-vendor`(약 219KB)와 `astryx-vendor`(한 덩어리, 약 790KB)로 나누고 `maxSize`를 뺐다. `chunkSizeWarningLimit`을 800으로 올렸다. 이는 경고를 없애되 원인(Astryx 크기)은 남는다는 뜻이며, 앞선 시도의 "경고만 숨기지 않았다"는 설명을 철회한다. 진입 `index-*.js`는 약 42KB다. `maxSize` 1500·900KB로 조각 수를 줄인 빌드도 같은 계열 오류(`reading 'has'`)로 실패했다.
+- 검증 결과: `npm run test:ci` 22개 파일 369개 통과, `npm run build` 통과·경고 없음. 빌드 결과를 임시 정적 서버(가짜 `/api/v1`: `/me`는 경영기획 사용자, 나머지는 빈 목록)로 띄워 Chrome에서 `/home`·`/upload`·`/aggregates`·`/settings`를 열어 콘솔 오류가 없는 것을 확인했다. 분할했던 빌드는 `/home`에서 위 오류가 났고 원래 설정 빌드는 정상이었다. 데이터가 있는 화면(격자·소명)은 실제 BE가 없어 열어 보지 못했다.
