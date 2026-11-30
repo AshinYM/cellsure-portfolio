@@ -3,12 +3,14 @@
 <!-- Ping·리마인드 판단에 필요한 갭·소명·회차 조회 -->
 <mapper namespace="com.g1_3.cellsure.domain.notification.repository.PingQueryRepository">
 
-    <select id="hasExceedingGap" resultType="_boolean">
-        select exists (
-            select 1 from gap_cells g
-            join gap_comparisons m on m.gap_comparison_id = g.gap_comparison_id
-            join parse_runs p on p.parse_run_id = m.current_parse_run_id
-            where p.document_version_id = #{documentVersionId} and g.gap_cell_exceeds_threshold)
+    <!-- 자동 Ping(GapCalculationService)은 계획 대비 → 직전 승인 대비 순으로 만든 비교 중 먼저 기준을 넘은 것을 남긴다. 같은 순서(id 오름차순) -->
+    <select id="findFirstExceedingComparisonId" resultType="long">
+        select m.gap_comparison_id from gap_comparisons m
+        join parse_runs p on p.parse_run_id = m.current_parse_run_id
+        where p.document_version_id = #{documentVersionId}
+          and exists (select 1 from gap_cells g where g.gap_comparison_id = m.gap_comparison_id and g.gap_cell_exceeds_threshold)
+        order by m.gap_comparison_id
+        limit 1
     </select>
 
     <select id="findReminderCandidates"

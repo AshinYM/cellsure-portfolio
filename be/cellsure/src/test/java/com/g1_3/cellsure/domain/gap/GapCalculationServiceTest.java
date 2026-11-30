@@ -36,9 +36,11 @@ import com.g1_3.cellsure.domain.gap.repository.GapCellRepository;
 import com.g1_3.cellsure.domain.gap.repository.GapComparisonRepository;
 import com.g1_3.cellsure.domain.gap.repository.GapContextQueryRepository;
 import com.g1_3.cellsure.domain.gap.service.GapCalculationService;
+import com.g1_3.cellsure.domain.notification.entity.Notification;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
+import com.g1_3.cellsure.domain.notification.service.NotificationService.Requested;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.ConfirmedValueChange;
 import com.g1_3.cellsure.domain.version.dto.CellResponse;
@@ -93,6 +95,10 @@ class GapCalculationServiceTest {
         given(documentVersionRepository.findById(VERSION_ID)).willAnswer(i -> Optional.of(version));
         given(ledgerRepository.findByIdForUpdate(LEDGER_ID)).willReturn(Optional.of(ledger(PLAN_EVENT)));
         lenient().when(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).thenReturn("FULL_REVIEW");
+        // 실제 알림 서비스는 null을 돌려주지 않는다. 기본은 책임 정·부 한 명에게 요청된 상태.
+        lenient().when(notificationService.request(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new Requested(List.of(Notification.request(VERSION_ID, 61L, NotificationKind.PING,
+                        "k", null, null, 900L, OffsetDateTime.now(CLOCK))), 1));
         lenient().when(gapComparisonRepository.save(any())).thenAnswer(i -> {
             GapComparison saved = i.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", saved.getComparisonKind().ordinal() + 900L);
@@ -139,6 +145,15 @@ class GapCalculationServiceTest {
         assertThat(saved.getAllValues()).flatExtracting(cells -> cells).allMatch(GapCell::isExceedsThreshold);
         verify(notificationService).request(new NotificationTarget(VERSION_ID, ORG_ID), NotificationKind.PING, null,
                 null, 900L, OffsetDateTime.now(CLOCK));
+    }
+
+    @Test
+    void 자동_Ping을_받을_책임_정_부가_없어도_갭_계산은_실패하지_않는다() {
+        givenReadyToCalculate(
+                new GapPolicyResponse(1L, 1, null, new BigDecimal("9"), "OR", null, null, 8L, OffsetDateTime.now(CLOCK)));
+        given(notificationService.request(any(), any(), any(), any(), any(), any())).willReturn(new Requested(List.of(), 0));
+
+        assertThat(service.calculate(VERSION_ID)).isNotEmpty();
     }
 
     @Test

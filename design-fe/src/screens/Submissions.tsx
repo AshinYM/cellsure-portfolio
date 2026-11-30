@@ -125,7 +125,6 @@ function BaselineNotice() {
 }
 
 function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean; onPing: (row: Row) => void }) {
-  const { identity } = useSession()
   if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn tonal" to={submissionUploadPath(row.submission)}>업로드</Link>
   const versionPath = `/versions/${row.latest.document_version_id}`
   if (isPlanning) {
@@ -136,7 +135,7 @@ function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean
       return (
         <span className="row-actions">
           <Link className="btn" to={`${versionPath}/gaps`}>갭·소명 보기</Link>
-          {row.unexplainedCells > 0 && <PingButton row={row} isOwnUpload={row.latest.app_user_id === identity.user.app_user_id} onPing={onPing} />}
+          {row.unexplainedCells > 0 && <PingButton row={row} onPing={onPing} />}
         </span>
       )
     }
@@ -155,13 +154,9 @@ function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean
 }
 
 /** 업로더 본인의 수동 Ping은 MVP 미지원이라(서버 409 DECISION_REQUIRED, D-20) 미리 끄고 이유를 보인다. */
-function PingButton({ row, isOwnUpload, onPing }: { row: Row; isOwnUpload: boolean; onPing: (row: Row) => void }) {
-  return (
-    <>
-      <button type="button" className="btn" disabled={isOwnUpload} onClick={() => onPing(row)}><Icon name="send" size={14} />소명 요청 Ping</button>
-      {isOwnUpload && <small className="muted">본인이 올린 파일은 Ping을 보낼 수 없습니다.</small>}
-    </>
-  )
+/** 경영기획이 직접 올린 파일에도 자동 Ping처럼 조직 책임 정·부에게 보낸다(11/30 PM). */
+function PingButton({ row, onPing }: { row: Row; onPing: (row: Row) => void }) {
+  return <button type="button" className="btn" onClick={() => onPing(row)}><Icon name="send" size={14} />소명 요청 Ping</button>
 }
 
 /** 제출 현황(UI-09). 조직별 제출을 한 표로 보고, 내가 처리할 줄을 먼저 눈에 띄게 한다. */

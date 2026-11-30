@@ -24,6 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.notification.service.ReminderScheduler;
+import com.g1_3.cellsure.domain.notification.service.PingService;
 import com.g1_3.cellsure.domain.notification.service.ReminderService;
 import com.g1_3.cellsure.domain.parse.TestWorkbook;
 import com.g1_3.cellsure.domain.upload.dto.UploadCommand;
@@ -48,6 +49,7 @@ class ReminderSchedulerIntegrationTest {
     @Autowired UploadService uploadService;
     @Autowired ReviewDecisionService reviewDecisionService;
     @Autowired ReminderService reminderService;
+    @Autowired PingService pingService;
 
     long planner;
     long uploader;
@@ -114,6 +116,20 @@ class ReminderSchedulerIntegrationTest {
                 select distinct n.notification_status from notifications n
                 where n.document_version_id = ? and n.notification_kind = 'REMINDER'
                 """, String.class, monthlyVersion)).containsExactly("PENDING");
+    }
+
+    @Test
+    void 경영기획이_직접_올린_파일도_수동_Ping은_자동_Ping과_같은_비교로_같은_알림을_돌려준다() {
+        Long autoComparison = jdbc.queryForObject("""
+                select distinct gap_comparison_id from notifications
+                where document_version_id = ? and notification_kind = 'PING'
+                """, Long.class, monthlyVersion);
+
+        var requested = pingService.ping(monthlyVersion, uploader);
+
+        assertThat(requested.createdCount()).isZero();
+        assertThat(requested.notifications()).extracting(n -> n.getGapComparisonId()).containsOnly(autoComparison);
+        assertThat(notifications("PING")).containsExactlyInAnyOrder(primary, backup);
     }
 
     @Test
