@@ -831,9 +831,17 @@ def test_reconcile_explanation_and_classify_window_forwarding_and_errors() -> No
     assert len(res_ok.evidence_docs) == 1
     assert _is_safely_masked(res_ok.masked_evidence[0]) is True
 
-    # 3. 기본 build_report_r_prime 스텁(NotImplementedError) → TOOL_TIMEOUT_OR_ERROR
-    default_tools = build_qna_tools(monthly_pnl=pnl_rows, explanations=explanations, llm_client=LLMClient(use_mock=True))
-    res_stub = default_tools["reconcile_explanation_and_classify"](
+    # 3. NotImplementedError 발생 빌더 → TOOL_TIMEOUT_OR_ERROR (R_PRIME_NOT_IMPLEMENTED)
+    def stub_builder(**kwargs: Any) -> ReportRPrime:
+        raise NotImplementedError("stub")
+
+    stub_tools = build_qna_tools(
+        monthly_pnl=pnl_rows,
+        explanations=explanations,
+        llm_client=LLMClient(use_mock=True),
+        r_prime_builder=stub_builder,
+    )
+    res_stub = stub_tools["reconcile_explanation_and_classify"](
         {"org_id": "ORG_01", "account_code": "5200", "year_month": "2026-09"},
         ctx_denied,
     )
