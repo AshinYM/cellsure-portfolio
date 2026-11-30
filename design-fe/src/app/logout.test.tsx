@@ -59,7 +59,8 @@ test('Google 로그인이 실패하고 돌아오면 실패 이유와 다시 시�
   // Assert
   expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
   expect(screen.getByRole('alert').textContent).toContain('Google 로그인에 실패했습니다')
-  expect(screen.getByRole('link', { name: 'Google로 다시 로그인' })).toBeTruthy()
+  const retry = screen.getByRole('link', { name: 'Google로 다시 로그인' })
+  expect(new URL(retry.getAttribute('href')!, window.location.origin).searchParams.get('return_to')).toBe('/')
 })
 
 test('처음 로그인 화면에는 실패 안내를 보이지 않는다', async () => {

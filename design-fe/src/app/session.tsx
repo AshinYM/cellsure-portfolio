@@ -94,7 +94,7 @@ function SignIn() {
   // 서버 리다이렉트로 온 주소라 라우터 밖에서도 읽을 수 있게 브라우저 주소를 직접 본다.
   const params = new URLSearchParams(window.location.search)
   const failed = params.get('login') === LOGIN_FAILED
-  const returnTo = (failed && params.get('return_to')) || window.location.pathname + window.location.search + window.location.hash
+  const returnTo = failed ? (params.get('return_to') ?? '/') : window.location.pathname + window.location.search + window.location.hash
   const loginUrl = '/api/v1/auth/google?' + new URLSearchParams({ return_to: returnTo })
   return (
     <Gate title="로그인이 필요합니다">
