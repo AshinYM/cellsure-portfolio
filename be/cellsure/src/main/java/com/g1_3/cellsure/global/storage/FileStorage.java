@@ -1,6 +1,7 @@
 package com.g1_3.cellsure.global.storage;
 
 import java.io.InputStream;
+import java.nio.file.Path;
 
 /**
  * 업로드 원본 보관소(FR-M8-05). 운영(EKS)은 S3FileStorage, S3_BUCKET이 없는 로컬·테스트는 LocalFileStorage다(CELL-77).
@@ -8,7 +9,7 @@ import java.io.InputStream;
  */
 public interface FileStorage {
 
-    void store(String key, byte[] content);
+    void store(String key, Path source);
 
     InputStream open(String key);
 

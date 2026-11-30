@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.domain.cycle;
 
+import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
@@ -9,9 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -35,6 +38,9 @@ import com.g1_3.cellsure.global.SqlStatementCounter;
 @Transactional
 @Import(SqlStatementCounter.Config.class)
 class SubmissionQueryCountIntegrationTest {
+
+    @TempDir
+    Path uploads;
 
     static final int YEAR = 2099;
 
@@ -131,7 +137,7 @@ class SubmissionQueryCountIntegrationTest {
                 .set(TestWorkbook.SALES, "A5", "사업부가").set(TestWorkbook.SALES, "B5", "제품매출")
                 .set(TestWorkbook.SALES, "I5", 500)
                 .bytes();
-        return uploadService.upload(uploader, new UploadCommand("it-sub-count.xlsx", workbook, ledger, template, "",
+        return uploadService.upload(uploader, new UploadCommand("it-sub-count.xlsx", write(uploads, workbook), ledger, template, "",
                 null, cycleTargetId));
     }
 

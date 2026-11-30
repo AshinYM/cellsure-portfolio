@@ -6,7 +6,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -27,11 +26,11 @@ public class LocalFileStorage implements FileStorage {
     }
 
     @Override
-    public void store(String key, byte[] content) {
+    public void store(String key, Path source) {
         Path target = resolve(key);
         try {
             Files.createDirectories(target.getParent());
-            Files.write(target, content, StandardOpenOption.CREATE_NEW);
+            Files.copy(source, target);
         } catch (IOException e) {
             throw new UncheckedIOException("원본 저장 실패: " + key, e);
         }
