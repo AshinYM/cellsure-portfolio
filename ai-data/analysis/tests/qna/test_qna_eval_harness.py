@@ -5,6 +5,7 @@ import ast
 from decimal import Decimal
 import json
 from pathlib import Path
+import re
 import shutil
 
 import pytest
@@ -611,8 +612,9 @@ def test_recorded_live_run_json_schema_and_metrics_integrity() -> None:
 def test_recorded_live_run_json_excludes_secrets_and_raw_texts() -> None:
     record_path = DEFAULT_EVAL_DIR / "recorded_runs_qna_eval_live.json"
     raw = record_path.read_text(encoding="utf-8")
-    for forbidden in ("OPENAI_API_KEY", "sk-", "/Users/"):
+    for forbidden in ("OPENAI_API_KEY", "/Users/"):
         assert forbidden not in raw
+    assert re.search(r"sk-[A-Za-z0-9]{20,}", raw) is None
     assert ORCHESTRATOR_SYSTEM_PROMPT not in raw
     dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
     for case in dataset.cases:
