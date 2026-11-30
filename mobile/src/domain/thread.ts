@@ -102,7 +102,9 @@ export function proposerName(proposedBy: string): string {
 export function avatarOf(name: string): { text: string; tone: 'dept' | 'planner' | 'person' } {
   const display = agentName(name)
   if (display.startsWith('경영기획 Agent')) return { text: '경', tone: 'planner' }
-  const dept = /·\s*(.+)$/.exec(display)?.[1]
+  // "사업부2 (조직B)"처럼 괄호에 조직 이름이 있으면 그것을 쓴다(실제 부서 Agent 이름, 실기기에서 "사업"으로 보였다)
+  const named = /·\s*(.+)$/.exec(display)?.[1]
+  const dept = named ? (/\(([^)]+)\)\s*$/.exec(named)?.[1] ?? named) : undefined
   if (display.startsWith('부서 Agent')) return { text: dept ? dept.slice(0, 2) : '부서', tone: 'dept' }
   return { text: display.slice(0, 1), tone: 'person' }
 }

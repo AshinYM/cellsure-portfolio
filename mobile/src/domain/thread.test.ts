@@ -55,6 +55,7 @@ describe('이름·제목', () => {
     expect(agentName('CellSure 경영기획 Agent')).toBe('경영기획 Agent')
     expect(agentName(null)).toBe('Agent')
     expect(avatarOf('CellSure 부서 Agent · 영업1팀')).toEqual({ text: '영업', tone: 'dept' })
+    expect(avatarOf('CellSure 부서 Agent · 사업부2 (영업1팀)')).toEqual({ text: '영업', tone: 'dept' })
     expect(avatarOf('CellSure 경영기획 Agent')).toEqual({ text: '경', tone: 'planner' })
     expect(avatarOf('경영기획 담당자').tone).toBe('person')
     expect(proposerName('ax-mcp/dept-agent/reason-reviser')).toBe('부서 Agent')
