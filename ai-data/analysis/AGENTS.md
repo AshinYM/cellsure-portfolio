@@ -92,7 +92,7 @@
    - `reconcile/`(F5)와 `audit/`(F6)는 서로 import하지 않습니다. 공용 모듈(`contracts.py`·`llm_client.py`·`data_adapter.py`·`vector_store.py`·`gates.py`·`amount_parser.py`)만 참조하고, 두 패키지를 함께 import하는 곳은 `report_r_prime_builder.py` 하나뿐입니다.
    - `gates.py`에는 F5·F6이 함께 쓰는 순수 함수(전월 추정 역분개 어휘 게이트 등)만 둡니다. 다른 분석 모듈을 import하지 않습니다.
    - `amount_parser.py`에는 F5·`4.6.6` `qna/`가 함께 쓰는 **금액·비율 표현 → 숫자 변환**(`extract_amounts`·`extract_percent_mentions`·`ExtractedAmount`·`ExtractedPercent`)만 둡니다. 다른 분석 모듈을 import하지 않으며, 마스킹·유출 검사 정규식(`annual_plan/advisor.py`·`qna/verifier.py`·`qna/orchestrator.py`·`report_r_builder.py`)은 목적(재현율 우선)이 달라 각자 유지합니다. 기존 `reconcile/amount_parser.py`는 호환용 재노출만 남깁니다.
-   - 각 패키지는 `__init__.py`에 공개 함수 하나만 노출합니다. 패키지 밖에서는 그 함수와 `contracts.py` 타입만 씁니다.
+   - 각 패키지 `__init__.py`는 공개 함수 1개와 그 함수가 전파하는 예외 타입, 채점기용 프롬프트 해시 함수만 `__all__`에 노출하고, 공개 함수 docstring에 전파 예외를 적습니다(`LLMBudgetExceeded`는 `llm_client`에서 import). 패키지 밖에서는 `__init__.py`의 `__all__`과 `contracts.py` 타입만 사용합니다.
    - F5 → F6·R' 경계 타입은 `MentionedAmountItem`·`ReconciliationSummary`입니다. 상대 구현을 기다리지 말고 이 타입으로 만든 fixture로 개발·테스트합니다.
    - F5 안의 `labeling.py`(B) → 정산(A) 경계도 `tuple[MentionedAmountItem, ...]`로 고정합니다. `labeling.py`는 Envelope 선검사·1:1 전단사·부모 참조·순환·부호 충돌 검사를 마친 항목만 돌려주고, 담당 A는 이 타입 fixture로 정산을 개발합니다.
    - F5 정산 경계 규칙(확인 세트 채점 기준):

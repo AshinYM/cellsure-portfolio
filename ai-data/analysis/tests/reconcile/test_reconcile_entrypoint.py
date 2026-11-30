@@ -23,9 +23,8 @@ from contracts import (
     SheetType,
 )
 from llm_client import LLMClient
-from reconcile import reconcile_explanation
+from reconcile import LabelingProtocolError, prompt_and_fewshot_sha256, reconcile_explanation
 from reconcile.amount_reconciler import reconcile_amounts
-from reconcile.labeling import LabelingProtocolError
 
 ANALYSIS_DIR = Path(__file__).resolve().parents[2]
 EOK = 100_000
@@ -189,6 +188,26 @@ def test_이연_항목에_회수월과_시점_표현이_모두_없으면_MISSING
         "2025-13 회수 예정 1억 이연",
         "3월 이연분 1억은 회수 불가",
         "3월 매출 1억 이연, 회수 일정 미정",
+        "신규 기획 인력 입사 일정 연기로 인건비가 1,323만원 하회했습니다.",
+        "(회수 일정 미정). 지난 5월 미수금 1억은 입금 완료",
+        "입금 지연으로 3월 매출 1억 이연",
+        "회수 지연으로 11월 실적 1억 이연",
+        "정상화가 늦어져 3월 비용 1억 이연",
+        "상환 일정 변경으로 3월 집행 1억 이연",
+        "지난 5월 회수분 1억 반영",
+        "작년 12월 입금분 1억 반영",
+        "3월 회수 완료, 1억 이연",
+        "3월 실적 확정. 회수 계획 수립, 1억 이연",
+        "매출 1억 3월로 이연 불가",
+        "12월 회수 지연으로 1억 이연",
+        "3월 입금 지연, 1억 이연",
+        "3월 회수 실패로 1억 이연",
+        "익월 회수 무산, 1억 이연",
+        "3월 회수 못함, 1억 이연",
+        "회수 지연 3월 경과, 1억 이연",
+        "회수 시점 3월 경과, 1억 이연",
+        "1억 이연, 12월 " + ("가" * 14) + " 회수",
+        "1억 이연, 회수 " + ("가" * 14) + " 12월 예정",
     ],
 )
 def test_회수_단서가_없거나_경계에_걸린_시점표현은_이연시점_질문을_면제하지_않는다(text: str) -> None:
@@ -201,8 +220,18 @@ def test_회수_단서가_없거나_경계에_걸린_시점표현은_이연시�
     [
         ("신규 프로젝트 검수 지연으로 1억 매출 이연, 2026-10 회수 예정.", "2026-10"),
         ("검수 지연으로 1억 매출 이연, 12월 회수 예정.", None),
+        ("검수 지연으로 1억 매출 이연, 12월 경 회수 예정.", None),
+        ("검수 지연으로 1억 매출 이연, 회수는 12월 경.", None),
         ("검수 지연으로 1억 매출 이연, 익월 회수.", None),
         ("검수 지연으로 1억 매출 이연, 익월\n회수 예정.", None),
+        ("제휴사 정산 검수 지연으로 제품매출 3,120만원 인식이 8월로 이연되었습니다.", None),
+        ("대형 거래처 납품 일정이 11월로 이연되어 4억 감소했습니다.", None),
+        ("검수 지연으로 매출 1억 익월로 이연되었습니다.", None),
+        ("검수 지연으로 매출 1억 이연, 회수는 12월 예정.", None),
+        ("검수 지연으로 매출 1억 이연, 회수는 12월에 예정.", None),
+        ("검수 지연으로 매출 1억 이연, 회수 목표는 내년 상반기까지.", None),
+        ("1억 이연, 12월 " + ("가" * 13) + " 회수", None),
+        ("1억 이연, 회수 " + ("가" * 13) + " 12월 예정", None),
         ("검수 지연으로 1억 매출 이연, 3Q 회수.", None),
         ("검수 지연으로 1억 매출 이연, 다음 분기 회수 예정.", None),
         ("검수 지연으로 1억 매출 이연, 내달 회수 예정.", None),
@@ -281,7 +310,13 @@ def test_sign_direction_conflict_불변식과_정산기_입력_검증을_지킨�
 
 
 def test_reconcile_진입점은_패키지_경계와_함수_길이_제한을_지킨다() -> None:
-    assert reconcile.__all__ == ["reconcile_explanation"]
+    assert reconcile.__all__ == [
+        "LabelingProtocolError",
+        "prompt_and_fewshot_sha256",
+        "reconcile_explanation",
+    ]
+    assert callable(prompt_and_fewshot_sha256)
+    assert issubclass(LabelingProtocolError, RuntimeError)
 
     forbidden = {"audit", "qna", "annual_plan", "vector_store", "data_adapter", "openai"}
     for rel_path in ("reconcile/__init__.py", "reconcile/pipeline.py"):

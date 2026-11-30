@@ -5,6 +5,7 @@ MANIFEST 해시 일치 확인과 `tmp_path` 합성 픽스처·Mock LLMClient로�
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 from pathlib import Path
@@ -18,7 +19,7 @@ from pydantic import BaseModel, ValidationError
 import eval_p2_f5_holdout as scorer
 from eval_p1_models import parse_sha256_manifest
 from llm_client import LLMBudgetExceeded, LLMClient
-from reconcile.labeling import LabelingProtocolError, prompt_and_fewshot_sha256
+from reconcile import LabelingProtocolError, prompt_and_fewshot_sha256
 
 EOK = 100_000
 
@@ -419,13 +420,33 @@ def test_llm_client_미주입_경로에서_기본_생성_클라이언트의_max_
     def _fake_llm_ctor(*, llm_model: str | None = None, max_calls: int | None = None, **kwargs: Any) -> LLMClient:
         captured["llm_model"] = llm_model
         captured["max_calls"] = max_calls
-        return LLMClient(use_mock=True, max_calls=max_calls, max_retries=2)
+        client = LLMClient(use_mock=True, max_calls=max_calls, max_retries=2)
+        orig_check = client.check_dry_run
+
+        def _spy_check(input_count: int, expected_calls: int, *, confirm_over_threshold: bool = False) -> dict[str, int | bool]:
+            captured["check_dry_run"] = (input_count, expected_calls, confirm_over_threshold)
+            return orig_check(input_count, expected_calls, confirm_over_threshold=confirm_over_threshold)
+
+        monkeypatch.setattr(client, "check_dry_run", _spy_check)
+        return client
 
     monkeypatch.setattr(scorer, "LLMClient", _fake_llm_ctor)
     report = scorer.evaluate_holdout(tmp_path, expected_sha256=hashes, execute=True, llm_client=None)
     assert captured["max_calls"] == 54
+    assert captured["check_dry_run"] == (1, 3, True)
     assert report["accuracy"] == "1/1"
     assert report["usage"]["calls"] == 0
+
+
+def test_채점기는_reconcile_내부_서브모듈을_직접_임포트하지_않는다() -> None:
+    src = Path(scorer.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            assert not node.module.startswith("reconcile."), node.module
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                assert not alias.name.startswith("reconcile."), alias.name
 
 
 def test_해시_불일치나_case_id_순서_및_건수_불일치는_즉시_거부한다(tmp_path: Path) -> None:
