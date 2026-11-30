@@ -163,7 +163,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
         </div>
         <aside className="pane inspector" aria-label="상세">
           {tab === 'recognition' && <RecognitionPanel data={data} active={active} onJump={jump} />}
-          {showGaps && !isPlanning && <AuthorPanel data={data} entries={entries} sheetId={sheetId} selection={selection} onSelect={setSelection} onJump={jump} highlightedReasonId={highlightedReasonId} onHighlight={setHighlightedReasonId} reload={reload} />}
+          {showGaps && !isPlanning && <AuthorPanel data={data} entries={entries} sheetId={sheetId} select={{ selected: selection, onChange: setSelection }} highlight={{ reasonId: highlightedReasonId, onChange: setHighlightedReasonId }} onJump={jump} reload={reload} />}
           {showGaps && isPlanning && <ReviewPanel data={data} entries={entries} onJump={jump} highlightedReasonId={highlightedReasonId} onHighlight={setHighlightedReasonId} reload={reload} />}
         </aside>
       </div>
