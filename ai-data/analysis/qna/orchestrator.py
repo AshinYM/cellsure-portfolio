@@ -20,7 +20,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from contracts import ApprovalStatus
-from llm_client import LLMClient
+from llm_client import LLMBudgetExceeded, LLMClient
 from qna.schemas import (
     ClarificationPayload,
     ClarificationSlot,
@@ -367,6 +367,8 @@ def _handle_tool_call(
     state.tool_calls.append(tool_name)
     try:
         res = handler(parsed_args, ctx)
+    except LLMBudgetExceeded:
+        raise
     except Exception:
         logger.exception("QnA tool execution failed: tool=%s", tool_name)
         state.trace.append(json.dumps({"status": ToolStatus.TOOL_TIMEOUT_OR_ERROR.value, "tool": tool_name}, ensure_ascii=False))
@@ -447,6 +449,8 @@ def run_qna_orchestrator(
         prompt = _build_turn_prompt(ctx, tools.keys(), state)
         try:
             decision = llm_client.call_structured(prompt, AgentTurnDecision, system_prompt=ORCHESTRATOR_SYSTEM_PROMPT)
+        except LLMBudgetExceeded:
+            raise
         except Exception:
             logger.exception("QnA LLM step failed: step=%d", step)
             if state.facts:
