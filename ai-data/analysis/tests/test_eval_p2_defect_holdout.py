@@ -544,3 +544,75 @@ def test_evaluate_holdout이_defect_model과_defect_llm_client를_전달한다(
     assert captured_kwargs[0]["defect_model"] == "custom-defect-model"
     assert captured_kwargs[0]["defect_llm_client"] is dfc
     assert captured_kwargs[0]["defect_llm_client"] is not lbl
+
+
+def test_결함_확인세트_1회_실행_결과_기록_JSON과_README_무결성_및_원문_비노출을_검증한다() -> None:
+    record_path = scorer.HOLDOUT_DIR / "recorded_runs_defect_holdout.json"
+    readme_raw = (scorer.HOLDOUT_DIR / "README.md").read_text(encoding="utf-8")
+    raw = record_path.read_text(encoding="utf-8")
+    data = json.loads(raw)
+
+    pre, run, summary = data["pre_registration"], data["holdout_run"], data["result_summary"]
+    assert pre["execution_commit"] == "13aac13db1bd657caccd5a006b22fc8ca547324e"
+    assert pre["executed_at_kst"] and pre["approved_by"]
+    assert pre["labeling_prompt_sha256"] == scorer.EXPECTED_LABELING_PROMPT_SHA256
+    assert pre["defect_prompt_sha256"] == scorer.EXPECTED_DEFECT_PROMPT_SHA256
+    assert pre["holdout_verification"]["expected_files_sha256"] == dict(scorer.HOLDOUT_EXPECTED_SHA256)
+    assert len(pre["limitations"]) == 3
+
+    assert run["mode"] == "execute" and run["hash_verified"] is True and run["passed"] is True
+    assert run["error_count"] == 0 and run["aborted_reason"] is None
+    assert run["overall_micro_f1"] == "0.9189" and run["logic_2_micro_f1"] == "0.9032"
+    assert run["exact_match"] == "21/24"
+    assert [c["case_id"] for c in run["failed_cases"]] == ["DEF-H06", "DEF-H13", "DEF-H21"]
+    assert run["usage"]["labeling"]["calls"] == 11 and run["usage"]["labeling"]["prompt_tokens"] == 24605
+    assert run["usage"]["defect"]["calls"] == 24 and run["usage"]["defect"]["prompt_tokens"] == 48348
+    assert run["usage"]["total_estimated_cost_usd"] == "0.079100"
+
+    assert summary["holdout_consumed"] is True
+    assert summary["contamination_sensitivity_check"]["overall_3_micro"]["f1"] == "0.9231"
+    assert summary["contamination_sensitivity_check"]["logic_2_micro"]["f1"] == "0.9000"
+    assert "DEF-H13" in summary["known_weaknesses"]["tautology_recall"]
+    assert "OPENAI_API_KEY" not in raw and "sk-" not in raw
+    assert "OPENAI_API_KEY" not in readme_raw and "sk-" not in readme_raw
+
+    # cases.json 원문 문장이 기록 JSON·README에 유출되지 않았는지 검증
+    cases = json.loads((scorer.HOLDOUT_DIR / "cases.json").read_text(encoding="utf-8"))
+    for case in cases:
+        text = case["text"].strip()
+        assert text not in raw and text not in readme_raw
+
+
+def test_README_4장_수치가_기록_JSON과_일치한다() -> None:
+    data = json.loads((scorer.HOLDOUT_DIR / "recorded_runs_defect_holdout.json").read_text(encoding="utf-8"))
+    readme_raw = (scorer.HOLDOUT_DIR / "README.md").read_text(encoding="utf-8")
+    assert "## 4." in readme_raw
+    sec4 = readme_raw.split("## 4.", 1)[1]
+
+    pre, run, summary = data["pre_registration"], data["holdout_run"], data["result_summary"]
+    contam = summary["contamination_sensitivity_check"]
+    lbl_u, def_u = run["usage"]["labeling"], run["usage"]["defect"]
+    total_calls = lbl_u["calls"] + def_u["calls"]
+    total_prompt = f"{lbl_u['prompt_tokens'] + def_u['prompt_tokens']:,}"
+    total_comp = f"{lbl_u['completion_tokens'] + def_u['completion_tokens']:,}"
+
+    required_tokens = [
+        run["overall_micro_f1"],
+        run["logic_2_micro_f1"],
+        run["exact_match"],
+        contam["overall_3_micro"]["f1"],
+        contam["logic_2_micro"]["f1"],
+        str(total_calls),
+        total_prompt,
+        total_comp,
+        run["usage"]["total_estimated_cost_usd"],
+        pre["execution_commit"],
+        pre["executed_at_kst"],
+        pre["completed_at_kst"],
+    ]
+    for code in scorer.ALL_DEFECT_CODES:
+        metrics = run["per_defect"][code]
+        required_tokens.extend([metrics["precision"], metrics["recall"], metrics["f1"]])
+
+    for token in required_tokens:
+        assert token in sec4, f"README 4장에 기록 JSON 수치 누락: {token}"
