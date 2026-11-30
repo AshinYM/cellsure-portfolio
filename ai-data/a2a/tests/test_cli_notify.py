@@ -34,8 +34,10 @@ class Sent:
 
     def __init__(self):
         self.calls = []
+        self.senders = []
 
-    def __call__(self, url, parts, context_id=None):
+    def __call__(self, url, parts, context_id=None, sender=None):
+        self.senders.append(sender)
         self.calls.append((url, next(p["data"] for p in parts if p["kind"] == "data")))
         return {"id": f"task-{len(self.calls):04d}", "status": {"state": "submitted"}}
 
