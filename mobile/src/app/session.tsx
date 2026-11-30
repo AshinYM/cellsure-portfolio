@@ -54,9 +54,16 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
   const [webBase, setWebBase] = useState(initial?.webBase ?? DEFAULT_WEB)
   const [error, setError] = useState<string | null>(null)
   const signOutRef = useRef<() => void>(() => undefined)
+  const tokenRef = useRef<string | null>(null)
+  tokenRef.current = token
 
+  // 401이면 로그인 화면으로. 단, 지금 쓰는 토큰의 401일 때만이다. 로그아웃 직전에 보낸 요청(끊긴 옛 토큰)의
+  // 401이 다시 로그인한 새 세션을 쫓아내지 않게(실기기에서 계정을 바꿀 때 발견).
   const client = useMemo(
-    () => createClient({ baseUrl: apiBase, token, onUnauthorized: () => signOutRef.current() }),
+    () => createClient({
+      baseUrl: apiBase, token,
+      onUnauthorized: () => { if (token && tokenRef.current === token) signOutRef.current() },
+    }),
     [apiBase, token],
   )
 

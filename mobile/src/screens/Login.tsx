@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useSession } from '../app/session'
-import { Icon } from '../components/Icon'
+import { GoogleMark } from '../components/Icon'
 import mascot from '../assets/mascot.png'
 
 /** 개발용 로그인을 보일지. 개발 서버(npm run dev)나 VITE_DEV_LOGIN=on으로 만든 시연 APK에서만 */
@@ -32,7 +32,7 @@ export function Login() {
       <div className="actions">
         {session.error && <p className="notice" role="alert">{session.error}</p>}
         <button type="button" className="btn primary large block" onClick={() => void session.startGoogleLogin()}>
-          <Icon name="google" size={20} />
+          <GoogleMark size={18} />
           Google 계정으로 계속하기
         </button>
         <p className="fine">웹과 같은 회사 계정입니다. 역할은 관리자가 정합니다.<br />역할이 없으면 확인 건이 보이지 않아요.</p>
