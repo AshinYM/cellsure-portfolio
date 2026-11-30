@@ -23,7 +23,7 @@
 | 진입점 예외 | `LabelingProtocolError`·`LLMBudgetExceeded`는 잡지 않고 전파한다(Fail-Closed) |
 | F5 확인 세트 1회 실행 | 담당 A, 진입점 PR 병합 후(병합 전 담당 B가 진입점 PR 확인). 기준 프롬프트 해시는 채점 스크립트 상수 `EXPECTED_LABELING_PROMPT_SHA256`으로 고정, 실행 직전 담당 B에게 알림 |
 | R' 빌더 인자 | `vector_store.py`와 같은 이름·값: `include_unapproved: bool = False`, `unapproved_reason: UnapprovedReason = "NONE"`. 조직 권한은 `qna/tools.py`·`qna/auth_filter.py`가 R' 호출 전에 Fail-Closed로 확인하고 `org_ids` 인자는 두지 않는다 |
-| DoD 3 논리 결함 판별 | 담당 B가 `reconcile/` 안 Python 규칙 모듈(추가 LLM 호출 없음)로 만들어 진입점 `extra_defects`로 넘긴다. F1 소규모 합성 세트(동어반복·원인불명·회수시점 중심)는 교차 원칙대로 담당 A가 제작(`qna/tools.py` 뒤)해 결함 규칙 구현자인 담당 B가 열지 않는 확인 세트(`MANIFEST.sha256` 고정)로 둔다. 담당 B의 개발용 문장은 테스트 안에 따로 둔다. `AGENTS.md` 4장 4번 경로 추가는 담당 A가 F1 세트 PR에 함께 넣는다 |
+| DoD 3 논리 결함 판별 | 담당 B가 `reconcile/` 안 LLM 독립 판정기(`llm_client.py` Structured Output, `gpt-4o-mini`, 공백 입력 0회 단축)로 구현해 진입점 `extra_defects`로 넘긴다(11/30 A·B 합의로 기존 Python 규칙 모듈에서 전환). F1 소규모 합성 세트(동어반복·원인불명·회수시점 중심)는 교차 원칙대로 담당 A가 제작(`qna/tools.py` 뒤)해 결함 판정기 구현자인 담당 B가 열지 않는 확인 세트(`MANIFEST.sha256` 고정)로 둔다. 담당 B의 개발용 문장은 테스트 안에 따로 둔다. `AGENTS.md` 4장 4번 경로 추가는 담당 A가 F1 세트 PR에 함께 넣는다 |
 | R' E2E (12/2~12/3) | 기존 확인 세트와 겹치지 않는 통합 시나리오 데이터는 담당 A가 `mock_data/`에 초안 제작 |
 | 열람 사유 | `4.6.6`에서는 vector_store 직접 조회 도구에만 연결. F8 `annual_plan`은 승인본 전용 |
 
