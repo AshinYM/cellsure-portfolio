@@ -45,8 +45,6 @@ export function toRow(submission: Submission, organization: string, members: Org
   }
 }
 
-export const isPending = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.PENDING
-
 export const isReasonPending = (row: Row) => row.stage === REVIEW_STAGE.REASON_PENDING
 export const isInQueue = (row: Row) => row.stage === REVIEW_STAGE.IN_QUEUE
 

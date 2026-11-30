@@ -30,14 +30,22 @@ public record AgentRunResponse(Long agentRunId, String agentRunKind, String agen
                 : row.agentRunProposalIds().valueStream().map(n -> n.asLong()).toList();
     }
 
-    /** API-AX-10 큐 항목. AX가 실행에 필요한 최소값만 준다(답변·오류·감사 정보 없음). */
-    public record QueueItem(Long agentRunId, String agentRunKind, Long requesterAppUserId, Long documentVersionId,
-            Long collectionCycleId, String message, Long parentAgentRunId, int attemptCount) {
+    public record HistoryTurn(String message, String replyText) {
+    }
 
-        public static QueueItem from(AgentRunRow row) {
+    /** API-AX-10 큐 항목과 같은 요청자의 이전 대화. */
+    public record QueueItem(Long agentRunId, String agentRunKind, Long requesterAppUserId, Long documentVersionId,
+            Long collectionCycleId, String message, Long parentAgentRunId, int attemptCount,
+            List<HistoryTurn> history) {
+
+        public QueueItem {
+            history = List.copyOf(history);
+        }
+
+        public static QueueItem from(AgentRunRow row, List<HistoryTurn> history) {
             return new QueueItem(row.agentRunId(), row.agentRunKind(), row.requesterAppUserId(),
                     row.documentVersionId(), row.collectionCycleId(), row.agentRunMessage(), row.parentAgentRunId(),
-                    row.agentRunAttemptCount());
+                    row.agentRunAttemptCount(), history);
         }
     }
 }

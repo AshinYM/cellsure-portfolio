@@ -39,9 +39,14 @@ public interface AgentRunRepository {
 
     List<AgentRunRow> findByIds(@Param("ids") List<Long> ids);
 
+    List<HistoryRow> findHistory(@Param("ids") List<Long> ids, @Param("maxTurns") int maxTurns);
+
     int finish(@Param("id") long id, @Param("status") String status, @Param("replyText") String replyText,
             @Param("proposalIds") String proposalIdsArray, @Param("errorCode") String errorCode,
             @Param("errorMessage") String errorMessage, @Param("now") OffsetDateTime now);
+
+    record HistoryRow(Long runId, String message, String replyText) {
+    }
 
     record NewRun(String kind, long requesterId, Long documentVersionId, Long collectionCycleId, Long parentAgentRunId,
             String message) {

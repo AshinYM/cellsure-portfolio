@@ -10,7 +10,19 @@ from unittest import mock
 import httpx2
 from mcp import Client
 
-from cellsure_ax import a2a, dept_agent, notify_mcp
+from cellsure_ax import a2a, audit_sink, dept_agent, notify_mcp, store
+
+_audit_tmp = tempfile.TemporaryDirectory()
+
+
+def setUpModule():
+    # 감사 기록이 개발자의 var/audit.db에 쌓이지 않게 임시 저장소를 쓴다
+    audit_sink._store = audit_sink.AuditStore(Path(_audit_tmp.name) / "audit.db")
+
+
+def tearDownModule():
+    audit_sink._store = None
+    _audit_tmp.cleanup()
 
 USERS = [
     {"user": {"app_user_id": 8, "app_user_email": "dept.y@corp.example", "app_user_display_name": "부서Y 담당",
@@ -33,7 +45,7 @@ NOTICE = {"recipient_user_id": "8", "kind": "AGGREGATE_HOLD", "title": "회차 7
           "message": "조직Y 첨부1 2026: 이 회차 파일을 올려 주세요.", "link_path": "/cycles/788"}
 
 
-class NotifyMcpTest(unittest.TestCase):
+class NotifyFixture(unittest.TestCase):
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -43,7 +55,7 @@ class NotifyMcpTest(unittest.TestCase):
         for p in (mock.patch.object(notify_mcp, "DIRECTORY", notify_mcp.Directory("1", api_factory=FakeApi)),
                   mock.patch.object(notify_mcp, "SENDER", notify_mcp.LogSender(self.outbox)),
                   mock.patch.object(notify_mcp, "AUDIT_PATH", self.audit),
-                  mock.patch.object(notify_mcp, "_recent", {}),
+                  mock.patch.object(notify_mcp, "DEDUP", store.Dedup(store.Db(store.MEMORY), 600)),
                   mock.patch.object(notify_mcp, "WEB_URL", "https://cellsure.intra.example")):
             p.start()
             self.addCleanup(p.stop)
@@ -54,6 +66,9 @@ class NotifyMcpTest(unittest.TestCase):
                 r = await c.call_tool("notify_person", {**NOTICE, **over})
                 return json.loads(r.content[0].text)
         return asyncio.run(go())
+
+
+class NotifyMcpTest(NotifyFixture):
 
     def test_CellSure_사용자에게_링크로_알리고_기록에는_본문을_남기지_않는다(self):
         out = self.call()
@@ -91,6 +106,24 @@ class NotifyMcpTest(unittest.TestCase):
         self.assertEqual(self.call(link_path="/cycles/789")["status"], "QUEUED")
         self.assertEqual(len(self.outbox.read_text().splitlines()), 3)
 
+    def test_재시작해도_중복을_기억한다(self):
+        """C2: 중복 기록이 메모리가 아니라 저장소에 있다. 프로세스가 다시 떠도 같은 알림을 또 보내지 않는다."""
+        path = str(Path(self.outbox).parent / "ax.db")
+        with mock.patch.object(notify_mcp, "DEDUP", store.Dedup(store.Db(path), 600)):
+            self.assertEqual(self.call()["status"], "QUEUED")
+        with mock.patch.object(notify_mcp, "DEDUP", store.Dedup(store.Db(path), 600)):   # 새 프로세스
+            self.assertEqual(self.call()["status"], "DUPLICATE")
+
+    def test_보낸_뒤에만_중복으로_기록한다(self):
+        class Failing:
+            name = "failing"
+
+            def send(self, *a):
+                raise notify_mcp.SendError("Graph 503")
+        with mock.patch.object(notify_mcp, "SENDER", Failing()):
+            self.assertEqual(self.call()["error"], "SEND_FAILED")
+        self.assertEqual(self.call()["status"], "QUEUED")   # 실패한 알림은 다시 보낼 수 있다
+
     def test_정해진_종류만_받는다(self):
         out = notify_mcp.check_notice("MARKETING", "제목", "본문", "/")
         self.assertEqual(out["error"], "UNKNOWN_KIND")
@@ -98,23 +131,38 @@ class NotifyMcpTest(unittest.TestCase):
 
 class GraphSenderTest(unittest.TestCase):
 
-    def sender(self, status=202):
+    def sender(self, status=202, teams_status=204, lookup=None, fallback=True, sleeps=None, **kw):
+        """status는 sendMail, teams_status는 sendActivityNotification, lookup은 /users 조회 응답(value 목록)."""
         self.requests = []
+        lookup = [{"id": "guid-8", "userPrincipalName": "dept.y@corp.example"}] if lookup is None else lookup
+        teams = teams_status if isinstance(teams_status, list) else [teams_status]
+        self.sleeps = [] if sleeps is None else sleeps
 
         def handle(request):
             self.requests.append(request)
-            if request.url.path.endswith("/oauth2/v2.0/token"):
+            path = request.url.path
+            if path.endswith("/oauth2/v2.0/token"):
                 return httpx2.Response(200, json={"access_token": "app-token", "expires_in": 3600})
-            return httpx2.Response(status)
+            if path == "/v1.0/users":
+                return httpx2.Response(200, json={"value": lookup})
+            if path.endswith("/sendActivityNotification"):
+                code = teams.pop(0) if len(teams) > 1 else teams[0]
+                headers = {"Retry-After": "2"} if code == 429 else {"request-id": "req-teams"}
+                return httpx2.Response(code, headers=headers)
+            return httpx2.Response(status, headers={"request-id": "req-mail"})
         return notify_mcp.GraphSender("tenant-1", "client-1", "secret-1", "cellsure-noreply@corp.example",
-                                      teams_app_id="app-1", http=httpx2.Client(transport=httpx2.MockTransport(handle)))
+                                      teams_app_id="app-1", mail_fallback=fallback, sleep=self.sleeps.append,
+                                      http=httpx2.Client(transport=httpx2.MockTransport(handle)), **kw)
+
+    def paths(self):
+        return [r.url.path for r in self.requests]
 
     def test_메일은_보내는_계정_사서함으로_받는_사람_주소에_보낸다(self):
         s = self.sender()
         s.send("mail", USERS[0]["user"], "제목", "본문", "https://c/cycles/1")
         s.send("mail", USERS[0]["user"], "제목2", "본문", "https://c/cycles/1")
 
-        paths = [r.url.path for r in self.requests]
+        paths = self.paths()
         self.assertEqual(paths.count("/tenant-1/oauth2/v2.0/token"), 1)   # 토큰은 다시 쓴다
         mail = self.requests[1]
         self.assertEqual(mail.url.path, "/v1.0/users/cellsure-noreply@corp.example/sendMail")
@@ -122,18 +170,129 @@ class GraphSenderTest(unittest.TestCase):
         body = json.loads(mail.content)
         self.assertEqual(body["message"]["toRecipients"][0]["emailAddress"]["address"], "dept.y@corp.example")
         self.assertIn("https://c/cycles/1", body["message"]["body"]["content"])
+        self.assertNotIn("/v1.0/users", paths)   # 메일은 주소로 보내 조회가 필요 없다
 
-    def test_Teams는_받는_사람의_활동_피드로_링크와_함께_보낸다(self):
+    def test_Teams는_이메일로_Graph에서_사용자를_찾아_그_ID로_활동_피드에_보낸다(self):
         s = self.sender()
-        s.send("teams", USERS[0]["user"], "제목", "본문", "https://c/cycles/1")
-        req = self.requests[-1]
-        self.assertEqual(req.url.path, "/v1.0/users/dept.y@corp.example/teamwork/sendActivityNotification")
+        out = s.send("teams", USERS[0]["user"], "제목", "본문", "https://c/cycles/1")
+        lookup, req = self.requests[1], self.requests[-1]
+        self.assertEqual(lookup.url.params["$filter"],
+                         "mail eq 'dept.y@corp.example' or userPrincipalName eq 'dept.y@corp.example'")
+        self.assertEqual(req.url.path, "/v1.0/users/guid-8/teamwork/sendActivityNotification")
         body = json.loads(req.content)
         self.assertEqual((body["topic"]["webUrl"], body["teamsAppId"]), ("https://c/cycles/1", "app-1"))
+        self.assertEqual((out["delivered"], out["channel"], out["fallback"], out["provider_message_id"]),
+                         (True, "teams", False, "req-teams"))
+
+    def test_같은_사용자는_한_번만_조회한다(self):
+        s = self.sender()
+        s.send("teams", USERS[0]["user"], "제목", "본문", "https://c/1")
+        s.send("teams", USERS[0]["user"], "제목2", "본문", "https://c/2")
+        self.assertEqual(self.paths().count("/v1.0/users"), 1)
+
+    def test_이메일의_작은따옴표는_조회식에서_이스케이프한다(self):
+        s = self.sender()
+        s.send("teams", {"app_user_email": "o'neil@corp.example"}, "제목", "본문", "https://c/1")
+        self.assertIn("mail eq 'o''neil@corp.example'", self.requests[1].url.params["$filter"])
+
+    def test_Teams가_실패하면_메일로_폴백하고_메일_ID를_돌려준다(self):
+        s = self.sender(teams_status=403)
+        out = s.send("teams", USERS[0]["user"], "제목", "본문", "https://c/1")
+        self.assertEqual((out["channel"], out["fallback"], out["provider_message_id"]), ("mail", True, "req-mail"))
+        self.assertTrue(self.paths()[-1].endswith("/sendMail"))
+
+    def test_Graph에_사용자가_없거나_Teams_앱_ID가_없어도_메일로_폴백한다(self):
+        out = self.sender(lookup=[]).send("teams", USERS[0]["user"], "제목", "본문", "https://c/1")
+        self.assertEqual((out["channel"], out["fallback"]), ("mail", True))
+        s = self.sender()
+        s.teams_app_id = None
+        self.assertEqual(s.send("teams", USERS[0]["user"], "제목", "본문", "https://c/1")["channel"], "mail")
+
+    def test_폴백을_끄면_Teams_실패를_그대로_알린다(self):
+        with self.assertRaises(notify_mcp.SendError):
+            self.sender(teams_status=403, fallback=False).send("teams", USERS[0]["user"], "제목", "본문", "https://c")
+        self.assertNotIn("/v1.0/users/cellsure-noreply@corp.example/sendMail", self.paths())
+
+    def test_폴백한_메일도_실패하면_보내지_못했다고_알린다(self):
+        with self.assertRaises(notify_mcp.SendError):
+            self.sender(teams_status=403, status=500).send("teams", USERS[0]["user"], "제목", "본문", "https://c")
 
     def test_Graph가_거절하면_보내지_못했다고_알린다(self):
         with self.assertRaises(notify_mcp.SendError):
             self.sender(status=403).send("mail", USERS[0]["user"], "제목", "본문", "https://c")
+
+    def test_429는_Retry_After만큼_기다렸다가_다시_보낸다(self):
+        s = self.sender(teams_status=[429, 204])
+        out = s.send("teams", USERS[0]["user"], "제목", "본문", "https://c/1")
+        self.assertEqual(self.sleeps, [2.0])
+        self.assertEqual((out["channel"], out["fallback"]), ("teams", False))
+        self.assertEqual(self.paths().count("/v1.0/users/guid-8/teamwork/sendActivityNotification"), 2)
+
+    def test_Retry_After가_길면_기다리지_않고_다시_보낼_수_있는_실패로_알린다(self):
+        s = self.sender(status=429)
+        s.http = httpx2.Client(transport=httpx2.MockTransport(
+            lambda r: httpx2.Response(200, json={"access_token": "t", "expires_in": 3600})
+            if r.url.path.endswith("/token") else httpx2.Response(429, headers={"Retry-After": "300"})))
+        with self.assertRaises(notify_mcp.SendError) as ctx:
+            s.send("mail", USERS[0]["user"], "제목", "본문", "https://c")
+        self.assertEqual((ctx.exception.code, self.sleeps), ("RATE_LIMITED", []))
+
+    def test_429가_계속되면_횟수를_넘기고_멈춘다(self):
+        s = self.sender(status=429)
+        s.http = httpx2.Client(transport=httpx2.MockTransport(
+            lambda r: httpx2.Response(200, json={"access_token": "t", "expires_in": 3600})
+            if r.url.path.endswith("/token") else httpx2.Response(429, headers={"Retry-After": "1"})))
+        with self.assertRaises(notify_mcp.SendError) as ctx:
+            s.send("mail", USERS[0]["user"], "제목", "본문", "https://c")
+        self.assertEqual(ctx.exception.code, "RATE_LIMITED")
+        self.assertEqual(len(self.sleeps), notify_mcp.GraphSender.MAX_RETRIES)
+
+    def test_Retry_After가_없거나_이상하면_기본_대기를_쓴다(self):
+        self.assertEqual(notify_mcp.GraphSender.retry_wait(httpx2.Response(429)), 2.0)
+        self.assertEqual(notify_mcp.GraphSender.retry_wait(httpx2.Response(429, headers={"Retry-After": "soon"})), 2.0)
+        self.assertEqual(notify_mcp.GraphSender.retry_wait(httpx2.Response(429, headers={"Retry-After": "0"})), 0.0)
+
+    def test_환경변수로_메일_폴백을_끈다(self):
+        base = {"AX_GRAPH_TENANT": "t", "AX_GRAPH_CLIENT_ID": "c", "AX_GRAPH_CLIENT_SECRET": "s",
+                "AX_GRAPH_MAIL_FROM": "m@corp.example"}
+        with mock.patch.dict("os.environ", base, clear=True):
+            self.assertTrue(notify_mcp.GraphSender.from_env().mail_fallback)
+        with mock.patch.dict("os.environ", {**base, "AX_GRAPH_MAIL_FALLBACK": "false"}, clear=True):
+            self.assertFalse(notify_mcp.GraphSender.from_env().mail_fallback)
+
+
+class FallbackToolTest(NotifyFixture):
+    """notify_person이 폴백·provider_message_id·RATE_LIMITED를 그대로 내보낸다."""
+
+    def use_sender(self, sender):
+        p = mock.patch.object(notify_mcp, "SENDER", sender)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_폴백으로_보냈으면_실제_경로와_메시지_ID를_알리고_감사에_남긴다(self):
+        class Sender:
+            name = "graph"
+
+            def send(self, *a):
+                return {"delivered": True, "channel": "mail", "fallback": True, "provider_message_id": "req-1"}
+
+        self.use_sender(Sender())
+        out = self.call()
+        self.assertEqual((out["status"], out["channel"], out["fallback"], out["provider_message_id"]),
+                         ("SENT", "mail", True, "req-1"))
+        audit = json.loads(self.audit.read_text())
+        self.assertEqual((audit["channel"], audit["outcome"]), ("mail", "SENT_FALLBACK"))
+
+    def test_속도_제한은_RATE_LIMITED로_알린다(self):
+        class Sender:
+            name = "graph"
+
+            def send(self, *a):
+                raise notify_mcp.SendError("Graph 429", code="RATE_LIMITED")
+
+        self.use_sender(Sender())
+        self.assertEqual(self.call()["error"], "RATE_LIMITED")
+        self.assertEqual(json.loads(self.audit.read_text())["outcome"], "RATE_LIMITED")
 
 
 class FakeNotifier:
@@ -168,7 +327,7 @@ class DeptHoldNoticeTest(unittest.TestCase):
 
         self.assertEqual(len(n.calls), 1)
         args = n.calls[0]
-        self.assertEqual((args["recipient_user_id"], args["kind"], args["link_path"]), ("8", "AGGREGATE_HOLD", "/cycles/788"))
+        self.assertEqual((args["recipient_user_id"], args["kind"], args["link_path"]), ("8", "AGGREGATE_HOLD", "/submissions"))
         self.assertIn("올려 주세요", args["message"])
         self.assertNotIn("첨부2", args["message"])   # 경영기획 검토 중인 원장은 부서가 할 일이 없다
         self.assertIsNone(notify_mcp.check_notice(args["kind"], args["title"], args["message"], args["link_path"]))

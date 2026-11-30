@@ -46,6 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * 확정 이벤트 조회(CELL-200 Q4, 11/26 PM): 알림 전용이 아닌 서비스 키는 GET /api/v1/agent-proposals/events를
  * 사용자 대신 없이 부를 수 있다. AX가 사람이 FE에서 확정한 제안을 알아 A2A 후속을 보내기 위해서다.
+ * 같은 키로 A2A 대화 기록(POST /api/v1/agent-messages, CELL-216)도 사용자 대신 없이 남긴다.
  * 내용 없이 ID·종류·결과만 돌려준다. 사람 세션은 SecurityConfig가 역할로 막는다(403).
  *
  * 실행 전용 키(PingPong 계약 C, API-AX-10·11, 11/27 PM): cellsure.auth.agent-run-services에 적힌 이름의 키는
@@ -74,6 +75,14 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
     static final String EVENTS_PATH = "/api/v1/agent-proposals/events";
     /** 확정 이벤트를 읽는 서비스에게만 주는 권한(SecurityConfig). */
     static final String EVENTS_ROLE = "AGENT_PROPOSAL_EVENTS";
+
+    /** A2A 대화 기록(CELL-216). 대화는 Agent끼리의 것이라 사용자를 대신하지 않는다. */
+    static final String AGENT_MESSAGES_PATH = "/api/v1/agent-messages";
+    static final String AGENT_MESSAGES_ROLE = "AGENT_MESSAGE_WRITER";
+
+    /** A2A 대화 기록 서비스. 사용자가 아니므로 AuthenticatedUser가 아니다. */
+    record AgentMessageWriter(String service) {
+    }
 
     private static final Logger log = LoggerFactory.getLogger(ServiceDelegationFilter.class);
 
@@ -218,6 +227,10 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
             events(request, response, chain, service.get());
             return;
         }
+        if (AGENT_MESSAGES_PATH.equals(request.getRequestURI())) {
+            agentMessages(request, response, chain, service.get());
+            return;
+        }
         boolean proposal = HttpMethod.POST.matches(request.getMethod()) && PROPOSAL_PATH.equals(request.getRequestURI());
         if (!HttpMethod.GET.matches(request.getMethod()) && !proposal) {
             reject(response, ErrorCode.FORBIDDEN, "서비스 계정은 조회만 할 수 있습니다.");
@@ -286,6 +299,24 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
         log.info("확정 이벤트 조회: service={}", service);
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 new ProposalEventReader(service), null, List.of(new SimpleGrantedAuthority("ROLE_" + EVENTS_ROLE))));
+        chain.doFilter(request, response);
+    }
+
+    /** A2A 대화 기록(CELL-216): POST 하나, 사용자 대신 없이. 사람은 /agent-threads로 읽는다. */
+    private void agentMessages(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
+            String service) throws ServletException, IOException {
+        if (!HttpMethod.POST.matches(request.getMethod())) {
+            reject(response, ErrorCode.FORBIDDEN, "서비스 계정은 대화를 기록만 할 수 있습니다.");
+            return;
+        }
+        if (request.getHeader(USER_HEADER) != null) {
+            reject(response, ErrorCode.FORBIDDEN, "A2A 대화 기록은 사용자를 대신하지 않습니다.");
+            return;
+        }
+        log.info("A2A 대화 기록: service={}", service);
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                new AgentMessageWriter(service), null,
+                List.of(new SimpleGrantedAuthority("ROLE_" + AGENT_MESSAGES_ROLE))));
         chain.doFilter(request, response);
     }
 

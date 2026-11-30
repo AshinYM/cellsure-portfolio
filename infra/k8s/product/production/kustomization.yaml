@@ -26,6 +26,22 @@ patches:
                 env:
                   - name: CELLSURE_REMINDER_ENABLED
                     value: "true"
+                  # CELL-211: 서비스 대리 인증 키 해시·알림·Agent 실행 서비스 이름. 값은 Secret에서만 읽는다.
+                  - name: CELLSURE_SERVICE_KEYS
+                    valueFrom:
+                      secretKeyRef:
+                        name: cellsure-service-keys
+                        key: CELLSURE_SERVICE_KEYS
+                  - name: CELLSURE_NOTIFICATION_SERVICES
+                    valueFrom:
+                      secretKeyRef:
+                        name: cellsure-service-keys
+                        key: CELLSURE_NOTIFICATION_SERVICES
+                  - name: CELLSURE_AGENT_RUN_SERVICES
+                    valueFrom:
+                      secretKeyRef:
+                        name: cellsure-service-keys
+                        key: CELLSURE_AGENT_RUN_SERVICES
   - patch: |-
       apiVersion: apps/v1
       kind: Deployment

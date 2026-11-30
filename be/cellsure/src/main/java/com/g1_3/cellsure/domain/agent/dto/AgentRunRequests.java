@@ -14,7 +14,7 @@ public final class AgentRunRequests {
     }
 
     /** API-AX-11. 실행기가 결과를 적는다. status는 SUCCEEDED 또는 FAILED. */
-    public record Result(String status, String replyText, List<Long> agentProposalIds, String errorCode,
+    public record Result(String status, Integer attemptCount, String replyText, List<Long> agentProposalIds, String errorCode,
             String errorMessage) {
     }
 }
