@@ -9,7 +9,7 @@ import { selectionKey, splitRevisions, type GapEntry } from '../../domain/marks'
 import { GAPS_NOT_READY_TEXT, latestOriginalRevisionIds, missingReasonGapIds, REVIEW_STAGE } from '../../domain/reviewStage'
 import { GapList, ReasonList } from './GapList'
 import { canWriteReasons, isResubmittableVersion, isReviewRequested, rejectionGuideOf, stageOf, type VersionData } from './useVersionData'
-import type { Jump } from './VersionWorkspace'
+import type { Jump } from './types'
 
 type Props = {
   data: VersionData

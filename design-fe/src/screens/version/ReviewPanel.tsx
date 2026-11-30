@@ -10,7 +10,7 @@ import { splitRevisions, type GapEntry } from '../../domain/marks'
 import { GAPS_NOT_READY_TEXT, REASON_PENDING_LABEL, REVIEW_STAGE } from '../../domain/reviewStage'
 import { amountSummary, GapList, ReasonList } from './GapList'
 import { approvalEventOf, isResubmittableVersion, stageOf, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
-import type { Jump } from './VersionWorkspace'
+import type { Jump } from './types'
 
 type Props = {
   data: VersionData

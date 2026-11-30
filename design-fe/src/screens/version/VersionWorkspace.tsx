@@ -13,11 +13,10 @@ import { buildMarks, gapEntries, type GapEntry } from '../../domain/marks'
 import { AuthorPanel } from './AuthorPanel'
 import { RecognitionPanel } from './RecognitionPanel'
 import { ReviewPanel } from './ReviewPanel'
+import type { Jump } from './types'
 import { canWriteReasons, useVersionData, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
 
 type Tab = 'recognition' | 'gaps'
-
-export type Jump = (sheetId: string, address: string) => void
 
 /** 탭마다 이 화면에서 하는 일이 다르다. */
 function purposeOf(tab: Tab, isPlanning: boolean): string {
