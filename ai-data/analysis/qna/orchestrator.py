@@ -20,7 +20,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from contracts import ApprovalStatus
-from llm_client import LLMClient
+from llm_client import LLMBudgetExceeded, LLMClient
 from qna.schemas import (
     ClarificationPayload,
     ClarificationSlot,
@@ -447,6 +447,8 @@ def run_qna_orchestrator(
         prompt = _build_turn_prompt(ctx, tools.keys(), state)
         try:
             decision = llm_client.call_structured(prompt, AgentTurnDecision, system_prompt=ORCHESTRATOR_SYSTEM_PROMPT)
+        except LLMBudgetExceeded:
+            raise
         except Exception:
             logger.exception("QnA LLM step failed: step=%d", step)
             if state.facts:

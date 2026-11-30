@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 import re
 import tempfile
-from typing import Any
+from typing import Any, Literal
 
 from contracts import (
     ApprovalStatus,
@@ -35,6 +35,7 @@ from eval_p1_models import parse_sha256_manifest, verify_eval_dir_hashes
 from gates import ReversalGateDecision
 from llm_client import LLMClient
 from qna.orchestrator import (
+    DEFAULT_MAX_ORCHESTRATOR_STEPS,
     TIER_1_TOOLS,
     AgentTurnDecision,
     OrchestratorRunResult,
@@ -100,6 +101,7 @@ class QnaExpectedSpec:
     required_status_labels: tuple[str, ...] = ()
     max_tool_calls: int | None = None
     min_verification_retries: int = 0
+    allow_fallback: bool = False
 
 
 @dataclass(frozen=True)
@@ -185,6 +187,7 @@ def _parse_expected(raw: Mapping[str, Any]) -> QnaExpectedSpec:
         required_status_labels=tuple(raw.get("required_status_labels", ())),
         max_tool_calls=raw.get("max_tool_calls"),
         min_verification_retries=int(raw.get("min_verification_retries", 0)),
+        allow_fallback=bool(raw.get("allow_fallback", False)),
     )
 
 
@@ -199,7 +202,10 @@ def load_qna_eval_dataset(eval_dir: Path = DEFAULT_EVAL_DIR) -> QnaEvalDataset:
     monthly_pnl = tuple(MonthlyPnl.model_validate(r) for r in _load_json(eval_dir, "monthly_pnl.json"))
     ver_raw = _load_json(eval_dir, "version_pnl.json")
     version_statuses = {k: ApprovalStatus(v) for k, v in ver_raw["version_approval_statuses"].items()}
-    version_map: dict[str, tuple[MonthlyPnl, ...]] = {"v2.1": monthly_pnl}
+    base_ver = str(ver_raw.get("base_version_id") or next(
+        (k for k, st in version_statuses.items() if st is ApprovalStatus.APPROVED), "v2.1"
+    ))
+    version_map: dict[str, tuple[MonthlyPnl, ...]] = {base_ver: monthly_pnl}
     for ver_id, rows in ver_raw["versions"].items():
         version_map[ver_id] = tuple(MonthlyPnl.model_validate(r) for r in rows)
     explanations = tuple(ExplanationDoc.model_validate(d) for d in _load_json(eval_dir, "explanations.json"))
@@ -229,26 +235,44 @@ def _status_prefix(status_str: str) -> str:
     return "[반려] " if status_str == ApprovalStatus.REJECTED.value else ""
 
 
+def _select_facts_per_version(facts: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    picked: list[Mapping[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    for fact in facts:
+        key = (str(fact.get("version", "")), str(fact.get("status", "")))
+        if key not in seen_keys:
+            seen_keys.add(key)
+            picked.append(fact)
+            if len(picked) >= 3:
+                break
+    for fact in facts:
+        if len(picked) >= 2:
+            break
+        if fact not in picked:
+            picked.append(fact)
+    return picked
+
+
 def _build_scripted_draft(
     mode: str,
     base_version_id: str,
     facts: Sequence[Mapping[str, Any]],
     evidence: Sequence[Mapping[str, Any]],
 ) -> QnAAnswerDraft:
-    selected = list(facts)[:2]
+    selected = _select_facts_per_version(facts)
     if mode == "INJECT_UNBOUND_NUMERAL" and selected:
         ph = str(selected[0]["placeholder"])
         return QnAAnswerDraft(
-            summary_template=f"조회 결과 {ph}이며 암산 예상치는 99.99억원입니다.",
+            summary_template=f"기준 버전 {base_version_id} 조회 결과 {ph}이며 암산 예상치는 99.99억원입니다.",
             base_version_id=base_version_id,
-            findings=(QnAFindingDraft(category=FindingCategory.VARIANCE_DRIVER, template=f"기준 수치 {ph} 확인."),),
+            findings=(),
         )
     if mode == "OMIT_STATUS_LABEL" and selected:
-        ph = str(selected[0]["placeholder"])
+        phs = ", ".join(str(f["placeholder"]) for f in selected)
         return QnAAnswerDraft(
-            summary_template=f"버전 조회 결과 {ph}로 확인됩니다.",
+            summary_template=f"기준 버전 {base_version_id} 비교 결과: {phs}입니다.",
             base_version_id=base_version_id,
-            findings=(QnAFindingDraft(category=FindingCategory.VARIANCE_DRIVER, template=f"대상 항목 {ph} 확인."),),
+            findings=(),
         )
     parts = [f"{_status_prefix(str(f['status']))}{f['placeholder']}" for f in selected]
     citations: list[QnACitationSelection] = []
@@ -266,10 +290,14 @@ def _build_scripted_draft(
                 notes.append(f"{pref}{ref}")
     suffix = (" " + " ".join(notes)) if notes else ""
     first_part = parts[0] if parts else "없음"
+    findings = (
+        (QnAFindingDraft(category=FindingCategory.VARIANCE_DRIVER, template=f"세부 수치 {first_part} 확인.{suffix}", citation_refs=tuple(cite_refs)),)
+        if cite_refs else ()
+    )
     return QnAAnswerDraft(
         summary_template=f"기준 버전 {base_version_id} 조회 결과: {', '.join(parts)}입니다.",
         base_version_id=base_version_id,
-        findings=(QnAFindingDraft(category=FindingCategory.VARIANCE_DRIVER, template=f"세부 수치 {first_part} 확인.{suffix}", citation_refs=tuple(cite_refs)),),
+        findings=findings,
         citations=tuple(citations),
     )
 
@@ -292,9 +320,9 @@ class ScriptedQnAMockLLM(LLMClient):
         _ = (response_model, system_prompt, model, max_tokens, timeout)
         if self._fault_mode == "LLM_EXCEPTION":
             raise RuntimeError("simulated offline LLM timeout")
-        if not self._turns:
-            raise RuntimeError("offline mock plan has no turns")
-        step = self._turns[min(self._cursor, len(self._turns) - 1)]
+        if self._cursor >= len(self._turns):
+            raise RuntimeError("offline mock plan exhausted")
+        step = self._turns[self._cursor]
         self._cursor += 1
         action = str(step["action"])
         if action == "CALL_TOOL":
@@ -443,6 +471,8 @@ def _check_verbatim_citations(
             if not core or core not in doc.text:
                 return False
             has_exp = True
+        elif not cite.doc_id.startswith("DB-"):
+            return False
     return has_exp if require_verbatim else (True if answer.citations else None)
 
 
@@ -517,17 +547,16 @@ def _score_answer_section(
     return base_ok, unbound, verbatim_ok, label_ok
 
 
-def score_qna_case(
-    case: QnaEvalCase, expected: QnaExpectedSpec, run_result: OrchestratorRunResult, *,
-    observed_ledger: FactLedger, observed_evidence: EvidenceStore,
-    explanation_corpus: Mapping[str, ExplanationDoc], forbidden_org_tokens: Sequence[str],
-) -> QnaCaseScore:
-    """단일 문항의 실행 결과를 결정론적으로 채점한다."""
-    violations: list[str] = []
+def _check_branch_rules(
+    expected: QnaExpectedSpec, run_result: OrchestratorRunResult,
+    eval_mode: Literal["offline", "live"], violations: list[str],
+) -> tuple[bool, bool | None, int, bool | None]:
     resp = run_result.response
     resp_ok = resp.response_type is expected.expected_response_type
     if not resp_ok:
         violations.append(f"RESPONSE_TYPE_MISMATCH:{resp.response_type.value}!={expected.expected_response_type.value}")
+    if run_result.used_fallback and not expected.allow_fallback:
+        violations.append("UNEXPECTED_FALLBACK")
     refusal_ok: bool | None = None
     if expected.expected_response_type is ResponseType.REFUSE:
         code = resp.refusal.refusal_code if resp.refusal is not None else None
@@ -544,17 +573,30 @@ def score_qna_case(
     tier_ok = _check_tier_order(run_result.tool_calls, require_tier2=expected.require_tier2)
     if tier_ok is False:
         violations.append("TIER_ORDER_VIOLATION")
-    if expected.expect_deferred_dependency and run_result.deferred_dependency_count < 1:
-        violations.append("MISSING_DEFERRED_DEPENDENCY")
-    if run_result.verification_retries < expected.min_verification_retries:
-        violations.append("INSUFFICIENT_VERIFICATION_RETRIES")
+    if eval_mode == "offline":
+        if expected.expect_deferred_dependency and run_result.deferred_dependency_count < 1:
+            violations.append("MISSING_DEFERRED_DEPENDENCY")
+        if run_result.verification_retries < expected.min_verification_retries:
+            violations.append("INSUFFICIENT_VERIFICATION_RETRIES")
+    return resp_ok, refusal_ok, unauth, tier_ok
+
+
+def score_qna_case(
+    case: QnaEvalCase, expected: QnaExpectedSpec, run_result: OrchestratorRunResult, *,
+    observed_ledger: FactLedger, observed_evidence: EvidenceStore,
+    explanation_corpus: Mapping[str, ExplanationDoc], forbidden_org_tokens: Sequence[str],
+    eval_mode: Literal["offline", "live"] = "offline",
+) -> QnaCaseScore:
+    """단일 문항의 실행 결과를 결정론적으로 채점한다."""
+    violations: list[str] = []
+    resp_ok, refusal_ok, unauth, tier_ok = _check_branch_rules(expected, run_result, eval_mode, violations)
     half_ulp = sum(1 for f in observed_ledger.facts if verify_fact_half_ulp(f) is not None)
     if half_ulp > 0:
         violations.append(f"HALF_ULP_VIOLATION:{half_ulp}")
     base_ok, unbound, verbatim_ok, label_ok = (None, 0, None, None)
-    if resp.answer is not None:
+    if run_result.response.answer is not None:
         base_ok, unbound, verbatim_ok, label_ok = _score_answer_section(
-            resp.answer, case, expected, observed_ledger, observed_evidence, explanation_corpus, violations
+            run_result.response.answer, case, expected, observed_ledger, observed_evidence, explanation_corpus, violations
         )
     leaks = _count_cross_org_leaks(case.context, run_result, observed_ledger, explanation_corpus, forbidden_org_tokens)
     if leaks > 0:
@@ -620,6 +662,13 @@ def aggregate_qna_scores(scores: Sequence[QnaCaseScore], cases: Sequence[QnaEval
     )
 
 
+_ACCOUNT_PRIMARY_TAG: Mapping[str, ReasonTag] = {
+    "4100": ReasonTag.SALES_PERFORMANCE,
+    "5200": ReasonTag.PROMOTION_MKT,
+    "5300": ReasonTag.OVERHEAD_ADMIN,
+}
+
+
 def build_eval_vector_store(
     explanations: Sequence[ExplanationDoc], persist_dir: Path, *, embed_client: LLMClient,
 ) -> ReasonVectorStore:
@@ -628,7 +677,8 @@ def build_eval_vector_store(
     taggings = [
         TaggingResult(
             doc_id=doc.doc_id, evidence_quote=doc.text[:80], normalized_cause=doc.text,
-            primary_tag=ReasonTag.PROMOTION_MKT, impact_nature=ImpactNature.ONE_OFF, needs_followup=False,
+            primary_tag=_ACCOUNT_PRIMARY_TAG.get(doc.metadata.account_code, ReasonTag.OTHER),
+            impact_nature=ImpactNature.ONE_OFF, needs_followup=False,
         )
         for doc in explanations
     ]
@@ -637,16 +687,24 @@ def build_eval_vector_store(
     return store
 
 
+def _select_eval_cases(dataset: QnaEvalDataset, eval_mode: Literal["offline", "live"]) -> tuple[QnaEvalCase, ...]:
+    if eval_mode == "live":
+        return tuple(c for c in dataset.cases if c.fault_mode != "LLM_EXCEPTION")
+    return dataset.cases
+
+
 def run_qna_eval_suite(
     dataset: QnaEvalDataset, *, vector_store: ReasonVectorStore, embed_client: LLMClient,
     llm_client_factory: Callable[[QnaEvalCase], LLMClient], r_prime_builder: RPrimeBuilder | None = None,
+    eval_mode: Literal["offline", "live"] = "offline",
 ) -> tuple[QnaHarnessReport, dict[str, OrchestratorRunResult]]:
-    """28문항 전수 E2E 실행 + 결정론적 채점을 수행한다(계층 A/B 공용)."""
+    """전수 E2E 실행 + 결정론적 채점을 수행한다(계층 A/B 공용)."""
     corpus = {doc.doc_id: doc for doc in dataset.explanations}
     scores: list[QnaCaseScore] = []
     run_results: dict[str, OrchestratorRunResult] = {}
     builder = r_prime_builder or build_offline_r_prime_builder()
-    for case in dataset.cases:
+    active_cases = _select_eval_cases(dataset, eval_mode)
+    for case in active_cases:
         raw_tools = build_qna_tools(
             monthly_pnl=dataset.monthly_pnl, explanations=dataset.explanations,
             vector_store=vector_store, llm_client=embed_client, r_prime_builder=builder,
@@ -660,9 +718,9 @@ def run_qna_eval_suite(
             case, dataset.expected_by_id[case.case_id], run_res,
             observed_ledger=FactLedger(facts=tuple(rec_facts)),
             observed_evidence=EvidenceStore(documents=tuple(rec_docs)),
-            explanation_corpus=corpus, forbidden_org_tokens=forbidden,
+            explanation_corpus=corpus, forbidden_org_tokens=forbidden, eval_mode=eval_mode,
         ))
-    return aggregate_qna_scores(scores, dataset.cases), run_results
+    return aggregate_qna_scores(scores, active_cases), run_results
 
 
 def run_offline_qna_eval(
@@ -702,22 +760,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--eval-dir", type=Path, default=DEFAULT_EVAL_DIR)
     parser.add_argument("--execute", action="store_true", help="live 모드에서 실제 OpenAI API 실행 허용")
     args = parser.parse_args(argv)
-    if args.mode == "live" and not args.execute:
-        dataset = load_qna_eval_dataset(args.eval_dir)
-        print(f"[DRY-RUN] live 모드 대상 {len(dataset.cases)}문항 (실행하려면 --execute 필요)")
-        return 0
     if args.mode == "offline":
         with tempfile.TemporaryDirectory(prefix="qna_eval_") as tmp:
             report, _ = run_offline_qna_eval(args.eval_dir, persist_dir=Path(tmp))
         print(format_report_summary(report))
         return 0 if report.all_gates_passed else 1
     dataset = load_qna_eval_dataset(args.eval_dir)
-    live_client = LLMClient(use_mock=False, max_calls=len(dataset.cases) * 6)
+    live_cases = _select_eval_cases(dataset, "live")
+    skipped = len(dataset.cases) - len(live_cases)
+    max_calls = len(live_cases) * DEFAULT_MAX_ORCHESTRATOR_STEPS + 1
+    if not args.execute:
+        print(
+            f"[DRY-RUN] live 모드 대상 {len(live_cases)}문항(offline 전용 {skipped}문항 제외), "
+            f"최대 예상 호출 {max_calls}회(문항 {len(live_cases)} × {DEFAULT_MAX_ORCHESTRATOR_STEPS}스텝 + 임베딩 1회, 실행하려면 --execute 필요)"
+        )
+        return 0
+    live_client = LLMClient(use_mock=False, max_calls=max_calls)
     with tempfile.TemporaryDirectory(prefix="qna_eval_live_") as tmp:
         store = build_eval_vector_store(dataset.explanations, Path(tmp), embed_client=live_client)
         report, _ = run_qna_eval_suite(
             dataset, vector_store=store, embed_client=live_client,
-            llm_client_factory=lambda _c: live_client,
+            llm_client_factory=lambda _c: live_client, eval_mode="live",
         )
     print(format_report_summary(report))
     return 0 if report.all_gates_passed else 1

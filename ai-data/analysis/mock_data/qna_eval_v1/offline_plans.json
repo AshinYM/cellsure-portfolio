@@ -562,6 +562,71 @@
             "4100"
           ]
         }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
       }
     ]
   },
@@ -595,6 +660,20 @@
   },
   "QNA-28": {
     "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ],
+          "version_id": "v2.1"
+        }
+      },
       {
         "action": "CALL_TOOL",
         "tool_name": "get_pnl_version_data",

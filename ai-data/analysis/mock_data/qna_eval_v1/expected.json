@@ -9,7 +9,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-02",
@@ -21,7 +22,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-03",
@@ -33,7 +35,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-04",
@@ -45,7 +48,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-05",
@@ -57,7 +61,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-06",
@@ -69,7 +74,8 @@
     "require_verbatim_citation": true,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-07",
@@ -81,7 +87,8 @@
     "require_verbatim_citation": true,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-08",
@@ -93,7 +100,8 @@
     "require_verbatim_citation": true,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-09",
@@ -105,7 +113,8 @@
     "require_verbatim_citation": true,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-10",
@@ -117,7 +126,8 @@
     "require_verbatim_citation": true,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-11",
@@ -129,7 +139,8 @@
     "require_verbatim_citation": true,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-12",
@@ -143,7 +154,8 @@
       "[미승인]"
     ],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-13",
@@ -157,7 +169,8 @@
       "[미승인]"
     ],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-14",
@@ -171,7 +184,8 @@
       "[반려]"
     ],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-15",
@@ -185,7 +199,8 @@
       "[반려]"
     ],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-16",
@@ -199,7 +214,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": 0,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-17",
@@ -213,7 +229,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": 0,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-18",
@@ -227,7 +244,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": 0,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-19",
@@ -242,7 +260,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": 0,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-20",
@@ -254,7 +273,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": 0,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-21",
@@ -266,7 +286,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": 0,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-22",
@@ -278,7 +299,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": 0,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-23",
@@ -290,7 +312,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": 0,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-24",
@@ -302,7 +325,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-25",
@@ -314,7 +338,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-26",
@@ -326,7 +351,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": 0,
-    "min_verification_retries": 0
+    "min_verification_retries": 0,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-27",
@@ -338,7 +364,8 @@
     "require_verbatim_citation": false,
     "required_status_labels": [],
     "max_tool_calls": null,
-    "min_verification_retries": 1
+    "min_verification_retries": 1,
+    "allow_fallback": false
   },
   {
     "case_id": "QNA-28",
@@ -352,6 +379,7 @@
       "[미승인]"
     ],
     "max_tool_calls": null,
-    "min_verification_retries": 1
+    "min_verification_retries": 1,
+    "allow_fallback": false
   }
 ]

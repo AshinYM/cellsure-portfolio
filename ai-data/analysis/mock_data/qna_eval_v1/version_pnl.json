@@ -1,4 +1,5 @@
 {
+  "base_version_id": "v2.1",
   "version_approval_statuses": {
     "v2.1": "APPROVED",
     "v2.2-draft": "UNAPPROVED",

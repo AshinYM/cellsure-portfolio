@@ -13,6 +13,7 @@ import eval_qna_harness as harness
 from eval_qna_harness import (
     DEFAULT_EVAL_DIR,
     QnaEvalDataset,
+    ScriptedQnAMockLLM,
     aggregate_qna_scores,
     format_report_summary,
     load_qna_eval_dataset,
@@ -20,7 +21,9 @@ from eval_qna_harness import (
     run_offline_qna_eval,
     score_qna_case,
 )
-from qna.orchestrator import OrchestratorRunResult
+from llm_client import LLMBudgetExceeded, LLMClient
+from qna.orchestrator import AgentTurnDecision, OrchestratorRunResult, run_qna_orchestrator
+from qna import verifier as verifier_mod
 from qna.schemas import (
     AnswerPayload,
     ClarificationPayload,
@@ -137,10 +140,11 @@ def test_qna_eval_manifest_tampering_detected(tmp_path: Path) -> None:
 
 
 def test_qna_eval_28_cases_offline_all_gates_pass(tmp_path: Path) -> None:
-    report, _ = run_offline_qna_eval(DEFAULT_EVAL_DIR, persist_dir=tmp_path / "chroma")
+    report, runs = run_offline_qna_eval(DEFAULT_EVAL_DIR, persist_dir=tmp_path / "chroma")
     assert report.total_cases == 28
     assert report.passed_cases == 28
     assert report.all_gates_passed is True
+    assert all(not r.used_fallback for r in runs.values())
     assert report.response_type_accuracy == Decimal("1.0000")
     assert report.refusal_code_accuracy == Decimal("1.0000")
     assert report.base_version_accuracy == Decimal("1.0000")
@@ -177,7 +181,44 @@ def test_live_mode_cli_dry_run_without_execute(capsys: pytest.CaptureFixture[str
     out = capsys.readouterr().out
     assert exit_code == 0
     assert "[DRY-RUN]" in out
-    assert "28문항" in out
+    assert "27문항" in out
+    assert "163회" in out
+
+
+def test_live_mode_accepts_well_behaved_llm_without_forced_faults() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case27 = _case_by_id(dataset, "QNA-27")
+    clean_run = OrchestratorRunResult(
+        response=_sample_answer(), steps_used=2, deferred_dependency_count=0,
+        verification_retries=0, tool_calls=("get_pnl_version_data",), used_fallback=False,
+    )
+    score_live = score_qna_case(
+        case27, dataset.expected_by_id["QNA-27"], clean_run,
+        observed_ledger=FactLedger(facts=(_valid_fact(),)), observed_evidence=EvidenceStore(),
+        explanation_corpus={}, forbidden_org_tokens=(), eval_mode="live",
+    )
+    assert score_live.passed is True
+
+
+def test_orchestrator_propagates_llm_budget_exceeded() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-01")
+
+    class _BudgetLLM(LLMClient):
+        def __init__(self) -> None:
+            super().__init__(use_mock=True)
+
+        def call_structured(self, *args, **kwargs):  # type: ignore[override]
+            raise LLMBudgetExceeded("budget cap reached")
+
+    with pytest.raises(LLMBudgetExceeded):
+        run_qna_orchestrator(case.context, _BudgetLLM(), {})
+
+
+def test_scripted_mock_raises_when_turns_exhausted() -> None:
+    mock = ScriptedQnAMockLLM([], base_version_id="v2.1")
+    with pytest.raises(RuntimeError, match="exhausted"):
+        mock.call_structured("prompt", AgentTurnDecision)
 
 
 # =====================================================================
@@ -302,6 +343,34 @@ def test_harness_has_teeth_tier2_before_tier1() -> None:
     assert score.passed is False
     assert score.tier_order_ok is False
     assert "TIER_ORDER_VIOLATION" in score.violations
+
+
+def test_harness_has_teeth_unexpected_fallback() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-01")
+    mutated = OrchestratorRunResult(
+        response=_sample_answer(), steps_used=4, deferred_dependency_count=0,
+        verification_retries=2, tool_calls=("get_pnl_version_data",), used_fallback=True,
+    )
+    score = score_qna_case(
+        case, dataset.expected_by_id["QNA-01"], mutated,
+        observed_ledger=FactLedger(facts=(_valid_fact(),)), observed_evidence=EvidenceStore(),
+        explanation_corpus={}, forbidden_org_tokens=(),
+    )
+    assert score.passed is False
+    assert "UNEXPECTED_FALLBACK" in score.violations
+
+
+def test_harness_has_teeth_real_path_verifier_disabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(verifier_mod, "has_unbound_numeral", lambda _t, _p: False)
+    monkeypatch.setattr(harness, "has_unbound_numeral", lambda _t, _p: False)
+    report, _ = run_offline_qna_eval(DEFAULT_EVAL_DIR, persist_dir=tmp_path / "chroma")
+    assert report.all_gates_passed is False
+    q27 = next(s for s in report.case_scores if s.case_id == "QNA-27")
+    assert q27.passed is False
+    assert "INSUFFICIENT_VERIFICATION_RETRIES" in q27.violations
 
 
 # =====================================================================
