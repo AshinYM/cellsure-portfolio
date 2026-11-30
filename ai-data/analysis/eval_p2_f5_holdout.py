@@ -154,6 +154,7 @@ def _score_all_cases(
                 client,
                 account_name=case["account_name"],
                 sheet_type=SheetType(case["sheet_type"]),
+                enable_logic_defects=False,
             )
         except LLMBudgetExceeded as exc:
             return scores, type(exc).__name__
