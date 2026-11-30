@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  A2A 대화 기록과 대화방(CELL-216). 대화방 = 문서 버전 하나 또는 수집 회차 하나. 그 건의 Agent 메시지와 제안이 모인다.
+  pending_count는 이 사람이 확정할 수 있는 PENDING 제안 수(PingPong 계약 A와 같은 기준: 부서 제안은 그 조직 활성 정·부,
+  기획 제안은 경영기획). 볼 수 있는 범위는 VersionAccessService와 같다(경영기획 전체, 담당자는 활성 담당 조직).
+-->
+<mapper namespace="com.g1_3.cellsure.domain.agent.repository.AgentMessageRepository">
+
+    <sql id="columns">
+        agent_message_id, document_version_id, collection_cycle_id, agent_proposal_id, agent_message_from_agent,
+        agent_message_to_agent, agent_message_kind, agent_message_text, agent_message_a2a_task_id,
+        agent_message_recorded_by, agent_message_created_at
+    </sql>
+
+    <select id="insert" resultType="long" flushCache="true" useCache="false">
+        insert into agent_messages (document_version_id, collection_cycle_id, agent_proposal_id, agent_message_from_agent,
+                                    agent_message_to_agent, agent_message_kind, agent_message_text,
+                                    agent_message_a2a_task_id, agent_message_recorded_by)
+        values (#{row.documentVersionId,jdbcType=BIGINT}, #{row.collectionCycleId,jdbcType=BIGINT},
+                #{row.agentProposalId,jdbcType=BIGINT}, #{row.fromAgent}, #{row.toAgent}, #{row.kind}, #{row.text},
+                #{row.a2aTaskId,jdbcType=VARCHAR}, #{row.recordedBy})
+        returning agent_message_id
+    </select>
+
+    <select id="findById" resultType="com.g1_3.cellsure.domain.agent.repository.AgentMessageRepository$AgentMessageRow">
+        select <include refid="columns"/> from agent_messages where agent_message_id = #{id}
+    </select>
+
+    <select id="findByThread" resultType="com.g1_3.cellsure.domain.agent.repository.AgentMessageRepository$AgentMessageRow">
+        select <include refid="columns"/> from agent_messages
+        where <choose>
+            <when test="versionId != null">document_version_id = #{versionId}</when>
+            <otherwise>collection_cycle_id = #{cycleId}</otherwise>
+        </choose>
+        order by agent_message_created_at, agent_message_id
+    </select>
+
+    <sql id="threads">
+        with version_threads as (
+            select v.document_version_id, cast(null as bigint) as collection_cycle_id, o.organization_name, l.ledger_name,
+                   v.document_version_version_no, cast(null as integer) as collection_cycle_planning_year,
+                   cast(null as date) as collection_cycle_collection_month, l.organization_id
+            from document_versions v
+            join ledgers l on l.ledger_id = v.ledger_id
+            join organizations o on o.organization_id = l.organization_id
+            where (v.document_version_id in (select document_version_id from agent_messages where document_version_id is not null)
+                or v.document_version_id in (select document_version_id from agent_proposals where document_version_id is not null))
+              and (#{planner} or exists (select 1 from organization_members m
+                                         where m.organization_id = l.organization_id and m.app_user_id = #{appUserId}
+                                           and m.organization_member_active))
+              <if test="versionId != null">and v.document_version_id = #{versionId}</if>
+              <if test="cycleId != null">and false</if>
+        ), cycle_threads as (
+            select cast(null as bigint) as document_version_id, c.collection_cycle_id, cast(null as text) as organization_name,
+                   cast(null as text) as ledger_name, cast(null as integer) as document_version_version_no,
+                   c.collection_cycle_planning_year, c.collection_cycle_collection_month, cast(null as bigint) as organization_id
+            from collection_cycles c
+            where #{planner}
+              and (c.collection_cycle_id in (select collection_cycle_id from agent_messages where collection_cycle_id is not null)
+                or c.collection_cycle_id in (select collection_cycle_id from agent_proposals where collection_cycle_id is not null))
+              <if test="cycleId != null">and c.collection_cycle_id = #{cycleId}</if>
+              <if test="versionId != null">and false</if>
+        ), threads as (
+            select * from version_threads union all select * from cycle_threads
+        )
+        select t.document_version_id, t.collection_cycle_id, t.organization_name, t.ledger_name,
+               t.document_version_version_no, t.collection_cycle_planning_year, t.collection_cycle_collection_month,
+               last.text as last_text, last.at as last_at,
+               (select count(*) from agent_proposals p
+                where p.agent_proposal_status = 'PENDING'
+                  and ((t.document_version_id is not null and p.document_version_id = t.document_version_id)
+                    or (t.collection_cycle_id is not null and p.collection_cycle_id = t.collection_cycle_id))
+                  and ((p.agent_proposal_kind = 'SUBMIT_REASON'
+                        and exists (select 1 from organization_members m
+                                    where m.organization_id = t.organization_id and m.app_user_id = #{appUserId}
+                                      and m.organization_member_active
+                                      and m.organization_member_responsibility in ('PRIMARY', 'BACKUP')))
+                    or (p.agent_proposal_kind in ('REVIEW_DECISION', 'AGGREGATE_DECISION') and #{planner}))
+               )::integer as pending_count
+        from threads t
+        left join lateral (
+            select x.text, x.at from (
+                select agent_message_text as text, agent_message_created_at as at, agent_message_id as tie
+                from agent_messages a
+                where (t.document_version_id is not null and a.document_version_id = t.document_version_id)
+                   or (t.collection_cycle_id is not null and a.collection_cycle_id = t.collection_cycle_id)
+                union all
+                select agent_proposal_summary, coalesce(agent_proposal_decided_at, agent_proposal_created_at), agent_proposal_id
+                from agent_proposals p
+                where (t.document_version_id is not null and p.document_version_id = t.document_version_id)
+                   or (t.collection_cycle_id is not null and p.collection_cycle_id = t.collection_cycle_id)
+            ) x order by x.at desc, x.tie desc limit 1
+        ) last on true
+    </sql>
+
+    <select id="findThreads" resultType="com.g1_3.cellsure.domain.agent.repository.AgentMessageRepository$ThreadRow">
+        <bind name="versionId" value="null"/>
+        <bind name="cycleId" value="null"/>
+        <include refid="threads"/>
+        order by last_at desc nulls last
+    </select>
+
+    <select id="findThread" resultType="com.g1_3.cellsure.domain.agent.repository.AgentMessageRepository$ThreadRow">
+        <include refid="threads"/>
+    </select>
+
+    <select id="versionExists" resultType="_boolean">
+        select exists (select 1 from document_versions where document_version_id = #{id})
+    </select>
+
+    <select id="cycleExists" resultType="_boolean">
+        select exists (select 1 from collection_cycles where collection_cycle_id = #{id})
+    </select>
+
+    <select id="proposalInThread" resultType="_boolean">
+        select exists (select 1 from agent_proposals where agent_proposal_id = #{id}
+            and <choose>
+                <when test="versionId != null">document_version_id = #{versionId}</when>
+                <otherwise>collection_cycle_id = #{cycleId}</otherwise>
+            </choose>)
+    </select>
+</mapper>
