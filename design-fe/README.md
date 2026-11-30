@@ -44,7 +44,13 @@ npm run build      # 타입 검사 후 dist/ 생성
 
 Google 로그인 연동(CELL-133)은 쓰기 요청(POST·PUT·PATCH·DELETE)에 `XSRF-TOKEN` 쿠키 값을 그대로 `X-XSRF-TOKEN` 헤더로 보냅니다. 세션은 `credentials: 'same-origin'`을 사용합니다. 경영기획의 서버 역할 코드는 `PLANNER`입니다.
 
+Google 로그인 실패 뒤 `/?login=failed`에 도착하면 실패 안내와 [Google로 다시 로그인]을 표시합니다. 상단 사용자 메뉴나 역할 지정 대기 화면에서 로그아웃하면 API-AUTH-08을 호출하고 현재 주소에서 세션을 다시 조회합니다. 응답이 401이면 로그인 화면을 표시합니다.
+
 **목 서버는 테스트 전용입니다.** `src/api/mock/`의 목 서버와 그 안의 가상 계정(u-p1·u-p2 등)은 `npm run test`·`test:ci`의 화면 시험에서만 쓰고, 개발 서버(`npm run dev`)와 빌드 결과에는 들어가지 않습니다. 화면 시험이 통과해도 실제 백엔드 종단 간 검증은 아닙니다. 앱의 로그인·역할은 실제 백엔드(또는 위의 `CELLSURE_DEV_USER_ID`)가 정합니다.
+
+CELL-147의 목 서버 시험은 회차 갭 분석과 소명 목록이 선택한 회차의 제출 대상별 최신 버전만 사용하는지 확인합니다(API-GP-04·06). 실제 BE 브라우저 검증은 후속입니다. `codes.test.ts`는 FE의 파서 경고 목록을 BE의 `ParseWarningCode.java`와 대조하므로 `be/`도 있는 저장소 작업 사본에서 실행합니다(API-UP-04).
+
+프로덕션 빌드에서 React와 Astryx는 각각 별도 청크를 사용합니다. Astryx 청크는 분할 시 브라우저 초기화 오류가 발생해 한 파일(약 790KB)로 두고, Vite 청크 경고 한도는 800KB로 설정했습니다. [11/30 FE 결함 조치 기록](../docs/결함조치/frontend.md)
 
 ## 구조
 
