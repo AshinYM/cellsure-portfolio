@@ -3,7 +3,7 @@ import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Cycle, Identity, Organization, Template } from '../api/schema'
 import mascot from '../assets/mascot.png'
-import { Async } from '../components/ui'
+import { Async, useAction } from '../components/ui'
 import { CYCLE_STATUS, label, RESPONSIBILITY, ROLE } from '../domain/codes'
 import { useAsync } from './hooks'
 
@@ -72,6 +72,21 @@ function Gate({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+/** 로그아웃(API-AUTH-08). 세션을 끊은 뒤 세션을 다시 읽어 로그인 화면(UI-01)으로 돌아간다. */
+export function LogoutButton({ onDone, className = 'btn' }: { onDone: () => void; className?: string }) {
+  const action = useAction()
+  const logout = () => action.run(async () => {
+    await api.logout()
+    onDone()
+  })
+  return (
+    <>
+      <button type="button" className={className} disabled={action.busy} onClick={() => void logout()}>로그아웃</button>
+      {action.error && <p role="alert">로그아웃하지 못했습니다. {action.error}</p>}
+    </>
+  )
+}
+
 function SignIn() {
   return (
     <Gate title="로그인이 필요합니다">
@@ -86,6 +101,7 @@ function Waiting({ identity, onRecheck }: { identity: Identity; onRecheck: () =>
     <Gate title="역할 지정을 기다리고 있습니다">
       <p>{identity.user.app_user_display_name} 계정은 아직 {label(ROLE.NONE)} 상태입니다. 경영기획 담당자가 역할과 담당 조직을 지정하면 화면이 열립니다.</p>
       <button type="button" className="btn" onClick={onRecheck}>다시 확인</button>
+      <LogoutButton onDone={onRecheck} />
     </Gate>
   )
 }

@@ -28,6 +28,8 @@ const post = <T>(path: string, json: unknown, query?: Record<string, string | nu
 
 export const api = {
   me: () => get<S.Identity>('/me'),
+  /** 로그아웃(API-AUTH-08). 세션이 없어도 성공한다. */
+  logout: () => request<null>('POST', '/auth/logout'),
   users: () => list<S.Identity>('/users'),
   assignUser: (userId: string, input: S.UserAssignmentInput) => request<S.Identity>('PUT', `/users/${id(userId)}/assignment`, { json: input }),
   deleteUser: (userId: string) => request<{ app_user_id: string }>('DELETE', `/users/${id(userId)}`),

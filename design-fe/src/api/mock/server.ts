@@ -602,6 +602,11 @@ export function createMockServer(delayMs = 0): MockServer {
     const me = db.users.find((u) => u.app_user_id === localStorage.getItem(MOCK_USER_KEY))
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
     try {
+      // 로그아웃(API-AUTH-08)은 실제처럼 로그인 전이어도 성공한다.
+      if (method === 'POST' && path === '/auth/logout') {
+        localStorage.removeItem(MOCK_USER_KEY)
+        return respond(200, { success: true, data: null, error: null, meta: {} })
+      }
       if (!me) fail(401, 'UNAUTHENTICATED', '로그인이 필요합니다.')
       if (me!.app_user_role === ROLE.NONE && path !== '/me') fail(403, 'FORBIDDEN', '역할이 지정되지 않은 계정입니다.')
       for (const [routeMethod, pattern, handler, status] of routes) {
