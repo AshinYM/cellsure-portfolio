@@ -145,3 +145,14 @@
 - 해결방법 제안: (1) `qna/orchestrator.py`에 `except LLMBudgetExceeded: raise` 선행 분기 추가, (2) `_wrap_tools_with_recorder`에서 `ref_alias`와 `doc_id`를 함께 중복 제거, (3) `eval_qna_scorer.py`에 `_has_unapproved_leak`(`UNAPPROVED_LEAK`) 및 관측 `doc_id` 대조를 추가하고 `QNA-07` 검색 범위에 반려 소명 셀(`ORG_B` `2026-09`)을 포함시켜 승인본 필터 무력화 변이 테스트로 검증
 - 실제 해결방법: 제안대로 모두 반영하고 `eval_qna_harness.py` 채점 로직을 `eval_qna_scorer.py`로 분리해 800줄 여유를 확보함. `test_orchestrator_propagates_llm_budget_exceeded`·`test_duplicate_search_does_not_crash_evidence_store`·`test_harness_has_teeth_unapproved_leak`·`test_harness_has_teeth_real_path_unapproved_filter_disabled`·`test_harness_has_teeth_fabricated_db_citation` 회귀 테스트를 추가함
 - 검증 결과: `env -u OPENAI_API_KEY ../../.venv/bin/pytest -q` (in `ai-data/analysis/`) **1,266 passed** (최신 `origin/ai-analysis` 합산 기준 회귀 1,244건 + 신규 22건; 브랜치 단독 **1,251 passed (2.94s)**, 외부 API 호출 0회), `28/28` 전수 `used_fallback=False`·`all_gates_passed=True`, 승인본 필터·숫자 검사·Tier-2 보류·라벨 검사 무력화 실경로 변이 모두 실패 탐지 확인
+
+
+## 2026-11-30 · AI/Data · QnA Tier-2 도구(검색·R' 검증)의 `LLMBudgetExceeded` 예외 삼킴
+- 관련 ID: CELL-191, PR #498 후속, 브랜치 `feat/CELL-191-analysis-tier2-budget-reraise`
+- 발생 현상: `qna/tier2_tools.py`의 `search_explanations_and_issues`(검색 임베딩)와 `_invoke_r_prime_builder`(R' 빌더)가 `except Exception`으로 포괄 처리해 `LLMBudgetExceeded`를 `TOOL_TIMEOUT_OR_ERROR`(`SEARCH_EXECUTION_ERROR`·`R_PRIME_EXECUTION_ERROR`)로 바꿈. PR #498에서 오케스트레이터에 추가한 도구 경로 재전파가 이 두 도구에서는 동작하지 않고, 다음 LLM 호출이 상한에 걸려서야 멈춤(추가 비용은 없고 한 스텝 늦게 중단)
+- 대상: `ai-data/analysis/qna/tier2_tools.py`(검색 `except`, `_invoke_r_prime_builder`), `ai-data/analysis/tests/qna/test_qna_tools.py`
+- 목적: 호출·비용 상한 초과 시 도구 단계에서 즉시 중단되도록 `LLMBudgetExceeded`를 상위로 전파함(`AGENTS.md` 분석 2장 1번)
+- 원래 의도한 결과: 두 도구에서 `LLMBudgetExceeded`가 오류 결과로 변환되지 않고 `run_qna_orchestrator`까지 그대로 전파됨
+- 해결방법 제안: 두 `except Exception` 앞에 `except LLMBudgetExceeded: raise` 추가 + 회귀 테스트
+- 실제 해결방법: 제안대로 두 곳에 재전파 분기를 추가하고 `test_tier2_tools_propagate_llm_budget_exceeded`(검색 임베딩·R' 빌더 전파, 일반 `RuntimeError`는 기존대로 `R_PRIME_EXECUTION_ERROR` 변환 대조)를 추가함. 이 동작 변경으로 PR #506의 `test_full_chain_orchestrator_r_prime_budget_error_falls_back_safely`(예산 오류가 `R_PRIME_EXECUTION_ERROR`·Fallback으로 이어진다는 기대)는 #506 쪽에서 전파 검증으로 수정해야 함
+- 검증 결과: `env -u OPENAI_API_KEY ../../.venv/bin/pytest tests -q` (in `ai-data/analysis/`) **1,276 passed** (`origin/ai-analysis` 기준 회귀 1,275건 + 신규 1건, 외부 API 호출 0회). 수정 전 신규 테스트가 `DID NOT RAISE`로 실패하는 것(RED)을 먼저 확인함. #506 병합 전이라 해당 테스트와의 결합 실행은 하지 않음

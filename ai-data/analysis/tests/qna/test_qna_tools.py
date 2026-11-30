@@ -32,7 +32,7 @@ from contracts import (
 )
 from data_adapter import LocalJsonSource
 from gates import ReversalGateDecision
-from llm_client import LLMClient
+from llm_client import LLMBudgetExceeded, LLMClient
 from qna import AuthDecision, authorize_tool_access, build_qna_tools
 from qna.auth_filter import (
     build_chroma_where_filter,
@@ -1595,3 +1595,46 @@ def test_analyze_trend_mixed_approval_window_uses_conservative_provenance() -> N
     assert res_app.status is ToolStatus.OK
     assert all("최근 3개월 합산 실적" not in f.slot.semantic_hint for f in res_app.facts)
     assert all(f.provenance.approval_status is ApprovalStatus.APPROVED for f in res_app.facts)
+
+
+def test_tier2_tools_propagate_llm_budget_exceeded() -> None:
+    """검색 임베딩·R' 빌더의 LLMBudgetExceeded는 일반 오류로 바뀌지 않고 그대로 전파된다."""
+    ctx = _base_ctx(allowed_org_ids=frozenset({"ORG_01"}))
+
+    class _CountingStore:
+        def count(self) -> int:
+            return 1
+
+    class _BudgetEmbedClient:
+        def embed_texts(self, texts: list[str]) -> list[list[float]]:
+            raise LLMBudgetExceeded("embed cap")
+
+    search_tools = build_qna_tools(vector_store=_CountingStore(), llm_client=_BudgetEmbedClient())  # type: ignore[arg-type]
+    with pytest.raises(LLMBudgetExceeded):
+        search_tools["search_explanations_and_issues"](
+            {"query_text": "프로모션", "org_ids": ["ORG_01"], "year_month_from": "2026-07", "year_month_to": "2026-09"},
+            ctx,
+        )
+
+    def budget_builder(**kwargs: Any) -> ReportRPrime:
+        raise LLMBudgetExceeded("builder cap")
+
+    rec_tools = build_qna_tools(
+        monthly_pnl=[_make_pnl(org_id="ORG_01", account_code="5200")],
+        explanations=[_make_explanation()],
+        r_prime_builder=budget_builder,
+    )
+    with pytest.raises(LLMBudgetExceeded):
+        rec_tools["reconcile_explanation_and_classify"]({"org_id": "ORG_01", "account_code": "5200", "year_month": "2026-09"}, ctx)
+
+    # 대조군: 일반 예외는 기존대로 오류 결과로 변환된다(회귀 방지)
+    def broken_builder(**kwargs: Any) -> ReportRPrime:
+        raise RuntimeError("boom")
+
+    err_tools = build_qna_tools(
+        monthly_pnl=[_make_pnl(org_id="ORG_01", account_code="5200")],
+        explanations=[_make_explanation()],
+        r_prime_builder=broken_builder,
+    )
+    res = err_tools["reconcile_explanation_and_classify"]({"org_id": "ORG_01", "account_code": "5200", "year_month": "2026-09"}, ctx)
+    assert res.status is ToolStatus.TOOL_TIMEOUT_OR_ERROR and res.error_code == "R_PRIME_EXECUTION_ERROR"
