@@ -172,6 +172,12 @@ def test_build_report_r_prime_matches_qna_tool_spec_and_vector_store_args() -> N
     assert "org_ids" not in params
     assert "allowed_org_ids" not in params
 
+    # 논리 결함 탐지 선택 인자 3종 (기본값 enable_logic_defects=True, defect_llm_client=None, defect_model=None)
+    assert params["enable_logic_defects"].default is True
+    assert hints["enable_logic_defects"] is bool
+    assert params["defect_llm_client"].default is None
+    assert params["defect_model"].default is None
+
     # 반환 타입 계약
     assert hints["return"] is ReportRPrime
 
@@ -471,6 +477,21 @@ def _single_slot_response(
     }
 
 
+def _defect_judgment_response(
+    *,
+    is_tautology: bool = False,
+    is_vague_cause: bool = False,
+    evidence_quote: str = "신규 캠페인 론칭 행사 집행으로",
+    reasoning: str = "구체적 운영 원인이 명시되어 정상입니다.",
+) -> dict[str, Any]:
+    return {
+        "evidence_quote": evidence_quote,
+        "is_tautology": is_tautology,
+        "is_vague_cause": is_vague_cause,
+        "reasoning": reasoning,
+    }
+
+
 def test_build_report_r_prime_happy_path_approved_f5_and_f6_integrated() -> None:
     """정상 APPROVED 소명: F5 금액 정합성 + F6 감사 + 마크다운·FR-M6-14 고지 조립 검증."""
     pnl_rows = [_make_pnl_row(year_month="2026-10", gap_amount=3_000_000)]
@@ -481,7 +502,10 @@ def test_build_report_r_prime_happy_path_approved_f5_and_f6_integrated() -> None
         gap_amount=3_000_000,
         tags=["#일회성"],
     )
-    llm = _make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")])
+    llm = _make_mock_llm([
+        _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+        _defect_judgment_response(),
+    ])
 
     report = build_report_r_prime(
         org_id="ORG_MKT",
@@ -506,7 +530,7 @@ def test_build_report_r_prime_happy_path_approved_f5_and_f6_integrated() -> None
     assert report.audit.is_reclassified_to_structural is False
     assert report.audit.alert_codes == ()
     assert len(report.mentioned_items) == 1
-    assert llm.usage_summary().calls == 1
+    assert llm.usage_summary().calls == 2
 
     # 마크다운 결정론적 포맷·FR-M6-14 고지·금지 용어·자리표시자 무노출 확인
     assert "+30.00억원" in report.markdown
@@ -566,7 +590,10 @@ def test_build_report_r_prime_unapproved_policy_and_status_labels(
         )
 
     # 3) include_unapproved=True + 유효 사유 → 허용 및 status_label 정확 부착
-    llm = _make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")])
+    llm = _make_mock_llm([
+        _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+        _defect_judgment_response(),
+    ])
     report = build_report_r_prime(
         org_id="ORG_MKT",
         account_code="OPEX_02",
@@ -631,7 +658,10 @@ def test_build_report_r_prime_passes_only_approved_history_to_f6_audit(
         account_code="OPEX_02",
         year_month="2026-10",
         monthly_pnl=pnl_rows,
-        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+        llm_client=_make_mock_llm([
+            _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+            _defect_judgment_response(),
+        ]),
         doc_id="DOC_CURR",
         explanations=[target_doc, hist_approved, hist_unapproved, hist_rejected],
         include_unapproved=True,
@@ -667,7 +697,10 @@ def test_build_report_r_prime_triggers_chronic_one_off_with_two_approved_histori
         account_code="OPEX_02",
         year_month="2026-10",
         monthly_pnl=pnl_rows,
-        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+        llm_client=_make_mock_llm([
+            _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+            _defect_judgment_response(),
+        ]),
         explanations=[target_doc, h1, h2],
         query_embedding=emb,
         history_embeddings={"DOC_H1": emb, "DOC_H2": emb},
@@ -714,7 +747,10 @@ def test_build_report_r_prime_phantom_reversal_and_placeholder_sanitization(
         account_code="OPEX_02",
         year_month="2026-10",
         monthly_pnl=pnl_rows,
-        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="시점차_이연")]),
+        llm_client=_make_mock_llm([
+            _single_slot_response(direction="INCREASE", impact_nature="시점차_이연"),
+            _defect_judgment_response(),
+        ]),
         explanations=[doc],
     )
 
@@ -813,7 +849,10 @@ def test_build_report_r_prime_vector_store_path_and_approved_only_history(tmp_pa
         account_code="OPEX_02",
         year_month="2026-10",
         monthly_pnl=pnl_rows,
-        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+        llm_client=_make_mock_llm([
+            _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+            _defect_judgment_response(),
+        ]),
         vector_store=store,
         include_unapproved=True,
         unapproved_reason="EXPLANATION_VERIFICATION",
@@ -884,7 +923,10 @@ def test_qna_reconcile_tool_integrates_with_default_r_prime_builder() -> None:
             approval_status=ApprovalStatus.APPROVED,
         ),
     ]
-    llm = _make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")])
+    llm = _make_mock_llm([
+        _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+        _defect_judgment_response(),
+    ])
     # r_prime_builder를 넘기지 않아 _default_r_prime_builder → build_report_r_prime 실호출
     tools = build_qna_tools(monthly_pnl=pnl_rows, explanations=explanations, llm_client=llm)
     ctx = QnARequestContext(
@@ -1011,7 +1053,10 @@ def test_qna_reconcile_chronic_one_off_chroma_supplements_query_embedding(tmp_pa
     store.upsert([curr_doc, h1, h2], [_tag(curr_doc.doc_id), _tag(h1.doc_id), _tag(h2.doc_id)], [emb, emb, emb])
 
     pnl_rows = [_make_pnl_row(org_id="ORG_01", org_name="1사업부", account_code="5200", account_name="판촉비", year_month="2026-09", gap_amount=3_000_000)]
-    llm = _make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")])
+    llm = _make_mock_llm([
+        _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+        _defect_judgment_response(),
+    ])
     # QnA 경로: explanations + vector_store 동시 주입, query_embedding 미전달
     tools = build_qna_tools(
         monthly_pnl=pnl_rows,
@@ -1061,7 +1106,10 @@ def test_qna_reconcile_chronic_one_off_memory_only_falls_back_to_unknown_and_kee
     tools = build_qna_tools(
         monthly_pnl=pnl_rows,
         explanations=[curr_doc, h1, h2],
-        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+        llm_client=_make_mock_llm([
+            _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+            _defect_judgment_response(),
+        ]),
     )
     ctx = QnARequestContext(
         user_query="1사업부 2026-09 판촉비 소명 검증해줘",
@@ -1082,7 +1130,10 @@ def test_qna_reconcile_chronic_one_off_memory_only_falls_back_to_unknown_and_kee
         account_code="5200",
         year_month="2026-09",
         monthly_pnl=pnl_rows,
-        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+        llm_client=_make_mock_llm([
+            _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+            _defect_judgment_response(),
+        ]),
         doc_id="DOC-202609-MEM",
         explanations=[curr_doc, h1, h2],
     )
@@ -1121,7 +1172,10 @@ def test_qna_reconcile_chronic_one_off_memory_only_falls_back_to_unknown_and_kee
         account_code="5200",
         year_month="2026-09",
         monthly_pnl=pnl_rows,
-        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+        llm_client=_make_mock_llm([
+            _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+            _defect_judgment_response(),
+        ]),
         doc_id="DOC-202609-NEW",
         explanations=[unindexed_curr],
         vector_store=store,
@@ -1199,8 +1253,199 @@ def test_build_report_r_prime_propagates_embedding_dimension_mismatch_error() ->
             account_code="OPEX_02",
             year_month="2026-10",
             monthly_pnl=pnl_rows,
-            llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+            llm_client=_make_mock_llm([
+            _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+            _defect_judgment_response(),
+        ]),
             explanations=[target_doc, h1, h2],
             query_embedding=[1.0, 0.0, 0.0],
             history_embeddings={"DOC_H1": [1.0, 0.0], "DOC_H2": [1.0, 0.0]},
         )
+
+
+# ---------- 8. 논리 결함 탐지(enable_logic_defects) 기본 활성화 · 옵트아웃 · 전용 클라이언트 ----------
+
+
+def test_build_report_r_prime_enables_logic_defects_by_default_and_surfaces_defects() -> None:
+    """enable_logic_defects=True(기본값): 동어반복·원인불명·MISSING_RECOVERY_MONTH 반영 및 LLM 2회 호출."""
+    pnl_rows = [_make_pnl_row(year_month="2026-10", gap_amount=3_000_000)]
+    target_doc = _make_doc(
+        "DOC_DEFECT_01",
+        "기타 내부 이슈로 광고선전비 증가가 확대되어 30억 이연되었습니다.",
+        year_month="2026-10",
+        gap_amount=3_000_000,
+        tags=["#시점차_이연"],
+    )
+    llm = _make_mock_llm([
+        _single_slot_response(direction="INCREASE", impact_nature="시점차_이연", expected_reversal_month=None),
+        _defect_judgment_response(
+            is_tautology=True,
+            is_vague_cause=True,
+            evidence_quote="기타 내부 이슈로 광고선전비 증가가 확대",
+            reasoning="추상 표현과 증감 중복 재진술이 함께 존재합니다.",
+        ),
+    ])
+
+    report = build_report_r_prime(
+        org_id="ORG_MKT",
+        account_code="OPEX_02",
+        year_month="2026-10",
+        monthly_pnl=pnl_rows,
+        llm_client=llm,
+        explanations=[target_doc],
+    )
+
+    assert llm.usage_summary().calls == 2
+    assert "동어반복_단순재진술" in report.detected_defects
+    assert "원인불명_추상표현" in report.detected_defects
+    assert "MISSING_RECOVERY_MONTH" in report.detected_defects
+    assert len(report.detected_defects) == len(set(report.detected_defects))
+    assert len(report.followup_questions) == len(set(report.followup_questions))
+    assert any("원인 보완" in q for q in report.followup_questions)
+    assert any("구체화 요청" in q for q in report.followup_questions)
+    assert any("이연 시점" in q for q in report.followup_questions)
+    assert "동어반복_단순재진술" in report.markdown
+    assert "원인불명_추상표현" in report.markdown
+    assert "MISSING_RECOVERY_MONTH" in report.markdown
+    assert not _PLACEHOLDER_LEAK_RE.search(report.markdown)
+    assert all(not _PLACEHOLDER_LEAK_RE.search(q) for q in report.followup_questions)
+
+
+def test_build_report_r_prime_opt_out_logic_defects_calls_labeling_only() -> None:
+    """enable_logic_defects=False 옵트아웃: 결함 판정 미호출(LLM 1회) 및 비-bool 인자 TypeError 검증."""
+    pnl_rows = [_make_pnl_row(year_month="2026-10", gap_amount=3_000_000)]
+    target_doc = _make_doc(
+        "DOC_OPTOUT_01",
+        "기타 내부 이슈로 광고선전비가 30억 증가했습니다.",
+        year_month="2026-10",
+        gap_amount=3_000_000,
+        tags=["#일회성"],
+    )
+    llm = _make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")])
+
+    report = build_report_r_prime(
+        org_id="ORG_MKT",
+        account_code="OPEX_02",
+        year_month="2026-10",
+        monthly_pnl=pnl_rows,
+        llm_client=llm,
+        explanations=[target_doc],
+        enable_logic_defects=False,
+    )
+
+    assert llm.usage_summary().calls == 1
+    assert "동어반복_단순재진술" not in report.detected_defects
+    assert "원인불명_추상표현" not in report.detected_defects
+
+    with pytest.raises(TypeError, match="enable_logic_defects"):
+        build_report_r_prime(
+            org_id="ORG_MKT",
+            account_code="OPEX_02",
+            year_month="2026-10",
+            monthly_pnl=pnl_rows,
+            llm_client=_make_mock_llm([]),
+            explanations=[target_doc],
+            enable_logic_defects="yes",  # type: ignore[arg-type]
+        )
+
+
+def test_build_report_r_prime_uses_separate_defect_llm_client_and_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """defect_llm_client·defect_model 전달 시 라벨링과 별도 클라이언트·모델로 논리 결함을 판정한다."""
+    pnl_rows = [_make_pnl_row(year_month="2026-10", gap_amount=3_000_000)]
+    target_doc = _make_doc(
+        "DOC_SEP_CLIENT",
+        "기타 내부 사정으로 광고선전비가 30억 증가했습니다.",
+        year_month="2026-10",
+        gap_amount=3_000_000,
+        tags=["#일회성"],
+    )
+    labeling_llm = _make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")])
+    defect_llm = _make_mock_llm([
+        _defect_judgment_response(
+            is_tautology=False,
+            is_vague_cause=True,
+            evidence_quote="기타 내부 사정으로",
+            reasoning="구체적 이벤트 없이 추상 표현만 사용했습니다.",
+        ),
+    ])
+
+    captured_models: list[str | None] = []
+    real_call_structured = defect_llm.call_structured
+
+    def _spy_defect_call(*args: Any, **kwargs: Any) -> Any:
+        captured_models.append(kwargs.get("model"))
+        return real_call_structured(*args, **kwargs)
+
+    monkeypatch.setattr(defect_llm, "call_structured", _spy_defect_call)
+
+    report = build_report_r_prime(
+        org_id="ORG_MKT",
+        account_code="OPEX_02",
+        year_month="2026-10",
+        monthly_pnl=pnl_rows,
+        llm_client=labeling_llm,
+        explanations=[target_doc],
+        defect_llm_client=defect_llm,
+        defect_model="gpt-4o-mini-custom",
+    )
+
+    assert labeling_llm.usage_summary().calls == 1
+    assert defect_llm.usage_summary().calls == 1
+    assert captured_models == ["gpt-4o-mini-custom"]
+    assert "원인불명_추상표현" in report.detected_defects
+    assert any("구체화 요청" in q for q in report.followup_questions)
+
+
+def test_qna_reconcile_default_builder_surfaces_logic_defects_end_to_end() -> None:
+    """qna/tools.py _default_r_prime_builder 실연동 시 논리 결함 탐지·보완 질문까지 끝까지 통과한다."""
+    pnl_rows = [
+        _make_pnl_row(
+            org_id="ORG_01",
+            org_name="1사업부",
+            account_code="5200",
+            account_name="판촉비",
+            year_month="2026-09",
+            gap_amount=3_000_000,
+        ),
+    ]
+    explanations = [
+        _make_doc(
+            "DOC-202609-DEFECT",
+            "기타 내부 이슈로 판촉비가 30억 증가했습니다.",
+            org_id="ORG_01",
+            org_name="1사업부",
+            account_code="5200",
+            year_month="2026-09",
+            gap_amount=3_000_000,
+            tags=["#일회성"],
+            approval_status=ApprovalStatus.APPROVED,
+        ),
+    ]
+    llm = _make_mock_llm([
+        _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+        _defect_judgment_response(
+            is_tautology=False,
+            is_vague_cause=True,
+            evidence_quote="기타 내부 이슈로",
+            reasoning="구체적 운영 원인 없이 추상 표현만 기재했습니다.",
+        ),
+    ])
+    tools = build_qna_tools(monthly_pnl=pnl_rows, explanations=explanations, llm_client=llm)
+    ctx = QnARequestContext(
+        user_query="1사업부 2026-09 판촉비 소명 검증해줘",
+        allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="VER-202609-FINAL",
+    )
+
+    result = tools["reconcile_explanation_and_classify"](
+        {"org_id": "ORG_01", "account_code": "5200", "year_month": "2026-09", "doc_id": "DOC-202609-DEFECT"},
+        ctx,
+    )
+
+    assert result.status is ToolStatus.OK
+    assert llm.usage_summary().calls == 2
+    assert len(result.evidence_docs) == 1
+    assert any("구체화 요청" in s for s in result.evidence_docs[0].sentences)
+    assert all(not _PLACEHOLDER_LEAK_RE.search(s) for s in result.evidence_docs[0].sentences)

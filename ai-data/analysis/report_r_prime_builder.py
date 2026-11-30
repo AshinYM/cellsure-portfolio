@@ -523,6 +523,16 @@ def _filter_approved_history(
     )
 
 
+def _validate_build_options(
+    include_unapproved: bool,
+    unapproved_reason: UnapprovedReason,
+    enable_logic_defects: bool,
+) -> frozenset[ApprovalStatus]:
+    if not isinstance(enable_logic_defects, bool):
+        raise TypeError(f"enable_logic_defects는 bool이어야 합니다: {enable_logic_defects!r}")
+    return _validate_approval_policy(include_unapproved, unapproved_reason)
+
+
 def build_report_r_prime(
     *,
     org_id: str,
@@ -538,36 +548,38 @@ def build_report_r_prime(
     claimed_nature: ImpactNature | None = None,
     query_embedding: Sequence[float] | None = None,
     history_embeddings: Mapping[str, Sequence[float]] | None = None,
+    enable_logic_defects: bool = True,
+    defect_llm_client: LLMClient | None = None,
+    defect_model: str | None = None,
 ) -> ReportRPrime:
     """단일 소명 건에 대해 F5 금액 정합성과 F6 일시/구조 감사를 통합한 리포트 R'를 조립한다.
 
-    전파 예외: `ValueError` (미승인 사유 위반), `LookupError` (대상 소명·당월 손익 누락),
-    `LabelingProtocolError`, `LLMBudgetExceeded`.
+    전파 예외: `ValueError` (미승인 사유 위반·Structured Output 파싱 실패), `TypeError` (인자 타입 오류),
+    `LookupError` (대상 소명·당월 손익 누락), `LabelingProtocolError`, `LLMBudgetExceeded`,
+    `RuntimeError` (`enable_logic_defects=True` 시 LLM 안전 거부).
     """
-    allowed_statuses = _validate_approval_policy(include_unapproved, unapproved_reason)
+    allowed_statuses = _validate_build_options(include_unapproved, unapproved_reason, enable_logic_defects)
     target_pnl = _find_target_pnl(monthly_pnl, org_id=org_id, account_code=account_code, year_month=year_month)
     target_doc, stored_embedding, stored_nature = _resolve_target_doc(
         org_id=org_id, account_code=account_code, year_month=year_month, doc_id=doc_id,
-        explanations=explanations, vector_store=vector_store,
-        include_unapproved=include_unapproved, unapproved_reason=unapproved_reason,
-        allowed_statuses=allowed_statuses,
+        explanations=explanations, vector_store=vector_store, include_unapproved=include_unapproved,
+        unapproved_reason=unapproved_reason, allowed_statuses=allowed_statuses,
     )
     mentioned_items, reconciliation = reconcile_explanation(
-        target_doc.text, target_pnl.gap_amount, llm_client,
-        account_name=target_pnl.account_name, sheet_type=target_pnl.sheet_type,
+        target_doc.text, target_pnl.gap_amount, llm_client, account_name=target_pnl.account_name,
+        sheet_type=target_pnl.sheet_type, enable_logic_defects=enable_logic_defects,
+        defect_llm_client=defect_llm_client, defect_model=defect_model,
     )
     resolved_nature = _derive_claimed_nature(claimed_nature, mentioned_items, target_doc, stored_nature)
     audit_summary, embedding_unavailable = _run_f6_audit(
         target_doc, claimed_nature=resolved_nature, monthly_pnl=monthly_pnl,
         approved_history=_filter_approved_history(explanations, exclude_doc_id=target_doc.doc_id),
-        vector_store=vector_store,
-        query_embedding=query_embedding if query_embedding is not None else stored_embedding,
+        vector_store=vector_store, query_embedding=query_embedding if query_embedding is not None else stored_embedding,
         history_embeddings=history_embeddings,
     )
     return _assemble_report_r_prime(
         target_doc=target_doc, target_pnl=target_pnl, mentioned_items=mentioned_items,
-        reconciliation=reconciliation, audit_summary=audit_summary,
-        embedding_unavailable=embedding_unavailable,
+        reconciliation=reconciliation, audit_summary=audit_summary, embedding_unavailable=embedding_unavailable,
     )
 
 
