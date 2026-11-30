@@ -136,3 +136,11 @@ def test_log_summary_excludes_prompt_and_response_body(
     assert "LLM usage summary:" in joined
     assert secret_prompt not in joined
     assert secret_output not in joined
+
+
+def test_default_models_match_p1_confirmed_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_LLM_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
+    client = LLMClient(use_mock=True)
+    assert client.llm_model == "gpt-4o"
+    assert client.embedding_model == "text-embedding-3-large"

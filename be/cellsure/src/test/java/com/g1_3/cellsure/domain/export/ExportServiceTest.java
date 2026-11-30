@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -102,6 +104,15 @@ class ExportServiceTest {
 
         given(reviewEventRepository.findById(EVENT)).willReturn(Optional.empty());
         assertRejected(List.of(EVENT), ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void 경영기획이_아니면_원본을_읽지도_감사_기록을_남기지도_않고_거부한다() {
+        willThrow(new BusinessException(ErrorCode.FORBIDDEN)).given(userQueryService).requirePlanner(7L);
+
+        assertThatThrownBy(() -> service.export(7L, List.of(EVENT))).isInstanceOfSatisfying(BusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        verifyNoInteractions(reviewEventRepository, exportQueryRepository, fileStorage, auditEventRepository);
     }
 
     private void assertRejected(List<Long> ids, ErrorCode expected) {

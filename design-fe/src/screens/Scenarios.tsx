@@ -111,8 +111,32 @@ export function Scenarios() {
   )
 }
 
+type ScenarioListProps = { scenarios: Scenario[]; picked: string[]; onToggle: (scenario: Scenario) => void }
+
+/** 저장된 시나리오 목록. 비교에 넣을 두 개를 체크로 고른다. */
+function ScenarioList({ scenarios, picked, onToggle }: ScenarioListProps) {
+  const { userName } = useSession()
+  if (scenarios.length === 0) return <Empty title="저장한 시나리오가 없습니다" />
+  return (
+    <div className="table-wrap">
+      <table className="data">
+        <thead><tr><th>비교</th><th>이름</th><th>저장</th></tr></thead>
+        <tbody>
+          {scenarios.map((scenario) => (
+            <tr key={scenario.scenario_id}>
+              <td className="cell-check"><label><input type="checkbox" aria-label={`${scenario.scenario_name} 비교에 넣기`} checked={picked.includes(scenario.scenario_id)} onChange={() => onToggle(scenario)} /></label></td>
+              <th scope="row">{scenario.scenario_name}</th>
+              <td>{userName(scenario.app_user_id)} · {formatDateTime(scenario.scenario_created_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
-  const { templates, userName } = useSession()
+  const { templates } = useSession()
   const [chosenAccount, setAccount] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const state = useAsync(() => Promise.all([api.scenarios(cycleId), api.aggregates(cycleId)]), [cycleId])
@@ -131,22 +155,7 @@ function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
             <div className="two-col">
               <section>
                 <h2 style={{ fontSize: 14, marginBottom: 8 }}>저장된 시나리오</h2>
-                {scenarios.length === 0 ? <Empty title="저장한 시나리오가 없습니다" /> : (
-                  <div className="table-wrap">
-                    <table className="data">
-                      <thead><tr><th>비교</th><th>이름</th><th>저장</th></tr></thead>
-                      <tbody>
-                        {scenarios.map((scenario) => (
-                          <tr key={scenario.scenario_id}>
-                            <td className="cell-check"><label><input type="checkbox" aria-label={`${scenario.scenario_name} 비교에 넣기`} checked={picked.includes(scenario.scenario_id)} onChange={() => toggle(scenario)} /></label></td>
-                            <th scope="row">{scenario.scenario_name}</th>
-                            <td>{userName(scenario.app_user_id)} · {formatDateTime(scenario.scenario_created_at)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                <ScenarioList scenarios={scenarios} picked={picked} onToggle={toggle} />
               </section>
               <section>
                 <h2 style={{ fontSize: 14, marginBottom: 8 }}>현재 상태 저장</h2>

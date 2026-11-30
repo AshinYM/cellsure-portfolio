@@ -5,40 +5,12 @@ import { API_BASE } from '../client'
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
 import { aggregateDifferences, aggregateOf, dec, gapsOf, reasonView } from './engine'
+import { agentRoutes } from './agent'
+import { fail, isPlanning, MockError, myOrgIds, now, requirePlanning, type Ctx, type Route } from './context'
 import { createSeed } from './seed'
 import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
 
 const SUBSIDIARY_SAMPLE = { month: '2026-04-01', account: '외주용역비', amount: 120 } // 0.2 기준표: 자회사(첨부2) 120
-
-class MockError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, readonly details?: unknown[]) {
-    super(message)
-  }
-}
-
-interface Ctx {
-  db: Db
-  me: S.User
-  params: string[]
-  query: URLSearchParams
-  json: Record<string, unknown>
-  form: FormData | null
-}
-type Route = [method: string, pattern: RegExp, handler: (ctx: Ctx) => unknown, status?: number]
-
-const now = () => new Date(Date.now() + 9 * 3_600_000).toISOString().replace(/\.\d+Z$/, '+09:00')
-const isPlanning = (me: S.User) => me.app_user_role === ROLE.PLANNING
-const fail = (status: number, code: string, message: string, details?: unknown[]): never => {
-  throw new MockError(status, code, message, details)
-}
-
-function requirePlanning({ me }: Ctx): void {
-  if (!isPlanning(me)) fail(403, 'FORBIDDEN', '경영기획만 쓸 수 있는 기능입니다.')
-}
-
-function myOrgIds(db: Db, me: S.User): Set<string> {
-  return new Set(db.memberships.filter((m) => m.app_user_id === me.app_user_id && m.organization_member_active).map((m) => m.organization_id))
-}
 
 function visibleLedgers({ db, me }: Ctx): S.Ledger[] {
   if (isPlanning(me)) return db.ledgers
@@ -104,6 +76,11 @@ function notifyMembers(db: Db, version: S.Version, kind: string, eventId: string
 
 function latestVersion(db: Db, ledgerId: string): S.Version | undefined {
   return db.versions.filter((v) => v.ledger_id === ledgerId).at(-1)
+}
+
+/** 회차 제출 대상에 연결된 가장 최신 버전. BE는 원장의 최신이 아니라 cycle_target_id로 이어진 버전만 회차 화면에 쓴다. */
+function latestVersionOfTarget(db: Db, target: S.CycleTarget): S.Version | undefined {
+  return db.versions.filter((v) => v.cycle_target_id === target.cycle_target_id).at(-1)
 }
 
 function cyclePolicy(db: Db, cycleId: string | null): { cycle: S.Cycle; policy: S.GapPolicy } {
@@ -338,7 +315,7 @@ function reject(ctx: Ctx): S.ReviewResult {
   const comment = String(ctx.json.review_event_review_comment ?? '').trim()
   if (!comment) fail(400, 'INVALID_REQUEST', '반려 사유를 적으세요.')
   const event = addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REJECT, toStatus: WORKFLOW.REJECTED, actorId: ctx.me.app_user_id, at: now(), comment })
-  notifyMembers(ctx.db, version, 'REJECTED_NOTICE', event.review_event_id, ctx.me.app_user_id)
+  notifyMembers(ctx.db, version, 'REJECTED', event.review_event_id, ctx.me.app_user_id)
   return reviewResult(ctx.db, event)
 }
 
@@ -446,7 +423,7 @@ function gapOverview(ctx: Ctx): S.GapOverview {
   const cellById = new Map(db.cells.map((cell) => [cell.cell_value_id, cell]))
   return db.targets.filter((t) => t.collection_cycle_id === query.get('collection_cycle_id')).reduce((result, target) => {
     const ledger = db.ledgers.find((l) => l.ledger_id === target.ledger_id)!
-    const version = latestVersion(db, ledger.ledger_id)
+    const version = latestVersionOfTarget(db, target)
     if (!version || (organizationId && ledger.organization_id !== organizationId)) return result
     const { comparisons, gaps } = gapsOf(db, version)
     const kept = comparisons.filter((c) => !kind || c.gap_comparison_comparison_kind === kind)
@@ -543,7 +520,7 @@ const routes: Route[] = [
   ['GET', /^\/gap-analysis$/, gapOverview],
   ['GET', /^\/gap-analysis\/reasons$/, (ctx) => {
     requirePlanning(ctx)
-    const latest = new Set(ctx.db.targets.filter((t) => t.collection_cycle_id === ctx.query.get('collection_cycle_id')).map((t) => latestVersion(ctx.db, t.ledger_id)?.document_version_id))
+    const latest = new Set(ctx.db.targets.filter((t) => t.collection_cycle_id === ctx.query.get('collection_cycle_id')).map((t) => latestVersionOfTarget(ctx.db, t)?.document_version_id))
     const reasons = ctx.db.reasons.filter((r) => latest.has(r.document_version_id)).map((r) => reasonView(ctx.db, r))
     if (!ctx.query.get('period_month')) return reasons
     const gaps = new Set(gapOverview(ctx).gaps.map((g) => g.gap_cell_id))
@@ -583,6 +560,7 @@ const routes: Route[] = [
   ['POST', /^\/exports$/, () => fail(422, 'PROCESSING_FAILED', '목 서버는 .xlsx를 만들지 않습니다. 백엔드 내보내기가 연결되면 동작합니다.')],
   ['GET', /^\/consolidated-aggregates$/, consolidated],
   ['GET', /^\/cycles$/, ({ db }) => db.cycles],
+  ...agentRoutes,
   ['GET', /^\/submissions$/, submissions],
   ['GET', new RegExp(`^/versions/${ID}/source$`), (ctx) => (versionOf(ctx, ctx.params[0]), fail(404, 'NOT_FOUND', '목 서버에는 원본 파일이 없습니다.'))],
   ['GET', /^\/validation-results$/, (ctx) => (requirePlanning(ctx), ctx.db.metrics)],
@@ -629,6 +607,11 @@ export function createMockServer(delayMs = 0): MockServer {
     const me = db.users.find((u) => u.app_user_id === localStorage.getItem(MOCK_USER_KEY))
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
     try {
+      // 로그아웃(API-AUTH-08)은 실제처럼 로그인 전이어도 성공한다.
+      if (method === 'POST' && path === '/auth/logout') {
+        localStorage.removeItem(MOCK_USER_KEY)
+        return respond(200, { success: true, data: null, error: null, meta: {} })
+      }
       if (!me) fail(401, 'UNAUTHENTICATED', '로그인이 필요합니다.')
       if (me!.app_user_role === ROLE.NONE && path !== '/me') fail(403, 'FORBIDDEN', '역할이 지정되지 않은 계정입니다.')
       for (const [routeMethod, pattern, handler, status] of routes) {
@@ -644,7 +627,7 @@ export function createMockServer(delayMs = 0): MockServer {
       }
       return fail(404, 'NOT_FOUND', `목 서버에 없는 경로입니다: ${method} ${path}`)
     } catch (error) {
-      if (error instanceof MockError) return respond(error.status, { success: false, data: null, error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) }, meta: {} })
+      if (error instanceof MockError) return respond(error.status, { success: false, data: null, error: { code: error.code, message: error.message, ...(error.reason ? { details: [{ reason: error.reason }] } : error.details ? { details: error.details } : {}) }, meta: {} })
       throw error
     }
   }

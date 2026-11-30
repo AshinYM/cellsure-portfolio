@@ -26,13 +26,17 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
-from . import a2a, departments, tools
+from . import a2a, departments, obs, store, tools
 from .cellsure_api import ApiError, CellSureApi
 from .guardrails import check_claims, check_reason_basis, proposals as real_proposals
 from .engine import run
 
 PORT = int(os.environ.get("AX_DEPT_PORT", 8791))
 BASE_URL = os.environ.get("AX_DEPT_BASE_URL", f"http://127.0.0.1:{PORT}")
+
+# 보류 알림을 받는 쪽은 부서 담당자다. /aggregates·/validation은 경영기획 전용 화면(PlanningOnly)이라 부서가 열 수 없다.
+# 부서가 할 일(파일 올리기·재제출)은 제출 현황 화면에서 한다(design-fe App.tsx). 옛 /cycles/{id}는 FE에 없는 라우트였다.
+HOLD_NOTICE_PATH = "/submissions"
 
 REVISER_TOOLS = {"list_open_submissions", "get_gaps", "get_reasons", "get_review_history", "list_my_pending",
                  "propose_reason_submission"}
@@ -198,14 +202,11 @@ HOLD_ACTIONS = {
 }
 
 
-# 반려 → 보완 결과별 사람 알림(16장). 문구는 코드가 정한다. 보완 Agent의 답에는 금액이 있어 그대로 보내지 않는다.
-REJECT_NOTICES = {
-    "PROPOSED": ("보완 초안 확인", "경영기획이 소명을 반려해 Agent가 보완 초안을 만들었습니다(확인 대기 #{pending}). "
-                                   "CellSure에서 초안을 확인하고 제출해 주세요."),
-    "NEEDS_INPUT": ("보완에 필요한 사실 요청", "경영기획이 소명을 반려했습니다. 보완 초안에 필요한 사실이 부족합니다. "
-                                            "CellSure에서 Agent의 질문을 확인하고 답해 주세요."),
-    "NEEDS_REUPLOAD": ("같은 회차에 다시 올리기", "경영기획이 소명을 반려했습니다. 반려 사유를 반영해 같은 회차에 파일을 다시 올려 주세요."),
-}
+# 반려 → 보완 초안이 실제로 만들어졌을 때만 담당자에게 알린다(16장, 11/26 PM). 반려 사실은 BE REJECTED 알림 하나로
+# 보낸다(알림 중계기 CELL-205). 그래서 초안 없이 끝난 결과(사실 요청·다시 올리기)는 따로 알리지 않는다.
+# 문구는 코드가 정한다. 보완 Agent의 답에는 금액이 있어 그대로 보내지 않는다.
+DRAFT_READY_NOTICE = ("보완 초안 준비됨", "반려 사유를 반영한 소명 보완 초안을 Agent가 만들었습니다(확인 대기 #{pending}). "
+                                         "CellSure에서 초안을 확인하고 제출해 주세요.")
 
 
 class McpNotifier:
@@ -227,12 +228,12 @@ class McpNotifier:
 class DeptAgent:
     """부서 하나 = 부서 Agent 하나. 담당자·원장·Card가 부서마다 다르다."""
 
-    def __init__(self, dept, base_url=BASE_URL, api_factory=CellSureApi, notifier=None):
+    def __init__(self, dept, base_url=BASE_URL, api_factory=CellSureApi, notifier=None, auth=None, db=None):
         self.dept = dept
         self.notifier = notifier
         self.card = card_for(dept, base_url)
         self.api_factory = api_factory
-        self.server = a2a.A2AServer(self.card, self.handle)
+        self.server = a2a.A2AServer(self.card, self.handle, auth=auth, db=db)
 
     def handle_hold(self, task, data):
         """화이트보드 4 → 부서: 집계 보류 알림. 판단할 것이 없어 LLM 없이 코드로 답한다(필요한 곳에만 LLM)."""
@@ -269,16 +270,17 @@ class DeptAgent:
             return None
         return await self._notify_person(
             task, kind="AGGREGATE_HOLD", title=f"회차 {cycle} 집계 보류 — 할 일 {len(todo)}건",
-            message="\n".join(f"{t['ledger_name']}: {t['action']}" for t in todo), link_path=f"/cycles/{cycle}")
+            message="\n".join(f"{t['ledger_name']}: {t['action']}" for t in todo), link_path=HOLD_NOTICE_PATH)
 
-    async def notify_rejected(self, task, version, status, pending_id=None, proposed_on=None):
-        """반려를 받아 보완한 결과를 부서 담당자에게 알린다. 초안이 있으면 초안이 있는 버전으로 안내한다."""
-        if status not in REJECT_NOTICES:
+    async def notify_draft_ready(self, task, version, status, pending_id=None, proposed_on=None):
+        """보완 초안이 확인 대기에 올라갔을 때만 담당자에게 알린다. 초안이 있는 버전으로 안내한다."""
+        if status != "PROPOSED":
             return None
-        title, message = REJECT_NOTICES[status]
+        title, message = DRAFT_READY_NOTICE
+        draft_on = proposed_on or version
         return await self._notify_person(
-            task, kind="REASON_REJECTED", title=f"버전 {version} 소명 반려 — {title}",
-            message=message.format(pending=pending_id), link_path=f"/versions/{proposed_on or version}")
+            task, kind="REVISION_DRAFT_READY", title=f"버전 {draft_on} {title}",
+            message=message.format(pending=pending_id), link_path=f"/versions/{draft_on}")
 
     async def handle(self, task, msg):
         data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
@@ -321,26 +323,36 @@ class DeptAgent:
                            "warnings": check_claims(out["answer"], out["trace"]),
                            "tool_calls": [t["tool"] for t in out["trace"]]}),
         ])
-        await self.notify_rejected(task, version, out["status"],
+        await self.notify_draft_ready(task, version, out["status"],
                                    pending_id=proposals[-1]["pending_id"] if proposals else None,
                                    proposed_on=proposals[-1]["args"]["document_version_id"] if proposals else None)
 
 
-def create_app(depts, base_url=BASE_URL, api_factory=CellSureApi, notify_url=None):
+def create_app(depts, base_url=BASE_URL, api_factory=CellSureApi, notify_url=None, auth=None, db=None):
     notify_url = notify_url or os.environ.get("AX_NOTIFY_URL")   # 예: http://127.0.0.1:8767/mcp (16장)
     agents = [DeptAgent(d, base_url, api_factory,
-                        McpNotifier(notify_url, f"dept-agent/{d['slug']}") if notify_url else None) for d in depts]
+                        McpNotifier(notify_url, f"dept-agent/{d['slug']}") if notify_url else None,
+                        auth=auth, db=db) for d in depts]
     index = lambda r: JSONResponse([a.card for a in agents])
-    return Starlette(routes=[Route("/dept/", index)] +
-                     [Mount(f"/dept/{a.dept['slug']}", app=a.server.app()) for a in agents])
+    # 부서마다 Agent가 따로 있어도 프로세스는 하나다. 헬스체크는 프로세스에 한 번(첫 부서의 저장소를 본다)
+    checks = {"task-store": agents[0].server.tasks.ping} if agents else {}
+    app = Starlette(routes=[Route("/dept/", index), *obs.health_routes("dept-agent", checks)] +
+                    [Mount(f"/dept/{a.dept['slug']}", app=a.server.app()) for a in agents])
+    app.agents = agents
+    return app
 
 
 def main():
     depts = departments.load()
-    print(f"부서 Agent {len(depts)}개: {BASE_URL}/dept/")
+    auth, host = a2a.TokenAuth.from_env(), a2a.bind_host()
+    a2a.check_bind(host, auth)
+    app = create_app(depts, auth=auth, db=store.open_default())
+    recovered = sum(a.server.recover() for a in app.agents)
+    print(f"부서 Agent {len(depts)}개: {BASE_URL}/dept/ (바인드 {host}, 입구 인증 {'켬' if auth else '끔'}, "
+          f"재시작으로 닫은 작업 {recovered}건)")
     for d in depts:
         print(f"  /dept/{d['slug']}/  {departments.display_name(d)}  담당자 {d['user_id'] or '없음'}  원장 {d['ledger_ids']}")
-    uvicorn.run(create_app(depts), host="127.0.0.1", port=PORT)
+    uvicorn.run(obs.wrap(app, "dept-agent"), host=host, port=PORT)
 
 
 if __name__ == "__main__":

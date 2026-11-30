@@ -1,0 +1,451 @@
+[
+  {
+    "case_id": "F5-DEV-01",
+    "description": "단일 leaf 항목 정확 일치",
+    "target_gap": 1500000,
+    "items": [
+      {
+        "raw_text": "신규 프로모션 15억 집행",
+        "amount_str": "15",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 1500000
+      }
+    ],
+    "expected": {
+      "status": "MATCHED",
+      "explained_sum": 1500000,
+      "unexplained_gap": 0,
+      "is_range_match": false,
+      "has_approximate_item": false,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": null,
+      "explained_max_krw_thousand": null,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-02",
+    "description": "복수 leaf 항목 합산 정확 일치",
+    "target_gap": 2500000,
+    "items": [
+      {
+        "raw_text": "디지털 광고비 15억 초과",
+        "amount_str": "15",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 1500000
+      },
+      {
+        "raw_text": "외주 제작비 10억 증가",
+        "amount_str": "10",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 1000000
+      }
+    ],
+    "expected": {
+      "status": "MATCHED",
+      "explained_sum": 2500000,
+      "unexplained_gap": 0,
+      "is_range_match": false,
+      "has_approximate_item": false,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": null,
+      "explained_max_krw_thousand": null,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-03",
+    "description": "증가·감소 상쇄 합산 일치",
+    "target_gap": 1000000,
+    "items": [
+      {
+        "raw_text": "행사 판촉비 18억 증가",
+        "amount_str": "18",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 1800000
+      },
+      {
+        "raw_text": "고정비 8억 절감",
+        "amount_str": "8",
+        "unit": "KRW_100M",
+        "direction": "DECREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 800000
+      }
+    ],
+    "expected": {
+      "status": "MATCHED",
+      "explained_sum": 1000000,
+      "unexplained_gap": 0,
+      "is_range_match": false,
+      "has_approximate_item": false,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": null,
+      "explained_max_krw_thousand": null,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-04",
+    "description": "상위 소계와 NEUTRAL 예산 기준치 제외 후 일치",
+    "target_gap": 2000000,
+    "items": [
+      {
+        "raw_text": "연간 예산 80억 중",
+        "amount_str": "80",
+        "unit": "KRW_100M",
+        "direction": "NEUTRAL",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 8000000
+      },
+      {
+        "raw_text": "총 20억 초과",
+        "amount_str": "20",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": true,
+        "normalized_krw_thousand": 2000000
+      },
+      {
+        "raw_text": "클라우드 증설 12억",
+        "amount_str": "12",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 1200000
+      },
+      {
+        "raw_text": "보안 외주 8억",
+        "amount_str": "8",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 800000
+      }
+    ],
+    "expected": {
+      "status": "MATCHED",
+      "explained_sum": 2000000,
+      "unexplained_gap": 0,
+      "is_range_match": false,
+      "has_approximate_item": false,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": null,
+      "explained_max_krw_thousand": null,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-05",
+    "description": "단일 범위 항목 구간 내 일치",
+    "target_gap": 2000000,
+    "items": [
+      {
+        "raw_text": "가을 캠페인 약 18~22억 수준",
+        "amount_str": "18~22",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "is_approximate": true,
+        "amount_min_str": "18",
+        "amount_max_str": "22",
+        "normalized_min_krw_thousand": 1800000,
+        "normalized_max_krw_thousand": 2200000
+      }
+    ],
+    "expected": {
+      "status": "MATCHED",
+      "explained_sum": 2000000,
+      "unexplained_gap": 0,
+      "is_range_match": true,
+      "has_approximate_item": true,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": 1800000,
+      "explained_max_krw_thousand": 2200000,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-06",
+    "description": "범위 항목 + 단일 항목 합산 구간 내 일치",
+    "target_gap": 2500000,
+    "items": [
+      {
+        "raw_text": "프로모션 약 18~22억",
+        "amount_str": "18~22",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "is_approximate": true,
+        "normalized_min_krw_thousand": 1800000,
+        "normalized_max_krw_thousand": 2200000
+      },
+      {
+        "raw_text": "외주 용역 5억",
+        "amount_str": "5",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 500000
+      }
+    ],
+    "expected": {
+      "status": "MATCHED",
+      "explained_sum": 2500000,
+      "unexplained_gap": 0,
+      "is_range_match": true,
+      "has_approximate_item": true,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": 2300000,
+      "explained_max_krw_thousand": 2700000,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-07",
+    "description": "범위 밖 상한 미달 — 최근접 경계 기준 UNDER_EXPLAINED",
+    "target_gap": 3000000,
+    "items": [
+      {
+        "raw_text": "프로모션 약 18~22억",
+        "amount_str": "18~22",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "is_approximate": true,
+        "normalized_min_krw_thousand": 1800000,
+        "normalized_max_krw_thousand": 2200000
+      }
+    ],
+    "expected": {
+      "status": "UNDER_EXPLAINED",
+      "explained_sum": 2200000,
+      "unexplained_gap": 800000,
+      "is_range_match": false,
+      "has_approximate_item": true,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": 1800000,
+      "explained_max_krw_thousand": 2200000,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-08",
+    "description": "범위 밖 하한 초과 — 최근접 경계 기준 OVER_EXPLAINED",
+    "target_gap": 1500000,
+    "items": [
+      {
+        "raw_text": "프로모션 약 18~22억",
+        "amount_str": "18~22",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "is_approximate": true,
+        "normalized_min_krw_thousand": 1800000,
+        "normalized_max_krw_thousand": 2200000
+      }
+    ],
+    "expected": {
+      "status": "OVER_EXPLAINED",
+      "explained_sum": 1800000,
+      "unexplained_gap": -300000,
+      "is_range_match": false,
+      "has_approximate_item": true,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": 1800000,
+      "explained_max_krw_thousand": 2200000,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-09",
+    "description": "음수 갭 + 감소 방향 범위 구간 일치",
+    "target_gap": -2000000,
+    "items": [
+      {
+        "raw_text": "납품 이연으로 매출 약 18~22억 감소",
+        "amount_str": "18~22",
+        "unit": "KRW_100M",
+        "direction": "DECREASE",
+        "is_duplicate_or_subtotal": false,
+        "is_approximate": true,
+        "normalized_min_krw_thousand": 1800000,
+        "normalized_max_krw_thousand": 2200000
+      }
+    ],
+    "expected": {
+      "status": "MATCHED",
+      "explained_sum": -2000000,
+      "unexplained_gap": 0,
+      "is_range_match": true,
+      "has_approximate_item": true,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": -2200000,
+      "explained_max_krw_thousand": -1800000,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-10",
+    "description": "중요성 허용 오차 이내 미소명 — 상태 UNDER_EXPLAINED 유지",
+    "target_gap": 5000000,
+    "items": [
+      {
+        "raw_text": "마케팅비 46억 집행",
+        "amount_str": "46",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 4600000
+      }
+    ],
+    "expected": {
+      "status": "UNDER_EXPLAINED",
+      "explained_sum": 4600000,
+      "unexplained_gap": 400000,
+      "is_range_match": false,
+      "has_approximate_item": false,
+      "within_materiality_tolerance": true,
+      "explained_min_krw_thousand": null,
+      "explained_max_krw_thousand": null,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-11",
+    "description": "과잉 소명 (OVER_EXPLAINED)",
+    "target_gap": 1000000,
+    "items": [
+      {
+        "raw_text": "외주비 15억 집행",
+        "amount_str": "15",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 1500000
+      }
+    ],
+    "expected": {
+      "status": "OVER_EXPLAINED",
+      "explained_sum": 1500000,
+      "unexplained_gap": -500000,
+      "is_range_match": false,
+      "has_approximate_item": false,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": null,
+      "explained_max_krw_thousand": null,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-12",
+    "description": "부호 방향 불일치 (SIGN_MISMATCH)",
+    "target_gap": 4000000,
+    "items": [
+      {
+        "raw_text": "비용 35억 절감",
+        "amount_str": "35",
+        "unit": "KRW_100M",
+        "direction": "DECREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 3500000
+      }
+    ],
+    "expected": {
+      "status": "SIGN_MISMATCH",
+      "explained_sum": -3500000,
+      "unexplained_gap": 7500000,
+      "is_range_match": false,
+      "has_approximate_item": false,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": null,
+      "explained_max_krw_thousand": null,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0
+    }
+  },
+  {
+    "case_id": "F5-DEV-13",
+    "description": "유효 금액 0건 + 단위 거절 1건 + 비율 참고 1건",
+    "target_gap": 1200000,
+    "items": [],
+    "unit_check_rejections": [
+      "3천: 단위가 모호하여 금액 확인 필요"
+    ],
+    "percent_reference_items": [
+      {
+        "raw_text": "전년비 단가 10% 상승",
+        "percent_str": "10",
+        "direction": "INCREASE",
+        "percent_base": "PY"
+      }
+    ],
+    "expected": {
+      "status": "NO_AMOUNT_MENTIONED",
+      "explained_sum": 0,
+      "unexplained_gap": 1200000,
+      "is_range_match": false,
+      "has_approximate_item": false,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": null,
+      "explained_max_krw_thousand": null,
+      "expected_unit_rejection_count": 1,
+      "expected_percent_reference_count": 1
+    }
+  },
+  {
+    "case_id": "F5-DEV-14",
+    "description": "다중 셀 미지정 항목 + 부호 상쇄 + 결함 보완 질문",
+    "target_gap": 1000000,
+    "items": [
+      {
+        "raw_text": "운영비 10억 초과",
+        "amount_str": "10",
+        "unit": "KRW_100M",
+        "direction": "INCREASE",
+        "is_duplicate_or_subtotal": false,
+        "normalized_krw_thousand": 1000000
+      }
+    ],
+    "linked_cell_gaps": [
+      1500000,
+      -500000
+    ],
+    "detected_defects": [
+      "원인불명_추상표현"
+    ],
+    "expected": {
+      "status": "MATCHED",
+      "explained_sum": 1000000,
+      "unexplained_gap": 0,
+      "is_range_match": false,
+      "has_approximate_item": false,
+      "within_materiality_tolerance": false,
+      "explained_min_krw_thousand": null,
+      "explained_max_krw_thousand": null,
+      "expected_unit_rejection_count": 0,
+      "expected_percent_reference_count": 0,
+      "needs_cell_split_followup": true,
+      "combined_gap_has_offset": true
+    }
+  }
+]

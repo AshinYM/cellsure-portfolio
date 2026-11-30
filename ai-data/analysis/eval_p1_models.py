@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Collection, Mapping
 import hashlib
 import itertools
 import json
@@ -30,6 +31,7 @@ from data_adapter import LocalJsonSource
 from llm_client import LLMClient, UsageSummary
 from reason_tagger_cluster import (
     DEFAULT_DISTANCE_THRESHOLD,
+    DEFAULT_MEAN_CENTER,
     TAGGING_SYSTEM_PROMPT,
     _unit_vectors,
     cluster_reasons,
@@ -677,10 +679,40 @@ def tag_with_temporary_ids(docs: Sequence[ExplanationDoc], client: LLMClient) ->
     return [tag.model_copy(update={"doc_id": doc.doc_id}) for doc, tag in zip(docs, taggings, strict=True)]
 
 
-def verify_eval_dir_hashes(eval_dir: Path, expected_files_sha256: dict[str, str]) -> None:
-    """확인 세트의 네 파일을 바이트 단위로 대조한다."""
-    if set(expected_files_sha256) != set(HOLDOUT_HASHES):
-        raise ValueError("확인 세트 해시에는 네 파일이 모두 필요합니다")
+def parse_sha256_manifest(manifest_path: Path) -> dict[str, str]:
+    """`sha256sum` 형식(`{64자리 hex}  {filename}`)의 MANIFEST.sha256 파일을 파싱한다."""
+    entries: dict[str, str] = {}
+    for lineno, raw_line in enumerate(manifest_path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        match = re.fullmatch(r"([0-9a-f]{64})\s+\*?(.+)", line)
+        if not match:
+            raise ValueError(f"MANIFEST.sha256 형식 오류({manifest_path.name}:{lineno})")
+        digest, filename = match.group(1), match.group(2).strip()
+        if filename in entries:
+            raise ValueError(f"MANIFEST.sha256 중복 항목: {filename}")
+        entries[filename] = digest
+    if not entries:
+        raise ValueError(f"MANIFEST.sha256가 비어 있습니다: {manifest_path}")
+    return entries
+
+
+def verify_eval_dir_hashes(
+    eval_dir: Path,
+    expected_files_sha256: Mapping[str, str],
+    *,
+    required_files: Collection[str] | None = None,
+) -> None:
+    """확인 세트의 필수 파일들을 바이트 단위로 대조한다.
+
+    `required_files`를 생략하면 기존 P1 확인 세트 네 파일(`HOLDOUT_HASHES`)을 요구한다.
+    """
+    expected_keys = set(HOLDOUT_HASHES) if required_files is None else set(required_files)
+    if not expected_keys:
+        raise ValueError("required_files는 1개 이상이어야 합니다")
+    if set(expected_files_sha256) != expected_keys:
+        raise ValueError("확인 세트 해시에는 필수 파일이 모두 필요합니다")
     for filename, expected_hash in expected_files_sha256.items():
         if expected_hash == "PENDING_FROM_A" or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
             raise ValueError(f"확인 세트 해시가 미확정입니다: {filename}")
@@ -910,7 +942,7 @@ def verify_v2c_tagging_cache(
                 for row in v2_results[0]["predictions"]
             ]
             actual_labels = [
-                (tag.doc_id, tag.primary_tag.value, tag.impact_nature.value, tag.needs_followup)
+                (tag.doc_id, tag.primary_tag.name, tag.impact_nature.name, tag.needs_followup)
                 for tag in taggings
             ]
             if actual_labels != expected_labels:
@@ -1107,6 +1139,122 @@ def run_v2c_holdout_execute(
     return payload
 
 
+# ---------- 안 D: 사후 선택 1조합(cause_only + raw_d045 + large + gpt-4o) 확인 세트 1회 검증 ----------
+V2D_RECORDED_RUNS_PATH = EVAL_DIR / "recorded_runs_v2d.json"
+V2D_BASE_COMMIT = "06e158d"
+V2D_LLM_MODEL = "gpt-4o"
+V2D_EMBEDDING_MODEL = "text-embedding-3-large"
+V2D_TEXT_VARIANT = "cause_only"
+V2D_THRESHOLD_CANDIDATE = "raw_d045"
+
+
+def build_v2d_pre_registration() -> dict[str, Any]:
+    return {
+        "base_commit": V2D_BASE_COMMIT,
+        "prompts_sha256": {
+            "TAGGING_SYSTEM_PROMPT": sha256_text(TAGGING_SYSTEM_PROMPT),
+            "SECTION3_SYSTEM_PROMPT": sha256_text(SECTION3_SYSTEM_PROMPT),
+        },
+        "clustering_exclusion_rule": "OTHER 또는 needs_followup=True 문서는 클러스터링 제외(단독 LOCAL_ISSUE), followup_doc_ids 유지",
+        "selection_disclosure": (
+            "안 C 4결과 중 최선이며 탐색 세트 기준(FP 0, 오병합 0)은 못 채운 후보를 사후 선택했다. "
+            "탐색 세트의 잔여 1쌍(EXP_202610_ORG_SALES_OPEX_05 ↔ EXP_202610_ORG_SUP_OPEX_05)은 한계로 기록한다."
+        ),
+        "selected_configuration": {
+            "llm_model": V2D_LLM_MODEL,
+            "embedding_model": V2D_EMBEDDING_MODEL,
+            "text_variant": V2D_TEXT_VARIANT,
+            "threshold_candidate": V2D_THRESHOLD_CANDIDATE,
+            "distance_threshold": DEFAULT_DISTANCE_THRESHOLD,
+            "mean_center": DEFAULT_MEAN_CENTER,
+            "uses_production_defaults": True,
+        },
+        "production_code_alignment": (
+            "운영 코드 PR(#385, 병합 커밋 06e158d)을 확인 세트 실행 전에 병합 완료. "
+            "확인 세트 러너는 운영 build_embed_text(cause_only)와 운영 cluster_reasons 기본값"
+            "(mean_center=False, distance_threshold=0.45)을 그대로 호출한다."
+        ),
+        "expected_calls": 3,
+        "expected_calls_breakdown": "gpt-4o 태깅 2회(ceil(20/10)) + text-embedding-3-large 임베딩 1회 = 총 3회",
+        "max_calls_per_execution": MAX_CALLS_PER_EXECUTION,
+        "max_estimated_cost_usd": str(MAX_ESTIMATED_COST_USD),
+        "estimated_cost_usd_approx": "0.02",
+        "holdout_not_inspected": (
+            "ai-data/analysis/mock_data/p1_eval_holdout/ 내용은 사전 고정 시점까지 열람하지 않았음 "
+            "(MANIFEST.sha256 해시 대조만 수행)"
+        ),
+        "holdout_verification": {
+            "eval_dir": "ai-data/analysis/mock_data/p1_eval_holdout",
+            "expected_files_sha256": HOLDOUT_HASHES,
+            "pass_criteria": "확인 세트에서 F1 >= 0.90, 오탐(FP) == 0, 오병합 == 0",
+            "failure_policy": "확인 세트에서 실패하면 그 세트는 소진된 것으로 보고, 안 B(LLM 2단계 검증)를 새 확인 세트와 함께 진행한다",
+            "expected_calls_formula": "ceil(len(docs) / 10) + 1 (20건 기준 3회, 약 $0.02, 사전 고정 PR 확인 후 별도 승인 필요)",
+        },
+    }
+
+
+def write_v2d_pre_registration(path: Path = V2D_RECORDED_RUNS_PATH) -> dict[str, Any]:
+    if path.exists():
+        raise FileExistsError(f"안 D 사전 고정 파일이 이미 존재합니다: {path}")
+    payload = {"pre_registration": build_v2d_pre_registration(), "holdout": None}
+    _write_v2(path, payload)
+    return payload
+
+
+def read_v2d_registration(path: Path = V2D_RECORDED_RUNS_PATH) -> dict[str, Any]:
+    if not path.is_file():
+        raise ValueError(f"안 D 사전 고정 파일이 없습니다: {path}")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("pre_registration") != build_v2d_pre_registration():
+        raise ValueError("안 D 사전 고정 스냅샷이 현재 코드의 프롬프트·운영 기본값·평가 설정과 다릅니다")
+    return payload
+
+
+def run_v2d_holdout_execute(
+    path: Path = V2D_RECORDED_RUNS_PATH,
+    eval_dir: Path = HOLDOUT_EVAL_DIR,
+    *,
+    use_mock: bool = False,
+) -> dict[str, Any]:
+    """안 D 사전 고정 조합(운영 build_embed_text + 운영 cluster_reasons 기본값)으로 확인 세트를 1회 실행한다."""
+    payload = read_v2d_registration(path)
+    verify_eval_dir_hashes(eval_dir, payload["pre_registration"]["holdout_verification"]["expected_files_sha256"])
+    if payload.get("holdout") is not None:
+        raise ValueError("안 D 확인 세트 결과가 이미 기록되어 있습니다")
+    _, docs, expected = load_eval_dataset(eval_dir)
+    expected_calls = math.ceil(len(docs) / BATCH_SIZE) + 1
+    print(
+        f"[안 D 확인 세트 실행 계획] 입력 건수={len(docs)}건, 예상 호출={expected_calls}회, "
+        f"호출 상한={MAX_CALLS_PER_EXECUTION}회"
+    )
+    client = LLMClient(
+        llm_model=V2D_LLM_MODEL,
+        embedding_model=V2D_EMBEDDING_MODEL,
+        max_calls=MAX_CALLS_PER_EXECUTION,
+        max_tokens=EVAL_MAX_TOKENS,
+        max_estimated_cost_usd=MAX_ESTIMATED_COST_USD,
+        use_mock=use_mock,
+    )
+    client.check_dry_run(len(docs), expected_calls)
+    taggings = tag_with_temporary_ids(docs, client)
+    texts = [build_embed_text(doc, tag) for doc, tag in zip(docs, taggings, strict=True)]
+    vectors = client.embed_texts(texts, model=V2D_EMBEDDING_MODEL)
+    clusters = cluster_reasons(docs, taggings, vectors)
+    payload["holdout"] = {
+        "llm_model": V2D_LLM_MODEL,
+        "embedding_model": V2D_EMBEDDING_MODEL,
+        "text_variant": V2D_TEXT_VARIANT,
+        "threshold_candidate": V2D_THRESHOLD_CANDIDATE,
+        "distance_threshold": DEFAULT_DISTANCE_THRESHOLD,
+        "mean_center": DEFAULT_MEAN_CENTER,
+        "metrics": score_run(docs, expected, taggings, clusters),
+        "predictions": _v2_labels(docs, taggings, clusters),
+        "usage": {"total": _total_usage_dict(client.usage_summary())},
+    }
+    _write_v2(path, payload)
+    return payload
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="P1 20건 평가셋 모델·임계값 비교 평가")
     modes = parser.add_mutually_exclusive_group()
@@ -1119,6 +1267,8 @@ def main() -> None:
     modes.add_argument("--v2c-pre-register", action="store_true")
     modes.add_argument("--v2c-execute", action="store_true")
     modes.add_argument("--v2c-holdout-execute", action="store_true")
+    modes.add_argument("--v2d-pre-register", action="store_true")
+    modes.add_argument("--v2d-holdout-execute", action="store_true")
     parser.add_argument("--execute", action="store_true", help="실제 OpenAI API 호출 실행 (미지정 시 dry-run만 수행)")
     parser.add_argument("--with-rerun", action="store_true", help="첫 실행 후 채택 조합 1회 재실행(3회)까지 이어서 수행")
     parser.add_argument("--output", type=Path, default=RECORDED_RUNS_PATH, help="결과 기록 JSON 경로")
@@ -1130,10 +1280,38 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.execute and any((args.dry_run, args.v2_pre_register, args.v2_offline_score,
-                             args.verify_holdout_hashes, args.v2c_pre_register)):
-        parser.error("--execute는 --v2-execute, --v2-holdout-execute, --v2c-execute, --v2c-holdout-execute 외 모드와 함께 쓸 수 없습니다")
+                             args.verify_holdout_hashes, args.v2c_pre_register, args.v2d_pre_register)):
+        parser.error(
+            "--execute는 --v2-execute, --v2-holdout-execute, --v2c-execute, "
+            "--v2c-holdout-execute, --v2d-holdout-execute 외 모드와 함께 쓸 수 없습니다"
+        )
     v2_path = (EVAL_DIR if args.v2_holdout_execute else args.eval_dir) / "recorded_runs_v2.json"
     v2c_path = (EVAL_DIR if args.v2c_holdout_execute else args.eval_dir) / "recorded_runs_v2c.json"
+    v2d_path = (EVAL_DIR if args.v2d_holdout_execute else args.eval_dir) / "recorded_runs_v2d.json"
+    if args.v2d_pre_register:
+        write_v2d_pre_registration(v2d_path)
+        print(f"안 D 사전 고정 완료: {v2d_path}")
+        return
+    if args.v2d_holdout_execute:
+        holdout_dir = args.eval_dir if args.eval_dir != EVAL_DIR else HOLDOUT_EVAL_DIR
+        payload = read_v2d_registration(v2d_path)
+        verify_eval_dir_hashes(
+            holdout_dir, payload["pre_registration"]["holdout_verification"]["expected_files_sha256"]
+        )
+        if not args.execute:
+            print(
+                f"[안 D 확인 세트 실행 계획] 예상 호출={payload['pre_registration']['expected_calls']}회 "
+                f"({payload['pre_registration']['expected_calls_breakdown']}), "
+                f"호출 상한={MAX_CALLS_PER_EXECUTION}회, 확인 세트 SHA-256 일치"
+            )
+            print(
+                "[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. "
+                "실호출은 --v2d-holdout-execute --execute를 함께 전달하세요."
+            )
+            return
+        run_v2d_holdout_execute(v2d_path, holdout_dir)
+        print("안 D 확인 세트 실행 완료")
+        return
     if args.v2c_pre_register:
         write_v2c_pre_registration(v2c_path)
         print(f"안 C 사전 고정 완료: {v2c_path}")

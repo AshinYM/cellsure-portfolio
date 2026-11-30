@@ -106,12 +106,14 @@ JOIN templates t ON t.template_key = 'ATTACHMENT_1'
 ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 
 -- 회차 월 = 그 달까지 실적이 채워진 파일을 받는 회차. 마감은 다음 달 10일 18:00(KST).
+-- 마감된 회차에는 마감 시각이 있어야 한다(V4 collection_cycles_closed_check). 등록 때 닫는 달은 등록 시각으로 둔다.
 INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
-                               collection_cycle_due_at, collection_cycle_status)
+                               collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at)
 SELECT 2026, m::date,
        (SELECT gap_policy_id FROM gap_policies ORDER BY gap_policy_revision_no DESC LIMIT 1),
        (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul',
-       CASE WHEN m::date = DATE '2026-09-01' THEN 'OPEN' ELSE 'CLOSED' END
+       CASE WHEN m::date = DATE '2026-09-01' THEN 'OPEN' ELSE 'CLOSED' END,
+       CASE WHEN m::date = DATE '2026-09-01' THEN NULL ELSE now() END
 FROM generate_series(TIMESTAMP '2026-01-01', TIMESTAMP '2026-12-01', INTERVAL '1 month') AS m
 ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) DO NOTHING;
 
@@ -132,25 +134,25 @@ DECLARE
     missing text[] := ARRAY[]::text[];
 BEGIN
     IF (SELECT count(*) FROM campus_orgs m JOIN organizations o ON o.organization_key = m.org_key) <> 5 THEN
-        missing := missing || '조직 5곳';
+        missing := array_append(missing, '조직 5곳');
     END IF;
     IF (SELECT count(DISTINCT t.template_key) FROM campus_templates c
         JOIN templates t ON t.template_key = c.template_key
         JOIN template_revisions r ON r.template_id = t.template_id AND r.template_revision_status = 'CONFIRMED') <> 3 THEN
-        missing := missing || '첨부1·2·3 확정 양식 개정';
+        missing := array_append(missing, '첨부1·2·3 확정 양식 개정');
     END IF;
     IF (SELECT count(*) FROM campus_orgs m
         JOIN organizations o ON o.organization_key = m.org_key
         JOIN templates t ON t.template_key = 'ATTACHMENT_1'
         JOIN ledgers l ON l.organization_id = o.organization_id AND l.template_id = t.template_id
                       AND l.ledger_planning_year = 2026) <> 5 THEN
-        missing := missing || '첨부1 원장 5개(2026)';
+        missing := array_append(missing, '첨부1 원장 5개(2026)');
     END IF;
     IF NOT EXISTS (SELECT 1 FROM gap_policies) THEN
-        missing := missing || '갭 기준';
+        missing := array_append(missing, '갭 기준');
     END IF;
     IF (SELECT count(*) FROM collection_cycles WHERE collection_cycle_planning_year = 2026) <> 12 THEN
-        missing := missing || '2026 회차 12개';
+        missing := array_append(missing, '2026 회차 12개');
     END IF;
     IF (SELECT count(*) FROM cycle_targets ct
         JOIN collection_cycles c ON c.collection_cycle_id = ct.collection_cycle_id
@@ -159,7 +161,7 @@ BEGIN
         JOIN campus_orgs m ON m.org_key = o.organization_key
         JOIN templates t ON t.template_id = l.template_id AND t.template_key = 'ATTACHMENT_1'
         WHERE c.collection_cycle_planning_year = 2026 AND l.ledger_planning_year = 2026) <> 60 THEN
-        missing := missing || '제출 대상 60개(회차 12 × 원장 5)';
+        missing := array_append(missing, '제출 대상 60개(회차 12 × 원장 5)');
     END IF;
     IF cardinality(missing) > 0 THEN
         RAISE EXCEPTION '등록 결과가 맞지 않아 되돌립니다: %', array_to_string(missing, ', ');

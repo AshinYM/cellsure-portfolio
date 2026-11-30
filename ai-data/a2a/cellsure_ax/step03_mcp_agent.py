@@ -18,9 +18,9 @@ import sys
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
-from openai import OpenAI
-
-from .step02_tool_loop import MODEL, SYSTEM_PROMPT
+from . import llm, obs
+from .llm import MODEL
+from .step02_tool_loop import SYSTEM_PROMPT
 
 MCP_URL = os.environ.get("CELLSURE_MCP_URL", "http://127.0.0.1:8765/mcp")
 
@@ -46,9 +46,10 @@ async def run(question, user_id, max_steps=8, verbose=True, server=None, system_
     """server를 주면 그 MCPServer에 프로세스 안에서 붙는다(시험용). 없으면 MCP_URL로 HTTP 연결.
     tool_guards: {도구 이름: fn(args) → 오류 dict | None}. MCP 서버가 모르는 맥락(예: 담당자가 대화로 준 사실)으로
     도구를 부르기 전에 검사한다(10장). 오류면 도구를 부르지 않고 그 오류를 결과로 돌려준다."""
-    model = OpenAI()
+    model = llm.make_client()   # AsyncOpenAI: 모델을 기다리는 동안 이벤트 루프를 막지 않는다(C1)
     if server is None:
-        http = create_mcp_http_client(headers={"X-CellSure-User": str(user_id), "X-CellSure-Agent": agent_name})
+        http = create_mcp_http_client(headers={"X-CellSure-User": str(user_id), "X-CellSure-Agent": agent_name,
+                                               **obs.outgoing_headers()})
         target = streamable_http_client(MCP_URL, http_client=http)
     else:
         target = server
@@ -63,7 +64,8 @@ async def run(question, user_id, max_steps=8, verbose=True, server=None, system_
         messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": question}]
         trace = []
         for step in range(1, max_steps + 1):
-            response = model.chat.completions.create(model=MODEL, messages=messages, tools=tools)
+            response = await model.chat.completions.create(model=MODEL, messages=messages, tools=tools,
+                                                          extra_headers=obs.outgoing_headers())
             message = response.choices[0].message
             messages.append(message.model_dump(exclude_none=True))
             if not message.tool_calls:

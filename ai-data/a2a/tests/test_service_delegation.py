@@ -14,7 +14,7 @@ class FakeOpener:
     def __init__(self):
         self.sent = []
 
-    def open(self, request):
+    def open(self, request, timeout=None):
         self.sent.append(request)
         return io.BytesIO(json.dumps({"data": {"ok": True}}).encode())
 

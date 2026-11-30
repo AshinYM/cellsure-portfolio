@@ -4,5 +4,7 @@ package com.g1_3.cellsure.domain.notification.entity;
 public enum NotificationKind {
     PING,
     REMINDER,
-    REJECTED
+    REJECTED,
+    /** Agent 제안이 생겨 확정할 사람에게 알린다(PingPong 계약 D, 11/27 PM) */
+    AGENT_PROPOSAL
 }

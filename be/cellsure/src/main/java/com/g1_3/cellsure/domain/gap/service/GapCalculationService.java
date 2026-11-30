@@ -128,8 +128,13 @@ public class GapCalculationService {
         }
         if (!exceeding.isEmpty()) {
             // 묶음 발송 방식이 미결이라 원인 비교는 먼저 기준을 넘은 종류 하나만 남긴다.
-            notificationService.request(new NotificationTarget(version.getId(), ledger.getOrganizationId()),
+            var requested = notificationService.request(new NotificationTarget(version.getId(), ledger.getOrganizationId()),
                     NotificationKind.PING, null, null, exceeding.getFirst().getId(), now);
+            if (requested.notifications().isEmpty()) {
+                // 수동 Ping은 400으로 알리지만 업로드는 실패시킬 수 없어 남기기만 한다(UI-15 수신 설정 확인).
+                log.warn("Ping을 받을 책임 정·부가 없어 자동 Ping을 보내지 않음: document_version_id={}, organization_id={}",
+                        version.getId(), ledger.getOrganizationId());
+            }
         }
         return comparisons;
     }

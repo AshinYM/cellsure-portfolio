@@ -53,6 +53,6 @@ class CycleServiceTest {
     }
 
     static CycleResponse cycle(long id) {
-        return new CycleResponse(id, 2026, LocalDate.of(2026, (int) id, 1), 1L, null, "OPEN", AT, 1);
+        return new CycleResponse(id, 2026, LocalDate.of(2026, (int) id, 1), 1L, null, "OPEN", null, null, AT, 1);
     }
 }

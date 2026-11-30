@@ -1,0 +1,69 @@
+# AX settings table. Names only here; values that are secrets live in the Secret cellsure-ax-secrets.
+# An empty value means "not decided yet" (PoC network, IdP): fill it in Git review, then roll the Pod.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cellsure-ax-config
+  namespace: g1-3
+  labels:
+    app.kubernetes.io/name: cellsure-ax
+    app.kubernetes.io/part-of: cellsure
+data:
+  # BE and surrounding services
+  CELLSURE_API: "http://cellsure-backend:8080/api/v1"
+  AX_WEB_URL: "https://g1-3.skala-gj.com"
+  AX_PLANNER_USER_ID: ""
+  AX_MCP_LOOKUP_USER_ID: ""
+  AX_NOTIFY_LOOKUP_USER_ID: ""
+  AX_BOOTSTRAP_USER_ID: ""
+  # Loopback wiring between the containers of the Pod
+  AX_A2A_HOST: "127.0.0.1"
+  AX_GATEWAY_PORT: "8780"
+  AX_PLANNER_PORT: "8790"
+  AX_DEPT_PORT: "8791"
+  CELLSURE_MCP_URL: "http://127.0.0.1:8765/mcp"
+  AX_NOTIFY_URL: "http://127.0.0.1:8767/mcp"
+  AX_MODEL: "ax-default"
+  AX_ENGINE: "handmade"
+  AX_REQUIRE_GATEWAY: "true"
+  # Real data goes to OpenAI only after pseudonymization (PM 11/25). The gateway refuses anything else.
+  AX_DATA_CLASS: "REAL"
+  AX_REAL_EXTERNAL: "masked"
+  AX_MODEL_EXTERNAL: "gpt-5.4-mini"
+  # Cost limits in USD (team LLM budget is 350 per month; AX takes at most 250). 80% warns, 100% blocks.
+  AX_BUDGET_DAILY_USD: "10"
+  AX_BUDGET_MONTHLY_USD: "250"
+  AX_BUDGET_WARN_RATIO: "0.8"
+  AX_MODEL_PRICES_USD: "{}"   # 배포 전에 모델별 [입력, 출력] 백만 토큰당 USD를 설정
+  AX_GATEWAY_TPM: "0"        # 0은 분당 토큰 한도 미설정
+  # State on the volume
+  AX_DB: "/app/var/ax.db"
+  AX_GATEWAY_LOG: "/app/var/gateway.jsonl"
+  AX_PSEUDONYM_TERMS: "/app/var/pseudonym_terms.json"
+  AX_DEPARTMENTS: "/app/var/departments.json"
+  # Network of the customer PoC (undecided): proxy, allowed domains, corporate CA. All settings, no code.
+  HTTPS_PROXY: ""
+  HTTP_PROXY: ""
+  NO_PROXY: "cellsure-backend,.svc,.cluster.local"
+  AX_CA_BUNDLE: ""
+  AX_GRAPH_URL: "https://graph.microsoft.com/v1.0"
+  AX_GRAPH_LOGIN_URL: "https://login.microsoftonline.com"
+  # Notifications: log writes var/notify_outbox.jsonl only; graph sends Teams (mail fallback) for real.
+  AX_NOTIFY_SENDER: "log"
+  AX_GRAPH_MAIL_FALLBACK: "true"
+  AX_GRAPH_TENANT: ""
+  AX_GRAPH_CLIENT_ID: ""
+  AX_GRAPH_MAIL_FROM: ""
+  AX_GRAPH_TEAMS_APP_ID: ""
+  # Intranet MCP (answers the customer's IdP tokens). Idles until AX_MCP_INTRANET_ENABLED is "true".
+  AX_MCP_INTRANET_ENABLED: "false"
+  AX_MCP_INTRANET_HOST: "0.0.0.0"
+  AX_MCP_INTRANET_PORT: "8766"
+  AX_MCP_AUTH: "oidc"
+  AX_MCP_ISSUER: ""
+  AX_MCP_JWKS_URL: ""
+  AX_MCP_AUDIENCE: ""
+  AX_MCP_REQUIRED_SCOPE: "cellsure.mcp"
+  AX_MCP_EMAIL_CLAIM: "preferred_username"
+  # Probes: http checks /healthz and /readyz; tcp only checks the port (fallback if a service lacks them).
+  AX_HEALTH_MODE: "http"

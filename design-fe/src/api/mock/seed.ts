@@ -2,6 +2,7 @@
 import { REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, emptyDb, nextId, type Db, type SheetLine, type SheetSpec } from './db'
+import { seedAgentProposals } from './agent'
 import { aggregateOf, gapsOf } from './engine'
 
 export const CYCLE_ID = 'cycle-2026-11'
@@ -27,9 +28,9 @@ const A_V3: SheetLine[] = [
   ['T-9X', '(조회 실패)', '30', '30', '30', '3O'],
 ]
 const A_V3_ISSUES = [
-  { sheet: 'OpEx 세부(예시)', range: 'A4', type: 'UNKNOWN_CODE', message: '코드표에 없는 코드' },
-  { sheet: 'OpEx 세부(예시)', range: 'B5', type: 'OUT_OF_RANGE', message: '입력 칸이 아닌 곳에 입력' },
-  { sheet: 'OpEx 세부(예시)', range: 'F4', type: 'TYPO', message: '오타로 보이는 값("3O")' },
+  { sheet: 'OpEx 세부(예시)', range: 'A4', type: 'CODE_NOT_FOUND', message: '코드표에 없는 코드' },
+  { sheet: 'OpEx 세부(예시)', range: 'B5', type: 'OUTSIDE_INPUT_CELL', message: '입력 칸이 아닌 곳에 입력' },
+  { sheet: 'OpEx 세부(예시)', range: 'F4', type: 'VALUE_NOT_NUMERIC', message: '오타로 보이는 값("3O")' },
 ]
 
 function user(id: string, name: string, role: string): S.User {
@@ -73,7 +74,7 @@ function seedStructure(db: Db): void {
   }]
   db.cycles = [{
     collection_cycle_id: CYCLE_ID, collection_cycle_planning_year: 2026, collection_cycle_collection_month: '2026-11-01', gap_policy_id: 'policy-1', collection_cycle_due_at: null,
-    collection_cycle_status: 'OPEN', collection_cycle_updated_at: at('01', '08:00'), collection_cycle_row_version: 1,
+    collection_cycle_status: 'OPEN', collection_cycle_closed_at: null, closed_by_app_user_id: null, collection_cycle_updated_at: at('01', '08:00'), collection_cycle_row_version: 1,
   }]
   db.targets = db.ledgers.map((ledger) => ({ cycle_target_id: `target-${ledger.ledger_id}`, collection_cycle_id: CYCLE_ID, ledger_id: ledger.ledger_id, cycle_target_requested_at: at('01', '08:30') }))
 }
@@ -147,7 +148,7 @@ export function createSeed(): Db {
   scenario(db, 'S1 11-07 시점(예시)', '07', adjustment(db, '07', '-20', '(이력) 이전 값'))
 
   const bRejected = review(db, bV2, REVIEW_ACTION.REJECT, WORKFLOW.REJECTED, '07', '4월 외주용역비 근거 보완 후 재제출(예시)')
-  notify(db, bV2, 'mem-u-b1', 'REJECTED_NOTICE', '07', bRejected.review_event_id)
+  notify(db, bV2, 'mem-u-b1', 'REJECTED', '07', bRejected.review_event_id)
   review(db, upload(db, 'c', '07', '4월 추정 상향', single('300', '340'), 'target-led-c'), REVIEW_ACTION.APPROVE, WORKFLOW.APPROVED, '08')
   const aV3 = upload(db, 'a', '08', '반려 사유 반영', opex(A_V3, { B5: '메모 글' }), 'target-led-a', A_V3_ISSUES)
   addReason(db, aV3, '외주 일정 앞당김(예시)', ['E1'])
@@ -156,6 +157,8 @@ export function createSeed(): Db {
 
   // S2(11-08 저장): A v1 · B v1 · C v2 → 640, Contingency -25 → 615
   scenario(db, 'S2 11-08 시점(예시)', '08', adjustment(db, '08', '-25', '(예시) 전사 유보'))
+
+  seedAgentProposals(db, aV3, CYCLE_ID, at)
 
   const measured = ([['recognition_rate', 480, 500], ['read_accuracy', 495, 500], ['unit_conversion_accuracy', 100, 100]] as const).map(([metric_name, numerator, denominator]): S.Metric => ({
     dataset_id: '합성 세트 S1', mlflow_run_id: null, metric_name, template_id: 'tpl-1', document_version_id: aV3,

@@ -1,0 +1,541 @@
+# AX (ai-data/a2a) on the campus cluster. One Pod, one container per service: the services talk over
+# 127.0.0.1 only, and only the intranet MCP (8766) is reachable from other Pods through the Service.
+# State (var/: SQLite store, audit logs, pseudonym list, department registry) lives on one RWO volume,
+# so this stays a single replica with the Recreate strategy. Secret VALUES are never in Git: the Secret
+# `cellsure-ax-secrets` is created out of band (see secret.yaml.example for the key names).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cellsure-ax
+  namespace: g1-3
+  labels:
+    app.kubernetes.io/name: cellsure-ax
+    app.kubernetes.io/part-of: cellsure
+spec:
+  replicas: 0
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cellsure-ax
+  template:
+    metadata:
+      labels:
+        app: cellsure-ax
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: gateway
+          image: cellsure-ax:release-required
+          args: ["gateway"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: OPENAI_API_KEY
+            - name: AX_GATEWAY_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_GATEWAY_KEYS
+          ports:
+            - name: p8780
+              containerPort: 8780
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8780/healthz"]
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8780/readyz"]
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8780/healthz"]
+            failureThreshold: 3
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
+        - name: mcp-agent
+          image: cellsure-ax:release-required
+          args: ["mcp-agent"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: CELLSURE_SERVICE_KEY
+          ports:
+            - name: p8765
+              containerPort: 8765
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 150m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8765/healthz"]
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8765/readyz"]
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8765/healthz"]
+            failureThreshold: 3
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
+        - name: mcp-intranet
+          image: cellsure-ax:release-required
+          args: ["mcp-intranet"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: CELLSURE_SERVICE_KEY
+            - name: AX_HEALTH_REQUIRES
+              value: "AX_MCP_INTRANET_ENABLED"
+          ports:
+            - name: p8766
+              containerPort: 8766
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 150m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8766/healthz"]
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8766/readyz"]
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8766/healthz"]
+            failureThreshold: 3
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
+        - name: notify-mcp
+          image: cellsure-ax:release-required
+          args: ["notify-mcp"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: CELLSURE_SERVICE_KEY
+            - name: AX_GRAPH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_GRAPH_CLIENT_SECRET
+          ports:
+            - name: p8767
+              containerPort: 8767
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 150m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8767/healthz"]
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8767/readyz"]
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8767/healthz"]
+            failureThreshold: 3
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
+        - name: planner-agent
+          image: cellsure-ax:release-required
+          args: ["planner-agent"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: OPENAI_BASE_URL
+              value: "http://127.0.0.1:8780/v1"
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_GATEWAY_KEY_PLANNER
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: CELLSURE_SERVICE_KEY
+            - name: AX_A2A_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_A2A_TOKEN
+            - name: AX_A2A_TOKEN_SHA256
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_A2A_TOKEN_SHA256
+          ports:
+            - name: p8790
+              containerPort: 8790
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8790/healthz"]
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8790/readyz"]
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8790/healthz"]
+            failureThreshold: 3
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
+        - name: dept-agent
+          image: cellsure-ax:release-required
+          args: ["dept-agent"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: OPENAI_BASE_URL
+              value: "http://127.0.0.1:8780/v1"
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_GATEWAY_KEY_DEPT
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: CELLSURE_SERVICE_KEY
+            - name: AX_A2A_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_A2A_TOKEN
+            - name: AX_A2A_TOKEN_SHA256
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_A2A_TOKEN_SHA256
+          ports:
+            - name: p8791
+              containerPort: 8791
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8791/healthz"]
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8791/readyz"]
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8791/healthz"]
+            failureThreshold: 3
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
+        - name: notify-relay
+          image: cellsure-ax:release-required
+          args: ["notify-relay"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: AX_RELAY_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_RELAY_SERVICE_KEY
+            # CELL-216/211: app push. Firebase service account JSON, mounted read-only below.
+            - name: FCM_SERVICE_ACCOUNT
+              value: /etc/ax/fcm/fcm-service-account.json
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
+            - name: fcm
+              mountPath: /etc/ax/fcm
+              readOnly: true
+        - name: proposal-events
+          image: cellsure-ax:release-required
+          args: ["proposal-events"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: CELLSURE_SERVICE_KEY
+            - name: AX_A2A_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_A2A_TOKEN
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
+        - name: run-worker
+          image: cellsure-ax:release-required
+          args: ["run-worker"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: OPENAI_BASE_URL
+              value: "http://127.0.0.1:8780/v1"
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_GATEWAY_KEY_PLANNER
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: CELLSURE_SERVICE_KEY
+            - name: AX_RUN_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_RUN_SERVICE_KEY
+            - name: AX_A2A_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_A2A_TOKEN
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
+      volumes:
+        - name: var
+          persistentVolumeClaim:
+            claimName: cellsure-ax-var
+        - name: temporary
+          emptyDir:
+            sizeLimit: 64Mi
+        # Corporate CA bundle (key ca.pem). Optional: create the ConfigMap, then set AX_CA_BUNDLE=/etc/ax/ca/ca.pem.
+        - name: ca
+          configMap:
+            name: cellsure-ax-ca
+            optional: true
+        # Firebase service account for notify-relay app push (key fcm-service-account.json). Created out of band.
+        - name: fcm
+          secret:
+            secretName: cellsure-fcm-service-account
+            defaultMode: 0400

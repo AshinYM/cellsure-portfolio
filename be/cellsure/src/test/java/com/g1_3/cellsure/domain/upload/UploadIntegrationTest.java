@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.domain.upload;
 
+import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -9,9 +10,11 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,6 +38,9 @@ import com.g1_3.cellsure.global.error.ErrorCode;
 @SpringBootTest
 @Transactional
 class UploadIntegrationTest {
+
+    @TempDir
+    Path uploads;
 
     static final int YEAR = 2099;
 
@@ -154,10 +160,17 @@ class UploadIntegrationTest {
     @Test
     void 닫힌_회차의_제출_대상으로는_올릴_수_없다() {
         approve(upload(ledger, template, null, 1000));
-        jdbc.update("update collection_cycles set collection_cycle_status = 'CLOSED' where collection_cycle_id = ?",
-                cycle);
+        jdbc.update("""
+                update collection_cycles set collection_cycle_status = 'CLOSED', collection_cycle_closed_at = now()
+                where collection_cycle_id = ?
+                """, cycle);
 
-        assertRejected(() -> upload(ledger, template, target, 1500), "닫힌 회차");
+        // PingPong 계약 B(11/27 PM): 마감 회차 쓰기는 400이 아니라 409 CYCLE_CLOSED다(CELL-143 때는 400).
+        assertThatThrownBy(() -> upload(ledger, template, target, 1500))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(e.getMessage()).isEqualTo("마감된 회차입니다");
+                });
     }
 
     @Test
@@ -197,7 +210,7 @@ class UploadIntegrationTest {
     }
 
     private UploadResponse upload(long ledgerId, long templateId, Long cycleTargetId, int amount) {
-        return uploadService.upload(uploader, new UploadCommand("it-upload.xlsx", workbook(amount), ledgerId,
+        return uploadService.upload(uploader, new UploadCommand("it-upload.xlsx", write(uploads, workbook(amount)), ledgerId,
                 templateId, "", null, cycleTargetId));
     }
 

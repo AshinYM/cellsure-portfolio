@@ -11,6 +11,19 @@ from starlette.testclient import TestClient
 
 from cellsure_ax import gateway as gw
 from cellsure_ax.pseudonym import Pseudonymizer, terms_from
+from cellsure_ax import audit_sink
+
+_audit_tmp = tempfile.TemporaryDirectory()
+
+
+def setUpModule():
+    # 감사 기록이 개발자의 var/audit.db에 쌓이지 않게 임시 저장소를 쓴다
+    audit_sink._store = audit_sink.AuditStore(Path(_audit_tmp.name) / "audit.db")
+
+
+def tearDownModule():
+    audit_sink._store = None
+    _audit_tmp.cleanup()
 
 TERMS = [
     {"kind": "ORG", "text": "조직B"},
@@ -22,6 +35,36 @@ TERMS = [
     {"kind": "ORG", "text": "조직B"},   # 중복은 무시
     {"kind": "ORG", "text": "가"},      # 한 글자는 무시
 ]
+
+
+class TermsReloadTest(unittest.TestCase):
+    def test_동기화한_가명_목록을_다시_읽고_깨진_파일을_거부한다(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "terms.json"
+            path.write_text('{"terms": []}')
+            first = Pseudonymizer.load(path)
+            updated = path.with_suffix(".next")
+            updated.write_text('{"terms": [{"kind": "CONTRACT", "text": "새모의계약"}]}')
+            updated.replace(path)
+            self.assertNotIn("새모의계약", first.current().session().mask("새모의계약"))
+            path.write_text("malformed")
+            with self.assertRaises(ValueError):
+                first.current()
+
+
+class ContactMaskTest(unittest.TestCase):
+    def test_거래처_계약명과_연락처를_가리되_금액은_유지한다(self):
+        terms = [{"kind": "COUNTERPARTY", "text": "합성거래처"},
+                 {"kind": "CONTRACT", "text": "모의계약"}]
+        masker = Pseudonymizer(terms)
+        session = masker.session()
+        original = "합성거래처 모의계약 010-1234-5678 사번 A12345 계좌 123-456-789012 382,485천원"
+        masked = session.mask(original)
+        for private in ("합성거래처", "모의계약", "010-1234-5678", "A12345", "123-456-789012"):
+            self.assertNotIn(private, masked)
+        self.assertIn("382,485천원", masked)
+        self.assertEqual(masker.leaks({"content": masked}), 0)
+        self.assertEqual(session.unmask(masked), original)
 
 
 class PseudonymizerTest(unittest.TestCase):
@@ -94,7 +137,6 @@ class PseudonymizerTest(unittest.TestCase):
 
 
 EXTERNAL = gw.Upstream("EXTERNAL", "https://api.openai.com/v1", "sk-real", "gpt-5.4-mini")
-LOCAL = gw.Upstream("LOCAL", "http://127.0.0.1:11434/v1", "local", "qwen2.5:7b")
 BODY = {"model": "ax-default", "messages": [{"role": "user", "content": "조직B 2월 실적을 김가명에게 알려 줘"}]}
 
 
@@ -110,13 +152,13 @@ class GatewayMaskingTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.sent = []
 
-    def client(self, data_class="REAL", local=None, masker=True):
+    def client(self, data_class="REAL", masker=True):
         async def forward(upstream, payload):
             self.sent.append((upstream.name, payload))
             said = payload["messages"][-1]["content"]
             return 200, {"choices": [{"message": {"role": "assistant", "content": f"받음: {said}"}}],
                          "usage": {"prompt_tokens": 9, "completion_tokens": 4}}
-        g = gw.Gateway({"k": {"agent": "dept-agent", "rpm": 60}}, data_class, EXTERNAL, local, forward=forward,
+        g = gw.Gateway({"k": {"agent": "dept-agent", "rpm": 60}}, data_class, EXTERNAL, forward=forward,
                        masker=Pseudonymizer(TERMS) if masker else None)
         return TestClient(gw.create_app(g))
 
@@ -142,11 +184,6 @@ class GatewayMaskingTest(unittest.TestCase):
         r = self.post(self.client(masker=False))
         self.assertEqual(r.status_code, 503)
         self.assertEqual(self.sent, [])
-
-    def test_로컬이_있으면_로컬이_먼저이고_가리지_않는다(self):
-        self.post(self.client(local=LOCAL))
-        route, payload = self.sent[0]
-        self.assertEqual((route, payload["messages"][0]["content"]), ("LOCAL", BODY["messages"][0]["content"]))
 
     def test_합성_데이터는_가리지_않는다(self):
         self.post(self.client(data_class="SYNTHETIC"))

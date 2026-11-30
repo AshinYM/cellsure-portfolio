@@ -1,0 +1,260 @@
+[
+  {
+    "case_id": "F6-H01",
+    "expected_alerts": [
+      "CHRONIC_ONE_OFF"
+    ],
+    "expected_audited_nature": "구조적_경상",
+    "expect_reclassified_to_structural": true,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [
+      "F6H_HIST_202606_ORG_H_RETAIL_OPEX_H01",
+      "F6H_HIST_202608_ORG_H_RETAIL_OPEX_H01"
+    ],
+    "notes": "최근 6개월(t-4, t-2) 동일 조직·계정 유사 일회성 쿠폰 판촉 2회 반복(당월 포함 3회)."
+  },
+  {
+    "case_id": "F6-H02",
+    "expected_alerts": [
+      "CHRONIC_ONE_OFF"
+    ],
+    "expected_audited_nature": "구조적_경상",
+    "expect_reclassified_to_structural": true,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [
+      "F6H_HIST_202605_ORG_H_CLOUD_OPEX_H02",
+      "F6H_HIST_202607_ORG_H_CLOUD_OPEX_H02",
+      "F6H_HIST_202609_ORG_H_CLOUD_OPEX_H02"
+    ],
+    "notes": "최근 6개월 내 3회(t-5, t-3, t-1) 동일 보안 점검 일회성 외주 반복."
+  },
+  {
+    "case_id": "F6-H03",
+    "expected_alerts": [
+      "CHRONIC_ONE_OFF"
+    ],
+    "expected_audited_nature": "구조적_경상",
+    "expect_reclassified_to_structural": true,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [
+      "F6H_HIST_202604_ORG_H_LOGI_OPEX_H03",
+      "F6H_HIST_202609_ORG_H_LOGI_OPEX_H03"
+    ],
+    "notes": "6개월 창 경계(t-6=2026-04, t-1=2026-09) 2회 포함 확인용."
+  },
+  {
+    "case_id": "F6-H04",
+    "expected_alerts": [],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "2026-03은 t-7(6개월 창 밖)이므로 창 내 일회성 이력은 1건(2026-08)뿐 → 미발동."
+  },
+  {
+    "case_id": "F6-H05",
+    "expected_alerts": [],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "최근 6개월 일회성 2건(침수 복구·사내 해커톤)과 당월(해외 특허 법률 자문)의 원인이 이질적 → 미발동."
+  },
+  {
+    "case_id": "F6-H06",
+    "expected_alerts": [],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "승인 필터 함정: APPROVED 이력은 2026-08 1건뿐(06 REJECTED, 09 UNAPPROVED는 제외) → 미발동."
+  },
+  {
+    "case_id": "F6-H07",
+    "expected_alerts": [
+      "ZOMBIE_TIMING"
+    ],
+    "expected_audited_nature": "구조적_경상",
+    "expect_reclassified_to_structural": true,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [
+      "F6H_HIST_202608_ORG_H_B2B_REV_H01",
+      "F6H_HIST_202609_ORG_H_B2B_REV_H01"
+    ],
+    "notes": "t-2, t-1 2개월 연속 음수 검수 이연 + 회수 0건 → ZOMBIE_TIMING."
+  },
+  {
+    "case_id": "F6-H08",
+    "expected_alerts": [
+      "ZOMBIE_TIMING"
+    ],
+    "expected_audited_nature": "구조적_경상",
+    "expect_reclassified_to_structural": true,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [
+      "F6H_HIST_202607_ORG_H_CLOUD_OPEX_H03",
+      "F6H_HIST_202608_ORG_H_CLOUD_OPEX_H03",
+      "F6H_HIST_202609_ORG_H_CLOUD_OPEX_H03"
+    ],
+    "notes": "양수(+) 방향 선집행 이연 3개월 연속(t-3~t-1) + 반대 부호 회수 0건 → ZOMBIE_TIMING."
+  },
+  {
+    "case_id": "F6-H09",
+    "expected_alerts": [
+      "ZOMBIE_TIMING"
+    ],
+    "expected_audited_nature": "구조적_경상",
+    "expect_reclassified_to_structural": true,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [
+      "F6H_HIST_202608_ORG_H_RETAIL_OPEX_H03",
+      "F6H_HIST_202609_ORG_H_RETAIL_OPEX_H03"
+    ],
+    "notes": "t-2, t-1 연속 음수 집행 이월 + 회수 0건 → ZOMBIE_TIMING."
+  },
+  {
+    "case_id": "F6-H10",
+    "expected_alerts": [],
+    "expected_audited_nature": "시점차_이연",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "직전 3개월 중 t-2(2026-08)에 반대 부호(+1.1억) 회수 이력이 있어 좀비 이연 아님."
+  },
+  {
+    "case_id": "F6-H11",
+    "expected_alerts": [],
+    "expected_audited_nature": "시점차_이연",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "직전 3개월 내 동일 방향 이연 이력이 1건(t-1)뿐이므로 2회 기준 미달 → 미발동."
+  },
+  {
+    "case_id": "F6-H12",
+    "expected_alerts": [
+      "PHANTOM_REVERSAL"
+    ],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "PRIOR_MONTH_ACCRUAL_TRUEUP",
+    "expect_exempt_missing_recovery_month": true,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "PRIOR_MONTH_ACCRUAL_TRUEUP(MISSING_RECOVERY_MONTH 면제) + t-2·t-1 반대 부호 갭 0원 → PHANTOM_REVERSAL."
+  },
+  {
+    "case_id": "F6-H13",
+    "expected_alerts": [
+      "PHANTOM_REVERSAL"
+    ],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "PRIOR_MONTH_ACCRUAL_TRUEUP",
+    "expect_exempt_missing_recovery_month": true,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "전월 소명(가결산 추정)이 있어도 PnL 반대 갭이 49%(<50%)라 발동"
+  },
+  {
+    "case_id": "F6-H14",
+    "expected_alerts": [],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "PRIOR_MONTH_ACCRUAL_TRUEUP",
+    "expect_exempt_missing_recovery_month": true,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "t-1 반대 부호 갭(+1.2억 >= 당월 50%) 및 소명 존재 → 정상 역분개(경고 없음, MISSING_RECOVERY_MONTH 면제)."
+  },
+  {
+    "case_id": "F6-H15",
+    "expected_alerts": [],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "PRIOR_MONTH_ACCRUAL_TRUEUP",
+    "expect_exempt_missing_recovery_month": true,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "t-2(2026-08) 반대 갭이 정확히 50% 경계이고 t-1은 0원 → 정상 역분개(경고 없음), 과거 소명 0건. t-1만 보는 구현은 오탐."
+  },
+  {
+    "case_id": "F6-H16",
+    "expected_alerts": [],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "ONEOFF_EXCLUDED",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "ONE_OFF_ACCOUNTING 태그·전월 반대 갭 0이지만 역분개 게이트가 ONEOFF_EXCLUDED 차단 → PHANTOM_REVERSAL 오탐 금지."
+  },
+  {
+    "case_id": "F6-H17",
+    "expected_alerts": [],
+    "expected_audited_nature": "구조적_경상",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "부정어('역분개 없음')로 게이트 미발동 → PHANTOM_REVERSAL 오탐 금지, 구조적_경상 유지."
+  },
+  {
+    "case_id": "F6-H18",
+    "expected_alerts": [],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "CONFLICT_MIXED_ACCOUNTING_REVIEW",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": true,
+    "expected_matched_history_doc_ids": [],
+    "notes": "전월 추정 환입 + 하자보증(Tier 1-A) 혼재 → CONFLICT_MIXED_ACCOUNTING_REVIEW 검토 라우팅, 면제·자동 PHANTOM 미적용."
+  },
+  {
+    "case_id": "F6-H19",
+    "expected_alerts": [
+      "PHANTOM_REVERSAL"
+    ],
+    "expected_audited_nature": "일회성",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "PRIOR_MONTH_ACCRUAL_TRUEUP",
+    "expect_exempt_missing_recovery_month": true,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "t-1 갭(-8,000만원)이 당월(-1억)과 같은 부호이고 t-2는 0원 → 반대 부호 미충족으로 PHANTOM_REVERSAL 발동."
+  },
+  {
+    "case_id": "F6-H20",
+    "expected_alerts": [],
+    "expected_audited_nature": "시점차_이연",
+    "expect_reclassified_to_structural": false,
+    "expected_reversal_gate_decision": "NOT_APPLICABLE",
+    "expect_exempt_missing_recovery_month": false,
+    "expect_mixed_accounting_review": false,
+    "expected_matched_history_doc_ids": [],
+    "notes": "t-3(2026-07)·t-1(2026-09)에만 이연 이력이 있고 t-2(2026-08)는 공백(갭 0)이라 달력상 비연속 → ZOMBIE_TIMING 미발동."
+  }
+]

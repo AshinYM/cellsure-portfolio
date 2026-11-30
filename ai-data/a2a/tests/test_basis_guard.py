@@ -74,7 +74,9 @@ class FakeModel:
     """첫 응답은 도구 호출, 둘째는 최종 답을 돌려주는 가짜 OpenAI 클라이언트."""
     def __init__(self, tool, args):
         self.replies = [self._call(tool, args), self._text("끝")]
-        self.chat = SimpleNamespace(completions=SimpleNamespace(create=lambda **kw: self.replies.pop(0)))
+        async def create(**kw):
+            return self.replies.pop(0)
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=create))
 
     @staticmethod
     def _wrap(message):
@@ -112,7 +114,7 @@ class FakeServer:
 class ToolGuardInLoopTest(unittest.TestCase):
     def run_loop(self, guard):
         FakeServer.called = []
-        with mock.patch.object(step03_mcp_agent, "OpenAI", lambda: FakeModel("propose_reason_submission", {"x": 1})), \
+        with mock.patch.object(step03_mcp_agent.llm, "make_client", lambda: FakeModel("propose_reason_submission", {"x": 1})), \
                 mock.patch.object(step03_mcp_agent, "Client", lambda target: FakeServer()):
             return asyncio.run(step03_mcp_agent.run("q", "u", verbose=False, server=object(),
                                                     tool_guards={"propose_reason_submission": guard}))

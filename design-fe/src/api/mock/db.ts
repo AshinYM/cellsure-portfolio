@@ -2,6 +2,7 @@
 import { RECOGNITION, VALUE_TYPE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
 import type { SheetLayout } from '../../domain/grid'
 import type * as S from '../schema'
+import type { AgentRun, CycleWithClosing } from '../agent'
 import type { ScenarioDetail } from '../endpoints'
 import { MOCK_SAMPLES } from './shared'
 
@@ -23,7 +24,7 @@ export interface Db {
   reasons: S.Reason[]
   revisions: S.ReasonRevision[]
   links: S.ReasonGap[]
-  cycles: S.Cycle[]
+  cycles: CycleWithClosing[]
   targets: S.CycleTarget[]
   policies: S.GapPolicy[]
   plannedPolicyId: string | null
@@ -33,13 +34,15 @@ export interface Db {
   notifications: S.Notification[]
   metrics: S.Metric[]
   auditEvents: S.AuditEvent[]
+  agentProposals: S.AgentProposal[]
+  agentRuns: AgentRun[]
 }
 
 export function emptyDb(): Db {
   return {
     seq: 0, users: [], memberships: [], orgs: [], templates: [], ledgers: [], files: [], versions: [], parseRuns: [], sheets: [], rows: [], cells: [], issues: [],
     reviewEvents: [], reasons: [], revisions: [], links: [], cycles: [], targets: [], policies: [], plannedPolicyId: null, adjustmentSets: [], adjustmentItems: [],
-    scenarios: [], notifications: [], metrics: [], auditEvents: [],
+    scenarios: [], notifications: [], metrics: [], auditEvents: [], agentProposals: [], agentRuns: [],
   }
 }
 
@@ -230,7 +233,7 @@ export function applySample(base: Specs, fileName: string): Specs {
   if (fileName !== REVIEW_SAMPLE.name || base.issues.length > 0 || !first || first.lines.length === 0) return base
   const lastNo = first.lines.length
   const lines = first.lines.map((line, index) => (index === lastNo - 1 ? ([...line.slice(0, -1), line[5].slice(0, -1) + 'O'] as SheetLine) : line))
-  return { sheets: [{ ...first, lines }, ...rest], issues: [{ sheet: first.name, range: `F${lastNo}`, type: 'TYPO', message: '오타로 보이는 값' }] }
+  return { sheets: [{ ...first, lines }, ...rest], issues: [{ sheet: first.name, range: `F${lastNo}`, type: 'VALUE_NOT_NUMERIC', message: '오타로 보이는 값' }] }
 }
 
 export interface ReviewInput {
