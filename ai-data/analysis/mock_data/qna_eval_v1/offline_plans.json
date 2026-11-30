@@ -156,15 +156,12 @@
         "action": "CALL_TOOL",
         "tool_name": "search_explanations_and_issues",
         "args": {
-          "query_text": "운임 물류비",
+          "query_text": "운임 물류비 판촉비",
           "org_ids": [
             "ORG_B"
           ],
           "year_month_from": "2026-09",
-          "year_month_to": "2026-09",
-          "account_codes": [
-            "5300"
-          ]
+          "year_month_to": "2026-09"
         }
       },
       {

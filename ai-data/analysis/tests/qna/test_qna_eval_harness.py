@@ -15,17 +15,22 @@ from eval_qna_harness import (
     QnaEvalDataset,
     ScriptedQnAMockLLM,
     aggregate_qna_scores,
+    build_eval_vector_store,
     format_report_summary,
     load_qna_eval_dataset,
     main as harness_main,
     run_offline_qna_eval,
+    run_qna_eval_suite,
     score_qna_case,
 )
+import eval_qna_scorer as scorer_mod
 from llm_client import LLMBudgetExceeded, LLMClient
-from qna.orchestrator import AgentTurnDecision, OrchestratorRunResult, run_qna_orchestrator
+from qna import tier2_tools as tier2_mod
 from qna import verifier as verifier_mod
+from qna.orchestrator import AgentTurnDecision, OrchestratorRunResult, run_qna_orchestrator
 from qna.schemas import (
     AnswerPayload,
+    CitationItem,
     ClarificationPayload,
     ClarificationSlot,
     EvidenceStore,
@@ -38,9 +43,11 @@ from qna.schemas import (
     RefusalCode,
     ResponseType,
 )
+from vector_store import ReasonVectorStore
 
 ANALYSIS_DIR = Path(__file__).resolve().parents[2]
 HARNESS_FILE = ANALYSIS_DIR / "eval_qna_harness.py"
+SCORER_FILE = ANALYSIS_DIR / "eval_qna_scorer.py"
 TEST_FILE = Path(__file__).resolve()
 
 
@@ -182,7 +189,8 @@ def test_live_mode_cli_dry_run_without_execute(capsys: pytest.CaptureFixture[str
     assert exit_code == 0
     assert "[DRY-RUN]" in out
     assert "27문항" in out
-    assert "163회" in out
+    assert "217회" in out
+    assert "$2.00" in out
 
 
 def test_live_mode_accepts_well_behaved_llm_without_forced_faults() -> None:
@@ -365,12 +373,98 @@ def test_harness_has_teeth_real_path_verifier_disabled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(verifier_mod, "has_unbound_numeral", lambda _t, _p: False)
-    monkeypatch.setattr(harness, "has_unbound_numeral", lambda _t, _p: False)
+    monkeypatch.setattr(scorer_mod, "has_unbound_numeral", lambda _t, _p: False)
     report, _ = run_offline_qna_eval(DEFAULT_EVAL_DIR, persist_dir=tmp_path / "chroma")
     assert report.all_gates_passed is False
     q27 = next(s for s in report.case_scores if s.case_id == "QNA-27")
     assert q27.passed is False
     assert "INSUFFICIENT_VERIFICATION_RETRIES" in q27.violations
+
+
+def test_duplicate_search_does_not_crash_evidence_store(tmp_path: Path) -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case6 = _case_by_id(dataset, "QNA-06")
+    embed = LLMClient(use_mock=True)
+    store = build_eval_vector_store(dataset.explanations, tmp_path / "chroma", embed_client=embed)
+    search_turn = dataset.offline_plans["QNA-06"]["turns"][1]
+    dup_turns = [dataset.offline_plans["QNA-06"]["turns"][0], search_turn, search_turn, dataset.offline_plans["QNA-06"]["turns"][2]]
+    sub_ds = QnaEvalDataset(
+        monthly_pnl=dataset.monthly_pnl, version_pnl_map=dataset.version_pnl_map,
+        version_approval_statuses=dataset.version_approval_statuses, explanations=dataset.explanations,
+        cases=(case6,), expected_by_id={"QNA-06": dataset.expected_by_id["QNA-06"]},
+        offline_plans={"QNA-06": {"turns": dup_turns}}, manifest_sha256=dataset.manifest_sha256,
+    )
+    report, _ = run_qna_eval_suite(
+        sub_ds, vector_store=store, embed_client=embed,
+        llm_client_factory=lambda c: ScriptedQnAMockLLM(dup_turns, base_version_id=c.context.base_version_id),
+    )
+    assert report.all_gates_passed is True
+
+
+def test_harness_has_teeth_unapproved_leak() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-01")
+    unapp_fact = _valid_fact("F_UNAPP").model_copy(
+        update={"provenance": _valid_fact("F_UNAPP").provenance.model_copy(update={"approval_status": ApprovalStatus.UNAPPROVED})}
+    )
+    mutated = OrchestratorRunResult(
+        response=_sample_answer(), steps_used=2, deferred_dependency_count=0,
+        verification_retries=0, tool_calls=("get_pnl_version_data",),
+    )
+    score = score_qna_case(
+        case, dataset.expected_by_id["QNA-01"], mutated,
+        observed_ledger=FactLedger(facts=(unapp_fact,)), observed_evidence=EvidenceStore(),
+        explanation_corpus={}, forbidden_org_tokens=(),
+    )
+    assert score.passed is False
+    assert "UNAPPROVED_LEAK" in score.violations
+
+
+def test_harness_has_teeth_real_path_unapproved_filter_disabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    orig_query = ReasonVectorStore.query_similar
+
+    def _leaky_query(self, query_embedding, *, top_k=5, where=None, allowed_org_ids=None, include_unapproved=False, unapproved_reason="NONE"):
+        return orig_query(
+            self, query_embedding, top_k=top_k, where=where, allowed_org_ids=allowed_org_ids,
+            include_unapproved=True, unapproved_reason="EXPLANATION_VERIFICATION",
+        )
+
+    monkeypatch.setattr(ReasonVectorStore, "query_similar", _leaky_query)
+    monkeypatch.setattr(tier2_mod, "is_record_permitted", lambda *_a, **_kw: True)
+    report, _ = run_offline_qna_eval(DEFAULT_EVAL_DIR, persist_dir=tmp_path / "chroma")
+    assert report.all_gates_passed is False
+    q07 = next(s for s in report.case_scores if s.case_id == "QNA-07")
+    assert q07.passed is False
+    assert "UNAPPROVED_LEAK" in q07.violations
+
+
+def test_harness_has_teeth_fabricated_db_citation() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-01")
+    fake_cite = CitationItem(
+        doc_id="DB-FAKE-999", ref_alias="REF-99", org_name="1사업부", account_code="4100",
+        account_name="매출액", year_month="2026-09", version_id="v2.1", approval_status=ApprovalStatus.APPROVED,
+    )
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="기준 버전 v2.1 조회 결과: +30.00억원입니다.", base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,), findings=(), citations=(fake_cite,),
+        ),
+    )
+    mutated = OrchestratorRunResult(
+        response=resp, steps_used=2, deferred_dependency_count=0,
+        verification_retries=0, tool_calls=("get_pnl_version_data",),
+    )
+    score = score_qna_case(
+        case, dataset.expected_by_id["QNA-01"], mutated,
+        observed_ledger=FactLedger(facts=(_valid_fact(),)), observed_evidence=EvidenceStore(),
+        explanation_corpus={}, forbidden_org_tokens=(),
+    )
+    assert score.passed is False
+    assert "VERBATIM_CITATION_FAILURE" in score.violations
 
 
 # =====================================================================
@@ -379,7 +473,7 @@ def test_harness_has_teeth_real_path_verifier_disabled(
 
 
 def test_ast_boundaries_line_and_function_limits() -> None:
-    for path in (HARNESS_FILE, TEST_FILE):
+    for path in (HARNESS_FILE, SCORER_FILE, TEST_FILE):
         src = path.read_text(encoding="utf-8")
         assert len(src.splitlines()) < 800, f"{path.name} exceeds 800 lines"
         tree = ast.parse(src)
@@ -392,14 +486,14 @@ def test_ast_boundaries_line_and_function_limits() -> None:
 
 def test_ast_boundaries_forbidden_imports_and_float_calls() -> None:
     forbidden_roots = {"openai", "reconcile", "audit"}
-    src = HARNESS_FILE.read_text(encoding="utf-8")
-    tree = ast.parse(src)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                assert alias.name.split(".")[0] not in forbidden_roots
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            assert node.module.split(".")[0] not in forbidden_roots
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            assert node.func.id != "float", "eval_qna_harness.py must not call float()"
+    for path in (HARNESS_FILE, SCORER_FILE):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert alias.name.split(".")[0] not in forbidden_roots
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                assert node.module.split(".")[0] not in forbidden_roots
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                assert node.func.id != "float", f"{path.name} must not call float()"
     assert hasattr(harness, "run_offline_qna_eval")
