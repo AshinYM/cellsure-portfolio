@@ -169,7 +169,13 @@ def _handle_calc_top_n_variance(
     ranked = top_n_gaps(permitted, year_month, top_n, sheet_type=sheet_type)
     if not ranked:
         return ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND, message=f"{year_month} 갭 상위 항목이 없습니다.")
-    return _build_top_n_result(bundle, permitted, ranked, year_month, version_id, sheet_type, decision.org_ids, ctx)
+    include_op_total = False
+    if sheet_type is None and len(decision.org_ids) == 1:
+        org_id = decision.org_ids[0]
+        raw_count = sum(1 for r in raw_rows if r.org_id == org_id and r.year_month == year_month)
+        perm_count = sum(1 for r in permitted if r.year_month == year_month)
+        include_op_total = perm_count == raw_count
+    return _build_top_n_result(bundle, permitted, ranked, year_month, version_id, sheet_type, include_op_total, ctx)
 
 
 def _build_top_n_result(
@@ -179,7 +185,7 @@ def _build_top_n_result(
     year_month: str,
     version_id: str,
     sheet_type: SheetType | None,
-    org_ids: tuple[str, ...],
+    include_op_total: bool,
     ctx: QnARequestContext,
 ) -> ToolExecutionResult:
     contrib = contribution(permitted, year_month, sheet_type=sheet_type)
@@ -214,7 +220,7 @@ def _build_top_n_result(
         docs.append(ev_doc)
         masked.append(masked_item)
 
-    if sheet_type is None and len(org_ids) == 1:
+    if include_op_total:
         facts.append(_make_three_tier_op_fact(bundle, permitted, ranked[0], year_month, version_id, ctx))
     return ToolExecutionResult(status=ToolStatus.OK, facts=tuple(facts), evidence_docs=tuple(docs), masked_evidence=tuple(masked))
 
@@ -283,7 +289,7 @@ def _handle_analyze_trend_and_baseline(
     )
     scoped = [r for r in permitted if account_codes is None or r.account_code in account_codes]
     window_set = frozenset(shift_month(year_month, -i) for i in range(window_months))
-    pairs = sorted({(r.org_id, r.account_code) for r in scoped if r.year_month in window_set})
+    pairs = sorted({(r.org_id, r.account_code) for r in scoped if r.year_month == year_month})
     if not pairs:
         return ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND, message=f"{year_month} 추세 분석 대상 데이터가 없습니다.")
     return _build_trend_result(bundle, scoped, pairs, year_month, window_months, window_set, version_id, ctx)
@@ -301,19 +307,20 @@ def _build_single_trend_pair(
     facts: list[LedgerFact],
     ctx: QnARequestContext,
 ) -> tuple[Provenance, EvidenceDocument, MaskedEvidenceItem, str]:
-    anchor = next((r for r in pair_rows if r.year_month == year_month), max(pair_rows, key=lambda r: r.year_month))
-    status = _row_status(bundle, anchor, version_id, ctx)
+    window_rows = [r for r in pair_rows if r.year_month in window_set]
+    anchor = next(r for r in window_rows if r.year_month == year_month)
+    status = _aggregate_approval_status(bundle, pair_rows, version_id, ctx)
     prov = _make_pnl_provenance(anchor, version_id, status, "TREND")
     trend = trend_comparison(pair_rows, anchor.org_id, anchor.account_code, year_month)
     rec = recommended_baseline(trend, cal)
     rec_summary = f"추천 비교 기준: {rec.choice.value} ({rec.reason_code}), 영업일수 {cal.business_days}일"
     label = f"{anchor.org_name} {anchor.account_name}({anchor.account_code})"
-    window_sum = sum(r.curr_amount for r in pair_rows if r.year_month in window_set)
-    if trend.amount is not None:
-        facts.append(_make_amount_fact(
-            bundle.allocator, prov, f"{label} {year_month} 실적 [추천비교기준:{rec.choice.value}/{rec.reason_code}]", trend.amount,
-        ))
-    facts.append(_make_amount_fact(bundle.allocator, prov, f"{label} 최근 {window_months}개월 합산 실적", window_sum))
+    facts.append(_make_amount_fact(
+        bundle.allocator, prov, f"{label} {year_month} 실적 [추천비교기준:{rec.choice.value}/{rec.reason_code}]", anchor.curr_amount,
+    ))
+    if {r.year_month for r in window_rows} == window_set:
+        window_sum = sum(r.curr_amount for r in window_rows)
+        facts.append(_make_amount_fact(bundle.allocator, prov, f"{label} 최근 {window_months}개월 합산 실적", window_sum))
     _append_trend_deltas(bundle.allocator, facts, prov, label, anchor.sheet_type is SheetType.OPEX, trend)
     ev_doc, masked_item = _make_evidence_pair(
         bundle.allocator, doc_id=f"DB-TREND-{version_id}-{anchor.org_id}-{anchor.account_code}-{year_month}",
@@ -397,7 +404,11 @@ def build_qna_tools(
     version_pnl_map: Mapping[str, Sequence[MonthlyPnl]] | None = None,
     version_approval_statuses: Mapping[str, ApprovalStatus] | None = None,
 ) -> dict[str, ToolHandler]:
-    """요청 단위 격리 ID 발급기를 포함한 QnA 5종 도구 핸들러 사전을 생성한다."""
+    """요청 단위 격리 ID 발급기를 포함한 QnA 5종 도구 핸들러 사전을 생성한다.
+
+    `pnl_approval_statuses`는 버전 구분 없는 `(org_id, account_code, year_month)` 행 키를 사용하므로,
+    서버 호출부가 정확한 행·버전 승인 상태 맵을 주입해야 한다(미등록 비기준 버전은 `UNAPPROVED` 처리).
+    """
     loaded_pnl = tuple(monthly_pnl) if monthly_pnl is not None else (tuple(data_source.monthly_pnl()) if data_source is not None else ())
     loaded_docs = tuple(explanations) if explanations is not None else (tuple(data_source.explanations()) if data_source is not None else ())
     v_map = {k: tuple(v) for k, v in version_pnl_map.items()} if version_pnl_map is not None else None

@@ -1065,10 +1065,11 @@ def test_edge_branches_across_all_five_tools() -> None:
     op_facts = [f for f in r_single_op.facts if f.provenance.account_code == "OP_TOTAL"]
     assert len(op_facts) == 1 and op_facts[0].provenance.org_id == "ORG_02"
 
-    # 3. analyze_trend_and_baseline: 당월 미존재(전월만 윈도우 포함) + 다중 페어 + YoY/QoQ None
+    # 3. analyze_trend_and_baseline: 당월 존재 2개 페어만 반환(전월만 있는 5300 제외) + YoY/QoQ None
     r_trend = tools["analyze_trend_and_baseline"]({"org_ids": ["ORG_01", "ORG_02"], "year_month": "2026-09", "window_months": 3}, ctx)
     assert r_trend.status is ToolStatus.OK
-    assert len(r_trend.evidence_docs) == 3
+    assert len(r_trend.evidence_docs) == 2
+    assert {d.account_code for d in r_trend.evidence_docs} == {"5400", "4100"}
 
     # 4. search_explanations_and_issues: vector_store 예외 → TOOL_TIMEOUT_OR_ERROR
     class _BrokenStore:
@@ -1436,3 +1437,153 @@ def test_row_approval_map_cannot_override_unapproved_version_status() -> None:
         assert r_base.status is ToolStatus.OK
         assert {d.account_code for d in r_base.evidence_docs} == {"5200"}
         assert all(f.provenance.approval_status is ApprovalStatus.APPROVED for f in r_base.facts)
+
+
+def test_calc_top_n_variance_omits_op_total_when_org_month_has_filtered_unapproved_row() -> None:
+    """PR #486 B 리뷰 ①: 동일 조직·월 원본 행 중 미승인 행이 필터링되면 왜곡된 OP_TOTAL을 발급하지 않는다."""
+    rev_app = _make_pnl(
+        org_id="ORG_01", account_code="4100", account_name="매출액",
+        sheet_type=SheetType.REVENUE, base_amount=10_000_000, curr_amount=12_000_000,
+    )  # +20억
+    opex_unapp = _make_pnl(
+        org_id="ORG_01", account_code="5200", account_name="판촉비",
+        sheet_type=SheetType.OPEX, base_amount=5_000_000, curr_amount=8_000_000,
+    )  # +30억 (실제 영업이익 갭 = -10억)
+    other_org_unapp = _make_pnl(
+        org_id="ORG_02", org_name="2사업부", account_code="5200", account_name="판촉비",
+        sheet_type=SheetType.OPEX, base_amount=1_000_000, curr_amount=2_000_000,
+    )
+    tools = build_qna_tools(
+        monthly_pnl=[rev_app, opex_unapp, other_org_unapp],
+        pnl_approval_statuses={
+            ("ORG_01", "5200", "2026-09"): ApprovalStatus.UNAPPROVED,
+            ("ORG_02", "5200", "2026-09"): ApprovalStatus.UNAPPROVED,
+        },
+    )
+
+    # 승인본 전용 ctx: 판촉비(UNAPPROVED)가 빠졌으므로 +20억(APPROVED)으로 왜곡된 OP_TOTAL 미발급
+    ctx_approved = _base_ctx(allowed_org_ids=frozenset({"ORG_01"}))
+    res_app = tools["calc_top_n_variance"]({"org_ids": ["ORG_01"], "year_month": "2026-09"}, ctx_approved)
+    assert res_app.status is ToolStatus.OK
+    assert all(f.provenance.account_code != "OP_TOTAL" for f in res_app.facts)
+    assert any(f.provenance.account_code == "4100" for f in res_app.facts)
+
+    # 미승인 허용 ctx: 원본 2행 모두 포함되므로 실제 영업이익 갭(-10억, UNAPPROVED) 정상 발급
+    ctx_unapp = _base_ctx(
+        allowed_org_ids=frozenset({"ORG_01"}),
+        can_view_unapproved=True,
+        include_unapproved=True,
+        include_unapproved_reason="VERSION_COMPARISON",
+    )
+    res_unapp = tools["calc_top_n_variance"]({"org_ids": ["ORG_01"], "year_month": "2026-09"}, ctx_unapp)
+    assert res_unapp.status is ToolStatus.OK
+    op_facts = [f for f in res_unapp.facts if f.provenance.account_code == "OP_TOTAL"]
+    assert len(op_facts) == 1
+    assert op_facts[0].slot.amount_krw_thousand == -1_000_000
+    assert op_facts[0].provenance.approval_status is ApprovalStatus.UNAPPROVED
+
+
+def test_analyze_trend_window_completeness_and_no_future_anchor() -> None:
+    """PR #486 B 리뷰 ②: 창 내 모든 달이 있을 때만 합산 Fact를 발급하고, 기준 행은 창 안에서만 고른다."""
+    ctx = _base_ctx(allowed_org_ids=frozenset({"ORG_01"}))
+
+    # 1. 창(07·08·09) 3개월 모두 존재 (+ 미래 11월 행 혼재) → 3개월 합산 Fact 발급, 기준 행 09월
+    full_rows = [
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-07", curr_amount=10_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-08", curr_amount=12_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-09", curr_amount=15_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-11", curr_amount=99_000_000),
+    ]
+    res_full = build_qna_tools(monthly_pnl=full_rows)["analyze_trend_and_baseline"](
+        {"org_ids": ["ORG_01"], "year_month": "2026-09", "account_codes": ["5200"], "window_months": 3},
+        ctx,
+    )
+    assert res_full.status is ToolStatus.OK
+    sum_facts_full = [f for f in res_full.facts if "최근 3개월 합산 실적" in f.slot.semantic_hint]
+    assert len(sum_facts_full) == 1
+    assert sum_facts_full[0].slot.amount_krw_thousand == 37_000_000
+    assert res_full.evidence_docs[0].year_month == "2026-09"
+
+    # 2. 창 내 당월(09월) 빠지고 07·08월 + 미래 11월만 존재 → NO_DATA_FOUND (사실·근거 문서 없음)
+    partial_rows = [
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-07", curr_amount=10_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-08", curr_amount=12_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-11", curr_amount=99_000_000),
+    ]
+    res_partial = build_qna_tools(monthly_pnl=partial_rows)["analyze_trend_and_baseline"](
+        {"org_ids": ["ORG_01"], "year_month": "2026-09", "account_codes": ["5200"], "window_months": 3},
+        ctx,
+    )
+    assert res_partial.status is ToolStatus.NO_DATA_FOUND
+    assert res_partial.facts == ()
+    assert res_partial.evidence_docs == ()
+
+    # 3. 계정 A(5200)는 당월(09월) 존재, 계정 B(5300)는 과거 달(08월)만 존재 → A 결과만 반환, B 제외
+    mixed_accounts = [
+        _make_pnl(org_id="ORG_01", account_code="5200", account_name="판촉비", year_month="2026-09", curr_amount=15_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5300", account_name="광고비", year_month="2026-08", curr_amount=8_000_000),
+    ]
+    res_mixed = build_qna_tools(monthly_pnl=mixed_accounts)["analyze_trend_and_baseline"](
+        {"org_ids": ["ORG_01"], "year_month": "2026-09", "window_months": 3},
+        ctx,
+    )
+    assert res_mixed.status is ToolStatus.OK
+    assert {d.account_code for d in res_mixed.evidence_docs} == {"5200"}
+    assert all(f.provenance.account_code == "5200" for f in res_mixed.facts)
+
+
+def test_calc_top_n_variance_adjacent_month_unapproved_does_not_block_op_total() -> None:
+    """PR #486 선택 1: 인접 달(08월)에 미승인·승인 행이 섞여 있어도 당월(09월)이 모두 승인되면 OP_TOTAL을 정상 발급한다."""
+    rows = [
+        _make_pnl(org_id="ORG_01", account_code="4100", account_name="매출액", sheet_type=SheetType.REVENUE, year_month="2026-09", base_amount=10_000_000, curr_amount=12_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5200", account_name="판촉비", sheet_type=SheetType.OPEX, year_month="2026-09", base_amount=5_000_000, curr_amount=6_000_000),
+        _make_pnl(org_id="ORG_01", account_code="4100", account_name="매출액", sheet_type=SheetType.REVENUE, year_month="2026-08", base_amount=10_000_000, curr_amount=11_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5200", account_name="판촉비", sheet_type=SheetType.OPEX, year_month="2026-08", base_amount=5_000_000, curr_amount=5_500_000),
+    ]
+    tools = build_qna_tools(
+        monthly_pnl=rows,
+        pnl_approval_statuses={("ORG_01", "5200", "2026-08"): ApprovalStatus.UNAPPROVED},
+    )
+    ctx_approved = _base_ctx(allowed_org_ids=frozenset({"ORG_01"}))
+    res = tools["calc_top_n_variance"]({"org_ids": ["ORG_01"], "year_month": "2026-09"}, ctx_approved)
+    assert res.status is ToolStatus.OK
+    op_facts = [f for f in res.facts if f.provenance.account_code == "OP_TOTAL"]
+    assert len(op_facts) == 1
+    assert op_facts[0].slot.amount_krw_thousand == 1_000_000  # 매출 +20억 - 판촉비 +10억 = +10억
+    assert op_facts[0].provenance.approval_status is ApprovalStatus.APPROVED
+
+
+def test_analyze_trend_mixed_approval_window_uses_conservative_provenance() -> None:
+    """PR #486 선택 2: 07·09 승인 + 08 미승인일 때 미승인 허용 시 UNAPPROVED, 승인본 전용 시 창 불완전으로 합산 미발급."""
+    rows = [
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-07", curr_amount=10_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-08", curr_amount=12_000_000),
+        _make_pnl(org_id="ORG_01", account_code="5200", year_month="2026-09", curr_amount=15_000_000),
+    ]
+    tools = build_qna_tools(
+        monthly_pnl=rows,
+        pnl_approval_statuses={("ORG_01", "5200", "2026-08"): ApprovalStatus.UNAPPROVED},
+    )
+    req = {"org_ids": ["ORG_01"], "year_month": "2026-09", "account_codes": ["5200"], "window_months": 3}
+
+    # 1. 미승인 열람 허용 ctx → 합산 사실과 근거 문서 모두 UNAPPROVED 표기
+    ctx_unapp = _base_ctx(
+        allowed_org_ids=frozenset({"ORG_01"}),
+        can_view_unapproved=True,
+        include_unapproved=True,
+        include_unapproved_reason="VERSION_COMPARISON",
+    )
+    res_unapp = tools["analyze_trend_and_baseline"](req, ctx_unapp)
+    assert res_unapp.status is ToolStatus.OK
+    sum_facts = [f for f in res_unapp.facts if "최근 3개월 합산 실적" in f.slot.semantic_hint]
+    assert len(sum_facts) == 1
+    assert sum_facts[0].slot.amount_krw_thousand == 37_000_000
+    assert all(f.provenance.approval_status is ApprovalStatus.UNAPPROVED for f in res_unapp.facts)
+    assert all(d.approval_status is ApprovalStatus.UNAPPROVED for d in res_unapp.evidence_docs)
+
+    # 2. 승인본 전용 ctx → 08월이 필터되어 창 불완전 → 합산 사실 없음, 당월(09월)만 APPROVED
+    ctx_approved = _base_ctx(allowed_org_ids=frozenset({"ORG_01"}))
+    res_app = tools["analyze_trend_and_baseline"](req, ctx_approved)
+    assert res_app.status is ToolStatus.OK
+    assert all("최근 3개월 합산 실적" not in f.slot.semantic_hint for f in res_app.facts)
+    assert all(f.provenance.approval_status is ApprovalStatus.APPROVED for f in res_app.facts)
