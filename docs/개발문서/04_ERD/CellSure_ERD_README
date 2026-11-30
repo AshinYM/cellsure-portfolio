@@ -482,3 +482,15 @@ Vector 검색 문서가 어느 소명 개정·산출근거·반려 사건에서 
 | 보안 | `audit_events`는 추가만 | 앱 계정에 UPDATE·DELETE 권한을 주지 않는다 |
 
 ERD 그림(`CellSure_ERD_image.png`)은 바커 표기법이다. 실선 반쪽은 반드시(필수), 점선 반쪽은 선택이며, 까마귀 발은 여러 건이다. 컬럼 앞 `#`은 식별자, `*`는 필수, `o`는 선택이다. 사용자(`app_users`)를 행위자로 참조하는 FK 12개(업로더·작성자·승인자 등)는 관계선을 생략하고 범례에 적었다. 조직 담당 배정(`organization_members`)은 업무 관계라 그렸다. 그림 파일은 `CellSure_ERD_image.png`와 같은 내용의 `CellSure_ERD_image.svg`다.
+
+
+## CELL-216 · 모바일과 A2A 대화 기록(V5)
+
+| 테이블 | 역할과 제약 |
+| --- | --- |
+| `mobile_login_codes` | 사용자별 2분짜리 일회용 코드의 해시·만료·사용 시각 |
+| `mobile_sessions` | 사용자별 30일 앱 토큰 해시·만료·폐기 시각. 토큰 해시는 UNIQUE |
+| `mobile_devices` | 앱 세션·사용자에 연결된 ANDROID 푸시 토큰. 토큰은 UNIQUE이며 마지막 등록 세션에 귀속 |
+| `agent_messages` | 버전 또는 회차 중 하나의 대화. 같은 방의 제안에 선택적으로 연결 |
+
+관계·컬럼은 [V5 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/V5__mobile_and_agent_messages.sql)과 [ERD의 V5 확장](CellSure_ERD#cell-216--flyway-v5-확장)을 따른다. 적용 전에 Infra가 캠퍼스 DB 백업을 확인한다. 기존 논리 설계 검증용 SQL과 그림은 32개 테이블 기준이며, 실제 운영 구조는 Flyway V1~V5를 사용한다.

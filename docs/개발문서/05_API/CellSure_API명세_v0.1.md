@@ -4566,3 +4566,90 @@ PingPong Agent를 12/4 캠퍼스 EKS에 실사용 수준으로 배포하기 위�
 ## 11/16 문서 정렬 이력
 
 기획서·FR v0.7.2·FN v0.7.1과 동기화했다. 제출 파일 단위 형식 오류 차단, 중복 키 비차단 확인 필요, 사용자 설정 공통 임계·MVP 예외 금액 판정을 설명에 반영했다. URL·요청/응답 필드·타입·enum·제약은 변경하지 않았다.
+
+
+## CELL-216 모바일 인증·기기·A2A 대화 계약
+
+BE #462의 구현을 대조했다. 경로는 `/api/v1` 아래이며, Android 실기기 확정·실제 푸시 수신·알림 진입은 #467에 검증 결과가 보고돼 있다. 캠퍼스 배포와 별도로 추적한다.
+
+| API ID | 메서드 | 경로 | 기능 | 인증 |
+| --- | --- | --- | --- | --- |
+| API-MO-01 | GET | `/auth/mobile/start` | 앱 로그인 시작 | 미인증 진입 |
+| API-MO-02 | POST | `/auth/mobile/token` | 앱 로그인 코드 교환 | 미인증·CSRF 제외 |
+| API-MO-03 | DELETE | `/auth/mobile/token` | 앱 로그아웃 | 앱 토큰·CSRF 제외 |
+| API-MO-04 | POST | `/auth/mobile/dev-token` | 개발용 앱 토큰 발급 | 개발 설정에서만 허용·CSRF 제외 |
+| API-MO-05 | PUT | `/devices/current` | 푸시 기기 등록 | 앱 토큰·웹 세션과 서비스 키는 403 |
+| API-MO-06 | DELETE | `/devices/current` | 푸시 기기 해제 | 앱 토큰·웹 세션과 서비스 키는 403 |
+| API-AX-12 | POST | `/agent-messages` | A2A 대화 기록 | AX 서비스 키만·사용자 대리 금지 |
+| API-AX-13 | GET | `/agent-threads` | 대화방 목록 | 웹 세션 또는 앱 토큰 |
+| API-AX-14 | GET | `/agent-threads/{kind}/{id}` | 대화방 상세 | 웹 세션 또는 앱 토큰 |
+
+### API-MO-01 앱 로그인 시작
+
+동일 브라우저 세션에 앱 로그인 표시를 남기고 /api/v1/auth/google로 302 이동한다. Google 성공은 cellsure://auth?code=일회용코드, 실패는 cellsure://auth?error=login_failed로 이동한다. 코드는 2분 동안 한 번만 사용할 수 있다.
+
+성공 상태는 HTTP 302이다.
+
+### API-MO-02 앱 로그인 코드 교환
+
+딥링크 코드를 30일 유효한 앱 토큰으로 교환한다. 누락·빈 코드는 400, 만료·재사용·틀린 코드는 401이다. 이후 Authorization: Bearer csm_…로 인증한다.
+
+요청은 OpenAPI `MobileCodeExchangeRequest`, 응답은 아래 해당 envelope를 따른다.
+
+성공 상태는 HTTP 201이며 `MobileTokenEnvelope`를 반환한다.
+
+### API-MO-03 앱 로그아웃
+
+현재 앱 세션을 폐기하고 그 세션의 기기를 해제한다. 웹 세션으로 요청하면 401이다.
+
+성공 상태는 HTTP 204이다.
+
+### API-MO-04 개발용 앱 토큰 발급
+
+CELLSURE_DEV_USER_HEADER=true일 때만 활성 사용자에게 토큰을 발급한다. 설정이 꺼져 있으면 404이다.
+
+요청은 OpenAPI `MobileDevTokenRequest`, 응답은 아래 해당 envelope를 따른다.
+
+성공 상태는 HTTP 201이며 `MobileTokenEnvelope`를 반환한다.
+
+### API-MO-05 푸시 기기 등록
+
+현재 앱 세션의 FCM 토큰을 등록한다. platform은 ANDROID이며 생략하면 ANDROID다. 같은 푸시 토큰은 마지막 등록 세션에 귀속한다.
+
+요청은 OpenAPI `MobileDeviceRequest`, 응답은 아래 해당 envelope를 따른다.
+
+성공 상태는 HTTP 204이다.
+
+### API-MO-06 푸시 기기 해제
+
+현재 앱 세션에 연결된 기기 등록을 해제한다.
+
+성공 상태는 HTTP 204이다.
+
+### API-AX-12 A2A 대화 기록
+
+X-Service-Key에 AX 키를 보낸다. X-On-Behalf-Of가 함께 오거나 알림·실행 전용 키·사람 세션이면 403이다. 버전·회차 중 정확히 하나와 같은 방의 제안만 연결한다. 대화 본문은 권한 있는 업무 화면에서만 열람한다.
+
+요청은 OpenAPI `AgentMessageCreateRequest`, 응답은 아래 해당 envelope를 따른다.
+
+성공 상태는 HTTP 201이며 `AgentMessageEnvelope`를 반환한다.
+
+### API-AX-13 대화방 목록
+
+경영기획은 전체, 조직 담당자는 활성 담당 조직의 버전 대화방을 조회한다. 회차 대화방은 경영기획만 조회한다. 역할 미지정은 빈 목록이다. 확인 대기가 있는 방을 먼저, 그다음 최신순으로 반환하며 meta.next_cursor는 null이다.
+
+성공 상태는 HTTP 200이며 `AgentThreadListEnvelope`를 반환한다.
+
+### API-AX-14 대화방 상세
+
+kind는 경로에서 소문자 version 또는 cycle이다. 열람 가능한 업무 건의 메시지를 시간순으로 반환하고, 자신이 확정할 수 있는 제안의 모든 상태를 함께 반환한다. 없는 방·허용하지 않는 회차·잘못된 kind는 404이다.
+
+성공 상태는 HTTP 200이며 `AgentThreadDetailEnvelope`를 반환한다.
+
+### API-NT-04 응답 확장
+
+`NotificationDelivery.recipient.push_tokens`는 문자열 배열이다. 해당 수신자의 유효한 앱 세션에 등록된 기기가 없으면 `[]`를 반환한다. FCM 서비스 계정은 AX 중계기가 보유한다. BE는 기기 토큰만 중계한다. 기존 수신자 필드는 유지한다.
+
+### 저장·배포 기준
+
+V5는 `mobile_login_codes`, `mobile_sessions`, `mobile_devices`, `agent_messages`를 추가한다. 코드·앱 토큰은 SHA-256 해시로만 저장하며 원문 토큰을 기록하지 않는다. V5 적용 전 Infra가 캠퍼스 DB 백업을 확인한다. 운영 스키마의 기준은 Flyway 마이그레이션이다.

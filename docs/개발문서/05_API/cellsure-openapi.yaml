@@ -6412,6 +6412,478 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /auth/mobile/start:
+    get:
+      operationId: apiMo01
+      summary: 앱 로그인 시작
+      description: 동일 브라우저 세션에 앱 로그인 표시를 남기고 /api/v1/auth/google로 302 이동한다. Google 성공은 cellsure://auth?code=일회용코드,
+        실패는 cellsure://auth?error=login_failed로 이동한다. 코드는 2분 동안 한 번만 사용할 수 있다.
+      tags:
+      - MO
+      x-api-id: API-MO-01
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 'CELL-216 구현 대조(PR #462)'
+      x-authentication: 미인증 진입
+      responses:
+        '302':
+          description: 앱 로그인 시작 성공
+          headers:
+            Location:
+              schema:
+                type: string
+              description: /api/v1/auth/google
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /auth/mobile/token:
+    post:
+      operationId: apiMo02
+      summary: 앱 로그인 코드 교환
+      description: '딥링크 코드를 30일 유효한 앱 토큰으로 교환한다. 누락·빈 코드는 400, 만료·재사용·틀린 코드는 401이다. 이후 Authorization: Bearer csm_…로
+        인증한다.'
+      tags:
+      - MO
+      x-api-id: API-MO-02
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 'CELL-216 구현 대조(PR #462)'
+      x-authentication: 미인증·CSRF 제외
+      responses:
+        '201':
+          description: 앱 로그인 코드 교환 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileTokenEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileCodeExchangeRequest'
+    delete:
+      operationId: apiMo03
+      summary: 앱 로그아웃
+      description: 현재 앱 세션을 폐기하고 그 세션의 기기를 해제한다. 웹 세션으로 요청하면 401이다.
+      tags:
+      - MO
+      x-api-id: API-MO-03
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 'CELL-216 구현 대조(PR #462)'
+      x-authentication: 앱 토큰·CSRF 제외
+      responses:
+        '204':
+          description: 앱 로그아웃 성공
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /auth/mobile/dev-token:
+    post:
+      operationId: apiMo04
+      summary: 개발용 앱 토큰 발급
+      description: CELLSURE_DEV_USER_HEADER=true일 때만 활성 사용자에게 토큰을 발급한다. 설정이 꺼져 있으면 404이다.
+      tags:
+      - MO
+      x-api-id: API-MO-04
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 'CELL-216 구현 대조(PR #462)'
+      x-authentication: 개발 설정에서만 허용·CSRF 제외
+      responses:
+        '201':
+          description: 개발용 앱 토큰 발급 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileTokenEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileDevTokenRequest'
+  /devices/current:
+    put:
+      operationId: apiMo05
+      summary: 푸시 기기 등록
+      description: 현재 앱 세션의 FCM 토큰을 등록한다. platform은 ANDROID이며 생략하면 ANDROID다. 같은 푸시 토큰은 마지막 등록 세션에 귀속한다.
+      tags:
+      - MO
+      x-api-id: API-MO-05
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 'CELL-216 구현 대조(PR #462)'
+      x-authentication: 앱 토큰·웹 세션과 서비스 키는 403
+      responses:
+        '204':
+          description: 푸시 기기 등록 성공
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileDeviceRequest'
+    delete:
+      operationId: apiMo06
+      summary: 푸시 기기 해제
+      description: 현재 앱 세션에 연결된 기기 등록을 해제한다.
+      tags:
+      - MO
+      x-api-id: API-MO-06
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 'CELL-216 구현 대조(PR #462)'
+      x-authentication: 앱 토큰·웹 세션과 서비스 키는 403
+      responses:
+        '204':
+          description: 푸시 기기 해제 성공
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /agent-messages:
+    post:
+      operationId: apiAx12
+      summary: A2A 대화 기록
+      description: X-Service-Key에 AX 키를 보낸다. X-On-Behalf-Of가 함께 오거나 알림·실행 전용 키·사람 세션이면 403이다. 버전·회차 중 정확히 하나와 같은 방의
+        제안만 연결한다. 대화 본문은 권한 있는 업무 화면에서만 열람한다.
+      tags:
+      - AX
+      x-api-id: API-AX-12
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 'CELL-216 구현 대조(PR #462)'
+      x-authentication: AX 서비스 키만·사용자 대리 금지
+      responses:
+        '201':
+          description: A2A 대화 기록 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessageEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMessageCreateRequest'
+  /agent-threads:
+    get:
+      operationId: apiAx13
+      summary: 대화방 목록
+      description: 경영기획은 전체, 조직 담당자는 활성 담당 조직의 버전 대화방을 조회한다. 회차 대화방은 경영기획만 조회한다. 역할 미지정은 빈 목록이다. 확인 대기가 있는 방을 먼저,
+        그다음 최신순으로 반환하며 meta.next_cursor는 null이다.
+      tags:
+      - AX
+      x-api-id: API-AX-13
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 'CELL-216 구현 대조(PR #462)'
+      x-authentication: 웹 세션 또는 앱 토큰
+      responses:
+        '200':
+          description: 대화방 목록 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentThreadListEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /agent-threads/{kind}/{id}:
+    get:
+      operationId: apiAx14
+      summary: 대화방 상세
+      description: kind는 경로에서 소문자 version 또는 cycle이다. 열람 가능한 업무 건의 메시지를 시간순으로 반환하고, 자신이 확정할 수 있는 제안의 모든 상태를 함께 반환한다.
+        없는 방·허용하지 않는 회차·잘못된 kind는 404이다.
+      tags:
+      - AX
+      x-api-id: API-AX-14
+      x-mvp-stage: 고도화
+      x-owner: BE2
+      x-decision-status: 'CELL-216 구현 대조(PR #462)'
+      x-authentication: 웹 세션 또는 앱 토큰
+      responses:
+        '200':
+          description: 대화방 상세 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentThreadDetailEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - version
+          - cycle
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]+$
 components:
   schemas:
     Organization:
@@ -10166,6 +10638,7 @@ components:
           required:
           - app_user_id
           - email
+          - push_tokens
           properties:
             app_user_id:
               type: string
@@ -10179,6 +10652,11 @@ components:
               - string
               - 'null'
               x-erd: app_users.app_user_display_name
+            push_tokens:
+              type: array
+              description: 유효한 앱 세션에 등록된 수신자의 FCM 토큰. 기기가 없으면 빈 배열이다.
+              items:
+                type: string
     NotificationDeliveryResultRequest:
       type: object
       required:
@@ -11159,6 +11637,294 @@ components:
       - data
       - error
       - meta
+    MobileCodeExchangeRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+      required:
+      - code
+    MobileDevTokenRequest:
+      type: object
+      properties:
+        app_user_id:
+          type: string
+          pattern: ^[0-9]+$
+      required:
+      - app_user_id
+    MobileDeviceRequest:
+      type: object
+      properties:
+        push_token:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        platform:
+          type: string
+          enum:
+          - ANDROID
+          default: ANDROID
+      required:
+      - push_token
+    MobileToken:
+      type: object
+      properties:
+        mobile_token:
+          type: string
+          description: Bearer 인증용 앱 토큰. 응답에서 한 번만 제공하며 서버에는 SHA-256 해시만 저장한다.
+        mobile_token_expires_at:
+          type: string
+          format: date-time
+        app_user_id:
+          type: string
+          pattern: ^[0-9]+$
+      required:
+      - mobile_token
+      - mobile_token_expires_at
+      - app_user_id
+    AgentMessageCreateRequest:
+      type: object
+      properties:
+        document_version_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        collection_cycle_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        agent_proposal_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        from_agent:
+          type: string
+          minLength: 1
+          maxLength: 100
+        to_agent:
+          type: string
+          minLength: 1
+          maxLength: 100
+        message_kind:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{0,63}$
+        message_text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        a2a_task_id:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+      required:
+      - from_agent
+      - to_agent
+      - message_kind
+      - message_text
+      description: document_version_id와 collection_cycle_id 중 정확히 하나만 지정한다. agent_proposal_id는 같은 버전·회차의 제안이어야 한다.
+    AgentMessage:
+      type: object
+      properties:
+        agent_message_id:
+          type: string
+          pattern: ^[0-9]+$
+        document_version_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        collection_cycle_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        agent_proposal_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        agent_message_from_agent:
+          type: string
+        agent_message_to_agent:
+          type: string
+        agent_message_kind:
+          type: string
+        agent_message_text:
+          type: string
+        agent_message_a2a_task_id:
+          type:
+          - string
+          - 'null'
+        agent_message_created_at:
+          type: string
+          format: date-time
+      required:
+      - agent_message_id
+      - document_version_id
+      - collection_cycle_id
+      - agent_proposal_id
+      - agent_message_from_agent
+      - agent_message_to_agent
+      - agent_message_kind
+      - agent_message_text
+      - agent_message_a2a_task_id
+      - agent_message_created_at
+    AgentThread:
+      type: object
+      properties:
+        thread_kind:
+          type: string
+          enum:
+          - VERSION
+          - CYCLE
+        document_version_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        collection_cycle_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]+$
+        organization_name:
+          type:
+          - string
+          - 'null'
+        ledger_name:
+          type:
+          - string
+          - 'null'
+        document_version_version_no:
+          type:
+          - integer
+          - 'null'
+        collection_cycle_planning_year:
+          type:
+          - integer
+          - 'null'
+        collection_cycle_collection_month:
+          type:
+          - string
+          - 'null'
+          format: date
+        last_text:
+          type:
+          - string
+          - 'null'
+        last_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        pending_count:
+          type: integer
+          minimum: 0
+      required:
+      - thread_kind
+      - document_version_id
+      - collection_cycle_id
+      - organization_name
+      - ledger_name
+      - document_version_version_no
+      - collection_cycle_planning_year
+      - collection_cycle_collection_month
+      - last_text
+      - last_at
+      - pending_count
+    AgentThreadDetail:
+      type: object
+      properties:
+        thread:
+          $ref: '#/components/schemas/AgentThread'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMessage'
+        proposals:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProposal'
+      required:
+      - thread
+      - messages
+      - proposals
+    MobileTokenEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/MobileToken'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+    AgentMessageEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/AgentMessage'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+    AgentThreadDetailEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/AgentThreadDetail'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+    AgentThreadListEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentThread'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+
   responses:
     INVALID_REQUEST:
       description: 타입·필수·참조 조합 오류
