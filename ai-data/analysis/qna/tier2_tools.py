@@ -15,6 +15,7 @@ from typing import Any
 
 from contracts import ApprovalStatus, ExplanationDoc, MonthlyPnl, ReportRPrime, SheetType
 from gap_ranker_contrib import shift_month
+from llm_client import LLMBudgetExceeded
 from qna.auth_filter import (
     AuthDecision,
     authorize_tool_access,
@@ -201,6 +202,8 @@ def _handle_search_explanations_and_issues(
                 bundle, query_text=query_text, org_ids=decision.org_ids,
                 start_ym=start_ym, end_ym=end_ym, account_codes=account_codes, top_k=top_k, ctx=ctx,
             )
+    except LLMBudgetExceeded:
+        raise
     except Exception as exc:
         logger.warning("search_explanations_and_issues failed: %s", type(exc).__name__)
         return ToolExecutionResult(status=ToolStatus.TOOL_TIMEOUT_OR_ERROR, error_code="SEARCH_EXECUTION_ERROR", message="소명 검색 중 오류가 발생했습니다.")
@@ -322,6 +325,8 @@ def _invoke_r_prime_builder(
         return ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND, error_code="EXPLANATION_NOT_FOUND", message="검증 대상 소명 문서를 찾을 수 없습니다.")
     except NotImplementedError:
         return ToolExecutionResult(status=ToolStatus.TOOL_TIMEOUT_OR_ERROR, error_code="R_PRIME_NOT_IMPLEMENTED", message="소명 정합성 검증 빌더가 아직 연결되지 않았습니다.")
+    except LLMBudgetExceeded:
+        raise
     except Exception as exc:
         logger.warning("reconcile_explanation_and_classify failed: %s", type(exc).__name__)
         return ToolExecutionResult(status=ToolStatus.TOOL_TIMEOUT_OR_ERROR, error_code="R_PRIME_EXECUTION_ERROR", message="소명 정합성 검증 실행 중 오류가 발생했습니다.")
