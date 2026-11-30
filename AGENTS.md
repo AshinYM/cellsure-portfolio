@@ -106,9 +106,10 @@ gh api repos/SKALA4-YS/CELLSURE/actions/cache/usage
 | `backend.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `be/**`, `infra/containers/backend.Dockerfile`, `infra/scripts/build_backend.py`, `infra/scripts/tests/test_build_backend.py`, `.github/workflows/backend.yml` 변경 |
 | `frontend.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `design-fe/**`, `infra/scripts/build_frontend.py`, `.github/workflows/frontend.yml` 변경 |
 | `infra.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `infra/**`, `.github/workflows/infra.yml`, `.gitignore` 변경 |
+| `mobile.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `mobile/**`, `.github/workflows/mobile.yml` 변경 |
 | `hello-deploy.yml` | `chore/CELL-23-cloud-onboarding` push 중 `infra/containers/hello/**`, `.github/workflows/hello-deploy.yml` 변경 |
 
-네 워크플로 모두 `workflow_dispatch` 수동 실행을 지원합니다. `hello-deploy.yml`의 배포 job은 수동 실행도 `chore/CELL-23-cloud-onboarding` 브랜치에서만 실행됩니다. 실행 전 사용량·저장량 고지는 수동 실행에도 적용합니다.
+다섯 워크플로 모두 `workflow_dispatch` 수동 실행을 지원합니다. `hello-deploy.yml`의 배포 job은 수동 실행도 `chore/CELL-23-cloud-onboarding` 브랜치에서만 실행됩니다. 실행 전 사용량·저장량 고지는 수동 실행에도 적용합니다.
 
 CI가 필요 없는 변경이면 커밋 메시지 **본문**에 `[skip ci]`를 넣을지 제안합니다(제목 50자 규칙 때문에 제목에는 넣지 않습니다).
 
