@@ -31,7 +31,7 @@ def notify_reason_submitted(document_version_id, gap_reason_id=None, note=None, 
         a2a.text_part(f"{department or '부서'}: 버전 {document_version_id}에 소명을 제출했습니다. 검토 부탁드립니다."),
         a2a.data_part({"event": "REASON_SUBMITTED", "document_version_id": str(document_version_id),
                        "gap_reason_id": gap_reason_id, "note": note, "department": department}),
-    ])
+    ], sender=f"CellSure 부서 Agent · {department}" if department else "CellSure 부서 Agent")
 
 
 def main():

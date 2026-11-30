@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 마감 회차 쓰기 차단(PingPong 계약 B). 회차 행만 공유 잠금한다(for share of c). -->
+<mapper namespace="com.g1_3.cellsure.domain.cycle.repository.CycleLockRepository">
+
+    <select id="lockStatus" resultType="string" flushCache="true" useCache="false">
+        select c.collection_cycle_status from collection_cycles c
+        where c.collection_cycle_id = #{cycleId}
+        for share of c
+    </select>
+
+    <select id="lockStatusByTarget" resultType="string" flushCache="true" useCache="false">
+        select c.collection_cycle_status from cycle_targets t
+        join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
+        where t.cycle_target_id = #{cycleTargetId}
+        for share of c
+    </select>
+
+    <select id="lockStatusByVersion" resultType="string" flushCache="true" useCache="false">
+        select c.collection_cycle_status from document_versions v
+        join cycle_targets t on t.cycle_target_id = v.cycle_target_id
+        join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
+        where v.document_version_id = #{documentVersionId}
+        for share of c
+    </select>
+
+    <select id="lockStatusByReason" resultType="string" flushCache="true" useCache="false">
+        select c.collection_cycle_status from gap_reasons r
+        join document_versions v on v.document_version_id = r.document_version_id
+        join cycle_targets t on t.cycle_target_id = v.cycle_target_id
+        join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
+        where r.gap_reason_id = #{gapReasonId}
+        for share of c
+    </select>
+</mapper>

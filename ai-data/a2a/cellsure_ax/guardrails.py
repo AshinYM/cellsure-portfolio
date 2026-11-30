@@ -10,6 +10,12 @@ import re
 
 # 제안 도구는 이름이 propose_로 시작한다(MCP 서버 규칙). 목록을 손으로 두면 새 도구를 빠뜨린다
 # (화이트보드 4 시연에서 propose_aggregate_decision을 빠뜨려 실제 제안을 '없음'으로 봤다).
+def quoted_data(tag, text):
+    """인용 데이터 속 태그가 신뢰 경계를 닫지 않도록 유니코드 이스케이프로 표시한다."""
+    safe = text.replace("<", r"\u003c").replace(">", r"\u003e")
+    return f"<{tag}>\n{safe}\n</{tag}>"
+
+
 def is_propose_tool(name):
     return name.startswith("propose_")
 

@@ -3,6 +3,7 @@ package com.g1_3.cellsure.domain.version.repository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +24,13 @@ public interface ParsedDataQueryRepository {
 
     /** 버전을 다시 파싱했을 수 있어서 가장 최근에 성공한 실행을 쓴다. */
     Optional<Long> findLatestSucceededParseRunId(@Param("documentVersionId") Long documentVersionId);
+
+    /** 여러 버전의 가장 최근 성공 실행. 성공한 실행이 없는 버전은 빠진다. 빈 목록은 넘기지 않는다. */
+    List<VersionParseRun> findLatestSucceededParseRunIds(
+            @Param("documentVersionIds") Collection<Long> documentVersionIds);
+
+    record VersionParseRun(Long documentVersionId, Long parseRunId) {
+    }
 
     Optional<ParseRunResponse> findParseRun(@Param("parseRunId") Long parseRunId);
 

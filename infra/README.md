@@ -68,13 +68,15 @@ python3 infra/scripts/verify_java_runtime.py
 
 `infra/k8s/backend.yaml.example`은 검토용이며 실제 클러스터에 적용하지 않았습니다. namespace/image와 제공 환경의 quota·네트워크·서비스 계정 정책을 확인한 뒤 사용합니다.
 
-11/16에 RDS·S3 설정과 Google OAuth Secret 참조를 준비했습니다. 11/25 GitHub Actions의 ECR 게시와 EKS 롤아웃, RDS 읽기 전용 점검의 Flyway V1·V2 적용을 확인했습니다. 이후 main에 추가된 V3(Agent 제안 저장, CELL-200)의 캠퍼스 적용은 확인이 필요합니다. 첫 로그인·조직 키 수령 뒤의 캠퍼스 백업·별도 최초 등록, 합성 원본 업로드와 Pod 교체 뒤 다운로드는 CELL-149·170에서 확인합니다. [RDS·S3 연결 안내](docs/cloud-connections.md) · [Google 로그인 설정](docs/google-oauth.md)을 확인합니다.
+11/16에 RDS·S3 설정과 Google OAuth Secret 참조를 준비했습니다. 11/25 GitHub Actions의 ECR 게시와 EKS 롤아웃, RDS 읽기 전용 점검의 Flyway V1·V2 적용을 확인했습니다. 11/26 같은 읽기 전용 점검([run 45730478368](https://github.com/SKALA4-YS/CELLSURE/actions/runs/45730478368), #382)에서 V3(Agent 제안 저장, CELL-200)까지 V1~V3 적용 성공을 확인했습니다. 첫 로그인·조직 키 수령 뒤의 캠퍼스 백업·별도 최초 등록, 합성 원본 업로드와 Pod 교체 뒤 다운로드는 CELL-149·170에서 확인합니다. [RDS·S3 연결 안내](docs/cloud-connections.md) · [Google 로그인 설정](docs/google-oauth.md)을 확인합니다.
 
 원본 파일은 S3 보관 방향입니다. 실제 클러스터 접속 파일·클라우드 키·비밀값은 저장소에 넣지 않습니다. 비밀값이 없는 설정 예시와 실제 설정을 구분합니다.
 
 ## 제품 배포 준비
 
 [FE·BE 배포 검토 예시](k8s/product/README.md)에 프론트 Nginx 런타임, `/`·`/api` 경로와 기존 Secret 연결, 이미지·RDS·S3 검증 후 기동할 순서를 정리했습니다. 예시의 복제본 수는0이며 실제 기동 전에 이미지 digest·마이그레이션·원본 저장 조건을 확인합니다. 로컬에서 실제 API용 프론트 이미지를 만들려면 `python3 infra/scripts/build_frontend.py --image-tag cellsure-frontend:local`을 실행합니다. 이 명령은 테스트·운영 빌드·로컬 이미지 생성까지 수행합니다.
+
+AX(PingPong Agent) 이미지와 EKS 배포물은 [AX 배포 준비](k8s/product/ax/README.md)에 있고 `python3 infra/scripts/build_a2a.py --tag cellsure-ax:local`로 로컬 이미지를 만든다(푸시·적용 없음, 11/27).
 
 [제품 이미지 CI·ECR 안내](docs/product-images.md)에서 캠퍼스 러너 설정과 태그·digest 확인 방법을 볼 수 있습니다. 적용과 운영 확인은 [배포 점검 절차](docs/deployment-operations.md)를 따릅니다.
 

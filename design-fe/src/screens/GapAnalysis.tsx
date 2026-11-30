@@ -214,14 +214,13 @@ export function GapAnalysis() {
   )
 }
 
-function GapAnalysisWorkspace({ cycleId }: { cycleId: string }) {
-  // 조건과 고른 칸을 주소에 둔다. 검토 화면에 다녀와도 보던 목록과 칸이 그대로다.
+/** 조건과 고른 칸을 주소에 둔다. 검토 화면에 다녀와도 보던 목록과 칸이 그대로다. */
+function useGapQuery() {
   const [params, setParams] = useSearchParams()
   const query: Query = {
     organizationId: params.get('org') ?? '', kind: params.get('kind') ?? '', basis: params.get('basis') ?? '',
     month: params.get('month') ?? '',
   }
-  const selectedId = params.get('gap') ?? ''
   const update = (changes: Record<string, string>) => setParams((previous) => {
     const next = new URLSearchParams(previous)
     for (const [key, value] of Object.entries(changes)) (value ? next.set(key, value) : next.delete(key))
@@ -229,6 +228,11 @@ function GapAnalysisWorkspace({ cycleId }: { cycleId: string }) {
   }, { replace: true })
   const setQuery = (next: Query) => update({ org: next.organizationId, kind: next.kind, basis: next.basis, month: next.month, gap: '' })
   const setSelectedId = (id: string) => update({ gap: id })
+  return { params, query, selectedId: params.get('gap') ?? '', setQuery, setSelectedId }
+}
+
+function GapAnalysisWorkspace({ cycleId }: { cycleId: string }) {
+  const { params, query, selectedId, setQuery, setSelectedId } = useGapQuery()
   const overview = useAsync(() => api.gapAnalysis({
     collection_cycle_id: cycleId, organization_id: query.organizationId, period_month: query.month,
     comparison_kind: query.kind, comparison_basis: query.basis,

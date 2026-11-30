@@ -45,7 +45,7 @@ test('경영기획이 소명이 늦은 조직에 Ping을 보낸다', async () =>
   fireEvent.click(await screen.findByRole('button', { name: '소명 요청 Ping' }))
   fireEvent.click(within(screen.getByRole('dialog', { hidden: true })).getByRole('button', { name: 'Ping 보내기', hidden: true }))
 
-  expect(await screen.findByText('ORG-A 책임 정·부 2명에게 Ping을 보냈습니다.')).toBeTruthy()
+  expect(await screen.findByText('ORG-A 책임 정·부 2명에게 Ping 발송을 요청했습니다. 실제 전달은 알림 Agent가 처리합니다.')).toBeTruthy()
   expect(server.db.notifications.length).toBe(before + 2)
 })
 
@@ -76,15 +76,15 @@ test('소명할 갭이 없는 반려 행은 새 버전 올리기만 준다', asy
   expect(within(row).getByRole('link', { name: '새 버전 올리기' })).toBeTruthy()
 })
 
-test('경영기획이 직접 올린 파일에는 수동 Ping 단추가 꺼지고 이유를 보인다', async () => {
+test('경영기획이 직접 올린 파일도 자동 Ping처럼 수동 Ping을 보낼 수 있다', async () => {
   const server = installMockServer()
   const id = versionId(server, 'led-a', 3)
   server.db.versions = server.db.versions.map((v) => (v.document_version_id === id ? { ...v, app_user_id: 'u-p1' } : v))
   renderApp('/submissions', 'u-p1', server)
 
   const ping = await screen.findByRole('button', { name: '소명 요청 Ping' }) as HTMLButtonElement
-  expect(ping.disabled).toBe(true)
-  expect(within(rowOf('ORG-A')).getByText(/본인이 올린 파일은 Ping을 보낼 수 없습니다/)).toBeTruthy()
+  expect(ping.disabled).toBe(false)
+  expect(within(rowOf('ORG-A')).queryByText(/본인이 올린 파일은 Ping을 보낼 수 없습니다/)).toBeNull()
 })
 
 test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될 버전을 미리 알린다', async () => {
@@ -421,6 +421,21 @@ test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy()
 })
 
+test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 그대로 남는다', async () => {
+  renderApp('/aggregates')
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  select('계정', '광고선전비')
+
+  fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '-40' } })
+  fireEvent.change(screen.getByLabelText('근거'), { target: { value: '추가 유보' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
+  await screen.findByText(/Contingency를 반영했습니다/)
+
+  await waitFor(() => expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy())
+  expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('광고선전비')
+})
+
 test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 새 개정으로 보낸다', async () => {
   renderApp('/aggregates')
   await screen.findByRole('rowheader', { name: 'ORG-A' })
@@ -601,12 +616,61 @@ test('Ping 수신자와 리마인드 일수를 저장한다', async () => {
 
   expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
   expect(server.db.memberships.find((m) => m.app_user_id === 'u-b2')?.organization_member_receive_ping).toBe(false)
-  // BE처럼 새 정책 개정(다음 회차)에 저장하고 현재 회차 정책은 그대로 둔다.
-  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toMatchObject({ remind_after_days: 3 })
-  expect(server.db.policies[0].gap_policy_ping_rules).not.toMatchObject({ remind_after_days: 3 })
-  // 다시 불러와도 입력란은 저장한 다음 회차 값을 보이고, 현재 회차 값은 따로 적는다.
+  // 리마인드 일수는 새 정책 개정으로 저장되고 BE가 1시간 안에 열린 회차에 적용한다(CELL-204).
+  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toMatchObject({ remind_after_days: 3, remind_before_due_days: 5 })
+  // 다시 불러오면 입력란과 "현재 리마인드"가 모두 최신 정책 값이다.
   await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3'))
-  expect(screen.getByText(/현재 회차 리마인드/)).toBeTruthy()
+  expect(screen.getByText(/현재 리마인드: Ping 뒤 3일 · 마감 5일 전/)).toBeTruthy()
+  expect(screen.getByText(/저장하면 1시간 안에 열린 회차에 적용됩니다/)).toBeTruthy()
+})
+
+test('리마인드 칸을 비우면 그 키를 보내지 않아 그 리마인드를 끈다', async () => {
+  const server = renderApp('/settings')
+
+  fireEvent.change(await screen.findByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
+
+  expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
+  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: 5 })
+  await waitFor(() => expect(screen.getByText(/현재 리마인드: Ping 뒤 5일 · 마감 전 꺼짐/)).toBeTruthy())
+})
+
+test('리마인드 일수는 쉼표로 여러 개를 저장하고 다시 불러와 보인다(CELL-206)', async () => {
+  const server = renderApp('/settings')
+
+  fireEvent.change(await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '7, 3' } })
+  fireEvent.change(screen.getByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '5' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
+
+  expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
+  // 여러 개는 목록으로, 하나는 기존처럼 정수로 보낸다.
+  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: [3, 7], remind_before_due_days: 5 })
+  await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3, 7'))
+  expect(screen.getByText(/현재 리마인드: Ping 뒤 3일·7일 · 마감 5일 전/)).toBeTruthy()
+})
+
+test('서버에 목록으로 저장된 리마인드 일수를 입력란과 현재 값에 보인다', async () => {
+  const server = renderApp('/settings')
+  server.db.policies = server.db.policies.map((p) => ({ ...p, gap_policy_ping_rules: { remind_after_days: [2, 4], remind_before_due_days: [1, 3, 10] } }))
+
+  expect(await screen.findByText(/현재 리마인드: Ping 뒤 2일·4일 · 마감 1일·3일·10일 전/)).toBeTruthy()
+  expect((screen.getByLabelText('정산 마감 며칠 전 리마인드(일)') as HTMLInputElement).value).toBe('1, 3, 10')
+})
+
+test('리마인드 일수는 0~60 정수를 중복 없이 7개까지만 저장할 수 있다', async () => {
+  renderApp('/settings')
+  const input = await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)')
+  const save = screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement
+  const saveEnabled = (value: string) => { fireEvent.change(input, { target: { value } }); return !save.disabled }
+
+  expect(saveEnabled('1.5')).toBe(false)
+  expect(saveEnabled('3, 3')).toBe(false)
+  expect(saveEnabled('61')).toBe(false)
+  expect(saveEnabled('1,2,3,4,5,6,7,8')).toBe(false)
+  expect(screen.getByRole('alert').textContent).toContain('7개')
+  expect(saveEnabled('0')).toBe(true)
+  expect(saveEnabled('1,2,3,4,5,6,7')).toBe(true)
+  expect(saveEnabled('')).toBe(true)
 })
 
 test('갭 기준은 두 칸을 모두 비우면 저장할 수 없다', async () => {
@@ -656,7 +720,7 @@ test('Google로 로그인은 백엔드의 로그인 시작 주소로 간다', as
   localStorage.setItem(MOCK_USER_KEY, 'nobody')
   render(<SessionProvider><p>업무 화면</p></SessionProvider>)
 
-  expect((await screen.findByRole('link', { name: 'Google로 로그인' })).getAttribute('href')).toBe('/api/v1/auth/google')
+  expect((await screen.findByRole('link', { name: 'Google로 로그인' })).getAttribute('href')).toBe('/api/v1/auth/google?return_to=%2F')
   expect(screen.queryByLabelText('목 사용자 전환')).toBeNull()
 })
 
@@ -710,12 +774,12 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
   fireEvent.click(screen.getByLabelText('조직 담당자'))
   select('담당 조직 추가', 'org-d')
   fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))
-  select('ORG-D 책임 구분', 'SECONDARY')
+  select('ORG-D 책임 구분', 'BACKUP')
   fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
 
   expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
   expect(server.db.users.find((u) => u.app_user_id === 'u-n1')?.app_user_role).toBe('ORG_MEMBER')
-  expect(server.db.memberships.find((m) => m.app_user_id === 'u-n1')).toMatchObject({ organization_id: 'org-d', organization_member_responsibility: 'SECONDARY' })
+  expect(server.db.memberships.find((m) => m.app_user_id === 'u-n1')).toMatchObject({ organization_id: 'org-d', organization_member_responsibility: 'BACKUP' })
   await waitFor(() => expect(within(rowOf('신규 사용자1')).getByText('ORG-D (책임 부)')).toBeTruthy())
 
   // 다른 화면도 새로 고치지 않고 바뀐 배정을 안다.
@@ -731,7 +795,7 @@ test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진�
   fireEvent.click(screen.getByLabelText('조직 담당자'))
   select('담당 조직 추가', 'org-a')
   fireEvent.click(screen.getByRole('button', { name: '담당 조직에 추가' }))
-  select('ORG-A 책임 구분', 'SECONDARY')
+  select('ORG-A 책임 구분', 'BACKUP')
   fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
   expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
 
@@ -755,11 +819,11 @@ test('배정 변경이 409면 서버 안내를 그대로 표시하고 바꾼 입
   })
   try {
     fireEvent.click(await screen.findByRole('button', { name: '담당자A1' }))
-    select('ORG-A 책임 구분', 'SECONDARY')
+    select('ORG-A 책임 구분', 'BACKUP')
     fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
 
     expect((await screen.findByRole('alert')).textContent).toBe(message)
-    expect((screen.getByLabelText('ORG-A 책임 구분') as HTMLSelectElement).value).toBe('SECONDARY')
+    expect((screen.getByLabelText('ORG-A 책임 구분') as HTMLSelectElement).value).toBe('BACKUP')
     expect(within(rowOf('담당자A1')).getByText('ORG-A (책임 정)')).toBeTruthy()
   } finally {
     conflict.mockRestore()
@@ -807,11 +871,11 @@ test('조직 담당자는 사용자 관리를 볼 수 없다', async () => {
   expect(screen.queryByRole('link', { name: '사용자 관리' })).toBeNull()
 })
 
-test('운영 환경에서 Agent 준비 화면 주소는 열리지 않는다', async () => {
+test('운영 환경에서도 조직 담당자가 Agent 화면을 열 수 있다', async () => {
   vi.stubEnv('DEV', false)
   try {
-    renderApp('/agent')
-    expect(await screen.findByText('없는 화면입니다')).toBeTruthy()
+    renderApp('/agent', 'u-a1')
+    expect(await screen.findByRole('heading', { name: 'Agent' })).toBeTruthy()
   } finally {
     vi.unstubAllEnvs()
   }

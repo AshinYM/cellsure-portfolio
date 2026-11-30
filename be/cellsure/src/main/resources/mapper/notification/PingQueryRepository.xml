@@ -3,18 +3,22 @@
 <!-- Ping·리마인드 판단에 필요한 갭·소명·회차 조회 -->
 <mapper namespace="com.g1_3.cellsure.domain.notification.repository.PingQueryRepository">
 
-    <select id="hasExceedingGap" resultType="_boolean">
-        select exists (
-            select 1 from gap_cells g
-            join gap_comparisons m on m.gap_comparison_id = g.gap_comparison_id
-            join parse_runs p on p.parse_run_id = m.current_parse_run_id
-            where p.document_version_id = #{documentVersionId} and g.gap_cell_exceeds_threshold)
+    <!-- 자동 Ping(GapCalculationService)은 계획 대비 → 직전 승인 대비 순으로 만든 비교 중 먼저 기준을 넘은 것을 남긴다. 같은 순서(id 오름차순) -->
+    <select id="findFirstExceedingComparisonId" resultType="long">
+        select m.gap_comparison_id from gap_comparisons m
+        join parse_runs p on p.parse_run_id = m.current_parse_run_id
+        where p.document_version_id = #{documentVersionId}
+          and exists (select 1 from gap_cells g where g.gap_comparison_id = m.gap_comparison_id and g.gap_cell_exceeds_threshold)
+        order by m.gap_comparison_id
+        limit 1
     </select>
 
     <select id="findReminderCandidates"
             resultType="com.g1_3.cellsure.domain.notification.repository.PingQueryRepository$ReminderCandidate">
         select v.document_version_id, l.ledger_id, l.organization_id, c.collection_cycle_due_at as due_at,
-               p.gap_policy_ping_rules::text as ping_rules,
+               <!-- 리마인드 일수는 회차 정책이 아니라 최신 정책에서 읽는다. 설정 화면 저장이 바로 적용된다(CELL-204) -->
+               (select lp.gap_policy_ping_rules::text from gap_policies lp
+                order by lp.gap_policy_revision_no desc limit 1) as ping_rules,
                (select min(n.notification_scheduled_at) from notifications n
                 where n.document_version_id = v.document_version_id and n.notification_kind = 'PING')
                    as first_ping_at
@@ -22,7 +26,6 @@
         join ledgers l on l.ledger_id = v.ledger_id
         join cycle_targets t on t.cycle_target_id = v.cycle_target_id
         join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
-        join gap_policies p on p.gap_policy_id = c.gap_policy_id
         where v.document_version_workflow_status = 'PENDING_REVIEW'
           and c.collection_cycle_status = 'OPEN'
           and exists (select 1 from notifications n

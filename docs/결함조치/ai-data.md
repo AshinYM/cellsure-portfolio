@@ -72,6 +72,56 @@
 - 실제 해결방법: 위 기준으로 변경. 직전 회계연도 10~12월은 창 밖이어도 그 계정의 전체 이력에서 찾고, 조건이 안 맞으면 `None`(판단 불가)으로 둠. 롤링 창에서 연도를 섞어 진단하지 않는지 확인하는 테스트 1건 추가, 기존 계절 진단 테스트는 회계연도 전체 창(2025-10~2026-12 데이터, `end_month=2026-12`)으로 변경
 - 검증 결과: 위와 같음(PR #425 기준 406 passed). 회계연도 전체 창에서 Q4 비중 +9.1%p, 12월/1~11월 평균 1.86, 1월/직전 10~12월 평균 0.45를 손계산과 대조함
 
+## 2026-11-25 · AI/Data · 사내 MCP 사용자 찾기가 BE /users 응답 모양을 잘못 읽음
+- 관련 ID: CELL-180, API-AUTH-04, 커밋 c6abdb5 (소급 기록, 출처: 커밋 c6abdb5)
+- 발생 현상: BE `/users`는 항목마다 `{user, memberships}`를 돌려주는데 `UserDirectory`가 평평한 사용자 목록으로 읽음. 그대로 쓰면 이메일 키가 하나도 만들어지지 않아 모든 사람이 '활성 사용자가 아님'으로 판정될 수 있었음. 시험의 가짜 BE도 같은 잘못된 모양이라 시험이 통과해 놓침
+- 대상: `ai-data/a2a/cellsure_ax/intranet_auth.py`(`UserDirectory._refresh`), `ai-data/a2a/tests/test_intranet_mcp.py`(`FakeApi.get`)
+- 목적: 사내 MCP가 요청자 이메일로 BE 사용자를 찾아 활성 여부를 확인
+- 원래 의도한 결과: BE 실제 응답에서 활성 사용자가 이메일로 조회됨
+- 해결방법 제안: 실제 응답 모양에 맞춰 항목의 `user`를 꺼내 읽고, 시험의 가짜도 실제 모양으로 바꿈
+- 실제 해결방법: 제안대로 `[item["user"] for item in ...]`로 읽고, `FakeApi.get`이 `{"user": u, "memberships": []}`를 돌려주게 바꿈
+- 검증 결과: 커밋 메시지·diff 기준 소급 기록이며 이번에 재실행하지 않음. a2a 의존성(`ai-data/a2a/requirements.txt`) 미설치 환경에서 `tests.test_gateway tests.test_intranet_mcp` 일부 모듈이 import 오류라 통과로 적지 않음
+
+## 2026-11-25 · AI/Data · Gateway가 로컬 모델 없음 거절(503)을 클라이언트가 세 번 재시도
+- 관련 ID: CELL-180, 커밋 60f6020 (소급 기록, 출처: 커밋 60f6020)
+- 발생 현상: 실데이터 요청인데 로컬 모델이 설정되지 않으면 Gateway가 503으로 거절함. OpenAI 클라이언트가 5xx를 자동으로 두 번 더 보내 같은 거절을 세 번 받았고 호출 기록도 세 줄 남음
+- 대상: `ai-data/a2a/cellsure_ax/gateway.py`(`Gateway._error`와 로컬 모델 없음 분기), `ai-data/a2a/tests/test_gateway.py`
+- 목적: 실데이터는 로컬 모델로만 보내고, 없으면 거절
+- 원래 의도한 결과: 설정이 바뀌기 전에는 결과가 같으므로 거절을 한 번만 받고 기록도 한 줄
+- 해결방법 제안: 응답에 `x-should-retry: false` 헤더를 붙여 클라이언트 자동 재시도를 끔
+- 실제 해결방법: `_error`에 `headers` 인자를 더하고 로컬 모델 없음 거절에만 `x-should-retry: false`를 붙임. 테스트에 헤더 단정 1건 추가
+- 검증 결과: 커밋 메시지 기준 실제 클라이언트로 요청 수 3 → 1을 확인했다고 기록됨. 이번에 재실행하지 않음(a2a 의존성 미설치로 위 항목과 같은 이유)
+
+## 2026-11-27 · PM · CELL-180 소급 기록(60f6020)의 대상 분기와 검증 보완
+- 관련 ID: CELL-180, 커밋 60f6020, PR #383·#432 (정정 기록)
+- 발생 현상: 11/27 #432로 추가한 60f6020 소급 기록이 "로컬 모델 없음 분기"를 대상으로 적었으나, #383(11/25 OpenAI 통일)에서 로컬 모델 경로가 없어져 지금 코드의 해당 분기는 "가명화 외부 허용이 꺼진 실데이터 거절(503 real_data_not_allowed)"이다. 검증 결과도 커밋 메시지를 옮긴 것이었다
+- 대상: `ai-data/a2a/cellsure_ax/gateway.py`(`real_data_not_allowed`·`mask_incomplete` 거절), `ai-data/a2a/tests/test_gateway.py`
+- 목적: 소급 기록이 현재 코드와 맞고, 검증 결과가 실제 실행에 근거하게 한다
+- 원래 의도한 결과: 클라이언트가 같은 거절을 자동 재시도하지 않는다(`x-should-retry: false`)
+- 해결방법 제안: 기존 기록은 두고 정정 기록을 덧붙이며, 현재 테스트를 다시 실행한다
+- 실제 해결방법: 현재 `gateway.py`에서 두 거절 분기 모두 `x-should-retry: false`를 붙이는 것을 확인했다. 코드 변경 없음
+- 검증 결과: 2026-11-27 `ai-data/a2a`에서 `python -m unittest tests.test_gateway` 6건 통과(헤더 단정 포함). 실제 OpenAI 클라이언트로 요청 수를 다시 세지는 않았다
+
+## 2026-11-27 · AI/Data · 집계 보류 알림의 링크가 FE에 없는 주소(/cycles/{회차})를 가리킴
+- 관련 ID: UI-16 계열 알림, 알림 MCP `AGGREGATE_HOLD`(16장), PingPong F2
+- 발생 현상: 부서 Agent가 집계 보류를 부서 담당자에게 알릴 때 링크를 `/cycles/{회차}`로 보냈는데 `design-fe/src/app/App.tsx`에 이 라우트가 없어 "없는 화면입니다"가 뜸. 대신 `/aggregates`로 바꾸려 했으나 그 화면은 경영기획 전용(`PlanningOnly`)이라 받는 사람인 부서 담당자는 "볼 수 없는 화면입니다"를 보게 됨
+- 대상: `ai-data/a2a/cellsure_ax/dept_agent.py`(`notify_hold`), `ai-data/a2a/tests/test_notify_mcp.py`
+- 목적: 알림을 누른 부서 담당자가 할 일을 하는 화면에 도착
+- 원래 의도한 결과: 부서가 열 수 있는 화면으로 연결
+- 해결방법 제안: 받는 사람이 부서 담당자이므로 부서도 여는 제출 현황 `/submissions`로 보낸다
+- 실제 해결방법: 링크를 상수 `HOLD_NOTICE_PATH = "/submissions"`로 두고 시험 단정을 같은 값으로 바꿈
+- 검증 결과: 2026-11-27 `ai-data/a2a`에서 `python -m unittest tests.test_notify_mcp tests.test_notify_relay` 통과. 실제 FE 화면 열기는 하지 않았고 라우트·가드는 `App.tsx` 코드로만 확인
+
+## 2026-11-27 · PM · PingPong 실행 워커와 Gateway 준비 상태
+- 관련 ID: CELL-200, API-AX-10·11, API-NT-04, UI-16
+- 발생 현상: 실행 큐를 소비할 모듈이 없었고 Gateway가 배포 프로브에 404를 반환했다.
+- 대상: AX 실행 워커, 사내 알림 MCP, Gateway
+- 목적: 실행 요청을 사용자 권한으로 처리하고 상태를 BE에 반환한다.
+- 원래 의도한 결과: API 계약대로 요청이 소비되고 준비 상태가 확인된다.
+- 해결방법 제안: 실행 전용 큐 API와 요청자 대리 조회를 분리하고 공통 프로브를 연결한다.
+- 실제 해결방법: 실행 모듈을 추가하고 Gateway 공통 프로브를 사용한다. 알림 저장소와 폴백 변경을 통합했다.
+- 검증 결과: AX 로컬 테스트 336건 통과.
+
 ## 2026-11-27 · AI/Data · QnA 오케스트레이터 REF 번호 충돌 시 타 문서 오인용 및 수량 문장 과잉 폐기
 - 관련 ID: CELL-191, PR #442(결함 유입, 커밋 31be7ac / 병합 08aaf84), PR #443(수정, 커밋 4ed49b0)
 - 발생 현상: `qna/orchestrator.py` 병합 후 `tools.py` 연동 전 교차 점검에서 2건의 동작 결함과 1건의 예방 보강 대상을 확인함. (1) 1회차 도구 호출에서 `REF-01`로 저장된 문서 A의 마스킹 문장이 숫자 누락으로 폐기된 뒤, 2회차 호출에서 다른 문서 B가 같은 `REF-01`로 들어오면 `evidence_by_ref["REF-01"]`은 문서 A인데 `masked_by_ref["REF-01"]`에 문서 B가 들어가 LLM이 B를 보고 `REF-01`을 인용할 때 사용자에게 A 원문이 나가는 오인용이 발생함. (2) 마스킹 검사 허용 패턴이 `[AMT_nn]`만 허용해 `3건`·`20명`·`2개월`·`1차`·`2회` 같은 정상 수량 표현이 든 마스킹 문장이 경고 없이 전부 폐기됨. (3) (예방 보강) 도구 인자 차단이 `include_unapproved`·`unapproved_reason` 2개 블랙리스트 방식이라 `include_unapproved_reason`·`can_view_unapproved`·`allowed_org_ids` 등 향후 추가될 수 있는 미허용 키가 통과할 여지가 있었음
@@ -156,3 +206,23 @@
 - 해결방법 제안: 두 `except Exception` 앞에 `except LLMBudgetExceeded: raise` 추가 + 회귀 테스트
 - 실제 해결방법: 제안대로 두 곳에 재전파 분기를 추가하고 `test_tier2_tools_propagate_llm_budget_exceeded`(검색 임베딩·R' 빌더 전파, 일반 `RuntimeError`는 기존대로 `R_PRIME_EXECUTION_ERROR` 변환 대조)를 추가함. 이 동작 변경으로 PR #506의 `test_full_chain_orchestrator_r_prime_budget_error_falls_back_safely`(예산 오류가 `R_PRIME_EXECUTION_ERROR`·Fallback으로 이어진다는 기대)는 #506 쪽에서 전파 검증으로 수정해야 함
 - 검증 결과: `env -u OPENAI_API_KEY ../../.venv/bin/pytest tests -q` (in `ai-data/analysis/`) **1,276 passed** (`origin/ai-analysis` 기준 회귀 1,275건 + 신규 1건, 외부 API 호출 0회). 수정 전 신규 테스트가 `DID NOT RAISE`로 실패하는 것(RED)을 먼저 확인함. #506 병합 전이라 해당 테스트와의 결합 실행은 하지 않음
+
+## 2026-11-30 · AI/Data · 모바일 대화방 연결과 소명 제안 누락 차단
+- 관련 ID: CELL-216, API-AX-12·14, API-AX-01, PR #472
+- 발생 현상: 반려된 버전의 보완 요청을 받아 새 버전에 제안하면 이전 대화방의 제안 연결 검증에서 거절돼 새 대화방에 설명이 빠졌다. 기준 초과 갭 일부만 포함한 소명 제출 제안도 사람에게 전달돼 확정 단계에서 실패했다.
+- 대상: `ai-data/a2a/cellsure_ax/a2a.py`, `conversation.py`, `mcp_server.py`, 대응 회귀 시험
+- 목적: 휴대폰에서 제안의 근거를 같은 대화방에서 확인하고 유효한 소명 제출을 확정하도록 한다.
+- 원래 의도한 결과: 제안이 생성된 버전에는 설명과 제안이 연결되고, 이전 방에는 제안 연결 없이 설명이 남는다. 기존 소명과 새 제안으로도 채워지지 않는 기준 초과 갭이 있으면 제안을 거절한다.
+- 해결방법 제안: 결과의 proposed_on으로 제안 대상 방을 구분하고, 소명 제안 입구에서 기존 소명의 갭 연결까지 합쳐 누락을 확인한다.
+- 실제 해결방법: #472의 수정과 시험을 기존 인증·Task 저장·알림 재시도 통합본에 반영했다. Task 저장소가 요구하는 Agent Card URL을 시험 픽스처에 추가했다.
+- 검증 결과: 수정 전 두 회귀 시험의 실패를 확인했다. 수정 뒤 `python -m unittest discover -s tests` 351건 통과했다. 외부 LLM·FCM은 목이며 실기기 재검증은 실행하지 않았다.
+
+## 2026-11-30 · AI/Data1 · CELL-217 PingPong 리뷰 결함
+- 관련 ID: CELL-217, FR-M6-09, API-AX-07~11, UI-16
+- 발생 현상: Gateway 비용 잠금이 업스트림 호출을 직렬화했고, 바이트 기반 TPM 추정은 큰 요청에 영구 429를 반환했다. 제안 실행 오류 뒤 재시도는 중복 제안을 만들 수 있었다. 비용 기록 실패는 응답 실패로 번졌고 Task 저장 실패는 live 항목을 남겼으며 소명 조회 실패는 소명 누락으로 표시됐다.
+- 대상: ai-data/a2a/cellsure_ax/{gateway,spend,agent_runs,a2a,mcp_server}.py
+- 목적: 병렬 호출·호출량 관리·안전한 제안 실행과 정확한 실패 안내
+- 원래 의도한 결과: 외부 호출 동안 비용 잠금을 해제하고 제안 생성 여부가 불명확하면 재실행하지 않으며, 저장·조회 실패를 정확히 처리한다.
+- 해결방법 제안: 잠금을 검사·기록에만 적용하고 토큰 근사치를 사용한다. 제안 실행은 첫 시도만 허용하고 조회 질문은 기존 재시도를 유지한다. finally로 live를 정리하고 소명 조회 오류를 전파한다.
+- 실제 해결방법: 제안대로 적용했다. 요청 하나가 TPM을 초과하면 400 request_exceeds_tpm과 x-should-retry=false를 반환한다. 비용 기록 실패는 오류 종류만 로그로 남긴다. 워커 재시작 뒤 재배정된 쓰기 실행도 FAILED(PROPOSAL_OUTCOME_UNCERTAIN)로 끝내 확인 대기 제안을 확인하게 한다. API·DB 계약·LLM 모델·호출 위치는 변경하지 않았다.
+- 검증 결과: 회귀 시험 RED 확인 후 A2A 전체 362건 통과, coverage 87%. 실제 OpenAI·Graph·FCM 호출 없음. 쓰기 실행의 일시 오류도 자동 재시도하지 않는 보수적 제한을 적용했다.

@@ -23,6 +23,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.BeanUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.g1_3.cellsure.domain.version.service.LedgerLocks;
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.notification.entity.Notification;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.repository.PingQueryRepository;
@@ -47,8 +49,10 @@ class PingServiceTest {
     static final long ORG_ID = 5L;
     static final long UPLOADER = 7L;
     static final long PLANNER = 8L;
+    static final long EXCEEDING_COMPARISON = 31L;
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
+    @Mock CycleLockGuard cycleLockGuard;
     @Mock DocumentVersionRepository documentVersionRepository;
     @Mock LedgerRepository ledgerRepository;
     @Mock PingQueryRepository pingQueryRepository;
@@ -59,8 +63,8 @@ class PingServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PingService(documentVersionRepository, ledgerRepository, pingQueryRepository,
-                notificationService, userQueryService, CLOCK);
+        service = new PingService(ledgerRepository, pingQueryRepository,
+                notificationService, userQueryService, CLOCK, cycleLockGuard, new LedgerLocks(documentVersionRepository, ledgerRepository));
         Ledger ledger = BeanUtils.instantiateClass(Ledger.class);
         ReflectionTestUtils.setField(ledger, "id", LEDGER_ID);
         ReflectionTestUtils.setField(ledger, "organizationId", ORG_ID);
@@ -71,15 +75,15 @@ class PingServiceTest {
         lenient().when(ledgerRepository.findByIdForUpdate(LEDGER_ID)).thenReturn(Optional.of(ledger));
         lenient().when(documentVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
         lenient().when(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).thenReturn("FULL_REVIEW");
-        lenient().when(pingQueryRepository.hasExceedingGap(VERSION_ID)).thenReturn(true);
+        lenient().when(pingQueryRepository.findFirstExceedingComparisonId(VERSION_ID)).thenReturn(Optional.of(EXCEEDING_COMPARISON));
     }
 
     @Test
-    void 수동_Ping은_경영기획을_발송자로_책임_정_부에게_요청한다() {
+    void 수동_Ping은_자동_Ping처럼_처음_기준을_넘은_비교를_남겨_책임_정_부에게_요청한다() {
         Notification sent = Notification.request(VERSION_ID, 61L, NotificationKind.PING, "23:7:PING", PLANNER, null,
-                null, OffsetDateTime.now(CLOCK));
+                EXCEEDING_COMPARISON, OffsetDateTime.now(CLOCK));
         given(notificationService.request(new NotificationTarget(VERSION_ID, ORG_ID), NotificationKind.PING, PLANNER,
-                null, null, OffsetDateTime.now(CLOCK))).willReturn(new Requested(List.of(sent), 1));
+                null, EXCEEDING_COMPARISON, OffsetDateTime.now(CLOCK))).willReturn(new Requested(List.of(sent), 1));
 
         assertThat(service.ping(VERSION_ID, PLANNER).notifications()).containsExactly(sent);
     }
@@ -93,14 +97,19 @@ class PingServiceTest {
 
     @Test
     void 기준을_넘은_갭이_없으면_미결이라_DECISION_REQUIRED() {
-        given(pingQueryRepository.hasExceedingGap(VERSION_ID)).willReturn(false);
+        given(pingQueryRepository.findFirstExceedingComparisonId(VERSION_ID)).willReturn(Optional.empty());
 
         assertRejected(PLANNER, ErrorCode.DECISION_REQUIRED);
     }
 
     @Test
-    void 자기가_올린_파일은_미결이라_DECISION_REQUIRED() {
-        assertRejected(UPLOADER, ErrorCode.DECISION_REQUIRED);
+    void 경영기획이_직접_올린_파일도_자동_Ping처럼_조직_책임_정_부에게_보낸다() {
+        Notification sent = Notification.request(VERSION_ID, 61L, NotificationKind.PING, "23:7:PING", UPLOADER, null,
+                EXCEEDING_COMPARISON, OffsetDateTime.now(CLOCK));
+        given(notificationService.request(new NotificationTarget(VERSION_ID, ORG_ID), NotificationKind.PING, UPLOADER,
+                null, EXCEEDING_COMPARISON, OffsetDateTime.now(CLOCK))).willReturn(new Requested(List.of(sent), 1));
+
+        assertThat(service.ping(VERSION_ID, UPLOADER).notifications()).containsExactly(sent);
     }
 
     @Test

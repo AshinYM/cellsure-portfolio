@@ -106,26 +106,12 @@ function BoundaryField({ boundary, onBoundary, month, onMonth }: { boundary: Bou
   )
 }
 
-function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
-  const { templates, cycles } = useSession()
-  const [params] = useSearchParams()
-  const navigate = useNavigate()
-  const preset = ledgers.find((l) => l.ledger_id === params.get('ledger'))
-  const [templateId, setTemplateId] = useState(preset?.template_id ?? templates[0]?.template_id ?? '')
-  const [ledgerId, setLedgerId] = useState(preset?.ledger_id ?? '')
-  const [file, setFile] = useState<File | null>(null)
-  const [boundary, setBoundary] = useState<Boundary>('header')
-  const [month, setMonth] = useState(3)
-  const [comment, setComment] = useState('')
-  const upload = useAction()
-  const notify = useToast()
+const TARGET_UNAVAILABLE = '선택한 제출 대상을 확인할 수 없습니다. 제출 현황에서 대상을 다시 확인하세요.'
 
-  const template = templates.find((t) => t.template_id === templateId)
-  const hasReviewFlow = template?.template_workflow_scope === WORKFLOW_SCOPE.FULL
-  const choices = ledgers.filter((l) => l.template_id === templateId)
-  const ledger = choices.find((l) => l.ledger_id === ledgerId)
-  // 연초 계획 기준선이 승인되기 전에는 최초 제출과 정정본 모두 회차 없이 올린다.
-  const monthly = hasReviewFlow && ledger?.plan_review_event_id != null
+/** 월별 회신이면 올릴 회차와 제출 대상을 찾는다. 대상이 하나로 정해져야 올릴 수 있다. */
+function useUploadTarget(ledger: Ledger | undefined, preset: Ledger | undefined, monthly: boolean) {
+  const { cycles } = useSession()
+  const [params] = useSearchParams()
   const currentCycle = useCurrentCycle(ledger?.ledger_planning_year)
   const requestedTarget = ledger && ledger.ledger_id === preset?.ledger_id ? params.get('target') : null
   const cycle = requestedTarget
@@ -133,38 +119,170 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
     : currentCycle
   const cycleId = monthly ? cycle?.collection_cycle_id : undefined
   const submissions = useAsync(() => (cycleId ? api.submissions(cycleId) : Promise.resolve([])), [cycleId])
-  const targets = submissions.data?.filter(({ target }) => target.ledger_id === ledgerId && target.collection_cycle_id === cycleId && (!requestedTarget || target.cycle_target_id === requestedTarget)) ?? []
+  const targets = submissions.data?.filter(({ target }) => target.ledger_id === ledger?.ledger_id && target.collection_cycle_id === cycleId && (!requestedTarget || target.cycle_target_id === requestedTarget)) ?? []
   const target = targets.length === 1 ? targets[0].target : undefined
-  const fileError = file == null ? null : !file.name.toLowerCase().endsWith(ACCEPT)
-    ? '.xlsx 파일만 올릴 수 있습니다.'
-    : file.size > MAX_FILE_BYTES ? '20MB 이하만 올릴 수 있습니다.' : null
-  const targetUnavailable = '선택한 제출 대상을 확인할 수 없습니다. 제출 현황에서 대상을 다시 확인하세요.'
-  const canSubmit = !!file && !fileError && !!ledger && (monthly ? !!target && !submissions.loading && !submissions.error : !requestedTarget)
+  return { requestedTarget, cycle, submissions, targets, target }
+}
+
+type UploadTarget = ReturnType<typeof useUploadTarget>
+
+/** 고른 원장이 어느 회차에 어떻게 제출되는지(또는 못 올리는 이유)를 알린다. */
+function TargetNotice({ monthly, hasReviewFlow, upload }: { monthly: boolean; hasReviewFlow: boolean; upload: UploadTarget }) {
+  const { requestedTarget, cycle, submissions, targets, target } = upload
+  if (!monthly) return requestedTarget ? <Banner tone="info">{TARGET_UNAVAILABLE}</Banner> : hasReviewFlow ? <p className="hint muted">연초 계획 기준선을 만들기 위한 파일입니다. 회차 없이 올립니다.</p> : null
+  if (!cycle) return <Banner tone="info">{requestedTarget ? TARGET_UNAVAILABLE : '이 원장의 계획 연도에 조회할 수 있는 회차가 없어 월별 회신을 올릴 수 없습니다. 경영기획 담당자에게 회차와 제출 대상 등록을 확인하세요.'}</Banner>
+  return (
+    <Async state={submissions}>
+      {() => target
+        ? <p className="hint muted">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차에 제출합니다.</p>
+        : <Banner tone="info">{requestedTarget || targets.length > 1 ? TARGET_UNAVAILABLE : `이 원장은 ${formatMonthLong(cycle.collection_cycle_collection_month)} 회차의 제출 대상에 등록되어 있지 않습니다. 경영기획 담당자에게 확인하세요.`}</Banner>}
+    </Async>
+  )
+}
+
+interface UploadFormInput {
+  file: File
+  ledgerId: string
+  templateId: string
+  comment: string
+  actualThroughMonth: number | null
+  cycleTargetId: string | null
+}
+
+function buildUploadForm(input: UploadFormInput): FormData {
+  const form = new FormData()
+  form.set('file', input.file)
+  form.set('ledger_id', input.ledgerId)
+  form.set('template_id', input.templateId)
+  form.set('document_version_upload_comment', input.comment)
+  if (input.actualThroughMonth != null) form.set('document_version_actual_through_month', String(input.actualThroughMonth))
+  if (input.cycleTargetId) form.set('cycle_target_id', input.cycleTargetId)
+  return form
+}
+
+/** 서버의 "확정된 양식 설정 없음" 오류는 해야 할 일을 알려 주는 문장으로 바꾼다. */
+function uploadFile(form: FormData) {
+  return api.upload(form).catch((error: unknown) => {
+    if (error instanceof ApiError && error.code === 'DECISION_REQUIRED') {
+      throw new Error('확정된 양식 설정이 없습니다. 경영기획 담당자에게 이 양식의 확정을 요청하세요.')
+    }
+    throw error
+  })
+}
+
+interface TemplateFieldProps { templateId: string; hasReviewFlow: boolean; onChange: (templateId: string) => void }
+
+function TemplateField({ templateId, hasReviewFlow, onChange }: TemplateFieldProps) {
+  const { templates } = useSession()
+  return (
+    <fieldset className="field" style={FIELDSET_STYLE}>
+      <legend className="label" style={LEGEND_STYLE}>양식</legend>
+      <div className="choice">
+        {templates.map((t) => (
+          <label key={t.template_id}><input type="radio" name="template" checked={t.template_id === templateId} onChange={() => onChange(t.template_id)} />{t.template_name}</label>
+        ))}
+      </div>
+      {!hasReviewFlow && <span className="hint">이 양식은 인식 결과까지만 다룹니다. 갭·소명·검토 흐름이 없습니다.</span>}
+    </fieldset>
+  )
+}
+
+/** 검토 대기 중인 버전이 있으면 새로 올릴 때 대체됨이 된다고 미리 알린다. */
+function PendingNotice({ ledgerId }: { ledgerId: string }) {
   const lineage = useAsync(() => (ledgerId ? api.lineage(ledgerId) : Promise.resolve(null)), [ledgerId])
   const pending = lineage.data?.versions.find((v) => v.document_version_workflow_status === WORKFLOW.PENDING)
+  if (!pending) return null
+  return <Banner tone="info"><span>이 원장에 검토 대기 중인 <b>v{pending.document_version_version_no}</b>(소명 전 포함)이 있습니다. 올리면 v{pending.document_version_version_no}은 <b>대체됨</b>이 되어 검토 큐에서 빠지고 버전으로만 남습니다.</span></Banner>
+}
+
+/** 폼에 입력한 값과, 그 값에서 정해지는 양식·원장·월별 여부. */
+function useUploadDraft(ledgers: Ledger[], preset: Ledger | undefined) {
+  const { templates } = useSession()
+  const [templateId, setTemplateId] = useState(preset?.template_id ?? templates[0]?.template_id ?? '')
+  const [ledgerId, setLedgerId] = useState(preset?.ledger_id ?? '')
+  const [file, setFile] = useState<File | null>(null)
+  const [boundary, setBoundary] = useState<Boundary>('header')
+  const [month, setMonth] = useState(3)
+  const [comment, setComment] = useState('')
+  const hasReviewFlow = templates.find((t) => t.template_id === templateId)?.template_workflow_scope === WORKFLOW_SCOPE.FULL
+  const choices = ledgers.filter((l) => l.template_id === templateId)
+  const ledger = choices.find((l) => l.ledger_id === ledgerId)
+  // 연초 계획 기준선이 승인되기 전에는 최초 제출과 정정본 모두 회차 없이 올린다.
+  const monthly = hasReviewFlow && ledger?.plan_review_event_id != null
+  return { templateId, setTemplateId, ledgerId, setLedgerId, file, setFile, boundary, setBoundary, month, setMonth, comment, setComment, hasReviewFlow, choices, ledger, monthly }
+}
+
+type UploadDraft = ReturnType<typeof useUploadDraft>
+
+function fileErrorOf(file: File | null): string | null {
+  if (file == null) return null
+  if (!file.name.toLowerCase().endsWith(ACCEPT)) return '.xlsx 파일만 올릴 수 있습니다.'
+  return file.size > MAX_FILE_BYTES ? '20MB 이하만 올릴 수 있습니다.' : null
+}
+
+interface UploadFieldsProps {
+  draft: UploadDraft
+  uploadTarget: UploadTarget
+  fileError: string | null
+  canSubmit: boolean
+  action: ReturnType<typeof useAction>
+}
+
+/** 양식 다음의 입력 칸들. 고를 원장이 없으면 나머지 입력은 접는다. 채워도 올릴 수 없는 칸을 보이지 않는다. */
+function UploadFields({ draft, uploadTarget, fileError, canSubmit, action }: UploadFieldsProps) {
+  const { choices, ledger, ledgerId, setLedgerId, file, setFile, boundary, setBoundary, month, setMonth, comment, setComment, hasReviewFlow, monthly } = draft
+  if (choices.length === 0) return <p className="muted">이 양식으로 고를 수 있는 원장이 없습니다.</p>
+  return <>
+    <Field label="원장" hint="원장은 조직 + 양식 + 경영계획 연도입니다. 새 파일은 이 원장의 다음 버전이 됩니다.">
+      {(props) => (
+        <select {...props} required value={ledgerId} onChange={(event) => { setLedgerId(event.target.value); action.clear() }}>
+          <option value="">원장을 고르세요</option>
+          {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
+        </select>
+      )}
+    </Field>
+
+    {ledger && <TargetNotice monthly={monthly} hasReviewFlow={hasReviewFlow} upload={uploadTarget} />}
+
+    <FileDrop file={file} invalid={fileError != null} onFile={setFile} />
+    {fileError && <Banner>{fileError}</Banner>}
+
+    {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} />}
+
+    <Field label="업로드 코멘트" hint="이 버전을 만든 이유입니다. 계보에 그대로 보입니다.">
+      {(props) => <textarea {...props} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="예: 4월 추정 수정 반영" />}
+    </Field>
+
+    <PendingNotice ledgerId={ledgerId} />
+    {action.error && <Banner><span><b>업로드되지 않았습니다.</b> {action.error}</span></Banner>}
+    <button type="submit" className="btn primary" disabled={action.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
+  </>
+}
+
+function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const preset = ledgers.find((l) => l.ledger_id === params.get('ledger'))
+  const draft = useUploadDraft(ledgers, preset)
+  const { templateId, ledgerId, file, boundary, month, comment, hasReviewFlow, ledger, monthly } = draft
+  const action = useAction()
+  const notify = useToast()
+  const uploadTarget = useUploadTarget(ledger, preset, monthly)
+  const { requestedTarget, submissions, target } = uploadTarget
+  const fileError = fileErrorOf(file)
+  const canSubmit = !!file && !fileError && !!ledger && (monthly ? !!target && !submissions.loading && !submissions.error : !requestedTarget)
 
   const changeTemplate = (next: string) => {
-    setTemplateId(next)
-    setLedgerId('')
-    upload.clear()
+    draft.setTemplateId(next)
+    draft.setLedgerId('')
+    action.clear()
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (!canSubmit || !file || upload.busy) return
-    void upload.run(async () => {
-      const form = new FormData()
-      form.set('file', file)
-      form.set('ledger_id', ledgerId)
-      form.set('template_id', templateId)
-      form.set('document_version_upload_comment', comment)
-      if (hasReviewFlow && boundary === 'manual') form.set('document_version_actual_through_month', String(month))
-      if (monthly && target) form.set('cycle_target_id', target.cycle_target_id)
-      const result = await api.upload(form).catch((error: unknown) => {
-        if (error instanceof ApiError && error.code === 'DECISION_REQUIRED') {
-          throw new Error('확정된 양식 설정이 없습니다. 경영기획 담당자에게 이 양식의 확정을 요청하세요.')
-        }
-        throw error
-      })
+    if (!canSubmit || !file || action.busy) return
+    void action.run(async () => {
+      const form = buildUploadForm({ file, ledgerId, templateId, comment, actualThroughMonth: hasReviewFlow && boundary === 'manual' ? month : null, cycleTargetId: monthly && target ? target.cycle_target_id : null })
+      const result = await uploadFile(form)
       notify(`v${result.version.document_version_version_no}로 올렸습니다. ${result.parse_run.parse_run_candidate_cell_count}칸 가운데 ${result.parse_run.parse_run_recognized_cell_count}칸을 읽었습니다.`)
       navigate(`/versions/${result.version.document_version_id}/recognition`)
     })
@@ -172,53 +290,13 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
 
   return (
     <div className="upload-layout">
-    {/* 올리는 동안에는 입력 폼 자리에 진행 안내를 둔다. 실패하면 입력한 내용 그대로 폼이 돌아온다. */}
-    {upload.busy && <div><UploadProgress monthly={monthly} filename={file?.name ?? ''} /></div>}
-    <form className="panel" onSubmit={submit} noValidate hidden={upload.busy}>
-      <fieldset className="field" style={FIELDSET_STYLE}>
-        <legend className="label" style={LEGEND_STYLE}>양식</legend>
-        <div className="choice">
-          {templates.map((t) => (
-            <label key={t.template_id}><input type="radio" name="template" checked={t.template_id === templateId} onChange={() => changeTemplate(t.template_id)} />{t.template_name}</label>
-          ))}
-        </div>
-        {!hasReviewFlow && <span className="hint">이 양식은 인식 결과까지만 다룹니다. 갭·소명·검토 흐름이 없습니다.</span>}
-      </fieldset>
-
-      {/* 고를 원장이 없으면 나머지 입력은 접는다. 채워도 올릴 수 없는 칸을 보이지 않는다. */}
-      {choices.length === 0 ? <p className="muted">이 양식으로 고를 수 있는 원장이 없습니다.</p> : <>
-      <Field label="원장" hint="원장은 조직 + 양식 + 경영계획 연도입니다. 새 파일은 이 원장의 다음 버전이 됩니다.">
-        {(props) => (
-          <select {...props} required value={ledgerId} onChange={(event) => { setLedgerId(event.target.value); upload.clear() }}>
-            <option value="">원장을 고르세요</option>
-            {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
-          </select>
-        )}
-      </Field>
-
-      {ledger && (monthly ? (
-        cycle ? <Async state={submissions}>
-          {() => target
-            ? <p className="hint muted">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차에 제출합니다.</p>
-            : <Banner tone="info">{requestedTarget || targets.length > 1 ? targetUnavailable : `이 원장은 ${formatMonthLong(cycle.collection_cycle_collection_month)} 회차의 제출 대상에 등록되어 있지 않습니다. 경영기획 담당자에게 확인하세요.`}</Banner>}
-        </Async> : <Banner tone="info">{requestedTarget ? targetUnavailable : '이 원장의 계획 연도에 조회할 수 있는 회차가 없어 월별 회신을 올릴 수 없습니다. 경영기획 담당자에게 회차와 제출 대상 등록을 확인하세요.'}</Banner>
-      ) : requestedTarget ? <Banner tone="info">{targetUnavailable}</Banner> : hasReviewFlow && <p className="hint muted">연초 계획 기준선을 만들기 위한 파일입니다. 회차 없이 올립니다.</p>)}
-
-      <FileDrop file={file} invalid={fileError != null} onFile={setFile} />
-      {fileError && <Banner>{fileError}</Banner>}
-
-      {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} />}
-
-      <Field label="업로드 코멘트" hint="이 버전을 만든 이유입니다. 계보에 그대로 보입니다.">
-        {(props) => <textarea {...props} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="예: 4월 추정 수정 반영" />}
-      </Field>
-
-      {pending && <Banner tone="info"><span>이 원장에 검토 대기 중인 <b>v{pending.document_version_version_no}</b>(소명 전 포함)이 있습니다. 올리면 v{pending.document_version_version_no}은 <b>대체됨</b>이 되어 검토 큐에서 빠지고 버전으로만 남습니다.</span></Banner>}
-      {upload.error && <Banner><span><b>업로드되지 않았습니다.</b> {upload.error}</span></Banner>}
-      <button type="submit" className="btn primary" disabled={upload.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
-      </>}
-    </form>
-    <AfterUpload hasReviewFlow={hasReviewFlow} monthly={monthly} />
+      {/* 올리는 동안에는 입력 폼 자리에 진행 안내를 둔다. 실패하면 입력한 내용 그대로 폼이 돌아온다. */}
+      {action.busy && <div><UploadProgress monthly={monthly} filename={file?.name ?? ''} /></div>}
+      <form className="panel" onSubmit={submit} noValidate hidden={action.busy}>
+        <TemplateField templateId={templateId} hasReviewFlow={hasReviewFlow} onChange={changeTemplate} />
+        <UploadFields draft={draft} uploadTarget={uploadTarget} fileError={fileError} canSubmit={canSubmit} action={action} />
+      </form>
+      <AfterUpload hasReviewFlow={hasReviewFlow} monthly={monthly} />
     </div>
   )
 }
