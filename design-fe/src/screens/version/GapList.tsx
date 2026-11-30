@@ -2,7 +2,7 @@ import type { ReasonView } from '../../api/schema'
 import { Delta } from '../../components/ui'
 import { formatDelta, formatMonth } from '../../domain/format'
 import { splitRevisions, type GapEntry } from '../../domain/marks'
-import type { Jump } from './VersionWorkspace'
+import type { Jump } from './types'
 
 type GapListProps = {
   entries: GapEntry[]

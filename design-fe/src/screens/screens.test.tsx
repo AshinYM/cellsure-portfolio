@@ -421,6 +421,21 @@ test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy()
 })
 
+test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 그대로 남는다', async () => {
+  renderApp('/aggregates')
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  select('계정', '광고선전비')
+
+  fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
+  fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '-40' } })
+  fireEvent.change(screen.getByLabelText('근거'), { target: { value: '추가 유보' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
+  await screen.findByText(/Contingency를 반영했습니다/)
+
+  await waitFor(() => expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy())
+  expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('광고선전비')
+})
+
 test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 새 개정으로 보낸다', async () => {
   renderApp('/aggregates')
   await screen.findByRole('rowheader', { name: 'ORG-A' })

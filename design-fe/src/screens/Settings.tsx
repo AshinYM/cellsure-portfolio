@@ -48,9 +48,32 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
   )
 }
 
+type RecipientTableProps = { memberships: PingSettings['memberships']; receive: ReadonlyMap<string, boolean>; onChange: (next: Map<string, boolean>) => void }
+
+/** 조직별 담당자와 Ping 수신 여부 체크 표. */
+function RecipientTable({ memberships, receive, onChange }: RecipientTableProps) {
+  const { organizations, userName } = useSession()
+  return (
+    <div className="table-wrap" style={{ marginBottom: 12 }}>
+      <table className="data">
+        <thead><tr><th>조직</th><th>담당자</th><th>책임</th><th>Ping 수신</th></tr></thead>
+        <tbody>
+          {organizations.flatMap((organization) => memberships.filter((m) => m.organization_id === organization.organization_id).map((member, index) => (
+            <tr key={member.organization_member_id}>
+              <th scope="row">{index === 0 ? organization.organization_name : ''}</th>
+              <td>{userName(member.app_user_id)}</td>
+              <td>{label(member.organization_member_responsibility)}</td>
+              <td className="cell-check"><label><input type="checkbox" aria-label={`${userName(member.app_user_id)} Ping 수신`} checked={receive.get(member.organization_member_id) ?? false} onChange={(event) => onChange(new Map(receive).set(member.organization_member_id, event.target.checked))} /></label></td>
+            </tr>
+          )))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 /** Ping 수신자와 리마인드. 리마인드 일수는 저장하면 새 정책 개정이 되고 BE가 1시간 안에 열린 회차에 적용한다(CELL-204). 종류마다 일수를 여러 개 둘 수 있다(CELL-206). */
 function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettings; planned: GapPolicy | null; cycleId: string; reload: () => void }) {
-  const { organizations, userName } = useSession()
   // 실제로 적용되는 값은 회차 정책이 아니라 최신 정책(planned)이다.
   const rules = (planned?.gap_policy_ping_rules ?? settings.policy.gap_policy_ping_rules) as Record<string, unknown>
   const afterDays = ruleToDays(rules.remind_after_days)
@@ -83,21 +106,7 @@ function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettin
         <Field label="Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)" hint={DAYS_HINT} error={'error' in parsedAfter ? parsedAfter.error : null}>{(props) => <input {...props} type="text" inputMode="numeric" placeholder="예: 3, 7" value={after} onChange={(event) => setAfter(event.target.value)} />}</Field>
         <Field label="정산 마감 며칠 전 리마인드(일)" hint={DAYS_HINT} error={'error' in parsedBefore ? parsedBefore.error : null}>{(props) => <input {...props} type="text" inputMode="numeric" placeholder="예: 7, 3" value={before} onChange={(event) => setBefore(event.target.value)} />}</Field>
       </div>
-      <div className="table-wrap" style={{ marginBottom: 12 }}>
-        <table className="data">
-          <thead><tr><th>조직</th><th>담당자</th><th>책임</th><th>Ping 수신</th></tr></thead>
-          <tbody>
-            {organizations.flatMap((organization) => settings.memberships.filter((m) => m.organization_id === organization.organization_id).map((member, index) => (
-              <tr key={member.organization_member_id}>
-                <th scope="row">{index === 0 ? organization.organization_name : ''}</th>
-                <td>{userName(member.app_user_id)}</td>
-                <td>{label(member.organization_member_responsibility)}</td>
-                <td className="cell-check"><label><input type="checkbox" aria-label={`${userName(member.app_user_id)} Ping 수신`} checked={receive.get(member.organization_member_id) ?? false} onChange={(event) => setReceive(new Map(receive).set(member.organization_member_id, event.target.checked))} /></label></td>
-              </tr>
-            )))}
-          </tbody>
-        </table>
-      </div>
+      <RecipientTable memberships={settings.memberships} receive={receive} onChange={setReceive} />
       {save.error && <p className="form-error" role="alert">{save.error}</p>}
       <button type="submit" className="btn" disabled={save.busy || 'error' in parsedAfter || 'error' in parsedBefore}>{save.busy ? '저장하는 중…' : 'Ping 설정 저장'}</button>
     </form>

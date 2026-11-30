@@ -22,8 +22,7 @@ function makeGrid(): GridModel {
 
 function setupGrid() {
   const props: GridProps = {
-    label: '검증 격자', model: makeGrid(), sheets: [], sheetId: '',
-    onSheetChange: vi.fn(), active: null, onActive: vi.fn(),
+    label: '검증 격자', model: makeGrid(), tabs: { sheets: [], activeId: '', onChange: vi.fn() }, cursor: { active: null, onActive: vi.fn() },
   }
   const view = render(<Grid {...props} />)
   const viewport = screen.getByRole('tabpanel', { name: '검증 격자' })

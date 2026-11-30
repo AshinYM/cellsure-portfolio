@@ -1,5 +1,5 @@
 import { Step, Stepper } from '@astryxdesign/core/Stepper'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 import mascot from '../assets/mascot.png'
 import { useSession } from '../app/session'
@@ -70,12 +70,68 @@ function ReadingGuide() {
 
 const STEP_NAMES = ['서비스 소개', '내가 할 일', '화면 읽는 법', '용어']
 
-export function Welcome({ onClose }: { onClose: () => void }) {
+type StepProps = { headingRef: RefObject<HTMLHeadingElement | null>; onClose: () => void }
+
+function IntroStep({ headingRef }: StepProps) {
   const { identity, isPlanning, orgName } = useSession()
+  const scope = isPlanning ? '전체 조직의 제출을 검토하고 전사 추정을 관리합니다' : `${identity.memberships.filter((m) => m.organization_member_active).map((m) => orgName(m.organization_id)).join(', ')}의 파일을 올리고 소명을 씁니다`
+  return (
+    <header className="hero">
+      <div>
+        <h3 ref={headingRef} tabIndex={-1}>엑셀의 숫자가 어디서 왔고<br />왜 달라졌는지 끝까지 잇습니다</h3>
+        <p>회신 엑셀의 숫자를 읽어 계획·승인본과 달라진 칸을 찾고, 그 이유(소명)와 승인, 전사 추정까지 한곳에서 이어 갑니다.</p>
+        <p className="who">{identity.user.app_user_display_name}님은 {label(identity.user.app_user_role)}입니다. {scope}.</p>
+      </div>
+      <img src={mascot} alt="" width="200" height="131" />
+    </header>
+  )
+}
+
+function TasksStep({ headingRef, onClose }: StepProps) {
+  const { identity, isPlanning } = useSession()
+  return (
+    <section className="section">
+      <h3 ref={headingRef} tabIndex={-1}>내가 할 일<small>{label(identity.user.app_user_role)}의 순서입니다</small></h3>
+      <ol className="steps">
+        {(isPlanning ? PLANNING_TASKS : ORG_TASKS).map((task) => (
+          <li key={task.title}>
+            <h4>{task.title}</h4>
+            <p>{task.text}</p>
+            <Link to={task.to} onClick={onClose}>{task.link} →</Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function ReadingStep({ headingRef }: StepProps) {
+  return (
+    <section className="section">
+      <h3 ref={headingRef} tabIndex={-1}>화면 읽는 법<small>색만이 아니라 무늬와 글자 표식으로 구분합니다</small></h3>
+      <ReadingGuide />
+    </section>
+  )
+}
+
+function TermsStep({ headingRef }: StepProps) {
+  return (
+    <section className="section">
+      <h3 ref={headingRef} tabIndex={-1}>용어</h3>
+      <dl className="terms">
+        {TERMS.map(([term, meaning]) => <div key={term}><dt>{term}</dt><dd>{meaning}</dd></div>)}
+      </dl>
+    </section>
+  )
+}
+
+const STEPS = [IntroStep, TasksStep, ReadingStep, TermsStep]
+
+export function Welcome({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const isLast = step === STEP_NAMES.length - 1
-  const scope = isPlanning ? '전체 조직의 제출을 검토하고 전사 추정을 관리합니다' : `${identity.memberships.filter((m) => m.organization_member_active).map((m) => orgName(m.organization_id)).join(', ')}의 파일을 올리고 소명을 씁니다`
+  const CurrentStep = STEPS[step]
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
   }, [step])
@@ -89,49 +145,7 @@ export function Welcome({ onClose }: { onClose: () => void }) {
       <Stepper activeStep={step} label="사용 안내 단계" onStepClick={setStep} horizontalOptions={{ minimumStepWidth: 112, collapsedVariant: 'withLabel' }}>
         {STEP_NAMES.map((name, index) => <Step key={name} step={index} label={name} />)}
       </Stepper>
-
-      {step === 0 && (
-        <header className="hero">
-          <div>
-            <h3 ref={heading} tabIndex={-1}>엑셀의 숫자가 어디서 왔고<br />왜 달라졌는지 끝까지 잇습니다</h3>
-            <p>회신 엑셀의 숫자를 읽어 계획·승인본과 달라진 칸을 찾고, 그 이유(소명)와 승인, 전사 추정까지 한곳에서 이어 갑니다.</p>
-            <p className="who">{identity.user.app_user_display_name}님은 {label(identity.user.app_user_role)}입니다. {scope}.</p>
-          </div>
-          <img src={mascot} alt="" width="200" height="131" />
-        </header>
-      )}
-
-      {step === 1 && (
-        <section className="section">
-          <h3 ref={heading} tabIndex={-1}>내가 할 일<small>{label(identity.user.app_user_role)}의 순서입니다</small></h3>
-          <ol className="steps">
-            {(isPlanning ? PLANNING_TASKS : ORG_TASKS).map((task) => (
-              <li key={task.title}>
-                <h4>{task.title}</h4>
-                <p>{task.text}</p>
-                <Link to={task.to} onClick={onClose}>{task.link} →</Link>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      {step === 2 && (
-        <section className="section">
-          <h3 ref={heading} tabIndex={-1}>화면 읽는 법<small>색만이 아니라 무늬와 글자 표식으로 구분합니다</small></h3>
-          <ReadingGuide />
-        </section>
-      )}
-
-      {step === 3 && (
-        <section className="section">
-          <h3 ref={heading} tabIndex={-1}>용어</h3>
-          <dl className="terms">
-            {TERMS.map(([term, meaning]) => <div key={term}><dt>{term}</dt><dd>{meaning}</dd></div>)}
-          </dl>
-        </section>
-      )}
-
+      <CurrentStep headingRef={heading} onClose={onClose} />
     </Dialog>
   )
 }
