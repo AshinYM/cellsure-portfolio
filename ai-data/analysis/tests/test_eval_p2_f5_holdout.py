@@ -487,3 +487,37 @@ def test_CLI_기본_드라이런이_JSON_요약을_출력한다(
     assert payload["hash_verified"] is True
     assert payload["cases_count"] == 1
     assert payload["prompt_sha256_matches"] is True
+
+
+def test_기록된_F5_확인세트_1회_실행_결과_JSON의_무결성을_검증한다() -> None:
+    record_path = Path(__file__).resolve().parents[1] / "mock_data" / "p2_f5_eval" / "recorded_runs_f5_holdout.json"
+    raw = record_path.read_text(encoding="utf-8")
+    data = json.loads(raw)
+
+    pre = data["pre_registration"]
+    run = data["holdout_run"]
+    summary = data["result_summary"]
+
+    assert pre["execution_commit"] == "8311d94fa6d1b4ce30318c8de144a0aa1a0478e3"
+    assert pre["labeling_prompt_sha256"] == scorer.EXPECTED_LABELING_PROMPT_SHA256
+    assert pre["holdout_verification"]["expected_files_sha256"] == scorer.HOLDOUT_EXPECTED_SHA256
+    assert pre["limitation_note"] == scorer.LIMITATION_NOTE
+    assert pre["pass_criteria"] == "사전 고정 합격 기준 없음"
+
+    assert run["mode"] == "execute"
+    assert run["hash_verified"] is True
+    assert run["prompt_sha256_matches"] is True
+    assert run["aborted_reason"] is None
+    assert run["accuracy"] == "17/18"
+    assert run["llm_calls_zero_ok"] == "1/1"
+    assert run["leaf_count_exact_match"] == "17/18"
+    assert run["subtotal_count_exact_match"] == "18/18"
+    assert len(run["failed_cases"]) == 1
+    assert run["failed_cases"][0]["case_id"] == "F5-H16"
+    assert run["usage"]["calls"] == 17
+    assert run["usage"]["estimated_cost_usd"] == "0.118673"
+
+    assert summary["accuracy_label"] == "17/18 (사전 고정 합격 기준 없음)"
+    assert summary["holdout_consumed"] is True
+    assert "F5-H16" in summary["failed_case_notes"]
+    assert "OPENAI_API_KEY" not in raw and "sk-" not in raw

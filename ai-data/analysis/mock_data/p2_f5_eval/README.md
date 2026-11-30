@@ -11,3 +11,9 @@
 - c. `has_approximate_item`은 항목의 `is_approximate`만 본다(범위 항목은 파서·마스킹에서 `is_approximate=True`).
 - d. 자식 없는 단독 변동액은 `is_duplicate_or_subtotal=False`가 원칙이며, 비교 기준 금액(`NEUTRAL`)·소계만 남아 합산 대상(leaf)이 0건이면 `NO_AMOUNT_MENTIONED`로 판정한다(`AGENTS.md` 4장 3번).
 - e. `MISSING_RECOVERY_MONTH`(`회수시점_누락_이연`) 면제는 정산기가 `raw_text`에 대해 `gates.evaluate_reversal_gate(raw_text).exempt_missing_recovery_month`로 처리한다.
+
+## F5 확인 세트 1회 실행 결과 기록 (`recorded_runs_f5_holdout.json`)
+- **실행 기준 커밋:** `8311d94fa6d1b4ce30318c8de144a0aa1a0478e3` (PR `#458`, `gpt-4o`, `prompt_sha256: 26dc7b59ac6ca28e8b704b9e81919f7fe888cc62e81202e2e04f8e2bdb266077`)
+- **결과:** **`17/18` (사전 고정 합격 기준 없음)** — `llm_calls_zero_ok: 1/1`, `leaf_count_exact_match: 17/18`, `subtotal_count_exact_match: 18/18`, 호출 17회 (`38,205` prompt / `2,316` completion 토큰, 추정 비용 `$0.118673`)
+- **한계:** 확인 세트 제작자(담당 B)와 라벨링 구현자(담당 B)가 동일함 (`p2_f5_eval_holdout/` 원문은 실행 담당 A 미열람, 1회 소진 완료)
+- **실패 1건 (`F5-H16`):** `labeling.py` 프롬프트가 명시 부호를 따르게 해서, `+15억 절감`처럼 부호와 방향 단어가 어긋나도 충돌로 차단하지 못함 (담당 B 후속 수정 및 새 확인 세트 별도 검증 예정)
