@@ -59,6 +59,7 @@
 
 1. **숫자 계산은 100% Python (천원 `int` + 비율 `Decimal`):**
    - 덧셈·뺄셈·합계·비중(%)·증감률 계산을 LLM에 맡기지 않습니다. (`float` 금지)
+   - **예외(`CELL-192` P3):** `plan_review`의 OLS 내부 계산(`baseline.py`의 비공개 함수)에 한해 `float`을 허용한다. 공개 함수 시그니처·반환 모델·`schemas.py`·What-if/갭 계산에는 `float`을 쓰지 않는다(float → 천원 `int` 변환은 반올림 위로 `ROUND_HALF_UP`).
    - **금액 저장·계산은 천원(`KRW_THOUSAND`) 정수(`int`)로만** 수행합니다. `contracts.py`의 모든 금액 필드는 `int`(천원)로 고정하고, `Decimal`은 **비율·증감률 계산에만** 사용합니다.
    - **억원은 리포트 표시 단계에서만 Python으로 변환**합니다(`1억 = 100,000천원`). 저장·계산에는 사용하지 않습니다.
    - **소명 텍스트 금액 추출·합산:** `"30억"` 등은 추출 단계에서 천원 정수(`3,000,000`)로 변환한 뒤 **Python이 합산**합니다(LLM 합산 금지).
@@ -81,6 +82,7 @@
    - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트, **공용 `amount_parser.py`**, **P2 F5 `reconcile/` 패키지 소유**(금액 정산기·leaf 합산·상태 판정·보완 질문)·`tests/reconcile/`
    - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **F8 `annual_plan/`**, **P2 `reconcile/masking.py`·`reconcile/labeling.py`**(금액 마스킹, LLM 프롬프트·응답 스키마, 1:1 검증·부호 충돌 차단) 및 **`reconcile/` 안 B 결함 탐지 모듈**(`동어반복_단순재진술`·`원인불명_추상표현` 2종, LLM Structured Output(`llm_client.py`, 독립 호출), pipeline이 `enable_logic_defects`로 직접 호출 — `reconcile/` 안에 PR로 추가), **P2 F6 `audit/`·`tests/audit/`, 공용 `gates.py`, `report_r_prime_builder.py`**
    - **`4.6.6`(`CELL-191`) `qna/` 분담:** 공동 경계 파일 = `qna/schemas.py`(`FactLedger`·`EvidenceStore`·`LedgerFact`·`Provenance`, 최종 응답 타입은 BE·FE 연동 확정 시 `contracts.py` 승격) / 담당 A = `qna/tools.py`·`qna/auth_filter.py`(도구 래퍼·권한·승인본 연동 + 계층 A 오프라인 테스트) / 담당 B = `qna/verifier.py`·`qna/orchestrator.py`(단일 Agent 라우팅 `DEFERRED_DEPENDENCY` + Placeholder·사후 검증기 + 25~28문항 평가)
+   - **`4.16.3`(`CELL-192`) `plan_review/` 소유:** 담당 A 주도(Baseline → Red Flags → What-if PR 순서, 1차 MVP는 LLM 호출 0회). 공개 정책: 유스케이스별 공개 함수 3개(`validate_plan_baseline`·`evaluate_plan_red_flags`·`simulate_plan_whatif`)와 각 반환 타입, `InsufficientHistoryError`를 `__init__.py`의 `__all__`에 노출합니다(유스케이스가 독립이라 P2 패키지의 "공개 함수 1개" 규칙과 다름). 함수는 PR 순서대로 추가하며 `contracts.py`는 연동 확정 전까지 수정하지 않고 `plan_review/schemas.py`에 둡니다. `openai`·`llm_client`·`vector_store`·`reconcile`·`audit`·`qna`는 import하지 않습니다.
    - **예외:** 4번의 `mock_data/p2_*_eval/`·`mock_data/p2_*_eval_holdout/` 폴더는 각 세트 제작자가 소유합니다.
    - **공동 합의 파일:** `contracts.py`, `llm_client.py`, `qna/schemas.py` (변경 시 상대방과 먼저 합의, `contracts.py`는 아래 3번 예외 참고)
 2. **브랜치 · PR · 결함 기록:**
