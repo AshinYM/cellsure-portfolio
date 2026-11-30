@@ -9,7 +9,7 @@ PM 11/27 결정: 12/4 캠퍼스 EKS에 실제로 올린다. 대상은 `ai-data/a
 | `base/` | Deployment(`cellsure-ax`, 복제본 0), Service(`cellsure-ax-mcp`:8766), ConfigMap(`cellsure-ax-config`), PVC(`cellsure-ax-var` 2Gi `ebs-sc`), NetworkPolicy |
 | `production/` | `base`에 복제본 1을 얹는 overlay. 아래 "배포 순서"의 조건을 채운 뒤에만 쓴다 |
 | `secret.yaml.example` | Secret `cellsure-ax-secrets`의 키 이름(값 없음) |
-| `be-service-keys.secret.yaml.example` | 캠퍼스 BE가 읽는 Secret `cellsure-be-service-keys`의 키 이름(값 없음, CELL-211) |
+| `be-service-keys.secret.yaml.example` | 캠퍼스 BE가 읽는 Secret `cellsure-service-keys`의 키 이름(값 없음, CELL-211) |
 | `bootstrap-job.yaml.example` | 가명 목록(`var/pseudonym_terms.json`)을 만드는 1회성 Job |
 | `networkpolicy-proxy.yaml.example` | 고객사 프록시를 쓸 때 추가하는 송신 허용(주소는 고객사 IT가 정함) |
 
@@ -40,7 +40,9 @@ PM 11/27 결정: 12/4 캠퍼스 EKS에 실제로 올린다. 대상은 `ai-data/a
 
 `cellsure-ax-secrets`(AX가 읽음): `OPENAI_API_KEY`(gateway만), `AX_GATEWAY_KEYS`(gateway만), `AX_GATEWAY_KEY_PLANNER`, `AX_GATEWAY_KEY_DEPT`, `CELLSURE_SERVICE_KEY`, `AX_RELAY_SERVICE_KEY`, `AX_RUN_SERVICE_KEY`, `AX_A2A_TOKEN`, `AX_A2A_TOKEN_SHA256`, `AX_GRAPH_CLIENT_SECRET`(notify-mcp만).
 
-`cellsure-be-service-keys`(캠퍼스 BE가 읽음, `optional`이라 없어도 BE는 뜬다): `CELLSURE_SERVICE_KEYS`(이름:SHA-256 쉼표 목록), `CELLSURE_NOTIFICATION_SERVICES`, `CELLSURE_AGENT_RUN_SERVICES`. 뒤 두 설정의 이름은 모두 `CELLSURE_SERVICE_KEYS`에 있어야 한다(없으면 BE가 시작하지 않는다).
+`cellsure-service-keys`(캠퍼스 BE가 읽음, `optional`이라 없어도 BE는 뜬다): `CELLSURE_SERVICE_KEYS`(이름:SHA-256 쉼표 목록), `CELLSURE_NOTIFICATION_SERVICES`, `CELLSURE_AGENT_RUN_SERVICES`. 뒤 두 설정의 이름은 모두 `CELLSURE_SERVICE_KEYS`에 있어야 한다(없으면 BE가 시작하지 않는다).
+
+`cellsure-fcm-service-account`(AX의 `notify-relay`만 읽음): `fcm-service-account.json`(Firebase 서비스 계정, 앱 푸시). `/etc/ax/fcm`에 읽기 전용으로 마운트하고 `FCM_SERVICE_ACCOUNT`가 그 파일을 가리킨다. 없으면 Pod가 시작하지 않는다.
 
 키 만들기와 교체 방법은 `ai-data/a2a/docs/운영준비.md` 3절. 값은 레포 밖에서 만들어 캠퍼스 승인 절차로 넣는다.
 
@@ -60,7 +62,7 @@ docker run --rm cellsure-ax:local gateway                       # 서비스 하�
 ## 배포 순서(12/3)
 
 1. **BE 먼저**: BE의 CELL-200 PingPong 계약과 실행 시도 번호·대화 이력 후속 계약이 캠퍼스 BE에 올라 있어야 한다. 백업 → Flyway V4 → BE 배포 → Secret 순서(BE 담당 PR 본문).
-2. **Secret 두 개**를 만든다(`cellsure-ax-secrets`, `cellsure-be-service-keys`). BE Pod를 한 번 재시작하고 로그의 `서비스 대리 인증 켬: [...]`를 확인한다.
+2. **Secret 세 개**를 만든다(`cellsure-ax-secrets`, `cellsure-service-keys`, `cellsure-fcm-service-account`). 캠퍼스에는 `cellsure-service-keys`·`cellsure-fcm-service-account`가 2026-11-30에 만들어져 있다. BE Pod를 한 번 재시작하고 로그의 `서비스 대리 인증 켬: [...]`를 확인한다.
 3. **이미지**를 ECR에 `ax-<SHA>`로 게시하고 digest를 얻는다(`publish_image`·`deploy_campus`와 같은 방식, 수동).
 4. 복제본 0인 채로 `base`를 적용(PVC·ConfigMap·Service·NetworkPolicy·Deployment)한다.
 5. **가명 목록**: `bootstrap-job.yaml.example`의 이미지·`AX_BOOTSTRAP_USER_ID`를 채워 Job을 돌리고 완료를 확인한다. 부서 등록부는 엑셀(민감)이 필요해 Pod에서 직접 만든다(`kubectl cp`로 `/tmp`에 올려 `python -m cellsure_ax.departments`, 끝나면 삭제).
