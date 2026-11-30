@@ -274,6 +274,7 @@ def _build_execute_report(
     overall_micro, per_defect = _aggregate_metrics(scores, ALL_DEFECT_CODES)
     logic2_micro, _ = _aggregate_metrics(scores, LOGIC_DEFECT_CODES)
     exact_hits = sum(1 for s in scores if s.exact_match)
+    error_count = sum(1 for s in scores if s.error is not None)
     overall_f1 = Decimal(overall_micro["f1"])
     return {
         "mode": "execute", "hash_verified": True, "aborted_reason": None,
@@ -281,8 +282,8 @@ def _build_execute_report(
         "labeling_prompt_sha256": labeling_hash, "labeling_prompt_sha256_matches": True,
         "defect_prompt_sha256": defect_hash, "defect_prompt_sha256_matches": True,
         "pass_criteria_min_micro_f1": str(PASS_CRITERIA_MIN_MICRO_F1),
-        "passed": overall_f1 >= PASS_CRITERIA_MIN_MICRO_F1,
-        "total_cases": total_cases, "evaluated_cases": len(scores),
+        "passed": error_count == 0 and overall_f1 >= PASS_CRITERIA_MIN_MICRO_F1,
+        "total_cases": total_cases, "evaluated_cases": len(scores), "error_count": error_count,
         "exact_match": f"{exact_hits}/{total_cases}",
         "overall_micro_f1": overall_micro["f1"],
         "overall_micro": overall_micro,

@@ -132,6 +132,7 @@ def test_실제_결함_확인세트_해시_일치와_드라이런_및_기존_코
         (ANALYSIS_DIR / "mock_data" / "history_13m" / "explanations.json").read_text(encoding="utf-8"),
         (ANALYSIS_DIR / "mock_data" / "p2_f6_eval" / "cases.json").read_text(encoding="utf-8"),
         (ANALYSIS_DIR / "mock_data" / "p2_f6_eval_holdout" / "cases.json").read_text(encoding="utf-8"),
+        (ANALYSIS_DIR / "docs" / "research" / "03_p2_reconciliation_rag_audit.md").read_text(encoding="utf-8"),
     ]
     for case in cases:
         for corpus in reference_corpora:
@@ -317,8 +318,20 @@ def test_일반_예외는_에러태그만_기록후_계속한다(
         defect_llm_client=_mock_llm([_defect_resp("기타 사정", vague=True, reason="추상")]),
     )
     assert continued["aborted_reason"] is None and continued["evaluated_cases"] == 2
+    assert continued["error_count"] == 1
+    assert continued["passed"] is False
     assert continued["failed_cases"][0]["error"] == "error:RuntimeError"
+    assert continued["failed_cases"][0]["predicted_defects"] == ()
+    assert continued["failed_cases"][0]["exact_match"] is False
     assert "민감한 에러 원문" not in json.dumps(continued, ensure_ascii=False)
+
+    errored_high_f1 = _report_from_scores([
+        scorer.DefectCaseScore("E1", (), (), False, 0, 0, error="error:RuntimeError"),
+        scorer.DefectCaseScore("E2", ("원인불명_추상표현",), ("원인불명_추상표현",), True, 0, 1),
+    ])
+    assert errored_high_f1["overall_micro_f1"] == "1.0000"
+    assert errored_high_f1["error_count"] == 1
+    assert errored_high_f1["passed"] is False
 
 
 def test_채점기_AST_가드_및_CLI_드라이런을_검증한다(
