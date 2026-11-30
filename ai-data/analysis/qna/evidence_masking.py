@@ -2,10 +2,10 @@
 
 핵심 규칙:
 - `reconcile`·`audit`·`openai`·`llm_client`를 import하지 않는다.
-- 모든 마스킹 문장은 `orchestrator._is_safely_masked` (`_has_unbound_numeral(..., _MASKED_TOKEN_RE) == False`)
+- 모든 마스킹 문장은 `orchestrator._is_safely_masked` (`has_unbound_numeral(..., MASKED_TOKEN_RE) == False`)
   통과를 보장한다.
 - 천 단위 쉼표 수량(`1,200개`, `1,200건` 등)은 깨진 치환(`[AMT_01],200개`)을 방지하고
-  `orchestrator._MASKED_TOKEN_RE` 호환을 보장하기 위해 단일 `[AMT_nn]` 스팬으로 마스킹한다.
+  `orchestrator.MASKED_TOKEN_RE` 호환을 보장하기 위해 단일 `[AMT_nn]` 스팬으로 마스킹한다.
 """
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from collections.abc import Sequence
 import re
 
 from amount_parser import extract_amounts, extract_percent_mentions
-from qna.orchestrator import _MASKED_TOKEN_RE
-from qna.verifier import METRIC_NUMERAL_RE, NON_METRIC_PATTERNS, _has_unbound_numeral
+from qna.orchestrator import MASKED_TOKEN_RE
+from qna.verifier import METRIC_NUMERAL_RE, NON_METRIC_PATTERNS, has_unbound_numeral
 from report_r_builder import RAW_NUMBER, SAFE_NON_NUMERIC_WORDS
 
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[가-힣A-Za-z)\]}][.!?])\s+")
@@ -99,7 +99,7 @@ def _collect_initial_mask_spans(text: str) -> list[tuple[int, int]]:
     merged_primary = _merge_spans(primary)
 
     protected: list[tuple[int, int]] = []
-    for pattern in (NON_METRIC_PATTERNS, _MASKED_TOKEN_RE, SAFE_NON_NUMERIC_WORDS):
+    for pattern in (NON_METRIC_PATTERNS, MASKED_TOKEN_RE, SAFE_NON_NUMERIC_WORDS):
         for match in pattern.finditer(text):
             span = (match.start(), match.end())
             if not _overlaps_any(span, merged_primary):
@@ -129,7 +129,7 @@ def mask_evidence_sentence(sentence: str) -> str:
     """근거 문장의 금액·비율·배수·미등록 숫자를 `[AMT_nn]`으로 마스킹한다."""
     spans = _collect_initial_mask_spans(sentence)
     masked = _replace_spans(sentence, spans, start_index=1)
-    if _has_unbound_numeral(masked, _MASKED_TOKEN_RE):
+    if has_unbound_numeral(masked, MASKED_TOKEN_RE):
         masked = _fallback_mask_leaks(masked, next_seq=len(spans) + 1)
     return masked
 
