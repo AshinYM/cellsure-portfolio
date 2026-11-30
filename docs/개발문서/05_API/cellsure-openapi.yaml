@@ -189,11 +189,9 @@ paths:
     post:
       operationId: apiAuth08
       summary: 로그아웃
-      description: 'PM 요청(11/30). 현재 서버 세션을 끊고 세션 쿠키(JSESSIONID)를 지운다. 화면 이동 없이 JSON으로 답하고, FE가 로그인 화면으로 보낸다.
+      description: 'PM 요청(11/30). 현재 서버 세션을 끊고 세션 쿠키(JSESSIONID)를 지운다. FE는 현재 주소에서 세션을 다시 조회하고, 401이면 로그인 화면을 표시한다.
 
-        상태 변화: 서버 세션 무효화. 업무 데이터와 감사 기록은 바꾸지 않는다.
-
-        CSRF 토큰(X-XSRF-TOKEN)이 없으면 403 FORBIDDEN이고 세션은 유지된다. 로그인하지 않은 상태에서 불러도 200이다(같은 요청 반복 안전). GET은 받지 않는다.'
+        유효한 CSRF 토큰이면 세션이 없는 상태에서도 200을 반환한다. 토큰이 없거나 불일치하면 403 FORBIDDEN이고 세션은 유지된다. 로그아웃 요청은 POST만 처리한다.'
       tags:
       - AUTH
       x-api-id: API-AUTH-08
@@ -208,10 +206,21 @@ paths:
       - UI-01
       x-authentication: 세션 없이도 호출 가능. CSRF 토큰 필수.
       x-erd-tables: []
-      parameters: []
+      parameters:
+      - name: X-XSRF-TOKEN
+        in: header
+        required: true
+        description: 브라우저가 받은 XSRF-TOKEN 쿠키 값
+        schema:
+          type: string
       responses:
         '200':
           description: 성공. 세션을 끊었다(세션이 없었어도 같다).
+          headers:
+            Set-Cookie:
+              description: JSESSIONID를 지우는 쿠키(Max-Age=0)
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -2376,6 +2385,8 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
+        선택한 회차의 제출 대상별 최신 버전에서 가장 최근에 성공한 파싱 실행을 조회한다.
+
         page_size를 지정하면 갭 항목 단위로 페이지를 나누고, 다음 페이지가 있으면 meta.next_cursor를 반환한다. page_size를 생략하면 조건에 맞는 전체 결과를 반환한다.
 
         비교 기준 5종(comparison_basis)은 조회 시 계산하며 gap_comparisons에 저장하지 않는다(갭 탐지·Ping 대상 아님).
@@ -2589,6 +2600,8 @@ paths:
       description: '경영기획 담당자: 전체.
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
+
+        선택한 회차의 제출 대상별 최신 버전에 연결된 소명과 정리본을 조회한다.
 
         미결: 조회 필터의 대상 셀 대응 TBD(D-16); 소명/정리본은 별도 반환.'
       tags:
