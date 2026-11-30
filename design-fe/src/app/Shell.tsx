@@ -15,7 +15,7 @@ import { formatMonthLong } from '../domain/format'
 import { useTheme, type Theme } from './hooks'
 import { NAV, type NavGroup } from './nav'
 import { hasOnboarded, ONBOARDED_KEY, Welcome } from '../screens/Welcome'
-import { useCurrentCycle, useSession } from './session'
+import { LogoutButton, useCurrentCycle, useSession } from './session'
 
 /** Astryx 링크(내비 항목 등)를 라우터 링크로 그려 화면을 새로 불러오지 않고 옮긴다. */
 function RouterLink({ href, ...rest }: Omit<ComponentProps<typeof Link>, 'to'> & { href: string }) {
@@ -74,7 +74,7 @@ function ThemeSwitch({ theme, setTheme }: { theme: Theme; setTheme: (theme: Them
 
 /** 오른쪽 위 계정 메뉴: 내가 누구인지. */
 function UserMenu({ scope }: { scope: string }) {
-  const { identity } = useSession()
+  const { identity, reload } = useSession()
   const id = useId()
   const name = identity.user.app_user_display_name
   return (
@@ -85,6 +85,7 @@ function UserMenu({ scope }: { scope: string }) {
       </button>
       <div id={id} popover="auto" className="menu">
         <p className="menu-who"><b>{name}</b>{label(identity.user.app_user_role)} · {scope}</p>
+        <LogoutButton onDone={reload} className="btn quiet" />
       </div>
     </>
   )

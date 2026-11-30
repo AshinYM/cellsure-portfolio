@@ -36,7 +36,7 @@ class GapPolicyControllerTest {
     @Test
     void 회차_기준을_조회한다() throws Exception {
         given(gapPolicyService.policies(8L, 4L)).willReturn(new PolicyView(
-                new CycleResponse(4L, 2026, LocalDate.of(2026, 3, 1), 1L, null, "OPEN", GapPolicyServiceTest.AT, 1),
+                new CycleResponse(4L, 2026, LocalDate.of(2026, 3, 1), 1L, null, "OPEN", null, null, GapPolicyServiceTest.AT, 1),
                 GapPolicyServiceTest.policy(1L, 1), null));
 
         mockMvc.perform(get("/api/v1/gap-policies").param("collection_cycle_id", "4").header("X-User-Id", "8"))

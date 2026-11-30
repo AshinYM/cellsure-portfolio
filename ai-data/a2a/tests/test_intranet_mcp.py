@@ -19,6 +19,19 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from cellsure_ax import intranet_auth, mcp_server
+from cellsure_ax import audit_sink
+
+_audit_tmp = tempfile.TemporaryDirectory()
+
+
+def setUpModule():
+    # 감사 기록이 개발자의 var/audit.db에 쌓이지 않게 임시 저장소를 쓴다
+    audit_sink._store = audit_sink.AuditStore(Path(_audit_tmp.name) / "audit.db")
+
+
+def tearDownModule():
+    audit_sink._store = None
+    _audit_tmp.cleanup()
 
 ISSUER = "https://sso.intra.example/realms/corp"
 USERS = [

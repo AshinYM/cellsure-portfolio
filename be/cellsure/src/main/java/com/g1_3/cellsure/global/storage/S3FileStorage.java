@@ -1,10 +1,12 @@
 package com.g1_3.cellsure.global.storage;
 
 import java.io.InputStream;
+import java.nio.file.Path;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
 import com.g1_3.cellsure.global.error.BusinessException;
@@ -45,10 +47,11 @@ public class S3FileStorage implements FileStorage {
     }
 
     @Override
-    public void store(String key, byte[] content) {
+    public void store(String key, Path source) {
         try {
-            s3.putObject(PutObjectRequest.builder().bucket(bucket).key(key).ifNoneMatch(IF_ABSENT).build(),
-                    RequestBody.fromBytes(content));
+            s3.putObject(PutObjectRequest.builder().bucket(bucket).key(key).ifNoneMatch(IF_ABSENT)
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM_VALUE).build(),
+                    RequestBody.fromFile(source));
         } catch (SdkException e) {
             throw new IllegalStateException("원본 저장 실패: " + key, e);
         }

@@ -10,11 +10,15 @@ Spring Boot 기반 업무 API를 개발하는 영역입니다.
 
 **Java 21 + Gradle**을 사용합니다. Spring Boot 프로젝트는 `be/cellsure`에 있습니다. 자세한 [실행 조건](../infra/docs/runtime-contract.md)을 확인합니다.
 
+Gradle Wrapper는 9.8.2 배포본의 SHA-256을 검증합니다. Wrapper 버전을 바꿀 때 `distributionSha256Sum`도 해당 배포본의 공식 값으로 갱신합니다.
+
 ## 구현과 문서 기준
 
 첨부1 파서는 `be/cellsure/` 내부 Java 컴포넌트입니다. AI/Data의 Python 합성·평가 도구와 별도이며 FastAPI 파서 서버를 전제로 두지 않습니다. 첨부2·3은 양식 설정·업로드·정규화·적재·인식 결과까지 MVP-1 범위지만, 공통 업로드 기반만으로 양식별 구현·합성 파일 검증 완료로 판단하지 않습니다(FR-E1-01·04, CELL-80·91).
 
 정책은 [기획서](../docs/개발문서/01_기획/CellSure_기획서_261107.md)·[OpenAPI](../docs/개발문서/05_API/cellsure-openapi.yaml)를 따릅니다. 11/16 최신 MVP 정책과 실제 구현 차이는 [갭 정의서 GD-26](../ai-data/docs/CellSure_갭정의서_v0.2_261112.md)·[오류 정의서 9장](../ai-data/docs/CellSure_오류정의서_v0.1_261112.md)에 남겼습니다.
+
+Google 세션 로그아웃(API-AUTH-08)은 `POST /api/v1/auth/logout`으로 요청합니다. 브라우저는 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보냅니다. BE는 세션을 무효화하고 `JSESSIONID` 삭제 헤더와 HTTP 200 JSON을 반환합니다. CSRF 검증에 실패하면 403을 반환하고 세션을 유지합니다. [로그아웃 API 명세](../docs/개발문서/05_API/CellSure_API명세_v0.1.md#api-auth-08-로그아웃)
 
 ## 로컬 PostgreSQL 연결
 
@@ -64,7 +68,7 @@ psql -h localhost -d cellsure \
 - 경영기획 2명, 조직 담당자 5명(조직 A~E), 첨부1 양식과 CONFIRMED 개정, 갭 기준(합성 프로필 SYN-01), 2026 원장 5개, 2026-01~12 회차와 원장마다 제출 대상을 넣습니다
 - 회차 월은 합성 세트 manifest의 기준월입니다. 업로드할 때 그 월 회차의 `cycle_target_id`를 넘깁니다. 원장의 첫 파일은 회차 없이 올려 승인합니다(첫 승인 = 연초 계획 기준선)
 - 열린 회차(`OPEN`)는 `open_month` 하나입니다. 기본값은 `2026-09-01`입니다. FE는 열린 회차 가운데 가장 늦은 것을 지금 회차로 봅니다
-- **닫힌 회차의 제출 대상으로는 업로드할 수 없습니다(400 `INVALID_REQUEST`, CELL-143).** 다른 달을 올리려면 `-v open_month=2026-02-01`처럼 넘겨 시드를 다시 실행합니다. 그 달만 열리고 나머지는 닫힙니다. 리마인드도 열린 회차에만 갑니다
+- **마감된(닫힌) 회차의 제출 대상으로는 업로드할 수 없습니다(409 `CONFLICT` "마감된 회차입니다", `error.details[0].reason=CYCLE_CLOSED`, PingPong 계약 B. CELL-143 때는 400).** 소명·검토 요청·승인·반려·조정·갭 기준·Ping도 같은 이유로 막힙니다. 다른 달을 올리려면 `-v open_month=2026-02-01`처럼 넘겨 시드를 다시 실행합니다. 그 달만 열리고 나머지는 닫힙니다. 리마인드도 열린 회차에만 갑니다
 - 사용자는 개발용 X-User-Id 인증(`CELLSURE_DEV_USER_HEADER=true`)으로 씁니다. 마지막에 출력되는 `app_user_id`를 헤더에 넣습니다
 - 다시 실행해도 이미 있는 행은 건너뜁니다
 - 첨부1 양식 설정(`attachment1.json`)이 바뀐 뒤 다시 실행하면 다음 번호의 CONFIRMED 개정을 더하고, 업로드는 가장 최근 개정을 씁니다. 이미 올린 버전은 그때의 개정으로 읽힌 그대로입니다. 줄 키가 바뀐 개정(11/18 GD-9)과 예전 개정의 버전끼리는 같은 줄로 짝지어지지 않으므로, 원장의 첫 파일부터 다시 올리거나 DB를 새로 만들어 시드부터 넣습니다
@@ -103,8 +107,25 @@ psql -h <호스트> -d <DB> \
 ```
 
 - 캠퍼스는 AI/Data가 별도 전달한 S02 조직 키 파일을 받아야 등록합니다. 첫 경영기획 로그인과 키 파일을 확인한 뒤 Infra가 DB를 백업하고 일회성 Pod 또는 Job에서 위 SQL을 적용합니다. 키 파일은 실행 환경에만 임시로 두고 적용 직후 삭제합니다(CELL-137·140·149). 자리표시 조직 키는 로컬 개발용입니다.
-- 한 트랜잭션이며 `ON_ERROR_STOP`입니다. 변수가 빠지거나 끝의 등록 결과 확인이 맞지 않으면 아무것도 남기지 않고 종료 코드 3으로 끝납니다
+- 한 트랜잭션이며 `ON_ERROR_STOP`입니다. 변수가 빠지면 종료 코드 3으로 끝납니다. 등록 결과가 기대와 다르면 빠진 항목을 오류에 표시하고 전체를 되돌린 뒤 종료 코드 3으로 끝납니다(CELL-142, #465).
 - 다시 실행해도 결과가 같습니다(기존 고유 제약으로 건너뜀). 이미 있는 회차의 상태는 바꾸지 않고, 갭 기준이 하나라도 있으면 새로 넣지 않습니다
+
+11/30 일회용 PostgreSQL에서 최초 등록 건수(조직 5·회차 12·제출 대상 60), 재실행 시 신규 행 0건, 검증 실패 시 롤백을 확인했습니다. 실제 캠퍼스 최초 등록은 CELL-149에서 확인합니다. [BE 결함 조치 기록](../docs/결함조치/backend.md)
+
+## 회차 마감·재개(PingPong 계약 B, V4)
+
+- 경영기획이 `POST /api/v1/cycles/{id}/close`·`/reopen`(API-SY-05·06, 본문 `collection_cycle_row_version`·`reason` 1~500자)으로 회차를 마감·재개합니다. Agent의 집계 확정(AGGREGATE_DECISION, `decision=CONFIRM`) 제안을 확정해도 마감됩니다
+- 마감된 회차에는 마감 시각(`collection_cycle_closed_at`)이 꼭 있어야 합니다(V4 제약). 시드는 닫는 달에 실행 시각을 넣습니다. SQL로 직접 `CLOSED`로 바꿀 때도 마감 시각을 함께 넣습니다
+
+## 서비스 키(사내 AX)
+
+| 환경변수 | 하는 일 |
+| --- | --- |
+| `CELLSURE_SERVICE_KEYS` | `이름:키의 sha256hex`를 쉼표로. 등록된 서비스는 `X-On-Behalf-Of` 사용자 대신 조회와 Agent 제안 만들기를 합니다(CELL-198·200) |
+| `CELLSURE_NOTIFICATION_SERVICES` | 알림 전용 키 이름. 알림 중계(API-NT-04·05)만 합니다(CELL-205) |
+| `CELLSURE_AGENT_RUN_SERVICES` | Agent 실행 전용 키 이름. 실행 요청 큐 읽기·결과 기록(API-AX-10·11)만 하고 사용자를 대신하지 않습니다(PingPong 계약 C). 알림 전용 키와 같은 이름은 쓸 수 없습니다 |
+
+- 키 자체는 설정에 넣지 않고 해시만 둡니다. 이름이 `CELLSURE_SERVICE_KEYS`에 없거나 형식이 틀리면 앱이 시작하지 않습니다
 
 실제 접속 정보와 비밀값은 소스에 넣지 않습니다. 연동 방식과 API 계약은 관련 담당자와 맞춥니다.
 

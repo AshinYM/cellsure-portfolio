@@ -160,11 +160,13 @@ ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 -- 2026년 1~12월 회차. 회차 월 = manifest의 기준월(그 달까지 실적이 채워진 파일을 받는 회차)이다.
 -- S02 월별 파일은 각 기준월 회차에 귀속한다. 마감은 다음 달 10일 18:00(합성 가정).
 -- 원장의 첫 파일(S02 1월)은 회차 없이 올려 승인한다. 원장의 첫 승인이 연초 계획 기준선이 된다.
+-- 마감된 회차에는 마감 시각이 있어야 한다(V4 collection_cycles_closed_check).
 INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
-                               collection_cycle_due_at, collection_cycle_status)
+                               collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at)
 SELECT 2026, m::date, p.gap_policy_id,
        (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul',
-       CASE WHEN m::date = :'open_month'::date THEN 'OPEN' ELSE 'CLOSED' END
+       CASE WHEN m::date = :'open_month'::date THEN 'OPEN' ELSE 'CLOSED' END,
+       CASE WHEN m::date = :'open_month'::date THEN NULL ELSE now() END
 FROM generate_series(TIMESTAMP '2026-01-01', TIMESTAMP '2026-12-01', INTERVAL '1 month') AS m
 JOIN gap_policies p ON p.gap_policy_revision_no = 1
 ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) DO NOTHING;
@@ -172,6 +174,8 @@ ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) 
 -- 이미 넣은 DB에 다른 open_month로 다시 실행하면 그 달만 연다.
 UPDATE collection_cycles c
 SET collection_cycle_status = s.status,
+    collection_cycle_closed_at = CASE WHEN s.status = 'CLOSED' THEN now() END,
+    closed_by_app_user_id = NULL,
     collection_cycle_updated_at = now(),
     collection_cycle_row_version = c.collection_cycle_row_version + 1
 FROM (SELECT collection_cycle_id,

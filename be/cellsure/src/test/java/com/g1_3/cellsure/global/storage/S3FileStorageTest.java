@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.global.storage;
 
+import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,8 +10,10 @@ import static org.mockito.Mockito.verify;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -31,20 +34,31 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 /** CELL-77: 운영 원본 보관. 실제 버킷·IRSA 권한은 EKS에서 합성 파일로 검증한다(infra/docs/cloud-connections.md). */
 class S3FileStorageTest {
 
+    @TempDir
+    Path uploads;
+
     static final String BUCKET = "it-bucket";
 
     final S3Client s3 = mock(S3Client.class);
     final S3FileStorage storage = new S3FileStorage(s3, BUCKET);
 
     @Test
-    void 같은_키가_없을_때만_쓰도록_조건을_붙여_버킷에_올린다() {
-        storage.store("ledgers/10/a.xlsx", new byte[] {1, 2, 3});
+    void 같은_키가_없을_때만_쓰도록_조건을_붙여_버킷에_올린다() throws Exception {
+        storage.store("ledgers/10/a.xlsx", write(uploads, new byte[] {1, 2, 3}));
 
         ArgumentCaptor<PutObjectRequest> request = ArgumentCaptor.forClass(PutObjectRequest.class);
-        verify(s3).putObject(request.capture(), any(RequestBody.class));
+        ArgumentCaptor<RequestBody> body = ArgumentCaptor.forClass(RequestBody.class);
+        verify(s3).putObject(request.capture(), body.capture());
+        assertThat(body.getValue().optionalContentLength()).hasValue(3L);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try (InputStream content = body.getValue().contentStreamProvider().newStream()) {
+                assertThat(content.readAllBytes()).containsExactly(1, 2, 3);
+            }
+        }
         assertThat(request.getValue().bucket()).isEqualTo(BUCKET);
         assertThat(request.getValue().key()).isEqualTo("ledgers/10/a.xlsx");
         assertThat(request.getValue().ifNoneMatch()).isEqualTo("*");
+        assertThat(request.getValue().contentType()).isEqualTo("application/octet-stream");
     }
 
     @Test
@@ -52,7 +66,7 @@ class S3FileStorageTest {
         given(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
                 .willThrow(S3Exception.builder().statusCode(412).message("PreconditionFailed").build());
 
-        assertThatThrownBy(() -> storage.store("a.xlsx", new byte[] {1}))
+        assertThatThrownBy(() -> storage.store("a.xlsx", write(uploads, new byte[] {1})))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("a.xlsx");
     }
 

@@ -12,14 +12,19 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
+from gates import ReversalGateDecision
+
 RATE_QUANT = Decimal("0.0001")
 YEAR_MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+PLACEHOLDER_ID_PATTERN = r"^DOC_\d{2,}:AMT_\d{2,}$"
 
 YearMonth = Annotated[str, Field(pattern=YEAR_MONTH_PATTERN)]
+PlaceholderId = Annotated[str, Field(pattern=PLACEHOLDER_ID_PATTERN)]
 Month = Annotated[int, Field(strict=True, ge=1, le=12)]
 FiscalYear = Annotated[int, Field(strict=True, ge=2000, le=2100)]
 NonEmpty = Annotated[str, Field(min_length=1)]
@@ -243,6 +248,10 @@ class AmountUnit(str, Enum):
     KRW_MILLION = "KRW_MILLION"
     KRW_100M = "KRW_100M"
     KRW_TRILLION = "KRW_TRILLION"
+    # CELL-207 합의 추가(11/26): 원 단위(비정수 천원 시 거절), 비율(합산 제외·참고 추정치), 단위 미상
+    KRW_1 = "KRW_1"
+    PERCENT = "PERCENT"
+    UNKNOWN = "UNKNOWN"
 
 
 class AmountDirection(str, Enum):
@@ -270,13 +279,38 @@ class MentionedAmountItem(BaseModel):
     normalized_max_krw_thousand: StrictInt | None = None   # 범위의 상한(천원 정수)
     impact_nature: ImpactNature | None = None              # 항목 단위 변동 성격(문서 대표 성격은 별도 집계)
     target_cell: CellKey | None = None                     # 다중 셀 귀속용 예약(1차 구현은 1:1)
+    amount_min_str: NonEmpty | None = None                 # 범위 하한 원문 문자열(float 금지, max와 쌍)
+    amount_max_str: NonEmpty | None = None                 # 범위 상한 원문 문자열(float 금지, min과 쌍)
+    placeholder_id: PlaceholderId | None = None            # DOC_nn:AMT_nn 1:1 마스킹 검증 ID(범위는 1개 묶음)
+    percent_base: NonEmpty | None = None                   # 비율(%) 항목 기준 축(예: PLAN, PY — 참고 표시용)
 
     @model_validator(mode="after")
     def _check_range_order(self) -> "MentionedAmountItem":
+        if (self.amount_min_str is None) != (self.amount_max_str is None):
+            raise ValueError("amount_min_str와 amount_max_str는 쌍으로 지정해야 합니다")
         low, high = self.normalized_min_krw_thousand, self.normalized_max_krw_thousand
+        if (low is None) != (high is None):
+            raise ValueError("normalized_min_krw_thousand와 normalized_max_krw_thousand는 쌍으로 지정해야 합니다")
         if low is not None and high is not None and low > high:
             raise ValueError(f"범위 하한({low})이 상한({high})보다 큽니다")
+        if self.unit is AmountUnit.PERCENT and any(
+            v is not None for v in (self.normalized_krw_thousand, low, high)
+        ):
+            raise ValueError("PERCENT 단위 항목에는 천원 환산 금액(normalized_*_krw_thousand)을 넣을 수 없습니다")
         return self
+
+
+class PercentReferenceItem(BaseModel):
+    """P2: 합산에서 제외하고 참고 추정치로만 표시하는 비율(%) 항목(CELL-207 합의)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    raw_text: NonEmpty
+    percent_str: NonEmpty
+    direction: AmountDirection
+    percent_base: NonEmpty | None = None
+    estimated_krw_thousand: StrictInt | None = None
+    is_estimate: Literal[True] = True
 
 
 class ReconciliationStatus(str, Enum):
@@ -298,6 +332,30 @@ class ReconciliationSummary(BaseModel):
     coverage_rate: Decimal | None = None
     status: ReconciliationStatus
     has_approximate_item: bool = False   # CELL-207 예약: 근사 표기 항목이 합계에 쓰였는지(상태 판정은 바꾸지 않는다)
+    # CELL-207 합의 추가(11/26): 모두 기본값이 있어 기존 호출은 그대로 동작한다
+    is_range_match: bool = False                                           # 갭이 [min, max] 구간 일치면 MATCHED + True, 단일값 정확 일치면 False
+    within_materiality_tolerance: bool = False                             # 보완 질문 억제·우선순위용 별도 플래그(상태 판정 미반영)
+    explained_min_krw_thousand: StrictInt | None = None                    # 범위 합산 하한(천원 정수, 범위 밖 잔액은 가까운 경계 기준)
+    explained_max_krw_thousand: StrictInt | None = None                    # 범위 합산 상한(천원 정수)
+    unit_check_rejections: tuple[NonEmpty, ...] = ()                       # 비정수 천원·단위 미상 등 거절 사유(tuple 불변)
+    percent_reference_items: tuple[PercentReferenceItem, ...] = ()         # 합산 제외된 비율(%) 참고 항목(tuple 불변)
+    needs_cell_split_followup: bool = False                                # 다중 셀 미지정 항목의 셀별 금액 분리 보완 요청 여부
+    combined_gap_has_offset: bool = False                                  # 다중 셀 합산 참고 비교 시 부호 상쇄 존재 표시
+    sign_direction_conflict: bool = False                                  # 라벨링 단계 부호-방향 충돌 차단 여부(unit_check_rejections 미포함, 11/29 A·B 합의)
+    followup_questions: tuple[NonEmpty, ...] = ()                          # Python 슬롯 바인딩 보완 질문(tuple 불변)
+
+    @model_validator(mode="after")
+    def _check_explained_range_order(self) -> "ReconciliationSummary":
+        if self.is_range_match and self.status is not ReconciliationStatus.MATCHED:
+            raise ValueError("is_range_match=True이면 status는 MATCHED여야 합니다")
+        if self.sign_direction_conflict and self.status is not ReconciliationStatus.NO_AMOUNT_MENTIONED:
+            raise ValueError("sign_direction_conflict=True이면 status는 NO_AMOUNT_MENTIONED여야 합니다")
+        low, high = self.explained_min_krw_thousand, self.explained_max_krw_thousand
+        if (low is None) != (high is None):
+            raise ValueError("explained_min_krw_thousand와 explained_max_krw_thousand는 쌍으로 지정해야 합니다")
+        if low is not None and high is not None and low > high:
+            raise ValueError(f"합산 범위 하한({low})이 상한({high})보다 큽니다")
+        return self
 
 
 # ---------- 리포트 R (전사 월간 3단 레이아웃 + 슬롯 바인딩) ----------
@@ -420,3 +478,133 @@ class ReportR(BaseModel):
     verification_passed: bool
     used_fallback: bool
     markdown: NonEmpty
+
+
+# ---------- 리포트 R' (P2 소명 검증 · 일시/구조 감사 통합 산출물, CELL-207) ----------
+
+_PLACEHOLDER_LEAK_RE = re.compile(PLACEHOLDER_ID_PATTERN.removeprefix("^").removesuffix("$"))
+_EXPECTED_APPROVAL_STATUS_LABELS: dict[ApprovalStatus, str] = {
+    ApprovalStatus.APPROVED: "",
+    ApprovalStatus.UNAPPROVED: "[미승인]",
+    ApprovalStatus.REJECTED: "[반려]",
+}
+
+
+class AuditAlertCode(str, Enum):
+    """P2 F6 과거 이력 대조 감사 경고 코드 (1차 확정 3종)."""
+
+    CHRONIC_ONE_OFF = "CHRONIC_ONE_OFF"
+    ZOMBIE_TIMING = "ZOMBIE_TIMING"
+    PHANTOM_REVERSAL = "PHANTOM_REVERSAL"
+
+
+class AuditSeverity(str, Enum):
+    """P2 F6 감사 경고 심각도."""
+
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+
+
+class AuditHistoryRef(BaseModel):
+    """P2 F6 감사 경고의 근거가 된 과거 승인 소명 이력 1건."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    doc_id: NonEmpty
+    year_month: YearMonth
+    gap_amount: StrictInt
+    similarity: Decimal | None = None
+    text: NonEmpty
+
+
+class AuditAlert(BaseModel):
+    """P2 F6 개별 감사 규칙 발동 경고."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    code: AuditAlertCode
+    severity: AuditSeverity
+    message: NonEmpty
+    matched_history: tuple[AuditHistoryRef, ...] = ()
+
+    @model_validator(mode="after")
+    def _check_phantom_reversal_history(self) -> "AuditAlert":
+        if self.code is AuditAlertCode.PHANTOM_REVERSAL and self.matched_history:
+            raise ValueError("PHANTOM_REVERSAL 경고의 근거 이력 목록은 비어 있어야 합니다")
+        return self
+
+
+class AuditSummary(BaseModel):
+    """P2 F6 과거 이력 대조 감사 요약 (R' 출력 계약)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    claimed_nature: ImpactNature
+    audited_nature: ImpactNature
+    is_reclassified_to_structural: bool
+    alert_codes: tuple[AuditAlertCode, ...] = ()
+    alerts: tuple[AuditAlert, ...] = ()
+    reversal_gate_decision: ReversalGateDecision
+    exempt_missing_recovery_month: bool = False
+    requires_mixed_accounting_review: bool = False
+    evidence_doc_ids: tuple[NonEmpty, ...] = ()
+
+    @model_validator(mode="after")
+    def _check_audit_consistency(self) -> "AuditSummary":
+        expected_codes = tuple(sorted((a.code for a in self.alerts), key=lambda c: c.value))
+        if self.alert_codes != expected_codes:
+            raise ValueError("alert_codes는 alerts의 코드 목록을 정렬한 값과 일치해야 합니다")
+        expected_reclassified = (
+            self.audited_nature is ImpactNature.RECURRING
+            and self.claimed_nature is not ImpactNature.RECURRING
+        )
+        if self.is_reclassified_to_structural != expected_reclassified:
+            raise ValueError(
+                "is_reclassified_to_structural이 claimed_nature·audited_nature와 일치하지 않습니다"
+            )
+        if self.alert_codes == (AuditAlertCode.PHANTOM_REVERSAL,):
+            if self.is_reclassified_to_structural:
+                raise ValueError("PHANTOM_REVERSAL 단독 발동은 구조적_경상으로 재분류할 수 없습니다")
+            if self.evidence_doc_ids:
+                raise ValueError("PHANTOM_REVERSAL 단독 발동은 evidence_doc_ids가 비어 있어야 합니다")
+        return self
+
+
+class ReportRPrime(BaseModel):
+    """P2 소명 검증(F5 금액 정합성 + F6 일시/구조 감사) 통합 리포트 R' 최종 산출물 (FR-M6-14).
+
+    판별 결과는 참고·검토용이며 소명 승인·반려를 자동 결정하지 않는다.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    doc_id: NonEmpty
+    org_id: NonEmpty
+    org_name: NonEmpty
+    account_code: NonEmpty
+    account_name: NonEmpty | None = None
+    sheet_type: SheetType
+    year_month: YearMonth
+    approval_status: ApprovalStatus
+    status_label: str = ""
+    mentioned_items: tuple[MentionedAmountItem, ...] = ()
+    reconciliation: ReconciliationSummary
+    audit: AuditSummary
+    detected_defects: tuple[NonEmpty, ...] = ()
+    followup_questions: tuple[NonEmpty, ...] = ()
+    markdown: NonEmpty
+
+    @model_validator(mode="after")
+    def _check_report_r_prime_invariants(self) -> "ReportRPrime":
+        expected_label = _EXPECTED_APPROVAL_STATUS_LABELS[self.approval_status]
+        if self.status_label != expected_label:
+            raise ValueError(
+                f"approval_status={self.approval_status.value}의 status_label은 "
+                f"{expected_label!r}이어야 합니다 (받은 값: {self.status_label!r})"
+            )
+        if _PLACEHOLDER_LEAK_RE.search(self.markdown):
+            raise ValueError("markdown 출력에 내부 자리표시자(DOC_nn:AMT_nn)가 노출될 수 없습니다")
+        for q in self.followup_questions:
+            if _PLACEHOLDER_LEAK_RE.search(q):
+                raise ValueError("followup_questions에 내부 자리표시자(DOC_nn:AMT_nn)가 노출될 수 없습니다")
+        return self

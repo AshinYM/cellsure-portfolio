@@ -1,0 +1,495 @@
+[
+  {
+    "doc_id": "F6H_HIST_202603_ORG_H_B2B_OPEX_H01",
+    "text": "춘계 해외 산업 박람회 일회성 부스 임차 비용으로 전시행사비가 8천만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_B2B",
+      "org_name": "B2B사업본부",
+      "account_code": "OPEX_H01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-03",
+      "gap_amount": 80000,
+      "tags": [
+        "#전시회",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202604_ORG_H_LOGI_OPEX_H03",
+    "text": "수도권 거점 물동량 급증 대응 일회성 용차 긴급 배차로 운송비가 9천만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_LOGI",
+      "org_name": "물류본부",
+      "account_code": "OPEX_H03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-04",
+      "gap_amount": 90000,
+      "tags": [
+        "#운송비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202605_ORG_H_CLOUD_OPEX_H02",
+    "text": "보안 취약점 긴급 점검용 일회성 외부 용역 계약 체결로 외주용역비가 1.2억 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_CLOUD",
+      "org_name": "클라우드본부",
+      "account_code": "OPEX_H02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-05",
+      "gap_amount": 120000,
+      "tags": [
+        "#외주용역",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202606_ORG_H_RETAIL_OPEX_H01",
+    "text": "초여름 매장 한정 일회성 할인 쿠폰 프로모션 집행으로 매장판촉비가 1.4억 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RETAIL",
+      "org_name": "리테일본부",
+      "account_code": "OPEX_H01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-06",
+      "gap_amount": 140000,
+      "tags": [
+        "#프로모션",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202606_ORG_H_RETAIL_OPEX_H02",
+    "text": "여름 기획전 일회성 키워드 검색 광고 집행으로 온라인광고비가 1.1억 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RETAIL",
+      "org_name": "리테일본부",
+      "account_code": "OPEX_H02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-06",
+      "gap_amount": 110000,
+      "tags": [
+        "#광고비",
+        "#일회성"
+      ],
+      "approval_status": "REJECTED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202606_ORG_H_RND_OPEX_H04",
+    "text": "폭우로 인한 연구동 지하 침수 배수 펌프 일회성 긴급 복구 공사로 6천만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RND",
+      "org_name": "연구개발본부",
+      "account_code": "OPEX_H04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-06",
+      "gap_amount": 60000,
+      "tags": [
+        "#시설복구",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202607_ORG_H_B2B_REV_H02",
+    "text": "거래처 계약 갱신 서명 지연으로 유지보수매출 1억 인식이 8월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_B2B",
+      "org_name": "B2B사업본부",
+      "account_code": "REV_H02",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-07",
+      "gap_amount": -100000,
+      "tags": [
+        "#매출이연",
+        "#계약지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202607_ORG_H_CLOUD_OPEX_H02",
+    "text": "클라우드 보안 긴급 점검 일회성 외주 용역 추가 투입으로 외주용역비가 1.3억 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_CLOUD",
+      "org_name": "클라우드본부",
+      "account_code": "OPEX_H02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-07",
+      "gap_amount": 130000,
+      "tags": [
+        "#외주용역",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202607_ORG_H_CLOUD_OPEX_H03",
+    "text": "서버 장비 발주 선집행으로 차월 예정 인프라구축비 1.5억이 당월 앞당겨 반영되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_CLOUD",
+      "org_name": "클라우드본부",
+      "account_code": "OPEX_H03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-07",
+      "gap_amount": 150000,
+      "tags": [
+        "#선집행이연",
+        "#인프라"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202607_ORG_H_RND_OPEX_H06",
+    "text": "시험용 모듈 발주 일정 연기로 시제품제작비 6천만원 집행이 8월로 이월되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RND",
+      "org_name": "연구개발본부",
+      "account_code": "OPEX_H06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-07",
+      "gap_amount": -60000,
+      "tags": [
+        "#집행이연",
+        "#납기지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202608_ORG_H_B2B_OPEX_H01",
+    "text": "하계 산업 박람회 일회성 전시 부스 운영으로 전시행사비가 7,500만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_B2B",
+      "org_name": "B2B사업본부",
+      "account_code": "OPEX_H01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 75000,
+      "tags": [
+        "#전시회",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202608_ORG_H_B2B_REV_H01",
+    "text": "공공 고객사 통합 테스트 검수 지연으로 구축매출 2.2억 인식이 9월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_B2B",
+      "org_name": "B2B사업본부",
+      "account_code": "REV_H01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-08",
+      "gap_amount": -220000,
+      "tags": [
+        "#매출이연",
+        "#검수지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202608_ORG_H_B2B_REV_H02",
+    "text": "전월 이연되었던 거래처 유지보수 계약이 체결되어 매출 1.1억이 회수 반영되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_B2B",
+      "org_name": "B2B사업본부",
+      "account_code": "REV_H02",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-08",
+      "gap_amount": 110000,
+      "tags": [
+        "#이연회수",
+        "#매출증가"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202608_ORG_H_CLOUD_OPEX_H03",
+    "text": "네트워크 장비 조기 입고 선집행으로 9월 예정 인프라구축비 1.6억이 당월 반영되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_CLOUD",
+      "org_name": "클라우드본부",
+      "account_code": "OPEX_H03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 160000,
+      "tags": [
+        "#선집행이연",
+        "#인프라"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202608_ORG_H_RETAIL_OPEX_H01",
+    "text": "휴가철 오프라인 매장 일회성 할인 쿠폰 판촉 행사 집행으로 매장판촉비가 1.6억 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RETAIL",
+      "org_name": "리테일본부",
+      "account_code": "OPEX_H01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 160000,
+      "tags": [
+        "#프로모션",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202608_ORG_H_RETAIL_OPEX_H02",
+    "text": "바캉스 시즌 일회성 키워드 검색 광고 집행으로 온라인광고비가 1억 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RETAIL",
+      "org_name": "리테일본부",
+      "account_code": "OPEX_H02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 100000,
+      "tags": [
+        "#광고비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202608_ORG_H_RETAIL_OPEX_H03",
+    "text": "대행사 촬영 일정 연기로 브랜드제작비 8천만원 집행이 9월로 이월되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RETAIL",
+      "org_name": "리테일본부",
+      "account_code": "OPEX_H03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": -80000,
+      "tags": [
+        "#집행이연",
+        "#제작지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202608_ORG_H_RND_OPEX_H04",
+    "text": "창립 기념 사내 기술 해커톤 일회성 시상금 및 행사 대관비로 5천만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RND",
+      "org_name": "연구개발본부",
+      "account_code": "OPEX_H04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 50000,
+      "tags": [
+        "#사내행사",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_B2B_REV_H01",
+    "text": "고객사 보안 검수 보완 요청으로 구축매출 2.4억 인식이 10월로 다시 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_B2B",
+      "org_name": "B2B사업본부",
+      "account_code": "REV_H01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-09",
+      "gap_amount": -240000,
+      "tags": [
+        "#매출이연",
+        "#검수지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_B2B_REV_H02",
+    "text": "신규 고객사 검수 일정 연기로 유지보수매출 9천만원이 10월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_B2B",
+      "org_name": "B2B사업본부",
+      "account_code": "REV_H02",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-09",
+      "gap_amount": -90000,
+      "tags": [
+        "#매출이연",
+        "#검수지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_CLOUD_OPEX_H02",
+    "text": "인프라 보안 점검 일회성 외부 용역비 발생으로 외주용역비가 1.1억 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_CLOUD",
+      "org_name": "클라우드본부",
+      "account_code": "OPEX_H02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 110000,
+      "tags": [
+        "#외주용역",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_CLOUD_OPEX_H03",
+    "text": "스토리지 증설 선집행으로 10월 예정 인프라구축비 1.7억이 당월 선반영되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_CLOUD",
+      "org_name": "클라우드본부",
+      "account_code": "OPEX_H03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 170000,
+      "tags": [
+        "#선집행이연",
+        "#인프라"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_LOGI_OPEX_H03",
+    "text": "명절 물동량 폭증 대응 일회성 용차 긴급 배차 비용으로 운송비가 9,500만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_LOGI",
+      "org_name": "물류본부",
+      "account_code": "OPEX_H03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 95000,
+      "tags": [
+        "#운송비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_LOGI_OPEX_H04",
+    "text": "자동화 컨베이어 부품 납기 지연으로 설비보수비 5천만원 집행이 10월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_LOGI",
+      "org_name": "물류본부",
+      "account_code": "OPEX_H04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": -50000,
+      "tags": [
+        "#집행이연",
+        "#납기지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_LOGI_OPEX_H05",
+    "text": "창고 임차 정산분 가결산 추정 계상으로 창고임차비가 4,900만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_LOGI",
+      "org_name": "물류본부",
+      "account_code": "OPEX_H05",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 49000,
+      "tags": [
+        "#가결산",
+        "#추정계상"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_RETAIL_OPEX_H02",
+    "text": "추석 사전 일회성 키워드 검색 광고 집행으로 온라인광고비가 1.05억 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RETAIL",
+      "org_name": "리테일본부",
+      "account_code": "OPEX_H02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 105000,
+      "tags": [
+        "#광고비",
+        "#일회성"
+      ],
+      "approval_status": "UNAPPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_RETAIL_OPEX_H03",
+    "text": "영상 후반 편집 지연으로 브랜드제작비 8,500만원 집행이 10월로 이월되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RETAIL",
+      "org_name": "리테일본부",
+      "account_code": "OPEX_H03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": -85000,
+      "tags": [
+        "#집행이연",
+        "#제작지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_RND_OPEX_H02",
+    "text": "신제품 인증 시험비 가결산 추정 반영으로 1.2억 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RND",
+      "org_name": "연구개발본부",
+      "account_code": "OPEX_H02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 120000,
+      "tags": [
+        "#가결산",
+        "#추정계상"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "F6H_HIST_202609_ORG_H_RND_OPEX_H06",
+    "text": "외주 가공 검수 일정 연기로 시제품제작비 6,500만원 집행이 10월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_H_RND",
+      "org_name": "연구개발본부",
+      "account_code": "OPEX_H06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": -65000,
+      "tags": [
+        "#집행이연",
+        "#납기지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  }
+]

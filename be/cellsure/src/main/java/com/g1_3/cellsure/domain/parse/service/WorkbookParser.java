@@ -3,16 +3,19 @@ package com.g1_3.cellsure.domain.parse.service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,7 +53,11 @@ public class WorkbookParser {
      *                              답안지에서 읽은 값과 다르면 지정값을 쓰고 경고한다(D-18).
      */
     public ParsedWorkbook parse(TemplateLayout layout, InputStream file, Integer submittedThroughMonth) {
-        try (Workbook workbook = open(file)) {
+        return parse(layout, () -> open(file), submittedThroughMonth);
+    }
+
+    ParsedWorkbook parse(TemplateLayout layout, Supplier<Workbook> source, Integer submittedThroughMonth) {
+        try (Workbook workbook = source.get()) {
             return parse(layout, workbook, submittedThroughMonth);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -138,12 +145,24 @@ public class WorkbookParser {
         try {
             return new XSSFWorkbook(file);
         } catch (IOException | RuntimeException e) {
-            // 만든 프로그램(Excel·LibreOffice)마다 실패 원인이 달라 메시지를 남긴다(CELL-159).
-            // POI 메시지는 파일 구조 설명이라 셀 값이 없다. 스택은 남기지 않는다.
             log.warn("xlsx로 열 수 없는 파일: {}: {}", e.getClass().getSimpleName(), e.getMessage());
-            throw new BusinessException(ErrorCode.UNREADABLE_FILE,
-                    ErrorCode.UNREADABLE_FILE.defaultMessage() + " 파일이 손상되었습니다.");
+            throw unreadable();
         }
+    }
+
+    static Workbook open(Path file) {
+        try {
+            return WorkbookFactory.create(file.toFile(), null, true);
+        } catch (IOException | RuntimeException e) {
+            // 파일 기반 POI 예외의 메시지에는 경로가 포함될 수 있다.
+            log.warn("xlsx로 열 수 없는 파일: {}", e.getClass().getSimpleName());
+            throw unreadable();
+        }
+    }
+
+    private static BusinessException unreadable() {
+        return new BusinessException(ErrorCode.UNREADABLE_FILE,
+                ErrorCode.UNREADABLE_FILE.defaultMessage() + " 파일이 손상되었습니다.");
     }
 
     private static YearMonth resolveBoundary(TemplateLayout layout, Optional<YearMonth> read, YearMonth submitted,

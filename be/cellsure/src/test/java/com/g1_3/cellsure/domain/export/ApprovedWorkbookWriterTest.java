@@ -1,6 +1,7 @@
 package com.g1_3.cellsure.domain.export;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -13,12 +14,27 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import com.g1_3.cellsure.domain.export.service.ApprovedWorkbookWriter;
 import com.g1_3.cellsure.domain.export.service.ApprovedWorkbookWriter.ApprovedCell;
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
 
 /** CELL-95: 원래 양식 사본의 입력 칸에만 승인 숫자를 쓰고 수식·레이아웃은 그대로 둔다(FR-M4-05). */
 class ApprovedWorkbookWriterTest {
+
+    /** 보관된 원본이 xlsx가 아니면 업무 오류로 알리되, 원인(예외 종류)은 서버 로그에 남긴다. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void 보관된_원본을_열_수_없으면_처리_실패로_알리고_원인은_로그에_남긴다(CapturedOutput output) {
+        assertThatThrownBy(() -> ApprovedWorkbookWriter.write(new byte[] {1, 2, 3}, List.of()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PROCESSING_FAILED));
+        assertThat(output).contains("보관된 원본을 열 수 없음").contains("Exception");
+    }
 
     @Test
     void 입력_칸에_승인_숫자를_쓰고_수식_칸과_다른_칸은_그대로_둔다() throws IOException {

@@ -5,8 +5,8 @@
 
     <sql id="cycleColumns">
         c.collection_cycle_id, c.collection_cycle_planning_year, c.collection_cycle_collection_month,
-        c.gap_policy_id, c.collection_cycle_due_at, c.collection_cycle_status, c.collection_cycle_updated_at,
-        c.collection_cycle_row_version
+        c.gap_policy_id, c.collection_cycle_due_at, c.collection_cycle_status, c.collection_cycle_closed_at,
+        c.closed_by_app_user_id, c.collection_cycle_updated_at, c.collection_cycle_row_version
     </sql>
 
     <select id="findCycle" resultType="com.g1_3.cellsure.domain.cycle.dto.CycleResponse">

@@ -7,7 +7,9 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -21,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.test.web.servlet.MockMvc;
@@ -119,6 +122,59 @@ class SecurityIntegrationTest {
         mockMvc.perform(put("/api/v1/users/" + userId + "/assignment").with(loggedIn(userId)).with(csrf())
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 로그아웃하면_세션을_끊고_세션_쿠키를_지운_뒤_200_JSON이다() throws Exception {
+        long userId = insertUser("sub-logout", "PLANNER");
+        MockHttpSession session = new MockHttpSession();
+
+        mockMvc.perform(post("/api/v1/auth/logout").session(session).with(loggedIn(userId)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(cookie().maxAge("JSESSIONID", 0));
+
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    void 로그아웃도_CSRF_토큰이_없으면_403_JSON이고_세션은_유지된다() throws Exception {
+        long userId = insertUser("sub-logout-csrf", "PLANNER");
+        MockHttpSession session = new MockHttpSession();
+
+        mockMvc.perform(post("/api/v1/auth/logout").session(session).with(loggedIn(userId)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+
+        assertThat(session.isInvalid()).isFalse();
+    }
+
+    @Test
+    void 로그인하지_않은_상태의_로그아웃도_200이다() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/logout").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    void 로그아웃은_GET으로_부를_수_없다() throws Exception {
+        long userId = insertUser("sub-logout-get", "PLANNER");
+        MockHttpSession session = new MockHttpSession();
+
+        mockMvc.perform(get("/api/v1/auth/logout").session(session).with(loggedIn(userId)));
+
+        assertThat(session.isInvalid()).isFalse();
+    }
+
+    @Test
+    void Google로_이동하기_전에_검증한_복귀_경로를_세션에_보관한다() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        mockMvc.perform(get("/api/v1/auth/google").session(session).param("return_to", "/agent?proposal=42"))
+                .andExpect(status().isFound());
+        assertThat(session.getAttribute("cellsure.web-login-target")).isEqualTo("/agent?proposal=42");
+        mockMvc.perform(get("/api/v1/auth/google").session(session).param("return_to", "//evil.example"))
+                .andExpect(status().isFound());
+        assertThat(session.getAttribute("cellsure.web-login-target")).isEqualTo("/");
     }
 
     private long insertUser(String subject, String role) {

@@ -66,6 +66,24 @@ class McpServerTest(unittest.TestCase):
         self.assertEqual(seen, {"user": "1364", "version": "7"})
         self.assertEqual(json.loads(text(result)), {"gaps": []})
 
+    def test_프로세스_안에서_쓸_때는_요청자를_컨텍스트로_정한다(self):
+        # 실행 요청 워커(PingPong F1): 운영 MCP는 사내 토큰만 믿어 워커가 헤더로 사람을 고를 수 없다.
+        # 워커가 같은 프로세스에서 이 서버에 붙고, 지금 실행 중인 요청자를 acting_as로 알린다(환경변수보다 우선)
+        seen = []
+
+        def fake(api, document_version_id):
+            seen.append(api.user_id)
+            return {"gaps": []}
+
+        async def go():
+            with mcp_server.acting_as("77"):
+                await call("get_gaps", {"document_version_id": "7"}, env_user="1364")
+            await call("get_gaps", {"document_version_id": "7"}, env_user="1364")   # 블록 밖은 원래대로
+        with mock.patch.object(mcp_server.tools, "get_gaps", fake):
+            run(go())
+
+        self.assertEqual(seen, ["77", "1364"])
+
     def test_BE_권한_오류는_결과로_돌려준다(self):
         def forbidden(api, document_version_id):
             raise ApiError(403, "FORBIDDEN", "접근 권한이 없습니다.")

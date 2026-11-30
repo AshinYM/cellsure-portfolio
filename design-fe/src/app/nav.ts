@@ -16,6 +16,7 @@ export const NAV: NavGroup[] = [
       { to: '/upload', name: '파일 업로드', about: '회신 엑셀을 새 버전으로 올리기', icon: 'upload' },
       { to: '/ledgers', name: '원장·버전 계보', about: '버전 이력과 현재 반영 버전', icon: 'ledgers' },
       { to: '/baseline', name: '기준 버전 조회', about: '승인된 숫자만 읽기 전용으로', icon: 'baseline' },
+      { to: '/agent', name: 'Agent', about: '에이전트 제안 확정과 소명·집계 작업 맡기기', icon: 'search' },
     ],
   },
   {
@@ -27,7 +28,6 @@ export const NAV: NavGroup[] = [
       { to: '/scenarios', name: '시나리오', about: '시점별 집계를 저장하고 비교', icon: 'scenarios' },
       { to: '/settings', name: '설정', about: '갭 기준과 Ping 수신자', icon: 'settings' },
       { to: '/users', name: '사용자 관리', about: '역할과 담당 조직 지정', icon: 'users' },
-      ...(import.meta.env.DEV ? [{ to: '/agent', name: 'Agent', about: 'Ping-Pong 현황과 에이전트 대화', icon: 'search' as const }] : []),
     ],
   },
   { title: GROUP.CHECK, planningOnly: true, items: [{ to: '/validation', name: '검증 결과', about: '인식 정확도 측정 기록', icon: 'validation' }] },

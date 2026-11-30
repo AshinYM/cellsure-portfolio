@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cellsure-ax-var
+  namespace: g1-3
+  labels:
+    app.kubernetes.io/name: cellsure-ax
+    app.kubernetes.io/part-of: cellsure
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ebs-sc
+  resources:
+    requests:
+      storage: 2Gi
