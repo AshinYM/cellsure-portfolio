@@ -66,7 +66,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | UNREADABLE_FILE | 422 | 손상·확장자 불일치로 수락 불가 |
 | UPLOAD_BLOCKED | 422 | 첨부1 파일 검증에서 차단 오류 발견. `error.details`에 위치별 사유를 반환(API-UP-03, FN-UP-05) |
 | PROCESSING_FAILED | 422 | 파싱 또는 출력 실패. 정상 완료와 구별 |
-| DECISION_REQUIRED | 409 | 필요 업무 규칙 미결 또는 업로더 본인의 수동 Ping·소명 정리 MVP 미지원(D-20) |
+| DECISION_REQUIRED | 409 | 필요 업무 규칙 미결 또는 업로더 본인의 소명 정리 MVP 미지원(D-20) |
 | INTERNAL_ERROR | 500 | 내부 처리 실패. 민감 상세 미노출 |
 
 ### 1.4 상태·동시성·처리 경계
@@ -122,7 +122,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-RV-02 | POST | `/versions/{document_version_id}/approvals` | 파일 전체 승인 = 기준 버전 지정 | FN-RV-02, FN-VE-02, FN-SY-04 | FR-M3-12, FR-M3-23, FR-M4-01, FR-M8-06 | MVP-1 | 경영기획 담당자: 전체. 자기가 올린 파일은 승인 불가(11/9, `SELF_REVIEW_FORBIDDEN`) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RV-03 | POST | `/versions/{document_version_id}/rejections` | 사유 필수 파일 반려 | FN-RV-03, FN-NT-01, FN-SY-04 | FR-M1-15, FR-M2-05, FR-M3-12, FR-M3-13, FR-M3-14, FR-M3-16, FR-M8-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. 자기가 올린 파일은 반려 불가(11/9, `SELF_REVIEW_FORBIDDEN`) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RV-04 | POST | `/versions/{document_version_id}/revocations` | 승인 철회·승인 직전 상태 복귀 | FN-RV-05, FN-SY-04 | FR-M3-15, FR-M3-16, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
-| API-NT-01 | POST | `/pings` | 책임 정·부 수동 Ping 요청 | FN-NT-01 | FR-M3-01, FR-M3-02, FR-M3-04, FR-M8-04 | MVP-2 | 경영기획 담당자. 본인 업로드 수동 Ping은 MVP 미지원(D-20) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-NT-01 | POST | `/pings` | 책임 정·부 수동 Ping 요청 | FN-NT-01 | FR-M3-01, FR-M3-02, FR-M3-04, FR-M8-04 | MVP-2 | 경영기획 담당자: 전체(직접 올린 파일 포함) | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-NT-02 | GET | `/ping-settings` | Ping 수신자·리마인드·이력 조회 | FN-NT-01, FN-NT-02, FN-SY-04 | FR-M3-03, FR-M3-04 | MVP-2 | 경영기획 담당자: 전체. | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-NT-03 | PUT | `/ping-settings` | Ping 수신·리마인드 설정 저장 | FN-NT-01, FN-NT-02, FN-SY-04 | FR-M3-03, FR-M3-04, FR-M8-06 | MVP-2 | 경영기획 담당자: 전체. | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-NT-04 | GET | `/notifications/outbox` | 보낼 알림 가져가기(AX 알림 중계기) | FN-NT-01, FN-NT-02 | FR-M8-04 | 고도화 | 알림 전용 서비스 키만 | BE2 | 11/26 PM 결정; 전송 계약 초안 |
@@ -2316,7 +2316,7 @@ UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸
 - 목적: 책임 정·부 수동 Ping 요청
 - FN·FR: FN-NT-01 / FR-M3-01, FR-M3-02, FR-M3-04, FR-M8-04
 - 단계: MVP-2
-- 권한·열람 범위: 경영기획 담당자: 전체. 업로더 본인의 수동 Ping은 MVP 미지원(D-20).
+- 권한·열람 범위: 경영기획 담당자: 전체(경영기획이 직접 올린 파일도 자동 Ping과 동일하게 발송 가능, 11/30 PM 결정·PR #497).
 - 경로: `POST /api/v1/pings`
 - 담당(안): BE2(안)
 - 결정 상태: 기능 확정·일부 미결 / 전송 계약 초안
@@ -2340,11 +2340,11 @@ UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸
 | --- | --- | --- | --- | --- |
 | data[] | Notification | 응답 | 목록 항목; 공통 스키마 참조 | 하위 스키마 ERD 대응 참조 |
 
-상태 변화: 해당 버전 조직의 responsibility·receive_ping 배정 확인 후 notifications 요청 기록. 중복 방지(11/9 결정): 서버가 `document_version_id` + 수신자(`app_user_id`) + 알림 종류로 `notification_idempotency_key`를 만들어 UNIQUE로 막는다. 이미 같은 키가 있으면 새 행·메일을 만들지 않고 기존 알림을 data로 돌려준다(HTTP 200). 클라이언트는 키를 보내지 않는다. 실제 발송 성공과 요청 수락 구분; 이 API는 발송 요청(PENDING)만 기록하고 실제 전달은 AX 사내 알림 MCP가 한다(API-NT-04·05). 자동 Ping은 두 종류 초과 갭을 내부 처리하며 별도 공개 API 없음.
+상태 변화: 해당 버전 조직의 responsibility·receive_ping 배정 확인 후 notifications 요청 기록. 자동 Ping과 같은 순서로 처음 기준을 초과한 비교 ID를 `gap_comparison_id`에 기록한다(기준 초과 갭이 없으면 409 `DECISION_REQUIRED`, D-10). 받을 사람이 0명이면 수동 Ping은 400 `INVALID_REQUEST`를 유지하고 자동 Ping은 업로드를 실패시키지 않고 경고 로그를 남긴다(11/30 PM 결정·PR #497). 중복 방지(11/9 결정): 서버가 `document_version_id` + 수신자(`app_user_id`) + 알림 종류로 `notification_idempotency_key`를 만들어 UNIQUE로 막는다. 이미 같은 키가 있으면 새 행·메일을 만들지 않고 기존 알림을 data로 돌려준다(HTTP 200). 클라이언트는 키를 보내지 않는다. 실제 발송 성공과 요청 수락 구분; 이 API는 발송 요청(PENDING)만 기록하고 실제 전달은 AX 사내 알림 MCP가 한다(API-NT-04·05). 자동 Ping은 두 종류 초과 갭을 내부 처리하며 별도 공개 API 없음.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-업로더 본인의 수동 Ping 요청은 409 `DECISION_REQUIRED`다.
+경영기획이 직접 올린 파일도 수동 Ping을 보낼 수 있다(업로더 본인 409 `DECISION_REQUIRED` 제거, 11/30 PM 결정·PR #497). 받을 사람이 0명이면 400 `INVALID_REQUEST`, 기준 초과 갭이 없으면 409 `DECISION_REQUIRED`(D-10)다.
 
 예시 JSON(합성):
 
@@ -4414,7 +4414,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 
 | ID | 내용 | 영향 API 영역 | 근거 |
 | --- | --- | --- | --- |
-| TBD(D-20) | CELL-139로 책임 정·부 전송 코드(PRIMARY·BACKUP), 양식 설정 조회 전용, 첨부1·2·3의 동일한 원장 접근 범위, 직접 올린 파일의 조직 소명, 업로더 본인의 수동 Ping·소명 정리 MVP 미지원(409 DECISION_REQUIRED), 경영기획 자기 역할 변경 허용을 확정했다. 검증 결과는 경영기획 전용이며 최초 경영기획 지정(CELL-133)과 자기 승인·반려 금지(SELF_REVIEW_FORBIDDEN)는 유지한다. AX 부서 Agent는 자기 조직의 소명 전·반려본 갭을 조회한다(CELL-183) | API-AUTH-*, API-UP-*, API-VE-*, API-RV-*, API-RS-*, API-SY-* | P 3장·M8, FN-SY-01; C-06/C-08은 이 쟁점에 연결 |
+| TBD(D-20) | CELL-139로 책임 정·부 전송 코드(PRIMARY·BACKUP), 양식 설정 조회 전용, 첨부1·2·3의 동일한 원장 접근 범위, 직접 올린 파일의 조직 소명, 업로더 본인의 소명 정리 MVP 미지원(409 DECISION_REQUIRED), 경영기획 자기 역할 변경 허용을 확정했다. 수동 Ping은 11/30 PM 결정(PR #497)으로 자동 Ping 규칙에 맞춰 경영기획이 직접 올린 파일에도 허용한다. 검증 결과는 경영기획 전용이며 최초 경영기획 지정(CELL-133)과 자기 승인·반려 금지(SELF_REVIEW_FORBIDDEN)는 유지한다. AX 부서 Agent는 자기 조직의 소명 전·반려본 갭을 조회한다(CELL-183) | API-AUTH-*, API-UP-*, API-VE-*, API-RV-*, API-RS-*, API-SY-* | P 3장·M8, FN-SY-01; C-06/C-08은 이 쟁점에 연결 |
 | TBD(D-04) | 11/24 확정은 소명 전 판정, 검토 요청과 큐 조건, 큐에서만 정리본 작성·승인·반려, 큐에서 조직 소명 작성·수정 불가다. 최초 요청은 검토 대기를 유지하고 FR-M3-14를 충족하는 최신 반려본의 재요청 수락은 `REJECTED` → `PENDING_REVIEW`로 전이한다. 나머지 상태 코드·전이는 미결이다 | API-RS-*, API-RV-*, API-SY-*, API-UP-* | P M2-1·M3, FR-M3-14·17~19, Q-C13(11/24 확정·11/25 보완) |
 | TBD(D-12) | 오래된 제출 승인 순서·최신 승인 선정. 동시 처리는 11/9 결정(원장 단위 잠금 + row_version, 1.4)으로 닫힘 | API-UP-*, API-RV-*, API-AG-* | FN-VE-01/RV-02; ERD README 9장 |
 | TBD(D-05) | 갭 두 종류 전송 코드·금액/증감률 결합·분모·경계·0/신규/삭제/부호 | API-GP-*, API-VE-* | P M2-4~7; FR-M2-10~12 |
