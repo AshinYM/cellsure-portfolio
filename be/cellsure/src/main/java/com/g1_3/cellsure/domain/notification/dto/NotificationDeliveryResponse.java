@@ -1,6 +1,7 @@
 package com.g1_3.cellsure.domain.notification.dto;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import com.g1_3.cellsure.domain.notification.repository.NotificationRelayRepository.DeliveryRow;
 
@@ -14,14 +15,19 @@ public record NotificationDeliveryResponse(Long notificationId, String notificat
         int notificationRowVersion, Long documentVersionId, Long agentProposalId, Long recipientAppUserId,
         String organizationName, Recipient recipient) {
 
-    public record Recipient(Long appUserId, String email, String displayName) {
+    /** push_tokens: 받는 사람이 앱에 로그인해 등록한 기기(CELL-216). 없으면 빈 목록 */
+    public record Recipient(Long appUserId, String email, String displayName, List<String> pushTokens) {
     }
 
     public static NotificationDeliveryResponse from(DeliveryRow row) {
+        return from(row, List.of());
+    }
+
+    public static NotificationDeliveryResponse from(DeliveryRow row, List<String> pushTokens) {
         return new NotificationDeliveryResponse(row.notificationId(), row.notificationKind(), row.notificationStatus(),
                 row.notificationAttemptCount(), row.notificationScheduledAt(), row.notificationSentAt(),
                 row.notificationRowVersion(), row.documentVersionId(), row.agentProposalId(), row.recipientAppUserId(),
                 row.organizationName(),
-                new Recipient(row.recipientAppUserId(), row.recipientEmail(), row.recipientDisplayName()));
+                new Recipient(row.recipientAppUserId(), row.recipientEmail(), row.recipientDisplayName(), pushTokens));
     }
 }
