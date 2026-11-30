@@ -355,8 +355,8 @@
   - 후속 반복·동시 검증: ARM Mac에서 운영 amd64 이미지(1 GiB·700m)를 실행해 순차 6건 통과, 컨테이너 최고치 934.3 MiB를 확인했다. 새 컨테이너에서 두 건씩 보낸 세 조합(S02 두 건, S02와 경계 파일, 경계 파일 두 건)은 각각 OOMKilled(137)였다. 같은 JAR와 자원 제한으로 ARM64 네이티브에서 S02 두 건을 동시에 처리했을 때 HTTP 201 두 건, 최고치 984.1 MiB, OOM 0건이었다. 운영과 같은 네이티브 amd64의 동시 처리 여유는 미확인이다.
 
 ## 2026-11-30 · BE · Gradle Wrapper 배포본 무결성 검증 누락
-- 관련 ID: 해당 없음(11/27 Infra Swarm 관찰)
-- 발생 현상: `gradle-wrapper.properties`에 `distributionSha256Sum`이 없어, 빌드가 내려받는 Gradle 9.8.2 배포본이 변조되거나 깨져도 래퍼가 검증하지 못했다
+- 관련 ID: 해당 없음
+- 발생 현상: 11/27 Infra Swarm 관찰에서 `gradle-wrapper.properties`에 `distributionSha256Sum`이 없어, 빌드가 내려받는 Gradle 9.8.2 배포본이 변조되거나 깨져도 래퍼가 검증하지 못했다
 - 대상: `be/cellsure/gradle/wrapper/gradle-wrapper.properties`
 - 목적: 래퍼가 내려받는 Gradle 배포본의 무결성 확인
 - 원래 의도한 결과: 체크섬이 다르면 래퍼가 내려받기를 거부

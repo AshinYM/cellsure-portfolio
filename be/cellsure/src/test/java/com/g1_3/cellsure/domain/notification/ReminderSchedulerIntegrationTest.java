@@ -2,6 +2,7 @@ package com.g1_3.cellsure.domain.notification;
 
 import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -128,7 +129,7 @@ class ReminderSchedulerIntegrationTest {
     @Test
     void 리마인드_스케줄러는_설정을_켠_때만_등록된다() {
         ApplicationContextRunner runner = new ApplicationContextRunner().withBean(ReminderService.class,
-                () -> org.mockito.Mockito.mock(ReminderService.class)).withUserConfiguration(ReminderScheduler.class);
+                () -> mock(ReminderService.class)).withUserConfiguration(ReminderScheduler.class);
 
         runner.run(context -> assertThat(context).doesNotHaveBean(ReminderScheduler.class));
         runner.withPropertyValues("cellsure.reminder.enabled=true")

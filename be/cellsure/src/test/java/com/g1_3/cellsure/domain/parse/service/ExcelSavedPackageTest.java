@@ -36,6 +36,9 @@ import com.g1_3.cellsure.domain.parse.model.ParsedWorkbook;
  * CELL-159: Windows Excel이 저장한 xlsx를 올렸을 때 파서가 실패하는지 본다. 업무 파일을 저장소에 두지 않으므로,
  * POI가 만든 합성 파일을 엑셀이 저장하는 방식(한글 발음 정보가 붙은 서식 문자열, inlineStr, 수식 계산값 문자열,
  * x14ac 속성, calcChain, 데이터 설명자가 있는 zip)으로 다시 써서 원본과 같은 결과가 나오는지 비교한다.
+ *
+ * <p>확인하지 않은 것: 실제 Windows Excel이 저장한 파일, Strict OOXML, NFC/NFD로 다르게 저장된 시트 이름.
+ * 실제 파일로 확인하기 전까지 CELL-159는 닫지 않는다.
  */
 class ExcelSavedPackageTest {
 
@@ -76,7 +79,11 @@ class ExcelSavedPackageTest {
     private void assertSameAsOriginal(UnaryOperator<Map<String, String>> rewrite) throws IOException {
         byte[] original = sample();
         Path saved = directory.resolve("saved.xlsx");
-        Files.write(saved, zip(rewrite.apply(unzip(original))));
+        Map<String, String> originalParts = unzip(original);
+        Map<String, String> rewrittenParts = rewrite.apply(originalParts);
+        // 다시 쓰기가 아무것도 바꾸지 못했다면 아래 비교는 아무것도 확인하지 못한다.
+        assertThat(rewrittenParts).isNotEqualTo(originalParts);
+        Files.write(saved, zip(rewrittenParts));
         WorkbookParser parser = new WorkbookParser();
 
         ParsedWorkbook expected = parser.parse(ATTACHMENT_1, new ByteArrayInputStream(original), null);
@@ -127,8 +134,8 @@ class ExcelSavedPackageTest {
             String text = strings.get(Integer.parseInt(match.group(3)));
             return "<c " + Matcher.quoteReplacement(match.group(1) + "t=\"str\"" + match.group(2)) + "><f>\""
                     + Matcher.quoteReplacement(text) + "\"</f><v>" + Matcher.quoteReplacement(text) + "</v></c>";
-        })).replaceAll((MatchResult match) -> match.group(1).contains("t=\"str\"") ? Matcher.quoteReplacement(match.group())
-                : "<c " + match.group(1) + "><f>" + match.group(2) + "</f><v>" + match.group(2) + "</v></c>"));
+        })).replaceAll((MatchResult match) -> "<c " + Matcher.quoteReplacement(match.group(1)) + "><f>"
+                + Matcher.quoteReplacement(match.group(2)) + "</f><v>" + Matcher.quoteReplacement(match.group(2)) + "</v></c>"));
     }
 
     private static Map<String, String> withExcelEnvelope(Map<String, String> parts) {
