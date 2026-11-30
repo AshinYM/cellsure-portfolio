@@ -137,6 +137,19 @@ function DecisionDialog({ decision, data, organization, onClose, onDone }: Decis
   )
 }
 
+/** 검토 큐에 있는 버전의 승인·반려 버튼. 올린 사람 본인은 누를 수 없다. */
+function DecideButtons({ isOwnUpload, onDecide }: { isOwnUpload: boolean; onDecide: (decision: Decision) => void }) {
+  return (
+    <>
+      {isOwnUpload && <p className="muted" style={{ marginBottom: 8 }}>올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다.</p>}
+      <div className="row-actions">
+        <button type="button" className="btn primary" disabled={isOwnUpload} onClick={() => onDecide('approve')}><Icon name="check" size={15} />승인</button>
+        <button type="button" className="btn danger" disabled={isOwnUpload} onClick={() => onDecide('reject')}><Icon name="close" size={15} />반려</button>
+      </div>
+    </>
+  )
+}
+
 /** 검토·승인(UI-11)의 오른쪽. 승인·반려·철회는 파일 전체 단위다. */
 export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHighlight, reload }: Props) {
   const { identity, orgName } = useSession()
@@ -167,15 +180,7 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
         {/* 승인·반려는 검토 큐에 있는 버전만 한다. 소명 전이면 서버도 409로 거부한다. */}
         {stage === REVIEW_STAGE.GAPS_NOT_READY && <p className="muted">{GAPS_NOT_READY_TEXT}</p>}
         {stage === REVIEW_STAGE.REASON_PENDING && <p className="muted">{REASON_PENDING_LABEL}입니다. 조직이 기준 초과 갭에 소명을 모두 붙여 검토를 요청하면 승인·반려할 수 있습니다.</p>}
-        {stage === REVIEW_STAGE.IN_QUEUE && (
-          <>
-            {isOwnUpload && <p className="muted" style={{ marginBottom: 8 }}>올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다.</p>}
-            <div className="row-actions">
-              <button type="button" className="btn primary" disabled={isOwnUpload} onClick={() => setDecision('approve')}><Icon name="check" size={15} />승인</button>
-              <button type="button" className="btn danger" disabled={isOwnUpload} onClick={() => setDecision('reject')}><Icon name="close" size={15} />반려</button>
-            </div>
-          </>
-        )}
+        {stage === REVIEW_STAGE.IN_QUEUE && <DecideButtons isOwnUpload={isOwnUpload} onDecide={setDecision} />}
         {status === WORKFLOW.APPROVED && approvalEventOf(lineage, version.document_version_id) && <button type="button" className="btn" onClick={() => setDecision('revoke')}>승인 철회</button>}
         {status === WORKFLOW.REJECTED && <p className="muted">반려한 버전입니다. {isResubmittableVersion(data) ? '반려 · 조직 차례입니다. 조직이 소명을 보완해 검토를 재요청하거나 엑셀을 고쳐 새 버전을 올리면 다시 검토합니다.' : '소명할 갭이 없거나 최신 반려본이 아니어서, 조직이 엑셀을 고쳐 새 버전을 올려야 다시 검토합니다.'}</p>}
         {status === WORKFLOW.SUPERSEDED && <p className="muted">대체된 버전이라 판단할 수 없습니다.</p>}

@@ -150,6 +150,13 @@ function QueuedNotice({ data }: { data: VersionData }) {
   return <p className="muted">검토 요청 완료 · {formatDateTime(requestedAt)}. 검토 요청 뒤에는 소명을 고칠 수 없습니다. 경영기획이 반려하면 소명을 보완해 다시 요청하거나 엑셀을 고쳐 새 버전을 올립니다.</p>
 }
 
+/** 갭이 아직 준비되지 않았거나 검토 큐에 들어간 버전의 "검토 요청" 안내. 그 밖의 단계는 아무것도 보이지 않는다. */
+function StageNotice({ data }: { data: VersionData }) {
+  const stage = stageOf(data)
+  if (stage !== REVIEW_STAGE.GAPS_NOT_READY && stage !== REVIEW_STAGE.IN_QUEUE) return null
+  return <section className="section"><h2>검토 요청</h2>{stage === REVIEW_STAGE.IN_QUEUE ? <QueuedNotice data={data} /> : <p className="muted">{GAPS_NOT_READY_TEXT}</p>}</section>
+}
+
 /** 반려된 버전이면 반려 사유와 새 버전 업로드 안내를 보인다. */
 function RejectedBanner({ data }: { data: VersionData }) {
   const { recognition: { version }, lineage } = data
@@ -169,7 +176,6 @@ export function AuthorPanel({ data, entries, sheetId, select, highlight, onJump,
   const { selected: selection, onChange: onSelect } = select
   const { reasonId: highlightedReasonId, onChange: onHighlight } = highlight
   // 소명은 소명 전과 제출 대상의 최신 반려본에서만 쓰고 고친다. 검토 큐·대체됨·최신 아닌 반려본은 읽기 전용이다.
-  const stage = stageOf(data)
   const editable = canWriteReasons(data)
   const resubmit = isResubmittableVersion(data)
   // 시트를 바꾸면 선택이 비므로 고치던 소명도 놓는다.
@@ -209,8 +215,7 @@ export function AuthorPanel({ data, entries, sheetId, select, highlight, onJump,
       </section>
       {/* 소명이 남았으면 주 동작은 소명 저장이고, 모든 갭에 소명이 붙으면 검토 요청이 주 동작이 된다. */}
       {editable && <ReviewRequest data={data} entries={entries} isNext={entries.every((entry) => entry.reasonIds.length > 0)} resubmit={resubmit} onJump={onJump} onSelect={onSelect} reload={reload} />}
-      {stage === REVIEW_STAGE.GAPS_NOT_READY && <section className="section"><h2>검토 요청</h2><p className="muted">{GAPS_NOT_READY_TEXT}</p></section>}
-      {stage === REVIEW_STAGE.IN_QUEUE && <section className="section"><h2>검토 요청</h2><QueuedNotice data={data} /></section>}
+      <StageNotice data={data} />
     </>
   )
 }

@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, useLocation, useParams, useSearchParams } from
 import type { AsyncState } from '../../app/hooks'
 import { useSession } from '../../app/session'
 import { CellBar, type CellTrace } from '../../components/CellBar'
-import { Grid, Legend } from '../../components/Grid'
+import { Grid, Legend, type GridMultiSelect } from '../../components/Grid'
 import { SourceDownloadButton } from '../../components/SourceDownloadButton'
 import { Async, Banner, Page, Status } from '../../components/ui'
 import { GAP_KIND, WORKFLOW } from '../../domain/codes'
@@ -143,6 +143,12 @@ function useGridView(data: VersionData, sheetId: string, showGaps: boolean, high
   return { model, entries, marks }
 }
 
+/** 이 시트에서 갭이 있는 셀만 고를 수 있는 여러 셀 선택. */
+function gapSelection(entries: GapEntry[], sheetId: string, selected: ReadonlySet<string>, onChange: (next: Set<string>) => void): GridMultiSelect {
+  const gapAddresses = new Set(entries.filter((e) => e.sheetId === sheetId).map((e) => e.address))
+  return { selected, onChange, isSelectable: (address) => gapAddresses.has(address) }
+}
+
 function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload: () => void }) {
   const { isPlanning, orgName } = useSession()
   const { lineage, grid } = data
@@ -156,7 +162,6 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   const sheet = grid.sheets.find((s) => s.version_sheet_id === sheetId)
   // 격자에서 갭을 골라 소명을 쓰는 것은 소명 전과 최신 반려본에서만 한다.
   const authoring = showGaps && !isPlanning && canWriteReasons(data)
-  const gapAddresses = new Set(entries.filter((e) => e.sheetId === sheetId).map((e) => e.address))
 
   return (
     <Page
@@ -180,7 +185,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
             label={`${lineage.ledger.ledger_name} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
             tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}
             cursor={{ active, onActive: setActive }} reveal={reveal}
-            multiSelect={authoring ? { selected: selection, onChange: setSelection, isSelectable: (address: string) => gapAddresses.has(address) } : undefined}
+            multiSelect={authoring ? gapSelection(entries, sheetId, selection, setSelection) : undefined}
           />
           <Legend items={showGaps ? ['plan', 'estimate', 'linked', 'check'] : ['check']} />
         </div>

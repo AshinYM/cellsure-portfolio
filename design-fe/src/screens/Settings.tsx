@@ -48,7 +48,6 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
   )
 }
 
-/** Ping 수신자와 리마인드. 리마인드 일수는 저장하면 새 정책 개정이 되고 BE가 1시간 안에 열린 회차에 적용한다(CELL-204). 종류마다 일수를 여러 개 둘 수 있다(CELL-206). */
 type RecipientTableProps = { memberships: PingSettings['memberships']; receive: ReadonlyMap<string, boolean>; onChange: (next: Map<string, boolean>) => void }
 
 /** 조직별 담당자와 Ping 수신 여부 체크 표. */
@@ -73,6 +72,7 @@ function RecipientTable({ memberships, receive, onChange }: RecipientTableProps)
   )
 }
 
+/** Ping 수신자와 리마인드. 리마인드 일수는 저장하면 새 정책 개정이 되고 BE가 1시간 안에 열린 회차에 적용한다(CELL-204). 종류마다 일수를 여러 개 둘 수 있다(CELL-206). */
 function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettings; planned: GapPolicy | null; cycleId: string; reload: () => void }) {
   // 실제로 적용되는 값은 회차 정책이 아니라 최신 정책(planned)이다.
   const rules = (planned?.gap_policy_ping_rules ?? settings.policy.gap_policy_ping_rules) as Record<string, unknown>
