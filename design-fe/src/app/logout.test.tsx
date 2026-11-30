@@ -5,7 +5,10 @@ import { api } from '../api/endpoints'
 import { MOCK_USER_KEY } from '../api/mock/shared'
 import { renderApp } from '../test/app'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  window.history.pushState({}, '', '/')
+})
 
 test('상단 사용자 메뉴의 로그아웃을 누르면 세션을 끊고 로그인 화면으로 돌아간다', async () => {
   // Arrange
@@ -46,4 +49,23 @@ test('역할 지정을 기다리는 계정도 로그아웃해 다른 계정으�
 
   // Assert
   expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
+})
+
+test('Google 로그인이 실패하고 돌아오면 실패 이유와 다시 시도 안내를 보인다', async () => {
+  // Arrange: 로그인 전(사용자 없음)이고 BE가 실패 주소(/?login=failed)로 돌려보낸 상태
+  window.history.pushState({}, '', '/?login=failed')
+  renderApp('/?login=failed', '')
+
+  // Assert
+  expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toContain('Google 로그인에 실패했습니다')
+  expect(screen.getByRole('link', { name: 'Google로 다시 로그인' })).toBeTruthy()
+})
+
+test('처음 로그인 화면에는 실패 안내를 보이지 않는다', async () => {
+  renderApp('/', '')
+
+  expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
 })

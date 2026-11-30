@@ -87,11 +87,17 @@ export function LogoutButton({ onDone, className = 'btn' }: { onDone: () => void
   )
 }
 
+/** BE가 Google 로그인 실패 뒤 돌려보내는 표시(API-AUTH-02 실패 Location `/?login=failed`). */
+const LOGIN_FAILED = 'failed'
+
 function SignIn() {
+  // 서버 리다이렉트로 온 주소라 라우터 밖에서도 읽을 수 있게 브라우저 주소를 직접 본다.
+  const failed = new URLSearchParams(window.location.search).get('login') === LOGIN_FAILED
   return (
     <Gate title="로그인이 필요합니다">
+      {failed && <p role="alert">Google 로그인에 실패했습니다. 계정을 확인하고 다시 시도하세요.</p>}
       <p>배정된 조직의 제출과 검토 업무를 시작하세요.</p>
-      <a className="btn primary" href="/api/v1/auth/google">Google로 로그인</a>
+      <a className="btn primary" href="/api/v1/auth/google">{failed ? 'Google로 다시 로그인' : 'Google로 로그인'}</a>
     </Gate>
   )
 }
