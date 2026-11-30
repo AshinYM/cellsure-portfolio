@@ -429,7 +429,7 @@ def run_offline_qna_eval(
 
 
 def format_report_summary(report: QnaHarnessReport) -> str:
-    """보안 규칙 준수 요약 문자열(원문·프롬프트 미포함, 지표·스트라텀 요약만 출력)."""
+    """보안 규칙 준수 요약 문자열(원문·프롬프트 미포함, 지표·스트라텀·실패 위반 코드만 출력)."""
     lines = [
         f"QnA Eval Harness: {report.passed_cases}/{report.total_cases} passed (all_gates_passed={report.all_gates_passed})",
         f"  response_type_acc={report.response_type_accuracy} refusal_acc={report.refusal_code_accuracy} base_ver_acc={report.base_version_accuracy}",
@@ -438,7 +438,20 @@ def format_report_summary(report: QnaHarnessReport) -> str:
     ]
     for s in report.stratum_summaries:
         lines.append(f"  [Stratum {s.stratum}] {s.stratum_name}: {s.passed}/{s.total} (failed={list(s.failed_case_ids)})")
+    for cs in report.case_scores:
+        if not cs.passed:
+            lines.append(f"  [Failed] {cs.case_id}: {list(cs.violations)}")
     return "\n".join(lines)
+
+
+def format_usage_summary(client: LLMClient) -> str:
+    """보안 규칙 준수 LLM 사용량 요약 문자열(원문·프롬프트 미포함)."""
+    u = client.usage_summary()
+    return (
+        f"  [Usage] llm_model={u.llm_model} embedding_model={u.embedding_model} "
+        f"calls={u.calls} prompt_tokens={u.prompt_tokens} "
+        f"completion_tokens={u.completion_tokens} estimated_cost_usd={u.estimated_cost_usd}"
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -476,8 +489,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
     except LLMBudgetExceeded as exc:
         print(f"[ABORTED] 예산/호출 상한 초과로 즉시 중단: {exc}")
+        print(format_usage_summary(live_client))
         return 1
     print(format_report_summary(report))
+    print(format_usage_summary(live_client))
     return 0 if report.all_gates_passed else 1
 
 
@@ -496,6 +511,7 @@ __all__ = [
     "build_eval_vector_store",
     "build_offline_r_prime_builder",
     "format_report_summary",
+    "format_usage_summary",
     "load_qna_eval_dataset",
     "main",
     "run_offline_qna_eval",

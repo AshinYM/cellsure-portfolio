@@ -19,6 +19,7 @@ from eval_qna_harness import (
     aggregate_qna_scores,
     build_eval_vector_store,
     format_report_summary,
+    format_usage_summary,
     load_qna_eval_dataset,
     main as harness_main,
     run_offline_qna_eval,
@@ -621,3 +622,34 @@ def test_recorded_live_run_json_excludes_secrets_and_raw_texts() -> None:
         assert case.context.user_query.strip() not in raw
     for doc in dataset.explanations:
         assert doc.text.strip() not in raw
+
+
+def test_format_report_summary_outputs_failed_violation_codes_only() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-01")
+    secret_text = "암산 예상치 99.99억원입니다."
+    mutated = OrchestratorRunResult(
+        response=_sample_answer(summary=f"기준 버전 v2.1 조회 결과: +30.00억원이며 {secret_text}"),
+        steps_used=2, deferred_dependency_count=0, verification_retries=0, tool_calls=("get_pnl_version_data",),
+    )
+    score = score_qna_case(
+        case, dataset.expected_by_id["QNA-01"], mutated,
+        observed_ledger=FactLedger(facts=(_valid_fact(),)), observed_evidence=EvidenceStore(),
+        explanation_corpus={}, forbidden_org_tokens=(),
+    )
+    report = aggregate_qna_scores([score], [case])
+    summary = format_report_summary(report)
+    assert "  [Failed] QNA-01: ['UNBOUND_NUMERAL:1']" in summary
+    assert secret_text not in summary
+
+
+def test_format_usage_summary_outputs_metrics_only() -> None:
+    client = LLMClient(use_mock=True)
+    client.embed_texts(["테스트 질의 원문"])
+    line = format_usage_summary(client)
+    assert "[Usage]" in line
+    assert "calls=1" in line
+    assert "prompt_tokens=" in line
+    assert "completion_tokens=0" in line
+    assert "estimated_cost_usd=" in line
+    assert "테스트 질의 원문" not in line
