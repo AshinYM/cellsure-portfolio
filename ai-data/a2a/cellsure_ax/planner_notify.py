@@ -15,6 +15,7 @@ from .cellsure_api import CellSureApi
 
 DEPT_BASE_URL = os.environ.get("AX_DEPT_BASE_URL", "http://127.0.0.1:8791")
 PLANNER_USER = os.environ.get("AX_PLANNER_USER_ID", "1361")
+PLANNER_AGENT_NAME = "CellSure 경영기획 Agent"   # planner_agent.CARD 이름과 같다(대화 기록의 보낸 쪽, 20장)
 
 
 def dept_agent_url(document_version_id, depts=None, api=None):
@@ -31,7 +32,7 @@ def notify_reason_rejected(document_version_id):
     task = a2a.send_message(url, [
         a2a.text_part(f"버전 {document_version_id}의 소명이 반려됐습니다. 반려 사유를 보고 보완해 주세요."),
         a2a.data_part({"event": "REASON_REJECTED", "document_version_id": str(document_version_id)}),
-    ])
+    ], sender=PLANNER_AGENT_NAME)
     task["_agent_url"] = url   # 기다릴 때 같은 부서 Agent에 묻기 위해(전송 데이터 아님)
     print(f"  → {departments.display_name(dept)} 부서 Agent")
     return task
@@ -72,6 +73,6 @@ def notify_aggregate_hold(collection_cycle_id, blockers, depts=None):
             a2a.text_part(f"회차 {collection_cycle_id} 집계가 보류됐습니다. 귀 부서 원장의 남은 일을 확인해 주세요."),
             a2a.data_part({"event": "AGGREGATE_HOLD", "collection_cycle_id": str(collection_cycle_id),
                            "blockers": [b for b in blockers if str(b["ledger_id"]) == ledger_id]}),
-        ])
+        ], sender=PLANNER_AGENT_NAME)
         sent.append({"department": departments.display_name(dept), "task_id": task["id"], "url": url})
     return sent, skipped

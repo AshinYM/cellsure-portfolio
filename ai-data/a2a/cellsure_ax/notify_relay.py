@@ -43,6 +43,7 @@ NOTICES = {
 # BE 계약 3.4(API-NT-04): 수신자 사용자·제안 단위 알림. 링크는 FE의 Agent 화면(UI-16)이 제안 ID로 연다
 PROPOSAL_NOTICE = ("AGENT_PROPOSAL", "Agent 제안 확인 요청{org}",
                    "PingPong Agent가 확인할 제안을 올렸습니다. CellSure에서 내용을 확인하고 확정하거나 버려 주세요.")
+PUSH_TITLE = {"AGENT_PROPOSAL": "확인할 게 1건 있어요"}
 SENT_STATUSES = {"SENT", "QUEUED", "DUPLICATE"}
 RETRYABLE_ERRORS = {"SEND_FAILED", "DIRECTORY_UNAVAILABLE", "NOTIFY_FAILED", "RATE_LIMITED"}
 
@@ -82,9 +83,9 @@ def notice_for(item):
         if item.get("agent_proposal_id") is None:
             return None
         mcp_kind, title, message = PROPOSAL_NOTICE
-        org = item.get("organization_name")
+        org = item.get("organization_name") or "전사"
         return {"recipient_user_id": str(to), "kind": mcp_kind,
-                "title": title.format(org=f" — {org}" if org else "")[:TITLE_MAX], "message": message,
+                "title": title.format(org=f" — {org}")[:TITLE_MAX], "message": message,
                 "link_path": f"/agent?proposal={item['agent_proposal_id']}"}
     spec = NOTICES.get(kind)
     if spec is None or item.get("document_version_id") is None:
@@ -103,6 +104,24 @@ def result_for(item, out):
         return {**body, "result": "SENT", "provider_message_id": out.get("provider_message_id")}
     code = out.get("error") or "UNKNOWN"
     return {**body, "result": "FAILED", "retryable": code in RETRYABLE_ERRORS, "failure_reason": code}
+
+
+def push_all(push, item, args, log=print):
+    """받는 사람의 기기에 푸시한다. 실패는 사내 알림 결과에 영향을 주지 않는다."""
+    tokens = (item.get("recipient") or {}).get("push_tokens") or []
+    if push is None or not tokens or args is None:
+        return 0
+    title = PUSH_TITLE.get(item["notification_kind"], args["title"])
+    data = {"link": args["link_path"], "notification_kind": item["notification_kind"],
+            "agent_proposal_id": item.get("agent_proposal_id"), "document_version_id": item.get("document_version_id")}
+    sent = 0
+    for token in tokens:
+        try:
+            push.send(token, title, args["message"], data)
+            sent += 1
+        except Exception as error:
+            log(f"알림 {item['notification_id']} 푸시 실패: {type(error).__name__}")
+    return sent
 
 
 class McpNotify:
@@ -124,7 +143,7 @@ class McpNotify:
             raise NotifyUnavailable(type(e).__name__) from e
 
 
-def relay_once(api, notify, limit=50, log=print):
+def relay_once(api, notify, limit=50, log=print, push=None):
     """한 주기. 돌려주는 값은 {"SENT": n, "FAILED": n, "SKIPPED": n}. SKIPPED는 MCP에 닿지 않아 남겨 둔 건수다."""
     items = api.outbox(limit)
     counts = {"SENT": 0, "FAILED": 0, "SKIPPED": 0}
@@ -142,6 +161,10 @@ def relay_once(api, notify, limit=50, log=print):
                 log(f"사내 알림 MCP에 닿지 않음({e}). {counts['SKIPPED']}건은 5분 뒤 다시 가져간다")
                 break
         body = result_for(item, out)
+        if out.get("status") in ("SENT", "QUEUED"):
+            pushed = push_all(push, item, args, log)
+            if pushed:
+                log(f"알림 {item['notification_id']} 앱 푸시 {pushed}대")
         try:
             api.delivery(item["notification_id"], body)
         except ApiError as e:   # 409: 이미 다른 중계기가 다시 가져갔다. 그쪽 결과가 남는다
@@ -162,10 +185,12 @@ def main():
     a = p.parse_args()
     api = RelayApi(os.environ.get("AX_RELAY_SERVICE_KEY"), os.environ.get("CELLSURE_API", BASE_URL))
     notify = McpNotify(os.environ.get("AX_NOTIFY_URL"))
+    from .fcm import FcmSender
+    push = FcmSender.from_env()
     print(f"알림 중계기: BE {api.base_url}, 주기 {a.interval}초")
     while True:
         try:
-            counts = relay_once(api, notify, a.limit)
+            counts = relay_once(api, notify, a.limit, push=push)
             if any(counts.values()):
                 print(f"이번 주기: {counts}")
         except (ApiError, URLError, OSError) as e:   # BE가 잠시 안 되면 다음 주기에 다시
