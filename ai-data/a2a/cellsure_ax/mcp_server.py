@@ -185,6 +185,20 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
         return {"error": "UNKNOWN_GAP_CELL",
                 "message": f"이 버전의 소명 대상 갭이 아닙니다: {sorted(unknown)}. 아래 gap_cell_id로 다시 제안하세요.",
                 "valid_gaps": valid}
+    # 20장 실기기 시연: 다시 올린 버전의 기준 초과 갭 9건 중 반려 사유의 1건만 소명해 제안했고, 사람이 확정하자
+    # BE가 REASON_INCOMPLETE(8건 누락)로 실패했다. 제출은 기준 초과 갭이 모두 소명돼야 되므로, 확정해도 실패할 제안은
+    # 만들지 않는다. 이미 쓴 소명에 연결된 갭은 채운 것으로 본다.
+    try:
+        covered = {str(c) for r in tools.get_reasons(api, document_version_id) for c in r["gap_cell_ids"] if c}
+    except ApiError:
+        covered = set()
+    missing = [g for g in gaps["gaps"] if g["gap_cell_id"] not in set(map(str, gap_cell_ids)) | covered]
+    if missing:
+        return {"error": "REASON_INCOMPLETE",
+                "message": f"기준 초과 갭 {len(missing)}건이 소명에 빠져 있어 제출하면 실패합니다. 모두 gap_cell_ids에 넣고 "
+                           "원인을 모르는 갭은 [확인 필요]로 남겨 담당자에게 물어보세요.",
+                "missing_gaps": [{"gap_cell_id": g["gap_cell_id"], "account_code": g.get("account_code"),
+                                  "delta_thousand_krw": g.get("delta_thousand_krw")} for g in missing]}
     return None
 
 
