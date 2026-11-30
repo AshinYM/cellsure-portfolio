@@ -155,9 +155,9 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
           />
           <Grid
             label={`${lineage.ledger.ledger_name} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
-            sheets={grid.sheets} sheetId={sheetId} onSheetChange={changeSheet} model={model} marks={marks}
-            active={active} onActive={setActive} reveal={reveal}
-            {...(authoring ? { selection, onSelect: setSelection, selectable: (address: string) => gapAddresses.has(address) } : {})}
+            tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}
+            cursor={{ active, onActive: setActive }} reveal={reveal}
+            multiSelect={authoring ? { selected: selection, onChange: setSelection, isSelectable: (address: string) => gapAddresses.has(address) } : undefined}
           />
           <Legend items={showGaps ? ['plan', 'estimate', 'linked', 'check'] : ['check']} />
         </div>
