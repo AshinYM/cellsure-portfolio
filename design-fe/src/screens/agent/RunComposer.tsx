@@ -48,6 +48,11 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
   const options = latestVersions(versions.data ?? [])
   const selectedVersion = options.some((option) => option.id === versionId) ? versionId : (parent ? '' : options[0]?.id ?? '')
   const targetReady = target === null || (target === 'cycle' ? cycleId !== '' : selectedVersion !== '')
+  const requestedVersion = target === 'version' ? selectedVersion : target === null ? parent?.document_version_id ?? undefined : undefined
+  const requestedCycle = target !== null ? cycleId : parent?.collection_cycle_id ?? undefined
+  const continuesParent = parent?.agent_run_status === 'SUCCEEDED'
+    && (parent.document_version_id ?? undefined) === requestedVersion
+    && (parent.collection_cycle_id ?? undefined) === requestedCycle
   const tooLong = message.length > MESSAGE_MAX
   const canSend = targetReady && message.trim() !== '' && !tooLong && !action.busy
 
@@ -55,9 +60,9 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
     try {
       const run = await api.createAgentRun({
         agent_run_kind: kind, message,
-        ...(target === 'version' ? { document_version_id: selectedVersion } : {}),
-        ...(target === 'cycle' || target === 'version' ? { collection_cycle_id: cycleId } : {}),
-        ...(parent ? { parent_agent_run_id: parent.agent_run_id } : {}),
+        ...(requestedVersion ? { document_version_id: requestedVersion } : {}),
+        ...(requestedCycle ? { collection_cycle_id: requestedCycle } : {}),
+        ...(continuesParent ? { parent_agent_run_id: parent.agent_run_id } : {}),
       })
       setMessage('')
       onCreated(run)
@@ -69,7 +74,7 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
   return (
     <form className="agent-composer" aria-label="Agent에게 요청" onSubmit={(event) => { event.preventDefault(); if (canSend) void send() }}>
       {parent && (
-        <Banner tone="info"><span>이어 묻는 중: {RUN_KIND_LABEL[parent.agent_run_kind]} · {parent.agent_run_message?.slice(0, 40)}</span><button type="button" className="btn" onClick={onCancelParent}>새로 묻기</button></Banner>
+        <Banner tone="info"><span>{continuesParent ? '이어 묻는 중' : '새 질문으로 요청'}: {RUN_KIND_LABEL[parent.agent_run_kind]} · {parent.agent_run_message?.slice(0, 40)}</span><button type="button" className="btn" onClick={onCancelParent}>새로 묻기</button></Banner>
       )}
       <Field label="요청 종류" hint={KIND_HINT[kind]}>
         {(props) => <select {...props} value={kind} onChange={(event) => setKind(event.target.value as AgentRunKind)}>{kinds.map((value) => <option key={value} value={value}>{RUN_KIND_LABEL[value]}</option>)}</select>}
@@ -80,7 +85,7 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
         </Field>
       )}
       {target === 'version' && (
-        <Field label="대상 버전" hint={versions.loading ? '불러오는 중' : options.length === 0 ? '이 회차에 고를 수 있는 버전이 없습니다.' : parent && !selectedVersion ? '이전 대상 버전이 최신 목록에 없습니다. 대상 버전을 골라 주세요.' : undefined}>
+        <Field label="대상 버전" hint={versions.loading ? '불러오는 중' : options.length === 0 ? '이 회차에 고를 수 있는 버전이 없습니다.' : parent && !selectedVersion ? '이전 대상 버전이 최신 목록에 없습니다. 새 질문의 대상 버전을 골라 주세요.' : undefined}>
           {(props) => <select {...props} value={selectedVersion} onChange={(event) => setVersionId(event.target.value)} disabled={options.length === 0}>{!selectedVersion && <option value="">대상 버전을 골라 주세요</option>}{options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>}
         </Field>
       )}
