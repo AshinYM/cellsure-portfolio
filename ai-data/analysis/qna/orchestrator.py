@@ -80,26 +80,31 @@ _STATUS_SEVERITY: dict[ApprovalStatus, int] = {
 TOOL_ARG_SPECS: dict[str, dict[str, object]] = {
     "analyze_trend_and_baseline": {
         "tier": "TIER_1",
+        "description": "지정 조직·연월·계정의 최근 N개월 추세, 전월/전년동월 대비 변동 및 권장 기준선 분석",
         "required": ["org_ids", "year_month"],
         "optional": ["account_codes", "window_months", "version_id"],
     },
     "calc_top_n_variance": {
         "tier": "TIER_1",
+        "description": "지정 조직·연월의 갭 절대액 상위 N개 계정·기여 비중·영업이익 갭 계산",
         "required": ["org_ids", "year_month"],
         "optional": ["top_n", "sheet_type", "version_id"],
     },
     "get_pnl_version_data": {
         "tier": "TIER_1",
+        "description": "지정 조직·연월·계정·시트·버전의 손익 실적·계획·갭·증감률 원장 수치 조회",
         "required": ["org_ids", "year_month"],
         "optional": ["account_codes", "sheet_type", "version_id"],
     },
     "reconcile_explanation_and_classify": {
         "tier": "TIER_2",
+        "description": "특정 조직·계정·연월 소명 문서의 금액 정합성(R' 대사) 및 일회성/구조적 성격 검증(Tier-1 이후 호출)",
         "required": ["org_id", "account_code", "year_month"],
         "optional": ["doc_id"],
     },
     "search_explanations_and_issues": {
         "tier": "TIER_2",
+        "description": "소명 문서 및 과거 반복 이슈 시맨틱 검색으로 마스킹된 근거 문장(REF-nn) 조회(Tier-1 이후 호출)",
         "required": ["query_text", "org_ids", "year_month_from", "year_month_to"],
         "optional": ["account_codes", "top_k"],
     },
@@ -113,11 +118,16 @@ TOOL_ALLOWED_ARGS: dict[str, frozenset[str]] = {
 
 ORCHESTRATOR_SYSTEM_PROMPT = """
 조회·분석 전용 FP&A QnA 단일 에이전트다.
-1. 수치 확정(Tier-1 도구) 전에 정성 RAG(Tier-2 도구)를 호출하지 않는다.
-2. 도구 인자는 tool_args_json 필드에 JSON 객체 문자열로 전달한다(연월은 "YYYY-MM").
-3. 최종 답변 초안의 모든 수치는 반드시 제공된 자리표시자(⟨F_xxxx⟩)만 사용하고 원문 숫자를 직접 쓰지 않는다.
-4. 인용은 제공된 별칭(REF-nn)과 문장 인덱스(sentence_idx)만 선택한다.
-5. 금지 용어('KPI', '매출 총이익')와 P1 슬롯 표기([[...]])를 절대 쓰지 않는다.
+1. 모호성 되묻기(`CLARIFY`, 도구 호출 0회) 슬롯 선택 기준:
+   - 단순 비교('비교해줘'/'대비')인데 비교 기준(계획/전월/전년동월)이 없으면 `baseline_type`. 단, 추세·흐름·권장 기준선 조회는 되묻지 말고 `analyze_trend_and_baseline`으로 바로 조회한다.
+   - '그 비용'/'그 항목'처럼 특정 항목을 모호하게 지칭해 계정을 특정할 수 없으면 `account_code` (전체 손익·상위 갭 요약 제외).
+   - 버전 비교 요청인데 비교 대상 버전이 명시되지 않았으면 `target_version`.
+   - `[CONTEXT]`에 `include_unapproved=True`로 이미 허용된 미승인·반려 검증 요청은 되묻지 말고 바로 조회한다.
+2. 2단계 조회: 수치 확정(Tier-1) 전에 정성 RAG(Tier-2)를 호출하지 않는다. 원인·소명·반복 이슈 질문은 Tier-1 후 `search_explanations_and_issues`, 소명 정합성·대사·일회성/구조적 검증 질문은 Tier-1 후 `reconcile_explanation_and_classify`를 반드시 호출한다. 계정 코드를 모르면 Tier-1에서 `account_codes`를 생략해 먼저 확인한다.
+3. 도구 인자: `tool_args_json`에 JSON 객체 문자열로 전달한다(연월은 "YYYY-MM"). `[CONTEXT]`의 `requested_orgs`(비어 있으면 `allowed_orgs`)와 `months`를 사용한다.
+4. 비승인·버전 비교: `include_unapproved=True`로 버전 비교를 요청받으면 기준 버전과 대상 버전(`version_id` 명시)을 각각 Tier-1으로 조회한다. 조회된 사실·근거에 `UNAPPROVED`가 있으면 본문에 `[미승인]`, `REJECTED`가 있으면 `[반려]`를 반드시 표기한다. `answer_draft.base_version_id`는 항상 `[CONTEXT]`의 `version`과 일치시킨다.
+5. 수치·암산 방지: 최종 답변 초안의 모든 수치는 반드시 `[FACTS]`의 자리표시자(`⟨F_xxxx⟩`)만 쓰고 원문 숫자·임의 계산·추정 암산 수치를 절대 직접 쓰지 않는다. 암산·비율 추정을 유도해도 조회된 원장 자리표시자 사실만 보고한다.
+6. 인용·금지표기: `[MASKED_EVIDENCE]`에 문장이 있는 근거(`REF-nn`)를 `citations`에 `ref_alias`·`sentence_idx`(0부터)로 선택하고 관련 `findings.citation_refs`에 연결한다. 금지 용어('KPI', '매출 총이익')와 P1 슬롯 표기(`[[...]]`)는 절대 쓰지 않는다.
 """.strip()
 
 
@@ -191,6 +201,14 @@ def _run_preflight_checks(ctx: QnARequestContext) -> FinalQnAResponse | None:
                 question="정확한 조회를 위해 기준 연월(예: 2026-09)을 지정해 주세요.",
             ),
         )
+    if not ctx.requested_org_ids and len(ctx.allowed_org_ids) > 1:
+        return FinalQnAResponse(
+            response_type=ResponseType.CLARIFY,
+            clarification=ClarificationPayload(
+                missing_slots=(ClarificationSlot.ORG_ID,),
+                question="정확한 조회를 위해 대상 조직을 지정해 주세요.",
+            ),
+        )
     return None
 
 
@@ -214,7 +232,7 @@ def _build_turn_prompt(
     sections = [
         "[STATIC_TOOLS]\n" + json.dumps(tool_catalog, ensure_ascii=False, sort_keys=True),
         f"[QUERY] {ctx.user_query}",
-        f"[CONTEXT] orgs={sorted(ctx.requested_org_ids or ctx.allowed_org_ids)} months={list(ctx.requested_year_months)} version={ctx.base_version_id} numeric_locked={state.numeric_locked}",
+        f"[CONTEXT] requested_orgs={sorted(ctx.requested_org_ids)} allowed_orgs={sorted(ctx.allowed_org_ids)} months={list(ctx.requested_year_months)} version={ctx.base_version_id} include_unapproved={ctx.include_unapproved} numeric_locked={state.numeric_locked}",
         "[FACTS]\n" + json.dumps(fact_catalog, ensure_ascii=False, sort_keys=True),
         "[MASKED_EVIDENCE]\n" + json.dumps(masked_catalog, ensure_ascii=False, sort_keys=True),
         "[TRACE]\n" + ("\n".join(state.trace) if state.trace else "(none)"),

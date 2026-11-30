@@ -1053,3 +1053,54 @@ def test_masked_token_re_no_catastrophic_backtracking(payload: str) -> None:
     MASKED_TOKEN_RE.sub(" ", payload)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     assert elapsed_ms < 50.0, f"MASKED_TOKEN_RE 처리 시간 초과: {elapsed_ms:.2f}ms"
+
+
+def test_preflight_clarifies_missing_org_id_for_multi_org_and_allows_single_org() -> None:
+    """다중 조직 권한에서 requested_org_ids가 비면 0회 호출로 ORG_ID를 되묻고, 단일 조직은 정상 진행한다."""
+    llm_zero = _scripted_llm([])
+    multi_org_ctx = QnARequestContext(
+        user_query="2026년 9월 판촉비 변동 알려줘",
+        allowed_org_ids=frozenset({"ORG_01", "ORG_02"}),
+        base_version_id="v2.1",
+        requested_org_ids=(),
+        requested_year_months=("2026-09",),
+    )
+    res_multi = run_qna_orchestrator(multi_org_ctx, llm_zero, {})
+    assert res_multi.response.response_type is ResponseType.CLARIFY
+    assert res_multi.response.clarification is not None
+    assert res_multi.response.clarification.missing_slots == (ClarificationSlot.ORG_ID,)
+    assert res_multi.steps_used == 0
+    assert res_multi.tool_calls == ()
+    assert llm_zero.usage_summary().calls == 0
+
+    prompts: list[str] = []
+    llm_single = _scripted_llm(
+        [
+            AgentTurnDecision(
+                action="CLARIFY",
+                clarification=ClarificationPayload(
+                    missing_slots=(ClarificationSlot.BASELINE_TYPE,),
+                    question="비교 기준을 지정해 주세요.",
+                ),
+            )
+        ],
+        captured_prompts=prompts,
+    )
+    single_org_ctx = QnARequestContext(
+        user_query="2026년 9월 판촉비 변동 알려줘",
+        allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="v2.1",
+        requested_org_ids=(),
+        requested_year_months=("2026-09",),
+    )
+    res_single = run_qna_orchestrator(
+        single_org_ctx,
+        llm_single,
+        {"get_pnl_version_data": lambda _a, _c: ToolExecutionResult(status=ToolStatus.OK)},
+    )
+    assert res_single.response.response_type is ResponseType.CLARIFY
+    assert llm_single.usage_summary().calls == 1
+    assert "requested_orgs=[]" in prompts[0]
+    assert "allowed_orgs=['ORG_01']" in prompts[0]
+    assert "include_unapproved=False" in prompts[0]
+    assert '"description":' in prompts[0]
