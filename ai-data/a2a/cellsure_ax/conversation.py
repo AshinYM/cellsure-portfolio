@@ -59,8 +59,20 @@ def proposal_of(parts):
     return None
 
 
-def record(from_agent, to_agent, parts, task_id=None, kind=None, thread_parts=None, api_factory=_api, log=None):
-    """한 줄 남긴다. 남겼으면 BE 응답, 남기지 않았으면 None. 실패해도 예외를 올리지 않는다."""
+def proposed_on(parts):
+    """결과 data의 proposed_on(제안을 만든 버전). 반려된 버전이 아니라 다시 올린 버전에 제안했으면 그 버전이다."""
+    for part in parts:
+        if part.get("kind") == "data":
+            value = (part.get("data") or {}).get("proposed_on")
+            if value:
+                return str(value)
+    return None
+
+
+def record(from_agent, to_agent, parts, task_id=None, kind=None, thread_parts=None, api_factory=_api, log=None,
+           link_proposal=True):
+    """한 줄 남긴다. 남겼으면 BE 응답, 남기지 않았으면 None. 실패해도 예외를 올리지 않는다.
+    link_proposal=False면 제안과 잇지 않는다(제안이 다른 대화방에 있을 때 원래 방에 남기는 줄)."""
     version, cycle, event = thread_of(thread_parts or parts)
     text = text_of(parts)
     if not (version or cycle) or not text:
@@ -71,7 +83,7 @@ def record(from_agent, to_agent, parts, task_id=None, kind=None, thread_parts=No
     body = {"from_agent": (from_agent or "agent")[:100], "to_agent": (to_agent or "agent")[:100],
             "message_kind": kind or event, "message_text": text, "a2a_task_id": task_id,
             **({"document_version_id": version} if version else {"collection_cycle_id": cycle})}
-    proposal = proposal_of(parts)
+    proposal = proposal_of(parts) if link_proposal else None
     if proposal:
         body["agent_proposal_id"] = proposal
     try:

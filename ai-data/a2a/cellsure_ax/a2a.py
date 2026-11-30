@@ -117,6 +117,16 @@ class A2AServer:
         state = task["status"]["state"]
         kind = f"{event}_{'DONE' if state == 'completed' else state.upper()}" if event else None
         sender = (msg.get("metadata") or {}).get("sender")
+        received, _, _ = conversation.thread_of(msg["parts"])
+        target = conversation.proposed_on(parts)
+        if target and target != received:
+            # 반려된 버전(받은 메시지)이 아니라 다시 올린 버전에 제안했다. 제안이 있는 방에 제안과 이어 남기고,
+            # 받은 방에도 이어지는 대화로 남긴다(제안과는 잇지 않는다: BE는 다른 방의 제안을 거절한다)
+            conversation.record(self.card["name"], sender, parts, task_id=task["id"], kind=kind,
+                                thread_parts=[data_part({"event": event, "document_version_id": target})])
+            conversation.record(self.card["name"], sender, parts, task_id=task["id"], kind=kind,
+                                thread_parts=msg["parts"], link_proposal=False)
+            return
         conversation.record(self.card["name"], sender, parts, task_id=task["id"], kind=kind,
                             thread_parts=msg["parts"])
 
