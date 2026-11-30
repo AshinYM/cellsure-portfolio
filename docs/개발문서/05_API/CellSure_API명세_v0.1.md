@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값, PingPong 실사용 계약 4건 PM 승인 반영: API-SY-05·06 회차 마감·재개와 마감 회차 쓰기 409 CYCLE_CLOSED, API-AX-02~05 정·부 2인 확정·scope, API-AX-07~11 Agent 실행 요청 대기열, AGENT_PROPOSAL 알림·NotificationDelivery 필드, 부록 7.8·YAML) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
+| 수정일 | 2026-11-30 (API-AUTH-08 로그아웃 추가, PM 요청) · 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값, PingPong 실사용 계약 4건 PM 승인 반영: API-SY-05·06 회차 마감·재개와 마감 회차 쓰기 409 CYCLE_CLOSED, API-AX-02~05 정·부 2인 확정·scope, API-AX-07~11 Agent 실행 요청 대기열, AGENT_PROPOSAL 알림·NotificationDelivery 필드, 부록 7.8·YAML) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
 | 범위 | MVP-1·MVP-2와 고도화 Agent·알림 연동. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.2, 11/27) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.4, 11/27) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -96,6 +96,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-AUTH-05 | PUT | `/users/{app_user_id}/assignment` | 역할·조직·책임 정·부 지정 | FN-SY-01, FN-SY-04 | FR-M8-02, FR-M8-03, FR-M8-06 | MVP-1 | 경영기획 담당자: 전체, 자기 역할 변경 가능(D-20) | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AUTH-06 | GET | `/organizations` | 허용 조직 목록 | FN-SY-01 | FR-M8-02, FR-M8-03 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AUTH-07 | DELETE | `/users/{app_user_id}` | 역할 미지정 사용자 삭제 | FN-SY-01, FN-SY-04 | FR-M8-08, FR-M8-06 | MVP-1 | 경영기획 담당자만. 역할 미지정이고 참조 기록 없는 사용자만 | BE | 확정(11/25 PM); 전송 계약 초안 |
+| API-AUTH-08 | POST | `/auth/logout` | 로그아웃 | FN-SY-01 | FR-M8-01 | MVP-1 | 세션 없이도 호출 가능, CSRF 필수 | BE | 확정(11/30 PM 요청); 전송 계약 초안 |
 | API-UP-01 | GET | `/templates` | 양식 목록·MVP 처리 범위 | FN-UP-01, FN-UP-02 | FR-E1-02 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-02 | GET | `/templates/{template_id}/revisions/{template_revision_id}` | 적용 양식 설정 개정·코드표 조회 | FN-UP-02 | FR-M1-01, FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-13, FR-M2-14, FR-E1-01, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-03 | POST | `/uploads` | 파일 수락·새 버전 생성·파싱 시작 | FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 | FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
@@ -462,6 +463,36 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 {
   "success": true,
   "data": { "app_user_id": "5" },
+  "error": null,
+  "meta": {}
+}
+```
+
+### API-AUTH-08 로그아웃
+
+- 목적: 현재 서버 세션을 끊는다(11/30 PM 요청)
+- FN·FR: FN-SY-01 / FR-M8-01
+- 단계: MVP-1
+- 권한·열람 범위: 세션 없이도 호출 가능. CSRF 토큰(`X-XSRF-TOKEN`) 필수
+- 경로: `POST /api/v1/auth/logout`
+- 담당(안): BE
+- 결정 상태: 확정(11/30 PM 요청) / 전송 계약 초안
+- UI: UI-01(상단 사용자 메뉴)
+
+요청 본문: 없음.
+
+응답: HTTP 200. 공통 envelope의 `data`는 `null`이다. 세션 쿠키 `JSESSIONID`를 지우는 `Set-Cookie`(Max-Age=0)가 함께 온다. 화면 이동(302)은 하지 않고 FE가 로그인 화면으로 보낸다.
+
+상태 변화: 서버 세션 무효화. 업무 데이터와 감사 기록은 바꾸지 않는다. 로그인하지 않은 상태에서 불러도 200이다(같은 요청 반복 안전).
+
+에러: 403 FORBIDDEN(CSRF 토큰 없음·불일치, 세션 유지), 500 INTERNAL_ERROR. `GET`은 받지 않는다.
+
+예시 JSON(합성):
+
+```json
+{
+  "success": true,
+  "data": null,
   "error": null,
   "meta": {}
 }
@@ -4304,7 +4335,7 @@ TBD(Q-T8). `Submission` 응답은 갭 비교 여부를 제공하지 않는다. �
 | FN-AG-05 연결 합산(내부거래 소거 전) | API-AG-09 |
 | FN-AI-01 기준 승인본 숫자 질의·버전 비교 | 고도화; 7장 부록만, YAML 제외 |
 | FN-AI-02 소명·근거 글 검색과 요약 | 고도화; 7장 부록만, YAML 제외 |
-| FN-SY-01 로그인과 역할·조직 지정 | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-07 |
+| FN-SY-01 로그인과 역할·조직 지정 | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-07, API-AUTH-08 |
 | FN-SY-02 제출 현황·현재 반영본 확인 | API-SY-01, API-SY-02 |
 | FN-SY-03 원본 보관·근거 열람 | API-UP-03, API-UP-06, API-SY-03 |
 | FN-SY-04 검토·설정·처리 감사 이력 | API-AUTH-05, API-AUTH-07, API-UP-03, API-GP-03, API-RS-02, API-RS-03, API-RS-04, API-RV-01, API-RV-02, API-RV-03, API-RV-04, API-NT-02, API-NT-03, API-AG-03, API-AG-05, API-SY-04 |
