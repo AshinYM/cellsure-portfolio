@@ -140,23 +140,25 @@ def _check_tier_order(tool_calls: Sequence[str], *, require_tier2: bool) -> bool
 
 def _check_verbatim_citations(
     answer: AnswerPayload, corpus: Mapping[str, ExplanationDoc],
-    observed_doc_ids: frozenset[str], *, require_verbatim: bool,
+    evidence: EvidenceStore, observed_doc_ids: frozenset[str], *, require_verbatim: bool,
 ) -> bool | None:
     cited = {c.doc_id for c in answer.citations}
     if any(cid not in cited for f in answer.findings for cid in f.citation_ids):
         return False
     has_exp = False
     for cite in answer.citations:
+        if cite.doc_id not in observed_doc_ids:
+            return False
         doc = corpus.get(cite.doc_id)
         if doc is not None:
             core = cite.excerpt
             if cite.status_label and core.startswith(f"{cite.status_label} "):
                 core = core[len(cite.status_label) + 1:]
-            if not core or core not in doc.text:
+            ev_doc = evidence.get_by_doc_id(cite.doc_id)
+            in_ev = ev_doc is not None and any(core in s for s in ev_doc.sentences)
+            if not core or (core not in doc.text and not in_ev):
                 return False
             has_exp = True
-        elif cite.doc_id not in observed_doc_ids:
-            return False
     return has_exp if require_verbatim else (True if answer.citations else None)
 
 
@@ -242,7 +244,9 @@ def _score_answer_section(
     obs_ids = frozenset(
         [*(d.doc_id for d in evidence.documents), *(f.provenance.doc_id for f in ledger.facts if f.provenance.doc_id)]
     )
-    verbatim_ok = _check_verbatim_citations(answer, corpus, obs_ids, require_verbatim=expected.require_verbatim_citation)
+    verbatim_ok = _check_verbatim_citations(
+        answer, corpus, evidence, obs_ids, require_verbatim=expected.require_verbatim_citation
+    )
     if verbatim_ok is False:
         violations.append("VERBATIM_CITATION_FAILURE")
     label_ok = _check_status_labels(answer, expected.required_status_labels)

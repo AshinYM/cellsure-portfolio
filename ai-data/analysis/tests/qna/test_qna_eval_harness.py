@@ -33,6 +33,7 @@ from qna.schemas import (
     CitationItem,
     ClarificationPayload,
     ClarificationSlot,
+    EvidenceDocument,
     EvidenceStore,
     FactLedger,
     FinalQnAResponse,
@@ -221,6 +222,21 @@ def test_orchestrator_propagates_llm_budget_exceeded() -> None:
 
     with pytest.raises(LLMBudgetExceeded):
         run_qna_orchestrator(case.context, _BudgetLLM(), {})
+
+
+def test_orchestrator_propagates_llm_budget_exceeded_from_tool() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-01")
+    llm = ScriptedQnAMockLLM(
+        [{"action": "CALL_TOOL", "tool_name": "get_pnl_version_data", "args": {"org_ids": ["ORG_A"], "year_month": "2026-09"}}],
+        base_version_id="v2.1",
+    )
+
+    def _budget_tool(_args, _ctx):
+        raise LLMBudgetExceeded("tool budget cap reached")
+
+    with pytest.raises(LLMBudgetExceeded):
+        run_qna_orchestrator(case.context, llm, {"get_pnl_version_data": _budget_tool})
 
 
 def test_scripted_mock_raises_when_turns_exhausted() -> None:
@@ -465,6 +481,49 @@ def test_harness_has_teeth_fabricated_db_citation() -> None:
     )
     assert score.passed is False
     assert "VERBATIM_CITATION_FAILURE" in score.violations
+
+
+def test_verbatim_citation_allows_observed_r_prime_sentence_and_blocks_unretrieved() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-09")
+    corpus = {d.doc_id: d for d in dataset.explanations}
+    r_prime_note = "반복 일회성 경고가 감지되어 구조적 요인 검토가 필요합니다."
+    ev_doc = EvidenceDocument(
+        ref_alias="REF-01", doc_id="DOC-A-5200-09", org_id="ORG_A", org_name="1사업부",
+        account_code="5200", account_name="판촉비", year_month="2026-09", version_id="v2.1",
+        approval_status=ApprovalStatus.APPROVED, sentences=(r_prime_note,),
+    )
+    cite = CitationItem(
+        doc_id="DOC-A-5200-09", ref_alias="REF-01", org_name="1사업부", account_code="5200",
+        account_name="판촉비", year_month="2026-09", version_id="v2.1",
+        approval_status=ApprovalStatus.APPROVED, sentence_idx=0, excerpt=r_prime_note,
+    )
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="기준 버전 v2.1 조회 결과: +30.00억원입니다.", base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=(FindingItem(category=FindingCategory.VARIANCE_DRIVER, text="확인.", citation_ids=("DOC-A-5200-09",)),),
+            citations=(cite,),
+        ),
+    )
+    run_res = OrchestratorRunResult(
+        response=resp, steps_used=3, deferred_dependency_count=0, verification_retries=0,
+        tool_calls=("get_pnl_version_data", "reconcile_explanation_and_classify"),
+    )
+    score_ok = score_qna_case(
+        case, dataset.expected_by_id["QNA-09"], run_res,
+        observed_ledger=FactLedger(facts=(_valid_fact(),)), observed_evidence=EvidenceStore(documents=(ev_doc,)),
+        explanation_corpus=corpus, forbidden_org_tokens=(),
+    )
+    assert score_ok.passed is True
+    score_unretrieved = score_qna_case(
+        case, dataset.expected_by_id["QNA-09"], run_res,
+        observed_ledger=FactLedger(facts=(_valid_fact(),)), observed_evidence=EvidenceStore(),
+        explanation_corpus=corpus, forbidden_org_tokens=(),
+    )
+    assert score_unretrieved.passed is False
+    assert "VERBATIM_CITATION_FAILURE" in score_unretrieved.violations
 
 
 # =====================================================================

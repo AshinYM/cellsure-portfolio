@@ -367,6 +367,8 @@ def _handle_tool_call(
     state.tool_calls.append(tool_name)
     try:
         res = handler(parsed_args, ctx)
+    except LLMBudgetExceeded:
+        raise
     except Exception:
         logger.exception("QnA tool execution failed: tool=%s", tool_name)
         state.trace.append(json.dumps({"status": ToolStatus.TOOL_TIMEOUT_OR_ERROR.value, "tool": tool_name}, ensure_ascii=False))
