@@ -48,7 +48,7 @@
 
 목록/격자에 `cursor`, `page_size`와 `meta.next_cursor`를 사용한다(전송 설계안). 첫 커서는 생략, 기본 건수·상한·정렬·기술 구현은 TBD(D-24); 임의 기본값 없음. 조회 중 버전/파싱 실행을 바꾸지 않는다. 페이지별 결과만으로 전체 갭 수·금액을 단정하지 않는다. 배열을 갖는 단일 결과 중 별도 커서 없는 것은 완전한 한 결과다. 큰 결과 전송 한계는 TBD(D-24).
 
-11/23 구현 대조: API-AG-02(`/adjustments`)·API-AG-04(`/scenarios`)의 현행 BE는 `cursor`·`page_size`를 처리하지 않고 전체 목록과 `next_cursor=null`을 반환한다. 아래 쿼리 계약을 구현 완료로 해석하지 않는다. `/grid`·`/gap-analysis`는 별도 커서 없는 단일 결과이며 현재 첫 페이지 뒤에 숨은 데이터가 있는 방식은 아니다.
+API-UP-05와 API-GP-04는 `page_size`를 지정하면 페이지를 나누고, 다음 페이지가 있으면 `meta.next_cursor`를 반환한다. `page_size`를 생략하면 조회 범위의 전체 결과를 반환한다. API-AG-02·04와 API-QA-01은 전체 목록과 `meta.next_cursor: null`을 반환한다. 이 목록의 페이지 도입은 TBD(D-24)다.
 
 ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변환), 기간 시작/끝은 `YYYY-MM-DD`. bigint ID와 numeric/Decimal은 **문자열**로 전송한다. JS 부동소수 금액 합산 금지. 정규 금액은 천원(AD-09), DB scale·반올림은 TBD(D-18), 잔여 계산은 TBD(D-05)/TBD(D-19). API null과 데이터 부재를 FE에서 0으로 채우지 않는다. 월 금액 빈칸의 0 정규화는 파싱에서 수행하고 변환 사실을 사용자에게 알린다(AD-01). 정수 카운트와 row_version은 integer다.
 
@@ -223,7 +223,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 | --- | --- | --- | --- | --- |
 | 없음 | - | - | 요청 본문 없음 | - |
 
-응답: HTTP 302. `Location`에 로그인 이동 경로. JSON data 없음. OAuth code·state·토큰 예시는 기록하지 않는다.
+응답: HTTP 302. `Location`은 로그인 성공 시 `/`, 실패 시 `/?login=failed`다. JSON data 없음. OAuth code·state·토큰 예시는 기록하지 않는다.
 
 상태 변화: Google 검증 후 app_users 식별·최초 계정 기록, 서버 세션 생성. 신규 계정은 UNASSIGNED이며 최초 로그인에서 운영 설정 목록과 일치하는 Google 확인 이메일에만 PLANNER를 부여해 감사 기록을 남긴다(CELL-133).
 
@@ -694,7 +694,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133).
 | `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(C-06) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
 | `document_version_upload_comment` | string | 아니오 | 파일 전체 생성 사유 | document_versions.document_version_upload_comment |
 | `document_version_actual_through_month` | integer | 아니오 | 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 충돌 TBD(D-18) | document_versions.document_version_actual_through_month |
-| `cycle_target_id` | string | 아니오 | 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 대상 0건·복수 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
+| `cycle_target_id` | string | 아니오 | 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 제출 대상이 0건이거나 복수일 때의 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
 
 응답: HTTP 201. 공통 envelope의 data 필드:
 
@@ -774,7 +774,7 @@ HTTP 201 예시 JSON(합성)
 }
 ```
 
-미결: 동시 처리는 원장 단위 잠금(1.4). 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 대상 0건·복수 처리 TBD(D-14), 경계 월 충돌 TBD(D-18), .xlsb 변환 TBD(Q-I1).
+미결: 동시 처리는 원장 단위 잠금(1.4). 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 제출 대상이 0건이거나 복수일 때의 처리 TBD(D-14), 경계 월 충돌 TBD(D-18), .xlsb 변환 TBD(Q-I1).
 
 ### API-UP-04 처리 상태·인식률·확인 필요 목록
 
@@ -2569,8 +2569,6 @@ UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸
 | 필드 | 위치 | 타입 | 필수 | 설명·ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `collection_cycle_id` | query | string | 예 | 식별자 · bigint를 정밀도 손실 없이 문자열 전송 · collection_cycles.collection_cycle_id |
-| `cursor` | query | string | 아니오 | 직전 응답 meta.next_cursor. 첫 요청은 생략 · 파생·전송 전용(저장 컬럼 없음) |
-| `page_size` | query | integer | 아니오 | 요청 건수. 기본값·상한 TBD(D-24) · 파생·전송 전용(저장 컬럼 없음) |
 
 요청 본문:
 
@@ -2675,8 +2673,6 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 | 필드 | 위치 | 타입 | 필수 | 설명·ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `collection_cycle_id` | query | string | 예 | 식별자 · bigint를 정밀도 손실 없이 문자열 전송 · collection_cycles.collection_cycle_id |
-| `cursor` | query | string | 아니오 | 직전 응답 meta.next_cursor. 첫 요청은 생략 · 파생·전송 전용(저장 컬럼 없음) |
-| `page_size` | query | integer | 아니오 | 요청 건수. 기본값·상한 TBD(D-24) · 파생·전송 전용(저장 컬럼 없음) |
 
 요청 본문:
 
@@ -3250,7 +3246,7 @@ TBD(Q-T8). `Submission` 응답은 갭 비교 여부를 제공하지 않는다. �
 - 단계: MVP-1 (평가 측정·조회 유지; MLflow 기록은 MVP 통합 이후. 후속 지표 확장은 상태 변화/미결 참조)
 - 권한·열람 범위: 경영기획만 열람(D-20, CELL-139). 로그인한 조직 담당자와 미지정 계정은 403(FORBIDDEN)으로 응답한다
 - 경로: `GET /api/v1/validation-results`
-- 현재 구현 범위. 디버깅 통합 브랜치의 BE는 dataset_id만 처리한다. mlflow_run_id·cursor·page_size는 현재 처리하지 않으며 meta.next_cursor는 null이다.
+- MVP는 `dataset_id`로 거른 전체 목록을 반환하며 `meta.next_cursor`는 null이다. MLflow 조회 연동은 TBD(D-22)다.
 - 연동 검증(CELL-144). 운영 검증은 결과 파일 기반의 실제 응답에서 측정 대상·분자·분모·비율을 확인한다.
 - 담당: AI/Data 결과 파일·형식 관리, BE 읽기 전용 API
 - 결정 상태: MVP 파일 조회(D-22)와 경영기획 전용 열람(D-20) 확정
@@ -3261,9 +3257,6 @@ TBD(Q-T8). `Submission` 응답은 갭 비교 여부를 제공하지 않는다. �
 | 필드 | 위치 | 타입 | 필수 | 설명·ERD 대응 |
 | --- | --- | --- | --- | --- |
 | `dataset_id` | query | string | 아니오 | 합성 데이터셋 선택 · MVP 결과 파일, 통합 이후 MLflow |
-| `mlflow_run_id` | query | string | 아니오 | MLflow 측정 실행 선택 · MVP 기간에는 생략, 통합 이후 연동 |
-| `cursor` | query | string | 아니오 | 직전 응답 meta.next_cursor. 첫 요청은 생략 · 파생·전송 전용(저장 컬럼 없음) |
-| `page_size` | query | integer | 아니오 | 요청 건수. 기본값·상한 TBD(D-24) · 파생·전송 전용(저장 컬럼 없음) |
 
 요청 본문:
 
@@ -3899,7 +3892,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(C-06) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
 | `document_version_upload_comment` | string | 아니오 | 파일 전체 생성 사유 | document_versions.document_version_upload_comment |
 | `document_version_actual_through_month` | integer | 아니오 | 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 충돌 TBD(D-18) | document_versions.document_version_actual_through_month |
-| `cycle_target_id` | string | 아니오 | 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 대상 0건·복수 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
+| `cycle_target_id` | string | 아니오 | 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 제출 대상이 0건이거나 복수일 때의 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
 
 ### UploadResult
 
@@ -4423,7 +4416,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-12) | 오래된 제출 승인 순서·최신 승인 선정. 동시 처리는 11/9 결정(원장 단위 잠금 + row_version, 1.4)으로 닫힘 | API-UP-*, API-RV-*, API-AG-* | FN-VE-01/RV-02; ERD README 9장 |
 | TBD(D-05) | 갭 두 종류 전송 코드·금액/증감률 결합·분모·경계·0/신규/삭제/부호 | API-GP-*, API-VE-* | P M2-4~7; FR-M2-10~12 |
 | TBD(Q-C7) | 실제 갭 기준값 미결. 비율/금액 기본값 없음 | API-GP-* | P M2-6; 질문사항 |
-| TBD(D-14) | 회차 생성(초기 등록은 CELL-137, 마감·재개는 API-SY-05·06), 제출 대상 0건·복수 처리, as_of 의미(현재 409 DECISION_REQUIRED), 원장 연도 경계, 다음 회차 생성 시 새 갭 기준을 연결하는 절차, 기준선 승인 철회. 기준선·월별 회신 귀속, 닫힌 회차 거부·열린 회차의 지연 제출은 MVP 확정(CELL-138, API-UP-03) | API-VE-*, API-UP-*, API-GP-*, API-NT-*, API-AG-*, API-SY-*, API-RV-* | P 5장 1단계·M2-3; FN 9장 |
+| TBD(D-14) | 회차 생성·마감 관리(초기 등록은 CELL-137), 제출 대상이 0건이거나 복수일 때의 처리, as_of 의미(현재 409 DECISION_REQUIRED), 원장 연도 경계, 다음 회차 생성 시 새 갭 기준을 연결하는 절차, 기준선 승인 철회. 구현된 마감·재개 전송 계약은 API-SY-05·06을 참조한다. 기준선·월별 회신 귀속, 닫힌 회차 거부·열린 회차의 지연 제출은 MVP 확정(CELL-138, API-UP-03) | API-VE-*, API-UP-*, API-GP-*, API-NT-*, API-AG-*, API-SY-*, API-RV-* | P 5장 1단계·M2-3; FN 9장 |
 | TBD(D-03) | 철회 뒤 현재 승인 포인터·후속 버전 파급(저장 시나리오는 저장 시점 스냅샷이라 철회가 바꾸지 않음, 11/9); 철회 상태 복귀·로그는 확정 | API-RV-*, API-AG-*, API-VE-* | P M3-11; ERD README 5·6장 |
 | TBD(D-02) | 원장이 다른 버전 사이 항목 대응과 모호한 중복 행의 저장·집계 확정 | API-VE-*, API-GP-* | P M2-9; DR-02 |
 | TBD(D-16) | 세부/요약·연간/월 탐지 단위·중복 합산; UI-12 금액 합계는 근거 없어 미제공 | API-GP-*, API-SY-* | P M2-10; FR-M2-09·16; 화면 6장 |
@@ -4455,7 +4448,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | ID | 확인 필요 | 영향 API | 근거 |
 | --- | --- | --- | --- |
 | TBD(D-20) | UI-02 사용자 관리와 UI-15 Ping 수신 설정은 organization_members를 공유한다. 역할/정·부 배정과 수신 여부 변경을 각 계약에 구분했으나 최종 화면 책임은 미결 | API-AUTH-05, API-NT-03 | 화면 6장6 |
-| TBD(D-14) | UI-03의 대상 0건·복수 처리와 회차 생성·마감 관리가 미결이다. 첨부1 원장의 회차 없는 첫 파일을 승인해 계획 기준선으로 연결한다 | API-VE-01, API-UP-03, API-RV-02, API-SY-01 | P 5장/10장; 화면 6장13 |
+| TBD(D-14) | 회차 생성·마감 관리와 UI-03에서 제출 대상이 0건이거나 복수일 때의 처리는 TBD(D-14)다. 첨부1 원장의 회차 없는 첫 파일을 승인해 계획 기준선으로 연결한다 | API-VE-01, API-UP-03, API-RV-02, API-SY-01 | P 5장/10장; 화면 6장13 |
 | TBD(D-20) | UI-04 후 첨부2·3의 UI-05 복귀는 내비게이션만. 첨부2·3 계보 제공은 미결이며 업무 흐름 없음 | API-VE-02, API-UP-03 | 화면 6장11; P 11.1 |
 | CELL-204, TBD(D-14) | 리마인드 일수는 저장 후 1시간 안에 열린 회차에 공통 적용한다. 새 갭 기준은 다음 회차부터 적용한다. 회차 생성 시 기준 개정을 연결하는 절차는 TBD(D-14). | API-NT-02/03, API-GP-02/03 | P M3-3; ERD gap_policies; 화면 UI-15 |
 | D-22 | UI-08은 회차별 결과 파일에서 데이터셋·지표별 최신 기록과 status·note를 조회한다. 통합 이후 MLflow 조회·필드 연결은 미결 | API-QA-01 | P M7-4; 화면 6장9 |
