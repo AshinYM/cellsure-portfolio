@@ -180,6 +180,32 @@ describe('앱 흐름', () => {
     expect(opened).toEqual(['http://mac:5173/versions/1499/gaps'])
   })
 
+  it('로그아웃 전에 보낸 옛 토큰 요청의 401이 새로 로그인한 세션을 쫓아내지 않는다', async () => {
+    store.set('cellsure.token', 'csm_old')
+    routes['POST /auth/mobile/dev-token'] = () => ({ mobile_token: 'csm_new', mobile_token_expires_at: '2026-12-30T00:00:00Z', app_user_id: '1364' })
+    // 옛 토큰으로 가는 목록 요청은 로그아웃 뒤에 401로 늦게 돌아온다
+    let release: (r: Response) => void = () => undefined
+    const fetchMock = vi.mocked(fetch)
+    const real = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, init) => {
+      const auth = (init!.headers as Record<string, string>).Authorization
+      if (auth === 'Bearer csm_old' && String(url).endsWith('/agent-threads')) {
+        return new Promise<Response>((resolve) => { release = resolve })
+      }
+      return real(url as string, init as RequestInit)
+    })
+    render(<App initial={{ apiBase: 'http://mac:8080/api/v1' }} />)
+    fireEvent.click(await screen.findByRole('link', { name: '설정' }))   // 목록 요청은 아직 안 끝남
+    fireEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
+    await screen.findByRole('button', { name: /Google/ })
+    fireEvent.change(screen.getByLabelText(/app_user_id/), { target: { value: '1364' } })
+    fireEvent.click(screen.getByRole('button', { name: '개발용으로 들어가기' }))
+    await waitFor(() => expect(store.get('cellsure.token')).toBe('csm_new'))
+    await act(async () => release(new Response(JSON.stringify({ success: false, error: { code: 'UNAUTHENTICATED' } }), { status: 401 })))
+    expect(store.get('cellsure.token')).toBe('csm_new')
+    expect(screen.queryByRole('button', { name: /Google/ })).toBeNull()
+  })
+
   it('저장한 토큰이 끝났으면 로그인 화면, 설정에서 로그아웃하면 토큰을 지운다', async () => {
     store.set('cellsure.token', 'csm_saved')
     window.location.hash = '#/settings'
