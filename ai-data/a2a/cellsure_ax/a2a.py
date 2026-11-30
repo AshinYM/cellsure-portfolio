@@ -57,9 +57,10 @@ def data_part(data):
     return {"kind": "data", "data": data}
 
 
-def message(parts, role="user", context_id=None):
+def message(parts, role="user", context_id=None, sender=None):
     return {"kind": "message", "role": role, "parts": parts, "messageId": uuid.uuid4().hex,
-            **({"contextId": context_id} if context_id else {})}
+            **({"contextId": context_id} if context_id else {}),
+            **({"metadata": {"sender": sender}} if sender else {})}
 
 
 def agent_card(name, description, url, skills):
@@ -177,6 +178,21 @@ class A2AServer:
                     set_state(task, "completed")
             self.tasks.put(task)
             self.live.pop(task["id"], None)
+            await asyncio.to_thread(self._record_reply, task, msg)
+
+    def _record_reply(self, task, msg):
+        """끝낸 말을 BE 대화에 남긴다. 대화방은 받은 메시지의 버전·회차다."""
+        from . import conversation
+        parts = [p for art in task["artifacts"] for p in art["parts"]]
+        status_message = task["status"].get("message")
+        if status_message:
+            parts = status_message["parts"] + parts
+        _, _, event = conversation.thread_of(msg["parts"])
+        state = task["status"]["state"]
+        kind = f"{event}_{'DONE' if state == 'completed' else state.upper()}" if event else None
+        sender = (msg.get("metadata") or {}).get("sender")
+        conversation.record(self.card["name"], sender, parts, task_id=task["id"], kind=kind,
+                            thread_parts=msg["parts"])
 
     @staticmethod
     def _ok(rid, result):
@@ -221,10 +237,13 @@ def fetch_card(base_url):
         return json.load(r)
 
 
-def send_message(card_url, parts, context_id=None):
-    """상대 Agent Card를 읽어 그 주소로 message/send. Task를 돌려준다."""
+def send_message(card_url, parts, context_id=None, sender=None):
+    """상대 Agent에 메시지를 보내고 BE에 대화를 기록한다. Task를 돌려준다."""
+    from . import conversation
     card = fetch_card(card_url)
-    return _rpc(card["url"], "message/send", {"message": message(parts, context_id=context_id)})
+    task = _rpc(card["url"], "message/send", {"message": message(parts, context_id=context_id, sender=sender)})
+    conversation.record(sender, card.get("name"), parts, task_id=task.get("id"))
+    return task
 
 
 def get_task(card_url, task_id):
