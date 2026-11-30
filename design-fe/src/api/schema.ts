@@ -109,6 +109,7 @@ export type NotificationDeliveryListEnvelope = { success?: unknown; data?: Array
 export type AgentProposalEvent = { agent_proposal_id: string; agent_proposal_kind: "SUBMIT_REASON" | "REVIEW_DECISION" | "AGGREGATE_DECISION"; agent_proposal_status: "CONFIRMED" | "DISCARDED" | "FAILED"; owner_app_user_id: string; decided_by_app_user_id?: string; document_version_id?: string | null; collection_cycle_id?: string | null; agent_proposal_decided_at: string; decision?: "APPROVE" | "REJECT" | "CONFIRM" | "HOLD" | null; gap_reason_id?: string | null; blocker_ledger_ids?: Array<string> | null }
 export type AgentProposalEventListEnvelope = { success: unknown; data: Array<AgentProposalEvent>; error: null; meta: Meta }
 export type ApiAuth07Response = { success: unknown; data: { app_user_id: string }; error: null; meta: Meta }
+export type ApiAuth08Response = { success: unknown; data: null; error: null; meta: Meta }
 export type ApiAuth06Response = { success: unknown; data: Array<Organization>; error: null; meta: Meta }
 export type ApiUp01Response = { success: unknown; data: Array<Template>; error: null; meta: Meta }
 export type ApiUp02Response = { success: unknown; data: TemplateDetail; error: null; meta: Meta }
