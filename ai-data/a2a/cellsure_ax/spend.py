@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+import json
 import time
 import uuid
 from collections import deque
@@ -11,6 +12,13 @@ from . import obs
 
 PER_MILLION = 1_000_000
 SECONDS_PER_MINUTE = 60
+
+
+def estimate_tokens(payload):
+    # shortcut: ASCII 4자·비ASCII 1자당 2토큰 근사치다. 정확한 TPM 산정이 필요하면 모델 토크나이저로 교체한다.
+    text = json.dumps(payload, ensure_ascii=False)
+    ascii_chars = sum(ord(char) < 128 for char in text)
+    return math.ceil(ascii_chars / 4) + (len(text) - ascii_chars) * 2
 
 
 class SpendLimit:
@@ -47,6 +55,8 @@ class SpendLimit:
             if cap and totals[key] >= cap * self.warning:
                 obs.log("gateway", "budget_warning", level="warn", period=key, used_usd=totals[key], limit_usd=cap)
         if self.tpm:
+            if estimated_tokens > self.tpm:
+                return 400, "request_exceeds_tpm", "요청 하나가 분당 토큰 한도보다 큽니다. 내용을 줄여 주세요."
             now = time.monotonic()
             while self.tokens and now - self.tokens[0][0] >= SECONDS_PER_MINUTE:
                 self.tokens.popleft()

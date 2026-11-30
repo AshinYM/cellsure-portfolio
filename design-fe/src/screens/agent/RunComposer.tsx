@@ -46,7 +46,7 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
   const target = runTargetOf(kind)
   const versions = useAsync(() => (target === 'version' && cycleId ? api.submissions(cycleId) : Promise.resolve([])), [target, cycleId])
   const options = latestVersions(versions.data ?? [])
-  const selectedVersion = options.some((option) => option.id === versionId) ? versionId : (options[0]?.id ?? '')
+  const selectedVersion = options.some((option) => option.id === versionId) ? versionId : (parent ? '' : options[0]?.id ?? '')
   const targetReady = target === null || (target === 'cycle' ? cycleId !== '' : selectedVersion !== '')
   const tooLong = message.length > MESSAGE_MAX
   const canSend = targetReady && message.trim() !== '' && !tooLong && !action.busy
@@ -80,8 +80,8 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
         </Field>
       )}
       {target === 'version' && (
-        <Field label="대상 버전" hint={versions.loading ? '불러오는 중' : options.length === 0 ? '이 회차에 고를 수 있는 버전이 없습니다.' : undefined}>
-          {(props) => <select {...props} value={selectedVersion} onChange={(event) => setVersionId(event.target.value)} disabled={options.length === 0}>{options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>}
+        <Field label="대상 버전" hint={versions.loading ? '불러오는 중' : options.length === 0 ? '이 회차에 고를 수 있는 버전이 없습니다.' : parent && !selectedVersion ? '이전 대상 버전이 최신 목록에 없습니다. 대상 버전을 골라 주세요.' : undefined}>
+          {(props) => <select {...props} value={selectedVersion} onChange={(event) => setVersionId(event.target.value)} disabled={options.length === 0}>{!selectedVersion && <option value="">대상 버전을 골라 주세요</option>}{options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>}
         </Field>
       )}
       <Field label="요청 내용" hint={`${message.length} / ${MESSAGE_MAX}자`} error={tooLong ? `${MESSAGE_MAX}자까지 쓸 수 있습니다.` : null}>

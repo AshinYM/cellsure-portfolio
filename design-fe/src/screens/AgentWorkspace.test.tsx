@@ -311,3 +311,27 @@ test('요청이 하나도 없으면 시작 방법을 안내한다', async () => 
   await openRunTab()
   expect(await screen.findByText('아직 보낸 요청이 없습니다')).toBeTruthy()
 })
+
+
+test('이어 묻기의 이전 버전이 최신 목록에서 빠지면 대상을 직접 고르기 전에는 보내지 않는다', async () => {
+  const server = renderApp('/agent', 'u-a1')
+  const form = await openRunTab()
+  await within(form).findByRole('option', { name: /v3/ })
+  const version = within(form).getByRole<HTMLSelectElement>('combobox', { name: '대상 버전' }).value
+  const cycle = within(form).getByRole<HTMLSelectElement>('combobox', { name: '회차' }).value
+  const old = await api.createAgentRun({ agent_run_kind: 'DRAFT_REASON', document_version_id: version, collection_cycle_id: cycle, message: '첫 초안' })
+  server.db.agentRuns = server.db.agentRuns.map((run) => ({ ...run, agent_run_status: 'SUCCEEDED' as const, agent_run_reply_text: '첫 답' }))
+  // 최신 제출 목록에서 부모 버전이 사라진 뒤 이력 탭을 다시 연다.
+  const submissions = await api.submissions(cycle)
+  vi.spyOn(api, 'submissions').mockResolvedValue(submissions.map((s) => ({ ...s, versions: s.versions.filter((v) => v.document_version_id !== version) })))
+  cleanup()
+  renderApp('/agent', 'u-a1', server)
+  await openRunTab()
+  fireEvent.click(await screen.findByRole('button', { name: '이어 묻기' }))
+  const next = await screen.findByRole('form', { name: 'Agent에게 요청' })
+  await waitFor(() => expect(within(next).queryByText('불러오는 중')).toBeNull())
+  fireEvent.change(within(next).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '더 짧게' } })
+  expect(within(next).getByRole<HTMLSelectElement>('combobox', { name: '대상 버전' }).value).toBe('')
+  expect(within(next).getByRole<HTMLButtonElement>('button', { name: '요청 보내기' }).disabled).toBe(true)
+  expect(old.agent_run_id).toBeTruthy()
+})

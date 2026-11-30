@@ -213,8 +213,8 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
     # 만들지 않는다. 이미 쓴 소명에 연결된 갭은 채운 것으로 본다.
     try:
         covered = {str(c) for r in tools.get_reasons(api, document_version_id) for c in r["gap_cell_ids"] if c}
-    except ApiError:
-        covered = set()
+    except ApiError as error:
+        return {"error": error.code, "message": error.message}
     missing = [g for g in gaps["gaps"] if g["gap_cell_id"] not in set(map(str, gap_cell_ids)) | covered]
     if missing:
         return {"error": "REASON_INCOMPLETE",

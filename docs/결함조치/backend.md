@@ -385,3 +385,13 @@
 - 해결방법 제안: `UploadService`와 `WorkbookLoadService`의 실행 순서에 맞춰 문서의 응답 설명과 예시를 갱신한다.
 - 실제 해결방법: 파일 해석·정규화와 버전·파싱 결과 적재를 201 이전으로 정리하고 예시의 `parse_run_status`를 `SUCCEEDED`로 맞췄다.
 - 검증 결과: `UploadService.upload`의 적재·후속 갭 계산·응답 순서와 `WorkbookLoadService.store`의 성공 상태 저장을 정적으로 대조했다. 이 문서 작업에서 앱 업로드는 재실행하지 않았다.
+
+## 2026-11-30 · BE1 · CELL-217 Agent 부모 이력 대상 필터
+- 관련 ID: CELL-217, API-AX-10, UI-16
+- 발생 현상: findHistory가 같은 요청자 조건만 검사해 실패한 부모와 다른 버전·회차의 부모 대화까지 실행 맥락에 포함했다.
+- 대상: be/cellsure/src/main/resources/mapper/agent/AgentRunRepository.xml
+- 목적: 현재 실행과 같은 대상의 성공한 대화만 이전 맥락으로 제공
+- 원래 의도한 결과: 같은 요청자의 SUCCEEDED 부모만 읽고 대상 버전·회차가 달라지면 체인을 중단한다.
+- 해결방법 제안: 재귀 쿼리의 첫 부모와 후속 부모 모두에 성공 상태·null 안전한 대상 일치 조건 추가
+- 실제 해결방법: requester와 함께 document_version_id·collection_cycle_id를 재귀에 전달하고 IS NOT DISTINCT FROM으로 비교했다. 실패 상태나 대상 불일치에서 부모 체인을 중단한다.
+- 검증 결과: 실제 PostgreSQL 회귀 시험 RED 확인 후 AgentRunIntegrationTest 통과. 전체 BE 시험·커버리지·JAR 빌드 통과(최종 집계는 PR 본문 참조). 외부 API·DB 스키마 변경 없음.
