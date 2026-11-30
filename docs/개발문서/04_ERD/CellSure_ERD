@@ -1347,3 +1347,58 @@ erDiagram
 | `audit_events` | 업로드·설정·접근 감사 | FR-M3-16; FR-M8-06; NFR-09 |
 | `search_documents` | 근거 검색 인덱스(고도화) | FR-M6-03~06·10; FN-AI-02; D-21 미결 |
 | `agent_proposals` | Flyway V3. 소유자와 확정자, 제안 원안·최종안·처리 결과, 결정 시각 보관 | CELL-200, FR-M6-05, API-AX-01~06 |
+
+## CELL-216 · Flyway V5 확장
+
+아래 네 테이블과 관계는 BE #462의 V5 마이그레이션을 기준으로 한다. 기존 32개 논리 설계 그림과 V3 제안·V4 실행 테이블에 연결되는 구현 확장이다.
+
+```mermaid
+erDiagram
+    mobile_login_codes {
+        text mobile_login_code_hash PK
+        bigint app_user_id FK
+        timestamptz mobile_login_code_expires_at
+        timestamptz mobile_login_code_used_at
+        timestamptz mobile_login_code_created_at
+    }
+    mobile_sessions {
+        bigint mobile_session_id PK
+        bigint app_user_id FK
+        text mobile_session_token_hash
+        timestamptz mobile_session_created_at
+        timestamptz mobile_session_expires_at
+        timestamptz mobile_session_last_used_at
+        timestamptz mobile_session_revoked_at
+    }
+    mobile_devices {
+        bigint mobile_device_id PK
+        bigint mobile_session_id FK
+        bigint app_user_id FK
+        text mobile_device_push_token
+        text mobile_device_platform
+        timestamptz mobile_device_created_at
+        timestamptz mobile_device_updated_at
+    }
+    agent_messages {
+        bigint agent_message_id PK
+        bigint document_version_id FK
+        bigint collection_cycle_id FK
+        bigint agent_proposal_id FK
+        text agent_message_from_agent
+        text agent_message_to_agent
+        text agent_message_kind
+        text agent_message_text
+        text agent_message_a2a_task_id
+        text agent_message_recorded_by
+        timestamptz agent_message_created_at
+    }
+    app_users ||--o{ mobile_login_codes : app_user_id
+    app_users ||--o{ mobile_sessions : app_user_id
+    mobile_sessions ||--o{ mobile_devices : mobile_session_id
+    app_users ||--o{ mobile_devices : app_user_id
+    document_versions |o--o{ agent_messages : document_version_id
+    collection_cycles |o--o{ agent_messages : collection_cycle_id
+    agent_proposals |o--o{ agent_messages : agent_proposal_id
+```
+
+`agent_messages`는 문서 버전·회차 중 하나에만 연결된다. 메시지 종류는 대문자·숫자·밑줄 1~64자, 본문은 1~4000자다. 제안이 지정되면 같은 방의 제안인지 서비스가 검사한다. 로그인 코드·앱 토큰은 해시만 보관하며 세션 폐기 시 기기 등록을 삭제한다.
