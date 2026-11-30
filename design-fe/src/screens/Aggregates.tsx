@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api, type AggregateView } from '../api/endpoints'
 import type { Adjustment, ConsolidatedAggregate, Submission } from '../api/schema'
 import { saveBlob } from '../app/download'
@@ -218,9 +218,15 @@ function useAggregateExport(aggregate: AggregateView | undefined) {
 
 /** 집계 본문. 계정을 바꿔 보는 상태를 여기서 쥔다. */
 function AggregateBody({ data, cycleId, reload }: { data: Loaded; cycleId: string; reload: () => void }) {
-  const [chosenAccount, setAccount] = useState('')
+  const [params, setParams] = useSearchParams()
+  const chosenAccount = params.get('account') ?? ''
   const accounts = accountsOf(data.aggregate.values)
-  const account = chosenAccount || defaultAccount(data.aggregate)
+  const account = accounts.includes(chosenAccount) ? chosenAccount : defaultAccount(data.aggregate)
+  const setAccount = (value: string) => setParams((previous) => {
+    const next = new URLSearchParams(previous)
+    next.set('account', value)
+    return next
+  }, { replace: true })
   return (
     <>
       <Overview data={data} />
