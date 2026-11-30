@@ -353,3 +353,13 @@
 - 실제 해결방법: 요청마다 전용 임시 디렉터리를 만들고 `transferTo(File)`을 호출해 Tomcat이 같은 파일시스템의 multipart 임시 파일을 이동할 수 있게 했다. 원본 경로를 서비스에 전달하고 파일 시그니처와 SHA-256을 읽어 검증한다. 로컬 저장은 파일 복사, S3는 `RequestBody.fromFile`을 쓰며 요청 종료 시 임시 파일과 디렉터리를 정리한다.
 - 검증 결과: `test jacocoTestReport bootJar` 통과(644건 중 635건 통과, 샘플 경로 미지정 9건 건너뜀). 로컬 1 GiB·700m 컨테이너에서 20 MiB - 4 KiB E24 2회는 422 `UPLOAD_BLOCKED`, 장애 당시 합성 파일은 422 `UNREADABLE_FILE`이었다. 메모리 최고치 953.3·886.9·827.5 MiB, OOM 0건, 거절 요청의 버전·파일 자산 0건. 정상 S02는 201, 인식 2,064/2,064, 감사 1건, 다운로드 SHA-256 일치다. 정상 S02의 컨테이너 최고치는 첫 회 1,024.0 MiB, 계측 재실행 884.4 MiB였다. 두 회 모두 OOM 없이 완료했다. 운영 크기 경계와 부하 여유는 배포 후 확인이 남아 있다.
   - 후속 반복·동시 검증: ARM Mac에서 운영 amd64 이미지(1 GiB·700m)를 실행해 순차 6건 통과, 컨테이너 최고치 934.3 MiB를 확인했다. 새 컨테이너에서 두 건씩 보낸 세 조합(S02 두 건, S02와 경계 파일, 경계 파일 두 건)은 각각 OOMKilled(137)였다. 같은 JAR와 자원 제한으로 ARM64 네이티브에서 S02 두 건을 동시에 처리했을 때 HTTP 201 두 건, 최고치 984.1 MiB, OOM 0건이었다. 운영과 같은 네이티브 amd64의 동시 처리 여유는 미확인이다.
+
+## 2026-11-30 · BE · Gradle Wrapper 배포본 무결성 검증 누락
+- 관련 ID: 해당 없음(11/27 Infra Swarm 관찰)
+- 발생 현상: `gradle-wrapper.properties`에 `distributionSha256Sum`이 없어, 빌드가 내려받는 Gradle 9.8.2 배포본이 변조되거나 깨져도 래퍼가 검증하지 못했다
+- 대상: `be/cellsure/gradle/wrapper/gradle-wrapper.properties`
+- 목적: 래퍼가 내려받는 Gradle 배포본의 무결성 확인
+- 원래 의도한 결과: 체크섬이 다르면 래퍼가 내려받기를 거부
+- 해결방법 제안: 공식 배포 체크섬(`gradle-9.8.2-bin.zip.sha256`)을 `distributionSha256Sum`으로 고정
+- 실제 해결방법: 제안대로 추가. 공식 `.sha256` 파일 값과 직접 내려받은 zip의 `shasum -a 256` 값이 같음을 확인
+- 검증 결과: 빈 `GRADLE_USER_HOME`에서 `./gradlew --version`이 새로 내려받아 Gradle 9.8.2를 정상 실행. 체크섬 불일치 시 거부되는 경로는 실행하지 않음
