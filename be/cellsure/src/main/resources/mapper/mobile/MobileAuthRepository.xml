@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 앱 로그인과 푸시 기기(CELL-216). 코드·토큰은 SHA-256 hex만 들어온다. -->
+<mapper namespace="com.g1_3.cellsure.domain.mobile.repository.MobileAuthRepository">
+
+    <insert id="insertCode">
+        insert into mobile_login_codes (mobile_login_code_hash, app_user_id, mobile_login_code_expires_at)
+        values (#{hash}, #{appUserId}, #{expiresAt})
+    </insert>
+
+    <select id="useCode" resultType="long" flushCache="true" useCache="false">
+        update mobile_login_codes c set mobile_login_code_used_at = #{now}
+        from app_users u
+        where c.mobile_login_code_hash = #{hash} and c.mobile_login_code_used_at is null
+          and c.mobile_login_code_expires_at &gt; #{now}
+          and u.app_user_id = c.app_user_id and u.app_user_active
+        returning c.app_user_id
+    </select>
+
+    <select id="insertSession" resultType="long" flushCache="true" useCache="false">
+        insert into mobile_sessions (app_user_id, mobile_session_token_hash, mobile_session_expires_at)
+        values (#{appUserId}, #{hash}, #{expiresAt})
+        returning mobile_session_id
+    </select>
+
+    <select id="touchSession" flushCache="true" useCache="false"
+            resultType="com.g1_3.cellsure.domain.mobile.repository.MobileAuthRepository$ActiveSession">
+        update mobile_sessions s set mobile_session_last_used_at = #{now}
+        from app_users u
+        where s.mobile_session_token_hash = #{hash} and s.mobile_session_revoked_at is null
+          and s.mobile_session_expires_at &gt; #{now}
+          and u.app_user_id = s.app_user_id and u.app_user_active
+        returning s.mobile_session_id, s.app_user_id
+    </select>
+
+    <update id="revokeSession">
+        update mobile_sessions set mobile_session_revoked_at = #{now}
+        where mobile_session_id = #{id} and mobile_session_revoked_at is null
+    </update>
+
+    <delete id="deleteDevicesOfSession">
+        delete from mobile_devices where mobile_session_id = #{sessionId}
+    </delete>
+
+    <insert id="upsertDevice">
+        insert into mobile_devices (mobile_session_id, app_user_id, mobile_device_push_token, mobile_device_platform,
+                                    mobile_device_updated_at)
+        values (#{sessionId}, #{appUserId}, #{pushToken}, #{platform}, #{now})
+        on conflict (mobile_device_push_token) do update
+            set mobile_session_id = excluded.mobile_session_id, app_user_id = excluded.app_user_id,
+                mobile_device_platform = excluded.mobile_device_platform,
+                mobile_device_updated_at = excluded.mobile_device_updated_at
+    </insert>
+
+    <select id="findPushTokens" resultType="com.g1_3.cellsure.domain.mobile.repository.MobileAuthRepository$DeviceToken">
+        select d.app_user_id, d.mobile_device_push_token as push_token
+        from mobile_devices d
+        join mobile_sessions s on s.mobile_session_id = d.mobile_session_id
+        where d.app_user_id in
+            <foreach collection="appUserIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+          and s.mobile_session_revoked_at is null and s.mobile_session_expires_at &gt; #{now}
+        order by d.app_user_id, d.mobile_device_id
+    </select>
+</mapper>
