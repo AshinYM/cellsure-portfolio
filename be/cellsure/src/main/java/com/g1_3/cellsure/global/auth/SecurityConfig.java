@@ -19,6 +19,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
+import com.g1_3.cellsure.domain.mobile.service.MobileAuthService;
 import com.g1_3.cellsure.domain.user.repository.AppUserRepository;
 import com.g1_3.cellsure.global.error.ErrorCode;
 import com.g1_3.cellsure.global.response.ApiResponse;
@@ -37,6 +38,7 @@ public class SecurityConfig {
     /** 로그인 성공·실패 뒤 돌아갈 FE 경로. 외부 주소로 보내지 않도록 고정 경로만 쓴다. */
     static final String AFTER_LOGIN = "/";
     static final String AFTER_LOGIN_FAILURE = "/?login=failed";
+    static final String[] MOBILE_TOKEN_PATHS = {AUTH_BASE + "/mobile/token", AUTH_BASE + "/mobile/dev-token"};
     static final String LOGOUT_PATH = AUTH_BASE + "/logout";
     /** 서블릿 컨테이너 기본 세션 쿠키 이름(application.yaml에서 바꾸지 않음). */
     static final String SESSION_COOKIE = "JSESSIONID";
@@ -47,6 +49,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, GoogleOidcUserService googleOidcUserService,
             JsonMapper jsonMapper, ObjectProvider<AppUserRepository> appUserRepository,
+            ObjectProvider<MobileAuthService> mobileAuthService,
             @Value("${cellsure.auth.dev-user-header:false}") boolean devUserHeader,
             @Value("${cellsure.auth.service-keys:}") String serviceKeys,
             @Value("${cellsure.auth.notification-services:}") String notificationServiceNames,
@@ -71,6 +74,8 @@ public class SecurityConfig {
                         // 확정 이벤트(CELL-200 Q4)는 서비스 키만. 사람은 자기 제안을 /agent-proposals로 본다.
                         .requestMatchers(ServiceDelegationFilter.EVENTS_PATH)
                         .hasRole(ServiceDelegationFilter.EVENTS_ROLE)
+                        .requestMatchers(ServiceDelegationFilter.AGENT_MESSAGES_PATH)
+                        .hasRole(ServiceDelegationFilter.AGENT_MESSAGES_ROLE)
                         .anyRequest().authenticated())
                 .oauth2Login(login -> login
                         // 명세 경로: GET /api/v1/auth/google, GET /api/v1/auth/google/callback
@@ -79,14 +84,16 @@ public class SecurityConfig {
                         .authorizationEndpoint(endpoint -> endpoint.baseUri(AUTH_BASE))
                         .redirectionEndpoint(endpoint -> endpoint.baseUri(AUTH_BASE + "/*/callback"))
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
-                        .defaultSuccessUrl(AFTER_LOGIN, true)
-                        .failureUrl(AFTER_LOGIN_FAILURE))
+                        .successHandler(MobileLoginHandlers.success(mobileAuthService, AFTER_LOGIN))
+                        .failureHandler(MobileLoginHandlers.failure(AFTER_LOGIN_FAILURE)))
                 // 서비스 키 요청은 쿠키가 아니라 헤더로 인증하므로 CSRF 대상이 아니다. 틀린 키는 필터가 401로 막는다(CELL-200).
                 .csrf(csrf -> {
                     csrf.spa();
                     if (!keys.isEmpty()) {
                         csrf.ignoringRequestMatchers(request -> request.getHeader(ServiceDelegationFilter.KEY_HEADER) != null);
                     }
+                    csrf.ignoringRequestMatchers(MobileTokenFilter::isMobileTokenRequest);
+                    csrf.ignoringRequestMatchers(MOBILE_TOKEN_PATHS);
                 })
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, e) ->
@@ -108,6 +115,10 @@ public class SecurityConfig {
             http.addFilterBefore(new ServiceDelegationFilter(keys, notificationServices, agentRunServices,
                             appUserRepository.getObject(), jsonMapper),
                     AnonymousAuthenticationFilter.class);
+        }
+        MobileAuthService mobile = mobileAuthService.getIfAvailable();
+        if (mobile != null) {
+            http.addFilterBefore(new MobileTokenFilter(mobile, jsonMapper), AnonymousAuthenticationFilter.class);
         }
         if (devUserHeader) {
             log.warn("cellsure.auth.dev-user-header가 켜져 있습니다. X-User-Id 헤더로 아무 사용자나 될 수 있으니 운영에서는 끄세요.");

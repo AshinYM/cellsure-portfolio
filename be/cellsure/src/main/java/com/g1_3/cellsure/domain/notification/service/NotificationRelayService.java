@@ -5,11 +5,14 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.mobile.repository.MobileAuthRepository;
+import com.g1_3.cellsure.domain.mobile.repository.MobileAuthRepository.DeviceToken;
 import com.g1_3.cellsure.domain.notification.dto.NotificationDeliveryResponse;
 import com.g1_3.cellsure.domain.notification.dto.NotificationDeliveryResultRequest;
 import com.g1_3.cellsure.domain.notification.repository.NotificationRelayRepository;
@@ -41,11 +44,14 @@ public class NotificationRelayService {
     static final String AUDIT_UNDELIVERABLE = "NOTIFICATION_UNDELIVERABLE";
 
     private final NotificationRelayRepository repository;
+    private final MobileAuthRepository mobileAuthRepository;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    public NotificationRelayService(NotificationRelayRepository repository, JsonMapper jsonMapper, Clock clock) {
+    public NotificationRelayService(NotificationRelayRepository repository, MobileAuthRepository mobileAuthRepository,
+            JsonMapper jsonMapper, Clock clock) {
         this.repository = repository;
+        this.mobileAuthRepository = mobileAuthRepository;
         this.jsonMapper = jsonMapper;
         this.clock = clock;
     }
@@ -76,7 +82,16 @@ public class NotificationRelayService {
             return List.of();
         }
         repository.markSending(sending, now);
-        return repository.findDeliveries(sending).stream().map(NotificationDeliveryResponse::from).toList();
+        List<DeliveryRow> rows = repository.findDeliveries(sending);
+        // 받는 사람의 앱 기기(CELL-216). 중계기가 사내 알림과 함께 푸시로도 보낸다. 앱이 없으면 빈 목록이다.
+        List<Long> recipients = rows.stream().map(DeliveryRow::recipientAppUserId).filter(Objects::nonNull)
+                .distinct().toList();
+        Map<Long, List<String>> tokens = recipients.isEmpty() ? Map.of()
+                : mobileAuthRepository.findPushTokens(recipients, now).stream().collect(Collectors.groupingBy(
+                        DeviceToken::appUserId, Collectors.mapping(DeviceToken::pushToken, Collectors.toList())));
+        return rows.stream()
+                .map(row -> NotificationDeliveryResponse.from(row, tokens.getOrDefault(row.recipientAppUserId(), List.of())))
+                .toList();
     }
 
     /** API-NT-05. SENDING이고 가져갈 때 받은 row_version이어야 기록한다(늦게 온 결과가 새 시도를 덮지 않게). */
