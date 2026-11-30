@@ -9,6 +9,7 @@
 - Task: {kind:"task", id, contextId, status:{state, timestamp, message?}, artifacts:[{artifactId, name, parts}]}
 - 상태: submitted → working → completed | failed | rejected
 구현하지 않은 것: 스트리밍(message/stream, SSE), 푸시 알림, tasks/cancel, 인증 스킴 선언(6절 참고)
+대화 기록(20장, CELL-216): 보낼 때와 받은 쪽이 끝냈을 때 BE에 한 줄씩 남긴다(conversation.py). 기록 실패는 A2A를 막지 않는다.
 
 A2A와 MCP의 차이: MCP는 'Agent ↔ 도구', A2A는 'Agent ↔ Agent'. 상대 Agent는 스스로 판단하고 오래 걸릴 수 있어서
 요청-응답 한 번이 아니라 Task(상태가 바뀌는 작업 단위)로 주고받는다.
@@ -40,9 +41,10 @@ def data_part(data):
     return {"kind": "data", "data": data}
 
 
-def message(parts, role="user", context_id=None):
+def message(parts, role="user", context_id=None, sender=None):
     return {"kind": "message", "role": role, "parts": parts, "messageId": uuid.uuid4().hex,
-            **({"contextId": context_id} if context_id else {})}
+            **({"contextId": context_id} if context_id else {}),
+            **({"metadata": {"sender": sender}} if sender else {})}
 
 
 def agent_card(name, description, url, skills):
@@ -102,6 +104,21 @@ class A2AServer:
         else:
             if task["status"]["state"] not in TERMINAL:
                 set_state(task, "completed")
+        await asyncio.to_thread(self._record_reply, task, msg)
+
+    def _record_reply(self, task, msg):
+        """끝낸 말을 대화에 남긴다(20장). 상태 메시지와 결과의 글 부분. 대화방은 받은 메시지의 data로 정한다."""
+        from . import conversation
+        parts = [p for art in task["artifacts"] for p in art["parts"]]
+        status_message = task["status"].get("message")
+        if status_message:
+            parts = status_message["parts"] + parts
+        _, _, event = conversation.thread_of(msg["parts"])
+        state = task["status"]["state"]
+        kind = f"{event}_{'DONE' if state == 'completed' else state.upper()}" if event else None
+        sender = (msg.get("metadata") or {}).get("sender")
+        conversation.record(self.card["name"], sender, parts, task_id=task["id"], kind=kind,
+                            thread_parts=msg["parts"])
 
     @staticmethod
     def _ok(rid, result):
@@ -139,10 +156,13 @@ def fetch_card(base_url):
         return json.load(r)
 
 
-def send_message(card_url, parts, context_id=None):
-    """상대 Agent Card를 읽어 그 주소로 message/send. Task를 돌려준다."""
+def send_message(card_url, parts, context_id=None, sender=None):
+    """상대 Agent Card를 읽어 그 주소로 message/send. Task를 돌려준다. 보낸 말을 대화에 남긴다(20장)."""
+    from . import conversation
     card = fetch_card(card_url)
-    return _rpc(card["url"], "message/send", {"message": message(parts, context_id=context_id)})
+    task = _rpc(card["url"], "message/send", {"message": message(parts, context_id=context_id, sender=sender)})
+    conversation.record(sender, card.get("name"), parts, task_id=task.get("id"))
+    return task
 
 
 def get_task(card_url, task_id):

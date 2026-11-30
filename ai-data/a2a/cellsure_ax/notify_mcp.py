@@ -50,6 +50,8 @@ KINDS = {
     "GAP_PING": "갭 소명 요청",
     "GAP_REMINDER": "갭 소명 리마인드",
     "REASON_REJECTED": "소명 반려 — 보완 필요",
+    # BE notification_kind AGENT_PROPOSAL(PingPong 계약 D): 확정할 사람에게 Agent 제안이 왔다(20장)
+    "AGENT_PROPOSAL": "Agent 제안 확인 요청",
 }
 # 금액(천 단위 쉼표, 단위가 붙은 숫자)·증감률. 날짜(2026-02)·회차 번호 같은 숫자는 막지 않는다
 AMOUNT_RE = re.compile(r"\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?\s*(?:천원|만원|억원|백만원|원|%)")
@@ -190,7 +192,7 @@ def check_notice(kind, title, message, link_path):
 def notify_person(
     recipient_user_id: Annotated[str, Field(description="받는 사람의 CellSure app_user_id(주소가 아니다)")],
     kind: Annotated[Literal["AGGREGATE_HOLD", "REVIEW_REQUESTED", "REVISION_DRAFT_READY", "GAP_PING", "GAP_REMINDER",
-                            "REASON_REJECTED"], Field(description="알림 종류")],
+                            "REASON_REJECTED", "AGENT_PROPOSAL"], Field(description="알림 종류")],
     title: Annotated[str, Field(description="한 줄 제목", min_length=2, max_length=80)],
     message: Annotated[str, Field(description="할 일 안내. 금액·증감률은 넣지 않는다", min_length=2, max_length=500)],
     link_path: Annotated[str, Field(description="CellSure 안 경로. 예: /cycles/788")],
