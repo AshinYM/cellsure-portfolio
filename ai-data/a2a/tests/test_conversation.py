@@ -91,6 +91,31 @@ class ConversationTest(unittest.TestCase):
         self.assertEqual(conversation.proposal_of(args[2]), "41")
 
 
+    def test_다시_올린_버전에_제안했으면_그_방에_제안과_잇고_원래_방에도_남긴다(self):
+        # 실기기 시연에서 발견: 반려된 버전(1501)으로 받은 보완 요청에 다시 올린 버전(2183)으로 제안하면
+        # 원래 방에 제안을 잇다가 BE가 400으로 거절해 설명이 빠졌다
+        async def handler(task, msg):
+            a2a.add_artifact(task, "revision_draft", [a2a.text_part("보완 초안을 만들어 제안했어요."),
+                                                     a2a.data_part({"pending_id": 122, "proposed_on": "2183"})])
+
+        server = a2a.A2AServer({"name": "CellSure 부서 Agent · 조직B"}, handler)
+        api = FakeConversation()
+        msg = a2a.message([a2a.text_part("반려됐습니다."),
+                           a2a.data_part({"event": "REASON_REJECTED", "document_version_id": "1501"})],
+                          sender="CellSure 경영기획 Agent")
+        original = conversation.record
+        with mock.patch.object(conversation, "record", lambda *a, **k: original(*a, api_factory=lambda: api, **k)):
+            async def run():
+                server.send(msg)
+                await asyncio.gather(*server.background)
+            asyncio.run(run())
+        by_version = {b["document_version_id"]: b for b in api.bodies}
+        self.assertEqual(set(by_version), {"2183", "1501"})
+        self.assertEqual(by_version["2183"]["agent_proposal_id"], "122")
+        self.assertNotIn("agent_proposal_id", by_version["1501"])
+        self.assertEqual(by_version["2183"]["message_kind"], "REASON_REJECTED_DONE")
+
+
 # ---- 앱 푸시 -----------------------------------------------------------------
 
 PROPOSAL_ITEM = {"notification_id": "7", "notification_kind": "AGENT_PROPOSAL", "notification_row_version": 2,
