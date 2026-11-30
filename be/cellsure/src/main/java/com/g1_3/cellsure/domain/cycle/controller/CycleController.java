@@ -16,8 +16,6 @@ import com.g1_3.cellsure.domain.cycle.service.CycleCloseService;
 import com.g1_3.cellsure.domain.cycle.service.CycleService;
 import com.g1_3.cellsure.global.auth.CurrentUserId;
 import com.g1_3.cellsure.global.auth.ServicePrincipals;
-import com.g1_3.cellsure.global.error.BusinessException;
-import com.g1_3.cellsure.global.error.ErrorCode;
 import com.g1_3.cellsure.global.response.ApiResponse;
 import com.g1_3.cellsure.global.response.CursorPage;
 
@@ -45,7 +43,7 @@ public class CycleController {
     @PostMapping("/{collectionCycleId}/close")
     public ApiResponse<CycleResponse> close(@PathVariable Long collectionCycleId,
             @RequestBody(required = false) CycleCloseRequest request, @CurrentUserId Long userId) {
-        requirePerson();
+        ServicePrincipals.requirePerson("회차 마감·재개는 경영기획이 로그인해 합니다.");
         return ApiResponse.ok(cycleCloseService.close(userId, collectionCycleId, request));
     }
 
@@ -53,14 +51,8 @@ public class CycleController {
     @PostMapping("/{collectionCycleId}/reopen")
     public ApiResponse<CycleResponse> reopen(@PathVariable Long collectionCycleId,
             @RequestBody(required = false) CycleCloseRequest request, @CurrentUserId Long userId) {
-        requirePerson();
+        ServicePrincipals.requirePerson("회차 마감·재개는 경영기획이 로그인해 합니다.");
         return ApiResponse.ok(cycleCloseService.reopen(userId, collectionCycleId, request));
     }
 
-    /** 서비스 필터도 서비스 키의 쓰기를 막지만 여기서 한 번 더 막는다. */
-    private static void requirePerson() {
-        if (ServicePrincipals.current().isPresent()) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "회차 마감·재개는 경영기획이 로그인해 합니다.");
-        }
-    }
 }

@@ -31,6 +31,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.g1_3.cellsure.domain.version.service.LedgerLocks;
 import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
@@ -97,7 +98,7 @@ class ReviewRequestServiceTest {
         service = new ReviewRequestService(documentVersionRepository, ledgerRepository, gapReasonRepository,
                 reasonRevisionRepository, reviewEventRepository, reviewReasonRepository, parsedDataQueryRepository,
                 userQueryService, organizationMemberRepository, auditEventRepository, reasonGapRepository, reviewStages,
-                CLOCK, cycleLockGuard);
+                CLOCK, cycleLockGuard, new LedgerLocks(documentVersionRepository, ledgerRepository));
         version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
         first = revision(950L, 900L, 2, ReasonKind.ORIGINAL);
         second = revision(960L, 901L, 1, ReasonKind.ORIGINAL);
@@ -107,10 +108,10 @@ class ReviewRequestServiceTest {
         lenient().when(ledgerRepository.findTemplateWorkflowScope(LEDGER_ID)).thenReturn("FULL_REVIEW");
         lenient().when(userQueryService.requireActiveUser(WRITER)).thenReturn(user(WRITER, UserRole.ORG_MEMBER));
         lenient().when(userQueryService.requireActiveUser(OUTSIDER)).thenReturn(user(OUTSIDER, UserRole.ORG_MEMBER));
-        lenient().when(organizationMemberRepository.findByAppUserIdAndActiveTrue(WRITER))
-                .thenReturn(List.of(member(ORG_ID, WRITER)));
-        lenient().when(organizationMemberRepository.findByAppUserIdAndActiveTrue(OUTSIDER))
-                .thenReturn(List.of(member(99L, OUTSIDER)));
+        lenient().when(organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(WRITER, ORG_ID))
+                .thenReturn(true);
+        lenient().when(organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(OUTSIDER, ORG_ID))
+                .thenReturn(false);
         lenient().when(gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(VERSION_ID))
                 .thenReturn(List.of(reason(900L, VERSION_ID), reason(901L, VERSION_ID)));
         lenient().when(reasonRevisionRepository.findByGapReasonIdInOrderByGapReasonIdAscRevisionNoAsc(anyList()))

@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.domain.upload;
 
+import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,7 +14,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -21,10 +21,12 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -64,6 +66,9 @@ import com.g1_3.cellsure.global.storage.FileStorage;
 @ExtendWith(MockitoExtension.class)
 class UploadServiceTest {
 
+    @TempDir
+    Path uploads;
+
     static final long ACTOR = 7L;
     static final long LEDGER_ID = 10L;
     static final long TEMPLATE_ID = 3L;
@@ -91,10 +96,12 @@ class UploadServiceTest {
     @Mock PlatformTransactionManager transactionManager;
 
     UploadService service;
+    Path xlsx;
     DocumentVersion version;
 
     @BeforeEach
     void setUp() {
+        xlsx = write(uploads, XLSX);
         service = new UploadService(versionAccessService, uploadQueryRepository, fileStorage, fileAssetRepository,
                 documentVersionService, documentVersionRepository, workbookLoadService, parsedDataQueryRepository,
                 gapCalculationService, auditEventRepository, new TransactionTemplate(transactionManager), CLOCK, cycleLockGuard);
@@ -115,7 +122,7 @@ class UploadServiceTest {
         });
         lenient().when(documentVersionService.create(any())).thenReturn(version);
         lenient().when(documentVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
-        lenient().when(workbookLoadService.prepare(eq(TEMPLATE_REVISION_ID), any(), any(InputStream.class)))
+        lenient().when(workbookLoadService.prepare(eq(TEMPLATE_REVISION_ID), any(), any(Path.class)))
                 .thenReturn(null);
         lenient().when(workbookLoadService.store(eq(VERSION_ID), any()))
                 .thenReturn(new LoadResult(PARSE_RUN_ID, 120, 118, List.of()));
@@ -126,17 +133,17 @@ class UploadServiceTest {
 
     @Test
     void 파일을_저장하고_새_버전을_만든_뒤_파싱해_버전과_실행을_돌려준다() {
-        UploadResponse response = service.upload(ACTOR, command("ORG-A_3월.xlsx", XLSX, 3, CYCLE_TARGET_ID));
+        UploadResponse response = service.upload(ACTOR, command("ORG-A_3월.xlsx", xlsx, 3, CYCLE_TARGET_ID));
 
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
-        verify(fileStorage).store(key.capture(), eq(XLSX));
+        verify(fileStorage).store(key.capture(), eq(xlsx));
         ArgumentCaptor<FileAsset> asset = ArgumentCaptor.forClass(FileAsset.class);
         verify(fileAssetRepository).save(asset.capture());
         assertThat(asset.getValue().getStorageKey()).isEqualTo(key.getValue()).startsWith("ledgers/10/");
         assertThat(asset.getValue().getOriginalName()).isEqualTo("ORG-A_3월.xlsx");
         assertThat(asset.getValue().getFileFormat()).isEqualTo("XLSX");
         assertThat(asset.getValue().getSizeBytes()).isEqualTo(XLSX.length);
-        assertThat(asset.getValue().getSha256()).hasSize(64);
+        assertThat(asset.getValue().getSha256()).isEqualTo("e8b35476d2bd55232509d060f0e3b56737376d1848289eea711e974396ef2311");
         assertThat(asset.getValue().getAppUserId()).isEqualTo(ACTOR);
 
         verify(documentVersionService).create(new NewDocumentVersion(LEDGER_ID, TEMPLATE_ID, 900L, CYCLE_TARGET_ID,
@@ -148,7 +155,7 @@ class UploadServiceTest {
 
     @Test
     void 업로드를_감사_기록에_남긴다() {
-        service.upload(ACTOR, command("a.xlsx", XLSX, null, CYCLE_TARGET_ID));
+        service.upload(ACTOR, command("a.xlsx", xlsx, null, CYCLE_TARGET_ID));
 
         ArgumentCaptor<AuditEvent> audit = ArgumentCaptor.forClass(AuditEvent.class);
         verify(auditEventRepository).save(audit.capture());
@@ -163,7 +170,7 @@ class UploadServiceTest {
             return List.of();
         });
 
-        UploadResponse response = service.upload(ACTOR, command("a.xlsx", XLSX, 3, CYCLE_TARGET_ID));
+        UploadResponse response = service.upload(ACTOR, command("a.xlsx", xlsx, 3, CYCLE_TARGET_ID));
 
         InOrder order = inOrder(workbookLoadService, gapCalculationService);
         order.verify(workbookLoadService).store(eq(VERSION_ID), any());
@@ -175,7 +182,7 @@ class UploadServiceTest {
     void 갭_기준이_없어_갭을_못_구해도_업로드는_성공한다() {
         willThrow(new BusinessException(ErrorCode.DECISION_REQUIRED)).given(gapCalculationService).calculate(VERSION_ID);
 
-        UploadResponse response = service.upload(ACTOR, command("a.xlsx", XLSX, 3, CYCLE_TARGET_ID));
+        UploadResponse response = service.upload(ACTOR, command("a.xlsx", xlsx, 3, CYCLE_TARGET_ID));
 
         assertThat(response.version().documentVersionId()).isEqualTo(VERSION_ID);
     }
@@ -185,7 +192,7 @@ class UploadServiceTest {
     void 갭_계산이_예상하지_못한_오류로_실패하면_예외_종류와_스택을_로그에_남기고_업로드는_성공한다(CapturedOutput output) {
         willThrow(new IllegalStateException()).given(gapCalculationService).calculate(VERSION_ID);
 
-        UploadResponse response = service.upload(ACTOR, command("a.xlsx", XLSX, 3, CYCLE_TARGET_ID));
+        UploadResponse response = service.upload(ACTOR, command("a.xlsx", xlsx, 3, CYCLE_TARGET_ID));
 
         assertThat(response.version().documentVersionId()).isEqualTo(VERSION_ID);
         assertThat(output).contains("java.lang.IllegalStateException").contains("\tat ");
@@ -193,23 +200,23 @@ class UploadServiceTest {
 
     @Test
     void 확장자가_xlsx가_아니거나_내용이_xlsx가_아니면_저장하지_않고_거부한다() {
-        assertRejected(command("a.xlsb", XLSX, null, null), ErrorCode.UNREADABLE_FILE);
-        assertRejected(command("a.xlsx", "not a zip".getBytes(StandardCharsets.UTF_8), null, null),
+        assertRejected(command("a.xlsb", xlsx, null, null), ErrorCode.UNREADABLE_FILE);
+        assertRejected(command("a.xlsx", write(uploads, "not a zip".getBytes(StandardCharsets.UTF_8)), null, null),
                 ErrorCode.UNREADABLE_FILE);
-        assertRejected(command("a.xlsx", new byte[0], null, null), ErrorCode.INVALID_REQUEST);
+        assertRejected(command("a.xlsx", write(uploads, new byte[0]), null, null), ErrorCode.INVALID_REQUEST);
         // CELL-76: 구형 xls(OLE2)를 이름만 바꾼 파일은 이유를 구분해 알린다
         byte[] ole2 = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1};
-        assertThatThrownBy(() -> service.upload(ACTOR, command("매출분류코드.xlsx", ole2, null, null)))
+        assertThatThrownBy(() -> service.upload(ACTOR, command("매출분류코드.xlsx", write(uploads, ole2), null, null)))
                 .hasMessageContaining("확장자와 내용이 다릅니다");
     }
 
     @Test
     void 필수값이_없거나_경계_월이_범위_밖이면_잘못된_요청이다() {
-        assertRejected(new UploadCommand("a.xlsx", XLSX, null, TEMPLATE_ID, null, null, null),
+        assertRejected(new UploadCommand("a.xlsx", xlsx, null, TEMPLATE_ID, null, null, null),
                 ErrorCode.INVALID_REQUEST);
-        assertRejected(new UploadCommand("a.xlsx", XLSX, LEDGER_ID, null, null, null, null),
+        assertRejected(new UploadCommand("a.xlsx", xlsx, LEDGER_ID, null, null, null, null),
                 ErrorCode.INVALID_REQUEST);
-        assertRejected(command("a.xlsx", XLSX, 13, null), ErrorCode.INVALID_REQUEST);
+        assertRejected(command("a.xlsx", xlsx, 13, null), ErrorCode.INVALID_REQUEST);
     }
 
     @Test
@@ -217,14 +224,14 @@ class UploadServiceTest {
         willThrow(new BusinessException(ErrorCode.FORBIDDEN)).given(versionAccessService).requireLedger(ACTOR,
                 LEDGER_ID);
 
-        assertRejected(command("a.xlsx", XLSX, null, null), ErrorCode.FORBIDDEN);
+        assertRejected(command("a.xlsx", xlsx, null, null), ErrorCode.FORBIDDEN);
     }
 
     @Test
     void 확인된_양식_설정이_없으면_거부한다() {
         given(uploadQueryRepository.findLatestConfirmedTemplateRevisionId(TEMPLATE_ID)).willReturn(Optional.empty());
 
-        assertRejected(command("a.xlsx", XLSX, null, CYCLE_TARGET_ID), ErrorCode.DECISION_REQUIRED);
+        assertRejected(command("a.xlsx", xlsx, null, CYCLE_TARGET_ID), ErrorCode.DECISION_REQUIRED);
     }
 
     @Test
@@ -232,7 +239,7 @@ class UploadServiceTest {
         given(uploadQueryRepository.findTargetAttribution(CYCLE_TARGET_ID))
                 .willReturn(Optional.of(new TargetAttribution(99L, YEAR, true)));
 
-        assertRejected(command("a.xlsx", XLSX, null, CYCLE_TARGET_ID), ErrorCode.INVALID_REQUEST);
+        assertRejected(command("a.xlsx", xlsx, null, CYCLE_TARGET_ID), ErrorCode.INVALID_REQUEST);
         verify(fileStorage, never()).store(any(), any());
     }
 
@@ -240,21 +247,21 @@ class UploadServiceTest {
     void 기준선_전_첨부1_원장은_회차_없이_받고_첨부2_3은_기준선_없이도_제출_대상으로_받는다() {
         given(uploadQueryRepository.findLedgerAttribution(LEDGER_ID))
                 .willReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, false, "FULL_REVIEW")));
-        service.upload(ACTOR, command("a.xlsx", XLSX, null, null));
+        service.upload(ACTOR, command("a.xlsx", xlsx, null, null));
 
         given(uploadQueryRepository.findLedgerAttribution(LEDGER_ID))
                 .willReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, false, "PARSE_ONLY")));
-        service.upload(ACTOR, command("a.xlsx", XLSX, null, CYCLE_TARGET_ID));
+        service.upload(ACTOR, command("a.xlsx", xlsx, null, CYCLE_TARGET_ID));
 
-        verify(fileStorage, times(2)).store(any(), eq(XLSX));
+        verify(fileStorage, times(2)).store(any(), eq(xlsx));
     }
 
     @Test
     void 해석에_실패하면_원본을_저장하지_않고_오류를_그대로_알린다() {
-        given(workbookLoadService.prepare(anyLong(), any(), any(InputStream.class)))
+        given(workbookLoadService.prepare(anyLong(), any(), any(Path.class)))
                 .willThrow(new BusinessException(ErrorCode.UNREADABLE_FILE));
 
-        assertThatThrownBy(() -> service.upload(ACTOR, command("a.xlsx", XLSX, null, CYCLE_TARGET_ID)))
+        assertThatThrownBy(() -> service.upload(ACTOR, command("a.xlsx", xlsx, null, CYCLE_TARGET_ID)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UNREADABLE_FILE));
         verify(fileStorage, never()).store(any(), any());
@@ -266,16 +273,16 @@ class UploadServiceTest {
     void 적재에_실패하면_저장한_원본을_지우고_오류를_그대로_알린다() {
         given(workbookLoadService.store(anyLong(), any())).willThrow(new IllegalStateException("적재 실패"));
 
-        assertThatThrownBy(() -> service.upload(ACTOR, command("a.xlsx", XLSX, null, CYCLE_TARGET_ID)))
+        assertThatThrownBy(() -> service.upload(ACTOR, command("a.xlsx", xlsx, null, CYCLE_TARGET_ID)))
                 .isInstanceOf(IllegalStateException.class);
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
-        verify(fileStorage).store(key.capture(), eq(XLSX));
+        verify(fileStorage).store(key.capture(), eq(xlsx));
         verify(fileStorage).delete(key.getValue());
         verify(gapCalculationService, never()).calculate(any());
     }
 
-    private static UploadCommand command(String name, byte[] content, Integer throughMonth, Long cycleTargetId) {
-        return new UploadCommand(name, content, LEDGER_ID, TEMPLATE_ID, "3월 회신", throughMonth, cycleTargetId);
+    private static UploadCommand command(String name, Path file, Integer throughMonth, Long cycleTargetId) {
+        return new UploadCommand(name, file, LEDGER_ID, TEMPLATE_ID, "3월 회신", throughMonth, cycleTargetId);
     }
 
     private void assertRejected(UploadCommand command, ErrorCode code) {

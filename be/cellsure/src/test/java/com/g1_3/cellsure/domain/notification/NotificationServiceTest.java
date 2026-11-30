@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -20,7 +19,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.g1_3.cellsure.domain.agent.repository.AgentProposalRepository;
 import com.g1_3.cellsure.domain.notification.entity.Notification;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.entity.NotificationStatus;
@@ -45,8 +43,7 @@ class NotificationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new NotificationService(notificationRepository, organizationMemberRepository,
-                mock(AgentProposalRepository.class));
+        service = new NotificationService(notificationRepository, organizationMemberRepository);
         given(organizationMemberRepository.findByOrganizationIdAndActiveTrueAndReceivePingTrueOrderByIdAsc(5L))
                 .willReturn(List.of(member(61L, 7L, MemberResponsibility.PRIMARY),
                         member(62L, 9L, MemberResponsibility.BACKUP)));
