@@ -13,6 +13,7 @@ info:
     2026-11-26 PM 결정 — Q-T3·C-05 안 A 채택. 분석 RAG는 기본으로 승인본만 조회한다. 경영기획이 버전을 지정해 비교하거나 소명 검증(FR-M6-14)을 할 때만 미승인·반려본을 조회하고 [미승인]·[반려]를 표시한다. E4 F8 연간 반복 원인·내년 계획 제언은 본 범위다. 고도화 질의의 전송 계약은 API 명세 부록 7.1·7.2에서 다룬다.
     2026-11-26 — Agent 제안 확정 이벤트 서비스 전용 조회(API-AX-06, CELL-200 Q4, PM 승인) 추가.
     2026-11-27 — CELL-206 복수 리마인드 일수, CELL-139 책임 정·부 전송값, 파서 경고 15종과 API-QA-01 현재 쿼리 처리 범위를 반영.
+    2026-11-30 — 로그아웃(API-AUTH-08, POST /auth/logout, PM 요청) 추가.
 servers:
 - url: /api/v1
 paths:
@@ -139,7 +140,7 @@ paths:
           description: 검증된 로그인 이동 경로로 전환
           headers:
             Location:
-              description: 로그인 이동 경로. state·반환 경로 검증 필수
+              description: '로그인 성공 시 /, 실패 시 /?login=failed. state 검증 필수.'
               schema:
                 type: string
         '400':
@@ -174,6 +175,54 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '422':
           description: UNREADABLE_FILE; PROCESSING_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /auth/logout:
+    post:
+      operationId: apiAuth08
+      summary: 로그아웃
+      description: 'PM 요청(11/30). 현재 서버 세션을 끊고 세션 쿠키(JSESSIONID)를 지운다. 화면 이동 없이 JSON으로 답하고, FE가 로그인 화면으로 보낸다.
+
+        상태 변화: 서버 세션 무효화. 업무 데이터와 감사 기록은 바꾸지 않는다.
+
+        CSRF 토큰(X-XSRF-TOKEN)이 없으면 403 FORBIDDEN이고 세션은 유지된다. 로그인하지 않은 상태에서 불러도 200이다(같은 요청 반복 안전). GET은 받지 않는다.'
+      tags:
+      - AUTH
+      x-api-id: API-AUTH-08
+      x-fn-ids:
+      - FN-SY-01
+      x-fr-ids:
+      - FR-M8-01
+      x-mvp-stage: MVP-1
+      x-owner: BE
+      x-decision-status: 확정(11/30 PM 요청); 전송 계약 초안
+      x-ui-ids:
+      - UI-01
+      x-authentication: 세션 없이도 호출 가능. CSRF 토큰 필수.
+      x-erd-tables: []
+      parameters: []
+      responses:
+        '200':
+          description: 성공. 세션을 끊었다(세션이 없었어도 같다).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiAuth08Response'
+              example:
+                success: true
+                data: null
+                error: null
+                meta: {}
+        '403':
+          description: FORBIDDEN. CSRF 토큰 없음·불일치
           content:
             application/json:
               schema:
@@ -891,7 +940,7 @@ paths:
         승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
         적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
-        미결: 동시 처리는 원장 단위 잠금. 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 대상 0건·복수 처리 TBD(D-14), 경계 월 충돌 TBD(D-18),
+        미결: 동시 처리는 원장 단위 잠금. 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 제출 대상이 0건이거나 복수일 때의 처리 TBD(D-14), 경계 월 충돌 TBD(D-18),
         .xlsb 변환 TBD(Q-I1).'
       tags:
       - UP
@@ -1170,6 +1219,8 @@ paths:
       description: '조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
+
+        page_size를 지정하면 행 단위로 페이지를 나누고, 다음 페이지가 있으면 meta.next_cursor를 반환한다. page_size를 생략하면 조건에 맞는 전체 격자 행을 반환한다.
 
         미결: 라이브러리 서식·수식 표시 및 성능 TBD(D-24); 격자 메타데이터 상세 TBD(D-18). 원본 구조·단위 보존, 수치 쓰기 없음.'
       tags:
@@ -2324,6 +2375,8 @@ paths:
       description: '경영기획 담당자: 전체.
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
+
+        page_size를 지정하면 갭 항목 단위로 페이지를 나누고, 다음 페이지가 있으면 meta.next_cursor를 반환한다. page_size를 생략하면 조건에 맞는 전체 결과를 반환한다.
 
         비교 기준 5종(comparison_basis)은 조회 시 계산하며 gap_comparisons에 저장하지 않는다(갭 탐지·Ping 대상 아님).
 
@@ -4195,7 +4248,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        구현 대조(11/23): 현행 BE는 cursor·page_size를 처리하지 않고 전체 목록과 next_cursor=null을 반환한다. 아래 페이지 쿼리 계약은 구현 대기다.'
+        회차에 해당하는 전체 목록을 반환하며 meta.next_cursor는 null이다. 페이지 도입은 TBD(D-24)다.'
       tags:
       - AG
       x-api-id: API-AG-02
@@ -4216,8 +4269,6 @@ paths:
       - adjustment_items
       parameters:
       - *id003
-      - *id001
-      - *id002
       responses:
         '200':
           description: 성공. 파싱/발송 요청 수락은 실제 완료와 구분.
@@ -4229,7 +4280,8 @@ paths:
                 success: true
                 data: []
                 error: null
-                meta: {}
+                meta:
+                  next_cursor: null
         '400':
           description: INVALID_REQUEST
           content:
@@ -4386,7 +4438,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        구현 대조(11/23): 현행 BE는 cursor·page_size를 처리하지 않고 전체 목록과 next_cursor=null을 반환한다. 아래 페이지 쿼리 계약은 구현 대기다.'
+        회차에 해당하는 전체 목록을 반환하며 meta.next_cursor는 null이다. 페이지 도입은 TBD(D-24)다.'
       tags:
       - AG
       x-api-id: API-AG-04
@@ -4404,8 +4456,6 @@ paths:
       - scenarios
       parameters:
       - *id003
-      - *id001
-      - *id002
       responses:
         '200':
           description: 성공. 파싱/발송 요청 수락은 실제 완료와 구분.
@@ -4417,7 +4467,8 @@ paths:
                 success: true
                 data: []
                 error: null
-                meta: {}
+                meta:
+                  next_cursor: null
         '400':
           description: INVALID_REQUEST
           content:
@@ -5393,7 +5444,7 @@ paths:
 
         연동 검증(CELL-144). 운영 검증은 결과 파일 기반의 실제 응답에서 측정 대상·분자·분모·비율을 확인한다.
 
-        디버깅 통합 브랜치의 BE는 dataset_id만 처리한다. mlflow_run_id·cursor·page_size는 현재 처리하지 않으며 meta.next_cursor는 null이다.
+        MVP는 dataset_id로 거른 전체 목록을 반환하며 meta.next_cursor는 null이다. MLflow 조회 연동은 TBD(D-22)다.
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
@@ -5425,16 +5476,6 @@ paths:
           description: 합성 데이터셋 선택
           x-erd: MVP 결과 파일; 통합 이후 MLflow
         description: 합성 데이터셋 선택
-      - name: mlflow_run_id
-        in: query
-        required: false
-        schema:
-          type: string
-          description: MLflow 측정 실행 선택. MVP 기간에는 생략, 통합 이후 연동
-          x-erd: MVP 통합 이후 MLflow
-        description: MLflow 측정 실행 선택. MVP 기간에는 생략, 통합 이후 연동
-      - *id001
-      - *id002
       responses:
         '200':
           description: 성공. 파싱/발송 요청 수락은 실제 완료와 구분.
@@ -8367,7 +8408,7 @@ components:
           x-erd: document_versions.document_version_actual_through_month
         cycle_target_id:
           type: string
-          description: 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 대상 0건·복수 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송
+          description: 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 제출 대상이 0건이거나 복수일 때의 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송
           x-erd: document_versions.cycle_target_id
           pattern: ^[0-9]+$
       additionalProperties: false
@@ -10286,6 +10327,24 @@ components:
           required:
           - app_user_id
           additionalProperties: false
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      additionalProperties: false
+      description: ''
+      required:
+      - success
+      - data
+      - error
+      - meta
+    ApiAuth08Response:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: 'null'
         error:
           type: 'null'
         meta:
