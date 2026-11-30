@@ -15,6 +15,8 @@ import audit
 from audit import schemas as audit_schemas
 import contracts
 from contracts import (
+    AmountDirection,
+    AmountUnit,
     ApprovalStatus,
     AuditAlert,
     AuditAlertCode,
@@ -24,6 +26,7 @@ from contracts import (
     ExplanationDoc,
     ExplanationMeta,
     ImpactNature,
+    MentionedAmountItem,
     MonthlyPnl,
     ReasonTag,
     ReconciliationStatus,
@@ -952,3 +955,232 @@ def test_report_r_prime_builder_ast_boundaries_and_size_limits() -> None:
 
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             assert node.func.id != "float", "float() 계산 호출 금지"
+
+
+# ---------- 7. #494 리뷰 반영 회귀 테스트 (임베딩 보충 · 판단불가 완화 · 가중치/포맷) ----------
+
+
+def test_qna_reconcile_chronic_one_off_chroma_supplements_query_embedding(tmp_path: Path) -> None:
+    """#일회성 승인 이력 2건+ QnA 통합(Chroma 경로): 메모리 mem_doc + Chroma doc_id 정확 매칭 임베딩 보충."""
+    store = ReasonVectorStore(persist_dir=tmp_path / "chroma_qna_supplement")
+    curr_doc = _make_doc(
+        "DOC-202609-CURR",
+        "전시회 행사 집행으로 판촉비가 30억 증가했습니다.",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        year_month="2026-09",
+        gap_amount=3_000_000,
+        tags=["#일회성"],
+        approval_status=ApprovalStatus.APPROVED,
+    )
+    h1 = _make_doc(
+        "DOC-202607-H1",
+        "전시회 행사 집행으로 판촉비가 12억 증가.",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        year_month="2026-07",
+        gap_amount=1_200_000,
+        tags=["#일회성"],
+        approval_status=ApprovalStatus.APPROVED,
+    )
+    h2 = _make_doc(
+        "DOC-202606-H2",
+        "전시회 행사 집행으로 판촉비가 11억 증가.",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        year_month="2026-06",
+        gap_amount=1_100_000,
+        tags=["#일회성"],
+        approval_status=ApprovalStatus.APPROVED,
+    )
+
+    def _tag(doc_id: str) -> TaggingResult:
+        return TaggingResult(
+            doc_id=doc_id,
+            evidence_quote="전시회 행사 집행",
+            normalized_cause="전시회 행사 판촉비 증가",
+            primary_tag=ReasonTag.PROMOTION_MKT,
+            impact_nature=ImpactNature.ONE_OFF,
+            needs_followup=False,
+        )
+
+    emb = [1.0, 0.0, 0.0]
+    store.upsert([curr_doc, h1, h2], [_tag(curr_doc.doc_id), _tag(h1.doc_id), _tag(h2.doc_id)], [emb, emb, emb])
+
+    pnl_rows = [_make_pnl_row(org_id="ORG_01", org_name="1사업부", account_code="5200", account_name="판촉비", year_month="2026-09", gap_amount=3_000_000)]
+    llm = _make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")])
+    # QnA 경로: explanations + vector_store 동시 주입, query_embedding 미전달
+    tools = build_qna_tools(
+        monthly_pnl=pnl_rows,
+        explanations=[curr_doc, h1, h2],
+        vector_store=store,
+        llm_client=llm,
+    )
+    ctx = QnARequestContext(
+        user_query="1사업부 2026-09 판촉비 소명 검증해줘",
+        allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="VER-202609-FINAL",
+    )
+
+    res = tools["reconcile_explanation_and_classify"](
+        {"org_id": "ORG_01", "account_code": "5200", "year_month": "2026-09", "doc_id": "DOC-202609-CURR"},
+        ctx,
+    )
+    assert res.status is ToolStatus.OK
+    assert "구조적_경상" in (res.message or "")
+    assert any("반복 일회성 점검" in s for s in res.evidence_docs[0].sentences)
+
+
+def test_qna_reconcile_chronic_one_off_memory_only_falls_back_to_unknown_and_keeps_phantom_reversal(
+    tmp_path: Path,
+) -> None:
+    """#일회성 승인 이력 2건+ 메모리 전용(또는 Chroma 미색인) 경로: 판단불가 완화 + PHANTOM_REVERSAL 유지."""
+    pnl_rows = [
+        _make_pnl_row(org_id="ORG_01", org_name="1사업부", account_code="5200", account_name="판촉비", year_month="2026-07", gap_amount=500_000),
+        _make_pnl_row(org_id="ORG_01", org_name="1사업부", account_code="5200", account_name="판촉비", year_month="2026-08", gap_amount=600_000),
+        _make_pnl_row(org_id="ORG_01", org_name="1사업부", account_code="5200", account_name="판촉비", year_month="2026-09", gap_amount=3_000_000),
+    ]
+    curr_doc = _make_doc(
+        "DOC-202609-MEM",
+        "전월 추정치 정산 역분개 영향으로 판촉비가 30억 증가했습니다.",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        year_month="2026-09",
+        gap_amount=3_000_000,
+        tags=["#일회성"],
+        approval_status=ApprovalStatus.APPROVED,
+    )
+    h1 = _make_doc("DOC-202607-H1", "행사비 10억 증가.", org_id="ORG_01", org_name="1사업부", account_code="5200", year_month="2026-07", gap_amount=1_000_000, tags=["#일회성"])
+    h2 = _make_doc("DOC-202606-H2", "행사비 12억 증가.", org_id="ORG_01", org_name="1사업부", account_code="5200", year_month="2026-06", gap_amount=1_200_000, tags=["#일회성"])
+
+    # 1) QnA 도구 통합 경로 (vector_store=None, query_embedding 미전달) → R_PRIME_EXECUTION_ERROR 대신 OK
+    tools = build_qna_tools(
+        monthly_pnl=pnl_rows,
+        explanations=[curr_doc, h1, h2],
+        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+    )
+    ctx = QnARequestContext(
+        user_query="1사업부 2026-09 판촉비 소명 검증해줘",
+        allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="VER-202609-FINAL",
+    )
+    res = tools["reconcile_explanation_and_classify"](
+        {"org_id": "ORG_01", "account_code": "5200", "year_month": "2026-09", "doc_id": "DOC-202609-MEM"},
+        ctx,
+    )
+    assert res.status is ToolStatus.OK
+    assert "판단불가" in (res.message or "")
+    assert any("임베딩 미제공으로 반복 일회성 대조 불가(수동 확인 필요)" in s for s in res.evidence_docs[0].sentences)
+
+    # 2) 직접 호출: audited_nature=UNKNOWN + PHANTOM_REVERSAL·역분개 게이트 유지 확인
+    report = build_report_r_prime(
+        org_id="ORG_01",
+        account_code="5200",
+        year_month="2026-09",
+        monthly_pnl=pnl_rows,
+        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+        doc_id="DOC-202609-MEM",
+        explanations=[curr_doc, h1, h2],
+    )
+    assert report.audit.claimed_nature is ImpactNature.ONE_OFF
+    assert report.audit.audited_nature is ImpactNature.UNKNOWN
+    assert report.audit.is_reclassified_to_structural is False
+    assert report.audit.reversal_gate_decision is ReversalGateDecision.PRIOR_MONTH_ACCRUAL_TRUEUP
+    assert report.audit.alert_codes == (AuditAlertCode.PHANTOM_REVERSAL,)
+    assert "임베딩 미제공으로 반복 일회성 대조 불가(수동 확인 필요)" in report.markdown
+    assert any("임베딩 미제공으로 반복 일회성 대조 불가(수동 확인 필요)" in q for q in report.followup_questions)
+
+    # 3) Chroma에 과거 이력만 색인되고 당월 신규/미승인 소명은 미색인인 경우도 동일하게 판단불가 처리
+    store = ReasonVectorStore(persist_dir=tmp_path / "chroma_unindexed_curr")
+    emb = [1.0, 0.0, 0.0]
+    tags = [
+        TaggingResult(
+            doc_id=d.doc_id, evidence_quote="행사비", normalized_cause="행사비 증가",
+            primary_tag=ReasonTag.PROMOTION_MKT, impact_nature=ImpactNature.ONE_OFF, needs_followup=False,
+        )
+        for d in (h1, h2)
+    ]
+    store.upsert([h1, h2], tags, [emb, emb])
+    unindexed_curr = _make_doc(
+        "DOC-202609-NEW",
+        "신규 행사 집행으로 판촉비가 30억 증가했습니다.",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        year_month="2026-09",
+        gap_amount=3_000_000,
+        tags=["#일회성"],
+        approval_status=ApprovalStatus.UNAPPROVED,
+    )
+    report_unindexed = build_report_r_prime(
+        org_id="ORG_01",
+        account_code="5200",
+        year_month="2026-09",
+        monthly_pnl=pnl_rows,
+        llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+        doc_id="DOC-202609-NEW",
+        explanations=[unindexed_curr],
+        vector_store=store,
+        include_unapproved=True,
+        unapproved_reason="EXPLANATION_VERIFICATION",
+    )
+    assert report_unindexed.audit.audited_nature is ImpactNature.UNKNOWN
+    assert report_unindexed.audit.is_reclassified_to_structural is False
+    assert "임베딩 미제공으로 반복 일회성 대조 불가(수동 확인 필요)" in report_unindexed.markdown
+
+
+def test_derive_claimed_nature_excludes_neutral_and_weights_range_midpoint() -> None:
+    """_derive_claimed_nature는 NEUTRAL 비교 기준 금액을 제외하고 범위 항목의 정수 중간값을 가중치로 반영한다."""
+    doc = _make_doc("DOC_N", "전년 100억 대비 약 18~22억 증가, 부대비 5억 증가.")
+    neutral_ref = MentionedAmountItem(
+        raw_text="100억",
+        amount_str="100",
+        unit=AmountUnit.KRW_100M,
+        direction=AmountDirection.NEUTRAL,
+        is_duplicate_or_subtotal=False,
+        normalized_krw_thousand=10_000_000,
+        impact_nature=ImpactNature.RECURRING,
+    )
+    range_one_off = MentionedAmountItem(
+        raw_text="약 18~22억",
+        amount_str="18~22",
+        unit=AmountUnit.KRW_100M,
+        direction=AmountDirection.INCREASE,
+        is_duplicate_or_subtotal=False,
+        normalized_krw_thousand=None,
+        normalized_min_krw_thousand=1_800_000,
+        normalized_max_krw_thousand=2_200_000,
+        amount_min_str="18",
+        amount_max_str="22",
+        impact_nature=ImpactNature.ONE_OFF,
+    )
+    small_timing = MentionedAmountItem(
+        raw_text="5억",
+        amount_str="5",
+        unit=AmountUnit.KRW_100M,
+        direction=AmountDirection.INCREASE,
+        is_duplicate_or_subtotal=False,
+        normalized_krw_thousand=500_000,
+        impact_nature=ImpactNature.TIMING,
+    )
+
+    derived = report_r_prime_builder._derive_claimed_nature(
+        None,
+        (neutral_ref, range_one_off, small_timing),
+        doc,
+        None,
+    )
+    # NEUTRAL(100억, RECURRING) 제외, 범위 중간값 20억(ONE_OFF) > 5억(TIMING) → ONE_OFF
+    assert derived is ImpactNature.ONE_OFF
+
+
+def test_format_signed_eok_normalizes_negative_zero() -> None:
+    """_format_signed_eok는 -100천원 등이 '-0.00억원'으로 출력되지 않도록 0.00억원으로 정규화한다."""
+    assert report_r_prime_builder._format_signed_eok(-100) == "0.00억원"
+    assert report_r_prime_builder._format_signed_eok(0) == "0.00억원"
+    assert report_r_prime_builder._format_signed_eok(100_000) == "+1.00억원"
+    assert report_r_prime_builder._format_signed_eok(-100_000) == "-1.00억원"

@@ -21,6 +21,7 @@ from typing import Any
 from audit import AuditResult, audit_explanation
 from contracts import (
     PLACEHOLDER_ID_PATTERN,
+    AmountDirection,
     ApprovalStatus,
     AuditAlertCode,
     AuditSummary,
@@ -82,6 +83,11 @@ _ALERT_FOLLOWUP_QUESTIONS: dict[AuditAlertCode, str] = {
 _MIXED_ACCOUNTING_QUESTION = (
     "[회계 처리 구분 확인] 전월 추정 역분개와 신규 충당·일회성 표현이 혼재되어 있습니다. "
     "회계 처리 항목별 금액을 구분해 주세요."
+)
+_EMBEDDING_UNAVAILABLE_NOTICE = "임베딩 미제공으로 반복 일회성 대조 불가(수동 확인 필요)"
+_EMBEDDING_UNAVAILABLE_QUESTION = (
+    "[반복 일회성 수동 확인] 임베딩 미제공으로 반복 일회성 대조 불가(수동 확인 필요) — "
+    "과거 6개월 동일 사유 반복 여부를 직접 확인해 주세요."
 )
 _FR_M6_14_NOTICE = (
     "> ※ 안내 (FR-M6-14): 본 검증 결과는 검토 참고용이며, 소명의 승인·반려를 자동으로 결정하지 않습니다."
@@ -217,31 +223,38 @@ def _resolve_target_doc(
     allowed_statuses: frozenset[ApprovalStatus],
 ) -> tuple[ExplanationDoc, tuple[float, ...] | None, ImpactNature | None]:
     mem_doc = _find_target_in_memory(
-        explanations,
-        org_id=org_id,
-        account_code=account_code,
-        year_month=year_month,
-        doc_id=doc_id,
-        allowed_statuses=allowed_statuses,
+        explanations, org_id=org_id, account_code=account_code,
+        year_month=year_month, doc_id=doc_id, allowed_statuses=allowed_statuses,
     )
     if mem_doc is not None:
+        if vector_store is not None:
+            vs_sup = _find_target_in_vector_store(
+                vector_store, org_id=org_id, account_code=account_code, year_month=year_month,
+                doc_id=mem_doc.doc_id, include_unapproved=include_unapproved,
+                unapproved_reason=unapproved_reason, allowed_statuses=allowed_statuses,
+            )
+            if vs_sup is not None:
+                return mem_doc, vs_sup[1], vs_sup[2]
         return mem_doc, None, None
     if vector_store is not None:
         vs_match = _find_target_in_vector_store(
-            vector_store,
-            org_id=org_id,
-            account_code=account_code,
-            year_month=year_month,
-            doc_id=doc_id,
-            include_unapproved=include_unapproved,
-            unapproved_reason=unapproved_reason,
-            allowed_statuses=allowed_statuses,
+            vector_store, org_id=org_id, account_code=account_code, year_month=year_month,
+            doc_id=doc_id, include_unapproved=include_unapproved,
+            unapproved_reason=unapproved_reason, allowed_statuses=allowed_statuses,
         )
         if vs_match is not None:
             return vs_match
     raise LookupError(
         f"검증 대상 소명 문서를 찾을 수 없습니다: ({org_id}, {account_code}, {year_month}, doc_id={doc_id})"
     )
+
+
+def _item_weight_krw_thousand(item: MentionedAmountItem) -> int:
+    if item.normalized_krw_thousand is not None:
+        return abs(item.normalized_krw_thousand)
+    if item.normalized_min_krw_thousand is not None and item.normalized_max_krw_thousand is not None:
+        return (abs(item.normalized_min_krw_thousand) + abs(item.normalized_max_krw_thousand)) // 2
+    return 0
 
 
 def _derive_claimed_nature(
@@ -256,12 +269,12 @@ def _derive_claimed_nature(
     leaf_weights: dict[ImpactNature, int] = defaultdict(int)
     leaf_counts: dict[ImpactNature, int] = defaultdict(int)
     for item in mentioned_items:
-        if item.is_duplicate_or_subtotal:
+        if item.is_duplicate_or_subtotal or item.direction is AmountDirection.NEUTRAL:
             continue
         nature = item.impact_nature
         if nature is None or nature is ImpactNature.UNKNOWN:
             continue
-        leaf_weights[nature] += abs(item.normalized_krw_thousand or 0)
+        leaf_weights[nature] += _item_weight_krw_thousand(item)
         leaf_counts[nature] += 1
     if leaf_counts:
         return min(
@@ -313,18 +326,24 @@ def _collect_defects(
 def _collect_followup_questions(
     reconciliation: ReconciliationSummary,
     audit_summary: AuditSummary,
+    *,
+    embedding_unavailable: bool = False,
 ) -> tuple[str, ...]:
     raw_questions: list[str] = list(reconciliation.followup_questions)
     for alert in audit_summary.alerts:
         raw_questions.append(_ALERT_FOLLOWUP_QUESTIONS[alert.code])
     if audit_summary.requires_mixed_accounting_review:
         raw_questions.append(_MIXED_ACCOUNTING_QUESTION)
+    if embedding_unavailable:
+        raw_questions.append(_EMBEDDING_UNAVAILABLE_QUESTION)
     cleaned = (_sanitize_user_text(q) for q in raw_questions)
     return tuple(dict.fromkeys(q for q in cleaned if q))
 
 
 def _format_signed_eok(amount_krw_thousand: int) -> str:
     val = to_eok(amount_krw_thousand)
+    if val == 0:
+        return "0.00억원"
     sign = "+" if val > 0 else ""
     return f"{sign}{val:.2f}억원"
 
@@ -360,7 +379,11 @@ def _render_reconciliation_lines(reconciliation: ReconciliationSummary) -> list[
     return lines
 
 
-def _render_audit_lines(audit_summary: AuditSummary) -> list[str]:
+def _render_audit_lines(
+    audit_summary: AuditSummary,
+    *,
+    embedding_unavailable: bool = False,
+) -> list[str]:
     reclass_note = " (구조적_경상 재분류)" if audit_summary.is_reclassified_to_structural else ""
     lines = [
         "### 2. 과거 이력 대조 감사 (F6)",
@@ -368,6 +391,8 @@ def _render_audit_lines(audit_summary: AuditSummary) -> list[str]:
         f"- 감사 후 성격: {audit_summary.audited_nature.value}{reclass_note}",
         f"- 역분개 어휘 게이트: {audit_summary.reversal_gate_decision.value}",
     ]
+    if embedding_unavailable:
+        lines.append(f"- 주의: {_EMBEDDING_UNAVAILABLE_NOTICE}")
     if audit_summary.alerts:
         for alert in audit_summary.alerts:
             lines.append(f"- 경고 [{alert.code.value}/{alert.severity.value}]: {alert.message}")
@@ -385,6 +410,7 @@ def _render_markdown(
     audit_summary: AuditSummary,
     detected_defects: tuple[str, ...],
     followup_questions: tuple[str, ...],
+    embedding_unavailable: bool = False,
 ) -> str:
     prefix = f"{status_label} " if status_label else ""
     meta = target_doc.metadata
@@ -405,11 +431,52 @@ def _render_markdown(
     sections = [
         "\n".join(header),
         "\n".join(_render_reconciliation_lines(reconciliation)),
-        "\n".join(_render_audit_lines(audit_summary)),
+        "\n".join(_render_audit_lines(audit_summary, embedding_unavailable=embedding_unavailable)),
         "\n".join(defect_lines),
         _FR_M6_14_NOTICE,
     ]
     return _sanitize_user_text("\n\n".join(sections))
+
+
+def _is_missing_embedding_error(exc: ValueError) -> bool:
+    msg = str(exc)
+    return "query_embedding" in msg or "임베딩" in msg
+
+
+def _run_f6_audit(
+    target_doc: ExplanationDoc,
+    *,
+    claimed_nature: ImpactNature,
+    monthly_pnl: Sequence[MonthlyPnl],
+    approved_history: Sequence[ExplanationDoc],
+    vector_store: ReasonVectorStore | None,
+    query_embedding: Sequence[float] | None,
+    history_embeddings: Mapping[str, Sequence[float]] | None,
+) -> tuple[AuditSummary, bool]:
+    """F6 감사를 실행하고, 임베딩 미제공으로 CHRONIC_ONE_OFF 대조 불가 시 판단불가로 완화한다."""
+    try:
+        result = audit_explanation(
+            target_doc, claimed_nature=claimed_nature, monthly_pnl=monthly_pnl,
+            history_docs=approved_history, vector_store=vector_store,
+            query_embedding=query_embedding, history_embeddings=history_embeddings,
+        )
+        return _to_audit_summary(result), False
+    except ValueError as exc:
+        if claimed_nature is not ImpactNature.ONE_OFF or not _is_missing_embedding_error(exc):
+            raise
+        fallback = audit_explanation(
+            target_doc, claimed_nature=ImpactNature.UNKNOWN, monthly_pnl=monthly_pnl,
+            history_docs=approved_history, vector_store=vector_store,
+            query_embedding=query_embedding, history_embeddings=history_embeddings,
+        )
+        summary = _to_audit_summary(fallback).model_copy(
+            update={
+                "claimed_nature": claimed_nature,
+                "audited_nature": ImpactNature.UNKNOWN,
+                "is_reclassified_to_structural": False,
+            },
+        )
+        return summary, True
 
 
 def _assemble_report_r_prime(
@@ -418,37 +485,28 @@ def _assemble_report_r_prime(
     target_pnl: MonthlyPnl,
     mentioned_items: tuple[MentionedAmountItem, ...],
     reconciliation: ReconciliationSummary,
-    audit_result: AuditResult,
+    audit_summary: AuditSummary,
+    embedding_unavailable: bool = False,
 ) -> ReportRPrime:
-    audit_summary = _to_audit_summary(audit_result)
     status_label = approval_status_label(target_doc.metadata.approval_status)
     detected_defects = _collect_defects(reconciliation, audit_summary)
-    followup_questions = _collect_followup_questions(reconciliation, audit_summary)
+    followup_questions = _collect_followup_questions(
+        reconciliation, audit_summary, embedding_unavailable=embedding_unavailable,
+    )
     markdown = _render_markdown(
-        target_doc=target_doc,
-        account_name=target_pnl.account_name,
-        status_label=status_label,
-        reconciliation=reconciliation,
-        audit_summary=audit_summary,
-        detected_defects=detected_defects,
-        followup_questions=followup_questions,
+        target_doc=target_doc, account_name=target_pnl.account_name, status_label=status_label,
+        reconciliation=reconciliation, audit_summary=audit_summary,
+        detected_defects=detected_defects, followup_questions=followup_questions,
+        embedding_unavailable=embedding_unavailable,
     )
     meta = target_doc.metadata
     return ReportRPrime(
-        doc_id=target_doc.doc_id,
-        org_id=meta.org_id,
-        org_name=meta.org_name,
-        account_code=meta.account_code,
-        account_name=target_pnl.account_name,
-        sheet_type=target_pnl.sheet_type,
-        year_month=meta.year_month,
-        approval_status=meta.approval_status,
-        status_label=status_label,
-        mentioned_items=mentioned_items,
-        reconciliation=reconciliation,
-        audit=audit_summary,
-        detected_defects=detected_defects,
-        followup_questions=followup_questions,
+        doc_id=target_doc.doc_id, org_id=meta.org_id, org_name=meta.org_name,
+        account_code=meta.account_code, account_name=target_pnl.account_name,
+        sheet_type=target_pnl.sheet_type, year_month=meta.year_month,
+        approval_status=meta.approval_status, status_label=status_label,
+        mentioned_items=mentioned_items, reconciliation=reconciliation, audit=audit_summary,
+        detected_defects=detected_defects, followup_questions=followup_questions,
         markdown=markdown,
     )
 
@@ -499,16 +557,17 @@ def build_report_r_prime(
         account_name=target_pnl.account_name, sheet_type=target_pnl.sheet_type,
     )
     resolved_nature = _derive_claimed_nature(claimed_nature, mentioned_items, target_doc, stored_nature)
-    audit_result = audit_explanation(
+    audit_summary, embedding_unavailable = _run_f6_audit(
         target_doc, claimed_nature=resolved_nature, monthly_pnl=monthly_pnl,
-        history_docs=_filter_approved_history(explanations, exclude_doc_id=target_doc.doc_id),
+        approved_history=_filter_approved_history(explanations, exclude_doc_id=target_doc.doc_id),
         vector_store=vector_store,
         query_embedding=query_embedding if query_embedding is not None else stored_embedding,
         history_embeddings=history_embeddings,
     )
     return _assemble_report_r_prime(
-        target_doc=target_doc, target_pnl=target_pnl,
-        mentioned_items=mentioned_items, reconciliation=reconciliation, audit_result=audit_result,
+        target_doc=target_doc, target_pnl=target_pnl, mentioned_items=mentioned_items,
+        reconciliation=reconciliation, audit_summary=audit_summary,
+        embedding_unavailable=embedding_unavailable,
     )
 
 
