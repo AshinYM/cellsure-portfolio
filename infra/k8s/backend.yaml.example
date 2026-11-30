@@ -87,19 +87,19 @@ spec:
             - name: CELLSURE_SERVICE_KEYS
               valueFrom:
                 secretKeyRef:
-                  name: cellsure-be-service-keys
+                  name: cellsure-service-keys
                   key: CELLSURE_SERVICE_KEYS
                   optional: true
             - name: CELLSURE_NOTIFICATION_SERVICES
               valueFrom:
                 secretKeyRef:
-                  name: cellsure-be-service-keys
+                  name: cellsure-service-keys
                   key: CELLSURE_NOTIFICATION_SERVICES
                   optional: true
             - name: CELLSURE_AGENT_RUN_SERVICES
               valueFrom:
                 secretKeyRef:
-                  name: cellsure-be-service-keys
+                  name: cellsure-service-keys
                   key: CELLSURE_AGENT_RUN_SERVICES
                   optional: true
           resources:

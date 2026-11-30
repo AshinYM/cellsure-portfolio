@@ -154,3 +154,13 @@
 - 해결방법 제안: 실제 워커 모듈명과 역할별 Secret 참조를 맞춘다.
 - 실제 해결방법: run-worker를 cellsure_ax.agent_runs에 연결하고 기존 Gateway 및 대리 인증 Secret을 참조했다.
 - 검증 결과: Infra 로컬 테스트 142건 중 실패 0, 건너뜀 18. AX 프로덕션 kustomize 렌더링 확인.
+
+## 2026-11-30 · Infra · BE 서비스 키 Secret 이름 불일치와 알림 중계기 FCM 미연결
+- 관련 ID: CELL-211, CELL-216, CELL-224, API-NT-04·05, PR #488·#491
+- 발생 현상: 운영 BE는 #488의 production 패치로 Secret `cellsure-service-keys`를 읽는데, #491로 들어온 기본 매니페스트·AX 안내 문서·예시·테스트는 `cellsure-be-service-keys`를 가리켰다. 두 이름이 서로 다른 파일에 있어 Git 충돌 없이 Kustomize가 조용히 합쳤다. 또 AX `notify-relay`에 Firebase 서비스 계정이 연결되지 않아 띄워도 앱 푸시가 꺼진다.
+- 대상: `infra/k8s/product/first-release/backend.yaml`, `infra/k8s/product/ax/`(README·예시·`base/deployment.yaml`), `infra/docs/runtime-contract.md`, `infra/k8s/backend.yaml.example`, `infra/scripts/tests/test_ax_manifest.py`
+- 목적: BE·AX 문서·템플릿이 캠퍼스에 실제로 있는 Secret 이름 하나를 쓰고, 알림 중계기가 앱 푸시를 보낼 수 있게 한다.
+- 원래 의도한 결과: 문서대로 Secret을 만들거나 교체하면 BE가 그 값을 읽는다. AX Pod의 `notify-relay`가 `FCM_SERVICE_ACCOUNT`로 서비스 계정 파일을 읽는다.
+- 해결방법 제안: 이미 캠퍼스에 있고 BE가 쓰는 `cellsure-service-keys`로 통일한다(운영 변경 없음). FCM은 Secret `cellsure-fcm-service-account`를 `notify-relay`에만 읽기 전용 마운트한다.
+- 실제 해결방법: 위 대상의 `cellsure-be-service-keys`를 `cellsure-service-keys`로 바꾸고, `notify-relay`에 `/etc/ax/fcm` 읽기 전용 마운트(`defaultMode` 0400)와 `FCM_SERVICE_ACCOUNT`를 추가했다. production 렌더 결과는 바꾸지 않았다(BE 재시작 없음).
+- 검증 결과: 테스트를 먼저 바꿔 3건 실패를 확인한 뒤 수정. PyYAML을 설치한 임시 환경에서 인프라 테스트 144개 통과(AX 매니페스트 19개 포함), 기본 환경 144개 통과·19개 건너뜀(PyYAML 없음). production 렌더가 main과 동일함을 diff로 확인. production·AX base 서버 dry-run 통과. 실제 AX Pod 기동과 앱 푸시는 미확인.

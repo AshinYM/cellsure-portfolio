@@ -14,7 +14,9 @@ PRODUCT = Path(__file__).resolve().parents[2] / 'k8s/product'
 AX = PRODUCT / 'ax'
 BACKEND = PRODUCT / 'first-release/backend.yaml'
 SECRET_NAME = 'cellsure-ax-secrets'
-BE_SECRET_NAME = 'cellsure-be-service-keys'
+# The campus BE already reads this Secret (production overlay, CELL-211). One name for BE, docs and templates.
+BE_SECRET_NAME = 'cellsure-service-keys'
+FCM_SECRET_NAME = 'cellsure-fcm-service-account'
 SERVICES = {'gateway': 8780, 'mcp-agent': 8765, 'mcp-intranet': 8766, 'notify-mcp': 8767,
             'planner-agent': 8790, 'dept-agent': 8791, 'notify-relay': None, 'proposal-events': None,
             'run-worker': None}
@@ -70,6 +72,19 @@ class AxManifestTests(unittest.TestCase):
         for container in self.containers.values():
             mounts = {m['mountPath'] for m in container['volumeMounts']}
             self.assertTrue({'/app/var', '/tmp'} <= mounts, container['name'])
+
+    def test_only_notify_relay_reads_the_fcm_service_account_from_a_read_only_secret_file(self):
+        volume = {v['name']: v for v in self.pod['volumes']}['fcm']
+        self.assertEqual(FCM_SECRET_NAME, volume['secret']['secretName'])
+        self.assertEqual(0o400, volume['secret']['defaultMode'])
+        relay = self.containers['notify-relay']
+        mount = next(m for m in relay['volumeMounts'] if m['name'] == 'fcm')
+        self.assertTrue(mount['readOnly'])
+        env = {e['name']: e.get('value') for e in relay['env']}
+        self.assertEqual(f"{mount['mountPath']}/fcm-service-account.json", env['FCM_SERVICE_ACCOUNT'])
+        for name, container in self.containers.items():
+            if name != 'notify-relay':
+                self.assertNotIn('fcm', {m['name'] for m in container['volumeMounts']}, name)
 
     def test_every_container_is_non_root_read_only_and_resource_bound(self):
         self.assertTrue(self.pod['securityContext']['runAsNonRoot'])

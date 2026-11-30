@@ -410,6 +410,9 @@ spec:
                 secretKeyRef:
                   name: cellsure-ax-secrets
                   key: AX_RELAY_SERVICE_KEY
+            # CELL-216/211: app push. Firebase service account JSON, mounted read-only below.
+            - name: FCM_SERVICE_ACCOUNT
+              value: /etc/ax/fcm/fcm-service-account.json
           resources:
             requests:
               cpu: 25m
@@ -429,6 +432,9 @@ spec:
               mountPath: /tmp
             - name: ca
               mountPath: /etc/ax/ca
+              readOnly: true
+            - name: fcm
+              mountPath: /etc/ax/fcm
               readOnly: true
         - name: proposal-events
           image: cellsure-ax:release-required
@@ -528,3 +534,8 @@ spec:
           configMap:
             name: cellsure-ax-ca
             optional: true
+        # Firebase service account for notify-relay app push (key fcm-service-account.json). Created out of band.
+        - name: fcm
+          secret:
+            secretName: cellsure-fcm-service-account
+            defaultMode: 0400
