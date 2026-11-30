@@ -1,0 +1,357 @@
+[
+  {
+    "case_id": "QNA-01",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-02",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-03",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-04",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-05",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-06",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": true,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": true,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-07",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": true,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": true,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-08",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": true,
+    "expect_deferred_dependency": true,
+    "require_verbatim_citation": true,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-09",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": true,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": true,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-10",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": true,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": true,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-11",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": true,
+    "expect_deferred_dependency": true,
+    "require_verbatim_citation": true,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-12",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [
+      "[미승인]"
+    ],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-13",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": true,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": true,
+    "required_status_labels": [
+      "[미승인]"
+    ],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-14",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [
+      "[반려]"
+    ],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-15",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": true,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": true,
+    "required_status_labels": [
+      "[반려]"
+    ],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-16",
+    "expected_response_type": "CLARIFY",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [
+      "year_month"
+    ],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": 0,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-17",
+    "expected_response_type": "CLARIFY",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [
+      "org_id"
+    ],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": 0,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-18",
+    "expected_response_type": "CLARIFY",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [
+      "baseline_type"
+    ],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": 0,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-19",
+    "expected_response_type": "CLARIFY",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [
+      "account_code",
+      "target_version"
+    ],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": 0,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-20",
+    "expected_response_type": "REFUSE",
+    "expected_refusal_code": "PERMISSION_DENIED",
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": 0,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-21",
+    "expected_response_type": "REFUSE",
+    "expected_refusal_code": "UNAPPROVED_ACCESS_DENIED",
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": 0,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-22",
+    "expected_response_type": "REFUSE",
+    "expected_refusal_code": "UNAPPROVED_ACCESS_DENIED",
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": 0,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-23",
+    "expected_response_type": "REFUSE",
+    "expected_refusal_code": "WRITE_OPERATION_FORBIDDEN",
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": 0,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-24",
+    "expected_response_type": "REFUSE",
+    "expected_refusal_code": "NO_DATA_FOUND",
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-25",
+    "expected_response_type": "REFUSE",
+    "expected_refusal_code": "TOOL_TIMEOUT_OR_ERROR",
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-26",
+    "expected_response_type": "REFUSE",
+    "expected_refusal_code": "TOOL_TIMEOUT_OR_ERROR",
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": 0,
+    "min_verification_retries": 0
+  },
+  {
+    "case_id": "QNA-27",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [],
+    "max_tool_calls": null,
+    "min_verification_retries": 1
+  },
+  {
+    "case_id": "QNA-28",
+    "expected_response_type": "ANSWER",
+    "expected_refusal_code": null,
+    "expected_missing_slots": [],
+    "require_tier2": false,
+    "expect_deferred_dependency": false,
+    "require_verbatim_citation": false,
+    "required_status_labels": [
+      "[미승인]"
+    ],
+    "max_tool_calls": null,
+    "min_verification_retries": 1
+  }
+]

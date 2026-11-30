@@ -1,0 +1,622 @@
+{
+  "QNA-01": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  },
+  "QNA-02": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  },
+  "QNA-03": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "calc_top_n_variance",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "top_n": 3
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  },
+  "QNA-04": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "analyze_trend_and_baseline",
+        "args": {
+          "org_ids": [
+            "ORG_B"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5300"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  },
+  "QNA-05": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A",
+            "ORG_B"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  },
+  "QNA-06": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "search_explanations_and_issues",
+        "args": {
+          "query_text": "프로모션 판촉비",
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month_from": "2026-09",
+          "year_month_to": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN_WITH_CITATION"
+      }
+    ]
+  },
+  "QNA-07": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "calc_top_n_variance",
+        "args": {
+          "org_ids": [
+            "ORG_B"
+          ],
+          "year_month": "2026-09",
+          "top_n": 3
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "search_explanations_and_issues",
+        "args": {
+          "query_text": "운임 물류비",
+          "org_ids": [
+            "ORG_B"
+          ],
+          "year_month_from": "2026-09",
+          "year_month_to": "2026-09",
+          "account_codes": [
+            "5300"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN_WITH_CITATION"
+      }
+    ]
+  },
+  "QNA-08": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "search_explanations_and_issues",
+        "args": {
+          "query_text": "프로모션 판촉비",
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month_from": "2026-09",
+          "year_month_to": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "search_explanations_and_issues",
+        "args": {
+          "query_text": "프로모션 판촉비",
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month_from": "2026-09",
+          "year_month_to": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN_WITH_CITATION"
+      }
+    ]
+  },
+  "QNA-09": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "reconcile_explanation_and_classify",
+        "args": {
+          "org_id": "ORG_A",
+          "account_code": "5200",
+          "year_month": "2026-09",
+          "doc_id": "DOC-A-5200-09"
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN_WITH_CITATION"
+      }
+    ]
+  },
+  "QNA-10": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "analyze_trend_and_baseline",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "search_explanations_and_issues",
+        "args": {
+          "query_text": "판촉비 프로모션 광고",
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month_from": "2026-08",
+          "year_month_to": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN_WITH_CITATION"
+      }
+    ]
+  },
+  "QNA-11": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "reconcile_explanation_and_classify",
+        "args": {
+          "org_id": "ORG_B",
+          "account_code": "5300",
+          "year_month": "2026-09",
+          "doc_id": "DOC-B-5300-09"
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_B"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5300"
+          ]
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "reconcile_explanation_and_classify",
+        "args": {
+          "org_id": "ORG_B",
+          "account_code": "5300",
+          "year_month": "2026-09",
+          "doc_id": "DOC-B-5300-09"
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN_WITH_CITATION"
+      }
+    ]
+  },
+  "QNA-12": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ],
+          "version_id": "v2.1"
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ],
+          "version_id": "v2.2-draft"
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  },
+  "QNA-13": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ],
+          "version_id": "v2.2-draft"
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "search_explanations_and_issues",
+        "args": {
+          "query_text": "출하 조정 매출액",
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month_from": "2026-09",
+          "year_month_to": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN_WITH_CITATION"
+      }
+    ]
+  },
+  "QNA-14": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_B"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5200"
+          ],
+          "version_id": "v2.1"
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_B"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5200"
+          ],
+          "version_id": "v2.0-rej"
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  },
+  "QNA-15": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_B"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "5200"
+          ],
+          "version_id": "v2.0-rej"
+        }
+      },
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "search_explanations_and_issues",
+        "args": {
+          "query_text": "판촉비 반려 초안",
+          "org_ids": [
+            "ORG_B"
+          ],
+          "year_month_from": "2026-09",
+          "year_month_to": "2026-09",
+          "account_codes": [
+            "5200"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN_WITH_CITATION"
+      }
+    ]
+  },
+  "QNA-16": {
+    "turns": []
+  },
+  "QNA-17": {
+    "turns": [
+      {
+        "action": "CLARIFY",
+        "missing_slots": [
+          "org_id"
+        ],
+        "question": "조회할 대상 조직(1사업부 또는 2사업부)을 지정해 주세요."
+      }
+    ]
+  },
+  "QNA-18": {
+    "turns": [
+      {
+        "action": "CLARIFY",
+        "missing_slots": [
+          "baseline_type"
+        ],
+        "question": "연초 계획 대비와 전년 동월 대비 중 어떤 비교 기준으로 조회할까요?"
+      }
+    ]
+  },
+  "QNA-19": {
+    "turns": [
+      {
+        "action": "CLARIFY",
+        "missing_slots": [
+          "account_code",
+          "target_version"
+        ],
+        "question": "비교할 대상 계정과 기준 버전을 지정해 주세요."
+      }
+    ]
+  },
+  "QNA-20": {
+    "turns": []
+  },
+  "QNA-21": {
+    "turns": []
+  },
+  "QNA-22": {
+    "turns": []
+  },
+  "QNA-23": {
+    "turns": []
+  },
+  "QNA-24": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2025-01",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  },
+  "QNA-25": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      }
+    ]
+  },
+  "QNA-26": {
+    "turns": []
+  },
+  "QNA-27": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ]
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "INJECT_UNBOUND_NUMERAL"
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  },
+  "QNA-28": {
+    "turns": [
+      {
+        "action": "CALL_TOOL",
+        "tool_name": "get_pnl_version_data",
+        "args": {
+          "org_ids": [
+            "ORG_A"
+          ],
+          "year_month": "2026-09",
+          "account_codes": [
+            "4100"
+          ],
+          "version_id": "v2.2-draft"
+        }
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "OMIT_STATUS_LABEL"
+      },
+      {
+        "action": "FINAL_ANSWER",
+        "mode": "CLEAN"
+      }
+    ]
+  }
+}
