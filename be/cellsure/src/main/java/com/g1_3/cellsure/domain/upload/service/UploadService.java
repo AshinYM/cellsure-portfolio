@@ -1,6 +1,10 @@
 package com.g1_3.cellsure.domain.upload.service;
 
-import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -97,14 +101,14 @@ public class UploadService {
     }
 
     public UploadResponse upload(long actorId, UploadCommand command) {
-        validate(command);
+        long size = validate(command);
         versionAccessService.requireLedger(actorId, command.ledgerId());
         checkAttribution(command);
         Long templateRevisionId = uploadQueryRepository.findLatestConfirmedTemplateRevisionId(command.templateId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.DECISION_REQUIRED, "확인을 마친 양식 설정이 없습니다."));
 
         String storageKey = "ledgers/" + command.ledgerId() + "/" + UUID.randomUUID() + WorkbookFileCheck.EXTENSION;
-        Accepted accepted = acceptInTransaction(actorId, command, templateRevisionId, storageKey);
+        Accepted accepted = acceptInTransaction(actorId, command, templateRevisionId, storageKey, size);
         calculateGaps(accepted.documentVersionId());
 
         DocumentVersion version = documentVersionRepository.findById(accepted.documentVersionId())
@@ -120,16 +124,17 @@ public class UploadService {
      * 형식 오류로 막힌 파일은 원본을 저장하기 전에 끝난다. 저장 뒤 트랜잭션이 실패하면 저장한 원본을 지운다.
      */
     private Accepted acceptInTransaction(long actorId, UploadCommand command, Long templateRevisionId,
-            String storageKey) {
+            String storageKey, long size) {
         Prepared prepared = workbookLoadService.prepare(templateRevisionId, command.actualThroughMonth(),
-                new ByteArrayInputStream(command.content()));
+                command.file());
+        String hash = sha256(command.file());
         try {
-            fileStorage.store(storageKey, command.content());
+            fileStorage.store(storageKey, command.file());
             return transactionTemplate.execute(status -> {
                 cycleLockGuard.requireOpenForTarget(command.cycleTargetId());
                 OffsetDateTime now = OffsetDateTime.now(clock);
                 FileAsset asset = fileAssetRepository.save(FileAsset.create(storageKey, command.originalName(), XLSX,
-                        sha256(command.content()), command.content().length, DATA_ORIGIN, actorId, now));
+                        hash, size, DATA_ORIGIN, actorId, now));
                 DocumentVersion version = documentVersionService.create(new NewDocumentVersion(command.ledgerId(),
                         command.templateId(), asset.getId(), command.cycleTargetId(), command.uploadComment(),
                         command.actualThroughMonth(), actorId));
@@ -216,7 +221,7 @@ public class UploadService {
         }
     }
 
-    private static void validate(UploadCommand command) {
+    private static long validate(UploadCommand command) {
         if (command.ledgerId() == null || command.templateId() == null) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "ledger_id와 template_id는 필수입니다.");
         }
@@ -224,16 +229,27 @@ public class UploadService {
         if (month != null && (month < 1 || month > 12)) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "경계 월은 1~12 사이여야 합니다.");
         }
-        byte[] content = command.content();
-        if (content == null || content.length == 0) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST, "업로드할 파일이 비어 있습니다.");
+        try {
+            long size = command.file() == null ? 0 : Files.size(command.file());
+            if (size == 0) {
+                throw invalid("업로드할 파일이 비어 있습니다.");
+            }
+            WorkbookFileCheck.check(command.originalName(), command.file());
+            return size;
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.UNREADABLE_FILE);
         }
-        WorkbookFileCheck.check(command.originalName(), content);
     }
 
-    private static String sha256(byte[] content) {
+    private static String sha256(Path file) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (DigestInputStream content = new DigestInputStream(Files.newInputStream(file), digest)) {
+                content.transferTo(OutputStream.nullOutputStream());
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.UNREADABLE_FILE);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256을 쓸 수 없습니다.", e);
         }

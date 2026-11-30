@@ -3,6 +3,7 @@ package com.g1_3.cellsure.domain.parse.service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.LongFunction;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.apache.poi.ss.usermodel.Workbook;
@@ -104,14 +106,18 @@ public class WorkbookLoadService {
         Integer throughMonth = repository.findVersion(documentVersionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
                 .actualThroughMonth();
-        return store(documentVersionId, prepare(templateRevisionId, throughMonth, file));
+        return store(documentVersionId, prepare(templateRevisionId, throughMonth, () -> WorkbookParser.open(file)));
     }
 
     /**
      * 파일을 양식 설정대로 해석하고 정규화한다. DB는 읽기만 하므로(양식 설정·조직 코드) 트랜잭션 없이 부른다.
      * 해석할 수 없거나(UNREADABLE_FILE) 형식 오류로 막히면(UPLOAD_BLOCKED) 여기서 끝난다.
      */
-    public Prepared prepare(long templateRevisionId, Integer throughMonth, InputStream file) {
+    public Prepared prepare(long templateRevisionId, Integer throughMonth, Path file) {
+        return prepare(templateRevisionId, throughMonth, () -> WorkbookParser.open(file));
+    }
+
+    private Prepared prepare(long templateRevisionId, Integer throughMonth, Supplier<Workbook> file) {
         String mappingRules = repository.findMappingRules(templateRevisionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         OffsetDateTime startedAt = OffsetDateTime.now(clock);
@@ -138,7 +144,7 @@ public class WorkbookLoadService {
                 prepared.warnings, prepared.insertSheets);
     }
 
-    private Prepared prepareAttachment1(long templateRevisionId, InputStream file, OffsetDateTime startedAt,
+    private Prepared prepareAttachment1(long templateRevisionId, Supplier<Workbook> file, OffsetDateTime startedAt,
             TemplateLayout layout, Integer throughMonth) {
         ParsedWorkbook parsed = parser.parse(layout, file, throughMonth);
         requireTemplateSheets(parsed.sheets());
@@ -151,11 +157,11 @@ public class WorkbookLoadService {
     }
 
     /** 첨부2·3은 승인 흐름이 없어 조직 대조 없이 시트의 줄을 그대로 적재한다(CELL-91, FR-E1-01·04). */
-    private Prepared prepareParseOnly(long templateRevisionId, InputStream file, OffsetDateTime startedAt,
+    private Prepared prepareParseOnly(long templateRevisionId, Supplier<Workbook> file, OffsetDateTime startedAt,
             Object layout, BiFunction<Workbook, List<ParseWarning>, FormCells.Read> reader) {
         List<ParseWarning> warnings = new ArrayList<>();
         FormCells.Read read;
-        try (Workbook workbook = WorkbookParser.open(file)) {
+        try (Workbook workbook = file.get()) {
             read = reader.apply(workbook, warnings);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

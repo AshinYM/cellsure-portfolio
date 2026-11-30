@@ -1,9 +1,12 @@
 package com.g1_3.cellsure.domain.upload;
 
+import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -23,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.nio.file.Path;
 
 import javax.sql.DataSource;
 
@@ -31,6 +35,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -43,7 +48,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.g1_3.cellsure.domain.export.service.ExportService;
 import com.g1_3.cellsure.domain.parse.TestWorkbook;
-import com.g1_3.cellsure.domain.parse.service.WorkbookParser;
+import com.g1_3.cellsure.domain.parse.service.WorkbookLoadService;
 import com.g1_3.cellsure.domain.upload.dto.UploadCommand;
 import com.g1_3.cellsure.domain.upload.dto.UploadResponse;
 import com.g1_3.cellsure.domain.upload.service.UploadService;
@@ -62,6 +67,9 @@ import com.g1_3.cellsure.global.storage.FileStorage;
 @SpringBootTest
 @AutoConfigureMockMvc
 class UploadTransactionBoundaryIntegrationTest {
+
+    @TempDir
+    Path uploads;
 
     static final String KEY = "IT-UPLOAD-TX-BOUNDARY";
     /** 잠금을 기다리다 끝나지 않으면 교착으로 보고 실패시킨다. */
@@ -86,7 +94,7 @@ class UploadTransactionBoundaryIntegrationTest {
     DataSource dataSource;
 
     @MockitoSpyBean
-    WorkbookParser workbookParser;
+    WorkbookLoadService workbookLoadService;
 
     @MockitoSpyBean
     FileStorage fileStorage;
@@ -157,15 +165,17 @@ class UploadTransactionBoundaryIntegrationTest {
         doAnswer(invocation -> {
             record("엑셀 해석", insideTransaction);
             return invocation.callRealMethod();
-        }).when(workbookParser).parse(any(), any(InputStream.class), any());
+        }).when(workbookLoadService).prepare(anyLong(), any(), any(Path.class));
         doAnswer(invocation -> {
             record("원본 저장", insideTransaction);
             return invocation.callRealMethod();
-        }).when(fileStorage).store(anyString(), any(byte[].class));
+        }).when(fileStorage).store(anyString(), any(Path.class));
 
         UploadResponse response = uploadService.upload(uploader,
-                new UploadCommand("it-tx.xlsx", workbook(), ledger, template, "", null, null));
+                new UploadCommand("it-tx.xlsx", write(uploads, workbook()), ledger, template, "", null, null));
 
+        verify(workbookLoadService).prepare(anyLong(), any(), any(Path.class));
+        verify(fileStorage).store(anyString(), any(Path.class));
         assertThat(insideTransaction).isEmpty();
         // 버전·파일·파싱 실행·셀 값은 여전히 함께 커밋된다.
         assertThat(jdbc.queryForObject("select count(*) from cell_values where parse_run_id = ?", Integer.class,
@@ -181,7 +191,7 @@ class UploadTransactionBoundaryIntegrationTest {
     @Test
     void 원본을_읽는_동안에는_DB_연결을_붙잡지_않는다() throws Exception {
         long version = uploadService.upload(uploader,
-                new UploadCommand("it-tx.xlsx", workbook(), ledger, template, "", null, null))
+                new UploadCommand("it-tx.xlsx", write(uploads, workbook()), ledger, template, "", null, null))
                 .version().documentVersionId();
         List<Integer> activeWhileReading = new ArrayList<>();
         doAnswer(invocation -> {
@@ -199,8 +209,8 @@ class UploadTransactionBoundaryIntegrationTest {
     @Test
     void 같은_원장에_동시에_올린_두_파일은_번호가_겹치지_않고_하나만_검토_대기로_남는다() throws Exception {
         List<Outcome> outcomes = runTogether(
-                () -> uploadService.upload(uploader, new UploadCommand("a.xlsx", workbook(), ledger, template, "", null, null)),
-                () -> uploadService.upload(uploader, new UploadCommand("b.xlsx", workbook(), ledger, template, "", null, null)));
+                () -> uploadService.upload(uploader, new UploadCommand("a.xlsx", write(uploads, workbook()), ledger, template, "", null, null)),
+                () -> uploadService.upload(uploader, new UploadCommand("b.xlsx", write(uploads, workbook()), ledger, template, "", null, null)));
 
         assertThat(outcomes).allSatisfy(o -> assertThat(o.error()).isNull());
         assertThat(jdbc.queryForList("""
@@ -220,7 +230,7 @@ class UploadTransactionBoundaryIntegrationTest {
                 values (?, 'it-tx-approver@example.com', 'IT2', 'PLANNER') returning app_user_id
                 """, Long.class, KEY + "-approver");
         UploadResponse uploaded = uploadService.upload(uploader,
-                new UploadCommand("a.xlsx", workbook(), ledger, template, "", null, null));
+                new UploadCommand("a.xlsx", write(uploads, workbook()), ledger, template, "", null, null));
         long version = uploaded.version().documentVersionId();
         long run = uploaded.parseRun().parseRunId();
         int rowVersion = uploaded.version().documentVersionRowVersion();
@@ -250,7 +260,7 @@ class UploadTransactionBoundaryIntegrationTest {
                 values (?, 'it-tx-exporter@example.com', 'IT3', 'PLANNER') returning app_user_id
                 """, Long.class, KEY + "-exporter");
         UploadResponse uploaded = uploadService.upload(uploader,
-                new UploadCommand("a.xlsx", workbook(), ledger, template, "", null, null));
+                new UploadCommand("a.xlsx", write(uploads, workbook()), ledger, template, "", null, null));
         long approval = reviewDecisionService.approve(uploaded.version().documentVersionId(),
                 uploaded.parseRun().parseRunId(), uploaded.version().documentVersionRowVersion(), approver)
                 .event().reviewEventId();
