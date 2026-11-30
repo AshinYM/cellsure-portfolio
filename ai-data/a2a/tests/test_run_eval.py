@@ -105,18 +105,22 @@ class RunCaseTest(unittest.TestCase):
         seen = {}
 
         async def fake_review(version, user, department, note, server, verbose):
-            from cellsure_ax import mcp_server, pending
+            from cellsure_ax import mcp_server
+            api = mcp_server.CellSureApi(user)
             seen.update(user=user, version=version, fake_be=mcp_server.CellSureApi.__class__.__name__,
-                        db=str(pending.DB_PATH), server=server is mcp_server.server)
+                        proposals=api.get("/agent-proposals"), server=server is mcp_server.server)
+            api.post("/agent-proposals", {"agent_proposal_kind": "REVIEW_DECISION", "agent_proposal_summary": "s",
+                                          "agent_proposal_proposed_by": "a", "agent_proposal_payload": {}})
             return {"answer": "권고: 반려", "trace": [proposed("propose_review_decision", {"decision": "REJECT"})]}
         with mock.patch("cellsure_ax.planner_agent.review", fake_review):
             r = asyncio.run(run_eval.run_case("review", REVIEW_CASE))
         self.assertTrue(r["correct"])
         self.assertEqual((seen["user"], seen["version"], seen["fake_be"], seen["server"]),
                          ("eval-planner", "5001", "FakeCellSure", True))
-        self.assertIn("pending.sqlite", seen["db"])
-        from cellsure_ax import pending
-        self.assertNotEqual(str(pending.DB_PATH), seen["db"])   # 사례가 끝나면 원래 확인 대기로 돌아간다
+        self.assertEqual(seen["proposals"], [])   # 사례마다 빈 확인 대기(가짜 BE)
+        with mock.patch("cellsure_ax.planner_agent.review", fake_review):
+            asyncio.run(run_eval.run_case("review", REVIEW_CASE))
+        self.assertEqual(seen["proposals"], [])   # 앞 사례의 제안이 다음 사례로 넘어가지 않는다
 
     def test_보완과_집계도_각자의_Agent로_돌린다(self):
         revise = mock.AsyncMock(return_value={"answer": "상태: 정보 필요", "status": "NEEDS_INPUT", "trace": []})

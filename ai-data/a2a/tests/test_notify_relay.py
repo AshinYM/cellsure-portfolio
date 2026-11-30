@@ -14,8 +14,9 @@ from cellsure_ax.cellsure_api import ApiError
 def item(nid="11", kind="PING", rv=2, org="조직Y", user="8", version="5101"):
     return {"notification_id": nid, "notification_kind": kind, "notification_status": "SENDING",
             "notification_attempt_count": 0, "notification_row_version": rv, "document_version_id": version,
-            "organization_name": org,
-            "recipient": {"app_user_id": user, "email": "dept.y@corp.example", "display_name": "부서Y 담당"}}
+            "organization_name": org, "agent_proposal_id": "41" if kind == "AGENT_PROPOSAL" else None,
+            "recipient": {"app_user_id": user, "email": "dept.y@corp.example", "display_name": "부서Y 담당",
+                          "push_tokens": []}}
 
 
 class FakeBe:
@@ -184,7 +185,7 @@ class RelayApiTest(unittest.TestCase):
             seen.append(req)
             return Resp()
 
-        with mock.patch.object(notify_relay, "urlopen", fake_urlopen):
+        with mock.patch("cellsure_ax.cellsure_api.urlopen", fake_urlopen):
             api = notify_relay.RelayApi("k", "http://be/api/v1/")
             api.outbox(5)
             api.delivery("11", {"result": "SENT", "notification_row_version": 2})

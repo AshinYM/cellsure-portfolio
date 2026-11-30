@@ -14,21 +14,23 @@ BE는 Ping·리마인드·반려 때 notifications에 PENDING만 기록한다(Gm
   - 보내기 실패·사용자 목록 조회 실패 → FAILED, 다시 보낸다(BE가 3회까지 5분 뒤)
 - 사내 알림 MCP에 닿지 않으면 결과를 남기지 않고 이번 주기를 멈춘다. BE가 5분 뒤 다시 내준다(시도 횟수를 쓰지 않는다)
 - 실패 사유는 MCP 오류 코드만 보낸다. 주소·이름·본문은 보내지 않는다(감사에는 비밀값·개인정보·금액 금지)
-- 문구·링크에 금액을 넣지 않는다. 링크는 CellSure 안 경로(/versions/{버전})만
+- 문구·링크에 금액을 넣지 않는다. 링크는 CellSure 안 경로(/versions/{버전}, 제안은 /agent?proposal={제안})만
+- 앱 푸시(20장, CELL-216): 받는 사람이 앱에 로그인해 기기를 등록했으면(BE가 recipient.push_tokens로 준다)
+  사내 알림을 보낸 뒤 같은 문구로 FCM 푸시도 보낸다. FCM_SERVICE_ACCOUNT가 없으면 끈다.
+  푸시는 덤이다. 실패해도 BE 결과는 사내 알림 기준이고, 중복 방지로 막힌 알림(DUPLICATE)은 푸시하지 않는다
 
 실행: python -m cellsure_ax.notify_relay [--once] [--interval 60]
-환경변수: CELLSURE_API, AX_RELAY_SERVICE_KEY(알림 전용 키), AX_NOTIFY_URL(예: http://127.0.0.1:8767/mcp)
+환경변수: CELLSURE_API, AX_RELAY_SERVICE_KEY(알림 전용 키), AX_NOTIFY_URL(예: http://127.0.0.1:8767/mcp),
+         FCM_SERVICE_ACCOUNT(선택, Firebase 서비스 계정 JSON 경로)
 """
 
 import argparse
 import asyncio
-import json
 import os
 import time
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.error import URLError
 
-from .cellsure_api import BASE_URL, ApiError
+from .cellsure_api import BASE_URL, ApiError, ServiceKeyApi
 
 AGENT_NAME = "notify-relay"
 TITLE_MAX = 80
@@ -41,7 +43,11 @@ NOTICES = {
                  "{org} 제출본의 갭 소명이 아직 끝나지 않았습니다. CellSure에서 확인하고 소명을 마무리해 주세요."),
     "REJECTED": ("REASON_REJECTED", "소명 반려 — {org}",
                  "경영기획이 {org} 제출본의 소명을 반려했습니다. CellSure에서 반려 사유를 확인하고 보완해 주세요."),
+    # 경영기획 수신은 버전이 없을 수 있다(회차 집계 제안). 그때 조직은 "전사"로 쓴다
+    "AGENT_PROPOSAL": ("AGENT_PROPOSAL", "확인할 게 있어요 — {org}",
+                       "Agent가 {org} 건의 확인을 요청했습니다. CellSure에서 근거를 보고 처리해 주세요."),
 }
+PUSH_TITLE = {"AGENT_PROPOSAL": "확인할 게 1건 있어요"}   # 앱 잠금 화면 제목(설계 M-06). 없으면 알림 제목
 SENT_STATUSES = {"SENT", "QUEUED", "DUPLICATE"}
 RETRYABLE_ERRORS = {"SEND_FAILED", "DIRECTORY_UNAVAILABLE", "NOTIFY_FAILED"}
 
@@ -50,35 +56,19 @@ class NotifyUnavailable(Exception):
     """사내 알림 MCP에 닿지 않았다. 결과를 남기지 않는다."""
 
 
-class RelayApi:
-    """알림 전용 서비스 키로 BE 알림 중계 두 경로만 부른다(API-NT-04·05). CSRF는 서비스 키 요청이라 필요 없다."""
+class RelayApi(ServiceKeyApi):
+    """알림 전용 서비스 키로 BE 알림 중계 두 경로만 부른다(API-NT-04·05)."""
 
     def __init__(self, service_key, base_url=BASE_URL, timeout=20):
         if not service_key:
             raise SystemExit("AX_RELAY_SERVICE_KEY(BE에 알림 전용으로 등록한 서비스 키)가 필요합니다.")
-        self.service_key, self.base_url, self.timeout = service_key, base_url.rstrip("/"), timeout
+        super().__init__(service_key, base_url, timeout)
 
     def outbox(self, limit=50):
         return self._send("GET", f"/notifications/outbox?limit={limit}")
 
     def delivery(self, notification_id, body):
         return self._send("POST", f"/notifications/{notification_id}/delivery", body)
-
-    def _send(self, method, path, body=None):
-        headers = {"X-Service-Key": self.service_key}
-        data = None
-        if body is not None:
-            data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
-        try:
-            with urlopen(Request(self.base_url + path, data=data, headers=headers, method=method),
-                         timeout=self.timeout) as r:
-                return json.load(r)["data"]
-        except HTTPError as e:
-            try:
-                err = json.loads(e.read())["error"]
-            except (ValueError, KeyError, TypeError):
-                err = {"code": "UNKNOWN", "message": ""}
-            raise ApiError(e.code, err.get("code"), err.get("message")) from None
 
 
 def notice_for(item):
@@ -87,10 +77,29 @@ def notice_for(item):
     if spec is None:
         return None
     kind, title, message = spec
-    org = item.get("organization_name") or "소속 조직"
+    org = item.get("organization_name") or ("전사" if item.get("agent_proposal_id") else "소속 조직")
+    link = (f"/agent?proposal={item['agent_proposal_id']}" if item.get("notification_kind") == "AGENT_PROPOSAL"
+            else f"/versions/{item['document_version_id']}")
     return {"recipient_user_id": str(item["recipient"]["app_user_id"]), "kind": kind,
-            "title": title.format(org=org)[:TITLE_MAX], "message": message.format(org=org),
-            "link_path": f"/versions/{item['document_version_id']}"}
+            "title": title.format(org=org)[:TITLE_MAX], "message": message.format(org=org), "link_path": link}
+
+
+def push_all(push, item, args, log=print):
+    """받는 사람의 앱 기기마다 푸시. 보낸 수. push가 없거나 기기가 없으면 0. 실패해도 예외를 올리지 않는다."""
+    tokens = (item.get("recipient") or {}).get("push_tokens") or []
+    if push is None or not tokens or args is None:
+        return 0
+    title = PUSH_TITLE.get(item["notification_kind"], args["title"])
+    data = {"link": args["link_path"], "notification_kind": item["notification_kind"],
+            "agent_proposal_id": item.get("agent_proposal_id"), "document_version_id": item.get("document_version_id")}
+    sent = 0
+    for token in tokens:
+        try:
+            push.send(token, title, args["message"], data)
+            sent += 1
+        except Exception as e:   # FcmError·연결 실패. 기기 토큰은 남기지 않는다
+            log(f"알림 {item['notification_id']} 푸시 실패: {e}")
+    return sent
 
 
 def result_for(item, out):
@@ -121,7 +130,7 @@ class McpNotify:
             raise NotifyUnavailable(type(e).__name__) from e
 
 
-def relay_once(api, notify, limit=50, log=print):
+def relay_once(api, notify, limit=50, log=print, push=None):
     """한 주기. 돌려주는 값은 {"SENT": n, "FAILED": n, "SKIPPED": n}. SKIPPED는 MCP에 닿지 않아 남겨 둔 건수다."""
     items = api.outbox(limit)
     counts = {"SENT": 0, "FAILED": 0, "SKIPPED": 0}
@@ -138,6 +147,10 @@ def relay_once(api, notify, limit=50, log=print):
                 log(f"사내 알림 MCP에 닿지 않음({e}). {counts['SKIPPED']}건은 5분 뒤 다시 가져간다")
                 break
         body = result_for(item, out)
+        if out.get("status") in ("SENT", "QUEUED"):
+            pushed = push_all(push, item, args, log)
+            if pushed:
+                log(f"알림 {item['notification_id']} 앱 푸시 {pushed}대")
         try:
             api.delivery(item["notification_id"], body)
         except ApiError as e:   # 409: 이미 다른 중계기가 다시 가져갔다. 그쪽 결과가 남는다
@@ -158,10 +171,12 @@ def main():
     a = p.parse_args()
     api = RelayApi(os.environ.get("AX_RELAY_SERVICE_KEY"), os.environ.get("CELLSURE_API", BASE_URL))
     notify = McpNotify(os.environ.get("AX_NOTIFY_URL"))
-    print(f"알림 중계기: BE {api.base_url}, 주기 {a.interval}초")
+    from .fcm import FcmSender
+    push = FcmSender.from_env()
+    print(f"알림 중계기: BE {api.base_url}, 주기 {a.interval}초, 앱 푸시 {'켬' if push else '끔(FCM_SERVICE_ACCOUNT 없음)'}")
     while True:
         try:
-            counts = relay_once(api, notify, a.limit)
+            counts = relay_once(api, notify, a.limit, push=push)
             if any(counts.values()):
                 print(f"이번 주기: {counts}")
         except (ApiError, URLError, OSError) as e:   # BE가 잠시 안 되면 다음 주기에 다시
