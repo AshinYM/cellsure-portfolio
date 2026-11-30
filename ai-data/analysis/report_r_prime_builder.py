@@ -527,9 +527,12 @@ def _validate_build_options(
     include_unapproved: bool,
     unapproved_reason: UnapprovedReason,
     enable_logic_defects: bool,
+    defect_model: str | None,
 ) -> frozenset[ApprovalStatus]:
     if not isinstance(enable_logic_defects, bool):
         raise TypeError(f"enable_logic_defects는 bool이어야 합니다: {enable_logic_defects!r}")
+    if defect_model is not None and not isinstance(defect_model, str):
+        raise TypeError(f"defect_model은 문자열 또는 None이어야 합니다: {defect_model!r}")
     return _validate_approval_policy(include_unapproved, unapproved_reason)
 
 
@@ -554,11 +557,10 @@ def build_report_r_prime(
 ) -> ReportRPrime:
     """단일 소명 건에 대해 F5 금액 정합성과 F6 일시/구조 감사를 통합한 리포트 R'를 조립한다.
 
-    전파 예외: `ValueError` (미승인 사유 위반·Structured Output 파싱 실패), `TypeError` (인자 타입 오류),
-    `LookupError` (대상 소명·당월 손익 누락), `LabelingProtocolError`, `LLMBudgetExceeded`,
-    `RuntimeError` (`enable_logic_defects=True` 시 LLM 안전 거부).
+    `enable_logic_defects=True`(기본) 시 결함 판정 실패는 Fail-Closed 전파(QnA에서는 오류 반환, 옵트아웃 가능).
+    전파 예외: `ValueError`·`TypeError`·`LookupError`·`LabelingProtocolError`·`LLMBudgetExceeded`·`RuntimeError`.
     """
-    allowed_statuses = _validate_build_options(include_unapproved, unapproved_reason, enable_logic_defects)
+    allowed_statuses = _validate_build_options(include_unapproved, unapproved_reason, enable_logic_defects, defect_model)
     target_pnl = _find_target_pnl(monthly_pnl, org_id=org_id, account_code=account_code, year_month=year_month)
     target_doc, stored_embedding, stored_nature = _resolve_target_doc(
         org_id=org_id, account_code=account_code, year_month=year_month, doc_id=doc_id,

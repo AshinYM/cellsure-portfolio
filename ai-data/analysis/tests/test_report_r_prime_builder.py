@@ -1254,9 +1254,9 @@ def test_build_report_r_prime_propagates_embedding_dimension_mismatch_error() ->
             year_month="2026-10",
             monthly_pnl=pnl_rows,
             llm_client=_make_mock_llm([
-            _single_slot_response(direction="INCREASE", impact_nature="일회성"),
-            _defect_judgment_response(),
-        ]),
+                _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+                _defect_judgment_response(),
+            ]),
             explanations=[target_doc, h1, h2],
             query_embedding=[1.0, 0.0, 0.0],
             history_embeddings={"DOC_H1": [1.0, 0.0], "DOC_H2": [1.0, 0.0]},
@@ -1347,6 +1347,20 @@ def test_build_report_r_prime_opt_out_logic_defects_calls_labeling_only() -> Non
             explanations=[target_doc],
             enable_logic_defects="yes",  # type: ignore[arg-type]
         )
+
+    # defect_model 타입 오류는 라벨링 LLM 호출 전에 Fail-Closed로 차단한다(호출 0회)
+    unused_llm = _make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")])
+    with pytest.raises(TypeError, match="defect_model"):
+        build_report_r_prime(
+            org_id="ORG_MKT",
+            account_code="OPEX_02",
+            year_month="2026-10",
+            monthly_pnl=pnl_rows,
+            llm_client=unused_llm,
+            explanations=[target_doc],
+            defect_model=123,  # type: ignore[arg-type]
+        )
+    assert unused_llm.usage_summary().calls == 0
 
 
 def test_build_report_r_prime_uses_separate_defect_llm_client_and_model(
@@ -1449,3 +1463,77 @@ def test_qna_reconcile_default_builder_surfaces_logic_defects_end_to_end() -> No
     assert len(result.evidence_docs) == 1
     assert any("구체화 요청" in s for s in result.evidence_docs[0].sentences)
     assert all(not _PLACEHOLDER_LEAK_RE.search(s) for s in result.evidence_docs[0].sentences)
+
+
+def test_build_report_r_prime_and_qna_fail_closed_on_logic_defect_errors() -> None:
+    """결함 판정 형식 오류(ValueError)·호출 상한 초과(LLMBudgetExceeded) 시 Fail-Closed 전파 및 QnA 오류 매핑."""
+    pnl_rows = [
+        _make_pnl_row(
+            org_id="ORG_01",
+            org_name="1사업부",
+            account_code="5200",
+            account_name="판촉비",
+            year_month="2026-09",
+            gap_amount=3_000_000,
+        ),
+    ]
+    doc = _make_doc(
+        "DOC-202609-ERR",
+        "신규 프로모션 집행으로 판촉비가 30억 증가했습니다.",
+        org_id="ORG_01",
+        org_name="1사업부",
+        account_code="5200",
+        year_month="2026-09",
+        gap_amount=3_000_000,
+        tags=["#일회성"],
+        approval_status=ApprovalStatus.APPROVED,
+    )
+
+    # 1) 라벨링 정상 + 결함 판정 스키마 파싱 오류 → build_report_r_prime는 ValueError 전파
+    with pytest.raises(ValueError):
+        build_report_r_prime(
+            org_id="ORG_01",
+            account_code="5200",
+            year_month="2026-09",
+            monthly_pnl=pnl_rows,
+            llm_client=_make_mock_llm([
+                _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+                {"bad": 1},
+            ]),
+            explanations=[doc],
+        )
+
+    # 2) 동일 실패가 QnA reconcile_explanation_and_classify에서는 R_PRIME_EXECUTION_ERROR로 매핑
+    qna_tools = build_qna_tools(
+        monthly_pnl=pnl_rows,
+        explanations=[doc],
+        llm_client=_make_mock_llm([
+            _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+            {"bad": 1},
+        ]),
+    )
+    ctx = QnARequestContext(
+        user_query="1사업부 2026-09 판촉비 소명 검증해줘",
+        allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="VER-202609-FINAL",
+    )
+    res = qna_tools["reconcile_explanation_and_classify"](
+        {"org_id": "ORG_01", "account_code": "5200", "year_month": "2026-09", "doc_id": "DOC-202609-ERR"},
+        ctx,
+    )
+    assert res.status is ToolStatus.TOOL_TIMEOUT_OR_ERROR
+    assert res.error_code == "R_PRIME_EXECUTION_ERROR"
+
+    # 3) max_calls=1 클라이언트: 라벨링 1회 후 결함 판정에서 LLMBudgetExceeded 전파
+    with pytest.raises(LLMBudgetExceeded):
+        build_report_r_prime(
+            org_id="ORG_01",
+            account_code="5200",
+            year_month="2026-09",
+            monthly_pnl=pnl_rows,
+            llm_client=_make_mock_llm(
+                [_single_slot_response(direction="INCREASE", impact_nature="일회성")],
+                max_calls=1,
+            ),
+            explanations=[doc],
+        )
