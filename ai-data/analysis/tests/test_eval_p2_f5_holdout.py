@@ -519,5 +519,6 @@ def test_기록된_F5_확인세트_1회_실행_결과_JSON의_무결성을_검�
 
     assert summary["accuracy_label"] == "17/18 (사전 고정 합격 기준 없음)"
     assert summary["holdout_consumed"] is True
+    assert summary["reverification_limitation"] == "H16 원인 수정 후 확인 세트 미재검증(개발 테스트로만 확인)"
     assert "F5-H16" in summary["failed_case_notes"]
     assert "OPENAI_API_KEY" not in raw and "sk-" not in raw

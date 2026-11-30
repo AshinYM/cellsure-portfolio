@@ -62,9 +62,10 @@
   "result_summary": {
     "accuracy_label": "17/18 (사전 고정 합격 기준 없음)",
     "holdout_consumed": true,
+    "reverification_limitation": "H16 원인 수정 후 확인 세트 미재검증(개발 테스트로만 확인)",
     "failed_case_notes": {
       "F5-H16": "labeling.py 프롬프트가 명시 부호를 따르게 해서, +15억 절감처럼 부호와 방향 단어가 어긋나도 충돌로 차단하지 못함 (담당 B 후속 수정 예정)"
     },
-    "next_action": "담당 B가 labeling.py에서 명시 부호와 방향 단어를 Python으로 직접 대조하도록 수정 예정이며, 프롬프트 SHA가 변경되므로 효과 확인은 새 확인 세트로 별도 진행"
+    "next_action": "담당 B가 labeling.py 프롬프트 변경 없이(EXPECTED_LABELING_PROMPT_SHA256 유지) 명시 부호와 방향 단어를 Python으로 직접 대조하도록 수정 예정이며, 기존 확인 세트는 소진되어 개발 테스트로만 확인하고 일정 여유 시 새 확인 세트 별도 검토"
   }
 }
