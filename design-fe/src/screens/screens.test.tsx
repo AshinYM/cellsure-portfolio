@@ -720,7 +720,7 @@ test('Google로 로그인은 백엔드의 로그인 시작 주소로 간다', as
   localStorage.setItem(MOCK_USER_KEY, 'nobody')
   render(<SessionProvider><p>업무 화면</p></SessionProvider>)
 
-  expect((await screen.findByRole('link', { name: 'Google로 로그인' })).getAttribute('href')).toBe('/api/v1/auth/google')
+  expect((await screen.findByRole('link', { name: 'Google로 로그인' })).getAttribute('href')).toBe('/api/v1/auth/google?return_to=%2F')
   expect(screen.queryByLabelText('목 사용자 전환')).toBeNull()
 })
 

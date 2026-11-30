@@ -44,7 +44,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from .guardrails import quoted_data
-from .spend import SpendLimit
+from .spend import SpendLimit, estimate_tokens
 
 ALIASES = {"ax-default"}
 LOG_PATH = Path(os.environ.get("AX_GATEWAY_LOG", Path(__file__).resolve().parent.parent / "var" / "gateway.jsonl"))
@@ -175,7 +175,7 @@ class Gateway:
         result = await self.call(upstream, payload, client)
         if len(result) == 3:
             status, code, message = result
-            headers = {"x-should-retry": "false"} if code in ("budget_exceeded", "pricing_not_configured") else None
+            headers = {"x-should-retry": "false"} if code in ("budget_exceeded", "pricing_not_configured", "request_exceeds_tpm") else None
             return self._error(status, code, message, client, data_class, headers)
         status, response = result
         usage = response.get("usage") or {}
@@ -189,16 +189,18 @@ class Gateway:
     async def call(self, upstream, payload, client):
         if self.budget is None:
             return await self.forward(upstream, payload)
-        # shortcut: UTF-8 크기로 입력 토큰을 보수적으로 추정한다. 모델 토크나이저 도입 시 교체한다.
-        estimate = len(json.dumps(payload, ensure_ascii=False).encode())
         async with self.budget.lock:
-            rejected = self.budget.check(upstream.model, estimate)
+            rejected = self.budget.check(upstream.model, estimate_tokens(payload))
             if rejected:
                 return rejected
-            status, response = await self.forward(upstream, payload)
-            if usage := response.get("usage"):
-                self.budget.record(upstream.model, client.get("agent") or "unknown", usage)
-            return status, response
+        status, response = await self.forward(upstream, payload)
+        if usage := response.get("usage"):
+            async with self.budget.lock:
+                try:
+                    self.budget.record(upstream.model, client.get("agent") or "unknown", usage)
+                except Exception as error:
+                    obs.log("gateway", "spend_record_failed", level="error", error=type(error).__name__)
+        return status, response
 
     async def _forward_http(self, upstream: Upstream, payload):
         async with httpx2.AsyncClient(timeout=120, **netconf.httpx_kwargs()) as http:

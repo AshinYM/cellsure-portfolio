@@ -166,6 +166,17 @@ class SecurityIntegrationTest {
         assertThat(session.isInvalid()).isFalse();
     }
 
+    @Test
+    void Google로_이동하기_전에_검증한_복귀_경로를_세션에_보관한다() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        mockMvc.perform(get("/api/v1/auth/google").session(session).param("return_to", "/agent?proposal=42"))
+                .andExpect(status().isFound());
+        assertThat(session.getAttribute("cellsure.web-login-target")).isEqualTo("/agent?proposal=42");
+        mockMvc.perform(get("/api/v1/auth/google").session(session).param("return_to", "//evil.example"))
+                .andExpect(status().isFound());
+        assertThat(session.getAttribute("cellsure.web-login-target")).isEqualTo("/");
+    }
+
     private long insertUser(String subject, String role) {
         return jdbc.queryForObject("""
                 insert into app_users (app_user_oauth_subject, app_user_email, app_user_display_name, app_user_role)
