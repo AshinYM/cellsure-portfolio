@@ -96,6 +96,15 @@ class NotificationServiceTest {
         assertThat(service.request(TARGET, NotificationKind.REJECTED, 8L, 600L, null, NOW).created()).isTrue();
     }
 
+    @Test
+    void 키_덧붙임이_다르면_같은_종류라도_다른_알림이다() {
+        given(notificationRepository.findByIdempotencyKeyIn(
+                List.of("23:7:REMINDER:BEFORE_DUE", "23:9:REMINDER:BEFORE_DUE"))).willReturn(List.of());
+
+        assertThat(service.request(TARGET, NotificationKind.REMINDER, ":BEFORE_DUE", null, null, null, NOW).created())
+                .isTrue();
+    }
+
     private static OrganizationMember member(long id, long appUserId, MemberResponsibility responsibility) {
         OrganizationMember member = OrganizationMember.create(5L, appUserId, responsibility, true, NOW);
         ReflectionTestUtils.setField(member, "id", id);

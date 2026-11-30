@@ -13,6 +13,9 @@
 -- CellSure ERD — PostgreSQL DDL (논리 설계 검증용)
 -- 원본: 04_ERD/CellSure_ERD 'Mermaid 전체 ERD' (11/9 기준, 32개 테이블)
 -- 기준: 같은 문서 'DDL에 포함한 것과 별도 구현'
+-- 운영 스키마는 be/cellsure/src/main/resources/db/migration/의 Flyway V1~V5를 따른다.
+-- V5__mobile_and_agent_messages.sql(CELL-216)의 모바일·대화 4테이블은 CellSure_ERD의 V5 확장과 마이그레이션을 참조한다.
+-- V3__agent_proposals.sql(CELL-200)이 33번째 테이블을 정의한다. 이 설계 검증용 DDL은 기존 32개 테이블 기준이다.
 --   포함: 단일 PK, FK, 복합 UNIQUE, 중복 경로 복합 FK 3종, 자기 참조 금지,
 --         행 내부 CHECK(기간·인식 수·갭 종류·검색 출처 조합·반려 사유), FK 인덱스
 --   미포함(서비스 계층): 원장·양식 소유 범위, 계보 순환, 승인/철회 트랜잭션,

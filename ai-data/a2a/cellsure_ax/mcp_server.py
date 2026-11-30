@@ -21,6 +21,8 @@
 """
 
 import argparse
+import contextlib
+import contextvars
 import functools
 import os
 import re
@@ -33,8 +35,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import intranet_auth, pending, tools
-from .cellsure_api import ApiError, CellSureApi
+from . import intranet_auth, obs, pending, tools
+from .cellsure_api import BASE_URL, ApiError, CellSureApi
 from .guardrails import ITEM_CUES, missing_gap_amounts, squash
 
 USER_HEADER = "x-cellsure-user"
@@ -60,9 +62,24 @@ AUTH: intranet_auth.IntranetAuth | None = None
 AUDIT = False
 
 
+# 같은 프로세스에서 이 서버에 붙는 실행 요청 워커가 지금 대신하는 사람(PingPong F1). 네트워크로 열린 서버에는 쓰지 않는다
+_ACTING_USER: contextvars.ContextVar[str | None] = contextvars.ContextVar("cellsure_acting_user", default=None)
+
+
+@contextlib.contextmanager
+def acting_as(user_id):
+    """이 블록 안에서 도구를 부르면 user_id의 권한으로 BE를 부른다(개발 모드 서버, 프로세스 안 연결 전용).
+    사내 모드(AUTH)에서는 무시된다. 토큰이 말하는 사람만 믿는 규칙은 그대로다."""
+    token = _ACTING_USER.set(str(user_id))
+    try:
+        yield
+    finally:
+        _ACTING_USER.reset(token)
+
+
 def _user_id(ctx: Context):
     if AUTH is None:
-        return _header(ctx, USER_HEADER) or os.environ.get("CELLSURE_USER_ID")
+        return _header(ctx, USER_HEADER) or _ACTING_USER.get() or os.environ.get("CELLSURE_USER_ID")
     token = get_access_token()
     if token is None:
         raise ToolError("인증되지 않은 요청입니다.")
@@ -96,26 +113,32 @@ def _tool(annotations):
     def deco(fn):
         @functools.wraps(fn)
         def wrapped(*args, **kwargs):
-            if not AUDIT:
-                return fn(*args, **kwargs)
             ctx = next((v for v in (*args, *kwargs.values()) if isinstance(v, Context)), None)
-            started, outcome, user = time.monotonic(), "ok", None
-            try:
-                user = _user_id(ctx)
-                result = fn(*args, **kwargs)
-                if isinstance(result, dict) and "error" in result:
-                    outcome = result["error"]
-                return result
-            except ToolError:
-                outcome = "REFUSED"
-                raise
-            except Exception:
-                outcome = "FAILED"
-                raise
-            finally:
-                intranet_auth.audit(user, _agent(ctx), fn.__name__, outcome, time.monotonic() - started)
+            # 호출한 Agent의 trace_id를 이어받는다(C9). BE 호출 헤더와 로그에 같은 ID가 남는다
+            with obs.trace(obs.clean_trace_id(_header(ctx, "x-trace-id")) if ctx else None):
+                return _audited(fn, ctx, args, kwargs)
         return server.tool(annotations=annotations)(wrapped)
     return deco
+
+
+def _audited(fn, ctx, args, kwargs):
+    if not AUDIT:
+        return fn(*args, **kwargs)
+    started, outcome, user = time.monotonic(), "ok", None
+    try:
+        user = _user_id(ctx)
+        result = fn(*args, **kwargs)
+        if isinstance(result, dict) and "error" in result:
+            outcome = result["error"]
+        return result
+    except ToolError:
+        outcome = "REFUSED"
+        raise
+    except Exception:
+        outcome = "FAILED"
+        raise
+    finally:
+        intranet_auth.audit(user, _agent(ctx), fn.__name__, outcome, time.monotonic() - started)
 
 
 def _call(fn, ctx, **kwargs):
@@ -190,8 +213,8 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
     # 만들지 않는다. 이미 쓴 소명에 연결된 갭은 채운 것으로 본다.
     try:
         covered = {str(c) for r in tools.get_reasons(api, document_version_id) for c in r["gap_cell_ids"] if c}
-    except ApiError:
-        covered = set()
+    except ApiError as error:
+        return {"error": error.code, "message": error.message}
     missing = [g for g in gaps["gaps"] if g["gap_cell_id"] not in set(map(str, gap_cell_ids)) | covered]
     if missing:
         return {"error": "REASON_INCOMPLETE",
@@ -428,7 +451,8 @@ def main():
         return
     intranet_auth.check_bind(a.host, mode)
     configure(mode)
-    server.run("streamable-http", host=a.host, port=a.port)
+    # 준비 확인은 BE에 TCP로 닿는지만 본다(요청을 보내지 않는다). /healthz·/readyz는 인증 없이 열린다
+    obs.serve_mcp(server, "cellsure-mcp", a.host, a.port, {"be": obs.tcp_check(os.environ.get("CELLSURE_API", BASE_URL))})
 
 
 if __name__ == "__main__":

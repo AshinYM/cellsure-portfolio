@@ -5,15 +5,18 @@ export const API_BASE = '/api/v1'
 export class ApiError extends Error {
   readonly code: string
   readonly status: number
-  /** 위치·누락 항목이 있는 오류(UPLOAD_BLOCKED·REASON_INCOMPLETE)의 error.details. 없으면 빈 목록 */
+  /** 오류 상세 목록. 없으면 빈 목록 */
   readonly details: readonly unknown[]
+  /** 같은 코드 안의 세부 이유(error.details[0].reason, 예: 마감 회차의 CYCLE_CLOSED). 없으면 null */
+  readonly reason: string | null
 
-  constructor(code: string, message: string, status: number, details: readonly unknown[] = []) {
+  constructor(code: string, message: string, status: number, details: readonly unknown[] = [], reason: string | null = null) {
     super(message)
     this.name = 'ApiError'
     this.code = code
     this.status = status
     this.details = details
+    this.reason = reason
   }
 }
 
@@ -49,8 +52,10 @@ async function toError(response: Response): Promise<ApiError> {
   const fallback = FALLBACK[response.status] ?? '요청을 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.'
   try {
     const envelope = (await response.json()) as Partial<ErrorEnvelope>
-    const details = envelope.error?.details
-    return new ApiError(envelope.error?.code ?? 'UNKNOWN', envelope.error?.message || fallback, response.status, Array.isArray(details) ? details : [])
+    const details = Array.isArray(envelope.error?.details) ? envelope.error.details : []
+    const first: unknown = details[0]
+    const reason = first && typeof first === 'object' && 'reason' in first ? first.reason : null
+    return new ApiError(envelope.error?.code ?? 'UNKNOWN', envelope.error?.message || fallback, response.status, details, typeof reason === 'string' ? reason : null)
   } catch {
     return new ApiError('UNKNOWN', fallback, response.status)
   }

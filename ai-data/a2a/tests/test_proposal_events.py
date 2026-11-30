@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.error import URLError
 
-from cellsure_ax import proposal_events as pe
+from cellsure_ax import proposal_events as pe, store
 from cellsure_ax.cellsure_api import ApiError
 
 T0 = datetime(2026, 11, 26, 5, 0, tzinfo=timezone.utc)
@@ -51,10 +51,12 @@ class Senders(dict):
 
 class FollowTest(unittest.TestCase):
 
+    now = T0 + timedelta(hours=1)
+
     def run_once(self, events, state=None, answers=None, limit=100):
         be, senders, logs = FakeBe(events), Senders(answers), []
         state = state or pe.State(T0 - timedelta(hours=1))
-        counts = pe.follow_once(be, state, senders, limit=limit, log=logs.append)
+        counts = pe.follow_once(be, state, senders, limit=limit, log=logs.append, now=lambda: self.now)
         return be, senders, state, counts, logs
 
     def test_확정된_제출_반려_보류만_후속을_보낸다(self):
@@ -67,7 +69,7 @@ class FollowTest(unittest.TestCase):
         _, senders, state, counts, _ = self.run_once(events)
 
         self.assertEqual(senders.calls, [("REASON_SUBMITTED", "1"), ("REASON_REJECTED", "2"), ("AGGREGATE_HOLD", "3")])
-        self.assertEqual(counts, {"SENT": 3, "NOTHING": 4, "UNDELIVERABLE": 0, "WAITING": 0})
+        self.assertEqual(counts, {"SENT": 3, "NOTHING": 4, "UNDELIVERABLE": 0, "WAITING": 0, "DEAD": 0})
         self.assertEqual(state.cursor, T0 + timedelta(seconds=6))
 
     def test_겹쳐_묻고_이미_처리한_것은_다시_보내지_않는다(self):
@@ -81,17 +83,61 @@ class FollowTest(unittest.TestCase):
         self.assertEqual(senders.calls, [("REASON_SUBMITTED", "2")])
         self.assertEqual(state.cursor, T0)   # 커서는 뒤로 가지 않는다
 
-    def test_상대에_닿지_않으면_그_이벤트에서_멈추고_다음_주기에_다시(self):
+    def test_한_건이_실패해도_뒤의_이벤트는_계속_보낸다(self):
         events = [event(1), event(2, at=T0 + timedelta(seconds=1)), event(3, at=T0 + timedelta(seconds=2))]
         _, senders, state, counts, logs = self.run_once(events, answers={"2": pe.FollowUpUnavailable("ConnectError")})
 
-        self.assertEqual(senders.calls, [("REASON_SUBMITTED", "1"), ("REASON_SUBMITTED", "2")])
-        self.assertEqual(counts["WAITING"], 2)
-        self.assertEqual((state.cursor, set(state.seen)), (T0, {"1"}))
-        self.assertIn("다음 주기", logs[-1])
+        self.assertEqual([c[1] for c in senders.calls], ["1", "2", "3"])        # 2번이 막지 않는다
+        self.assertEqual((counts["SENT"], counts["WAITING"]), (2, 1))
+        self.assertEqual(state.cursor, T0 + timedelta(seconds=2))               # 커서는 앞으로 간다
+        self.assertEqual(set(state.retry), {"2"})                                # 실패한 것만 다시 할 목록에
+        self.assertEqual(state.retry["2"]["attempts"], 1)
+        self.assertIn("다시 시도", logs[1])
 
-        _, senders, _, counts, _ = self.run_once(events, state)
-        self.assertEqual(senders.calls, [("REASON_SUBMITTED", "2"), ("REASON_SUBMITTED", "3")])
+    def test_실패한_건은_기다린_뒤_다시_보내고_성공하면_목록에서_뺀다(self):
+        events = [event(1)]
+        _, senders, state, _, _ = self.run_once(events, answers={"1": pe.FollowUpUnavailable("x")})
+        senders.answers.clear()
+
+        self.now = T0 + timedelta(hours=1, seconds=10)      # 아직 기다리는 중
+        _, again, state, counts, _ = self.run_once([], state)
+        self.assertEqual((again.calls, counts["SENT"]), ([], 0))
+
+        self.now = T0 + timedelta(hours=1, minutes=5)       # 기다림이 끝났다
+        _, again, state, counts, _ = self.run_once([], state)
+        self.assertEqual((again.calls, counts["SENT"], state.retry), ([("REASON_SUBMITTED", "1")], 1, {}))
+
+    def test_계속_실패하면_횟수와_사유를_남기고_dead_letter로_옮긴다(self):
+        db = store.Db(store.MEMORY)
+        state = pe.State(T0 - timedelta(hours=1), db=db)
+        answers = {"1": pe.FollowUpUnavailable("ConnectError")}
+        counts = None
+        for i in range(pe.MAX_ATTEMPTS):
+            self.now = T0 + timedelta(days=i)
+            _, _, state, counts, logs = self.run_once([event(1)] if i == 0 else [], state, answers)
+        self.assertEqual(counts["DEAD"], 1)
+        self.assertEqual(state.retry, {})
+        dead = db.dead_letters(pe.SERVICE)
+        self.assertEqual([(d["ref"], d["kind"], d["attempts"], d["reason"]) for d in dead],
+                         [("proposal:1", "REASON_SUBMITTED", pe.MAX_ATTEMPTS, "ConnectError")])
+        # 죽은 건은 겹쳐 묻는 구간에 다시 와도 되살아나지 않는다
+        self.now += timedelta(minutes=1)
+        _, senders, _, _, _ = self.run_once([event(1)], state)
+        self.assertEqual(senders.calls, [])
+
+    def test_예상하지_못한_오류도_그_건만_격리한다(self):
+        events = [event(1), event(2, at=T0 + timedelta(seconds=1))]
+        _, senders, state, counts, _ = self.run_once(events, answers={"1": KeyError("owner")})
+        self.assertEqual((counts["SENT"], counts["WAITING"], list(state.retry)), (1, 1, ["1"]))
+        self.assertEqual(state.retry["1"]["reason"], "KeyError")
+
+    def test_재시작해도_다시_할_목록과_커서가_남는다(self):
+        db = store.Db(store.MEMORY)
+        state = pe.State(T0 - timedelta(hours=1), db=db)
+        _, _, state, _, _ = self.run_once([event(1)], state, {"1": pe.FollowUpUnavailable("x")})
+        state.save()
+        reloaded = pe.State.load(db)
+        self.assertEqual((reloaded.cursor, list(reloaded.retry)), (T0, ["1"]))
 
     def test_보낼_곳이_없으면_남기고_넘어간다(self):
         events = [event(1), event(2, at=T0 + timedelta(seconds=1))]
@@ -146,6 +192,28 @@ class RunFollowUpTest(unittest.TestCase):
         hold.assert_not_called()
         self.assertIn("없어", note)
 
+    def test_집계_확정은_회차를_마감하므로_부서에_알리지_않고_보류만_알린다(self):
+        # BE 계약 3.2: CONFIRM = 실제 마감(결과에 collection_cycle_status=CLOSED). 막는 대상이 없으니 부서가 할 일이 없다
+        closed = event(5, "AGGREGATE_DECISION", decision="CONFIRM", collection_cycle_status="CLOSED")
+        self.assertIsNone(pe.follow_up_for(closed))
+        self.assertIsNone(pe.follow_up_for(event(5, "AGGREGATE_DECISION", decision="CONFIRM")))
+        self.assertEqual(pe.follow_up_for(event(3, "AGGREGATE_DECISION", decision="HOLD")), "AGGREGATE_HOLD")
+        self.assertEqual(pe.follow_up_for(event(3, "AGGREGATE_DECISION", decision="HOLD", collection_cycle_status="OPEN")),
+                         "AGGREGATE_HOLD")
+
+    def test_확정_이벤트에_마감이_보이면_보류_알림도_보내지_않는다(self):
+        late = event(3, "AGGREGATE_DECISION", decision="HOLD", collection_cycle_status="CLOSED")
+        self.assertIsNone(pe.follow_up_for(late))   # 보류 뒤 곧바로 마감됐다면 부서가 올릴 파일은 없다
+
+    def test_보내기_직전에_회차가_마감돼_있으면_보류_알림을_보내지_않는다(self):
+        review = {"cycle_status": "CLOSED",
+                  "blockers": [{"ledger_id": "1330", "ledger_name": "원장A", "state": "NOT_SUBMITTED"}]}
+        with mock.patch("cellsure_ax.tools.get_cycle_review", return_value=review), \
+                mock.patch("cellsure_ax.planner_notify.notify_aggregate_hold") as hold:
+            note = pe.send_hold(event(3, "AGGREGATE_DECISION", decision="HOLD"), api_factory=lambda user: "api")
+        hold.assert_not_called()
+        self.assertIn("마감", note)
+
     def test_제출은_주인으로_부서를_찾아_경영기획에_알린다(self):
         with mock.patch("cellsure_ax.dept_notify.notify_reason_submitted",
                         return_value={"id": "abcdef0123"}) as notify:
@@ -157,15 +225,15 @@ class StateTest(unittest.TestCase):
 
     def test_처음이면_지금부터_저장하면_다시_읽는다(self):
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "var" / "ev.json"
-            state = pe.State.load(path)
+            db = store.Db(str(Path(d) / "var" / "ax.db"))
+            state = pe.State.load(db)
             self.assertLess(datetime.now(timezone.utc) - state.cursor, timedelta(minutes=1))
             later = state.cursor + timedelta(seconds=5)
             state.done(event(5, at=later))
             state.save()
-            again = pe.State.load(path)
+            again = pe.State.load(store.Db(str(Path(d) / "var" / "ax.db")))   # 재시작
             self.assertEqual((again.cursor, again.seen), (later, {"5": later.isoformat()}))
-            self.assertEqual(pe.State.load(path, since=T0 - timedelta(days=1)).cursor, T0 - timedelta(days=1))
+            self.assertEqual(pe.State.load(db, since=T0 - timedelta(days=1)).cursor, T0 - timedelta(days=1))
 
 
 class EventsApiTest(unittest.TestCase):

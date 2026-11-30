@@ -261,3 +261,147 @@
 - 해결방법 제안: ① BE가 FE 키 `remind_after_days`를 읽도록 맞춤(DB에 이미 그 키로 저장됨, OpenAPI는 키 미정) ② FE가 BE 키로 저장하도록 바꿈. ①을 선택. 스케줄러 켜기는 Infra에 배포 환경변수 요청
 - 실제 해결방법: `ReminderRule`의 키를 `remind_after_days`로 변경. `remind_before_due_days`는 원래 일치. 스케줄러 설정은 Infra 요청(코드 변경 없음)
 - 검증 결과: `ReminderRuleTest`·`ReminderServiceTest`를 FE 키로 바꿔 4건 실패(RED) 확인 후 수정해 통과. `./gradlew test` 567건 실패 0. 배포 환경에서 스케줄러를 켠 뒤 실제 REMINDER 기록은 아직 확인하지 않음
+
+## 2026-11-27 · BE · 업로드가 엑셀 해석·원본 저장 동안 원장 잠금을 잡고 있음
+- 관련 ID: API-UP-03, FN-UP-01·05, FR-M2-01~04, ERD README 9장(원장 단위 잠금), CELL-210
+- 발생 현상: 업로드 트랜잭션이 원장 행을 `SELECT … FOR UPDATE`로 잠근 뒤 엑셀 해석(POI)까지 하고, 원본 저장(S3)도 같은 트랜잭션 안에서 함. 합성 S02 첨부1 파일(약 630KB) 10건 측정에서 원장 잠금 유지가 평균 364ms로 업로드 전체(372ms)와 거의 같음. 그동안 같은 원장의 승인·반려·다른 업로드가 기다리고 DB 연결도 붙잡힘
+- 대상: `UploadService.acceptInTransaction`, `WorkbookLoadService`
+- 목적: 업로드 한 건을 원자적으로 적재하되 잠금 구간은 DB 쓰기로만 한정
+- 원래 의도한 결과: 해석·S3 전송은 잠금 밖, 파일·버전·적재·감사 기록은 한 트랜잭션으로 함께 커밋
+- 해결방법 제안: `WorkbookLoadService`를 해석(`prepare`, 읽기만)과 적재(`store`, 트랜잭션)로 나누고, 업로드는 해석 → S3 저장 → 트랜잭션(파일·버전·적재·감사) 순서로 실행. 기존 `load`는 두 단계를 이어 부르도록 남겨 다른 호출부를 유지
+- 실제 해결방법: 제안대로 구현. 형식 오류(UPLOAD_BLOCKED)·해석 불가 파일은 이제 원본을 저장하기 전에 끝남. 트랜잭션 실패 시 저장한 원본을 지우는 동작은 유지
+- 검증 결과: `UploadTransactionBoundaryIntegrationTest.엑셀_해석과_원본_저장은_원장을_잠그는_업로드_트랜잭션_밖에서_한다` RED(두 단계 모두 트랜잭션 안) 확인 후 통과. 같은 S02 파일 10건 재측정 원장 잠금 유지 평균 364ms → 98ms(-73%), 업로드 전체 372ms → 383ms(측정 오차 범위). `./gradlew test` 597건 실패 0·9건 건너뜀
+
+## 2026-11-27 · BE · 원본 내려받기가 S3를 읽는 동안 DB 연결을 붙잡음
+- 관련 ID: API-SY-03, FR-M8-05, CELL-210
+- 발생 현상: `GET /api/v1/versions/{id}/source`가 S3에서 파일을 읽는 동안 Hikari 활성 연결이 1개. 원인 두 가지: ① `SourceService` 클래스 전체에 `@Transactional(readOnly = true)` ② `spring.jpa.open-in-view` 기본값(켜짐)으로 요청 끝까지 연결 유지. S3가 느리면 동시 내려받기 몇 건으로 연결 풀(기본 10개)이 바닥나 다른 API까지 멈출 수 있음
+- 대상: `SourceService`, `application.yaml`
+- 목적: 권한 확인과 메타데이터 조회만 DB를 쓰고, 파일 전송은 연결 없이 하기
+- 원래 의도한 결과: S3 읽기 중 활성 DB 연결 0
+- 해결방법 제안: `SourceService`의 클래스 단위 트랜잭션 제거(읽는 버전·파일 행은 바뀌지 않아 묶을 필요 없음), `open-in-view: false`(엔티티에 지연 로딩 연관관계가 없어 영향 없음)
+- 실제 해결방법: 제안대로 둘 다 적용. 트랜잭션만 빼고 open-in-view를 켜 두면 여전히 연결 1개를 붙잡는 것을 확인해 둘 다 필요함을 확인
+- 검증 결과: `UploadTransactionBoundaryIntegrationTest.원본을_읽는_동안에는_DB_연결을_붙잡지_않는다` RED(활성 1) 확인 후 통과. `SPRING_JPA_OPEN_IN_VIEW=true`로 다시 돌리면 실패하는 것도 확인. `./gradlew test` 597건 실패 0
+
+## 2026-11-27 · BE · 제출 현황 조회가 제출 대상마다 소명·갭을 따로 조회(N+1)
+- 관련 ID: API-CY-04(제출 현황), UI-08, CELL-210
+- 발생 현상: `SubmissionService.list`가 대상마다 현재 버전의 소명·최근 파싱 실행·갭 비교·갭 셀을 각각 조회. 합성 데이터에서 대상 1개 SQL 11개, 3개 19개(대상당 4개씩 증가). 회차 대상 60개면 약 247개
+- 대상: `SubmissionService.assemble`, `ParsedDataQueryRepository`, `GapReasonRepository`, `GapComparisonRepository`
+- 목적: 대상 수와 무관하게 정해진 횟수로 제출 현황을 조립
+- 원래 의도한 결과: 대상이 늘어도 SQL 수가 같음. 응답 내용·순서는 기존과 같음
+- 해결방법 제안: 현재 버전 ID를 모아 소명·최근 성공 실행(`distinct on`)·갭 비교·갭 셀을 한 번씩 묶어 조회하고 버전별로 나눔
+- 실제 해결방법: 제안대로 구현. 묶음 조회 메서드 3개 추가(`findByDocumentVersionIdInOrderByIdAsc`, `findLatestSucceededParseRunIds`, `findByCurrentParseRunIdInOrderByIdAsc`). 상태 필터로 빠지는 대상의 소명·갭은 조회하지 않음
+- 검증 결과: `SubmissionQueryCountIntegrationTest`(시험용 SQL 계수기 `SqlStatementCounter`) RED(11 대 19) 확인 후 통과(11 대 11). 기존 `SubmissionServiceTest`·`UploadIntegrationTest` 통과. `./gradlew test` 597건 실패 0
+
+## 2026-11-27 · BE · 업로드 뒤 갭 계산이 예상 못 한 오류로 실패하면 원인이 로그에 남지 않음
+- 관련 ID: API-UP-03, FN-GA-01, CELL-210
+- 발생 현상: 갭 계산 실패를 모두 `log.warn("… 원인={}", e.getMessage())`로만 남겨 NPE 같은 오류는 `원인=null`이 되고 예외 종류·스택이 사라짐
+- 대상: `UploadService.calculateGaps`
+- 목적: 업로드는 성공으로 두되, 갭 계산 실패 원인을 운영 로그로 추적
+- 원래 의도한 결과: 업무 예외(갭 기준 없음 등)는 안내문만, 그 밖의 예외는 종류와 스택까지 로그에 남음
+- 해결방법 제안: `BusinessException`과 그 밖의 `RuntimeException`을 나눠 잡고, 후자는 예외 객체를 함께 `log.error`
+- 실제 해결방법: 제안대로 구현. 업로드 성공 처리는 그대로
+- 검증 결과: `UploadServiceTest.갭_계산이_예상하지_못한_오류로_실패하면_예외_종류와_스택을_로그에_남기고_업로드는_성공한다` RED 확인 후 통과. `./gradlew test` 597건 실패 0
+
+## 2026-11-27 · BE · 로컬 저장소가 모든 읽기 실패를 "원본 파일 없음(404)"으로 숨김
+- 관련 ID: API-SY-03, FR-M8-05, CELL-215
+- 발생 현상: `LocalFileStorage.open`이 `IOException`을 모두 `NOT_FOUND`("원본 파일이 없습니다.")로 바꿨다. 파일은 있는데 권한 등으로 읽지 못해도 사용자에게 404가 가고, 서버 로그에는 원인이 남지 않았다
+- 대상: `LocalFileStorage.open`
+- 목적: 원본이 없을 때와 읽기 자체가 실패했을 때를 구분해 운영에서 원인을 찾을 수 있게 하기
+- 원래 의도한 결과: 파일이 없으면 404, 그 밖의 읽기 실패는 원인을 담은 서버 오류(500, 처리기에서 스택 로그)
+- 해결방법 제안: `NoSuchFileException`만 404로, 나머지 `IOException`은 `UncheckedIOException`으로 원인과 함께 올림(저장·삭제와 같은 방식)
+- 실제 해결방법: 제안대로 구현
+- 검증 결과: `LocalFileStorageTest`에 없는 파일 404·읽기 권한 없는 파일(root가 아닐 때) 시험 추가, 후자는 수정 전 RED 확인 후 GREEN. `./gradlew test` 642건 실패 0·9건 건너뜀
+
+## 2026-11-27 · BE · 승인본 내려받기에서 원본을 못 열면 원인이 사라짐
+- 관련 ID: API-AG-08, CELL-215
+- 발생 현상: `ApprovedWorkbookWriter.open`이 `IOException`·`RuntimeException`을 잡아 `PROCESSING_FAILED`로 바꾸면서 예외를 버리고 로그도 남기지 않았다. 내려받기가 실패해도 왜 실패했는지 알 수 없었다
+- 대상: `ApprovedWorkbookWriter.open`
+- 목적: 사용자에게는 처리 실패만 알리고, 원인은 서버 로그로 추적
+- 원래 의도한 결과: 응답은 그대로(422 PROCESSING_FAILED), 서버 로그에 예외 종류·스택
+- 해결방법 제안: 업무 예외로 바꾸기 전에 `log.error(..., e)`로 원인을 남김(원본 바이트 내용은 남기지 않고 크기만)
+- 실제 해결방법: 제안대로 구현
+- 검증 결과: `ApprovedWorkbookWriterTest`에 xlsx가 아닌 원본 시험 추가(OutputCapture로 로그 확인), RED 확인 후 GREEN. `./gradlew test` 642건 실패 0
+
+## 2026-11-27 · BE · 승인본 내려받기가 S3 원본 읽기·엑셀 생성 동안 DB 연결을 붙잡음
+- 관련 ID: API-AG-08, FR-M4-05, CELL-215
+- 발생 현상: `ExportService` 클래스 전체에 `@Transactional`이 걸려 있어, 승인본 내려받기가 S3에서 원본을 읽고 POI로 엑셀을 다시 쓰는 동안 활성 DB 연결 1개를 붙잡았다. 원본 내려받기(API-SY-03, CELL-210에서 고침)와 같은 원인이다
+- 대상: `ExportService`
+- 목적: 조회·감사 기록만 DB를 쓰고, 파일 읽기·엑셀 생성은 연결 없이 하기
+- 원래 의도한 결과: S3 읽기 중 활성 DB 연결 0
+- 해결방법 제안: 클래스 단위 트랜잭션 제거. 읽는 승인 사건·셀은 바뀌지 않는 값이고, 쓰는 것은 마지막 감사 기록 하나(저장소 자체 트랜잭션)
+- 실제 해결방법: 제안대로 구현
+- 검증 결과: `UploadTransactionBoundaryIntegrationTest.승인본을_내려받는_동안에는_DB_연결을_붙잡지_않는다` RED(활성 1) 확인 후 GREEN. `./gradlew test` 643건 실패 0·9건 건너뜀
+
+## 2026-11-27 · PM · 집계 회차와 Agent 실행의 최신 상태 검증
+- 관련 ID: CELL-200, API-AX-04·10·11, API-SY-05, UI-16
+- 발생 현상: 제안 뒤 차단 원장이 생겨도 마감됐다. 재배정 전 워커 결과를 기록할 수 있었고 워커를 다시 띄우면 이전 대화를 잃었다.
+- 대상: 집계 제안 확정, 실행 요청 큐·결과, AX 워커
+- 목적: 마감과 실행 결과가 현재 상태를 반영하고 이어 묻기의 요청자 범위를 지킨다.
+- 원래 의도한 결과: 차단 원장이 있는 회차는 열린 상태를 유지한다. 현재 시도의 결과만 기록하고 같은 요청자의 이전 대화만 워커에 보낸다.
+- 해결방법 제안: 회차 행 잠금으로 재검증을 묶고, 결과 시도 번호를 비교하며, 같은 사용자의 부모 실행만 큐에서 조회한다.
+- 실제 해결방법: 제안 확정에 제출 상태 검사를 추가했다. 큐에 최대 6개 이전 대화를 반환하고 결과에는 큐의 attempt_count를 요구한다.
+- 검증 결과: 새 BE 시험 네 건 RED 후 통과. 백엔드 전체 647건 중 실패 0건·건너뜀 9건. 로컬 Spring Boot·AX HTTP에서 사용자 간 분리, 워커 재시작 뒤 이력, 재배정 전 결과 409를 확인했다.
+
+## 2026-11-30 · BE · 업로드 한도 이내 XLSX를 처리하는 중 백엔드 메모리 고갈
+
+- 관련 ID: CELL-148, API-UP-03, FN-UP-05, API-SY-03, FR-M8-05
+- 발생 현상: 운영에서 20 MiB보다 4 KiB 작은 합성 파일 업로드가 HTTP 502를 반환했고 1 GiB 백엔드 컨테이너가 OOMKilled 후 재기동했다. 격리 프로파일에서 multipart 전체 배열 약 20 MiB와 POI 스트림 ZIP 경로의 큰 배열 8개(누적 약 70 MiB)를 확인했다.
+- 대상: `UploadController`, `UploadService`, `WorkbookFileCheck`, `WorkbookLoadService`, `WorkbookParser`, 로컬·S3 원본 저장소
+- 목적: 업로드 본문과 ZIP 항목의 중복 메모리 할당을 줄여 크기 경계에 가까운 파일을 처리할 여유를 확보한다.
+- 원래 의도한 결과: 요청 한도 안에서 정상 파일은 적재되고 형식 오류에는 기존 422 응답이 반환된다. 원본 다운로드는 업로드 바이트와 일치하고 요청이 끝나면 임시 파일을 정리한다.
+- 해결방법 제안: multipart 파일을 임시 경로로 받고 POI 읽기 전용 파일 모드로 해석한다. 파일 크기·시그니처를 파일에서 확인하고 원본 해시와 저장은 스트림 또는 파일 경로를 사용한다.
+- 실제 해결방법: 요청마다 전용 임시 디렉터리를 만들고 `transferTo(File)`을 호출해 Tomcat이 같은 파일시스템의 multipart 임시 파일을 이동할 수 있게 했다. 원본 경로를 서비스에 전달하고 파일 시그니처와 SHA-256을 읽어 검증한다. 로컬 저장은 파일 복사, S3는 `RequestBody.fromFile`을 쓰며 요청 종료 시 임시 파일과 디렉터리를 정리한다.
+- 검증 결과: `test jacocoTestReport bootJar` 통과(644건 중 635건 통과, 샘플 경로 미지정 9건 건너뜀). 로컬 1 GiB·700m 컨테이너에서 20 MiB - 4 KiB E24 2회는 422 `UPLOAD_BLOCKED`, 장애 당시 합성 파일은 422 `UNREADABLE_FILE`이었다. 메모리 최고치 953.3·886.9·827.5 MiB, OOM 0건, 거절 요청의 버전·파일 자산 0건. 정상 S02는 201, 인식 2,064/2,064, 감사 1건, 다운로드 SHA-256 일치다. 정상 S02의 컨테이너 최고치는 첫 회 1,024.0 MiB, 계측 재실행 884.4 MiB였다. 두 회 모두 OOM 없이 완료했다. 운영 크기 경계와 부하 여유는 배포 후 확인이 남아 있다.
+  - 후속 반복·동시 검증: ARM Mac에서 운영 amd64 이미지(1 GiB·700m)를 실행해 순차 6건 통과, 컨테이너 최고치 934.3 MiB를 확인했다. 새 컨테이너에서 두 건씩 보낸 세 조합(S02 두 건, S02와 경계 파일, 경계 파일 두 건)은 각각 OOMKilled(137)였다. 같은 JAR와 자원 제한으로 ARM64 네이티브에서 S02 두 건을 동시에 처리했을 때 HTTP 201 두 건, 최고치 984.1 MiB, OOM 0건이었다. 운영과 같은 네이티브 amd64의 동시 처리 여유는 미확인이다.
+  - 네이티브 amd64 검증: GitHub Linux 러너에서 새 합성 XLSX를 생성해 1 GiB·700m 제한으로 순차·동시 요청 10건을 검증했다. 순차 최고치 713.1 MiB. 동시 정상 두 건은 201/201 및 862.8 MiB, 정상과 경계 파일은 201/422 및 863.6 MiB, 경계 파일 두 건은 422/422 및 835.3 MiB였다. cgroup 한도 도달·OOM 0건. 정상 요청 5건의 2,064칸 인식, 감사 기록 및 원본 SHA-256을 각각 확인했다. 운영 배포 후 검증이 남아 있다. [Actions 실행 46326867080](https://github.com/SKALA4-YS/CELLSURE/actions/runs/46326867080)
+
+## 2026-11-30 · BE · Gradle Wrapper 배포본 무결성 검증 누락
+- 관련 ID: 해당 없음
+- 발생 현상: 11/27 Infra Swarm 관찰에서 `gradle-wrapper.properties`에 `distributionSha256Sum`이 없어, 빌드가 내려받는 Gradle 9.8.2 배포본이 변조되거나 깨져도 래퍼가 검증하지 못했다
+- 대상: `be/cellsure/gradle/wrapper/gradle-wrapper.properties`
+- 목적: 래퍼가 내려받는 Gradle 배포본의 무결성 확인
+- 원래 의도한 결과: 체크섬이 다르면 래퍼가 내려받기를 거부
+- 해결방법 제안: 공식 배포 체크섬(`gradle-9.8.2-bin.zip.sha256`)을 `distributionSha256Sum`으로 고정
+- 실제 해결방법: 제안대로 추가. 공식 `.sha256` 파일 값과 직접 내려받은 zip의 `shasum -a 256` 값이 같음을 확인
+- 검증 결과: 빈 `GRADLE_USER_HOME`에서 `./gradlew --version`이 새로 내려받아 Gradle 9.8.2를 정상 실행. 체크섬 불일치 시 거부되는 경로는 실행하지 않음
+
+## 2026-11-30 · BE · 최초 등록 SQL의 결과 확인이 실패 사유 대신 배열 오류를 냄
+- 관련 ID: CELL-142
+- 발생 현상: 등록 결과가 기대와 다르면(예: 2026 회차가 12개가 아님) `ERROR: malformed array literal ... Array value must start with "{" or dimension information`가 났다. 전체가 되돌려지고 종료 코드 3이긴 했지만, 무엇이 빠졌는지 알려 주는 메시지(`등록 결과가 맞지 않아 되돌립니다: ...`)는 나오지 않았다
+- 대상: `be/cellsure/db/seed/campus_registration.sql`의 끝부분 결과 확인 `DO` 블록
+- 목적: 등록 결과가 빠졌으면 전체를 되돌리고 빠진 항목을 알린다
+- 원래 의도한 결과: `등록 결과가 맞지 않아 되돌립니다: 2026 회차 12개, 제출 대상 60개(...)`처럼 빠진 항목 이름이 오류에 나온다
+- 해결방법 제안: `text[] || '문자열'`은 문자열을 배열 리터럴로 해석해 실패한다. `array_append(missing, '문자열')`로 바꾼다
+- 실제 해결방법: 여섯 곳 모두 `array_append`로 바꿨다
+- 검증 결과: 일회용 DB(`cellsure_reg_1130`, 시험 뒤 삭제)에서 Flyway 4개 적용 후 등록 SQL 실행 → 조직 5·확정 양식 개정 3·원장 5·갭 기준 1·회차 12(OPEN 1)·제출 대상 60. 같은 SQL을 다시 실행하면 모든 INSERT 0건. 자리표시 키에서 실제 키로 다시 실행하면 조직 5곳의 키만 바뀌고 건수 그대로. 2026 회차를 일부러 하나 더 넣고 실행하면 수정 전에는 배열 오류, 수정 후에는 `2026 회차 12개, 제출 대상 60개` 오류와 함께 조직 키 변경까지 모두 되돌려졌고 종료 코드 3. 경영기획 계정 없음·변수 누락도 오류로 끝남
+
+## 2026-11-30 · PM · 업로드 계약에 파싱 완료 시점이 잘못 적힘
+
+- 관련 ID: CELL-217, FR-M1-12, FN-UP-01, API-UP-03, UI-03
+- 발생 현상: API 명세와 OpenAPI가 201을 파싱 시작·실행 생성으로만 설명해, 호출 시점에 파싱 결과가 저장됐는지 계약에서 구별할 수 없었다.
+- 대상: API 명세, OpenAPI, 기능명세 FN-UP-01, 화면목록 UI-03
+- 목적: 호출자가 업로드 성공 뒤 인식 결과를 언제 조회할 수 있는지 명확히 한다.
+- 원래 의도한 결과: HTTP 201은 새 버전과 성공한 파싱 결과의 적재 완료를 나타낸다. 후속 갭 계산 실패는 로그에 남고 업로드 적재는 유지된다.
+- 해결방법 제안: `UploadService`와 `WorkbookLoadService`의 실행 순서에 맞춰 문서의 응답 설명과 예시를 갱신한다.
+- 실제 해결방법: 파일 해석·정규화와 버전·파싱 결과 적재를 201 이전으로 정리하고 예시의 `parse_run_status`를 `SUCCEEDED`로 맞췄다.
+- 검증 결과: `UploadService.upload`의 적재·후속 갭 계산·응답 순서와 `WorkbookLoadService.store`의 성공 상태 저장을 정적으로 대조했다. 이 문서 작업에서 앱 업로드는 재실행하지 않았다.
+
+## 2026-11-30 · BE1 · CELL-217 Agent 부모 이력 대상 필터
+- 관련 ID: CELL-217, API-AX-10, UI-16
+- 발생 현상: findHistory가 같은 요청자 조건만 검사해 실패한 부모와 다른 버전·회차의 부모 대화까지 실행 맥락에 포함했다.
+- 대상: be/cellsure/src/main/resources/mapper/agent/AgentRunRepository.xml
+- 목적: 현재 실행과 같은 대상의 성공한 대화만 이전 맥락으로 제공
+- 원래 의도한 결과: 같은 요청자의 SUCCEEDED 부모만 읽고 대상 버전·회차가 달라지면 체인을 중단한다.
+- 해결방법 제안: 재귀 쿼리의 첫 부모와 후속 부모 모두에 성공 상태·null 안전한 대상 일치 조건 추가
+- 실제 해결방법: requester와 함께 document_version_id·collection_cycle_id를 재귀에 전달하고 IS NOT DISTINCT FROM으로 비교했다. 실패 상태나 대상 불일치에서 부모 체인을 중단한다.
+- 검증 결과: 실제 PostgreSQL 회귀 시험 RED 확인 후 AgentRunIntegrationTest 통과. 전체 BE 시험·커버리지·JAR 빌드 통과(최종 집계는 PR 본문 참조). 외부 API·DB 스키마 변경 없음.
+
+## 2026-11-30 · BE1 · CELL-217 로그인 후 원래 업무 경로 복귀
+- 관련 ID: CELL-217, UI-01, FR-M8-01, API-AUTH-01·02
+- 발생 현상: 비로그인으로 알림·업무 URL을 열어도 Google 로그인 성공 후 항상 루트로 이동해 원래 대상이 사라졌다.
+- 대상: global/auth/{SecurityConfig,MobileLoginHandlers,WebLoginRedirectFilter}
+- 목적: 로그인 성공 후 사용자가 열었던 업무 화면으로 복귀
+- 원래 의도한 결과: 같은 출처의 상대 경로만 보관·복원하며 외부 주소와 위험한 인코딩은 루트로 대체한다.
+- 해결방법 제안: 로그인 시작의 return_to 쿼리를 OAuth 리다이렉트 전에 검증해 세션에 저장하고 성공 때 소비한다.
+- 실제 해결방법: / 시작 상대 경로만 허용하고 //·스킴·백슬래시·제어문자·잘못된 URI와 인코딩 우회를 거부했다. 성공·실패 때 세션 값을 소비하고 실패 시 검증한 경로를 재시도 URL에 전달한다. 모바일 딥링크 인증은 기존 동작을 유지한다.
+- 검증 결과: RED(필터 미구현) 확인 뒤 복귀·세션 소비·외부 주소·스킴·백슬래시·인코딩·실패 재시도 시험 및 실제 보안 필터 연결 시험 통과. BE 전체 test·jacocoTestReport·bootJar 통과. 실제 Google 인증은 미실행.

@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.domain.upload;
 
+import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -15,6 +16,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +34,9 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  */
 @SpringBootTest
 class UploadBlockRollbackIntegrationTest {
+
+    @TempDir
+    Path uploads;
 
     static final String KEY = "IT-BLOCK-ROLLBACK";
 
@@ -101,7 +106,7 @@ class UploadBlockRollbackIntegrationTest {
                 .bytes();
 
         assertThatThrownBy(() -> uploadService.upload(uploader,
-                new UploadCommand("it-block.xlsx", blocked, ledger, template, "", null, null)))
+                new UploadCommand("it-block.xlsx", write(uploads, blocked), ledger, template, "", null, null)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED));
 

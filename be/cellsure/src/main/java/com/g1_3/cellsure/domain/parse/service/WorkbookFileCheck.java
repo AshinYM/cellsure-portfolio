@@ -1,5 +1,9 @@
 package com.g1_3.cellsure.domain.parse.service;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -23,7 +27,15 @@ public final class WorkbookFileCheck {
     private WorkbookFileCheck() {
     }
 
-    public static void check(String originalName, byte[] content) {
+    public static void check(String originalName, Path file) {
+        try (InputStream input = Files.newInputStream(file)) {
+            checkHeader(originalName, input.readNBytes(OLE2_SIGNATURE.length));
+        } catch (IOException e) {
+            throw unreadable("파일 내용을 읽을 수 없습니다.");
+        }
+    }
+
+    private static void checkHeader(String originalName, byte[] content) {
         if (content.length == 0) {
             throw unreadable("빈 파일입니다.");
         }

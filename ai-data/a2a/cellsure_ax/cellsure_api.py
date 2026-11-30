@@ -16,9 +16,13 @@ import uuid
 from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
+from urllib.request import HTTPCookieProcessor, Request, build_opener
+
+from . import obs
+from .netconf import open_url as urlopen, url_handlers
 
 BASE_URL = os.environ.get("CELLSURE_API", "http://localhost:8080/api/v1")
+REQUEST_TIMEOUT = 30   # 초. BE가 멈춰도 Agent·MCP가 영원히 기다리지 않게
 
 
 class ApiError(Exception):
@@ -35,7 +39,7 @@ class ServiceKeyApi:
         self.service_key, self.base_url, self.timeout = service_key, base_url.rstrip("/"), timeout
 
     def _send(self, method, path, body=None):
-        headers = {"X-Service-Key": self.service_key}
+        headers = {"X-Service-Key": self.service_key, **obs.outgoing_headers()}
         data = None
         if body is not None:
             data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
@@ -63,7 +67,7 @@ class CellSureApi:
         self.base_url = base_url
         self.service_key = service_key or os.environ.get("CELLSURE_SERVICE_KEY")
         self._jar = CookieJar()
-        self._opener = build_opener(HTTPCookieProcessor(self._jar))
+        self._opener = build_opener(HTTPCookieProcessor(self._jar), *url_handlers())
 
     @classmethod
     def person(cls, user_id, base_url=BASE_URL):
@@ -98,8 +102,8 @@ class CellSureApi:
 
     def _identity(self):
         if self.service_key:
-            return {"X-Service-Key": self.service_key, "X-On-Behalf-Of": self.user_id}
-        return {"X-User-Id": self.user_id}
+            return {"X-Service-Key": self.service_key, "X-On-Behalf-Of": self.user_id, **obs.outgoing_headers()}
+        return {"X-User-Id": self.user_id, **obs.outgoing_headers()}
 
     def _send(self, method, path, data=None, content_type=None):
         if self.service_key and method != "GET" and not (method == "POST" and path == SERVICE_WRITE_PATH):
@@ -111,7 +115,8 @@ class CellSureApi:
         if content_type:
             headers["Content-Type"] = content_type
         try:
-            with self._opener.open(Request(self.base_url + path, data=data, headers=headers, method=method)) as r:
+            with self._opener.open(Request(self.base_url + path, data=data, headers=headers, method=method),
+                                   timeout=REQUEST_TIMEOUT) as r:
                 return json.load(r)["data"]
         except HTTPError as e:
             try:

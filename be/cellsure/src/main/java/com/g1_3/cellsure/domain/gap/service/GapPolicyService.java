@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.JsonNode;
 
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.cycle.dto.CycleResponse;
@@ -45,16 +46,18 @@ public class GapPolicyService {
     private final GapPolicyRepository gapPolicyRepository;
     private final AuditEventRepository auditEventRepository;
     private final Clock clock;
+    private final CycleLockGuard cycleLockGuard;
 
     public GapPolicyService(UserQueryService userQueryService, CycleQueryRepository cycleQueryRepository,
             GapContextQueryRepository gapContextQueryRepository, GapPolicyRepository gapPolicyRepository,
-            AuditEventRepository auditEventRepository, Clock clock) {
+            AuditEventRepository auditEventRepository, Clock clock, CycleLockGuard cycleLockGuard) {
         this.userQueryService = userQueryService;
         this.cycleQueryRepository = cycleQueryRepository;
         this.gapContextQueryRepository = gapContextQueryRepository;
         this.gapPolicyRepository = gapPolicyRepository;
         this.auditEventRepository = auditEventRepository;
         this.clock = clock;
+        this.cycleLockGuard = cycleLockGuard;
     }
 
     /** API-GP-02 */
@@ -73,6 +76,7 @@ public class GapPolicyService {
     @Transactional
     public GapPolicyResponse revise(long actorId, long collectionCycleId, PolicyRevisionRequest request) {
         userQueryService.requirePlanner(actorId);
+        cycleLockGuard.requireOpen(collectionCycleId);
         requireNonNegative(request.gapPolicyRateThreshold(), "증감률");
         requireNonNegative(request.gapPolicyAmountThreshold(), "금액");
         if (request.gapPolicyRateThreshold() == null && request.gapPolicyAmountThreshold() == null) {

@@ -22,22 +22,50 @@ export function LedgerSelect({ ledgers, value, onChange }: { ledgers: Ledger[]; 
   )
 }
 
+/** 검토 대기·반려 버전의 제출 단계와 재제출 안내. 갭을 받기 전에는 어느 쪽으로도 표시하지 않는다. */
+function useSubmissionStage(lineage: Lineage, version: Version) {
+  const status = version.document_version_workflow_status
+  // 검토 대기 버전은 소명 전·검토 큐를, 반려 버전은 소명 보완 재요청·새 버전 업로드를 가리려고 갭을 받는다.
+  const needsGaps = status === WORKFLOW.PENDING || status === WORKFLOW.REJECTED
+  const gapView = useAsync(() => (needsGaps ? api.gaps(version.document_version_id) : Promise.resolve(null)), [version.document_version_id, needsGaps])
+  const stage = gapView.data ? reviewStage(version, lineage.review_events, gapView.data.gaps, gapView.data.comparisons.length > 0) : null
+  const guide = gapView.data ? rejectionGuide(version, lineage.versions, gapView.data.gaps) : null
+  return { gapView, stage, guide }
+}
+
+const STAGE_TEXT = {
+  [REVIEW_STAGE.REASON_PENDING]: `${REASON_PENDING_LABEL}입니다. 조직이 기준 초과 갭에 소명을 붙이고 있습니다.`,
+  [REVIEW_STAGE.IN_QUEUE]: `${QUEUE_LABEL}에 있습니다. 경영기획이 승인·반려합니다.`,
+  [REVIEW_STAGE.GAPS_NOT_READY]: GAPS_NOT_READY_TEXT,
+}
+
+/** 이 버전을 계보의 다른 버전과 견주는 차이 표로 가는 선택. */
+function CompareChooser({ lineage, version }: { lineage: Lineage; version: Version }) {
+  const [compareWith, setCompareWith] = useState('')
+  const others = lineage.versions.filter((v) => v.document_version_id !== version.document_version_id)
+  if (others.length === 0) return null
+  return (
+    <div className="filters" style={{ margin: '16px 0 0' }}>
+      <label>다른 버전과 비교
+        <select value={compareWith} onChange={(event) => setCompareWith(event.target.value)}>
+          <option value="">버전을 고르세요</option>
+          {others.map((v) => <option key={v.document_version_id} value={v.document_version_id}>v{v.document_version_version_no}</option>)}
+        </select>
+      </label>
+      {compareWith && <Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}/compare?left=${compareWith}&right=${version.document_version_id}`}>차이 표 보기</Link>}
+    </div>
+  )
+}
+
 function VersionDetail({ lineage, version }: { lineage: Lineage; version: Version }) {
   const { isPlanning, userName } = useSession()
-  const [compareWith, setCompareWith] = useState('')
   const file = lineage.files.find((f) => f.file_asset_id === version.file_asset_id)
   const status = version.document_version_workflow_status
   const rejection = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.REJECT).at(-1)
   const approval = lineage.review_events.filter((e) => e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.APPROVE).at(-1)
   const supersededBy = lineage.versions.find((v) => v.document_version_id === version.superseded_by_document_version_id)
-  const others = lineage.versions.filter((v) => v.document_version_id !== version.document_version_id)
   const path = `/versions/${version.document_version_id}`
-  // 검토 대기 버전은 소명 전·검토 큐를, 반려 버전은 소명 보완 재요청·새 버전 업로드를 가리려고 갭을 받는다. 받기 전에는 어느 쪽으로도 표시하지 않는다.
-  const needsGaps = status === WORKFLOW.PENDING || status === WORKFLOW.REJECTED
-  const gapView = useAsync(() => (needsGaps ? api.gaps(version.document_version_id) : Promise.resolve(null)), [version.document_version_id, needsGaps])
-  const stage = gapView.data ? reviewStage(version, lineage.review_events, gapView.data.gaps, gapView.data.comparisons.length > 0) : null
-  const guide = gapView.data ? rejectionGuide(version, lineage.versions, gapView.data.gaps) : null
-  const stageText = { [REVIEW_STAGE.REASON_PENDING]: `${REASON_PENDING_LABEL}입니다. 조직이 기준 초과 갭에 소명을 붙이고 있습니다.`, [REVIEW_STAGE.IN_QUEUE]: `${QUEUE_LABEL}에 있습니다. 경영기획이 승인·반려합니다.`, [REVIEW_STAGE.GAPS_NOT_READY]: GAPS_NOT_READY_TEXT }
+  const { gapView, stage, guide } = useSubmissionStage(lineage, version)
 
   return (
     <section className="panel" aria-label={`v${version.document_version_version_no} 상세`}>
@@ -51,7 +79,7 @@ function VersionDetail({ lineage, version }: { lineage: Lineage; version: Versio
         {approval && status === WORKFLOW.APPROVED && <><dt>승인</dt><dd>{userName(approval.app_user_id)} · {formatDateTime(approval.review_event_acted_at)}</dd></>}
         {rejection && <><dt>반려 사유</dt><dd>{rejection.review_event_review_comment}</dd></>}
         {guide && <><dt>재제출</dt><dd>{guide}</dd></>}
-        {stage && <><dt>제출 상태</dt><dd>{stageText[stage]}</dd></>}
+        {stage && <><dt>제출 상태</dt><dd>{STAGE_TEXT[stage]}</dd></>}
         {gapView.error != null && <><dt>제출 상태</dt><dd className="form-error" role="alert">제출 상태를 불러오지 못했습니다. {errorMessage(gapView.error)}</dd></>}
         {supersededBy && <><dt>대체</dt><dd>v{supersededBy.document_version_version_no}이 올라와 검토 큐에서 빠졌습니다.</dd></>}
       </dl>
@@ -60,17 +88,7 @@ function VersionDetail({ lineage, version }: { lineage: Lineage; version: Versio
         {status != null && <Link className={stage === (isPlanning ? REVIEW_STAGE.IN_QUEUE : REVIEW_STAGE.REASON_PENDING) ? 'btn primary' : 'btn'} to={`${path}/gaps`}>{isPlanning ? '갭·소명 검토하기' : '갭·소명 열기'}</Link>}
         {approval && status === WORKFLOW.APPROVED && <Link className="btn" to={`/baseline?ledger=${lineage.ledger.ledger_id}&event=${approval.review_event_id}`}>기준 버전으로 보기</Link>}
       </div>
-      {others.length > 0 && (
-        <div className="filters" style={{ margin: '16px 0 0' }}>
-          <label>다른 버전과 비교
-            <select value={compareWith} onChange={(event) => setCompareWith(event.target.value)}>
-              <option value="">버전을 고르세요</option>
-              {others.map((v) => <option key={v.document_version_id} value={v.document_version_id}>v{v.document_version_version_no}</option>)}
-            </select>
-          </label>
-          {compareWith && <Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}/compare?left=${compareWith}&right=${version.document_version_id}`}>차이 표 보기</Link>}
-        </div>
-      )}
+      <CompareChooser lineage={lineage} version={version} />
     </section>
   )
 }

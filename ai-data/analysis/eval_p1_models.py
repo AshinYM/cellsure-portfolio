@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Collection, Mapping
 import hashlib
 import itertools
 import json
@@ -678,10 +679,40 @@ def tag_with_temporary_ids(docs: Sequence[ExplanationDoc], client: LLMClient) ->
     return [tag.model_copy(update={"doc_id": doc.doc_id}) for doc, tag in zip(docs, taggings, strict=True)]
 
 
-def verify_eval_dir_hashes(eval_dir: Path, expected_files_sha256: dict[str, str]) -> None:
-    """확인 세트의 네 파일을 바이트 단위로 대조한다."""
-    if set(expected_files_sha256) != set(HOLDOUT_HASHES):
-        raise ValueError("확인 세트 해시에는 네 파일이 모두 필요합니다")
+def parse_sha256_manifest(manifest_path: Path) -> dict[str, str]:
+    """`sha256sum` 형식(`{64자리 hex}  {filename}`)의 MANIFEST.sha256 파일을 파싱한다."""
+    entries: dict[str, str] = {}
+    for lineno, raw_line in enumerate(manifest_path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        match = re.fullmatch(r"([0-9a-f]{64})\s+\*?(.+)", line)
+        if not match:
+            raise ValueError(f"MANIFEST.sha256 형식 오류({manifest_path.name}:{lineno})")
+        digest, filename = match.group(1), match.group(2).strip()
+        if filename in entries:
+            raise ValueError(f"MANIFEST.sha256 중복 항목: {filename}")
+        entries[filename] = digest
+    if not entries:
+        raise ValueError(f"MANIFEST.sha256가 비어 있습니다: {manifest_path}")
+    return entries
+
+
+def verify_eval_dir_hashes(
+    eval_dir: Path,
+    expected_files_sha256: Mapping[str, str],
+    *,
+    required_files: Collection[str] | None = None,
+) -> None:
+    """확인 세트의 필수 파일들을 바이트 단위로 대조한다.
+
+    `required_files`를 생략하면 기존 P1 확인 세트 네 파일(`HOLDOUT_HASHES`)을 요구한다.
+    """
+    expected_keys = set(HOLDOUT_HASHES) if required_files is None else set(required_files)
+    if not expected_keys:
+        raise ValueError("required_files는 1개 이상이어야 합니다")
+    if set(expected_files_sha256) != expected_keys:
+        raise ValueError("확인 세트 해시에는 필수 파일이 모두 필요합니다")
     for filename, expected_hash in expected_files_sha256.items():
         if expected_hash == "PENDING_FROM_A" or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
             raise ValueError(f"확인 세트 해시가 미확정입니다: {filename}")

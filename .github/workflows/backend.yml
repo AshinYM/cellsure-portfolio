@@ -51,3 +51,17 @@ jobs:
         env:
           DB_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: python3 infra/scripts/build_backend.py --tag cellsure-backend:ci --platform linux/amd64
+      - name: Measure CELL-148 concurrent upload memory on native amd64
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "$(docker info --format '{{.Architecture}}')" = x86_64
+          qa_dir="$RUNNER_TEMP/cell148-upload"
+          mkdir -p "$qa_dir"
+          cp be/qa/cell148/make_fixtures.py be/qa/cell148/run_cases.py "$qa_dir/"
+          export QA_RUNTIME_IMAGE="$(docker image inspect cellsure-backend:ci --format '{{.Id}}')"
+          export QA_POSTGRES_IMAGE='postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71'
+          docker pull "$QA_POSTGRES_IMAGE"
+          python3 "$qa_dir/make_fixtures.py" "$qa_dir/fixtures"
+          python3 "$qa_dir/run_cases.py"
