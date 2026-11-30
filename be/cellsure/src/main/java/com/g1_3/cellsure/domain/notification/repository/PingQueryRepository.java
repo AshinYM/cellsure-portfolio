@@ -1,5 +1,7 @@
 package com.g1_3.cellsure.domain.notification.repository;
 
+import java.util.Optional;
+
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -14,7 +16,8 @@ import org.apache.ibatis.annotations.Param;
 public interface PingQueryRepository {
 
     /** 이 버전의 갭 비교에 기준을 넘은 셀이 있는지 */
-    boolean hasExceedingGap(@Param("documentVersionId") Long documentVersionId);
+    /** 그 버전에서 기준을 넘은 칸이 있는 첫 비교(자동 Ping과 같은 순서). 없으면 비어 있다. */
+    Optional<Long> findFirstExceedingComparisonId(@Param("documentVersionId") Long documentVersionId);
 
     /**
      * 리마인드 후보: Ping을 받았고 아직 검토 대기이며 소명을 제출하지 않은 첨부1 버전.
