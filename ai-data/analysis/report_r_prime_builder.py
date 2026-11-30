@@ -440,7 +440,7 @@ def _render_markdown(
 
 def _is_missing_embedding_error(exc: ValueError) -> bool:
     msg = str(exc)
-    return "query_embedding" in msg or "임베딩" in msg
+    return "query_embedding이 필요합니다" in msg or "임베딩이 누락되었습니다" in msg
 
 
 def _run_f6_audit(

@@ -1184,3 +1184,23 @@ def test_format_signed_eok_normalizes_negative_zero() -> None:
     assert report_r_prime_builder._format_signed_eok(0) == "0.00억원"
     assert report_r_prime_builder._format_signed_eok(100_000) == "+1.00억원"
     assert report_r_prime_builder._format_signed_eok(-100_000) == "-1.00억원"
+
+
+def test_build_report_r_prime_propagates_embedding_dimension_mismatch_error() -> None:
+    """임베딩 차원 불일치 ValueError는 '임베딩 미제공'으로 삼키지 않고 Fail-Closed 전파한다."""
+    pnl_rows = [_make_pnl_row(year_month="2026-10", gap_amount=1_000_000)]
+    target_doc = _make_doc("DOC_CURR", "전시회 참가비 10억 증가했습니다.", year_month="2026-10", gap_amount=1_000_000, tags=["#일회성"])
+    h1 = _make_doc("DOC_H1", "전시회 참가비 8억 증가.", year_month="2026-08", gap_amount=800_000, tags=["#일회성"])
+    h2 = _make_doc("DOC_H2", "전시회 참가비 7억 증가.", year_month="2026-07", gap_amount=700_000, tags=["#일회성"])
+
+    with pytest.raises(ValueError, match="차원"):
+        build_report_r_prime(
+            org_id="ORG_MKT",
+            account_code="OPEX_02",
+            year_month="2026-10",
+            monthly_pnl=pnl_rows,
+            llm_client=_make_mock_llm([_single_slot_response(direction="INCREASE", impact_nature="일회성")]),
+            explanations=[target_doc, h1, h2],
+            query_embedding=[1.0, 0.0, 0.0],
+            history_embeddings={"DOC_H1": [1.0, 0.0], "DOC_H2": [1.0, 0.0]},
+        )
