@@ -145,6 +145,22 @@ test('갭 분석은 회차 제출 대상에 연결된 버전만 보이고 다른
   expect(view.comparisons.map((c) => c.cycle_target_id)).toEqual(['target-led-a', 'target-led-a', 'target-led-b', 'target-led-b', 'target-led-c', 'target-led-c'])
 })
 
+test('소명 목록도 회차 제출 대상에 연결된 버전의 소명만 보이고 다른 회차에 올린 버전의 소명은 빠진다', async () => {
+  const otherCycle = { ...server.db.cycles[0], collection_cycle_id: 'cycle-2026-12', collection_cycle_collection_month: '2026-12-01' }
+  server.db.cycles = [...server.db.cycles, otherCycle]
+  server.db.targets = [...server.db.targets, { cycle_target_id: 'target-led-a-12', collection_cycle_id: otherCycle.collection_cycle_id, ledger_id: 'led-a', cycle_target_requested_at: '2026-12-01T08:30:00Z' }]
+  as('u-a1')
+  const { version } = await api.upload(uploadForm('led-a', xlsx(), 'target-led-a-12'))
+  const { gaps } = await api.gaps(version.document_version_id)
+  await api.saveReason(version.document_version_id, { reason_revision_content: '다음 회차 근거', gap_cell_ids: exceedingGaps(gaps).map((g) => g.gap_cell_id) })
+
+  as('u-p1')
+  const reasons = await api.gapAnalysisReasons(CYCLE_ID)
+
+  expect(reasons.length).toBeGreaterThan(0)
+  expect(reasons.map((r) => r.reason.document_version_id)).not.toContain(version.document_version_id)
+})
+
 test('회차 없는 기준선은 제출 현황에 나오지 않고 명시한 대상의 월별 회신만 표시된다', async () => {
   as('u-d1')
   const baselineForm = uploadForm('led-d', xlsx('기준선.xlsx'), null)
