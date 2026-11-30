@@ -18,6 +18,7 @@ from eval_qna_harness import (
     ScriptedQnAMockLLM,
     aggregate_qna_scores,
     build_eval_vector_store,
+    build_offline_r_prime_builder,
     format_report_summary,
     format_usage_summary,
     load_qna_eval_dataset,
@@ -677,3 +678,30 @@ def test_recorded_run1b_json_integrity_and_excludes_secrets_and_raw_texts() -> N
     assert list(run["failed_case_violations_observed"].keys()) == run["failed_case_ids_observed"]
     assert "llm_client 단가표 기준 추정" in run["usage"]["cost_basis"]
     assert run["usage"]["total_calls"] == 87
+
+
+def test_offline_r_prime_builder_supports_all_six_explanations_with_status_labels() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    builder = build_offline_r_prime_builder()
+    assert len(dataset.explanations) == 6
+    expected_labels = {
+        ApprovalStatus.APPROVED: "",
+        ApprovalStatus.UNAPPROVED: "[미승인]",
+        ApprovalStatus.REJECTED: "[반려]",
+    }
+    seen_statuses: set[ApprovalStatus] = set()
+    for doc in dataset.explanations:
+        report = builder(
+            org_id=doc.metadata.org_id,
+            account_code=doc.metadata.account_code,
+            year_month=doc.metadata.year_month,
+            monthly_pnl=dataset.monthly_pnl,
+            doc_id=doc.doc_id,
+            explanations=dataset.explanations,
+            include_unapproved=doc.metadata.approval_status is not ApprovalStatus.APPROVED,
+        )
+        assert report.doc_id == doc.doc_id
+        assert report.approval_status is doc.metadata.approval_status
+        assert report.status_label == expected_labels[doc.metadata.approval_status]
+        seen_statuses.add(doc.metadata.approval_status)
+    assert seen_statuses == {ApprovalStatus.APPROVED, ApprovalStatus.UNAPPROVED, ApprovalStatus.REJECTED}

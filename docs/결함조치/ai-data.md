@@ -226,3 +226,13 @@
 - 해결방법 제안: 잠금을 검사·기록에만 적용하고 토큰 근사치를 사용한다. 제안 실행은 첫 시도만 허용하고 조회 질문은 기존 재시도를 유지한다. finally로 live를 정리하고 소명 조회 오류를 전파한다.
 - 실제 해결방법: 제안대로 적용했다. 요청 하나가 TPM을 초과하면 400 request_exceeds_tpm과 x-should-retry=false를 반환한다. 비용 기록 실패는 오류 종류만 로그로 남긴다. 워커 재시작 뒤 재배정된 쓰기 실행도 FAILED(PROPOSAL_OUTCOME_UNCERTAIN)로 끝내 확인 대기 제안을 확인하게 한다. API·DB 계약·LLM 모델·호출 위치는 변경하지 않았다.
 - 검증 결과: 회귀 시험 RED 확인 후 A2A 전체 362건 통과, coverage 87%. 실제 OpenAI·Graph·FCM 호출 없음. 쓰기 실행의 일시 오류도 자동 재시도하지 않는 보수적 제한을 적용했다.
+
+## 2026-12-01 · AI/Data3 · QnA 평가 하네스 가짜 R' 빌더가 비승인·반려 status_label 누락으로 ValidationError 발생
+- 관련 ID: CELL-191, 브랜치 `feat/CELL-191-analysis-qna-prompt-tuning` (run-1b 진단 실행 중 발견)
+- 발생 현상: `eval_qna_harness.py`의 `_offline_r_prime_impl`(live 모드에서도 R' 빌더로 공용)이 `ReportRPrime` 생성 시 `status_label`을 넘기지 않아, `UNAPPROVED`(`DOC-A-4100-09-UNAPP`)·`REJECTED`(`DOC-B-5200-09-REJ`) 소명 문서에서 계약 검증 `ValidationError`가 발생함. run-1b stderr에 `reconcile_explanation_and_classify failed: ValidationError`로 기록됨
+- 대상: `ai-data/analysis/eval_qna_harness.py`(`_offline_r_prime_impl`), `ai-data/analysis/tests/qna/test_qna_eval_harness.py`
+- 목적: QnA 평가 하네스가 승인·미승인·반려 소명 문서 6건 모두에 대해 계약(`ReportRPrime`)을 만족하는 R' 결과를 반환
+- 원래 의도한 결과: `APPROVED`는 `""`, `UNAPPROVED`는 `"[미승인]"`, `REJECTED`는 `"[반려]"`가 `ReportRPrime.status_label`에 설정되어 오류 없이 반환됨
+- 해결방법 제안: `vector_store.approval_status_label(target.metadata.approval_status)`를 `ReportRPrime.status_label`에 전달하고, 소명 6건 전수 빌더 통과 회귀 테스트 추가
+- 실제 해결방법: 제안대로 `_offline_r_prime_impl`에 `status_label=approval_status_label(target.metadata.approval_status)` 1줄을 추가하고, `test_offline_r_prime_builder_supports_all_six_explanations_with_status_labels` 회귀 테스트(6건 전수 및 3종 승인 상태 라벨 검증)를 추가함
+- 검증 결과: `env -u OPENAI_API_KEY ../../.venv/bin/pytest -q` (in `ai-data/analysis/`) **1,360 passed** (외부 API 호출 0회, AST 경계 테스트 포함)

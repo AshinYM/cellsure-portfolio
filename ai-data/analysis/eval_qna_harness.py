@@ -70,7 +70,7 @@ from qna.schemas import (
     ToolStatus,
 )
 from qna.tools import RPrimeBuilder, build_qna_tools
-from vector_store import ReasonVectorStore
+from vector_store import ReasonVectorStore, approval_status_label
 
 DEFAULT_EVAL_DIR = Path(__file__).resolve().parent / "mock_data" / "qna_eval_v1"
 REQUIRED_EVAL_FILES: tuple[str, ...] = (
@@ -309,6 +309,7 @@ def _offline_r_prime_impl(
         doc_id=target.doc_id, org_id=org_id, org_name=target.metadata.org_name,
         account_code=account_code, account_name=acc_name, sheet_type=target.metadata.sheet_type,
         year_month=year_month, approval_status=target.metadata.approval_status,
+        status_label=approval_status_label(target.metadata.approval_status),
         reconciliation=ReconciliationSummary(
             target_gap=gap, explained_sum=gap, unexplained_gap=0,
             coverage_rate=_ONE, status=ReconciliationStatus.MATCHED,
