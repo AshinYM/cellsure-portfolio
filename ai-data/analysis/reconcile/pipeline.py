@@ -20,8 +20,9 @@ from reconcile.amount_reconciler import (
     DEFAULT_MATERIALITY_RATE,
     reconcile_amounts,
 )
+from reconcile.defect_detector import detect_logic_defects
 from reconcile.labeling import SignDirectionConflictError, label_masked_amounts
-from reconcile.masking import mask_explanation_amounts
+from reconcile.masking import MaskingResult, mask_explanation_amounts
 
 MAX_TIME_EXPR_SCAN_CHARS = 4_000
 _TIME_CUE_WINDOW_CHARS = 15
@@ -67,8 +68,9 @@ def _collect_detected_defects(
     items: Sequence[MentionedAmountItem],
     raw_text: str,
     extra_defects: Sequence[str],
+    logic_defects: Sequence[str] = (),
 ) -> tuple[str, ...]:
-    defects = list(extra_defects)
+    defects = list(dict.fromkeys((*extra_defects, *logic_defects)))
     has_unscheduled_timing = any(
         (not item.is_duplicate_or_subtotal)
         and item.impact_nature is ImpactNature.TIMING
@@ -81,6 +83,26 @@ def _collect_detected_defects(
     return tuple(defects)
 
 
+def _run_labeling(
+    raw_text: str,
+    llm_client: LLMClient,
+    *,
+    account_name: str | None,
+    sheet_type: SheetType | None,
+    doc_index: int,
+) -> tuple[MaskingResult, tuple[MentionedAmountItem, ...], bool]:
+    mask_result = mask_explanation_amounts(raw_text, doc_index=doc_index)
+    if not mask_result.slots:
+        return mask_result, (), False
+    try:
+        items = label_masked_amounts(
+            mask_result, llm_client, account_name=account_name, sheet_type=sheet_type,
+        )
+        return mask_result, items, False
+    except SignDirectionConflictError:
+        return mask_result, (), True
+
+
 def reconcile_explanation(
     raw_text: str,
     target_gap: int,
@@ -90,40 +112,34 @@ def reconcile_explanation(
     sheet_type: SheetType | None = None,
     doc_index: int = 1,
     extra_defects: Sequence[str] = (),
+    enable_logic_defects: bool = False,
+    defect_llm_client: LLMClient | None = None,
+    defect_model: str | None = None,
     linked_cell_gaps: Sequence[int] | None = None,
     tolerance_rate: Decimal = DEFAULT_MATERIALITY_RATE,
     tolerance_abs_krw_thousand: int = DEFAULT_MATERIALITY_ABS_KRW_THOUSAND,
 ) -> tuple[tuple[MentionedAmountItem, ...], ReconciliationSummary]:
-    """소명 원문 1건에 대해 마스킹 → 구조 라벨링 → 천원 정수 정산을 수행한다.
+    """소명 원문 1건에 대해 마스킹 → 구조 라벨링 → (선택) 논리 결함 판정 → 천원 정수 정산을 수행한다.
 
-    전파 예외:
-    - `LabelingProtocolError` (`from reconcile import LabelingProtocolError`): Envelope·1:1·순환 프로토콜 오류.
-    - `LLMBudgetExceeded` (`from llm_client import LLMBudgetExceeded`): 호출·비용 상한 초과.
+    `enable_logic_defects=True`이면 `detect_logic_defects`를 `account_name`과 함께 독립 호출해
+    `extra_defects`와 합산한다(전용 `defect_llm_client`는 `max_tokens=256`, `timeout_seconds=15` 권장).
+    전파 예외: `LabelingProtocolError`, `LLMBudgetExceeded`, (`enable_logic_defects=True` 시) `RuntimeError`·`ValueError`·`TypeError`.
     """
-    mask_result = mask_explanation_amounts(raw_text, doc_index=doc_index)
-    sign_conflict = False
-    if not mask_result.slots:
-        items: tuple[MentionedAmountItem, ...] = ()
-    else:
-        try:
-            items = label_masked_amounts(
-                mask_result, llm_client, account_name=account_name, sheet_type=sheet_type,
-            )
-        except SignDirectionConflictError:
-            items = ()
-            sign_conflict = True
-
-    detected_defects = _collect_detected_defects(items, raw_text, extra_defects)
+    if not isinstance(enable_logic_defects, bool):
+        raise TypeError(f"enable_logic_defects는 bool이어야 합니다: {enable_logic_defects!r}")
+    mask_result, items, sign_conflict = _run_labeling(
+        raw_text, llm_client, account_name=account_name, sheet_type=sheet_type, doc_index=doc_index,
+    )
+    logic_defects = (
+        detect_logic_defects(raw_text, defect_llm_client or llm_client, account_name=account_name, model=defect_model)
+        if enable_logic_defects else ()
+    )
+    detected_defects = _collect_detected_defects(items, raw_text, extra_defects, logic_defects)
     summary = reconcile_amounts(
-        target_gap,
-        items,
-        raw_text=raw_text,
-        unit_check_rejections=mask_result.unit_rejections,
-        percent_reference_items=mask_result.percent_refs,
-        detected_defects=detected_defects,
-        linked_cell_gaps=linked_cell_gaps,
-        sign_direction_conflict=sign_conflict,
-        tolerance_rate=tolerance_rate,
+        target_gap, items, raw_text=raw_text,
+        unit_check_rejections=mask_result.unit_rejections, percent_reference_items=mask_result.percent_refs,
+        detected_defects=detected_defects, linked_cell_gaps=linked_cell_gaps,
+        sign_direction_conflict=sign_conflict, tolerance_rate=tolerance_rate,
         tolerance_abs_krw_thousand=tolerance_abs_krw_thousand,
     )
     return items, summary
