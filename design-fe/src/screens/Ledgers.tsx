@@ -137,7 +137,9 @@ export function Ledgers() {
   const { ledgerId } = useParams()
   const navigate = useNavigate()
   const ledgers = useAsync(() => api.ledgers(), [])
-  const activeId = ledgerId ?? ledgers.data?.[0]?.ledger_id
+  // 처음 열 때는 승인본이 있는 원장부터 보인다(빈 원장의 빈 화면으로 시작하지 않게).
+  const firstLedger = ledgers.data?.find((l) => l.current_review_event_id != null) ?? ledgers.data?.[0]
+  const activeId = ledgerId ?? firstLedger?.ledger_id
   const lineage = useAsync(() => (activeId ? api.lineage(activeId) : Promise.resolve(null)), [activeId])
   return (
     <Page title="원장·버전 계보" purpose="원장별 제출 이력과 현재 반영 중인 승인 버전을 확인합니다." actions={lineage.data && <Link className="btn" to={`/upload?ledger=${lineage.data.ledger.ledger_id}`}>새 버전 올리기</Link>}>

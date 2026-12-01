@@ -6,7 +6,7 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Async, Delta, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
-import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsOf, pick } from './aggregateShared'
+import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsOf, monthsWithAmounts, pick } from './aggregateShared'
 
 const PARTS = [
   { key: 'approved_amount', text: '조직 승인분' },
@@ -32,7 +32,8 @@ function SaveCurrent({ current, account, cycleId, templateId, reload }: { curren
   const [name, setName] = useState('')
   const save = useAction()
   const notify = useToast()
-  const months = monthsOf(current.values)
+  // 금액이 있는 달만 보인다. 회차 범위의 빈 달이 앞에 늘어서 실제 값이 가로 스크롤 끝으로 밀리지 않게 한다.
+  const months = monthsWithAmounts(current.values, account)
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void save.run(async () => {
