@@ -17,8 +17,8 @@ import os
 
 import uvicorn
 
-from . import a2a, store
-from .guardrails import check_claims, proposals as real_proposals, quoted_data
+from . import a2a, store, tools
+from .guardrails import check_claims, no_proposal_attempt, proposals as real_proposals, quoted_data
 from .engine import run
 
 PORT = int(os.environ.get("AX_PLANNER_PORT", 8790))
@@ -49,7 +49,7 @@ REVIEWER_PROMPT = """너는 CellSure 경영기획팀의 '소명 검토' Agent다
    반려를 제안하면 content에 부서가 무엇을 보완해야 하는지 구체적으로 쓴다.
    도구가 승인을 받지 않으면(CRITERIA_NOT_MET·AMOUNT_NOT_IN_REASON·AMOUNT_DIRECTION_MISMATCH) 그 이유를 해당 기준의
    met=false로 고쳐 반려로 다시 부른다. 반려가 맞다고 판단했으면 제안 없이 끝내지 않는다.
-4. 마지막 답: 첫 줄에 "권고: 승인" 또는 "권고: 반려", 다음 줄부터 기준별 판단 한 줄씩, 마지막에 pending_id.
+4. 마지막 답: 첫 줄에 "권고: 승인" 또는 "권고: 반려", 다음 줄부터 기준별 판단 한 줄씩, 마지막에 실제 pending_id.
 
 한국어로 쓴다."""
 
@@ -99,12 +99,16 @@ CARD = a2a.agent_card(
 )
 
 
+def review_tool_args(version):
+    return {name: {"document_version_id": str(version)} for name in REVIEWER_TOOLS - {"list_my_pending"}}
+
+
 async def review(version, user, department=None, note=None, server=None, verbose=True):
     """소명 검토 기능 Agent 한 번 실행. A2A handler와 평가(10장)가 같은 함수를 쓴다. server를 주면 그 MCP 서버에 붙는다."""
     question = (f"{department or '부서'}가 버전 {version}에 소명을 제출했다. 검토하고 승인·반려를 제안해라. "
                 + quoted_data("department_note", note or "없음"))
     out = await run(question, user, system_prompt=REVIEWER_PROMPT, agent_name=REVIEWER_NAME,
-                    allowed_tools=REVIEWER_TOOLS, verbose=verbose, server=server)
+                    allowed_tools=REVIEWER_TOOLS, verbose=verbose, server=server, tool_args=review_tool_args(version))
     out["question"] = question
     return out
 
@@ -113,7 +117,7 @@ async def handle(task, msg):
     data = next((p["data"] for p in msg["parts"] if p.get("kind") == "data"), None)
     if data and data.get("event") == "AGGREGATE_REVIEW_REQUESTED" and data.get("collection_cycle_id"):
         return await handle_aggregate(task, data)
-    if not data or data.get("event") != "REASON_SUBMITTED" or not data.get("document_version_id"):
+    if not data or data.get("event") != "REASON_SUBMITTED" or not tools.is_document_version_id(data.get("document_version_id")):
         a2a.set_state(task, "rejected", "REASON_SUBMITTED(document_version_id) 또는 "
                                          "AGGREGATE_REVIEW_REQUESTED(collection_cycle_id) 이벤트가 필요합니다.")
         return
@@ -129,6 +133,7 @@ async def handle(task, msg):
         a2a.data_part({"document_version_id": version, "department": data.get("department"),
                        "proposed_decision": proposals[-1]["args"]["decision"] if proposals else None,
                        "pending_id": proposals[-1]["pending_id"] if proposals else None,
+                       "retryable": no_proposal_attempt(out),
                        "warnings": check_claims(out["answer"], out["trace"]),
                        "tool_calls": [t["tool"] for t in out["trace"]]}),
     ])

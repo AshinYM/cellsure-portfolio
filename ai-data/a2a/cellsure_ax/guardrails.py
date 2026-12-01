@@ -19,7 +19,9 @@ def quoted_data(tag, text):
 def is_propose_tool(name):
     return name.startswith("propose_")
 
-
+def no_proposal_attempt(out):
+    """완결 응답과 제안 호출 부재를 확인할 수 있을 때만 다시 시도한다."""
+    return out.get("answer") is not None and not any(is_propose_tool(t["tool"]) for t in out["trace"])
 
 def proposals(trace):
     """실제로 성공한 제안(pending_id)만."""
@@ -41,7 +43,7 @@ def check_claims(answer, trace):
     real = {p["pending_id"] for p in proposals(trace)}
     claimed = {int(x) for x in re.findall(r"pending[_ ]?id\D{0,5}(\d+)", answer or "", flags=re.I)}
     problems = [f"답에 적힌 pending_id {x}는 실제 제안 기록에 없습니다." for x in sorted(claimed - real)]
-    if not real and re.search(r"제안(했|하였|을 만들|했습니다)|제출 준비용 초안을 만들", answer or ""):
+    if not real and re.search(r"제안(함|했|하였|을 만들)|제출 준비용 초안을 만들", answer or ""):
         problems.append("제안했다고 답했지만 제안 도구 호출 기록이 없습니다.")
     return problems
 

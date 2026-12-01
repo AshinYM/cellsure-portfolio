@@ -217,13 +217,13 @@ class McpNotifier:
     def __init__(self, url, agent_name):
         self.url, self.agent_name = url, agent_name
 
-    async def notify(self, **args):
+    async def notify(self, *, meta=None, **args):
         from mcp import Client
         from mcp.client.streamable_http import streamable_http_client
         from mcp.shared._httpx_utils import create_mcp_http_client
         async with create_mcp_http_client(headers={"X-CellSure-Agent": self.agent_name}) as http:
             async with Client(streamable_http_client(self.url, http_client=http)) as c:
-                result = await c.call_tool("notify_person", args)
+                result = await c.call_tool("notify_person", args, meta=meta)
         return json.loads(result.content[0].text)
 
 

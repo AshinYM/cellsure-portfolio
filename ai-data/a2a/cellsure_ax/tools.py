@@ -9,7 +9,15 @@
 - 금액 단위는 천원. 숫자는 BE가 준 값 그대로 넘기고 모델이 계산하지 않게 한다.
 """
 
+import re
+
 from .cellsure_api import ApiError, CellSureApi
+
+DOCUMENT_VERSION_ID_PATTERN = r"^[0-9]+$"
+
+
+def is_document_version_id(value):
+    return re.fullmatch(DOCUMENT_VERSION_ID_PATTERN, str(value)) is not None
 
 # 모델이 영어 코드를 추측해 해석하지 않도록 뜻을 같이 넘긴다(2장 시험에서 PREVIOUS_VS_CURRENT를 "전월 대비"로 오해함).
 COMPARISON_MEANING = {

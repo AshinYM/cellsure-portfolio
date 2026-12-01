@@ -11,7 +11,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from cellsure_ax import a2a, engine, planner_agent, step02_tool_loop, step04_dept_agent
+from cellsure_ax import a2a, engine, mcp_server, planner_agent, step02_tool_loop, step04_dept_agent
 
 
 def task():
@@ -73,6 +73,45 @@ class PlannerAgentTest(unittest.TestCase):
         self.assertIsNone(data["pending_id"])
         self.assertTrue(data["warnings"])            # 지어낸 pending_id를 가드레일이 잡는다(8장)
         self.assertEqual(t["status"]["state"], "failed")
+        self.assertTrue(data["retryable"])
+
+    def test_제안_저장_여부가_불확실하면_자동_재전송을_허용하지_않는다(self):
+        for out in (
+            {"answer": None, "trace": []},
+            {"answer": "저장 오류", "trace": [{"tool": "propose_review_decision", "args": {}, "result": ""}]},
+        ):
+            with self.subTest(out=out):
+                t = task()
+                with mock.patch.object(planner_agent, "review", mock.AsyncMock(return_value=out)):
+                    asyncio.run(planner_agent.handle(t, msg({"event": "REASON_SUBMITTED", "document_version_id": "5001"})))
+                self.assertEqual(t["status"]["state"], "failed")
+                self.assertFalse(t["artifacts"][0]["parts"][1]["data"]["retryable"])
+
+    def test_이벤트의_비숫자_버전_ID는_검토_전에_거절한다(self):
+        t = task()
+        with mock.patch.object(planner_agent, "review", mock.AsyncMock()) as review:
+            asyncio.run(planner_agent.handle(t, msg({"event": "REASON_SUBMITTED", "document_version_id": "version 8"})))
+        review.assert_not_called()
+        self.assertEqual(t["status"]["state"], "rejected")
+
+    def test_모델이_보낸_잘못된_ID_대신_검토_이벤트의_버전을_조회한다(self):
+        replies = [
+            FakeMessage(tool_calls=[
+                tool_call("gaps", "get_gaps", {"document_version_id": "R3"}),
+                tool_call("reasons", "get_reasons", {"document_version_id": "9999"}),
+            ]),
+            FakeMessage(content="검토"),
+        ]
+        create = mock.AsyncMock(side_effect=[SimpleNamespace(choices=[SimpleNamespace(message=m)]) for m in replies])
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        with mock.patch.object(engine.llm, "make_client", return_value=client), \
+                mock.patch.object(mcp_server.tools, "get_gaps", return_value={"gaps": []}) as gaps, \
+                mock.patch.object(mcp_server.tools, "get_reasons", return_value=[]) as reasons, \
+                mcp_server.acting_as("1361"):
+            out = asyncio.run(planner_agent.review("5001", "1361", server=mcp_server.server, verbose=False))
+        self.assertEqual(gaps.call_args.kwargs["document_version_id"], "5001")
+        self.assertEqual(reasons.call_args.kwargs["document_version_id"], "5001")
+        self.assertEqual([item["args"]["document_version_id"] for item in out["trace"]], ["5001", "5001"])
 
     def test_집계_검토_요청을_받으면_집계_검토로_보낸다(self):
         out = {"answer": "권고: 보류", "steps": 3,

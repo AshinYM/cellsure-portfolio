@@ -52,6 +52,17 @@ class McpServerTest(unittest.TestCase):
         self.assertEqual(listed["propose_review_decision"].input_schema["properties"]["decision"]["enum"],
                          ["APPROVE", "REJECT"])
         self.assertEqual(listed["get_gaps"].input_schema["required"], ["document_version_id"])
+        for name in ("get_gaps", "get_reasons", "get_review_history", "propose_reason_submission",
+                     "propose_review_decision"):
+            self.assertEqual(listed[name].input_schema["properties"]["document_version_id"]["pattern"],
+                             "^[0-9]+$")
+
+    def test_비숫자_버전_ID는_BE까지_보내지_않는다(self):
+        with mock.patch.object(mcp_server.tools, "get_gaps") as get_gaps:
+            for version in ("R3", "version 8", "8/../7"):
+                with self.subTest(version=version):
+                    self.assertTrue(run(call("get_gaps", {"document_version_id": version})).is_error)
+        get_gaps.assert_not_called()
 
     def test_요청한_사용자로_BE를_부른다(self):
         seen = {}
@@ -114,6 +125,20 @@ class ReasonProposalGuardTest(unittest.TestCase):
     def test_정상이면_통과한다(self):
         self.assertIsNone(self.check())
 
+    def test_기존_소명이_덮어도_이번_제안에_포함되지_않은_갭을_거절한다(self):
+        problem = self.check(extra_gaps=("11",), reasons=({"gap_cell_ids": ["11"]},))
+        self.assertEqual(problem["error"], "REASON_INCOMPLETE")
+        self.assertEqual([gap["gap_cell_id"] for gap in problem["missing_gaps"]], ["11"])
+
+    def test_기존_소명이_연결된_갭을_새_제안에_중복_연결하지_않는다(self):
+        problem = self.check(gap_ids=("10", "11"), extra_gaps=("11",), reasons=({"gap_cell_ids": ["11"]},))
+        self.assertEqual(problem["error"], "REASON_GAPS_ALREADY_LINKED")
+        self.assertEqual(problem["linked_gap_cell_ids"], ["11"])
+
+    def test_소명은_BE와_같이_유니코드_2000자까지_허용한다(self):
+        self.assertIsNone(self.check(content="💡" * 2000))
+        self.assertEqual(self.check(content="💡" * 2001)["error"], "REASON_CONTENT_TOO_LONG")
+
     def test_반려된_버전에는_제안할_수_없다(self):
         self.assertEqual(self.check(status="REJECTED")["error"], "VERSION_NOT_PENDING")
 
@@ -133,8 +158,6 @@ class ReasonProposalGuardTest(unittest.TestCase):
         out = self.check(extra_gaps=("11", "12"))
         self.assertEqual(out["error"], "REASON_INCOMPLETE")
         self.assertEqual([g["gap_cell_id"] for g in out["missing_gaps"]], ["11", "12"])
-        # 이미 쓴 소명에 연결된 갭은 채운 것으로 본다
-        self.assertIsNone(self.check(extra_gaps=("11",), reasons=[{"gap_cell_ids": ["11"]}]))
         self.assertIsNone(self.check(gap_ids=("10", "11"), extra_gaps=("11",)))
 
     def test_확인_필요가_남은_초안은_제안할_수_없다(self):
