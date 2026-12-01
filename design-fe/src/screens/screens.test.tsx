@@ -367,6 +367,16 @@ test('기준 버전 조회는 승인본만 보이고, 승인본이 없으면 없
   expect(await screen.findByText('승인된 버전이 없습니다')).toBeTruthy()
 })
 
+test('기준 버전 조회는 격자 위에 고른 시트의 버전 요약(연간 계획·누적 실적·전망)을 둔다', async () => {
+  renderApp('/baseline?ledger=led-a')
+
+  const summary = await screen.findByRole('region', { name: '버전 요약' })
+  for (const label of ['연간 계획', '누적 실적', '기준월 실적', '연간 전망(실적+추정)']) expect(within(summary).getByRole('group', { name: label })).toBeTruthy()
+  expect(within(within(summary).getByRole('group', { name: '연간 계획' })).getByText('760')).toBeTruthy()
+  // 목 데이터에는 실적 칸이 없어 누적 실적은 비어 있다고 알린다.
+  expect(within(within(summary).getByRole('group', { name: '누적 실적' })).getByText('실적 칸 없음')).toBeTruthy()
+})
+
 test('두 버전 비교는 항목·기간별 차이를 표로 보인다', async () => {
   const server = installMockServer()
   renderApp(`/ledgers/led-a/compare?left=${versionId(server, 'led-a', 1)}&right=${versionId(server, 'led-a', 3)}`, 'u-p1', server)
