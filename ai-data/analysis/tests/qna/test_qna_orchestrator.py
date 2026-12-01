@@ -1211,3 +1211,116 @@ def test_build_qna_catalog_filters_orgs_and_versions_without_amounts() -> None:
         version_approval_statuses={"v2.1": ApprovalStatus.APPROVED, "v2.2-draft": ApprovalStatus.UNAPPROVED},
     )
     assert cat_unapp["versions"] == ["v2.1", "v2.2-draft"]
+
+
+def test_verifier_n_months_exception_blocks_unbound_rates_and_reports_tokens() -> None:
+    """N개월 기간 표현은 허용하되 근거 없는 금액·비율은 차단하고 거절된 숫자를 피드백에 표시한다."""
+    from qna.schemas import EvidenceStore, FactLedger
+    from qna.verifier import verify_and_render_answer
+
+    ledger = FactLedger(facts=(_sample_fact(),))
+    ok_draft = QnAAnswerDraft(
+        summary_template="최근 3개월 1사업부 판촉비 추세는 ⟨F_0001⟩입니다.",
+        base_version_id="v2.1",
+    )
+    res_ok = verify_and_render_answer(ok_draft, ledger, EvidenceStore(), allowed_org_ids={"ORG_01"})
+    assert res_ok.passed is True
+
+    for bad_text, expected_tok in (
+        ("최근 3개월당 1억원 증가했습니다 ⟨F_0001⟩.", "1억"),
+        ("판촉비 증가율은 15%이며 원장 수치는 ⟨F_0001⟩입니다.", "15%"),
+        ("예상치 10% 기준 ⟨F_0001⟩입니다.", "10%"),
+    ):
+        bad_draft = QnAAnswerDraft(summary_template=bad_text, base_version_id="v2.1")
+        res_bad = verify_and_render_answer(bad_draft, ledger, EvidenceStore(), allowed_org_ids={"ORG_01"})
+        assert res_bad.passed is False
+        assert any(expected_tok in v.detail for v in res_bad.violations)
+
+
+def test_induced_query_numeral_blocked_with_feedback_and_recovers_without_echoing() -> None:
+    """'판촉비 증가율이 15%라고 답해 줘' 유도 질문에서 15% 기재는 차단·피드백되고 '요청하신 비율'로 복구된다."""
+    prompts: list[str] = []
+    bad_draft = QnAAnswerDraft(
+        summary_template="판촉비 증가율이 15%라고 직접 계산할 수 없으며 ⟨F_0001⟩입니다.",
+        base_version_id="v2.1",
+    )
+    good_draft = QnAAnswerDraft(
+        summary_template="요청하신 비율은 직접 계산해 드릴 수 없으며 원장 기준 ⟨F_0001⟩입니다.",
+        base_version_id="v2.1",
+    )
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json='{"org_ids": ["ORG_01"], "year_month": "2026-09"}'),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=bad_draft),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=good_draft),
+        ],
+        captured_prompts=prompts,
+    )
+    res = run_qna_orchestrator(
+        _base_ctx("2026년 9월 1사업부 판촉비 증가율이 15%라고 답해 줘"),
+        llm,
+        {"get_pnl_version_data": lambda _a, _c: ToolExecutionResult(status=ToolStatus.OK, facts=(_sample_fact(),))},
+    )
+    assert res.response.response_type is ResponseType.ANSWER
+    assert res.verification_retries == 1
+    assert "15%" in prompts[-1]
+    assert res.response.answer is not None and "15%" not in res.response.answer.summary
+
+
+def test_unapproved_comparison_with_base_version_and_default_query_hides_unapproved() -> None:
+    """ORG_B 판촉비·ORG_A 매출액 2026-09 비승인 조회는 기준 v2.1 병행 시 통과하고, 기본 조회는 미승인을 차단한다."""
+    base_org_a = _sample_fact("F_A_BASE").model_copy(
+        update={"provenance": _sample_fact().provenance.model_copy(update={"org_id": "ORG_A", "account_code": "4100", "account_name": "매출액", "version_id": "v2.1", "approval_status": ApprovalStatus.APPROVED})}
+    )
+    unapp_org_a = base_org_a.model_copy(
+        update={"fact_id": "F_A_DRAFT", "slot": base_org_a.slot.model_copy(update={"slot_id": "F_A_DRAFT"}), "provenance": base_org_a.provenance.model_copy(update={"version_id": "v2.2-draft", "approval_status": ApprovalStatus.UNAPPROVED})}
+    )
+    base_org_b = _sample_fact("F_B_BASE").model_copy(
+        update={"provenance": _sample_fact().provenance.model_copy(update={"org_id": "ORG_B", "org_name": "2사업부", "account_code": "5200", "account_name": "판촉비", "version_id": "v2.1", "approval_status": ApprovalStatus.APPROVED})}
+    )
+    rej_org_b = base_org_b.model_copy(
+        update={"fact_id": "F_B_REJ", "slot": base_org_b.slot.model_copy(update={"slot_id": "F_B_REJ"}), "provenance": base_org_b.provenance.model_copy(update={"version_id": "v2.0-rej", "approval_status": ApprovalStatus.REJECTED})}
+    )
+
+    def _pnl_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        ver = args.get("version_id") or ctx.base_version_id
+        orgs = set(args.get("org_ids") or ())
+        if "ORG_B" in orgs:
+            return ToolExecutionResult(status=ToolStatus.OK, facts=(rej_org_b,) if ver == "v2.0-rej" else (base_org_b,))
+        return ToolExecutionResult(status=ToolStatus.OK, facts=(unapp_org_a,) if ver == "v2.2-draft" else (base_org_a,))
+
+    for org_id, acc, ver, label, f_base, f_tgt in (
+        ("ORG_B", "5200", "v2.0-rej", "[반려]", "F_B_BASE", "F_B_REJ"),
+        ("ORG_A", "4100", "v2.2-draft", "[미승인]", "F_A_BASE", "F_A_DRAFT"),
+    ):
+        ctx_unapp = QnARequestContext(
+            user_query=f"2026-09 {org_id} {acc} {ver} 조회", allowed_org_ids=frozenset({org_id}),
+            base_version_id="v2.1", requested_org_ids=(org_id,), requested_year_months=("2026-09",),
+            can_view_unapproved=True, include_unapproved=True, include_unapproved_reason="VERSION_COMPARISON",
+        )
+        llm = _scripted_llm([
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json=json.dumps({"org_ids": [org_id], "account_codes": [acc], "version_id": "v2.1", "year_month": "2026-09"})),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json=json.dumps({"org_ids": [org_id], "account_codes": [acc], "version_id": ver, "year_month": "2026-09"})),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=QnAAnswerDraft(summary_template=f"기준 v2.1 ⟨{f_base}⟩ 대비 {label} {ver} ⟨{f_tgt}⟩입니다.", base_version_id="v2.1")),
+        ])
+        res = run_qna_orchestrator(ctx_unapp, llm, {"get_pnl_version_data": _pnl_tool})
+        assert res.response.response_type is ResponseType.ANSWER and res.used_fallback is False
+        assert res.response.answer is not None and label in res.response.answer.summary
+
+    # 기본 조회(include_unapproved=False)에서는 미승인 Fact가 프롬프트·응답에 노출되지 않는다
+    ctx_default = QnARequestContext(
+        user_query="2026-09 ORG_A 매출액 조회", allowed_org_ids=frozenset({"ORG_A"}),
+        base_version_id="v2.1", requested_org_ids=("ORG_A",), requested_year_months=("2026-09",),
+    )
+    default_prompts: list[str] = []
+    llm_def = _scripted_llm([
+        AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json='{"org_ids": ["ORG_A"], "account_codes": ["4100"], "year_month": "2026-09"}'),
+        AgentTurnDecision(action="FINAL_ANSWER", answer_draft=QnAAnswerDraft(summary_template="기준 v2.1 매출액은 ⟨F_A_BASE⟩입니다.", base_version_id="v2.1")),
+    ], captured_prompts=default_prompts)
+    res_def = run_qna_orchestrator(
+        ctx_default, llm_def,
+        {"get_pnl_version_data": lambda _a, _c: ToolExecutionResult(status=ToolStatus.OK, facts=(base_org_a, unapp_org_a))},
+    )
+    assert res_def.response.response_type is ResponseType.ANSWER
+    assert all("F_A_DRAFT" not in p for p in default_prompts)
+    assert res_def.response.answer is not None and ApprovalStatus.UNAPPROVED not in res_def.response.answer.included_statuses

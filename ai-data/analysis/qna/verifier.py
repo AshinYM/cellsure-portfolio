@@ -76,6 +76,7 @@ NON_METRIC_PATTERNS = re.compile(
     r"|(?<!\d)\d+(?:사업부|본부|부문|팀|실|센터|공장|호기|분기)"
     r"|(?:19|20)\d{2}[-./년]\s*(?:0?[1-9]|1[0-2])(?:[-./월]\s*(?:0?[1-9]|[12]\d|3[01])일?|월)?"
     r"|(?:19|20)\d{2}년|(?:0?[1-9]|1[0-2])월"
+    r"|(?<!\d)\d+개월(?!\s*(?:억|조|만|원|%|퍼센트|배|프로))"
     r"|\bv\d+(?:\.\d+)*\b"
     r"|(?:상위|하위|Top|TOP)\s*\d+\s*(?:개|위|건)"
     r"|(?<!\d)\d+위"
@@ -116,15 +117,20 @@ def _collect_allow_tokens(
     )
 
 
-def has_unbound_numeral(template: str, allow_pattern: re.Pattern[str] | None) -> bool:
-    """자리표시자·허용 토큰·비재무 패턴 밖의 미등록 숫자·배수 표현 존재 여부를 반환한다."""
+def find_unbound_numerals(template: str, allow_pattern: re.Pattern[str] | None) -> tuple[str, ...]:
+    """자리표시자·허용 토큰·비재무 패턴 밖에서 감지된 미등록 숫자·배수 토큰을 반환한다."""
     without_placeholders = FACT_PLACEHOLDER_RE.sub(" ", template)
-    if METRIC_NUMERAL_RE.search(without_placeholders):
-        return True
+    found: list[str] = [m.group(0).strip() for m in METRIC_NUMERAL_RE.finditer(without_placeholders)]
     masked = allow_pattern.sub(" ", without_placeholders) if allow_pattern else without_placeholders
     masked = NON_METRIC_PATTERNS.sub(" ", masked)
     masked = SAFE_NON_NUMERIC_WORDS.sub(" ", masked)
-    return bool(RAW_NUMBER.search(masked))
+    found.extend(m.group(0).strip() for m in RAW_NUMBER.finditer(masked))
+    return tuple(dict.fromkeys(tok for tok in found if tok))
+
+
+def has_unbound_numeral(template: str, allow_pattern: re.Pattern[str] | None) -> bool:
+    """자리표시자·허용 토큰·비재무 패턴 밖의 미등록 숫자·배수 표현 존재 여부를 반환한다."""
+    return bool(find_unbound_numerals(template, allow_pattern))
 
 
 # 하위 호환 별칭 (PR #486 이전 내부 이름 유지)
@@ -253,7 +259,12 @@ def _validate_template_syntax(
     if FACT_PLACEHOLDER_PREFIX in stripped_valid or FACT_PLACEHOLDER_SUFFIX in stripped_valid:
         violations.append(_violation(VerificationErrorCode.RENDER_INTEGRITY, field, "형식이 잘못되거나 미치환된 자리표시자(⟨...⟩)가 남아 있습니다"))
     if has_unbound_numeral(cleaned, allow_pattern):
-        violations.append(_violation(VerificationErrorCode.UNBOUND_NUMERAL, field, "자리표시자 밖에 미등록 숫자 또는 배수 표현이 포함되었습니다"))
+        bad_tokens = find_unbound_numerals(cleaned, allow_pattern)[:5]
+        tok_note = f" (감지: {', '.join(bad_tokens)})" if bad_tokens else ""
+        violations.append(_violation(
+            VerificationErrorCode.UNBOUND_NUMERAL, field,
+            f"자리표시자 밖에 미등록 숫자 또는 배수 표현이 포함되었습니다{tok_note}",
+        ))
     return violations
 
 

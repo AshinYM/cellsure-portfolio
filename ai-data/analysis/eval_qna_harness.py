@@ -567,7 +567,11 @@ def format_usage_summary(client: LLMClient) -> str:
     )
 
 
-def _execute_live_harness(dataset: QnaEvalDataset, *, max_calls: int, run_id: str) -> int:
+def _execute_live_harness(
+    dataset: QnaEvalDataset, *, max_calls: int, run_id: str, eval_dir: Path = DEFAULT_EVAL_DIR,
+) -> int:
+    run_cfg = build_live_run_config_template(run_id=run_id, eval_dir=eval_dir)
+    print("[RUN_CONFIG] " + json.dumps(run_cfg, ensure_ascii=False, sort_keys=True))
     ls_client, traced_openai = _build_langsmith_runtime() if _is_langsmith_tracing_enabled() else (None, None)
     live_client = LLMClient(
         use_mock=False, max_calls=max_calls, max_estimated_cost_usd=LIVE_MAX_ESTIMATED_COST_USD,
@@ -621,7 +625,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"비용 상한 ${LIVE_MAX_ESTIMATED_COST_USD}, 실행하려면 --execute 필요)"
         )
         return 0
-    return _execute_live_harness(dataset, max_calls=max_calls, run_id=args.run_id)
+    return _execute_live_harness(dataset, max_calls=max_calls, run_id=args.run_id, eval_dir=args.eval_dir)
 
 
 __all__ = [
