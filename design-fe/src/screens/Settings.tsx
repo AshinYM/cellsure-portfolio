@@ -3,7 +3,7 @@ import { api } from '../api/endpoints'
 import type { GapPolicy, PingSettings, PolicyView } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
-import { Async, Empty, Field, Page, useAction, useToast } from '../components/ui'
+import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { label } from '../domain/codes'
 import { formatAmount, formatDateTime, formatMonthLong, percentToRatio, ratioToPercent } from '../domain/format'
 import { daysToInput, daysToRule, describeDays, MAX_REMINDER_COUNT, MAX_REMINDER_DAY, parseDays, ruleToDays } from '../domain/reminderDays'
@@ -68,7 +68,26 @@ function RecipientTable({ memberships, receive, onChange }: RecipientTableProps)
           )))}
         </tbody>
       </table>
+      <NoRecipientWarning memberships={memberships} receive={receive} />
     </div>
+  )
+}
+
+/** 활성 책임 정·부가 모두 수신을 끈 조직. 저장은 막지 않는다(자동 Ping·리마인드 0건, 수동 Ping은 BE가 거절, 11/30 PM). */
+function NoRecipientWarning({ memberships, receive }: Pick<RecipientTableProps, 'memberships' | 'receive'>) {
+  const { organizations } = useSession()
+  const empty = organizations.filter((organization) => {
+    const active = memberships.filter((m) => m.organization_id === organization.organization_id && m.organization_member_active)
+    return active.length > 0 && !active.some((m) => receive.get(m.organization_member_id))
+  })
+  if (empty.length === 0) return null
+  return (
+    <Banner>
+      <span>
+        {empty.map((organization) => <span key={organization.organization_id} style={{ display: 'block' }}>{organization.organization_name}: Ping을 받을 사람이 없습니다.</span>)}
+        자동 Ping과 리마인드가 보내지지 않고 수동 Ping은 거절됩니다. 그래도 저장할 수 있습니다.
+      </span>
+    </Banner>
   )
 }
 

@@ -153,7 +153,6 @@ function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean
   return <Link className={isReasonPending(row) ? 'btn tonal' : 'btn'} to={`${versionPath}/gaps`}>{isReasonPending(row) ? '소명 작성' : '버전 열기'}</Link>
 }
 
-/** 업로더 본인의 수동 Ping은 MVP 미지원이라(서버 409 DECISION_REQUIRED, D-20) 미리 끄고 이유를 보인다. */
 /** 경영기획이 직접 올린 파일에도 자동 Ping처럼 조직 책임 정·부에게 보낸다(11/30 PM). */
 function PingButton({ row, onPing }: { row: Row; onPing: (row: Row) => void }) {
   return <button type="button" className="btn" onClick={() => onPing(row)}><Icon name="send" size={14} />소명 요청 Ping</button>

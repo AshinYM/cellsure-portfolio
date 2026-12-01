@@ -607,6 +607,19 @@ test('설정은 저장된 비율 기준을 %로, 금액 기준을 천원 단위�
   expect(screen.getByLabelText('다음 회차부터 — 금액(천원)')).toBeTruthy()
 })
 
+test('한 조직의 책임 정·부 수신을 모두 끄면 받을 사람이 없다고 경고하고 저장은 막지 않는다', async () => {
+  renderApp('/settings')
+
+  expect(await screen.findByLabelText('담당자B1 Ping 수신')).toBeTruthy()
+  expect(screen.queryByText(/Ping을 받을 사람이 없습니다/)).toBeNull()
+
+  fireEvent.click(screen.getByLabelText('담당자B1 Ping 수신'))
+  fireEvent.click(screen.getByLabelText('담당자B2 Ping 수신'))
+
+  expect(screen.getByText(/ORG-B: Ping을 받을 사람이 없습니다/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
 test('Ping 수신자와 리마인드 일수를 저장한다', async () => {
   const server = renderApp('/settings')
 
