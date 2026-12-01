@@ -183,6 +183,16 @@ class ReviewDecisionGuardTest(unittest.TestCase):
             out = self.check("APPROVE", amount_match={"met": True, "evidence": ["32,000천원 감소"]})
         self.assertEqual(out["error"], "AMOUNT_NOT_IN_REASON")
 
+    def test_소명_방향이_갭과_반대면_승인을_받지_않는다(self):
+        # 평가 P03: 감소 갭(-22,949)을 '22,949천원(-6.0%) 증가'로 쓴 소명을 검토 Agent가 승인 제안했다.
+        with mock.patch.object(self, "REASON", self.REASON.replace("22,949천원 감소", "22,949천원(-6.0%) 증가했습니다")):
+            out = self.check("APPROVE", amount_match={"met": True, "evidence": ["22,949천원(-6.0%) 증가했습니다"]})
+        self.assertEqual(out["error"], "AMOUNT_DIRECTION_MISMATCH")
+
+    def test_방향이_반대여도_반려_제안은_받는다(self):
+        with mock.patch.object(self, "REASON", self.REASON.replace("22,949천원 감소", "22,949천원 증가")):
+            self.assertIsNone(self.check("REJECT", amount_match={"met": False}))
+
     def test_금액이_틀려도_반려_제안은_받는다(self):
         with mock.patch.object(self, "REASON", self.REASON.replace("22,949", "32,000")):
             self.assertIsNone(self.check("REJECT", amount_match={"met": False}))

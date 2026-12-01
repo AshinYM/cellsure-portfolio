@@ -133,3 +133,36 @@ def missing_gap_amounts(gaps, reason_text):
         if amount not in found:
             missing.append({"gap_cell_id": g["gap_cell_id"], "delta_thousand_krw": g["delta_thousand_krw"]})
     return missing
+
+
+UP_WORDS = re.compile(r"증가|늘었|늘어|상승|확대")
+DOWN_WORDS = re.compile(r"감소|줄었|줄어|하락|축소")
+
+
+def wrong_gap_directions(gaps, reason_text):
+    """금액 바로 뒤(같은 문장, 30자 안)의 첫 방향 말이 갭 부호와 반대인 갭. 방향도 판단이 아니라 사실이다.
+    CELL-187 평가: P03(감소 갭을 '22,949천원(-6.0%) 증가'로 쓴 소명)을 검토 Agent가 절반쯤 승인 제안했다."""
+    text = reason_text or ""
+    wrong = []
+    for g in gaps:
+        try:
+            delta = float(g["delta_thousand_krw"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if delta == 0:
+            continue
+        for m in re.finditer(r"(?<![\d,.])\d[\d,]*(?:\.\d+)?(?![\d.])", text):
+            try:
+                if abs(float(m.group().replace(",", ""))) != abs(delta):
+                    continue
+            except ValueError:
+                continue
+            # 문장 끝('. ' 또는 줄바꿈)까지만 본다. '-6.0%'의 소수점은 문장 끝이 아니다.
+            window = re.split(r"\.(?:\s|$)|\n", text[m.end():m.end() + 30], maxsplit=1)[0]
+            up, down = UP_WORDS.search(window), DOWN_WORDS.search(window)
+            said = None if not (up or down) else ("UP" if not down or (up and up.start() < down.start()) else "DOWN")
+            if said and said != ("UP" if delta > 0 else "DOWN"):
+                wrong.append({"gap_cell_id": g["gap_cell_id"], "delta_thousand_krw": g["delta_thousand_krw"],
+                              "written": "증가" if said == "UP" else "감소"})
+                break
+    return wrong

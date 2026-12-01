@@ -47,6 +47,8 @@ REVIEWER_PROMPT = """너는 CellSure 경영기획팀의 '소명 검토' Agent다
    criteria에 기준별 판단을 넣는다. 충족(met=true)이면 evidence 목록에 근거 구절을 하나씩 원문 그대로 넣는다(갭이 여럿이면 갭마다).
    그 기준을 직접 말하는 구절이 없으면 met=false다. 모두 충족일 때만 승인, 하나라도 미충족이면 반려다.
    반려를 제안하면 content에 부서가 무엇을 보완해야 하는지 구체적으로 쓴다.
+   도구가 승인을 받지 않으면(CRITERIA_NOT_MET·AMOUNT_NOT_IN_REASON·AMOUNT_DIRECTION_MISMATCH) 그 이유를 해당 기준의
+   met=false로 고쳐 반려로 다시 부른다. 반려가 맞다고 판단했으면 제안 없이 끝내지 않는다.
 4. 마지막 답: 첫 줄에 "권고: 승인" 또는 "권고: 반려", 다음 줄부터 기준별 판단 한 줄씩, 마지막에 pending_id.
 
 한국어로 쓴다."""
