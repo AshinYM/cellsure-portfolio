@@ -25,7 +25,7 @@ function versionOfProposal(db: Db, proposal: S.AgentProposal): S.Version | undef
 }
 
 /** 계약 3.1: 소명 제안은 그 버전 조직의 활성 정·부, 검토·집계 제안은 경영기획이 볼 수 있고 확정할 수 있다. */
-function canDecide(db: Db, me: S.User, proposal: S.AgentProposal): boolean {
+export function canDecide(db: Db, me: S.User, proposal: S.AgentProposal): boolean {
   if (proposal.agent_proposal_kind !== 'SUBMIT_REASON') return isPlanning(me)
   const version = versionOfProposal(db, proposal)
   const ledger = version && db.ledgers.find((l) => l.ledger_id === version.ledger_id)
@@ -226,6 +226,17 @@ function proposalFromRun(db: Db, run: AgentRun): S.AgentProposal | null {
   }
 }
 
+/** 질문에 "출처"가 있으면 분석 모듈(ai-data/analysis)처럼 [REF-nn] 표기와 근거 각주 목록이 붙은 답을 돌려준다(각주 표시 시험용). */
+const ASK_WITH_SOURCES = [
+  '지급수수료는 12억원입니다 [REF-01]. 광고선전비 집행은 당겨졌습니다 [REF-02].',
+  '',
+  '## 5. 근거 각주 원문 목록',
+  '- **[REF-01]** `doc-7` (2026-04, ORG-A · 지급수수료): 수수료율이 올랐습니다.',
+  '- **[REF-02]** `doc-9` (2026-04, ORG-A · 광고선전비): 집행 시점이 당겨졌습니다.',
+].join('\n')
+
+const replyFor = (run: AgentRun): string => (run.agent_run_kind === 'ASK' && run.agent_run_message?.includes('출처') ? ASK_WITH_SOURCES : REPLY[run.agent_run_kind])
+
 /** 조회할 때마다 한 단계씩 진행한다: 대기 → 작성 중 → 끝. 메시지에 "실패"가 있으면 실패로 끝난다(오류 화면 시험용). */
 function advance(db: Db, run: AgentRun): AgentRun {
   if (run.agent_run_status === 'SUCCEEDED' || run.agent_run_status === 'FAILED') return run
@@ -237,7 +248,7 @@ function advance(db: Db, run: AgentRun): AgentRun {
   } else {
     const proposal = proposalFromRun(db, run)
     if (proposal) db.agentProposals = [...db.agentProposals, proposal]
-    next = { ...run, agent_run_status: 'SUCCEEDED', agent_run_reply_text: REPLY[run.agent_run_kind], agent_proposal_ids: proposal ? [proposal.agent_proposal_id] : [], agent_run_finished_at: now() }
+    next = { ...run, agent_run_status: 'SUCCEEDED', agent_run_reply_text: replyFor(run), agent_proposal_ids: proposal ? [proposal.agent_proposal_id] : [], agent_run_finished_at: now() }
   }
   next = { ...next, agent_run_row_version: run.agent_run_row_version + 1 }
   db.agentRuns = db.agentRuns.map((r) => (r.agent_run_id === run.agent_run_id ? next : r))

@@ -3,6 +3,26 @@
 const EMPTY = '—'
 const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/
 
+export const decimalAmount = (amount: string | null | undefined): string | null =>
+  amount != null && DECIMAL.test(amount) ? amount : null
+
+// 십진수 문자열을 공통 자릿수의 정수로 맞춰 계산한다.
+export function sumAmounts(values: string[]): string {
+  const parts = values.map((value) => value.split('.'))
+  const scale = Math.max(0, ...parts.map(([, fraction]) => fraction?.length ?? 0))
+  const minor = parts.reduce((sum, [whole, fraction = '']) => sum + BigInt(whole + fraction.padEnd(scale, '0')), 0n)
+  const sign = minor < 0n ? '-' : ''
+  const digits = (minor < 0n ? -minor : minor).toString().padStart(scale + 1, '0')
+  const point = digits.length - scale
+  const fraction = digits.slice(point).replace(/0+$/, '')
+  return sign + digits.slice(0, point) + (fraction ? `.${fraction}` : '')
+}
+
+export function amountDifference(after: string | null, before: string | null): string | null {
+  if (after == null || before == null) return null
+  return sumAmounts([after, before.startsWith('-') ? before.slice(1) : `-${before}`])
+}
+
 function group(integer: string): string {
   return integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }

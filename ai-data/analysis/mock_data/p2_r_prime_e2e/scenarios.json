@@ -1,0 +1,334 @@
+[
+  {
+    "scenario_id": "E2E-01",
+    "description": "APPROVED 과소 소명 + Chroma 임베딩 보충 CHRONIC_ONE_OFF → 구조적_경상 재분류",
+    "org_id": "ORG_CLOUD",
+    "account_code": "OPEX_IDC",
+    "year_month": "2026-10",
+    "doc_id": "E2E-DOC-01",
+    "allowed_org_ids": [
+      "ORG_CLOUD",
+      "ORG_COMMERCE"
+    ],
+    "include_unapproved": false,
+    "unapproved_reason": "NONE",
+    "use_chroma": true,
+    "labeling_mock_response": {
+      "items": [
+        {
+          "placeholder_id": "DOC_01:AMT_01",
+          "structural_cue": "DOC_01:AMT_01",
+          "direction": "INCREASE",
+          "is_duplicate_or_subtotal": false,
+          "parent_placeholder_id": null,
+          "impact_nature": "일회성",
+          "expected_reversal_month": null
+        }
+      ]
+    },
+    "expected_tool_status": "OK",
+    "expected_error_code": null,
+    "expected_llm_calls": 2,
+    "expected_approval_status": "APPROVED",
+    "expected_status_label": "",
+    "expected_reconciliation_status": "UNDER_EXPLAINED",
+    "expected_audited_nature": "구조적_경상",
+    "expected_reclassified": true,
+    "expected_alert_codes": [
+      "CHRONIC_ONE_OFF"
+    ],
+    "expected_defects": [
+      "CHRONIC_ONE_OFF"
+    ]
+  },
+  {
+    "scenario_id": "E2E-02",
+    "description": "APPROVED 범위 금액 MATCHED + 인접 2개월 이연 ZOMBIE_TIMING → 구조적_경상 재분류",
+    "org_id": "ORG_CLOUD",
+    "account_code": "REV_SUB",
+    "year_month": "2026-10",
+    "doc_id": "E2E-DOC-02",
+    "allowed_org_ids": [
+      "ORG_CLOUD"
+    ],
+    "include_unapproved": false,
+    "unapproved_reason": "NONE",
+    "use_chroma": false,
+    "labeling_mock_response": {
+      "items": [
+        {
+          "placeholder_id": "DOC_01:AMT_01",
+          "structural_cue": "DOC_01:AMT_01",
+          "direction": "DECREASE",
+          "is_duplicate_or_subtotal": false,
+          "parent_placeholder_id": null,
+          "impact_nature": "시점차_이연",
+          "expected_reversal_month": "2026-11"
+        }
+      ]
+    },
+    "expected_tool_status": "OK",
+    "expected_error_code": null,
+    "expected_llm_calls": 2,
+    "expected_approval_status": "APPROVED",
+    "expected_status_label": "",
+    "expected_reconciliation_status": "MATCHED",
+    "expected_audited_nature": "구조적_경상",
+    "expected_reclassified": true,
+    "expected_alert_codes": [
+      "ZOMBIE_TIMING"
+    ],
+    "expected_defects": [
+      "ZOMBIE_TIMING"
+    ]
+  },
+  {
+    "scenario_id": "E2E-03",
+    "description": "APPROVED 단일값 MATCHED + PHANTOM_REVERSAL 단독 불변식(재분류 없음·회수시점 면제)",
+    "org_id": "ORG_COMMERCE",
+    "account_code": "OPEX_MKT",
+    "year_month": "2026-10",
+    "doc_id": "E2E-DOC-03",
+    "allowed_org_ids": [
+      "ORG_COMMERCE"
+    ],
+    "include_unapproved": false,
+    "unapproved_reason": "NONE",
+    "use_chroma": false,
+    "labeling_mock_response": {
+      "items": [
+        {
+          "placeholder_id": "DOC_01:AMT_01",
+          "structural_cue": "DOC_01:AMT_01",
+          "direction": "INCREASE",
+          "is_duplicate_or_subtotal": false,
+          "parent_placeholder_id": null,
+          "impact_nature": "시점차_이연",
+          "expected_reversal_month": null
+        }
+      ]
+    },
+    "expected_tool_status": "OK",
+    "expected_error_code": null,
+    "expected_llm_calls": 2,
+    "expected_approval_status": "APPROVED",
+    "expected_status_label": "",
+    "expected_reconciliation_status": "MATCHED",
+    "expected_audited_nature": "시점차_이연",
+    "expected_reclassified": false,
+    "expected_alert_codes": [
+      "PHANTOM_REVERSAL"
+    ],
+    "expected_defects": [
+      "PHANTOM_REVERSAL"
+    ]
+  },
+  {
+    "scenario_id": "E2E-04",
+    "description": "UNAPPROVED [미승인] 라벨 + OVER_EXPLAINED + 과거 비승인 이력 제외(CHRONIC 미발동)",
+    "org_id": "ORG_COMMERCE",
+    "account_code": "OPEX_CONS",
+    "year_month": "2026-10",
+    "doc_id": "E2E-DOC-04",
+    "allowed_org_ids": [
+      "ORG_COMMERCE"
+    ],
+    "can_view_unapproved": true,
+    "include_unapproved": true,
+    "unapproved_reason": "EXPLANATION_VERIFICATION",
+    "use_chroma": false,
+    "labeling_mock_response": {
+      "items": [
+        {
+          "placeholder_id": "DOC_01:AMT_01",
+          "structural_cue": "DOC_01:AMT_01",
+          "direction": "INCREASE",
+          "is_duplicate_or_subtotal": false,
+          "parent_placeholder_id": null,
+          "impact_nature": "일회성",
+          "expected_reversal_month": null
+        }
+      ]
+    },
+    "expected_tool_status": "OK",
+    "expected_error_code": null,
+    "expected_llm_calls": 2,
+    "expected_approval_status": "UNAPPROVED",
+    "expected_status_label": "[미승인]",
+    "expected_reconciliation_status": "OVER_EXPLAINED",
+    "expected_audited_nature": "일회성",
+    "expected_reclassified": false,
+    "expected_alert_codes": [],
+    "expected_defects": []
+  },
+  {
+    "scenario_id": "E2E-05",
+    "description": "REJECTED [반려] 라벨 + 금액 미기재 NO_AMOUNT_MENTIONED (라벨링 호출 0회, 결함 판정 1회)",
+    "org_id": "ORG_COMMERCE",
+    "account_code": "REV_SUB",
+    "year_month": "2026-10",
+    "doc_id": "E2E-DOC-05",
+    "allowed_org_ids": [
+      "ORG_COMMERCE"
+    ],
+    "can_view_unapproved": true,
+    "include_unapproved": true,
+    "unapproved_reason": "VERSION_COMPARISON",
+    "use_chroma": false,
+    "labeling_mock_response": null,
+    "expected_tool_status": "OK",
+    "expected_error_code": null,
+    "expected_llm_calls": 1,
+    "expected_approval_status": "REJECTED",
+    "expected_status_label": "[반려]",
+    "expected_reconciliation_status": "NO_AMOUNT_MENTIONED",
+    "expected_audited_nature": "판단불가",
+    "expected_reclassified": false,
+    "expected_alert_codes": [],
+    "expected_defects": []
+  },
+  {
+    "scenario_id": "E2E-06",
+    "description": "APPROVED SIGN_MISMATCH + 직전월 반대 부호 정상 역분개(PHANTOM_REVERSAL 미발동)",
+    "org_id": "ORG_CLOUD",
+    "account_code": "OPEX_MKT",
+    "year_month": "2026-10",
+    "doc_id": "E2E-DOC-06",
+    "allowed_org_ids": [
+      "ORG_CLOUD"
+    ],
+    "include_unapproved": false,
+    "unapproved_reason": "NONE",
+    "use_chroma": false,
+    "labeling_mock_response": {
+      "items": [
+        {
+          "placeholder_id": "DOC_01:AMT_01",
+          "structural_cue": "DOC_01:AMT_01",
+          "direction": "DECREASE",
+          "is_duplicate_or_subtotal": false,
+          "parent_placeholder_id": null,
+          "impact_nature": "시점차_이연",
+          "expected_reversal_month": null
+        }
+      ]
+    },
+    "expected_tool_status": "OK",
+    "expected_error_code": null,
+    "expected_llm_calls": 2,
+    "expected_approval_status": "APPROVED",
+    "expected_status_label": "",
+    "expected_reconciliation_status": "SIGN_MISMATCH",
+    "expected_audited_nature": "시점차_이연",
+    "expected_reclassified": false,
+    "expected_alert_codes": [],
+    "expected_defects": []
+  },
+  {
+    "scenario_id": "E2E-07",
+    "description": "APPROVED 부호-방향 충돌 + 메모리 전용 CHRONIC 판단불가 + PHANTOM_REVERSAL 동시 보존",
+    "org_id": "ORG_CLOUD",
+    "account_code": "OPEX_CONS",
+    "year_month": "2026-10",
+    "doc_id": "E2E-DOC-07",
+    "allowed_org_ids": [
+      "ORG_CLOUD"
+    ],
+    "include_unapproved": false,
+    "unapproved_reason": "NONE",
+    "use_chroma": false,
+    "labeling_mock_response": {
+      "items": [
+        {
+          "placeholder_id": "DOC_01:AMT_01",
+          "structural_cue": "DOC_01:AMT_01",
+          "direction": "INCREASE",
+          "is_duplicate_or_subtotal": false,
+          "parent_placeholder_id": null,
+          "impact_nature": "일회성",
+          "expected_reversal_month": null
+        }
+      ]
+    },
+    "expected_tool_status": "OK",
+    "expected_error_code": null,
+    "expected_llm_calls": 2,
+    "expected_approval_status": "APPROVED",
+    "expected_status_label": "",
+    "expected_reconciliation_status": "NO_AMOUNT_MENTIONED",
+    "expected_audited_nature": "판단불가",
+    "expected_reclassified": false,
+    "expected_alert_codes": [
+      "PHANTOM_REVERSAL"
+    ],
+    "expected_defects": [
+      "SIGN_DIRECTION_CONFLICT",
+      "PHANTOM_REVERSAL"
+    ]
+  },
+  {
+    "scenario_id": "E2E-08",
+    "description": "조직 권한 위반(ORG_SECURITY 미허용) → PERMISSION_DENIED (LLM 호출 0회)",
+    "org_id": "ORG_SECURITY",
+    "account_code": "OPEX_IDC",
+    "year_month": "2026-10",
+    "doc_id": "E2E-DOC-08",
+    "allowed_org_ids": [
+      "ORG_CLOUD",
+      "ORG_COMMERCE"
+    ],
+    "include_unapproved": false,
+    "unapproved_reason": "NONE",
+    "use_chroma": false,
+    "labeling_mock_response": null,
+    "expected_tool_status": "PERMISSION_DENIED",
+    "expected_error_code": "ORG_SCOPE_VIOLATION",
+    "expected_llm_calls": 0,
+    "expected_approval_status": "APPROVED",
+    "expected_status_label": "",
+    "expected_reconciliation_status": null,
+    "expected_audited_nature": null,
+    "expected_reclassified": false,
+    "expected_alert_codes": [],
+    "expected_defects": []
+  },
+  {
+    "scenario_id": "E2E-09",
+    "description": "APPROVED 회수월 누락 선집행 이연(역분개 면제 비대상) → MATCHED + MISSING_RECOVERY_MONTH [이연 시점] 질문 발동",
+    "org_id": "ORG_SECURITY",
+    "account_code": "OPEX_IDC",
+    "year_month": "2026-10",
+    "doc_id": "E2E-DOC-09",
+    "allowed_org_ids": [
+      "ORG_SECURITY"
+    ],
+    "include_unapproved": false,
+    "unapproved_reason": "NONE",
+    "use_chroma": false,
+    "labeling_mock_response": {
+      "items": [
+        {
+          "placeholder_id": "DOC_01:AMT_01",
+          "structural_cue": "DOC_01:AMT_01",
+          "direction": "INCREASE",
+          "is_duplicate_or_subtotal": false,
+          "parent_placeholder_id": null,
+          "impact_nature": "시점차_이연",
+          "expected_reversal_month": null
+        }
+      ]
+    },
+    "expected_tool_status": "OK",
+    "expected_error_code": null,
+    "expected_llm_calls": 2,
+    "expected_approval_status": "APPROVED",
+    "expected_status_label": "",
+    "expected_reconciliation_status": "MATCHED",
+    "expected_audited_nature": "시점차_이연",
+    "expected_reclassified": false,
+    "expected_alert_codes": [],
+    "expected_defects": [
+      "MISSING_RECOVERY_MONTH"
+    ]
+  }
+]

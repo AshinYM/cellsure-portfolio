@@ -1,0 +1,274 @@
+[
+  {
+    "doc_id": "E2E-DOC-01",
+    "text": "신규 GPU 클러스터 임시 증설 작업으로 데이터센터운영비가 14억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "OPEX_IDC",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 1800000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-DOC-02",
+    "text": "엔터프라이즈 대형 고객사 검수 순연으로 구독서비스매출이 약 11~13억 감소하여 차월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "REV_SUB",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": -1200000,
+      "tags": [
+        "#매출이연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-DOC-03",
+    "text": "전월 추정 정산 역분개 반영으로 디지털캠페인비가 9억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_COMMERCE",
+      "org_name": "커머스사업부",
+      "account_code": "OPEX_MKT",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 900000,
+      "tags": [
+        "#시점차_이연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-DOC-04",
+    "text": "해외 개인정보 규제 대응 컨설팅 착수로 외부자문용역비가 18억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_COMMERCE",
+      "org_name": "커머스사업부",
+      "account_code": "OPEX_CONS",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 1500000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "UNAPPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-DOC-05",
+    "text": "제휴 멤버십 전환 지연 영향으로 구독서비스매출이 계획 대비 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_COMMERCE",
+      "org_name": "커머스사업부",
+      "account_code": "REV_SUB",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": -600000,
+      "tags": [
+        "#매출_영업변동"
+      ],
+      "approval_status": "REJECTED"
+    }
+  },
+  {
+    "doc_id": "E2E-DOC-06",
+    "text": "전월 추정 정산 역분개 조정으로 디지털캠페인비가 5억 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "OPEX_MKT",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 700000,
+      "tags": [
+        "#시점차_이연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-DOC-07",
+    "text": "전월 추정 정산 역분개 영향으로 외부자문용역비가 -10억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "OPEX_CONS",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 1000000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-DOC-08",
+    "text": "보안관제 백업 스토리지 긴급 증설로 데이터센터운영비가 4억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SECURITY",
+      "org_name": "보안솔루션사업부",
+      "account_code": "OPEX_IDC",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 400000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-DOC-09",
+    "text": "암호화 키관리 장비 도입 물량을 조기 집행해 데이터센터운영비가 4억원 선집행 이연으로 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SECURITY",
+      "org_name": "보안솔루션사업부",
+      "account_code": "OPEX_IDC",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 400000,
+      "tags": [
+        "#선집행이연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-HIST-01",
+    "text": "긴급 GPU 노드 임시 증설 작업으로 데이터센터운영비가 11억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "OPEX_IDC",
+      "sheet_type": "OPEX",
+      "year_month": "2026-05",
+      "gap_amount": 1100000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-HIST-02",
+    "text": "추가 GPU 클러스터 임시 증설 작업으로 데이터센터운영비가 13억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "OPEX_IDC",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 1300000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-HIST-03",
+    "text": "클라우드 대형 고객사 검수 지연으로 구독서비스매출이 8억 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "REV_SUB",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-08",
+      "gap_amount": -800000,
+      "tags": [
+        "#매출이연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-HIST-04",
+    "text": "엔터프라이즈 계약 검수 이월로 구독서비스매출이 9억 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "REV_SUB",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-09",
+      "gap_amount": -900000,
+      "tags": [
+        "#매출이연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-HIST-05",
+    "text": "유럽 규제 대응 자문 착수로 외부자문용역비가 7억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_COMMERCE",
+      "org_name": "커머스사업부",
+      "account_code": "OPEX_CONS",
+      "sheet_type": "OPEX",
+      "year_month": "2026-06",
+      "gap_amount": 700000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "UNAPPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-HIST-06",
+    "text": "글로벌 개인정보 자문 착수로 외부자문용역비가 8억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_COMMERCE",
+      "org_name": "커머스사업부",
+      "account_code": "OPEX_CONS",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 800000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "REJECTED"
+    }
+  },
+  {
+    "doc_id": "E2E-HIST-07",
+    "text": "정보보안 인증 갱신 자문으로 외부자문용역비가 4억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "OPEX_CONS",
+      "sheet_type": "OPEX",
+      "year_month": "2026-06",
+      "gap_amount": 400000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "E2E-HIST-08",
+    "text": "클라우드 보안 규정 진단 자문으로 외부자문용역비가 5억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_CLOUD",
+      "org_name": "클라우드사업부",
+      "account_code": "OPEX_CONS",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 500000,
+      "tags": [
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  }
+]

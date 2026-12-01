@@ -180,7 +180,7 @@ def build_chain(vals1, lines, plan_value, profile):
 
 def gap_truth(step, prev_step, controls, lines, plan_value, profile):
     """k월 파일의 줄 단위 갭 정답 행 설명('26 실적/추정 블록). 1월 파일은 비교할 승인본이 없어 없다(SR-M8 ①).
-    - 승인본 대비('prev'): 직전 파일과 값이 다른 칸 중 갭이거나 대조군인 칸
+    - 승인본 대비('prev'): 직전 추정과 값이 다른 칸 중 갭이거나 대조군인 칸
     - 계획 대비('plan'): 같은 달 계획과 비교해 갭이거나 대조군인 칸. 값이 그대로면 이후 파일에도 이어진다(GD-22)
     controls는 지금까지 선언된 대조군 칸 (sheet, i, month)의 집합"""
     if prev_step is None:
@@ -193,7 +193,7 @@ def gap_truth(step, prev_step, controls, lines, plan_value, profile):
                 cur = step["vals"][sheet][i]["26AE"][m]
                 prv = prev_step["vals"][sheet][i]["26AE"][m]
                 is_ctrl = (sheet, i, m) in controls
-                if cur != prv:
+                if m > prev_step["month"] and cur != prv:
                     d, pct, gap, mism = judge(prv, cur, profile)
                     if gap or is_ctrl:
                         out.append(dict(sheet=sheet, i=i, m=m, pair="prev", gap_type="ACT_EST" if m <= k else "EST_EST",
@@ -212,11 +212,14 @@ def declared_controls(chain, upto):
 
 
 def check_declared(chain):
-    """k월 파일이 (k-1)월 파일과 달라진 칸이 단계 k의 선언 목록과 같은지 확인한다(SR-V34). 다르면 ValueError"""
+    """마감 실적과 계획을 고정하고 그 밖의 값 변동은 선언 목록과 대조한다(SR-P9·V34)."""
     for prev, cur in zip(chain, chain[1:]):
         diff = {(sheet, i, blk, m) for sheet in ("opex", "rev") for i in range(len(cur["vals"][sheet]))
                 for blk in BLOCKS for m in MONTHS
                 if prev["vals"][sheet][i][blk][m] != cur["vals"][sheet][i][blk][m]}
+        locked = {(sheet, i, blk, m) for sheet, i, blk, m in diff if blk != "26AE" or m <= prev["month"]}
+        if locked:
+            raise ValueError(f"{cur['month']}월 파일의 계획 또는 마감 실적이 바뀌었습니다: {sorted(locked)[:5]}")
         declared = {(c["sheet"], c["i"], "26AE", c["month"]) for c in cur["changes"]}
         if diff != declared:
             raise ValueError(f"{cur['month']}월 파일의 달라진 칸이 선언 목록과 다릅니다: {sorted(diff ^ declared)[:5]}")

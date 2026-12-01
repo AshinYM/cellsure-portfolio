@@ -642,8 +642,12 @@ test('갭·소명 목록에서 화면 밖 셀을 고르면 가로·세로 모두
   const eIndex = 4 // A(0), B(1), C(2), D(3), E(4), F(5)
   const eLeft = widths.slice(1, eIndex + 1).reduce((sum, w) => sum + w, 0)
   const eWidth = widths[eIndex + 1]
+  // 틀 고정된 앞쪽 글자 열은 가로 스크롤에도 남으므로 보이는 영역과 스크롤 위치에서 뺀다.
+  const frozenCount = grid.querySelectorAll('thead tr:first-child th.frozen').length
+  const frozenWidth = widths.slice(1, frozenCount + 1).reduce((sum, w) => sum + w, 0)
+  expect(frozenCount).toBeLessThan(eIndex)
 
-  Object.defineProperty(scroller, 'clientWidth', { value: 300, configurable: true })
+  Object.defineProperty(scroller, 'clientWidth', { value: 600, configurable: true })
   Object.defineProperty(scroller, 'clientHeight', { value: 140, configurable: true })
   scroller.scrollLeft = 0
   scroller.scrollTop = 0
@@ -652,16 +656,16 @@ test('갭·소명 목록에서 화면 밖 셀을 고르면 가로·세로 모두
   const gapSection = screen.getByRole('heading', { name: /^갭 셀/ }).closest('section')!
   fireEvent.click(within(gapSection).getByRole('button', { name: /^F3/ }))
 
-  const visibleWidth = 300 - stickyWidth
+  const visibleWidth = 600 - stickyWidth - frozenWidth
   const fLeft = eLeft + eWidth
   const fWidth = widths[6]
   expect(scroller.scrollLeft).toBeGreaterThan(0)
-  expect(fLeft).toBeGreaterThanOrEqual(scroller.scrollLeft)
-  expect(fLeft + fWidth).toBeLessThanOrEqual(scroller.scrollLeft + visibleWidth)
+  expect(fLeft - frozenWidth).toBeGreaterThanOrEqual(scroller.scrollLeft)
+  expect(fLeft + fWidth - frozenWidth).toBeLessThanOrEqual(scroller.scrollLeft + visibleWidth)
   expect(scroller.scrollTop).toBeGreaterThan(0)
 
   // 이미 가로·세로 모두 완전히 보이는 셀(E3)을 고르면 현재 스크롤 위치를 바꾸지 않는다.
-  const keptLeft = eLeft - 12
+  const keptLeft = eLeft - frozenWidth - 12
   const keptTop = scroller.scrollTop
   scroller.scrollLeft = keptLeft
   fireEvent.click(within(gapSection).getByRole('button', { name: /^E3/ }))
@@ -679,22 +683,30 @@ test('고정 행 머리글에 가려진 셀 선택과 방향키 이동에서도 
   const stickyWidth = widths[0]
   const eLeft = widths.slice(1, 5).reduce((sum, w) => sum + w, 0)
   const eWidth = widths[5]
+  // 틀 고정된 앞쪽 글자 열은 늘 보이므로 스크롤 좌표와 보이는 너비에서 뺀다.
+  const frozenCount = grid.querySelectorAll('thead tr:first-child th.frozen').length
+  const frozenWidth = widths.slice(1, frozenCount + 1).reduce((sum, w) => sum + w, 0)
+  const viewportWidth = 600
+  const centered = eLeft - frozenWidth - (viewportWidth - stickyWidth - frozenWidth - eWidth) / 2
 
-  Object.defineProperty(scroller, 'clientWidth', { value: 300, configurable: true })
+  Object.defineProperty(scroller, 'clientWidth', { value: viewportWidth, configurable: true })
   // 표 전체 좌표(stickyWidth + eLeft)보다는 작지만, 고정 열(44px) 뒤로 왼쪽 일부가 가려진 위치
-  scroller.scrollLeft = eLeft + 20
+  scroller.scrollLeft = eLeft - frozenWidth + 20
 
   // 소명 목록을 눌러 연결 셀(E1)로 이동하면 고정 열에 가려지지 않도록 왼쪽으로 당겨 가운데에 둔다.
   fireEvent.click(screen.getByRole('button', { name: /외주 일정 앞당김/ }))
-  expect(scroller.scrollLeft).toBeLessThanOrEqual(eLeft)
-  expect(scroller.scrollLeft).toBeCloseTo(eLeft - (300 - stickyWidth - eWidth) / 2, 0)
+  expect(scroller.scrollLeft).toBeLessThanOrEqual(eLeft - frozenWidth)
+  expect(scroller.scrollLeft).toBeCloseTo(centered, 0)
 
   // 다시 왼쪽 끝으로 두고 방향키(ArrowRight)로 화면 밖 열(E1)에 들어가도 가로 스크롤이 따라간다.
-  const focus = vi.spyOn(cell('E1'), 'focus')
+  // 600px 화면에서는 E1이 처음부터 보이므로 그 다음 열(F1)로 옮겨 화면 밖 칸을 따라가는지 본다.
+  const fWidth = widths[6]
+  const fCentered = eLeft + eWidth - frozenWidth - (viewportWidth - stickyWidth - frozenWidth - fWidth) / 2
+  const focus = vi.spyOn(cell('F1'), 'focus')
   scroller.scrollLeft = 0
-  fireEvent.mouseDown(cell('D1'))
-  fireEvent.keyDown(cell('D1'), { key: 'ArrowRight' })
-  expect(scroller.scrollLeft).toBeCloseTo(eLeft - (300 - stickyWidth - eWidth) / 2, 0)
+  fireEvent.mouseDown(cell('E1'))
+  fireEvent.keyDown(cell('E1'), { key: 'ArrowRight' })
+  expect(scroller.scrollLeft).toBeCloseTo(fCentered, 0)
   expect(focus).toHaveBeenCalledWith({ preventScroll: true })
-  expect(document.activeElement?.getAttribute('data-address')).toBe('E1')
+  expect(document.activeElement?.getAttribute('data-address')).toBe('F1')
 })

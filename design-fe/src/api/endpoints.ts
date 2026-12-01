@@ -1,6 +1,7 @@
 // OpenAPI의 API ID 순서대로 둔다. 경로·필드는 docs/개발문서/05_API/cellsure-openapi.yaml이 기준이다.
 import { download, request, requestList } from './client'
 import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
+import type { InboxItem, InboxReadResult } from './inbox'
 import type * as S from './schema'
 
 /** API-AG-01. organization_values는 OpenAPI 선택 필드다(BE가 안 주면 합계 줄만 보인다). 생성 타입을 그대로 쓴다. */
@@ -66,6 +67,7 @@ export const api = {
   saveAdjustments: (cycleId: string, input: S.AdjustmentInput) => post<S.Adjustment>(`/cycles/${id(cycleId)}/adjustments`, input),
   scenarios: (cycleId: string) => list<S.Scenario>('/scenarios', { collection_cycle_id: cycleId }),
   saveScenario: (input: S.ScenarioInput) => post<ScenarioDetail>('/scenarios', input),
+  scenario: (scenarioId: string) => get<ScenarioDetail>(`/scenarios/${id(scenarioId)}`),
   scenarioComparison: (left: string, right: string) => get<S.ScenarioDifference>('/scenario-comparisons', { left_scenario_id: left, right_scenario_id: right }),
   exportXlsx: (input: S.ExportInput) => download('POST', '/exports', { json: input }),
   consolidated: (cycleId: string) => get<S.ConsolidatedAggregate>('/consolidated-aggregates', { collection_cycle_id: cycleId }),
@@ -85,5 +87,13 @@ export const api = {
   createAgentRun: (input: AgentRunInput) => post<AgentRun>('/agent-runs', input),
   agentRuns: (status?: AgentRun['agent_run_status']) => list<AgentRun>('/agent-runs', { status }),
   agentRun: (runId: string) => get<AgentRun>(`/agent-runs/${id(runId)}`),
+  /** API-AX-13. 확인 대기가 있는 방이 먼저, 그다음 최신순(서버 정렬). 경영기획은 전체, 조직 담당자는 자기 조직. */
+  agentThreads: () => list<S.AgentThread>('/agent-threads'),
+  /** API-AX-14. 메시지는 시간순, 제안은 확정할 수 있는 것의 모든 상태. */
+  agentThread: (kind: 'version' | 'cycle', threadId: string) => get<S.AgentThreadDetail>(`/agent-threads/${kind}/${id(threadId)}`),
+  /** 받은 알림함(BE 계약 초안, OpenAPI 반영 전). 최신순. unreadOnly면 안 읽은 것만. */
+  inbox: ({ unreadOnly = false }: { unreadOnly?: boolean } = {}) => list<InboxItem>('/notifications/inbox', { unread_only: unreadOnly ? 'true' : undefined }),
+  /** 그 조직 방의 내 알림을 모두 읽음으로. */
+  markInboxRead: (organizationId: string) => post<InboxReadResult>('/notifications/inbox/read', { organization_id: organizationId }),
   validationResults: () => list<S.Metric>('/validation-results'),
 }

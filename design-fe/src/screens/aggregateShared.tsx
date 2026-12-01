@@ -29,12 +29,20 @@ export function defaultAccount(aggregate: AggregateView): string {
 
 /** 조직별 금액(API-AG-01 organization_values)은 원장 × 월 × 계정 × 값 유형 행이다. 화면은 집계와 같은 추정 값을 쓴다. */
 export function orgEstimate(aggregate: AggregateView, ledgerId: string, month: string, account: string) {
-  return aggregate.organization_values?.find((v) => v.ledger_id === ledgerId && v.period_month === month && (v.account_key ?? '') === account
+  return aggregate.organization_values?.find((v) => v.ledger_id === ledgerId && formatMonth(v.period_month) === formatMonth(month) && (v.account_key ?? '') === account
     && (v.value_type ?? VALUE_TYPE.ESTIMATE) === VALUE_TYPE.ESTIMATE)?.approved_amount
 }
 
 export function monthsOf(values: Array<{ period_month: string }>): string[] {
   return [...new Set(values.map((v) => v.period_month))].sort()
+}
+
+/** 고른 계정에 승인분·조정·합계 중 하나라도 있는 달. 회차 범위 전체(앞뒤 빈 달 포함)를 다 늘어놓지 않으려고 쓴다. */
+export function monthsWithAmounts(values: AggregateValue[], account: string): string[] {
+  return monthsOf(values).filter((month) => {
+    const value = pick(values, account, month)
+    return value != null && (value.approved_amount != null || value.adjustment_amount != null || value.total_amount != null)
+  })
 }
 
 /** 값 유형이 없는 이전 응답의 계정 금액은 추정이다. */
