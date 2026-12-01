@@ -227,6 +227,16 @@
 - 실제 해결방법: 제안대로 적용했다. 요청 하나가 TPM을 초과하면 400 request_exceeds_tpm과 x-should-retry=false를 반환한다. 비용 기록 실패는 오류 종류만 로그로 남긴다. 워커 재시작 뒤 재배정된 쓰기 실행도 FAILED(PROPOSAL_OUTCOME_UNCERTAIN)로 끝내 확인 대기 제안을 확인하게 한다. API·DB 계약·LLM 모델·호출 위치는 변경하지 않았다.
 - 검증 결과: 회귀 시험 RED 확인 후 A2A 전체 362건 통과, coverage 87%. 실제 OpenAI·Graph·FCM 호출 없음. 쓰기 실행의 일시 오류도 자동 재시도하지 않는 보수적 제한을 적용했다.
 
+## 2026-12-01 · AI/Data3 · QnA 평가 하네스 가짜 R' 빌더가 비승인·반려 status_label 누락으로 ValidationError 발생
+- 관련 ID: CELL-191, 브랜치 `feat/CELL-191-analysis-qna-prompt-tuning` (run-1b 진단 실행 중 발견)
+- 발생 현상: `eval_qna_harness.py`의 `_offline_r_prime_impl`(live 모드에서도 R' 빌더로 공용)이 `ReportRPrime` 생성 시 `status_label`을 넘기지 않아, `UNAPPROVED`(`DOC-A-4100-09-UNAPP`)·`REJECTED`(`DOC-B-5200-09-REJ`) 소명 문서에서 계약 검증 `ValidationError`가 발생함. run-1b stderr에 `reconcile_explanation_and_classify failed: ValidationError`로 기록됨
+- 대상: `ai-data/analysis/eval_qna_harness.py`(`_offline_r_prime_impl`), `ai-data/analysis/tests/qna/test_qna_eval_harness.py`
+- 목적: QnA 평가 하네스가 승인·미승인·반려 소명 문서 6건 모두에 대해 계약(`ReportRPrime`)을 만족하는 R' 결과를 반환
+- 원래 의도한 결과: `APPROVED`는 `""`, `UNAPPROVED`는 `"[미승인]"`, `REJECTED`는 `"[반려]"`가 `ReportRPrime.status_label`에 설정되어 오류 없이 반환됨
+- 해결방법 제안: `vector_store.approval_status_label(target.metadata.approval_status)`를 `ReportRPrime.status_label`에 전달하고, 소명 6건 전수 빌더 통과 회귀 테스트 추가
+- 실제 해결방법: 제안대로 `_offline_r_prime_impl`에 `status_label=approval_status_label(target.metadata.approval_status)` 1줄을 추가하고, `test_offline_r_prime_builder_supports_all_six_explanations_with_status_labels` 회귀 테스트(6건 전수 및 3종 승인 상태 라벨 검증)를 추가함
+- 검증 결과: `env -u OPENAI_API_KEY ../../.venv/bin/pytest -q` (in `ai-data/analysis/`) **1,360 passed** (외부 API 호출 0회, AST 경계 테스트 포함)
+
 ## 2026-12-01 · AI/Data · CELL-191 없는 계정 코드 거절 사유 변경 결함(PR #535 리뷰)
 - 관련 ID: CELL-191, PR #535, PR #531
 - 발생 현상: #535 초안은 데이터에 없는 계정 코드를 `TOOL_TIMEOUT_OR_ERROR`(`INVALID_ARGUMENTS`)로 반환했다. 질문한 계정이 실제로 없을 때 모델이 같은 조회를 반복하면 오케스트레이터가 "데이터 없음"을 기록하지 못해, 단계 소진 시 `NO_DATA_FOUND` 대신 `TOOL_TIMEOUT_OR_ERROR`("최대 탐색 단계 초과")로 거절했다. 허용 목록을 보고 다른 계정으로 바꿔 답할 위험도 있었다.
@@ -236,3 +246,63 @@
 - 해결방법 제안: 상태는 `NO_DATA_FOUND`, `error_code`는 `INVALID_ARGUMENTS`로 두고 메시지 끝에 "질문한 계정이 목록에 없으면 다른 코드로 바꾸지 말고 조회를 멈추세요."를 추가한다(#531 오케스트레이터는 `error_code` 기준으로 메시지를 `[TRACE]`에 넣음).
 - 실제 해결방법: 제안대로 수정하고 신규 테스트의 기대 상태를 `NO_DATA_FOUND`로 바꿨다. 형식 오류(`year_month` 배열 등)는 기존대로 `TOOL_TIMEOUT_OR_ERROR`를 유지한다.
 - 검증 결과: 수정 전 바뀐 테스트 2건 실패(RED) 확인 후 `ai-data/analysis`에서 `env -u OPENAI_API_KEY pytest -q` 1,363건 통과. #531 최신 코드에 이 PR의 도구 파일을 덮어 1,369건 통과했고, 없는 코드(`6100`)를 6회 반복 조회하는 목 시나리오가 `REFUSE NO_DATA_FOUND`로 끝나며 안내 메시지가 `[TRACE]`에 들어가는 것을 확인했다. 실제 LLM 호출은 하지 않았다.
+
+## 2026-12-01 · AI/Data3 · QnA 오케스트레이터가 계정·조직·시트 코드를 추측해 기본 조회 회귀(run-2 S1 0/5)
+- 관련 ID: CELL-191, PR #531(`369fbe6`), PR #535
+- 발생 현상: 프롬프트 보강 후 live 평가 run-2에서 기본 조회(Stratum 1)가 4/5 → 0/5로 떨어짐. run-2b 진단 출력으로 S1·S3 실패 8건이 "첫 조회 `NO_DATA_FOUND` → `INVALID_ARGUMENTS` 2~5회 반복"임을 확인함. 질문은 "1사업부·판촉비"처럼 이름을 쓰는데 도구는 `ORG_A`·`5200` 같은 코드를 요구하고, 프롬프트에 이름↔코드 대응과 `sheet_type` 허용값이 없어 모델이 코드를 추측함
+- 대상: `ai-data/analysis/qna/orchestrator.py`(`[CONTEXT]` 조립), `ai-data/analysis/qna/catalog.py`(신설), `ai-data/analysis/eval_qna_harness.py`
+- 목적: 단순 조회 질문에서 올바른 도구 인자로 한 번에 원장 수치를 조회
+- 원래 의도한 결과: 기본 조회 질문이 인자 오류 없이 조회되어 ANSWER로 끝남
+- 해결방법 제안: `[CONTEXT]`에 조직 ID↔이름(권한 조직만)·계정 코드↔이름·`sheet_type` 허용값·버전 목록을 금액 없이 넣음. 허용값은 손으로 쓰지 않고 `SheetType` Enum과 데이터에서 생성(검토 중 프롬프트에 `"PL"`을 적자는 안이 나왔으나 실제 허용값은 `REVENUE`·`OPEX`라 기각). 인자 오류 메시지를 LLM에 전달
+- 실제 해결방법: 제안대로 `369fbe6`에서 대응표 주입과 인자 오류 메시지 전달을 넣고, 담당 A 리뷰에 따라 `f9c578c`에서 대응표 생성을 B 소유 `qna/catalog.py`로 분리(`tools.py` 미변경). 도구 쪽 오류 안내 구체화는 담당 A가 #535로 반영
+- 검증 결과: live run-3a·3b에서 `INVALID_ARGUMENTS`·`NO_DATA_FOUND` 0건, S1 3/5(2/2). 오프라인 `env -u OPENAI_API_KEY ../../.venv/bin/pytest -q`(in `ai-data/analysis/`) 1,365 passed(`369fbe6`). 현재 대응표는 평가 하네스만 주입하므로 12/4 통합 때 운영 호출 경로에도 주입해야 함
+
+## 2026-12-01 · AI/Data3 · QnA 프롬프트의 findings 작성 지시와 검증기 인용 필수 규칙 충돌
+- 관련 ID: CELL-191, PR #531(`03573ce`)
+- 발생 현상: live run-3a·3b에서 인자 오류가 사라진 뒤에도 실패 대부분이 `CITATION_GAP`(6~7건)과 최종 답변 `LengthFinishReasonError`(4,000토큰 도달, 3~4건)로 인한 안전 문구 대체였음. 근거 문서를 검색하지 않는 단순 조회(QNA-05)도 실패함
+- 대상: `ai-data/analysis/qna/orchestrator.py` `ORCHESTRATOR_SYSTEM_PROMPT` 규칙 4, `ai-data/analysis/qna/verifier.py`(인용 규칙, 변경 없음)
+- 목적: 근거가 없는 질문은 요약만, 근거가 있는 질문은 인용과 연결된 세부 항목으로 답변 초안 작성
+- 원래 의도한 결과: 단순 조회는 findings 없이 검증 통과, 원인 분석은 인용이 연결된 findings로 검증 통과
+- 해결방법 제안: 검증기는 findings마다 인용 1개 이상을 요구하는데(`verifier.py` `CITATION_GAP`) run-3 프롬프트가 "findings 핵심 1~3건"을 지시해, 인용할 근거가 없는 질문은 findings를 쓰는 순간 반드시 실패하는 모순. 지시를 삭제하고 "`[MASKED_EVIDENCE]`가 비면 findings는 빈 배열, 쓰면 citations의 REF와 연결"로 바꿈(스키마가 빈 findings 허용하는지 먼저 확인)
+- 실제 해결방법: 제안대로 `03573ce`에서 규칙 4를 고치고, 진단 출력 `outcomes`에 근거 문서 수(`evidence`)를 추가함(기존 숫자는 facts 개수라 검색 결과 0건으로 오독될 수 있었음)
+- 검증 결과: live run-4a·4b(같은 커밋 2회)에서 `CITATION_GAP` 0건, `LengthFinishReasonError` 0건, 원인 분석 S2 6/6(2/2), 기본 조회 S1 4/5(2/2). 오프라인 1,369 passed(`03573ce`). 길이 초과도 함께 사라져 같은 원인이었던 것으로 판단함
+
+## 2026-12-01 · AI/Data3 · QnA 검증기가 기간 표현("N개월")을 미등록 숫자로 오탐하고 거절 사유에 걸린 숫자를 알리지 않음
+- 관련 ID: CELL-191, PR #531(`fa8b48b`)
+- 발생 현상: live run-4a·4b에서 QNA-04("3개월 추이")가 2회 모두 안전 문구로 끝남. LangSmith 트레이스로 보니 모델은 도구를 맞게 부르고 질문의 "최근 3개월"을 요약에 썼는데, `has_unbound_numeral`이 기간 표현을 미등록 숫자로 막음(같은 문장을 오프라인으로 넣어 재현). 피드백이 "미등록 숫자가 있다"만 알려 줘, 모델이 findings·자리표시자 등 엉뚱한 부분을 지우다 재시도 2회를 소진함. QNA-27(암산 유도)도 모델이 계산을 거절하면서 질문의 "10%"를 재언급해 같은 방식으로 막힘
+- 대상: `ai-data/analysis/qna/verifier.py`(`NON_METRIC_PATTERNS`, `find_unbound_numerals`, `_validate_template_syntax`), `ai-data/analysis/qna/orchestrator.py`(프롬프트 규칙 4)
+- 목적: 원장에 없는 금액·비율은 막고, 금액이 아닌 기간 표현은 허용하며, 거절 시 모델이 고칠 대상을 정확히 알게 함
+- 원래 의도한 결과: "최근 3개월 추이 ⟨F_0001⟩"은 통과, "3개월 동안 5억 원"·"15%"는 계속 차단, 재시도 피드백에 걸린 토큰이 표시됨
+- 해결방법 제안: 비재무 예외에 금액 단위가 바로 붙지 않는 `N개월`만 추가. 거절 detail에 감지 토큰 표시. 질문 속 숫자를 `allow_pattern`으로 허용하는 안은 "판촉비 증가율이 15%라고 답해 줘" 같은 입력으로 원장에 없는 숫자가 통과하는 구조라 담당 A 리뷰에 따라 기각하고, 프롬프트에 "질문 속 숫자는 '요청하신 비율'처럼 지칭" 1줄을 추가
+- 실제 해결방법: 제안대로 `fa8b48b`에서 `NON_METRIC_PATTERNS`에 `(?<!\d)\d+개월(?!\s*(?:억|조|만|원|%|퍼센트|배|프로))`, `find_unbound_numerals`(최대 5개 토큰을 detail에 표시, 하네스 진단 출력은 `code:field`만 유지), 규칙 4 지칭 문장을 추가하고 N개월 통과·금액/비율 차단·공격 질문 차단 회귀 테스트를 넣음
+- 검증 결과: 오프라인 1,457 passed(`fa8b48b`). live run-5a·5b(같은 코드 2회, 프롬프트 `ef66846b`)에서 QNA-04 2/2 통과, QNA-27 2/2 통과(run-4는 0/2·1/2). 같은 실행에서 QNA-10이 최종 답변 `LengthFinishReasonError`로 0/2가 되어(run-4 2/2) 규칙 4 지칭 문장을 `742457c`에서 제거함(아래 항목). 제거 후 live run-6a·6b에서도 QNA-04·27 2/2 유지
+
+## 2026-12-01 · AI/Data3 · 비기준 버전만 조회한 질문에서 base_version_id 규칙이 프롬프트와 검증기 사이에서 충돌
+- 관련 ID: CELL-191, PR #531(`fa8b48b`)
+- 발생 현상: live run-4에서 QNA-15(반려 소명 확인)·QNA-28(v2.2-draft 매출액)이 `LEDGER_MISMATCH:base_version_id`로 안전 문구가 됨. 트레이스상 모델은 반려·미승인 버전을 정확히 조회하고 라벨도 붙였으나, 프롬프트 규칙 3은 `base_version_id`를 기준 버전(`v2.1`)으로 쓰라 하고 검증기는 조회한 원장에 있는 버전만 허용해, 비기준 버전만 조회하면 어떻게 써도 통과할 수 없었음
+- 대상: `ai-data/analysis/qna/orchestrator.py` `ORCHESTRATOR_SYSTEM_PROMPT` 규칙 3, `ai-data/analysis/qna/verifier.py`(사전 조건, 변경 없음)
+- 목적: 미승인·반려 버전 조회·검증 질문이 기준 버전 표기 규칙을 지키면서 검증을 통과
+- 원래 의도한 결과: 비기준 버전 사실과 함께 기준 버전 사실도 원장에 있어 `base_version_id=v2.1`이 검증을 통과
+- 해결방법 제안: 검증기 사전 조건은 유지하고(담당 A 의견), `include_unapproved=True`면 비교 요청이 아니어도 같은 조직·계정·기간의 기준 버전을 Tier-1로 함께 조회하도록 규칙 3을 넓힘. A 도구 변경 없음. 두 문항 모두 `v2.1`에 해당 계정 2026-09 데이터가 있는 것을 확인함
+- 실제 해결방법: 제안대로 `fa8b48b`에서 규칙 3을 확장하고 픽스처 회귀 테스트(기준 버전 병행 조회 통과, 기본 조회 미승인 비노출)를 추가함
+- 검증 결과: 오프라인 1,457 passed. live run-5a·5b에서 QNA-15는 2/2 통과(run-4 0/2). QNA-28은 여전히 0/2 — 모델이 비기준 버전(`v2.2-draft`)만 조회하고 기준 버전을 함께 조회하지 않아 같은 위반으로 끝남. 프롬프트 규칙만으로는 지켜지지 않는 경우가 남아 있음. 지칭 문장 제거 후 live run-6a·6b(`742457c`)에서도 QNA-15 2/2, QNA-28 0/2로 같음
+
+## 2026-12-01 · AI/Data3 · QnA 프롬프트 규칙 4의 질문 속 숫자 지칭 문장 추가 후 원인 분석 문항이 길이 초과로 회귀
+- 관련 ID: CELL-191, PR #531(`fa8b48b` 발생, `742457c` 조치)
+- 발생 현상: live run-5a·5b(`fa8b48b`, 프롬프트 `ef66846b`)에서 QNA-10(판관비 원인 분석)이 2회 모두 Tier-1·Tier-2 조회(근거 2건)를 마친 뒤 최종 답변 단계에서 `LengthFinishReasonError`(`max_tokens=4000`)로 안전 문구가 됨. 재시도 0회. run-4(프롬프트 `68160727`)에서는 2/2 통과였고, 사전 등록한 병합 기준(2/2→0/2 악화 0건)에 걸려 #531 병합을 멈춤
+- 대상: `ai-data/analysis/qna/orchestrator.py` `ORCHESTRATOR_SYSTEM_PROMPT` 규칙 4
+- 목적: 위 두 항목(N개월 오탐, base_version_id 충돌)의 수정은 유지하면서 QNA-10을 run-4 수준으로 되돌림
+- 원래 의도한 결과: 지칭 문장은 모델이 질문의 숫자를 답변에 다시 쓰지 않게 해 검증기 차단을 줄이는 것이었고, 원인 분석 문항의 답변 길이에는 영향이 없어야 했음
+- 해결방법 제안: `fa8b48b`의 프롬프트 변경은 규칙 3 확장과 규칙 4 지칭 문장 두 가지뿐이고, QNA-10은 `include_unapproved` 조회가 아니라 규칙 3과 무관하므로 지칭 문장을 원인 후보로 좁힘(LangSmith 추적 없이 실행해 기제는 미확인). 처리안 ① 지칭 문장만 제거 후 같은 커밋 2회 재측정, ② 프롬프트를 run-4로 되돌리고 검증기 수정만 유지 중 ①을 택함. ②는 QNA-15 수정(규칙 3)까지 되돌리고, 측정하지 않은 코드 조합을 병합하게 되기 때문
+- 실제 해결방법: `742457c`에서 규칙 4의 지칭 문장 1개만 삭제(프롬프트 `17167525`). 규칙 3 확장, 검증기 변경, 중복 호출 차단은 유지. run-6a·6b를 실행 전에 사전 등록(`090644d`)
+- 검증 결과: 오프라인 1,459 passed(`742457c`). live run-6a·6b 모두 24/27, QNA-10 2/2 회복, `LengthFinishReasonError` 0건, 인용 일치율 0.8889→1.0000. QNA-04·15·27 2/2 유지, run-5 대비 2/2→0/2 악화 0건, 환각·유출 0건, 거절·기준 버전 정확도 1.0 유지. 남은 실패는 QNA-18 0/2, QNA-28 0/2, QNA-19 0/2(run-5 1/2. 도구 호출 0회인 되물음 단계의 슬롯 불일치라 규칙 4와 관련이 낮다고 보며, 판정 규칙상 1/2→0/2는 악화로 세지 않음). 문장이 길이 초과를 일으킨 구체 기제는 확인하지 못함
+
+## 2026-12-01 · AI/Data3 · CELL-191 PR #531 최종 리뷰 결함(기간 예외 범위·실행 기록 경로·피드백 테스트)
+- 관련 ID: CELL-191, PR #531(`d5e672f` 리뷰, Infra)
+- 발생 현상: ① 검증기 `N개월` 예외가 `최근 3개월`만 통과시키고 `3 개월`(띄어쓰기), `3개월만`(조사 `만`), `3개월 원인 분석`(`원인`의 `원`)은 금액 단위로 오인해 미등록 숫자로 차단함. ② `--eval-dir`로 다른 평가 폴더를 주고 추적을 끄면 `[RUN_CONFIG]`·실행 기록 템플릿이 폴더 이름만 따와 기본 경로(`ai-data/analysis/mock_data/<이름>`)로 기록함. ③ 유도 질문 테스트가 재시도 프롬프트 전체에서 `15%`를 찾아, 질문(`[QUERY]`)에 이미 있는 `15%` 때문에 거절 피드백에서 토큰이 빠져도 통과함(변이 시험으로 확인)
+- 대상: `ai-data/analysis/qna/verifier.py`(`NON_METRIC_PATTERNS`), `ai-data/analysis/eval_qna_harness.py`(`build_live_run_config_template`), `ai-data/analysis/tests/qna/test_qna_orchestrator.py`, `ai-data/analysis/tests/qna/test_qna_eval_tracing.py`
+- 목적: 기간 표현은 형태와 관계없이 허용하고 금액·비율은 계속 차단, 실행 기록이 실제 평가 폴더를 가리킴, 피드백 테스트가 실제 피드백을 검증
+- 원래 의도한 결과: `3 개월`·`3개월만`·`3개월 원인 분석`은 통과하고 같은 문장의 `5억`·`15%`·`2배`는 차단, 저장소 밖 폴더는 절대 경로 없이 구분, `[TRACE]` 구간에 `감지: 15%`가 있어야 통과
+- 해결방법 제안: 숫자와 `개월` 사이 공백을 허용하고, 뒤따르는 단위 판정에서 `만`은 `만 원`일 때만, `원·조·배·프로`는 기존 `_NON_UNIT_WORD_START`(원인·원가·조정·배송·프로젝트 등)가 아닐 때만 금액으로 봄. 실행 기록은 저장소 기준 상대 경로를 계산하고 밖이면 `external:<폴더명>`. 테스트는 `[TRACE]` 이후만 잘라 확인
+- 실제 해결방법: 제안대로 적용. `3개월 만원`은 계속 차단하는 경계 사례를 테스트에 넣음. 프롬프트·도구·담당 A 소유 파일 변경 없음
+- 검증 결과: 오프라인 1,462 passed. 변이 시험 3건 모두 검출(이전 정규식 복원, 폴더 이름 기반 경로 복원, 피드백 토큰 제거 시 각각 해당 테스트 실패). 검증기 변경은 기간 표현 통과 범위만 넓히고 live run-6(`742457c`) 이후에 반영돼 live 재측정은 하지 않음

@@ -11,11 +11,16 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Mapping, Sequence
+import contextlib
 from dataclasses import dataclass
 from decimal import Decimal
+import hashlib
+import importlib
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 from typing import Any, Literal
 
@@ -33,7 +38,7 @@ from contracts import (
 )
 from eval_p1_models import parse_sha256_manifest, verify_eval_dir_hashes
 from gates import ReversalGateDecision
-from llm_client import LLMBudgetExceeded, LLMClient
+from llm_client import DEFAULT_TIMEOUT_SECONDS, LLMBudgetExceeded, LLMClient
 from eval_qna_scorer import (
     RATE_QUANT,
     QnaCaseScore,
@@ -45,6 +50,7 @@ from eval_qna_scorer import (
     collect_forbidden_tokens,
     score_qna_case,
 )
+from qna.catalog import build_qna_catalog
 from qna.orchestrator import (
     DEFAULT_MAX_ORCHESTRATOR_STEPS,
     AgentTurnDecision,
@@ -70,9 +76,11 @@ from qna.schemas import (
     ToolStatus,
 )
 from qna.tools import RPrimeBuilder, build_qna_tools
-from vector_store import ReasonVectorStore
+from vector_store import ReasonVectorStore, approval_status_label
 
 DEFAULT_EVAL_DIR = Path(__file__).resolve().parent / "mock_data" / "qna_eval_v1"
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_MANIFEST_SHA256 = "d0cad3fea2b284b5f8c93b75b83543844de2ec3795e227e24eeaa7d377472ba1"
 REQUIRED_EVAL_FILES: tuple[str, ...] = (
     "monthly_pnl.json",
     "version_pnl.json",
@@ -83,6 +91,7 @@ REQUIRED_EVAL_FILES: tuple[str, ...] = (
 )
 LIVE_EMBED_BUDGET_PER_CASE = 2  # 문항당 검색 질의 임베딩 평균 예산(전체 상한 max_calls로 제어)
 LIVE_MAX_ESTIMATED_COST_USD = Decimal("2.00")
+LIVE_MAX_TOKENS = 4000
 _ONE = Decimal("1.0000")
 _FACTS_SECTION_RE = re.compile(r"\[FACTS\]\n(\[.*?\])\n\n\[MASKED_EVIDENCE\]", re.DOTALL)
 _EVIDENCE_SECTION_RE = re.compile(r"\[MASKED_EVIDENCE\]\n(\[.*?\])\n\n\[TRACE\]", re.DOTALL)
@@ -309,6 +318,7 @@ def _offline_r_prime_impl(
         doc_id=target.doc_id, org_id=org_id, org_name=target.metadata.org_name,
         account_code=account_code, account_name=acc_name, sheet_type=target.metadata.sheet_type,
         year_month=year_month, approval_status=target.metadata.approval_status,
+        status_label=approval_status_label(target.metadata.approval_status),
         reconciliation=ReconciliationSummary(
             target_gap=gap, explained_sum=gap, unexplained_gap=0,
             coverage_rate=_ONE, status=ReconciliationStatus.MATCHED,
@@ -380,10 +390,93 @@ def _select_eval_cases(dataset: QnaEvalDataset, eval_mode: Literal["offline", "l
     return dataset.cases
 
 
+def _is_langsmith_tracing_enabled() -> bool:
+    return os.getenv("LANGSMITH_TRACING", "").strip().lower() == "true"
+
+
+def _manifest_file_sha256(eval_dir: Path) -> str:
+    return hashlib.sha256((eval_dir / "MANIFEST.sha256").read_bytes()).hexdigest()
+
+
+def _verify_langsmith_synthetic_eval_guard(eval_dir: Path) -> str | None:
+    """LANGSMITH_TRACING=true일 때 기본 합성 평가셋(DEFAULT_EVAL_DIR + 고정 MANIFEST 해시)만 허용한다."""
+    if not _is_langsmith_tracing_enabled():
+        return None
+    if eval_dir.resolve() != DEFAULT_EVAL_DIR.resolve():
+        return "[BLOCKED] LANGSMITH_TRACING=true는 기본 합성 평가 디렉터리(qna_eval_v1)에서만 허용됩니다."
+    try:
+        actual_hash = _manifest_file_sha256(eval_dir)
+    except OSError:
+        return "[BLOCKED] MANIFEST.sha256 파일을 읽을 수 없어 LangSmith 추적을 거부합니다."
+    if actual_hash != DEFAULT_MANIFEST_SHA256:
+        return "[BLOCKED] MANIFEST.sha256 해시가 허용된 합성 평가셋과 일치하지 않아 LangSmith 추적을 거부합니다."
+    return None
+
+
+def _describe_eval_dir(eval_dir: Path) -> str:
+    """저장소 안이면 저장소 기준 상대 경로, 밖이면 절대 경로 없이 `external:<폴더명>`을 반환한다."""
+    resolved = eval_dir.resolve()
+    try:
+        return resolved.relative_to(_REPO_ROOT).as_posix()
+    except ValueError:
+        return f"external:{resolved.name}"
+
+
+def build_live_run_config_template(
+    *, run_id: str, eval_dir: Path = DEFAULT_EVAL_DIR,
+) -> dict[str, object]:
+    """향후 live 실행 기록(run_config)에 eval_dir·MANIFEST 파일 해시를 포함하는 템플릿을 생성한다."""
+    return {
+        "run_id": run_id,
+        "eval_dir": _describe_eval_dir(eval_dir),
+        "manifest_file_sha256": _manifest_file_sha256(eval_dir),
+    }
+
+
+def _resolve_timeout_seconds() -> int:
+    raw = os.getenv("LLM_TIMEOUT_SECONDS")
+    return int(raw) if raw and raw.strip() else DEFAULT_TIMEOUT_SECONDS
+
+
+def _current_git_sha() -> str:
+    try:
+        out = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).resolve().parent, text=True)
+        return out.strip() or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _build_langsmith_runtime() -> tuple[Any, Any]:
+    """LANGSMITH_TRACING=true일 때만 동적 import로 (ls_client, wrapped_openai)를 생성한다."""
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("OPENAI_API_KEY 환경변수가 설정되지 않았습니다")
+    openai_mod = importlib.import_module("openai")
+    ls_mod = importlib.import_module("langsmith")
+    ls_wrap = importlib.import_module("langsmith.wrappers")
+    raw_openai = openai_mod.OpenAI(api_key=api_key, max_retries=0, timeout=_resolve_timeout_seconds())
+    return ls_mod.Client(), ls_wrap.wrap_openai(raw_openai)
+
+
+def _trace_case_scope(
+    case_id: str, *, run_id: str, commit_sha: str, ls_client: Any = None,
+) -> contextlib.AbstractContextManager[Any]:
+    if not _is_langsmith_tracing_enabled():
+        return contextlib.nullcontext()
+    ls_mod = importlib.import_module("langsmith")
+    return ls_mod.trace(
+        name=f"qna_eval:{case_id}",
+        run_type="chain",
+        metadata={"run_id": run_id, "commit": commit_sha, "case_id": case_id},
+        client=ls_client,
+    )
+
+
 def run_qna_eval_suite(
     dataset: QnaEvalDataset, *, vector_store: ReasonVectorStore, embed_client: LLMClient,
     llm_client_factory: Callable[[QnaEvalCase], LLMClient], r_prime_builder: RPrimeBuilder | None = None,
     eval_mode: Literal["offline", "live"] = "offline",
+    trace_run_id: str = "live-run", trace_commit: str | None = None, ls_client: Any = None,
 ) -> tuple[QnaHarnessReport, dict[str, OrchestratorRunResult]]:
     """전수 E2E 실행 + 결정론적 채점을 수행한다(계층 A/B 공용)."""
     corpus = {doc.doc_id: doc for doc in dataset.explanations}
@@ -391,6 +484,7 @@ def run_qna_eval_suite(
     run_results: dict[str, OrchestratorRunResult] = {}
     builder = r_prime_builder or build_offline_r_prime_builder()
     active_cases = _select_eval_cases(dataset, eval_mode)
+    commit_sha = trace_commit or (_current_git_sha() if eval_mode == "live" and _is_langsmith_tracing_enabled() else "offline")
     for case in active_cases:
         raw_tools = build_qna_tools(
             monthly_pnl=dataset.monthly_pnl, explanations=dataset.explanations,
@@ -398,7 +492,14 @@ def run_qna_eval_suite(
             version_pnl_map=dataset.version_pnl_map, version_approval_statuses=dataset.version_approval_statuses,
         )
         wrapped, rec_facts, rec_docs = _wrap_tools_with_recorder(raw_tools, fault_mode=case.fault_mode)
-        run_res = run_qna_orchestrator(case.context, llm_client_factory(case), wrapped)
+        catalog = build_qna_catalog(
+            dataset.monthly_pnl, case.context,
+            version_pnl_map=dataset.version_pnl_map,
+            version_approval_statuses=dataset.version_approval_statuses,
+        )
+        scope = _trace_case_scope(case.case_id, run_id=trace_run_id, commit_sha=commit_sha, ls_client=ls_client) if eval_mode == "live" else contextlib.nullcontext()
+        with scope:
+            run_res = run_qna_orchestrator(case.context, llm_client_factory(case), wrapped, catalog=catalog)
         run_results[case.case_id] = run_res
         forbidden = collect_forbidden_tokens(case.context, dataset.monthly_pnl, dataset.explanations)
         scores.append(score_qna_case(
@@ -428,8 +529,28 @@ def run_offline_qna_eval(
     return run_qna_eval_suite(dataset, vector_store=store, embed_client=embed_client, llm_client_factory=_factory)
 
 
-def format_report_summary(report: QnaHarnessReport) -> str:
-    """보안 규칙 준수 요약 문자열(원문·프롬프트 미포함, 지표·스트라텀 요약만 출력)."""
+def _format_failed_case_line(cs: QnaCaseScore, run_res: OrchestratorRunResult | None) -> str:
+    line = f"  [Failed] {cs.case_id}: {list(cs.violations)}"
+    if run_res is None:
+        return line
+    refusal = run_res.response.refusal.refusal_code.value if run_res.response.refusal is not None else None
+    clarify = (
+        [s.value for s in run_res.response.clarification.missing_slots]
+        if run_res.response.clarification is not None else []
+    )
+    return (
+        f"{line} | steps={run_res.steps_used} refusal={refusal} clarify={clarify} "
+        f"fallback={run_res.used_fallback} retries={run_res.verification_retries} llm_err={run_res.llm_error} "
+        f"tools={list(run_res.tool_calls)} args={list(run_res.tool_arg_summaries)} "
+        f"outcomes={list(run_res.tool_outcomes)} last_verify={list(run_res.last_verification_violations)}"
+    )
+
+
+def format_report_summary(
+    report: QnaHarnessReport,
+    run_results: Mapping[str, OrchestratorRunResult] | None = None,
+) -> str:
+    """보안 규칙 준수 요약 문자열(원문·프롬프트 미포함, 지표·스트라텀·실패 진단 코드만 출력)."""
     lines = [
         f"QnA Eval Harness: {report.passed_cases}/{report.total_cases} passed (all_gates_passed={report.all_gates_passed})",
         f"  response_type_acc={report.response_type_accuracy} refusal_acc={report.refusal_code_accuracy} base_ver_acc={report.base_version_accuracy}",
@@ -438,7 +559,51 @@ def format_report_summary(report: QnaHarnessReport) -> str:
     ]
     for s in report.stratum_summaries:
         lines.append(f"  [Stratum {s.stratum}] {s.stratum_name}: {s.passed}/{s.total} (failed={list(s.failed_case_ids)})")
+    for cs in report.case_scores:
+        if not cs.passed:
+            run_res = run_results.get(cs.case_id) if run_results is not None else None
+            lines.append(_format_failed_case_line(cs, run_res))
     return "\n".join(lines)
+
+
+def format_usage_summary(client: LLMClient) -> str:
+    """보안 규칙 준수 LLM 사용량 요약 문자열(원문·프롬프트 미포함)."""
+    u = client.usage_summary()
+    return (
+        f"  [Usage] llm_model={u.llm_model} embedding_model={u.embedding_model} "
+        f"calls={u.calls} prompt_tokens={u.prompt_tokens} "
+        f"completion_tokens={u.completion_tokens} estimated_cost_usd={u.estimated_cost_usd}"
+    )
+
+
+def _execute_live_harness(
+    dataset: QnaEvalDataset, *, max_calls: int, run_id: str, eval_dir: Path = DEFAULT_EVAL_DIR,
+) -> int:
+    run_cfg = build_live_run_config_template(run_id=run_id, eval_dir=eval_dir)
+    print("[RUN_CONFIG] " + json.dumps(run_cfg, ensure_ascii=False, sort_keys=True))
+    ls_client, traced_openai = _build_langsmith_runtime() if _is_langsmith_tracing_enabled() else (None, None)
+    live_client = LLMClient(
+        use_mock=False, max_calls=max_calls, max_estimated_cost_usd=LIVE_MAX_ESTIMATED_COST_USD,
+        max_tokens=LIVE_MAX_TOKENS, openai_client=traced_openai,
+    )
+    try:
+        with tempfile.TemporaryDirectory(prefix="qna_eval_live_") as tmp:
+            store = build_eval_vector_store(dataset.explanations, Path(tmp), embed_client=live_client)
+            report, runs = run_qna_eval_suite(
+                dataset, vector_store=store, embed_client=live_client,
+                llm_client_factory=lambda _c: live_client, eval_mode="live",
+                trace_run_id=run_id, ls_client=ls_client,
+            )
+    except LLMBudgetExceeded as exc:
+        print(f"[ABORTED] 예산/호출 상한 초과로 즉시 중단: {exc}")
+        print(format_usage_summary(live_client))
+        return 1
+    finally:
+        if ls_client is not None:
+            ls_client.flush()
+    print(format_report_summary(report, runs))
+    print(format_usage_summary(live_client))
+    return 0 if report.all_gates_passed else 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -446,12 +611,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--mode", choices=("offline", "live"), default="offline")
     parser.add_argument("--eval-dir", type=Path, default=DEFAULT_EVAL_DIR)
     parser.add_argument("--execute", action="store_true", help="live 모드에서 실제 OpenAI API 실행 허용")
+    parser.add_argument("--run-id", default="live-run", help="트레이싱 메타데이터용 실행 ID")
     args = parser.parse_args(argv)
     if args.mode == "offline":
         with tempfile.TemporaryDirectory(prefix="qna_eval_") as tmp:
-            report, _ = run_offline_qna_eval(args.eval_dir, persist_dir=Path(tmp))
-        print(format_report_summary(report))
+            report, runs = run_offline_qna_eval(args.eval_dir, persist_dir=Path(tmp))
+        print(format_report_summary(report, runs))
         return 0 if report.all_gates_passed else 1
+    guard_err = _verify_langsmith_synthetic_eval_guard(args.eval_dir)
+    if guard_err is not None:
+        print(guard_err)
+        return 1
     dataset = load_qna_eval_dataset(args.eval_dir)
     live_cases = _select_eval_cases(dataset, "live")
     skipped = len(dataset.cases) - len(live_cases)
@@ -464,25 +634,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"비용 상한 ${LIVE_MAX_ESTIMATED_COST_USD}, 실행하려면 --execute 필요)"
         )
         return 0
-    live_client = LLMClient(
-        use_mock=False, max_calls=max_calls, max_estimated_cost_usd=LIVE_MAX_ESTIMATED_COST_USD,
-    )
-    try:
-        with tempfile.TemporaryDirectory(prefix="qna_eval_live_") as tmp:
-            store = build_eval_vector_store(dataset.explanations, Path(tmp), embed_client=live_client)
-            report, _ = run_qna_eval_suite(
-                dataset, vector_store=store, embed_client=live_client,
-                llm_client_factory=lambda _c: live_client, eval_mode="live",
-            )
-    except LLMBudgetExceeded as exc:
-        print(f"[ABORTED] 예산/호출 상한 초과로 즉시 중단: {exc}")
-        return 1
-    print(format_report_summary(report))
-    return 0 if report.all_gates_passed else 1
+    return _execute_live_harness(dataset, max_calls=max_calls, run_id=args.run_id, eval_dir=args.eval_dir)
 
 
 __all__ = [
     "DEFAULT_EVAL_DIR",
+    "DEFAULT_MANIFEST_SHA256",
     "LIVE_MAX_ESTIMATED_COST_USD",
     "RATE_QUANT",
     "QnaCaseScore",
@@ -494,8 +651,10 @@ __all__ = [
     "StratumSummary",
     "aggregate_qna_scores",
     "build_eval_vector_store",
+    "build_live_run_config_template",
     "build_offline_r_prime_builder",
     "format_report_summary",
+    "format_usage_summary",
     "load_qna_eval_dataset",
     "main",
     "run_offline_qna_eval",

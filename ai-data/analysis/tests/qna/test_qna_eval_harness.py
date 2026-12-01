@@ -18,7 +18,9 @@ from eval_qna_harness import (
     ScriptedQnAMockLLM,
     aggregate_qna_scores,
     build_eval_vector_store,
+    build_offline_r_prime_builder,
     format_report_summary,
+    format_usage_summary,
     load_qna_eval_dataset,
     main as harness_main,
     run_offline_qna_eval,
@@ -621,3 +623,168 @@ def test_recorded_live_run_json_excludes_secrets_and_raw_texts() -> None:
         assert case.context.user_query.strip() not in raw
     for doc in dataset.explanations:
         assert doc.text.strip() not in raw
+
+
+def test_format_report_summary_outputs_failed_violation_codes_only() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-01")
+    secret_text = "암산 예상치 99.99억원입니다."
+    mutated = OrchestratorRunResult(
+        response=_sample_answer(summary=f"기준 버전 v2.1 조회 결과: +30.00억원이며 {secret_text}"),
+        steps_used=2, deferred_dependency_count=0, verification_retries=0, tool_calls=("get_pnl_version_data",),
+    )
+    score = score_qna_case(
+        case, dataset.expected_by_id["QNA-01"], mutated,
+        observed_ledger=FactLedger(facts=(_valid_fact(),)), observed_evidence=EvidenceStore(),
+        explanation_corpus={}, forbidden_org_tokens=(),
+    )
+    report = aggregate_qna_scores([score], [case])
+    summary = format_report_summary(report)
+    assert "  [Failed] QNA-01: ['UNBOUND_NUMERAL:1']" in summary
+    assert secret_text not in summary
+
+
+def test_format_usage_summary_outputs_metrics_only() -> None:
+    client = LLMClient(use_mock=True)
+    client.embed_texts(["테스트 질의 원문"])
+    line = format_usage_summary(client)
+    assert "[Usage]" in line
+    assert "calls=1" in line
+    assert "prompt_tokens=" in line
+    assert "completion_tokens=0" in line
+    assert "estimated_cost_usd=" in line
+    assert "테스트 질의 원문" not in line
+
+
+@pytest.mark.parametrize(
+    ("filename", "exp_passed", "exp_failed", "exp_calls", "diag_key"),
+    [
+        ("recorded_runs_qna_eval_live_run1b.json", 15, 12, 87, "failed_case_violations_observed"),
+        ("recorded_runs_qna_eval_live_run2.json", 14, 13, 87, "failed_case_violations_observed"),
+        ("recorded_runs_qna_eval_live_run2b.json", 12, 15, 90, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run3a.json", 13, 14, 86, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run3b.json", 14, 13, 88, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run4a.json", 21, 6, 76, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run4b.json", 22, 5, 76, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run5a.json", 24, 3, 70, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run5b.json", 23, 4, 69, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run6a.json", 24, 3, 67, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run6b.json", 24, 3, 71, "failed_case_diagnostics_observed"),
+    ],
+)
+def test_recorded_subsequent_runs_integrity_and_excludes_secrets(
+    filename: str, exp_passed: int, exp_failed: int, exp_calls: int, diag_key: str,
+) -> None:
+    raw = (DEFAULT_EVAL_DIR / filename).read_text(encoding="utf-8")
+    for forbidden in ("OPENAI_API_KEY", "/Users/"):
+        assert forbidden not in raw
+    assert re.search(r"sk-[A-Za-z0-9]{20,}", raw) is None
+    assert ORCHESTRATOR_SYSTEM_PROMPT not in raw
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    for case in dataset.cases:
+        assert case.context.user_query.strip() not in raw
+    for doc in dataset.explanations:
+        assert doc.text.strip() not in raw
+
+    data = json.loads(raw)
+    cfg, run = data["run_config"], data["live_run"]
+    assert cfg["pre_registered_before_execution"] is True
+    assert cfg["orchestrator_system_prompt_sha256"] == run["orchestrator_system_prompt_sha256"]
+    assert cfg["dataset_verification"]["expected_files_sha256"] == dict(dataset.manifest_sha256)
+    assert run["total_cases"] == 27 and run["passed_cases"] == exp_passed and run["failed_cases_count"] == exp_failed
+    assert list(run[diag_key].keys()) == run["failed_case_ids_observed"]
+    assert "llm_client 단가표 기준 추정" in run["usage"]["cost_basis"]
+    assert run["usage"]["total_calls"] == exp_calls
+
+
+def test_offline_r_prime_builder_supports_all_six_explanations_with_status_labels() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    builder = build_offline_r_prime_builder()
+    assert len(dataset.explanations) == 6
+    expected_labels = {
+        ApprovalStatus.APPROVED: "",
+        ApprovalStatus.UNAPPROVED: "[미승인]",
+        ApprovalStatus.REJECTED: "[반려]",
+    }
+    seen_statuses: set[ApprovalStatus] = set()
+    for doc in dataset.explanations:
+        report = builder(
+            org_id=doc.metadata.org_id,
+            account_code=doc.metadata.account_code,
+            year_month=doc.metadata.year_month,
+            monthly_pnl=dataset.monthly_pnl,
+            doc_id=doc.doc_id,
+            explanations=dataset.explanations,
+            include_unapproved=doc.metadata.approval_status is not ApprovalStatus.APPROVED,
+        )
+        assert report.doc_id == doc.doc_id
+        assert report.approval_status is doc.metadata.approval_status
+        assert report.status_label == expected_labels[doc.metadata.approval_status]
+        seen_statuses.add(doc.metadata.approval_status)
+    assert seen_statuses == {ApprovalStatus.APPROVED, ApprovalStatus.UNAPPROVED, ApprovalStatus.REJECTED}
+
+
+def test_format_report_summary_includes_run_diagnostics_without_raw_text() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-02")
+    secret_msg = "비밀 거절 상세 문장 999억원"
+    refuse_run = OrchestratorRunResult(
+        response=FinalQnAResponse(
+            response_type=ResponseType.REFUSE,
+            refusal={"refusal_code": RefusalCode.NO_DATA_FOUND, "message": secret_msg},
+        ),
+        steps_used=2, deferred_dependency_count=0, verification_retries=1,
+        tool_calls=("get_pnl_version_data",), used_fallback=False,
+        last_verification_violations=("CITATION_GAP:citations[0]",),
+        tool_outcomes=("get_pnl_version_data:NO_DATA_FOUND:0:0",),
+        tool_arg_summaries=("get_pnl_version_data(org_ids=['ORG_A'],year_month='2026-09')",),
+        llm_error="LengthFinishReasonError",
+    )
+    score = score_qna_case(
+        case, dataset.expected_by_id["QNA-02"], refuse_run,
+        observed_ledger=FactLedger(), observed_evidence=EvidenceStore(),
+        explanation_corpus={}, forbidden_org_tokens=(),
+    )
+    summary = format_report_summary(aggregate_qna_scores([score], [case]), {"QNA-02": refuse_run})
+    assert "steps=2 refusal=NO_DATA_FOUND clarify=[]" in summary
+    assert "fallback=False retries=1 llm_err=LengthFinishReasonError" in summary
+    assert "tools=['get_pnl_version_data']" in summary
+    assert "args=[\"get_pnl_version_data(org_ids=['ORG_A'],year_month='2026-09')\"]" in summary
+    assert "outcomes=['get_pnl_version_data:NO_DATA_FOUND:0:0']" in summary
+    assert "last_verify=['CITATION_GAP:citations[0]']" in summary
+    assert secret_msg not in summary
+
+
+def test_langsmith_disabled_never_imports_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    monkeypatch.delenv("LANGSMITH_TRACING", raising=False)
+    for mod in [k for k in list(sys.modules) if k == "langsmith" or k.startswith("langsmith.")]:
+        monkeypatch.delitem(sys.modules, mod, raising=False)
+    with harness._trace_case_scope("QNA-01", run_id="run-4", commit_sha="abc"):
+        pass
+    assert "langsmith" not in sys.modules
+
+
+def test_langsmith_enabled_wraps_openai_and_traces_with_mock(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy-not-used")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "45")
+    mock_ls_client, mock_trace = MagicMock(), MagicMock()
+    mock_openai_ctor, mock_wrap = MagicMock(return_value="RAW_CLIENT"), MagicMock(return_value="WRAPPED_CLIENT")
+    fake_mods = {
+        "openai": SimpleNamespace(OpenAI=mock_openai_ctor),
+        "langsmith": SimpleNamespace(Client=MagicMock(return_value=mock_ls_client), trace=mock_trace),
+        "langsmith.wrappers": SimpleNamespace(wrap_openai=mock_wrap),
+    }
+    monkeypatch.setattr(harness.importlib, "import_module", lambda name: fake_mods[name])
+    ls_client, wrapped = harness._build_langsmith_runtime()
+    assert ls_client is mock_ls_client and wrapped == "WRAPPED_CLIENT"
+    mock_openai_ctor.assert_called_once_with(api_key="dummy-not-used", max_retries=0, timeout=45)
+    mock_wrap.assert_called_once_with("RAW_CLIENT")
+    harness._trace_case_scope("QNA-01", run_id="run-4", commit_sha="abc1234", ls_client=ls_client)
+    mock_trace.assert_called_once_with(
+        name="qna_eval:QNA-01", run_type="chain",
+        metadata={"run_id": "run-4", "commit": "abc1234", "case_id": "QNA-01"}, client=ls_client,
+    )

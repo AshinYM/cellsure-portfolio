@@ -19,7 +19,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from contracts import ApprovalStatus
+from contracts import ApprovalStatus, SheetType
 from llm_client import LLMBudgetExceeded, LLMClient
 from qna.schemas import (
     ClarificationPayload,
@@ -80,32 +80,42 @@ _STATUS_SEVERITY: dict[ApprovalStatus, int] = {
 TOOL_ARG_SPECS: dict[str, dict[str, object]] = {
     "analyze_trend_and_baseline": {
         "tier": "TIER_1",
+        "description": "지정 조직·연월·계정의 최근 N개월 추세, 전월/전년동월 대비 변동 및 권장 기준선 분석",
         "required": ["org_ids", "year_month"],
         "optional": ["account_codes", "window_months", "version_id"],
     },
     "calc_top_n_variance": {
         "tier": "TIER_1",
+        "description": "지정 조직·연월의 갭 절대액 상위 N개 계정·기여 비중·영업이익 갭 계산",
         "required": ["org_ids", "year_month"],
         "optional": ["top_n", "sheet_type", "version_id"],
     },
     "get_pnl_version_data": {
         "tier": "TIER_1",
+        "description": "지정 조직·연월·계정·시트·버전의 손익 실적·계획·갭·증감률 원장 수치 조회",
         "required": ["org_ids", "year_month"],
         "optional": ["account_codes", "sheet_type", "version_id"],
     },
     "reconcile_explanation_and_classify": {
         "tier": "TIER_2",
+        "description": "특정 조직·계정·연월 소명 문서의 금액 정합성(R' 대사) 및 일회성/구조적 성격 검증(Tier-1 이후 호출)",
         "required": ["org_id", "account_code", "year_month"],
         "optional": ["doc_id"],
     },
     "search_explanations_and_issues": {
         "tier": "TIER_2",
+        "description": "소명 문서 및 과거 반복 이슈 시맨틱 검색으로 마스킹된 근거 문장(REF-nn) 조회(Tier-1 이후 호출)",
         "required": ["query_text", "org_ids", "year_month_from", "year_month_to"],
         "optional": ["account_codes", "top_k"],
     },
 }
 
 TIER_1_TOOLS = frozenset(n for n, s in TOOL_ARG_SPECS.items() if s["tier"] == "TIER_1")
+ALLOWED_SHEET_TYPES: tuple[str, ...] = tuple(st.value for st in SheetType)
+_NON_MONETARY_DIAG_ARGS: tuple[str, ...] = (
+    "org_ids", "org_id", "account_codes", "account_code", "sheet_type",
+    "version_id", "year_month", "year_month_from", "year_month_to",
+)
 TOOL_ALLOWED_ARGS: dict[str, frozenset[str]] = {
     name: frozenset((*spec["required"], *spec["optional"]))  # type: ignore[misc]
     for name, spec in TOOL_ARG_SPECS.items()
@@ -113,11 +123,16 @@ TOOL_ALLOWED_ARGS: dict[str, frozenset[str]] = {
 
 ORCHESTRATOR_SYSTEM_PROMPT = """
 조회·분석 전용 FP&A QnA 단일 에이전트다.
-1. 수치 확정(Tier-1 도구) 전에 정성 RAG(Tier-2 도구)를 호출하지 않는다.
-2. 도구 인자는 tool_args_json 필드에 JSON 객체 문자열로 전달한다(연월은 "YYYY-MM").
-3. 최종 답변 초안의 모든 수치는 반드시 제공된 자리표시자(⟨F_xxxx⟩)만 사용하고 원문 숫자를 직접 쓰지 않는다.
-4. 인용은 제공된 별칭(REF-nn)과 문장 인덱스(sentence_idx)만 선택한다.
-5. 금지 용어('KPI', '매출 총이익')와 P1 슬롯 표기([[...]])를 절대 쓰지 않는다.
+1. 도구 인자·대응표: `tool_args_json`은 JSON 객체 문자열로 전달한다. `org_ids`·`account_codes`는 문자열 배열(`list[str]`), `year_month`는 단일 문자열(`"YYYY-MM"`, 배열 금지), `sheet_type`은 `[CONTEXT]`의 `sheet_types` 값만 사용한다. 조직 ID·계정 코드·버전 ID는 `[CONTEXT]`의 대응표(`org_names`, `account_names`, `versions`)를 그대로 쓰고 추측하지 않는다(특정 계정이 없으면 `account_codes` 생략).
+2. 2단계 조회: 수치 확정(Tier-1) 전에 정성 RAG(Tier-2)를 호출하지 않는다. 원인·소명·반복 이슈 질문은 Tier-1 후 `search_explanations_and_issues`, 소명 정합성·대사·일회성/구조적 검증 질문은 Tier-1 후 `reconcile_explanation_and_classify`를 반드시 호출한다.
+3. 비승인·버전 비교: `include_unapproved=True`이면 버전 비교뿐 아니라 미승인·반려 조회·검증 시에도 동일 조직·계정·기간의 기준 버전(`version`)을 Tier-1에서 함께 조회한다(비교·대상 버전은 `version_id` 명시). 조회된 사실·근거에 `UNAPPROVED`가 있으면 `summary_template`에 `[미승인]`, `REJECTED`가 있으면 `[반려]`를 반드시 표기한다. `answer_draft.base_version_id`는 항상 `[CONTEXT]`의 `version`과 일치시킨다.
+4. 수치·암산 방지 및 findings 규칙: 최종 답변 초안의 모든 수치는 `[FACTS]` 자리표시자(`⟨F_xxxx⟩`)만 쓰고 원문 숫자·비율·배수·추정 암산 수치를 절대 직접 쓰지 않는다. `[MASKED_EVIDENCE]`가 비어 있으면 `findings`는 빈 배열(`[]`)로 두고 `summary_template`만 쓴다. `findings`를 쓸 때는 각 항목을 `citations`에 실제로 넣은 `REF-nn`에 1개 이상 연결한다. 초안은 간결하게 작성한다(`evidence_notes` 1~2줄, 모든 Fact 나열 금지).
+5. 모호성 되묻기(`CLARIFY`, 도구 호출 0회) 슬롯 선택 기준:
+   - 단순 비교('비교해줘'/'대비')인데 비교 기준(계획/전월/전년동월)이 없으면 `baseline_type`. 단, 비교 대상(조직 2개 이상·버전·기간)이 질문에 명시되면 `baseline_type`을 되묻지 않으며, 추세·흐름·권장 기준선 조회는 `analyze_trend_and_baseline`으로 바로 조회한다.
+   - '그 비용'/'그 항목'처럼 특정 항목을 모호하게 지칭해 계정을 특정할 수 없으면 `account_code` (전체 손익·상위 갭 요약 제외).
+   - 버전 비교 요청인데 비교 대상 버전이 명시되지 않았으면 `target_version`.
+   - `[CONTEXT]`에 `include_unapproved=True`로 이미 허용된 미승인·반려 검증 요청은 되묻지 말고 바로 조회한다.
+6. 인용·금지표기: `[MASKED_EVIDENCE]`에 문장이 있는 근거(`REF-nn`)를 `citations`에 `ref_alias`·`sentence_idx`(0부터)로 선택하고 관련 `findings.citation_refs`에 연결한다(문장이 빈 근거에는 `sentence_idx` 지정 금지). 금지 용어('KPI', '매출 총이익')와 P1 슬롯 표기(`[[...]]`)는 절대 쓰지 않는다.
 """.strip()
 
 
@@ -150,6 +165,10 @@ class OrchestratorRunResult(StrictQnAModel):
     verification_retries: int = Field(ge=0)
     tool_calls: tuple[str, ...] = ()
     used_fallback: bool = False
+    last_verification_violations: tuple[str, ...] = ()
+    tool_outcomes: tuple[str, ...] = ()
+    tool_arg_summaries: tuple[str, ...] = ()
+    llm_error: str | None = None
 
 
 @dataclass
@@ -161,9 +180,13 @@ class _OrchestratorState:
     masked_by_ref: dict[str, MaskedEvidenceItem] = field(default_factory=dict)
     trace: list[str] = field(default_factory=list)
     tool_calls: list[str] = field(default_factory=list)
+    tool_arg_summaries: list[str] = field(default_factory=list)
+    executed_tool_calls: set[tuple[str, str]] = field(default_factory=set)
     deferred_count: int = 0
     verification_retries: int = 0
     saw_no_data: bool = False
+    last_verification_violations: list[str] = field(default_factory=list)
+    llm_error: str | None = None
 
 
 def _refuse(code: RefusalCode, message: str) -> FinalQnAResponse:
@@ -191,13 +214,50 @@ def _run_preflight_checks(ctx: QnARequestContext) -> FinalQnAResponse | None:
                 question="정확한 조회를 위해 기준 연월(예: 2026-09)을 지정해 주세요.",
             ),
         )
+    if not ctx.requested_org_ids and len(ctx.allowed_org_ids) > 1:
+        return FinalQnAResponse(
+            response_type=ResponseType.CLARIFY,
+            clarification=ClarificationPayload(
+                missing_slots=(ClarificationSlot.ORG_ID,),
+                question="정확한 조회를 위해 대상 조직을 지정해 주세요.",
+            ),
+        )
     return None
+
+
+def _format_context_line(
+    ctx: QnARequestContext,
+    state: _OrchestratorState,
+    catalog: Mapping[str, object] | None,
+) -> str:
+    payload: dict[str, object] = {
+        "requested_orgs": sorted(ctx.requested_org_ids),
+        "allowed_orgs": sorted(ctx.allowed_org_ids),
+        "months": list(ctx.requested_year_months),
+        "version": ctx.base_version_id,
+        "include_unapproved": ctx.include_unapproved,
+        "numeric_locked": state.numeric_locked,
+        "sheet_types": list(ALLOWED_SHEET_TYPES),
+    }
+    if catalog:
+        raw_orgs = catalog.get("org_names")
+        if isinstance(raw_orgs, Mapping):
+            payload["org_names"] = {str(k): str(v) for k, v in sorted(raw_orgs.items()) if str(k) in ctx.allowed_org_ids}
+        raw_accs = catalog.get("account_names")
+        if isinstance(raw_accs, Mapping):
+            payload["account_names"] = {str(k): str(v) for k, v in sorted(raw_accs.items())}
+        raw_vers = catalog.get("versions")
+        if isinstance(raw_vers, (list, tuple)):
+            payload["versions"] = [str(v) for v in raw_vers] if ctx.include_unapproved else [ctx.base_version_id]
+    return "[CONTEXT] " + json.dumps(payload, ensure_ascii=False, sort_keys=True)
 
 
 def _build_turn_prompt(
     ctx: QnARequestContext,
     tool_names: Collection[str],
     state: _OrchestratorState,
+    *,
+    catalog: Mapping[str, object] | None = None,
 ) -> str:
     tool_catalog = [
         {"name": name, **TOOL_ARG_SPECS.get(name, {"tier": "TIER_1" if name in TIER_1_TOOLS else "TIER_2"})}
@@ -214,7 +274,7 @@ def _build_turn_prompt(
     sections = [
         "[STATIC_TOOLS]\n" + json.dumps(tool_catalog, ensure_ascii=False, sort_keys=True),
         f"[QUERY] {ctx.user_query}",
-        f"[CONTEXT] orgs={sorted(ctx.requested_org_ids or ctx.allowed_org_ids)} months={list(ctx.requested_year_months)} version={ctx.base_version_id} numeric_locked={state.numeric_locked}",
+        _format_context_line(ctx, state, catalog),
         "[FACTS]\n" + json.dumps(fact_catalog, ensure_ascii=False, sort_keys=True),
         "[MASKED_EVIDENCE]\n" + json.dumps(masked_catalog, ensure_ascii=False, sort_keys=True),
         "[TRACE]\n" + ("\n".join(state.trace) if state.trace else "(none)"),
@@ -341,6 +401,28 @@ def _parse_tool_args(raw_json: str) -> dict[str, object] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _summarize_tool_args(tool_name: str, parsed_args: Mapping[str, object]) -> str:
+    items = [f"{k}={parsed_args[k]!r}" for k in _NON_MONETARY_DIAG_ARGS if k in parsed_args]
+    return f"{tool_name}({','.join(items)})"
+
+
+def _record_duplicate_call(state: _OrchestratorState, tool_name: str) -> None:
+    state.trace.append(json.dumps({
+        "status": "DUPLICATE_TOOL_CALL", "tool": tool_name, "facts": 0, "evidence": 0,
+        "message": "중복 호출: 이미 동일한 도구·인자로 조회했습니다. 재호출하지 말고 확보된 결과로 답변하거나 CLARIFY를 반환하세요.",
+    }, ensure_ascii=False))
+
+
+def _record_tool_trace(state: _OrchestratorState, tool_name: str, res: ToolExecutionResult) -> None:
+    entry: dict[str, object] = {
+        "status": res.status.value, "tool": tool_name, "facts": len(res.facts),
+        "evidence": len(res.evidence_docs), "error_code": res.error_code,
+    }
+    if res.error_code == "INVALID_ARGUMENTS" and res.message:
+        entry["message"] = res.message
+    state.trace.append(json.dumps(entry, ensure_ascii=False))
+
+
 def _handle_tool_call(
     decision: AgentTurnDecision,
     ctx: QnARequestContext,
@@ -364,7 +446,12 @@ def _handle_tool_call(
     # 허용 스펙(required+optional) 외 LLM 인자는 모두 제거한다(미승인·권한 정책은 ctx 전용)
     allowed_keys = TOOL_ALLOWED_ARGS.get(tool_name, frozenset())
     parsed_args = {k: v for k, v in parsed_args.items() if k in allowed_keys}
+    call_key = (tool_name, json.dumps(parsed_args, ensure_ascii=False, sort_keys=True))
+    if call_key in state.executed_tool_calls:
+        _record_duplicate_call(state, tool_name)
+        return None
     state.tool_calls.append(tool_name)
+    state.tool_arg_summaries.append(_summarize_tool_args(tool_name, parsed_args))
     try:
         res = handler(parsed_args, ctx)
     except LLMBudgetExceeded:
@@ -373,6 +460,7 @@ def _handle_tool_call(
         logger.exception("QnA tool execution failed: tool=%s", tool_name)
         state.trace.append(json.dumps({"status": ToolStatus.TOOL_TIMEOUT_OR_ERROR.value, "tool": tool_name}, ensure_ascii=False))
         return None
+    state.executed_tool_calls.add(call_key)
     if res.status is ToolStatus.PERMISSION_DENIED:
         return _refuse(RefusalCode.PERMISSION_DENIED, "조회 권한이 없는 조직입니다.")
     if res.status is ToolStatus.UNAPPROVED_ACCESS_DENIED:
@@ -381,7 +469,7 @@ def _handle_tool_call(
         state.saw_no_data = True
     if res.status is ToolStatus.OK:
         _merge_tool_output(state, is_tier1, res, ctx)
-    state.trace.append(json.dumps({"status": res.status.value, "tool": tool_name, "facts": len(res.facts), "error_code": res.error_code}, ensure_ascii=False))
+    _record_tool_trace(state, tool_name, res)
     return None
 
 
@@ -414,7 +502,9 @@ def _handle_final_answer(
         include_unapproved=ctx.include_unapproved, include_unapproved_reason=ctx.include_unapproved_reason,
     )
     if verified.passed and verified.rendered_answer is not None:
+        state.last_verification_violations.clear()
         return FinalQnAResponse(response_type=ResponseType.ANSWER, answer=verified.rendered_answer), False
+    state.last_verification_violations = [f"{v.code.value}:{v.field}" for v in verified.violations]
     if state.verification_retries < max_verification_retries:
         state.verification_retries += 1
         state.trace.append(_format_violation_feedback(verified.violations))
@@ -422,10 +512,28 @@ def _handle_final_answer(
     return _fallback_from_state(ctx, state), True
 
 
+def _extract_tool_outcomes(trace: list[str]) -> tuple[str, ...]:
+    outcomes: list[str] = []
+    for line in trace:
+        if not line.startswith("{"):
+            continue
+        item = json.loads(line)
+        tool = str(item.get("tool", ""))
+        status = str(item.get("status", ""))
+        facts = int(item.get("facts", 0))
+        evidence = int(item.get("evidence", 0))
+        err = item.get("error") or item.get("error_code")
+        outcomes.append(f"{tool}:{status}:{facts}:{evidence}:{err}" if err else f"{tool}:{status}:{facts}:{evidence}")
+    return tuple(outcomes)
+
+
 def _finish(state: _OrchestratorState, response: FinalQnAResponse, steps: int, *, used_fallback: bool = False) -> OrchestratorRunResult:
     return OrchestratorRunResult(
         response=response, steps_used=steps, deferred_dependency_count=state.deferred_count,
-        verification_retries=state.verification_retries, tool_calls=tuple(state.tool_calls), used_fallback=used_fallback,
+        verification_retries=state.verification_retries, tool_calls=tuple(state.tool_calls),
+        used_fallback=used_fallback, last_verification_violations=tuple(state.last_verification_violations),
+        tool_outcomes=_extract_tool_outcomes(state.trace), tool_arg_summaries=tuple(state.tool_arg_summaries),
+        llm_error=state.llm_error,
     )
 
 
@@ -436,6 +544,7 @@ def run_qna_orchestrator(
     *,
     max_steps: int = DEFAULT_MAX_ORCHESTRATOR_STEPS,
     max_verification_retries: int = DEFAULT_MAX_VERIFICATION_RETRIES,
+    catalog: Mapping[str, object] | None = None,
 ) -> OrchestratorRunResult:
     """단일 Agent QnA 오케스트레이터 실행(사전 가드 → Tier-1/Tier-2 라우팅 → 사후 검증·Fallback)."""
     if max_steps < 1 or max_verification_retries < 0:
@@ -446,12 +555,13 @@ def run_qna_orchestrator(
         return _finish(state, preflight, steps=0)
 
     for step in range(1, max_steps + 1):
-        prompt = _build_turn_prompt(ctx, tools.keys(), state)
+        prompt = _build_turn_prompt(ctx, tools.keys(), state, catalog=catalog)
         try:
             decision = llm_client.call_structured(prompt, AgentTurnDecision, system_prompt=ORCHESTRATOR_SYSTEM_PROMPT)
         except LLMBudgetExceeded:
             raise
-        except Exception:
+        except Exception as exc:
+            state.llm_error = type(exc).__name__
             logger.exception("QnA LLM step failed: step=%d", step)
             if state.facts:
                 return _finish(state, _fallback_from_state(ctx, state), steps=step, used_fallback=True)
