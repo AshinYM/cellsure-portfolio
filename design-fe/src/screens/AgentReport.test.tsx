@@ -52,7 +52,8 @@ test('월간 실적 요약은 요청문 틀에 값을 넣은 질문 실행을 �
   const preview = await screen.findByRole('article', { name: '리포트 미리보기' })
   expect(within(preview).getByRole('heading', { name: '월간 실적 요약 · 2026-11' })).toBeTruthy()
   expect(within(preview).getByText('AI 초안 · 사람이 검토 후 확정')).toBeTruthy()
-  expect(within(preview).getByText(/질문에 답했습니다/)).toBeTruthy()
+  // 리포트 요청문은 출처 각주를 요구하므로 목 서버가 각주 붙은 분석 답을 돌려준다
+  expect(within(preview).getByText(/지급수수료는 12억원입니다/)).toBeTruthy()
   expect(within(preview).getByText(/대상/)).toBeTruthy()
 })
 
