@@ -415,3 +415,14 @@
 - 해결방법 제안: OAuth 인가 요청에 `prompt=select_account`를 붙인다.
 - 실제 해결방법: `DefaultOAuth2AuthorizationRequestResolver`에 인가 요청 맞춤 설정을 넣어 `prompt=select_account`를 추가했다. 복귀 경로·state·redirect_uri 처리는 그대로다.
 - 검증 결과: RED(Location에 prompt 없음) 확인 뒤 SecurityIntegrationTest 통과. 일회용 PostgreSQL에서 BE 전체 686건 실패 0·건너뜀 9. 실제 Google 화면은 배포 뒤 확인 필요.
+
+## 2026-12-01 · BE · 시드 재실행 시 등록 이름 초기화
+
+- 관련 ID: CELL-137, PR #561
+- 발생 현상: 이름 옵션을 생략하고 시드를 재실행하면 이미 등록된 조직명과 기본 형식의 원장명이 자리표시 이름으로 바뀌었다.
+- 대상: `be/cellsure/db/seed/dev_seed.sql`, `be/cellsure/db/seed/campus_registration.sql`
+- 목적: 이름 옵션 없는 재실행에서 등록 이름을 보존한다.
+- 원래 의도한 결과: 새 조직에는 기본 이름을 쓰고 기존 조직은 이름이 지정된 경우에만 갱신한다.
+- 해결방법 제안: 지정한 이름과 새 조직용 기본 이름을 분리한다.
+- 실제 해결방법: 빈 이름을 SQL NULL로 두고 새 조직을 넣을 때만 기본 이름을 적용했다. 기존 조직명과 기본 형식 원장명은 지정한 이름이 다를 때 갱신한다.
+- 검증 결과: 일회용 PostgreSQL에 Flyway SQL을 적용해 합성 이름으로 재현했다. 수정 전 이름 생략 재실행 2건 실패, 수정 후 신규 기본 이름·이름 지정·이름 생략을 포함한 5건 통과.
