@@ -137,13 +137,12 @@ test('화면 테마는 상단 바에서 바로 바꾼다', async () => {
   expect(document.documentElement.dataset.theme).toBeUndefined()
 })
 
-test('업로드는 올린 뒤에 일어나는 일을 옆에 적고, 고를 원장이 없으면 나머지 입력을 접는다', async () => {
+test('업로드는 폼만 보이고(올린 뒤 안내 없음), 고를 원장이 없으면 나머지 입력을 접는다', async () => {
   renderApp('/upload', 'u-a1')
 
-  const after = await screen.findByRole('region', { name: '올린 뒤에 일어나는 일' })
-  expect(within(after).queryByText('계획·승인본과 비교')).toBeNull()
-  fireEvent.change(screen.getByLabelText('원장'), { target: { value: 'led-a' } })
-  expect(within(after).getAllByRole('listitem').map((item) => item.querySelector('b')?.textContent)).toEqual(['형식 확인', '숫자 읽기', '계획·승인본과 비교', '인식 결과 열림'])
+  // 12/1 멘토 피드백: "올린 뒤에 일어나는 일" 안내는 두지 않는다.
+  await screen.findByLabelText('원장')
+  expect(screen.queryByRole('region', { name: '올린 뒤에 일어나는 일' })).toBeNull()
   expect(within(screen.getByLabelText('원장')).getByRole('option', { name: 'ORG-A · 첨부1 · 2026' })).toBeTruthy()
 
   fireEvent.click(screen.getByLabelText('첨부2'))
