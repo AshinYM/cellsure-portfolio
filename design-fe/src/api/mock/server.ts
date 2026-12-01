@@ -7,6 +7,7 @@ import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } fro
 import { aggregateDifferences, aggregateOf, dec, gapsOf, reasonView } from './engine'
 import { agentRoutes } from './agent'
 import { agentThreadRoutes } from './agentThreads'
+import { inboxRoutes } from './inbox'
 import { fail, isPlanning, MockError, myOrgIds, now, requirePlanning, type Ctx, type Route } from './context'
 import { createSeed } from './seed'
 import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
@@ -560,6 +561,7 @@ const routes: Route[] = [
   ['GET', /^\/cycles$/, ({ db }) => db.cycles],
   ...agentRoutes,
   ...agentThreadRoutes,
+  ...inboxRoutes,
   ['GET', /^\/submissions$/, submissions],
   ['GET', new RegExp(`^/versions/${ID}/source$`), (ctx) => (versionOf(ctx, ctx.params[0]), fail(404, 'NOT_FOUND', '목 서버에는 원본 파일이 없습니다.'))],
   ['GET', /^\/validation-results$/, (ctx) => (requirePlanning(ctx), ctx.db.metrics)],

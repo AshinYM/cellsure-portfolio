@@ -10,6 +10,7 @@ const AgentWorkspace = lazy(() => import('../screens/AgentWorkspace').then((m) =
 const Baseline = lazy(() => import('../screens/Baseline').then((m) => ({ default: m.Baseline })))
 const Compare = lazy(() => import('../screens/Compare').then((m) => ({ default: m.Compare })))
 const GapAnalysis = lazy(() => import('../screens/GapAnalysis').then((m) => ({ default: m.GapAnalysis })))
+const Inbox = lazy(() => import('../screens/Inbox').then((m) => ({ default: m.Inbox })))
 const Ledgers = lazy(() => import('../screens/Ledgers').then((m) => ({ default: m.Ledgers })))
 const Scenarios = lazy(() => import('../screens/Scenarios').then((m) => ({ default: m.Scenarios })))
 const Settings = lazy(() => import('../screens/Settings').then((m) => ({ default: m.Settings })))
@@ -59,6 +60,7 @@ export function AppRoutes() {
       <Route path="/settings" element={<PlanningOnly><Settings /></PlanningOnly>} />
       <Route path="/users" element={<PlanningOnly><Users /></PlanningOnly>} />
       <Route path="/agent" element={<AgentWorkspace />} />
+      <Route path="/inbox" element={<Inbox />} />
       <Route path="*" element={<Notice title="없는 화면입니다">주소를 다시 확인하세요.</Notice>} />
     </Routes>
     </Suspense>
