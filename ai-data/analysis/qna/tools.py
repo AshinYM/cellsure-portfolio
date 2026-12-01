@@ -44,22 +44,28 @@ from qna.tier2_tools import (
 from qna.tool_common import (
     RPrimeBuilder,
     _ToolBundle,
-    _arg_error,
+    _ACCOUNT_CODES_MSG,
+    _SHEET_TYPE_MSG,
     _auth_error,
     _classify_gap,
     _default_r_prime_builder,
+    _first_arg_error,
     _make_amount_fact,
     _make_count_fact,
     _make_evidence_pair,
     _make_pnl_provenance,
     _make_rate_fact,
+    _non_empty_str_msg,
     _parse_account_codes,
     _parse_optional_str,
     _parse_positive_int,
     _parse_sheet_type,
     _parse_year_month,
+    _positive_int_msg,
     _resolve_version_rows,
     _row_status,
+    _unknown_account_error,
+    _year_month_msg,
 )
 
 if TYPE_CHECKING:
@@ -82,13 +88,17 @@ def _handle_get_pnl_version_data(
     if not decision.allowed:
         return _auth_error(decision)
     year_month = _parse_year_month(args.get("year_month"))
-    if year_month is None:
-        return _arg_error("year_month는 YYYY-MM 형식이어야 합니다.")
     account_codes, acc_ok = _parse_account_codes(args.get("account_codes"))
     sheet_type, sheet_ok = _parse_sheet_type(args.get("sheet_type"))
     req_version, ver_ok = _parse_optional_str(args.get("version_id"))
-    if not (acc_ok and sheet_ok and ver_ok):
-        return _arg_error("account_codes·sheet_type·version_id 형식이 올바르지 않습니다.")
+    arg_err = _first_arg_error(
+        (year_month is not None, _year_month_msg("year_month")),
+        (acc_ok, _ACCOUNT_CODES_MSG),
+        (sheet_ok, _SHEET_TYPE_MSG),
+        (ver_ok, _non_empty_str_msg("version_id")),
+    ) or _unknown_account_error(bundle, account_codes)
+    if arg_err is not None:
+        return arg_err
 
     version_id, raw_rows, default_status = _resolve_version_rows(bundle, req_version, ctx)
     permitted = filter_authorized_pnl(
@@ -158,8 +168,14 @@ def _handle_calc_top_n_variance(
     top_n = _parse_positive_int(args.get("top_n"), default=5, max_value=50)
     sheet_type, sheet_ok = _parse_sheet_type(args.get("sheet_type"))
     req_version, ver_ok = _parse_optional_str(args.get("version_id"))
-    if year_month is None or top_n is None or not (sheet_ok and ver_ok):
-        return _arg_error("year_month·top_n·sheet_type·version_id 인자가 올바르지 않습니다.")
+    arg_err = _first_arg_error(
+        (year_month is not None, _year_month_msg("year_month")),
+        (top_n is not None, _positive_int_msg("top_n")),
+        (sheet_ok, _SHEET_TYPE_MSG),
+        (ver_ok, _non_empty_str_msg("version_id")),
+    )
+    if arg_err is not None:
+        return arg_err
 
     version_id, raw_rows, default_status = _resolve_version_rows(bundle, req_version, ctx)
     permitted = filter_authorized_pnl(
@@ -279,8 +295,14 @@ def _handle_analyze_trend_and_baseline(
     window_months = _parse_positive_int(args.get("window_months"), default=3, max_value=24)
     account_codes, acc_ok = _parse_account_codes(args.get("account_codes"))
     req_version, ver_ok = _parse_optional_str(args.get("version_id"))
-    if year_month is None or window_months is None or not (acc_ok and ver_ok):
-        return _arg_error("year_month·window_months·account_codes·version_id 인자가 올바르지 않습니다.")
+    arg_err = _first_arg_error(
+        (year_month is not None, _year_month_msg("year_month")),
+        (window_months is not None, _positive_int_msg("window_months")),
+        (acc_ok, _ACCOUNT_CODES_MSG),
+        (ver_ok, _non_empty_str_msg("version_id")),
+    ) or _unknown_account_error(bundle, account_codes)
+    if arg_err is not None:
+        return arg_err
 
     version_id, raw_rows, default_status = _resolve_version_rows(bundle, req_version, ctx)
     permitted = filter_authorized_pnl(

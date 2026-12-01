@@ -1638,3 +1638,85 @@ def test_tier2_tools_propagate_llm_budget_exceeded() -> None:
     )
     res = err_tools["reconcile_explanation_and_classify"]({"org_id": "ORG_01", "account_code": "5200", "year_month": "2026-09"}, ctx)
     assert res.status is ToolStatus.TOOL_TIMEOUT_OR_ERROR and res.error_code == "R_PRIME_EXECUTION_ERROR"
+
+
+# ---------- 인자 오류 메시지 구체화·없는 계정 코드 검증 (LLM 자가 교정용) ----------
+
+
+def _arg_error_tools() -> dict[str, Any]:
+    pnl = [
+        _make_pnl(account_code="4100", account_name="매출액", sheet_type=SheetType.REVENUE),
+        _make_pnl(account_code="5200", account_name="판촉비"),
+    ]
+    return build_qna_tools(monthly_pnl=pnl, explanations=[_make_explanation()])
+
+
+def _assert_invalid_args(res: Any) -> str:
+    assert res.status is ToolStatus.TOOL_TIMEOUT_OR_ERROR
+    assert res.error_code == "INVALID_ARGUMENTS"
+    assert res.message is not None
+    return res.message
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "args"),
+    [
+        ("get_pnl_version_data", {"org_ids": ["ORG_01"], "year_month": "2026-09", "account_codes": ["판촉비"]}),
+        ("analyze_trend_and_baseline", {"org_ids": ["ORG_01"], "year_month": "2026-09", "account_codes": ["판촉비"]}),
+    ],
+)
+def test_없는_계정_코드는_데이터_없음_상태로_허용_코드_목록과_중단_안내를_반환한다(tool_name: str, args: dict[str, Any]) -> None:
+    # 상태는 NO_DATA_FOUND로 유지해야 오케스트레이터가 단계 소진 시 "데이터 없음"으로 거절한다(#535 리뷰)
+    res = _arg_error_tools()[tool_name](args, _base_ctx())
+    assert res.status is ToolStatus.NO_DATA_FOUND
+    assert res.error_code == "INVALID_ARGUMENTS"
+    assert res.message is not None
+    assert "판촉비" in res.message
+    assert "4100(매출액)" in res.message and "5200(판촉비)" in res.message
+    assert "다른 코드로 바꾸지 말고 조회를 멈추세요" in res.message
+    assert "13000000" not in res.message and "10000000" not in res.message
+
+
+def test_데이터에_있는_계정_코드가_해당_월에_없으면_데이터_없음을_유지한다() -> None:
+    res = _arg_error_tools()["get_pnl_version_data"](
+        {"org_ids": ["ORG_01"], "year_month": "2026-01", "account_codes": ["5200"]}, _base_ctx()
+    )
+    assert res.status is ToolStatus.NO_DATA_FOUND
+
+
+def test_year_month를_배열로_주면_단일_문자열_형식을_안내한다() -> None:
+    message = _assert_invalid_args(
+        _arg_error_tools()["get_pnl_version_data"]({"org_ids": ["ORG_01"], "year_month": ["2026-09"]}, _base_ctx())
+    )
+    assert message.startswith("year_month")
+    assert "YYYY-MM" in message and "배열" in message
+
+
+def test_허용되지_않은_sheet_type은_허용값을_안내한다() -> None:
+    message = _assert_invalid_args(
+        _arg_error_tools()["get_pnl_version_data"]({"org_ids": ["ORG_01"], "year_month": "2026-09", "sheet_type": "판관비"}, _base_ctx())
+    )
+    assert message.startswith("sheet_type")
+    assert "REVENUE" in message and "OPEX" in message
+
+
+def test_인자_오류는_틀린_인자_하나만_지목한다() -> None:
+    tools = _arg_error_tools()
+    ctx = _base_ctx()
+    top_n = _assert_invalid_args(tools["calc_top_n_variance"]({"org_ids": ["ORG_01"], "year_month": "2026-09", "top_n": 0}, ctx))
+    window = _assert_invalid_args(tools["analyze_trend_and_baseline"]({"org_ids": ["ORG_01"], "year_month": "2026-09", "window_months": "3"}, ctx))
+    query = _assert_invalid_args(
+        tools["search_explanations_and_issues"]({"query_text": " ", "org_ids": ["ORG_01"], "year_month_from": "2026-09", "year_month_to": "2026-09"}, ctx)
+    )
+    doc = _assert_invalid_args(tools["reconcile_explanation_and_classify"]({"org_id": "ORG_01", "account_code": "5200", "year_month": "2026-09", "doc_id": ""}, ctx))
+    assert top_n.startswith("top_n") and "year_month" not in top_n
+    assert window.startswith("window_months")
+    assert query.startswith("query_text")
+    assert doc.startswith("doc_id")
+
+
+def test_권한_없는_조직은_계정_코드_검증보다_먼저_차단한다() -> None:
+    res = _arg_error_tools()["get_pnl_version_data"](
+        {"org_ids": ["ORG_99"], "year_month": "2026-09", "account_codes": ["판촉비"]}, _base_ctx()
+    )
+    assert res.status is ToolStatus.PERMISSION_DENIED

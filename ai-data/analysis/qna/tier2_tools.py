@@ -36,18 +36,23 @@ from qna.schemas import (
     ToolStatus,
 )
 from qna.tool_common import (
+    _ACCOUNT_CODES_MSG,
     _ToolBundle,
     _arg_error,
     _auth_error,
     _classify_gap,
+    _first_arg_error,
     _make_amount_fact,
     _make_evidence_pair,
     _make_rate_fact,
+    _non_empty_str_msg,
     _parse_account_codes,
     _parse_optional_str,
     _parse_positive_int,
     _parse_year_month,
+    _positive_int_msg,
     _resolve_version_rows,
+    _year_month_msg,
 )
 
 logger = logging.getLogger(__name__)
@@ -171,6 +176,23 @@ def _search_in_memory(
     ]
 
 
+def _search_arg_error(
+    query_text: Any, ym_from: str | None, ym_to: str | None, *, acc_ok: bool, top_k: int | None,
+) -> ToolExecutionResult | None:
+    arg_err = _first_arg_error(
+        (isinstance(query_text, str) and bool(query_text.strip()), _non_empty_str_msg("query_text")),
+        (ym_from is not None, _year_month_msg("year_month_from")),
+        (ym_to is not None, _year_month_msg("year_month_to")),
+        (acc_ok, _ACCOUNT_CODES_MSG),
+        (top_k is not None, _positive_int_msg("top_k")),
+    )
+    if arg_err is not None or ym_from is None or ym_to is None:
+        return arg_err
+    if to_yyyymm_int(ym_from) > to_yyyymm_int(ym_to):
+        return _arg_error("year_month_from은 year_month_to보다 클 수 없습니다.")
+    return None
+
+
 def _handle_search_explanations_and_issues(
     bundle: _ToolBundle,
     args: dict[str, Any],
@@ -184,11 +206,10 @@ def _handle_search_explanations_and_issues(
     ym_to = _parse_year_month(args.get("year_month_to"))
     account_codes, acc_ok = _parse_account_codes(args.get("account_codes"))
     top_k = _parse_positive_int(args.get("top_k"), default=5, max_value=20)
-    if not isinstance(query_text, str) or not query_text.strip() or ym_from is None or ym_to is None or top_k is None or not acc_ok:
-        return _arg_error("query_text·year_month_from·year_month_to·account_codes·top_k 인자가 올바르지 않습니다.")
+    arg_err = _search_arg_error(query_text, ym_from, ym_to, acc_ok=acc_ok, top_k=top_k)
+    if arg_err is not None:
+        return arg_err
     start_ym, end_ym = to_yyyymm_int(ym_from), to_yyyymm_int(ym_to)
-    if start_ym > end_ym:
-        return _arg_error("year_month_from은 year_month_to보다 클 수 없습니다.")
 
     try:
         if bundle.vector_store is not None:
@@ -264,8 +285,13 @@ def _handle_reconcile_explanation_and_classify(
     account_code, acc_ok = _parse_optional_str(args.get("account_code"))
     year_month = _parse_year_month(args.get("year_month"))
     doc_id, doc_ok = _parse_optional_str(args.get("doc_id"))
-    if not acc_ok or account_code is None or year_month is None or not doc_ok:
-        return _arg_error("org_id·account_code·year_month·doc_id 인자가 올바르지 않습니다.")
+    arg_err = _first_arg_error(
+        (acc_ok and account_code is not None, _non_empty_str_msg("account_code")),
+        (year_month is not None, _year_month_msg("year_month")),
+        (doc_ok, _non_empty_str_msg("doc_id")),
+    )
+    if arg_err is not None:
+        return arg_err
 
     authorized_org = decision.org_ids[0]
     window_set = frozenset(shift_month(year_month, offset) for offset in (-3, -2, -1, 0))
