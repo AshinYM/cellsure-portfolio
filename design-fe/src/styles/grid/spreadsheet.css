@@ -1,0 +1,92 @@
+/* 셀 해석 바: 엑셀의 이름 상자 + 수식 입력줄 자리에 "이 숫자가 무엇인지"를 둔다. */
+/* 한 줄로 두고 넘치면 바 안에서 가로로 민다. 줄이 늘면 격자 창 높이가 흔들린다(QA 11/24). */
+
+/* CP-01 엑셀형 격자(읽기 전용). 서비스 톤앤매너를 입히지 않고 엑셀(Microsoft 365, 밝은 테마, 100%) 화면을 그대로 옮긴다.
+   눈금선·머리글·선택·글꼴·행 높이·시트 탭·상태 표시줄이 엑셀 값이다. 다크 모드에서도 시트는 엑셀처럼 흰색이다.
+   갭·소명 표식(빗금·점 무늬, 계/추 글자)만 우리 것이다(12/1 PM 결정). */
+.grid {
+  color-scheme: light;
+  --xl-sheet: #ffffff;
+  --xl-gridline: #e1e1e1;
+  --xl-head: #f5f5f5;
+  --xl-head-line: #d4d4d4;
+  --xl-head-ink: #444444;
+  --xl-head-active: color-mix(in srgb, var(--xl-green) 16%, #ffffff);
+  --xl-green: #107c41;
+  --xl-range: #e6e6e6;
+  --xl-ink: #000000;
+  --xl-bar: #f3f3f3;
+  --xl-font: '맑은 고딕', 'Malgun Gothic', Aptos, Calibri, 'Apple SD Gothic Neo', sans-serif;
+  --xl-ui: 'Segoe UI', Aptos, Calibri, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+  --row: 20px;
+  flex: 0 1 auto; width: fit-content; max-width: 100%; min-height: 0; display: flex; flex-direction: column;
+  border: 1px solid var(--xl-head-line); border-radius: 0; background: var(--xl-sheet); color: var(--xl-ink); font-family: var(--xl-font); overflow: hidden;
+}
+.grid-scroll { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--xl-sheet); }
+.grid table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font: 11pt/1 var(--xl-font); }
+.grid th, .grid td { height: var(--row); padding: 0 3px; border-right: 1px solid var(--xl-gridline); border-bottom: 1px solid var(--xl-gridline); white-space: nowrap; position: relative; }
+.grid th { overflow: hidden; text-overflow: ellipsis; }
+/* 열 문자 줄과 행 번호 열이 엑셀 머리글이다. 그 아래 양식 머리글 줄은 시트의 셀이라 흰 바탕이다 */
+/* 겹침 순서: 칸(고른 칸 1) < 고정 열·행 번호(2) < 머리글(3) < 고정 열 머리글·모서리(4). 고른 칸이 스크롤로 고정 영역 밑을 지나가면 가려진다 */
+.grid thead th { position: sticky; z-index: 3; background: var(--xl-sheet); color: var(--xl-ink); font-weight: 400; text-align: center; }
+.grid thead tr:first-child th, .grid tbody th { background: var(--xl-head); color: var(--xl-head-ink); font: 400 10.5pt/1 var(--xl-ui); border-color: var(--xl-head-line); }
+/* 열 경계 손잡이: 엑셀처럼 끌어서 잘린 칸을 넓힌다 */
+.grid thead .col-resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; }
+.grid thead .col-resize:hover, .grid thead .col-resize:focus-visible { background: color-mix(in srgb, var(--xl-green) 45%, transparent); outline-offset: -2px; }
+/* 왼쪽 위 모서리의 전체 선택 삼각형 */
+.grid thead th.corner { left: 0; z-index: 4; }
+.grid thead tr:first-child th.corner::after { content: ''; position: absolute; right: 3px; bottom: 3px; border: 5px solid transparent; border-right-color: #b7b7b7; border-bottom-color: #b7b7b7; }
+.grid tbody th { position: sticky; left: 0; z-index: 2; text-align: center; }
+.grid td { background: var(--xl-sheet); user-select: none; cursor: cell; }
+.grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.grid td.auto { background: #f2f2f2; color: #262626; cursor: default; }
+.grid td.plan, .swatch.plan { background-image: repeating-linear-gradient(45deg, var(--gap-hatch) 0 1.5px, transparent 1.5px 6px); }
+.grid td.est, .swatch.est { background-image: radial-gradient(var(--gap-hatch) 1px, transparent 1.4px); background-size: 6px 6px; }
+.grid td.plan.est { background-image: repeating-linear-gradient(45deg, var(--gap-hatch) 0 1.5px, transparent 1.5px 6px), radial-gradient(var(--gap-hatch) 1px, transparent 1.4px); background-size: auto, 6px 6px; }
+.grid td.check::after { content: ''; position: absolute; inset: 1px; border: 1.5px dashed var(--gap); pointer-events: none; }
+.grid td.linked { box-shadow: inset 0 0 0 1px #595959; }
+.grid td.memo::before { content: ''; position: absolute; top: 0; right: 0; border: 4px solid transparent; border-top-color: #595959; border-right-color: #595959; }
+/* 고른 소명의 셀: 바탕색에 더해 테두리와 ◆ 표식으로도 구분한다. */
+.grid td.hl { background-color: var(--sage); box-shadow: inset 0 0 0 2px var(--sage-ink); }
+/* 활성 셀: 엑셀 초록 2px 테두리와 오른쪽 아래 채우기 핸들 */
+.grid td[aria-selected='true'] { outline: 2px solid var(--xl-green); outline-offset: -2px; z-index: 1; }
+/* 채우기 핸들은 한 칸을 골랐을 때만(범위의 칸마다 찍히지 않게) */
+.grid td[aria-selected='true']:not(.in-range):not(.check)::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 6px; height: 6px; border: 1px solid var(--xl-sheet); background: var(--xl-green); pointer-events: none; z-index: 2; }
+/* 키보드 포커스는 선택(초록 테두리)과 구분되게 검정 굵은 테두리로 */
+.grid td:focus-visible { outline: 3px solid var(--xl-ink); outline-offset: -3px; z-index: 1; }
+.grid-cell-content { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.grid-cell-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.grid .marks { flex: none; }
+.mark { display: inline-block; min-width: 15px; margin-right: 2px; padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; font: 700 11px/13px var(--sans); text-align: center; color: var(--gap-ink); background: var(--card); vertical-align: 1px; }
+.mark.neutral { color: var(--ink-2); }
+.mark.on { color: var(--sage-ink); }
+.grid .mark { font-size: 10px; line-height: 12px; background: var(--xl-sheet); }
+/* 엑셀 틀: 위는 이름 상자 · fx · 수식 입력줄, 아래는 시트 탭 줄과 상태 표시줄 */
+.grid-formula { flex: none; display: flex; align-items: stretch; min-height: 26px; border-bottom: 1px solid var(--xl-head-line); background: var(--xl-sheet); font: 10.5pt var(--xl-ui); }
+.namebox { flex: none; width: 96px; padding: 0 6px; border: 0; border-right: 1px solid var(--xl-head-line); background: var(--xl-sheet); color: var(--xl-ink); font: 400 10.5pt var(--xl-ui); }
+.namebox:focus-visible { outline: 2px solid var(--xl-green); outline-offset: -2px; }
+.namebox[aria-invalid='true'] { color: var(--gap); box-shadow: inset 0 -2px 0 var(--gap); }
+.fx { flex: none; display: grid; place-items: center; width: 32px; border-right: 1px solid var(--xl-gridline); color: var(--xl-head-ink); font: italic 400 11pt Cambria, Georgia, serif; }
+.formula { flex: 1; min-width: 0; display: flex; }
+.formula .reading { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 16px; min-width: 0; padding: 3px 6px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: #262626; }
+.formula .reading::-webkit-scrollbar { display: none; }
+.formula .reading b { color: var(--xl-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.grid-foot { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--xl-head-line); background: var(--xl-bar); font-family: var(--xl-ui); }
+.grid-foot .sheet-tabs { flex: none; min-width: 0; border-top: 0; background: var(--xl-bar); }
+/* 상태 표시줄: 왼쪽 ‘준비’, 오른쪽 평균·개수·합계 */
+.grid-status { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 22px; padding: 0 8px; border-top: 1px solid var(--xl-head-line); color: var(--xl-head-ink); font-size: 9pt; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid-status-stats { display: flex; gap: 16px; color: #262626; }
+/* 고른 칸의 열 문자·행 번호: 엑셀 초록을 옅게 깐 바탕에 초록 글자와 초록 줄 */
+.grid thead tr:first-child th.active { background: var(--xl-head-active); color: var(--xl-green); box-shadow: inset 0 -2px 0 var(--xl-green); }
+.grid tbody th.active { background: var(--xl-head-active); color: var(--xl-green); box-shadow: inset -2px 0 0 var(--xl-green); }
+.grid td.in-range { background-color: var(--xl-range); }
+.grid td.in-range[aria-selected='true'] { outline: 0; }
+.grid td.in-range.cursor { outline: 2px solid var(--xl-green); outline-offset: -2px; background-color: var(--xl-sheet); }
+.sheet-tabs { flex: none; display: flex; border-top: 1px solid var(--line-strong); background: var(--surface); overflow-x: auto; }
+.sheet-tabs button { padding: 8px 16px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--muted); font-size: var(--fs-1); cursor: pointer; white-space: nowrap; }
+.sheet-tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: inset 0 2px 0 var(--brand); }
+/* 엑셀 시트 탭: 회색 줄 위에 이름만, 지금 시트는 흰 바탕·초록 굵은 글자·아래 초록 줄 */
+.grid .sheet-tabs button { padding: 4px 14px; border-right: 1px solid var(--xl-head-line); color: var(--xl-head-ink); font: 400 10.5pt var(--xl-ui); }
+.grid .sheet-tabs button[aria-selected='true'] { background: var(--xl-sheet); color: var(--xl-green); font-weight: 700; box-shadow: inset 0 -2px 0 var(--xl-green); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--fs-1); color: var(--muted); }
+.legend .mark { margin: 0 4px 0 0; }

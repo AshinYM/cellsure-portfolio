@@ -1,0 +1,7 @@
+/* 월별 구성 차트 */
+.composition { display: grid; grid-template-columns: max-content minmax(120px, 1fr) max-content; gap: 8px 16px; align-items: center; margin: 0; padding: 16px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: var(--shadow-card); font-size: var(--fs-2); }
+.composition dt { font-weight: 650; font-variant-numeric: tabular-nums; }
+.composition dd { margin: 0; }
+.composition .stack-bar { height: 14px; border-radius: 5px; }
+.composition .sum { font-variant-numeric: tabular-nums; color: var(--muted); }
+.composition .sum b { margin-left: 8px; font-size: var(--fs-3); font-weight: 750; color: var(--ink); }

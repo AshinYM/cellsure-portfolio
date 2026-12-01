@@ -1,0 +1,8 @@
+.panel .guide { margin: 16px 0 0; }
+@media (max-width: 660px) {
+  .home-section { padding: 14px; }
+  .stats .stat { padding: 10px; }
+  .amount-table .data :is(th, td) { padding-inline: 8px; }
+  .variance-table th[scope="row"] { white-space: normal; }
+  .guide-trigger { min-width: 36px; }
+}

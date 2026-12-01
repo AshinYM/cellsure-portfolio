@@ -1,0 +1,12 @@
+.submission-links, .review-queue { display: grid; }
+.submission-links a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 8px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.submission-links > a { grid-template-columns: minmax(0, 1fr) auto auto; }
+.submission-links strong { font-variant-numeric: tabular-nums; color: var(--brand-strong); }
+.review-queue { margin: 0; padding: 0; list-style: none; }
+.review-queue a { padding-inline-start: 16px; background: var(--surface); }
+.review-queue small { display: block; margin-top: 3px; color: var(--muted); overflow-wrap: anywhere; }
+.review-queue-action { display: inline-flex; align-items: center; gap: 2px; color: var(--brand-strong); white-space: nowrap; }
+.submission-links a:hover, .review-queue a:hover { background: var(--surface); }
+.queue-footer { display: flex; border-top: 1px solid var(--line); }
+.queue-footer a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; }
+.home-section > h2 + .todo { margin-top: 12px; }

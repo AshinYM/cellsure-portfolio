@@ -1,0 +1,19 @@
+/* 틀: 왼쪽 내비(한 줄씩) + 상단 바(지금 어디인지, 어느 회차인지, 누구인지) + 본문 */
+.wordmark { font: 800 var(--fs-4)/1 var(--serif); letter-spacing: -0.01em; color: var(--ink); }
+.wordmark i { font-style: normal; color: var(--brand); }
+.bar-end { display: flex; align-items: center; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-1); font-weight: 550; color: var(--ink-2); white-space: nowrap; }
+.userbtn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 4px; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; cursor: pointer; text-align: left; transition: background-color 120ms var(--ease); }
+.userbtn:hover { background: var(--surface); }
+.avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-1); font-weight: 700; }
+.userbtn .who { display: grid; line-height: 1.2; }
+.userbtn .who b { font-size: var(--fs-2); font-weight: 600; }
+.userbtn .who span { font-size: var(--fs-1); color: var(--muted); }
+.menu { position: fixed; inset: calc(var(--bar) + 4px) 20px auto auto; width: 280px; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); color: var(--ink); box-shadow: var(--shadow-md); }
+.menu:popover-open { display: grid; gap: 12px; animation: rise 140ms var(--ease); }
+.menu label { display: grid; gap: 4px; font-size: var(--fs-1); font-weight: 600; color: var(--muted); }
+.menu select { width: 100%; }
+.main { min-width: 0; min-height: 100%; background: var(--bg); padding: 24px 28px 64px; }
+.main.fill { height: calc(100dvh - var(--bar)); display: flex; flex-direction: column; padding: 24px 28px 16px; overflow: hidden; }
+/* 긴 화면과 짧은 화면을 오갈 때 스크롤바 유무로 본문 폭이 바뀌지 않게 자리를 늘 비워 둔다 */
+.astryx-layout-content { scrollbar-gutter: stable; background: var(--bg); }

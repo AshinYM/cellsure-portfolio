@@ -1,0 +1,27 @@
+.amount-period { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; }
+.amount-period label { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-2); font-weight: 600; }
+.month-controls { display: flex; align-items: center; gap: 4px; }
+.month-controls .btn { width: 32px; padding-inline: 0; }
+.month-controls .btn svg { margin-left: 0; }
+.amount-table tbody td.amount-focus { animation: amount-update var(--motion-fast) var(--ease); }
+.amount-table tbody tr:nth-child(2) td.amount-focus { animation-delay: var(--motion-stagger); }
+.amount-table tbody tr:nth-child(3) td.amount-focus { animation-delay: calc(2 * var(--motion-stagger)); }
+.amount-table tbody tr:nth-child(n+4) td.amount-focus { animation: none; }
+@keyframes amount-update {
+  from { background-color: color-mix(in srgb, var(--sage) 68%, var(--brand)); }
+}
+.amount-table { box-shadow: none; max-height: 460px; }
+.amount-table :is(th, td).amount-focus { background: var(--sage); color: var(--sage-ink); font-weight: 700; }
+.amount-table td.amount-focus { font-size: var(--fs-3); }
+.amount-table td.amount-focus small { display: inline; }
+.amount-table .data td { height: 44px; }
+.amount-table.variance-table a { display: grid; align-content: center; min-height: 44px; padding-block: 4px; }
+.variance-table tr[data-largest] th[scope='row'] { box-shadow: inset 3px 0 var(--gap); }
+.variance-table tr[data-largest] td:last-child { background-color: var(--gap-soft); }
+.variance-table tr[data-largest] td:last-child > :first-child { font-size: var(--fs-3); font-weight: 750; }
+.gap-track { display: block; inline-size: 68px; block-size: 3px; margin: 5px 0 0 auto; background: var(--line); }
+.gap-magnitude { display: block; block-size: 100%; background: var(--gap-ink); }
+.amount-table + .amount-note { margin-top: 8px; }
+.month-adjustment { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0 0; padding: 8px 10px 0; border-top: 1px solid var(--line); font-size: var(--fs-2); }
+.month-adjustment dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.month-adjustment small { font-weight: 400; color: var(--muted); }

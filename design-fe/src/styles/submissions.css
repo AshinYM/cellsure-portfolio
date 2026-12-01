@@ -1,0 +1,9 @@
+/* 할 일 칸은 표를 가로로 밀어도 오른쪽에 붙어 있다 */
+table.data.actions-last tr:not(.note) > :last-child { position: sticky; right: 0; background: var(--card); box-shadow: -1px 0 0 var(--line); }
+table.data.actions-last thead tr > :last-child { background: var(--surface); }
+table.data.actions-last tbody tr:not(.note):hover > :last-child { background: var(--surface); }
+/* 표가 화면보다 훨씬 넓어지는 폭부터는 붙여 둔 할 일 칸이 진행·소명 칸을 가리므로 푼다 */
+@media (max-width: 1080px) {
+  table.data.actions-last tr:not(.note) > :last-child { position: static; box-shadow: none; }
+}
+table.data td.wrap.muted { min-width: 120px; }

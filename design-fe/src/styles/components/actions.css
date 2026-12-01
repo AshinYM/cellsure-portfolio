@@ -1,0 +1,5 @@
+.detail .hint { margin-top: 8px; font-size: var(--fs-1); }
+
+/* 옅은 채움: 표·목록 안에서 내 차례인 줄의 단추. 진한 채움(primary)은 화면의 주 동작 하나에만 쓴다 */
+.btn.tonal { border-color: color-mix(in srgb, var(--brand) 40%, transparent); background: var(--sage); color: var(--sage-ink); font-weight: 600; }
+.btn.tonal:hover { border-color: var(--brand); background: color-mix(in srgb, var(--sage) 80%, var(--brand)); }

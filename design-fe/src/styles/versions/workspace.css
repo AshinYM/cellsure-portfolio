@@ -1,0 +1,31 @@
+/* 작업 공간: 격자 62 · 상세 38(황금비). 상세의 단추가 한 화면에 들어오게 오른쪽을 넓혔다 */
+.tabs { align-self: flex-start; display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 8px; border-radius: 9px; background: var(--surface-2); }
+.tabs a { display: inline-flex; align-items: center; height: 28px; padding: 0 16px; border-radius: 6px; color: var(--ink-2); font-size: var(--fs-2); font-weight: 550; transition: background-color 120ms var(--ease); }
+.tabs a:hover { color: var(--ink); text-decoration: none; }
+.tabs a[aria-current='page'] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: var(--shadow-sm); }
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 62fr) minmax(320px, 38fr); gap: 16px; }
+.split > .pane { min-height: 0; display: flex; flex-direction: column; min-width: 0; }
+/* 짧은 시트에서 격자만 줄면 셀 해석 줄과 범례가 오른쪽으로 삐져나오므로, 왼쪽 판을 격자 너비에 맞춘다 */
+.split > .pane:first-child { width: fit-content; max-width: 100%; min-width: min(100%, 480px); }
+.split > .pane:first-child > .legend { width: 0; min-width: 100%; }
+.split > .inspector { overflow-y: auto; padding-left: 16px; border-left: 1px solid var(--line); font-size: var(--fs-2); }
+.inspector .section { margin-top: 24px; }
+.inspector .section:first-child { margin-top: 0; }
+.inspector .section > h2 { font-size: var(--fs-2); }
+.inspector .section > h2 small { display: block; margin: 1px 0 0; }
+.jump { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.jump button { display: grid; grid-template-columns: minmax(4ch, max-content) minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; min-height: 36px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; text-align: left; cursor: pointer; transition: background-color 120ms var(--ease); }
+.jump button:hover { background: var(--surface); }
+.jump button[aria-pressed='true'], .jump button[aria-current='true'] { background: var(--sage); color: var(--sage-ink); }
+.jump .addr { white-space: nowrap; font-family: var(--mono); font-size: var(--fs-1); color: var(--muted); }
+.jump small { font-size: var(--fs-1); color: var(--muted); }
+/* 소명 목록: 좁은 칸(화면 배율)에서도 한 항목이 화면을 다 차지하지 않게 원문은 3줄까지, 금액은 앞 계정 3개만(숫자는 자르지 않음) 보이고, 누르면 전부 펼친다 */
+.jump.reasons button { grid-template-columns: 2ch minmax(0, 1fr) auto; align-items: start; }
+.jump.reasons .reason-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.jump.reasons small { display: block; margin-top: 2px; }
+.jump.reasons button[aria-pressed='true'] .reason-body { display: block; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: var(--fs-2); }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+.quote { padding: 8px 12px; border-radius: var(--r-md); background: var(--surface); white-space: pre-wrap; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

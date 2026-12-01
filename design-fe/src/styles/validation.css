@@ -1,0 +1,6 @@
+/* 검증 결과(UI-08): 측정한 파일마다 카드 하나, 안은 측정 이력 */
+.validation-files { display: grid; gap: 16px; }
+.validation-files > * { min-width: 0; }
+.validation-file-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.validation-file-head h2 { margin: 0; font-size: var(--fs-3); }
+.validation-file-head p { margin: 0; }
