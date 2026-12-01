@@ -1,32 +1,12 @@
 import type { Aggregate, AggregateValue } from '../api/schema'
 import { VALUE_TYPE } from './codes'
-import { formatMonth } from './format'
+import { amountDifference, decimalAmount, formatMonth, sumAmounts } from './format'
 
 type OrganizationValue = NonNullable<Aggregate['organization_values']>[number]
 type Amount = string | null
 export type MonthlyAmount = { month: string; plan: Amount; estimate: Amount }
 type WaterfallStep = { amount: string; from: string; to: string; organizationId?: string }
 export type Waterfall = { basis: 'plan' | 'previous-month'; steps: WaterfallStep[] }
-
-const decimalAmount = (amount: string | null | undefined): Amount =>
-  amount != null && /^-?\d+(?:\.\d+)?$/.test(amount) ? amount : null
-
-// 표시 금액과 차이는 십진수 문자열을 공통 자릿수의 정수로 맞춰 계산한다.
-function sumAmounts(values: string[]): string {
-  const parts = values.map((value) => value.split('.'))
-  const scale = Math.max(0, ...parts.map(([, fraction]) => fraction?.length ?? 0))
-  const minor = parts.reduce((sum, [whole, fraction = '']) => sum + BigInt(whole + fraction.padEnd(scale, '0')), 0n)
-  const sign = minor < 0n ? '-' : ''
-  const digits = (minor < 0n ? -minor : minor).toString().padStart(scale + 1, '0')
-  const point = digits.length - scale
-  const fraction = digits.slice(point).replace(/0+$/, '')
-  return sign + digits.slice(0, point) + (fraction ? `.${fraction}` : '')
-}
-
-export function amountDifference(after: Amount, before: Amount): Amount {
-  if (after == null || before == null) return null
-  return sumAmounts([after, before.startsWith('-') ? before.slice(1) : `-${before}`])
-}
 
 function amountAt(values: AggregateValue[], month: string, type: string): Amount {
   return decimalAmount(values.find((row) => formatMonth(row.period_month) === month
