@@ -405,3 +405,13 @@
 - 해결방법 제안: 로그인 시작의 return_to 쿼리를 OAuth 리다이렉트 전에 검증해 세션에 저장하고 성공 때 소비한다.
 - 실제 해결방법: / 시작 상대 경로만 허용하고 //·스킴·백슬래시·제어문자·잘못된 URI와 인코딩 우회를 거부했다. 성공·실패 때 세션 값을 소비하고 실패 시 검증한 경로를 재시도 URL에 전달한다. 모바일 딥링크 인증은 기존 동작을 유지한다.
 - 검증 결과: RED(필터 미구현) 확인 뒤 복귀·세션 소비·외부 주소·스킴·백슬래시·인코딩·실패 재시도 시험 및 실제 보안 필터 연결 시험 통과. BE 전체 test·jacocoTestReport·bootJar 통과. 실제 Google 인증은 미실행.
+
+## 2026-12-01 · PM · CELL-170 Google 로그인에서 계정을 바꿀 수 없음
+- 관련 ID: CELL-170, UI-01, FR-M8-01, API-AUTH-01
+- 발생 현상: 캠퍼스에서 경영기획으로 로그아웃한 뒤 다시 Google 로그인을 눌러도 계정 선택 화면 없이 같은 경영기획 계정으로 들어가, 한 브라우저에서 조직 담당자 계정으로 바꿀 수 없었다.
+- 대상: global/auth/SecurityConfig
+- 목적: 조직 담당자·경영기획 계정을 오가는 업무 흐름과 캠퍼스 검증을 한 브라우저에서 진행
+- 원래 의도한 결과: 로그인을 시작할 때마다 Google 계정 선택 화면이 열린다.
+- 해결방법 제안: OAuth 인가 요청에 `prompt=select_account`를 붙인다.
+- 실제 해결방법: `DefaultOAuth2AuthorizationRequestResolver`에 인가 요청 맞춤 설정을 넣어 `prompt=select_account`를 추가했다. 복귀 경로·state·redirect_uri 처리는 그대로다.
+- 검증 결과: RED(Location에 prompt 없음) 확인 뒤 SecurityIntegrationTest 통과. 일회용 PostgreSQL에서 BE 전체 686건 실패 0·건너뜀 9. 실제 Google 화면은 배포 뒤 확인 필요.
