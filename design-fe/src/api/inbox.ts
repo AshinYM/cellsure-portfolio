@@ -3,6 +3,8 @@
 
 export type InboxKind = 'PING' | 'REMINDER' | 'REJECTED'
 
+export const INBOX_UPDATED_EVENT = 'cellsure:inbox-updated'
+
 /** 내가 받은 알림 한 건. 서버가 조직·원장·보낸 사람 이름을 붙여 준다. */
 export interface InboxItem {
   notification_id: string

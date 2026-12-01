@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, percentToRatio, ratioToPercent, spokenAmount, joinKept, keepTogether } from './format'
+import { accountPolarity, deltaSentiment, deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, percentToRatio, ratioToPercent, spokenAmount, joinKept, keepTogether } from './format'
 
 test('음수 금액을 괄호로 적는다', () => {
   expect(formatAmount('-25')).toBe('(25)')
@@ -108,4 +108,27 @@ test('덩어리 사이 · 에서만 줄을 바꾸게 잇는다', () => {
 
   // Assert
   expect(joined).toBe('계획\u00A0대비\u00A0−19,570 · 계획\u00A0174,994,116')
+})
+
+test('계정 이름으로 수익·비용 성격을 분류한다', () => {
+  expect(accountPolarity('매출액')).toBe('revenue')
+  expect(accountPolarity('Data통화료')).toBe('revenue')
+  expect(accountPolarity('영업이익')).toBe('revenue')
+  expect(accountPolarity('영업비용')).toBe('cost')
+  expect(accountPolarity('이동망접속비용')).toBe('cost')
+  expect(accountPolarity('무형자산상각비')).toBe('cost')
+  expect(accountPolarity('조사분석비')).toBe('cost')
+  expect(accountPolarity('기지국임차료')).toBe('cost')
+  expect(accountPolarity('알 수 없는 항목')).toBe('neutral')
+  expect(accountPolarity(null)).toBe('neutral')
+})
+
+test('증감의 호악을 계정 성격에 맞게 판정한다(수익 증가=좋음, 비용 증가=나쁨)', () => {
+  expect(deltaSentiment('100', 'revenue')).toBe('good')
+  expect(deltaSentiment('-100', 'revenue')).toBe('bad')
+  expect(deltaSentiment('100', 'cost')).toBe('bad')
+  expect(deltaSentiment('-100', 'cost')).toBe('good')
+  expect(deltaSentiment('100', 'neutral')).toBe('neutral')
+  expect(deltaSentiment('-100', 'neutral')).toBe('neutral')
+  expect(deltaSentiment('0', 'revenue')).toBe('neutral')
 })

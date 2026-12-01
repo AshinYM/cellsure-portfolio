@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { ErrorBoundary, Skeleton, ToastProvider } from '../components/ui'
 import { Home } from '../screens/Home'
@@ -22,10 +22,13 @@ const Validation = lazy(() => import('../screens/Validation').then((m) => ({ def
 const VersionWorkspace = lazy(() => import('../screens/version/VersionWorkspace').then((m) => ({ default: m.VersionWorkspace })))
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
+  useEffect(() => {
+    document.title = `${title} · CellSure`
+  }, [title])
   return (
     <div className="main">
       <div className="state" role="alert">
-        <h2>{title}</h2>
+        <h1>{title}</h1>
         <p>{children}</p>
         <Link className="btn" to="/">업무 홈으로</Link>
       </div>

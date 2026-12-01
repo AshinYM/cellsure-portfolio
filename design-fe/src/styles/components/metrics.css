@@ -29,3 +29,6 @@
 .delta-bar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--line-strong); }
 .delta-bar i { position: absolute; top: 0; bottom: 0; left: 50%; border-radius: 0 4px 4px 0; background: var(--gap); }
 .delta-bar i[data-dir='down'] { left: auto; right: 50%; border-radius: 4px 0 0 4px; background: var(--brand); }
+.delta-bar i[data-sentiment='good'] { background: var(--brand); }
+.delta-bar i[data-sentiment='bad'] { background: var(--gap); }
+.delta-bar i[data-sentiment='neutral'] { background: var(--ink-2); }

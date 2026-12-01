@@ -8,6 +8,14 @@ table.data tbody tr:hover > * { background: var(--surface); }
 table.data td.strong, table.data th[scope='row'] { font-weight: 650; color: var(--ink); }
 table.data td.wrap { white-space: normal; min-width: 200px; }
 table.data .num { text-align: right; }
+table.data a:not(.btn) { display: inline-block; padding-block: 4px; line-height: 1.3; }
+table.data th.sort-col { padding: 0; }
+.sort-btn { display: inline-flex; align-items: center; gap: 4px; width: 100%; height: 32px; padding: 0 12px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+.sort-btn.right { justify-content: flex-end; }
+.sort-btn:hover { color: var(--ink); }
+.sort-btn svg { flex: none; opacity: 0.65; }
+th[aria-sort='ascending'] .sort-btn, th[aria-sort='descending'] .sort-btn { color: var(--ink); }
+th[aria-sort='ascending'] .sort-btn svg, th[aria-sort='descending'] .sort-btn svg { opacity: 1; color: var(--brand-strong); }
 table.data .btn { min-height: 28px; padding: 0 8px; font-size: var(--fs-1); }
 table.data .row-actions { flex-wrap: nowrap; }
 table.data small { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--muted); }
@@ -36,5 +44,8 @@ table.data td.cell-check label { display: grid; place-items: center start; min-w
 table.data td.cell-check input { margin: 0; }
 .delta-up { color: var(--gap-ink); font-weight: 600; }
 .delta-down { color: var(--brand-strong); font-weight: 600; }
+.delta-good { color: var(--brand-strong); font-weight: 600; }
+.delta-bad { color: var(--gap-ink); font-weight: 600; }
+.delta-neutral { color: var(--ink); font-weight: 600; }
 .tag.ok { background: var(--sage); color: var(--sage-ink); }
 .tag.warn { background: var(--gap-soft); color: var(--gap-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gap) 40%, transparent); }

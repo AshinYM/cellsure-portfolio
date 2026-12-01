@@ -1,6 +1,8 @@
 /* 조작부: 테두리 단추가 기본, 그린 채움은 화면에서 가장 중요한 한 동작에만 */
 .btn svg { flex: none; margin-left: -2px; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--card); color: var(--ink); font-size: var(--fs-2); font-weight: 550; white-space: nowrap; text-decoration: none; cursor: pointer; box-shadow: var(--shadow-xs); transition-property: background-color, border-color, transform; transition-duration: 120ms; transition-timing-function: var(--ease); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--btn-sm); padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--card); color: var(--ink); font-size: var(--fs-2); font-weight: 550; white-space: nowrap; text-decoration: none; cursor: pointer; box-shadow: var(--shadow-xs); transition-property: background-color, border-color, transform; transition-duration: 120ms; transition-timing-function: var(--ease); }
+.btn.md { min-height: var(--btn-md); padding: 0 14px; }
+.btn.lg { min-height: var(--btn-lg); padding: 0 18px; }
 .btn:hover { background: var(--surface); text-decoration: none; }
 .btn:active { transform: scale(0.98); transition-duration: var(--motion-press); }
 .btn.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); font-weight: 600; }
@@ -15,7 +17,7 @@ input[type='text'], input[type='number'], input[type='search'], input[type='mont
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 24%, transparent); }
 textarea { width: 100%; min-height: 88px; line-height: 1.6; resize: vertical; }
 input:disabled, select:disabled, textarea:disabled, textarea[readonly] { background: var(--surface); color: var(--muted); box-shadow: none; }
-input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); width: 15px; height: 15px; margin: 0 8px 0 0; vertical-align: -2px; }
+input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); width: 16px; height: 16px; margin: 0 8px 0 0; vertical-align: -2px; cursor: pointer; }
 .field { display: grid; gap: 4px; margin-bottom: 16px; }
 .field > label, .field > .label { font-size: var(--fs-1); font-weight: 600; color: var(--ink); }
 .field .hint { font-size: var(--fs-1); color: var(--muted); }
@@ -24,9 +26,17 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); width:
 .filters label { display: grid; gap: 3px; font-size: var(--fs-1); font-weight: 600; color: var(--muted); }
 .filters .grow { margin-left: auto; }
 .choice { display: flex; flex-wrap: wrap; gap: 8px 16px; }
-.choice label { display: inline-flex; align-items: center; min-height: 28px; font-size: var(--fs-2); }
-/* 건수가 붙은 구분 단추. 필터이면서 지금 상태의 요약이다 */
-.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface-2); }
+.choice label { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 2px; font-size: var(--fs-2); cursor: pointer; }
+/* 1차 하위 뷰 전환용 밑줄형 탭(C-04). 세그먼트(.seg)는 2차 필터에만 쓴다 */
+.underline-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.underline-tabs > button, .underline-tabs > a { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-2); font-weight: 600; white-space: nowrap; cursor: pointer; text-decoration: none; transition: color 120ms var(--ease); }
+.underline-tabs > button:hover, .underline-tabs > a:hover { color: var(--ink); text-decoration: none; }
+.underline-tabs > button[aria-selected='true'], .underline-tabs > a[aria-current='page'] { color: var(--brand-strong); font-weight: 700; }
+.underline-tabs > button[aria-selected='true']::after, .underline-tabs > a[aria-current='page']::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px 2px 0 0; background: var(--brand); }
+.underline-tabs .tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-1); font-weight: 650; font-variant-numeric: tabular-nums; }
+.underline-tabs > button[aria-selected='true'] .tab-count, .underline-tabs > a[aria-current='page'] .tab-count { background: var(--sage); color: var(--sage-ink); }
+/* 건수가 붙은 구분 단추. 2차 필터·보기 전환 전용 */
+.seg { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; justify-self: start; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface-2); }
 .seg button, .seg a { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); font-size: var(--fs-2); font-weight: 550; cursor: pointer; white-space: nowrap; transition: background-color 120ms var(--ease); }
 .seg button:hover, .seg a:hover { color: var(--ink); text-decoration: none; }
 .seg button[aria-pressed='true'], .seg a[aria-current='page'] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: var(--shadow-sm); }

@@ -45,6 +45,9 @@
   --r-lg: 12px;
   --row: 28px;
   --bar: 52px;
+  --btn-sm: 32px;
+  --btn-md: 36px;
+  --btn-lg: 44px;
   --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
   --ease-settle: cubic-bezier(.22, 1, .36, 1);
   --ease-release: cubic-bezier(.28, 1.32, .58, 1);

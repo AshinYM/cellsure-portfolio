@@ -10,14 +10,21 @@
 .status[data-tone='muted']::before { border-style: dashed; }
 .tag { display: inline-block; padding: 0 8px; border-radius: 5px; background: var(--surface-2); font-size: var(--fs-1); font-weight: 600; line-height: 20px; color: var(--ink-2); white-space: nowrap; }
 
-.banner { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 8px 12px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--gap) 35%, transparent); border-radius: var(--r-md); background: var(--gap-soft); color: var(--ink); font-size: var(--fs-2); }
-.banner > :first-child { min-width: 0; flex: 1 1 200px; }
+.banner { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--gap) 40%, transparent); border-radius: var(--r-md); background: var(--gap-soft); color: var(--ink); font-size: var(--fs-2); }
+.banner-icon { flex: none; display: inline-flex; align-items: center; margin-top: 2px; color: var(--gap-ink); }
+.banner-body { flex: 1 1 200px; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.banner-body > :first-child { min-width: 0; flex: 1 1 200px; }
 .banner.info { border-color: var(--line); background: var(--card); }
 .banner b { font-weight: 650; }
-.state { display: grid; justify-items: center; gap: 4px; padding: 48px 16px; text-align: center; color: var(--muted); }
+.state { display: grid; justify-items: center; gap: 6px; padding: 48px 20px; text-align: center; color: var(--muted); }
+.state.compact { padding: 28px 16px; }
 .state img { width: 56px; height: auto; margin-bottom: 8px; }
-.state h2 { font-size: var(--fs-3); font-weight: 650; color: var(--ink); }
-.state .btn { margin-top: 12px; }
+.state h1, .state h2 { font-size: var(--fs-4); font-weight: 700; color: var(--ink); }
+.state h2 { font-size: var(--fs-3); font-weight: 650; }
+.state p, .state-desc { max-width: 44ch; text-wrap: pretty; }
+.state .btn, .state-action { margin-top: 10px; }
+.state-action { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.state-action .btn { margin-top: 0; }
 .skeleton { display: grid; gap: 8px; }
 .skeleton i { display: block; height: 32px; border-radius: var(--r-sm); background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface) 50%, var(--surface-2) 75%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
 .skeleton i:nth-child(1) { width: 40%; }
@@ -30,9 +37,25 @@ dialog.dialog[open] { animation: dialog-enter var(--motion-enter) var(--ease-set
 @keyframes dialog-enter {
   from { opacity: .72; transform: scale(.97) translateY(4px); }
 }
-dialog.dialog h2 { margin-bottom: 8px; font-size: var(--fs-3); font-weight: 650; letter-spacing: -0.015em; }
+dialog.dialog .dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+dialog.dialog .dialog-head h2 { margin: 0; font-size: var(--fs-3); font-weight: 650; letter-spacing: -0.015em; line-height: 1.35; }
+dialog.dialog .dialog-close { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: -4px -6px 0 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); cursor: pointer; transition: background-color 120ms var(--ease), color 120ms var(--ease); }
+dialog.dialog .dialog-close:hover { background: var(--surface-2); color: var(--ink); }
 dialog.dialog p { margin-bottom: 12px; color: var(--ink-2); }
 dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-.toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 40; translate: -50% 0; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(92vw, 560px); padding: 10px 14px; border-radius: var(--r-md); background: var(--ink); color: var(--bg); font-size: var(--fs-2); font-weight: 550; box-shadow: var(--shadow-md); animation: rise var(--motion-fast) var(--ease-settle); }
-.toast-icon { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sage); color: var(--sage-ink); animation: settle-mark var(--motion-enter) var(--ease-settle) var(--motion-stagger) both; }
+.toast-stack { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 40; translate: -50% 0; display: grid; justify-items: center; gap: 8px; width: max-content; max-width: min(92vw, 560px); pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 560px); padding: 10px 12px 10px 14px; border-radius: var(--r-md); background: var(--ink); color: var(--bg); font-size: var(--fs-2); font-weight: 550; box-shadow: var(--shadow-md); animation: rise var(--motion-fast) var(--ease-settle); }
+.toast-text { min-width: 0; text-wrap: pretty; }
+.toast-icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--sage); color: var(--sage-ink); animation: settle-mark var(--motion-enter) var(--ease-settle) var(--motion-stagger) both; }
+.toast-close { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 4px; border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; opacity: 0.72; cursor: pointer; }
+.toast-close:hover { opacity: 1; background: rgb(128 128 128 / 0.22); }
+
+/* 업무 용어 설명 툴팁 */
+.term-tip { position: relative; display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+.term-label { font-weight: 600; color: inherit; }
+.term-trigger { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: background-color 120ms var(--ease), color 120ms var(--ease); }
+.term-trigger:hover, .term-trigger[aria-expanded='true'] { background: var(--surface-2); color: var(--brand-strong); }
+.term-bubble { position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 35; translate: -50% 0; display: grid; gap: 4px; width: max-content; max-width: min(280px, 80vw); padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--card); color: var(--ink); font-size: var(--fs-1); font-weight: 400; line-height: 1.5; text-align: left; white-space: normal; box-shadow: var(--shadow-md); }
+.term-bubble b { font-size: var(--fs-1); font-weight: 700; color: var(--ink); }
+.term-bubble span { color: var(--ink-2); }
