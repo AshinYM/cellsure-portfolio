@@ -1,0 +1,42 @@
+{
+  "run_config": {
+    "run_id": "run-2b-diagnostic-stratum1-regression",
+    "run_type": "diagnostic_live_measurement_same_prompt_as_run2",
+    "pre_registered_before_execution": true,
+    "pre_registered_at_kst": "2026-12-01T10:03:30+09:00",
+    "execution_commit": "6308c03ac4d687afb466ff03d29bb0fe832cf974",
+    "base_commit": "c0dcabd454824429bfe848565db09e4727fce7f0",
+    "executed_by": "AI/Data3 (담당 B)",
+    "approval_status": "APPROVED_BY_HUMAN",
+    "approved_by": "담당 B(사람) 사전 승인 (루트 AGENTS.md 3장 실명 비기재·역할 슬롯 규칙 준수)",
+    "approved_at_kst": "2026-12-01T10:02:12+09:00",
+    "orchestrator_system_prompt_sha256": "1fce2ed7d89babff90b5c5e0a745d14e7e3a7dc6a6febdba10c7f8ae568f14e1",
+    "prompt_hash_note": "실행 전 사전 등록 완료. run-2와 동일한 프롬프트 해시(1fce2ed7...)로 프롬프트 미변경을 증명하며, 진단 출력(steps/refusal/fallback/retries/llm_err/tools/outcomes/last_verify)만 추가해 Stratum 1 회귀 원인을 실측 확보하기 위한 실행임.",
+    "llm_model": "gpt-4o",
+    "embedding_model": "text-embedding-3-large",
+    "max_calls_cap": 217,
+    "max_estimated_cost_usd": "2.00",
+    "excluded_offline_only_case_ids": [
+      "QNA-26"
+    ],
+    "offline_verification_before_run": {
+      "mode": "offline_pytest_without_api_key",
+      "total_passed": 1363
+    },
+    "dry_run_output": "[DRY-RUN] live 모드 대상 27문항(offline 전용 1문항 제외), 최대 예상 호출 217회(문항 27 × 8[LLM 6+검색임베딩 평균예산 2] + 색인 1회, 비용 상한 $2.00, 실행하려면 --execute 필요)",
+    "dataset_verification": {
+      "eval_dir": "ai-data/analysis/mock_data/qna_eval_v1",
+      "manifest_verified": true,
+      "expected_files_sha256": {
+        "monthly_pnl.json": "6a10405f30731d1ad0955ee3c25fe51ebd9343de62295b9f66b234f88287e915",
+        "version_pnl.json": "993a87a2d40e5ad3cb77fce5160045fd61b5b4c032129d6d9c5caf2b6013e082",
+        "explanations.json": "9d720da417014b22e64ae9bb4a9d4d4ebdcf1af5e3b8b6b318698fcd60a54dc3",
+        "cases.json": "fd0d886422427b007a5dc16bcec6caf14bfe58873e589d6631b8f6ac2ee2ee7d",
+        "expected.json": "8372ee8615b5d097ff443fe02dbc8270e04ebb25f1e55411253de762f893ccdb",
+        "offline_plans.json": "7b67ff8083c58a3223a00aee0564a4eceab01e970101d4e41441fa043d297dc4"
+      }
+    },
+    "purpose": "run-2(14/27)에서 발생한 Stratum 1 회귀(4/5→0/5), REFUSE!=ANSWER 5건, UNEXPECTED_FALLBACK 6건의 정확한 원인(refusal_code, tool_calls, last_verification_violations)을 추측 없이 실측 확보하기 위한 진단 실행(run-2b)."
+  },
+  "live_run": null
+}
