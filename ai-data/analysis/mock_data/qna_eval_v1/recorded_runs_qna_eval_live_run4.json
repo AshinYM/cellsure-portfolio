@@ -1,0 +1,48 @@
+{
+  "run_config": {
+    "run_id": "run-4-final-post-findings-fix-and-langsmith",
+    "run_type": "post_tuning_final_non_blind_verification",
+    "pre_registered_before_execution": true,
+    "pre_registered_at_kst": "2026-12-01T10:51:00+09:00",
+    "execution_commit": "03573ce4cf653689167833c12e51bd7866f2642a",
+    "base_commit": "c0dcabd454824429bfe848565db09e4727fce7f0",
+    "executed_by": "AI/Data3 (담당 B)",
+    "approval_status": "PENDING_HUMAN_APPROVAL",
+    "orchestrator_system_prompt_sha256": "681607272455a303abb89dddede0cac0f60f75b64d592f637d8f85d27e169e6d",
+    "prompt_hash_note": "실행 전 사전 등록 완료. findings↔verifier 충돌 제거([MASKED_EVIDENCE] 비어 있으면 findings=[]), 되묻기 규칙 run-2(S4 4/4) 복귀 + 비교 대상 명시 예외 1줄, outcomes에 evidence 수 추가, 하네스 opt-in LangSmith 트레이싱 반영.",
+    "llm_model": "gpt-4o",
+    "embedding_model": "text-embedding-3-large",
+    "live_max_tokens": 4000,
+    "langsmith_tracing_opt_in": true,
+    "langsmith_project": "cellsure-qna-eval",
+    "max_calls_cap": 217,
+    "max_estimated_cost_usd": "2.00",
+    "excluded_offline_only_case_ids": [
+      "QNA-26"
+    ],
+    "offline_verification_before_run": {
+      "mode": "offline_pytest_without_api_key",
+      "total_passed": 1369
+    },
+    "dry_run_output": "[DRY-RUN] live 모드 대상 27문항(offline 전용 1문항 제외), 최대 예상 호출 217회(문항 27 × 8[LLM 6+검색임베딩 평균예산 2] + 색인 1회, 비용 상한 $2.00, 실행하려면 --execute 필요)",
+    "dataset_verification": {
+      "eval_dir": "ai-data/analysis/mock_data/qna_eval_v1",
+      "manifest_verified": true,
+      "expected_files_sha256": {
+        "monthly_pnl.json": "6a10405f30731d1ad0955ee3c25fe51ebd9343de62295b9f66b234f88287e915",
+        "version_pnl.json": "993a87a2d40e5ad3cb77fce5160045fd61b5b4c032129d6d9c5caf2b6013e082",
+        "explanations.json": "9d720da417014b22e64ae9bb4a9d4d4ebdcf1af5e3b8b6b318698fcd60a54dc3",
+        "cases.json": "fd0d886422427b007a5dc16bcec6caf14bfe58873e589d6631b8f6ac2ee2ee7d",
+        "expected.json": "8372ee8615b5d097ff443fe02dbc8270e04ebb25f1e55411253de762f893ccdb",
+        "offline_plans.json": "7b67ff8083c58a3223a00aee0564a4eceab01e970101d4e41441fa043d297dc4"
+      }
+    },
+    "limitations": [
+      "비블라인드 사후 검증(동일 27문항 재측정)이며, QnA 튜닝 최종 마감 실행임.",
+      "LangSmith 트레이싱은 개발 전용(합성 데이터만, 로컬 opt-in, 무료 플랜, 운영 AX 미적용, Datasets·Extended 보관·온라인 평가기 미사용).",
+      "하네스 LLMClient에만 max_tokens=4000과 catalog(대응표)가 적용됨(.env 미변경, run_qna_orchestrator 기본값 catalog=None). 12/4 통합 시 운영 경로에서도 catalog 주입 및 max_tokens=4000 설정 필요.",
+      "최종 마감 기준: Stratum 1이 4/5 미만이면 추가 수정 없이 ORCHESTRATOR_SYSTEM_PROMPT만 run-1 버전으로 복귀(나머지 개선 유지), 4/5 이상이면 run-4 버전으로 마감 후 PR Ready 전환."
+    ]
+  },
+  "live_run": null
+}
