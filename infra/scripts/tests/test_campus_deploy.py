@@ -1,4 +1,6 @@
 import base64
+import contextlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -234,12 +236,16 @@ class CampusDeployTests(unittest.TestCase):
                  patch.object(deploy_campus, 'run', side_effect=command), \
                  patch.object(deploy_campus, 'active_docker_host', return_value='unix:///docker.sock'), \
                  patch.object(deploy_campus, 'publish_image', return_value=image) as publish, \
-                 patch.object(deploy_campus, 'rollout', side_effect=AssertionError('rollout')):
+                 patch.object(deploy_campus, 'rollout', side_effect=AssertionError('rollout')), \
+                 contextlib.redirect_stdout(io.StringIO()) as log:
                 self.assertEqual(image, deploy_campus.publish_ax(CONFIG, SHA))
             publish.assert_called_once_with(CONFIG, 'ax', SHA)
             text = summary.read_text()
             self.assertIn(f':ax-{SHA}@{DIGEST}', text)
             self.assertNotIn(CONFIG['awsAccountId'], text)
+            # 실행 요약을 못 보는 곳에서도 digest를 확인할 수 있게 로그에 남긴다(계정 ID 제외).
+            self.assertIn(f':ax-{SHA}@{DIGEST}', log.getvalue())
+            self.assertNotIn(CONFIG['awsAccountId'], log.getvalue())
 
 
 if __name__ == '__main__':

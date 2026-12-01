@@ -176,6 +176,16 @@ class AxManifestTests(unittest.TestCase):
         self.assertTrue(ca['optional'])
         self.assertEqual('cellsure-ax-ca', ca['name'])
 
+    def test_loopback_mcp_agent_uses_dev_auth_while_the_intranet_mcp_keeps_oidc(self):
+        # mcp-agent는 Pod 안 Agent만 127.0.0.1:8765로 부른다. 공용 ConfigMap의 AX_MCP_AUTH=oidc(사내 IdP용)를
+        # 그대로 받으면 IdP 값을 요구하며 재시작을 반복한다(2026-12-01 캠퍼스). dev 인증은 루프백 밖으로 열리지 않는다.
+        env = {e['name']: e.get('value') for e in self.containers['mcp-agent'].get('env', [])}
+        self.assertEqual('dev', env.get('AX_MCP_AUTH'))
+        intranet = {e['name'] for e in self.containers['mcp-intranet'].get('env', [])}
+        self.assertNotIn('AX_MCP_AUTH', intranet)
+        config = by_kind(self.docs, 'ConfigMap')[0]['data']
+        self.assertEqual('oidc', config['AX_MCP_AUTH'])
+
     def test_only_the_intranet_mcp_port_is_published(self):
         service = by_kind(self.docs, 'Service')[0]
         self.assertEqual('ClusterIP', service['spec']['type'])

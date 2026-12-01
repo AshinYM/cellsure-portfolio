@@ -273,6 +273,8 @@ def publish_ax(config, sha):
     verify_checkout_and_account(config, sha)
     with ecr_session(config):
         image = publish_image(config, 'ax', sha)
+    # 로그에도 digest를 남긴다(레지스트리 호스트=계정 ID는 제외). 실행 요약을 못 보는 곳에서 확인용.
+    print(f'AX image published: {image.split("/", 1)[1]}', flush=True)
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
         output.write(f'### CellSure AX image · `{sha}`\n\n- `{image.split("/", 1)[1]}`\n\n'
                      'Published only. Set this digest in infra/k8s/product/ax before applying.\n')
