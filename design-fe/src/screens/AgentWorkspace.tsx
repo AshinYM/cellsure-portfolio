@@ -3,12 +3,13 @@ import type { ProposalScope } from '../api/agent'
 import { api } from '../api/endpoints'
 import { useAsync } from '../app/hooks'
 import { Page } from '../components/ui'
+import { ChatPanel } from './agent/ChatPanel'
 import { ProposalDetail } from './agent/ProposalDetail'
 import { ProposalFilters, ProposalList, type StatusFilter } from './agent/ProposalList'
 import { RunPanel } from './agent/RunPanel'
 import { useState } from 'react'
 
-type View = 'proposals' | 'run'
+type View = 'proposals' | 'run' | 'chat'
 
 function ProposalsView({ selectedId, onSelect }: { selectedId: string | null; onSelect: (proposalId: string) => void }) {
   const [scope, setScope] = useState<ProposalScope>('team')
@@ -28,19 +29,20 @@ function ProposalsView({ selectedId, onSelect }: { selectedId: string | null; on
 /** UI-16. 에이전트가 만든 제안을 사람이 확인·확정하고(HITL), 소명 작성·검토·집계 검토를 대화로 맡긴다. 접근 범위는 서버가 정한다(부서는 자기 조직, 경영기획은 전사). */
 export function AgentWorkspace() {
   const [params, setParams] = useSearchParams()
-  const view: View = params.get('view') === 'run' ? 'run' : 'proposals'
+  const view: View = params.get('view') === 'run' ? 'run' : params.get('view') === 'chat' ? 'chat' : 'proposals'
   const selectedId = params.get('proposal')
-  const show = (next: View, proposalId: string | null = null) => setParams(next === 'run' ? { view: 'run' } : proposalId ? { proposal: proposalId } : {})
+  const show = (next: View, proposalId: string | null = null) => setParams(next !== 'proposals' ? { view: next } : proposalId ? { proposal: proposalId } : {})
   return (
     <Page title="Agent" purpose="에이전트가 만든 제안을 확인해 확정하거나 버립니다. 소명 작성·검토·집계 검토도 여기서 맡깁니다. 확정은 항상 사람이 합니다.">
       <div className="agent-workspace">
         <div className="seg" role="group" aria-label="Agent 화면">
           <button type="button" aria-pressed={view === 'proposals'} onClick={() => show('proposals', selectedId)}>확인할 제안</button>
           <button type="button" aria-pressed={view === 'run'} onClick={() => show('run')}>Agent에게 맡기기</button>
+          <button type="button" aria-pressed={view === 'chat'} onClick={() => show('chat')}>분석 대화</button>
         </div>
-        {view === 'proposals'
-          ? <ProposalsView selectedId={selectedId} onSelect={(proposalId) => show('proposals', proposalId)} />
-          : <RunPanel onOpenProposal={(proposalId) => show('proposals', proposalId)} />}
+        {view === 'proposals' && <ProposalsView selectedId={selectedId} onSelect={(proposalId) => show('proposals', proposalId)} />}
+        {view === 'run' && <RunPanel onOpenProposal={(proposalId) => show('proposals', proposalId)} />}
+        {view === 'chat' && <ChatPanel />}
       </div>
     </Page>
   )
