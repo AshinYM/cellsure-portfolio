@@ -555,6 +555,13 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .agent-run header time { margin-inline-start: auto; font-size: var(--fs-1); }
 .agent-ask { padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface); white-space: pre-wrap; }
 .agent-reply { display: grid; gap: 8px; white-space: pre-wrap; }
+.agent-report-panel { display: grid; gap: 12px; min-width: 0; }
+.agent-report { white-space: normal; }
+.agent-report-heading { margin: 24px 0 8px; font-size: var(--fs-2); font-weight: 650; color: var(--ink-2); }
+.agent-report-list { display: grid; gap: 4px; list-style: none; padding: 0; }
+.agent-report-list button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); font-size: var(--fs-2); text-align: left; cursor: pointer; }
+.agent-report-list button[aria-pressed='true'] { background: var(--sage); font-weight: 650; }
+.agent-report-list time { margin-inline-start: auto; font-size: var(--fs-1); }
 .agent-composer .field { margin-bottom: 0; }
 .agent-composer :is(select, textarea) { width: 100%; }
 /* 분석 대화: 질문·답 말풍선과 출처 목록 */
