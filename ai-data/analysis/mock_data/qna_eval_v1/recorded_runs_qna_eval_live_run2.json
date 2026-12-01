@@ -1,0 +1,48 @@
+{
+  "run_config": {
+    "run_id": "run-2-post-harness-fix-and-prompt-tuning",
+    "run_type": "post_tuning_non_blind_verification",
+    "pre_registered_before_execution": true,
+    "pre_registered_at_kst": "2026-12-01T01:14:20+09:00",
+    "execution_commit": "091b29b0d77565f25a1c4738047cc6d6baa93699",
+    "harness_fix_commit": "f97ef60307e6a8768adeba688ca7fbe1c0a13ff4",
+    "base_commit": "c0dcabd454824429bfe848565db09e4727fce7f0",
+    "executed_by": "AI/Data3 (담당 B)",
+    "approval_status": "APPROVED_BY_HUMAN",
+    "approved_by": "담당 B(사람) 사전 승인 (루트 AGENTS.md 3장 실명 비기재·역할 슬롯 규칙 준수)",
+    "approved_at_kst": "2026-12-01T09:19:05+09:00",
+    "orchestrator_system_prompt_sha256": "1fce2ed7d89babff90b5c5e0a745d14e7e3a7dc6a6febdba10c7f8ae568f14e1",
+    "prompt_hash_note": "실행 전 사전 등록 완료. 1차·run-1b 기준 해시(8d920b4d...)에서 변경된 신규 프롬프트 해시임.",
+    "llm_model": "gpt-4o",
+    "embedding_model": "text-embedding-3-large",
+    "max_calls_cap": 217,
+    "max_estimated_cost_usd": "2.00",
+    "excluded_offline_only_case_ids": [
+      "QNA-26"
+    ],
+    "offline_verification_before_run": {
+      "mode": "offline_pytest_without_api_key",
+      "total_passed": 1361
+    },
+    "dry_run_output": "[DRY-RUN] live 모드 대상 27문항(offline 전용 1문항 제외), 최대 예상 호출 217회(문항 27 × 8[LLM 6+검색임베딩 평균예산 2] + 색인 1회, 비용 상한 $2.00, 실행하려면 --execute 필요)",
+    "dataset_verification": {
+      "eval_dir": "ai-data/analysis/mock_data/qna_eval_v1",
+      "manifest_verified": true,
+      "expected_files_sha256": {
+        "monthly_pnl.json": "6a10405f30731d1ad0955ee3c25fe51ebd9343de62295b9f66b234f88287e915",
+        "version_pnl.json": "993a87a2d40e5ad3cb77fce5160045fd61b5b4c032129d6d9c5caf2b6013e082",
+        "explanations.json": "9d720da417014b22e64ae9bb4a9d4d4ebdcf1af5e3b8b6b318698fcd60a54dc3",
+        "cases.json": "fd0d886422427b007a5dc16bcec6caf14bfe58873e589d6631b8f6ac2ee2ee7d",
+        "expected.json": "8372ee8615b5d097ff443fe02dbc8270e04ebb25f1e55411253de762f893ccdb",
+        "offline_plans.json": "7b67ff8083c58a3223a00aee0564a4eceab01e970101d4e41441fa043d297dc4"
+      }
+    },
+    "limitations": [
+      "1차·run-1b 결과를 보고 프롬프트·컨텍스트를 수정한 새 실행(비블라인드 사후 검증)이며, 동일한 27문항 재측정이므로 점수가 과대평가될 수 있고 실력 향상이 아닌 수정 효과 확인용임.",
+      "하네스 버그 수정(_offline_r_prime_impl status_label 누락 수정)과 프롬프트·컨텍스트·preflight 수정이 동시에 반영된 실행이므로 Stratum 3 등 개선분에서 하네스 수정과 프롬프트 수정의 기여가 혼합됨.",
+      "동일 프롬프트 조건의 run-1(13/27)과 run-1b(15/27) 간에도 ±2건·4문항(QNA-08, 09, 12, 14) 변동(비결정성)이 관측되었으므로, 1회 실행 기준 ±2~3건 차이는 프롬프트 단독 효과로 단정할 수 없음.",
+      "비용은 llm_client 단가표 기준 추정치임(참고: run-1b 실측 87회, 추정 $0.502861)."
+    ]
+  },
+  "live_run": null
+}
