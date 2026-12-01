@@ -65,8 +65,9 @@ _METRIC_UNIT_SUFFIX = (
 
 # 자리표시자 밖에서 단위가 결합된 수치(금액·비율·배수)는 비재무 마스킹 전에 즉시 차단한다
 METRIC_NUMERAL_RE = re.compile(
-    rf"(?<![A-Za-z0-9.,\-])\d+(?:,\d{3})*(?:\.\d+)?{_METRIC_UNIT_SUFFIX}"
+    rf"(?<![A-Za-z0-9.,\-])\d+(?:,\d{{3}})*(?:\.\d+)?{_METRIC_UNIT_SUFFIX}"
 )
+_DISPLAY_RAW_NUMBER = re.compile(r"\d+(?:[.,]\d+)*|" + RAW_NUMBER.pattern)
 
 # 06 §4 비재무 숫자 예외 패턴(회계기준·물류·조직명·연월·버전·순위·인용 별칭)
 NON_METRIC_PATTERNS = re.compile(
@@ -76,7 +77,7 @@ NON_METRIC_PATTERNS = re.compile(
     r"|(?<!\d)\d+(?:사업부|본부|부문|팀|실|센터|공장|호기|분기)"
     r"|(?:19|20)\d{2}[-./년]\s*(?:0?[1-9]|1[0-2])(?:[-./월]\s*(?:0?[1-9]|[12]\d|3[01])일?|월)?"
     r"|(?:19|20)\d{2}년|(?:0?[1-9]|1[0-2])월"
-    r"|(?<!\d)\d+\s*개월(?!\s*(?:억|%|퍼센트|만\s*원))"
+    r"|(?<!\d)\d{1,3}\s*개월(?!\s*(?:억|%|퍼센트|만\s*원))"
     rf"(?!\s*(?!{_NON_UNIT_WORD_START})(?:조|원|배|프로))"
     r"|\bv\d+(?:\.\d+)*\b"
     r"|(?:상위|하위|Top|TOP)\s*\d+\s*(?:개|위|건)"
@@ -122,10 +123,12 @@ def find_unbound_numerals(template: str, allow_pattern: re.Pattern[str] | None) 
     """자리표시자·허용 토큰·비재무 패턴 밖에서 감지된 미등록 숫자·배수 토큰을 반환한다."""
     without_placeholders = FACT_PLACEHOLDER_RE.sub(" ", template)
     found: list[str] = [m.group(0).strip() for m in METRIC_NUMERAL_RE.finditer(without_placeholders)]
-    masked = allow_pattern.sub(" ", without_placeholders) if allow_pattern else without_placeholders
+    # 이미 METRIC_NUMERAL_RE로 잡힌 수치 조각이 뒤쪽 RAW_NUMBER에 한 자리씩 재감지되지 않도록 먼저 지운다
+    without_metrics = METRIC_NUMERAL_RE.sub(" ", without_placeholders)
+    masked = allow_pattern.sub(" ", without_metrics) if allow_pattern else without_metrics
     masked = NON_METRIC_PATTERNS.sub(" ", masked)
     masked = SAFE_NON_NUMERIC_WORDS.sub(" ", masked)
-    found.extend(m.group(0).strip() for m in RAW_NUMBER.finditer(masked))
+    found.extend(m.group(0).strip() for m in _DISPLAY_RAW_NUMBER.finditer(masked))
     return tuple(dict.fromkeys(tok for tok in found if tok))
 
 
