@@ -177,15 +177,17 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
 
       <div className="split">
         <div className="pane">
-          <CellBar
-            cell={active ? model.byAddress.get(active) : undefined} organization={orgName(lineage.ledger.organization_id)} sheetName={sheet?.version_sheet_sheet_name ?? ''}
-            trace={showGaps ? traceOf(entries.find((e) => e.sheetId === sheetId && e.address === active), data) : []}
-          />
           <Grid
             label={`${lineage.ledger.ledger_name} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
             tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}
             cursor={{ active, onActive: setActive }} reveal={reveal}
             multiSelect={authoring ? gapSelection(entries, sheetId, selection, setSelection) : undefined}
+            formula={(
+              <CellBar
+                cell={active ? model.byAddress.get(active) : undefined} organization={orgName(lineage.ledger.organization_id)} sheetName={sheet?.version_sheet_sheet_name ?? ''}
+                trace={showGaps ? traceOf(entries.find((e) => e.sheetId === sheetId && e.address === active), data) : []}
+              />
+            )}
           />
           <Legend items={showGaps ? ['plan', 'estimate', 'linked', 'check'] : ['check']} />
         </div>

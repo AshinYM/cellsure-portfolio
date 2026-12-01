@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { renderApp } from '../test/app'
 import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router'
@@ -40,4 +40,17 @@ test('계정을 바꾼 뒤 다른 화면에 다녀와 뒤로 돌아오면 같은
   fireEvent.click(screen.getByRole('link', { name: '다른 화면' }))
   fireEvent.click(screen.getByRole('button', { name: '이전 화면으로' }))
   expect((await screen.findByRole<HTMLSelectElement>('combobox', { name: '계정' })).value).toBe('광고선전비')
+})
+
+test('전사 집계는 엑셀 시트처럼 범위를 고르면 합계를 보이고 수식 입력줄에서 원장으로 간다', async () => {
+  renderApp('/aggregates')
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  const firstAmount = screen.getByRole('gridcell', { name: /^B1 / })
+
+  fireEvent.mouseDown(firstAmount)
+  expect(within(screen.getByRole('group', { name: '셀 해석' })).getByRole('link', { name: '원장·버전 계보 열기' })).toBeTruthy()
+
+  fireEvent.keyDown(firstAmount, { key: 'ArrowDown', shiftKey: true })
+  expect((screen.getByRole('textbox', { name: '이름 상자' }) as HTMLInputElement).value).toBe('B1:B2')
+  expect(within(screen.getByRole('status', { name: '상태 표시줄' })).getByText(/^합계 /)).toBeTruthy()
 })

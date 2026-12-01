@@ -37,8 +37,7 @@ function BaselineGrid({ loaded }: { loaded: NonNullable<Loaded> }) {
       <p className="lede" style={{ marginBottom: 12 }}>
         적용 중인 기준 버전은 <b>v{view.version.document_version_version_no}</b>입니다. {formatDateTime(view.review_event.review_event_acted_at)} {userName(view.review_event.app_user_id)} 승인.
       </p>
-      <CellBar cell={active ? model.byAddress.get(active) : undefined} organization={orgName(view.ledger.organization_id)} sheetName={sheet?.version_sheet_sheet_name ?? ''} />
-      <Grid label={`${view.ledger.ledger_name} 기준 버전`} tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: (id) => { setSheetId(id); setActive(null) } }} model={model} cursor={{ active, onActive: setActive }} />
+      <Grid label={`${view.ledger.ledger_name} 기준 버전`} tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: (id) => { setSheetId(id); setActive(null) } }} model={model} cursor={{ active, onActive: setActive }} formula={<CellBar cell={active ? model.byAddress.get(active) : undefined} organization={orgName(view.ledger.organization_id)} sheetName={sheet?.version_sheet_sheet_name ?? ''} />} />
     </div>
   )
 }

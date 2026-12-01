@@ -288,7 +288,7 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .split > .pane { min-height: 0; display: flex; flex-direction: column; min-width: 0; }
 /* 짧은 시트에서 격자만 줄면 셀 해석 줄과 범례가 오른쪽으로 삐져나오므로, 왼쪽 판을 격자 너비에 맞춘다 */
 .split > .pane:first-child { width: fit-content; max-width: 100%; min-width: min(100%, 480px); }
-.split > .pane:first-child > :is(.cellbar, .legend) { width: 0; min-width: 100%; }
+.split > .pane:first-child > .legend { width: 0; min-width: 100%; }
 .split > .inspector { overflow-y: auto; padding-left: 16px; border-left: 1px solid var(--line); font-size: var(--fs-2); }
 .inspector .section { margin-top: 24px; }
 .inspector .section:first-child { margin-top: 0; }
@@ -307,12 +307,7 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* 셀 해석 바: 엑셀의 이름 상자 + 수식 입력줄 자리에 "이 숫자가 무엇인지"를 둔다. */
-.cellbar { flex: none; display: flex; align-items: stretch; min-height: 32px; margin-bottom: 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--card); overflow: hidden; font-size: var(--fs-1); }
-.cellbar .addr { flex: none; display: grid; place-items: center; min-width: 52px; padding: 0 8px; border-right: 1px solid var(--line-strong); background: var(--surface); font-family: var(--mono); font-weight: 700; }
 /* 한 줄로 두고 넘치면 바 안에서 가로로 민다. 줄이 늘면 격자 창 높이가 흔들린다(QA 11/24). */
-.cellbar .reading { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 16px; min-width: 0; padding: 4px 8px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: var(--ink-2); }
-.cellbar .reading::-webkit-scrollbar { display: none; }
-.cellbar .reading b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* CP-01 엑셀형 격자(읽기 전용) */
 .grid { flex: 0 1 auto; width: fit-content; max-width: 100%; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
@@ -344,6 +339,24 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .mark { display: inline-block; min-width: 15px; margin-right: 2px; padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; font: 700 10px/13px var(--sans); text-align: center; color: var(--gap-ink); background: var(--card); vertical-align: 1px; }
 .mark.neutral { color: var(--ink-2); }
 .mark.on { color: var(--sage-ink); }
+/* 엑셀 틀: 위는 이름 상자 · fx · 수식 입력줄, 아래는 시트 탭 · 상태 표시줄 */
+.grid-formula { flex: none; display: flex; align-items: stretch; min-height: 32px; border-bottom: 1px solid var(--line-strong); background: var(--card); font-size: var(--fs-1); }
+.namebox { flex: none; width: 96px; padding: 0 8px; border: 0; border-right: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: 700 var(--fs-1) var(--mono); }
+.namebox:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; background: var(--card); }
+.namebox[aria-invalid='true'] { color: var(--gap); box-shadow: inset 0 -2px 0 var(--gap); }
+.fx { flex: none; display: grid; place-items: center; width: 32px; border-right: 1px solid var(--line); color: var(--muted); font: italic 600 var(--fs-2) Georgia, serif; }
+.formula { flex: 1; min-width: 0; display: flex; }
+.formula .reading { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 16px; min-width: 0; padding: 4px 8px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: var(--ink-2); }
+.formula .reading::-webkit-scrollbar { display: none; }
+.formula .reading b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.grid-foot { flex: none; display: flex; align-items: stretch; border-top: 1px solid var(--line-strong); background: var(--surface); }
+.grid-foot .sheet-tabs { flex: 1 1 auto; min-width: 0; border-top: 0; }
+.grid-status { flex: none; display: flex; align-items: center; gap: 16px; margin-left: auto; padding: 0 12px; color: var(--muted); font-size: var(--fs-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid-status-stats { display: flex; gap: 16px; color: var(--ink-2); }
+.grid thead th.active, .grid tbody th.active { background: var(--sage); color: var(--sage-ink); font-weight: 700; }
+.grid td.in-range { background-color: color-mix(in srgb, var(--brand) 12%, var(--card)); }
+.grid td.in-range[aria-selected='true'] { outline: 0; }
+.grid td.in-range.cursor { outline: 2px solid var(--brand); outline-offset: -2px; background-color: var(--card); }
 .sheet-tabs { flex: none; display: flex; border-top: 1px solid var(--line-strong); background: var(--surface); overflow-x: auto; }
 .sheet-tabs button { padding: 8px 16px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--muted); font-size: var(--fs-1); cursor: pointer; white-space: nowrap; }
 .sheet-tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: inset 0 2px 0 var(--brand); }
