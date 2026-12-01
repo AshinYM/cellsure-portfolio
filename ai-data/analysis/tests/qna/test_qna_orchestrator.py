@@ -414,8 +414,8 @@ def test_tool_and_llm_exceptions_are_logged_and_handled_safely(caplog: pytest.Lo
     assert res.response.refusal.refusal_code is RefusalCode.TOOL_TIMEOUT_OR_ERROR
     assert "QnA tool execution failed" in caplog.text
     assert res.tool_outcomes == (
-        "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_TOOL_ARGS_JSON",
-        "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0",
+        "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:0:INVALID_TOOL_ARGS_JSON",
+        "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:0",
     )
     assert res.llm_error is None
 

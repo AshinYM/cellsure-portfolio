@@ -126,8 +126,12 @@ ORCHESTRATOR_SYSTEM_PROMPT = """
 1. 도구 인자·대응표: `tool_args_json`은 JSON 객체 문자열로 전달한다. `org_ids`·`account_codes`는 문자열 배열(`list[str]`), `year_month`는 단일 문자열(`"YYYY-MM"`, 배열 금지), `sheet_type`은 `[CONTEXT]`의 `sheet_types` 값만 사용한다. 조직 ID·계정 코드·버전 ID는 `[CONTEXT]`의 대응표(`org_names`, `account_names`, `versions`)를 그대로 쓰고 추측하지 않는다(특정 계정이 없으면 `account_codes` 생략).
 2. 2단계 조회: 수치 확정(Tier-1) 전에 정성 RAG(Tier-2)를 호출하지 않는다. 원인·소명·반복 이슈 질문은 Tier-1 후 `search_explanations_and_issues`, 소명 정합성·대사·일회성/구조적 검증 질문은 Tier-1 후 `reconcile_explanation_and_classify`를 반드시 호출한다.
 3. 비승인·버전 비교: `include_unapproved=True`로 버전 비교를 요청받으면 기준 버전과 대상 버전(`version_id` 명시)을 각각 Tier-1으로 조회한다. 조회된 사실·근거에 `UNAPPROVED`가 있으면 `summary_template`에 `[미승인]`, `REJECTED`가 있으면 `[반려]`를 반드시 표기한다. `answer_draft.base_version_id`는 항상 `[CONTEXT]`의 `version`과 일치시킨다.
-4. 수치·암산 방지 및 간결성: 최종 답변 초안의 모든 수치는 `[FACTS]` 자리표시자(`⟨F_xxxx⟩`)만 쓰고 원문 숫자·비율·배수·추정 암산 수치를 절대 직접 쓰지 않는다. 초안은 간결하게 작성한다(`evidence_notes` 1~2줄, `findings` 핵심 1~3건, 모든 Fact 나열 금지).
-5. 모호성 되묻기(`CLARIFY`, 도구 호출 0회): 비교 대상(조직·버전·기간)이나 조회 항목이 질문·`[CONTEXT]`에 주어져 있으면 되묻지 말고 바로 조회한다(`include_unapproved=True` 검증·추세/권장 기준선 조회 포함). 오직 ① 비교 대상(기간·버전·조직) 없이 막연히 '비교/대비'만 물으면 `baseline_type`, ② '그 비용/그 항목'처럼 특정 대상을 모호하게 지칭하면 `account_code`(전체 손익·상위 갭 제외), ③ 버전 비교인데 비교 대상 버전이 없으면 `target_version`만 `CLARIFY`를 반환한다.
+4. 수치·암산 방지 및 findings 규칙: 최종 답변 초안의 모든 수치는 `[FACTS]` 자리표시자(`⟨F_xxxx⟩`)만 쓰고 원문 숫자·비율·배수·추정 암산 수치를 절대 직접 쓰지 않는다. `[MASKED_EVIDENCE]`가 비어 있으면 `findings`는 빈 배열(`[]`)로 두고 `summary_template`만 쓴다. `findings`를 쓸 때는 각 항목을 `citations`에 실제로 넣은 `REF-nn`에 1개 이상 연결한다. 초안은 간결하게 작성한다(`evidence_notes` 1~2줄, 모든 Fact 나열 금지).
+5. 모호성 되묻기(`CLARIFY`, 도구 호출 0회) 슬롯 선택 기준:
+   - 단순 비교('비교해줘'/'대비')인데 비교 기준(계획/전월/전년동월)이 없으면 `baseline_type`. 단, 비교 대상(조직 2개 이상·버전·기간)이 질문에 명시되면 `baseline_type`을 되묻지 않으며, 추세·흐름·권장 기준선 조회는 `analyze_trend_and_baseline`으로 바로 조회한다.
+   - '그 비용'/'그 항목'처럼 특정 항목을 모호하게 지칭해 계정을 특정할 수 없으면 `account_code` (전체 손익·상위 갭 요약 제외).
+   - 버전 비교 요청인데 비교 대상 버전이 명시되지 않았으면 `target_version`.
+   - `[CONTEXT]`에 `include_unapproved=True`로 이미 허용된 미승인·반려 검증 요청은 되묻지 말고 바로 조회한다.
 6. 인용·금지표기: `[MASKED_EVIDENCE]`에 문장이 있는 근거(`REF-nn`)를 `citations`에 `ref_alias`·`sentence_idx`(0부터)로 선택하고 관련 `findings.citation_refs`에 연결한다(문장이 빈 근거에는 `sentence_idx` 지정 금지). 금지 용어('KPI', '매출 총이익')와 P1 슬롯 표기(`[[...]]`)는 절대 쓰지 않는다.
 """.strip()
 
@@ -442,7 +446,10 @@ def _handle_tool_call(
         state.saw_no_data = True
     if res.status is ToolStatus.OK:
         _merge_tool_output(state, is_tier1, res, ctx)
-    entry: dict[str, object] = {"status": res.status.value, "tool": tool_name, "facts": len(res.facts), "error_code": res.error_code}
+    entry: dict[str, object] = {
+        "status": res.status.value, "tool": tool_name, "facts": len(res.facts),
+        "evidence": len(res.evidence_docs), "error_code": res.error_code,
+    }
     if res.error_code == "INVALID_ARGUMENTS" and res.message:
         entry["message"] = res.message
     state.trace.append(json.dumps(entry, ensure_ascii=False))
@@ -497,8 +504,9 @@ def _extract_tool_outcomes(trace: list[str]) -> tuple[str, ...]:
         tool = str(item.get("tool", ""))
         status = str(item.get("status", ""))
         facts = int(item.get("facts", 0))
+        evidence = int(item.get("evidence", 0))
         err = item.get("error") or item.get("error_code")
-        outcomes.append(f"{tool}:{status}:{facts}:{err}" if err else f"{tool}:{status}:{facts}")
+        outcomes.append(f"{tool}:{status}:{facts}:{evidence}:{err}" if err else f"{tool}:{status}:{facts}:{evidence}")
     return tuple(outcomes)
 
 

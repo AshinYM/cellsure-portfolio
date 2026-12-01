@@ -730,7 +730,7 @@ def test_format_report_summary_includes_run_diagnostics_without_raw_text() -> No
         steps_used=2, deferred_dependency_count=0, verification_retries=1,
         tool_calls=("get_pnl_version_data",), used_fallback=False,
         last_verification_violations=("CITATION_GAP:citations[0]",),
-        tool_outcomes=("get_pnl_version_data:NO_DATA_FOUND:0",),
+        tool_outcomes=("get_pnl_version_data:NO_DATA_FOUND:0:0",),
         tool_arg_summaries=("get_pnl_version_data(org_ids=['ORG_A'],year_month='2026-09')",),
         llm_error="LengthFinishReasonError",
     )
@@ -744,6 +744,41 @@ def test_format_report_summary_includes_run_diagnostics_without_raw_text() -> No
     assert "fallback=False retries=1 llm_err=LengthFinishReasonError" in summary
     assert "tools=['get_pnl_version_data']" in summary
     assert "args=[\"get_pnl_version_data(org_ids=['ORG_A'],year_month='2026-09')\"]" in summary
-    assert "outcomes=['get_pnl_version_data:NO_DATA_FOUND:0']" in summary
+    assert "outcomes=['get_pnl_version_data:NO_DATA_FOUND:0:0']" in summary
     assert "last_verify=['CITATION_GAP:citations[0]']" in summary
     assert secret_msg not in summary
+
+
+def test_langsmith_disabled_never_imports_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    monkeypatch.delenv("LANGSMITH_TRACING", raising=False)
+    for mod in [k for k in list(sys.modules) if k == "langsmith" or k.startswith("langsmith.")]:
+        monkeypatch.delitem(sys.modules, mod, raising=False)
+    with harness._trace_case_scope("QNA-01", run_id="run-4", commit_sha="abc"):
+        pass
+    assert "langsmith" not in sys.modules
+
+
+def test_langsmith_enabled_wraps_openai_and_traces_with_mock(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy-not-used")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "45")
+    mock_ls_client, mock_trace = MagicMock(), MagicMock()
+    mock_openai_ctor, mock_wrap = MagicMock(return_value="RAW_CLIENT"), MagicMock(return_value="WRAPPED_CLIENT")
+    fake_mods = {
+        "openai": SimpleNamespace(OpenAI=mock_openai_ctor),
+        "langsmith": SimpleNamespace(Client=MagicMock(return_value=mock_ls_client), trace=mock_trace),
+        "langsmith.wrappers": SimpleNamespace(wrap_openai=mock_wrap),
+    }
+    monkeypatch.setattr(harness.importlib, "import_module", lambda name: fake_mods[name])
+    ls_client, wrapped = harness._build_langsmith_runtime()
+    assert ls_client is mock_ls_client and wrapped == "WRAPPED_CLIENT"
+    mock_openai_ctor.assert_called_once_with(api_key="dummy-not-used", max_retries=0, timeout=45)
+    mock_wrap.assert_called_once_with("RAW_CLIENT")
+    harness._trace_case_scope("QNA-01", run_id="run-4", commit_sha="abc1234", ls_client=ls_client)
+    mock_trace.assert_called_once_with(
+        name="qna_eval:QNA-01", run_type="chain",
+        metadata={"run_id": "run-4", "commit": "abc1234", "case_id": "QNA-01"}, client=ls_client,
+    )

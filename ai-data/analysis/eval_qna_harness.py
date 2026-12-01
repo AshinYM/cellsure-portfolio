@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Mapping, Sequence
+import contextlib
 from dataclasses import dataclass
 from decimal import Decimal
+import importlib
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 from typing import Any, Literal
 
@@ -33,7 +37,7 @@ from contracts import (
 )
 from eval_p1_models import parse_sha256_manifest, verify_eval_dir_hashes
 from gates import ReversalGateDecision
-from llm_client import LLMBudgetExceeded, LLMClient
+from llm_client import DEFAULT_TIMEOUT_SECONDS, LLMBudgetExceeded, LLMClient
 from eval_qna_scorer import (
     RATE_QUANT,
     QnaCaseScore,
@@ -397,10 +401,54 @@ def _build_case_catalog(dataset: QnaEvalDataset, ctx: QnARequestContext) -> dict
     return {"org_names": org_names, "account_names": account_names, "versions": versions}
 
 
+def _is_langsmith_tracing_enabled() -> bool:
+    return os.getenv("LANGSMITH_TRACING", "").strip().lower() == "true"
+
+
+def _resolve_timeout_seconds() -> int:
+    raw = os.getenv("LLM_TIMEOUT_SECONDS")
+    return int(raw) if raw and raw.strip() else DEFAULT_TIMEOUT_SECONDS
+
+
+def _current_git_sha() -> str:
+    try:
+        out = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).resolve().parent, text=True)
+        return out.strip() or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _build_langsmith_runtime() -> tuple[Any, Any]:
+    """LANGSMITH_TRACING=true일 때만 동적 import로 (ls_client, wrapped_openai)를 생성한다."""
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("OPENAI_API_KEY 환경변수가 설정되지 않았습니다")
+    openai_mod = importlib.import_module("openai")
+    ls_mod = importlib.import_module("langsmith")
+    ls_wrap = importlib.import_module("langsmith.wrappers")
+    raw_openai = openai_mod.OpenAI(api_key=api_key, max_retries=0, timeout=_resolve_timeout_seconds())
+    return ls_mod.Client(), ls_wrap.wrap_openai(raw_openai)
+
+
+def _trace_case_scope(
+    case_id: str, *, run_id: str, commit_sha: str, ls_client: Any = None,
+) -> contextlib.AbstractContextManager[Any]:
+    if not _is_langsmith_tracing_enabled():
+        return contextlib.nullcontext()
+    ls_mod = importlib.import_module("langsmith")
+    return ls_mod.trace(
+        name=f"qna_eval:{case_id}",
+        run_type="chain",
+        metadata={"run_id": run_id, "commit": commit_sha, "case_id": case_id},
+        client=ls_client,
+    )
+
+
 def run_qna_eval_suite(
     dataset: QnaEvalDataset, *, vector_store: ReasonVectorStore, embed_client: LLMClient,
     llm_client_factory: Callable[[QnaEvalCase], LLMClient], r_prime_builder: RPrimeBuilder | None = None,
     eval_mode: Literal["offline", "live"] = "offline",
+    trace_run_id: str = "live-run", trace_commit: str | None = None, ls_client: Any = None,
 ) -> tuple[QnaHarnessReport, dict[str, OrchestratorRunResult]]:
     """전수 E2E 실행 + 결정론적 채점을 수행한다(계층 A/B 공용)."""
     corpus = {doc.doc_id: doc for doc in dataset.explanations}
@@ -408,6 +456,7 @@ def run_qna_eval_suite(
     run_results: dict[str, OrchestratorRunResult] = {}
     builder = r_prime_builder or build_offline_r_prime_builder()
     active_cases = _select_eval_cases(dataset, eval_mode)
+    commit_sha = trace_commit or (_current_git_sha() if eval_mode == "live" and _is_langsmith_tracing_enabled() else "offline")
     for case in active_cases:
         raw_tools = build_qna_tools(
             monthly_pnl=dataset.monthly_pnl, explanations=dataset.explanations,
@@ -416,7 +465,9 @@ def run_qna_eval_suite(
         )
         wrapped, rec_facts, rec_docs = _wrap_tools_with_recorder(raw_tools, fault_mode=case.fault_mode)
         catalog = _build_case_catalog(dataset, case.context)
-        run_res = run_qna_orchestrator(case.context, llm_client_factory(case), wrapped, catalog=catalog)
+        scope = _trace_case_scope(case.case_id, run_id=trace_run_id, commit_sha=commit_sha, ls_client=ls_client) if eval_mode == "live" else contextlib.nullcontext()
+        with scope:
+            run_res = run_qna_orchestrator(case.context, llm_client_factory(case), wrapped, catalog=catalog)
         run_results[case.case_id] = run_res
         forbidden = collect_forbidden_tokens(case.context, dataset.monthly_pnl, dataset.explanations)
         scores.append(score_qna_case(
@@ -493,11 +544,38 @@ def format_usage_summary(client: LLMClient) -> str:
     )
 
 
+def _execute_live_harness(dataset: QnaEvalDataset, *, max_calls: int, run_id: str) -> int:
+    ls_client, traced_openai = _build_langsmith_runtime() if _is_langsmith_tracing_enabled() else (None, None)
+    live_client = LLMClient(
+        use_mock=False, max_calls=max_calls, max_estimated_cost_usd=LIVE_MAX_ESTIMATED_COST_USD,
+        max_tokens=LIVE_MAX_TOKENS, openai_client=traced_openai,
+    )
+    try:
+        with tempfile.TemporaryDirectory(prefix="qna_eval_live_") as tmp:
+            store = build_eval_vector_store(dataset.explanations, Path(tmp), embed_client=live_client)
+            report, runs = run_qna_eval_suite(
+                dataset, vector_store=store, embed_client=live_client,
+                llm_client_factory=lambda _c: live_client, eval_mode="live",
+                trace_run_id=run_id, ls_client=ls_client,
+            )
+    except LLMBudgetExceeded as exc:
+        print(f"[ABORTED] 예산/호출 상한 초과로 즉시 중단: {exc}")
+        print(format_usage_summary(live_client))
+        return 1
+    finally:
+        if ls_client is not None:
+            ls_client.flush()
+    print(format_report_summary(report, runs))
+    print(format_usage_summary(live_client))
+    return 0 if report.all_gates_passed else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="4.6.6 QnA 28문항 평가 하네스")
     parser.add_argument("--mode", choices=("offline", "live"), default="offline")
     parser.add_argument("--eval-dir", type=Path, default=DEFAULT_EVAL_DIR)
     parser.add_argument("--execute", action="store_true", help="live 모드에서 실제 OpenAI API 실행 허용")
+    parser.add_argument("--run-id", default="live-run", help="트레이싱 메타데이터용 실행 ID")
     args = parser.parse_args(argv)
     if args.mode == "offline":
         with tempfile.TemporaryDirectory(prefix="qna_eval_") as tmp:
@@ -516,24 +594,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"비용 상한 ${LIVE_MAX_ESTIMATED_COST_USD}, 실행하려면 --execute 필요)"
         )
         return 0
-    live_client = LLMClient(
-        use_mock=False, max_calls=max_calls, max_estimated_cost_usd=LIVE_MAX_ESTIMATED_COST_USD,
-        max_tokens=LIVE_MAX_TOKENS,
-    )
-    try:
-        with tempfile.TemporaryDirectory(prefix="qna_eval_live_") as tmp:
-            store = build_eval_vector_store(dataset.explanations, Path(tmp), embed_client=live_client)
-            report, runs = run_qna_eval_suite(
-                dataset, vector_store=store, embed_client=live_client,
-                llm_client_factory=lambda _c: live_client, eval_mode="live",
-            )
-    except LLMBudgetExceeded as exc:
-        print(f"[ABORTED] 예산/호출 상한 초과로 즉시 중단: {exc}")
-        print(format_usage_summary(live_client))
-        return 1
-    print(format_report_summary(report, runs))
-    print(format_usage_summary(live_client))
-    return 0 if report.all_gates_passed else 1
+    return _execute_live_harness(dataset, max_calls=max_calls, run_id=args.run_id)
 
 
 __all__ = [
