@@ -1,6 +1,10 @@
 [
  {
   "department_id": "DIV_ALPHA",
+  "basis_types": [
+   "가정_수요물량",
+   "가정_비용집행"
+  ],
   "accounts": [
    {
     "account_code": "REV_ALPHA_SUB",
@@ -363,6 +367,10 @@
  },
  {
   "department_id": "DIV_BETA",
+  "basis_types": [
+   "확정사실_계약수주",
+   "가정_비용집행"
+  ],
   "accounts": [
    {
     "account_code": "REV_BETA_SVC",

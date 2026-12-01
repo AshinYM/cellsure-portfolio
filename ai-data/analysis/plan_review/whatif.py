@@ -299,8 +299,8 @@ def _refs(keys: set[tuple]) -> tuple[RedFlagRef, ...]:
 
 
 def _impact(original: PlanDepartment, simulated: PlanDepartment) -> WhatIfDepartmentImpact:
-    before = _flag_keys(evaluate_plan_red_flags(original.accounts))
-    after = _flag_keys(evaluate_plan_red_flags(simulated.accounts))
+    before = _flag_keys(evaluate_plan_red_flags(original.accounts, basis_types=original.basis_types))
+    after = _flag_keys(evaluate_plan_red_flags(simulated.accounts, basis_types=simulated.basis_types))
     return WhatIfDepartmentImpact(
         department_id=original.department_id,
         totals=_totals([original], [simulated]),

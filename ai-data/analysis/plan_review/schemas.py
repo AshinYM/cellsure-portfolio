@@ -97,6 +97,22 @@ class RedFlagCode(str, Enum):
     RF_07_JAN_CLIFF_RESET = "RF-07_JAN_CLIFF_RESET"
     RF_08_OPEX_FRONTLOADED = "RF-08_OPEX_FRONTLOADED"
     RF_09_REVENUE_VARCOST_DIVERGENCE = "RF-09_REVENUE_VARCOST_DIVERGENCE"
+    RF_10_NO_FACT_BASIS = "RF-10_NO_FACT_BASIS"
+
+
+class BasisType(str, Enum):
+    """04 문서 §2.1 계획 근거 유형 7종(확정 사실 3 · 가정 4, RF-10 lite 부서 단위 입력).
+
+    현재 개발문서·OpenAPI 양식에는 이 필드가 없으므로 운영 연동 시 PM 변경요청이 필요하다.
+    """
+
+    FACT_CONTRACT = "확정사실_계약수주"
+    FACT_FIXED_COST = "확정사실_고정비감가"
+    FACT_CALENDAR = "확정사실_캘린더제도"
+    ASSUMPTION_DEMAND = "가정_수요물량"
+    ASSUMPTION_PRICE = "가정_단가할인"
+    ASSUMPTION_COST = "가정_비용집행"
+    ASSUMPTION_MACRO = "가정_거시외부"
 
 
 class RedFlagMetric(str, Enum):
@@ -117,6 +133,8 @@ class RedFlagMetric(str, Enum):
     REVENUE_H1_SHARE = "REVENUE_H1_SHARE"
     REVENUE_YOY = "REVENUE_YOY"  # 부서 매출 (계획 − 전년 실적) / 전년 실적
     ACCOUNT_YOY = "ACCOUNT_YOY"
+    FACT_BASIS_COUNT = "FACT_BASIS_COUNT"  # RF-10 lite: 확정 사실(FACT_*) 근거 건수
+    ASSUMPTION_BASIS_COUNT = "ASSUMPTION_BASIS_COUNT"  # RF-10 lite: 가정(ASSUMPTION_*) 근거 건수
 
 
 class NotEvaluatedReason(str, Enum):
@@ -124,7 +142,7 @@ class NotEvaluatedReason(str, Enum):
     INSUFFICIENT_HISTORY_12M = "INSUFFICIENT_HISTORY_12M"
     NON_POSITIVE_DENOMINATOR = "NON_POSITIVE_DENOMINATOR"
     DEGENERATE_BAND = "DEGENERATE_BAND"
-    MISSING_INPUT = "MISSING_INPUT"  # 전년 일회성 0, 변동비 계정 미지정
+    MISSING_INPUT = "MISSING_INPUT"  # 전년 일회성 0, 변동비 계정 미지정, RF-10 근거 라벨 미입력
     NO_REVENUE_ACCOUNT = "NO_REVENUE_ACCOUNT"
     FIXED_COST_EXCLUDED = "FIXED_COST_EXCLUDED"  # RF-05: 고정비 OpEx는 평탄 배분이 정상이라 제외
 
@@ -153,7 +171,7 @@ class RedFlagEvidence(StrictPlanReviewModel):
 
 
 class RedFlagFinding(StrictPlanReviewModel):
-    """account_code가 None이면 부서 단위 발견(RF-08)이다."""
+    """account_code가 None이면 부서 단위 발견(RF-08·RF-10)이다."""
 
     code: RedFlagCode
     account_code: NonEmptyStr | None
@@ -207,6 +225,7 @@ class WhatIfAction(str, Enum):
 class PlanDepartment(StrictPlanReviewModel):
     department_id: NonEmptyStr
     accounts: tuple[PlanReviewAccount, ...] = Field(min_length=1)
+    basis_types: tuple[BasisType, ...] = ()  # 부서 차년도 계획 근거 유형 라벨(RF-10 lite)
 
 
 class WhatIfAdjustment(StrictPlanReviewModel):

@@ -1,6 +1,6 @@
-"""4.16.3(CELL-192) P3 차년도 계획 Red Flags RF-01~09 (PR 2, 100% Python · LLM 호출 0회).
+"""4.16.3(CELL-192) P3 차년도 계획 Red Flags RF-01~10 (PR 2 + RF-10 lite, 100% Python · LLM 호출 0회).
 
-판정 단계는 04 문서 §1.2 2단(AMBER 발동, RED 격상)이고, 단일 임계만 있는 RF-02 YoY·04·05·08·09는 AMBER만 둔다.
+판정 단계는 04 문서 §1.2 2단(AMBER 발동, RED 격상)이고, 단일 임계만 있는 RF-02 YoY·04·05·08·09·10은 AMBER만 둔다.
 F8과 공유하는 하키스틱·12월 털기·1월 절벽 임계는 `plan_thresholds`에서 읽고, 지표 계산은 이 모듈이 따로 한다
 (`annual_plan/diagnostics.py`와 산식 정의만 맞추고 import하지 않는다). 비율은 `Decimal`, 금액은 천원 `int`만 쓴다.
 """
@@ -17,6 +17,7 @@ from plan_review.baseline import InsufficientHistoryError, validate_plan_baselin
 from plan_review.schemas import (
     AccountRedFlagResult,
     AlertStage,
+    BasisType,
     NotEvaluatedReason,
     PlanBaselineResult,
     PlanRedFlagResult,
@@ -52,6 +53,9 @@ JAN_CLIFF_PRIOR_MONTHS = 15  # 전년 1월 + 전전년 10~12월
 PLAN_YEAR_LAST_HISTORY_MONTH = "12"
 
 REVENUE, OPEX = SheetType.REVENUE, SheetType.OPEX
+FACT_BASIS_TYPES: frozenset[BasisType] = frozenset(
+    {BasisType.FACT_CONTRACT, BasisType.FACT_FIXED_COST, BasisType.FACT_CALENDAR}
+)
 _Eval = tuple[list[RedFlagEvidence], NotEvaluatedReason | None]
 _NOTHING: _Eval = ([], None)
 
@@ -62,10 +66,14 @@ class _Department(NamedTuple):
     revenue_yoy_reason: NotEvaluatedReason | None  # revenue_yoy가 None인 이유
 
 
-def evaluate_plan_red_flags(accounts: Sequence[PlanReviewAccount]) -> PlanRedFlagResult:
-    """한 부서의 계정별 계획을 Baseline·전년 실적과 비교해 Red Flags를 판정한다.
+def evaluate_plan_red_flags(
+    accounts: Sequence[PlanReviewAccount], *, basis_types: Sequence[BasisType] = ()
+) -> PlanRedFlagResult:
+    """한 부서의 계정별 계획을 Baseline·전년 실적과 비교해 Red Flags(RF-01~10)를 판정한다.
 
     accounts: 계정 1개 이상, 계정코드 중복 불가. 모든 계정의 이력은 같은 해 12월로 끝나야 한다(계획 = 다음 해 1~12월).
+    basis_types: 부서 차년도 계획 근거 유형 라벨(04 §2.1 `BasisType` 7종, RF-10 lite 부서 단위).
+        1건 이상이고 확정 사실(`FACT_*`)이 0건이면 `RF-10_NO_FACT_BASIS` AMBER, 미입력이면 `MISSING_INPUT` 미평가.
     PR 1 `validate_plan_baseline`은 종료 월 제약이 없고, 이 함수(RF 평가)만 12월 종료를 요구한다.
     이력은 실적과 전망(ESTIMATE)을 구분하지 않으므로, 연중 편성 때 호출부가 붙인 전망치는 "전년 실적"
     (RF-02 YoY·04·05·06·07·09, 계절성 예외 비율)에 그대로 섞인다.
@@ -74,13 +82,14 @@ def evaluate_plan_red_flags(accounts: Sequence[PlanReviewAccount]) -> PlanRedFla
 
     Raises:
         ValueError: 계정 없음·계정코드 중복·이력이 12월로 끝나지 않음·계정 간 계획 연도 불일치,
-            이력 월 형식·순서·결측·중복(데이터 오류는 삼키지 않는다). 이력 6개월 미만(`InsufficientHistoryError`)은
-            예외로 전파하지 않고 해당 계정을 `INSUFFICIENT_HISTORY_6M` 미평가로 기록한다.
+            이력 월 형식·순서·결측·중복, 유효하지 않은 `basis_types`(데이터 오류는 삼키지 않는다).
+            이력 6개월 미만(`InsufficientHistoryError`)은 예외로 전파하지 않고 해당 계정을 `INSUFFICIENT_HISTORY_6M` 미평가로 기록한다.
     """
     plan_year = _check_accounts(accounts)
+    validated_bases = tuple(BasisType(b) for b in basis_types)
     department = _department(accounts, plan_year)
     evaluated = [_evaluate_account(account, department) for account in accounts]
-    dept_findings, dept_skipped = _department_flags(accounts, department)
+    dept_findings, dept_skipped = _department_flags(accounts, department, validated_bases)
     results = tuple(result for result, _ in evaluated)
     findings = [f for result in results for f in result.findings] + dept_findings
     ordered = sorted(findings, key=lambda f: (f.level != "RED", f.code.value))  # 안정 정렬: 같은 키는 입력 순
@@ -385,22 +394,41 @@ def _varcost(account: PlanReviewAccount, history: list[int], plan: list[int], de
 # 부서 단위
 # ---------------------------------------------------------------------------
 def _department_flags(
-    accounts: Sequence[PlanReviewAccount], department: _Department
+    accounts: Sequence[PlanReviewAccount], department: _Department, basis_types: Sequence[BasisType]
 ) -> tuple[list[RedFlagFinding], list[RedFlagNotEvaluated]]:
-    if not any(a.sheet_type is OPEX for a in accounts):
-        return [], []  # 비용 계정이 없으면 RF-02 YoY·08·09는 대상이 아니라 사유도 남기지 않는다
+    findings: list[RedFlagFinding] = []
     skipped: list[RedFlagNotEvaluated] = []
-    reason = department.revenue_yoy_reason
-    if reason:
-        skipped.append(_skip(RedFlagCode.RF_02_OPEX_PADDING, None, reason))
-    varcost_reason = _varcost_department_reason(accounts, reason)
-    if varcost_reason:
-        skipped.append(_skip(RedFlagCode.RF_09_REVENUE_VARCOST_DIVERGENCE, None, varcost_reason))
-    evidence, frontload_reason = _frontload(accounts)
-    if frontload_reason:
-        skipped.append(_skip(RedFlagCode.RF_08_OPEX_FRONTLOADED, None, frontload_reason))
-    findings = [_finding(RedFlagCode.RF_08_OPEX_FRONTLOADED, None, evidence)] if evidence else []
+    if any(a.sheet_type is OPEX for a in accounts):
+        # 비용 계정이 없으면 RF-02 YoY·08·09는 대상이 아니라 사유도 남기지 않는다
+        reason = department.revenue_yoy_reason
+        if reason:
+            skipped.append(_skip(RedFlagCode.RF_02_OPEX_PADDING, None, reason))
+        varcost_reason = _varcost_department_reason(accounts, reason)
+        if varcost_reason:
+            skipped.append(_skip(RedFlagCode.RF_09_REVENUE_VARCOST_DIVERGENCE, None, varcost_reason))
+        evidence, frontload_reason = _frontload(accounts)
+        if frontload_reason:
+            skipped.append(_skip(RedFlagCode.RF_08_OPEX_FRONTLOADED, None, frontload_reason))
+        if evidence:
+            findings.append(_finding(RedFlagCode.RF_08_OPEX_FRONTLOADED, None, evidence))
+    rf10_evidence, rf10_reason = _fact_basis(basis_types)
+    if rf10_reason:
+        skipped.append(_skip(RedFlagCode.RF_10_NO_FACT_BASIS, None, rf10_reason))
+    if rf10_evidence:
+        findings.append(_finding(RedFlagCode.RF_10_NO_FACT_BASIS, None, rf10_evidence))
     return findings, skipped
+
+
+def _fact_basis(basis_types: Sequence[BasisType]) -> _Eval:
+    """RF-10 lite: 부서 계획 근거 라벨이 1건 이상이고 확정 사실(FACT_*)이 0건이면 AMBER, 없으면 MISSING_INPUT."""
+    if not basis_types:
+        return [], NotEvaluatedReason.MISSING_INPUT
+    if any(basis in FACT_BASIS_TYPES for basis in basis_types):
+        return _NOTHING
+    return [
+        *_evidence(RedFlagMetric.FACT_BASIS_COUNT, Decimal(0), "AMBER"),
+        *_evidence(RedFlagMetric.ASSUMPTION_BASIS_COUNT, Decimal(len(basis_types)), "AMBER"),
+    ], None
 
 
 def _varcost_department_reason(

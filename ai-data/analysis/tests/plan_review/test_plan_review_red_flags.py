@@ -9,6 +9,7 @@ import pytest
 from contracts import SheetType
 import plan_thresholds
 from plan_review import (
+    BasisType,
     NotEvaluatedReason,
     PlanRedFlagResult,
     PlanReviewAccount,
@@ -367,7 +368,8 @@ def test_매출_계정이_없으면_부서_단위_RF를_미평가로_남긴다()
 
 def test_비용_계정이_없으면_부서_단위_RF02_08_09_사유를_남기지_않는다():
     result = evaluate_plan_red_flags([_account([101] * 12, history=TWO_YEARS_TAIL)])
-    assert [n for n in result.not_evaluated if n.account_code is None] == []
+    dept_codes = {n.code for n in result.not_evaluated if n.account_code is None}
+    assert dept_codes == {RedFlagCode.RF_10_NO_FACT_BASIS}
 
 
 def test_매출_이력이_12개월_미만이면_부서_매출_YoY를_미평가로_남긴다():
@@ -486,3 +488,49 @@ def test_RF05_고정비는_제외하고_변동비_비용은_평가한다():
 def test_RF05_평탄하지_않은데_이력이_12개월_미만이면_미평가다():
     result = evaluate_plan_red_flags([_account((101,) + (100,) * 11)])
     assert _skipped(result, RedFlagCode.RF_05_CALENDAR_NOT_REFLECTED) is NotEvaluatedReason.INSUFFICIENT_HISTORY_12M
+
+
+# ---------------------------------------------------------------------------
+# RF-10 lite 근거 내 Fact 부재 (부서 단위, account_code=None, AMBER만)
+# ---------------------------------------------------------------------------
+def test_BasisType은_04문서_7종으로_닫혀_있다():
+    assert {b.value for b in BasisType} == {
+        "확정사실_계약수주",
+        "확정사실_고정비감가",
+        "확정사실_캘린더제도",
+        "가정_수요물량",
+        "가정_단가할인",
+        "가정_비용집행",
+        "가정_거시외부",
+    }
+
+
+def test_RF10_근거가_모두_가정이면_부서_단위_AMBER로_발동한다():
+    bases = (BasisType.ASSUMPTION_DEMAND, BasisType.ASSUMPTION_COST, BasisType.ASSUMPTION_MACRO)
+    result = evaluate_plan_red_flags([_account([100] * 12)], basis_types=bases)
+    finding = _finding(result, RedFlagCode.RF_10_NO_FACT_BASIS, None)
+    assert finding is not None and finding.level == "AMBER" and finding.account_code is None
+    assert _evidence(finding, RedFlagMetric.FACT_BASIS_COUNT).value == Decimal(0)
+    assert _evidence(finding, RedFlagMetric.ASSUMPTION_BASIS_COUNT).value == Decimal(3)
+    assert _skipped(result, RedFlagCode.RF_10_NO_FACT_BASIS, None) is None
+
+
+@pytest.mark.parametrize(
+    "fact",
+    [BasisType.FACT_CONTRACT, BasisType.FACT_FIXED_COST, BasisType.FACT_CALENDAR],
+)
+def test_RF10_확정사실_3종_중_하나라도_있으면_발동하지_않는다(fact):
+    result = evaluate_plan_red_flags([_account([100] * 12)], basis_types=(fact, BasisType.ASSUMPTION_PRICE))
+    assert _finding(result, RedFlagCode.RF_10_NO_FACT_BASIS, None) is None
+    assert _skipped(result, RedFlagCode.RF_10_NO_FACT_BASIS, None) is None
+
+
+def test_RF10_근거_라벨이_없으면_부서_단위_MISSING_INPUT이다():
+    result = evaluate_plan_red_flags([_account([100] * 12)])
+    assert _finding(result, RedFlagCode.RF_10_NO_FACT_BASIS, None) is None
+    assert _skipped(result, RedFlagCode.RF_10_NO_FACT_BASIS, None) is NotEvaluatedReason.MISSING_INPUT
+
+
+def test_RF10_유효하지_않은_근거_라벨은_ValueError다():
+    with pytest.raises(ValueError):
+        evaluate_plan_red_flags([_account([100] * 12)], basis_types=("잘못된_라벨",))  # type: ignore[arg-type]

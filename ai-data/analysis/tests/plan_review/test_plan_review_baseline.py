@@ -435,6 +435,7 @@ def test_공개_진입점은_정해진_목록과_정확히_같다():
 
     assert set(plan_review.__all__) == {
         "AccountRedFlagResult",
+        "BasisType",
         "InsufficientHistoryError",
         "MonthlyBaseline",
         "NotEvaluatedReason",
