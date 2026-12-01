@@ -24,7 +24,13 @@ from qna.schemas import (
     VerificationErrorCode,
 )
 from qna import verifier as verifier_mod
-from qna.verifier import _has_unbound_numeral, build_fact_only_fallback, has_unbound_numeral, verify_and_render_answer
+from qna.verifier import (
+    _has_unbound_numeral,
+    build_fact_only_fallback,
+    find_unbound_numerals,
+    has_unbound_numeral,
+    verify_and_render_answer,
+)
 
 ANALYSIS_DIR = Path(__file__).resolve().parents[2]
 
@@ -649,3 +655,31 @@ def test_fact_only_fallback_excludes_half_ulp_violating_facts() -> None:
     assert blocked.response_type is ResponseType.REFUSE
     assert blocked.refusal is not None
     assert blocked.refusal.refusal_code is RefusalCode.VERIFICATION_BLOCKED
+
+
+def test_find_unbound_numerals_preserves_whole_numbers_without_splitting() -> None:
+    """감지된 숫자가 한 자리씩 쪼개지지 않고 온전한 덩어리로 반환된다."""
+    assert find_unbound_numerals("15% 늘었다", None) == ("15%",)
+    assert find_unbound_numerals("1,200억 증가", None) == ("1,200억",)
+
+    mixed = find_unbound_numerals("12345 이고 7.25 와 1,200 그리고 88% 또한 2.5배 및 999", None)
+    assert len(mixed[:5]) == 5
+    assert set(mixed[:5]) == {"88%", "2.5배", "12345", "7.25", "1,200"}
+    assert "999" in mixed
+
+
+def test_n_months_exception_limits_digits_to_three() -> None:
+    """N개월 기간 표현은 1~3자리까지만 허용하고 4자리 이상(1200개월)은 UNBOUND_NUMERAL로 차단한다."""
+    for ok_period in ("3개월", "12개월", "120개월", "3 개월"):
+        assert has_unbound_numeral(ok_period, None) is False, ok_period
+
+    assert has_unbound_numeral("1200개월", None) is True
+
+    ledger, store, _ = _make_fixture()
+    bad_draft = QnAAnswerDraft(
+        summary_template="최근 1200개월 추세는 ⟨F_0001⟩입니다.",
+        base_version_id="v2.1",
+    )
+    res = verify_and_render_answer(bad_draft, ledger, store, allowed_org_ids={"ORG_01"})
+    assert res.passed is False
+    assert any(v.code is VerificationErrorCode.UNBOUND_NUMERAL for v in res.violations)
