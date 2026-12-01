@@ -124,7 +124,7 @@ def _validate_inputs(texts: Sequence[str], llm_client: LLMClient, model: str | N
     for item in texts:
         if not isinstance(item, str):
             raise TypeError("texts의 각 원소는 문자열이어야 합니다")
-        trimmed = item[:MAX_BASIS_SENTENCE_CHARS].strip()
+        trimmed = item.strip()[:MAX_BASIS_SENTENCE_CHARS]
         if trimmed:
             cleaned.append(trimmed)
     return cleaned

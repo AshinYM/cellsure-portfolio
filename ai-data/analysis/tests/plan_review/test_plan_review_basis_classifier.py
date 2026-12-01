@@ -275,3 +275,21 @@ def test_공유된_프롬프트_SHA와_기본_모델이_고정돼_있다():
     # B 확인셋(PR #574) 1회 실행 기준값. 프롬프트를 의도적으로 변경할 때는 이 값과 B 공유값을 함께 갱신해야 한다.
     assert basis_prompt_sha256() == "e7dcf35bbd90567e4288c8711287f6fe7b87f23695ddb1af4c6fdfe0d274c76e"
     assert DEFAULT_BASIS_MODEL == "gpt-4o-mini"
+
+
+def test_앞공백_500자_이상도_strip_후_리터럴_500자로_자른다():
+    captured_prompts: list[str] = []
+
+    def _handler(prompt, schema, system_prompt):
+        captured_prompts.append(prompt)
+        return schema.model_validate(
+            {"items": [{"sentence_id": "SENT_01", "basis_type": BasisType.FACT_CONTRACT.value}]}
+        )
+
+    client = _mock_client(_handler)
+    raw = (" " * 500) + ("가" * 505) + "   "
+    assert classify_plan_bases([raw], client) == (BasisType.FACT_CONTRACT,)
+    assert len(captured_prompts) == 1
+    body = captured_prompts[0].split("---\n", 1)[1]
+    assert f"SENT_01: {'가' * 500}" in body
+    assert ("가" * 501) not in body
