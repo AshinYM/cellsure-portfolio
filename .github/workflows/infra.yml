@@ -36,6 +36,7 @@ jobs:
           bash -n infra/scripts/eks-preflight.sh
           python3 -m compileall -q infra/dev infra/scripts
           python3 -m unittest discover -s infra/scripts/tests -p test_campus_deploy.py
+          python3 -m unittest discover -s infra/scripts/tests -p test_campus_db_registration.py
           git diff --check
       - name: Check AX manifests with kustomize
         # test_ax_manifest.py skips without PyYAML or kubectl, so check both first to fail instead of skipping.

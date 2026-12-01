@@ -196,6 +196,15 @@ Ingress의 이전 설정 및 이미지 참조를 권한 있는 운영자가 확�
    승인된 최초 등록 SQL은 같은 입력으로 재실행할 수 있다. 등록 결과 확인과 업무 시연 재실행은
    각각 다른 단계이므로 기존 승인 버전과 저장된 파일을 기준으로 재개 지점을 정한다.
 
+### 캠퍼스 등록 SQL 적용(`campus-db-registration.yml`)
+
+`be/cellsure/db/seed/campus_registration.sql`은 캠퍼스 러너에서 수동 워크플로로 적용한다. 팀 계정은 Job 생성·로그 조회만 되고 Pod exec는 막혀 있어 일회성 Job 안에서 백업과 적용을 함께 한다.
+
+1. AI/Data가 1:1로 전달한 조직 키 파일을 러너 맥의 `~/cellsure-local-keys/S02_org-keys.psql`(폴더 700, 파일 600)에 둔다. 조직 이름을 바꿀 때만 같은 폴더에 `org-names.psql`(`\set org_a_name '<이름>'` 형식)을 둔다. 두 파일은 git·워크플로 로그에 올라가지 않는다.
+2. `mode=check`로 실행한다. 읽기 전용 Job이 조직 수, 파일 키와 같은 조직 수, 자리표시(`ORG-A`~`ORG-E`) 수, 첫 경영기획 계정 수, 2026 원장·회차·제출 대상 수만 요약에 남긴다. `other_keys`가 0이 아니면(다른 키로 이미 등록) 적용하면 조직이 새로 생기므로 적용하지 않고 PM·AI/Data와 확인한다.
+3. `mode=apply`, `confirm=apply-campus-registration`으로 실행한다. 다시 점검한 뒤 같은 Job에서 `pg_dump -Fc` → `pg_restore --list` → 팀 S3 `db-backups/campus-registration-<run>.dump`(SSE) 업로드·크기 대조를 마쳐야 등록 SQL을 한 트랜잭션으로 적용한다. 실패하면 SQL 전체가 되돌아간다.
+4. 요약의 결과(조직 5, 파일 키 5, 원장 5, 회차 12, 제출 대상 60)를 확인하고, AI/Data에 적용 완료를 회신한 뒤 러너의 키·이름 파일을 지운다. Job은 끝난 뒤 5분 안에 TTL로 지워진다.
+
 ## 6. 롤백 리허설
 
 ```sh
