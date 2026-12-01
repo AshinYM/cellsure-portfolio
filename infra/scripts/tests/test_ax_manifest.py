@@ -1,4 +1,5 @@
 """AX (ai-data/a2a) Kubernetes manifests: rendered offline with kustomize, no values, least privilege."""
+import json
 from pathlib import Path
 import re
 import shutil
@@ -57,6 +58,22 @@ class AxManifestTests(unittest.TestCase):
     def test_production_overlay_enables_one_replica_and_keeps_the_image_placeholder(self):
         deployment = by_kind(render(AX / 'production'), 'Deployment')[0]
         self.assertEqual(1, deployment['spec']['replicas'])
+
+    def test_production_overlay_carries_the_campus_demo_ids_and_model_price(self):
+        # 2026-12-01 캠퍼스에 kubectl patch로 넣은 값. overlay에 없으면 다시 적용할 때 빈 값으로 되돌아가
+        # Gateway가 단가 없음(ValueError)으로 막히고 Agent가 BE 조회 계정을 잃는다.
+        config = by_kind(render(AX / 'production'), 'ConfigMap')[0]['data']
+        for key in ['AX_PLANNER_USER_ID', 'AX_MCP_LOOKUP_USER_ID', 'AX_NOTIFY_LOOKUP_USER_ID', 'AX_BOOTSTRAP_USER_ID']:
+            self.assertEqual('1', config[key], key)
+        prices = json.loads(config['AX_MODEL_PRICES_USD'])
+        self.assertEqual({config['AX_MODEL_EXTERNAL']: [0.75, 4.50]}, prices)
+        base = by_kind(self.docs, 'ConfigMap')[0]['data']
+        self.assertEqual('{}', base['AX_MODEL_PRICES_USD'])
+        self.assertEqual('', base['AX_PLANNER_USER_ID'])
+        # 나머지 설정은 base 그대로다(overlay가 표를 통째로 바꾸지 않는다).
+        changed = {k for k in base if base[k] != config[k]}
+        self.assertEqual({'AX_PLANNER_USER_ID', 'AX_MCP_LOOKUP_USER_ID', 'AX_NOTIFY_LOOKUP_USER_ID',
+                          'AX_BOOTSTRAP_USER_ID', 'AX_MODEL_PRICES_USD'}, changed)
 
     def test_one_container_per_service_started_with_its_service_name(self):
         self.assertEqual(set(SERVICES), set(self.containers))
