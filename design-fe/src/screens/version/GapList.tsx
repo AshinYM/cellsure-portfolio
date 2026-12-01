@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReasonView } from '../../api/schema'
 import { Delta } from '../../components/ui'
 import { formatDelta, formatMonth, joinKept } from '../../domain/format'
@@ -13,30 +14,47 @@ type GapListProps = {
   onPick: (entry: GapEntry) => void
   /** 목록의 접근성 이름. 한 패널에 목록이 여럿일 때 구분한다 */
   label?: string
+  /** 전체 / 미소명만 필터 칩을 표시할지 */
+  filterable?: boolean
 }
 
 /** 갭 셀 점프 목록. 수천 행 격자를 스크롤해 찾지 않고 갭으로 바로 간다. */
-export function GapList({ entries, isSelected, canPickRemoved = false, onPick, label }: GapListProps) {
+export function GapList({ entries, isSelected, canPickRemoved = false, onPick, label, filterable = false }: GapListProps) {
+  const [unexplainedOnly, setUnexplainedOnly] = useState(false)
   if (entries.length === 0) return <p className="muted">갭이 없습니다.</p>
+  const unexplainedCount = entries.filter((entry) => entry.reasonIds.length === 0).length
+  const visible = filterable && unexplainedOnly ? entries.filter((entry) => entry.reasonIds.length === 0) : entries
   return (
-    <ul className="jump" aria-label={label}>
-      {entries.map((entry) => (
-        <li key={entry.cellId}>
-          {/* 없어진 줄은 이번 버전 격자에 칸이 없어 옮겨 갈 곳이 없다. 소명을 쓸 때만 목록에서 고른다. */}
-          <button type="button" aria-pressed={isSelected?.(entry) ?? false} aria-disabled={entry.removed && !canPickRemoved} onClick={() => { if (!entry.removed || canPickRemoved) onPick(entry) }}>
-            <span className="addr">{entry.removed ? '삭제' : entry.address}</span>
-            <span>
-              {entry.account ?? '계정 미확정'} <small>{formatMonth(entry.periodStart)}</small><br />
-              <small>
-                {entry.planDelta != null && <>계획 대비 <Delta value={entry.planDelta} /> </>}
-                {entry.estimateDelta != null && <>· 추정 변경 <Delta value={entry.estimateDelta} /></>}
-              </small>
-            </span>
-            <span className="tag">{entry.reasonIds.length > 0 ? '소명 연결' : '소명 없음'}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      {filterable && (
+        <div className="gap-filter-chips" role="group" aria-label="갭 목록 필터">
+          <button type="button" className="gap-chip" aria-pressed={!unexplainedOnly} onClick={() => setUnexplainedOnly(false)}>전체 {entries.length}</button>
+          <button type="button" className="gap-chip" aria-pressed={unexplainedOnly} onClick={() => setUnexplainedOnly(true)}>미소명만 {unexplainedCount}</button>
+        </div>
+      )}
+      {visible.length === 0 ? (
+        <p className="muted">미소명 갭 칸이 없습니다.</p>
+      ) : (
+        <ul className="jump" aria-label={label}>
+          {visible.map((entry) => (
+            <li key={entry.cellId}>
+              {/* 없어진 줄은 이번 버전 격자에 칸이 없어 옮겨 갈 곳이 없다. 소명을 쓸 때만 목록에서 고른다. */}
+              <button type="button" aria-pressed={isSelected?.(entry) ?? false} aria-disabled={entry.removed && !canPickRemoved} onClick={() => { if (!entry.removed || canPickRemoved) onPick(entry) }}>
+                <span className="addr">{entry.removed ? '삭제' : entry.address}</span>
+                <span>
+                  {entry.account ?? '계정 미확정'} <small>{formatMonth(entry.periodStart)}</small><br />
+                  <small>
+                    {entry.planDelta != null && <>계획 대비 <Delta value={entry.planDelta} account={entry.account} /> </>}
+                    {entry.estimateDelta != null && <>· 추정 변경 <Delta value={entry.estimateDelta} account={entry.account} /></>}
+                  </small>
+                </span>
+                <span className="tag">{entry.reasonIds.length > 0 ? '소명 연결' : '소명 없음'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 

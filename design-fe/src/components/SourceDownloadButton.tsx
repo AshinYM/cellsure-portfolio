@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
 import { saveBlob } from '../app/download'
+import { Icon } from './Icon'
 
 export function SourceDownloadButton({ versionId, fileName, className = 'btn' }: {
   versionId: string
@@ -24,7 +25,7 @@ export function SourceDownloadButton({ versionId, fileName, className = 'btn' }:
   }
 
   return <>
-    <button type="button" className={className} onClick={download} disabled={pending}>원본 엑셀 내려받기</button>
+    <button type="button" className={className} onClick={download} disabled={pending}><Icon name="download" size={14} />원본 엑셀 내려받기</button>
     {error && <span className="form-error" role="alert">{error}</span>}
   </>
 }

@@ -32,8 +32,8 @@ function estimateWidth(text: string, numeric: boolean) {
 }
 
 /** 표식 하나(계·추·!·소·◆)가 차지하는 폭과 칸 안쪽 여백(px) */
-const MARK_WIDTH = 20
-const CELL_PADDING = 10
+const MARK_WIDTH = 24
+const CELL_PADDING = 18
 
 /** 표식이 붙는 숫자 칸은 숫자가 잘리지 않게 그 열을 넓힌다. 글자 칸은 엑셀처럼 말줄임으로 두고 사용자가 열을 넓힌다.
  *  ◆(고른 소명)는 소명이 붙은 칸에만 생기므로 그 자리를 미리 둔다 */

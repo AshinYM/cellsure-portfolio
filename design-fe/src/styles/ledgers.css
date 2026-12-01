@@ -13,4 +13,7 @@
 .timeline .head { display: flex; align-items: center; gap: 8px; }
 .timeline .head b { font-size: var(--fs-3); font-weight: 700; }
 .timeline .comment { color: var(--ink-2); }
+.timeline .comment.muted { color: var(--muted); }
 .timeline .meta { font-size: var(--fs-1); color: var(--muted); }
+.source-file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.compare-chooser { align-items: end; }

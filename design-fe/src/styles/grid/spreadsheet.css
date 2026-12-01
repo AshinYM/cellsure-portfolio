@@ -68,8 +68,8 @@
 .namebox[aria-invalid='true'] { color: var(--gap); box-shadow: inset 0 -2px 0 var(--gap); }
 .fx { flex: none; display: grid; place-items: center; width: 32px; border-right: 1px solid var(--xl-gridline); color: var(--xl-head-ink); font: italic 400 11pt Cambria, Georgia, serif; }
 .formula { flex: 1; min-width: 0; display: flex; }
-.formula .reading { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 16px; min-width: 0; padding: 3px 6px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: #262626; }
-.formula .reading::-webkit-scrollbar { display: none; }
+.formula .reading { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; padding: 3px 8px; color: #262626; }
+.formula .reading > span { max-width: 100%; overflow-wrap: anywhere; }
 .formula .reading b { color: var(--xl-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 .grid-foot { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--xl-head-line); background: var(--xl-bar); font-family: var(--xl-ui); }
 .grid-foot .sheet-tabs { flex: none; min-width: 0; border-top: 0; background: var(--xl-bar); }
