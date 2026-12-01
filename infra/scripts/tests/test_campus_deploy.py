@@ -1,4 +1,6 @@
 import base64
+import contextlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -199,6 +201,51 @@ class CampusDeployTests(unittest.TestCase):
                 self.assertFalse(Path(deploy_campus.os.environ['DOCKER_CONFIG']).exists())
             self.assertEqual(publish_mock.call_count, 2)
             self.assertNotIn(('docker', 'login'), [call.args[:2] for call in run.call_args_list])
+
+    def test_ax_publish_requires_a_manual_main_run_before_any_aws_call(self):
+        cases = [
+            {'GITHUB_EVENT_NAME': 'push', 'GITHUB_REF': 'refs/heads/main'},
+            {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF': 'refs/heads/feature'},
+        ]
+        for case in cases:
+            env = case | {'GITHUB_REPOSITORY': deploy_campus.REPOSITORY}
+            with self.subTest(case=case), patch.dict(deploy_campus.os.environ, env, clear=True), \
+                 patch.object(deploy_campus, 'run', side_effect=AssertionError('command was run')):
+                with self.assertRaisesRegex(ValueError, 'manual run on main'):
+                    deploy_campus.publish_ax(CONFIG, SHA)
+
+    def test_ax_publish_pushes_only_the_ax_image_and_never_touches_eks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            summary = Path(temporary) / 'summary'
+            env = {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REPOSITORY': deploy_campus.REPOSITORY,
+                   'GITHUB_REF': 'refs/heads/main', 'GITHUB_STEP_SUMMARY': str(summary)}
+
+            def command(*args, **kwargs):
+                if args[:2] == ('git', 'rev-parse'):
+                    return SHA + '\n'
+                if args[:3] == ('aws', 'sts', 'get-caller-identity'):
+                    return CONFIG['awsAccountId'] + '\n'
+                if args[:3] == ('aws', 'ecr', 'get-login-password'):
+                    return 'test-password'
+                self.assertNotIn(args[0], ('kubectl',), args)
+                self.assertNotEqual(args[:2], ('aws', 'eks'), args)
+                return ''
+
+            image = f'{deploy_campus.registry(CONFIG)}/{CONFIG["ecrRepository"]}:ax-{SHA}@{DIGEST}'
+            with patch.dict(deploy_campus.os.environ, env, clear=True), \
+                 patch.object(deploy_campus, 'run', side_effect=command), \
+                 patch.object(deploy_campus, 'active_docker_host', return_value='unix:///docker.sock'), \
+                 patch.object(deploy_campus, 'publish_image', return_value=image) as publish, \
+                 patch.object(deploy_campus, 'rollout', side_effect=AssertionError('rollout')), \
+                 contextlib.redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(image, deploy_campus.publish_ax(CONFIG, SHA))
+            publish.assert_called_once_with(CONFIG, 'ax', SHA)
+            text = summary.read_text()
+            self.assertIn(f':ax-{SHA}@{DIGEST}', text)
+            self.assertNotIn(CONFIG['awsAccountId'], text)
+            # 실행 요약을 못 보는 곳에서도 digest를 확인할 수 있게 로그에 남긴다(계정 ID 제외).
+            self.assertIn(f':ax-{SHA}@{DIGEST}', log.getvalue())
+            self.assertNotIn(CONFIG['awsAccountId'], log.getvalue())
 
 
 if __name__ == '__main__':
