@@ -56,6 +56,7 @@ shasum -a 256 -c MANIFEST.sha256
 - **사전 고정 값 (12/1 담당 A 공유):** `basis_prompt_sha256()` = `e7dcf35bbd90567e4288c8711287f6fe7b87f23695ddb1af4c6fdfe0d274c76e`
   (대상: `SYSTEM_PROMPT` + `FEW_SHOT_BLOCK` 9종 + `USER_PROMPT_TEMPLATE`, 모델 기본값 `gpt-4o-mini`). 실행 직전 `basis_classifier.py`에서 같은 값으로 재계산되는지 대조하고, 다르면 실행하지 않습니다.
 - 확인 세트 문장을 프롬프트·Few-shot·개발 테스트에 쓰지 않습니다.
+- **호출 방식:** 케이스 1건마다 `classify_plan_bases([text], llm_client)`를 1회 호출합니다(24건 = 24회, 한 배치로 묶지 않음). 반환 `BasisType`의 멤버명(`.name`)을 `expected_basis_type`과 비교하고, 반환이 `()`인 건은 그 케이스만 `error_count`에 더합니다.
 - 1회만 실행합니다. 결과를 본 뒤 프롬프트를 고쳐 다시 돌리면 별도 실행(비블라인드 사후 검증)으로 구분합니다.
 
 ## 6. 결과 기록 시 함께 적을 한계
