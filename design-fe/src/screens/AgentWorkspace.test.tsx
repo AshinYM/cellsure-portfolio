@@ -164,7 +164,7 @@ test('Agent는 조직 담당자의 내비에도 있고 역할이 없는 계정�
 // --- 대화형 실행 -------------------------------------------------------------------------------------
 
 async function openRunTab() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Agent에게 맡기기' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Agent에게 맡기기' }))
   return screen.findByRole('form', { name: 'Agent에게 요청' })
 }
 
@@ -348,4 +348,68 @@ test('이어 묻기의 이전 버전이 최신 목록에서 빠지면 대상을 
   await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
   expect(create.mock.calls[0][0].document_version_id).toBe(selected)
   expect(create.mock.calls[0][0].parent_agent_run_id).toBeUndefined()
+})
+
+test('제안 목록이 비면 단일 빈 상태와 Agent에게 맡기기 이동 단추가 보이고 마스코트는 하나뿐이다', async () => {
+  vi.spyOn(api, 'agentProposals').mockResolvedValue([])
+  renderApp('/agent', 'u-p1')
+
+  expect(await screen.findByText('보여 줄 제안이 없습니다')).toBeTruthy()
+  expect(screen.queryByText('제안을 고르세요')).toBeNull()
+  expect(screen.queryByText(/요청 탭/)).toBeNull()
+  expect(document.querySelectorAll('.state img')).toHaveLength(1)
+
+  fireEvent.click(within(document.querySelector('.state') as HTMLElement).getByRole('button', { name: 'Agent에게 맡기기' }))
+  expect(await screen.findByRole('form', { name: 'Agent에게 요청' })).toBeTruthy()
+})
+
+test('요청 폼은 뒤에 마감 회차가 있어도 현재 열린 회차를 기본으로 고르고 존댓말 예시를 보인다', async () => {
+  const server = renderApp('/agent?view=run', 'u-p1')
+  const openCycle = server.db.cycles[0]
+  server.db.cycles = [
+    openCycle,
+    { ...openCycle, collection_cycle_id: 'cycle-closed-12', collection_cycle_collection_month: '2026-12-01', collection_cycle_status: 'CLOSED' },
+  ]
+  cleanup()
+  renderApp('/agent?view=run', 'u-p1', server)
+
+  const form = await screen.findByRole('form', { name: 'Agent에게 요청' })
+  const cycleSelect = within(form).getByRole<HTMLSelectElement>('combobox', { name: '회차' })
+  expect(cycleSelect.value).toBe(openCycle.collection_cycle_id)
+  const textarea = within(form).getByRole<HTMLTextAreaElement>('textbox', { name: /요청 내용/ })
+  expect(textarea.placeholder).toContain('정리해 주세요')
+  expect(textarea.placeholder).not.toContain('써 줘')
+
+  fireEvent.change(cycleSelect, { target: { value: 'cycle-closed-12' } })
+  const jumpBtn = await within(form).findByRole('button', { name: /열린 회차.*로 이동/ })
+  fireEvent.click(jumpBtn)
+  expect(cycleSelect.value).toBe(openCycle.collection_cycle_id)
+})
+
+test('R3-06: 실제 제안 ID 없이 답에 제안함이라고 적힌 완료 실행은 제안 미생성 경고를 보인다', async () => {
+  const server = renderApp('/agent?view=run', 'u-a1')
+  server.db.agentRuns = [{
+    agent_run_id: 'run-r3-06',
+    agent_run_kind: 'DRAFT_REASON',
+    agent_run_status: 'SUCCEEDED',
+    requester_app_user_id: 'u-a1',
+    document_version_id: 'ver-1',
+    collection_cycle_id: CYCLE_ID,
+    parent_agent_run_id: null,
+    agent_run_message: '초안을 만들어 주세요',
+    agent_run_reply_text: '상태: 제안함(pending_id=없음)\n초안: 지급수수료가 증가했습니다.',
+    agent_proposal_ids: [],
+    agent_run_error_code: null,
+    agent_run_error_message: null,
+    agent_run_created_at: '2026-12-01T10:00:00+09:00',
+    agent_run_finished_at: '2026-12-01T10:00:05+09:00',
+    agent_run_attempt_count: 1,
+    agent_run_row_version: 1,
+  }]
+  cleanup()
+  renderApp('/agent?view=run', 'u-a1', server)
+
+  const card = await screen.findByRole('article', { name: '소명 초안 작성 요청' })
+  expect(within(card).getByText('제안 미생성')).toBeTruthy()
+  expect(within(card).getByRole('alert').textContent).toContain('실제 제안이 저장되지 않았습니다')
 })
