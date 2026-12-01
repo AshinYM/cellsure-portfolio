@@ -13,6 +13,7 @@ import { Icon, ICON_COMPONENTS, type IconName } from '../components/Icon'
 import { label } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 import { useTheme, type Theme } from './hooks'
+import { InboxPrompt } from './InboxPrompt'
 import { NAV, type NavGroup } from './nav'
 import { hasOnboarded, ONBOARDED_KEY, Welcome } from '../screens/Welcome'
 import { LogoutButton, useCurrentCycle, useSession } from './session'
@@ -133,6 +134,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <AppShell topNav={topNav} mobileNav={{ breakpoint: 'lg', isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} />}>
             {children}
             {(showGuide || pathname === '/welcome') && <Welcome onClose={closeGuide} />}
+            {!showGuide && pathname !== '/welcome' && <InboxPrompt />}
           </AppShell>
         </AstryxTheme>
       </LinkProvider>

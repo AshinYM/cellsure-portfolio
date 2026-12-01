@@ -796,3 +796,25 @@ table.data td.wrap.muted { min-width: 120px; }
 .validation-file-head h2 { margin: 0; font-size: var(--fs-3); }
 .validation-file-head p { margin: 0; }
 .chart-note { margin: 8px 0; }
+
+/* 받은 알림함: 왼쪽 조직 방 목록, 오른쪽 메신저형 알림(읽기 전용). 안 읽은 알림은 굵은 왼쪽 선으로 표시한다. */
+.inbox-split { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.inbox-rooms { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.inbox-rooms button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); color: var(--ink); text-align: left; font-size: var(--fs-2); cursor: pointer; }
+.inbox-rooms button[aria-pressed='true'] { border-color: var(--brand); background: var(--sage); color: var(--sage-ink); }
+.inbox-rooms time { grid-column: 1 / -1; font-size: var(--fs-1); color: var(--muted); }
+.inbox-unread { padding: 0 8px; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-size: var(--fs-1); font-weight: 650; line-height: 20px; }
+.inbox-room { padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.inbox-room h2 { margin: 0 0 12px; font-size: var(--fs-3); }
+.inbox-msgs { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.inbox-msg { display: grid; gap: 4px; max-width: 64ch; }
+.inbox-msg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-1); color: var(--muted); }
+.inbox-msg-head b { color: var(--ink); font-size: var(--fs-2); }
+.inbox-bubble { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px var(--r-lg) var(--r-lg) var(--r-lg); background: var(--card); font-size: var(--fs-2); text-wrap: pretty; }
+.inbox-msg.unread .inbox-bubble { border-left: 3px solid var(--brand); font-weight: 600; }
+.inbox-msg .btn { justify-self: start; }
+.inbox-prompt { display: grid; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; }
+.inbox-prompt li { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.inbox-prompt time { margin-left: 4px; font-size: var(--fs-1); color: var(--muted); }
+.inbox-prompt p { margin: 4px 0 0; }
+@media (max-width: 700px) { .inbox-split { grid-template-columns: 1fr; } }
