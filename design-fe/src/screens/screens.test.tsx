@@ -712,6 +712,27 @@ test('검증 결과는 사례 없음·미측정을 비율과 구분해 상태와
   expect(within(row).getByText('이 세트에는 음수 표기 칸이 없습니다.')).toBeTruthy()
 })
 
+test('검증 결과는 측정한 파일별로 묶고 그 안에서 최신 측정부터 이력으로 보인다', async () => {
+  const server = installMockServer()
+  const [first] = server.db.metrics
+  server.db.metrics = [
+    ...server.db.metrics,
+    { ...first, ratio: '0.9', numerator: 450, measured_at: '2026-11-01T02:00:00Z' },
+    { ...first, dataset_id: '합성 세트 S2', document_version_id: null, measured_at: '2026-11-02T02:00:00Z' },
+  ]
+  renderApp('/validation', 'u-p1', server)
+
+  const s1 = await screen.findByRole('region', { name: '합성 세트 S1' })
+  expect(within(s1).getByRole('link', { name: '측정한 파일 열기' }).getAttribute('href')).toBe(`/versions/${first.document_version_id}/recognition`)
+  const history = within(s1).getAllByRole('rowheader', { name: '인식률' }).map((cell) => cell.closest('tr')!)
+  expect(history).toHaveLength(2)
+  expect(within(history[0]).getByText('96.0%')).toBeTruthy()
+  expect(within(history[1]).getByText('90.0%')).toBeTruthy()
+
+  const s2 = screen.getByRole('region', { name: '합성 세트 S2' })
+  expect(within(s2).getByText('파일 미연결')).toBeTruthy()
+})
+
 test('조직 담당자가 경영기획 화면 주소로 들어오면 막는다', async () => {
   renderApp('/aggregates', 'u-a1')
 
@@ -801,6 +822,19 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
   // 다른 화면도 새로 고치지 않고 바뀐 배정을 안다.
   fireEvent.click(screen.getByRole('link', { name: '제출 현황' }))
   expect(await screen.findByText('정 담당자D1 · 부 담당자D2 · 부 신규 사용자1')).toBeTruthy()
+})
+
+test('경영기획을 고르면 담당 조직을 고를 수 없다', async () => {
+  renderApp('/users')
+  fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
+
+  fireEvent.click(screen.getByRole('radio', { name: '경영기획' }))
+
+  expect(screen.getByLabelText('담당 조직 추가').matches(':disabled')).toBe(true)
+  expect(screen.getByText('경영기획은 전체 조직을 보므로 담당 조직을 지정하지 않습니다.')).toBeTruthy()
+
+  fireEvent.click(screen.getByLabelText('조직 담당자'))
+  expect(screen.getByLabelText('담당 조직 추가').matches(':disabled')).toBe(false)
 })
 
 test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진다', async () => {

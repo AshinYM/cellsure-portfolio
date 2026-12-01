@@ -37,6 +37,14 @@ export function monthsOf(values: Array<{ period_month: string }>): string[] {
   return [...new Set(values.map((v) => v.period_month))].sort()
 }
 
+/** 고른 계정에 승인분·조정·합계 중 하나라도 있는 달. 회차 범위 전체(앞뒤 빈 달 포함)를 다 늘어놓지 않으려고 쓴다. */
+export function monthsWithAmounts(values: AggregateValue[], account: string): string[] {
+  return monthsOf(values).filter((month) => {
+    const value = pick(values, account, month)
+    return value != null && (value.approved_amount != null || value.adjustment_amount != null || value.total_amount != null)
+  })
+}
+
 /** 값 유형이 없는 이전 응답의 계정 금액은 추정이다. */
 export function pick<T extends { period_month: string; account_key: string | null; value_type?: string | null }>(
   values: T[], account: string, month: string, type: string = VALUE_TYPE.ESTIMATE,

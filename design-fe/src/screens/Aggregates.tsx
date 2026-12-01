@@ -10,7 +10,7 @@ import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../compo
 import { Progress, StackBar, Stat, Stats } from '../components/viz'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
 import { AggregateSheet, usedNote } from './AggregateSheet'
-import { AccountSelect, accountsOf, defaultAccount, monthsOf, orgEstimate, pick } from './aggregateShared'
+import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts, orgEstimate, pick } from './aggregateShared'
 
 type Loaded = { aggregate: AggregateView; adjustments: Adjustment[]; consolidated: ConsolidatedAggregate; submissions: Submission[] }
 
@@ -41,7 +41,7 @@ function Composition({ data, account }: { data: Loaded; account: string }) {
   })
   return (
     <dl className="composition">
-      {monthsOf(aggregate.values).map((month) => {
+      {monthsWithAmounts(aggregate.values, account).map((month) => {
         const value = pick(aggregate.values, account, month)
         return (
           <div key={month} style={{ display: 'contents' }}>

@@ -7,7 +7,7 @@ import { Grid } from '../components/Grid'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
 import { parseAddress } from '../domain/grid'
 import { tableToGridModel, type TableCell, type TableRow } from '../domain/sheet'
-import { adjustmentOf, monthsOf, orgEstimate, pick } from './aggregateShared'
+import { adjustmentOf, monthsWithAmounts, orgEstimate, pick } from './aggregateShared'
 
 type Used = AggregateView['used_versions'][number]
 /** 격자 한 줄이 무엇인지(수식 입력줄에서 원장 링크를 걸 때 쓴다) */
@@ -32,7 +32,8 @@ type SheetInput = { aggregate: AggregateView; submissions: Submission[]; account
 
 /** 전사 집계를 시트 한 장으로: 조직 줄 다음에 합계·조정·조정 후 추정 줄. 열은 조직 | 월… | 사용 버전 | 비고. */
 function buildSheet({ aggregate, submissions, account, orgName }: SheetInput) {
-  const months = monthsOf(aggregate.values)
+  // 고른 계정에 금액이 있는 달만 열로 둔다(회차 범위의 빈 달은 뺀다).
+  const months = monthsWithAmounts(aggregate.values, account)
   const typed = aggregate.values.some(({ value_type }) => value_type !== undefined)
   const adjustment = (month: string) => typed ? adjustmentOf(aggregate.values, month) : pick(aggregate.values, account, month)?.adjustment_amount
   const orgRows: TableRow[] = aggregate.used_versions.map((used) => ({

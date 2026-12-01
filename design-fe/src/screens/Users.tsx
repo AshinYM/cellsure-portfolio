@@ -38,7 +38,7 @@ function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selecte
 }
 
 /** 담당 조직 추가·해제와 책임 정·부. 해제한 배정은 지우지 않고 비활성으로 보낸다(API-AUTH-05). */
-function OrgAssignments({ drafts, onChange }: { drafts: Draft[]; onChange: (next: Draft[]) => void }) {
+function OrgAssignments({ drafts, onChange, isLocked }: { drafts: Draft[]; onChange: (next: Draft[]) => void; isLocked: boolean }) {
   const { organizations, orgName } = useSession()
   const active = drafts.filter((d) => d.active)
   const addable = organizations.filter((o) => !active.some((d) => d.organizationId === o.organization_id))
@@ -51,8 +51,9 @@ function OrgAssignments({ drafts, onChange }: { drafts: Draft[]; onChange: (next
     setAdding('')
   }
   return (
-    <fieldset className="field" style={FIELDSET_STYLE}>
+    <fieldset className="field" style={FIELDSET_STYLE} disabled={isLocked}>
       <legend className="label" style={LEGEND_STYLE}>담당 조직</legend>
+      {isLocked && <p className="hint">경영기획은 전체 조직을 보므로 담당 조직을 지정하지 않습니다.</p>}
       {active.length === 0 && <p className="muted">지정된 조직이 없습니다.</p>}
       {active.map((draft) => (
         <div key={draft.organizationId} className="row-actions" style={{ marginBottom: 6 }}>
@@ -103,7 +104,7 @@ function AssignmentForm({ identity, reload }: { identity: Identity; reload: () =
         </div>
         <span className="hint">경영기획은 전체 조직을 봅니다. 조직 담당자는 담당 조직의 자료만 봅니다.</span>
       </fieldset>
-      <OrgAssignments drafts={drafts} onChange={setDrafts} />
+      <OrgAssignments drafts={drafts} onChange={setDrafts} isLocked={role === ROLE.PLANNING} />
       {save.error && <p className="form-error" role="alert">{save.error}</p>}
       <button type="submit" className="btn primary" disabled={save.busy || !ROLES.some((value) => value === role)}>{save.busy ? '저장하는 중…' : '역할·조직 저장'}</button>
     </form>
