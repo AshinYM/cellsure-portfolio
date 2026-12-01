@@ -1,0 +1,146 @@
+[
+  {
+    "case_id": "P3B-H01",
+    "expected_basis_type": "FACT_CONTRACT",
+    "expected_is_fact": true,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H02",
+    "expected_basis_type": "ASSUMPTION_MACRO",
+    "expected_is_fact": false,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H03",
+    "expected_basis_type": "ASSUMPTION_DEMAND",
+    "expected_is_fact": false,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H04",
+    "expected_basis_type": "FACT_FIXED_COST",
+    "expected_is_fact": true,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H05",
+    "expected_basis_type": "ASSUMPTION_PRICE",
+    "expected_is_fact": false,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H06",
+    "expected_basis_type": "FACT_CALENDAR",
+    "expected_is_fact": true,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H07",
+    "expected_basis_type": "ASSUMPTION_COST",
+    "expected_is_fact": false,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H08",
+    "expected_basis_type": "ASSUMPTION_DEMAND",
+    "expected_is_fact": false,
+    "category": "negation"
+  },
+  {
+    "case_id": "P3B-H09",
+    "expected_basis_type": "FACT_CONTRACT",
+    "expected_is_fact": true,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H10",
+    "expected_basis_type": "ASSUMPTION_COST",
+    "expected_is_fact": false,
+    "category": "negation"
+  },
+  {
+    "case_id": "P3B-H11",
+    "expected_basis_type": "FACT_FIXED_COST",
+    "expected_is_fact": true,
+    "category": "fact_without_rule_keyword"
+  },
+  {
+    "case_id": "P3B-H12",
+    "expected_basis_type": "ASSUMPTION_MACRO",
+    "expected_is_fact": false,
+    "category": "subtype_by_definition"
+  },
+  {
+    "case_id": "P3B-H13",
+    "expected_basis_type": "ASSUMPTION_DEMAND",
+    "expected_is_fact": false,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H14",
+    "expected_basis_type": "FACT_CALENDAR",
+    "expected_is_fact": true,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H15",
+    "expected_basis_type": "ASSUMPTION_PRICE",
+    "expected_is_fact": false,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H16",
+    "expected_basis_type": "FACT_CONTRACT",
+    "expected_is_fact": true,
+    "category": "fact_without_rule_keyword"
+  },
+  {
+    "case_id": "P3B-H17",
+    "expected_basis_type": "ASSUMPTION_COST",
+    "expected_is_fact": false,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H18",
+    "expected_basis_type": "FACT_FIXED_COST",
+    "expected_is_fact": true,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H19",
+    "expected_basis_type": "ASSUMPTION_MACRO",
+    "expected_is_fact": false,
+    "category": "subtype_by_definition"
+  },
+  {
+    "case_id": "P3B-H20",
+    "expected_basis_type": "FACT_CALENDAR",
+    "expected_is_fact": true,
+    "category": "subtype_by_definition"
+  },
+  {
+    "case_id": "P3B-H21",
+    "expected_basis_type": "ASSUMPTION_DEMAND",
+    "expected_is_fact": false,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H22",
+    "expected_basis_type": "ASSUMPTION_PRICE",
+    "expected_is_fact": false,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H23",
+    "expected_basis_type": "FACT_CONTRACT",
+    "expected_is_fact": true,
+    "category": "clear"
+  },
+  {
+    "case_id": "P3B-H24",
+    "expected_basis_type": "ASSUMPTION_COST",
+    "expected_is_fact": false,
+    "category": "clear"
+  }
+]
