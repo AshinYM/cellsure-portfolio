@@ -23,9 +23,9 @@ test('검증 지표의 미연결 양식과 실행을 구분한다', async () => 
   const server = installMockServer()
   server.db.metrics = [{ ...server.db.metrics[0], metric_name: 'read_accuracy', template_id: null, mlflow_run_id: null, document_version_id: null }]
   renderApp('/validation', 'u-p1', server)
-  const row = (await screen.findByRole('rowheader', { name: '판독 정확도' })).closest('tr')!
-  expect(within(row).getByText('미연결')).toBeTruthy()
-  expect(row.querySelector('td.mono')?.textContent).toBe('—')
+  const group = await screen.findByRole('region', { name: '합성 세트 S1' })
+  expect(within(group).getByText('양식 미연결')).toBeTruthy()
+  expect(within(group).getByText('파일 미연결')).toBeTruthy()
 })
 
 test('경영기획은 회차 요약에서 검토 요청과 미제출 건을 바로 연다', async () => {
@@ -129,4 +129,47 @@ test('시나리오 비교는 값 유형이 있는 응답에서 계정 없는 Con
   } finally {
     spy.mockRestore()
   }
+})
+
+test('시나리오 비교는 한쪽 조직별 금액이 없으면 저장 버전과 전사 차이를 표시한다', async () => {
+  const server = installMockServer()
+  const [left, right] = server.db.scenarios
+  const { organization_values: _details, ...aggregate } = left.aggregate
+  server.db.scenarios = [{ ...left, aggregate }, right]
+  renderApp('/scenarios', 'u-p1', server)
+  await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
+  fireEvent.change(screen.getByLabelText('계정'), { target: { value: '외주용역비' } })
+  fireEvent.click(screen.getByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
+  fireEvent.click(screen.getByLabelText('S2 11-08 시점(예시) 비교에 넣기'))
+
+  expect(await screen.findByText('S1 11-07 시점(예시)의 조직별 금액이 제공되지 않습니다.')).toBeTruthy()
+  const table = within(screen.getByRole('table', { name: '두 시나리오 조직별 비교' }))
+  const row = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!)
+  expect(row('ORG-C').getAllByRole('cell').slice(0, 5).map((cell) => cell.textContent)).toEqual(['v1', 'v2', '—', '340', '—'])
+  expect(row('조직 승인분 합계').getByText('+40')).toBeTruthy()
+})
+
+test('조직별 시나리오 차이는 과거 계정의 큰 십진 금액과 한쪽에만 있는 월을 비교한다', async () => {
+  const server = installMockServer()
+  const account_key = '과거매출'
+  const value_type = 'ESTIMATE' as const
+  server.db.scenarios = server.db.scenarios.map((view, index) => {
+    const periods = index === 0 ? [['2026-04', '9007199254740992.1'], ['2026-05', '12']] : [['2026-04-01', '9007199254740992.3']]
+    return { ...view, aggregate: {
+      ...view.aggregate,
+      values: periods.map(([period_month, approved_amount]) => ({ period_month, approved_amount, account_key, value_type, adjustment_amount: null, total_amount: approved_amount })),
+      organization_values: periods.map(([period_month, approved_amount]) => ({ ledger_id: 'led-a', period_month, account_key, value_type, approved_amount })),
+    } }
+  })
+  renderApp('/scenarios', 'u-p1', server)
+  fireEvent.click(await screen.findByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
+  fireEvent.click(screen.getByLabelText('S2 11-08 시점(예시) 비교에 넣기'))
+  const table = within(await screen.findByRole('table', { name: '두 시나리오 조직별 비교' }))
+
+  fireEvent.change(screen.getByLabelText('계정'), { target: { value: account_key } })
+  expect(table.getAllByRole('columnheader', { name: '2026-04' })).toHaveLength(1)
+  const row = within(table.getByRole('rowheader', { name: 'ORG-A' }).closest('tr')!)
+  expect(row.getAllByRole('cell').slice(2).map((cell) => cell.textContent)).toEqual([
+    '9,007,199,254,740,992.1', '9,007,199,254,740,992.3', '+0.2', '12', '—', '−12',
+  ])
 })

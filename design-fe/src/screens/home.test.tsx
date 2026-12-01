@@ -17,7 +17,7 @@ function withReviewRequest() {
   return server
 }
 
-test('경영기획 홈은 계정별 월별 집계를 먼저 보여 주고 금액 기준월을 바꿀 수 있다', async () => {
+test('경영기획 홈은 요약 지표 아래 계정별 월별 집계를 보여 주고 금액 기준월을 바꿀 수 있다', async () => {
   renderApp('/')
   const summary = await screen.findByRole('table', { name: '계정별 전사 추정' })
   expect(location()).toBe('/home')
@@ -28,7 +28,7 @@ test('경영기획 홈은 계정별 월별 집계를 먼저 보여 주고 금액
   fireEvent.change(month, { target: { value: '2026-04-01' } })
   const account = within(summary).getByRole('rowheader', { name: '외주용역비' }).closest('tr')!
   expect(within(account).getByText('640')).toBeTruthy()
-  expect(screen.getAllByRole('table')[0]).toBe(summary)
+  expect(screen.getByRole('group', { name: '승인 추정' }).compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('기준월 화살표는 제공된 월 사이에서만 이동하며 금액을 바로 갱신한다', async () => {
@@ -115,6 +115,53 @@ test('승인본의 계획·실적·추정은 한 계정에서 비교하고 전�
   } finally {
     response.mockRestore()
   }
+})
+
+test('오버뷰는 선택한 계정의 기준월과 누적 지표, 조직별 브리지, 월별 막대를 함께 갱신한다', async () => {
+  const aggregates = api.aggregates
+  const response = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => {
+    const aggregate = await aggregates(id)
+    const organization_values = [
+      { ledger_id: 'led-a', period_month: '2026-04', account_key: '제품매출', value_type: 'PLAN', approved_amount: '100' },
+      { ledger_id: 'led-a', period_month: '2026-04', account_key: '제품매출', value_type: 'ESTIMATE', approved_amount: '110' },
+      { ledger_id: 'led-a', period_month: '2026-05', account_key: '제품매출', value_type: 'PLAN', approved_amount: '200' },
+      { ledger_id: 'led-a', period_month: '2026-05', account_key: '제품매출', value_type: 'ESTIMATE', approved_amount: '230' },
+      { ledger_id: 'led-b', period_month: '2026-05', account_key: '판촉비', value_type: 'ESTIMATE', approved_amount: '50' },
+    ] as const
+    const values = organization_values.map((row) => ({ ...row, adjustment_amount: null, total_amount: row.approved_amount }))
+    return { ...aggregate, values, organization_values: [...organization_values] }
+  })
+  try {
+    renderApp('/home')
+    const account = await screen.findByRole('combobox', { name: '계정' })
+    expect(within(screen.getByRole('group', { name: '승인 추정' })).getByText('230')).toBeTruthy()
+    expect(within(screen.getByRole('group', { name: '계획 대비 차이' })).getByText('+30')).toBeTruthy()
+    expect(within(screen.getByRole('group', { name: '누적 계획' })).getByText('300')).toBeTruthy()
+    expect(within(screen.getByRole('group', { name: '누적 승인 추정' })).getByText('340')).toBeTruthy()
+    expect(screen.getByRole('img', { name: /제품매출.*계획 합계 → 기준월 승인 추정/ })).toBeTruthy()
+    const bridge = screen.getByRole('table', { name: '워터폴 금액 (천원)' })
+    expect(within(bridge).getByRole('columnheader', { name: 'ORG-A' })).toBeTruthy()
+    expect(within(bridge).getByRole('cell', { name: '+30' })).toBeTruthy()
+    const bars = screen.getByRole('table', { name: '월별 계획과 승인 추정 금액 (천원)' })
+    expect(within(bars).getByRole('columnheader', { name: '5월', current: true })).toBeTruthy()
+
+    fireEvent.change(screen.getByRole('combobox', { name: '금액 기준월' }), { target: { value: '2026-04-01' } })
+    expect(within(bars).getByRole('columnheader', { name: '4월', current: true })).toBeTruthy()
+    expect(within(screen.getByRole('group', { name: '누적 승인 추정' })).getByText('110')).toBeTruthy()
+    fireEvent.change(account, { target: { value: '판촉비' } })
+    expect(screen.getByText('조직별로 비교할 수 있는 승인 금액이 없습니다.')).toBeTruthy()
+    expect(screen.getByRole('img', { name: /판촉비.*월별 계획과 승인 추정/ })).toBeTruthy()
+    expect(within(bars).queryByRole('cell', { name: '230' })).toBeNull()
+  } finally {
+    response.mockRestore()
+  }
+})
+
+test('조직별 계획이 없는 목 응답은 워터폴의 직전월 비교 기준을 제목에 표시한다', async () => {
+  renderApp('/home')
+
+  expect(await screen.findByRole('img', { name: /직전월 승인 추정 → 기준월 승인 추정/ })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: '직전월 승인 추정 → 기준월 승인 추정' })).toBeTruthy()
 })
 
 test('검토 큐에 들어오면 제출 검토 목록에서 제출 버전으로 이동할 수 있다', async () => {

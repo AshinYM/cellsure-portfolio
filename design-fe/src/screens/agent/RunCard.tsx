@@ -13,7 +13,7 @@ const RUN_TONE: Record<AgentRunStatus, StatusTone> = { PENDING: 'pending', RUNNI
 const STOP_POLLING_STATUSES = [401, 403, 404]
 
 /** 끝나지 않은 실행을 2초마다 읽어 갱신한다. 새로 고침으로 돌아와도 이어서 따라간다. */
-function useRunPolling(initial: AgentRun): { run: AgentRun; pollError: string | null } {
+export function useRunPolling(initial: AgentRun): { run: AgentRun; pollError: string | null } {
   const [run, setRun] = useState(initial)
   const [pollError, setPollError] = useState<string | null>(null)
   useEffect(() => {
