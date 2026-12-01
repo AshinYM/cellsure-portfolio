@@ -32,13 +32,13 @@ DB는 `127.0.0.1:15432`에서 실행됩니다. 작업 후 `python3 infra/dev/man
 
 ## 현재 구현 범위와 검증 방법
 
-2026-11-25 기준입니다. 핵심 FE·BE 코드와 캠퍼스 롤아웃은 확인했으며, 최초 등록과 운영 전체 사이클은 별도 검증으로 기록합니다.
+2026-11-26 기준입니다. 캠퍼스 Flyway V1~V3 적용과 리마인드 스케줄러 배포를 확인했습니다(#382·393). 실제 캠퍼스 초기 등록, 조건 충족 리마인드 기록, 운영 전체 사이클(CELL-170)은 검증이 남았습니다.
 
 | 영역 | 저장소에 있는 구현 | 검증 방법과 남은 범위 |
 | --- | --- | --- |
-| 프론트 | MVP 화면·읽기 전용 격자·실제 백엔드 연결, 테스트용 목 API | `design-fe/`에서 `npm run test:ci`, `npm run build`. 캠퍼스 전체 사이클 확인은 CELL-170(11/25 미착수) |
-| 백엔드 | 첨부1 양식 해석, 버전·갭·소명·검토·알림·권한 API, DB 마이그레이션 | `be/cellsure/`에서 `./gradlew test`. DB 접속 설정 필요, 실제 업로드·저장소·외부 인증·메일 연동은 별도 확인 |
-| AI/Data | 합성 샘플·정답표 생성, 천원 기준 임계 로더 | `python3 -m unittest discover -s ai-data/tests`. 템플릿을 읽는 생성·대조는 자료별 허용 범위 확인 필요 |
+| 프론트 | MVP 화면·읽기 전용 격자·실제 백엔드 연결, 테스트용 목 API | `design-fe/`에서 `npm run test:ci`, `npm run build`. 시나리오 Contingency·Ping 안내 수정은 frontend에 병합(#378). UI-13 조직별 금액 연동(#379)과 리마인드 설정 화면 수정(#397, CELL-204)도 frontend에 병합 |
+| 백엔드 | 첨부1 양식 해석, 버전·갭·소명·검토·알림·권한 API, DB 마이그레이션 | `be/cellsure/`에서 `./gradlew test`. UI-13 조직별 금액 API는 main 병합(#386·388). Agent 제안 API 시제품 계약을 확인했으며 UI-16 연결과 운영 채택은 미결(CELL-200) |
+| AI/Data | 공통 합성 샘플·정답표·임계 로더, 업무 자동화(A2A·MCP) 및 분석(RAG) 트랙(#394) | `python3 -m unittest discover -s ai-data/tests`. 템플릿을 읽는 생성·대조는 자료별 허용 범위 확인 필요 |
 | CI | 백엔드 테스트·JAR·컨테이너 빌드, 프론트 테스트·빌드, 인프라 검사 | 경로가 맞는 PR·`main` push 또는 수동 실행. 실행별 결과는 해당 Actions run 확인 |
 
 문서의 최신 정책과 남은 미결은 [개발문서 정렬 기록](docs/개발문서/README.md)을 확인합니다. AI/Data 최신 결정은 공통 문서에 반영했고, 파트 문서 본문은 [AI/Data 문서 PR #99](https://github.com/SKALA4-YS/CELLSURE/pull/99)로 분리했습니다. 파트의 main 통합·산출물 생성 완료와는 구분합니다. 파트 통합 브랜치의 추가 구현은 해당 브랜치의 README·PR을 확인합니다. 실제 API를 연결한 MVP 시연 흐름과 EKS의 현재 배포 상태는 별도 점검 대상입니다.
@@ -69,7 +69,7 @@ DB는 `127.0.0.1:15432`에서 실행됩니다. 작업 후 `python3 infra/dev/man
 
 ## 협업 규칙
 
-[파트별 브랜치 안내](docs/branch-workflow.md)에 따라 프론트·AI/Data·백엔드는 작업 브랜치 → 파트 통합 브랜치(`frontend`·`ai-data`·`backend`) → `main` 순서로 PR을 작성합니다. 인프라는 기존 작업 브랜치 → `main` 방식을 유지합니다. 리뷰·보안 기준은 [협업 방법](CONTRIBUTING.md)을 따릅니다.
+[파트별 브랜치 안내](docs/branch-workflow.md)에 따라 프론트·AI/Data·백엔드·모바일은 작업 브랜치 → 파트 통합 브랜치(`frontend`·`ai-data`·`backend`·`mobile`) → `main` 순서로 PR을 작성합니다. 인프라 작업 브랜치의 PR 대상은 `main`입니다. 리뷰·보안 기준은 [협업 방법](CONTRIBUTING.md)을 따릅니다.
 
 커밋 전 [Git 커밋 컨벤션](docs/git-commit-convention.md)을 확인합니다.
 

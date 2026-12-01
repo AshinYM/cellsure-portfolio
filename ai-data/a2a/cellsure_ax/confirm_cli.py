@@ -15,6 +15,7 @@ import sys
 
 from . import pending
 from .cellsure_api import ApiError, CellSureApi
+from .proposal_events import is_closed
 
 
 def main():
@@ -50,7 +51,8 @@ def main():
             notify(out)
         elif out["kind"] == "REVIEW_DECISION" and out["final_payload"]["decision"] == "REJECT":
             notify_rejected(out)
-        elif out["kind"] == "AGGREGATE_DECISION" and out["final_payload"]["decision"] == "HOLD":
+        elif out["kind"] == "AGGREGATE_DECISION" and out["final_payload"]["decision"] == "HOLD" \
+                and not is_closed(out["result"] or {}):   # 집계 확정(CONFIRM)은 회차를 마감하므로 알릴 부서가 없다
             notify_hold(out)
 
 
@@ -79,7 +81,7 @@ def notify_hold(action):
     """화이트보드 4: 집계 보류가 확정되면 막는 대상 부서 Agent마다 A2A로 알린다."""
     from .planner_notify import notify_aggregate_hold
     try:
-        # 제안할 때 계산한 대상. BE 확정은 대상을 다시 계산하지 않는다(BE에 집계 확정 API가 없다, CELL-200)
+        # 제안할 때 계산한 대상. BE 확정은 보류 대상을 다시 계산하지 않는다(보류는 기록만, CELL-200)
         blockers = (action["result"] or {}).get("blockers_at_confirm") or action["final_payload"].get("blockers") or []
         sent, skipped = notify_aggregate_hold(action["final_payload"]["collection_cycle_id"], blockers)
         for x in sent:

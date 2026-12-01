@@ -31,7 +31,8 @@ needs_followup=True를 반환한다. normalized_cause에는 원인을 특정할 
 followup_reason에 어떤 근거가 빠졌는지 적는다. needs_followup=False이면 followup_reason은 null이다.
 """.strip()
 
-DEFAULT_DISTANCE_THRESHOLD = 0.55
+DEFAULT_DISTANCE_THRESHOLD = 0.45
+DEFAULT_MEAN_CENTER = False
 MIN_VECTOR_NORM = 1e-12
 MAX_COMMON_ORG_SHARE = Decimal("0.75")
 
@@ -52,19 +53,23 @@ def tag_explanations(
     taggings: list[TaggingResult] = []
     for start in range(0, len(docs), batch_size):
         batch = docs[start:start + batch_size]
-        # 금액·수치(gap_amount 등)와 계정 코드(account_code)는 프롬프트에 넣지 않는다. 시트 구분(sheet_type)만 문맥으로 전달한다.
+        temp_to_orig = {f"DOC_{idx:02d}": doc.doc_id for idx, doc in enumerate(batch, start=start + 1)}
+        # 금액·수치(gap_amount 등), 계정 코드(account_code), 원본 doc_id는 프롬프트에 넣지 않고 임시 ID(DOC_01..)로 치환한다.
         prompt = json.dumps([
             {
-                "doc_id": doc.doc_id, "text": doc.text, "org_name": doc.metadata.org_name,
+                "doc_id": temp_id, "text": doc.text, "org_name": doc.metadata.org_name,
                 "sheet_type": doc.metadata.sheet_type.value,
             }
-            for doc in batch
+            for temp_id, doc in zip(temp_to_orig, batch, strict=True)
         ], ensure_ascii=False)
         response = llm_client.call_structured(prompt, _TaggingBatch, system_prompt=TAGGING_SYSTEM_PROMPT)
         by_id = {tagging.doc_id: tagging for tagging in response.items}
-        if len(response.items) != len(batch) or by_id.keys() != {doc.doc_id for doc in batch}:
+        if len(response.items) != len(batch) or by_id.keys() != set(temp_to_orig):
             raise ValueError("태깅 결과의 doc_id가 입력과 일대일로 일치해야 합니다")
-        taggings.extend(by_id[doc.doc_id] for doc in batch)
+        taggings.extend(
+            by_id[temp_id].model_copy(update={"doc_id": orig_id})
+            for temp_id, orig_id in temp_to_orig.items()
+        )
     return taggings
 
 
@@ -161,8 +166,8 @@ def _summarize_group(
 
 def cluster_reasons(
     docs: Sequence[ExplanationDoc], taggings: Sequence[TaggingResult], embeddings: Sequence[Sequence[float]],
-    *, distance_threshold: float | None = None, org_parent_map: Mapping[str, str] | None = None,
-    mean_center: bool = True,
+    *, distance_threshold: float | None = DEFAULT_DISTANCE_THRESHOLD, org_parent_map: Mapping[str, str] | None = None,
+    mean_center: bool = DEFAULT_MEAN_CENTER,
 ) -> list[ClusterGroup]:
     if not len(docs) == len(taggings) == len(embeddings):
         raise ValueError("문서, 태깅, 임베딩의 길이가 일치해야 합니다")
@@ -201,8 +206,8 @@ def cluster_reasons(
 
 def run_tagging_and_clustering(
     docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, vector_store: ReasonVectorStore | None = None,
-    distance_threshold: float | None = None, org_parent_map: Mapping[str, str] | None = None,
-    mean_center: bool = True,
+    distance_threshold: float | None = DEFAULT_DISTANCE_THRESHOLD, org_parent_map: Mapping[str, str] | None = None,
+    mean_center: bool = DEFAULT_MEAN_CENTER,
 ) -> tuple[list[TaggingResult], list[ClusterGroup]]:
     if len(docs) == 0:
         return [], []

@@ -11,6 +11,7 @@ import re
 import subprocess
 import tempfile
 import time
+from contextlib import contextmanager
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -215,18 +216,18 @@ def smoke_test():
             time.sleep(5)
 
 
-def deploy(config, sha):
-    if not re.fullmatch(COMMIT_PATTERN, sha):
-        raise ValueError('A full Git commit SHA is required.')
-    if (os.environ.get('GITHUB_EVENT_NAME'), os.environ.get('GITHUB_REPOSITORY'),
-            os.environ.get('GITHUB_REF')) != ('push', REPOSITORY, 'refs/heads/main'):
-        raise ValueError('Deployment requires a main push in the registered repository.')
+def verify_checkout_and_account(config, sha):
     if run('git', 'rev-parse', 'HEAD').strip() != sha:
         raise ValueError('The checkout and workflow SHAs must match.')
     caller_account = run('aws', 'sts', 'get-caller-identity', '--query', 'Account', '--output', 'text',
                          '--region', config['region']).strip()
     if caller_account != config['awsAccountId']:
         raise RuntimeError('AWS caller account does not match the campus deployment configuration.')
+
+
+@contextmanager
+def ecr_session(config):
+    """Give this job its own registry credentials and kubeconfig without invoking the native keychain."""
     docker_host = active_docker_host()
     with tempfile.TemporaryDirectory(prefix='cellsure-campus-') as temporary:
         os.environ.pop('DOCKER_CONTEXT', None)
@@ -237,11 +238,25 @@ def deploy(config, sha):
         if not password:
             raise RuntimeError('ECR did not return a registry password.')
         auth = base64.b64encode(f'AWS:{password}'.encode()).decode('ascii')
-        # Give this job its own registry credentials without invoking the native keychain.
         docker_config = Path(temporary) / 'config.json'
         with docker_config.open('w') as file:
             json.dump({'auths': {registry(config): {'auth': auth}}}, file)
         docker_config.chmod(0o600)
+        yield
+
+
+def require_event(event, description):
+    if (os.environ.get('GITHUB_EVENT_NAME'), os.environ.get('GITHUB_REPOSITORY'),
+            os.environ.get('GITHUB_REF')) != (event, REPOSITORY, 'refs/heads/main'):
+        raise ValueError(f'{description} in the registered repository.')
+
+
+def deploy(config, sha):
+    if not re.fullmatch(COMMIT_PATTERN, sha):
+        raise ValueError('A full Git commit SHA is required.')
+    require_event('push', 'Deployment requires a main push')
+    verify_checkout_and_account(config, sha)
+    with ecr_session(config):
         images = {service: publish_image(config, service, sha) for service in SERVICES}
         run('aws', 'eks', 'update-kubeconfig', '--name', config['eksCluster'], '--region', config['region'])
         rollout(config, images, sha)
@@ -250,9 +265,23 @@ def deploy(config, sha):
         output.write(f'### CellSure production · `{sha}`\n\n{summary}\n\nFE/BE rollout, /healthz and API 401 verified.\n')
 
 
+def publish_ax(config, sha):
+    """CELL-211: publish the AX image (built as cellsure-ax:campus) as ax-<sha>. No Kubernetes change."""
+    if not re.fullmatch(COMMIT_PATTERN, sha):
+        raise ValueError('A full Git commit SHA is required.')
+    require_event('workflow_dispatch', 'AX publishing requires a manual run on main')
+    verify_checkout_and_account(config, sha)
+    with ecr_session(config):
+        image = publish_image(config, 'ax', sha)
+    with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+        output.write(f'### CellSure AX image · `{sha}`\n\n- `{image.split("/", 1)[1]}`\n\n'
+                     'Published only. Set this digest in infra/k8s/product/ax before applying.\n')
+    return image
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('prepare', 'deploy'))
+    parser.add_argument('mode', choices=('prepare', 'deploy', 'publish-ax'))
     args = parser.parse_args()
     config = {}
     try:
@@ -260,8 +289,10 @@ def main():
         if args.mode == 'prepare':
             with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
                 output.write(f'role_arn={config["roleArn"]}\n')
-        else:
+        elif args.mode == 'deploy':
             deploy(config, os.environ['GITHUB_SHA'])
+        else:
+            publish_ax(config, os.environ['GITHUB_SHA'])
     except (KeyError, ValueError, RuntimeError, OSError) as error:
         message = str(error)
         for value in (config.get('awsAccountId'), config.get('roleArn'), *config.get('classroomCidr', [])):

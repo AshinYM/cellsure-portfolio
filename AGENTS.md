@@ -16,14 +16,14 @@
 
 ## 1. 작업 시작 전에 읽을 것
 
-1. 맡은 작업과 현재 브랜치를 확인하고, 9장 표에 따라 기준 브랜치와 PR 대상을 정합니다. 프론트는 `frontend`, 백엔드는 `backend`, AI/Data 공통은 `ai-data`, 분석 트랙은 `ai-analysis`, 업무 자동화 트랙은 `ai-a2a`, 인프라·공통 운영 문서는 `main`입니다.
+1. 맡은 작업과 현재 브랜치를 확인하고, 9장 표에 따라 기준 브랜치와 PR 대상을 정합니다. 프론트는 `frontend`, 백엔드는 `backend`, AI/Data 공통은 `ai-data`, 분석 트랙은 `ai-analysis`, 업무 자동화 트랙은 `ai-a2a`, 모바일은 `mobile`, 인프라·공통 운영 문서는 `main`입니다.
 2. `git config core.hooksPath`가 `.githooks`인지 확인합니다. 아니면 사람에게 `git config core.hooksPath .githooks` 실행을 요청합니다(9장).
 3. `python3 .githooks/check-sync`를 실행해 `origin/main`, 파트 기준 브랜치, 원격 작업 브랜치의 상태를 확인합니다. 파트는 통합 브랜치명 또는 `feat/CELL-번호-frontend-작업명`처럼 파트가 들어간 작업 브랜치명에서 읽습니다. 규칙 밖 이름이면 파트 기준이 자동 선택되지 않으므로 해당 파트와도 별도로 비교합니다. 원격에 로컬에 없는 변경이 있으면 **그 응답에서 다른 작업(파일 읽기 포함)을 하지 말고 질문 하나만 하고 멈춥니다.** 로컬만 앞선 경우·미커밋 변경·내용이 같은 병합 또는 squash 커밋 차이만으로는 묻지 않습니다. 조회 실패는 확인하지 못한 사실을 알리되 차단하지 않으며, 최신이라고 기록하지 않습니다.
    - 질문: 경고 내용을 그대로 보여 주고 "맞추고 진행 / 이대로 진행" 중 고르게 합니다. Claude Code는 질문 도구(AskUserQuestion)에 header `동기화`를 붙여 묻습니다.
    - "맞추고 진행"을 고르면 **선택한 기준 브랜치와 이력 상태에 맞는 명령**을 에이전트가 실행합니다. 파트 작업 브랜치에 `origin/main`을 무조건 rebase·merge하지 않습니다. 개인 작업 브랜치는 해당 파트 또는 트랙의 최신 변경을 반영하고, `main`의 공통 변경은 9장의 동기화 PR 경로로 반영합니다. 공유·이미 push한 브랜치에는 임의 rebase·강제 push를 하지 않습니다. 커밋하지 않은 변경이 있으면 미추적 파일도 별도 백업 등으로 보존한 뒤 맞추고 복원합니다. 충돌이 나면 멈추고 사람에게 알립니다. 사람이 고르기 전에는 pull·rebase·merge하지 않습니다(4장 "이력 재작성").
    - "이대로 진행"을 고르면 맞추지 않고 작업하고, 인계서에 그 사실을 적습니다.
 4. `.handoff/<현재 브랜치명>.md`가 있으면 이 파일을 먼저 읽습니다(5장).
-5. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `infra/`)를 읽습니다.
+5. [README.md](README.md)와 작업할 폴더의 README(`be/`, `ai-data/`, `design-fe/`, `mobile/`, `infra/`)를 읽습니다.
 6. [개발문서 README](docs/개발문서/README.md)의 읽는 순서대로 맡은 작업의 요구사항 ID를 찾습니다.
 
 Claude Code는 `.claude/settings.json`의 SessionStart 훅으로 시작·재개·새 대화(`/clear`)·압축·분기 때 3번을 확인합니다. 원격에 로컬에 없는 변경이 있으면 PreToolUse 훅이 `동기화` 질문에 답을 받을 때까지 질문 도구 말고는 모든 도구를 막습니다. 답변은 확인한 원격 ref·커밋별로 같은 세션의 재개·압축 후에도 유지되며, 원격에 새 변경이 생기면 다시 묻습니다. PreToolUse에서는 10분마다 원격을 다시 조회합니다. 조회·입력·상태 확인 실패는 알리되 도구를 막지 않습니다. 브랜치명 규칙 밖 파트의 추가 비교는 Claude Code도 직접 합니다. `--claude-gate`는 Claude Code의 `AskUserQuestion` 전용이므로 Codex(`.codex/hooks.json`)·agy 등 다른 도구는 게이트 훅을 이관·복사하지 말고, `python3 .githooks/check-sync`를 직접 실행해(또는 `SessionStart` 경고만 두고) 위 질문 규칙을 스스로 지킵니다.
@@ -35,7 +35,7 @@ Claude Code는 `.claude/settings.json`의 SessionStart 훅으로 시작·재개�
 
 ### 작업 영역 경계
 
-- 맡은 영역 폴더(`be/`, `ai-data/`, `design-fe/`, `infra/`) 안에서만 수정합니다.
+- 맡은 영역 폴더(`be/`, `ai-data/`, `design-fe/`, `mobile/`, `infra/`) 안에서만 수정합니다.
 - 다른 영역을 고쳐야 하면 먼저 사람에게 알리고, PR 본문 "영향 및 주의사항"에 그 영역과 이유를 따로 적습니다.
 - 예외: 결함 조치 기록(`docs/결함조치/<파트>.md`)은 영역 폴더 밖이지만 자기 파트 파일에 씁니다(10장).
 - DB 스키마는 `docs/개발문서/04_ERD/`를 직접 고치지 않고 BE의 마이그레이션 파일로만 바꿉니다. ERD 반영이 필요하면 PM에게 전달하고 필요시 Notion의 변경요청에 업데이트합니다.
@@ -106,9 +106,11 @@ gh api repos/SKALA4-YS/CELLSURE/actions/cache/usage
 | `backend.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `be/**`, `infra/containers/backend.Dockerfile`, `infra/scripts/build_backend.py`, `infra/scripts/tests/test_build_backend.py`, `.github/workflows/backend.yml` 변경 |
 | `frontend.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `design-fe/**`, `infra/scripts/build_frontend.py`, `.github/workflows/frontend.yml` 변경 |
 | `infra.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `infra/**`, `.github/workflows/infra.yml`, `.gitignore` 변경 |
+| `mobile.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `mobile/**`, `.github/workflows/mobile.yml` 변경 |
+| `ax-publish.yml` | 수동 실행(`workflow_dispatch`)만, `main`에서. 캠퍼스 셀프호스팅 러너에서 AX 이미지를 빌드해 ECR에 `ax-<SHA>`로 게시(쿠버네티스 변경 없음, GitHub 분 사용 없음) |
 | `hello-deploy.yml` | `chore/CELL-23-cloud-onboarding` push 중 `infra/containers/hello/**`, `.github/workflows/hello-deploy.yml` 변경 |
 
-네 워크플로 모두 `workflow_dispatch` 수동 실행을 지원합니다. `hello-deploy.yml`의 배포 job은 수동 실행도 `chore/CELL-23-cloud-onboarding` 브랜치에서만 실행됩니다. 실행 전 사용량·저장량 고지는 수동 실행에도 적용합니다.
+표의 워크플로 모두 `workflow_dispatch` 수동 실행을 지원합니다. `hello-deploy.yml`의 배포 job은 수동 실행도 `chore/CELL-23-cloud-onboarding` 브랜치에서만 실행됩니다. 실행 전 사용량·저장량 고지는 수동 실행에도 적용합니다.
 
 CI가 필요 없는 변경이면 커밋 메시지 **본문**에 `[skip ci]`를 넣을지 제안합니다(제목 50자 규칙 때문에 제목에는 넣지 않습니다).
 
@@ -208,23 +210,25 @@ ECC 공통 규칙을 요약한 것입니다. 형식·도구 설정은 각 영역
 | AI/Data 공통 (`ai-data/`) | `origin/ai-data` | `ai-data` | `ai-data → main` PR |
 | AI/Data 분석 트랙 (`ai-data/analysis/`) | `origin/ai-analysis` | `ai-analysis` | `ai-analysis → ai-data → main` PR |
 | AI/Data 업무 자동화 트랙 (`ai-data/a2a/`) | `origin/ai-a2a` | `ai-a2a` | `ai-a2a → ai-data → main` PR |
+| 모바일 (`mobile/`) | `origin/mobile` | `mobile` | `mobile → main` PR |
 | 인프라 (`infra/`) | `origin/main` | `main` | 작업 브랜치 → `main` PR |
 | 공통 운영 문서·에이전트 지침 | `origin/main` | `main` | 작업 브랜치 → `main` PR |
 
-- **개인 개발은 별도 작업 브랜치에서 합니다.** `main`·`frontend`·`backend`·`ai-data`·`ai-analysis`·`ai-a2a`에 직접 커밋하거나 push하지 않습니다. 이 브랜치들에 변경을 반영할 때는 PR을 사용합니다.
+- **개인 개발은 별도 작업 브랜치에서 합니다.** `main`·`frontend`·`backend`·`ai-data`·`ai-analysis`·`ai-a2a`·`mobile`에 직접 커밋하거나 push하지 않습니다. 이 브랜치들에 변경을 반영할 때는 PR을 사용합니다.
 - 새 작업은 최신 원격 기준에서 만듭니다. 예를 들어 백엔드는 `git fetch origin` 후 `git switch --no-track -c feat/CELL-번호-backend-작업명 origin/backend`를 사용합니다. 프론트·AI/Data·인프라·공통 문서는 위 표에 맞춰 기준과 작업명을 바꿉니다. 기존 작업 브랜치는 새로 만들거나 강제로 초기화하지 않고, 기존 변경과 기준 브랜치의 차이를 먼저 확인합니다.
 - AI/Data 트랙 개인 브랜치는 `feat/CELL-번호-analysis-작업명`, `feat/CELL-번호-a2a-작업명` 형식으로 만듭니다. Jira 키가 아직 없으면 `feat/analysis-작업명`, `feat/a2a-작업명`을 사용합니다. 기존 `feat/ai-data-analysis-…` 이름은 `ai-data` 파트로 읽히므로 Jira 키 발급 후 새 형식으로 바꿉니다. 트랙 브랜치에도 직접 push하지 않고 PR로만 반영하며, 트랙별 `requirements.txt`는 각 폴더에 둡니다.
+- 모바일 개인 브랜치는 `feat/CELL-번호-mobile-작업명` 형식으로 만들고 `mobile`을 대상으로 PR을 제출합니다.
 - **PR 생성 시 base를 명시합니다.** 예를 들어 백엔드 개인 PR은 `gh pr create --base backend`입니다. GitHub 기본 브랜치가 `main`이라는 이유로 개인 파트 작업 PR을 `main`으로 보내지 않습니다. 기존 PR의 base 변경은 작성자와 조율합니다.
 - PR의 변경 내용과 해당 테스트·빌드 결과를 확인한 뒤 병합합니다. 작성자가 직접 확인할 수 있으며, 팀원 리뷰는 필요할 때 요청합니다. 개인 작업 → 파트는 작업 목적이 하나인 경우 squash를 권장하고, 파트 → `main` 통합 PR은 브랜치 간 이력을 보존하도록 merge commit을 사용합니다.
 - AI/Data 파트 담당자가 `ai-analysis → ai-data`, `ai-a2a → ai-data` 통합 PR을 만들고 merge commit으로 병합합니다.
-- 파트 담당자가 `frontend → main`, `backend → main`, `ai-data → main` 통합 PR을 만듭니다. 해당 파트의 의도한 변경만 포함되는지 확인하고 다른 파트와의 연결도 검증합니다. PR 생성만으로 `main`에 반영되는 것은 아닙니다.
-- `main` 반영 후 공통 기준을 맞출 때는 `main → frontend/backend/ai-data` 동기화 PR을 사용합니다. `ai-data`에 공통 변경을 반영한 뒤 `ai-data → ai-analysis`, `ai-data → ai-a2a` 동기화 PR로 트랙 기준을 맞춥니다. 통합 브랜치를 강제 push·reset하지 않습니다.
+- 파트 담당자가 `frontend → main`, `backend → main`, `ai-data → main`, `mobile → main` 통합 PR을 만듭니다. 해당 파트의 의도한 변경만 포함되는지 확인하고 다른 파트와의 연결도 검증합니다. PR 생성만으로 `main`에 반영되는 것은 아닙니다.
+- `main` 반영 후 공통 기준을 맞출 때는 `main → frontend/backend/ai-data/mobile` 동기화 PR을 사용합니다. `ai-data`에 공통 변경을 반영한 뒤 `ai-data → ai-analysis`, `ai-data → ai-a2a` 동기화 PR로 트랙 기준을 맞춥니다. 통합 브랜치를 강제 push·reset하지 않습니다.
 - **`main → ai-data` 동기화 PR은 merge commit으로 병합합니다.** GitHub에서는 `Create a merge commit`, CLI에서는 `gh pr merge --merge`를 사용해 두 브랜치의 이력을 연결합니다.
 - 커밋·push·PR 생성·병합은 사람이 요청한 범위에서만 합니다. 문서·코드 수정 요청을 받았다는 이유로 자동 병합하지 않습니다. Actions를 실행시키는 push·PR은 4장에 따라 먼저 알립니다.
 
 ### main 최종 병합 담당자
 
-- **`main`으로 들어오는 모든 PR의 최종 병합은 Infra 담당자 `@AshinYM` 한 명만 수행합니다.** `frontend/backend/ai-data → main` 통합 PR과 인프라·공통 문서 작업 브랜치 → `main` PR에 모두 적용합니다.
+- **`main`으로 들어오는 모든 PR의 최종 병합은 Infra 담당자 `@AshinYM` 한 명만 수행합니다.** `frontend/backend/ai-data/mobile → main` 통합 PR과 인프라·공통 문서 작업 브랜치 → `main` PR에 모두 적용합니다.
 - 그 전의 개인 작업 브랜치 생성·커밋·push·PR 작성·리뷰와 작업 브랜치 → 파트 통합 브랜치 병합은 기존 역할 분담대로 진행합니다. 파트 담당자는 통합 PR을 준비하고 변경 내용과 검증 결과를 정리해 최종 병합 담당자에게 넘깁니다.
 - 다른 팀원의 에이전트는 `main` 대상 PR을 준비하고 검증할 수 있지만 병합을 실행하지 않습니다. `main` 대상 auto-merge나 병합용 봇·워크플로를 활성화해 전담 절차를 대신하지 않습니다. `@AshinYM`의 에이전트도 본인이 해당 병합을 명시적으로 요청한 경우에만 실행합니다.
 - 최종 병합 담당자가 PR 작성자인 경우에는 변경 내용과 해당 테스트·빌드 결과를 직접 확인한 뒤 병합할 수 있습니다. `main → 파트` 동기화 PR은 대상이 파트 브랜치이므로 기존 담당 절차를 유지합니다.

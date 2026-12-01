@@ -1,0 +1,846 @@
+[
+  {
+    "case_id": "F6_DEV_01",
+    "description": "CHRONIC_ONE_OFF 발동: t-6~t-1 유사 #일회성 승인 이력 2건",
+    "claimed_nature": "일회성",
+    "current_doc": {
+      "doc_id": "DEV_01_CURR",
+      "text": "가을 시즌 일회성 포털 배너 광고 집행으로 광고선전비가 1,200만원 초과했습니다.",
+      "metadata": {
+        "org_id": "ORG_MKT",
+        "org_name": "마케팅본부",
+        "account_code": "OPEX_02",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 12000,
+        "tags": ["#광고비", "#일회성"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": [1.0, 0.0, 0.0],
+    "history_docs": [
+      {
+        "doc_id": "DEV_01_H1",
+        "text": "여름 시즌 일회성 포털 배너 광고 집행으로 광고선전비가 900만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-07",
+          "gap_amount": 9000,
+          "tags": ["#광고비", "#일회성"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_01_H2",
+        "text": "추석 한정 일회성 포털 배너 광고 집행으로 광고선전비가 1,100만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-09",
+          "gap_amount": 11000,
+          "tags": ["#광고비", "#일회성"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {
+      "DEV_01_H1": [0.95, 0.31, 0.0],
+      "DEV_01_H2": [0.98, 0.2, 0.0]
+    },
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 62000}
+    ],
+    "expected": {
+      "alert_codes": ["CHRONIC_ONE_OFF"],
+      "audited_nature": "구조적_경상",
+      "is_reclassified_to_structural": true,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": ["DEV_01_H1", "DEV_01_H2"]
+    }
+  },
+  {
+    "case_id": "F6_DEV_02",
+    "description": "CHRONIC_ONE_OFF 미발동: t-7 창 밖 이력 제외 후 1건만 남음",
+    "claimed_nature": "일회성",
+    "current_doc": {
+      "doc_id": "DEV_02_CURR",
+      "text": "가을 일회성 포털 배너 광고 집행으로 1,000만원 초과했습니다.",
+      "metadata": {
+        "org_id": "ORG_MKT",
+        "org_name": "마케팅본부",
+        "account_code": "OPEX_02",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 10000,
+        "tags": ["#광고비", "#일회성"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": [1.0, 0.0, 0.0],
+    "history_docs": [
+      {
+        "doc_id": "DEV_02_H_OUT",
+        "text": "봄 일회성 포털 배너 광고 집행으로 800만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-03",
+          "gap_amount": 8000,
+          "tags": ["#광고비", "#일회성"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_02_H_IN",
+        "text": "여름 일회성 포털 배너 광고 집행으로 900만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-08",
+          "gap_amount": 9000,
+          "tags": ["#광고비", "#일회성"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {
+      "DEV_02_H_OUT": [0.99, 0.1, 0.0],
+      "DEV_02_H_IN": [0.99, 0.1, 0.0]
+    },
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 60000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "일회성",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_03",
+    "description": "CHRONIC_ONE_OFF 미발동: UNAPPROVED 이력 제외",
+    "claimed_nature": "일회성",
+    "current_doc": {
+      "doc_id": "DEV_03_CURR",
+      "text": "대리점 일회성 판촉 행사 지원으로 800만원 초과했습니다.",
+      "metadata": {
+        "org_id": "ORG_SALES",
+        "org_name": "영업본부",
+        "account_code": "OPEX_01",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 8000,
+        "tags": ["#판촉비", "#일회성"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": [1.0, 0.0, 0.0],
+    "history_docs": [
+      {
+        "doc_id": "DEV_03_H1",
+        "text": "대리점 일회성 판촉 행사 지원으로 700만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_SALES",
+          "org_name": "영업본부",
+          "account_code": "OPEX_01",
+          "sheet_type": "OPEX",
+          "year_month": "2026-08",
+          "gap_amount": 7000,
+          "tags": ["#판촉비", "#일회성"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_03_H2_UNAPP",
+        "text": "대리점 일회성 판촉 행사 지원으로 750만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_SALES",
+          "org_name": "영업본부",
+          "account_code": "OPEX_01",
+          "sheet_type": "OPEX",
+          "year_month": "2026-09",
+          "gap_amount": 7500,
+          "tags": ["#판촉비", "#일회성"],
+          "approval_status": "UNAPPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {
+      "DEV_03_H1": [1.0, 0.0, 0.0],
+      "DEV_03_H2_UNAPP": [1.0, 0.0, 0.0]
+    },
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_SALES", "org_name": "영업본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 40000, "curr_amount": 48000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "일회성",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_04",
+    "description": "CHRONIC_ONE_OFF 미발동: 다른 사건 유형(코사인 유사도 < 0.55)",
+    "claimed_nature": "일회성",
+    "current_doc": {
+      "doc_id": "DEV_04_CURR",
+      "text": "가을 일회성 포털 배너 광고 집행으로 1,000만원 초과했습니다.",
+      "metadata": {
+        "org_id": "ORG_MKT",
+        "org_name": "마케팅본부",
+        "account_code": "OPEX_02",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 10000,
+        "tags": ["#광고비", "#일회성"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": [1.0, 0.0, 0.0],
+    "history_docs": [
+      {
+        "doc_id": "DEV_04_H1",
+        "text": "일회성 서버 장애 복구 보상 집행으로 600만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-07",
+          "gap_amount": 6000,
+          "tags": ["#일회성"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_04_H2",
+        "text": "사무실 이전 관련 일회성 안내 제작비 500만원 발생했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-09",
+          "gap_amount": 5000,
+          "tags": ["#일회성"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {
+      "DEV_04_H1": [0.1, 0.99, 0.0],
+      "DEV_04_H2": [0.2, 0.0, 0.98]
+    },
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 60000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "일회성",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_05",
+    "description": "원래 구조적_경상 소명 + 당월 #일회성 태그여도 당월 claimed_nature만 보므로 CHRONIC 미발동",
+    "claimed_nature": "구조적_경상",
+    "current_doc": {
+      "doc_id": "DEV_05_CURR",
+      "text": "반복 집행되는 #일회성 포털 배너 광고로 1,200만원 초과했습니다.",
+      "metadata": {
+        "org_id": "ORG_MKT",
+        "org_name": "마케팅본부",
+        "account_code": "OPEX_02",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 12000,
+        "tags": ["#광고비", "#일회성"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": [1.0, 0.0, 0.0],
+    "history_docs": [
+      {
+        "doc_id": "DEV_05_H1",
+        "text": "일회성 포털 배너 광고 집행으로 900만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-06",
+          "gap_amount": 9000,
+          "tags": ["#광고비", "#일회성"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_05_H2",
+        "text": "일회성 포털 배너 광고 집행으로 1,000만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-08",
+          "gap_amount": 10000,
+          "tags": ["#광고비", "#일회성"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {
+      "DEV_05_H1": [0.96, 0.28, 0.0],
+      "DEV_05_H2": [0.97, 0.24, 0.0]
+    },
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 62000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "구조적_경상",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_06",
+    "description": "ZOMBIE_TIMING 발동: t-2, t-1 인접 2개월 동일 부호(음수) #매출이연, 회수 0건",
+    "claimed_nature": "시점차_이연",
+    "current_doc": {
+      "doc_id": "DEV_06_CURR",
+      "text": "고객사 검수 일정 지연으로 제품매출 2,500만원이 익월로 이연되었습니다.",
+      "metadata": {
+        "org_id": "ORG_MKT",
+        "org_name": "마케팅본부",
+        "account_code": "REV_01",
+        "sheet_type": "REVENUE",
+        "year_month": "2026-10",
+        "gap_amount": -25000,
+        "tags": ["#매출이연"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": null,
+    "history_docs": [
+      {
+        "doc_id": "DEV_06_H1",
+        "text": "고객사 검수 지연으로 제품매출 2,000만원이 익월로 이연되었습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "REV_01",
+          "sheet_type": "REVENUE",
+          "year_month": "2026-08",
+          "gap_amount": -20000,
+          "tags": ["#매출이연"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_06_H2",
+        "text": "고객사 검수 지연으로 제품매출 2,200만원이 익월로 이연되었습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "REV_01",
+          "sheet_type": "REVENUE",
+          "year_month": "2026-09",
+          "gap_amount": -22000,
+          "tags": ["#매출이연"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {},
+    "pnl_rows": [
+      {"year_month": "2026-08", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "REVENUE", "account_code": "REV_01", "account_name": "제품매출", "base_amount": 100000, "curr_amount": 80000},
+      {"year_month": "2026-09", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "REVENUE", "account_code": "REV_01", "account_name": "제품매출", "base_amount": 100000, "curr_amount": 78000},
+      {"year_month": "2026-10", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "REVENUE", "account_code": "REV_01", "account_name": "제품매출", "base_amount": 100000, "curr_amount": 75000}
+    ],
+    "expected": {
+      "alert_codes": ["ZOMBIE_TIMING"],
+      "audited_nature": "구조적_경상",
+      "is_reclassified_to_structural": true,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": ["DEV_06_H1", "DEV_06_H2"]
+    }
+  },
+  {
+    "case_id": "F6_DEV_07",
+    "description": "ZOMBIE_TIMING 미발동: t-3, t-1 비인접 2개월(t-2 공백)",
+    "claimed_nature": "시점차_이연",
+    "current_doc": {
+      "doc_id": "DEV_07_CURR",
+      "text": "광고 제작 일정 지연으로 1,500만원 집행이 익월로 이연되었습니다.",
+      "metadata": {
+        "org_id": "ORG_SALES",
+        "org_name": "영업본부",
+        "account_code": "OPEX_02",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": -15000,
+        "tags": ["#집행이연"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": null,
+    "history_docs": [
+      {
+        "doc_id": "DEV_07_H1",
+        "text": "광고 집행 1,200만원이 익월로 이연되었습니다.",
+        "metadata": {
+          "org_id": "ORG_SALES",
+          "org_name": "영업본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-07",
+          "gap_amount": -12000,
+          "tags": ["#집행이연"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_07_H2",
+        "text": "광고 집행 1,300만원이 익월로 이연되었습니다.",
+        "metadata": {
+          "org_id": "ORG_SALES",
+          "org_name": "영업본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-09",
+          "gap_amount": -13000,
+          "tags": ["#집행이연"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {},
+    "pnl_rows": [
+      {"year_month": "2026-07", "org_id": "ORG_SALES", "org_name": "영업본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 38000},
+      {"year_month": "2026-09", "org_id": "ORG_SALES", "org_name": "영업본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 37000},
+      {"year_month": "2026-10", "org_id": "ORG_SALES", "org_name": "영업본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 35000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "시점차_이연",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_08",
+    "description": "ZOMBIE_TIMING 미발동: t-3, t-2 인접 이연이나 t-1에 반대 부호 #이연회수 존재",
+    "claimed_nature": "시점차_이연",
+    "current_doc": {
+      "doc_id": "DEV_08_CURR",
+      "text": "신규 캠페인 1,000만원 집행이 익월로 이연되었습니다.",
+      "metadata": {
+        "org_id": "ORG_SALES",
+        "org_name": "영업본부",
+        "account_code": "OPEX_02",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": -10000,
+        "tags": ["#집행이연"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": null,
+    "history_docs": [
+      {
+        "doc_id": "DEV_08_H1",
+        "text": "캠페인 900만원 집행 이연.",
+        "metadata": {
+          "org_id": "ORG_SALES",
+          "org_name": "영업본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-07",
+          "gap_amount": -9000,
+          "tags": ["#집행이연"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_08_H2",
+        "text": "캠페인 950만원 집행 이연.",
+        "metadata": {
+          "org_id": "ORG_SALES",
+          "org_name": "영업본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-08",
+          "gap_amount": -9500,
+          "tags": ["#집행이연"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_08_H3_REC",
+        "text": "전월 이연 캠페인 1,200만원 정상 회수 집행.",
+        "metadata": {
+          "org_id": "ORG_SALES",
+          "org_name": "영업본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-09",
+          "gap_amount": 12000,
+          "tags": ["#이연회수"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {},
+    "pnl_rows": [
+      {"year_month": "2026-07", "org_id": "ORG_SALES", "org_name": "영업본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 41000},
+      {"year_month": "2026-08", "org_id": "ORG_SALES", "org_name": "영업본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 40500},
+      {"year_month": "2026-09", "org_id": "ORG_SALES", "org_name": "영업본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 62000},
+      {"year_month": "2026-10", "org_id": "ORG_SALES", "org_name": "영업본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 40000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "시점차_이연",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_09",
+    "description": "ZOMBIE_TIMING 미발동: 이력 소명 태그는 인접하나 MonthlyPnl 갭 부호가 반대",
+    "claimed_nature": "시점차_이연",
+    "current_doc": {
+      "doc_id": "DEV_09_CURR",
+      "text": "선집행 이연으로 800만원 초과 집행되었습니다.",
+      "metadata": {
+        "org_id": "ORG_OPS",
+        "org_name": "운영본부",
+        "account_code": "OPEX_01",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 8000,
+        "tags": ["#선집행이연"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": null,
+    "history_docs": [
+      {
+        "doc_id": "DEV_09_H1",
+        "text": "선집행 이연 발생.",
+        "metadata": {
+          "org_id": "ORG_OPS",
+          "org_name": "운영본부",
+          "account_code": "OPEX_01",
+          "sheet_type": "OPEX",
+          "year_month": "2026-08",
+          "gap_amount": 6000,
+          "tags": ["#선집행이연"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_09_H2",
+        "text": "선집행 이연 발생.",
+        "metadata": {
+          "org_id": "ORG_OPS",
+          "org_name": "운영본부",
+          "account_code": "OPEX_01",
+          "sheet_type": "OPEX",
+          "year_month": "2026-09",
+          "gap_amount": 7000,
+          "tags": ["#선집행이연"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {},
+    "pnl_rows": [
+      {"year_month": "2026-08", "org_id": "ORG_OPS", "org_name": "운영본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 30000, "curr_amount": 24000},
+      {"year_month": "2026-09", "org_id": "ORG_OPS", "org_name": "운영본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 30000, "curr_amount": 37000},
+      {"year_month": "2026-10", "org_id": "ORG_OPS", "org_name": "운영본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 30000, "curr_amount": 38000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "시점차_이연",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_10",
+    "description": "PHANTOM_REVERSAL 발동: 전월 MonthlyPnl 행 부재(갭 0), 비재분류·빈 근거",
+    "claimed_nature": "일회성",
+    "current_doc": {
+      "doc_id": "DEV_10_CURR",
+      "text": "전월 추정 비용 역분개로 광고선전비가 1,000만원 하회했습니다.",
+      "metadata": {
+        "org_id": "ORG_MKT",
+        "org_name": "마케팅본부",
+        "account_code": "OPEX_02",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": -10000,
+        "tags": ["#광고비"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": null,
+    "history_docs": [],
+    "history_embeddings": {},
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 40000}
+    ],
+    "expected": {
+      "alert_codes": ["PHANTOM_REVERSAL"],
+      "audited_nature": "일회성",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "PRIOR_MONTH_ACCRUAL_TRUEUP",
+      "exempt_missing_recovery_month": true,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_11",
+    "description": "PHANTOM_REVERSAL 발동: 전월 반대 부호 갭이 50% 미만(4999*2 < 10000)",
+    "claimed_nature": "시점차_이연",
+    "current_doc": {
+      "doc_id": "DEV_11_CURR",
+      "text": "미지급비용 환입으로 외주비가 1,000만원 하회했습니다.",
+      "metadata": {
+        "org_id": "ORG_OPS",
+        "org_name": "운영본부",
+        "account_code": "OPEX_01",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": -10000,
+        "tags": ["#외주비"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": null,
+    "history_docs": [],
+    "history_embeddings": {},
+    "pnl_rows": [
+      {"year_month": "2026-09", "org_id": "ORG_OPS", "org_name": "운영본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 30000, "curr_amount": 34999},
+      {"year_month": "2026-10", "org_id": "ORG_OPS", "org_name": "운영본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 30000, "curr_amount": 20000}
+    ],
+    "expected": {
+      "alert_codes": ["PHANTOM_REVERSAL"],
+      "audited_nature": "시점차_이연",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "PRIOR_MONTH_ACCRUAL_TRUEUP",
+      "exempt_missing_recovery_month": true,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_12",
+    "description": "PHANTOM_REVERSAL 미발동: t-2 반대 부호 갭이 정확히 50%(5000*2 == 10000)",
+    "claimed_nature": "시점차_이연",
+    "current_doc": {
+      "doc_id": "DEV_12_CURR",
+      "text": "가결산 추정치 환입으로 1,000만원 하회했습니다.",
+      "metadata": {
+        "org_id": "ORG_OPS",
+        "org_name": "운영본부",
+        "account_code": "OPEX_01",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": -10000,
+        "tags": ["#정산"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": null,
+    "history_docs": [],
+    "history_embeddings": {},
+    "pnl_rows": [
+      {"year_month": "2026-08", "org_id": "ORG_OPS", "org_name": "운영본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 30000, "curr_amount": 35000},
+      {"year_month": "2026-09", "org_id": "ORG_OPS", "org_name": "운영본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 30000, "curr_amount": 30000},
+      {"year_month": "2026-10", "org_id": "ORG_OPS", "org_name": "운영본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 30000, "curr_amount": 20000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "시점차_이연",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "PRIOR_MONTH_ACCRUAL_TRUEUP",
+      "exempt_missing_recovery_month": true,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_13",
+    "description": "역분개 게이트 Tier 1-A 제외(대손충당금) → PHANTOM_REVERSAL 미평가",
+    "claimed_nature": "일회성",
+    "current_doc": {
+      "doc_id": "DEV_13_CURR",
+      "text": "채권 회수 불가로 대손충당금 1,500만원이 반영되었습니다.",
+      "metadata": {
+        "org_id": "ORG_SALES",
+        "org_name": "영업본부",
+        "account_code": "OPEX_01",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 15000,
+        "tags": ["#대손"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": null,
+    "history_docs": [],
+    "history_embeddings": {},
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_SALES", "org_name": "영업본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 40000, "curr_amount": 55000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "일회성",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "ONEOFF_EXCLUDED",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_14",
+    "description": "역분개 게이트 혼재(전월 추정 역분개 + 하자보증 충당금) → PHANTOM_REVERSAL 미평가 + 검토 플래그",
+    "claimed_nature": "일회성",
+    "current_doc": {
+      "doc_id": "DEV_14_CURR",
+      "text": "전월 추정 비용 역분개 500만원과 하자보증 충당금 1,000만원이 함께 반영되었습니다.",
+      "metadata": {
+        "org_id": "ORG_OPS",
+        "org_name": "운영본부",
+        "account_code": "OPEX_01",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 5000,
+        "tags": ["#회계조정"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": null,
+    "history_docs": [],
+    "history_embeddings": {},
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_OPS", "org_name": "운영본부", "sheet_type": "OPEX", "account_code": "OPEX_01", "account_name": "판매촉진비", "base_amount": 30000, "curr_amount": 35000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "일회성",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "CONFLICT_MIXED_ACCOUNTING_REVIEW",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": true,
+      "evidence_doc_ids": []
+    }
+  },
+  {
+    "case_id": "F6_DEV_15",
+    "description": "CHRONIC_ONE_OFF 미발동: 같은 셀·창·동일 임베딩이나 #일회성 태그가 없는 APPROVED 이력 2건",
+    "claimed_nature": "일회성",
+    "current_doc": {
+      "doc_id": "DEV_15_CURR",
+      "text": "가을 시즌 일회성 포털 배너 광고 집행으로 광고선전비가 1,200만원 초과했습니다.",
+      "metadata": {
+        "org_id": "ORG_MKT",
+        "org_name": "마케팅본부",
+        "account_code": "OPEX_02",
+        "sheet_type": "OPEX",
+        "year_month": "2026-10",
+        "gap_amount": 12000,
+        "tags": ["#광고비", "#일회성"],
+        "approval_status": "APPROVED"
+      }
+    },
+    "query_embedding": [1.0, 0.0, 0.0],
+    "history_docs": [
+      {
+        "doc_id": "DEV_15_H1",
+        "text": "정기 포털 배너 광고 집행으로 광고선전비가 900만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-07",
+          "gap_amount": 9000,
+          "tags": ["#광고비"],
+          "approval_status": "APPROVED"
+        }
+      },
+      {
+        "doc_id": "DEV_15_H2",
+        "text": "정기 포털 배너 광고 집행으로 광고선전비가 1,100만원 초과했습니다.",
+        "metadata": {
+          "org_id": "ORG_MKT",
+          "org_name": "마케팅본부",
+          "account_code": "OPEX_02",
+          "sheet_type": "OPEX",
+          "year_month": "2026-09",
+          "gap_amount": 11000,
+          "tags": ["#광고비"],
+          "approval_status": "APPROVED"
+        }
+      }
+    ],
+    "history_embeddings": {
+      "DEV_15_H1": [1.0, 0.0, 0.0],
+      "DEV_15_H2": [1.0, 0.0, 0.0]
+    },
+    "pnl_rows": [
+      {"year_month": "2026-10", "org_id": "ORG_MKT", "org_name": "마케팅본부", "sheet_type": "OPEX", "account_code": "OPEX_02", "account_name": "광고선전비", "base_amount": 50000, "curr_amount": 62000}
+    ],
+    "expected": {
+      "alert_codes": [],
+      "audited_nature": "일회성",
+      "is_reclassified_to_structural": false,
+      "reversal_gate_decision": "NOT_APPLICABLE",
+      "exempt_missing_recovery_month": false,
+      "requires_mixed_accounting_review": false,
+      "evidence_doc_ids": []
+    }
+  }
+]

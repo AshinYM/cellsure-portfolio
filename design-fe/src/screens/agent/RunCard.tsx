@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react'
+import { isRunDone, RUN_KIND_LABEL, RUN_STATUS_LABEL, type AgentRun, type AgentRunStatus } from '../../api/agent'
+import { ApiError, errorMessage } from '../../api/client'
+import { api } from '../../api/endpoints'
+import type { StatusTone } from '../../domain/codes'
+import { formatDateTime } from '../../domain/format'
+
+/** 실행 요청은 AX가 대기열에서 가져가 처리한다. 끝날 때까지 이 간격으로 상태를 다시 읽는다(BE 계약 초안 3.3). */
+export const RUN_POLL_MS = 2000
+
+const RUN_TONE: Record<AgentRunStatus, StatusTone> = { PENDING: 'pending', RUNNING: 'pending', SUCCEEDED: 'approved', FAILED: 'rejected' }
+/** 권한이 없거나 없어진 요청은 다시 읽어도 같다. 그 밖의 실패(네트워크 등)는 계속 다시 읽는다. */
+const STOP_POLLING_STATUSES = [401, 403, 404]
+
+/** 끝나지 않은 실행을 2초마다 읽어 갱신한다. 새로 고침으로 돌아와도 이어서 따라간다. */
+function useRunPolling(initial: AgentRun): { run: AgentRun; pollError: string | null } {
+  const [run, setRun] = useState(initial)
+  const [pollError, setPollError] = useState<string | null>(null)
+  useEffect(() => {
+    if (isRunDone(initial.agent_run_status)) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout>
+    const schedule = () => { timer = setTimeout(() => void poll(), RUN_POLL_MS) }
+    async function poll() {
+      try {
+        const next = await api.agentRun(initial.agent_run_id)
+        if (cancelled) return
+        setPollError(null)
+        setRun(next)
+        if (!isRunDone(next.agent_run_status)) schedule()
+      } catch (error) {
+        if (cancelled) return
+        setPollError(errorMessage(error))
+        if (!(error instanceof ApiError && STOP_POLLING_STATUSES.includes(error.status))) schedule()
+      }
+    }
+    schedule()
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [initial])
+  return { run, pollError }
+}
+
+interface Props {
+  initial: AgentRun
+  canFollowUp: boolean
+  onFollowUp: (run: AgentRun) => void
+  onOpenProposal: (proposalId: string) => void
+}
+
+export function RunCard({ initial, canFollowUp, onFollowUp, onOpenProposal }: Props) {
+  const { run, pollError } = useRunPolling(initial)
+  const done = isRunDone(run.agent_run_status)
+  return (
+    <article className="agent-run" aria-label={`${RUN_KIND_LABEL[run.agent_run_kind]} 요청`}>
+      <header>
+        <h3>{RUN_KIND_LABEL[run.agent_run_kind]}</h3>
+        <span className="status" data-tone={RUN_TONE[run.agent_run_status]}>{RUN_STATUS_LABEL[run.agent_run_status]}</span>
+        <time className="muted" dateTime={run.agent_run_created_at}>{formatDateTime(run.agent_run_created_at)}</time>
+      </header>
+      {run.agent_run_message && <p className="agent-ask">{run.agent_run_message}</p>}
+      {!done && <p className="muted" role="status">Agent가 작업하는 중입니다. {RUN_POLL_MS / 1000}초마다 확인합니다.</p>}
+      {pollError && !done && <p className="form-error" role="alert">상태를 읽지 못했습니다. 다시 시도합니다. {pollError}</p>}
+      {run.agent_run_status === 'SUCCEEDED' && (
+        <div className="agent-reply">
+          <p>{run.agent_run_reply_text || '답변이 비어 있습니다.'}</p>
+          {run.agent_proposal_ids.length > 0 && (
+            <div className="row-actions">
+              {run.agent_proposal_ids.map((id, index) => (
+                <button key={id} type="button" className="btn tonal" onClick={() => onOpenProposal(id)}>
+                  만들어진 제안 열기{run.agent_proposal_ids.length > 1 ? ` ${index + 1}` : ''}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {run.agent_run_status === 'FAILED' && (
+        <p className="form-error" role="alert">{run.agent_run_error_message || 'Agent가 요청을 처리하지 못했습니다.'}{run.agent_run_error_code ? ` (${run.agent_run_error_code})` : ''}</p>
+      )}
+      {done && canFollowUp && <div className="row-actions"><button type="button" className="btn" onClick={() => onFollowUp(run)}>이어 묻기</button></div>}
+    </article>
+  )
+}

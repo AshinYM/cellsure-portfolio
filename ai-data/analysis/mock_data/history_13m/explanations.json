@@ -1,0 +1,886 @@
+[
+  {
+    "doc_id": "EXP_202510_ORG_MKT_OPEX_02",
+    "text": "가을 시즌 한정 일회성 포털 배너 광고 집행으로 광고선전비가 864만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2025-10",
+      "gap_amount": 8640,
+      "tags": [
+        "#광고비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202510_ORG_OPS_OPEX_01",
+    "text": "현장 판촉물 인쇄 단가 절감으로 판매촉진비가 계획 대비 144만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2025-10",
+      "gap_amount": -1440,
+      "tags": [
+        "#판촉비",
+        "#비용절감"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202510_ORG_OPS_OPEX_03",
+    "text": "물류 센터 야간 교대 인력 상시 증원으로 인건비가 계획 대비 2,880만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2025-10",
+      "gap_amount": 28800,
+      "tags": [
+        "#인건비",
+        "#상시증원"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202510_ORG_OPS_REV_01",
+    "text": "주요 고객사 정기 위탁 운영 물량이 늘어 매출이 계획 대비 4,320만원 상회했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2025-10",
+      "gap_amount": 43200,
+      "tags": [
+        "#위탁물량",
+        "#매출증가"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202511_ORG_MKT_REV_01",
+    "text": "비수기 신규 가입자 유입 둔화로 제품매출이 계획 대비 3,000만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2025-11",
+      "gap_amount": -30000,
+      "tags": [
+        "#매출부진",
+        "#가입자감소"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202511_ORG_SALES_OPEX_01",
+    "text": "연말 사전 대리점 일회성 판촉 지원금 집행으로 판매촉진비가 1,050만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2025-11",
+      "gap_amount": 10500,
+      "tags": [
+        "#판촉비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202512_ORG_MKT_OPEX_03",
+    "text": "퍼포먼스 마케터 경력 채용 지연으로 인건비가 계획 대비 1,404만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2025-12",
+      "gap_amount": -14040,
+      "tags": [
+        "#채용지연",
+        "#인건비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202512_ORG_OPS_OPEX_03",
+    "text": "연말 물동량 대응 교대 인력 유지 및 연장근로 수당 증가로 인건비가 3,120만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2025-12",
+      "gap_amount": 31200,
+      "tags": [
+        "#인건비",
+        "#상시증원"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202601_ORG_OPS_REV_01",
+    "text": "신규 연단위 위탁 운영 계약 개시로 물량이 늘어 매출이 4,500만원 상회했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-01",
+      "gap_amount": 45000,
+      "tags": [
+        "#위탁물량",
+        "#매출증가"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202601_ORG_SALES_OPEX_02",
+    "text": "연초 매체 단가 협상 기간 연장으로 광고 집행이 줄어 계획 대비 450만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-01",
+      "gap_amount": -4500,
+      "tags": [
+        "#광고비",
+        "#집행절감"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202602_ORG_MKT_REV_01",
+    "text": "영업일수 감소와 제휴 채널 전환 지연으로 제품매출이 3,120만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-02",
+      "gap_amount": -31200,
+      "tags": [
+        "#매출부진",
+        "#캘린더"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202602_ORG_OPS_OPEX_03",
+    "text": "운영 센터 교대 근무 인력 충원분 고정 반영으로 인건비가 3,120만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-02",
+      "gap_amount": 31200,
+      "tags": [
+        "#인건비",
+        "#상시증원"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202602_ORG_SALES_OPEX_01",
+    "text": "설 연휴 직후 대리점 일회성 판매 장려금 지급으로 판매촉진비가 1,092만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-02",
+      "gap_amount": 10920,
+      "tags": [
+        "#판촉비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202603_ORG_MKT_OPEX_02",
+    "text": "봄 신학기 일회성 검색 광고 캠페인 집행으로 광고선전비가 882만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-03",
+      "gap_amount": 8820,
+      "tags": [
+        "#광고비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202603_ORG_MKT_OPEX_03",
+    "text": "신규 기획 인력 입사 일정 연기로 인건비가 1,323만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-03",
+      "gap_amount": -13230,
+      "tags": [
+        "#채용지연",
+        "#인건비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202604_ORG_OPS_OPEX_03",
+    "text": "신규 거점 운영 인력 상시 배치 유지로 인건비가 계획 대비 3,060만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-04",
+      "gap_amount": 30600,
+      "tags": [
+        "#인건비",
+        "#상시증원"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202604_ORG_OPS_REV_01",
+    "text": "기존 대형 고객사 위탁 처리 건수가 꾸준히 증가해 매출이 4,590만원 상회했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-04",
+      "gap_amount": 45900,
+      "tags": [
+        "#위탁물량",
+        "#매출증가"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202605_ORG_OPS_OPEX_01",
+    "text": "오프라인 행사 축소로 판매촉진비가 계획 대비 144만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-05",
+      "gap_amount": -1440,
+      "tags": [
+        "#판촉비",
+        "#비용절감"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202605_ORG_SALES_OPEX_01",
+    "text": "가정의달 대리점 일회성 판촉 행사 지원으로 판매촉진비가 1,008만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-05",
+      "gap_amount": 10080,
+      "tags": [
+        "#판촉비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202606_ORG_MKT_OPEX_02",
+    "text": "여름 기획전 일회성 제휴 배너 광고를 추가 집행해 광고선전비가 900만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-06",
+      "gap_amount": 9000,
+      "tags": [
+        "#광고비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202606_ORG_MKT_OPEX_03",
+    "text": "공석 인원 채용 미완료가 이어져 인건비가 계획 대비 1,350만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-06",
+      "gap_amount": -13500,
+      "tags": [
+        "#채용지연",
+        "#인건비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202606_ORG_OPS_OPEX_03",
+    "text": "상반기 증원된 운영 전담 인력 급여가 계속 반영되어 인건비가 3,000만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-06",
+      "gap_amount": 30000,
+      "tags": [
+        "#인건비",
+        "#상시증원"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202606_ORG_SALES_OPEX_02",
+    "text": "내부 이슈로 광고선전비 집행이 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-06",
+      "gap_amount": -4500,
+      "tags": [
+        "#기타",
+        "#광고비"
+      ],
+      "approval_status": "REJECTED"
+    }
+  },
+  {
+    "doc_id": "EXP_202607_ORG_MKT_REV_01",
+    "text": "제휴사 정산 검수 지연으로 제품매출 3,120만원 인식이 8월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-07",
+      "gap_amount": -31200,
+      "tags": [
+        "#매출이연",
+        "#검수지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202607_ORG_OPS_REV_01",
+    "text": "정기 위탁 운영 물량 확대 추세가 이어져 매출이 계획 대비 4,680만원 상회했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-07",
+      "gap_amount": 46800,
+      "tags": [
+        "#위탁물량",
+        "#매출증가"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202607_ORG_SALES_OPEX_01",
+    "text": "하계 대리점 일회성 프로모션 지원금 집행으로 판매촉진비가 1,092만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-07",
+      "gap_amount": 10920,
+      "tags": [
+        "#판촉비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202607_ORG_SALES_OPEX_02",
+    "text": "광고 대행사 시안 검수 지연으로 광고선전비 468만원 집행이 8월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-07",
+      "gap_amount": -4680,
+      "tags": [
+        "#집행이연",
+        "#광고비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202608_ORG_MKT_OPEX_02",
+    "text": "휴가철 일회성 영상 광고 추가 집행으로 광고선전비가 882만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 8820,
+      "tags": [
+        "#광고비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202608_ORG_MKT_OPEX_03",
+    "text": "디지털 마케팅 경력직 채용 지연으로 인건비가 1,323만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": -13230,
+      "tags": [
+        "#채용지연",
+        "#인건비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202608_ORG_MKT_REV_01",
+    "text": "대형 제휴 채널 검수 일정이 다시 밀려 제품매출 2,940만원 인식이 9월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-08",
+      "gap_amount": -29400,
+      "tags": [
+        "#매출이연",
+        "#검수지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202608_ORG_OPS_OPEX_01",
+    "text": "현장 지원 판촉물 발주 축소로 판매촉진비가 147만원 하회했습니다(승인 대기).",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": -1470,
+      "tags": [
+        "#판촉비",
+        "#비용절감"
+      ],
+      "approval_status": "UNAPPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202608_ORG_OPS_OPEX_03",
+    "text": "야간 교대조 운영 인력 유지와 휴일 근무 수당 증가로 인건비가 2,940만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 29400,
+      "tags": [
+        "#인건비",
+        "#상시증원"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202608_ORG_SALES_OPEX_01",
+    "text": "지역 총판 일회성 진열 판촉비 추가 지원으로 판매촉진비가 1,029만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 10290,
+      "tags": [
+        "#판촉비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202608_ORG_SALES_OPEX_02",
+    "text": "매체 계약 체결 지연으로 광고선전비 441만원 집행이 9월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": -4410,
+      "tags": [
+        "#집행이연",
+        "#광고비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202609_ORG_MKT_OPEX_02",
+    "text": "가을 사전 프로모션 일회성 SNS 광고 집행으로 광고선전비가 918만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 9180,
+      "tags": [
+        "#광고비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202609_ORG_MKT_OPEX_03",
+    "text": "마케팅본부 신규 채용 일정 지연으로 인건비가 1,377만원 하회했습니다(팀장 검토 전 초안).",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": -13770,
+      "tags": [
+        "#채용지연",
+        "#인건비"
+      ],
+      "approval_status": "UNAPPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202609_ORG_MKT_REV_01",
+    "text": "거래처 최종 검수 보완 요청으로 제품매출 3,060만원 인식이 10월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-09",
+      "gap_amount": -30600,
+      "tags": [
+        "#매출이연",
+        "#검수지연"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202609_ORG_OPS_OPEX_01",
+    "text": "단순 집행 감소로 판매촉진비가 153만원 하회했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": -1530,
+      "tags": [
+        "#기타",
+        "#판촉비"
+      ],
+      "approval_status": "REJECTED"
+    }
+  },
+  {
+    "doc_id": "EXP_202609_ORG_OPS_OPEX_03",
+    "text": "증원 인력 고정비 반영이 지속되어 인건비가 계획 대비 3,060만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 30600,
+      "tags": [
+        "#인건비",
+        "#상시증원"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202609_ORG_OPS_REV_01",
+    "text": "위탁 운영 고객사 출고 물량 증가가 지속되어 매출이 4,590만원 상회했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-09",
+      "gap_amount": 45900,
+      "tags": [
+        "#위탁물량",
+        "#매출증가"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202609_ORG_SALES_OPEX_01",
+    "text": "추석 전 대리점 일회성 사은품 지원 집행으로 판매촉진비가 1,071만원 초과했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 10710,
+      "tags": [
+        "#판촉비",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202609_ORG_SALES_OPEX_02",
+    "text": "추석 캠페인 소재 확정 지연으로 광고선전비 459만원 집행이 10월로 이연되었습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": -4590,
+      "tags": [
+        "#집행이연",
+        "#광고비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_01",
+    "text": "추석 프로모션 집행 대금이 10월에 정산되어 5억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 500000,
+      "tags": [
+        "#추석프로모션",
+        "#마케팅비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_02",
+    "text": "신규 요금제 런칭 광고를 집행해 1.8억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 180000,
+      "tags": [
+        "#신규요금제",
+        "#광고비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_OPEX_03",
+    "text": "사무공간 이전에 따른 이사 비용이 일시 발생해 0.7억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 70000,
+      "tags": [
+        "#사무실이전",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_MKT_REV_01",
+    "text": "신규 요금제 가입자가 늘어 1.5억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": 150000,
+      "tags": [
+        "#신규요금제",
+        "#가입자증가"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_01",
+    "text": "추석 선물세트 제작·배송 지원비가 10월에 반영되어 0.4억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 40000,
+      "tags": [
+        "#추석프로모션",
+        "#판촉비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_OPEX_03",
+    "text": "신규 채용 5명이 조기 입사해 1.2억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 120000,
+      "tags": [
+        "#신규채용",
+        "#인건비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_OPS_REV_01",
+    "text": "위탁 운영 물량이 늘어 0.6억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": 60000,
+      "tags": [
+        "#위탁물량",
+        "#매출증가"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_02",
+    "text": "추석 연계 광고 집행분이 10월에 청구되어 2.1억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 210000,
+      "tags": [
+        "#추석프로모션",
+        "#광고비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_OPEX_03",
+    "text": "성과급 일부를 선지급해 0.9억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-10",
+      "gap_amount": 90000,
+      "tags": [
+        "#성과급",
+        "#인건비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "EXP_202610_ORG_SALES_REV_01",
+    "text": "대형 거래처 납품 일정이 11월로 이연되어 4억 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-10",
+      "gap_amount": -400000,
+      "tags": [
+        "#납품이연",
+        "#일회성"
+      ],
+      "approval_status": "APPROVED"
+    }
+  }
+]

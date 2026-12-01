@@ -35,6 +35,25 @@
         order by c.cell_value_period_start, r.data_row_account_key, c.cell_value_value_type
     </select>
 
+    <!-- selectApprovedSums와 같은 조건을 원장별로 나눈다(UI-13). 승인 사건의 버전에서 원장을 찾는다. -->
+    <select id="selectApprovedSumsByLedger"
+            resultType="com.g1_3.cellsure.domain.aggregate.repository.AggregateQueryRepository$LedgerSum">
+        select v.ledger_id, c.cell_value_period_start as period_month, r.data_row_account_key as account_key,
+               c.cell_value_value_type as value_type, sum(c.cell_value_normalized_value) as amount
+        from review_events e
+        join document_versions v on v.document_version_id = e.document_version_id
+        join cell_values c on c.parse_run_id = e.parse_run_id
+        join data_rows r on r.data_row_id = c.data_row_id and r.parse_run_id = c.parse_run_id
+        where e.review_event_id in
+        <foreach collection="reviewEventIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        <include refid="amountCells"/>
+        <if test="accountKey != null">
+          and r.data_row_account_key = #{accountKey}
+        </if>
+        group by v.ledger_id, c.cell_value_period_start, r.data_row_account_key, c.cell_value_value_type
+        order by v.ledger_id, c.cell_value_period_start, r.data_row_account_key, c.cell_value_value_type
+    </select>
+
     <select id="selectApprovedSumsBySheet"
             resultType="com.g1_3.cellsure.domain.aggregate.repository.AggregateQueryRepository$LineSum">
         select c.cell_value_period_start as period_month, s.version_sheet_sheet_name as line,

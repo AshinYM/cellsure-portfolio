@@ -9,6 +9,15 @@
         order by parse_run_id desc limit 1
     </select>
 
+    <!-- 버전마다 가장 최근에 성공한 실행(제출 현황처럼 여러 버전을 한 번에 볼 때). -->
+    <select id="findLatestSucceededParseRunIds"
+            resultType="com.g1_3.cellsure.domain.version.repository.ParsedDataQueryRepository$VersionParseRun">
+        select distinct on (document_version_id) document_version_id, parse_run_id from parse_runs
+        where parse_run_status = 'SUCCEEDED' and document_version_id in
+        <foreach collection="documentVersionIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by document_version_id, parse_run_id desc
+    </select>
+
     <select id="hasGapComparison" resultType="_boolean">
         select exists (select 1 from gap_comparisons where current_parse_run_id = #{parseRunId})
     </select>

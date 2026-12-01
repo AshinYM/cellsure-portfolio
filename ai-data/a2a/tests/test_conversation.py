@@ -73,7 +73,7 @@ class ConversationTest(unittest.TestCase):
             a2a.add_artifact(task, "review_opinion", [a2a.text_part("외주비 2·3월 근거가 부족해 반려를 제안해요."),
                                                      a2a.data_part({"pending_id": 41})])
 
-        server = a2a.A2AServer({"name": "CellSure 경영기획 Agent"}, handler)
+        server = a2a.A2AServer({"name": "CellSure 경영기획 Agent", "url": "http://planner/"}, handler)
         recorded = []
         msg = a2a.message(SUBMITTED, sender="CellSure 부서 Agent · 영업1팀")
         with mock.patch.object(conversation, "record", side_effect=lambda *a, **k: recorded.append((a, k))):
@@ -98,7 +98,7 @@ class ConversationTest(unittest.TestCase):
             a2a.add_artifact(task, "revision_draft", [a2a.text_part("보완 초안을 만들어 제안했어요."),
                                                      a2a.data_part({"pending_id": 122, "proposed_on": "2183"})])
 
-        server = a2a.A2AServer({"name": "CellSure 부서 Agent · 조직B"}, handler)
+        server = a2a.A2AServer({"name": "CellSure 부서 Agent · 조직B", "url": "http://dept/"}, handler)
         api = FakeConversation()
         msg = a2a.message([a2a.text_part("반려됐습니다."),
                            a2a.data_part({"event": "REASON_REJECTED", "document_version_id": "1501"})],
@@ -145,6 +145,15 @@ class FakeRelayApi:
 
 
 class PushTest(unittest.TestCase):
+
+    def test_사내_알림_호출_제한은_재시도하고_푸시하지_않는다(self):
+        push = FakePush()
+        api = FakeRelayApi([PROPOSAL_ITEM])
+        counts = notify_relay.relay_once(api, lambda **args: {"error": "RATE_LIMITED"},
+                                         log=lambda message: None, push=push)
+        self.assertEqual(counts["FAILED"], 1)
+        self.assertTrue(api.results[0][1]["retryable"])
+        self.assertEqual(push.sent, [])
 
     def test_제안_알림은_제안_링크로_사내_알림과_기기마다_푸시(self):
         notices, push = [], FakePush(fail={"fcm-b"})

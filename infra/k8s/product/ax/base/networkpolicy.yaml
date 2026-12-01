@@ -1,0 +1,45 @@
+# Default deny for the AX Pod, then only what AX needs:
+#   in : the intranet MCP port 8766 (restrict the source further once the customer network is known)
+#   out: DNS, the backend Service (8080), and HTTPS to the internet (OpenAI, Graph, IdP) but never private ranges.
+# A corporate proxy (non-443 port or a private address) needs networkpolicy-proxy.yaml.example.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cellsure-ax
+  namespace: g1-3
+  labels:
+    app.kubernetes.io/name: cellsure-ax
+    app.kubernetes.io/part-of: cellsure
+spec:
+  podSelector:
+    matchLabels:
+      app: cellsure-ax
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8766
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app: cellsure-backend
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports:
+        - protocol: TCP
+          port: 443

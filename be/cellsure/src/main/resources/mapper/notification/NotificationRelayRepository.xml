@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- AX 알림 중계(CELL-205, API-NT-04·05). 받는 사람은 조직 배정(organization_members → app_users)이 있으면 그 사람,
+     없으면 recipient_app_user_id(경영기획 제안 알림, V4). 조직 이름은 버전의 원장 조직이며 버전이 없으면 null이다. -->
+<mapper namespace="com.g1_3.cellsure.domain.notification.repository.NotificationRelayRepository">
+
+    <sql id="delivery">
+        select n.notification_id, n.notification_kind, n.notification_status, n.notification_attempt_count,
+               n.notification_scheduled_at, n.notification_sent_at, n.notification_row_version, n.document_version_id,
+               n.agent_proposal_id, o.organization_name,
+               u.app_user_id as recipient_app_user_id, u.app_user_email as recipient_email,
+               u.app_user_display_name as recipient_display_name,
+               (u.app_user_active and coalesce(m.organization_member_active, true)) as recipient_active
+        from notifications n
+        left join organization_members m on m.organization_member_id = n.organization_member_id
+        join app_users u on u.app_user_id = coalesce(m.app_user_id, n.recipient_app_user_id)
+        left join document_versions v on v.document_version_id = n.document_version_id
+        left join ledgers l on l.ledger_id = v.ledger_id
+        left join organizations o on o.organization_id = l.organization_id
+    </sql>
+
+    <select id="lockDue" resultType="long" flushCache="true" useCache="false">
+        select n.notification_id from notifications n
+        where (n.notification_status = 'PENDING' and n.notification_scheduled_at &lt;= #{now})
+           or (n.notification_status = 'SENDING' and n.notification_updated_at &lt;= #{staleBefore})
+        order by n.notification_scheduled_at, n.notification_id
+        limit #{limit}
+        for update skip locked
+    </select>
+
+    <select id="findDeliveries" resultType="com.g1_3.cellsure.domain.notification.repository.NotificationRelayRepository$DeliveryRow">
+        <include refid="delivery"/>
+        where n.notification_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by n.notification_scheduled_at, n.notification_id
+    </select>
+
+    <select id="findDeliveryForUpdate" flushCache="true" useCache="false"
+            resultType="com.g1_3.cellsure.domain.notification.repository.NotificationRelayRepository$DeliveryRow">
+        <include refid="delivery"/>
+        where n.notification_id = #{id}
+        for update of n
+    </select>
+
+    <update id="markSending">
+        update notifications
+        set notification_status = 'SENDING', notification_updated_at = #{now},
+            notification_row_version = notification_row_version + 1
+        where notification_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <update id="markSent">
+        update notifications
+        set notification_status = 'SENT', notification_sent_at = #{now},
+            notification_provider_message_id = #{providerMessageId,jdbcType=VARCHAR},
+            notification_updated_at = #{now}, notification_row_version = notification_row_version + 1
+        where notification_id = #{id} and notification_status = 'SENDING'
+    </update>
+
+    <update id="markFailed">
+        update notifications
+        set notification_attempt_count = notification_attempt_count + 1,
+            <choose>
+                <when test="retryAt != null">
+                    notification_status = 'PENDING', notification_scheduled_at = #{retryAt},
+                </when>
+                <otherwise>notification_status = 'FAILED',</otherwise>
+            </choose>
+            notification_updated_at = #{now}, notification_row_version = notification_row_version + 1
+        where notification_id = #{id} and notification_status = 'SENDING'
+    </update>
+
+    <update id="markUndeliverable">
+        update notifications
+        set notification_status = 'FAILED', notification_updated_at = #{now},
+            notification_row_version = notification_row_version + 1
+        where notification_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <insert id="insertAudit">
+        insert into audit_events (app_user_id, audit_event_action, audit_event_target_type, audit_event_target_key,
+                                  audit_event_redacted_detail, audit_event_occurred_at)
+        values (null, #{action}, 'NOTIFICATION', cast(#{notificationId} as text), cast(#{detail} as jsonb), #{now})
+    </insert>
+</mapper>

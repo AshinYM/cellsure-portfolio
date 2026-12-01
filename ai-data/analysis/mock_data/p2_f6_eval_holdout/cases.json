@@ -1,0 +1,382 @@
+[
+  {
+    "case_id": "F6-H01",
+    "category": "CHRONIC_ONE_OFF_POSITIVE",
+    "doc_id": "F6H_202610_ORG_H_RETAIL_OPEX_H01",
+    "org_id": "ORG_H_RETAIL",
+    "org_name": "리테일본부",
+    "account_code": "OPEX_H01",
+    "account_name": "매장판촉비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 150000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#마케팅_프로모션",
+    "text": "가을 시즌 매장 한정 일회성 할인 쿠폰 프로모션 집행으로 매장판촉비가 1.5억 초과했습니다.",
+    "tags": [
+      "#프로모션",
+      "#일회성"
+    ]
+  },
+  {
+    "case_id": "F6-H02",
+    "category": "CHRONIC_ONE_OFF_POSITIVE",
+    "doc_id": "F6H_202610_ORG_H_CLOUD_OPEX_H02",
+    "org_id": "ORG_H_CLOUD",
+    "org_name": "클라우드본부",
+    "account_code": "OPEX_H02",
+    "account_name": "외주용역비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 140000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#외주_용역수수료",
+    "text": "신규 클러스터 보안 긴급 점검용 일회성 외주 용역비 집행으로 외주용역비가 1.4억 초과했습니다.",
+    "tags": [
+      "#외주용역",
+      "#일회성"
+    ]
+  },
+  {
+    "case_id": "F6-H03",
+    "category": "CHRONIC_ONE_OFF_BOUNDARY_6M",
+    "doc_id": "F6H_202610_ORG_H_LOGI_OPEX_H03",
+    "org_id": "ORG_H_LOGI",
+    "org_name": "물류본부",
+    "account_code": "OPEX_H03",
+    "account_name": "긴급운송비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 100000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#일반경비_운영비",
+    "text": "가을 행사 물동량 집중 대응 일회성 용차 긴급 배차로 운송비가 1억 초과했습니다.",
+    "tags": [
+      "#운송비",
+      "#일회성"
+    ]
+  },
+  {
+    "case_id": "F6-H04",
+    "category": "CHRONIC_ONE_OFF_NEG_WINDOW_BOUNDARY",
+    "doc_id": "F6H_202610_ORG_H_B2B_OPEX_H01",
+    "org_id": "ORG_H_B2B",
+    "org_name": "B2B사업본부",
+    "account_code": "OPEX_H01",
+    "account_name": "전시행사비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 85000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#마케팅_프로모션",
+    "text": "추계 국제 산업 박람회 일회성 전시 부스 참가로 전시행사비가 8,500만원 초과했습니다.",
+    "tags": [
+      "#전시회",
+      "#일회성"
+    ]
+  },
+  {
+    "case_id": "F6-H05",
+    "category": "CHRONIC_ONE_OFF_NEG_DISSIMILAR",
+    "doc_id": "F6H_202610_ORG_H_RND_OPEX_H04",
+    "org_id": "ORG_H_RND",
+    "org_name": "연구개발본부",
+    "account_code": "OPEX_H04",
+    "account_name": "연구운영비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 45000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#일반경비_운영비",
+    "text": "해외 특허 출원 법률 자문 및 번역 수수료 일회성 지급으로 4,500만원 초과했습니다.",
+    "tags": [
+      "#특허자문",
+      "#일회성"
+    ]
+  },
+  {
+    "case_id": "F6-H06",
+    "category": "CHRONIC_ONE_OFF_NEG_UNAPPROVED_TRAP",
+    "doc_id": "F6H_202610_ORG_H_RETAIL_OPEX_H02",
+    "org_id": "ORG_H_RETAIL",
+    "org_name": "리테일본부",
+    "account_code": "OPEX_H02",
+    "account_name": "온라인광고비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 115000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#마케팅_프로모션",
+    "text": "가을 기획전 일회성 키워드 검색 광고 집행으로 온라인광고비가 1.15억 초과했습니다.",
+    "tags": [
+      "#광고비",
+      "#일회성"
+    ]
+  },
+  {
+    "case_id": "F6-H07",
+    "category": "ZOMBIE_TIMING_POSITIVE",
+    "doc_id": "F6H_202610_ORG_H_B2B_REV_H01",
+    "org_id": "ORG_H_B2B",
+    "org_name": "B2B사업본부",
+    "account_code": "REV_H01",
+    "account_name": "구축매출",
+    "sheet_type": "REVENUE",
+    "year_month": "2026-10",
+    "gap_amount": -250000,
+    "claimed_impact_nature": "시점차_이연",
+    "primary_tag": "#시점차_이연",
+    "text": "고객사 최종 인수 검수 일정 연기로 구축매출 2.5억 인식이 11월로 이연되었습니다.",
+    "tags": [
+      "#매출이연",
+      "#검수지연"
+    ]
+  },
+  {
+    "case_id": "F6-H08",
+    "category": "ZOMBIE_TIMING_POSITIVE_SIGN_POS",
+    "doc_id": "F6H_202610_ORG_H_CLOUD_OPEX_H03",
+    "org_id": "ORG_H_CLOUD",
+    "org_name": "클라우드본부",
+    "account_code": "OPEX_H03",
+    "account_name": "인프라구축비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 180000,
+    "claimed_impact_nature": "시점차_이연",
+    "primary_tag": "#시점차_이연",
+    "text": "GPU 노드 조기 발주 선집행으로 11월 예정 인프라구축비 1.8억이 당월 앞당겨 집행되었습니다.",
+    "tags": [
+      "#선집행이연",
+      "#인프라"
+    ]
+  },
+  {
+    "case_id": "F6-H09",
+    "category": "ZOMBIE_TIMING_POSITIVE",
+    "doc_id": "F6H_202610_ORG_H_RETAIL_OPEX_H03",
+    "org_id": "ORG_H_RETAIL",
+    "org_name": "리테일본부",
+    "account_code": "OPEX_H03",
+    "account_name": "브랜드제작비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": -90000,
+    "claimed_impact_nature": "시점차_이연",
+    "primary_tag": "#시점차_이연",
+    "text": "캠페인 소재 검수 지연으로 브랜드제작비 9천만원 집행이 11월로 이월되었습니다.",
+    "tags": [
+      "#집행이연",
+      "#제작지연"
+    ]
+  },
+  {
+    "case_id": "F6-H10",
+    "category": "ZOMBIE_TIMING_NEG_HAS_REVERSAL",
+    "doc_id": "F6H_202610_ORG_H_B2B_REV_H02",
+    "org_id": "ORG_H_B2B",
+    "org_name": "B2B사업본부",
+    "account_code": "REV_H02",
+    "account_name": "유지보수매출",
+    "sheet_type": "REVENUE",
+    "year_month": "2026-10",
+    "gap_amount": -95000,
+    "claimed_impact_nature": "시점차_이연",
+    "primary_tag": "#시점차_이연",
+    "text": "일부 고객사 정산 일정 연기로 유지보수매출 9,500만원이 11월로 이연되었습니다.",
+    "tags": [
+      "#매출이연",
+      "#정산지연"
+    ]
+  },
+  {
+    "case_id": "F6-H11",
+    "category": "ZOMBIE_TIMING_NEG_SINGLE_PRIOR",
+    "doc_id": "F6H_202610_ORG_H_LOGI_OPEX_H04",
+    "org_id": "ORG_H_LOGI",
+    "org_name": "물류본부",
+    "account_code": "OPEX_H04",
+    "account_name": "설비보수비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": -55000,
+    "claimed_impact_nature": "시점차_이연",
+    "primary_tag": "#시점차_이연",
+    "text": "해외 부품 통관 지연으로 설비보수비 5,500만원 집행이 11월로 이연되었습니다.",
+    "tags": [
+      "#집행이연",
+      "#통관지연"
+    ]
+  },
+  {
+    "case_id": "F6-H12",
+    "category": "PHANTOM_REVERSAL_POSITIVE_NO_GAP",
+    "doc_id": "F6H_202610_ORG_H_CLOUD_OPEX_H04",
+    "org_id": "ORG_H_CLOUD",
+    "org_name": "클라우드본부",
+    "account_code": "OPEX_H04",
+    "account_name": "관제외주비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": -120000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#일회성_회계조정",
+    "text": "전월 추정 비용 과대 계상분 환입으로 관제외주비가 1.2억 감소했습니다.",
+    "tags": [
+      "#역분개",
+      "#환입"
+    ]
+  },
+  {
+    "case_id": "F6-H13",
+    "category": "PHANTOM_REVERSAL_POSITIVE_BELOW_50PCT_WITH_DOC",
+    "doc_id": "F6H_202610_ORG_H_LOGI_OPEX_H05",
+    "org_id": "ORG_H_LOGI",
+    "org_name": "물류본부",
+    "account_code": "OPEX_H05",
+    "account_name": "창고임차비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": -100000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#일회성_회계조정",
+    "text": "미지급비용 역분개 반영으로 창고임차비가 1억 감소했습니다.",
+    "tags": [
+      "#역분개",
+      "#미지급비용"
+    ]
+  },
+  {
+    "case_id": "F6-H14",
+    "category": "PHANTOM_REVERSAL_NEG_VALID_WITH_DOC",
+    "doc_id": "F6H_202610_ORG_H_RND_OPEX_H02",
+    "org_id": "ORG_H_RND",
+    "org_name": "연구개발본부",
+    "account_code": "OPEX_H02",
+    "account_name": "시험인증비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": -100000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#일회성_회계조정",
+    "text": "가결산 추정 역분개 반영으로 시험인증비가 1억 감소했습니다.",
+    "tags": [
+      "#역분개",
+      "#정산"
+    ]
+  },
+  {
+    "case_id": "F6-H15",
+    "category": "PHANTOM_REVERSAL_NEG_PNL_ONLY_NO_DOC",
+    "doc_id": "F6H_202610_ORG_H_B2B_OPEX_H05",
+    "org_id": "ORG_H_B2B",
+    "org_name": "B2B사업본부",
+    "account_code": "OPEX_H05",
+    "account_name": "대행수수료",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": -100000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#일회성_회계조정",
+    "text": "미지급비용 정산 환입 반영으로 대행수수료가 1억 감소했습니다.",
+    "tags": [
+      "#정산",
+      "#환입"
+    ]
+  },
+  {
+    "case_id": "F6-H16",
+    "category": "GATE_NEG_ONEOFF_EXCLUDED",
+    "doc_id": "F6H_202610_ORG_H_RETAIL_OPEX_H05",
+    "org_id": "ORG_H_RETAIL",
+    "org_name": "리테일본부",
+    "account_code": "OPEX_H05",
+    "account_name": "기타대손비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 150000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#일회성_회계조정",
+    "text": "거래처 분쟁 합의금 및 대손충당금 일회성 회계조정 반영으로 비용이 1.5억 증가했습니다.",
+    "tags": [
+      "#일회성",
+      "#회계조정"
+    ]
+  },
+  {
+    "case_id": "F6-H17",
+    "category": "GATE_NEG_NEGATED_REVERSAL",
+    "doc_id": "F6H_202610_ORG_H_CLOUD_OPEX_H05",
+    "org_id": "ORG_H_CLOUD",
+    "org_name": "클라우드본부",
+    "account_code": "OPEX_H05",
+    "account_name": "라이선스비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 120000,
+    "claimed_impact_nature": "구조적_경상",
+    "primary_tag": "#IT_인프라비용",
+    "text": "전월 미지급비용 역분개 없음, 신규 소프트웨어 연간 라이선스 단가 인상으로 1.2억 초과했습니다.",
+    "tags": [
+      "#IT인프라",
+      "#단가인상"
+    ]
+  },
+  {
+    "case_id": "F6-H18",
+    "category": "GATE_MIXED_ACCOUNTING_REVIEW",
+    "doc_id": "F6H_202610_ORG_H_RND_OPEX_H05",
+    "org_id": "ORG_H_RND",
+    "org_name": "연구개발본부",
+    "account_code": "OPEX_H05",
+    "account_name": "품질보증비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": 80000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#일회성_회계조정",
+    "text": "전월 추정 비용 환입 반영 및 하자보증 충당부채 추가 적립 영향으로 8천만원 초과했습니다.",
+    "tags": [
+      "#회계조정",
+      "#충당금"
+    ]
+  },
+  {
+    "case_id": "F6-H19",
+    "category": "PHANTOM_REVERSAL_POSITIVE_SAME_SIGN",
+    "doc_id": "F6H_202610_ORG_H_LOGI_OPEX_H06",
+    "org_id": "ORG_H_LOGI",
+    "org_name": "물류본부",
+    "account_code": "OPEX_H06",
+    "account_name": "물류자동화비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": -100000,
+    "claimed_impact_nature": "일회성",
+    "primary_tag": "#일회성_회계조정",
+    "text": "전월 추정 비용 과대 계상분 환입으로 물류자동화비가 1억 감소했습니다.",
+    "tags": [
+      "#역분개",
+      "#환입"
+    ]
+  },
+  {
+    "case_id": "F6-H20",
+    "category": "ZOMBIE_TIMING_NEG_NON_CONSECUTIVE",
+    "doc_id": "F6H_202610_ORG_H_RND_OPEX_H06",
+    "org_id": "ORG_H_RND",
+    "org_name": "연구개발본부",
+    "account_code": "OPEX_H06",
+    "account_name": "시제품제작비",
+    "sheet_type": "OPEX",
+    "year_month": "2026-10",
+    "gap_amount": -70000,
+    "claimed_impact_nature": "시점차_이연",
+    "primary_tag": "#시점차_이연",
+    "text": "시제품 금형 납품 일정 연기로 시제품제작비 7천만원 집행이 11월로 이연되었습니다.",
+    "tags": [
+      "#집행이연",
+      "#납기지연"
+    ]
+  }
+]
