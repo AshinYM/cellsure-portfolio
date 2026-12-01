@@ -36,13 +36,14 @@ export interface Db {
   auditEvents: S.AuditEvent[]
   agentProposals: S.AgentProposal[]
   agentRuns: AgentRun[]
+  agentMessages: S.AgentMessage[]
 }
 
 export function emptyDb(): Db {
   return {
     seq: 0, users: [], memberships: [], orgs: [], templates: [], ledgers: [], files: [], versions: [], parseRuns: [], sheets: [], rows: [], cells: [], issues: [],
     reviewEvents: [], reasons: [], revisions: [], links: [], cycles: [], targets: [], policies: [], plannedPolicyId: null, adjustmentSets: [], adjustmentItems: [],
-    scenarios: [], notifications: [], metrics: [], auditEvents: [], agentProposals: [], agentRuns: [],
+    scenarios: [], notifications: [], metrics: [], auditEvents: [], agentProposals: [], agentRuns: [], agentMessages: [],
   }
 }
 
