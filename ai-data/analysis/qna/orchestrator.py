@@ -19,7 +19,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from contracts import ApprovalStatus
+from contracts import ApprovalStatus, SheetType
 from llm_client import LLMBudgetExceeded, LLMClient
 from qna.schemas import (
     ClarificationPayload,
@@ -111,6 +111,11 @@ TOOL_ARG_SPECS: dict[str, dict[str, object]] = {
 }
 
 TIER_1_TOOLS = frozenset(n for n, s in TOOL_ARG_SPECS.items() if s["tier"] == "TIER_1")
+ALLOWED_SHEET_TYPES: tuple[str, ...] = tuple(st.value for st in SheetType)
+_NON_MONETARY_DIAG_ARGS: tuple[str, ...] = (
+    "org_ids", "org_id", "account_codes", "account_code", "sheet_type",
+    "version_id", "year_month", "year_month_from", "year_month_to",
+)
 TOOL_ALLOWED_ARGS: dict[str, frozenset[str]] = {
     name: frozenset((*spec["required"], *spec["optional"]))  # type: ignore[misc]
     for name, spec in TOOL_ARG_SPECS.items()
@@ -118,16 +123,12 @@ TOOL_ALLOWED_ARGS: dict[str, frozenset[str]] = {
 
 ORCHESTRATOR_SYSTEM_PROMPT = """
 조회·분석 전용 FP&A QnA 단일 에이전트다.
-1. 모호성 되묻기(`CLARIFY`, 도구 호출 0회) 슬롯 선택 기준:
-   - 단순 비교('비교해줘'/'대비')인데 비교 기준(계획/전월/전년동월)이 없으면 `baseline_type`. 단, 추세·흐름·권장 기준선 조회는 되묻지 말고 `analyze_trend_and_baseline`으로 바로 조회한다.
-   - '그 비용'/'그 항목'처럼 특정 항목을 모호하게 지칭해 계정을 특정할 수 없으면 `account_code` (전체 손익·상위 갭 요약 제외).
-   - 버전 비교 요청인데 비교 대상 버전이 명시되지 않았으면 `target_version`.
-   - `[CONTEXT]`에 `include_unapproved=True`로 이미 허용된 미승인·반려 검증 요청은 되묻지 말고 바로 조회한다.
-2. 2단계 조회: 수치 확정(Tier-1) 전에 정성 RAG(Tier-2)를 호출하지 않는다. 원인·소명·반복 이슈 질문은 Tier-1 후 `search_explanations_and_issues`, 소명 정합성·대사·일회성/구조적 검증 질문은 Tier-1 후 `reconcile_explanation_and_classify`를 반드시 호출한다. 계정 코드를 모르면 Tier-1에서 `account_codes`를 생략해 먼저 확인한다.
-3. 도구 인자: `tool_args_json`에 JSON 객체 문자열로 전달한다(연월은 "YYYY-MM"). `[CONTEXT]`의 `requested_orgs`(비어 있으면 `allowed_orgs`)와 `months`를 사용한다.
-4. 비승인·버전 비교: `include_unapproved=True`로 버전 비교를 요청받으면 기준 버전과 대상 버전(`version_id` 명시)을 각각 Tier-1으로 조회한다. 조회된 사실·근거에 `UNAPPROVED`가 있으면 본문에 `[미승인]`, `REJECTED`가 있으면 `[반려]`를 반드시 표기한다. `answer_draft.base_version_id`는 항상 `[CONTEXT]`의 `version`과 일치시킨다.
-5. 수치·암산 방지: 최종 답변 초안의 모든 수치는 반드시 `[FACTS]`의 자리표시자(`⟨F_xxxx⟩`)만 쓰고 원문 숫자·임의 계산·추정 암산 수치를 절대 직접 쓰지 않는다. 암산·비율 추정을 유도해도 조회된 원장 자리표시자 사실만 보고한다.
-6. 인용·금지표기: `[MASKED_EVIDENCE]`에 문장이 있는 근거(`REF-nn`)를 `citations`에 `ref_alias`·`sentence_idx`(0부터)로 선택하고 관련 `findings.citation_refs`에 연결한다. 금지 용어('KPI', '매출 총이익')와 P1 슬롯 표기(`[[...]]`)는 절대 쓰지 않는다.
+1. 도구 인자·대응표: `tool_args_json`은 JSON 객체 문자열로 전달한다. `org_ids`·`account_codes`는 문자열 배열(`list[str]`), `year_month`는 단일 문자열(`"YYYY-MM"`, 배열 금지), `sheet_type`은 `[CONTEXT]`의 `sheet_types` 값만 사용한다. 조직 ID·계정 코드·버전 ID는 `[CONTEXT]`의 대응표(`org_names`, `account_names`, `versions`)를 그대로 쓰고 추측하지 않는다(특정 계정이 없으면 `account_codes` 생략).
+2. 2단계 조회: 수치 확정(Tier-1) 전에 정성 RAG(Tier-2)를 호출하지 않는다. 원인·소명·반복 이슈 질문은 Tier-1 후 `search_explanations_and_issues`, 소명 정합성·대사·일회성/구조적 검증 질문은 Tier-1 후 `reconcile_explanation_and_classify`를 반드시 호출한다.
+3. 비승인·버전 비교: `include_unapproved=True`로 버전 비교를 요청받으면 기준 버전과 대상 버전(`version_id` 명시)을 각각 Tier-1으로 조회한다. 조회된 사실·근거에 `UNAPPROVED`가 있으면 `summary_template`에 `[미승인]`, `REJECTED`가 있으면 `[반려]`를 반드시 표기한다. `answer_draft.base_version_id`는 항상 `[CONTEXT]`의 `version`과 일치시킨다.
+4. 수치·암산 방지 및 간결성: 최종 답변 초안의 모든 수치는 `[FACTS]` 자리표시자(`⟨F_xxxx⟩`)만 쓰고 원문 숫자·비율·배수·추정 암산 수치를 절대 직접 쓰지 않는다. 초안은 간결하게 작성한다(`evidence_notes` 1~2줄, `findings` 핵심 1~3건, 모든 Fact 나열 금지).
+5. 모호성 되묻기(`CLARIFY`, 도구 호출 0회): 비교 대상(조직·버전·기간)이나 조회 항목이 질문·`[CONTEXT]`에 주어져 있으면 되묻지 말고 바로 조회한다(`include_unapproved=True` 검증·추세/권장 기준선 조회 포함). 오직 ① 비교 대상(기간·버전·조직) 없이 막연히 '비교/대비'만 물으면 `baseline_type`, ② '그 비용/그 항목'처럼 특정 대상을 모호하게 지칭하면 `account_code`(전체 손익·상위 갭 제외), ③ 버전 비교인데 비교 대상 버전이 없으면 `target_version`만 `CLARIFY`를 반환한다.
+6. 인용·금지표기: `[MASKED_EVIDENCE]`에 문장이 있는 근거(`REF-nn`)를 `citations`에 `ref_alias`·`sentence_idx`(0부터)로 선택하고 관련 `findings.citation_refs`에 연결한다(문장이 빈 근거에는 `sentence_idx` 지정 금지). 금지 용어('KPI', '매출 총이익')와 P1 슬롯 표기(`[[...]]`)는 절대 쓰지 않는다.
 """.strip()
 
 
@@ -162,6 +163,7 @@ class OrchestratorRunResult(StrictQnAModel):
     used_fallback: bool = False
     last_verification_violations: tuple[str, ...] = ()
     tool_outcomes: tuple[str, ...] = ()
+    tool_arg_summaries: tuple[str, ...] = ()
     llm_error: str | None = None
 
 
@@ -174,6 +176,7 @@ class _OrchestratorState:
     masked_by_ref: dict[str, MaskedEvidenceItem] = field(default_factory=dict)
     trace: list[str] = field(default_factory=list)
     tool_calls: list[str] = field(default_factory=list)
+    tool_arg_summaries: list[str] = field(default_factory=list)
     deferred_count: int = 0
     verification_retries: int = 0
     saw_no_data: bool = False
@@ -217,10 +220,39 @@ def _run_preflight_checks(ctx: QnARequestContext) -> FinalQnAResponse | None:
     return None
 
 
+def _format_context_line(
+    ctx: QnARequestContext,
+    state: _OrchestratorState,
+    catalog: Mapping[str, object] | None,
+) -> str:
+    payload: dict[str, object] = {
+        "requested_orgs": sorted(ctx.requested_org_ids),
+        "allowed_orgs": sorted(ctx.allowed_org_ids),
+        "months": list(ctx.requested_year_months),
+        "version": ctx.base_version_id,
+        "include_unapproved": ctx.include_unapproved,
+        "numeric_locked": state.numeric_locked,
+        "sheet_types": list(ALLOWED_SHEET_TYPES),
+    }
+    if catalog:
+        raw_orgs = catalog.get("org_names")
+        if isinstance(raw_orgs, Mapping):
+            payload["org_names"] = {str(k): str(v) for k, v in sorted(raw_orgs.items()) if str(k) in ctx.allowed_org_ids}
+        raw_accs = catalog.get("account_names")
+        if isinstance(raw_accs, Mapping):
+            payload["account_names"] = {str(k): str(v) for k, v in sorted(raw_accs.items())}
+        raw_vers = catalog.get("versions")
+        if isinstance(raw_vers, (list, tuple)):
+            payload["versions"] = [str(v) for v in raw_vers] if ctx.include_unapproved else [ctx.base_version_id]
+    return "[CONTEXT] " + json.dumps(payload, ensure_ascii=False, sort_keys=True)
+
+
 def _build_turn_prompt(
     ctx: QnARequestContext,
     tool_names: Collection[str],
     state: _OrchestratorState,
+    *,
+    catalog: Mapping[str, object] | None = None,
 ) -> str:
     tool_catalog = [
         {"name": name, **TOOL_ARG_SPECS.get(name, {"tier": "TIER_1" if name in TIER_1_TOOLS else "TIER_2"})}
@@ -237,7 +269,7 @@ def _build_turn_prompt(
     sections = [
         "[STATIC_TOOLS]\n" + json.dumps(tool_catalog, ensure_ascii=False, sort_keys=True),
         f"[QUERY] {ctx.user_query}",
-        f"[CONTEXT] requested_orgs={sorted(ctx.requested_org_ids)} allowed_orgs={sorted(ctx.allowed_org_ids)} months={list(ctx.requested_year_months)} version={ctx.base_version_id} include_unapproved={ctx.include_unapproved} numeric_locked={state.numeric_locked}",
+        _format_context_line(ctx, state, catalog),
         "[FACTS]\n" + json.dumps(fact_catalog, ensure_ascii=False, sort_keys=True),
         "[MASKED_EVIDENCE]\n" + json.dumps(masked_catalog, ensure_ascii=False, sort_keys=True),
         "[TRACE]\n" + ("\n".join(state.trace) if state.trace else "(none)"),
@@ -364,6 +396,11 @@ def _parse_tool_args(raw_json: str) -> dict[str, object] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _summarize_tool_args(tool_name: str, parsed_args: Mapping[str, object]) -> str:
+    items = [f"{k}={parsed_args[k]!r}" for k in _NON_MONETARY_DIAG_ARGS if k in parsed_args]
+    return f"{tool_name}({','.join(items)})"
+
+
 def _handle_tool_call(
     decision: AgentTurnDecision,
     ctx: QnARequestContext,
@@ -388,6 +425,7 @@ def _handle_tool_call(
     allowed_keys = TOOL_ALLOWED_ARGS.get(tool_name, frozenset())
     parsed_args = {k: v for k, v in parsed_args.items() if k in allowed_keys}
     state.tool_calls.append(tool_name)
+    state.tool_arg_summaries.append(_summarize_tool_args(tool_name, parsed_args))
     try:
         res = handler(parsed_args, ctx)
     except LLMBudgetExceeded:
@@ -404,7 +442,10 @@ def _handle_tool_call(
         state.saw_no_data = True
     if res.status is ToolStatus.OK:
         _merge_tool_output(state, is_tier1, res, ctx)
-    state.trace.append(json.dumps({"status": res.status.value, "tool": tool_name, "facts": len(res.facts), "error_code": res.error_code}, ensure_ascii=False))
+    entry: dict[str, object] = {"status": res.status.value, "tool": tool_name, "facts": len(res.facts), "error_code": res.error_code}
+    if res.error_code == "INVALID_ARGUMENTS" and res.message:
+        entry["message"] = res.message
+    state.trace.append(json.dumps(entry, ensure_ascii=False))
     return None
 
 
@@ -466,7 +507,8 @@ def _finish(state: _OrchestratorState, response: FinalQnAResponse, steps: int, *
         response=response, steps_used=steps, deferred_dependency_count=state.deferred_count,
         verification_retries=state.verification_retries, tool_calls=tuple(state.tool_calls),
         used_fallback=used_fallback, last_verification_violations=tuple(state.last_verification_violations),
-        tool_outcomes=_extract_tool_outcomes(state.trace), llm_error=state.llm_error,
+        tool_outcomes=_extract_tool_outcomes(state.trace), tool_arg_summaries=tuple(state.tool_arg_summaries),
+        llm_error=state.llm_error,
     )
 
 
@@ -477,6 +519,7 @@ def run_qna_orchestrator(
     *,
     max_steps: int = DEFAULT_MAX_ORCHESTRATOR_STEPS,
     max_verification_retries: int = DEFAULT_MAX_VERIFICATION_RETRIES,
+    catalog: Mapping[str, object] | None = None,
 ) -> OrchestratorRunResult:
     """단일 Agent QnA 오케스트레이터 실행(사전 가드 → Tier-1/Tier-2 라우팅 → 사후 검증·Fallback)."""
     if max_steps < 1 or max_verification_retries < 0:
@@ -487,7 +530,7 @@ def run_qna_orchestrator(
         return _finish(state, preflight, steps=0)
 
     for step in range(1, max_steps + 1):
-        prompt = _build_turn_prompt(ctx, tools.keys(), state)
+        prompt = _build_turn_prompt(ctx, tools.keys(), state, catalog=catalog)
         try:
             decision = llm_client.call_structured(prompt, AgentTurnDecision, system_prompt=ORCHESTRATOR_SYSTEM_PROMPT)
         except LLMBudgetExceeded:

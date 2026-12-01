@@ -1111,10 +1111,51 @@ def test_preflight_clarifies_missing_org_id_for_multi_org_and_allows_single_org(
         single_org_ctx,
         llm_single,
         {"get_pnl_version_data": lambda _a, _c: ToolExecutionResult(status=ToolStatus.OK)},
+        catalog={
+            "org_names": {"ORG_01": "1사업부", "ORG_99": "비인가조직"},
+            "account_names": {"5200": "판촉비"},
+            "versions": ["v2.1", "v2.2-draft"],
+        },
     )
     assert res_single.response.response_type is ResponseType.CLARIFY
     assert llm_single.usage_summary().calls == 1
-    assert "requested_orgs=[]" in prompts[0]
-    assert "allowed_orgs=['ORG_01']" in prompts[0]
-    assert "include_unapproved=False" in prompts[0]
+    assert '"requested_orgs": []' in prompts[0]
+    assert '"allowed_orgs": ["ORG_01"]' in prompts[0]
+    assert '"include_unapproved": false' in prompts[0]
+    assert '"sheet_types": ["REVENUE", "OPEX"]' in prompts[0]
+    assert '"org_names": {"ORG_01": "1사업부"}' in prompts[0]
+    assert "비인가조직" not in prompts[0]
+    assert '"account_names": {"5200": "판촉비"}' in prompts[0]
+    assert '"versions": ["v2.1"]' in prompts[0]
+    assert "v2.2-draft" not in prompts[0]
     assert '"description":' in prompts[0]
+
+
+def test_invalid_arguments_message_in_trace_and_non_monetary_arg_summary() -> None:
+    """INVALID_ARGUMENTS 시 res.message가 trace에 전달되고 비금액 인자만 tool_arg_summaries에 기록된다."""
+    prompts: list[str] = []
+
+    def _invalid_arg_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(
+            status=ToolStatus.TOOL_TIMEOUT_OR_ERROR,
+            error_code="INVALID_ARGUMENTS",
+            message="year_month는 YYYY-MM 형식이어야 합니다.",
+        )
+
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(
+                action="CALL_TOOL",
+                tool_name="get_pnl_version_data",
+                tool_args_json='{"org_ids": ["ORG_01"], "year_month": "202609", "sheet_type": "OPEX"}',
+            ),
+            AgentTurnDecision(
+                action="CLARIFY",
+                clarification=ClarificationPayload(missing_slots=(ClarificationSlot.YEAR_MONTH,), question="연월 확인"),
+            ),
+        ],
+        captured_prompts=prompts,
+    )
+    res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": _invalid_arg_tool})
+    assert "year_month는 YYYY-MM 형식이어야 합니다." in prompts[1]
+    assert res.tool_arg_summaries == ("get_pnl_version_data(org_ids=['ORG_01'],sheet_type='OPEX',year_month='202609')",)

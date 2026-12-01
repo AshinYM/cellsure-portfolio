@@ -83,6 +83,7 @@ REQUIRED_EVAL_FILES: tuple[str, ...] = (
 )
 LIVE_EMBED_BUDGET_PER_CASE = 2  # 문항당 검색 질의 임베딩 평균 예산(전체 상한 max_calls로 제어)
 LIVE_MAX_ESTIMATED_COST_USD = Decimal("2.00")
+LIVE_MAX_TOKENS = 4000
 _ONE = Decimal("1.0000")
 _FACTS_SECTION_RE = re.compile(r"\[FACTS\]\n(\[.*?\])\n\n\[MASKED_EVIDENCE\]", re.DOTALL)
 _EVIDENCE_SECTION_RE = re.compile(r"\[MASKED_EVIDENCE\]\n(\[.*?\])\n\n\[TRACE\]", re.DOTALL)
@@ -381,6 +382,21 @@ def _select_eval_cases(dataset: QnaEvalDataset, eval_mode: Literal["offline", "l
     return dataset.cases
 
 
+def _build_case_catalog(dataset: QnaEvalDataset, ctx: QnARequestContext) -> dict[str, object]:
+    """코드·데이터에서 비금액 대응표(권한 조직·계정·허용 버전)를 생성한다."""
+    all_rows = [row for rows in (dataset.monthly_pnl, *dataset.version_pnl_map.values()) for row in rows]
+    org_names = {r.org_id: r.org_name for r in all_rows if r.org_id in ctx.allowed_org_ids}
+    account_names = {r.account_code: r.account_name for r in all_rows}
+    if ctx.include_unapproved:
+        versions = sorted(set(dataset.version_pnl_map.keys()) | {ctx.base_version_id})
+    else:
+        versions = sorted(
+            {ctx.base_version_id}
+            | {v for v, st in dataset.version_approval_statuses.items() if st is ApprovalStatus.APPROVED}
+        )
+    return {"org_names": org_names, "account_names": account_names, "versions": versions}
+
+
 def run_qna_eval_suite(
     dataset: QnaEvalDataset, *, vector_store: ReasonVectorStore, embed_client: LLMClient,
     llm_client_factory: Callable[[QnaEvalCase], LLMClient], r_prime_builder: RPrimeBuilder | None = None,
@@ -399,7 +415,8 @@ def run_qna_eval_suite(
             version_pnl_map=dataset.version_pnl_map, version_approval_statuses=dataset.version_approval_statuses,
         )
         wrapped, rec_facts, rec_docs = _wrap_tools_with_recorder(raw_tools, fault_mode=case.fault_mode)
-        run_res = run_qna_orchestrator(case.context, llm_client_factory(case), wrapped)
+        catalog = _build_case_catalog(dataset, case.context)
+        run_res = run_qna_orchestrator(case.context, llm_client_factory(case), wrapped, catalog=catalog)
         run_results[case.case_id] = run_res
         forbidden = collect_forbidden_tokens(case.context, dataset.monthly_pnl, dataset.explanations)
         scores.append(score_qna_case(
@@ -434,11 +451,15 @@ def _format_failed_case_line(cs: QnaCaseScore, run_res: OrchestratorRunResult | 
     if run_res is None:
         return line
     refusal = run_res.response.refusal.refusal_code.value if run_res.response.refusal is not None else None
+    clarify = (
+        [s.value for s in run_res.response.clarification.missing_slots]
+        if run_res.response.clarification is not None else []
+    )
     return (
-        f"{line} | steps={run_res.steps_used} refusal={refusal} fallback={run_res.used_fallback} "
-        f"retries={run_res.verification_retries} llm_err={run_res.llm_error} "
-        f"tools={list(run_res.tool_calls)} outcomes={list(run_res.tool_outcomes)} "
-        f"last_verify={list(run_res.last_verification_violations)}"
+        f"{line} | steps={run_res.steps_used} refusal={refusal} clarify={clarify} "
+        f"fallback={run_res.used_fallback} retries={run_res.verification_retries} llm_err={run_res.llm_error} "
+        f"tools={list(run_res.tool_calls)} args={list(run_res.tool_arg_summaries)} "
+        f"outcomes={list(run_res.tool_outcomes)} last_verify={list(run_res.last_verification_violations)}"
     )
 
 
@@ -497,6 +518,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     live_client = LLMClient(
         use_mock=False, max_calls=max_calls, max_estimated_cost_usd=LIVE_MAX_ESTIMATED_COST_USD,
+        max_tokens=LIVE_MAX_TOKENS,
     )
     try:
         with tempfile.TemporaryDirectory(prefix="qna_eval_live_") as tmp:
