@@ -181,6 +181,7 @@ class _OrchestratorState:
     trace: list[str] = field(default_factory=list)
     tool_calls: list[str] = field(default_factory=list)
     tool_arg_summaries: list[str] = field(default_factory=list)
+    executed_tool_calls: set[tuple[str, str]] = field(default_factory=set)
     deferred_count: int = 0
     verification_retries: int = 0
     saw_no_data: bool = False
@@ -405,6 +406,23 @@ def _summarize_tool_args(tool_name: str, parsed_args: Mapping[str, object]) -> s
     return f"{tool_name}({','.join(items)})"
 
 
+def _record_duplicate_call(state: _OrchestratorState, tool_name: str) -> None:
+    state.trace.append(json.dumps({
+        "status": "DUPLICATE_TOOL_CALL", "tool": tool_name, "facts": 0, "evidence": 0,
+        "message": "중복 호출: 이미 동일한 도구·인자로 조회했습니다. 재호출하지 말고 확보된 결과로 답변하거나 CLARIFY를 반환하세요.",
+    }, ensure_ascii=False))
+
+
+def _record_tool_trace(state: _OrchestratorState, tool_name: str, res: ToolExecutionResult) -> None:
+    entry: dict[str, object] = {
+        "status": res.status.value, "tool": tool_name, "facts": len(res.facts),
+        "evidence": len(res.evidence_docs), "error_code": res.error_code,
+    }
+    if res.error_code == "INVALID_ARGUMENTS" and res.message:
+        entry["message"] = res.message
+    state.trace.append(json.dumps(entry, ensure_ascii=False))
+
+
 def _handle_tool_call(
     decision: AgentTurnDecision,
     ctx: QnARequestContext,
@@ -428,6 +446,10 @@ def _handle_tool_call(
     # 허용 스펙(required+optional) 외 LLM 인자는 모두 제거한다(미승인·권한 정책은 ctx 전용)
     allowed_keys = TOOL_ALLOWED_ARGS.get(tool_name, frozenset())
     parsed_args = {k: v for k, v in parsed_args.items() if k in allowed_keys}
+    call_key = (tool_name, json.dumps(parsed_args, ensure_ascii=False, sort_keys=True))
+    if call_key in state.executed_tool_calls:
+        _record_duplicate_call(state, tool_name)
+        return None
     state.tool_calls.append(tool_name)
     state.tool_arg_summaries.append(_summarize_tool_args(tool_name, parsed_args))
     try:
@@ -438,6 +460,7 @@ def _handle_tool_call(
         logger.exception("QnA tool execution failed: tool=%s", tool_name)
         state.trace.append(json.dumps({"status": ToolStatus.TOOL_TIMEOUT_OR_ERROR.value, "tool": tool_name}, ensure_ascii=False))
         return None
+    state.executed_tool_calls.add(call_key)
     if res.status is ToolStatus.PERMISSION_DENIED:
         return _refuse(RefusalCode.PERMISSION_DENIED, "조회 권한이 없는 조직입니다.")
     if res.status is ToolStatus.UNAPPROVED_ACCESS_DENIED:
@@ -446,13 +469,7 @@ def _handle_tool_call(
         state.saw_no_data = True
     if res.status is ToolStatus.OK:
         _merge_tool_output(state, is_tier1, res, ctx)
-    entry: dict[str, object] = {
-        "status": res.status.value, "tool": tool_name, "facts": len(res.facts),
-        "evidence": len(res.evidence_docs), "error_code": res.error_code,
-    }
-    if res.error_code == "INVALID_ARGUMENTS" and res.message:
-        entry["message"] = res.message
-    state.trace.append(json.dumps(entry, ensure_ascii=False))
+    _record_tool_trace(state, tool_name, res)
     return None
 
 

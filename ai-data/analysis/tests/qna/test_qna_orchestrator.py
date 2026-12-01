@@ -971,8 +971,8 @@ def test_same_doc_id_three_merges_preserve_sentence_index_alignment() -> None:
         [
             AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
             AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues"),
-            AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify"),
-            AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify"),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify", tool_args_json='{"doc_id": "DOC-1"}'),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify", tool_args_json='{"doc_id": "DOC-2"}'),
             AgentTurnDecision(action="FINAL_ANSWER", answer_draft=draft),
         ]
     )
@@ -1159,3 +1159,55 @@ def test_invalid_arguments_message_in_trace_and_non_monetary_arg_summary() -> No
     res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": _invalid_arg_tool})
     assert "year_month는 YYYY-MM 형식이어야 합니다." in prompts[1]
     assert res.tool_arg_summaries == ("get_pnl_version_data(org_ids=['ORG_01'],sheet_type='OPEX',year_month='202609')",)
+
+
+def test_duplicate_tool_call_is_blocked_without_executing_handler() -> None:
+    """정규화 후 같은 도구·같은 인자 재호출은 핸들러를 실행하지 않고 [TRACE]에 '중복 호출'을 남긴다."""
+    calls = {"n": 0}
+    prompts: list[str] = []
+
+    def _tier1(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        calls["n"] += 1
+        return ToolExecutionResult(status=ToolStatus.OK, facts=(_sample_fact(),))
+
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json='{"org_ids": ["ORG_01"], "year_month": "2026-09"}'),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json='{"year_month": "2026-09", "org_ids": ["ORG_01"]}'),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft().model_copy(update={"findings": (), "citations": ()})),
+        ],
+        captured_prompts=prompts,
+    )
+    res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": _tier1})
+    assert res.response.response_type is ResponseType.ANSWER
+    assert calls["n"] == 1
+    assert res.steps_used == 3
+    assert "중복 호출" in prompts[-1]
+    assert any("DUPLICATE_TOOL_CALL" in o for o in res.tool_outcomes)
+
+
+def test_build_qna_catalog_filters_orgs_and_versions_without_amounts() -> None:
+    """qna.catalog.build_qna_catalog는 권한 조직·승인 버전만 필터링하고 전체 손익 계정 대응표를 생성한다."""
+    from contracts import MonthlyPnl, SheetType, ValueType
+    from qna.catalog import build_qna_catalog
+
+    row_a = MonthlyPnl(
+        fiscal_year=2026, month=9, year_month="2026-09", value_type=ValueType.ACTUAL,
+        org_id="ORG_01", org_name="1사업부", sheet_type=SheetType.OPEX,
+        account_code="5200", account_name="판촉비", curr_amount=100, base_amount=80, gap_amount=20,
+        gap_rate=Decimal("0.2500"),
+    )
+    row_b = row_a.model_copy(update={"org_id": "ORG_99", "org_name": "비인가조직", "account_code": "4100", "account_name": "매출액"})
+    cat_approved = build_qna_catalog(
+        [row_a, row_b], _base_ctx(),
+        version_pnl_map={"v2.2-draft": [row_a]},
+        version_approval_statuses={"v2.1": ApprovalStatus.APPROVED, "v2.2-draft": ApprovalStatus.UNAPPROVED},
+    )
+    assert cat_approved == {"org_names": {"ORG_01": "1사업부"}, "account_names": {"5200": "판촉비", "4100": "매출액"}, "versions": ["v2.1"]}
+    ctx_unapp = _base_ctx().model_copy(update={"can_view_unapproved": True, "include_unapproved": True, "include_unapproved_reason": "VERSION_COMPARISON"})
+    cat_unapp = build_qna_catalog(
+        [row_a, row_b], ctx_unapp,
+        version_pnl_map={"v2.2-draft": [row_a]},
+        version_approval_statuses={"v2.1": ApprovalStatus.APPROVED, "v2.2-draft": ApprovalStatus.UNAPPROVED},
+    )
+    assert cat_unapp["versions"] == ["v2.1", "v2.2-draft"]

@@ -21,6 +21,3 @@ holidays>=0.80
 
 # 테스트
 pytest>=8.0.0
-
-# 개발 전용 평가 트레이싱 (opt-in: LANGSMITH_TRACING=true일 때만 동적 import, 운영 미사용)
-langsmith>=0.16.0,<1.0.0

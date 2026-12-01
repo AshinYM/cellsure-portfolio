@@ -49,6 +49,7 @@ from eval_qna_scorer import (
     collect_forbidden_tokens,
     score_qna_case,
 )
+from qna.catalog import build_qna_catalog
 from qna.orchestrator import (
     DEFAULT_MAX_ORCHESTRATOR_STEPS,
     AgentTurnDecision,
@@ -386,21 +387,6 @@ def _select_eval_cases(dataset: QnaEvalDataset, eval_mode: Literal["offline", "l
     return dataset.cases
 
 
-def _build_case_catalog(dataset: QnaEvalDataset, ctx: QnARequestContext) -> dict[str, object]:
-    """코드·데이터에서 비금액 대응표(권한 조직·계정·허용 버전)를 생성한다."""
-    all_rows = [row for rows in (dataset.monthly_pnl, *dataset.version_pnl_map.values()) for row in rows]
-    org_names = {r.org_id: r.org_name for r in all_rows if r.org_id in ctx.allowed_org_ids}
-    account_names = {r.account_code: r.account_name for r in all_rows}
-    if ctx.include_unapproved:
-        versions = sorted(set(dataset.version_pnl_map.keys()) | {ctx.base_version_id})
-    else:
-        versions = sorted(
-            {ctx.base_version_id}
-            | {v for v, st in dataset.version_approval_statuses.items() if st is ApprovalStatus.APPROVED}
-        )
-    return {"org_names": org_names, "account_names": account_names, "versions": versions}
-
-
 def _is_langsmith_tracing_enabled() -> bool:
     return os.getenv("LANGSMITH_TRACING", "").strip().lower() == "true"
 
@@ -464,7 +450,11 @@ def run_qna_eval_suite(
             version_pnl_map=dataset.version_pnl_map, version_approval_statuses=dataset.version_approval_statuses,
         )
         wrapped, rec_facts, rec_docs = _wrap_tools_with_recorder(raw_tools, fault_mode=case.fault_mode)
-        catalog = _build_case_catalog(dataset, case.context)
+        catalog = build_qna_catalog(
+            dataset.monthly_pnl, case.context,
+            version_pnl_map=dataset.version_pnl_map,
+            version_approval_statuses=dataset.version_approval_statuses,
+        )
         scope = _trace_case_scope(case.case_id, run_id=trace_run_id, commit_sha=commit_sha, ls_client=ls_client) if eval_mode == "live" else contextlib.nullcontext()
         with scope:
             run_res = run_qna_orchestrator(case.context, llm_client_factory(case), wrapped, catalog=catalog)

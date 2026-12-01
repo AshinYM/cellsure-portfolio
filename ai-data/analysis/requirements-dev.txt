@@ -1,0 +1,4 @@
+# CellSure AI 분석 파트 개발 전용 의존성 (운영 AX 환경 미설치·미사용)
+# 개발 전용 평가 트레이싱 (A 합의 · Infra 조건부 허용 · PM 확인 완료, opt-in 기본 꺼짐, 합성 데이터만 전송)
+# 약관: https://www.langchain.com/standard-terms-of-service
+langsmith>=0.16.0,<1.0.0
