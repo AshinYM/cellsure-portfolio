@@ -413,6 +413,18 @@ def test_tool_and_llm_exceptions_are_logged_and_handled_safely(caplog: pytest.Lo
     assert res.response.refusal is not None
     assert res.response.refusal.refusal_code is RefusalCode.TOOL_TIMEOUT_OR_ERROR
     assert "QnA tool execution failed" in caplog.text
+    assert res.tool_outcomes == (
+        "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_TOOL_ARGS_JSON",
+        "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0",
+    )
+    assert res.llm_error is None
+
+    # LLM 예외 시 llm_error에 예외 클래스명만 기록
+    def _boom_llm(_p: str, _m: type[Any], _sp: str | None) -> Any:
+        raise TimeoutError("simulated timeout")
+
+    res_llm_err = run_qna_orchestrator(_base_ctx(), LLMClient(use_mock=True, mock_structured=_boom_llm), {})
+    assert res_llm_err.llm_error == "TimeoutError"
 
     # Tier-1 OK + 0 facts → NO_DATA_FOUND
     def zero_fact_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:

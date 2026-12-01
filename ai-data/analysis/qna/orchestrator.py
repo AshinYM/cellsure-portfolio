@@ -161,6 +161,8 @@ class OrchestratorRunResult(StrictQnAModel):
     tool_calls: tuple[str, ...] = ()
     used_fallback: bool = False
     last_verification_violations: tuple[str, ...] = ()
+    tool_outcomes: tuple[str, ...] = ()
+    llm_error: str | None = None
 
 
 @dataclass
@@ -176,6 +178,7 @@ class _OrchestratorState:
     verification_retries: int = 0
     saw_no_data: bool = False
     last_verification_violations: list[str] = field(default_factory=list)
+    llm_error: str | None = None
 
 
 def _refuse(code: RefusalCode, message: str) -> FinalQnAResponse:
@@ -444,11 +447,26 @@ def _handle_final_answer(
     return _fallback_from_state(ctx, state), True
 
 
+def _extract_tool_outcomes(trace: list[str]) -> tuple[str, ...]:
+    outcomes: list[str] = []
+    for line in trace:
+        if not line.startswith("{"):
+            continue
+        item = json.loads(line)
+        tool = str(item.get("tool", ""))
+        status = str(item.get("status", ""))
+        facts = int(item.get("facts", 0))
+        err = item.get("error") or item.get("error_code")
+        outcomes.append(f"{tool}:{status}:{facts}:{err}" if err else f"{tool}:{status}:{facts}")
+    return tuple(outcomes)
+
+
 def _finish(state: _OrchestratorState, response: FinalQnAResponse, steps: int, *, used_fallback: bool = False) -> OrchestratorRunResult:
     return OrchestratorRunResult(
         response=response, steps_used=steps, deferred_dependency_count=state.deferred_count,
         verification_retries=state.verification_retries, tool_calls=tuple(state.tool_calls),
         used_fallback=used_fallback, last_verification_violations=tuple(state.last_verification_violations),
+        tool_outcomes=_extract_tool_outcomes(state.trace), llm_error=state.llm_error,
     )
 
 
@@ -474,7 +492,8 @@ def run_qna_orchestrator(
             decision = llm_client.call_structured(prompt, AgentTurnDecision, system_prompt=ORCHESTRATOR_SYSTEM_PROMPT)
         except LLMBudgetExceeded:
             raise
-        except Exception:
+        except Exception as exc:
+            state.llm_error = type(exc).__name__
             logger.exception("QnA LLM step failed: step=%d", step)
             if state.facts:
                 return _finish(state, _fallback_from_state(ctx, state), steps=step, used_fallback=True)

@@ -435,8 +435,9 @@ def _format_failed_case_line(cs: QnaCaseScore, run_res: OrchestratorRunResult | 
         return line
     refusal = run_res.response.refusal.refusal_code.value if run_res.response.refusal is not None else None
     return (
-        f"{line} | refusal={refusal} fallback={run_res.used_fallback} "
-        f"retries={run_res.verification_retries} tools={list(run_res.tool_calls)} "
+        f"{line} | steps={run_res.steps_used} refusal={refusal} fallback={run_res.used_fallback} "
+        f"retries={run_res.verification_retries} llm_err={run_res.llm_error} "
+        f"tools={list(run_res.tool_calls)} outcomes={list(run_res.tool_outcomes)} "
         f"last_verify={list(run_res.last_verification_violations)}"
     )
 

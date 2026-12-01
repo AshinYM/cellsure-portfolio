@@ -743,6 +743,8 @@ def test_format_report_summary_includes_run_diagnostics_without_raw_text() -> No
         steps_used=2, deferred_dependency_count=0, verification_retries=1,
         tool_calls=("get_pnl_version_data",), used_fallback=False,
         last_verification_violations=("CITATION_GAP:citations[0]",),
+        tool_outcomes=("get_pnl_version_data:NO_DATA_FOUND:0",),
+        llm_error="LengthFinishReasonError",
     )
     score = score_qna_case(
         case, dataset.expected_by_id["QNA-02"], refuse_run,
@@ -750,8 +752,9 @@ def test_format_report_summary_includes_run_diagnostics_without_raw_text() -> No
         explanation_corpus={}, forbidden_org_tokens=(),
     )
     summary = format_report_summary(aggregate_qna_scores([score], [case]), {"QNA-02": refuse_run})
-    assert "refusal=NO_DATA_FOUND" in summary
-    assert "fallback=False retries=1" in summary
+    assert "steps=2 refusal=NO_DATA_FOUND" in summary
+    assert "fallback=False retries=1 llm_err=LengthFinishReasonError" in summary
     assert "tools=['get_pnl_version_data']" in summary
+    assert "outcomes=['get_pnl_version_data:NO_DATA_FOUND:0']" in summary
     assert "last_verify=['CITATION_GAP:citations[0]']" in summary
     assert secret_msg not in summary
