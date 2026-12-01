@@ -9,52 +9,10 @@ import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats } from '../components/viz'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
-import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsOf, orgEstimate, pick } from './aggregateShared'
+import { AggregateSheet, usedNote } from './AggregateSheet'
+import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts, orgEstimate, pick } from './aggregateShared'
 
 type Loaded = { aggregate: AggregateView; adjustments: Adjustment[]; consolidated: ConsolidatedAggregate; submissions: Submission[] }
-
-function usedNote(used: AggregateView['used_versions'][number], submissions: Submission[]): string {
-  if (!used.version) return '승인본 없음 — 집계에 넣지 않음'
-  const latest = submissions.find((s) => s.ledger.ledger_id === used.ledger.ledger_id)?.versions.at(-1)
-  if (latest && latest.document_version_id !== used.version.document_version_id) return '새 제출 미승인 — 직전 승인값 사용'
-  return latest && used.version.cycle_target_id != null ? '이번 회차 승인' : ''
-}
-
-function AggregateTable({ data, account }: { data: Loaded; account: string }) {
-  const { orgName } = useSession()
-  const { aggregate, submissions } = data
-  const months = monthsOf(aggregate.values)
-  const typed = aggregate.values.some(({ value_type }) => value_type !== undefined)
-  const adjustment = (month: string) => typed ? adjustmentOf(aggregate.values, month) : pick(aggregate.values, account, month)?.adjustment_amount
-  const orgAmount = (ledgerId: string, month: string) => orgEstimate(aggregate, ledgerId, month, account)
-  return (
-    <>
-      {!aggregate.organization_values && <p className="hint muted">조직별 금액 상세는 제공되지 않습니다.</p>}
-      <div className="table-wrap tall">
-        <table className="data prime-amount-table">
-          <thead>
-            <tr><th>조직</th>{months.map((m) => <th key={m} className="num">{formatMonth(m)}</th>)}<th>사용 버전</th><th>비고</th></tr>
-          </thead>
-          <tbody>
-            {aggregate.used_versions.map((used) => (
-              <tr key={used.ledger.ledger_id}>
-                <th scope="row">{orgName(used.ledger.organization_id)}</th>
-                {months.map((m) => <td key={m} className="num">{used.version ? formatAmount(orgAmount(used.ledger.ledger_id, m)) : '—'}</td>)}
-                <td>{used.version ? <Link to={`/ledgers/${used.ledger.ledger_id}`}>v{used.version.document_version_version_no}</Link> : '—'}{used.review_event && <span className="muted"> · {formatDateTime(used.review_event.review_event_acted_at)} 승인</span>}</td>
-                <td className="muted">{usedNote(used, submissions)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="total"><th scope="row">{typed ? '계정별 승인 추정' : '조직 승인분 합계'}</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.approved_amount)}</td>)}<td colSpan={2} /></tr>
-            <tr><th scope="row">전사 조정</th>{months.map((m) => <td key={m} className="num">{formatAmount(adjustment(m))}</td>)}<td colSpan={2} /></tr>
-            {!typed && <tr className="grand"><th scope="row">조정 후 전사 추정</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(aggregate.values, account, m)?.total_amount)}</td>)}<td colSpan={2} /></tr>}
-          </tfoot>
-        </table>
-      </div>
-    </>
-  )
-}
 
 /** 요약 지표: 몇 조직이 집계에 들어갔고, 그중 몇 곳이 새 제출 대신 직전 승인값을 쓰는지, 지금 Contingency가 얼마인지. */
 function Overview({ data }: { data: Loaded }) {
@@ -83,7 +41,7 @@ function Composition({ data, account }: { data: Loaded; account: string }) {
   })
   return (
     <dl className="composition">
-      {monthsOf(aggregate.values).map((month) => {
+      {monthsWithAmounts(aggregate.values, account).map((month) => {
         const value = pick(aggregate.values, account, month)
         return (
           <div key={month} style={{ display: 'contents' }}>
@@ -233,7 +191,7 @@ function AggregateBody({ data, cycleId, reload }: { data: Loaded; cycleId: strin
       <div className="filters"><AccountSelect accounts={accounts} value={account} onChange={setAccount} /></div>
       {data.aggregate.organization_values?.length ? <Composition data={data} account={account} /> : null}
       <div style={{ height: 12 }} />
-      <AggregateTable data={data} account={account} />
+      <AggregateSheet aggregate={data.aggregate} submissions={data.submissions} account={account} />
       <p className="hint muted" style={{ marginTop: 6 }}>금액 단위는 천원입니다. 내보내기는 고른 조직의 승인본 하나를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>
       <section className="section">
         <h2>Contingency<small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>

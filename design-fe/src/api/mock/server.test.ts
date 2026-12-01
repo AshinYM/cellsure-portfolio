@@ -455,7 +455,7 @@ test('담당 조직을 해제하면 배정은 지워지지 않고 비활성으�
   expect(await api.ledgers()).toEqual([])
 })
 
-test('변경 뒤 활성 경영기획이 2명 미만이거나 조직의 활성 정·부가 0명이 되면 409 CONFLICT를 준다', async () => {
+test('변경 뒤 활성 경영기획이 2명 미만이거나 조직의 활성 정이 0명이 되면 409 CONFLICT를 주고, 부는 0명이 되어도 저장한다', async () => {
   const planner = (await api.users()).find((u) => u.user.app_user_id === 'u-p1')!
   expect(await codeOf(api.assignUser('u-p1', {
     app_user_role: ROLE.ORG, app_user_row_version: planner.user.app_user_row_version, memberships: [],
@@ -468,12 +468,14 @@ test('변경 뒤 활성 경영기획이 2명 미만이거나 조직의 활성 �
     memberships: [{ organization_id: pMem.organization_id, organization_member_responsibility: RESPONSIBILITY.BACKUP, organization_member_active: true, organization_member_row_version: pMem.organization_member_row_version }],
   }))).toBe('CONFLICT')
 
+  // 12/1 PM 결정: 부는 필수가 아니다. 유일한 부를 해제해도 저장된다.
   const secondary = (await api.users()).find((u) => u.user.app_user_id === 'u-a2')!
   const sMem = secondary.memberships[0]
-  expect(await codeOf(api.assignUser('u-a2', {
+  const saved = await api.assignUser('u-a2', {
     app_user_role: ROLE.ORG, app_user_row_version: secondary.user.app_user_row_version,
     memberships: [{ organization_id: sMem.organization_id, organization_member_responsibility: sMem.organization_member_responsibility, organization_member_active: false, organization_member_row_version: sMem.organization_member_row_version }],
-  }))).toBe('CONFLICT')
+  })
+  expect(saved.memberships[0].organization_member_active).toBe(false)
 })
 
 test('서버가 목록을 어떤 순서로 주든 버전·판단·개정·회차는 오래된 것부터 읽는다', async () => {

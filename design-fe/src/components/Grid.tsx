@@ -1,12 +1,28 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { Sheet } from '../api/schema'
-import { spokenAmount } from '../domain/format'
-import { parseAddress, rectangle, step, tabStopOf, visibleRange, type CellMarks, type GridCellView, type GridModel } from '../domain/grid'
+import { formatAmount, spokenAmount } from '../domain/format'
+import { parseAddress, rectangle, tabStopOf, visibleRange, type CellMarks, type GridCellView, type GridModel } from '../domain/grid'
+import { frozenColumnCount, jumpTarget, resolveNameBox, selectionStats, toTsv } from '../domain/sheet'
+import { useSheetRange, type SheetRange } from './useSheetRange'
 
 const ROW_HEIGHT = 28
 const ROW_NUMBER_WIDTH = 44
 const FALLBACK_VIEWPORT = 560
 const NO_MARKS: CellMarks = {}
+/** 틀 고정으로 붙잡아 둘 앞쪽 글자 열의 최대 너비(px)와, 격자 너비 대비 최대 비율 */
+const FROZEN_MAX_WIDTH = 360
+const FROZEN_MAX_RATIO = 0.4
+
+/** 틀 고정 열의 왼쪽 위치(행 번호 열 바로 뒤부터). 고정하지 않는 열은 undefined */
+type Frozen = { count: number; left: (columnIndex: number) => number | undefined }
+
+/** 좁은 화면에서는 고정 열이 스크롤할 자리를 다 먹지 않게 격자 너비의 비율로도 막는다. 너비를 모르면(측정 전) 고정 한도만 쓴다. */
+function frozenOf(model: GridModel, widths: readonly number[], viewportWidth: number): Frozen {
+  const limit = viewportWidth > 0 ? Math.min(FROZEN_MAX_WIDTH, viewportWidth * FROZEN_MAX_RATIO) : FROZEN_MAX_WIDTH
+  const count = frozenColumnCount(model, widths, limit)
+  const lefts = widths.slice(0, count + 1).map((_, index) => widths.slice(0, index + 1).reduce((sum, width) => sum + width, 0))
+  return { count, left: (columnIndex) => (columnIndex < count ? lefts[columnIndex] : undefined) }
+}
 
 /** 가상 스크롤이나 셀 표식 변경이 열 너비를 바꾸지 않도록 시트 전체에서 한 번 계산한다. */
 function columnWidths(model: GridModel) {
@@ -54,6 +70,8 @@ export type GridProps = {
   multiSelect?: GridMultiSelect
   /** 목록에서 고른 셀로 스크롤한다. 같은 셀을 다시 고를 수 있게 nonce를 함께 받는다 */
   reveal?: { address: string; nonce: number } | null
+  /** 수식 입력줄 자리(fx 옆)에 보일 고른 칸의 해석. 이름 상자는 격자가 그린다 */
+  formula?: ReactNode
 }
 
 function markWords(marks: CellMarks): string {
@@ -62,10 +80,10 @@ function markWords(marks: CellMarks): string {
     .join(', ')
 }
 
-function cellClass(cell: GridCellView, marks: CellMarks, isCursor: boolean): string | undefined {
+function cellClass(cell: GridCellView, marks: CellMarks, isCursor: boolean, inRange = false): string | undefined {
   const names = [
     cell.numeric && 'num', cell.autoFilled && 'auto', marks.planGap && 'plan', marks.estimateGap && 'est', marks.needsReview && 'check',
-    marks.reasonLinked && 'linked', marks.memo && 'memo', marks.highlighted && 'hl', isCursor && 'cursor',
+    marks.reasonLinked && 'linked', marks.memo && 'memo', marks.highlighted && 'hl', isCursor && 'cursor', inRange && 'in-range',
   ].filter(Boolean)
   return names.length > 0 ? names.join(' ') : undefined
 }
@@ -99,20 +117,26 @@ function useMultiSelect(model: GridModel, multiSelect: GridMultiSelect | undefin
     if (enabled && dragAnchor.current) multiSelect.onChange(new Set(rectangle(model, dragAnchor.current, address).filter(canSelect)))
   }
   const clear = () => enabled && multiSelect.onChange(new Set())
-  return { enabled, toggle, press, dragOver, clear, isSelected: (address: string) => enabled && multiSelect.selected.has(address) }
+  return { enabled, toggle, press, dragOver, clear, isSelected: (address: string) => enabled && multiSelect.selected.has(address), selectedCells: () => (enabled ? multiSelect.selected : new Set<string>()) }
 }
 
-function GridHead({ model }: { model: GridModel }) {
+function GridHead({ model, activeColumns, frozen }: { model: GridModel; activeColumns: ReadonlySet<string>; frozen: Frozen }) {
+  const headClass = (column: string, index: number) => [activeColumns.has(column) && 'active', index < frozen.count && 'frozen', index === frozen.count - 1 && 'frozen-edge'].filter(Boolean).join(' ') || undefined
   return (
     <thead>
       <tr aria-rowindex={1}>
         <th className="corner" style={{ top: 0 }} aria-hidden="true" />
-        {model.columns.map((column) => <th key={column} scope="col" style={{ top: 0 }}>{column}</th>)}
+        {model.columns.map((column, index) => <th key={column} scope="col" className={headClass(column, index)} style={{ top: 0, left: frozen.left(index) }}>{column}</th>)}
       </tr>
       {model.headerRows.map((headerRow, index) => (
         <tr key={index} aria-rowindex={index + 2}>
           <th className="corner" style={{ top: (index + 1) * ROW_HEIGHT }} aria-hidden="true" />
-          {headerRow.map((header, position) => <th key={position} colSpan={header.span ?? 1} style={{ top: (index + 1) * ROW_HEIGHT }}>{header.label}</th>)}
+          {headerRow.map((header, position) => {
+            // 머리글 칸이 시작하는 열 번호. 한 칸짜리가 고정 열 안에 있으면 함께 고정한다.
+            const start = headerRow.slice(0, position).reduce((sum, h) => sum + (h.span ?? 1), 0)
+            const left = (header.span ?? 1) === 1 ? frozen.left(start) : undefined
+            return <th key={position} colSpan={header.span ?? 1} className={left != null ? 'frozen' : undefined} style={{ top: (index + 1) * ROW_HEIGHT, left }}>{header.label}</th>
+          })}
         </tr>
       ))}
     </thead>
@@ -124,7 +148,7 @@ function Spacer({ rows, columns }: { rows: number; columns: number }) {
   return <tr aria-hidden="true"><td colSpan={columns} style={{ height: rows * ROW_HEIGHT, padding: 0, border: 0 }} /></tr>
 }
 
-type CellState = { isSelected: boolean; isCursor: boolean; isTabStop: boolean }
+type CellState = { isSelected: boolean; isCursor: boolean; isTabStop: boolean; inRange: boolean }
 
 type CellHandlers = {
   onMouseDown: (event: MouseEvent, address: string) => void
@@ -133,17 +157,20 @@ type CellHandlers = {
   onKeyDown: (event: KeyboardEvent, address: string) => void
 }
 
-type CellProps = { cell: GridCellView; marks: CellMarks; state: CellState; handlers: CellHandlers }
+type CellProps = { cell: GridCellView; marks: CellMarks; state: CellState; handlers: CellHandlers; frozenLeft?: number; isFrozenEdge?: boolean }
 
-function GridCell({ cell, marks, state: { isSelected, isCursor, isTabStop }, handlers: { onMouseDown, onMouseEnter, onFocus, onKeyDown } }: CellProps) {
+function GridCell({ cell, marks, state: { isSelected, isCursor, isTabStop, inRange }, handlers: { onMouseDown, onMouseEnter, onFocus, onKeyDown }, frozenLeft, isFrozenEdge }: CellProps) {
+  const base = cellClass(cell, marks, isCursor, inRange)
+  const className = frozenLeft == null ? base : [base, 'frozen', isFrozenEdge && 'frozen-edge'].filter(Boolean).join(' ')
   const words = markWords(marks)
   return (
     <td
-      role="gridcell"
+      role={cell.rowLabel ? 'rowheader' : 'gridcell'}
       data-address={cell.address}
-      className={cellClass(cell, marks, isCursor)}
+      className={className}
+      style={frozenLeft == null ? undefined : { left: frozenLeft }}
       aria-selected={isSelected}
-      aria-label={`${cell.address} ${cell.text ? spokenAmount(cell.text) : '빈 칸'}${words ? ', ' + words : ''}`}
+      aria-label={cell.rowLabel ? cell.text : `${cell.address} ${cell.text ? spokenAmount(cell.text) : '빈 칸'}${words ? ', ' + words : ''}`}
       tabIndex={isTabStop ? 0 : -1}
       onMouseDown={(event) => onMouseDown(event, cell.address)}
       onMouseEnter={() => onMouseEnter(cell.address)}
@@ -175,13 +202,19 @@ function revealOffset(start: number, size: number, offset: number, visibleSize: 
 /** 고정 머리글과 행 번호를 제외한 영역에 셀이 보이도록 스크롤한다. */
 function useViewport(model: GridModel, widths: readonly number[]) {
   const scroller = useRef<HTMLDivElement>(null)
+  // 틀 고정 열 수는 너비를 잰 뒤 Grid가 정하므로 그려진 값을 ref로 받아 스크롤에 쓴다.
+  const frozenCount = useRef(0)
   const [scrollTop, setScrollTop] = useState(0)
   const [height, setHeight] = useState(FALLBACK_VIEWPORT)
+  const [width, setWidth] = useState(0)
 
   useLayoutEffect(() => {
     const element = scroller.current
     if (!element || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => setHeight(element.clientHeight || FALLBACK_VIEWPORT))
+    const observer = new ResizeObserver(() => {
+      setHeight(element.clientHeight || FALLBACK_VIEWPORT)
+      setWidth(element.clientWidth)
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
@@ -201,13 +234,17 @@ function useViewport(model: GridModel, widths: readonly number[]) {
       setScrollTop(element.scrollTop)
     }
 
-    // 첫 번째 너비는 가로 스크롤에도 남는 행 번호다.
-    const left = widths.slice(1, columnIndex + 1).reduce((sum, width) => sum + width, 0)
-    const visibleWidth = element.clientWidth - widths[0]
+    // 첫 번째 너비는 가로 스크롤에도 남는 행 번호, 그 뒤 frozenCount개는 틀 고정 열이다. 고정 열은 늘 보이니 옮기지 않는다.
+    const frozen = frozenCount.current
+    if (columnIndex < frozen) return
+    const frozenWidth = widths.slice(1, frozen + 1).reduce((sum, w) => sum + w, 0)
+    const left = widths.slice(1, columnIndex + 1).reduce((sum, width) => sum + width, 0) - frozenWidth
+    const visibleWidth = element.clientWidth - widths[0] - frozenWidth
     const nextLeft = revealOffset(left, widths[columnIndex + 1], element.scrollLeft, visibleWidth)
     if (nextLeft !== element.scrollLeft) element.scrollLeft = nextLeft
   }
-  return { scroller, scrollTop, setScrollTop, range: visibleRange(scrollTop, height, ROW_HEIGHT, model.rows.length), scrollToCell }
+  const pageRows = Math.max(1, Math.floor((height - (model.headerRows.length + 1) * ROW_HEIGHT) / ROW_HEIGHT))
+  return { scroller, scrollTop, setScrollTop, range: visibleRange(scrollTop, height, ROW_HEIGHT, model.rows.length), scrollToCell, pageRows, width, frozenCount }
 }
 
 type NavigationInput = {
@@ -215,12 +252,17 @@ type NavigationInput = {
   cursor: GridCursor
   multi: ReturnType<typeof useMultiSelect>
   viewport: ReturnType<typeof useViewport>
+  range: SheetRange
+  onCopied: (count: number) => void
 }
 
-/** 마우스·키보드로 칸을 옮기고 고른다. 방향키로 옮긴 셀은 가상 스크롤로 새로 그려진 뒤에 포커스를 준다. */
-function useCellNavigation({ model, cursor, multi, viewport }: NavigationInput) {
+const JUMP_KEYS = new Set(['Home', 'End', 'PageUp', 'PageDown'])
+const isMod = (event: KeyboardEvent | MouseEvent) => event.ctrlKey || event.metaKey
+
+/** 엑셀처럼 칸을 옮긴다: 방향키·Home·End·PageUp·Down(Ctrl을 누르면 시트 끝), Shift로 범위 넓히기, Ctrl+A 전체, Ctrl+C 복사. */
+function useCellNavigation({ model, cursor, multi, viewport, range, onCopied }: NavigationInput) {
   const { active, onActive } = cursor
-  const { scroller, scrollTop, scrollToCell } = viewport
+  const { scroller, scrollTop, scrollToCell, pageRows } = viewport
   const wantsFocus = useRef(false)
 
   useEffect(() => {
@@ -229,25 +271,104 @@ function useCellNavigation({ model, cursor, multi, viewport }: NavigationInput) 
     scroller.current?.querySelector<HTMLElement>(`[data-address="${active}"]`)?.focus({ preventScroll: true })
   }, [active, scrollTop, scroller])
 
+  const moveTo = (next: string, from: string | null) => {
+    wantsFocus.current = next !== from // 끝 칸에서는 옮길 곳이 없어 포커스를 다시 줄 일도 없다.
+    scrollToCell(next)
+    onActive(next)
+  }
+  const copy = () => {
+    const cells = multi.enabled ? [...multi.selectedCells()] : range.cells
+    if (cells.length === 0 || !navigator.clipboard) return
+    void navigator.clipboard.writeText(toTsv(model, cells)).then(() => onCopied(cells.length))
+  }
+  const selectAll = () => {
+    const first = model.rows[0]?.cells[0]?.address
+    const last = model.rows.at(-1)?.cells.at(-1)?.address
+    if (!first || !last || multi.enabled) return
+    range.setAnchor(first)
+    moveTo(last, active)
+  }
   const onMouseDown = (event: MouseEvent, address: string) => {
+    if (!multi.enabled) {
+      if (event.shiftKey && active) range.extendFrom(active)
+      else range.beginDrag(address)
+    }
     onActive(address)
     multi.press(event, address)
   }
+  const onMouseEnter = (address: string) => {
+    if (multi.enabled) return multi.dragOver(address)
+    if (range.isDragging()) onActive(address)
+  }
   const onKeyDown = (event: KeyboardEvent, address: string) => {
-    if (event.key.startsWith('Arrow')) {
+    if (isMod(event) && (event.key === 'c' || event.key === 'C')) return copy()
+    if (isMod(event) && (event.key === 'a' || event.key === 'A')) {
       event.preventDefault()
-      const next = step(model, address, event.key)
-      wantsFocus.current = next !== address // 끝 칸에서는 옮길 곳이 없어 포커스를 다시 줄 일도 없다.
-      scrollToCell(next)
-      onActive(next)
-    } else if ((event.key === ' ' || event.key === 'Enter') && multi.enabled) {
+      return selectAll()
+    }
+    if (event.key.startsWith('Arrow') || JUMP_KEYS.has(event.key)) {
+      event.preventDefault()
+      if (!multi.enabled) {
+        if (event.shiftKey) range.extendFrom(address)
+        else range.collapse()
+      }
+      return moveTo(jumpTarget(model, address, event.key, { ctrl: isMod(event), pageRows }), address)
+    }
+    if ((event.key === ' ' || event.key === 'Enter') && multi.enabled) {
       event.preventDefault()
       multi.toggle(address)
     } else if (event.key === 'Escape') {
       multi.clear()
+      range.collapse()
     }
   }
-  return { onMouseDown, onKeyDown }
+  /** 이름 상자에서 고른 칸으로 간다 */
+  const jump = (address: string) => {
+    range.collapse()
+    moveTo(address, active)
+  }
+  return { onMouseDown, onMouseEnter, onKeyDown, jump }
+}
+
+/** 엑셀의 이름 상자. 고른 칸(범위)의 이름을 보이고, 주소를 쳐서 Enter를 누르면 그 칸으로 간다. */
+function NameBox({ model, name, onJump }: { model: GridModel; name: string; onJump: (address: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [invalid, setInvalid] = useState(false)
+  const reset = () => {
+    setDraft(null)
+    setInvalid(false)
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') return reset()
+    if (event.key !== 'Enter' || draft == null) return
+    event.preventDefault()
+    const address = resolveNameBox(model, draft)
+    if (!address) return setInvalid(true)
+    reset()
+    onJump(address)
+  }
+  return (
+    <input
+      className="namebox" aria-label="이름 상자" aria-invalid={invalid || undefined} title={invalid ? '시트에 없는 주소입니다' : '주소를 치고 Enter를 누르면 그 칸으로 갑니다'}
+      value={draft ?? name} spellCheck={false} autoComplete="off"
+      onChange={(event) => { setDraft(event.target.value); setInvalid(false) }}
+      onKeyDown={onKeyDown} onBlur={reset} onFocus={(event) => event.currentTarget.select()}
+    />
+  )
+}
+
+/** 엑셀 아래 상태 표시줄. 두 칸 이상 고르면 평균·개수·합계, 복사하면 복사한 칸 수를 알린다. */
+function StatusBar({ model, cells, copied }: { model: GridModel; cells: readonly string[]; copied: number | null }) {
+  const stats = selectionStats(model, cells)
+  const parts = cells.length < 2 ? [] : stats.numericCount > 0
+    ? [`평균 ${formatAmount(stats.average)}`, `개수 ${stats.count}`, `합계 ${formatAmount(stats.sum)}`]
+    : [`개수 ${stats.count}`]
+  return (
+    <div className="grid-status" role="status" aria-label="상태 표시줄">
+      <span>{copied != null ? `${copied}칸을 복사했습니다` : '준비'}</span>
+      <span className="grid-status-stats">{parts.map((part) => <span key={part}>{part}</span>)}</span>
+    </div>
+  )
 }
 
 function SheetTabs({ tabs, panelId }: { tabs: GridTabs; panelId: string }) {
@@ -279,56 +400,93 @@ type RowsProps = {
   active: string | null
   tabStop: string | null
   multi: ReturnType<typeof useMultiSelect>
+  selection: SheetRange
   handlers: CellHandlers
+  frozen: Frozen
 }
 
-function GridRows({ model, range, headRows, marks, active, tabStop, multi, handlers }: RowsProps) {
+function GridRows({ model, range, headRows, marks, active, tabStop, multi, selection, handlers, frozen }: RowsProps) {
+  const spansRange = selection.cells.length > 1
   return model.rows.slice(range.start, range.end).map((row, offset) => (
     <tr key={row.rowNo} aria-rowindex={headRows + range.start + offset + 1}>
-      <th scope="row">{row.rowNo}</th>
-      {row.cells.map((cell) => (
-        <GridCell
-          key={cell.address} cell={cell} marks={marks?.get(cell.address) ?? NO_MARKS} handlers={handlers}
-          state={{ isSelected: multi.enabled ? multi.isSelected(cell.address) : cell.address === active, isCursor: multi.enabled && cell.address === active, isTabStop: cell.address === tabStop }}
-        />
-      ))}
+      <th scope="row" className={selection.rows.has(row.rowNo) ? 'active' : undefined}>{row.rowNo}</th>
+      {row.cells.map((cell, columnIndex) => {
+        const inRange = !multi.enabled && spansRange && selection.has(cell.address)
+        return (
+          <GridCell
+            key={cell.address} cell={cell} marks={marks?.get(cell.address) ?? NO_MARKS} handlers={handlers}
+            frozenLeft={frozen.left(columnIndex)} isFrozenEdge={columnIndex === frozen.count - 1}
+            state={{ isSelected: multi.enabled ? multi.isSelected(cell.address) : selection.has(cell.address), isCursor: cell.address === active && (multi.enabled || spansRange), isTabStop: cell.address === tabStop, inRange }}
+          />
+        )
+      })}
     </tr>
   ))
 }
 
-/** CP-01 엑셀형 격자. 읽기 전용이며 값 편집·붙여넣기·행 추가가 없다(GR-1). */
-export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal }: GridProps) {
+/** 복사 알림을 상태 표시줄에 잠깐 보이는 시간 */
+const COPIED_NOTICE_MS = 2500
+
+/**
+ * CP-01 엑셀형 격자. 위에는 이름 상자·fx·수식 입력줄, 아래에는 시트 탭·상태 표시줄이 있다.
+ * 읽기 전용이며 값 편집·붙여넣기·행 추가가 없다(GR-1). 고르기·옮기기·복사만 엑셀처럼 된다.
+ */
+export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, formula }: GridProps) {
   const multi = useMultiSelect(model, multiSelect)
+  const selection = useSheetRange(model, cursor.active, !multi.enabled, tabs.activeId)
   const columns = useMemo(() => columnWidths(model), [model])
   const viewport = useViewport(model, columns)
+  const frozen = useMemo(() => frozenOf(model, columns, viewport.width), [model, columns, viewport.width])
+  const { frozenCount } = viewport
+  // 그려진 고정 열 수를 스크롤 계산에 넘긴다(reveal 효과보다 먼저 돈다).
+  useLayoutEffect(() => {
+    frozenCount.current = frozen.count
+  }, [frozenCount, frozen.count])
   const { scroller, setScrollTop, range, scrollToCell } = viewport
-  const navigation = useCellNavigation({ model, cursor, multi, viewport })
+  const [copied, setCopied] = useState<number | null>(null)
+  const navigation = useCellNavigation({ model, cursor, multi, viewport, range: selection, onCopied: setCopied })
   const tableWidth = columns.reduce((width, column) => width + column, 0)
+
+  useEffect(() => {
+    if (copied == null) return
+    const timer = setTimeout(() => setCopied(null), COPIED_NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
 
   // 목록에서 셀을 고를 때(nonce)만 스크롤한다. 저장 뒤 다시 불러와 모델이 바뀌어도 보던 자리를 지킨다.
   useEffect(() => {
     if (reveal) scrollToCell(reveal.address)
   }, [reveal?.address, reveal?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handlers: CellHandlers = { ...navigation, onMouseEnter: multi.dragOver, onFocus: (address) => address !== cursor.active && cursor.onActive(address) }
+  const handlers: CellHandlers = { onMouseDown: navigation.onMouseDown, onMouseEnter: navigation.onMouseEnter, onKeyDown: navigation.onKeyDown, onFocus: (address) => address !== cursor.active && cursor.onActive(address) }
   const panelId = useId()
   const columnCount = model.columns.length + 1
   // 낭독기가 읽는 행 번호는 머리글(열 이름 한 줄 + 양식 머리글)을 포함해 1부터 센다.
   const headRows = model.headerRows.length + 1
+  const statusCells = multi.enabled ? [...multi.selectedCells()] : selection.cells
+  const activeColumns = multi.enabled ? new Set(cursor.active ? [parseAddress(cursor.active)?.column ?? ''] : []) : selection.columns
   return (
     <div className="grid">
+      <div className="grid-formula" role="group" aria-label="셀 해석">
+        <NameBox model={model} name={multi.enabled ? (cursor.active ?? '') : selection.name} onJump={navigation.jump} />
+        <span className="fx" aria-hidden="true">fx</span>
+        <div className="formula">{formula ?? <span className="reading muted">셀을 고르면 여기에 해석이 보입니다.</span>}</div>
+      </div>
       <div className="grid-scroll" id={panelId} role="tabpanel" aria-label={label} ref={scroller} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
-        <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || undefined} aria-rowcount={headRows + model.rows.length} style={{ width: tableWidth }}>
+        <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || selection.cells.length > 1 || undefined} aria-rowcount={headRows + model.rows.length} style={{ width: tableWidth }}>
           <colgroup>{columns.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
-          <GridHead model={model} />
+          <GridHead model={model} activeColumns={activeColumns} frozen={frozen} />
           <tbody>
             <Spacer rows={range.start} columns={columnCount} />
-            <GridRows model={model} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(model, range, cursor.active)} multi={multi} handlers={handlers} />
+            <GridRows model={model} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(model, range, cursor.active)} multi={multi} selection={selection} handlers={handlers} frozen={frozen} />
             <Spacer rows={model.rows.length - range.end} columns={columnCount} />
           </tbody>
         </table>
       </div>
-      <SheetTabs tabs={tabs} panelId={panelId} />
+      <div className="grid-foot">
+        <SheetTabs tabs={tabs} panelId={panelId} />
+        <StatusBar model={model} cells={statusCells} copied={copied} />
+      </div>
     </div>
   )
 }
