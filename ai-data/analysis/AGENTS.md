@@ -83,7 +83,7 @@
    - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **F8 `annual_plan/`**, **P2 `reconcile/masking.py`·`reconcile/labeling.py`**(금액 마스킹, LLM 프롬프트·응답 스키마, 1:1 검증·부호 충돌 차단) 및 **`reconcile/` 안 B 결함 탐지 모듈**(`동어반복_단순재진술`·`원인불명_추상표현` 2종, LLM Structured Output(`llm_client.py`, 독립 호출), pipeline이 `enable_logic_defects`로 직접 호출 — `reconcile/` 안에 PR로 추가), **P2 F6 `audit/`·`tests/audit/`, 공용 `gates.py`, `report_r_prime_builder.py`**, **공용 `plan_thresholds.py`**(F8·P3 계획 진단 임계)
    - **`4.6.6`(`CELL-191`) `qna/` 분담:** 공동 경계 파일 = `qna/schemas.py`(`FactLedger`·`EvidenceStore`·`LedgerFact`·`Provenance`, 최종 응답 타입은 BE·FE 연동 확정 시 `contracts.py` 승격) / 담당 A = `qna/tools.py`·`qna/auth_filter.py`(도구 래퍼·권한·승인본 연동 + 계층 A 오프라인 테스트) / 담당 B = `qna/verifier.py`·`qna/orchestrator.py`(단일 Agent 라우팅 `DEFERRED_DEPENDENCY` + Placeholder·사후 검증기 + 25~28문항 평가)
    - **`4.16.3`(`CELL-192`) `plan_review/` 소유:** 담당 A 주도(Baseline → Red Flags → What-if PR 순서, 1차 MVP는 LLM 호출 0회). 공개 정책: 유스케이스별 공개 함수 3개(`validate_plan_baseline`·`evaluate_plan_red_flags`·`simulate_plan_whatif`)와 각 반환 타입, `InsufficientHistoryError`를 `__init__.py`의 `__all__`에 노출합니다(유스케이스가 독립이라 P2 패키지의 "공개 함수 1개" 규칙과 다름). 함수는 PR 순서대로 추가하며 `contracts.py`는 연동 확정 전까지 수정하지 않고 `plan_review/schemas.py`에 둡니다. `openai`·`chromadb`·`llm_client`·`vector_store`·`annual_plan`·`reconcile`·`audit`·`qna`는 import하지 않습니다.
-   - **예외:** 4번의 `mock_data/p2_*_eval/`·`mock_data/p2_*_eval_holdout/` 폴더는 각 세트 제작자가 소유합니다.
+   - **예외:** 4번의 `mock_data/p2_*_eval/`·`mock_data/p2_*_eval_holdout/`·`mock_data/p3_basis_eval_holdout/` 폴더는 각 세트 제작자가 소유합니다.
    - **공동 합의 파일:** `contracts.py`, `llm_client.py`, `qna/schemas.py` (변경 시 상대방과 먼저 합의, `contracts.py`는 아래 3번 예외 참고)
 2. **브랜치 · PR · 결함 기록:**
    - 개인 작업은 `origin/ai-analysis`에서 `feat/CELL-번호-analysis-작업명`(Jira 티켓 미지정 시 `feat/analysis-작업명`) 브랜치를 따서 작업하고 `ai-analysis`로 PR합니다. (`feat/ai-data-analysis-...` 형식은 훅이 `ai-data` 파트로 읽으므로 사용하지 않습니다.)
@@ -118,6 +118,7 @@
 4. **P2 평가 세트 (구현자 미열람 원칙):**
    - 개발 세트는 각자 자기 기능용으로 만듭니다: 담당 A → `mock_data/p2_f5_eval/`, 담당 B → `mock_data/p2_f6_eval/`.
    - 확인 세트는 상대 기능용으로 만들어 줍니다: 담당 A → `mock_data/p2_f6_eval_holdout/`·`mock_data/p2_defect_eval_holdout/`, 담당 B → `mock_data/p2_f5_eval_holdout/` (각각 `MANIFEST.sha256` 포함).
+   - P3 근거 유형 분류(`plan_review/basis_classifier.py`, 담당 A)의 확인 세트는 담당 B가 `mock_data/p3_basis_eval_holdout/`(`MANIFEST.sha256` 포함)에 만듭니다. 판정 기준(12/1 A·B 합의): 문장 1개 → `BasisType` 7종 중 1개("분류 불가" 없음), 체결·확정·고시 완료·기집행 = FACT, 예정·전망·목표·가정 = ASSUMPTION, 세부 유형은 문장이 기대는 전제 기준으로 `docs/research/04` §2.1 정의를 따릅니다.
    - 구현자는 자기 기능의 확인 세트 내용을 열지 않고 해시만 확인합니다. 확인 세트는 사전 고정 후 1회만 실행합니다.
    - F5는 담당 B도 `masking.py`·`labeling.py`를 구현하므로 F5 확인 세트(B 제작)는 완전 미열람이 아닙니다. 담당 B는 확인 세트를 해시 고정 후 수정하지 않고, 확인 세트 문장을 프롬프트·Few-shot에 쓰지 않습니다.
    - 라벨링 프롬프트·Few-shot의 SHA-256을 확인 세트 실행 전에 실행 기록에 남기며, 결과를 본 뒤 고치면 새 실행으로 구분합니다.
