@@ -24,6 +24,7 @@ export const NAV: NavGroup[] = [
     planningOnly: true,
     items: [
       { to: '/gap-analysis', name: '갭 분석', about: '조직·월별 갭과 사유 모아 보기', icon: 'gap' },
+      { to: '/insights', name: '인사이트', about: '월간 리포트, 소명 검증, 분석 대화와 차년도 계획 제언', icon: 'scenarios' },
       { to: '/aggregates', name: '전사 집계', about: '승인분 합계와 Contingency', icon: 'aggregates' },
       { to: '/scenarios', name: '시나리오', about: '시점별 집계를 저장하고 비교', icon: 'scenarios' },
       { to: '/settings', name: '설정', about: '갭 기준과 Ping 수신자', icon: 'settings' },
