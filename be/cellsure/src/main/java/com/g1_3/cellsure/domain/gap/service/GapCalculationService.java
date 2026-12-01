@@ -93,7 +93,7 @@ public class GapCalculationService {
         if (!FULL_REVIEW.equals(ledgerRepository.findTemplateWorkflowScope(ledger.getId()))) {
             return List.of();
         }
-        // 갭 기준은 회차 단위다. 회차에 귀속되지 않은 버전은 계산할 기준이 없다(귀속 규칙 D-14 미결).
+        // 갭 기준은 회차 단위다. 회차에 귀속되지 않은 버전(첨부1 기준선 업로드)은 계산할 기준이 없다(귀속 규칙은 11/25 확정, UploadService.checkAttribution).
         if (version.getCycleTargetId() == null) {
             log.info("회차에 귀속되지 않은 버전이라 갭을 계산하지 않음: document_version_id={}", documentVersionId);
             return List.of();
