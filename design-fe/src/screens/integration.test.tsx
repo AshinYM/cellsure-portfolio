@@ -23,9 +23,9 @@ test('검증 지표의 미연결 양식과 실행을 구분한다', async () => 
   const server = installMockServer()
   server.db.metrics = [{ ...server.db.metrics[0], metric_name: 'read_accuracy', template_id: null, mlflow_run_id: null, document_version_id: null }]
   renderApp('/validation', 'u-p1', server)
-  const row = (await screen.findByRole('rowheader', { name: '판독 정확도' })).closest('tr')!
-  expect(within(row).getByText('미연결')).toBeTruthy()
-  expect(row.querySelector('td.mono')?.textContent).toBe('—')
+  const group = await screen.findByRole('region', { name: '합성 세트 S1' })
+  expect(within(group).getByText('양식 미연결')).toBeTruthy()
+  expect(within(group).getByText('파일 미연결')).toBeTruthy()
 })
 
 test('경영기획은 회차 요약에서 검토 요청과 미제출 건을 바로 연다', async () => {
