@@ -3,15 +3,39 @@
 1차 MVP는 100% Python(LLM 호출 0회)이며 유스케이스별 공개 함수 3개를 둔다
 (P2 패키지의 "공개 함수 1개" 규칙과 다름, `AGENTS.md` 4장 1번):
 `validate_plan_baseline`(PR 1), `evaluate_plan_red_flags`(PR 2), `simulate_plan_whatif`(PR 3).
-이 파일은 현재 PR 1 범위만 노출한다.
+이 파일은 현재 PR 1·PR 2 범위를 노출한다.
 """
 from plan_review.baseline import InsufficientHistoryError, validate_plan_baseline
-from plan_review.schemas import MonthlyBaseline, PlanBaselineModel, PlanBaselineResult
+from plan_review.red_flags import evaluate_plan_red_flags
+from plan_review.schemas import (
+    AccountRedFlagResult,
+    MonthlyBaseline,
+    NotEvaluatedReason,
+    PlanBaselineModel,
+    PlanBaselineResult,
+    PlanRedFlagResult,
+    PlanReviewAccount,
+    RedFlagCode,
+    RedFlagEvidence,
+    RedFlagFinding,
+    RedFlagMetric,
+    RedFlagNotEvaluated,
+)
 
 __all__ = [
+    "AccountRedFlagResult",
     "InsufficientHistoryError",
     "MonthlyBaseline",
+    "NotEvaluatedReason",
     "PlanBaselineModel",
     "PlanBaselineResult",
+    "PlanRedFlagResult",
+    "PlanReviewAccount",
+    "RedFlagCode",
+    "RedFlagEvidence",
+    "RedFlagFinding",
+    "RedFlagMetric",
+    "RedFlagNotEvaluated",
+    "evaluate_plan_red_flags",
     "validate_plan_baseline",
 ]
