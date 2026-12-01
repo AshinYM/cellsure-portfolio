@@ -1,4 +1,4 @@
-"""4.16.3(CELL-192) P3 `plan_review` 경계 스키마 (PR 1: Baseline, PR 2: Red Flags).
+"""4.16.3(CELL-192) P3 `plan_review` 경계 스키마 (PR 1: Baseline, PR 2: Red Flags, PR 3: What-if).
 
 규칙(`AGENTS.md` 3장 1번·4장):
 - 금액은 천원 `int`, 비율은 `Decimal`로만 둔다. 이 파일에는 `float`을 쓰지 않는다.
@@ -191,3 +191,104 @@ class PlanRedFlagResult(SyntheticMarkedModel):
     accounts: tuple[AccountRedFlagResult, ...] = Field(min_length=1)
     findings: tuple[RedFlagFinding, ...]
     not_evaluated: tuple[RedFlagNotEvaluated, ...] = ()
+
+
+# ---------------------------------------------------------------------------
+# PR 3: What-if (계획값만 조정, 실적·PQ 분해 배제)
+# ---------------------------------------------------------------------------
+class WhatIfAction(str, Enum):
+    PCT = "PCT"  # value = 퍼센트(예: -8.0)
+    AMOUNT = "AMOUNT"  # value = 범위 전체 증감 천원 정수, 대상 셀에 계획 비례 배분
+    SNAP_BAU = "SNAP_BAU"  # 범위 월을 Baseline 예측값으로
+    STRIP_ONEOFF = "STRIP_ONEOFF"  # 비용 계정의 전년 일회성 금액을 범위 월에서 차감
+    SMOOTH_HOCKEY_STICK = "SMOOTH_HOCKEY_STICK"  # 범위 합계 유지, 전년 월별 비중으로 재배분
+
+
+class PlanDepartment(StrictPlanReviewModel):
+    department_id: NonEmptyStr
+    accounts: tuple[PlanReviewAccount, ...] = Field(min_length=1)
+
+
+class WhatIfAdjustment(StrictPlanReviewModel):
+    """조정 1건. department_id·account_code가 None이면 각각 전사·해당 시트의 전 계정이 대상이다."""
+
+    adjustment_id: NonEmptyStr
+    department_id: NonEmptyStr | None = None
+    sheet_type: SheetType
+    account_code: NonEmptyStr | None = None
+    months: tuple[CalendarMonth, ...] = tuple(range(1, HORIZON_MONTHS + 1))
+    action: WhatIfAction
+    value: Decimal | None = None
+    auto_var_opex_link: StrictBool = False  # 매출 조정 시 전년 변동비율만큼 변동비 계정 연동
+
+    @model_validator(mode="after")
+    def _check_combination(self) -> WhatIfAdjustment:
+        if not self.months or len(set(self.months)) != len(self.months):
+            raise ValueError("months는 중복 없는 1개 이상의 월이어야 합니다")
+        if self.action in (WhatIfAction.PCT, WhatIfAction.AMOUNT) and self.value is None:
+            raise ValueError(f"{self.action.value}에는 value가 필요합니다")
+        if self.action not in (WhatIfAction.PCT, WhatIfAction.AMOUNT) and self.value is not None:
+            raise ValueError(f"{self.action.value}에는 value를 넣지 않습니다")
+        if self.action is WhatIfAction.PCT and self.value <= Decimal(-100):
+            raise ValueError("PCT는 -100% 초과여야 합니다")
+        if self.action is WhatIfAction.AMOUNT and self.value != self.value.to_integral_value():
+            raise ValueError("AMOUNT는 천원 정수여야 합니다")
+        if self.action is WhatIfAction.STRIP_ONEOFF and self.sheet_type is not SheetType.OPEX:
+            raise ValueError("STRIP_ONEOFF는 비용(OPEX) 계정에만 적용합니다")
+        if self.auto_var_opex_link and self.sheet_type is not SheetType.REVENUE:
+            raise ValueError("auto_var_opex_link는 매출 조정에만 켭니다")
+        return self
+
+
+class WhatIfAccountPlan(StrictPlanReviewModel):
+    department_id: NonEmptyStr
+    account_code: NonEmptyStr
+    sheet_type: SheetType
+    original_plan: tuple[StrictInt, ...]
+    simulated_plan: tuple[StrictInt, ...]
+
+
+class WhatIfTotals(StrictPlanReviewModel):
+    """천원 합계와 영업이익률(영업이익 / 매출, 매출 ≤ 0이면 None)."""
+
+    original_revenue: StrictInt
+    simulated_revenue: StrictInt
+    revenue_delta: StrictInt
+    original_opex: StrictInt
+    simulated_opex: StrictInt
+    opex_delta: StrictInt
+    original_operating_profit: StrictInt
+    simulated_operating_profit: StrictInt
+    operating_profit_delta: StrictInt
+    original_opm: Decimal | None
+    simulated_opm: Decimal | None
+
+
+class RedFlagRef(StrictPlanReviewModel):
+    code: RedFlagCode
+    account_code: NonEmptyStr | None
+
+
+class WhatIfDepartmentImpact(StrictPlanReviewModel):
+    department_id: NonEmptyStr
+    totals: WhatIfTotals
+    resolved_flags: tuple[RedFlagRef, ...]  # 원안에 있고 조정안에 없는 RF
+    introduced_flags: tuple[RedFlagRef, ...]  # 조정안에서 새로 생긴 RF
+
+
+class WhatIfSkip(StrictPlanReviewModel):
+    """적용하지 못한 조정. account_code가 None이면 부서 단위(변동비 연동 등)다."""
+
+    adjustment_id: NonEmptyStr
+    department_id: NonEmptyStr
+    account_code: NonEmptyStr | None
+    reason: NotEvaluatedReason
+
+
+class PlanWhatIfResult(SyntheticMarkedModel):
+    company: WhatIfTotals
+    departments: tuple[WhatIfDepartmentImpact, ...]
+    accounts: tuple[WhatIfAccountPlan, ...]
+    original_monthly_operating_profit: tuple[StrictInt, ...]
+    simulated_monthly_operating_profit: tuple[StrictInt, ...]
+    skipped: tuple[WhatIfSkip, ...] = ()

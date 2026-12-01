@@ -1,0 +1,388 @@
+{
+ "plan_year": 2026,
+ "expect_initial_flags": {
+  "DIV_ALPHA": [
+   [
+    "RF-01_REVENUE_SANDBAGGING",
+    "REV_ALPHA_SUB"
+   ],
+   [
+    "RF-06_DEC_BUDGET_FLUSH",
+    "OPEX_ALPHA_IDC"
+   ],
+   [
+    "RF-07_JAN_CLIFF_RESET",
+    "REV_ALPHA_SUB"
+   ],
+   [
+    "RF-02_OPEX_PADDING",
+    "OPEX_ALPHA_MKT"
+   ],
+   [
+    "RF-02_OPEX_PADDING",
+    "OPEX_ALPHA_IDC"
+   ],
+   [
+    "RF-03_HOCKEY_STICK",
+    "REV_ALPHA_SUB"
+   ],
+   [
+    "RF-05_CALENDAR_NOT_REFLECTED",
+    "OPEX_ALPHA_MKT"
+   ],
+   [
+    "RF-09_REVENUE_VARCOST_DIVERGENCE",
+    "OPEX_ALPHA_MKT"
+   ]
+  ],
+  "DIV_BETA": [
+   [
+    "RF-07_JAN_CLIFF_RESET",
+    "REV_BETA_SVC"
+   ],
+   [
+    "RF-04_PY_ONEOFF_NOT_STRIPPED",
+    "OPEX_BETA_CONS"
+   ],
+   [
+    "RF-05_CALENDAR_NOT_REFLECTED",
+    "REV_BETA_SVC"
+   ]
+  ]
+ },
+ "scenarios": [
+  {
+   "scenario_id": "P3-WI-01",
+   "description": "매출 BAU 스냅 + 변동비 연동",
+   "adjustments": [
+    {
+     "adjustment_id": "ADJ-A1",
+     "department_id": "DIV_ALPHA",
+     "sheet_type": "REVENUE",
+     "account_code": null,
+     "action": "SNAP_BAU",
+     "value": null,
+     "auto_var_opex_link": true,
+     "note": "RF-01 샌드배깅 해소: BAU 기준선으로 스냅 + 변동비 연동"
+    }
+   ],
+   "target_flags": [
+    "RF-01_REVENUE_SANDBAGGING"
+   ],
+   "expect_operating_profit": {
+    "original": 13330142,
+    "simulated": 15762089
+   },
+   "expect_departments": {
+    "DIV_ALPHA": {
+     "resolved": [
+      [
+       "RF-01_REVENUE_SANDBAGGING",
+       "REV_ALPHA_SUB"
+      ],
+      [
+       "RF-02_OPEX_PADDING",
+       "OPEX_ALPHA_IDC"
+      ],
+      [
+       "RF-03_HOCKEY_STICK",
+       "REV_ALPHA_SUB"
+      ],
+      [
+       "RF-07_JAN_CLIFF_RESET",
+       "REV_ALPHA_SUB"
+      ],
+      [
+       "RF-09_REVENUE_VARCOST_DIVERGENCE",
+       "OPEX_ALPHA_MKT"
+      ]
+     ],
+     "introduced": [
+      [
+       "RF-05_CALENDAR_NOT_REFLECTED",
+       "REV_ALPHA_SUB"
+      ]
+     ]
+    },
+    "DIV_BETA": {
+     "resolved": [],
+     "introduced": []
+    }
+   }
+  },
+  {
+   "scenario_id": "P3-WI-02",
+   "description": "하키스틱 평탄화",
+   "adjustments": [
+    {
+     "adjustment_id": "ADJ-A2",
+     "department_id": "DIV_ALPHA",
+     "sheet_type": "REVENUE",
+     "account_code": null,
+     "action": "SMOOTH_HOCKEY_STICK",
+     "value": null,
+     "auto_var_opex_link": false,
+     "note": "RF-03 하키스틱 완화: 연간 총액 유지, 전년 월별 비중으로 재배분"
+    }
+   ],
+   "target_flags": [
+    "RF-03_HOCKEY_STICK"
+   ],
+   "expect_operating_profit": {
+    "original": 13330142,
+    "simulated": 13330142
+   },
+   "expect_departments": {
+    "DIV_ALPHA": {
+     "resolved": [
+      [
+       "RF-03_HOCKEY_STICK",
+       "REV_ALPHA_SUB"
+      ]
+     ],
+     "introduced": [
+      [
+       "RF-05_CALENDAR_NOT_REFLECTED",
+       "REV_ALPHA_SUB"
+      ]
+     ]
+    },
+    "DIV_BETA": {
+     "resolved": [],
+     "introduced": []
+    }
+   }
+  },
+  {
+   "scenario_id": "P3-WI-03",
+   "description": "12월 IDC 운영비 12% 감축",
+   "adjustments": [
+    {
+     "adjustment_id": "ADJ-A3",
+     "department_id": "DIV_ALPHA",
+     "sheet_type": "OPEX",
+     "account_code": "OPEX_ALPHA_IDC",
+     "action": "PCT",
+     "value": "-12",
+     "auto_var_opex_link": false,
+     "note": "RF-06 12월 털기 12% 감축",
+     "months": [
+      12
+     ]
+    }
+   ],
+   "target_flags": [
+    "RF-06_DEC_BUDGET_FLUSH"
+   ],
+   "expect_operating_profit": {
+    "original": 13330142,
+    "simulated": 13380518
+   },
+   "expect_departments": {
+    "DIV_ALPHA": {
+     "resolved": [
+      [
+       "RF-06_DEC_BUDGET_FLUSH",
+       "OPEX_ALPHA_IDC"
+      ]
+     ],
+     "introduced": []
+    },
+    "DIV_BETA": {
+     "resolved": [],
+     "introduced": []
+    }
+   }
+  },
+  {
+   "scenario_id": "P3-WI-04",
+   "description": "전년 일회성 용역비 차감",
+   "adjustments": [
+    {
+     "adjustment_id": "ADJ-B1",
+     "department_id": "DIV_BETA",
+     "sheet_type": "OPEX",
+     "account_code": "OPEX_BETA_CONS",
+     "action": "STRIP_ONEOFF",
+     "value": null,
+     "auto_var_opex_link": false,
+     "note": "RF-04 전년 일회성 용역비 차감"
+    }
+   ],
+   "target_flags": [
+    "RF-04_PY_ONEOFF_NOT_STRIPPED"
+   ],
+   "expect_operating_profit": {
+    "original": 13330142,
+    "simulated": 13450142
+   },
+   "expect_departments": {
+    "DIV_ALPHA": {
+     "resolved": [],
+     "introduced": []
+    },
+    "DIV_BETA": {
+     "resolved": [
+      [
+       "RF-04_PY_ONEOFF_NOT_STRIPPED",
+       "OPEX_BETA_CONS"
+      ]
+     ],
+     "introduced": []
+    }
+   }
+  },
+  {
+   "scenario_id": "P3-WI-05",
+   "description": "1월만 BAU 스냅",
+   "adjustments": [
+    {
+     "adjustment_id": "ADJ-B2",
+     "department_id": "DIV_BETA",
+     "sheet_type": "REVENUE",
+     "account_code": "REV_BETA_SVC",
+     "action": "SNAP_BAU",
+     "value": null,
+     "auto_var_opex_link": false,
+     "note": "RF-07 1월 절벽 리셋 해소: 1월만 BAU 스냅",
+     "months": [
+      1
+     ]
+    }
+   ],
+   "target_flags": [
+    "RF-07_JAN_CLIFF_RESET"
+   ],
+   "expect_operating_profit": {
+    "original": 13330142,
+    "simulated": 13457195
+   },
+   "expect_departments": {
+    "DIV_ALPHA": {
+     "resolved": [],
+     "introduced": []
+    },
+    "DIV_BETA": {
+     "resolved": [
+      [
+       "RF-07_JAN_CLIFF_RESET",
+       "REV_BETA_SVC"
+      ]
+     ],
+     "introduced": []
+    }
+   }
+  },
+  {
+   "scenario_id": "P3-WI-06",
+   "description": "1차 챌린지 조정안(전 레버 순차 적용)",
+   "adjustments": [
+    {
+     "adjustment_id": "ADJ-A1",
+     "department_id": "DIV_ALPHA",
+     "sheet_type": "REVENUE",
+     "account_code": null,
+     "action": "SNAP_BAU",
+     "value": null,
+     "auto_var_opex_link": true,
+     "note": "RF-01 샌드배깅 해소: BAU 기준선으로 스냅 + 변동비 연동"
+    },
+    {
+     "adjustment_id": "ADJ-A3",
+     "department_id": "DIV_ALPHA",
+     "sheet_type": "OPEX",
+     "account_code": "OPEX_ALPHA_IDC",
+     "action": "PCT",
+     "value": "-12",
+     "auto_var_opex_link": false,
+     "note": "RF-06 12월 털기 12% 감축",
+     "months": [
+      12
+     ]
+    },
+    {
+     "adjustment_id": "ADJ-B1",
+     "department_id": "DIV_BETA",
+     "sheet_type": "OPEX",
+     "account_code": "OPEX_BETA_CONS",
+     "action": "STRIP_ONEOFF",
+     "value": null,
+     "auto_var_opex_link": false,
+     "note": "RF-04 전년 일회성 용역비 차감"
+    },
+    {
+     "adjustment_id": "ADJ-B2",
+     "department_id": "DIV_BETA",
+     "sheet_type": "REVENUE",
+     "account_code": "REV_BETA_SVC",
+     "action": "SNAP_BAU",
+     "value": null,
+     "auto_var_opex_link": false,
+     "note": "RF-07 1월 절벽 리셋 해소: 1월만 BAU 스냅",
+     "months": [
+      1
+     ]
+    }
+   ],
+   "target_flags": [
+    "RF-01_REVENUE_SANDBAGGING",
+    "RF-04_PY_ONEOFF_NOT_STRIPPED",
+    "RF-06_DEC_BUDGET_FLUSH",
+    "RF-07_JAN_CLIFF_RESET"
+   ],
+   "expect_operating_profit": {
+    "original": 13330142,
+    "simulated": 16059518
+   },
+   "expect_departments": {
+    "DIV_ALPHA": {
+     "resolved": [
+      [
+       "RF-01_REVENUE_SANDBAGGING",
+       "REV_ALPHA_SUB"
+      ],
+      [
+       "RF-02_OPEX_PADDING",
+       "OPEX_ALPHA_IDC"
+      ],
+      [
+       "RF-03_HOCKEY_STICK",
+       "REV_ALPHA_SUB"
+      ],
+      [
+       "RF-06_DEC_BUDGET_FLUSH",
+       "OPEX_ALPHA_IDC"
+      ],
+      [
+       "RF-07_JAN_CLIFF_RESET",
+       "REV_ALPHA_SUB"
+      ],
+      [
+       "RF-09_REVENUE_VARCOST_DIVERGENCE",
+       "OPEX_ALPHA_MKT"
+      ]
+     ],
+     "introduced": [
+      [
+       "RF-05_CALENDAR_NOT_REFLECTED",
+       "REV_ALPHA_SUB"
+      ]
+     ]
+    },
+    "DIV_BETA": {
+     "resolved": [
+      [
+       "RF-04_PY_ONEOFF_NOT_STRIPPED",
+       "OPEX_BETA_CONS"
+      ],
+      [
+       "RF-07_JAN_CLIFF_RESET",
+       "REV_BETA_SVC"
+      ]
+     ],
+     "introduced": []
+    }
+   }
+  }
+ ]
+}
