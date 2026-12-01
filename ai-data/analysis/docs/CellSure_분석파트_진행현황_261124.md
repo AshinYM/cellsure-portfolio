@@ -1,4 +1,4 @@
-# 분석 파트 진행 현황·결정 기록 (담당 A 작성 2026-11-24, 갱신 2026-11-29)
+# 분석 파트 진행 현황·결정 기록 (담당 A 작성 2026-11-24, 갱신 2026-12-01)
 
 `README.md`·`AGENTS.md`에 없는 일정, 순서, 전달·대기 상태만 적습니다. 금액 규칙·기술 스택·브랜치 흐름은 두 문서와 같아서 중복해 쓰지 않습니다.
 
@@ -6,15 +6,27 @@
 
 고도화는 **12/4**까지 연장해 12/4에 통합하고, 12/5에 기능 추가를 멈춥니다(기획서 11/24 PM 결정, CELL-181). 앞 덩어리를 끝낸 뒤 다음으로 넘어갑니다.
 
-**P1은 11/26(목)에 완료했습니다.** 전사 월간 리포트 `R` 1장이 끝까지 생성되고, 모델·임계값은 합성 확인 세트 합격(#391)으로 확정했습니다. 마감 잔업 PR인 #392(운영 태깅 임시 ID)와 #395(모델 기본값·문서)도 병합됐습니다. 다음은 P2이고, PM이 세부 WBS `4.6.7` 소명 검증(S5, 11/30~12/4, Jira CELL-207)으로 신설했습니다. `4.6.6` 질의·대화 통합보다 뒤 순위라 밀리면 후속입니다(A1 기능 모듈 정의서 5장).
+**P1은 11/26(목)에 완료했습니다.** 전사 월간 리포트 `R` 1장이 끝까지 생성되고, 모델·임계값은 합성 확인 세트 합격(#391)으로 확정했습니다. 마감 잔업 PR인 #392(운영 태깅 임시 ID)와 #395(모델 기본값·문서)도 병합됐습니다.
 
-**F8(연간 반복 원인 정리·내년 계획 제언, WBS `4.16.1`·`4.16.2`, Jira CELL-208)은 구현을 마쳤습니다.** 본 구현은 #423으로 병합됐고, 리뷰 반영(LLM 입력 숫자 가림, 승인 상태 Fail-Closed, 계절 진단 회계연도 기준, 파일·함수 크기 정리)은 #425에 담겨 있습니다. 공개 함수는 `annual_plan.generate_next_year_plan_advice` 하나이고, `4.6.6` 도구 래퍼가 이 함수를 진입점으로 씁니다.
+**F8(연간 반복 원인 정리·내년 계획 제언, WBS `4.16.1`·`4.16.2`, Jira CELL-208)은 구현을 마쳤습니다.** 본 구현은 #423으로 병합됐고, 리뷰 반영은 #425에 담겨 있습니다. 11/30에는 P3 공용화를 위해 임계 상수·경고 분류 함수를 `plan_thresholds.py`로 분리(#518, 담당 B)했습니다. 공개 함수는 `annual_plan.generate_next_year_plan_advice` 하나이고, `4.6.6` 도구 래퍼가 이 함수를 진입점으로 씁니다.
 
-**P2(소명 검증, WBS `4.6.7`, Jira CELL-207)는 11/29 기준 `ai-analysis` `451aa9d`까지 아래가 병합됐습니다.** 계약 #414·#420, 금액 파서 #416, 리서치·경계 규칙 #422, 공용 13개월 합성 소명 데이터 #424, `4.6.2` 승인 필터 #427, 공용 역분개 어휘 게이트 `gates.py` #428, F5 확인 세트(담당 B 제작) #426, F6 확인 세트(담당 A 제작) #445, F6 `audit/`(담당 B) #446, 진행현황 갱신 #447, F5 금액 파서 보강(공백 `'5억 원'`과 비율·`%p`·`bp` 보조 추출 `extract_percent_mentions`, 담당 A) #448, F5 금액 정산기 `reconcile/amount_reconciler.py`·개발 세트 `mock_data/p2_f5_eval/`(담당 A, 입력 계약 a~e 합의 반영) #450, 금액 파서 최상위 공용 모듈 승격 `amount_parser.py`(담당 A, `reconcile/amount_parser.py`는 재노출) #451, F5 금액 마스킹·구조 라벨링 `reconcile/masking.py`·`labeling.py`(담당 B, 라벨링 프롬프트 SHA-256 `26dc7b59ac6ca28e8b704b9e81919f7fe888cc62e81202e2e04f8e2bdb266077`) #449. F6 확인 세트는 사전 고정 커밋 `1c628b0b`로 1회 실행해 20/20이고(결과 JSON은 #446 본문) 소진됐습니다. `4.6.6`은 `qna/` 스키마·사후 검증기 #440, 오케스트레이터 #442, 후속 수정 #443이 병합됐습니다.
+**P2(소명 검증, WBS `4.6.7`, Jira CELL-207)는 11/30 기준 전면 완료했습니다 (`ai-analysis` 병합 완료).**
+- 선행·코어: 계약 #414·#420, 금액 파서 #416·#448·공용 승격 `amount_parser.py` #451, 리서치·경계 규칙 #422, 공용 13개월 합성 소명 데이터 #424, `4.6.2` 승인 필터 #427, 공용 역분개 어휘 게이트 `gates.py` #428, 진행현황 #447.
+- F5 금액 정합성: 확인 세트(담당 B 제작) #426, 마스킹·라벨링 #449(프롬프트 SHA `26dc7b59…`), 정산기·개발셋 #450, 진입점·채점기 #452 + 회수 시점 보완 #458 → 커밋 `8311d94` 기준 **1회 실행(소진) `17/18`**(호출 17회·추정 `$0.118673`, 결과 기록 #470).
+- F6 반복 감사: 확인 세트(담당 A 제작) #445, `audit/` #446 + 공개 경계 정리 #484 → 사전 고정 커밋 `1c628b0b` 기준 **1회 실행(소진) `20/20`**(결과 JSON은 #446 본문).
+- DoD 3 논리 결함 탐지: 11/30 A·B 합의로 LLM 독립 판정기(`gpt-4o-mini`) 전환 #474(구 규칙 #480 종료) → F5 연결 #490 → 블라인드 확인 세트 24건·채점기(담당 A 제작, B 미열람) #493 → 커밋 `13aac13` 기준 **1회 실행(소진) PASS**(`Micro-F1 0.9189 >= 0.90`, 논리 2종 `0.9032`, `21/24`, `error_count=0`, 35회·추정 `$0.079100`, 결과 기록 #501; 알려진 약점 `동어반복_단순재진술` 재현율 `0.7500` `DEF-H13`·`DEF-H21`).
+- 통합 리포트 R': R' 빌더 #494 + 논리 결함 기본 연결 #503 병합 완료.
 
-남은 것은 담당 A가 ① F5 진입점(`reconcile/__init__.py`의 `reconcile_explanation`) PR과 병합 후 F5 확인 세트 1회 실행 ② `4.6.6` 도구 래퍼(`qna/tools.py`·`qna/auth_filter.py`)와 계층 A 오프라인 테스트 ③ P3 `plan_review/`이고, 담당 B는 `report_r_prime_builder.py`, DoD 3 논리 결함 규칙 모듈, `4.6.6` PR 3(Half-ULP 검증)입니다.
+**`4.6.6` 대화형 QnA(Jira CELL-191)는 12/1 기준 `ai-analysis` `30714ff`까지 구현·평가·운영 진입 헬퍼를 완료했습니다.**
+- 스키마·검증기·오케스트레이터 #440·#442·#443(B), 도구 래퍼·권한 필터 #486(A), Half-ULP 대조 #489(B), 28문항 평가 하네스·메타 테스트 #498(B), QnA↔실제 R' E2E 시나리오·테스트 #506(A), Tier-2 예산 예외 재전파 #514(A), live 1차 기록 #516(B), 도구 인자 오류 안내 #535(A), 하네스 진단·프롬프트 보강 #531(B, `run-6a`/`6b` 모두 **24/27**, 환각 0·조직 유출 0 마감, 개발 전용 `requirements-dev.txt` LangSmith opt-in 분리), 검증기 숫자 분할·`N개월` 자릿수 제한 #564(B), 운영 진입 헬퍼 `run_qna_request` #573(B, `30714ff`) 병합 완료.
 
-**11/29 A·B 합의 (F5 진입점 PR 전):**
+**P3(경영계획 검증 · What-if, WBS `4.16.3`, Jira CELL-192, 여유 범위)는 12/1 기준 1차 MVP + RF-10 lite 병합을 마쳤습니다.**
+- 11/29 A·B 3차 합의 확정: 담당 A 주도 `plan_review/` 신설, 외부 시계열 오픈소스(`statsmodels`·Prophet 등) 미채택 → `numpy` + `scipy.stats.t.ppf` 사용(`requirements.txt` 명시), OLS 내부(`baseline.py` 비공개 함수)만 `float` 허용·외부 천원 `StrictInt`/비율 `Decimal`, 1차 MVP는 100% Python(LLM 호출 0회), 타입은 `plan_review/schemas.py` 선고정(연동 확정 시 `contracts.py` 승격).
+- 병합 완료: PR 1 Baseline #517(A) · 공용 임계 `plan_thresholds.py` #518(B) · PR 2 Red Flags 9종 #532(A) · PR 3 What-if + 합성 개발셋(`mock_data/p3_plan_review_dev/`) #536(A) (`plan_review` 162 / 전체 1,476 = 회귀 1,430 + 신규 46) · **RF-10 lite #570(A, `9e31b06`)**(부서 단위 `account_code=None`, `BasisType` 7종, LLM 0회, `plan_review` 174 / 전체 1,520, 최신 base 1,522).
+- 12/1 합의(2차 근거 분류기 + 블라인드 확인셋): 자연어 근거 → `BasisType` 7종 분류 어댑터 `plan_review/basis_classifier.py` **#576 OPEN**(A 구현, `gpt-4o-mini` Structured Output, 프롬프트 SHA `e7dcf35bbd90567e4288c8711287f6fe7b87f23695ddb1af4c6fdfe0d274c76e`, 이 파일 1개만 `llm_client` 허용·`openai` 직접 import 금지·실패 시 `MISSING_INPUT`·`LLMBudgetExceeded` 전파) + 블라인드 확인셋 `mock_data/p3_basis_eval_holdout/` **#574 병합(`e1142f3`)**(B 제작, 24문장, A 미열람, **1회 실행은 담당 B** — `#574` README §5, 문장 1:1 라벨, `FACT`/`ASSUMPTION` 경계 규칙).
+- 동기화 현황: `main → ai-data` #511·#529·#540, `ai-data → ai-analysis` #515 병합 완료.
+
+**11/29~12/1 A·B 주요 합의 기록:**
 
 | 항목 | 합의 |
 | --- | --- |
@@ -32,8 +44,9 @@
 | 순서 | 덩어리 | 내용 |
 | --- | --- | --- |
 | P1 (완료) | 전사 월간 요약 리포트 `R` | 상위 N개 갭과 비교 기준 제안, 조직×계정 기여도(건수·액수), 소명 `#tagging`과 타조직 공통 패턴 감지, 3단 레이아웃 조립 |
-| P2 | 사업부 소명 검증 `R'` & RAG | 소명 금액 정합성(미소명 금액 탐지), 일시적 vs 구조적 구분, 소명·이슈 RAG와 QnA |
-| P3 | 경영계획 검증 + 회고 | 과거 Baseline 대비 계획 적정성 체크리스트, 부서별 챌린지 질문, 계획값 What-if |
+| P2 (완료) | 사업부 소명 검증 `R'` & RAG | 소명 금액 정합성(F5)·반복 감사(F6)·논리 결함 LLM 판정·통합 리포트 `R'` 및 확인 세트 3종(F5·F6·결함) 소진 완료 |
+| `4.6.6` (완료) | 대화형 QnA | 권한·승인본 필터 도구 래퍼, Half-ULP 사후 검증, 28문항 평가 하네스(`run-6` 24/27 마감), 실제 R' 종단 E2E 완료 |
+| P3 (1차 MVP + RF-10 lite 완료) | 경영계획 검증 + What-if | 경량 Baseline(#517)·Red Flags 9종(#532)·What-if(#536)·RF-10 lite(#570, `9e31b06`) 병합 완료, 2차 확인셋(#574, `e1142f3`) 병합 완료 · `basis_classifier.py`(#576 OPEN) |
 
 ## 추가로 확정한 원칙
 
@@ -61,3 +74,8 @@
 - `contracts.py`: P2 확장 합의 안건 중 ① 근사 사용 플래그(`has_approximate_item`) ② 금액 항목 범위 최소·최대 ③ 항목 단위 변동 성격(`impact_nature`)은 #414·#420으로 병합됐음. ⑤ `ClaimedNature` 타입은 도입하지 않았고 F6 `audit/`는 `ImpactNature`를 씀. 필요해지면 다시 합의함. `llm_client.py` 기본값은 #395에서 확정 모델로 맞춤.
 - 수치 파서 공용화(설계 문서 08 §3 "수치 파서 이중 구현" 함정, #447 담당 B 제안 반영·11/29 합의): **공용 범위 = 금액·비율 표현 → 숫자 변환**(`ai-data/analysis/amount_parser.py`: `extract_amounts`·`extract_percent_mentions`·`ExtractedAmount`·`ExtractedPercent`)으로 한정해 분석 폴더 최상위 공용 모듈로 옮기고(기존 `reconcile/amount_parser.py`는 호환용 재노출 유지), `AGENTS.md` 4장 3번 공용 모듈 목록에 추가함. 반면 마스킹·유출 검사 정규식 4곳(`annual_plan/advisor.py`의 `mask_numbers`, `qna/verifier.py`의 `METRIC_NUMERAL_RE`, `qna/orchestrator.py`의 `_MASKED_TOKEN_RE`, `report_r_builder.py`의 `RAW_NUMBER`)은 목적(재현율 우선·누락 0)이 금액 파서(정확성 우선)와 반대이므로 **통합 대상에서 제외하고 각자 유지**함. 담당 B의 `4.6.6` PR 3(Half-ULP)와 F5 `masking.py`는 `from amount_parser import ...`를 기본으로 쓴다(기존 `reconcile.amount_parser` 경로도 같은 객체를 재노출해 동작한다).
 - `gates.py`(#428) 후속: F5·F6이 호출할 때 입력 길이 제한·공백 정규화(권장). `미지급`+비목명 변형 앵커 확장은 F6 확인 세트에 그 변형 문장이 없어 판단 근거가 되지 못했으므로 필요하면 담당 B의 개발셋(`mock_data/p2_f6_eval/`)에서 다룸.
+- `4.6.6` QnA 통합·후속(#531·#573 기록): `qna.catalog.build_qna_catalog` 대응표 주입과 운영 QnA 클라이언트 `max_tokens=4000`은 `#573`(`run_qna_request`)으로 반영 완료, 다중 조직 preflight(`not requested_org_ids and len(allowed_org_ids) > 1` → `CLARIFY`)는 BE가 권한 조직 전체를 보내므로 수정 불필요(12/2 통합 반영). 비차단 후속: `QNA-28`(미승인 조회 시 기준 버전 병행 조회 코드 강제 여부 A·B 협의), `QNA-18`(중복 호출 시 강제 답변 전환), `QNA-19`(되묻기 슬롯 정렬).
+- P3 후속·운영 연동 제약(#536·#570·#574·#576 기록):
+  - **2차 백로그: `SNAP_BAU` 캘린더 보정** (`#536` 리뷰 기록 — Baseline에 캘린더 항이 없어 `SNAP_BAU` 후 2026 이동 월 RF-05 발생).
+  - **RF-10 운영 연동은 PM 변경요청 필요:** 현재 개발문서·OpenAPI·양식에 근거 유형(`BasisType`) 및 근거 문장 필드가 없음.
+  - `plan_review/basis_classifier.py`(#576 OPEN, 프롬프트 SHA `e7dcf35b…`) 병합 후 담당 B가 블라인드 확인셋(`mock_data/p3_basis_eval_holdout/`, #574 병합) 1회 교차 검증 실행 예정.
