@@ -57,6 +57,15 @@ function fromScaled(value: bigint, digits: number): string {
   return `${negative && (whole !== '0' || fraction) ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`
 }
 
+/** 십진 문자열 합계(부동소수 오차 없음). 더할 값이 없으면 null. */
+export function sumDecimals(values: readonly string[]): string | null {
+  const scaled = values.flatMap((value) => {
+    const parsed = toScaled(value)
+    return parsed == null ? [] : [parsed]
+  })
+  return scaled.length === 0 ? null : fromScaled(scaled.reduce((total, value) => total + value, 0n), SCALE_DIGITS)
+}
+
 export type SelectionStats = { count: number; numericCount: number; sum: string | null; average: string | null }
 
 /** 엑셀 아래 상태 표시줄의 개수·합계·평균. 빈 칸은 세지 않고, 숫자 원값(value)이 있는 칸만 더한다. */

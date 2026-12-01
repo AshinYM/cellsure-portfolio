@@ -13,6 +13,7 @@ import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
 import { isResubmittable, RESUBMIT_TEXT } from '../domain/reviewStage'
 import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
 import { AccountSelect, accountsOf, ApprovedAmounts, defaultAccount, monthsOf } from './aggregateShared'
+import { AnnualPl } from './AnnualPl'
 import { HomeOverview } from './HomeOverview'
 import { pendingBaselines, type PendingBaseline } from './pendingBaselines'
 
@@ -150,6 +151,7 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
         {!!accounts.length && <div className="amount-period"><AccountSelect accounts={accounts} value={account} onChange={setSelectedAccount} /></div>}
         {reviewCount > 0 && <Link to="/submissions?status=mine" className="planning-review-link">검토 큐 {reviewCount}건 보기</Link>}
       </div>
+      <AnnualPl cycleId={id} year={cycle.collection_cycle_planning_year} />
       <div className="finance-overview">
         <Async state={aggregate}>{(data) => <HomeOverview aggregate={data} account={account} month={month} />}</Async>
       </div>

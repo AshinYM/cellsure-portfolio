@@ -796,3 +796,7 @@ table.data td.wrap.muted { min-width: 120px; }
 .validation-file-head h2 { margin: 0; font-size: var(--fs-3); }
 .validation-file-head p { margin: 0; }
 .chart-note { margin: 8px 0; }
+/* 업무 홈 전사 연간 손익(12/1 멘토 피드백): 지표 셋 + 손익 브리지 */
+.annual-pl { margin-bottom: 16px; }
+.annual-pl-body { display: grid; grid-template-columns: minmax(0, 62fr) minmax(280px, 38fr); gap: 16px; align-items: start; }
+@media (max-width: 1080px) { .annual-pl-body { grid-template-columns: 1fr; } }
