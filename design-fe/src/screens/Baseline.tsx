@@ -8,8 +8,10 @@ import { useSession } from '../app/session'
 import { CellBar } from '../components/CellBar'
 import { Grid } from '../components/Grid'
 import { Banner, Async, Empty, Page } from '../components/ui'
-import { formatDateTime } from '../domain/format'
+import { Stat, Stats } from '../components/viz'
+import { formatAmount, formatDateTime, formatDelta, formatMonth } from '../domain/format'
 import { buildGridModel } from '../domain/grid'
+import { summarizeSheet } from '../domain/versionSummary'
 import { LedgerSelect } from './Ledgers'
 
 type Loaded = { view: ApprovedView; grid: GridData } | null
@@ -25,6 +27,23 @@ async function loadBaseline(ledgerId: string, eventId: string): Promise<Loaded> 
   }
 }
 
+/** 격자 위 버전 요약(12/1 멘토 피드백). 고른 시트의 연간 계획·누적 실적·기준월 실적·실적+추정 전망. 버전을 바꾸면 이 숫자부터 바뀐다. */
+function VersionSummary({ grid, sheetId, sheetName, year }: { grid: GridData; sheetId: string; sheetName: string; year: number }) {
+  const summary = summarizeSheet(grid, sheetId, year)
+  const through = summary.actualThrough ? formatMonth(summary.actualThrough) : null
+  const gap = summary.outlookVsPlan != null ? formatDelta(summary.outlookVsPlan) : null
+  return (
+    <section className="version-summary" aria-label="버전 요약">
+      <Stats>
+        <Stat label="연간 계획" value={formatAmount(summary.plan)} unit="천원" note={`${sheetName} · 계획 칸 합계`} />
+        <Stat label="누적 실적" value={formatAmount(summary.actual)} unit="천원" note={through ? `${through}까지` : '실적 칸 없음'} />
+        <Stat label="기준월 실적" value={formatAmount(summary.latestActual)} unit="천원" note={through ?? '실적 칸 없음'} />
+        <Stat label="연간 전망(실적+추정)" value={formatAmount(summary.outlook)} unit="천원" note={gap ? `계획 대비 ${gap}` : '계획과 견줄 값 없음'} tone={gap?.startsWith('−') ? 'gap' : undefined} />
+      </Stats>
+    </section>
+  )
+}
+
 function BaselineGrid({ loaded }: { loaded: NonNullable<Loaded> }) {
   const { orgName, userName } = useSession()
   const { view, grid } = loaded
@@ -37,6 +56,7 @@ function BaselineGrid({ loaded }: { loaded: NonNullable<Loaded> }) {
       <p className="lede" style={{ marginBottom: 12 }}>
         적용 중인 기준 버전은 <b>v{view.version.document_version_version_no}</b>입니다. {formatDateTime(view.review_event.review_event_acted_at)} {userName(view.review_event.app_user_id)} 승인.
       </p>
+      <VersionSummary grid={grid} sheetId={sheetId} sheetName={sheet?.version_sheet_sheet_name ?? ''} year={view.ledger.ledger_planning_year} />
       <Grid label={`${view.ledger.ledger_name} 기준 버전`} tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: (id) => { setSheetId(id); setActive(null) } }} model={model} cursor={{ active, onActive: setActive }} formula={<CellBar cell={active ? model.byAddress.get(active) : undefined} organization={orgName(view.ledger.organization_id)} sheetName={sheet?.version_sheet_sheet_name ?? ''} />} />
     </div>
   )
