@@ -15,8 +15,8 @@
 -- - 조직 키는 git에서 빠지는 db/seed/.env.org-keys.psql(.gitignore의 .env.*)에 \set org_a <코드> ~ \set org_e <코드>로 둔다.
 --   파일 없이 실행하면 자리표시 ORG-A~ORG-E를 쓰고, 나중에 키와 함께 다시 실행하면 자리표시 키를 그 키로 바꾼다
 -- - 조직 이름은 선택 변수 org_a_name~org_e_name으로 받으며 git에서 빠지는 db/seed/.env.org-names.psql(.gitignore의 .env.*)에서 읽는다.
---   파일·변수가 없으면 '조직A'~'조직E'를 쓰고, 이미 등록된 조직의 이름이 다르면 organization_name과
---   '<옛 조직명> 첨부1 2026' 형식의 원장 이름을 새 이름으로 맞춘다(재실행 안전, 신규 행 0)
+--   이름을 생략하면 새 조직에만 '조직A'~'조직E'를 쓴다. 이름을 지정하면 기존 조직과
+--   '<옛 조직명> 첨부1 2026' 형식의 원장 이름도 새 이름으로 맞춘다.
 -- - 다시 실행해도 결과가 같다. 기존 고유 제약(조직 키, 양식 키, 양식 개정 번호, 원장, 회차 연월, 제출 대상)으로 건너뛴다
 -- - 회차 상태는 새로 만들 때만 정한다. 이미 있는 회차는 열고 닫지 않는다(dev_seed.sql과 다르다)
 -- - 갭 기준이 하나라도 있으면 새로 넣지 않는다. 회차는 그때의 최신 갭 기준 개정에 건다
@@ -28,11 +28,11 @@
 \if :{?org_c} \else \set org_c ORG-C \endif
 \if :{?org_d} \else \set org_d ORG-D \endif
 \if :{?org_e} \else \set org_e ORG-E \endif
-\if :{?org_a_name} \else \set org_a_name 조직A \endif
-\if :{?org_b_name} \else \set org_b_name 조직B \endif
-\if :{?org_c_name} \else \set org_c_name 조직C \endif
-\if :{?org_d_name} \else \set org_d_name 조직D \endif
-\if :{?org_e_name} \else \set org_e_name 조직E \endif
+\if :{?org_a_name} \else \set org_a_name '' \endif
+\if :{?org_b_name} \else \set org_b_name '' \endif
+\if :{?org_c_name} \else \set org_c_name '' \endif
+\if :{?org_d_name} \else \set org_d_name '' \endif
+\if :{?org_e_name} \else \set org_e_name '' \endif
 \if :{?planner_email} \else \warn 'planner_email 변수가 필요합니다(-v planner_email=...).' \endif
 \if :{?layout} \else \warn 'layout 변수(첨부1 양식 설정)가 필요합니다.' \endif
 \if :{?layout2} \else \warn 'layout2 변수(첨부2 양식 설정)가 필요합니다.' \endif
@@ -54,12 +54,13 @@ BEGIN
 END $$;
 
 CREATE TEMP TABLE campus_orgs ON COMMIT DROP AS
-SELECT d.placeholder, d.org_key, n.org_name
-FROM (VALUES ('ORG-A', :'org_a', '조직A'), ('ORG-B', :'org_b', '조직B'), ('ORG-C', :'org_c', '조직C'),
-             ('ORG-D', :'org_d', '조직D'), ('ORG-E', :'org_e', '조직E')) AS d(placeholder, org_key, default_name)
-JOIN (VALUES ('ORG-A', :'org_a_name'), ('ORG-B', :'org_b_name'), ('ORG-C', :'org_c_name'),
-             ('ORG-D', :'org_d_name'), ('ORG-E', :'org_e_name')) AS n(placeholder, org_name)
-  ON n.placeholder = d.placeholder;
+SELECT *
+FROM (VALUES ('ORG-A', :'org_a', '조직A', NULLIF(:'org_a_name', '')),
+             ('ORG-B', :'org_b', '조직B', NULLIF(:'org_b_name', '')),
+             ('ORG-C', :'org_c', '조직C', NULLIF(:'org_c_name', '')),
+             ('ORG-D', :'org_d', '조직D', NULLIF(:'org_d_name', '')),
+             ('ORG-E', :'org_e', '조직E', NULLIF(:'org_e_name', '')))
+     AS m(placeholder, org_key, default_name, org_name);
 
 CREATE TEMP TABLE campus_templates ON COMMIT DROP AS
 SELECT *
@@ -96,7 +97,7 @@ FROM campus_orgs m
 WHERE o.organization_key = m.org_key AND o.organization_name <> m.org_name;
 
 INSERT INTO organizations (organization_key, organization_kind, organization_name)
-SELECT org_key, 'TEAM', org_name FROM campus_orgs
+SELECT org_key, 'TEAM', COALESCE(org_name, default_name) FROM campus_orgs
 ON CONFLICT (organization_key) DO NOTHING;
 
 INSERT INTO templates (template_key, template_name, template_subject_kind, template_workflow_scope)
