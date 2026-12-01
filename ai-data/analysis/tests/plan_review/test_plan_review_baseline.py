@@ -413,12 +413,25 @@ def test_float는_baseline의_비공개_OLS_함수에만_있다():
 
 
 def test_금지_import가_없다():
+    core_files = {"baseline.py", "red_flags.py", "whatif.py", "schemas.py"}
+    forbidden_core_symbols = {"basis_classifier", "classify_plan_bases", "basis_prompt_sha256"}
     for path in SOURCE_FILES:
+        forbidden = FORBIDDEN_IMPORTS - {"llm_client"} if path.name == "basis_classifier.py" else FORBIDDEN_IMPORTS
         for node in ast.walk(_parse(path)):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
-            if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                names = [node.module]
-            assert not {n.split(".")[0] for n in names} & FORBIDDEN_IMPORTS, (path.name, names)
+            imported_symbols: set[str] = set()
+            from_module = ""
+            if isinstance(node, ast.ImportFrom):
+                from_module = node.module or ""
+                if node.level == 0 and from_module:
+                    names = [from_module]
+                imported_symbols = {a.name for a in node.names}
+            top_modules = {n.split(".")[0] for n in names}
+            assert not (top_modules & forbidden), (path.name, names)
+            if path.name in core_files:
+                checked_modules = names + ([from_module] if from_module else [])
+                assert not any("basis_classifier" in n for n in checked_modules), (path.name, checked_modules)
+                assert not (imported_symbols & forbidden_core_symbols), (path.name, imported_symbols)
 
 
 def test_while_금지_함수_50줄_미만_파일_800줄_미만():
@@ -459,5 +472,7 @@ def test_공개_진입점은_정해진_목록과_정확히_같다():
         "WhatIfDepartmentImpact",
         "WhatIfSkip",
         "WhatIfTotals",
+        "basis_prompt_sha256",
+        "classify_plan_bases",
         "simulate_plan_whatif",
     }
