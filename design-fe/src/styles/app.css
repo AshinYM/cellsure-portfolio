@@ -795,3 +795,4 @@ table.data td.wrap.muted { min-width: 120px; }
 .validation-file-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
 .validation-file-head h2 { margin: 0; font-size: var(--fs-3); }
 .validation-file-head p { margin: 0; }
+.chart-note { margin: 8px 0; }

@@ -78,14 +78,40 @@ function ChartBar({ x, from, to, width, tone }: { x: number; from: number; to: n
   return <rect className="chart-bar" data-tone={tone} x={x} y={Math.min(from, to)} width={width} height={Math.max(2, Math.abs(to - from))} />
 }
 
+/** 증감이 합계에 비해 작으면 0부터 그린 막대에서 보이지 않는다. 브리지 축 아래를 얼마나 남길지(증감 폭 대비, 합계 대비) */
+const BRIDGE_PAD_OF_SPAN = 0.6
+const BRIDGE_PAD_OF_TOTAL = 0.02
+
+/** 2자리 유효숫자로 내림한 축 시작값(읽기 쉬운 숫자) */
+function niceFloor(value: number): number {
+  if (value <= 0) return value
+  const unit = 10 ** Math.max(0, Math.floor(Math.log10(value)) - 1)
+  return Math.floor(value / unit) * unit
+}
+
+/**
+ * 재무 브리지처럼 축을 합계 근처부터 시작한다. 합계 막대는 아래가 잘려 보이고(축 생략을 글로 알린다),
+ * 증감 막대는 눈에 보이는 크기가 된다. 값이 0을 걸치면 0부터 그린다.
+ */
+function bridgeScale(steps: Waterfall['steps']) {
+  const points = steps.flatMap(({ from, to, organizationId }) => (organizationId ? [from, to] : [to])).map(Number)
+  const lo = Math.min(...points)
+  const hi = Math.max(...points)
+  const pad = Math.max((hi - lo) * BRIDGE_PAD_OF_SPAN, Math.abs(hi) * BRIDGE_PAD_OF_TOTAL)
+  const floor = lo > 0 ? Math.max(0, niceFloor(lo - pad)) : Math.min(0, lo - pad)
+  const ceiling = hi + pad / 2
+  const y = (value: string) => Math.min(PLOT_HEIGHT, PLOT_INSET + (ceiling - Number(value)) / (ceiling - floor || 1) * (PLOT_HEIGHT - 2 * PLOT_INSET))
+  return { y, floor: floor > 0 ? String(floor) : null }
+}
+
 export function WaterfallChart({ steps, label, labels }: { steps: Waterfall['steps']; label: string; labels: string[] }) {
-  const y = chartScale(steps.flatMap(({ from, to }) => [from, to]))
+  const { y, floor } = bridgeScale(steps)
   const width = steps.length * BRIDGE_SLOT
   const left = (index: number) => index * BRIDGE_SLOT + (BRIDGE_SLOT - BRIDGE_BAR) / 2
   return <div className="home-chart-scroll" tabIndex={0} role="region" aria-label="조직별 증감 차트">
     <div style={{ minInlineSize: width }}>
       <svg className="home-chart" role="img" aria-label={label} viewBox={`0 0 ${width} ${PLOT_HEIGHT}`} preserveAspectRatio="none">
-        <line className="chart-axis" x1={0} x2={width} y1={y('0')} y2={y('0')} />
+        {floor == null && <line className="chart-axis" x1={0} x2={width} y1={y('0')} y2={y('0')} />}
         {steps.map(({ organizationId, amount, from, to }, index) => {
           const tone = !organizationId || amount === '0' ? 'neutral' : amount.startsWith('-') ? 'down' : 'up'
           return <g key={organizationId ?? index}>
@@ -94,6 +120,7 @@ export function WaterfallChart({ steps, label, labels }: { steps: Waterfall['ste
           </g>
         })}
       </svg>
+      {floor != null && <p className="hint muted chart-note">세로축은 {formatAmount(floor)}천원부터 시작합니다(증감이 보이도록 아래를 생략).</p>}
       <table className="home-chart-values" aria-label="워터폴 금액 (천원)">
         <thead><tr>{steps.map(({ organizationId }, index) => <th key={organizationId ?? index} scope="col">{labels[index]}</th>)}</tr></thead>
         <tbody><tr>{steps.map(({ organizationId, amount }, index) => {
