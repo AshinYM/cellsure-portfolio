@@ -43,6 +43,30 @@ class ToolsTest(unittest.TestCase):
         self.assertIn("직전 승인본", gap["comparison_meaning"])
         self.assertEqual(gap["delta_rate_percent"], -6.0)
         self.assertEqual(gap["delta_thousand_krw"], "-22949")
+        self.assertEqual((gap["period_start"], gap["period_end"]), ("2026-02-01", "2026-02-28"))
+
+    def test_같은_항목_기간의_두_비교_갭을_한_묶음으로_준다(self):
+        both = dict(GAPS, gaps=[GAPS["gaps"][0], dict(GAPS["gaps"][1], gap_cell_exceeds_threshold=True),
+                                dict(GAPS["gaps"][0], gap_cell_id="12",
+                                     gap_cell_match_key="OpEx|T01|A2000|R1|2026-03-01|2026-03-31")])
+        out = get_gaps(FakeApi({"/versions/7/gaps": both}), "7")
+
+        self.assertEqual(len(out["gaps"]), 3)
+        self.assertEqual([[g["gap_cell_id"] for g in i["gaps"]] for i in out["items"]], [["10", "11"], ["12"]])
+        first = out["items"][0]
+        self.assertEqual((first["account_code"], first["period_start"]), ("A1000", "2026-02-01"))
+        self.assertEqual([g["comparison"] for g in first["gaps"]], ["PREVIOUS_VS_CURRENT", "PLAN_VS_CURRENT"])
+        self.assertIn("묶음", out["items_note"])
+
+    def test_행_의미_키_칸_수가_달라도_기간은_뒤의_두_칸이다(self):
+        # 매출 시트 키는 시트|사업부|대분류|중분류|세부|기간 시작|기간 끝(7칸). 앞에서 6칸으로 자르면 기간이 밀렸다.
+        sales = dict(GAPS["gaps"][0], gap_cell_match_key="매출_세부|사업부2|VAS|1400 부가서비스|퍼펙트콜|2026-02-01|2026-02-28")
+        out = get_gaps(FakeApi({"/versions/7/gaps": dict(GAPS, gaps=[sales])}), "7")
+
+        gap = out["gaps"][0]
+        self.assertEqual((gap["sheet"], gap["account_code"]), ("매출_세부", "VAS"))
+        self.assertEqual(gap["row_key"], "1400 부가서비스|퍼펙트콜")
+        self.assertEqual((gap["period_start"], gap["period_end"]), ("2026-02-01", "2026-02-28"))
 
     def test_열린_회차의_최신_버전과_대기_Ping을_센다(self):
         api = FakeApi({

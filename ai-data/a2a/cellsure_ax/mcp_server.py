@@ -37,7 +37,7 @@ from pydantic import BaseModel, Field
 
 from . import intranet_auth, obs, pending, tools
 from .cellsure_api import BASE_URL, ApiError, CellSureApi
-from .guardrails import ITEM_CUES, missing_gap_amounts, squash
+from .guardrails import ITEM_CUES, missing_gap_amounts, squash, wrong_gap_directions
 
 USER_HEADER = "x-cellsure-user"
 AGENT_HEADER = "x-cellsure-agent"
@@ -307,6 +307,11 @@ def _check_review_decision(api, document_version_id, decision, criteria: ReviewC
             return {"error": "AMOUNT_NOT_IN_REASON",
                     "message": f"소명 본문에 갭 증감액이 그대로 적혀 있지 않습니다: {missing}. 금액 정합 미충족이므로 승인할 수 없습니다. "
                                "반려를 제안하고 맞는 금액을 쓰라고 안내하세요."}
+        wrong = wrong_gap_directions(gaps, " ".join(r.get("content") or "" for r in reasons))
+        if wrong:
+            return {"error": "AMOUNT_DIRECTION_MISMATCH",
+                    "message": f"소명 본문의 증감 방향이 갭과 반대입니다: {wrong}. 금액 정합 미충족이므로 승인할 수 없습니다. "
+                               "반려를 제안하고 방향(증가/감소)을 바로 쓰라고 안내하세요."}
     # 인용 검사는 위험한 쪽(승인)에만 한다. 반려는 보수적 결정이라 막으면 오히려 안전한 결정을 방해한다
     # (10장 평가: 반려가 맞는데 충족 기준의 인용이 검사에 걸려 제안을 못 한 경우가 나왔다).
     for name, c in (criteria if decision == "APPROVE" else []):
