@@ -160,6 +160,7 @@ class OrchestratorRunResult(StrictQnAModel):
     verification_retries: int = Field(ge=0)
     tool_calls: tuple[str, ...] = ()
     used_fallback: bool = False
+    last_verification_violations: tuple[str, ...] = ()
 
 
 @dataclass
@@ -174,6 +175,7 @@ class _OrchestratorState:
     deferred_count: int = 0
     verification_retries: int = 0
     saw_no_data: bool = False
+    last_verification_violations: list[str] = field(default_factory=list)
 
 
 def _refuse(code: RefusalCode, message: str) -> FinalQnAResponse:
@@ -432,7 +434,9 @@ def _handle_final_answer(
         include_unapproved=ctx.include_unapproved, include_unapproved_reason=ctx.include_unapproved_reason,
     )
     if verified.passed and verified.rendered_answer is not None:
+        state.last_verification_violations.clear()
         return FinalQnAResponse(response_type=ResponseType.ANSWER, answer=verified.rendered_answer), False
+    state.last_verification_violations = [f"{v.code.value}:{v.field}" for v in verified.violations]
     if state.verification_retries < max_verification_retries:
         state.verification_retries += 1
         state.trace.append(_format_violation_feedback(verified.violations))
@@ -443,7 +447,8 @@ def _handle_final_answer(
 def _finish(state: _OrchestratorState, response: FinalQnAResponse, steps: int, *, used_fallback: bool = False) -> OrchestratorRunResult:
     return OrchestratorRunResult(
         response=response, steps_used=steps, deferred_dependency_count=state.deferred_count,
-        verification_retries=state.verification_retries, tool_calls=tuple(state.tool_calls), used_fallback=used_fallback,
+        verification_retries=state.verification_retries, tool_calls=tuple(state.tool_calls),
+        used_fallback=used_fallback, last_verification_violations=tuple(state.last_verification_violations),
     )
 
 

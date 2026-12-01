@@ -357,6 +357,8 @@ def test_verification_retry_recovers_and_exhaustion_falls_back() -> None:
     assert res_fb.used_fallback is True
     assert res_fb.response.answer is not None
     assert res_fb.response.answer.is_fact_only_fallback is True
+    assert res_fb.last_verification_violations == ("UNBOUND_NUMERAL:summary_template",)
+    assert res_ok.last_verification_violations == ()
 
 
 def test_unmasked_sentences_and_foreign_outputs_are_dropped_from_prompt() -> None:

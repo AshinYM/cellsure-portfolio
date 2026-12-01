@@ -729,3 +729,29 @@ def test_recorded_run2_json_integrity_and_excludes_secrets_and_raw_texts() -> No
     assert list(run["failed_case_violations_observed"].keys()) == run["failed_case_ids_observed"]
     assert "llm_client 단가표 기준 추정" in run["usage"]["cost_basis"]
     assert run["usage"]["total_calls"] == 87
+
+
+def test_format_report_summary_includes_run_diagnostics_without_raw_text() -> None:
+    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
+    case = _case_by_id(dataset, "QNA-02")
+    secret_msg = "비밀 거절 상세 문장 999억원"
+    refuse_run = OrchestratorRunResult(
+        response=FinalQnAResponse(
+            response_type=ResponseType.REFUSE,
+            refusal={"refusal_code": RefusalCode.NO_DATA_FOUND, "message": secret_msg},
+        ),
+        steps_used=2, deferred_dependency_count=0, verification_retries=1,
+        tool_calls=("get_pnl_version_data",), used_fallback=False,
+        last_verification_violations=("CITATION_GAP:citations[0]",),
+    )
+    score = score_qna_case(
+        case, dataset.expected_by_id["QNA-02"], refuse_run,
+        observed_ledger=FactLedger(), observed_evidence=EvidenceStore(),
+        explanation_corpus={}, forbidden_org_tokens=(),
+    )
+    summary = format_report_summary(aggregate_qna_scores([score], [case]), {"QNA-02": refuse_run})
+    assert "refusal=NO_DATA_FOUND" in summary
+    assert "fallback=False retries=1" in summary
+    assert "tools=['get_pnl_version_data']" in summary
+    assert "last_verify=['CITATION_GAP:citations[0]']" in summary
+    assert secret_msg not in summary

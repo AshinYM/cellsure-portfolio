@@ -429,8 +429,23 @@ def run_offline_qna_eval(
     return run_qna_eval_suite(dataset, vector_store=store, embed_client=embed_client, llm_client_factory=_factory)
 
 
-def format_report_summary(report: QnaHarnessReport) -> str:
-    """보안 규칙 준수 요약 문자열(원문·프롬프트 미포함, 지표·스트라텀·실패 위반 코드만 출력)."""
+def _format_failed_case_line(cs: QnaCaseScore, run_res: OrchestratorRunResult | None) -> str:
+    line = f"  [Failed] {cs.case_id}: {list(cs.violations)}"
+    if run_res is None:
+        return line
+    refusal = run_res.response.refusal.refusal_code.value if run_res.response.refusal is not None else None
+    return (
+        f"{line} | refusal={refusal} fallback={run_res.used_fallback} "
+        f"retries={run_res.verification_retries} tools={list(run_res.tool_calls)} "
+        f"last_verify={list(run_res.last_verification_violations)}"
+    )
+
+
+def format_report_summary(
+    report: QnaHarnessReport,
+    run_results: Mapping[str, OrchestratorRunResult] | None = None,
+) -> str:
+    """보안 규칙 준수 요약 문자열(원문·프롬프트 미포함, 지표·스트라텀·실패 진단 코드만 출력)."""
     lines = [
         f"QnA Eval Harness: {report.passed_cases}/{report.total_cases} passed (all_gates_passed={report.all_gates_passed})",
         f"  response_type_acc={report.response_type_accuracy} refusal_acc={report.refusal_code_accuracy} base_ver_acc={report.base_version_accuracy}",
@@ -441,7 +456,8 @@ def format_report_summary(report: QnaHarnessReport) -> str:
         lines.append(f"  [Stratum {s.stratum}] {s.stratum_name}: {s.passed}/{s.total} (failed={list(s.failed_case_ids)})")
     for cs in report.case_scores:
         if not cs.passed:
-            lines.append(f"  [Failed] {cs.case_id}: {list(cs.violations)}")
+            run_res = run_results.get(cs.case_id) if run_results is not None else None
+            lines.append(_format_failed_case_line(cs, run_res))
     return "\n".join(lines)
 
 
@@ -463,8 +479,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.mode == "offline":
         with tempfile.TemporaryDirectory(prefix="qna_eval_") as tmp:
-            report, _ = run_offline_qna_eval(args.eval_dir, persist_dir=Path(tmp))
-        print(format_report_summary(report))
+            report, runs = run_offline_qna_eval(args.eval_dir, persist_dir=Path(tmp))
+        print(format_report_summary(report, runs))
         return 0 if report.all_gates_passed else 1
     dataset = load_qna_eval_dataset(args.eval_dir)
     live_cases = _select_eval_cases(dataset, "live")
@@ -484,7 +500,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="qna_eval_live_") as tmp:
             store = build_eval_vector_store(dataset.explanations, Path(tmp), embed_client=live_client)
-            report, _ = run_qna_eval_suite(
+            report, runs = run_qna_eval_suite(
                 dataset, vector_store=store, embed_client=live_client,
                 llm_client_factory=lambda _c: live_client, eval_mode="live",
             )
@@ -492,7 +508,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"[ABORTED] 예산/호출 상한 초과로 즉시 중단: {exc}")
         print(format_usage_summary(live_client))
         return 1
-    print(format_report_summary(report))
+    print(format_report_summary(report, runs))
     print(format_usage_summary(live_client))
     return 0 if report.all_gates_passed else 1
 
