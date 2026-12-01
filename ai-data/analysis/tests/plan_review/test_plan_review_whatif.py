@@ -8,6 +8,7 @@ import pytest
 
 from contracts import SheetType
 from plan_review import (
+    BasisType,
     NotEvaluatedReason,
     PlanDepartment,
     PlanReviewAccount,
@@ -301,3 +302,26 @@ def test_결과에_float가_없고_합성_데이터_표시가_있다():
     result = simulate_plan_whatif([dept], [_adj(WhatIfAction.PCT, value=Decimal("-2.5"))])
     assert not _contains_float(result.model_dump())
     assert result.is_synthetic_data is True and result.synthetic_notice.strip()
+
+
+def test_WhatIf는_부서_basis_types를_보존해_RF10을_원안과_조정안에_동일_전달한다(monkeypatch):
+    seen: list[tuple[BasisType, ...]] = []
+    from plan_review import whatif as whatif_mod
+
+    orig = whatif_mod.evaluate_plan_red_flags
+
+    def _spy(accounts, *, basis_types=()):
+        seen.append(tuple(basis_types))
+        return orig(accounts, basis_types=basis_types)
+
+    monkeypatch.setattr(whatif_mod, "evaluate_plan_red_flags", _spy)
+    dept = PlanDepartment(
+        department_id="D1",
+        accounts=(_account("R1", [100] * 12),),
+        basis_types=(BasisType.ASSUMPTION_DEMAND,),
+    )
+    result = simulate_plan_whatif([dept], [_adj(WhatIfAction.PCT, value=Decimal(5))])
+    assert seen == [(BasisType.ASSUMPTION_DEMAND,), (BasisType.ASSUMPTION_DEMAND,)]
+    assert result.departments[0].resolved_flags == () and result.departments[0].introduced_flags == ()
+    with pytest.raises(ValidationError):
+        PlanDepartment(department_id="D1", accounts=(_account("R1", [100] * 12),), basis_types=("잘못된_라벨",))  # type: ignore[arg-type]

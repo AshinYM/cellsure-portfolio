@@ -1,23 +1,23 @@
 # `mock_data/p3_plan_review_dev/` — P3 계획 적정성 검증(`plan_review`) 합성 개발셋
 
 ## 1. 목적
-- `4.16.3`(`CELL-192`) P3 `plan_review`의 Baseline → Red Flags(RF-01~09) → What-if를 하나의 흐름으로 100% 오프라인(`env -u OPENAI_API_KEY`, LLM 호출 0회) 검증하고 데모 입력으로 쓰기 위한 합성 데이터입니다.
+- `4.16.3`(`CELL-192`) P3 `plan_review`의 Baseline → Red Flags(RF-01~10) → What-if를 하나의 흐름으로 100% 오프라인(`env -u OPENAI_API_KEY`, LLM 호출 0회) 검증하고 데모 입력으로 쓰기 위한 합성 데이터입니다.
 - 실제 현업 수치·조직·계정이 아닌 **가상 값**입니다. 결과 객체는 `is_synthetic_data=True`와 합성 안내문을 함께 반환합니다.
 - 개발셋(구현자 제작·열람)이며 확인 세트(holdout)가 아닙니다.
 
 ## 2. 파일 구성
 | 파일 | 내용 |
 |---|---|
-| `departments.json` | 가상 부서 2곳(`DIV_ALPHA`·`DIV_BETA`) × 계정 5개. 계정마다 24개월 이력(`2024-01`~`2025-12`, 천원 정수)과 2026년 1~12월 계획, `is_variable_cost`·`prior_year_one_off_amount` |
+| `departments.json` | 가상 부서 2곳(`DIV_ALPHA`·`DIV_BETA`) × 계정 5개. 계정마다 24개월 이력(`2024-01`~`2025-12`, 천원 정수)과 2026년 1~12월 계획, `is_variable_cost`·`prior_year_one_off_amount`, 부서별 `basis_types`(04 §2.1 `BasisType` 7종, RF-10 lite 입력) |
 | `scenarios.json` | `plan_year`, 부서별 원안 RF 기대값(`expect_initial_flags`), What-if 시나리오 6종(조정 목록·목표 RF·기대 영업이익·부서별 해소/신규 RF) |
 
 ## 3. 생성 방법 (결정적, 난수 미사용)
 - 이력: `기준값 × (1 + 월 성장률)^t × 월별 계절 계수 × (1 + ((t×7) mod 11 − 5) × 0.004)` 를 반올림한 천원 정수. 계절 계수 = `0.96, 0.94, 1.00, 0.98, 1.00, 1.02, 0.99, 0.98, 1.01, 1.02, 1.03, 1.07`.
-- `DIV_ALPHA`
+- `DIV_ALPHA` (`basis_types`: `["가정_수요물량", "가정_비용집행"]` → 확정 사실 0건, 부서 단위 RF-10 AMBER 발동)
   - `REV_ALPHA_SUB`(매출, 기준 1,000,000·월 0.8%): 계획 = 전년 1~9월 × 0.86, 10~12월 × 1.02 → 샌드배깅(RF-01)·하키스틱(RF-03)·1월 절벽(RF-07)
   - `OPEX_ALPHA_MKT`(변동비, 매출 이력 × 10%): 계획 = 전년 × 1.06 → 매출-변동비 비동조(RF-09)·비용 패딩 YoY(RF-02), 원안 부수 RF: 캘린더 미반영(RF-05)
   - `OPEX_ALPHA_IDC`(고정비, 기준 300,000·월 0.2%): 계획 = 전년 월평균(+0~2 천원), 12월만 × 1.35 → 12월 털기(RF-06), 원안 부수 RF: 비용 패딩(RF-02)
-- `DIV_BETA`
+- `DIV_BETA` (`basis_types`: `["확정사실_계약수주", "가정_비용집행"]` → 확정 사실 1건 포함, RF-10 정상 미발동)
   - `REV_BETA_SVC`(매출, 기준 600,000·월 0.4%): 계획 = PR 1 `validate_plan_baseline` 기준선, 1월만 직전 10~12월 평균 × 0.80 → 1월 절벽(RF-07), 원안 부수 RF: 캘린더 미반영(RF-05)
   - `OPEX_BETA_CONS`(고정비, 기준 150,000): 전년 7월에 일회성 120,000 가산, `prior_year_one_off_amount=120000`, 계획 = 전년 그대로 → 일회성 미제거(RF-04)
 - 기대값(`expect_*`)은 위 입력으로 현재 구현을 실행해 고정했으며, `target_flags`(시나리오가 해소하려는 RF)는 사람이 정한 의도로 기대값과 별도로 검사합니다.

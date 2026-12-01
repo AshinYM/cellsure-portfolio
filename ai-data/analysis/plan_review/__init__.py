@@ -9,6 +9,7 @@ from plan_review.red_flags import evaluate_plan_red_flags
 from plan_review.whatif import simulate_plan_whatif
 from plan_review.schemas import (
     AccountRedFlagResult,
+    BasisType,
     MonthlyBaseline,
     NotEvaluatedReason,
     PlanBaselineModel,
@@ -33,6 +34,7 @@ from plan_review.schemas import (
 
 __all__ = [
     "AccountRedFlagResult",
+    "BasisType",
     "InsufficientHistoryError",
     "MonthlyBaseline",
     "NotEvaluatedReason",

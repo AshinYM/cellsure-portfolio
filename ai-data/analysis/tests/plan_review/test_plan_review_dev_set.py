@@ -25,8 +25,9 @@ def test_개발셋_이력은_계획_연도_직전_12월로_끝난다():
 
 @pytest.mark.parametrize("department", DEPARTMENTS, ids=lambda d: d.department_id)
 def test_원안_Red_Flags가_기대와_같다(department):
-    result = evaluate_plan_red_flags(department.accounts)
+    result = evaluate_plan_red_flags(department.accounts, basis_types=department.basis_types)
     assert _refs(result.findings) == SCENARIO_FILE["expect_initial_flags"][department.department_id]
+    assert not any(n.code.value == "RF-10_NO_FACT_BASIS" for n in result.not_evaluated)
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda s: s["scenario_id"])

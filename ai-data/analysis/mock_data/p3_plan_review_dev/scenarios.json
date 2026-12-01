@@ -33,6 +33,10 @@
    [
     "RF-09_REVENUE_VARCOST_DIVERGENCE",
     "OPEX_ALPHA_MKT"
+   ],
+   [
+    "RF-10_NO_FACT_BASIS",
+    null
    ]
   ],
   "DIV_BETA": [
