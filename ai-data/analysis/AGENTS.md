@@ -59,6 +59,7 @@
 
 1. **숫자 계산은 100% Python (천원 `int` + 비율 `Decimal`):**
    - 덧셈·뺄셈·합계·비중(%)·증감률 계산을 LLM에 맡기지 않습니다. (`float` 금지)
+   - **예외(`CELL-192` P3):** `plan_review`의 OLS 내부 계산(`baseline.py`의 비공개 함수)에 한해 `float`을 허용한다. 공개 함수 시그니처·반환 모델·`schemas.py`·What-if/갭 계산에는 `float`을 쓰지 않는다(float → 천원 `int` 변환은 반올림 위로 `ROUND_HALF_UP`).
    - **금액 저장·계산은 천원(`KRW_THOUSAND`) 정수(`int`)로만** 수행합니다. `contracts.py`의 모든 금액 필드는 `int`(천원)로 고정하고, `Decimal`은 **비율·증감률 계산에만** 사용합니다.
    - **억원은 리포트 표시 단계에서만 Python으로 변환**합니다(`1억 = 100,000천원`). 저장·계산에는 사용하지 않습니다.
    - **소명 텍스트 금액 추출·합산:** `"30억"` 등은 추출 단계에서 천원 정수(`3,000,000`)로 변환한 뒤 **Python이 합산**합니다(LLM 합산 금지).
@@ -79,9 +80,10 @@
 
 1. **작업 영역 분리:**
    - **담당 A:** `mock_data/`, `data_adapter.py`, `gap_ranker_contrib.py`, 수치 정합성 테스트, **공용 `amount_parser.py`**, **P2 F5 `reconcile/` 패키지 소유**(금액 정산기·leaf 합산·상태 판정·보완 질문)·`tests/reconcile/`
-   - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **F8 `annual_plan/`**, **P2 `reconcile/masking.py`·`reconcile/labeling.py`**(금액 마스킹, LLM 프롬프트·응답 스키마, 1:1 검증·부호 충돌 차단) 및 **`reconcile/` 안 B 결함 규칙 모듈**(`동어반복_단순재진술`·`원인불명_추상표현` 2종, Python 규칙, 진입점 `extra_defects`로 전달 — `reconcile/` 안에 PR로 추가), **P2 F6 `audit/`·`tests/audit/`, 공용 `gates.py`, `report_r_prime_builder.py`**
+   - **담당 B:** `vector_store.py`, `reason_tagger_cluster.py`, `report_r_builder.py`, **F8 `annual_plan/`**, **P2 `reconcile/masking.py`·`reconcile/labeling.py`**(금액 마스킹, LLM 프롬프트·응답 스키마, 1:1 검증·부호 충돌 차단) 및 **`reconcile/` 안 B 결함 탐지 모듈**(`동어반복_단순재진술`·`원인불명_추상표현` 2종, LLM Structured Output(`llm_client.py`, 독립 호출), pipeline이 `enable_logic_defects`로 직접 호출 — `reconcile/` 안에 PR로 추가), **P2 F6 `audit/`·`tests/audit/`, 공용 `gates.py`, `report_r_prime_builder.py`**, **공용 `plan_thresholds.py`**(F8·P3 계획 진단 임계)
    - **`4.6.6`(`CELL-191`) `qna/` 분담:** 공동 경계 파일 = `qna/schemas.py`(`FactLedger`·`EvidenceStore`·`LedgerFact`·`Provenance`, 최종 응답 타입은 BE·FE 연동 확정 시 `contracts.py` 승격) / 담당 A = `qna/tools.py`·`qna/auth_filter.py`(도구 래퍼·권한·승인본 연동 + 계층 A 오프라인 테스트) / 담당 B = `qna/verifier.py`·`qna/orchestrator.py`(단일 Agent 라우팅 `DEFERRED_DEPENDENCY` + Placeholder·사후 검증기 + 25~28문항 평가)
-   - **예외:** 4번의 `mock_data/p2_*_eval/`·`mock_data/p2_*_eval_holdout/` 폴더는 각 세트 제작자가 소유합니다.
+   - **`4.16.3`(`CELL-192`) `plan_review/` 소유:** 담당 A 주도(Baseline → Red Flags → What-if → RF-10 lite, 1차 MVP는 LLM 호출 0회). 공개 정책: 유스케이스별 공개 함수(`validate_plan_baseline`·`evaluate_plan_red_flags`·`simulate_plan_whatif` + 2차 선택 어댑터 `classify_plan_bases`·`basis_prompt_sha256`)와 각 반환 타입, `InsufficientHistoryError`를 `__init__.py`의 `__all__`에 노출합니다(유스케이스가 독립이라 P2 패키지의 "공개 함수 1개" 규칙과 다름). `contracts.py`는 연동 확정 전까지 수정하지 않고 `plan_review/schemas.py`에 둡니다. `plan_review/` 중 **`basis_classifier.py` 1개 파일에만 `llm_client` import를 허용**(AST 가드 파일명 정확 일치, `openai` 직접 import는 이 파일도 금지)하며, `baseline`·`red_flags`·`whatif`·`schemas`는 `basis_classifier`와 `llm_client`를 import하지 않습니다(`evaluate_plan_red_flags` 0-호출 유지). `openai`·`chromadb`·`vector_store`·`annual_plan`·`reconcile`·`audit`·`qna`는 전 파일에서 금지합니다.
+   - **예외:** 4번의 `mock_data/p2_*_eval/`·`mock_data/p2_*_eval_holdout/`·`mock_data/p3_basis_eval_holdout/` 폴더는 각 세트 제작자가 소유합니다.
    - **공동 합의 파일:** `contracts.py`, `llm_client.py`, `qna/schemas.py` (변경 시 상대방과 먼저 합의, `contracts.py`는 아래 3번 예외 참고)
 2. **브랜치 · PR · 결함 기록:**
    - 개인 작업은 `origin/ai-analysis`에서 `feat/CELL-번호-analysis-작업명`(Jira 티켓 미지정 시 `feat/analysis-작업명`) 브랜치를 따서 작업하고 `ai-analysis`로 PR합니다. (`feat/ai-data-analysis-...` 형식은 훅이 `ai-data` 파트로 읽으므로 사용하지 않습니다.)
@@ -89,16 +91,22 @@
    - 테스트·빌드 실패나 실행 환경/동작 오류를 찾아 고쳤을 때는 루트 `AGENTS.md` 10장에 따라 `docs/결함조치/ai-data.md`에 기록하고 같은 PR에 올립니다.
    - 커밋·푸시·PR 생성은 사람이 요청했을 때만 실행합니다.
 3. **P2 패키지 경계 (`CELL-207`, 서로 기다리지 않기 위한 규칙):**
-   - `reconcile/`(F5)와 `audit/`(F6)는 서로 import하지 않습니다. 공용 모듈(`contracts.py`·`llm_client.py`·`data_adapter.py`·`vector_store.py`·`gates.py`·`amount_parser.py`)만 참조하고, 두 패키지를 함께 import하는 곳은 `report_r_prime_builder.py` 하나뿐입니다.
+   - `reconcile/`(F5)와 `audit/`(F6)는 서로 import하지 않습니다. 공용 모듈(`contracts.py`·`llm_client.py`·`data_adapter.py`·`vector_store.py`·`gates.py`·`amount_parser.py`·`plan_thresholds.py`)만 참조하고, 두 패키지를 함께 import하는 곳은 `report_r_prime_builder.py` 하나뿐입니다.
    - `gates.py`에는 F5·F6이 함께 쓰는 순수 함수(전월 추정 역분개 어휘 게이트 등)만 둡니다. 다른 분석 모듈을 import하지 않습니다.
    - `amount_parser.py`에는 F5·`4.6.6` `qna/`가 함께 쓰는 **금액·비율 표현 → 숫자 변환**(`extract_amounts`·`extract_percent_mentions`·`ExtractedAmount`·`ExtractedPercent`)만 둡니다. 다른 분석 모듈을 import하지 않으며, 마스킹·유출 검사 정규식(`annual_plan/advisor.py`·`qna/verifier.py`·`qna/orchestrator.py`·`report_r_builder.py`)은 목적(재현율 우선)이 달라 각자 유지합니다. 기존 `reconcile/amount_parser.py`는 호환용 재노출만 남깁니다.
-   - 각 패키지는 `__init__.py`에 공개 함수 하나만 노출합니다. 패키지 밖에서는 그 함수와 `contracts.py` 타입만 씁니다.
+   - `plan_thresholds.py`에는 F8 `annual_plan/diagnostics.py`와 P3 `plan_review/`가 함께 쓰는 **2단(AMBER/RED) 임계 상수·판정 함수**(`HOCKEY_*`·`DEC_FLUSH_*`·`JAN_CLIFF_*`·`AlertLevel`·`alert_level`)만 둡니다. 다른 분석 모듈을 import하지 않으며, 지표 계산은 각 패키지가 따로 합니다. `plan_review/`는 `annual_plan/` 대신 이 모듈을 참조합니다.
+   - P3 계획 근거 유형 분류 경계 규칙(`plan_review/basis_classifier.py`, 12/1 A·B 합의): 판정 기준은 아래 4장 4번을 따르며, 구현 경계는 1:1 키 검증(숫자·자유 문장 출력 금지), LLM 오류·응답 검증 실패·키 불일치 시 `()` 반환(`RF-10 MISSING_INPUT`, 경보 오판 금지), `LLMBudgetExceeded` 전파로 고정합니다.
+   - 각 패키지 `__init__.py`는 공개 함수 1개와 그 함수의 반환 타입·전파 예외 타입, 채점기용 프롬프트 해시 함수와 채점 기본값 상수만 `__all__`에 노출하고, 공개 함수 docstring에 전파 예외를 적습니다(`LLMBudgetExceeded`는 `llm_client`에서 import). 패키지 밖에서는 `__init__.py`의 `__all__`과 `contracts.py` 타입만 사용합니다.
    - F5 → F6·R' 경계 타입은 `MentionedAmountItem`·`ReconciliationSummary`입니다. 상대 구현을 기다리지 말고 이 타입으로 만든 fixture로 개발·테스트합니다.
    - F5 안의 `labeling.py`(B) → 정산(A) 경계도 `tuple[MentionedAmountItem, ...]`로 고정합니다. `labeling.py`는 Envelope 선검사·1:1 전단사·부모 참조·순환·부호 충돌 검사를 마친 항목만 돌려주고, 담당 A는 이 타입 fixture로 정산을 개발합니다.
    - F5 정산 경계 규칙(확인 세트 채점 기준):
      - 합산 대상(leaf)이 0건(금액 미기재·비교 기준 금액(`NEUTRAL`) 또는 소계(`is_duplicate_or_subtotal=True`)만 존재·모든 항목 거절)이면 상태는 `ReconciliationStatus.NO_AMOUNT_MENTIONED`로 판정합니다.
      - `ReconciliationSummary.unit_check_rejections`에는 정산 단계의 금액 항목 거절 사유(단위 미상·비정수 천원 등)만 담습니다. 부호-방향 충돌은 정산 전에 `labeling.py`가 차단하므로 여기에 담지 않고, 확인 세트에서는 `expect_sign_direction_conflict`로만 채점합니다.
      - 범위 구간 내 일치(`is_range_match=True`)이면 `explained_sum = target_gap`으로 두고 `unexplained_gap = 0`으로 산출합니다.
+   - P2 논리 결함·회수시점 경계 규칙(확인 세트 채점 기준, 11/30 A·B 합의):
+     - `동어반복_단순재진술`: 구체적 운영·외부 원인 없이 계정명(띄어 쓴 계정명 포함)·수치·증감 방향·비교 기준·단순 부사만 재진술하거나, 상위 집계 계정 9종(`영업비용`·`판관비`·`판매관리비`·`판매비와관리비`·`일반관리비`·`관리비`·`제조원가`·`영업외비용`·`영업외수익`)의 증감만 원인으로 댄 경우. `매출원가`는 하위 비용 원인으로 설명되면 정상, 영업이익 설명의 상위 집계 자리에만 쓰이면 동어반복. `원인불명_추상표현=True` 문장에서 증감 표현이 1회뿐이면 원인불명 단독(`동어반복` 제외)이며, 추상 표현 밖에서 증감/결과가 중복 재진술될 때만 동시 발동.
+     - `원인불명_추상표현`: 구체적 이벤트·대상 없이 추상·회피성 표현(`기타 내부 이슈`·`내부 사정`·`시장 상황 변화`·`업황 부진`·`제반 여건`·`~ 관련 이슈/사항/문제`·`원인 확인 중` 등)에만 의존한 경우(주어 선행 어순·단순 계정 수식어 포함). 구체적 운영·외부 원인이 병기되거나 `"통관/납품 지연 관련 문제"`처럼 구체 이벤트가 포함되면 정상.
+     - `MISSING_RECOVERY_MONTH`: `시점차_이연` leaf 항목에 회수 시점 표현이 없고 전월 추정 역분개 면제 대상도 아닌 경우(회수 일정 미정 등 부정어 포함 시 미면제).
    - F6 감사 경계 규칙(확인 세트 채점 기준, `03` 문서보다 우선):
      - 당월 발동 조건: `CHRONIC_ONE_OFF`는 당월 `claimed_impact_nature`가 `일회성`, `ZOMBIE_TIMING`은 `시점차_이연`일 때만 평가합니다. 당월 `tags`는 발동 조건에 쓰지 않습니다(`03` §2 320–321행, A·B 11/28 합의).
      - 조회 창은 당월(`t`)을 제외한 직전 N개월(`CHRONIC_ONE_OFF`: `t-6~t-1`, `ZOMBIE_TIMING`: `t-3~t-1`, `PHANTOM_REVERSAL`: `t-2~t-1`)만 집계하며, 셀 키는 `(org_id, account_code)` 쌍, 이력 소명은 `APPROVED`만 사용합니다.
@@ -110,13 +118,14 @@
    - 패키지 안의 PR 리뷰는 경계(계약·import)와 1·2장 보안·비용 규칙만 확인합니다. 리뷰를 기다리는 동안 자기 브랜치에서 다음 작업을 이어 갑니다.
 4. **P2 평가 세트 (구현자 미열람 원칙):**
    - 개발 세트는 각자 자기 기능용으로 만듭니다: 담당 A → `mock_data/p2_f5_eval/`, 담당 B → `mock_data/p2_f6_eval/`.
-   - 확인 세트는 상대 기능용으로 만들어 줍니다: 담당 A → `mock_data/p2_f6_eval_holdout/`, 담당 B → `mock_data/p2_f5_eval_holdout/` (각각 `MANIFEST.sha256` 포함).
+   - 확인 세트는 상대 기능용으로 만들어 줍니다: 담당 A → `mock_data/p2_f6_eval_holdout/`·`mock_data/p2_defect_eval_holdout/`, 담당 B → `mock_data/p2_f5_eval_holdout/` (각각 `MANIFEST.sha256` 포함).
+   - P3 근거 유형 분류(`plan_review/basis_classifier.py`, 담당 A)의 확인 세트는 담당 B가 `mock_data/p3_basis_eval_holdout/`(`MANIFEST.sha256` 포함)에 만듭니다. 판정 기준(12/1 A·B 합의): 문장 1개 → `BasisType` 7종 중 1개("분류 불가" 없음), 체결·확정·고시 완료·기집행 = FACT, 예정·전망·목표·가정 = ASSUMPTION, 세부 유형은 문장이 기대는 전제 기준으로 `docs/research/04` §2.1 정의를 따릅니다.
    - 구현자는 자기 기능의 확인 세트 내용을 열지 않고 해시만 확인합니다. 확인 세트는 사전 고정 후 1회만 실행합니다.
    - F5는 담당 B도 `masking.py`·`labeling.py`를 구현하므로 F5 확인 세트(B 제작)는 완전 미열람이 아닙니다. 담당 B는 확인 세트를 해시 고정 후 수정하지 않고, 확인 세트 문장을 프롬프트·Few-shot에 쓰지 않습니다.
    - 라벨링 프롬프트·Few-shot의 SHA-256을 확인 세트 실행 전에 실행 기록에 남기며, 결과를 본 뒤 고치면 새 실행으로 구분합니다.
    - F5 확인 세트 1회 실행은 `labeling.py` 구현자가 아니라 담당 A가 합니다.
    - 결과 기록에 "확인 세트 제작자와 라벨링 구현자가 같음"을 한계로 적습니다.
-5. **테스트 폴더:** `tests/reconcile/`·`tests/audit/`·`tests/qna/` 하위 폴더에는 `__init__.py` 없이 파일명 접두사를 붙입니다(`test_reconcile_*.py`, `test_audit_*.py`, `test_qna_*.py`). 같은 파일명이 생기면 pytest 수집이 충돌하기 때문입니다. 신규 파일부터 적용하고, 기존 `tests/test_*.py` 이동은 별도로 합니다.
+5. **테스트 폴더:** `tests/reconcile/`·`tests/audit/`·`tests/qna/`·`tests/plan_review/` 하위 폴더에는 `__init__.py` 없이 파일명 접두사를 붙입니다(`test_reconcile_*.py`, `test_audit_*.py`, `test_qna_*.py`, `test_plan_review_*.py`). 같은 파일명이 생기면 pytest 수집이 충돌하기 때문입니다. 신규 파일부터 적용하고, 기존 `tests/test_*.py` 이동은 별도로 합니다.
 
 ---
 

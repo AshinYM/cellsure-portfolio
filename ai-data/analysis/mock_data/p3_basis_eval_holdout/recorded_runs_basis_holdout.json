@@ -1,0 +1,116 @@
+{
+  "pre_registration": {
+    "execution_commit": "286525dbd08d938d7843636606e7659c3016dae9",
+    "execution_prs": "#574(확인 세트, 병합 e1142f3) · #576(분류기, 병합 286525d)",
+    "executed_at_kst": "2026-12-01T19:41:46+09:00",
+    "completed_at_kst": "2026-12-01T19:42:31+09:00",
+    "executed_by": "AI/Data3 (담당 B, 확인 세트 제작자 — 12/1 A·B 합의)",
+    "prompt_hash_preregistered_by": "AI/Data2 (담당 A, 12/1 공유) · PR #574 README §5 기록",
+    "basis_prompt_sha256": "e7dcf35bbd90567e4288c8711287f6fe7b87f23695ddb1af4c6fdfe0d274c76e",
+    "basis_model": "gpt-4o-mini",
+    "call_mode": "케이스 1건당 classify_plan_bases([text]) 1회, 24회 (README §5)",
+    "max_llm_retries": 2,
+    "max_calls_cap": 72,
+    "preflight": "확인 세트가 아닌 문장 1건으로 API 연결 확인 후 실행(점수 미반영)",
+    "pass_criteria": "FACT 이진 정확도 >= 0.9000 AND 7종 정확도 >= 0.8000 AND error_count == 0 (Decimal 넷째 자리 ROUND_HALF_UP, 12/1 A·B 합의)",
+    "holdout_verification": {
+      "eval_dir": "ai-data/analysis/mock_data/p3_basis_eval_holdout",
+      "expected_files_sha256": {
+        "cases.json": "253964ce42f30024775e53d7e2ab07fe9f7026c7e8dd9d9a1b1c5d0a4aeee40a",
+        "expected.json": "21e5114d7424c196d007af0e5b32a2f73158b05d4811ee82796f428e549e698c"
+      },
+      "blind_protocol": "plan_review/basis_classifier.py 구현자(담당 A)는 cases.json·expected.json을 열지 않음. 실행 뒤 세트 소진."
+    }
+  },
+  "result": {
+    "error_count": 0,
+    "fact_binary_accuracy": "1.0000",
+    "fact_binary_hits": "24/24",
+    "type_accuracy": "0.9583",
+    "type_hits": "23/24",
+    "fact_recall": "1.0000",
+    "fact_recall_hits": "10/10",
+    "passed": true,
+    "per_label": {
+      "FACT_CONTRACT": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 0,
+        "precision": "0.8000",
+        "recall": "1.0000"
+      },
+      "FACT_FIXED_COST": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": "1.0000",
+        "recall": "0.6667"
+      },
+      "FACT_CALENDAR": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": "1.0000",
+        "recall": "1.0000"
+      },
+      "ASSUMPTION_DEMAND": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "precision": "1.0000",
+        "recall": "1.0000"
+      },
+      "ASSUMPTION_PRICE": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": "1.0000",
+        "recall": "1.0000"
+      },
+      "ASSUMPTION_COST": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "precision": "1.0000",
+        "recall": "1.0000"
+      },
+      "ASSUMPTION_MACRO": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": "1.0000",
+        "recall": "1.0000"
+      }
+    },
+    "failed_cases": [
+      {
+        "case_id": "P3B-H18",
+        "category": "clear",
+        "expected": "FACT_FIXED_COST",
+        "expected_is_fact": true,
+        "predicted": "FACT_CONTRACT"
+      }
+    ],
+    "usage": {
+      "preflight": {
+        "llm_model": "gpt-4o-mini",
+        "calls": 1,
+        "prompt_tokens": 1938,
+        "completion_tokens": 24,
+        "estimated_cost_usd": "0.000305"
+      },
+      "holdout": {
+        "llm_model": "gpt-4o-mini",
+        "calls": 24,
+        "prompt_tokens": 46636,
+        "completion_tokens": 604,
+        "estimated_cost_usd": "0.007355"
+      }
+    }
+  },
+  "notes": [
+    "P3B-H18(clear): 확정 채용 인력의 연봉 계약 → 정답 FACT_FIXED_COST, 예측 FACT_CONTRACT. '계약' 어휘로 세부 유형이 갈림. FACT 이진은 맞아 RF-10 판정에는 영향 없음.",
+    "한계(README §6): 24건 소표본, P3B-H10은 합의 규칙 예시 변형, subtype_by_definition 3건은 합의 규칙 예시와 같은 패턴이 Few-shot에도 있어 일반화 성능보다 쉽게 맞을 수 있음.",
+    "1회 실행으로 소진. 프롬프트를 고쳐 다시 돌리면 비블라인드 사후 검증으로 구분."
+  ]
+}

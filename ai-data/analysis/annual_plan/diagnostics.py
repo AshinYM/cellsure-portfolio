@@ -9,11 +9,19 @@ from pydantic import TypeAdapter
 
 from contracts import ImpactNature, MonthlyPnl, SheetType, YearMonth, gap_rate_of
 from gap_ranker_contrib import CALENDAR_SHIFT_DAYS, calendar_meta, shift_month
+from plan_thresholds import (
+    DEC_FLUSH_AMBER,
+    DEC_FLUSH_RED,
+    HOCKEY_AMBER_PP,
+    HOCKEY_RED_PP,
+    JAN_CLIFF_AMBER,
+    JAN_CLIFF_RED,
+)
+from plan_thresholds import alert_level as _alert
 
 from .models import (
     AccountBiasDiagnosis,
     AccountPlanActualTrend,
-    AlertLevel,
     MonthlyPlanActualPoint,
     NextYearCalendarSummary,
 )
@@ -22,14 +30,9 @@ MONTH_VALIDATOR = TypeAdapter(YearMonth)
 WINDOW_MONTH_COUNT = 12
 
 # FP&A 실무 정량 진단 임계치 (04_p3_plan_challenge_whatif.md 기준, Decimal 전용)
+# 하키스틱·12월 털기·1월 절벽 2단 임계와 판정은 P3와 공유하므로 `plan_thresholds.py`에 둔다.
 BIAS_MIN_MONTHS = 6
 BIAS_SHARE_THRESHOLD = Decimal("0.75")
-HOCKEY_AMBER_PP = Decimal("3.0")
-HOCKEY_RED_PP = Decimal("5.0")
-DEC_FLUSH_AMBER = Decimal("1.20")
-DEC_FLUSH_RED = Decimal("1.30")
-JAN_CLIFF_AMBER = Decimal("0.88")
-JAN_CLIFF_RED = Decimal("0.82")
 PP_QUANT = Decimal("0.1")
 RATIO_QUANT = Decimal("0.01")
 SHARE_QUANT = Decimal("0.0001")
@@ -98,12 +101,6 @@ def index_pnl_by_cell(
 
 def dominant_nature(counts: Mapping[ImpactNature, int]) -> ImpactNature:
     return max(NATURE_PRIORITY, key=lambda nature: (counts.get(nature, 0), -NATURE_PRIORITY.index(nature)))
-
-
-def _alert(value: Decimal, red: Decimal, amber: Decimal, *, higher_is_worse: bool) -> AlertLevel:
-    if higher_is_worse:
-        return "RED" if value >= red else "AMBER" if value >= amber else "NONE"
-    return "RED" if value <= red else "AMBER" if value <= amber else "NONE"
 
 
 def _average(values: Sequence[int]) -> Decimal:
