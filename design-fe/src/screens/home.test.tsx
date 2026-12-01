@@ -69,6 +69,7 @@ test('업무 홈은 계획과 가장 크게 벌어진 칸을 보이고, 누르�
   const first = within(top).getByRole('link', { name: /지급수수료/ })
   const gap = first.closest('tr')!
   expect(gap.textContent).toMatch(/2026-05.*200.*260.*\+60/)
+  expect(within(gap).getByText('+60').classList.contains('delta-bad')).toBe(true)
   expect(gap.querySelector<HTMLElement>('.gap-magnitude')?.style.inlineSize).toBe('100%')
 
   fireEvent.click(first)
@@ -178,13 +179,26 @@ test('조직 담당자의 업무 홈은 내 조직의 다음 할 일 하나를 �
   const mine = await screen.findByRole('region', { name: '내가 할 일' })
   expect(mine.textContent).toMatch(/소명이 없는 기준 초과 갭이 \d+칸/)
   expect(within(mine).getByRole('link', { name: '소명 작성' }).className).toContain('primary')
+  const amounts = screen.getByRole('heading', { name: '이번 회차 제출 금액' })
+  expect(mine.compareDocumentPosition(amounts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByRole('region', { name: '계획 대비 큰 차이' })).toBeNull()
   expect(screen.queryByRole('region', { name: '보고 준비 상태' })).toBeNull()
+})
+
+test('파일 회신 마감이 지난 열린 회차에서도 남은 소명에 진입할 수 있다고 안내한다', async () => {
+  const server = installMockServer()
+  server.db.cycles = server.db.cycles.map((cycle) => ({ ...cycle, collection_cycle_due_at: '2000-01-01T12:00:00+09:00' }))
+  renderApp('/home', 'u-a1', server)
+
+  const tasks = await screen.findByRole('region', { name: '내가 할 일' })
+  expect(within(tasks).getByText(/파일 회신 마감은 지났지만.*소명/)).toBeTruthy()
+  expect(within(tasks).getByRole('link', { name: '소명 작성' })).toBeTruthy()
 })
 
 test('조직 담당자의 홈은 자기 제출 파일의 원본 위치와 월별 금액을 보여 준다', async () => {
   renderApp('/home', 'u-a1')
   const table = await screen.findByRole('table', { name: '이번 회차 제출 금액' })
+  expect(within(table).getByRole('columnheader', { name: '금액 (천원)' })).toBeTruthy()
   fireEvent.change(screen.getByLabelText('금액 기준월'), { target: { value: '2026-05-01' } })
   const row = within(table).getAllByRole('rowheader', { name: /지급수수료/ }).find((heading) => heading.textContent?.includes('F2'))?.closest('tr')
   expect(row).toBeTruthy()
@@ -282,7 +296,10 @@ test('내 차례가 없으면 빈 목록 대신 남은 일을 알려 준다', as
   expect(empty.textContent).toContain('검토 큐에 들어온 제출이 없습니다')
   expect(empty.textContent).toContain('소명 전인 조직이 1곳')
   expect(empty.textContent).toContain('아직 파일을 내지 않은 조직이 1곳')
-  fireEvent.click(within(empty).getByRole('button', { name: '전체 제출 보기' }))
+  fireEvent.click(within(empty).getByRole('button', { name: '조직 차례 보기' }))
+  expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])
+  fireEvent.click(screen.getByRole('button', { name: '내 차례 0' }))
+  fireEvent.click(within(screen.getByRole('status', { name: '안내' })).getByRole('button', { name: '전체 제출 보기' }))
   expect(screen.getAllByRole('rowheader')).toHaveLength(4)
 })
 
@@ -381,8 +398,9 @@ test('조직 홈은 기준 초과 갭 기준으로 남은 소명 칸을 세고 �
   }
 })
 
-test('회차 없는 연초 기준선 검토 대기본도 경영기획 홈의 검토 큐에 보인다', async () => {
+test.each([true, false])('회차 대상 유무(%s)와 관계없이 연초 기준선 검토 대기본을 경영기획 홈에서 연다', async (hasTargets) => {
   const server = installMockServer()
+  if (!hasTargets) server.db.targets = []
   const { version } = addVersion(server.db, { ledgerId: 'led-d', uploaderId: 'u-d1', comment: '연초 계획 기준선', createdAt: '2026-11-09T09:00:00+09:00', fileName: 'ORG_D_기준선.xlsx', cycleTargetId: null, sheets: [] })
   renderApp('/home', 'u-p1', server)
 
@@ -392,8 +410,9 @@ test('회차 없는 연초 기준선 검토 대기본도 경영기획 홈의 검
   expect(link.textContent).toContain('연초 기준선')
 })
 
-test('제출 현황도 회차 없는 연초 기준선 검토 대기본을 경영기획에게 알리고 검토로 잇는다', async () => {
+test.each([true, false])('회차 대상 유무(%s)와 관계없이 연초 기준선 검토 대기본을 제출 현황에서 연다', async (hasTargets) => {
   const server = installMockServer()
+  if (!hasTargets) server.db.targets = []
   const { version } = addVersion(server.db, { ledgerId: 'led-d', uploaderId: 'u-d1', comment: '연초 계획 기준선', createdAt: '2026-11-09T09:00:00+09:00', fileName: 'ORG_D_기준선.xlsx', cycleTargetId: null, sheets: [] })
   renderApp('/submissions', 'u-p1', server)
 

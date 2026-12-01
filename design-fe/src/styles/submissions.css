@@ -7,3 +7,14 @@ table.data.actions-last tbody tr:not(.note):hover > :last-child { background: va
   table.data.actions-last tr:not(.note) > :last-child { position: static; box-shadow: none; }
 }
 table.data td.wrap.muted { min-width: 120px; }
+/* 검토 가능(경영기획 차례) 단계는 세이지 톤으로 조직 차례(중립)와 구분한다(PL-01·ORG-02) */
+.submission-table .status[data-tone='queue'] { background: var(--sage); color: var(--sage-ink); }
+.submission-table .status[data-tone='queue']::before { background: currentColor; }
+.submission-ratio { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.submission-ratio .meter { margin-right: 0; }
+.submission-current-link { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.submission-current-link:hover { color: var(--brand-strong); }
+@media (max-width: 1080px) {
+  .submission-table td.num { text-align: left; }
+  .submission-ratio { justify-content: flex-start; }
+}

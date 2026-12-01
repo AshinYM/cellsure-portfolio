@@ -1,4 +1,4 @@
-.finance-home { display: grid; gap: 24px; min-width: 0; }
+.finance-home { display: grid; gap: 20px; min-width: 0; }
 .finance-analysis { display: grid; gap: 16px; min-width: 0; }
 .planning-home { row-gap: 16px; }
 .planning-period { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; }
@@ -7,7 +7,7 @@
 .finance-review { min-width: 0; }
 .finance-overview { min-width: 0; }
 .finance-overview .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.finance-overview .stat { gap: 4px; padding: 16px; }
+.finance-overview .stat { gap: 4px; padding: 14px 16px; }
 .home-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .home-charts .home-section { padding: 16px; }
 .home-charts .home-section-head { margin-bottom: 12px; }
@@ -28,11 +28,12 @@
 .chart-key { display: inline-block; width: 8px; height: 8px; margin-inline-end: 4px; border-radius: 2px; background: var(--muted); }
 .chart-key[data-tone='up'] { background: var(--brand); }
 @media (min-width: 1120px) {
-  .planning-home { grid-template-columns: minmax(0, 1fr) minmax(260px, 27%); align-items: start; }
-  .planning-period, .annual-pl, .finance-overview { grid-column: 1 / -1; }
+  .planning-home { grid-template-columns: minmax(0, 1fr); }
+  .finance-analysis { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 @media (min-width: 1280px) { .home-charts { grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); } }
-@media (max-width: 660px) { .finance-overview .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .finance-overview .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .finance-overview .stats { grid-template-columns: 1fr; } }
 .home-section { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 .home-section-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
 .home-section h2 { font-size: var(--fs-4); }

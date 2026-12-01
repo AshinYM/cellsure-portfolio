@@ -25,3 +25,7 @@
 .month-adjustment { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0 0; padding: 8px 10px 0; border-top: 1px solid var(--line); font-size: var(--fs-2); }
 .month-adjustment dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
 .month-adjustment small { font-weight: 400; color: var(--muted); }
+.submitted-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
+.submitted-controls .amount-period { margin-bottom: 0; }
+.submitted-amount { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.submitted-amount small { font-weight: 400; color: var(--muted); }

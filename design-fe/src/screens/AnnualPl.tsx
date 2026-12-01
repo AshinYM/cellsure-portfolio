@@ -10,7 +10,8 @@ function PlStat({ label, line, costLike = false }: { label: string; line: PlLine
   const gap = line.gap == null ? null : formatDelta(line.gap)
   // 비용은 늘면 나쁘고, 매출·이익은 줄면 나쁘다.
   const isBad = line.gap != null && line.gap !== '0' && (costLike ? !line.gap.startsWith('-') : line.gap.startsWith('-'))
-  return <Stat label={label} value={formatAmount(line.outlook)} unit={line.outlook == null ? undefined : '천원'}
+  // 단위는 카드 머리글(전사 연결 · 실적 + 남은 달 추정 · 천원)에 1회만 적고 큰 숫자는 잘림 없이 표시한다(Neon G-04·05).
+  return <Stat label={label} value={formatAmount(line.outlook)}
     note={gap ? joinKept([`계획 대비 ${gap}`, `계획 ${formatAmount(line.plan)}`]) : '계획과 견줄 값 없음'} tone={isBad ? 'gap' : undefined} />
 }
 

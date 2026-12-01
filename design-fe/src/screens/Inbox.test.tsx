@@ -36,12 +36,39 @@ test('받은 알림이 없으면 빈 안내가 보인다', async () => {
   renderApp('/inbox', 'u-p1')
 
   expect(await screen.findByText('받은 알림이 없습니다')).toBeTruthy()
+  expect(screen.getByRole('link', { name: '제출 현황에서 Ping 보내기' }).getAttribute('href')).toBe('/submissions?status=reason')
 })
 
-test('왼쪽 메뉴에 받은 알림이 있다', async () => {
+test('알림을 유형과 읽지 않은 상태로 좁히고 필터를 초기화할 수 있다', async () => {
+  renderApp('/inbox', 'u-a1')
+  const filters = await screen.findByRole('group', { name: '알림 필터' })
+
+  fireEvent.click(within(filters).getByRole('button', { name: '안 읽음' }))
+  expect(within(filters).getByRole('button', { name: '안 읽음' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('link', { name: '갭·소명 열기' }).className).toBe('btn tonal')
+
+  fireEvent.click(within(filters).getByRole('button', { name: '반려' }))
+  expect(screen.getByText('조건에 맞는 알림이 없습니다')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '필터 초기화' }))
+  expect(screen.getByRole('link', { name: '갭·소명 열기' })).toBeTruthy()
+})
+
+test('로그인 알림 모달에서 받은 알림의 소명 화면으로 바로 이동한다', async () => {
+  const server = renderApp('/home', 'u-a1', undefined, false, true)
+  const dialog = await screen.findByRole('dialog', { name: '읽지 않은 알림 1건' })
+
+  fireEvent.click(within(dialog).getByRole('link', { name: '갭·소명 열기' }))
+
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(`/versions/${versionId(server, 'led-a', 3)}/gaps`))
+  expect(screen.queryByRole('dialog', { name: /읽지 않은 알림/ })).toBeNull()
+  expect(sessionStorage.getItem(INBOX_PROMPTED_KEY)).toBe('1')
+})
+
+test('왼쪽 메뉴에 미읽음 배지가 있는 받은 알림 링크가 있다', async () => {
   renderApp('/home', 'u-a1')
 
-  expect(await screen.findByRole('link', { name: '받은 알림' })).toBeTruthy()
+  const badge = await screen.findByLabelText('안 읽은 알림 1건')
+  expect(badge.closest('a')).toBe(screen.getByRole('link', { name: /^받은 알림/ }))
 })
 
 test('로그인하면 안 읽은 알림을 모달로 보이고 알림함 열기로 그 방에 간다', async () => {

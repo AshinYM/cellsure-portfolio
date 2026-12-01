@@ -5,17 +5,69 @@ import { api } from '../api/endpoints'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Dialog, Empty, Guide, Page, Status, useAction, useToast } from '../components/ui'
+import { Async, Banner, Dialog, Empty, Guide, Page, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { label, WORKFLOW } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
-import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
+import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
 import { pendingBaselines } from './pendingBaselines'
-
+import { loadSubmissionRows } from './submissionRows'
 
 /** 최신 반려본에 기준 초과 갭이 있어 소명을 보완해 같은 버전으로 재요청할 수 있는 줄(FN-RS-02·FN-RV-03). 제출 대상의 마지막 버전이 최신이다. */
 const isResubmittableRow = (row: Row) => isResubmittable(row.latest, row.submission.versions, row.submission.gaps)
+
+const MINE = 'mine'
+const REASON_FILTER = 'reason'
+const QUEUE_FILTER = 'queue'
+const COMPARING_FILTER = 'comparing'
+const COMPARISON_UNAVAILABLE = 'comparison-unavailable'
+
+type StatusView = { key: string; label: string; tone: string; detail: string }
+
+/** '검토 대기'를 소명 필요(조직 차례)·검토 가능/요청됨(경영기획 차례)·갭 비교 전으로 분리한다(PL-01·ORG-02·R2a P0-3). */
+function statusView(row: Row): StatusView {
+  if (!row.latest) return { key: '미제출', label: '미제출', tone: 'muted', detail: '파일을 기다리는 중 · 조직 차례' }
+  if (row.comparisonUnavailable) {
+    return { key: COMPARISON_UNAVAILABLE, label: '갭 비교 확인 필요', tone: 'muted', detail: '새로 고쳐 비교 상태를 확인해 주세요' }
+  }
+  if (isComparing(row)) {
+    return {
+      key: COMPARING_FILTER,
+      label: '갭 비교 전',
+      tone: 'muted',
+      detail: '비교가 끝나면 단계가 정해집니다',
+    }
+  }
+  if (isReasonPending(row)) {
+    return {
+      key: REASON_FILTER,
+      label: '소명 필요 · 조직 차례',
+      tone: 'pending',
+      detail: row.unexplainedCells > 0 ? `미소명 ${row.unexplainedCells}칸` : '소명 완료 · 검토 요청 전',
+    }
+  }
+  if (isInQueue(row)) {
+    return {
+      key: QUEUE_FILTER,
+      label: row.requested ? '검토 요청됨 · 경영기획 차례' : '검토 가능 · 경영기획 차례',
+      tone: 'queue',
+      detail: row.requested ? '승인·반려 대기' : '기준 초과 갭 없음 · 승인·반려 대기',
+    }
+  }
+  if (row.rejection != null) {
+    return {
+      key: '반려',
+      label: '반려',
+      tone: 'rejected',
+      detail: isResubmittableRow(row) ? '반려 · 조직 차례' : '새 버전을 기다리는 중 · 조직 차례',
+    }
+  }
+  if (row.latest.document_version_workflow_status === WORKFLOW.APPROVED) {
+    return { key: '승인', label: '승인', tone: 'approved', detail: '전사 집계에 반영됨' }
+  }
+  return { key: row.status, label: row.status, tone: 'muted', detail: '—' }
+}
 
 function reasonProgress(row: Row): string {
   if (isReasonPending(row)) return REASON_PENDING_LABEL
@@ -23,37 +75,39 @@ function reasonProgress(row: Row): string {
   return '—'
 }
 
-/** 지금 어느 단계이고 누구 차례인지. 상태 배지만으로는 "검토 대기인데 왜 내 할 일이 아닌지"가 보이지 않아 한 줄로 풀어 적는다. */
-function stageOf(row: Row): string {
-  if (!row.latest) return '파일을 기다리는 중 · 조직 차례'
-  if (row.rejection != null) return isResubmittableRow(row) ? '반려 · 조직 차례' : '새 버전을 기다리는 중 · 조직 차례'
-  if (isReasonPending(row)) return `${REASON_PENDING_LABEL} · 조직 차례`
-  if (isInQueue(row)) return row.requested ? '검토 요청됨 · 경영기획 차례' : `${QUEUE_LABEL} · 경영기획 차례`
-  return row.latest.document_version_workflow_status === WORKFLOW.APPROVED ? '전사 집계에 반영됨' : '—'
-}
-
 /** 내 차례가 아닌 채 남아 있는 일을 한 문장으로. 내 차례가 0건이어도 일이 끝난 것처럼 보이지 않게 한다. 없으면 빈 글. */
 export function remaining(rows: Row[]): string {
   const count = (test: (row: Row) => boolean) => rows.filter(test).length
   const parts = [
     [count((row) => !row.latest), '아직 파일을 내지 않은 조직이'],
+    [count((row) => isComparing(row) && !row.comparisonUnavailable), '갭 비교 전인 조직이'],
     [count(isReasonPending), `${REASON_PENDING_LABEL}인 조직이`],
     [count((row) => row.rejection != null), '반려 뒤 소명 보완이나 새 버전을 기다리는 조직이'],
   ].filter(([n]) => (n as number) > 0).map(([n, text]) => `${text} ${n}곳`)
   return parts.length > 0 ? `${parts.join(', ')}입니다.` : ''
 }
 
-const MINE = 'mine'
 type Filter = { status: string; organizationId: string; reason: string; query: string }
 const NO_FILTER: Filter = { status: '', organizationId: '', reason: '', query: '' }
-const STATUSES = ['검토 대기', '반려', '승인', '대체됨', '미제출']
+const STATUS_TABS = [
+  { key: REASON_FILTER, text: '소명 필요' },
+  { key: QUEUE_FILTER, text: '검토 가능' },
+  { key: COMPARING_FILTER, text: '갭 비교 전' },
+  { key: COMPARISON_UNAVAILABLE, text: '갭 비교 확인 필요' },
+  { key: '반려', text: '반려' },
+  { key: '승인', text: '승인' },
+  { key: '대체됨', text: '대체됨' },
+  { key: '미제출', text: '미제출' },
+] as const
 const REASON_STAGES = [REASON_PENDING_LABEL, QUEUE_LABEL]
 const memberText = (members: OrgMember[]) => members.map((m) => `${label(m.responsibility).replace('책임 ', '')} ${m.name}`).join(' · ')
 
 function matches(row: Row, filter: Filter, isPlanning: boolean): boolean {
   const query = filter.query.trim().toLowerCase()
   const haystack = [row.organization, row.submission.ledger.ledger_name, ...row.members.map((m) => m.name)].join(' ').toLowerCase()
-  return (!filter.status || (filter.status === MINE ? needsMe(row, isPlanning) : row.status === filter.status))
+  const statusMatch = !filter.status
+    || (filter.status === MINE ? needsMe(row, isPlanning) : filter.status === '검토 대기' ? row.status === '검토 대기' : statusView(row).key === filter.status)
+  return statusMatch
     && (!filter.organizationId || row.submission.ledger.organization_id === filter.organizationId)
     && (!filter.reason || reasonProgress(row) === filter.reason)
     && (!query || haystack.includes(query))
@@ -67,7 +121,7 @@ function StatusTabs({ rows, filter, onChange, isPlanning }: FilterProps) {
   const tabs = [
     { key: '', text: '전체', count: rows.length },
     { key: MINE, text: '내 차례', count: mine },
-    ...STATUSES.map((status) => ({ key: status, text: status, count: rows.filter((row) => row.status === status).length })).filter((tab) => tab.count > 0),
+    ...STATUS_TABS.map(({ key, text }) => ({ key, text, count: rows.filter((row) => statusView(row).key === key).length })).filter((tab) => tab.count > 0),
   ]
   return (
     <div className="seg" role="group" aria-label="상태로 좁히기">
@@ -82,6 +136,8 @@ function StatusTabs({ rows, filter, onChange, isPlanning }: FilterProps) {
 
 function Filters({ rows, filter, onChange, isPlanning }: FilterProps) {
   const { organizations } = useSession()
+  // 조직 담당자 단건 행에서는 불필요한 필터 도구를 숨긴다(Neon G-11).
+  if (!isPlanning && rows.length <= 1) return null
   const set = (key: keyof Filter) => (event: { target: { value: string } }) => onChange({ ...filter, [key]: event.target.value })
   return (
     <div className="filters">
@@ -161,14 +217,15 @@ function PingButton({ row, onPing }: { row: Row; onPing: (row: Row) => void }) {
 /** 제출 현황(UI-09). 조직별 제출을 한 표로 보고, 내가 처리할 줄을 먼저 눈에 띄게 한다. */
 export function Submissions() {
   const cycle = useCurrentCycle()
-  const { isPlanning, orgName, orgMembers } = useSession()
+  const session = useSession()
+  const { isPlanning } = session
   const [params] = useSearchParams()
-  // 업무 홈에서 "미제출 조직 보기"처럼 좁힌 채로 들어올 수 있다.
+  // 업무 홈·받은 알림에서 "미제출"이나 "소명 필요(reason)"처럼 좁힌 채로 들어올 수 있다.
   const [filter, setFilter] = useState(() => ({ ...NO_FILTER, status: params.get('status') ?? '' }))
   const [pingTarget, setPingTarget] = useState<Row | null>(null)
   const ping = useAction()
   const notify = useToast()
-  const state = useAsync(() => (cycle ? api.submissions(cycle.collection_cycle_id) : Promise.resolve([])), [cycle?.collection_cycle_id])
+  const state = useAsync(() => (cycle ? loadSubmissionRows(cycle.collection_cycle_id, session) : Promise.resolve([])), [cycle?.collection_cycle_id])
 
   const sendPing = () => ping.run(async () => {
     const sent = await api.ping({ document_version_id: pingTarget!.latest!.document_version_id })
@@ -179,18 +236,34 @@ export function Submissions() {
   })
 
   return (
-    <Page title="제출 현황" context={cycle && `${formatMonthLong(cycle.collection_cycle_collection_month)} 회차`}>
+    <Page
+      title="제출 현황"
+      purpose={isPlanning ? '조직별 제출·소명·검토 단계를 확인하고 내 차례인 원장을 바로 처리합니다.' : '우리 조직의 이번 회차 제출·소명 단계를 확인하고 다음 할 일로 이동합니다.'}
+      context={cycle && `${formatMonthLong(cycle.collection_cycle_collection_month)} 회차`}
+      actions={cycle && <button type="button" className="btn" onClick={state.reload}>제출 현황 새로 고침</button>}
+    >
+      {cycle && isPlanning && <BaselineNotice />}
       {cycle ? <Async state={state}>
-        {(submissions) => {
-          const rows = submissions.map((s) => toRow(s, orgName(s.ledger.organization_id), orgMembers(s.ledger.organization_id)))
+        {(rows) => {
           if (rows.length === 0) return <Empty title="이 회차의 제출 대상이 없습니다" />
+          const hasOrgTurn = isPlanning && rows.some(isReasonPending)
           return (
             <>
-              {isPlanning && <BaselineNotice />}
+              {rows.some((row) => row.comparisonUnavailable) && (
+                <Banner tone="info">일부 제출의 갭 비교 상태를 확인하지 못했습니다. 새로 고쳐 다시 확인해 주세요.</Banner>
+              )}
               <Summary rows={rows} isPlanning={isPlanning} />
               <Filters rows={rows} filter={filter} onChange={setFilter} isPlanning={isPlanning} />
               {filter.status === MINE && !rows.some((row) => needsMe(row, isPlanning)) ? (
-                <Guide label="안내" actions={<button type="button" className="btn" onClick={() => setFilter(NO_FILTER)}>전체 제출 보기</button>}>
+                <Guide
+                  label="안내"
+                  actions={
+                    <>
+                      {hasOrgTurn && <button type="button" className="btn tonal" onClick={() => setFilter({ ...NO_FILTER, status: REASON_FILTER })}>조직 차례 보기</button>}
+                      <button type="button" className="btn" onClick={() => setFilter(NO_FILTER)}>전체 제출 보기</button>
+                    </>
+                  }
+                >
                   <p><b>{isPlanning ? '검토 큐에 들어온 제출이 없습니다.' : '지금 처리할 제출이 없습니다.'}</b></p>
                   {isPlanning && <p>{remaining(rows)}</p>}
                 </Guide>
@@ -209,7 +282,7 @@ export function Submissions() {
   )
 }
 
-const TONE: Record<string, Segment['tone']> = { '승인': 'approved', '검토 대기': 'pending', '반려': 'rejected' }
+const STACK_TONE: Record<string, Segment['tone']> = { '승인': 'approved', [QUEUE_FILTER]: 'pending', [REASON_FILTER]: 'muted', '반려': 'rejected' }
 
 /** 요약 지표: 내 차례가 몇 건인지, 제출이 어디까지 왔는지, 갭 칸 가운데 소명이 얼마나 붙었는지. */
 function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
@@ -217,11 +290,16 @@ function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
   const submitted = rows.filter((row) => row.latest).length
   const [gapCells, linkedCells] = [rows.reduce((sum, row) => sum + row.gapCells, 0), rows.reduce((sum, row) => sum + row.linkedCells, 0)]
   const actionNote = isPlanning ? '검토 큐 대기' : '소명을 쓰거나 새 버전을 올려야 하는 제출입니다.'
+  const segments = STATUS_TABS.map(({ key, text }) => ({
+    label: text,
+    value: rows.filter((row) => statusView(row).key === key).length,
+    tone: STACK_TONE[key] ?? 'muted',
+  }))
   return (
     <Stats>
       <Stat label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={mine > 0 ? actionNote : undefined} />
       <Stat label="제출 진행" value={`${submitted}/${rows.length}`} unit="건">
-        <StackBar label="제출 진행" segments={STATUSES.map((status) => ({ label: status, value: rows.filter((row) => row.status === status).length, tone: TONE[status] ?? 'muted' }))} />
+        <StackBar label="제출 진행" segments={segments} />
       </Stat>
       <Stat label="소명 연결" value={`${linkedCells}/${gapCells}`} unit="칸" note="소명 있는 칸 / 전체 갭">
         <Progress ratio={gapCells > 0 ? linkedCells / gapCells : 0} />
@@ -237,7 +315,7 @@ function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning
     <div className="table-wrap">
       <table className="data actions-last submission-table" aria-label="회차별 제출 현황">
         <thead>
-          <tr><th>조직</th>{isPlanning && <th>책임 정·부</th>}<th>원장 · 최신 버전</th><th>진행</th><th>소명 연결 / 갭 셀</th><th>최근 알림</th><th>할 일</th></tr>
+          <tr><th>조직</th>{isPlanning && <th>책임 정·부</th>}<th>원장 · 최신 버전</th><th>진행</th><th className="num">소명 연결 / 갭 셀</th><th>최근 알림</th><th>할 일</th></tr>
         </thead>
         <tbody>
           {orderedRows.map((row) => (
@@ -253,6 +331,8 @@ function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning
 
 function Rows({ row, attention, showMembers, children }: { row: Row; attention: boolean; showMembers: boolean; children: React.ReactNode }) {
   const { latest, submission } = row
+  const stage = statusView(row)
+  const currentEventId = submission.ledger.current_review_event_id
   return (
     <>
       <tr className={attention ? 'attention' : undefined}>
@@ -260,10 +340,24 @@ function Rows({ row, attention, showMembers, children }: { row: Row; attention: 
         {showMembers && <td className="muted wrap" data-label="책임 정·부">{memberText(row.members) || '—'}</td>}
         <td data-label="원장 · 최신 버전">
           <Link to={`/ledgers/${submission.ledger.ledger_id}`}>{submission.ledger.ledger_name}</Link> {latest && <span className="tag">v{latest.document_version_version_no}</span>}
-          <small>현재 반영 {row.currentNo ? `v${row.currentNo}` : submission.ledger.current_review_event_id != null ? '이전 승인본' : '없음'}</small>
+          <small>
+            {currentEventId != null ? (
+              <Link className="submission-current-link" to={`/baseline?ledger=${encodeURIComponent(submission.ledger.ledger_id)}&event=${encodeURIComponent(currentEventId)}`}>
+                현재 반영 {row.currentNo != null ? `v${row.currentNo}` : '이전 승인본'}
+              </Link>
+            ) : '현재 반영 없음'}
+          </small>
         </td>
-        <td data-label="진행"><Status status={latest?.document_version_workflow_status} hasVersion={latest != null} /><small style={{ marginTop: 3 }}>{stageOf(row)}</small></td>
-        <td data-label="소명 연결">{latest && row.gapCells > 0 ? <><span className="meter" aria-hidden="true"><i style={{ width: `${(row.linkedCells / row.gapCells) * 100}%` }} /></span>{row.linkedCells} / {row.gapCells}칸</> : <span className="muted">{latest ? '갭 없음' : '—'}</span>}</td>
+        <td data-label="진행">
+          <span className="status" data-tone={stage.tone}>{stage.label}</span>
+          <small style={{ marginTop: 3 }}>{stage.detail}</small>
+        </td>
+        <td className="num" data-label="소명 연결">
+          {!latest ? <span className="muted">—</span>
+            : isComparing(row) ? <span className="muted">{row.comparisonUnavailable ? '확인 필요' : '비교 전'}</span>
+            : row.gapCells > 0 ? <span className="submission-ratio"><span className="meter" aria-hidden="true"><i style={{ width: `${(row.linkedCells / row.gapCells) * 100}%` }} /></span>{row.linkedCells} / {row.gapCells}칸</span>
+            : <span className="muted">갭 없음</span>}
+        </td>
         <td className="muted" data-label="최근 알림">{row.lastNotice}</td>
         <td data-label="할 일">{children}</td>
       </tr>
