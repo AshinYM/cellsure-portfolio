@@ -398,7 +398,8 @@ test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 �
   expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('외주용역비')
   expect(within(rowOf('조직 승인분 합계')).getByText('640')).toBeTruthy()
   expect(within(rowOf('전사 조정')).getByText('(25)')).toBeTruthy()
-  expect(rowOf('조정 후 전사 추정').textContent).toBe('조정 후 전사 추정615600')
+  // 엑셀 시트처럼 맨 앞은 행 번호(7)다.
+  expect(rowOf('조정 후 전사 추정').textContent).toBe('7조정 후 전사 추정615600')
   expect(within(rowOf('ORG-A')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
   expect(within(rowOf('ORG-D')).getByText(/승인본 없음/)).toBeTruthy()
   expect(within(rowOf('연결 합산 (내부거래 소거 전)')).getByText('760')).toBeTruthy()
@@ -417,7 +418,7 @@ test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
 
   expect(await screen.findByText(/Contingency를 반영했습니다/)).toBeTruthy()
   // 4월만 640 − 40 = 600으로 바뀐다(5월은 원래 600). 줄 전체를 본다.
-  await waitFor(() => expect(rowOf('조정 후 전사 추정').textContent).toBe('조정 후 전사 추정600600'))
+  await waitFor(() => expect(rowOf('조정 후 전사 추정').textContent).toBe('7조정 후 전사 추정600600'))
   expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy()
 })
 
@@ -796,7 +797,9 @@ test('전사 집계 비고는 이번 회차에 승인된 조직을 구분해 적
   await screen.findByRole('rowheader', { name: 'ORG-C' })
 
   expect(within(rowOf('ORG-C')).getByText('이번 회차 승인')).toBeTruthy()
-  expect(rowOf('조직 승인분 합계').closest('tfoot')).toBeTruthy()
+  // 합계 줄은 조직 줄들 아래에 온다.
+  const rowIndex = (name: string) => Number(rowOf(name).getAttribute('aria-rowindex'))
+  expect(rowIndex('조직 승인분 합계')).toBeGreaterThan(rowIndex('ORG-D'))
 })
 
 test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직을 지정한다', async () => {
