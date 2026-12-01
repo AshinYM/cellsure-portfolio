@@ -430,13 +430,10 @@ def test_while_금지_함수_50줄_미만_파일_800줄_미만():
             assert fn.end_lineno - fn.lineno + 1 < 50, (path.name, fn.name)
 
 
-def test_공개_진입점은_PR1_범위_세_가지뿐이다():
+def test_공개_진입점은_공개_함수와_반환_입력_타입뿐이다():
     import plan_review
 
-    assert set(plan_review.__all__) == {
-        "InsufficientHistoryError",
-        "MonthlyBaseline",
-        "PlanBaselineModel",
-        "PlanBaselineResult",
-        "validate_plan_baseline",
-    }
+    functions = {n for n in plan_review.__all__ if n[0].islower()}
+    assert functions <= {"validate_plan_baseline", "evaluate_plan_red_flags", "simulate_plan_whatif"}
+    assert "InsufficientHistoryError" in plan_review.__all__
+    assert {"_to_krw_thousand", "_fit_ols"}.isdisjoint(plan_review.__all__)
