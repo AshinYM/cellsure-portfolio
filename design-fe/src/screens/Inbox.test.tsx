@@ -18,7 +18,7 @@ test('조직 담당자가 받은 알림을 열면 조직 방의 알림이 메신
   expect(within(message).getByText(/기준을 넘는 갭이 있습니다/)).toBeTruthy()
   expect(within(message).getByRole('link', { name: '갭·소명 열기' }).getAttribute('href')).toBe(`/versions/${versionId(server, 'led-a', 3)}/gaps`)
   await waitFor(() => expect(Object.keys(server.db.inboxReads ?? {})).toHaveLength(1))
-  expect((await screen.findByTestId('location')).textContent).toBe('/inbox?org=org-a')
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/inbox?org=org-a'))
 })
 
 test('반려 알림은 사유와 함께 보인다', async () => {
