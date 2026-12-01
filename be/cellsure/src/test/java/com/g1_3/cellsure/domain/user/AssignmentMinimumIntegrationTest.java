@@ -23,7 +23,8 @@ import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
 /**
- * 역할·조직 배정의 최소 인원 검사(API-AUTH-05, 기획서 3장, 11/25 PM 결정 D-20). 실제 DB에서 확인하고 롤백한다.
+ * 역할·조직 배정의 최소 인원 검사(API-AUTH-05, 기획서 3장, 11/25 PM 결정 D-20, 12/1 PM 결정: 부 0명 허용·정 필수).
+ * 실제 DB에서 확인하고 롤백한다.
  * 다른 시험 자료의 경영기획이 세어지지 않도록 시작할 때 기존 경영기획을 모두 비활성으로 둔다.
  */
 @SpringBootTest
@@ -76,19 +77,45 @@ class AssignmentMinimumIntegrationTest {
         member("am-m2", organization, BACKUP);
 
         assertConflict(() -> service.assign(planner, primary, keep(UserRole.ORG_MEMBER, organization, BACKUP, true)),
-                "AM-ORG-1", "정");
+                "변경하면 조직 'AM-ORG-1'의 활성 정(PRIMARY) 담당자가 0명이 됩니다. 새 정 담당자를 먼저 지정해 주세요.");
         assertThat(responsibilityOf(primary, organization)).isEqualTo("PRIMARY");
     }
 
     @Test
-    void 조직의_마지막_부를_담당_해제하면_CONFLICT() {
+    void 조직의_마지막_정을_담당_해제하면_CONFLICT() {
         long planner = twoPlanners();
         long organization = organization("AM-ORG-1");
-        member("am-m1", organization, PRIMARY);
+        long primary = member("am-m1", organization, PRIMARY);
+
+        assertConflict(() -> service.assign(planner, primary, keep(UserRole.ORG_MEMBER, organization, PRIMARY, false)),
+                "변경하면 조직 'AM-ORG-1'의 활성 정(PRIMARY) 담당자가 0명이 됩니다. 새 정 담당자를 먼저 지정해 주세요.");
+        assertThat(activeOf(primary, organization)).isTrue();
+    }
+
+    @Test
+    void 조직의_마지막_부를_담당_해제해도_저장된다() {
+        long planner = twoPlanners();
+        long organization = organization("AM-ORG-1");
+        long primary = member("am-m1", organization, PRIMARY);
         long backup = member("am-m2", organization, BACKUP);
 
-        assertConflict(() -> service.assign(planner, backup, keep(UserRole.ORG_MEMBER, organization, BACKUP, false)),
-                "AM-ORG-1", "부");
+        service.assign(planner, backup, keep(UserRole.ORG_MEMBER, organization, BACKUP, false));
+
+        assertThat(activeOf(backup, organization)).isFalse();
+        assertThat(activeOf(primary, organization)).isTrue();
+    }
+
+    @Test
+    void 조직의_유일한_부를_다른_역할로_바꿔_부가_0명이_되어도_저장된다() {
+        long planner = twoPlanners();
+        long organization = organization("AM-ORG-1");
+        long primary = member("am-m1", organization, PRIMARY);
+        long backup = member("am-m2", organization, BACKUP);
+
+        service.assign(planner, backup, new UserAssignmentRequest(UserRole.PLANNER, 1, List.of()));
+
+        assertThat(roleOf(backup)).isEqualTo("PLANNER");
+        assertThat(activeOf(primary, organization)).isTrue();
     }
 
     @Test
@@ -99,7 +126,8 @@ class AssignmentMinimumIntegrationTest {
         member("am-m2", organization, BACKUP);
 
         assertConflict(() -> service.assign(planner, primary, new UserAssignmentRequest(UserRole.PLANNER, 1, List.of())),
-                "AM-ORG-1", "정");
+                "변경하면 조직 'AM-ORG-1'의 활성 정(PRIMARY) 담당자가 0명이 됩니다. 새 정 담당자를 먼저 지정해 주세요.");
+        assertThat(roleOf(primary)).isEqualTo("ORG_MEMBER");
     }
 
     @Test
@@ -152,7 +180,7 @@ class AssignmentMinimumIntegrationTest {
         ghostPrimary(ghost, organization);
 
         assertConflict(() -> service.assign(planner, primary, keep(UserRole.ORG_MEMBER, organization, PRIMARY, false)),
-                "AM-ORG-1", "정");
+                "변경하면 조직 'AM-ORG-1'의 활성 정(PRIMARY) 담당자가 0명이 됩니다. 새 정 담당자를 먼저 지정해 주세요.");
         assertThat(activeOf(primary, organization)).isTrue();
     }
 
