@@ -8,7 +8,7 @@
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 import re
@@ -92,6 +92,42 @@ def _arg_error(message: str) -> ToolExecutionResult:
         error_code="INVALID_ARGUMENTS",
         message=message,
     )
+
+
+# 인자 오류 메시지: 틀린 인자 하나와 기대 형식만 알려 준다(LLM 자가 교정용, 금액·원장 값 미포함)
+_ACCOUNT_CODES_MSG = 'account_codes는 계정 코드 문자열 배열이어야 합니다(예: ["5200"]). 특정 계정이 없으면 인자를 생략하세요.'
+_SHEET_TYPE_MSG = f"sheet_type 허용값: {', '.join(st.value for st in SheetType)} (생략 가능)."
+
+
+def _year_month_msg(name: str) -> str:
+    return f'{name}는 배열이 아닌 "YYYY-MM" 형식의 단일 문자열이어야 합니다(예: "2026-09").'
+
+
+def _non_empty_str_msg(name: str) -> str:
+    return f"{name}는 비어 있지 않은 문자열이어야 합니다."
+
+
+def _positive_int_msg(name: str) -> str:
+    return f"{name}는 1 이상의 정수여야 합니다(생략 가능)."
+
+
+def _first_arg_error(*checks: tuple[bool, str]) -> ToolExecutionResult | None:
+    """(통과 여부, 메시지) 중 처음 실패한 인자 하나만 지목한다."""
+    for ok, message in checks:
+        if not ok:
+            return _arg_error(message)
+    return None
+
+
+def _unknown_account_error(bundle: _ToolBundle, account_codes: Collection[str] | None) -> ToolExecutionResult | None:
+    """데이터에 없는 계정 코드면 허용 코드 목록(코드·계정명만)과 함께 인자 오류를 반환한다."""
+    if not account_codes or not bundle.account_names:
+        return None
+    unknown = sorted(set(account_codes) - bundle.account_names.keys())
+    if not unknown:
+        return None
+    allowed = ", ".join(f"{code}({name})" for code, name in sorted(bundle.account_names.items()))
+    return _arg_error(f"데이터에 없는 계정 코드입니다: {unknown}. 허용 계정 코드: {allowed}.")
 
 
 def _parse_year_month(value: Any) -> str | None:
