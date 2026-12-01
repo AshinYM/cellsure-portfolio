@@ -1,0 +1,103 @@
+[
+  {
+    "doc_id": "DOC-A-5200-09",
+    "text": "신규 채널 프로모션 확대로 판촉비 20억원 증가가 발생했습니다. 추석 시즌 오프라인 행사 집행이 주요 원인입니다.",
+    "metadata": {
+      "org_id": "ORG_A",
+      "org_name": "1사업부",
+      "account_code": "5200",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 2000000,
+      "tags": [
+        "#프로모션",
+        "#판촉비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "DOC-A-5200-08",
+    "text": "여름 시즌 온라인 광고 집행 확대로 판촉비 12억원 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_A",
+      "org_name": "1사업부",
+      "account_code": "5200",
+      "sheet_type": "OPEX",
+      "year_month": "2026-08",
+      "gap_amount": 1200000,
+      "tags": [
+        "#광고비",
+        "#판촉비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "DOC-B-5300-09",
+    "text": "해상 운임 단가 상승과 긴급 항공 운송 증가로 물류비 15억원 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_B",
+      "org_name": "2사업부",
+      "account_code": "5300",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 1500000,
+      "tags": [
+        "#운임상승",
+        "#물류비"
+      ],
+      "approval_status": "APPROVED"
+    }
+  },
+  {
+    "doc_id": "DOC-A-4100-09-UNAPP",
+    "text": "대형 유통 채널 출하 일정 조정으로 매출액 10억원 감소 추정 중입니다.",
+    "metadata": {
+      "org_id": "ORG_A",
+      "org_name": "1사업부",
+      "account_code": "4100",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-09",
+      "gap_amount": -1000000,
+      "tags": [
+        "#출하조정",
+        "#미승인초안"
+      ],
+      "approval_status": "UNAPPROVED"
+    }
+  },
+  {
+    "doc_id": "DOC-B-5200-09-REJ",
+    "text": "판촉비 8억원 증가 원인 재확인 필요로 반려된 초안입니다.",
+    "metadata": {
+      "org_id": "ORG_B",
+      "org_name": "2사업부",
+      "account_code": "5200",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 800000,
+      "tags": [
+        "#판촉비",
+        "#반려초안"
+      ],
+      "approval_status": "REJECTED"
+    }
+  },
+  {
+    "doc_id": "DOC-C-5200-09-SECRET",
+    "text": "3사업부 비공개 특판 프로모션으로 판촉비 45억원 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_C",
+      "org_name": "3사업부",
+      "account_code": "5200",
+      "sheet_type": "OPEX",
+      "year_month": "2026-09",
+      "gap_amount": 4500000,
+      "tags": [
+        "#비공개특판"
+      ],
+      "approval_status": "APPROVED"
+    }
+  }
+]

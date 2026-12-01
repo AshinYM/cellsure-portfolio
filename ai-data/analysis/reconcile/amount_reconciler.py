@@ -291,13 +291,14 @@ def _resolve_multi_cell_flags(
 
 
 def _filter_defects(detected_defects: Sequence[str], raw_text: str | None) -> tuple[str, ...]:
+    deduped = tuple(dict.fromkeys(detected_defects))
     if raw_text is None:
-        return tuple(detected_defects)
+        return deduped
     if not isinstance(raw_text, str):
         raise TypeError(f"raw_text는 문자열 또는 None이어야 합니다: {raw_text!r}")
     if raw_text.strip() and evaluate_reversal_gate(raw_text).exempt_missing_recovery_month:
-        return tuple(d for d in detected_defects if d not in _RECOVERY_DEFECT_CODES)
-    return tuple(detected_defects)
+        return tuple(d for d in deduped if d not in _RECOVERY_DEFECT_CODES)
+    return deduped
 
 
 def _validate_reconcile_args(
@@ -364,5 +365,6 @@ def reconcile_amounts(
         explained_min_krw_thousand=exp_min, explained_max_krw_thousand=exp_max,
         unit_check_rejections=prep.rejections, percent_reference_items=prep.percent_refs,
         needs_cell_split_followup=needs_split, combined_gap_has_offset=has_offset,
-        sign_direction_conflict=sign_direction_conflict, followup_questions=questions,
+        sign_direction_conflict=sign_direction_conflict, detected_defects=active_defects,
+        followup_questions=questions,
     )

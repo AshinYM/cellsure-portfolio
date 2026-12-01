@@ -20,9 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-from audit import audit_explanation
-from audit.nature_auditor import DEFAULT_SIM_THRESHOLD
-from audit.schemas import AuditResult
+from audit import AuditResult, DEFAULT_SIM_THRESHOLD, audit_explanation
 from contracts import ApprovalStatus, ExplanationDoc, ExplanationMeta, ImpactNature, MonthlyPnl, SheetType
 from eval_p1_models import parse_sha256_manifest, verify_eval_dir_hashes
 from llm_client import DEFAULT_EMBEDDING_MODEL, LLMClient
