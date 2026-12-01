@@ -11,6 +11,8 @@ type Draft = { organizationId: string; responsibility: string; active: boolean; 
 const ROLES = [ROLE.ORG, ROLE.PLANNING]
 const LEGEND_STYLE = { padding: 0, marginBottom: 4, fontSize: 12, fontWeight: 600 }
 const FIELDSET_STYLE = { border: 0, padding: 0, margin: '0 0 14px' }
+/** 12/1 PM 결정: 정은 조직마다 필수이고 바꿀 때까지 이어 맡는다. 부는 권한을 더 주는 자리라 필수가 아니다(서버가 정 0명 변경을 409로 막는다). */
+const RESPONSIBILITY_RULE = '정은 조직마다 꼭 한 명 이상 있어야 합니다. 바꿀 때는 새 정을 먼저 지정한 뒤 기존 정을 해제합니다. 부는 없어도 됩니다.'
 
 function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selectedId: string; onSelect: (userId: string) => void }) {
   const { orgName } = useSession()
@@ -53,7 +55,9 @@ function OrgAssignments({ drafts, onChange, isLocked }: { drafts: Draft[]; onCha
   return (
     <fieldset className="field" style={FIELDSET_STYLE} disabled={isLocked}>
       <legend className="label" style={LEGEND_STYLE}>담당 조직</legend>
-      {isLocked && <p className="hint">경영기획은 전체 조직을 보므로 담당 조직을 지정하지 않습니다.</p>}
+      {isLocked
+        ? <p className="hint">경영기획은 전체 조직을 보므로 담당 조직을 지정하지 않습니다.</p>
+        : <p className="hint">{RESPONSIBILITY_RULE}</p>}
       {active.length === 0 && <p className="muted">지정된 조직이 없습니다.</p>}
       {active.map((draft) => (
         <div key={draft.organizationId} className="row-actions" style={{ marginBottom: 6 }}>

@@ -92,7 +92,6 @@ test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될
 
   expect(await screen.findByText(/검토 대기 중인/)).toBeTruthy()
   expect(screen.getByText(/소명 전 포함/)).toBeTruthy()
-  expect(screen.getByText(/올리면 소명 전이 되고.*기준 초과 갭이 0건이면 바로 검토 큐/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], 'ORG_A_회신_2.xlsx')] } })
   fireEvent.click(screen.getByLabelText('직접 지정'))
   select('실적 마감 월', '8')
@@ -123,11 +122,12 @@ test.each(['memo.txt', '월별.xlsb'])('지원하지 않는 파일(%s)은 요청
   }
 })
 
-test('기준선 업로드에서 파일 차단 사유와 자동 검토 큐 진입을 안내한다', async () => {
-  renderApp('/upload', 'u-a1')
+test('기준선 업로드는 회차 없이 올린다고 알리고, 올린 뒤 안내는 두지 않는다', async () => {
+  renderApp('/upload?ledger=led-c', 'u-c1')
 
-  expect(await screen.findByText(/기준선은 검토 요청 없이 바로 검토 큐에 들어갑니다/)).toBeTruthy()
-  expect(screen.getByText(/어느 시트·칸인지 알려 줍니다/)).toBeTruthy()
+  // 12/1 멘토 피드백으로 "올린 뒤에 일어나는 일"(검토 큐 진입·차단 사유 안내)은 뺐다.
+  expect(await screen.findByLabelText('원장')).toBeTruthy()
+  expect(screen.queryByText(/기준선은 검토 요청 없이 바로 검토 큐에 들어갑니다/)).toBeNull()
 })
 
 test.each(['파일 선택', '드롭'])('%s에서 20MB 초과 회신 파일은 서버로 보내지 않는다', async (method) => {
@@ -824,6 +824,13 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
   expect(await screen.findByText('정 담당자D1 · 부 담당자D2 · 부 신규 사용자1')).toBeTruthy()
 })
 
+test('조직 담당자 배정에는 정은 꼭 있어야 하고 부는 없어도 된다고 안내한다', async () => {
+  renderApp('/users')
+  fireEvent.click(await screen.findByRole('button', { name: '담당자A2' }))
+
+  expect(screen.getByText('정은 조직마다 꼭 한 명 이상 있어야 합니다. 바꿀 때는 새 정을 먼저 지정한 뒤 기존 정을 해제합니다. 부는 없어도 됩니다.')).toBeTruthy()
+})
+
 test('경영기획을 고르면 담당 조직을 고를 수 없다', async () => {
   renderApp('/users')
   fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
@@ -963,14 +970,24 @@ test('경영기획은 자기 역할을 바꿀 수 있고 최소 인원 409 거�
   await waitFor(() => expect(server.db.users.find((u) => u.app_user_id === 'u-p1')?.app_user_role).toBe('ORG_MEMBER'))
 })
 
-test('조직의 마지막 활성 책임 부를 해제하려 하면 서버 409 메시지를 그대로 보여 준다', async () => {
+test('조직의 마지막 활성 책임 정을 해제하려 하면 서버 409 메시지를 그대로 보여 준다', async () => {
+  renderApp('/users')
+
+  fireEvent.click(await screen.findByRole('button', { name: '담당자A1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'ORG-A 담당 해제' }))
+  fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
+
+  expect((await screen.findByRole('alert')).textContent).toMatch(/책임 정/)
+})
+
+test('조직의 마지막 활성 책임 부는 해제해도 저장된다(부는 필수가 아니다)', async () => {
   renderApp('/users')
 
   fireEvent.click(await screen.findByRole('button', { name: '담당자A2' }))
   fireEvent.click(screen.getByRole('button', { name: 'ORG-A 담당 해제' }))
   fireEvent.click(screen.getByRole('button', { name: '역할·조직 저장' }))
 
-  expect((await screen.findByRole('alert')).textContent).toMatch(/책임 부/)
+  expect(await screen.findByText('담당자A2의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
 })
 
 test('쓰는 도중 로그인이 풀리면 다시 로그인하라고 알린다', async () => {

@@ -638,7 +638,7 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .menu-who { display: grid; gap: 2px; font-size: var(--fs-1); color: var(--muted); }
 .menu-who b { font-size: var(--fs-2); color: var(--ink); }
 /* 업로드: 입력 62 · 안내 38 */
-.upload-layout { display: grid; grid-template-columns: minmax(0, 62fr) minmax(280px, 38fr); gap: 16px; align-items: start; }
+.upload-layout { display: grid; max-width: 760px; gap: 16px; align-items: start; }
 .flow { display: grid; gap: 12px; margin: 0 0 12px; padding: 0; list-style: none; counter-reset: flow; }
 .flow li { counter-increment: flow; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 8px; }
 .flow li::before { content: counter(flow); grid-row: span 2; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-1); font-weight: 700; }
