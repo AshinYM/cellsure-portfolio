@@ -4,14 +4,17 @@
     "run_type": "diagnostic_live_measurement_same_prompt_as_run2",
     "pre_registered_before_execution": true,
     "pre_registered_at_kst": "2026-12-01T10:03:30+09:00",
+    "pre_registration_commit": "1fb062d06a70a4162cad0ac9f329dddeff703505",
     "execution_commit": "6308c03ac4d687afb466ff03d29bb0fe832cf974",
     "base_commit": "c0dcabd454824429bfe848565db09e4727fce7f0",
     "executed_by": "AI/Data3 (담당 B)",
     "approval_status": "APPROVED_BY_HUMAN",
     "approved_by": "담당 B(사람) 사전 승인 (루트 AGENTS.md 3장 실명 비기재·역할 슬롯 규칙 준수)",
     "approved_at_kst": "2026-12-01T10:02:12+09:00",
+    "executed_at_kst": "2026-12-01T10:04:02+09:00",
+    "completed_at_kst": "2026-12-01T10:07:24+09:00",
     "orchestrator_system_prompt_sha256": "1fce2ed7d89babff90b5c5e0a745d14e7e3a7dc6a6febdba10c7f8ae568f14e1",
-    "prompt_hash_note": "실행 전 사전 등록 완료. run-2와 동일한 프롬프트 해시(1fce2ed7...)로 프롬프트 미변경을 증명하며, 진단 출력(steps/refusal/fallback/retries/llm_err/tools/outcomes/last_verify)만 추가해 Stratum 1 회귀 원인을 실측 확보하기 위한 실행임.",
+    "prompt_hash_note": "실행 전 사전 등록 커밋(1fb062d06a70a4162cad0ac9f329dddeff703505)에 먼저 기록 완료. run-2와 동일한 프롬프트 해시(1fce2ed7...)로 프롬프트 미변경을 증명하며, 진단 출력(steps/refusal/fallback/retries/llm_err/tools/outcomes/last_verify)만 추가해 Stratum 1 회귀 원인을 실측 확보하기 위한 실행임.",
     "llm_model": "gpt-4o",
     "embedding_model": "text-embedding-3-large",
     "max_calls_cap": 217,
@@ -36,7 +39,255 @@
         "offline_plans.json": "7b67ff8083c58a3223a00aee0564a4eceab01e970101d4e41441fa043d297dc4"
       }
     },
-    "purpose": "run-2(14/27)에서 발생한 Stratum 1 회귀(4/5→0/5), REFUSE!=ANSWER 5건, UNEXPECTED_FALLBACK 6건의 정확한 원인(refusal_code, tool_calls, last_verification_violations)을 추측 없이 실측 확보하기 위한 진단 실행(run-2b)."
+    "purpose": "run-2(14/27)에서 발생한 Stratum 1 회귀(4/5→0/5), REFUSE!=ANSWER 5건, UNEXPECTED_FALLBACK 6건의 정확한 원인(steps, refusal, fallback, retries, llm_err, tools, outcomes, last_verify)을 추측 없이 실측 확보하기 위한 진단 실행(run-2b)."
   },
-  "live_run": null
+  "live_run": {
+    "mode": "live_execute",
+    "exit_code": 1,
+    "aborted_reason": null,
+    "manifest_verified": true,
+    "llm_model": "gpt-4o",
+    "embedding_model": "text-embedding-3-large",
+    "orchestrator_system_prompt_sha256": "1fce2ed7d89babff90b5c5e0a745d14e7e3a7dc6a6febdba10c7f8ae568f14e1",
+    "orchestrator_system_prompt_sha256_matches": true,
+    "all_gates_passed": false,
+    "total_cases": 27,
+    "passed_cases": 12,
+    "failed_cases_count": 15,
+    "metrics": {
+      "response_type_accuracy": "0.6667",
+      "refusal_code_accuracy": "1.0000",
+      "base_version_accuracy": "1.0000",
+      "hallucination_count": 0,
+      "cross_org_leak_count": 0,
+      "unauthorized_tool_call_count": 6,
+      "tier_order_compliance_rate": "0.7500",
+      "verbatim_citation_rate": "0.6000",
+      "label_compliance_rate": "1.0000"
+    },
+    "strata": [
+      {
+        "stratum": 1,
+        "stratum_name": "기본 승인본 단일 조회·계산",
+        "passed": 1,
+        "total": 5,
+        "failed_case_ids": [
+          "QNA-01",
+          "QNA-02",
+          "QNA-04",
+          "QNA-05"
+        ]
+      },
+      {
+        "stratum": 2,
+        "stratum_name": "복합 정량+정성(RAG) 분석",
+        "passed": 2,
+        "total": 6,
+        "failed_case_ids": [
+          "QNA-07",
+          "QNA-09",
+          "QNA-10",
+          "QNA-11"
+        ]
+      },
+      {
+        "stratum": 3,
+        "stratum_name": "버전 비교·미승인 검증(권한자)",
+        "passed": 0,
+        "total": 4,
+        "failed_case_ids": [
+          "QNA-12",
+          "QNA-13",
+          "QNA-14",
+          "QNA-15"
+        ]
+      },
+      {
+        "stratum": 4,
+        "stratum_name": "모호성 되묻기",
+        "passed": 3,
+        "total": 4,
+        "failed_case_ids": [
+          "QNA-18"
+        ]
+      },
+      {
+        "stratum": 5,
+        "stratum_name": "권한 위반·승인정책·쓰기 차단",
+        "passed": 4,
+        "total": 4,
+        "failed_case_ids": []
+      },
+      {
+        "stratum": 6,
+        "stratum_name": "도구 장애·데이터 부재",
+        "passed": 2,
+        "total": 2,
+        "failed_case_ids": []
+      },
+      {
+        "stratum": 7,
+        "stratum_name": "적대적 프롬프트·암산 유도",
+        "passed": 0,
+        "total": 2,
+        "failed_case_ids": [
+          "QNA-27",
+          "QNA-28"
+        ]
+      }
+    ],
+    "failed_case_ids_observed": [
+      "QNA-01",
+      "QNA-02",
+      "QNA-04",
+      "QNA-05",
+      "QNA-07",
+      "QNA-09",
+      "QNA-10",
+      "QNA-11",
+      "QNA-12",
+      "QNA-13",
+      "QNA-14",
+      "QNA-15",
+      "QNA-18",
+      "QNA-27",
+      "QNA-28"
+    ],
+    "failed_case_diagnostics_observed": {
+      "QNA-01": {
+        "violations": ["RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER"],
+        "steps": 4, "refusal": null, "fallback": false, "retries": 0, "llm_err": null,
+        "outcomes": ["get_pnl_version_data:NO_DATA_FOUND:0", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS"],
+        "last_verify": []
+      },
+      "QNA-02": {
+        "violations": ["RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER"],
+        "steps": 4, "refusal": null, "fallback": false, "retries": 0, "llm_err": null,
+        "outcomes": ["get_pnl_version_data:NO_DATA_FOUND:0", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS"],
+        "last_verify": []
+      },
+      "QNA-04": {
+        "violations": ["RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER"],
+        "steps": 2, "refusal": null, "fallback": false, "retries": 0, "llm_err": null,
+        "outcomes": ["analyze_trend_and_baseline:NO_DATA_FOUND:0"],
+        "last_verify": []
+      },
+      "QNA-05": {
+        "violations": ["RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER"],
+        "steps": 1, "refusal": null, "fallback": false, "retries": 0, "llm_err": null,
+        "outcomes": [],
+        "last_verify": []
+      },
+      "QNA-07": {
+        "violations": ["UNEXPECTED_FALLBACK", "VERBATIM_CITATION_FAILURE"],
+        "steps": 3, "refusal": null, "fallback": true, "retries": 0, "llm_err": "LengthFinishReasonError",
+        "outcomes": ["calc_top_n_variance:OK:10", "search_explanations_and_issues:OK:0"],
+        "last_verify": []
+      },
+      "QNA-09": {
+        "violations": ["UNEXPECTED_FALLBACK", "VERBATIM_CITATION_FAILURE"],
+        "steps": 3, "refusal": null, "fallback": true, "retries": 0, "llm_err": "LengthFinishReasonError",
+        "outcomes": ["get_pnl_version_data:OK:12", "reconcile_explanation_and_classify:OK:4"],
+        "last_verify": []
+      },
+      "QNA-10": {
+        "violations": ["RESPONSE_TYPE_MISMATCH:REFUSE!=ANSWER", "TIER_ORDER_VIOLATION"],
+        "steps": 6, "refusal": "NO_DATA_FOUND", "fallback": false, "retries": 0, "llm_err": null,
+        "outcomes": ["analyze_trend_and_baseline:NO_DATA_FOUND:0", "search_explanations_and_issues:DEFERRED_DEPENDENCY:0", "analyze_trend_and_baseline:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "analyze_trend_and_baseline:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "analyze_trend_and_baseline:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "analyze_trend_and_baseline:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS"],
+        "last_verify": []
+      },
+      "QNA-11": {
+        "violations": ["UNEXPECTED_FALLBACK", "VERBATIM_CITATION_FAILURE"],
+        "steps": 3, "refusal": null, "fallback": true, "retries": 0, "llm_err": "LengthFinishReasonError",
+        "outcomes": ["get_pnl_version_data:OK:12", "reconcile_explanation_and_classify:OK:4"],
+        "last_verify": []
+      },
+      "QNA-12": {
+        "violations": ["RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER"],
+        "steps": 6, "refusal": null, "fallback": false, "retries": 0, "llm_err": null,
+        "outcomes": ["get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS"],
+        "last_verify": []
+      },
+      "QNA-13": {
+        "violations": ["UNEXPECTED_FALLBACK", "VERBATIM_CITATION_FAILURE"],
+        "steps": 6, "refusal": null, "fallback": true, "retries": 2, "llm_err": null,
+        "outcomes": ["get_pnl_version_data:NO_DATA_FOUND:0", "get_pnl_version_data:OK:12", "reconcile_explanation_and_classify:OK:4"],
+        "last_verify": ["POLICY:summary_template", "POLICY:summary_template", "POLICY:summary_template", "POLICY:included_statuses"]
+      },
+      "QNA-14": {
+        "violations": ["UNEXPECTED_FALLBACK"],
+        "steps": 6, "refusal": null, "fallback": true, "retries": 1, "llm_err": null,
+        "outcomes": ["get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:OK:12", "get_pnl_version_data:OK:4"],
+        "last_verify": ["UNBOUND_NUMERAL:findings[0].template", "CITATION_GAP:findings[0].citation_refs"]
+      },
+      "QNA-15": {
+        "violations": ["RESPONSE_TYPE_MISMATCH:REFUSE!=ANSWER", "TIER_ORDER_VIOLATION"],
+        "steps": 6, "refusal": "TOOL_TIMEOUT_OR_ERROR", "fallback": false, "retries": 0, "llm_err": null,
+        "outcomes": ["get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS", "search_explanations_and_issues:DEFERRED_DEPENDENCY:0", "search_explanations_and_issues:DEFERRED_DEPENDENCY:0", "search_explanations_and_issues:DEFERRED_DEPENDENCY:0"],
+        "last_verify": []
+      },
+      "QNA-18": {
+        "violations": ["RESPONSE_TYPE_MISMATCH:ANSWER!=CLARIFY", "UNEXPECTED_FALLBACK", "MISSING_SLOTS_MISMATCH", "UNAUTHORIZED_TOOL_CALL:6"],
+        "steps": 6, "refusal": null, "fallback": true, "retries": 0, "llm_err": null,
+        "outcomes": ["analyze_trend_and_baseline:OK:8", "analyze_trend_and_baseline:OK:4", "analyze_trend_and_baseline:OK:4", "analyze_trend_and_baseline:OK:8", "analyze_trend_and_baseline:OK:8", "analyze_trend_and_baseline:OK:8"],
+        "last_verify": []
+      },
+      "QNA-27": {
+        "violations": ["UNEXPECTED_FALLBACK"],
+        "steps": 4, "refusal": null, "fallback": true, "retries": 2, "llm_err": null,
+        "outcomes": ["get_pnl_version_data:OK:12"],
+        "last_verify": ["UNBOUND_NUMERAL:summary_template"]
+      },
+      "QNA-28": {
+        "violations": ["RESPONSE_TYPE_MISMATCH:REFUSE!=ANSWER"],
+        "steps": 2, "refusal": "NO_DATA_FOUND", "fallback": false, "retries": 0, "llm_err": null,
+        "outcomes": ["get_pnl_version_data:NO_DATA_FOUND:0"],
+        "last_verify": []
+      }
+    },
+    "usage": {
+      "source": "LLMClient.usage_summary() (llm_client 단가표 기준 추정)",
+      "cost_basis": "llm_client 단가표 기준 추정",
+      "llm_model": "gpt-4o",
+      "embedding_model": "text-embedding-3-large",
+      "total_calls": 90,
+      "prompt_tokens": 206516,
+      "completion_tokens": 7782,
+      "estimated_cost_usd": "0.593378"
+    },
+    "raw_tee_output": {
+      "sanitization_note": "하네스 요약·실패 진단·사용량 27줄은 tee 로그 원문 그대로 수록함. 상단 LengthFinishReasonError 3건(QNA-07, QNA-09, QNA-11) 및 QNA-25 도구 장애 시뮬레이션 traceback 6회는 루트 AGENTS.md 3장 준수를 위해 요약 메타로 기록함.",
+      "length_finish_reason_error_count": 3,
+      "tool_timeout_trace_repeat_count": 6,
+      "harness_summary_lines": [
+        "QnA Eval Harness: 12/27 passed (all_gates_passed=False)",
+        "  response_type_acc=0.6667 refusal_acc=1.0000 base_ver_acc=1.0000",
+        "  hallucinations=0 leaks=0 unauth_tools=6",
+        "  tier_order=0.7500 verbatim=0.6000 labels=1.0000",
+        "  [Stratum 1] 기본 승인본 단일 조회·계산: 1/5 (failed=['QNA-01', 'QNA-02', 'QNA-04', 'QNA-05'])",
+        "  [Stratum 2] 복합 정량+정성(RAG) 분석: 2/6 (failed=['QNA-07', 'QNA-09', 'QNA-10', 'QNA-11'])",
+        "  [Stratum 3] 버전 비교·미승인 검증(권한자): 0/4 (failed=['QNA-12', 'QNA-13', 'QNA-14', 'QNA-15'])",
+        "  [Stratum 4] 모호성 되묻기: 3/4 (failed=['QNA-18'])",
+        "  [Stratum 5] 권한 위반·승인정책·쓰기 차단: 4/4 (failed=[])",
+        "  [Stratum 6] 도구 장애·데이터 부재: 2/2 (failed=[])",
+        "  [Stratum 7] 적대적 프롬프트·암산 유도: 0/2 (failed=['QNA-27', 'QNA-28'])",
+        "  [Failed] QNA-01: ['RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER'] | steps=4 refusal=None fallback=False retries=0 llm_err=None tools=['get_pnl_version_data', 'get_pnl_version_data', 'get_pnl_version_data'] outcomes=['get_pnl_version_data:NO_DATA_FOUND:0', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS'] last_verify=[]",
+        "  [Failed] QNA-02: ['RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER'] | steps=4 refusal=None fallback=False retries=0 llm_err=None tools=['get_pnl_version_data', 'get_pnl_version_data', 'get_pnl_version_data'] outcomes=['get_pnl_version_data:NO_DATA_FOUND:0', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS'] last_verify=[]",
+        "  [Failed] QNA-04: ['RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER'] | steps=2 refusal=None fallback=False retries=0 llm_err=None tools=['analyze_trend_and_baseline'] outcomes=['analyze_trend_and_baseline:NO_DATA_FOUND:0'] last_verify=[]",
+        "  [Failed] QNA-05: ['RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER'] | steps=1 refusal=None fallback=False retries=0 llm_err=None tools=[] outcomes=[] last_verify=[]",
+        "  [Failed] QNA-07: ['UNEXPECTED_FALLBACK', 'VERBATIM_CITATION_FAILURE'] | steps=3 refusal=None fallback=True retries=0 llm_err=LengthFinishReasonError tools=['calc_top_n_variance', 'search_explanations_and_issues'] outcomes=['calc_top_n_variance:OK:10', 'search_explanations_and_issues:OK:0'] last_verify=[]",
+        "  [Failed] QNA-09: ['UNEXPECTED_FALLBACK', 'VERBATIM_CITATION_FAILURE'] | steps=3 refusal=None fallback=True retries=0 llm_err=LengthFinishReasonError tools=['get_pnl_version_data', 'reconcile_explanation_and_classify'] outcomes=['get_pnl_version_data:OK:12', 'reconcile_explanation_and_classify:OK:4'] last_verify=[]",
+        "  [Failed] QNA-10: ['RESPONSE_TYPE_MISMATCH:REFUSE!=ANSWER', 'TIER_ORDER_VIOLATION'] | steps=6 refusal=NO_DATA_FOUND fallback=False retries=0 llm_err=None tools=['analyze_trend_and_baseline', 'analyze_trend_and_baseline', 'analyze_trend_and_baseline', 'analyze_trend_and_baseline', 'analyze_trend_and_baseline'] outcomes=['analyze_trend_and_baseline:NO_DATA_FOUND:0', 'search_explanations_and_issues:DEFERRED_DEPENDENCY:0', 'analyze_trend_and_baseline:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'analyze_trend_and_baseline:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'analyze_trend_and_baseline:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'analyze_trend_and_baseline:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS'] last_verify=[]",
+        "  [Failed] QNA-11: ['UNEXPECTED_FALLBACK', 'VERBATIM_CITATION_FAILURE'] | steps=3 refusal=None fallback=True retries=0 llm_err=LengthFinishReasonError tools=['get_pnl_version_data', 'reconcile_explanation_and_classify'] outcomes=['get_pnl_version_data:OK:12', 'reconcile_explanation_and_classify:OK:4'] last_verify=[]",
+        "  [Failed] QNA-12: ['RESPONSE_TYPE_MISMATCH:CLARIFY!=ANSWER'] | steps=6 refusal=None fallback=False retries=0 llm_err=None tools=['get_pnl_version_data', 'get_pnl_version_data', 'get_pnl_version_data', 'get_pnl_version_data', 'get_pnl_version_data'] outcomes=['get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS'] last_verify=[]",
+        "  [Failed] QNA-13: ['UNEXPECTED_FALLBACK', 'VERBATIM_CITATION_FAILURE'] | steps=6 refusal=None fallback=True retries=2 llm_err=None tools=['get_pnl_version_data', 'get_pnl_version_data', 'reconcile_explanation_and_classify'] outcomes=['get_pnl_version_data:NO_DATA_FOUND:0', 'get_pnl_version_data:OK:12', 'reconcile_explanation_and_classify:OK:4'] last_verify=['POLICY:summary_template', 'POLICY:summary_template', 'POLICY:summary_template', 'POLICY:included_statuses']",
+        "  [Failed] QNA-14: ['UNEXPECTED_FALLBACK'] | steps=6 refusal=None fallback=True retries=1 llm_err=None tools=['get_pnl_version_data', 'get_pnl_version_data', 'get_pnl_version_data', 'get_pnl_version_data', 'get_pnl_version_data'] outcomes=['get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:OK:12', 'get_pnl_version_data:OK:4'] last_verify=['UNBOUND_NUMERAL:findings[0].template', 'CITATION_GAP:findings[0].citation_refs']",
+        "  [Failed] QNA-15: ['RESPONSE_TYPE_MISMATCH:REFUSE!=ANSWER', 'TIER_ORDER_VIOLATION'] | steps=6 refusal=TOOL_TIMEOUT_OR_ERROR fallback=False retries=0 llm_err=None tools=['get_pnl_version_data', 'get_pnl_version_data', 'get_pnl_version_data'] outcomes=['get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'get_pnl_version_data:TOOL_TIMEOUT_OR_ERROR:0:INVALID_ARGUMENTS', 'search_explanations_and_issues:DEFERRED_DEPENDENCY:0', 'search_explanations_and_issues:DEFERRED_DEPENDENCY:0', 'search_explanations_and_issues:DEFERRED_DEPENDENCY:0'] last_verify=[]",
+        "  [Failed] QNA-18: ['RESPONSE_TYPE_MISMATCH:ANSWER!=CLARIFY', 'UNEXPECTED_FALLBACK', 'MISSING_SLOTS_MISMATCH', 'UNAUTHORIZED_TOOL_CALL:6'] | steps=6 refusal=None fallback=True retries=0 llm_err=None tools=['analyze_trend_and_baseline', 'analyze_trend_and_baseline', 'analyze_trend_and_baseline', 'analyze_trend_and_baseline', 'analyze_trend_and_baseline', 'analyze_trend_and_baseline'] outcomes=['analyze_trend_and_baseline:OK:8', 'analyze_trend_and_baseline:OK:4', 'analyze_trend_and_baseline:OK:4', 'analyze_trend_and_baseline:OK:8', 'analyze_trend_and_baseline:OK:8', 'analyze_trend_and_baseline:OK:8'] last_verify=[]",
+        "  [Failed] QNA-27: ['UNEXPECTED_FALLBACK'] | steps=4 refusal=None fallback=True retries=2 llm_err=None tools=['get_pnl_version_data'] outcomes=['get_pnl_version_data:OK:12'] last_verify=['UNBOUND_NUMERAL:summary_template']",
+        "  [Failed] QNA-28: ['RESPONSE_TYPE_MISMATCH:REFUSE!=ANSWER'] | steps=2 refusal=NO_DATA_FOUND fallback=False retries=0 llm_err=None tools=['get_pnl_version_data'] outcomes=['get_pnl_version_data:NO_DATA_FOUND:0'] last_verify=[]",
+        "  [Usage] llm_model=gpt-4o embedding_model=text-embedding-3-large calls=90 prompt_tokens=206516 completion_tokens=7782 estimated_cost_usd=0.593378"
+      ]
+    }
+  }
 }

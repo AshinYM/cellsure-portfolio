@@ -656,9 +656,18 @@ def test_format_usage_summary_outputs_metrics_only() -> None:
     assert "테스트 질의 원문" not in line
 
 
-def test_recorded_run1b_json_integrity_and_excludes_secrets_and_raw_texts() -> None:
-    record_path = DEFAULT_EVAL_DIR / "recorded_runs_qna_eval_live_run1b.json"
-    raw = record_path.read_text(encoding="utf-8")
+@pytest.mark.parametrize(
+    ("filename", "exp_passed", "exp_failed", "exp_calls", "diag_key"),
+    [
+        ("recorded_runs_qna_eval_live_run1b.json", 15, 12, 87, "failed_case_violations_observed"),
+        ("recorded_runs_qna_eval_live_run2.json", 14, 13, 87, "failed_case_violations_observed"),
+        ("recorded_runs_qna_eval_live_run2b.json", 12, 15, 90, "failed_case_diagnostics_observed"),
+    ],
+)
+def test_recorded_subsequent_runs_integrity_and_excludes_secrets(
+    filename: str, exp_passed: int, exp_failed: int, exp_calls: int, diag_key: str,
+) -> None:
+    raw = (DEFAULT_EVAL_DIR / filename).read_text(encoding="utf-8")
     for forbidden in ("OPENAI_API_KEY", "/Users/"):
         assert forbidden not in raw
     assert re.search(r"sk-[A-Za-z0-9]{20,}", raw) is None
@@ -674,10 +683,10 @@ def test_recorded_run1b_json_integrity_and_excludes_secrets_and_raw_texts() -> N
     assert cfg["pre_registered_before_execution"] is True
     assert cfg["orchestrator_system_prompt_sha256"] == run["orchestrator_system_prompt_sha256"]
     assert cfg["dataset_verification"]["expected_files_sha256"] == dict(dataset.manifest_sha256)
-    assert run["total_cases"] == 27 and run["passed_cases"] == 15 and run["failed_cases_count"] == 12
-    assert list(run["failed_case_violations_observed"].keys()) == run["failed_case_ids_observed"]
+    assert run["total_cases"] == 27 and run["passed_cases"] == exp_passed and run["failed_cases_count"] == exp_failed
+    assert list(run[diag_key].keys()) == run["failed_case_ids_observed"]
     assert "llm_client 단가표 기준 추정" in run["usage"]["cost_basis"]
-    assert run["usage"]["total_calls"] == 87
+    assert run["usage"]["total_calls"] == exp_calls
 
 
 def test_offline_r_prime_builder_supports_all_six_explanations_with_status_labels() -> None:
@@ -705,30 +714,6 @@ def test_offline_r_prime_builder_supports_all_six_explanations_with_status_label
         assert report.status_label == expected_labels[doc.metadata.approval_status]
         seen_statuses.add(doc.metadata.approval_status)
     assert seen_statuses == {ApprovalStatus.APPROVED, ApprovalStatus.UNAPPROVED, ApprovalStatus.REJECTED}
-
-
-def test_recorded_run2_json_integrity_and_excludes_secrets_and_raw_texts() -> None:
-    record_path = DEFAULT_EVAL_DIR / "recorded_runs_qna_eval_live_run2.json"
-    raw = record_path.read_text(encoding="utf-8")
-    for forbidden in ("OPENAI_API_KEY", "/Users/"):
-        assert forbidden not in raw
-    assert re.search(r"sk-[A-Za-z0-9]{20,}", raw) is None
-    assert ORCHESTRATOR_SYSTEM_PROMPT not in raw
-    dataset = load_qna_eval_dataset(DEFAULT_EVAL_DIR)
-    for case in dataset.cases:
-        assert case.context.user_query.strip() not in raw
-    for doc in dataset.explanations:
-        assert doc.text.strip() not in raw
-
-    data = json.loads(raw)
-    cfg, run = data["run_config"], data["live_run"]
-    assert cfg["pre_registered_before_execution"] is True
-    assert cfg["orchestrator_system_prompt_sha256"] == run["orchestrator_system_prompt_sha256"]
-    assert cfg["dataset_verification"]["expected_files_sha256"] == dict(dataset.manifest_sha256)
-    assert run["total_cases"] == 27 and run["passed_cases"] == 14 and run["failed_cases_count"] == 13
-    assert list(run["failed_case_violations_observed"].keys()) == run["failed_case_ids_observed"]
-    assert "llm_client 단가표 기준 추정" in run["usage"]["cost_basis"]
-    assert run["usage"]["total_calls"] == 87
 
 
 def test_format_report_summary_includes_run_diagnostics_without_raw_text() -> None:
