@@ -29,7 +29,7 @@ export function defaultAccount(aggregate: AggregateView): string {
 
 /** 조직별 금액(API-AG-01 organization_values)은 원장 × 월 × 계정 × 값 유형 행이다. 화면은 집계와 같은 추정 값을 쓴다. */
 export function orgEstimate(aggregate: AggregateView, ledgerId: string, month: string, account: string) {
-  return aggregate.organization_values?.find((v) => v.ledger_id === ledgerId && v.period_month === month && (v.account_key ?? '') === account
+  return aggregate.organization_values?.find((v) => v.ledger_id === ledgerId && formatMonth(v.period_month) === formatMonth(month) && (v.account_key ?? '') === account
     && (v.value_type ?? VALUE_TYPE.ESTIMATE) === VALUE_TYPE.ESTIMATE)?.approved_amount
 }
 

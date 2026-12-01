@@ -367,6 +367,16 @@ test('기준 버전 조회는 승인본만 보이고, 승인본이 없으면 없
   expect(await screen.findByText('승인된 버전이 없습니다')).toBeTruthy()
 })
 
+test('기준 버전 조회는 격자 위에 고른 시트의 버전 요약(연간 계획·누적 실적·전망)을 둔다', async () => {
+  renderApp('/baseline?ledger=led-a')
+
+  const summary = await screen.findByRole('region', { name: '버전 요약' })
+  for (const label of ['연간 계획', '누적 실적', '기준월 실적', '연간 전망(실적+추정)']) expect(within(summary).getByRole('group', { name: label })).toBeTruthy()
+  expect(within(within(summary).getByRole('group', { name: '연간 계획' })).getByText('760')).toBeTruthy()
+  // 목 데이터에는 실적 칸이 없어 누적 실적은 비어 있다고 알린다.
+  expect(within(within(summary).getByRole('group', { name: '누적 실적' })).getByText('실적 칸 없음')).toBeTruthy()
+})
+
 test('두 버전 비교는 항목·기간별 차이를 표로 보인다', async () => {
   const server = installMockServer()
   renderApp(`/ledgers/led-a/compare?left=${versionId(server, 'led-a', 1)}&right=${versionId(server, 'led-a', 3)}`, 'u-p1', server)
@@ -487,7 +497,52 @@ test('회차가 없으면 시나리오와 집계를 요청하지 않고 안내�
   }
 })
 
-test('시점이 다른 두 시나리오를 승인분과 Contingency로 나눠 비교한다', async () => {
+test('현재 상태를 매출 계정의 조직별 월 금액과 합계로 표시한다', async () => {
+  renderApp('/scenarios')
+
+  const table = within(await screen.findByRole('table', { name: '현재 조직별 금액' }))
+  expect(screen.getByLabelText('계정')).toHaveProperty('value', '제품매출')
+  expect(table.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['조직', '사용 버전', '2026-04', '2026-05'])
+  const cells = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((cell) => cell.textContent)
+  expect(cells('ORG-A')).toEqual(['v1', '1,000', '1,000'])
+  expect(cells('ORG-D')).toEqual(['—', '—', '—'])
+  expect(cells('조직 승인분 합계')).toEqual(['', '1,000', '1,000'])
+
+  select('계정', '외주용역비')
+  expect(cells('ORG-A')).toEqual(['v1', '100', '100'])
+  expect(cells('조직 승인분 합계')).toEqual(['', '640', '600'])
+})
+
+test('매출원가가 있어도 시나리오의 기본 계정은 매출로 고른다', async () => {
+  const original = api.aggregates
+  const spy = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => {
+    const aggregate = await original(id)
+    const costs = aggregate.values.filter((value) => value.account_key === '제품매출').map((value) => ({ ...value, account_key: '매출원가' }))
+    return { ...aggregate, values: [...aggregate.values, ...costs] }
+  })
+  try {
+    renderApp('/scenarios')
+
+    await screen.findByRole('option', { name: '매출원가' })
+    expect(screen.getByLabelText('계정')).toHaveProperty('value', '제품매출')
+  } finally {
+    spy.mockRestore()
+  }
+})
+
+test('저장 시나리오를 하나 고르면 저장 시점의 조직 금액과 사용 버전을 표시한다', async () => {
+  renderApp('/scenarios')
+  await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
+  select('계정', '외주용역비')
+  fireEvent.click(screen.getByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
+
+  const table = within(await screen.findByRole('table', { name: 'S1 11-07 시점(예시) 조직별 금액' }))
+  const organization = within(table.getByRole('rowheader', { name: 'ORG-C' }).closest('tr')!)
+  expect(organization.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['v1', '300', '300'])
+  expect(table.queryByRole('rowheader', { name: 'ORG-D' })).toBeNull()
+})
+
+test('시점이 다른 두 시나리오를 조직별 금액·승인분 합계·Contingency로 비교한다', async () => {
   renderApp('/scenarios')
   await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
   select('계정', '외주용역비')
@@ -495,10 +550,12 @@ test('시점이 다른 두 시나리오를 승인분과 Contingency로 나눠 �
   fireEvent.click(screen.getByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
   fireEvent.click(screen.getByLabelText('S2 11-08 시점(예시) 비교에 넣기'))
 
-  expect(await screen.findByText('+40')).toBeTruthy()
-  expect(screen.getByText('−5')).toBeTruthy()
-  expect(screen.getByText('+35')).toBeTruthy()
-  expect(screen.getByText(/ORG-A v1 · ORG-B v1 · ORG-C v1$/)).toBeTruthy()
+  const table = within(await screen.findByRole('table', { name: '두 시나리오 조직별 비교' }))
+  const row = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!)
+  expect(row('ORG-C').getAllByRole('cell').slice(0, 5).map((cell) => cell.textContent)).toEqual(['v1', 'v2', '300', '340', '+40'])
+  expect(row('조직 승인분 합계').getByText('+40')).toBeTruthy()
+  expect(row('Contingency').getByText('−5')).toBeTruthy()
+  expect(row('조정 후 전사 추정').getByText('+35')).toBeTruthy()
 })
 
 test('현재 상태를 시나리오로 저장하고, 같은 이름은 거절한다', async () => {

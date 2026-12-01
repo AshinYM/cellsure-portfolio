@@ -1,8 +1,8 @@
 import type { Aggregate } from '../api/schema'
 import { useSession } from '../app/session'
 import { Stat, Stats, MonthlyAmountChart, WaterfallChart } from '../components/viz'
-import { formatAmount, formatDelta, formatMonth } from '../domain/format'
-import { amountDifference, cumulativeAmounts, monthlyAmounts, waterfall, type MonthlyAmount } from '../domain/homeOverview'
+import { amountDifference, formatAmount, formatDelta, formatMonth } from '../domain/format'
+import { cumulativeAmounts, monthlyAmounts, waterfall, type MonthlyAmount } from '../domain/homeOverview'
 
 function OverviewStats({ months, month }: { months: MonthlyAmount[]; month: string }) {
   const current = months.find((entry) => entry.month === month)
