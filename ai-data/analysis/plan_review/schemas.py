@@ -1,4 +1,4 @@
-"""4.16.3(CELL-192) P3 `plan_review` 경계 스키마 (PR 1: Baseline).
+"""4.16.3(CELL-192) P3 `plan_review` 경계 스키마 (PR 1: Baseline, PR 2: Red Flags).
 
 규칙(`AGENTS.md` 3장 1번·4장):
 - 금액은 천원 `int`, 비율은 `Decimal`로만 둔다. 이 파일에는 `float`을 쓰지 않는다.
@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from decimal import Decimal
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
+
+from contracts import SheetType
 
 DEFAULT_SYNTHETIC_NOTICE = "합성 데이터 기반 개발용 결과이며 실제 현업 수치가 아닙니다."
 HORIZON_MONTHS = 12
@@ -29,6 +31,19 @@ class StrictPlanReviewModel(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
+class SyntheticMarkedModel(StrictPlanReviewModel):
+    """합성 데이터 표시: `is_synthetic_data=True`이면 안내문이 비어 있으면 안 된다."""
+
+    is_synthetic_data: StrictBool = True
+    synthetic_notice: str = DEFAULT_SYNTHETIC_NOTICE
+
+    @model_validator(mode="after")
+    def _check_synthetic_notice(self) -> SyntheticMarkedModel:
+        if self.is_synthetic_data and not self.synthetic_notice.strip():
+            raise ValueError("합성 데이터 결과에는 synthetic_notice가 필요합니다")
+        return self
+
+
 class MonthlyBaseline(StrictPlanReviewModel):
     """예측 월 1건: 예측값과 80%·95% 예측구간(천원, 0 이상)."""
 
@@ -41,7 +56,7 @@ class MonthlyBaseline(StrictPlanReviewModel):
     hi95: StrictInt
 
 
-class PlanBaselineResult(StrictPlanReviewModel):
+class PlanBaselineResult(SyntheticMarkedModel):
     """계획 적정성 Baseline 결과. 이탈 월은 달력 월(1~12) 정수 튜플이다."""
 
     model_type: PlanBaselineModel
@@ -57,13 +72,122 @@ class PlanBaselineResult(StrictPlanReviewModel):
     degenerate_band: StrictBool
     breach_80_months: tuple[CalendarMonth, ...]
     breach_95_months: tuple[CalendarMonth, ...]
-    is_synthetic_data: StrictBool = True
-    synthetic_notice: str = DEFAULT_SYNTHETIC_NOTICE
 
     @model_validator(mode="after")
-    def _check_invariants(self) -> PlanBaselineResult:
+    def _check_total(self) -> PlanBaselineResult:
         if self.baseline_total != sum(m.baseline for m in self.months):
             raise ValueError("baseline_total은 월별 예측값의 합이어야 합니다")
-        if self.is_synthetic_data and not self.synthetic_notice.strip():
-            raise ValueError("합성 데이터 결과에는 synthetic_notice가 필요합니다")
         return self
+
+
+# ---------------------------------------------------------------------------
+# PR 2: Red Flags
+# ---------------------------------------------------------------------------
+AlertStage = Literal["AMBER", "RED"]  # 발동한 단계만 담는다(`plan_thresholds.AlertLevel`의 NONE 제외)
+NonEmptyStr = Annotated[str, Field(min_length=1)]
+
+
+class RedFlagCode(str, Enum):
+    RF_01_REVENUE_SANDBAGGING = "RF-01_REVENUE_SANDBAGGING"
+    RF_02_OPEX_PADDING = "RF-02_OPEX_PADDING"
+    RF_03_HOCKEY_STICK = "RF-03_HOCKEY_STICK"  # gitleaks:allow (HOCKEY의 "KEY" 오탐, 비밀값 아님)
+    RF_04_PY_ONEOFF_NOT_STRIPPED = "RF-04_PY_ONEOFF_NOT_STRIPPED"
+    RF_05_CALENDAR_NOT_REFLECTED = "RF-05_CALENDAR_NOT_REFLECTED"
+    RF_06_DEC_BUDGET_FLUSH = "RF-06_DEC_BUDGET_FLUSH"
+    RF_07_JAN_CLIFF_RESET = "RF-07_JAN_CLIFF_RESET"
+    RF_08_OPEX_FRONTLOADED = "RF-08_OPEX_FRONTLOADED"
+    RF_09_REVENUE_VARCOST_DIVERGENCE = "RF-09_REVENUE_VARCOST_DIVERGENCE"
+
+
+class RedFlagMetric(str, Enum):
+    ANNUAL_GAP_RATE = "ANNUAL_GAP_RATE"  # (계획 − 기준선) / 기준선
+    BELOW_BAND80_MONTHS = "BELOW_BAND80_MONTHS"
+    BELOW_BAND95_MONTHS = "BELOW_BAND95_MONTHS"
+    ABOVE_BAND80_MONTHS = "ABOVE_BAND80_MONTHS"
+    ABOVE_BAND95_MONTHS = "ABOVE_BAND95_MONTHS"
+    Q4_SHARE_DELTA_PP = "Q4_SHARE_DELTA_PP"  # 계획 Q4 비중 − 전년 실적 Q4 비중(%p)
+    DEC_FLUSH_RATIO = "DEC_FLUSH_RATIO"  # 계획 12월 / 계획 1~11월 평균
+    JAN_CLIFF_RATIO = "JAN_CLIFF_RATIO"  # 계획 1월 / 직전 10~12월 실적 평균
+    YOY_GAP_PP = "YOY_GAP_PP"  # 비용 계정 YoY − 부서 매출 YoY(%p)
+    PRIOR_YEAR_ONE_OFF_AMOUNT = "PRIOR_YEAR_ONE_OFF_AMOUNT"  # 천원
+    STRIPPED_BASE = "STRIPPED_BASE"  # 전년 실적 합계 − 일회성(천원)
+    FLAT_PLAN_SHIFT_MONTHS = "FLAT_PLAN_SHIFT_MONTHS"  # 계획이 평탄한데 이동 월이 있음(값 = 이동 월 수)
+    UNADJUSTED_SHIFT_MONTHS = "UNADJUSTED_SHIFT_MONTHS"  # 비중이 전년과 0.1%p 미만 차이인 이동 월 수
+    OPEX_H1_SHARE = "OPEX_H1_SHARE"
+    REVENUE_H1_SHARE = "REVENUE_H1_SHARE"
+    REVENUE_YOY = "REVENUE_YOY"  # 부서 매출 (계획 − 전년 실적) / 전년 실적
+    ACCOUNT_YOY = "ACCOUNT_YOY"
+
+
+class NotEvaluatedReason(str, Enum):
+    INSUFFICIENT_HISTORY_6M = "INSUFFICIENT_HISTORY_6M"
+    INSUFFICIENT_HISTORY_12M = "INSUFFICIENT_HISTORY_12M"
+    NON_POSITIVE_DENOMINATOR = "NON_POSITIVE_DENOMINATOR"
+    DEGENERATE_BAND = "DEGENERATE_BAND"
+    MISSING_INPUT = "MISSING_INPUT"  # 전년 일회성 0, 변동비 계정 미지정
+    NO_REVENUE_ACCOUNT = "NO_REVENUE_ACCOUNT"
+    FIXED_COST_EXCLUDED = "FIXED_COST_EXCLUDED"  # RF-05: 고정비 OpEx는 평탄 배분이 정상이라 제외
+
+
+class PlanReviewAccount(StrictPlanReviewModel):
+    """계정 1개의 이력(`YYYY-MM`, 천원)과 계획 연도 1~12월 계획(천원).
+
+    is_variable_cost: 변동비 계정 표시(RF-05·09, PR 3 What-if 매출 연동). 호출부가 계정 마스터에서 주입한다.
+    prior_year_one_off_amount: 전년 `APPROVED` 소명 중 `ONE_OFF` OpEx 금액(>0)의 합(천원, RF-04·PR 3 `STRIP_ONEOFF`).
+    """
+
+    account_code: NonEmptyStr
+    account_name: NonEmptyStr
+    sheet_type: SheetType
+    history: tuple[tuple[YearMonthStr, StrictInt], ...]
+    plan_monthly: tuple[StrictInt, ...] = Field(min_length=HORIZON_MONTHS, max_length=HORIZON_MONTHS)
+    is_variable_cost: StrictBool = False
+    prior_year_one_off_amount: StrictInt = Field(default=0, ge=0)
+
+
+class RedFlagEvidence(StrictPlanReviewModel):
+    metric: RedFlagMetric
+    value: Decimal
+    level: AlertStage
+    months: tuple[CalendarMonth, ...] = ()  # 해당 월이 있는 지표(RF-05)만 채운다
+
+
+class RedFlagFinding(StrictPlanReviewModel):
+    """account_code가 None이면 부서 단위 발견(RF-08)이다."""
+
+    code: RedFlagCode
+    account_code: NonEmptyStr | None
+    level: AlertStage
+    evidence: tuple[RedFlagEvidence, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _check_level(self) -> RedFlagFinding:
+        top = "RED" if any(e.level == "RED" for e in self.evidence) else "AMBER"
+        if self.level != top:
+            raise ValueError("발견 단계는 근거 중 가장 높은 단계여야 합니다")
+        return self
+
+
+class RedFlagNotEvaluated(StrictPlanReviewModel):
+    """평가하지 못한 RF(일부 조건만 못 본 경우 포함). account_code가 None이면 부서 단위 사유다."""
+
+    code: RedFlagCode
+    account_code: NonEmptyStr | None
+    reason: NotEvaluatedReason
+
+
+class AccountRedFlagResult(StrictPlanReviewModel):
+    """baseline이 None이면 이력 6개월 미만으로 Baseline을 만들지 못한 계정이다."""
+
+    account_code: NonEmptyStr
+    sheet_type: SheetType
+    baseline: PlanBaselineResult | None
+    findings: tuple[RedFlagFinding, ...]
+
+
+class PlanRedFlagResult(SyntheticMarkedModel):
+    """계정별 결과, 전체 발견 목록(RED 먼저, 같은 단계는 코드·입력 순, 부서 단위 포함), 미평가 목록."""
+
+    accounts: tuple[AccountRedFlagResult, ...] = Field(min_length=1)
+    findings: tuple[RedFlagFinding, ...]
+    not_evaluated: tuple[RedFlagNotEvaluated, ...] = ()
