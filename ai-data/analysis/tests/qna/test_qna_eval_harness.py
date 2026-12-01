@@ -662,6 +662,8 @@ def test_format_usage_summary_outputs_metrics_only() -> None:
         ("recorded_runs_qna_eval_live_run1b.json", 15, 12, 87, "failed_case_violations_observed"),
         ("recorded_runs_qna_eval_live_run2.json", 14, 13, 87, "failed_case_violations_observed"),
         ("recorded_runs_qna_eval_live_run2b.json", 12, 15, 90, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run3a.json", 13, 14, 86, "failed_case_diagnostics_observed"),
+        ("recorded_runs_qna_eval_live_run3b.json", 14, 13, 88, "failed_case_diagnostics_observed"),
     ],
 )
 def test_recorded_subsequent_runs_integrity_and_excludes_secrets(
