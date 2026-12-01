@@ -99,6 +99,9 @@ spec:
             - configMapRef:
                 name: cellsure-ax-config
           env:
+            # Loopback-only MCP for the in-Pod agents. The shared AX_MCP_AUTH=oidc is for mcp-intranet.
+            - name: AX_MCP_AUTH
+              value: dev
             - name: CELLSURE_SERVICE_KEY
               valueFrom:
                 secretKeyRef:
