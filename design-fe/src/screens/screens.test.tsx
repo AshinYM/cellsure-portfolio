@@ -800,6 +800,19 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
   expect(await screen.findByText('정 담당자D1 · 부 담당자D2 · 부 신규 사용자1')).toBeTruthy()
 })
 
+test('경영기획을 고르면 담당 조직을 고를 수 없다', async () => {
+  renderApp('/users')
+  fireEvent.click(await screen.findByRole('button', { name: '신규 사용자1' }))
+
+  fireEvent.click(screen.getByRole('radio', { name: '경영기획' }))
+
+  expect(screen.getByLabelText('담당 조직 추가').matches(':disabled')).toBe(true)
+  expect(screen.getByText('경영기획은 전체 조직을 보므로 담당 조직을 지정하지 않습니다.')).toBeTruthy()
+
+  fireEvent.click(screen.getByLabelText('조직 담당자'))
+  expect(screen.getByLabelText('담당 조직 추가').matches(':disabled')).toBe(false)
+})
+
 test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진다', async () => {
   const server = renderApp('/users')
 
