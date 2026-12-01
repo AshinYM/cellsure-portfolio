@@ -365,6 +365,11 @@ def test_매출_계정이_없으면_부서_단위_RF를_미평가로_남긴다()
         assert _skipped(result, code, None) is NotEvaluatedReason.NO_REVENUE_ACCOUNT
 
 
+def test_비용_계정이_없으면_부서_단위_RF02_08_09_사유를_남기지_않는다():
+    result = evaluate_plan_red_flags([_account([101] * 12, history=TWO_YEARS_TAIL)])
+    assert [n for n in result.not_evaluated if n.account_code is None] == []
+
+
 def test_매출_이력이_12개월_미만이면_부서_매출_YoY를_미평가로_남긴다():
     result = evaluate_plan_red_flags([_account([101] * 12), _account([104] * 12, sheet=OPEX, history=TWO_YEARS_TAIL, code="O100")])
     assert _skipped(result, RedFlagCode.RF_02_OPEX_PADDING, None) is NotEvaluatedReason.INSUFFICIENT_HISTORY_12M

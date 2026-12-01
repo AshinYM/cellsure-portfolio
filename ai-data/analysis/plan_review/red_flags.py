@@ -387,9 +387,11 @@ def _varcost(account: PlanReviewAccount, history: list[int], plan: list[int], de
 def _department_flags(
     accounts: Sequence[PlanReviewAccount], department: _Department
 ) -> tuple[list[RedFlagFinding], list[RedFlagNotEvaluated]]:
+    if not any(a.sheet_type is OPEX for a in accounts):
+        return [], []  # 비용 계정이 없으면 RF-02 YoY·08·09는 대상이 아니라 사유도 남기지 않는다
     skipped: list[RedFlagNotEvaluated] = []
     reason = department.revenue_yoy_reason
-    if reason and any(a.sheet_type is OPEX for a in accounts):
+    if reason:
         skipped.append(_skip(RedFlagCode.RF_02_OPEX_PADDING, None, reason))
     varcost_reason = _varcost_department_reason(accounts, reason)
     if varcost_reason:
