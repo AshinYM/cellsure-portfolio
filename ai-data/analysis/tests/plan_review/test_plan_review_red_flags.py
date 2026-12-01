@@ -515,12 +515,29 @@ def test_RF10_근거가_모두_가정이면_부서_단위_AMBER로_발동한다(
     assert _skipped(result, RedFlagCode.RF_10_NO_FACT_BASIS, None) is None
 
 
+def test_RF10_중복된_가정_라벨도_문장_건수대로_집계한다():
+    result = evaluate_plan_red_flags(
+        [_account([100] * 12)],
+        basis_types=(BasisType.ASSUMPTION_DEMAND, BasisType.ASSUMPTION_DEMAND),
+    )
+    finding = _finding(result, RedFlagCode.RF_10_NO_FACT_BASIS, None)
+    assert finding is not None and finding.level == "AMBER"
+    assert _evidence(finding, RedFlagMetric.ASSUMPTION_BASIS_COUNT).value == Decimal(2)
+
+
 @pytest.mark.parametrize(
-    "fact",
-    [BasisType.FACT_CONTRACT, BasisType.FACT_FIXED_COST, BasisType.FACT_CALENDAR],
+    "bases",
+    [
+        (BasisType.FACT_CONTRACT, BasisType.ASSUMPTION_PRICE),
+        (BasisType.FACT_FIXED_COST, BasisType.ASSUMPTION_PRICE),
+        (BasisType.FACT_CALENDAR, BasisType.ASSUMPTION_PRICE),
+        (BasisType.ASSUMPTION_PRICE, BasisType.FACT_CONTRACT),
+        (BasisType.ASSUMPTION_PRICE, BasisType.FACT_FIXED_COST),
+        (BasisType.ASSUMPTION_PRICE, BasisType.FACT_CALENDAR),
+    ],
 )
-def test_RF10_확정사실_3종_중_하나라도_있으면_발동하지_않는다(fact):
-    result = evaluate_plan_red_flags([_account([100] * 12)], basis_types=(fact, BasisType.ASSUMPTION_PRICE))
+def test_RF10_확정사실_3종_중_하나라도_있으면_순서와_무관하게_발동하지_않는다(bases):
+    result = evaluate_plan_red_flags([_account([100] * 12)], basis_types=bases)
     assert _finding(result, RedFlagCode.RF_10_NO_FACT_BASIS, None) is None
     assert _skipped(result, RedFlagCode.RF_10_NO_FACT_BASIS, None) is None
 
