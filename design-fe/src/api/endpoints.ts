@@ -66,6 +66,7 @@ export const api = {
   saveAdjustments: (cycleId: string, input: S.AdjustmentInput) => post<S.Adjustment>(`/cycles/${id(cycleId)}/adjustments`, input),
   scenarios: (cycleId: string) => list<S.Scenario>('/scenarios', { collection_cycle_id: cycleId }),
   saveScenario: (input: S.ScenarioInput) => post<ScenarioDetail>('/scenarios', input),
+  scenario: (scenarioId: string) => get<ScenarioDetail>(`/scenarios/${id(scenarioId)}`),
   scenarioComparison: (left: string, right: string) => get<S.ScenarioDifference>('/scenario-comparisons', { left_scenario_id: left, right_scenario_id: right }),
   exportXlsx: (input: S.ExportInput) => download('POST', '/exports', { json: input }),
   consolidated: (cycleId: string) => get<S.ConsolidatedAggregate>('/consolidated-aggregates', { collection_cycle_id: cycleId }),
