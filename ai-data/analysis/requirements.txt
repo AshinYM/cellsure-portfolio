@@ -15,6 +15,7 @@ python-dotenv>=1.0.0
 
 # 수치 · 클러스터링 · 경량 한국 캘린더
 numpy>=2.0.0
+scipy>=1.14.0
 scikit-learn>=1.6.0
 holidays>=0.80
 

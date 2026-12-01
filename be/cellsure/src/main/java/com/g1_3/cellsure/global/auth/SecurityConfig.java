@@ -17,7 +17,10 @@ import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
 import com.g1_3.cellsure.domain.mobile.service.MobileAuthService;
@@ -45,13 +48,15 @@ public class SecurityConfig {
     /** 서블릿 컨테이너 기본 세션 쿠키 이름(application.yaml에서 바꾸지 않음). */
     static final String SESSION_COOKIE = "JSESSIONID";
     static final String[] HEALTH_PROBES = {"/actuator/health/readiness", "/actuator/health/liveness"};
+    /** Google이 세션의 계정으로 바로 넘기지 않고 계정 선택 화면을 띄운다(한 브라우저에서 역할 계정 전환, CELL-170). */
+    static final String GOOGLE_PROMPT = "select_account";
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, GoogleOidcUserService googleOidcUserService,
             JsonMapper jsonMapper, ObjectProvider<AppUserRepository> appUserRepository,
-            ObjectProvider<MobileAuthService> mobileAuthService,
+            ObjectProvider<MobileAuthService> mobileAuthService, ClientRegistrationRepository clientRegistrations,
             @Value("${cellsure.auth.dev-user-header:false}") boolean devUserHeader,
             @Value("${cellsure.auth.service-keys:}") String serviceKeys,
             @Value("${cellsure.auth.notification-services:}") String notificationServiceNames,
@@ -84,7 +89,8 @@ public class SecurityConfig {
                         // 명세 경로: GET /api/v1/auth/google, GET /api/v1/auth/google/callback
                         // loginPage를 지정해야 Spring 기본 /login 화면이 생기지 않는다.
                         .loginPage(AUTH_BASE + "/google")
-                        .authorizationEndpoint(endpoint -> endpoint.baseUri(AUTH_BASE))
+                        .authorizationEndpoint(endpoint -> endpoint.baseUri(AUTH_BASE)
+                                .authorizationRequestResolver(selectAccountResolver(clientRegistrations)))
                         .redirectionEndpoint(endpoint -> endpoint.baseUri(AUTH_BASE + "/*/callback"))
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
                         // 앱이 시작한 로그인이면 일회용 코드를 앱 딥링크로, 아니면 웹 FE로(CELL-216)
@@ -137,6 +143,14 @@ public class SecurityConfig {
         }
         http.addFilterBefore(new WebLoginRedirectFilter(), OAuth2AuthorizationRequestRedirectFilter.class);
         return http.build();
+    }
+
+    private static OAuth2AuthorizationRequestResolver selectAccountResolver(ClientRegistrationRepository clientRegistrations) {
+        DefaultOAuth2AuthorizationRequestResolver resolver =
+                new DefaultOAuth2AuthorizationRequestResolver(clientRegistrations, AUTH_BASE);
+        resolver.setAuthorizationRequestCustomizer(request ->
+                request.additionalParameters(params -> params.put("prompt", GOOGLE_PROMPT)));
+        return resolver;
     }
 
     private static void writeOk(HttpServletResponse response, JsonMapper jsonMapper) throws IOException {

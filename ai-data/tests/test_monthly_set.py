@@ -1,6 +1,7 @@
 """월별 연간 세트(S02) 12개월 체인 시험 (규칙 문서 4.9 SR-M16·M17). 엑셀·CSV 없이 dict만 쓴다."""
 import sys
 import unittest
+from copy import deepcopy
 from pathlib import Path
 
 AI_DATA = Path(__file__).resolve().parents[1]
@@ -97,11 +98,27 @@ class ChainTest(unittest.TestCase):
             declared = {(c["sheet"], c["i"], "26AE", c["month"]) for c in cur["changes"]}
             self.assertEqual(diff, declared, cur["month"])
 
-    def test_계획과_경계월_이전_실적은_바뀌지_않는다(self):
+    def test_모든_회신에서_마감_실적과_계획은_직전_파일과_같다(self):
         for prev, cur in zip(CHAIN, CHAIN[1:]):
-            k = cur["month"]
-            for c in cur["changes"]:
-                self.assertGreaterEqual(c["month"], k)
+            for sheet in LINES:
+                for i, (old, new) in enumerate(zip(prev["vals"][sheet], cur["vals"][sheet])):
+                    self.assertEqual(new["25A"], old["25A"], (cur["month"], sheet, i))
+                    self.assertEqual(new["26P"], old["26P"], (cur["month"], sheet, i))
+                    for month in range(1, cur["month"]):
+                        self.assertEqual(new["26AE"][month], old["26AE"][month], (cur["month"], sheet, i, month))
+
+    def test_마감_실적을_바꾸면_변경_목록에_있어도_거부한다(self):
+        prev, cur = CHAIN[7], deepcopy(CHAIN[8])
+        for month in (3, 6, 7, 8):
+            with self.subTest(month=month):
+                bad = deepcopy(cur)
+                old = prev["vals"]["rev"][0]["26AE"][month]
+                new = old + 30_000
+                bad["vals"]["rev"][0]["26AE"][month] = new
+                bad["changes"].append(dict(sheet="rev", i=0, month=month, kind="gap", prev=old, new=new))
+
+                with self.assertRaisesRegex(ValueError, "마감 실적"):
+                    ms.check_declared([prev, bad])
 
     def test_한_칸은_한_번만_바뀐다(self):
         seen = set()
@@ -219,6 +236,24 @@ class GapTruthTest(unittest.TestCase):
         declared = {(c["sheet"], c["i"], c["month"]) for c in step["changes"] if c["kind"] != "agg"}
         prev_rows = {(r["sheet"], r["i"], r["m"]) for r in self.truth(4) if r["pair"] == "prev"}
         self.assertEqual(prev_rows, declared)
+
+    def test_승인본_대비는_새로_확정되는_월과_이후_추정_월을_구분한다(self):
+        for k in range(2, 13):
+            rows = [r for r in self.truth(k) if r["pair"] == "prev"]
+            act = [r["m"] for r in rows if r["gap_type"] == "ACT_EST"]
+            est = [r["m"] for r in rows if r["gap_type"] == "EST_EST"]
+            self.assertEqual(set(act), {k})
+            self.assertEqual(len(est), 6 if k < 12 else 0)
+            self.assertTrue(all(month > k for month in est))
+
+    def test_이미_마감된_실적은_계획_대비_행에만_나온다(self):
+        prev, cur = CHAIN[7], deepcopy(CHAIN[8])
+        cur["vals"]["rev"][0]["26AE"][8] += 100_000
+
+        truth = ms.gap_truth(cur, prev, set(), LINES, plan_value, PROFILE)
+
+        rows = [r for r in truth if (r["sheet"], r["i"], r["m"]) == ("rev", 0, 8)]
+        self.assertEqual([(r["pair"], r["gap_type"], r["compare"]) for r in rows], [("plan", "PLAN", "ACT")])
 
     def test_대조군_행은_갭이_아니다(self):
         for k in (2, 7, 12):

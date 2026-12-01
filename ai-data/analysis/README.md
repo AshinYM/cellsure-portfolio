@@ -78,7 +78,7 @@ ai-data/analysis/
 ├── amount_parser.py          # [담당 A] 공용 금액·비율 표현 파서 (F5·QnA 공용: extract_amounts·extract_percent_mentions)
 ├── gates.py                  # [담당 B] P2 공용 순수 함수: K-IFRS 전월 추정 역분개·정산 어휘 게이트
 ├── qna/                      # [공동] 4.6.6 대화형 QnA (schemas 공동 / tools·auth_filter A / verifier·orchestrator B)
-├── reconcile/                # [P2 소명 검증] amount_reconciler.py(담당 A, 정산기) · amount_parser.py(호환 재노출) · masking/labeling(담당 B, #449 예정)
+├── reconcile/                # [P2 소명 검증] amount_reconciler.py(담당 A, 정산기) · amount_parser.py(호환 재노출) · masking/labeling/defect_detector.py(담당 B)
 ├── audit/                    # [담당 B] P2 F6 과거 이력 대조 감사 (공개 함수 audit_explanation)
 └── tests/                    # [공동] pytest 기반 100% Mock 자동 테스트 (수치 환각 0% 검증)
 ```

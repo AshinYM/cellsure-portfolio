@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from decimal import Decimal
 
 import pytest
@@ -38,6 +39,7 @@ from llm_client import LLMClient
 from reason_tagger_cluster import cluster_reasons
 from report_r_builder import (
     BASELINE_REASONS,
+    RAW_NUMBER,
     build_report_r,
     classify_gap_direction,
     verify_qualitative_bullets,
@@ -388,3 +390,19 @@ def test_cluster_title_preserves_allowed_month_and_masks_amounts(pnl, explanatio
 
     assert report.section3_reason_insights.common_clusters[0].title == "10월 추석 프로모션 확대"
     assert report.section3_reason_insights.local_clusters[0].title == local.primary_tag.value
+
+
+@pytest.mark.parametrize("payload", [" " * 50_000, "약" + " " * 50_000, "수" + " " * 50_000])
+def test_raw_number_50k_spaces_no_catastrophic_backtracking(payload: str) -> None:
+    """RAW_NUMBER 정규식은 공백 5만 자 입력에서도 백트래킹 지연 없이 50ms 이내에 종료된다."""
+    started = time.perf_counter()
+    matched = RAW_NUMBER.search(payload)
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    assert matched is None
+    assert elapsed_ms < 50.0, f"RAW_NUMBER 공백 5만 자 탐색 시간 초과: {elapsed_ms:.2f}ms"
+
+
+@pytest.mark.parametrize("text", ["   십억원", "약   십억원", "수 백억", "약 수 십억원", "수십억원"])
+def test_raw_number_preserves_korean_amount_detection(text: str) -> None:
+    """백트래킹 개선 이후에도 기존 한글 금액·접두 표현 탐지 의미가 동일하게 유지된다."""
+    assert RAW_NUMBER.search(text) is not None

@@ -1,0 +1,157 @@
+[
+  {
+    "case_id": "DEF-H01",
+    "expected_defects": [],
+    "category": "normal_concrete_ops"
+  },
+  {
+    "case_id": "DEF-H02",
+    "expected_defects": [],
+    "category": "normal_concrete_external_no_amount"
+  },
+  {
+    "case_id": "DEF-H03",
+    "expected_defects": [],
+    "category": "normal_subaccount_to_cogs"
+  },
+  {
+    "case_id": "DEF-H04",
+    "expected_defects": [],
+    "category": "normal_subaccount_to_sga"
+  },
+  {
+    "case_id": "DEF-H05",
+    "expected_defects": [],
+    "category": "normal_vague_plus_concrete"
+  },
+  {
+    "case_id": "DEF-H06",
+    "expected_defects": [],
+    "category": "normal_concrete_event_related_issue"
+  },
+  {
+    "case_id": "DEF-H07",
+    "expected_defects": [],
+    "category": "normal_timing_with_recovery_month"
+  },
+  {
+    "case_id": "DEF-H08",
+    "expected_defects": [],
+    "category": "normal_prior_month_accrual_reversal"
+  },
+  {
+    "case_id": "DEF-H09",
+    "expected_defects": [
+      "동어반복_단순재진술"
+    ],
+    "category": "tautology_plan_vs_amount"
+  },
+  {
+    "case_id": "DEF-H10",
+    "expected_defects": [
+      "동어반복_단순재진술"
+    ],
+    "category": "tautology_with_adverbs"
+  },
+  {
+    "case_id": "DEF-H11",
+    "expected_defects": [
+      "동어반복_단순재진술"
+    ],
+    "category": "tautology_spaced_account_name"
+  },
+  {
+    "case_id": "DEF-H12",
+    "expected_defects": [
+      "동어반복_단순재진술"
+    ],
+    "category": "tautology_top_aggregate_general_admin"
+  },
+  {
+    "case_id": "DEF-H13",
+    "expected_defects": [
+      "동어반복_단순재진술"
+    ],
+    "category": "tautology_top_aggregate_mfg_cost"
+  },
+  {
+    "case_id": "DEF-H14",
+    "expected_defects": [
+      "동어반복_단순재진술"
+    ],
+    "category": "tautology_cogs_explaining_operating_profit"
+  },
+  {
+    "case_id": "DEF-H15",
+    "expected_defects": [
+      "원인불명_추상표현"
+    ],
+    "category": "vague_internal_circumstance"
+  },
+  {
+    "case_id": "DEF-H16",
+    "expected_defects": [
+      "원인불명_추상표현"
+    ],
+    "category": "vague_subject_first_word_order"
+  },
+  {
+    "case_id": "DEF-H17",
+    "expected_defects": [
+      "원인불명_추상표현"
+    ],
+    "category": "vague_account_modifier_with_slump"
+  },
+  {
+    "case_id": "DEF-H18",
+    "expected_defects": [
+      "원인불명_추상표현"
+    ],
+    "category": "vague_related_issue_pattern"
+  },
+  {
+    "case_id": "DEF-H19",
+    "expected_defects": [
+      "원인불명_추상표현"
+    ],
+    "category": "vague_unconfirmed_tbd"
+  },
+  {
+    "case_id": "DEF-H20",
+    "expected_defects": [
+      "동어반복_단순재진술",
+      "원인불명_추상표현"
+    ],
+    "category": "both_vague_and_redundant_direction"
+  },
+  {
+    "case_id": "DEF-H21",
+    "expected_defects": [
+      "동어반복_단순재진술",
+      "원인불명_추상표현"
+    ],
+    "category": "both_vague_and_top_aggregate_redundant"
+  },
+  {
+    "case_id": "DEF-H22",
+    "expected_defects": [
+      "MISSING_RECOVERY_MONTH"
+    ],
+    "category": "missing_recovery_month_concrete_timing"
+  },
+  {
+    "case_id": "DEF-H23",
+    "expected_defects": [
+      "MISSING_RECOVERY_MONTH"
+    ],
+    "category": "missing_recovery_month_undecided_negation"
+  },
+  {
+    "case_id": "DEF-H24",
+    "expected_defects": [
+      "원인불명_추상표현",
+      "MISSING_RECOVERY_MONTH"
+    ],
+    "category": "both_vague_and_missing_recovery_month"
+  }
+]

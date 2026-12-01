@@ -5,6 +5,7 @@ MANIFEST 해시 일치 확인과 `tmp_path` 합성 픽스처·Mock LLMClient로�
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 from pathlib import Path
@@ -18,7 +19,7 @@ from pydantic import BaseModel, ValidationError
 import eval_p2_f5_holdout as scorer
 from eval_p1_models import parse_sha256_manifest
 from llm_client import LLMBudgetExceeded, LLMClient
-from reconcile.labeling import LabelingProtocolError, prompt_and_fewshot_sha256
+from reconcile import LabelingProtocolError, prompt_and_fewshot_sha256
 
 EOK = 100_000
 
@@ -419,13 +420,33 @@ def test_llm_client_미주입_경로에서_기본_생성_클라이언트의_max_
     def _fake_llm_ctor(*, llm_model: str | None = None, max_calls: int | None = None, **kwargs: Any) -> LLMClient:
         captured["llm_model"] = llm_model
         captured["max_calls"] = max_calls
-        return LLMClient(use_mock=True, max_calls=max_calls, max_retries=2)
+        client = LLMClient(use_mock=True, max_calls=max_calls, max_retries=2)
+        orig_check = client.check_dry_run
+
+        def _spy_check(input_count: int, expected_calls: int, *, confirm_over_threshold: bool = False) -> dict[str, int | bool]:
+            captured["check_dry_run"] = (input_count, expected_calls, confirm_over_threshold)
+            return orig_check(input_count, expected_calls, confirm_over_threshold=confirm_over_threshold)
+
+        monkeypatch.setattr(client, "check_dry_run", _spy_check)
+        return client
 
     monkeypatch.setattr(scorer, "LLMClient", _fake_llm_ctor)
     report = scorer.evaluate_holdout(tmp_path, expected_sha256=hashes, execute=True, llm_client=None)
     assert captured["max_calls"] == 54
+    assert captured["check_dry_run"] == (1, 3, True)
     assert report["accuracy"] == "1/1"
     assert report["usage"]["calls"] == 0
+
+
+def test_채점기는_reconcile_내부_서브모듈을_직접_임포트하지_않는다() -> None:
+    src = Path(scorer.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            assert not node.module.startswith("reconcile."), node.module
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                assert not alias.name.startswith("reconcile."), alias.name
 
 
 def test_해시_불일치나_case_id_순서_및_건수_불일치는_즉시_거부한다(tmp_path: Path) -> None:
@@ -466,3 +487,42 @@ def test_CLI_기본_드라이런이_JSON_요약을_출력한다(
     assert payload["hash_verified"] is True
     assert payload["cases_count"] == 1
     assert payload["prompt_sha256_matches"] is True
+
+
+def test_기록된_F5_확인세트_1회_실행_결과_JSON의_무결성을_검증한다() -> None:
+    record_path = Path(__file__).resolve().parents[1] / "mock_data" / "p2_f5_eval" / "recorded_runs_f5_holdout.json"
+    raw = record_path.read_text(encoding="utf-8")
+    data = json.loads(raw)
+
+    pre = data["pre_registration"]
+    run = data["holdout_run"]
+    summary = data["result_summary"]
+
+    assert pre["execution_commit"] == "8311d94fa6d1b4ce30318c8de144a0aa1a0478e3"
+    assert pre["labeling_prompt_sha256"] == scorer.EXPECTED_LABELING_PROMPT_SHA256
+    assert pre["holdout_verification"]["expected_files_sha256"] == scorer.HOLDOUT_EXPECTED_SHA256
+    assert (
+        pre["holdout_verification"]["post_consumption_inspection"]
+        == "담당 B는 1회 소진 후 원인 분석을 위해 F5-H16 1건(문장·정답)만 열람했고, labeling.py 수정은 이 열람 후에 이뤄짐"
+    )
+    assert pre["limitation_note"] == scorer.LIMITATION_NOTE
+    assert pre["pass_criteria"] == "사전 고정 합격 기준 없음"
+
+    assert run["mode"] == "execute"
+    assert run["hash_verified"] is True
+    assert run["prompt_sha256_matches"] is True
+    assert run["aborted_reason"] is None
+    assert run["accuracy"] == "17/18"
+    assert run["llm_calls_zero_ok"] == "1/1"
+    assert run["leaf_count_exact_match"] == "17/18"
+    assert run["subtotal_count_exact_match"] == "18/18"
+    assert len(run["failed_cases"]) == 1
+    assert run["failed_cases"][0]["case_id"] == "F5-H16"
+    assert run["usage"]["calls"] == 17
+    assert run["usage"]["estimated_cost_usd"] == "0.118673"
+
+    assert summary["accuracy_label"] == "17/18 (사전 고정 합격 기준 없음)"
+    assert summary["holdout_consumed"] is True
+    assert summary["reverification_limitation"] == "H16 원인 수정 후 확인 세트 미재검증(개발 테스트로만 확인)"
+    assert "F5-H16" in summary["failed_case_notes"]
+    assert "OPENAI_API_KEY" not in raw and "sk-" not in raw
