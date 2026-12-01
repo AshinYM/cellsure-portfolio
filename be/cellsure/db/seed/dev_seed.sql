@@ -17,11 +17,11 @@
 -- (11/16 시험 DB 확인). 사업부코드는 현업 코드라 이 파일·git에 적지 않는다(AI/Data 전달 11/16, docs/security.md).
 -- psql 변수 org_a~org_e로 넘기고, 넘기지 않으면 자리표시 ORG-A~ORG-E를 쓴다. 코드는 git에서 빠지는
 -- db/seed/.env.org-keys.psql(.gitignore의 .env.*)에 \set org_a <코드> 다섯 줄로 두고 이 파일보다 먼저 읽힌다.
--- 조직 이름도 선택 변수 org_a_name~org_e_name으로 넘기고(없으면 '조직A'~'조직E'), git에서 빠지는
+-- 조직 이름도 선택 변수 org_a_name~org_e_name으로 넘기고, git에서 빠지는
 -- db/seed/.env.org-names.psql(.gitignore의 .env.*)에 \set org_a_name '<이름>' 다섯 줄로 두고 함께 읽힌다:
 --   psql ... -f db/seed/.env.org-keys.psql -f db/seed/.env.org-names.psql -f db/seed/dev_seed.sql
--- 자리표시로 이미 넣은 DB에 다시 실행하면 자리표시 키를 넘긴 코드로 바꾸고, 이미 등록된 조직의 이름이 다르면
--- organization_name과 '<옛 조직명> 첨부1 2026' 형식의 원장 이름을 새 이름으로 맞춘다(재실행 안전, 신규 행 0).
+-- 이미 등록된 조직의 키와 이름은 명시한 값으로 바꾼다. 원장 이름이 '<옛 조직명> 첨부1 2026' 형식이면 함께 맞춘다.
+-- 이름을 생략하면 새 조직에만 '조직A'~'조직E'를 쓴다.
 --
 -- 열린 회차는 open_month 하나다(기본 2026-09-01). FE는 열린 회차 가운데 가장 늦은 것을
 -- 지금 회차로 보므로(D-14 전 잠정) 12개를 다 열면 빈 12월 회차가 보인다. 닫힌 회차의 제출 대상으로는
@@ -34,11 +34,11 @@
 \if :{?org_c} \else \set org_c ORG-C \endif
 \if :{?org_d} \else \set org_d ORG-D \endif
 \if :{?org_e} \else \set org_e ORG-E \endif
-\if :{?org_a_name} \else \set org_a_name 조직A \endif
-\if :{?org_b_name} \else \set org_b_name 조직B \endif
-\if :{?org_c_name} \else \set org_c_name 조직C \endif
-\if :{?org_d_name} \else \set org_d_name 조직D \endif
-\if :{?org_e_name} \else \set org_e_name 조직E \endif
+\if :{?org_a_name} \else \set org_a_name '' \endif
+\if :{?org_b_name} \else \set org_b_name '' \endif
+\if :{?org_c_name} \else \set org_c_name '' \endif
+\if :{?org_d_name} \else \set org_d_name '' \endif
+\if :{?org_e_name} \else \set org_e_name '' \endif
 
 BEGIN;
 
@@ -53,18 +53,13 @@ VALUES ('dev-planner-1', 'planner1@example.com', '경영기획 1', 'PLANNER'),
 ON CONFLICT (app_user_oauth_subject) DO NOTHING;
 
 CREATE TEMP TABLE dev_orgs ON COMMIT DROP AS
-SELECT n.placeholder, d.org_key, d.org_kind, n.org_name
-FROM (VALUES (:'org_a', 'TEAM', '조직A'),
-             (:'org_b', 'TEAM', '조직B'),
-             (:'org_c', 'TEAM', '조직C'),
-             (:'org_d', 'TEAM', '조직D'),
-             (:'org_e', 'TEAM', '조직E')) AS d(org_key, org_kind, default_name)
-JOIN (VALUES ('ORG-A', '조직A', :'org_a_name'),
-             ('ORG-B', '조직B', :'org_b_name'),
-             ('ORG-C', '조직C', :'org_c_name'),
-             ('ORG-D', '조직D', :'org_d_name'),
-             ('ORG-E', '조직E', :'org_e_name')) AS n(placeholder, default_name, org_name)
-  ON n.default_name = d.default_name;
+SELECT *
+FROM (VALUES ('ORG-A', :'org_a', '조직A', NULLIF(:'org_a_name', '')),
+             ('ORG-B', :'org_b', '조직B', NULLIF(:'org_b_name', '')),
+             ('ORG-C', :'org_c', '조직C', NULLIF(:'org_c_name', '')),
+             ('ORG-D', :'org_d', '조직D', NULLIF(:'org_d_name', '')),
+             ('ORG-E', :'org_e', '조직E', NULLIF(:'org_e_name', '')))
+     AS m(placeholder, org_key, default_name, org_name);
 
 UPDATE organizations o
 SET organization_key = m.org_key, organization_updated_at = now(),
@@ -93,7 +88,7 @@ FROM dev_orgs m
 WHERE o.organization_key = m.org_key AND o.organization_name <> m.org_name;
 
 INSERT INTO organizations (organization_key, organization_kind, organization_name)
-SELECT org_key, org_kind, org_name FROM dev_orgs
+SELECT org_key, 'TEAM', COALESCE(org_name, default_name) FROM dev_orgs
 ON CONFLICT (organization_key) DO NOTHING;
 
 INSERT INTO organization_members (organization_id, app_user_id, organization_member_responsibility)
