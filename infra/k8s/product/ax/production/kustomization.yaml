@@ -8,3 +8,5 @@ resources:
 replicas:
   - name: cellsure-ax
     count: 1
+patches:
+  - path: campus-config.yaml
