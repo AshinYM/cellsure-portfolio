@@ -118,6 +118,7 @@
 4. **P2 평가 세트 (구현자 미열람 원칙):**
    - 개발 세트는 각자 자기 기능용으로 만듭니다: 담당 A → `mock_data/p2_f5_eval/`, 담당 B → `mock_data/p2_f6_eval/`.
    - 확인 세트는 상대 기능용으로 만들어 줍니다: 담당 A → `mock_data/p2_f6_eval_holdout/`·`mock_data/p2_defect_eval_holdout/`, 담당 B → `mock_data/p2_f5_eval_holdout/` (각각 `MANIFEST.sha256` 포함).
+   - P3 근거 유형 분류(`plan_review/basis_classifier.py`, 담당 A)의 확인 세트는 담당 B가 `mock_data/p3_basis_eval_holdout/`(`MANIFEST.sha256` 포함)에 만듭니다. 판정 기준(12/1 A·B 합의): 문장 1개 → `BasisType` 7종 중 1개("분류 불가" 없음), 체결·확정·고시 완료·기집행 = FACT, 예정·전망·목표·가정 = ASSUMPTION, 세부 유형은 문장이 기대는 전제 기준으로 `docs/research/04` §2.1 정의를 따릅니다.
    - 구현자는 자기 기능의 확인 세트 내용을 열지 않고 해시만 확인합니다. 확인 세트는 사전 고정 후 1회만 실행합니다.
    - F5는 담당 B도 `masking.py`·`labeling.py`를 구현하므로 F5 확인 세트(B 제작)는 완전 미열람이 아닙니다. 담당 B는 확인 세트를 해시 고정 후 수정하지 않고, 확인 세트 문장을 프롬프트·Few-shot에 쓰지 않습니다.
    - 라벨링 프롬프트·Few-shot의 SHA-256을 확인 세트 실행 전에 실행 기록에 남기며, 결과를 본 뒤 고치면 새 실행으로 구분합니다.
