@@ -123,3 +123,12 @@ test('이름 상자에 없는 주소를 치면 알리고 원래 칸을 지킨다
   fireEvent.keyDown(nameBox(), { key: 'Escape' })
   expect(nameBox().value).toBe('B1')
 })
+
+test('앞쪽 글자 열은 틀 고정으로 가로 스크롤에도 남는다', () => {
+  render(<Sheet />)
+  const label = screen.getByRole('gridcell', { name: /^A1 / })
+  expect(label.classList.contains('frozen')).toBe(true)
+  expect(label.style.left).toBe('44px')
+  expect(screen.getByRole('columnheader', { name: 'A' }).classList.contains('frozen')).toBe(true)
+  expect(cell('B1').classList.contains('frozen')).toBe(false)
+})

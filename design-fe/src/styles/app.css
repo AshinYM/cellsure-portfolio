@@ -720,3 +720,7 @@ table.data td.wrap.muted { min-width: 120px; }
   .gaps tbody td[data-label] { min-width: 0; padding: 6px 12px; border: 0; text-align: start; white-space: normal; }
   .gaps tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: var(--fs-1); }
 }
+/* 틀 고정: 앞쪽 글자 열은 가로 스크롤에도 남고, 마지막 고정 열 오른쪽에 경계선을 둔다 */
+.grid td.frozen { position: sticky; z-index: 1; }
+.grid thead th.frozen { z-index: 3; }
+.grid .frozen-edge { box-shadow: 1px 0 0 var(--line-strong), 4px 0 6px -4px rgb(0 0 0 / 0.18); }

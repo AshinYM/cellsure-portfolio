@@ -2,13 +2,27 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import type { Sheet } from '../api/schema'
 import { formatAmount, spokenAmount } from '../domain/format'
 import { parseAddress, rectangle, tabStopOf, visibleRange, type CellMarks, type GridCellView, type GridModel } from '../domain/grid'
-import { jumpTarget, resolveNameBox, selectionStats, toTsv } from '../domain/sheet'
+import { frozenColumnCount, jumpTarget, resolveNameBox, selectionStats, toTsv } from '../domain/sheet'
 import { useSheetRange, type SheetRange } from './useSheetRange'
 
 const ROW_HEIGHT = 28
 const ROW_NUMBER_WIDTH = 44
 const FALLBACK_VIEWPORT = 560
 const NO_MARKS: CellMarks = {}
+/** 틀 고정으로 붙잡아 둘 앞쪽 글자 열의 최대 너비(px)와, 격자 너비 대비 최대 비율 */
+const FROZEN_MAX_WIDTH = 360
+const FROZEN_MAX_RATIO = 0.4
+
+/** 틀 고정 열의 왼쪽 위치(행 번호 열 바로 뒤부터). 고정하지 않는 열은 undefined */
+type Frozen = { count: number; left: (columnIndex: number) => number | undefined }
+
+/** 좁은 화면에서는 고정 열이 스크롤할 자리를 다 먹지 않게 격자 너비의 비율로도 막는다. 너비를 모르면(측정 전) 고정 한도만 쓴다. */
+function frozenOf(model: GridModel, widths: readonly number[], viewportWidth: number): Frozen {
+  const limit = viewportWidth > 0 ? Math.min(FROZEN_MAX_WIDTH, viewportWidth * FROZEN_MAX_RATIO) : FROZEN_MAX_WIDTH
+  const count = frozenColumnCount(model, widths, limit)
+  const lefts = widths.slice(0, count + 1).map((_, index) => widths.slice(0, index + 1).reduce((sum, width) => sum + width, 0))
+  return { count, left: (columnIndex) => (columnIndex < count ? lefts[columnIndex] : undefined) }
+}
 
 /** 가상 스크롤이나 셀 표식 변경이 열 너비를 바꾸지 않도록 시트 전체에서 한 번 계산한다. */
 function columnWidths(model: GridModel) {
@@ -106,17 +120,23 @@ function useMultiSelect(model: GridModel, multiSelect: GridMultiSelect | undefin
   return { enabled, toggle, press, dragOver, clear, isSelected: (address: string) => enabled && multiSelect.selected.has(address), selectedCells: () => (enabled ? multiSelect.selected : new Set<string>()) }
 }
 
-function GridHead({ model, activeColumns }: { model: GridModel; activeColumns: ReadonlySet<string> }) {
+function GridHead({ model, activeColumns, frozen }: { model: GridModel; activeColumns: ReadonlySet<string>; frozen: Frozen }) {
+  const headClass = (column: string, index: number) => [activeColumns.has(column) && 'active', index < frozen.count && 'frozen', index === frozen.count - 1 && 'frozen-edge'].filter(Boolean).join(' ') || undefined
   return (
     <thead>
       <tr aria-rowindex={1}>
         <th className="corner" style={{ top: 0 }} aria-hidden="true" />
-        {model.columns.map((column) => <th key={column} scope="col" className={activeColumns.has(column) ? 'active' : undefined} style={{ top: 0 }}>{column}</th>)}
+        {model.columns.map((column, index) => <th key={column} scope="col" className={headClass(column, index)} style={{ top: 0, left: frozen.left(index) }}>{column}</th>)}
       </tr>
       {model.headerRows.map((headerRow, index) => (
         <tr key={index} aria-rowindex={index + 2}>
           <th className="corner" style={{ top: (index + 1) * ROW_HEIGHT }} aria-hidden="true" />
-          {headerRow.map((header, position) => <th key={position} colSpan={header.span ?? 1} style={{ top: (index + 1) * ROW_HEIGHT }}>{header.label}</th>)}
+          {headerRow.map((header, position) => {
+            // 머리글 칸이 시작하는 열 번호. 한 칸짜리가 고정 열 안에 있으면 함께 고정한다.
+            const start = headerRow.slice(0, position).reduce((sum, h) => sum + (h.span ?? 1), 0)
+            const left = (header.span ?? 1) === 1 ? frozen.left(start) : undefined
+            return <th key={position} colSpan={header.span ?? 1} className={left != null ? 'frozen' : undefined} style={{ top: (index + 1) * ROW_HEIGHT, left }}>{header.label}</th>
+          })}
         </tr>
       ))}
     </thead>
@@ -137,15 +157,18 @@ type CellHandlers = {
   onKeyDown: (event: KeyboardEvent, address: string) => void
 }
 
-type CellProps = { cell: GridCellView; marks: CellMarks; state: CellState; handlers: CellHandlers }
+type CellProps = { cell: GridCellView; marks: CellMarks; state: CellState; handlers: CellHandlers; frozenLeft?: number; isFrozenEdge?: boolean }
 
-function GridCell({ cell, marks, state: { isSelected, isCursor, isTabStop, inRange }, handlers: { onMouseDown, onMouseEnter, onFocus, onKeyDown } }: CellProps) {
+function GridCell({ cell, marks, state: { isSelected, isCursor, isTabStop, inRange }, handlers: { onMouseDown, onMouseEnter, onFocus, onKeyDown }, frozenLeft, isFrozenEdge }: CellProps) {
+  const base = cellClass(cell, marks, isCursor, inRange)
+  const className = frozenLeft == null ? base : [base, 'frozen', isFrozenEdge && 'frozen-edge'].filter(Boolean).join(' ')
   const words = markWords(marks)
   return (
     <td
       role={cell.rowLabel ? 'rowheader' : 'gridcell'}
       data-address={cell.address}
-      className={cellClass(cell, marks, isCursor, inRange)}
+      className={className}
+      style={frozenLeft == null ? undefined : { left: frozenLeft }}
       aria-selected={isSelected}
       aria-label={cell.rowLabel ? cell.text : `${cell.address} ${cell.text ? spokenAmount(cell.text) : '빈 칸'}${words ? ', ' + words : ''}`}
       tabIndex={isTabStop ? 0 : -1}
@@ -179,13 +202,19 @@ function revealOffset(start: number, size: number, offset: number, visibleSize: 
 /** 고정 머리글과 행 번호를 제외한 영역에 셀이 보이도록 스크롤한다. */
 function useViewport(model: GridModel, widths: readonly number[]) {
   const scroller = useRef<HTMLDivElement>(null)
+  // 틀 고정 열 수는 너비를 잰 뒤 Grid가 정하므로 그려진 값을 ref로 받아 스크롤에 쓴다.
+  const frozenCount = useRef(0)
   const [scrollTop, setScrollTop] = useState(0)
   const [height, setHeight] = useState(FALLBACK_VIEWPORT)
+  const [width, setWidth] = useState(0)
 
   useLayoutEffect(() => {
     const element = scroller.current
     if (!element || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => setHeight(element.clientHeight || FALLBACK_VIEWPORT))
+    const observer = new ResizeObserver(() => {
+      setHeight(element.clientHeight || FALLBACK_VIEWPORT)
+      setWidth(element.clientWidth)
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
@@ -205,14 +234,17 @@ function useViewport(model: GridModel, widths: readonly number[]) {
       setScrollTop(element.scrollTop)
     }
 
-    // 첫 번째 너비는 가로 스크롤에도 남는 행 번호다.
-    const left = widths.slice(1, columnIndex + 1).reduce((sum, width) => sum + width, 0)
-    const visibleWidth = element.clientWidth - widths[0]
+    // 첫 번째 너비는 가로 스크롤에도 남는 행 번호, 그 뒤 frozenCount개는 틀 고정 열이다. 고정 열은 늘 보이니 옮기지 않는다.
+    const frozen = frozenCount.current
+    if (columnIndex < frozen) return
+    const frozenWidth = widths.slice(1, frozen + 1).reduce((sum, w) => sum + w, 0)
+    const left = widths.slice(1, columnIndex + 1).reduce((sum, width) => sum + width, 0) - frozenWidth
+    const visibleWidth = element.clientWidth - widths[0] - frozenWidth
     const nextLeft = revealOffset(left, widths[columnIndex + 1], element.scrollLeft, visibleWidth)
     if (nextLeft !== element.scrollLeft) element.scrollLeft = nextLeft
   }
   const pageRows = Math.max(1, Math.floor((height - (model.headerRows.length + 1) * ROW_HEIGHT) / ROW_HEIGHT))
-  return { scroller, scrollTop, setScrollTop, range: visibleRange(scrollTop, height, ROW_HEIGHT, model.rows.length), scrollToCell, pageRows }
+  return { scroller, scrollTop, setScrollTop, range: visibleRange(scrollTop, height, ROW_HEIGHT, model.rows.length), scrollToCell, pageRows, width, frozenCount }
 }
 
 type NavigationInput = {
@@ -370,18 +402,20 @@ type RowsProps = {
   multi: ReturnType<typeof useMultiSelect>
   selection: SheetRange
   handlers: CellHandlers
+  frozen: Frozen
 }
 
-function GridRows({ model, range, headRows, marks, active, tabStop, multi, selection, handlers }: RowsProps) {
+function GridRows({ model, range, headRows, marks, active, tabStop, multi, selection, handlers, frozen }: RowsProps) {
   const spansRange = selection.cells.length > 1
   return model.rows.slice(range.start, range.end).map((row, offset) => (
     <tr key={row.rowNo} aria-rowindex={headRows + range.start + offset + 1}>
       <th scope="row" className={selection.rows.has(row.rowNo) ? 'active' : undefined}>{row.rowNo}</th>
-      {row.cells.map((cell) => {
+      {row.cells.map((cell, columnIndex) => {
         const inRange = !multi.enabled && spansRange && selection.has(cell.address)
         return (
           <GridCell
             key={cell.address} cell={cell} marks={marks?.get(cell.address) ?? NO_MARKS} handlers={handlers}
+            frozenLeft={frozen.left(columnIndex)} isFrozenEdge={columnIndex === frozen.count - 1}
             state={{ isSelected: multi.enabled ? multi.isSelected(cell.address) : selection.has(cell.address), isCursor: cell.address === active && (multi.enabled || spansRange), isTabStop: cell.address === tabStop, inRange }}
           />
         )
@@ -402,6 +436,12 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
   const selection = useSheetRange(model, cursor.active, !multi.enabled, tabs.activeId)
   const columns = useMemo(() => columnWidths(model), [model])
   const viewport = useViewport(model, columns)
+  const frozen = useMemo(() => frozenOf(model, columns, viewport.width), [model, columns, viewport.width])
+  const { frozenCount } = viewport
+  // 그려진 고정 열 수를 스크롤 계산에 넘긴다(reveal 효과보다 먼저 돈다).
+  useLayoutEffect(() => {
+    frozenCount.current = frozen.count
+  }, [frozenCount, frozen.count])
   const { scroller, setScrollTop, range, scrollToCell } = viewport
   const [copied, setCopied] = useState<number | null>(null)
   const navigation = useCellNavigation({ model, cursor, multi, viewport, range: selection, onCopied: setCopied })
@@ -435,10 +475,10 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
       <div className="grid-scroll" id={panelId} role="tabpanel" aria-label={label} ref={scroller} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
         <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || selection.cells.length > 1 || undefined} aria-rowcount={headRows + model.rows.length} style={{ width: tableWidth }}>
           <colgroup>{columns.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
-          <GridHead model={model} activeColumns={activeColumns} />
+          <GridHead model={model} activeColumns={activeColumns} frozen={frozen} />
           <tbody>
             <Spacer rows={range.start} columns={columnCount} />
-            <GridRows model={model} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(model, range, cursor.active)} multi={multi} selection={selection} handlers={handlers} />
+            <GridRows model={model} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(model, range, cursor.active)} multi={multi} selection={selection} handlers={handlers} frozen={frozen} />
             <Spacer rows={model.rows.length - range.end} columns={columnCount} />
           </tbody>
         </table>

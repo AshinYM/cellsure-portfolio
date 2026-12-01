@@ -96,7 +96,8 @@ export function columnName(index: number): string {
   return (rest > 0 ? columnName(rest - 1) : '') + LETTERS[index % LETTERS.length]
 }
 
-export type TableCell = { text: string; value?: string | null }
+/** numeric: 값이 비어도(—) 금액 칸이면 true. value가 있으면 저절로 숫자 칸이다 */
+export type TableCell = { text: string; value?: string | null; numeric?: boolean }
 export type TableRow = { cells: readonly TableCell[] }
 
 /**
@@ -111,11 +112,29 @@ export function tableToGridModel(headers: readonly string[], rows: readonly Tabl
     const cells = columns.map((column, columnIndex): GridCellView => {
       const source = row.cells[columnIndex] ?? { text: '' }
       const value = source.value ?? undefined
-      const view: GridCellView = { address: `${column}${rowNo}`, text: source.text, numeric: value != null, autoFilled: false, value, rowLabel: columnIndex === 0 || undefined }
+      const view: GridCellView = { address: `${column}${rowNo}`, text: source.text, numeric: value != null || source.numeric === true, autoFilled: false, value, rowLabel: columnIndex === 0 || undefined }
       byAddress.set(view.address, view)
       return view
     })
     return { rowNo, cells }
   })
   return { columns, headerRows: [headers.map((label) => ({ label }))], rows: gridRows, byAddress }
+}
+
+/**
+ * 틀 고정: 행 번호 뒤로 숫자가 하나도 없는 앞쪽 열(조직·계정명 등)을 몇 개 고정할지.
+ * 고정한 열이 화면을 다 차지하지 않게 너비 합이 한도를 넘기 전까지만 고정한다. widths[0]은 행 번호 열이다.
+ */
+export function frozenColumnCount(model: GridModel, widths: readonly number[], maxWidth: number): number {
+  const hasAnyNumber = model.rows.some((row) => row.cells.some((cell) => cell.numeric))
+  if (!hasAnyNumber) return 0
+  let count = 0
+  let used = 0
+  for (const [index] of model.columns.entries()) {
+    const hasNumber = model.rows.some((row) => row.cells[index]?.numeric)
+    used += widths[index + 1] ?? 0
+    if (hasNumber || used > maxWidth) break
+    count += 1
+  }
+  return count
 }

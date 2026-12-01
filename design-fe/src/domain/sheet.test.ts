@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { GridModel, GridRowView } from './grid'
-import { columnName, jumpTarget, rangeLabel, resolveNameBox, selectionStats, tableToGridModel, toTsv } from './sheet'
+import { columnName, frozenColumnCount, jumpTarget, rangeLabel, resolveNameBox, selectionStats, tableToGridModel, toTsv } from './sheet'
 
 // 3행 × 3열(A·B·C). A는 글자, B·C는 숫자. C3은 빈 칸.
 function model(): GridModel {
@@ -73,12 +73,27 @@ test('표를 시트로 바꾸면 첫 열은 행 이름, 나머지는 숫자 원�
   const sheet = tableToGridModel(['조직', '1월', '비고'], [
     { cells: [{ text: 'ORG-A' }, { text: '(25)', value: '-25' }, { text: '이번 회차 승인' }] },
     { cells: [{ text: '합계' }, { text: '1,200', value: '1200' }, { text: '' }] },
+    { cells: [{ text: 'ORG-D' }, { text: '—', numeric: true }, { text: '승인본 없음' }] },
   ])
   expect(sheet.columns).toEqual(['A', 'B', 'C'])
   expect(sheet.headerRows).toEqual([[{ label: '조직' }, { label: '1월' }, { label: '비고' }]])
-  expect(sheet.rows.map((row) => row.rowNo)).toEqual([1, 2])
+  expect(sheet.rows.map((row) => row.rowNo)).toEqual([1, 2, 3])
+  // 값이 없는 금액 칸(—)도 숫자 칸이다(오른쪽 정렬, 틀 고정 판단). 합계에는 들어가지 않는다.
+  expect(sheet.byAddress.get('B3')).toMatchObject({ text: '—', numeric: true, value: undefined })
   expect(sheet.byAddress.get('A1')).toMatchObject({ text: 'ORG-A', rowLabel: true, numeric: false })
   expect(sheet.byAddress.get('B1')).toMatchObject({ text: '(25)', value: '-25', numeric: true })
   expect(sheet.byAddress.get('C2')).toMatchObject({ text: '', numeric: false })
-  expect(selectionStats(sheet, ['B1', 'B2']).sum).toBe('1175')
+  expect(selectionStats(sheet, ['B1', 'B2', 'B3']).sum).toBe('1175')
+})
+
+test('틀 고정은 앞쪽 글자 열을 너비 한도 안에서만 고정한다', () => {
+  const m = model() // A는 글자 열, B부터 숫자
+  expect(frozenColumnCount(m, [44, 120, 92, 92], 360)).toBe(1)
+  expect(frozenColumnCount(m, [44, 400, 92, 92], 360)).toBe(0)
+  const allText = { ...m, rows: m.rows.map((row) => ({ ...row, cells: row.cells.map((cell) => ({ ...cell, numeric: false })) })) }
+  // 숫자 열이 없으면 기준으로 붙잡을 열도 없어 고정하지 않는다.
+  expect(frozenColumnCount(allText, [44, 100, 100, 100], 360)).toBe(0)
+  const lastNumeric = { ...allText, rows: allText.rows.map((row) => ({ ...row, cells: row.cells.map((cell) => ({ ...cell, numeric: cell.address.startsWith('C') })) })) }
+  expect(frozenColumnCount(lastNumeric, [44, 100, 100, 100], 360)).toBe(2)
+  expect(frozenColumnCount(lastNumeric, [44, 100, 100, 100], 150)).toBe(1)
 })

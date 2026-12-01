@@ -23,7 +23,7 @@ export function usedNote(used: Used, submissions: Submission[]): string {
   return latest && used.version.cycle_target_id != null ? '이번 회차 승인' : ''
 }
 
-const amountCell = (value: string | null | undefined): TableCell => ({ text: formatAmount(value), value: value ?? undefined })
+const amountCell = (value: string | null | undefined): TableCell => ({ text: formatAmount(value), value: value ?? undefined, numeric: true })
 const versionText = (used: Used) => used.version
   ? `v${used.version.document_version_version_no}${used.review_event ? ` · ${formatDateTime(used.review_event.review_event_acted_at)} 승인` : ''}`
   : '—'
@@ -38,7 +38,7 @@ function buildSheet({ aggregate, submissions, account, orgName }: SheetInput) {
   const orgRows: TableRow[] = aggregate.used_versions.map((used) => ({
     cells: [
       { text: orgName(used.ledger.organization_id) },
-      ...months.map((m) => used.version ? amountCell(orgEstimate(aggregate, used.ledger.ledger_id, m, account)) : { text: '—' }),
+      ...months.map((m) => used.version ? amountCell(orgEstimate(aggregate, used.ledger.ledger_id, m, account)) : { text: '—', numeric: true }),
       { text: versionText(used) },
       { text: usedNote(used, submissions) },
     ],
