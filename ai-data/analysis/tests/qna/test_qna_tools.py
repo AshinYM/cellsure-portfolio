@@ -1665,11 +1665,16 @@ def _assert_invalid_args(res: Any) -> str:
         ("analyze_trend_and_baseline", {"org_ids": ["ORG_01"], "year_month": "2026-09", "account_codes": ["판촉비"]}),
     ],
 )
-def test_없는_계정_코드는_허용_코드_목록과_함께_인자_오류를_반환한다(tool_name: str, args: dict[str, Any]) -> None:
-    message = _assert_invalid_args(_arg_error_tools()[tool_name](args, _base_ctx()))
-    assert "판촉비" in message
-    assert "4100(매출액)" in message and "5200(판촉비)" in message
-    assert "13000000" not in message and "10000000" not in message
+def test_없는_계정_코드는_데이터_없음_상태로_허용_코드_목록과_중단_안내를_반환한다(tool_name: str, args: dict[str, Any]) -> None:
+    # 상태는 NO_DATA_FOUND로 유지해야 오케스트레이터가 단계 소진 시 "데이터 없음"으로 거절한다(#535 리뷰)
+    res = _arg_error_tools()[tool_name](args, _base_ctx())
+    assert res.status is ToolStatus.NO_DATA_FOUND
+    assert res.error_code == "INVALID_ARGUMENTS"
+    assert res.message is not None
+    assert "판촉비" in res.message
+    assert "4100(매출액)" in res.message and "5200(판촉비)" in res.message
+    assert "다른 코드로 바꾸지 말고 조회를 멈추세요" in res.message
+    assert "13000000" not in res.message and "10000000" not in res.message
 
 
 def test_데이터에_있는_계정_코드가_해당_월에_없으면_데이터_없음을_유지한다() -> None:

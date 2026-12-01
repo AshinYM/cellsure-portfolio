@@ -120,14 +120,25 @@ def _first_arg_error(*checks: tuple[bool, str]) -> ToolExecutionResult | None:
 
 
 def _unknown_account_error(bundle: _ToolBundle, account_codes: Collection[str] | None) -> ToolExecutionResult | None:
-    """데이터에 없는 계정 코드면 허용 코드 목록(코드·계정명만)과 함께 인자 오류를 반환한다."""
+    """데이터에 없는 계정 코드면 허용 코드 목록(코드·계정명만)을 안내한다.
+
+    상태는 NO_DATA_FOUND로 둬야 오케스트레이터가 단계 소진 시 "데이터 없음"으로 거절하고,
+    error_code=INVALID_ARGUMENTS로 안내 메시지를 [TRACE]에 전달한다.
+    """
     if not account_codes or not bundle.account_names:
         return None
     unknown = sorted(set(account_codes) - bundle.account_names.keys())
     if not unknown:
         return None
     allowed = ", ".join(f"{code}({name})" for code, name in sorted(bundle.account_names.items()))
-    return _arg_error(f"데이터에 없는 계정 코드입니다: {unknown}. 허용 계정 코드: {allowed}.")
+    return ToolExecutionResult(
+        status=ToolStatus.NO_DATA_FOUND,
+        error_code="INVALID_ARGUMENTS",
+        message=(
+            f"데이터에 없는 계정 코드입니다: {unknown}. 허용 계정 코드: {allowed}. "
+            "질문한 계정이 목록에 없으면 다른 코드로 바꾸지 말고 조회를 멈추세요."
+        ),
+    )
 
 
 def _parse_year_month(value: Any) -> str | None:

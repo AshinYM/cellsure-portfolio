@@ -226,3 +226,13 @@
 - 해결방법 제안: 잠금을 검사·기록에만 적용하고 토큰 근사치를 사용한다. 제안 실행은 첫 시도만 허용하고 조회 질문은 기존 재시도를 유지한다. finally로 live를 정리하고 소명 조회 오류를 전파한다.
 - 실제 해결방법: 제안대로 적용했다. 요청 하나가 TPM을 초과하면 400 request_exceeds_tpm과 x-should-retry=false를 반환한다. 비용 기록 실패는 오류 종류만 로그로 남긴다. 워커 재시작 뒤 재배정된 쓰기 실행도 FAILED(PROPOSAL_OUTCOME_UNCERTAIN)로 끝내 확인 대기 제안을 확인하게 한다. API·DB 계약·LLM 모델·호출 위치는 변경하지 않았다.
 - 검증 결과: 회귀 시험 RED 확인 후 A2A 전체 362건 통과, coverage 87%. 실제 OpenAI·Graph·FCM 호출 없음. 쓰기 실행의 일시 오류도 자동 재시도하지 않는 보수적 제한을 적용했다.
+
+## 2026-12-01 · AI/Data · CELL-191 없는 계정 코드 거절 사유 변경 결함(PR #535 리뷰)
+- 관련 ID: CELL-191, PR #535, PR #531
+- 발생 현상: #535 초안은 데이터에 없는 계정 코드를 `TOOL_TIMEOUT_OR_ERROR`(`INVALID_ARGUMENTS`)로 반환했다. 질문한 계정이 실제로 없을 때 모델이 같은 조회를 반복하면 오케스트레이터가 "데이터 없음"을 기록하지 못해, 단계 소진 시 `NO_DATA_FOUND` 대신 `TOOL_TIMEOUT_OR_ERROR`("최대 탐색 단계 초과")로 거절했다. 허용 목록을 보고 다른 계정으로 바꿔 답할 위험도 있었다.
+- 대상: `ai-data/analysis/qna/tool_common.py` `_unknown_account_error`, `tests/qna/test_qna_tools.py`
+- 목적: 없는 계정 코드에 대한 자가 교정 안내는 유지하면서, 실제로 없는 계정 질문의 거절 사유를 기존과 같게 유지한다.
+- 원래 의도한 결과: 없는 계정 질문은 기존처럼 `REFUSE NO_DATA_FOUND`로 끝나고, 모델은 허용 코드 목록으로 잘못 넣은 코드만 고친다.
+- 해결방법 제안: 상태는 `NO_DATA_FOUND`, `error_code`는 `INVALID_ARGUMENTS`로 두고 메시지 끝에 "질문한 계정이 목록에 없으면 다른 코드로 바꾸지 말고 조회를 멈추세요."를 추가한다(#531 오케스트레이터는 `error_code` 기준으로 메시지를 `[TRACE]`에 넣음).
+- 실제 해결방법: 제안대로 수정하고 신규 테스트의 기대 상태를 `NO_DATA_FOUND`로 바꿨다. 형식 오류(`year_month` 배열 등)는 기존대로 `TOOL_TIMEOUT_OR_ERROR`를 유지한다.
+- 검증 결과: 수정 전 바뀐 테스트 2건 실패(RED) 확인 후 `ai-data/analysis`에서 `env -u OPENAI_API_KEY pytest -q` 1,363건 통과. #531 최신 코드에 이 PR의 도구 파일을 덮어 1,369건 통과했고, 없는 코드(`6100`)를 6회 반복 조회하는 목 시나리오가 `REFUSE NO_DATA_FOUND`로 끝나며 안내 메시지가 `[TRACE]`에 들어가는 것을 확인했다. 실제 LLM 호출은 하지 않았다.
