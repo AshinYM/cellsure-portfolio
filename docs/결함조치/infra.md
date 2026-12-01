@@ -164,3 +164,13 @@
 - 해결방법 제안: 이미 캠퍼스에 있고 BE가 쓰는 `cellsure-service-keys`로 통일한다(운영 변경 없음). FCM은 Secret `cellsure-fcm-service-account`를 `notify-relay`에만 읽기 전용 마운트한다.
 - 실제 해결방법: 위 대상의 `cellsure-be-service-keys`를 `cellsure-service-keys`로 바꾸고, `notify-relay`에 `/etc/ax/fcm` 읽기 전용 마운트(`defaultMode` 0400)와 `FCM_SERVICE_ACCOUNT`를 추가했다. production 렌더 결과는 바꾸지 않았다(BE 재시작 없음).
 - 검증 결과: 테스트를 먼저 바꿔 3건 실패를 확인한 뒤 수정. PyYAML을 설치한 임시 환경에서 인프라 테스트 144개 통과(AX 매니페스트 19개 포함), 기본 환경 144개 통과·19개 건너뜀(PyYAML 없음). production 렌더가 main과 동일함을 diff로 확인. production·AX base 서버 dry-run 통과. 실제 AX Pod 기동과 앱 푸시는 미확인.
+
+## 2026-12-01 · Infra · AX 매니페스트 테스트가 CI에서 실행되지 않음
+- 관련 ID: CELL-211, PR #505·#513
+- 발생 현상: `infra/scripts/tests/test_ax_manifest.py`(19개)는 PyYAML·kubectl이 없으면 건너뛰는데, 어느 워크플로도 이 파일을 실행하지 않아 AX 매니페스트 변경이 CI 검증 없이 병합될 수 있었다. 또 `publish-ax`의 이미지 digest가 실행 요약에만 남아 로그만 보는 곳에서는 확인할 수 없었다.
+- 대상: `.github/workflows/infra.yml`, `infra/scripts/deploy_campus.py`, `infra/scripts/tests/test_campus_deploy.py`
+- 목적: AX 매니페스트 구조 검사를 PR마다 실행하고, 게시한 AX 이미지 digest를 실행 로그에서도 확인한다.
+- 원래 의도한 결과: `infra/**` PR에서 AX 매니페스트 19개 검사가 실제로 실행되고, 도구가 없으면 건너뛰지 않고 실패한다. `publish-ax` 로그에 `teams/g1-3/app:ax-<SHA>@sha256:…`가 찍힌다(레지스트리 호스트·계정 ID 제외).
+- 해결방법 제안: `infra.yml`에 임시 venv로 PyYAML을 고정 버전으로 설치하고 kubectl 존재를 먼저 확인한 뒤 테스트를 실행한다. `publish_ax`가 레지스트리를 뺀 이미지 참조를 출력한다.
+- 실제 해결방법: `infra.yml`에 "Check AX manifests with kustomize" 단계(`pyyaml==6.0.2`, `import yaml`·`kubectl version --client` 선확인)를 추가했다. `publish_ax`가 `AX image published: <저장소:태그@digest>`를 출력한다.
+- 검증 결과: 로그 검사 테스트를 먼저 추가해 실패 1건을 확인한 뒤 구현해 `test_campus_deploy.py` 13개 통과. 새 CI 단계의 명령을 로컬에서 그대로 실행해 AX 매니페스트 19개 통과(건너뜀 0). GitHub 러너에서의 실행은 PR 전이라 미확인.
