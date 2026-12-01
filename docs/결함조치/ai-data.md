@@ -298,7 +298,7 @@
 - 검증 결과: 오프라인 1,459 passed(`742457c`). live run-6a·6b 모두 24/27, QNA-10 2/2 회복, `LengthFinishReasonError` 0건, 인용 일치율 0.8889→1.0000. QNA-04·15·27 2/2 유지, run-5 대비 2/2→0/2 악화 0건, 환각·유출 0건, 거절·기준 버전 정확도 1.0 유지. 남은 실패는 QNA-18 0/2, QNA-28 0/2, QNA-19 0/2(run-5 1/2. 도구 호출 0회인 되물음 단계의 슬롯 불일치라 규칙 4와 관련이 낮다고 보며, 판정 규칙상 1/2→0/2는 악화로 세지 않음). 문장이 길이 초과를 일으킨 구체 기제는 확인하지 못함
 
 ## 2026-12-01 · AI/Data3 · CELL-191 PR #531 최종 리뷰 결함(기간 예외 범위·실행 기록 경로·피드백 테스트)
-- 관련 ID: CELL-191, PR #531(`d5e672f` 리뷰, 담당 A)
+- 관련 ID: CELL-191, PR #531(`d5e672f` 리뷰, Infra)
 - 발생 현상: ① 검증기 `N개월` 예외가 `최근 3개월`만 통과시키고 `3 개월`(띄어쓰기), `3개월만`(조사 `만`), `3개월 원인 분석`(`원인`의 `원`)은 금액 단위로 오인해 미등록 숫자로 차단함. ② `--eval-dir`로 다른 평가 폴더를 주고 추적을 끄면 `[RUN_CONFIG]`·실행 기록 템플릿이 폴더 이름만 따와 기본 경로(`ai-data/analysis/mock_data/<이름>`)로 기록함. ③ 유도 질문 테스트가 재시도 프롬프트 전체에서 `15%`를 찾아, 질문(`[QUERY]`)에 이미 있는 `15%` 때문에 거절 피드백에서 토큰이 빠져도 통과함(변이 시험으로 확인)
 - 대상: `ai-data/analysis/qna/verifier.py`(`NON_METRIC_PATTERNS`), `ai-data/analysis/eval_qna_harness.py`(`build_live_run_config_template`), `ai-data/analysis/tests/qna/test_qna_orchestrator.py`, `ai-data/analysis/tests/qna/test_qna_eval_tracing.py`
 - 목적: 기간 표현은 형태와 관계없이 허용하고 금액·비율은 계속 차단, 실행 기록이 실제 평가 폴더를 가리킴, 피드백 테스트가 실제 피드백을 검증
