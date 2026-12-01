@@ -246,3 +246,23 @@
 - 해결방법 제안: 상태는 `NO_DATA_FOUND`, `error_code`는 `INVALID_ARGUMENTS`로 두고 메시지 끝에 "질문한 계정이 목록에 없으면 다른 코드로 바꾸지 말고 조회를 멈추세요."를 추가한다(#531 오케스트레이터는 `error_code` 기준으로 메시지를 `[TRACE]`에 넣음).
 - 실제 해결방법: 제안대로 수정하고 신규 테스트의 기대 상태를 `NO_DATA_FOUND`로 바꿨다. 형식 오류(`year_month` 배열 등)는 기존대로 `TOOL_TIMEOUT_OR_ERROR`를 유지한다.
 - 검증 결과: 수정 전 바뀐 테스트 2건 실패(RED) 확인 후 `ai-data/analysis`에서 `env -u OPENAI_API_KEY pytest -q` 1,363건 통과. #531 최신 코드에 이 PR의 도구 파일을 덮어 1,369건 통과했고, 없는 코드(`6100`)를 6회 반복 조회하는 목 시나리오가 `REFUSE NO_DATA_FOUND`로 끝나며 안내 메시지가 `[TRACE]`에 들어가는 것을 확인했다. 실제 LLM 호출은 하지 않았다.
+
+## 2026-12-01 · AI/Data3 · QnA 오케스트레이터가 계정·조직·시트 코드를 추측해 기본 조회 회귀(run-2 S1 0/5)
+- 관련 ID: CELL-191, PR #531(`369fbe6`), PR #535
+- 발생 현상: 프롬프트 보강 후 live 평가 run-2에서 기본 조회(Stratum 1)가 4/5 → 0/5로 떨어짐. run-2b 진단 출력으로 S1·S3 실패 8건이 "첫 조회 `NO_DATA_FOUND` → `INVALID_ARGUMENTS` 2~5회 반복"임을 확인함. 질문은 "1사업부·판촉비"처럼 이름을 쓰는데 도구는 `ORG_A`·`5200` 같은 코드를 요구하고, 프롬프트에 이름↔코드 대응과 `sheet_type` 허용값이 없어 모델이 코드를 추측함
+- 대상: `ai-data/analysis/qna/orchestrator.py`(`[CONTEXT]` 조립), `ai-data/analysis/qna/catalog.py`(신설), `ai-data/analysis/eval_qna_harness.py`
+- 목적: 단순 조회 질문에서 올바른 도구 인자로 한 번에 원장 수치를 조회
+- 원래 의도한 결과: 기본 조회 질문이 인자 오류 없이 조회되어 ANSWER로 끝남
+- 해결방법 제안: `[CONTEXT]`에 조직 ID↔이름(권한 조직만)·계정 코드↔이름·`sheet_type` 허용값·버전 목록을 금액 없이 넣음. 허용값은 손으로 쓰지 않고 `SheetType` Enum과 데이터에서 생성(검토 중 프롬프트에 `"PL"`을 적자는 안이 나왔으나 실제 허용값은 `REVENUE`·`OPEX`라 기각). 인자 오류 메시지를 LLM에 전달
+- 실제 해결방법: 제안대로 `369fbe6`에서 대응표 주입과 인자 오류 메시지 전달을 넣고, 담당 A 리뷰에 따라 `f9c578c`에서 대응표 생성을 B 소유 `qna/catalog.py`로 분리(`tools.py` 미변경). 도구 쪽 오류 안내 구체화는 담당 A가 #535로 반영
+- 검증 결과: live run-3a·3b에서 `INVALID_ARGUMENTS`·`NO_DATA_FOUND` 0건, S1 3/5(2/2). 오프라인 `env -u OPENAI_API_KEY ../../.venv/bin/pytest -q`(in `ai-data/analysis/`) 1,365 passed(`369fbe6`). 현재 대응표는 평가 하네스만 주입하므로 12/4 통합 때 운영 호출 경로에도 주입해야 함
+
+## 2026-12-01 · AI/Data3 · QnA 프롬프트의 findings 작성 지시와 검증기 인용 필수 규칙 충돌
+- 관련 ID: CELL-191, PR #531(`03573ce`)
+- 발생 현상: live run-3a·3b에서 인자 오류가 사라진 뒤에도 실패 대부분이 `CITATION_GAP`(6~7건)과 최종 답변 `LengthFinishReasonError`(4,000토큰 도달, 3~4건)로 인한 안전 문구 대체였음. 근거 문서를 검색하지 않는 단순 조회(QNA-05)도 실패함
+- 대상: `ai-data/analysis/qna/orchestrator.py` `ORCHESTRATOR_SYSTEM_PROMPT` 규칙 4, `ai-data/analysis/qna/verifier.py`(인용 규칙, 변경 없음)
+- 목적: 근거가 없는 질문은 요약만, 근거가 있는 질문은 인용과 연결된 세부 항목으로 답변 초안 작성
+- 원래 의도한 결과: 단순 조회는 findings 없이 검증 통과, 원인 분석은 인용이 연결된 findings로 검증 통과
+- 해결방법 제안: 검증기는 findings마다 인용 1개 이상을 요구하는데(`verifier.py` `CITATION_GAP`) run-3 프롬프트가 "findings 핵심 1~3건"을 지시해, 인용할 근거가 없는 질문은 findings를 쓰는 순간 반드시 실패하는 모순. 지시를 삭제하고 "`[MASKED_EVIDENCE]`가 비면 findings는 빈 배열, 쓰면 citations의 REF와 연결"로 바꿈(스키마가 빈 findings 허용하는지 먼저 확인)
+- 실제 해결방법: 제안대로 `03573ce`에서 규칙 4를 고치고, 진단 출력 `outcomes`에 근거 문서 수(`evidence`)를 추가함(기존 숫자는 facts 개수라 검색 결과 0건으로 오독될 수 있었음)
+- 검증 결과: live run-4a·4b(같은 커밋 2회)에서 `CITATION_GAP` 0건, `LengthFinishReasonError` 0건, 원인 분석 S2 6/6(2/2), 기본 조회 S1 4/5(2/2). 오프라인 1,369 passed(`03573ce`). 길이 초과도 함께 사라져 같은 원인이었던 것으로 판단함
