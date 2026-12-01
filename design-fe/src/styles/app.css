@@ -707,3 +707,9 @@ table.data td.wrap.muted { min-width: 120px; }
   .gaps tbody td[data-label] { min-width: 0; padding: 6px 12px; border: 0; text-align: start; white-space: normal; }
   .gaps tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: var(--fs-1); }
 }
+
+/* 검증 결과(UI-08): 측정한 파일마다 카드 하나, 안은 측정 이력 */
+.validation-files { display: grid; gap: 16px; }
+.validation-file-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.validation-file-head h2 { margin: 0; font-size: var(--fs-3); }
+.validation-file-head p { margin: 0; }
