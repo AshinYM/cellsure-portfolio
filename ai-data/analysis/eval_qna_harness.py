@@ -79,6 +79,7 @@ from qna.tools import RPrimeBuilder, build_qna_tools
 from vector_store import ReasonVectorStore, approval_status_label
 
 DEFAULT_EVAL_DIR = Path(__file__).resolve().parent / "mock_data" / "qna_eval_v1"
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MANIFEST_SHA256 = "d0cad3fea2b284b5f8c93b75b83543844de2ec3795e227e24eeaa7d377472ba1"
 REQUIRED_EVAL_FILES: tuple[str, ...] = (
     "monthly_pnl.json",
@@ -412,14 +413,22 @@ def _verify_langsmith_synthetic_eval_guard(eval_dir: Path) -> str | None:
     return None
 
 
+def _describe_eval_dir(eval_dir: Path) -> str:
+    """저장소 안이면 저장소 기준 상대 경로, 밖이면 절대 경로 없이 `external:<폴더명>`을 반환한다."""
+    resolved = eval_dir.resolve()
+    try:
+        return resolved.relative_to(_REPO_ROOT).as_posix()
+    except ValueError:
+        return f"external:{resolved.name}"
+
+
 def build_live_run_config_template(
     *, run_id: str, eval_dir: Path = DEFAULT_EVAL_DIR,
 ) -> dict[str, object]:
     """향후 live 실행 기록(run_config)에 eval_dir·MANIFEST 파일 해시를 포함하는 템플릿을 생성한다."""
-    rel_dir = f"ai-data/analysis/mock_data/{eval_dir.name}"
     return {
         "run_id": run_id,
-        "eval_dir": rel_dir,
+        "eval_dir": _describe_eval_dir(eval_dir),
         "manifest_file_sha256": _manifest_file_sha256(eval_dir),
     }
 

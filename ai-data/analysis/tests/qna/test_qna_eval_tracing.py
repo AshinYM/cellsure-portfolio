@@ -91,6 +91,18 @@ def test_build_live_run_config_template_includes_eval_dir_and_manifest_hash() ->
     assert "/Users/" not in str(tpl)
 
 
+def test_build_live_run_config_template_records_actual_eval_dir(tmp_path: Path) -> None:
+    """--eval-dir가 저장소 안이면 실제 상대 경로, 밖이면 절대 경로 없이 external:<폴더명>으로 기록한다."""
+    in_repo = DEFAULT_EVAL_DIR.parent.parent / "tests" / "qna"
+    assert harness._describe_eval_dir(in_repo) == "ai-data/analysis/tests/qna"
+    outside = tmp_path / "qna_eval_v1"
+    shutil.copytree(DEFAULT_EVAL_DIR, outside)
+    tpl = build_live_run_config_template(run_id="run-ext", eval_dir=outside)
+    assert tpl["eval_dir"] == "external:qna_eval_v1"
+    assert str(tmp_path) not in str(tpl)
+    assert tpl["manifest_file_sha256"] == DEFAULT_MANIFEST_SHA256
+
+
 def test_execute_live_harness_prints_run_config_before_llm_client(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:

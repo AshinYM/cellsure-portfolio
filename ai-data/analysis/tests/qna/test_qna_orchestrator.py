@@ -1226,8 +1226,22 @@ def test_verifier_n_months_exception_blocks_unbound_rates_and_reports_tokens() -
     res_ok = verify_and_render_answer(ok_draft, ledger, EvidenceStore(), allowed_org_ids={"ORG_01"})
     assert res_ok.passed is True
 
+    for period_text in (
+        "최근 3 개월 1사업부 판촉비 추세는 ⟨F_0001⟩입니다.",
+        "3개월만 보면 1사업부 판촉비는 ⟨F_0001⟩입니다.",
+        "3개월 원인 분석 결과 1사업부 판촉비는 ⟨F_0001⟩입니다.",
+    ):
+        res_period = verify_and_render_answer(
+            QnAAnswerDraft(summary_template=period_text, base_version_id="v2.1"), ledger, EvidenceStore(), allowed_org_ids={"ORG_01"},
+        )
+        assert res_period.passed is True, period_text
+
     for bad_text, expected_tok in (
         ("최근 3개월당 1억원 증가했습니다 ⟨F_0001⟩.", "1억"),
+        ("3개월 원인 분석 결과 5억 원 증가했고 원장 수치는 ⟨F_0001⟩입니다.", "5억"),
+        ("최근 3 개월 동안 15% 늘었고 원장 수치는 ⟨F_0001⟩입니다.", "15%"),
+        ("3개월만 보면 2배이며 원장 수치는 ⟨F_0001⟩입니다.", "2배"),
+        ("3개월 만원 증가했습니다 ⟨F_0001⟩.", "3"),
         ("판촉비 증가율은 15%이며 원장 수치는 ⟨F_0001⟩입니다.", "15%"),
         ("예상치 10% 기준 ⟨F_0001⟩입니다.", "10%"),
     ):
@@ -1263,7 +1277,9 @@ def test_induced_query_numeral_blocked_with_feedback_and_recovers_without_echoin
     )
     assert res.response.response_type is ResponseType.ANSWER
     assert res.verification_retries == 1
-    assert "15%" in prompts[-1]
+    # 질문([QUERY])에도 15%가 있으므로 재시도 프롬프트의 [TRACE] 구간만 잘라 거절 피드백을 확인한다
+    trace_section = prompts[-1].split("[TRACE]\n", 1)[1]
+    assert "감지: 15%" in trace_section
     assert res.response.answer is not None and "15%" not in res.response.answer.summary
 
 
