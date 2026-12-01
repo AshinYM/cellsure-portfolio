@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 import contextlib
 from dataclasses import dataclass
 from decimal import Decimal
+import hashlib
 import importlib
 import json
 import os
@@ -78,6 +79,7 @@ from qna.tools import RPrimeBuilder, build_qna_tools
 from vector_store import ReasonVectorStore, approval_status_label
 
 DEFAULT_EVAL_DIR = Path(__file__).resolve().parent / "mock_data" / "qna_eval_v1"
+DEFAULT_MANIFEST_SHA256 = "d0cad3fea2b284b5f8c93b75b83543844de2ec3795e227e24eeaa7d377472ba1"
 REQUIRED_EVAL_FILES: tuple[str, ...] = (
     "monthly_pnl.json",
     "version_pnl.json",
@@ -391,6 +393,37 @@ def _is_langsmith_tracing_enabled() -> bool:
     return os.getenv("LANGSMITH_TRACING", "").strip().lower() == "true"
 
 
+def _manifest_file_sha256(eval_dir: Path) -> str:
+    return hashlib.sha256((eval_dir / "MANIFEST.sha256").read_bytes()).hexdigest()
+
+
+def _verify_langsmith_synthetic_eval_guard(eval_dir: Path) -> str | None:
+    """LANGSMITH_TRACING=true일 때 기본 합성 평가셋(DEFAULT_EVAL_DIR + 고정 MANIFEST 해시)만 허용한다."""
+    if not _is_langsmith_tracing_enabled():
+        return None
+    if eval_dir.resolve() != DEFAULT_EVAL_DIR.resolve():
+        return "[BLOCKED] LANGSMITH_TRACING=true는 기본 합성 평가 디렉터리(qna_eval_v1)에서만 허용됩니다."
+    try:
+        actual_hash = _manifest_file_sha256(eval_dir)
+    except OSError:
+        return "[BLOCKED] MANIFEST.sha256 파일을 읽을 수 없어 LangSmith 추적을 거부합니다."
+    if actual_hash != DEFAULT_MANIFEST_SHA256:
+        return "[BLOCKED] MANIFEST.sha256 해시가 허용된 합성 평가셋과 일치하지 않아 LangSmith 추적을 거부합니다."
+    return None
+
+
+def build_live_run_config_template(
+    *, run_id: str, eval_dir: Path = DEFAULT_EVAL_DIR,
+) -> dict[str, object]:
+    """향후 live 실행 기록(run_config)에 eval_dir·MANIFEST 파일 해시를 포함하는 템플릿을 생성한다."""
+    rel_dir = f"ai-data/analysis/mock_data/{eval_dir.name}"
+    return {
+        "run_id": run_id,
+        "eval_dir": rel_dir,
+        "manifest_file_sha256": _manifest_file_sha256(eval_dir),
+    }
+
+
 def _resolve_timeout_seconds() -> int:
     raw = os.getenv("LLM_TIMEOUT_SECONDS")
     return int(raw) if raw and raw.strip() else DEFAULT_TIMEOUT_SECONDS
@@ -572,6 +605,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             report, runs = run_offline_qna_eval(args.eval_dir, persist_dir=Path(tmp))
         print(format_report_summary(report, runs))
         return 0 if report.all_gates_passed else 1
+    guard_err = _verify_langsmith_synthetic_eval_guard(args.eval_dir)
+    if guard_err is not None:
+        print(guard_err)
+        return 1
     dataset = load_qna_eval_dataset(args.eval_dir)
     live_cases = _select_eval_cases(dataset, "live")
     skipped = len(dataset.cases) - len(live_cases)
@@ -589,6 +626,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 __all__ = [
     "DEFAULT_EVAL_DIR",
+    "DEFAULT_MANIFEST_SHA256",
     "LIVE_MAX_ESTIMATED_COST_USD",
     "RATE_QUANT",
     "QnaCaseScore",
@@ -600,6 +638,7 @@ __all__ = [
     "StratumSummary",
     "aggregate_qna_scores",
     "build_eval_vector_store",
+    "build_live_run_config_template",
     "build_offline_r_prime_builder",
     "format_report_summary",
     "format_usage_summary",
