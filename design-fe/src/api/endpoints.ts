@@ -85,5 +85,9 @@ export const api = {
   createAgentRun: (input: AgentRunInput) => post<AgentRun>('/agent-runs', input),
   agentRuns: (status?: AgentRun['agent_run_status']) => list<AgentRun>('/agent-runs', { status }),
   agentRun: (runId: string) => get<AgentRun>(`/agent-runs/${id(runId)}`),
+  /** API-AX-13. 확인 대기가 있는 방이 먼저, 그다음 최신순(서버 정렬). 경영기획은 전체, 조직 담당자는 자기 조직. */
+  agentThreads: () => list<S.AgentThread>('/agent-threads'),
+  /** API-AX-14. 메시지는 시간순, 제안은 확정할 수 있는 것의 모든 상태. */
+  agentThread: (kind: 'version' | 'cycle', threadId: string) => get<S.AgentThreadDetail>(`/agent-threads/${kind}/${id(threadId)}`),
   validationResults: () => list<S.Metric>('/validation-results'),
 }

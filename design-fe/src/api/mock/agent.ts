@@ -25,7 +25,7 @@ function versionOfProposal(db: Db, proposal: S.AgentProposal): S.Version | undef
 }
 
 /** 계약 3.1: 소명 제안은 그 버전 조직의 활성 정·부, 검토·집계 제안은 경영기획이 볼 수 있고 확정할 수 있다. */
-function canDecide(db: Db, me: S.User, proposal: S.AgentProposal): boolean {
+export function canDecide(db: Db, me: S.User, proposal: S.AgentProposal): boolean {
   if (proposal.agent_proposal_kind !== 'SUBMIT_REASON') return isPlanning(me)
   const version = versionOfProposal(db, proposal)
   const ledger = version && db.ledgers.find((l) => l.ledger_id === version.ledger_id)

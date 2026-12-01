@@ -574,6 +574,24 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .agent-sources li { display: grid; grid-template-columns: minmax(52px, auto) 1fr; gap: 8px; }
 .agent-cite-label { font-weight: 650; color: var(--muted); }
 @media (max-width: 1080px) { .agent-split { grid-template-columns: 1fr; } }
+
+/* Ping-Pong 현황: 목록 38 · 상세 62(목록은 이름만 보이면 되고, 상세에 표가 들어간다) */
+.agent-split.pp-split { grid-template-columns: minmax(280px, 38fr) minmax(0, 62fr); }
+.agent-detail section { display: grid; gap: 8px; }
+.pp-stages, .pp-proposals, .pp-timeline { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pp-stages { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.pp-stage { display: grid; align-content: start; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font-size: var(--fs-1); }
+.pp-stage[data-empty] { border-style: dashed; }
+.pp-stage dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; margin: 0; }
+.pp-stage dt { color: var(--muted); }
+.pp-stage dd { margin: 0; }
+.pp-step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--line); font-size: var(--fs-1); }
+.pp-proposals li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-2); }
+.pp-timeline li { display: grid; gap: 4px; padding: 8px 12px; border-left: 3px solid var(--line); }
+.pp-timeline p { margin: 0; font-size: var(--fs-2); overflow-wrap: anywhere; }
+.pp-route { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--fs-1); }
+.pp-route time { margin-left: auto; color: var(--muted); }
+@media (max-width: 1080px) { .agent-split, .agent-split.pp-split { grid-template-columns: 1fr; } }
 .panel .guide { margin: 16px 0 0; }
 @media (max-width: 660px) {
   .home-section { padding: 14px; }
