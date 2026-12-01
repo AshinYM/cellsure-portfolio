@@ -9,11 +9,14 @@
 --     -v layout="$(cat src/main/resources/template-layouts/attachment1.json)" \
 --     -v layout2="$(cat src/main/resources/template-layouts/attachment2.json)" \
 --     -v layout3="$(cat src/main/resources/template-layouts/attachment3.json)" \
---     -f db/seed/.env.org-keys.psql -f db/seed/campus_registration.sql
+--     -f db/seed/.env.org-keys.psql -f db/seed/.env.org-names.psql -f db/seed/campus_registration.sql
 --
 -- - 양식 개정 작성·확인자와 갭 기준 설정자는 planner_email의 활성 경영기획 계정이다. 없거나 둘 이상이면 전체가 실패한다
--- - 조직 키는 git에서 빠지는 db/seed/.env.org-keys.psql에 \set org_a <코드> ~ \set org_e <코드>로 둔다.
+-- - 조직 키는 git에서 빠지는 db/seed/.env.org-keys.psql(.gitignore의 .env.*)에 \set org_a <코드> ~ \set org_e <코드>로 둔다.
 --   파일 없이 실행하면 자리표시 ORG-A~ORG-E를 쓰고, 나중에 키와 함께 다시 실행하면 자리표시 키를 그 키로 바꾼다
+-- - 조직 이름은 선택 변수 org_a_name~org_e_name으로 받으며 git에서 빠지는 db/seed/.env.org-names.psql(.gitignore의 .env.*)에서 읽는다.
+--   파일·변수가 없으면 '조직A'~'조직E'를 쓰고, 이미 등록된 조직의 이름이 다르면 organization_name과
+--   '<옛 조직명> 첨부1 2026' 형식의 원장 이름을 새 이름으로 맞춘다(재실행 안전, 신규 행 0)
 -- - 다시 실행해도 결과가 같다. 기존 고유 제약(조직 키, 양식 키, 양식 개정 번호, 원장, 회차 연월, 제출 대상)으로 건너뛴다
 -- - 회차 상태는 새로 만들 때만 정한다. 이미 있는 회차는 열고 닫지 않는다(dev_seed.sql과 다르다)
 -- - 갭 기준이 하나라도 있으면 새로 넣지 않는다. 회차는 그때의 최신 갭 기준 개정에 건다
@@ -25,6 +28,11 @@
 \if :{?org_c} \else \set org_c ORG-C \endif
 \if :{?org_d} \else \set org_d ORG-D \endif
 \if :{?org_e} \else \set org_e ORG-E \endif
+\if :{?org_a_name} \else \set org_a_name 조직A \endif
+\if :{?org_b_name} \else \set org_b_name 조직B \endif
+\if :{?org_c_name} \else \set org_c_name 조직C \endif
+\if :{?org_d_name} \else \set org_d_name 조직D \endif
+\if :{?org_e_name} \else \set org_e_name 조직E \endif
 \if :{?planner_email} \else \warn 'planner_email 변수가 필요합니다(-v planner_email=...).' \endif
 \if :{?layout} \else \warn 'layout 변수(첨부1 양식 설정)가 필요합니다.' \endif
 \if :{?layout2} \else \warn 'layout2 변수(첨부2 양식 설정)가 필요합니다.' \endif
@@ -46,9 +54,12 @@ BEGIN
 END $$;
 
 CREATE TEMP TABLE campus_orgs ON COMMIT DROP AS
-SELECT *
+SELECT d.placeholder, d.org_key, n.org_name
 FROM (VALUES ('ORG-A', :'org_a', '조직A'), ('ORG-B', :'org_b', '조직B'), ('ORG-C', :'org_c', '조직C'),
-             ('ORG-D', :'org_d', '조직D'), ('ORG-E', :'org_e', '조직E')) AS m(placeholder, org_key, org_name);
+             ('ORG-D', :'org_d', '조직D'), ('ORG-E', :'org_e', '조직E')) AS d(placeholder, org_key, default_name)
+JOIN (VALUES ('ORG-A', :'org_a_name'), ('ORG-B', :'org_b_name'), ('ORG-C', :'org_c_name'),
+             ('ORG-D', :'org_d_name'), ('ORG-E', :'org_e_name')) AS n(placeholder, org_name)
+  ON n.placeholder = d.placeholder;
 
 CREATE TEMP TABLE campus_templates ON COMMIT DROP AS
 SELECT *
@@ -64,6 +75,25 @@ SET organization_key = m.org_key, organization_updated_at = now(),
 FROM campus_orgs m
 WHERE o.organization_key = m.placeholder AND m.org_key <> m.placeholder
   AND NOT EXISTS (SELECT 1 FROM organizations k WHERE k.organization_key = m.org_key);
+
+-- 조직 이름을 바꾸기 전에 '<옛 조직명> 첨부1 2026' 형식의 원장 이름을 새 조직 이름으로 맞춘다.
+UPDATE ledgers l
+SET ledger_name = m.org_name || ' 첨부1 2026', ledger_updated_at = now(),
+    ledger_row_version = l.ledger_row_version + 1
+FROM campus_orgs m
+JOIN organizations o ON o.organization_key = m.org_key
+JOIN templates t ON t.template_key = 'ATTACHMENT_1'
+WHERE l.organization_id = o.organization_id
+  AND l.template_id = t.template_id
+  AND l.ledger_planning_year = 2026
+  AND o.organization_name <> m.org_name
+  AND l.ledger_name = o.organization_name || ' 첨부1 2026';
+
+UPDATE organizations o
+SET organization_name = m.org_name, organization_updated_at = now(),
+    organization_row_version = o.organization_row_version + 1
+FROM campus_orgs m
+WHERE o.organization_key = m.org_key AND o.organization_name <> m.org_name;
 
 INSERT INTO organizations (organization_key, organization_kind, organization_name)
 SELECT org_key, 'TEAM', org_name FROM campus_orgs
