@@ -3,15 +3,17 @@
 월별 연간 샘플 세트 S02 생성 (규칙 문서 4.9 SR-M, CELL-71)
 
     python generate_monthly_set.py                       5조직 × 2026년 1~12월 = 60파일, 정답표 2개, manifest 생성
+    python generate_monthly_set.py --org-names <파일>     psql 변수 org_a_name~org_e_name으로 답안지 A2 표시
     python generate_monthly_set.py verify [세트 폴더]     엑셀로 재계산한 파일을 정답표와 대조
     python generate_monthly_set.py changes               단계별 변경 선언 목록(변경목록.csv)만 다시 만든다
 
 결과는 {DATA_DIR}/sets/S02_연간60/ 에 만든다(환경 변수 CELLSURE_SET_DIR로 바꿀 수 있다). S01(out/)은 건드리지 않는다.
 재계산은 recalc_excel.py로 한다(SR-S10). 값 규칙과 변경 선택은 monthly_set.py, 파일·정답표 쓰기는 생성기 함수를 그대로 쓴다.
 """
+import argparse
 import csv
 import os
-import sys
+import re
 from pathlib import Path
 
 import openpyxl
@@ -31,6 +33,26 @@ CSV_NAME, AGG_NAME = "정답표_첨부1.csv", "정답표_집계_첨부1.csv"
 CHANGES_NAME = "변경목록.csv"
 CHANGE_COLS = ["조직", "기준월", "구분", "시트", "셀", "기간", "직전 값(천원)", "새 값(천원)", "변화율", "크기"]
 KIND_NAME = {"gap": "갭 후보", "control": "대조군", "agg": "집계 시험 줄"}
+ORG_NAME_VARS = tuple(f"org_{letter}_name" for letter in "abcde")
+
+
+def parse_org_names(text):
+    names = {}
+    for line in text.splitlines():
+        fields = line.split(maxsplit=2)
+        if len(fields) < 2 or fields[0] != r"\set" or fields[1] not in ORG_NAME_VARS:
+            continue
+        var = fields[1]
+        if var in names:
+            raise ValueError(f"조직 이름 변수가 중복되었습니다: {var}")
+        value = re.fullmatch(r"'((?:[^'\\]|\\['\\])+)'", fields[2].rstrip()) if len(fields) == 3 else None
+        if not value or not value[1].strip():
+            raise ValueError(f"조직 이름은 작은따옴표로 감싼 빈칸 아닌 값이어야 합니다: {var}")
+        names[var] = re.sub(r"\\(['\\])", r"\1", value[1])
+    missing = [var for var in ORG_NAME_VARS if var not in names]
+    if missing:
+        raise ValueError(f"조직 이름 변수가 누락되었습니다: {', '.join(missing)}")
+    return tuple(names[var] for var in ORG_NAME_VARS)
 
 
 def make_plan(ctx, k):
@@ -122,7 +144,7 @@ def file_checks(path, data, plan):
                 for m in range(1, 13):
                     assert ws.cell(r, cols0 + gen.WIDTH * k + m).value is None, f"'27 블록 칸이 비어 있지 않음 {ws.title} r{r}"
     assert an["A5"].value == plan["bu_name"]
-    assert an["A2"].value == f"▣ 조직명: {data['org_label']}", an["A2"].value
+    assert an["A2"].value == f"▣ 조직명: {data['org_label']}", "답안지 A2 조직 표시 이름이 일치하지 않습니다"
     for r in range(gen.REV_ROWS[0], gen.REV_ROWS[1] + 1):
         assert rv.cell(r, gen.REV_INPUT_COLS["org"]).value == plan["bu_name"], f"매출 A열이 A5와 다름 r{r}"
     for m in range(1, 13):
@@ -131,7 +153,7 @@ def file_checks(path, data, plan):
         assert cell.value == want and color_kind(cell) == ("black" if want == "실적" else "red"), (m, cell.value)
 
 
-def build_org(ctx, k, org, out_dir):
+def build_org(ctx, k, org, out_dir, *, org_label=None):
     plan = make_plan(ctx, k)
     plan["org"] = org
     lines, plan_value = plan_fn(plan)
@@ -148,7 +170,7 @@ def build_org(ctx, k, org, out_dir):
         prev_file = ms.file_name(org, mo - 1) if prev else ""
         data = dict(ver=str(mo), file=ms.file_name(org, mo), boundary=mo, vals=step["vals"], p_cell=None,
                     team_override=None, planted=[], controls=[], fixed=None,
-                    blocks={"opex": list(ms.BLOCKS), "rev": list(ms.BLOCKS)}, org_label=org, label_colors=True,
+                    blocks={"opex": list(ms.BLOCKS), "rev": list(ms.BLOCKS)}, org_label=org_label or org, label_colors=True,
                     monthly_types=True, dev=ms.file_deviation(mo))
         rows += with_extra(records(data, plan, ctx, truth, controls, sizes), mo, org, prev_file)
         agg += with_extra(gen.aggregate_rows(data, plan, ctx, months=list(range(ms.AGG_START, mo + 1))), mo, org, prev_file)
@@ -183,6 +205,7 @@ def chains(ctx):
         plan = make_plan(ctx, k)
         lines, plan_value = plan_fn(plan)
         chain = ms.build_chain(ms.base_values(lines, plan_value, gen.SPECIAL), lines, plan_value, gen.PROFILE)
+        ms.check_declared(chain)
         yield org, plan, chain
 
 
@@ -210,12 +233,12 @@ def write_csv(path, cols, rows):
         w.writerows(rows)
 
 
-def main():
+def main(org_names=ms.ORGS):
     ctx = load_ctx()
     SET_DIR.mkdir(parents=True, exist_ok=True)
     rows, agg, manifest = [], [], []
-    for k, org in enumerate(ms.ORGS):
-        r, a, m = build_org(ctx, k, org, SET_DIR)
+    for k, (org, org_label) in enumerate(zip(ms.ORGS, org_names, strict=True)):
+        r, a, m = build_org(ctx, k, org, SET_DIR, org_label=org_label)
         rows += r
         agg += a
         manifest += m
@@ -241,10 +264,29 @@ def verify_all(set_dir):
     raise SystemExit(1 if bad else 0)
 
 
-if __name__ == "__main__":
-    if len(sys.argv) >= 2 and sys.argv[1] == "verify":
-        verify_all(sys.argv[2] if len(sys.argv) > 2 else SET_DIR)
-    elif len(sys.argv) >= 2 and sys.argv[1] == "changes":
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description="월별 연간 샘플 세트 S02 생성 및 검증")
+    parser.add_argument("mode", nargs="?", choices=("verify", "changes"))
+    parser.add_argument("set_dir", nargs="?", type=Path, default=SET_DIR)
+    parser.add_argument("--org-names", type=Path, metavar="파일", help="생성 시 답안지 A2에 표시할 psql 조직 이름")
+    args = parser.parse_args(argv)
+    if args.org_names and args.mode:
+        parser.error("--org-names는 S02 파일 생성에 사용합니다")
+    if args.mode == "verify":
+        verify_all(args.set_dir)
+    elif args.mode == "changes":
         write_changes()
     else:
-        main()
+        names = ms.ORGS
+        if args.org_names:
+            try:
+                names = parse_org_names(args.org_names.read_text(encoding="utf-8-sig"))
+            except (OSError, UnicodeError):
+                parser.error("조직 이름 파일을 UTF-8로 읽을 수 없습니다")
+            except ValueError as exc:
+                parser.error(str(exc))
+        main(names)
+
+
+if __name__ == "__main__":
+    cli()
