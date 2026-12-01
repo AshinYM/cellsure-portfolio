@@ -62,8 +62,9 @@ function HeadContext({ data }: { data: VersionData }) {
   const file = lineage.files.find((f) => f.file_asset_id === version.file_asset_id)
   return (
     <>
-      <Status status={version.document_version_workflow_status} /> · {file?.file_asset_original_name} · {userName(version.app_user_id)} {formatDateTime(version.document_version_created_at)} 업로드
-      {gapView && <> · 비교 기준 <b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b>(업로드 때 고정) · 현재 반영 <b>{versionLabel(versionOfEvent(lineage, lineage.ledger.current_review_event_id))}</b></>}
+      {/* 덩어리(‘12-01 14:35 업로드’, ‘현재 반영 v2’)는 한 줄로 두고 ‘ · ’에서만 줄을 바꾼다 */}
+      <Status status={version.document_version_workflow_status} /> · {file?.file_asset_original_name} · <span className="keep">{userName(version.app_user_id)} {formatDateTime(version.document_version_created_at)} 업로드</span>
+      {gapView && <> · <span className="keep">비교 기준 <b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b>(업로드 때 고정)</span> · <span className="keep">현재 반영 <b>{versionLabel(versionOfEvent(lineage, lineage.ledger.current_review_event_id))}</b></span></>}
     </>
   )
 }

@@ -1,6 +1,6 @@
 import type { ReasonView } from '../../api/schema'
 import { Delta } from '../../components/ui'
-import { formatDelta, formatMonth } from '../../domain/format'
+import { formatDelta, formatMonth, joinKept } from '../../domain/format'
 import { splitRevisions, type GapEntry } from '../../domain/marks'
 import type { Jump } from './types'
 
@@ -48,15 +48,27 @@ type ReasonListProps = {
   onJump: Jump
 }
 
+const accountParts = (view: ReasonView) => view.account_amounts.map((a) => `${a.data_row_account_key ?? '계정 미확정'} ${formatDelta(a.amount)}`)
+
 export function amountSummary(view: ReasonView): string {
-  return view.account_amounts.map((a) => `${a.data_row_account_key ?? '계정 미확정'} ${formatDelta(a.amount)}`).join(' · ')
+  return joinKept(accountParts(view))
+}
+
+/** 접은 소명 목록에서 보일 계정 수 */
+const BRIEF_ACCOUNT_LIMIT = 3
+
+/** 소명 목록에 접어 보이는 금액 요약. 앞의 limit개 계정만 온전한 금액으로 보이고 나머지는 개수로 줄인다(숫자를 중간에서 자르지 않는다) */
+export function amountBrief(view: ReasonView, limit: number): string {
+  const parts = accountParts(view)
+  if (parts.length <= limit) return joinKept(parts)
+  return joinKept([...parts.slice(0, limit), `외 ${parts.length - limit}개 계정`])
 }
 
 /** 소명 목록. 누르면 연결된 셀이 격자에서 강조된다(FR-M3-10). */
 export function ReasonList({ reasons, entries, highlightedReasonId, onHighlight, onJump }: ReasonListProps) {
   if (reasons.length === 0) return <p className="muted">아직 소명이 없습니다.</p>
   return (
-    <ul className="jump">
+    <ul className="jump reasons">
       {reasons.map((view, index) => {
         const id = view.reason.gap_reason_id
         const cells = entries.filter((e) => e.reasonIds.includes(id))
@@ -70,7 +82,7 @@ export function ReasonList({ reasons, entries, highlightedReasonId, onHighlight,
           <li key={id}>
             <button type="button" aria-pressed={highlightedReasonId === id} onClick={pick}>
               <span className="addr">{index + 1}</span>
-              <span>{splitRevisions(view).original?.reason_revision_content}<br /><small>{amountSummary(view)}</small></span>
+              <span><span className="reason-body">{splitRevisions(view).original?.reason_revision_content}</span><small>{highlightedReasonId === id ? amountSummary(view) : amountBrief(view, BRIEF_ACCOUNT_LIMIT)}</small></span>
               <span className="tag">{cells.length}칸{cells.length === 1 ? ' 메모' : ''}</span>
             </button>
           </li>

@@ -5,7 +5,7 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { label } from '../domain/codes'
-import { formatAmount, formatDateTime, formatMonthLong, percentToRatio, ratioToPercent } from '../domain/format'
+import { formatAmount, formatDateTime, formatMonthLong, joinKept, keepTogether, percentToRatio, ratioToPercent } from '../domain/format'
 import { daysToInput, daysToRule, describeDays, MAX_REMINDER_COUNT, MAX_REMINDER_DAY, parseDays, ruleToDays } from '../domain/reminderDays'
 
 const THRESHOLD = /^\d+(\.\d+)?$/
@@ -35,7 +35,7 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
     <form onSubmit={submit} noValidate>
       <dl className="kv" style={{ marginBottom: 14 }}>
         <dt>현재 회차</dt>
-        <dd>{formatMonthLong(view.current_cycle.collection_cycle_collection_month)} · 증감률 {shownRate(view.current_policy.gap_policy_rate_threshold)} · 금액 {shownAmount(view.current_policy.gap_policy_amount_threshold)} <span className="muted">(읽기 전용)</span></dd>
+        <dd>{joinKept([formatMonthLong(view.current_cycle.collection_cycle_collection_month), `증감률 ${shownRate(view.current_policy.gap_policy_rate_threshold)}`, `금액 ${shownAmount(view.current_policy.gap_policy_amount_threshold)}`])} <span className="muted">{keepTogether('(읽기 전용)')}</span></dd>
       </dl>
       <Field label="다음 회차부터 — 증감률(%)" error={rate !== '' && !THRESHOLD.test(rate) ? '0 이상의 숫자로 적으세요.' : null}>
         {(props) => <input {...props} type="text" inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} />}

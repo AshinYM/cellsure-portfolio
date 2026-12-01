@@ -120,3 +120,13 @@ export function spokenAmount(text: string): string {
 export function formatDate(iso: string | null | undefined): string {
   return iso ? iso.slice(0, 10) : EMPTY
 }
+
+/** 한 덩어리로 읽어야 하는 말(‘계획 174,994,116’, ‘현재 반영’)은 화면 폭이 좁아도 띄어쓰기에서 줄을 바꾸지 않는다 */
+export function keepTogether(text: string): string {
+  return text.replace(/ /g, '\u00A0')
+}
+
+/** 덩어리들을 ‘ · ’로 잇는다. 줄은 덩어리 사이에서만 바뀐다. 빈 덩어리는 뺀다 */
+export function joinKept(parts: readonly string[]): string {
+  return parts.filter(Boolean).map(keepTogether).join(' · ')
+}

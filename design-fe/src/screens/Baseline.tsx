@@ -9,7 +9,7 @@ import { CellBar } from '../components/CellBar'
 import { Grid } from '../components/Grid'
 import { Banner, Async, Empty, Page } from '../components/ui'
 import { Stat, Stats } from '../components/viz'
-import { formatAmount, formatDateTime, formatDelta, formatMonth } from '../domain/format'
+import { formatAmount, formatDateTime, formatDelta, formatMonth, joinKept } from '../domain/format'
 import { buildGridModel } from '../domain/grid'
 import { summarizeSheet } from '../domain/versionSummary'
 import { LedgerSelect } from './Ledgers'
@@ -35,7 +35,7 @@ function VersionSummary({ grid, sheetId, sheetName, year }: { grid: GridData; sh
   return (
     <section className="version-summary" aria-label="버전 요약">
       <Stats>
-        <Stat label="연간 계획" value={formatAmount(summary.plan)} unit="천원" note={`${sheetName} · 계획 칸 합계`} />
+        <Stat label="연간 계획" value={formatAmount(summary.plan)} unit="천원" note={joinKept([sheetName, '계획 칸 합계'])} />
         <Stat label="누적 실적" value={formatAmount(summary.actual)} unit="천원" note={through ? `${through}까지` : '실적 칸 없음'} />
         <Stat label="기준월 실적" value={formatAmount(summary.latestActual)} unit="천원" note={through ?? '실적 칸 없음'} />
         <Stat label="연간 전망(실적+추정)" value={formatAmount(summary.outlook)} unit="천원" note={gap ? `계획 대비 ${gap}` : '계획과 견줄 값 없음'} tone={gap?.startsWith('−') ? 'gap' : undefined} />

@@ -648,7 +648,8 @@ test('갭·소명 목록에서 화면 밖 셀을 고르면 가로·세로 모두
   expect(frozenCount).toBeLessThan(eIndex)
 
   Object.defineProperty(scroller, 'clientWidth', { value: 600, configurable: true })
-  Object.defineProperty(scroller, 'clientHeight', { value: 140, configurable: true })
+  // 엑셀 행 높이(20px) 기준으로 고른 셀이 창 아래로 벗어나는 높이
+  Object.defineProperty(scroller, 'clientHeight', { value: 100, configurable: true })
   scroller.scrollLeft = 0
   scroller.scrollTop = 0
 

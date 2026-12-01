@@ -265,7 +265,7 @@ function Rows({ row, attention, showMembers, children }: { row: Row; attention: 
         <td data-label="진행"><Status status={latest?.document_version_workflow_status} hasVersion={latest != null} /><small style={{ marginTop: 3 }}>{stageOf(row)}</small></td>
         <td data-label="소명 연결">{latest && row.gapCells > 0 ? <><span className="meter" aria-hidden="true"><i style={{ width: `${(row.linkedCells / row.gapCells) * 100}%` }} /></span>{row.linkedCells} / {row.gapCells}칸</> : <span className="muted">{latest ? '갭 없음' : '—'}</span>}</td>
         <td className="muted" data-label="최근 알림">{row.lastNotice}</td>
-        <td>{children}</td>
+        <td data-label="할 일">{children}</td>
       </tr>
       {row.rejection != null && <tr className="note"><td colSpan={showMembers ? 7 : 6}>반려 사유 · {row.rejection}</td></tr>}
     </>

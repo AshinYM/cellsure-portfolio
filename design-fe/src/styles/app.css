@@ -35,8 +35,8 @@
   --fs-1: 12px; /* 표 머리글, 라벨, 보조 설명 */
   --fs-2: 14px; /* 본문, 표, 단추 */
   --fs-3: 16px; /* 구역·카드 제목, 한 줄 요약 */
-  --fs-4: 19px; /* 격자 화면 제목 */
-  --fs-5: 22px; /* 화면 제목 */
+  --fs-4: 19px; /* 큰 카드 숫자 */
+  --fs-5: 22px; /* 화면 제목(모든 화면 같은 크기) */
   --fs-6: 26px; /* 요약 숫자 */
   --fs-7: 30px; /* 가장 큰 숫자 */
   /* 간격은 4의 배수(4·8·12·16·24·32)만 쓴다. 3px 이하는 선·표식의 미세 조정이다 */
@@ -72,6 +72,10 @@ a { color: var(--brand-strong); text-decoration: none; }
   --color-accent-muted: var(--sage);
   --color-text-accent: var(--brand-strong);
   --color-icon-accent: var(--brand);
+  /* Astryx 기본 글꼴(Figtree)을 쓰면 틀 안과 모달·로그인(틀 밖)의 한글 글꼴이 달라진다. 한 글꼴로 맞춘다 */
+  --font-family-body: var(--sans);
+  --font-family-heading: var(--sans);
+  --font-family-code: var(--mono);
 }
 /* 내비 링크는 위 a 규칙을 받지 않고, 지금 화면만 세이지로 표시한다 */
 .astryx-side-nav-item { color: var(--ink-2); }
@@ -102,20 +106,21 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .menu label { display: grid; gap: 4px; font-size: var(--fs-1); font-weight: 600; color: var(--muted); }
 .menu select { width: 100%; }
 .main { min-width: 0; min-height: 100%; background: var(--bg); padding: 24px 28px 64px; }
-.main.fill { height: calc(100dvh - var(--bar)); display: flex; flex-direction: column; padding: 16px 28px 16px; overflow: hidden; }
+.main.fill { height: calc(100dvh - var(--bar)); display: flex; flex-direction: column; padding: 24px 28px 16px; overflow: hidden; }
+/* 긴 화면과 짧은 화면을 오갈 때 스크롤바 유무로 본문 폭이 바뀌지 않게 자리를 늘 비워 둔다 */
+.astryx-layout-content { scrollbar-gutter: stable; background: var(--bg); }
 
 /* 화면 머리글: 제목 → 이 화면에서 하는 일 → 지금 보는 대상. 크기와 색이 차례로 내려간다 */
 .page-head { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--line-strong); margin-bottom: 20px; }
-.page-icon { flex: none; display: grid; place-items: center; width: 24px; height: 30px; margin-top: 3px; color: var(--muted); }
-.main.fill .page-icon { display: none; }
-.page-head h1 { font-size: var(--fs-6); font-weight: 700; line-height: 1.3; letter-spacing: -0.022em; }
+.page-icon { flex: none; display: grid; place-items: center; width: 24px; height: calc(var(--fs-5) * 1.3); color: var(--muted); }
+.page-head h1 { font-size: var(--fs-5); font-weight: 700; line-height: 1.3; letter-spacing: -0.022em; }
 .page-head h1:focus { outline: none; }
 .page-head .purpose { margin-top: 4px; max-width: 60ch; font-size: var(--fs-2); color: var(--muted); text-wrap: pretty; }
 .page-head .context { margin-top: 8px; font-size: var(--fs-1); color: var(--muted); }
 .page-head .context b { color: var(--ink-2); font-weight: 600; }
+.page-head .context .keep { white-space: nowrap; }
 .page-head .actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
 .main.fill .page-head { margin-bottom: 12px; }
-.main.fill .page-head h1 { font-size: var(--fs-4); }
 .main.fill .page-head .purpose { font-size: var(--fs-2); }
 .section { margin-top: 32px; }
 .section > :is(h1, h2, h3) { margin-bottom: 8px; font-size: var(--fs-3); font-weight: 650; letter-spacing: -0.015em; }
@@ -204,10 +209,11 @@ table.data td.cell-check input { margin: 0; }
 
 /* 요약 지표 띠: 그 화면에서 판단에 쓰는 숫자만. 가장 큰 글자는 숫자, 그 아래에 무엇의 몇인지 */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--line); overflow: hidden; }
-.stat { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 14px 16px; background: var(--card); }
+.stat { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 14px 16px; background: var(--card); container-type: inline-size; }
 .stat[data-tone='brand'] .stat-value { color: var(--brand-strong); }
-.stat-label { font-size: var(--fs-1); font-weight: 600; color: var(--muted); }
-.stat-value { font-size: var(--fs-6); font-weight: 750; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.stat-label { font-size: var(--fs-1); font-weight: 600; color: var(--muted); text-wrap: balance; }
+/* 숫자와 단위는 한 줄로 두고, 칸이 좁아지면(화면 배율·폭) 글자를 줄인다. 숫자 중간에서 줄을 바꾸지 않는다 */
+.stat-value { white-space: nowrap; font-size: clamp(var(--fs-4), 11.5cqi, var(--fs-6)); font-weight: 750; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .stat-value span { margin-left: 3px; font-size: var(--fs-2); font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .stat[data-tone='gap'] .stat-value { color: var(--gap-ink); }
 .stat-note { font-size: var(--fs-1); color: var(--muted); text-wrap: pretty; }
@@ -300,6 +306,11 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 .jump button[aria-pressed='true'], .jump button[aria-current='true'] { background: var(--sage); color: var(--sage-ink); }
 .jump .addr { white-space: nowrap; font-family: var(--mono); font-size: var(--fs-1); color: var(--muted); }
 .jump small { font-size: var(--fs-1); color: var(--muted); }
+/* 소명 목록: 좁은 칸(화면 배율)에서도 한 항목이 화면을 다 차지하지 않게 원문은 3줄까지, 금액은 앞 계정 3개만(숫자는 자르지 않음) 보이고, 누르면 전부 펼친다 */
+.jump.reasons button { grid-template-columns: 2ch minmax(0, 1fr) auto; align-items: start; }
+.jump.reasons .reason-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.jump.reasons small { display: block; margin-top: 2px; }
+.jump.reasons button[aria-pressed='true'] .reason-body { display: block; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: var(--fs-2); }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; }
@@ -309,57 +320,93 @@ dialog.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8
 /* 셀 해석 바: 엑셀의 이름 상자 + 수식 입력줄 자리에 "이 숫자가 무엇인지"를 둔다. */
 /* 한 줄로 두고 넘치면 바 안에서 가로로 민다. 줄이 늘면 격자 창 높이가 흔들린다(QA 11/24). */
 
-/* CP-01 엑셀형 격자(읽기 전용) */
-.grid { flex: 0 1 auto; width: fit-content; max-width: 100%; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
-.grid-scroll { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.grid table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--fs-1); }
-.grid th, .grid td { height: var(--row); padding: 0 8px; border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); white-space: nowrap; position: relative; }
+/* CP-01 엑셀형 격자(읽기 전용). 서비스 톤앤매너를 입히지 않고 엑셀(Microsoft 365, 밝은 테마, 100%) 화면을 그대로 옮긴다.
+   눈금선·머리글·선택·글꼴·행 높이·시트 탭·상태 표시줄이 엑셀 값이다. 다크 모드에서도 시트는 엑셀처럼 흰색이다.
+   갭·소명 표식(빗금·점 무늬, 계/추 글자)만 우리 것이다(12/1 PM 결정). */
+.grid {
+  color-scheme: light;
+  --xl-sheet: #ffffff;
+  --xl-gridline: #e1e1e1;
+  --xl-head: #f5f5f5;
+  --xl-head-line: #d4d4d4;
+  --xl-head-ink: #444444;
+  --xl-head-active: color-mix(in srgb, var(--xl-green) 16%, #ffffff);
+  --xl-green: #107c41;
+  --xl-range: #e6e6e6;
+  --xl-ink: #000000;
+  --xl-bar: #f3f3f3;
+  --xl-font: '맑은 고딕', 'Malgun Gothic', Aptos, Calibri, 'Apple SD Gothic Neo', sans-serif;
+  --xl-ui: 'Segoe UI', Aptos, Calibri, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+  --row: 20px;
+  flex: 0 1 auto; width: fit-content; max-width: 100%; min-height: 0; display: flex; flex-direction: column;
+  border: 1px solid var(--xl-head-line); border-radius: 0; background: var(--xl-sheet); color: var(--xl-ink); font-family: var(--xl-font); overflow: hidden;
+}
+.grid-scroll { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--xl-sheet); }
+.grid table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font: 11pt/1 var(--xl-font); }
+.grid th, .grid td { height: var(--row); padding: 0 3px; border-right: 1px solid var(--xl-gridline); border-bottom: 1px solid var(--xl-gridline); white-space: nowrap; position: relative; }
 .grid th { overflow: hidden; text-overflow: ellipsis; }
-.grid thead th { position: sticky; z-index: 2; background: var(--surface); color: var(--muted); font-size: var(--fs-1); font-weight: 600; text-align: center; }
-.grid thead tr:first-child th { font-family: var(--mono); }
-.grid thead th.corner { left: 0; z-index: 3; }
-.grid tbody th { position: sticky; left: 0; z-index: 1; background: var(--surface); color: var(--muted); font: var(--fs-1) var(--mono); text-align: center; }
-.grid td { background: var(--card); user-select: none; cursor: cell; }
+/* 열 문자 줄과 행 번호 열이 엑셀 머리글이다. 그 아래 양식 머리글 줄은 시트의 셀이라 흰 바탕이다 */
+/* 겹침 순서: 칸(고른 칸 1) < 고정 열·행 번호(2) < 머리글(3) < 고정 열 머리글·모서리(4). 고른 칸이 스크롤로 고정 영역 밑을 지나가면 가려진다 */
+.grid thead th { position: sticky; z-index: 3; background: var(--xl-sheet); color: var(--xl-ink); font-weight: 400; text-align: center; }
+.grid thead tr:first-child th, .grid tbody th { background: var(--xl-head); color: var(--xl-head-ink); font: 400 10.5pt/1 var(--xl-ui); border-color: var(--xl-head-line); }
+/* 열 경계 손잡이: 엑셀처럼 끌어서 잘린 칸을 넓힌다 */
+.grid thead .col-resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; }
+.grid thead .col-resize:hover, .grid thead .col-resize:focus-visible { background: color-mix(in srgb, var(--xl-green) 45%, transparent); outline-offset: -2px; }
+/* 왼쪽 위 모서리의 전체 선택 삼각형 */
+.grid thead th.corner { left: 0; z-index: 4; }
+.grid thead tr:first-child th.corner::after { content: ''; position: absolute; right: 3px; bottom: 3px; border: 5px solid transparent; border-right-color: #b7b7b7; border-bottom-color: #b7b7b7; }
+.grid tbody th { position: sticky; left: 0; z-index: 2; text-align: center; }
+.grid td { background: var(--xl-sheet); user-select: none; cursor: cell; }
 .grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.grid td.auto { background: var(--surface); color: var(--ink-2); cursor: default; }
+.grid td.auto { background: #f2f2f2; color: #262626; cursor: default; }
 .grid td.plan, .swatch.plan { background-image: repeating-linear-gradient(45deg, var(--gap-hatch) 0 1.5px, transparent 1.5px 6px); }
 .grid td.est, .swatch.est { background-image: radial-gradient(var(--gap-hatch) 1px, transparent 1.4px); background-size: 6px 6px; }
 .grid td.plan.est { background-image: repeating-linear-gradient(45deg, var(--gap-hatch) 0 1.5px, transparent 1.5px 6px), radial-gradient(var(--gap-hatch) 1px, transparent 1.4px); background-size: auto, 6px 6px; }
 .grid td.check::after { content: ''; position: absolute; inset: 1px; border: 1.5px dashed var(--gap); pointer-events: none; }
-.grid td.linked { box-shadow: inset 0 0 0 1px var(--ink-2); }
-.grid td.memo::before { content: ''; position: absolute; top: 0; right: 0; border: 4px solid transparent; border-top-color: var(--ink-2); border-right-color: var(--ink-2); }
+.grid td.linked { box-shadow: inset 0 0 0 1px #595959; }
+.grid td.memo::before { content: ''; position: absolute; top: 0; right: 0; border: 4px solid transparent; border-top-color: #595959; border-right-color: #595959; }
 /* 고른 소명의 셀: 바탕색에 더해 테두리와 ◆ 표식으로도 구분한다. */
 .grid td.hl { background-color: var(--sage); box-shadow: inset 0 0 0 2px var(--sage-ink); }
-.grid td[aria-selected='true'] { outline: 2px solid var(--brand); outline-offset: -2px; z-index: 1; }
-/* 키보드 포커스는 선택(그린 테두리)과 구분되게 글자색 굵은 테두리로 */
-.grid td:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; z-index: 1; }
+/* 활성 셀: 엑셀 초록 2px 테두리와 오른쪽 아래 채우기 핸들 */
+.grid td[aria-selected='true'] { outline: 2px solid var(--xl-green); outline-offset: -2px; z-index: 1; }
+/* 채우기 핸들은 한 칸을 골랐을 때만(범위의 칸마다 찍히지 않게) */
+.grid td[aria-selected='true']:not(.in-range):not(.check)::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 6px; height: 6px; border: 1px solid var(--xl-sheet); background: var(--xl-green); pointer-events: none; z-index: 2; }
+/* 키보드 포커스는 선택(초록 테두리)과 구분되게 검정 굵은 테두리로 */
+.grid td:focus-visible { outline: 3px solid var(--xl-ink); outline-offset: -3px; z-index: 1; }
 .grid-cell-content { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
 .grid-cell-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .grid .marks { flex: none; }
 .mark { display: inline-block; min-width: 15px; margin-right: 2px; padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; font: 700 11px/13px var(--sans); text-align: center; color: var(--gap-ink); background: var(--card); vertical-align: 1px; }
 .mark.neutral { color: var(--ink-2); }
 .mark.on { color: var(--sage-ink); }
-/* 엑셀 틀: 위는 이름 상자 · fx · 수식 입력줄, 아래는 시트 탭 · 상태 표시줄 */
-.grid-formula { flex: none; display: flex; align-items: stretch; min-height: 32px; border-bottom: 1px solid var(--line-strong); background: var(--card); font-size: var(--fs-1); }
-.namebox { flex: none; width: 96px; padding: 0 8px; border: 0; border-right: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: 700 var(--fs-1) var(--mono); }
-.namebox:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; background: var(--card); }
+.grid .mark { font-size: 10px; line-height: 12px; background: var(--xl-sheet); }
+/* 엑셀 틀: 위는 이름 상자 · fx · 수식 입력줄, 아래는 시트 탭 줄과 상태 표시줄 */
+.grid-formula { flex: none; display: flex; align-items: stretch; min-height: 26px; border-bottom: 1px solid var(--xl-head-line); background: var(--xl-sheet); font: 10.5pt var(--xl-ui); }
+.namebox { flex: none; width: 96px; padding: 0 6px; border: 0; border-right: 1px solid var(--xl-head-line); background: var(--xl-sheet); color: var(--xl-ink); font: 400 10.5pt var(--xl-ui); }
+.namebox:focus-visible { outline: 2px solid var(--xl-green); outline-offset: -2px; }
 .namebox[aria-invalid='true'] { color: var(--gap); box-shadow: inset 0 -2px 0 var(--gap); }
-.fx { flex: none; display: grid; place-items: center; width: 32px; border-right: 1px solid var(--line); color: var(--muted); font: italic 600 var(--fs-2) Georgia, serif; }
+.fx { flex: none; display: grid; place-items: center; width: 32px; border-right: 1px solid var(--xl-gridline); color: var(--xl-head-ink); font: italic 400 11pt Cambria, Georgia, serif; }
 .formula { flex: 1; min-width: 0; display: flex; }
-.formula .reading { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 16px; min-width: 0; padding: 4px 8px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: var(--ink-2); }
+.formula .reading { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 16px; min-width: 0; padding: 3px 6px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: #262626; }
 .formula .reading::-webkit-scrollbar { display: none; }
-.formula .reading b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
-.grid-foot { flex: none; display: flex; align-items: stretch; border-top: 1px solid var(--line-strong); background: var(--surface); }
-.grid-foot .sheet-tabs { flex: 1 1 auto; min-width: 0; border-top: 0; }
-.grid-status { flex: none; display: flex; align-items: center; gap: 16px; margin-left: auto; padding: 0 12px; color: var(--muted); font-size: var(--fs-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.grid-status-stats { display: flex; gap: 16px; color: var(--ink-2); }
-.grid thead th.active, .grid tbody th.active { background: var(--sage); color: var(--sage-ink); font-weight: 700; }
-.grid td.in-range { background-color: color-mix(in srgb, var(--brand) 12%, var(--card)); }
+.formula .reading b { color: var(--xl-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.grid-foot { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--xl-head-line); background: var(--xl-bar); font-family: var(--xl-ui); }
+.grid-foot .sheet-tabs { flex: none; min-width: 0; border-top: 0; background: var(--xl-bar); }
+/* 상태 표시줄: 왼쪽 ‘준비’, 오른쪽 평균·개수·합계 */
+.grid-status { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 22px; padding: 0 8px; border-top: 1px solid var(--xl-head-line); color: var(--xl-head-ink); font-size: 9pt; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid-status-stats { display: flex; gap: 16px; color: #262626; }
+/* 고른 칸의 열 문자·행 번호: 엑셀 초록을 옅게 깐 바탕에 초록 글자와 초록 줄 */
+.grid thead tr:first-child th.active { background: var(--xl-head-active); color: var(--xl-green); box-shadow: inset 0 -2px 0 var(--xl-green); }
+.grid tbody th.active { background: var(--xl-head-active); color: var(--xl-green); box-shadow: inset -2px 0 0 var(--xl-green); }
+.grid td.in-range { background-color: var(--xl-range); }
 .grid td.in-range[aria-selected='true'] { outline: 0; }
-.grid td.in-range.cursor { outline: 2px solid var(--brand); outline-offset: -2px; background-color: var(--card); }
+.grid td.in-range.cursor { outline: 2px solid var(--xl-green); outline-offset: -2px; background-color: var(--xl-sheet); }
 .sheet-tabs { flex: none; display: flex; border-top: 1px solid var(--line-strong); background: var(--surface); overflow-x: auto; }
 .sheet-tabs button { padding: 8px 16px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--muted); font-size: var(--fs-1); cursor: pointer; white-space: nowrap; }
 .sheet-tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: inset 0 2px 0 var(--brand); }
+/* 엑셀 시트 탭: 회색 줄 위에 이름만, 지금 시트는 흰 바탕·초록 굵은 글자·아래 초록 줄 */
+.grid .sheet-tabs button { padding: 4px 14px; border-right: 1px solid var(--xl-head-line); color: var(--xl-head-ink); font: 400 10.5pt var(--xl-ui); }
+.grid .sheet-tabs button[aria-selected='true'] { background: var(--xl-sheet); color: var(--xl-green); font-weight: 700; box-shadow: inset 0 -2px 0 var(--xl-green); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--fs-1); color: var(--muted); }
 .legend .mark { margin: 0 4px 0 0; }
 
@@ -502,7 +549,6 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .finance-overview { min-width: 0; }
 .finance-overview .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .finance-overview .stat { gap: 4px; padding: 16px; }
-.finance-overview .stat-value { overflow-wrap: anywhere; }
 .home-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .home-charts .home-section { padding: 16px; }
 .home-charts .home-section-head { margin-bottom: 12px; }
@@ -524,7 +570,7 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .chart-key[data-tone='up'] { background: var(--brand); }
 @media (min-width: 1120px) {
   .planning-home { grid-template-columns: minmax(0, 1fr) minmax(260px, 27%); align-items: start; }
-  .planning-period, .finance-overview { grid-column: 1 / -1; }
+  .planning-period, .annual-pl, .finance-overview { grid-column: 1 / -1; }
 }
 @media (min-width: 1280px) { .home-charts { grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); } }
 @media (max-width: 660px) { .finance-overview .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -536,9 +582,8 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 .amount-period { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; }
 .amount-period label { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-2); font-weight: 600; }
 .month-controls { display: flex; align-items: center; gap: 4px; }
-.month-controls .btn { width: 44px; padding-inline: 0; }
+.month-controls .btn { width: 32px; padding-inline: 0; }
 .month-controls .btn svg { margin-left: 0; }
-.month-controls .btn, .amount-period select, .home-section .btn, .dialog-actions .btn, .upload-layout button[type='submit'] { min-height: 44px; }
 .amount-table tbody td.amount-focus { animation: amount-update var(--motion-fast) var(--ease); }
 .amount-table tbody tr:nth-child(2) td.amount-focus { animation-delay: var(--motion-stagger); }
 .amount-table tbody tr:nth-child(3) td.amount-focus { animation-delay: calc(2 * var(--motion-stagger)); }
@@ -640,7 +685,6 @@ dialog.welcome[open] { display: grid; gap: 20px; }
 @media (max-width: 660px) {
   .home-section { padding: 14px; }
   .stats .stat { padding: 10px; }
-  .stats .stat-value { font-size: var(--fs-5); overflow-wrap: anywhere; }
   .amount-table .data :is(th, td) { padding-inline: 8px; }
   .variance-table th[scope="row"] { white-space: normal; }
   .guide-trigger { min-width: 36px; }
@@ -721,6 +765,8 @@ table.data td.wrap.muted { min-width: 120px; }
   .guide-trigger { min-height: 44px; }
   .userbtn { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
   .users-table th .btn { min-height: 44px; }
+  .month-controls .btn, .amount-period select, .home-section .btn, .dialog-actions .btn, .upload-layout button[type='submit'] { min-height: 44px; }
+  .month-controls .btn { width: 44px; }
   .theme-switch button { width: 34px; height: 34px; }
   .btn.primary, .btn.danger, .btn.tonal, button[type='submit'], .page-head .btn, .filters :is(select, input), .field :is(input:not([type='radio'], [type='checkbox'], [type='file']), select), .seg button, .tabs a, .sheet-tabs button { min-height: 44px; }
   .filters .grow { margin-left: 0; }
@@ -731,7 +777,9 @@ table.data td.wrap.muted { min-width: 120px; }
 
 /* Astryx 표(갭 목록). 표 자체는 Astryx 기본값을 쓰고, 줄 고르기와 보조 숫자만 더한다. */
 .gaps th, .gaps td { white-space: nowrap; }
-.gaps small { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--muted); }
+.gaps small { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--muted); white-space: normal; }
+/* 칸이 좁으면 ‘·’에서만 줄을 바꾼다(‘직전 승인본 534,126’은 한 덩어리) */
+.gaps small > span { white-space: nowrap; }
 .gaps th.cell-btn { padding: 0; }
 .gaps th.cell-btn button { width: 100%; min-height: 40px; padding: 0 12px; border: 0; background: transparent; font: inherit; font-weight: 650; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .gaps tr.picked > * { background: var(--sage); }
@@ -786,12 +834,14 @@ table.data td.wrap.muted { min-width: 120px; }
   .gaps tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: var(--fs-1); }
 }
 /* 틀 고정: 앞쪽 글자 열은 가로 스크롤에도 남고, 마지막 고정 열 오른쪽에 경계선을 둔다 */
-.grid td.frozen { position: sticky; z-index: 1; }
-.grid thead th.frozen { z-index: 3; }
-.grid .frozen-edge { box-shadow: 1px 0 0 var(--line-strong), 4px 0 6px -4px rgb(0 0 0 / 0.18); }
+.grid td.frozen { position: sticky; z-index: 2; }
+.grid thead th.frozen { z-index: 4; }
+/* 틀 고정 경계: 엑셀처럼 그림자 없이 조금 진한 선 한 줄 */
+.grid .frozen-edge { box-shadow: 1px 0 0 #9b9b9b; }
 
 /* 검증 결과(UI-08): 측정한 파일마다 카드 하나, 안은 측정 이력 */
 .validation-files { display: grid; gap: 16px; }
+.validation-files > * { min-width: 0; }
 .validation-file-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
 .validation-file-head h2 { margin: 0; font-size: var(--fs-3); }
 .validation-file-head p { margin: 0; }
@@ -800,6 +850,7 @@ table.data td.wrap.muted { min-width: 120px; }
 .annual-pl { margin-bottom: 16px; }
 .annual-pl-body { display: grid; grid-template-columns: minmax(0, 62fr) minmax(280px, 38fr); gap: 16px; align-items: start; }
 @media (max-width: 1080px) { .annual-pl-body { grid-template-columns: 1fr; } }
+@media (max-width: 660px) { .annual-pl .stats { grid-template-columns: 1fr; } }
 /* 기준 버전 상단 요약(UI-06): 네 지표를 한 줄로 */
 .version-summary .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 660px) { .version-summary .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

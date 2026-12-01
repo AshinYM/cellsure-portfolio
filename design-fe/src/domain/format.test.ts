@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, percentToRatio, ratioToPercent, spokenAmount } from './format'
+import { deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, percentToRatio, ratioToPercent, spokenAmount, joinKept, keepTogether } from './format'
 
 test('음수 금액을 괄호로 적는다', () => {
   expect(formatAmount('-25')).toBe('(25)')
@@ -93,4 +93,19 @@ test('비율 문자열을 백분율 숫자로 바꾼다', () => {
   expect(ratioToPercent('1')).toBe('100')
   expect(ratioToPercent('0.001')).toBe('0.1')
   expect(ratioToPercent('0')).toBe('0')
+})
+
+test('한 덩어리 말은 띄어쓰기에서 줄을 바꾸지 않는다', () => {
+  expect(keepTogether('계획 174,994,116')).toBe('계획\u00A0174,994,116')
+})
+
+test('덩어리 사이 · 에서만 줄을 바꾸게 잇는다', () => {
+  // Arrange
+  const parts = ['계획 대비 −19,570', '계획 174,994,116', '']
+
+  // Act
+  const joined = joinKept(parts)
+
+  // Assert
+  expect(joined).toBe('계획\u00A0대비\u00A0−19,570 · 계획\u00A0174,994,116')
 })

@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon'
 import { Async, Banner, Delta, Empty, Page } from '../components/ui'
 import { DeltaBar, Progress, Stat, Stats } from '../components/viz'
 import { GAP_KIND } from '../domain/codes'
-import { formatAmount, formatDelta, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
+import { formatAmount, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, joinKept, keepTogether } from '../domain/format'
 import { reviewPath, sizeOf, toGaps, widest, type Back, type Comparison, type Gap } from '../domain/gapOverview'
 import { splitRevisions } from '../domain/marks'
 
@@ -43,7 +43,7 @@ function Overview({ gaps }: { gaps: Gap[] }) {
       <Stat label="소명이 없는 칸" value={unexplained} unit="칸" tone={unexplained > 0 ? 'gap' : undefined} note={unexplained > 0 ? '조직이 아직 이유를 적지 않은 칸입니다.' : '모든 칸에 소명이 붙었습니다.'}>
         <Progress ratio={gaps.length > 0 ? unexplained / gaps.length : 0} tone="gap" />
       </Stat>
-      <Stat label="가장 큰 차이" value={formatDelta(comparison.delta)} unit={top.unit} note={`${orgName(top.organizationId)} · ${top.account} ${formatMonth(top.periodStart)} (${kindOf(kind).name} ${formatDeltaRate(comparison.rate)})`} />
+      <Stat label="가장 큰 차이" value={formatDelta(comparison.delta)} unit={top.unit} note={`${joinKept([orgName(top.organizationId), `${top.account} ${formatMonth(top.periodStart)}`])} ${keepTogether(`(${kindOf(kind).name} ${formatDeltaRate(comparison.rate)})`)}`} />
     </Stats>
   )
 }
@@ -51,7 +51,7 @@ function Overview({ gaps }: { gaps: Gap[] }) {
 /** 한 비교의 칸: 차이를 크게, 그 아래에 증감률과 기준 값. */
 function ComparisonCell({ kind, comparison }: { kind: string; comparison: Comparison | undefined }) {
   if (!comparison) return <TableCell className="num muted" data-label={kindOf(kind).name}>—</TableCell>
-  return <TableCell className="num" data-label={kindOf(kind).name}><Delta value={comparison.delta} /><small>{formatDeltaRate(comparison.rate)} · {kindOf(kind).base} {formatAmount(comparison.baseline)}</small></TableCell>
+  return <TableCell className="num" data-label={kindOf(kind).name}><Delta value={comparison.delta} /><small>{formatDeltaRate(comparison.rate)} · <span>{kindOf(kind).base} {formatAmount(comparison.baseline)}</span></small></TableCell>
 }
 
 /** 열 너비(%). Astryx 표는 열을 똑같이 나누므로, 조직·계정과 비교 열에 자리를 더 준다. 비교 열은 보이는 수만큼 나눈다. */
@@ -107,7 +107,7 @@ function GapDetail({ gap, reviewTo, back }: { gap: Gap; reviewTo: string | undef
   const line = (code: string, found: Comparison | undefined) => (
     <div key={code} style={{ display: 'contents' }}>
       <dt>{kindOf(code).name}</dt>
-      {found ? <><dd className="path">{kindOf(code).base} <b>{formatAmount(found.baseline)}</b> → <span>이번 제출 <b>{gap.removed ? '없음' : formatAmount(gap.current)}</b></span></dd><dd><Delta value={found.delta} /> <span className="muted">{formatDeltaRate(found.rate)}</span></dd></> : <dd className="path" style={{ gridColumn: 'span 2' }}>{kindOf(code).name} 갭 없음</dd>}
+      {found ? <><dd className="path"><span>{kindOf(code).base} <b>{formatAmount(found.baseline)}</b></span> <span>→ 이번 제출 <b>{gap.removed ? '없음' : formatAmount(gap.current)}</b></span></dd><dd><Delta value={found.delta} /> <span className="muted">{formatDeltaRate(found.rate)}</span></dd></> : <dd className="path" style={{ gridColumn: 'span 2' }}>{kindOf(code).name} 갭 없음</dd>}
     </div>
   )
   return (
