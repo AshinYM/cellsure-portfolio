@@ -105,6 +105,16 @@ class AnnualInsightsManifestTests(unittest.TestCase):
         self.assertEqual(f'http://{SECRET_NAME}:{PORT}/annual-insights',
                          env['CELLSURE_INSIGHTS_ANNUAL_ANALYSIS_URL']['value'])
 
+    def test_campus_backend_calls_the_ax_analysis_server_for_explanation_audits(self):
+        # CELL-227: 소명 검증은 AX Pod의 분석 서버(Service cellsure-ax-analysis:8088). 월간 변동 원인 URL은
+        # /monthly-causes 경로가 AX 이미지에 들어온 뒤에 넣는다(없는 경로면 화면이 계속 503).
+        backend = next(d for d in by_kind(render(PRODUCT / 'production'), 'Deployment')
+                       if d['metadata']['name'] == 'cellsure-backend')
+        env = {e['name']: e for e in backend['spec']['template']['spec']['containers'][0]['env']}
+        self.assertEqual('http://cellsure-ax-analysis:8088/explanation-audits',
+                         env['CELLSURE_INSIGHTS_EXPLANATION_AUDIT_URL']['value'])
+        self.assertNotIn('CELLSURE_INSIGHTS_MONTHLY_CAUSES_URL', env)
+
 
 if __name__ == '__main__':
     unittest.main()
