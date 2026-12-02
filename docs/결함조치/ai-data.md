@@ -425,3 +425,13 @@
 - 해결방법 제안: Infra 제안은 `report_r_prime_builder.py`의 import 위치 이동. 그러나 R'는 `vector_store`의 승인 상태 상수·함수를 저장소 유무와 관계없이 쓰고, `audit/nature_auditor.py`도 `vector_store`를 맨 위에서 불러와 그 파일만 고쳐서는 해결되지 않음. chromadb를 실제로 쓰는 곳은 `ReasonVectorStore.__init__` 하나뿐이라 그 안으로 import를 옮기는 안을 택함
 - 실제 해결방법: `vector_store.py` 맨 위 `import chromadb`·`from chromadb.config import Settings`를 `ReasonVectorStore.__init__` 안으로 옮김. chromadb를 막은 하위 프로세스에서 네 모듈을 import하는 회귀 시험 1건 추가. requirements·Infra 파일 변경 없음
 - 검증 결과: 추가 시험은 수정 전 코드로 되돌리면 `ModuleNotFoundError`로 실패하고 수정 후 통과(변이 시험). chromadb를 막고 `tests/test_report_r_prime_builder.py`·`tests/qna`를 돌리면 351건 통과, 13건 실패(모두 Chroma 저장소를 직접 만드는 시험). 전체 `tests`는 1,605 passed. AX 이미지 빌드·실행은 하지 않음
+
+## 2026-12-02 · AI/Data1 · BE 시드 SQL 선택 조직명 열 추가 후 `test_org_keys.py` 정규식 불일치
+- 관련 ID: CELL-140, CELL-109
+- 발생 현상: `origin/ai-data` 기준 `ai-data/tests` 실행 시 `test_org_keys.SeedPlaceholderTest` 2건(`campus_registration.sql`, `dev_seed.sql`)이 실패함. BE가 두 시드 SQL의 `VALUES` 행에 선택 조직명 열(`NULLIF(:'org_a_name', '')`)을 4번째 열로 추가하고 `dev_seed.sql`도 `('ORG-A', :'org_a', '조직A', ...)` 4열 형식으로 통일했으나, `CAMPUS_TRIPLE`·`DEV_PAIR` 정규식이 기존 3열 형식만 매칭해 빈 목록 `[]`을 반환함. `origin/main`의 같은 테스트도 옛 정규식이라 같은 수정이 필요함
+- 대상: `ai-data/tests/test_org_keys.py`(`SEED_ROW`, 구 `CAMPUS_TRIPLE`·`DEV_PAIR`)
+- 목적: BE 시드 SQL의 자리표시(`ORG-A~E`)·psql 변수(`org_a~e`)·기본 조직명(`조직A~E`)·선택 조직명 변수(`org_a_name~org_e_name`) 4열 순서 일치 점검이 누락이나 약화 없이 동작하도록 복구
+- 원래 의도한 결과: 두 SQL 파일에서 5개 조직(`조직A~E`)의 4열이 같은 순서로 추출되고, 어긋난 순서·4번째 열 변수 불일치·임의 문자열은 걸러짐
+- 해결방법 제안: 두 SQL이 같은 4열 형식이므로 단일 정규식 `SEED_ROW`로 통일해 4번째 열 `NULLIF(:'(org_[a-e])_name', '')`까지 명시 검증하고, 어긋난 순서·불일치·쓰레기 문자열 거절 단위 테스트를 추가
+- 실제 해결방법: 제안대로 `SEED_ROW` 단일 정규식으로 통일하고 4열 순서 검증 및 거절 단위 테스트 1건을 추가함. BE SQL 파일은 수정하지 않음
+- 검증 결과: `/opt/homebrew/bin/python3.11 -m unittest discover -s ai-data/tests` **228건 전체 통과**(0.101s, `SeedPlaceholderTest` 3건 포함)

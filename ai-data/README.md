@@ -29,6 +29,8 @@
 | `generate_boundary_set.py` | 경계 변형본 `G01_경계1` 생성 (`S02` 조직A 2026-09 기반) |
 | `block_error_set.py` | 차단·오류 변형본 `E02_차단7`의 계산(순수 계산): 변형 7종 정의와 정답 행 |
 | `generate_block_error_set.py` | 차단·오류 변형본 `E02_차단7` 생성 (`S02` 조직A 2026-09 기반): 차단 5종(E3·E6·E20·VALUE_UNDECIDED·CODE_NA)과 비차단 2종(E14·E11). `verify`로 심은 상태 점검 |
+| `outlier_set.py` | 내용상 이상치(E4·E17) 임시 규모 기준(`SCALE_OUTLIER`, 비차단 · 12/02 PM 승인, 공통 개발문서 반영은 보류) 판정기 `detect_scale_outliers(..., sheet=...)`와 변형본 `E03_내용이상치6` 순수 계산(이슈+갭 정답 행 포함) |
+| `generate_outlier_set.py` | 내용상 이상치 변형본 `E03_내용이상치6` 생성 (`S02` 조직A 2026-09 기반): E4·E17_HIGH·E17_LOW·E17_NEG·E17_TRILLION·E4_REV 6종. `verify`로 심은 상태·갭 행 점검 |
 | `scenario_set.py` | (폐기) 초기 시연 세트 `S01` 구성 코드. 현재 기본 세트는 `S02_연간60` |
 | `generate_attachment23_truth.py` | 첨부2·3(S03) 합성 샘플에서 독립 정답표 CSV를 만들고 BE 파서 덤프와 `evaluate_parser.py`로 채점 |
 | `check_org_keys.py` | 조직 키 대조(CELL-140). S02 정답표의 사업부코드가 BE 최초 등록 키 파일(`be/cellsure/db/seed/.env.org-keys.psql`)과 같은지 본다. 코드 값은 출력하지 않고 어긋난 조직만 알린다. 사용: `python3 ai-data/check_org_keys.py <키 파일> <정답표_첨부1.csv>`. 현업 코드는 저장소에 없어 시험(`tests/test_org_keys.py`)은 가짜 코드로 대조·종료코드를 보고, 등록 SQL·시드(`be/cellsure/db/seed/`, 읽기 전용·없으면 건너뜀)의 자리표시 ORG-X·조직 변수·조직 이름 순서가 조직A~E와 같은지 본다 |
@@ -68,7 +70,8 @@ python3 -m unittest discover -s CELLSURE/ai-data/tests       # 시험 (엑셀·C
 | --- | --- | --- |
 | `S02_연간60` **(기본 세트)** | 5조직 × 2026년 1~12월 = 60파일 + 파일별 정답표 | 있음(11/16, `generate_monthly_set.py`) |
 | `E01_오류3` **(오류 변형본)** | S02 조직A 2026-09의 오류 변형본 3개(E24·E25·F1). 기본 세트와 별도 | 생성 코드 있음(`generate_error_set.py`); 결과 파일은 Git 제외 |
-| `E02_차단7` **(차단·오류 변형본)** | S02 조직A 2026-09의 변형본 7개(차단 5종 + 비차단 2종). E01과 별도. 오류 정의서 §8 표(§9는 BE 구현 대응) | 생성 코드 있음(`generate_block_error_set.py`, 11/20); 결과 파일은 Git 제외, 아직 측정 기록 없음 |
+| `E02_차단7` **(차단·오류 변형본)** | S02 조직A 2026-09의 변형본 7개(차단 5종 + 비차단 2종). E01과 별도. 오류 정의서 §8 표(§9는 BE 구현 대응) | 생성 코드 있음(`generate_block_error_set.py`, 11/20); 2차 실측 완료(12/02, `measure_results/error_detection/`); 결과 xlsx는 Git 제외 |
+| `E03_내용이상치6` **(내용상 이상치 변형본)** | S02 조직A 2026-09의 비차단 내용상 이상치 6개(OpEx E4·E17_HIGH·E17_LOW·E17_NEG·E17_TRILLION + 매출 E4_REV, `SCALE_OUTLIER`, 이슈+갭 정답 공존). 6종 모두 같은 칸에 이상치 알림과 계획·추정 갭이 함께 있어 FE 표식 공존 확인에 쓸 수 있다. 정답표는 부분 정답표로 갭 행은 바꾼 칸만 기록(나머지 칸은 S02 조직A 9월 정답표 기준)하며, E03은 오류 탐지(`evaluate_error_set`) 채점용이다. 결과 xlsx는 Git에 올리지 않고 팀 내 직접 전달한다. | 생성 코드·판정 규칙 있음(`outlier_set.py`, `generate_outlier_set.py`, 12/02 PM 임시 기준 승인·공통 개발문서 반영은 보류); BE `SCALE_OUTLIER` 반영 후 실측 대기 |
 | `G01_경계1` **(경계 변형본)** | S02 조직A 2026-09의 임계 경계 6칸을 바꾼 변형본 1개 | 생성 코드 있음(`generate_boundary_set.py`); 결과 파일은 Git 제외 |
 | `S03_첨부23` | 첨부2·3 합성 파일 4개(AI/Data1 작성). 러프 세트이며 단위 변환 실측용 독립 정답표 생성·채점 코드(`generate_attachment23_truth.py`)가 있다 | 합성 파일 있음(11/16); 1차 측정 결과 JSON 있음(11/23, `measure_results/read_conversion/`); 합성·정답표 파일은 Git 제외 |
 
@@ -76,21 +79,21 @@ python3 -m unittest discover -s CELLSURE/ai-data/tests       # 시험 (엑셀·C
 
 세트마다 `README.md`, `manifest.csv`, 정답표를 두고, 루트 `README.md`가 세트 목록을 안내한다. 새 시험 항목이 생기면 기존 세트를 고치지 않고 새 세트 폴더를 더한다.
 
-## 측정 기록 현황 (11/30 점검)
+## 측정 기록 현황 (12/02 2차 측정 갱신)
 
-저장소의 `measure_results/` 파일만 근거로 적었다. 이번 점검에서 측정을 새로 돌리지 않았다. 규칙은 [measure_results/README.md](measure_results/README.md).
+저장소의 `measure_results/` 파일 기준이다. 2026-12-02에 `origin/main` 최신 BE(`a3adb84`, `workbook-parser/2`)를 로컬 PostgreSQL에서 실행해 누락된 2차 측정(`S02` 판독·인식률, `G01`, `E01`, `E02`)을 기록했고, 이 값은 **AI/Data 로컬 실측(BE 적재·갭 엔진 로컬 실행, 인증·API 경로 미경유)**이며 **BE 재현·공식 확정(CELL-213)은 별도**다. 규칙과 재현 절차는 [measure_results/README.md](measure_results/README.md).
 
 | 세트 | 지표 | 회차·측정일 | 결과 파일 | 상태 |
 | --- | --- | --- | --- | --- |
-| `S02_연간60` | 판독 정확도 92,820/92,820, 음수 변환 120/120, 빈칸→0 60/60 | 1차 11/18 | `read_conversion/20261118_1차_S02연간60.json` | measured. 단위 변환은 `no_case` |
-| `S02_연간60` | 인식률 | 1차 11/18 | 같은 파일 | **unmeasured**. 분모(D-08)는 11/19 확정, BE 후보 칸 수정 반영 후 재측정 대기. 공식 측정은 CELL-213 |
+| `S02_연간60` | 판독 정확도 92,820/92,820, 음수 변환 120/120, 빈칸→0 60/60 | 1차 11/18, 2차 12/02 | `read_conversion/20261118_1차_S02연간60.json`, `read_conversion/20261202_2차_S02연간60.json` | measured. 단위 변환은 `no_case` |
+| `S02_연간60` | 인식률 **92,880/92,880 (100%)** (BE 후보 합계 123,840/123,840, 차이 30,960칸 = '27 계획 빈 칸) | 1차 11/18(`unmeasured`) → **2차 12/02(`measured`)** | `read_conversion/20261202_2차_S02연간60.json` | **measured**. D-08 확정 분모·`workbook-parser/2` AI/Data 로컬 실측(BE 재현·공식 확정은 CELL-213 별도) |
 | `S02_연간60` | 갭 재현율 850/1,840(1차) → 1,840/1,840(2차), 대조군 오탐 0/660 | 1차 11/18, 2차 11/20 | `gap/20261118_1차_S02연간60.json`, `gap/20261120_2차_S02연간60.json` | measured. `gap/20261118_참고예상치_S02_매출키AD.json`은 `reference`(실측 아님) |
-| `G01_경계1` | 경계 일치 4/6, 갭 재현율 21/47 | 1차 11/18 | `boundary/20261118_1차_G01경계1.json` | measured. 2차 JSON 없음(평가 범위 초안에 2차 선행 실측 6/6 기록이 있으나 결과 파일은 저장소에 없다) |
-| `E01_오류3` | 오류 의심 탐지 3/3, 파일 단위 차단 0/2 | 1차 11/18 | `error_detection/20261118_1차_E01오류3.json` | measured. 2차 JSON 없음. 차단은 BE PR #218의 main 통합 뒤 재측정 필요 |
-| `E02_차단7` | 차단 5종·비차단 2종 | - | 없음 | **미측정**(생성기만 있음) |
+| `G01_경계1` | 경계 일치 4/6(1차) → **6/6(2차)**, 갭 재현율 21/47 → **47/47**, 대조군 오탐 0/20 | 1차 11/18, **2차 12/02** | `boundary/20261118_1차_G01경계1.json`, `boundary/20261202_2차_G01경계1.json` | **measured**. 매출 줄 키(A~D) 반영 후 6/6·47/47 해소 |
+| `E01_오류3` | 오류 의심 탐지 3/3, 파일 단위 차단 0/2(1차) → **2/2(2차)** | 1차 11/18, **2차 12/02** | `error_detection/20261118_1차_E01오류3.json`, `error_detection/20261202_2차_E01오류3.json` | **measured**. BE PR #218(`UPLOAD_BLOCKED`) 반영 후 E24·E25 차단 2/2, 비차단 F1 오차단 0/1 |
+| `E02_차단7` | 오류 탐지 **7/7**, 파일 차단 **5/5** (비차단 E14 `SUM_MISMATCH`·E11 `DUPLICATE_ROW_KEY` 오차단 0/2) | **2차 12/02** | `error_detection/20261202_2차_E02차단7.json` | **measured**. 첨부1 E14 경고 경로(`WorkbookParser.checkAnnualSums`) 로컬 실측 확인 |
 | `S03_첨부2`·`S03_첨부3` | 판독·음수·단위 변환(첨부2 15,210/15,210, 첨부3 720/720) | 1차 11/23 | `read_conversion/20261123_1차_S03첨부2.json`, `..._S03첨부3.json` | measured. 인식률은 D-08 분모가 첨부1 전용이라 `unmeasured` |
 
-- **CELL-109(2차 측정)**: 저장소에 있는 2차 결과 파일은 S02 갭 재현율 1개(11/20)뿐이다. 판독·경계·오류 탐지의 2차 결과 파일은 없다. 이 값은 AI/Data의 선행 재측정이며 BE 재현·공식 확정 결과가 아니다.
+- **CELL-109(2차 측정)**: `S02` 판독·인식률, `S02` 갭, `G01` 경계, `E01` 오류, `E02` 차단 7종 2차 결과 JSON 기록 완료(12/02, `be_commit: a3adb84`). 이 값은 AI/Data 로컬 실측(선행 재측정)이며 BE 재현·공식 확정(CELL-213) 결과가 아니다. 병합 후 운영 UI-08(`GET /validation-results`)에 `S02` `recognition_rate` 전환(`unmeasured`→`measured`)을 반영하려면 BE 재빌드·재배포 요청이 필요하다.
 - **CELL-103(규칙 검증 GR-1~GR-4)**: 이 폴더(`analysis/`·`a2a/` 제외)에 GR-1~GR-4를 검사하는 코드나 결과 파일은 없다. 이 폴더의 합성 코드는 LLM을 호출하지 않고(`basis_text.py`는 고정 표 사용), 외부 API 호출 코드도 없다. GR-1(숫자 편집 금지)·GR-3(격자 사용 범위)은 BE·FE 코드의 검증 대상이다. 위반 여부를 확인했다는 기록은 이 저장소에 없다.
 
 ## 규칙과 주의
