@@ -53,7 +53,7 @@ const LABELS: Record<string, string> = {
   FAILED: '발송 실패',
   PENDING: '발송 예정',
   SENDING: '발송 중',
-  // BE ParseWarningCode 15종(parse_issue_issue_type). 화면에는 어디가 문제인지 분류만 적고 문구는 detail.message에 맡긴다.
+  // BE ParseWarningCode 16종(parse_issue_issue_type). 화면에는 어디가 문제인지 분류만 적고 문구는 detail.message에 맡긴다.
   SHEET_MISSING: '파일',
   HEADER_UNREADABLE: '칸',
   OUTSIDE_INPUT_CELL: '칸',
@@ -69,6 +69,7 @@ const LABELS: Record<string, string> = {
   ORGANIZATION_NOT_FOUND: '조직',
   DUPLICATE_ROW_KEY: '줄',
   CONFIRMED_VALUE_CHANGED: '변동',
+  SCALE_OUTLIER: '값',
   read_accuracy: '판독 정확도',
   negative_conversion_accuracy: '음수 변환 정확도',
   blank_to_zero_accuracy: '공란 변환 정확도',
