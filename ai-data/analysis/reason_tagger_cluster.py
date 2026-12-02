@@ -10,7 +10,9 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict
 from sklearn.cluster import AgglomerativeClustering
 
-from contracts import CellKey, ClusterGroup, ClusterScope, ExplanationDoc, ImpactNature, ReasonTag, TaggingResult
+from contracts import (
+    CellKey, ClusterGroup, ClusterLink, ClusterScope, ExplanationDoc, ImpactNature, ReasonTag, SheetType, TaggingResult,
+)
 from llm_client import LLMClient
 from vector_store import ReasonVectorStore, build_embed_text
 
@@ -122,9 +124,52 @@ def _group_indices(vectors: np.ndarray, threshold: float) -> list[list[int]]:
     return groups + list(by_label.values())
 
 
+def tag_vectors(taggings: Sequence[TaggingResult]) -> list[list[float]]:
+    """임베딩 API를 쓸 수 없을 때: primary_tag 원-핫. 같은 태그끼리 한 묶음이 된다."""
+    tags = list(ReasonTag)
+    return [[1.0 if tag is tagging.primary_tag else 0.0 for tag in tags] for tagging in taggings]
+
+
+def _profit_impact(sheet_type: SheetType, gap_amount: int) -> int:
+    """실적−계획 갭을 이익 영향으로: 매출은 그대로, 비용은 부호 반전."""
+    return gap_amount if sheet_type is SheetType.REVENUE else -gap_amount
+
+
+def _cluster_links(docs: Sequence[ExplanationDoc], grouped_indices: list[list[int]]) -> list[tuple[ClusterLink, ...]]:
+    """묶음별 조직·계정 연결. 칸 갭은 칸당 한 번만 세고, 여러 묶음이 같은 칸을 쓰면 균등 분배한다."""
+    first_meta: dict[CellKey, ExplanationDoc] = {}
+    owners: dict[CellKey, list[int]] = defaultdict(list)
+    per_group: list[dict[CellKey, list[str]]] = []
+    for position, indices in enumerate(grouped_indices):
+        cells: dict[CellKey, list[str]] = defaultdict(list)
+        for index in indices:
+            meta = docs[index].metadata
+            cell = CellKey(org_id=meta.org_id, account_code=meta.account_code, year_month=meta.year_month)
+            first_meta.setdefault(cell, docs[index])
+            cells[cell].append(docs[index].doc_id)
+            if position not in owners[cell]:
+                owners[cell].append(position)
+        per_group.append(cells)
+
+    result = []
+    for position, cells in enumerate(per_group):
+        links = []
+        for cell in sorted(cells, key=lambda key: (key.org_id, key.account_code, key.year_month)):
+            meta = first_meta[cell].metadata
+            share, rest = divmod(_profit_impact(meta.sheet_type, meta.gap_amount), len(owners[cell]))
+            links.append(ClusterLink(
+                org_id=cell.org_id, org_name=meta.org_name, account_code=cell.account_code,
+                sheet_type=meta.sheet_type, year_month=cell.year_month,
+                profit_impact=share + (1 if owners[cell].index(position) < rest else 0),
+                doc_ids=tuple(sorted(cells[cell])),
+            ))
+        result.append(tuple(links))
+    return result
+
+
 def _summarize_group(
     members: list[tuple[ExplanationDoc, TaggingResult]], org_parent_map: Mapping[str, str],
-    org_names: Mapping[str, str],
+    org_names: Mapping[str, str], links: tuple[ClusterLink, ...],
 ) -> ClusterGroup:
     ranked = sorted(members, key=lambda pair: (-abs(pair[0].metadata.gap_amount), pair[0].doc_id))
     cell_amounts: dict[CellKey, int] = {}
@@ -161,6 +206,8 @@ def _summarize_group(
         cell_keys=tuple(sorted(cell_amounts, key=lambda cell: (cell.org_id, cell.account_code, cell.year_month))),
         total_abs_gap=total,
         max_org_gap_share=share,
+        profit_impact=sum(link.profit_impact for link in links),
+        links=links,
     )
 
 
@@ -197,8 +244,8 @@ def cluster_reasons(
 
     org_names = {doc.metadata.org_id: doc.metadata.org_name for doc in docs}
     groups = [
-        _summarize_group([(docs[index], taggings[index]) for index in indices], org_parent_map or {}, org_names)
-        for indices in grouped_indices
+        _summarize_group([(docs[index], taggings[index]) for index in indices], org_parent_map or {}, org_names, links)
+        for indices, links in zip(grouped_indices, _cluster_links(docs, grouped_indices), strict=True)
     ]
     groups.sort(key=lambda group: (group.scope is ClusterScope.LOCAL_ISSUE, -group.total_abs_gap, group.doc_ids[0]))
     return [group.model_copy(update={"cluster_id": f"CL_{index:02d}"}) for index, group in enumerate(groups, 1)]
@@ -207,15 +254,18 @@ def cluster_reasons(
 def run_tagging_and_clustering(
     docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, vector_store: ReasonVectorStore | None = None,
     distance_threshold: float | None = DEFAULT_DISTANCE_THRESHOLD, org_parent_map: Mapping[str, str] | None = None,
-    mean_center: bool = DEFAULT_MEAN_CENTER,
+    mean_center: bool = DEFAULT_MEAN_CENTER, use_embeddings: bool = True,
 ) -> tuple[list[TaggingResult], list[ClusterGroup]]:
     if len(docs) == 0:
         return [], []
     taggings = tag_explanations(docs, llm_client)
-    texts = [build_embed_text(doc, tagging) for doc, tagging in zip(docs, taggings, strict=True)]
-    embeddings = llm_client.embed_texts(texts)
-    if vector_store is not None:
-        vector_store.upsert(docs, taggings, embeddings)
+    if not use_embeddings:
+        embeddings = tag_vectors(taggings)
+    else:
+        texts = [build_embed_text(doc, tagging) for doc, tagging in zip(docs, taggings, strict=True)]
+        embeddings = llm_client.embed_texts(texts)
+        if vector_store is not None:
+            vector_store.upsert(docs, taggings, embeddings)
     groups = cluster_reasons(
         docs, taggings, embeddings,
         distance_threshold=distance_threshold, org_parent_map=org_parent_map, mean_center=mean_center,
