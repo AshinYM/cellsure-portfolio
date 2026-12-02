@@ -4,7 +4,6 @@ import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
 import { CYCLE_ID } from '../api/mock/seed'
-import * as download from '../app/download'
 import { renderApp } from '../test/app'
 import { buildReportMessage } from './agent/report'
 
@@ -26,13 +25,13 @@ test('경영기획에게만 리포트 탭이 보인다', async () => {
   cleanup()
 
   renderApp('/agent', 'u-a1')
-  await screen.findByRole('link', { name: 'Agent에게 맡기기' })
+  await screen.findByRole('button', { name: '업무 요청' })
   expect(screen.queryByRole('link', { name: '리포트' })).toBeNull()
 })
 
 test('조직 담당자가 ?view=report로 들어와도 리포트 화면은 열리지 않는다', async () => {
   renderApp('/agent?view=report', 'u-a1')
-  expect(await screen.findByRole('link', { name: '확인할 제안' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: '확인할 제안' })).toBeTruthy()
   expect(screen.queryByRole('form', { name: '리포트 초안 만들기' })).toBeNull()
 })
 
@@ -69,21 +68,29 @@ test('연간 갭 분석은 연도를 대상으로 보내고 그 해의 가장 �
   await waitFor(() => expect(create).toHaveBeenCalledWith({ agent_run_kind: 'ASK', message: buildReportMessage('ANNUAL', '2026년'), collection_cycle_id: CYCLE_ID }))
 })
 
-test('내려받기는 미리보기 내용을 Markdown 파일로 저장한다', async () => {
+test('PDF 저장은 원장 자료까지 표시한 동일한 문서를 인쇄 창에서 연다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  const save = vi.spyOn(download, 'saveBlob').mockImplementation(() => undefined)
+  const print = vi.spyOn(window, 'print').mockImplementation(() => undefined)
+  vi.spyOn(api, 'consolidated').mockResolvedValue({ used_versions: [], intercompany_elimination_applied: false, values: [
+    { period_month: '2026-11-01', account_key: '영업이익', value_type: 'PLAN', consolidated_amount: '1000.5', separate_amount: null, subsidiary_amount: null },
+    { period_month: '2026-11-01', account_key: '영업이익', value_type: 'ACTUAL', consolidated_amount: '920.2', separate_amount: null, subsidiary_amount: null },
+    { period_month: '2026-12-01', account_key: '영업이익', value_type: 'ESTIMATE', consolidated_amount: '900', separate_amount: null, subsidiary_amount: null },
+  ] })
   renderApp('/agent?view=report')
   fireEvent.click(makeButton(await screen.findByRole('form', { name: '리포트 초안 만들기' })))
   await screen.findByText(/Agent가 작성하는 중입니다/)
   await finish()
 
-  fireEvent.click(await screen.findByRole('button', { name: '.md로 내려받기' }))
+  const table = await screen.findByRole('table', { name: /월별 영업이익 계획과 실적/ })
+  expect(within(table).getByText('1,000.5')).toBeTruthy()
+  expect(within(table).getByText('−80.3')).toBeTruthy()
+  expect(within(table).queryByText('2026년 12월')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'PDF 저장' }))
 
-  expect(save).toHaveBeenCalledTimes(1)
-  const [blob, fileName] = save.mock.calls[0]
-  expect(fileName).toBe('CellSure_리포트_2026-11_월간실적요약.md')
-  expect(blob.type).toContain('text/markdown')
-  expect(await blob.text()).toContain('AI 초안 · 사람이 검토 후 확정')
+  await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+  expect(document.title).toBe('CellSure 월간 실적 요약 · 2026-11')
+  fireEvent(window, new Event('afterprint'))
+  expect(document.title).toBe('Agent · CellSure')
 })
 
 test('이전에 만든 리포트만 목록에 나오고 눌러 다시 열 수 있다', async () => {
@@ -138,4 +145,33 @@ test('월간 리포트 초안 폼은 마감 회차가 뒤에 있어도 현재 �
   const form = await screen.findByRole('form', { name: '리포트 초안 만들기' })
   const targetSelect = within(form).getByRole<HTMLSelectElement>('combobox', { name: '대상 회차' })
   expect(targetSelect.value).toBe(openCycle.collection_cycle_id)
+})
+
+test('연간 리포트는 차년도 계획 조회값을 차트 클릭 없이 월별 표에 표시한다', async () => {
+  const server = installMockServer()
+  localStorage.setItem(MOCK_USER_KEY, 'u-p1')
+  const run = await api.createAgentRun({ agent_run_kind: 'ASK', message: buildReportMessage('ANNUAL', '2026년'), collection_cycle_id: CYCLE_ID })
+  for (let step = 0; step < 2; step += 1) await api.agentRun(run.agent_run_id)
+  const monthly = '2027-01'
+  const annual = vi.spyOn(api, 'annualInsights').mockResolvedValue({
+    start_month: '2026-01', end_month: '2026-12', plan_year: 2027,
+    accounts: [{
+      org_id: 'organization-a', org_name: '조직 A', account_code: 'cost-a', account_name: '원재료비',
+      history: [{ month: '2026-12', plan: '120', actual: '140.3' }],
+      submitted: [{ month: monthly, amount: '100.2' }], submitted_versions: [{ id: 'version-a', status: 'PENDING_REVIEW' }],
+      baseline: { model_type: 'seasonal', is_synthetic_data: false, synthetic_notice: '', months: [{ year_month: monthly, baseline: '120.5', lo80: '110', hi80: '132' }] },
+      baseline_status: 'READY',
+    }],
+    analysis: { recurring_causes: [], advice_items: [], citations: [], next_year_calendar: { summary_note: '' } },
+  })
+  renderApp('/agent?view=report', 'u-p1', server)
+
+  const doc = await screen.findByRole('article', { name: '리포트 미리보기' })
+  const table = await within(doc).findByRole('table', { name: /2027년 제출 계획/ })
+  expect(annual).toHaveBeenCalledWith(CYCLE_ID)
+  expect(within(doc).getByRole('img', { name: /조직 A 원재료비 월별 추세/ })).toBeTruthy()
+  expect(within(doc).queryByRole('button', { name: /2027년 1월 제출 계획/ })).toBeNull()
+  expect(within(table).getByText('−20.3')).toBeTruthy()
+  expect(within(table).getByText('하회')).toBeTruthy()
+  expect(within(doc).getByText(/검토 중인 제출본이 포함/)).toBeTruthy()
 })
