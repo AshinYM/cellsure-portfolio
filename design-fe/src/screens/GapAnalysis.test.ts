@@ -48,3 +48,16 @@ test('행에 organization_id가 없으면 제출 원장의 organization_id를 �
 
   expect(entry.organizationId).toBe('org-c')
 })
+
+test('실적(ACTUAL)·추정(ESTIMATE) 구분은 cell_value_value_kind가 AMOUNT여도 cell_value_value_type에서 읽는다', () => {
+  const actualCell = {
+    ...cell('cur', '667658'),
+    cell_value_period_start: '2026-07-01',
+    cell_value_value_kind: 'AMOUNT',
+    cell_value_value_type: 'ACTUAL',
+  } as Cell
+
+  const [entry] = toGaps(overview([gap({})], [actualCell, cell('base', '524064')]), [])
+
+  expect(entry.valueType).toBe('ACTUAL')
+})

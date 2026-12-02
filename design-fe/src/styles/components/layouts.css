@@ -8,8 +8,10 @@
 .scenario-save-row .field { flex: 0 1 360px; min-width: 220px; margin-bottom: 0; }
 .scenario-name-input { width: 100%; max-width: 360px; }
 
-/* 설정 화면 숫자 입력 폭 제한(G-37) */
+/* 설정 화면 숫자 입력 폭 제한(G-37) 및 현재 회차 요약 줄바꿈 정렬 */
 .input-compact { width: 100%; max-width: 220px; }
+.policy-current { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.policy-current > span { white-space: nowrap; }
 
 /* 사용자 관리: 표시명 클릭 어포던스·세로선 정렬(G-38) */
 .users-table th.cell-btn button.user-pick-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; background: transparent; color: var(--ink); font-weight: 650; text-align: left; cursor: pointer; }

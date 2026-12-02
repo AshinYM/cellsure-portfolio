@@ -3,7 +3,7 @@ import { api } from '../api/endpoints'
 import type { Identity, User } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
-import { Async, Dialog, Empty, Page, useAction, useToast } from '../components/ui'
+import { Async, Dialog, Empty, Page, SortHeader, useAction, useToast, type SortDirection } from '../components/ui'
 import { label, RESPONSIBILITY, ROLE } from '../domain/codes'
 
 type Draft = { organizationId: string; responsibility: string; active: boolean; rowVersion?: number }
@@ -14,17 +14,46 @@ const FIELDSET_STYLE = { border: 0, padding: 0, margin: '0 0 14px' }
 /** 12/1 PM 결정: 정은 조직마다 필수이고 바꿀 때까지 이어 맡는다. 부는 권한을 더 주는 자리라 필수가 아니다(서버가 정 0명 변경을 409로 막는다). */
 const RESPONSIBILITY_RULE = '정은 조직마다 꼭 한 명 이상 있어야 합니다. 바꿀 때는 새 정을 먼저 지정한 뒤 기존 정을 해제합니다. 부는 없어도 됩니다.'
 
+type UserSortKey = 'name' | 'role' | 'active'
+type UserSort = { key: UserSortKey; dir: Exclude<SortDirection, null> } | null
+
+function sortUsers(users: Identity[], sort: UserSort): Identity[] {
+  if (!sort) return users
+  const factor = sort.dir === 'asc' ? 1 : -1
+  return users.toSorted((a, b) => {
+    if (sort.key === 'name') return a.user.app_user_display_name.localeCompare(b.user.app_user_display_name, 'ko') * factor
+    if (sort.key === 'role') return label(a.user.app_user_role).localeCompare(label(b.user.app_user_role), 'ko') * factor
+    return (Number(a.user.app_user_active) - Number(b.user.app_user_active)) * factor
+  })
+}
+
+const nextUserSort = (current: UserSort, key: UserSortKey): UserSort => {
+  if (current?.key !== key) return { key, dir: 'asc' }
+  return current.dir === 'asc' ? { key, dir: 'desc' } : null
+}
+
 function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selectedId: string; onSelect: (userId: string) => void }) {
   const { orgName } = useSession()
+  const [sort, setSort] = useState<UserSort>(null)
   const waitingForRole = ({ user }: Identity) => user.app_user_role === ROLE.NONE
   const assignments = (identity: Identity) => identity.memberships.filter((m) => m.organization_member_active).map((m) => `${orgName(m.organization_id)} (${label(m.organization_member_responsibility)})`).join(', ')
   if (users.length === 0) return <div className="panel"><Empty title="조건에 맞는 사용자가 없습니다" /></div>
+  const ordered = sortUsers(users, sort)
+  const dirOf = (key: UserSortKey): SortDirection => (sort?.key === key ? sort.dir : null)
   return (
     <div className="table-wrap">
       <table className="data users-table">
-        <thead><tr><th>표시명</th><th>이메일</th><th>역할</th><th>담당 조직</th><th>활성</th></tr></thead>
+        <thead>
+          <tr>
+            <SortHeader label="표시명" direction={dirOf('name')} onToggle={() => setSort((s) => nextUserSort(s, 'name'))} />
+            <th>이메일</th>
+            <SortHeader label="역할" direction={dirOf('role')} onToggle={() => setSort((s) => nextUserSort(s, 'role'))} />
+            <th>담당 조직</th>
+            <SortHeader label="활성" direction={dirOf('active')} onToggle={() => setSort((s) => nextUserSort(s, 'active'))} />
+          </tr>
+        </thead>
         <tbody>
-          {users.map((identity) => {
+          {ordered.map((identity) => {
             const picked = identity.user.app_user_id === selectedId
             const classes = [waitingForRole(identity) ? 'attention' : '', picked ? 'picked' : ''].filter(Boolean).join(' ') || undefined
             return (
