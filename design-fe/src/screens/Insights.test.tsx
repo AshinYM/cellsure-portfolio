@@ -19,7 +19,7 @@ test('경영기획은 CellSure 주 메뉴에서 인사이트를 열고 상단에
   const menu = await screen.findByRole('navigation', { name: '인사이트 메뉴' })
   expect(within(menu).getByRole('link', { name: '전사 월간 리포트' }).getAttribute('aria-current')).toBe('page')
   expect(screen.getByTestId('location').textContent).toBe('/insights')
-  expect(screen.getByText('합성 데이터 · 2026년 10월')).toBeTruthy()
+  expect(screen.getByText('합성 데이터 · 2026년 10월 마감')).toBeTruthy()
   fireEvent.click(within(menu).getByRole('link', { name: '차년도 계획 제안' }))
   expect(screen.getByTestId('location').textContent).toBe('/insights?view=annual')
   await showAnnualDemo()
@@ -30,18 +30,54 @@ test('조직 담당자의 주 메뉴와 직접 주소에서 인사이트 전사 
   renderApp('/insights', 'u-a1')
   expect(await screen.findByRole('heading', { name: '볼 수 없는 화면입니다' })).toBeTruthy()
   expect(screen.queryByRole('link', { name: '인사이트' })).toBeNull()
-  expect(screen.queryByText('합성 데이터 · 2026년 10월')).toBeNull()
+  expect(screen.queryByText('합성 데이터 · 2026년 10월 마감')).toBeNull()
 })
 
-test('월간 추세의 미집계 월을 고르고 보정 계획과 차이를 읽는다', async () => {
-  renderApp('/insights?view=typo')
-  fireEvent.click(await screen.findByRole('button', { name: '2026년 5월 실적 미집계' }))
-  expect(within(screen.getByRole('region', { name: '선택한 월 상세' })).getByText('미집계')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '영업이익 변동 요인' }))
-  fireEvent.click(screen.getByRole('button', { name: '영업일수 보정' }))
-  const detail = screen.getByRole('region', { name: '선택한 요인 상세' })
-  expect(within(detail).getByText('8,040,000')).toBeTruthy()
-  expect(within(detail).getByText('−1,060,000')).toBeTruthy()
+test('월간 리포트는 결론 제목과 당월·누계 핵심 숫자를 보여 준다', async () => {
+  renderApp('/insights')
+  expect(await screen.findByRole('heading', { name: '10월 영업이익 6,980백만원, 계획 대비 83.1% 달성' })).toBeTruthy()
+  const summary = within(screen.getByRole('region', { name: '월간 요약' }))
+  expect(summary.getByText('당월 · 2026년 10월')).toBeTruthy()
+  expect(summary.getByText('−1,420')).toBeTruthy()
+  fireEvent.click(summary.getByRole('button', { name: '누계' }))
+  expect(summary.getByText('누계 · 2026년 1~10월')).toBeTruthy()
+  expect(summary.getByRole('region', { name: '직전 분기 대비' })).toBeTruthy()
+})
+
+test('조직을 바꾸면 요약과 월별 추이가 그 조직 기준으로 바뀐다', async () => {
+  renderApp('/insights')
+  fireEvent.change(await screen.findByRole('combobox', { name: '조직' }), { target: { value: '생산2본부' } })
+  expect(screen.getByRole('heading', { name: '10월 생산2본부 영업비용 10,950백만원, 집행률 108.4%' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: '직전 분기 대비' })).toBeNull()
+  expect(screen.getByRole('button', { name: '영업이익' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('heading', { name: '2026년 월별 생산2본부 영업비용 추이 — 계획 vs 실적' })).toBeTruthy()
+})
+
+test('월별 추이에서 월을 고르면 그 달의 계획·실적·누계 달성률을 읽는다', async () => {
+  renderApp('/insights')
+  fireEvent.click(await screen.findByRole('button', { name: '2026년 5월 보기' }))
+  const detail = within(screen.getByRole('region', { name: '선택한 월 상세' }))
+  expect(detail.getByRole('heading', { name: '2026년 5월' })).toBeTruthy()
+  expect(detail.getByText('8,134')).toBeTruthy()
+  expect(detail.getByText('96.8%')).toBeTruthy()
+  expect(detail.getByText('105.4%')).toBeTruthy()
+})
+
+test('조직·계정 줄을 고르면 연결된 소명 목록을 보여 준다', async () => {
+  renderApp('/insights')
+  fireEvent.click(await screen.findByRole('button', { name: '경영지원본부 판매관리비' }))
+  const detail = within(screen.getByRole('region', { name: '선택한 조직·계정 상세' }))
+  expect(detail.getByRole('heading', { name: '경영지원본부 · 판매관리비' })).toBeTruthy()
+  expect(detail.getByText('브랜드 캠페인 11월 이연')).toBeTruthy()
+})
+
+test('원인 범위를 고르면 해당 원인만 남기고 원인의 근거 소명을 보여 준다', async () => {
+  renderApp('/insights')
+  fireEvent.click(await screen.findByRole('button', { name: '한 조직 원인' }))
+  expect(screen.queryByRole('button', { name: '니켈·리튬 국제시세 상승 −1,040' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '외주 가공 단가 재계약 −200' }))
+  const detail = within(screen.getByRole('region', { name: '선택한 원인 상세' }))
+  expect(detail.getByText(/근거 소명: DOC-123\./)).toBeTruthy()
 })
 
 test('소명 검증은 금액이 표시되는 경우에만 원문과 이력에 단위를 표시한다', async () => {
@@ -65,15 +101,6 @@ test('대화형 QnA는 기존 Agent 질문 API를 사용한다', async () => {
   fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
   expect(create).toHaveBeenCalledWith({ agent_run_kind: 'ASK', message: '4월 지급수수료 계획 대비 갭은?' })
   expect(screen.queryByText('합성 데이터 · 2026년 10월')).toBeNull()
-})
-
-test('변동 원인 범위를 선택한 뒤 해당 조직의 소명 근거를 확인한다', async () => {
-  renderApp('/insights')
-  const causes = await screen.findByRole('region', { name: '변동 원인과 영향 조직' })
-  fireEvent.click(within(causes).getByRole('button', { name: '국소 원인' }))
-  expect(within(causes).queryByRole('button', { name: '원자재 국제시세 상승' })).toBeNull()
-  fireEvent.click(within(causes).getByRole('button', { name: '마케팅 집행 이연' }))
-  expect(within(causes).getByText('근거 DOC-125 외 1건')).toBeTruthy()
 })
 
 test('차년도 추세의 금액 눈금과 정규화 산출 영역에 각각 단위를 표시한다', async () => {
