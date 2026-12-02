@@ -133,3 +133,51 @@ test('표식(계·추·소)이 붙은 숫자 칸은 숫자가 잘리지 않게 �
   expect(widthOf('B')).toBeGreaterThanOrEqual(4 * 20 + 7 * 8)
   expect(widthOf('C')).toBe(93)
 })
+
+test('collapsibleMeta가 켜지면 보조 메타 열을 기본 접고 버튼으로 펼치거나 접힌 셀 이동 시 자동으로 펼친다', () => {
+  const cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+  const byAddress = new Map<string, GridCellView>()
+  const cells = cols.map((column) => {
+    const isNum = column === 'H'
+    const cell: GridCellView = {
+      address: `${column}5`,
+      text: isNum ? '3,418,200' : `${column}값`,
+      numeric: isNum,
+      autoFilled: false,
+      value: isNum ? '3418200' : undefined,
+    }
+    byAddress.set(cell.address, cell)
+    return cell
+  })
+  const model: GridModel = {
+    columns: cols,
+    columnWidths: { A: 109, B: 109, C: 186, D: 186, E: 95, F: 308, G: 26, H: 93 },
+    headerRows: [cols.map((c) => ({ label: `${c}제목`, span: 1 }))],
+    rows: [{ rowNo: 5, cells }],
+    byAddress,
+  }
+  const props: GridProps = {
+    label: '메타 접기 격자',
+    model,
+    collapsibleMeta: true,
+    tabs: { sheets: [], activeId: 's1', onChange: vi.fn() },
+    cursor: { active: null, onActive: vi.fn() },
+  }
+
+  const view = render(<Grid {...props} />)
+  // 기본은 C~G 접힘: H 열이 바로 보이고 F 열은 숨겨짐
+  expect(screen.getByRole('columnheader', { name: 'H' })).toBeTruthy()
+  expect(screen.queryByRole('columnheader', { name: 'F' })).toBeNull()
+
+  // 버튼으로 펼치기
+  fireEvent.click(screen.getByRole('button', { name: /메타 열 펼치기/ }))
+  expect(screen.getByRole('columnheader', { name: 'F' })).toBeTruthy()
+
+  // 다시 접기
+  fireEvent.click(screen.getByRole('button', { name: /메타 열 접기/ }))
+  expect(screen.queryByRole('columnheader', { name: 'F' })).toBeNull()
+
+  // 접힌 F5로 이동(reveal) 요청이 오면 자동으로 펼쳐 F 열이 나타난다
+  view.rerender(<Grid {...props} reveal={{ address: 'F5', nonce: 1 }} />)
+  expect(screen.getByRole('columnheader', { name: 'F' })).toBeTruthy()
+})

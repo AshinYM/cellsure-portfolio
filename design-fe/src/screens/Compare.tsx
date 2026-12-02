@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
 import type { Cell, DataRow, Difference, Lineage } from '../api/schema'
 import { useAsync } from '../app/hooks'
-import { Async, Banner, Delta, Empty, Page, Status } from '../components/ui'
+import { Async, Banner, Delta, Empty, Page, SortHeader, Status, type SortDirection } from '../components/ui'
 import { label } from '../domain/codes'
-import { formatAmount, formatMonth } from '../domain/format'
+import { formatAmount, formatDelta, formatMonth } from '../domain/format'
 
 type Comparison = { differences: Difference[]; rowById: Map<string, DataRow> }
 
@@ -22,18 +22,66 @@ function cellText(cell: Cell | null): string {
   return cell.cell_value_normalized_value != null ? formatAmount(cell.cell_value_normalized_value) : `“${cell.cell_value_raw_value}”`
 }
 
+type SortKey = 'account' | 'month' | 'left' | 'right' | 'delta'
+type DiffRow = { difference: Difference; cell: Cell; account: string; month: string }
+
+function numericOf(raw: string | null | undefined, abs = false): number | null {
+  if (raw == null || raw === '') return null
+  const value = Number(raw)
+  if (!Number.isFinite(value)) return null
+  return abs ? Math.abs(value) : value
+}
+
+function compareRows(a: DiffRow, b: DiffRow, key: SortKey, direction: Exclude<SortDirection, null>): number {
+  const dir = direction === 'asc' ? 1 : -1
+  if (key === 'account') return a.account.localeCompare(b.account, 'ko') * dir
+  if (key === 'month') return a.month.localeCompare(b.month) * dir
+  const av = key === 'delta'
+    ? numericOf(a.difference.delta, true)
+    : numericOf(key === 'left' ? a.difference.left_cell?.cell_value_normalized_value : a.difference.right_cell?.cell_value_normalized_value)
+  const bv = key === 'delta'
+    ? numericOf(b.difference.delta, true)
+    : numericOf(key === 'left' ? b.difference.left_cell?.cell_value_normalized_value : b.difference.right_cell?.cell_value_normalized_value)
+  if (av == null && bv == null) return 0
+  if (av == null) return 1
+  if (bv == null) return -1
+  return (av - bv) * dir
+}
+
 function DifferenceTable({ comparison, leftNo, rightNo }: { comparison: Comparison; leftNo: number; rightNo: number }) {
   const [account, setAccount] = useState('')
   const [month, setMonth] = useState('')
-  const rows = comparison.differences.flatMap((d) => {
+  const [onlyChanged, setOnlyChanged] = useState(false)
+  const [sort, setSort] = useState<{ key: SortKey; direction: Exclude<SortDirection, null> } | null>(null)
+
+  const rows = useMemo<DiffRow[]>(() => comparison.differences.flatMap((d) => {
     const cell = d.right_cell ?? d.left_cell
     return cell ? [{ difference: d, cell, account: comparison.rowById.get(cell.data_row_id)?.data_row_account_key ?? '계정 미확정', month: formatMonth(cell.cell_value_period_start) }] : []
-  })
-  const visible = rows.filter((r) => (!account || r.account === account) && (!month || r.month === month))
+  }), [comparison])
+
+  const toggleSort = (key: SortKey, initial: Exclude<SortDirection, null> = 'asc') => {
+    setSort((prev) => {
+      if (!prev || prev.key !== key) return { key, direction: initial }
+      const next = prev.direction === initial ? (initial === 'asc' ? 'desc' : 'asc') : null
+      return next ? { key, direction: next } : null
+    })
+  }
+  const directionOf = (key: SortKey): SortDirection => (sort?.key === key ? sort.direction : null)
+
+  const visible = useMemo(() => {
+    const filtered = rows.filter((r) => {
+      if (account && r.account !== account) return false
+      if (month && r.month !== month) return false
+      if (onlyChanged && (r.difference.delta == null || formatDelta(r.difference.delta) === '0')) return false
+      return true
+    })
+    return sort ? [...filtered].sort((a, b) => compareRows(a, b, sort.key, sort.direction)) : filtered
+  }, [rows, account, month, onlyChanged, sort])
+
   if (rows.length === 0) return <Empty title="두 버전의 숫자가 같습니다" />
   return (
     <>
-      <div className="filters">
+      <div className="filters compare-filters">
         <label>계정
           <select value={account} onChange={(event) => setAccount(event.target.value)}>
             <option value="">전체</option>
@@ -46,27 +94,43 @@ function DifferenceTable({ comparison, leftNo, rightNo }: { comparison: Comparis
             {[...new Set(rows.map((r) => r.month))].sort().map((m) => <option key={m}>{m}</option>)}
           </select>
         </label>
+        <label className="compare-check">
+          <input type="checkbox" checked={onlyChanged} onChange={(event) => setOnlyChanged(event.target.checked)} />
+          차이 있는 행만 보기
+        </label>
       </div>
-      <div className="table-wrap">
-        <table className="data">
-          <thead>
-            <tr><th>계정</th><th>기간</th><th>구분</th><th className="num">v{leftNo} (천원)</th><th className="num">v{rightNo} (천원)</th><th className="num">차이 (천원)</th><th>원본 셀</th></tr>
-          </thead>
-          <tbody>
-            {visible.map(({ difference, cell, account: rowAccount, month: rowMonth }) => (
-              <tr key={`${cell.cell_value_id}`}>
-                <th scope="row">{rowAccount}</th>
-                <td>{rowMonth}</td>
-                <td>{label(cell.cell_value_value_type)}</td>
-                <td className="num">{cellText(difference.left_cell)}</td>
-                <td className="num">{cellText(difference.right_cell)}</td>
-                <td className="num strong"><Delta value={difference.delta} account={rowAccount} /></td>
-                <td className="mono">v{leftNo} {difference.left_cell?.cell_value_source_cell ?? '—'} / v{rightNo} {difference.right_cell?.cell_value_source_cell ?? '—'}</td>
+      {visible.length === 0 ? (
+        <Empty compact title="조건에 맞는 차이 행이 없습니다" description="필터를 풀면 실적·추정 전환 행까지 모두 볼 수 있습니다." />
+      ) : (
+        <div className="table-wrap">
+          <table className="data">
+            <thead>
+              <tr>
+                <SortHeader label="계정" direction={directionOf('account')} onToggle={() => toggleSort('account', 'asc')} />
+                <SortHeader label="기간" direction={directionOf('month')} onToggle={() => toggleSort('month', 'asc')} />
+                <th>구분</th>
+                <SortHeader label={`v${leftNo} (천원)`} align="right" direction={directionOf('left')} onToggle={() => toggleSort('left', 'desc')} />
+                <SortHeader label={`v${rightNo} (천원)`} align="right" direction={directionOf('right')} onToggle={() => toggleSort('right', 'desc')} />
+                <SortHeader label="차이 (천원)" align="right" direction={directionOf('delta')} onToggle={() => toggleSort('delta', 'desc')} />
+                <th>원본 셀</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {visible.map(({ difference, cell, account: rowAccount, month: rowMonth }) => (
+                <tr key={`${cell.cell_value_id}`}>
+                  <th scope="row">{rowAccount}</th>
+                  <td>{rowMonth}</td>
+                  <td>{label(cell.cell_value_value_type)}</td>
+                  <td className="num">{cellText(difference.left_cell)}</td>
+                  <td className="num">{cellText(difference.right_cell)}</td>
+                  <td className="num strong"><Delta value={difference.delta} account={rowAccount} /></td>
+                  <td className="mono">v{leftNo} {difference.left_cell?.cell_value_source_cell ?? '—'} / v{rightNo} {difference.right_cell?.cell_value_source_cell ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   )
 }
@@ -89,7 +153,11 @@ function CompareView({ lineage }: { lineage: Lineage }) {
               <label>{side === 'left' ? '버전 A' : '버전 B'}
                 <select value={side === 'left' ? left : right} onChange={(event) => pick(side, event.target.value)}>
                   <option value="">버전을 고르세요</option>
-                  {lineage.versions.map((v) => <option key={v.document_version_id} value={v.document_version_id}>v{v.document_version_version_no} · {v.document_version_upload_comment}</option>)}
+                  {lineage.versions.map((v) => (
+                    <option key={v.document_version_id} value={v.document_version_id}>
+                      {v.document_version_upload_comment ? `v${v.document_version_version_no} · ${v.document_version_upload_comment}` : `v${v.document_version_version_no}`}
+                    </option>
+                  ))}
                 </select>
               </label>
               {selected && <Status status={selected.document_version_workflow_status} />}

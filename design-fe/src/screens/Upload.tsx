@@ -6,7 +6,7 @@ import type { Ledger } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Empty, Guide, Page, useAction, useToast } from '../components/ui'
+import { Async, Banner, Empty, Guide, Page, TermTooltip, useAction, useToast } from '../components/ui'
 import { WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 
@@ -103,7 +103,7 @@ function BoundaryField({ boundary, onBoundary, month, onMonth }: { boundary: Bou
           </select>
         )}
       </div>
-      <span className="hint">실적이 확정된 마지막 월입니다. 기본은 회신 엑셀 답안지 머리글(예: 1~9월 실적 · 10~12월 추정)에서 자동으로 읽으며, 머리글을 읽지 못할 때만 직접 지정하세요.</span>
+      <span className="hint">실적이 확정된 마지막 월입니다. 기본은 회신 엑셀 답안지 머리글 (예: 1~9월 실적 · 10~12월 추정)에서 자동으로 읽으며, 머리글을 읽지 못할 때만 직접 지정하세요.</span>
     </fieldset>
   )
 }
@@ -263,7 +263,7 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
   if (choices.length === 0) return <p className="muted">이 양식으로 고를 수 있는 원장이 없습니다.</p>
   return <>
     <div className="field">
-      <div className="field-head"><label htmlFor={ledgerFieldId}>원장</label><span className="field-badge required">필수</span></div>
+      <div className="field-head"><label htmlFor={ledgerFieldId}>원장</label><TermTooltip term="원장" /><span className="field-badge required">필수</span></div>
       <select id={ledgerFieldId} aria-describedby={`${ledgerFieldId}-hint`} required value={ledgerId} onChange={(event) => { setLedgerId(event.target.value); onClearError() }}>
         <option value="">원장을 고르세요</option>
         {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
@@ -310,6 +310,32 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
       {!action.busy && disabledReason && <span className="hint muted">{disabledReason}</span>}
     </div>
   </>
+}
+
+/** 우측 38% 안내 패널: 올린 뒤 서버 처리 3단계와 재업로드 유의사항을 상시 표시한다(G1-M03, R1 §2.2-4). */
+function UploadGuidePanel({ monthly, hasReviewFlow }: { monthly: boolean; hasReviewFlow: boolean }) {
+  const steps = SERVER_STEPS.filter((step) => !step.reviewOnly || (hasReviewFlow && monthly) || hasReviewFlow)
+  return (
+    <aside className="panel upload-guide" aria-label="업로드 처리 안내">
+      <h2>올리면 이렇게 처리됩니다</h2>
+      <ol className="flow">
+        {steps.map((step) => (
+          <li key={step.title}>
+            <b>{step.title}</b>
+            <span>{step.text}</span>
+          </li>
+        ))}
+      </ol>
+      <div className="upload-guide-notes">
+        <h3>재업로드 유의사항</h3>
+        <ul>
+          <li>금액을 고칠 때는 웹에서 직접 편집하지 않고 원본 엑셀을 수정해 새 버전으로 다시 올립니다.</li>
+          <li><b>.xlsx</b> 형식 · 최대 <b>20MB</b> 파일만 올릴 수 있습니다.</li>
+          <li>같은 원장에 새 파일을 올리면 이전 검토 대기 버전은 <b>대체됨</b>으로 바뀝니다.</li>
+        </ul>
+      </div>
+    </aside>
+  )
 }
 
 function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
@@ -365,6 +391,7 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
         <TemplateField templateId={templateId} hasReviewFlow={hasReviewFlow} onChange={changeTemplate} />
         <UploadFields draft={draft} uploadTarget={uploadTarget} fileError={fileError} canSubmit={canSubmit} disabledReason={disabledReason} blockDetails={blockDetails} onFile={selectFile} onClearError={clearError} action={action} />
       </form>
+      <UploadGuidePanel monthly={monthly} hasReviewFlow={hasReviewFlow} />
     </div>
   )
 }

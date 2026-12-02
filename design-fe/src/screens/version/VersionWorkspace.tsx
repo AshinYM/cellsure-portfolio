@@ -209,6 +209,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       <div className="split">
         <div className="pane">
           <Grid
+            collapsibleMeta
             label={`${lineage.ledger.ledger_name} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
             tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}
             cursor={{ active, onActive: setActive }} reveal={reveal}
