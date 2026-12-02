@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type FormEvent } from 'react'
+import { useId, useState, type DragEvent, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
@@ -6,7 +6,7 @@ import type { Ledger } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Empty, Field, Guide, Page, useAction, useToast } from '../components/ui'
+import { Async, Banner, Empty, Guide, Page, useAction, useToast } from '../components/ui'
 import { WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 
@@ -18,6 +18,21 @@ const FILE_BLOCK_NOTICE = '값을 읽을 수 없거나 코드가 맞지 않는 �
 
 const LEGEND_STYLE = { padding: 0, marginBottom: 4, fontSize: 12, fontWeight: 600 }
 const FIELDSET_STYLE = { border: 0, padding: 0, margin: '0 0 14px' }
+
+type BlockDetail = { sheet: string | null; cell: string | null; message: string }
+
+/** 422 UPLOAD_BLOCKED 응답의 error.details에서 시트·셀·사유를 꺼낸다(FR-M1-10·FN-UP-05). */
+function parseBlockDetails(details: readonly unknown[]): BlockDetail[] {
+  return details.flatMap((item) => {
+    if (!item || typeof item !== 'object') return []
+    const record = item as Record<string, unknown>
+    const message = typeof record.message === 'string' ? record.message.trim() : ''
+    if (!message) return []
+    const sheet = typeof record.sheet === 'string' && record.sheet.trim() !== '' ? record.sheet : null
+    const cell = typeof record.cell === 'string' && record.cell.trim() !== '' ? record.cell : null
+    return [{ sheet, cell, message }]
+  })
+}
 
 function FileDrop({ file, invalid, onFile }: { file: File | null; invalid: boolean; onFile: (file: File) => void }) {
   const [isOver, setIsOver] = useState(false)
@@ -35,7 +50,7 @@ function FileDrop({ file, invalid, onFile }: { file: File | null; invalid: boole
   }
   return (
     <div className="field">
-      <span className="label">파일</span>
+      <span className="label">파일 <span className="field-badge required" aria-hidden="true">필수</span></span>
       <label className="dropzone" data-over={isOver || undefined} data-selected={!!file && !invalid || undefined} onDragOver={dragOver} onDragLeave={() => setIsOver(false)} onDrop={drop}>
         <input className="sr-only" type="file" accept={ACCEPT} aria-label="회신 파일" onChange={(event) => {
           const next = event.target.files?.[0]
@@ -44,7 +59,7 @@ function FileDrop({ file, invalid, onFile }: { file: File | null; invalid: boole
         <span className="dropzone-mark" aria-hidden="true"><Icon name={file && !isOver ? (invalid ? 'close' : 'check') : 'upload'} size={20} /></span>
         <span className="dropzone-message" role="status" aria-label="파일 선택">
           <b>{isOver ? '놓아서 파일 선택' : file?.name ?? '회신 엑셀을 끌어 놓거나 눌러서 고르세요'}</b>
-          <span className="muted">{file && !isOver ? '눌러서 파일 바꾸기' : ACCEPT}</span>
+          <span className="muted">{file && !isOver ? '눌러서 파일 바꾸기' : `${ACCEPT} · 최대 20MB`}</span>
         </span>
       </label>
     </div>
@@ -57,20 +72,6 @@ const SERVER_STEPS: Array<{ title: string; text: string; reviewOnly?: boolean }>
   { title: '숫자 읽기', text: `칸마다 조직·계정·기간과 값을 읽습니다. ${FILE_BLOCK_NOTICE}` },
   { title: '계획·승인본과 비교', text: '연초 계획, 직전 승인본과 달라진 칸(갭)을 찾습니다.', reviewOnly: true },
 ]
-
-/** 폼 옆 안내: 올리면 무슨 일이 일어나는지. 폼만 덩그러니 두지 않고 다음에 벌어질 일을 미리 보인다. */
-function AfterUpload({ hasReviewFlow, monthly }: { hasReviewFlow: boolean; monthly: boolean }) {
-  return (
-    <section className="panel after-upload" aria-label="올린 뒤에 일어나는 일">
-      <h2>올린 뒤에 일어나는 일</h2>
-      <ol className="flow">
-        {SERVER_STEPS.filter((step) => monthly || !step.reviewOnly).map((step) => <li key={step.title}><b>{step.title}</b><span>{step.text}</span></li>)}
-        <li><b>인식 결과 열림</b><span>읽힌 숫자를 원본 칸과 맞춰 보는 화면으로 넘어갑니다.{monthly ? ' 올리면 소명 전이 되고, 기준 초과 갭에 소명을 모두 붙여 검토를 요청하면 검토 큐에 들어갑니다(기준 초과 갭이 0건이면 바로 검토 큐).' : hasReviewFlow && ' 기준선은 검토 요청 없이 바로 검토 큐에 들어갑니다.'}</span></li>
-      </ol>
-      <p className="hint muted">숫자는 화면에서 고치지 않습니다. 틀렸으면 엑셀을 고쳐 새 버전으로 올립니다.</p>
-    </section>
-  )
-}
 
 /** 올리는 동안. 서버는 단계별 진행을 알려 주지 않으므로 순서만 적고 어디까지 왔는지는 꾸며 내지 않는다. */
 function UploadProgress({ monthly, filename }: { monthly: boolean; filename: string }) {
@@ -92,7 +93,7 @@ type Boundary = 'header' | 'manual'
 function BoundaryField({ boundary, onBoundary, month, onMonth }: { boundary: Boundary; onBoundary: (next: Boundary) => void; month: number; onMonth: (next: number) => void }) {
   return (
     <fieldset className="field" style={FIELDSET_STYLE}>
-      <legend className="label" style={LEGEND_STYLE}>실적·추정 경계 월</legend>
+      <legend className="label" style={LEGEND_STYLE}>실적·추정 경계 월 <span className="field-badge optional" aria-hidden="true">선택</span></legend>
       <div className="choice">
         <label><input type="radio" name="boundary" checked={boundary === 'header'} onChange={() => onBoundary('header')} />답안지 머리글에서 읽기</label>
         <label><input type="radio" name="boundary" checked={boundary === 'manual'} onChange={() => onBoundary('manual')} />직접 지정</label>
@@ -102,6 +103,7 @@ function BoundaryField({ boundary, onBoundary, month, onMonth }: { boundary: Bou
           </select>
         )}
       </div>
+      <span className="hint">실적이 확정된 마지막 월입니다. 기본은 회신 엑셀 답안지 머리글(예: 1~9월 실적 · 10~12월 추정)에서 자동으로 읽으며, 머리글을 읽지 못할 때만 직접 지정하세요.</span>
     </fieldset>
   )
 }
@@ -174,6 +176,15 @@ interface TemplateFieldProps { templateId: string; hasReviewFlow: boolean; onCha
 
 function TemplateField({ templateId, hasReviewFlow, onChange }: TemplateFieldProps) {
   const { templates } = useSession()
+  if (templates.length === 1) {
+    return (
+      <div className="field">
+        <span className="label">양식</span>
+        <div className="template-single"><span className="tag">{templates[0].template_name}</span></div>
+        {!hasReviewFlow && <span className="hint">이 양식은 인식 결과까지만 다룹니다. 갭·소명·검토 흐름이 없습니다.</span>}
+      </div>
+    )
+  }
   return (
     <fieldset className="field" style={FIELDSET_STYLE}>
       <legend className="label" style={LEGEND_STYLE}>양식</legend>
@@ -195,17 +206,18 @@ function PendingNotice({ ledgerId }: { ledgerId: string }) {
   return <Banner tone="info"><span>이 원장에 검토 대기 중인 <b>v{pending.document_version_version_no}</b>(소명 전 포함)이 있습니다. 올리면 v{pending.document_version_version_no}은 <b>대체됨</b>이 되어 검토 큐에서 빠지고 버전으로만 남습니다.</span></Banner>
 }
 
-/** 폼에 입력한 값과, 그 값에서 정해지는 양식·원장·월별 여부. */
+/** 폼에 입력한 값과, 그 값에서 정해지는 양식·원장·월별 여부. 고를 원장이 하나면 바로 선택한다. */
 function useUploadDraft(ledgers: Ledger[], preset: Ledger | undefined) {
   const { templates } = useSession()
   const [templateId, setTemplateId] = useState(preset?.template_id ?? templates[0]?.template_id ?? '')
-  const [ledgerId, setLedgerId] = useState(preset?.ledger_id ?? '')
+  const [rawLedgerId, setLedgerId] = useState(preset?.ledger_id ?? '')
   const [file, setFile] = useState<File | null>(null)
   const [boundary, setBoundary] = useState<Boundary>('header')
   const [month, setMonth] = useState(3)
   const [comment, setComment] = useState('')
   const hasReviewFlow = templates.find((t) => t.template_id === templateId)?.template_workflow_scope === WORKFLOW_SCOPE.FULL
   const choices = ledgers.filter((l) => l.template_id === templateId)
+  const ledgerId = choices.some((l) => l.ledger_id === rawLedgerId) ? rawLedgerId : (choices.length === 1 ? choices[0].ledger_id : '')
   const ledger = choices.find((l) => l.ledger_id === ledgerId)
   // 연초 계획 기준선이 승인되기 전에는 최초 제출과 정정본 모두 회차 없이 올린다.
   const monthly = hasReviewFlow && ledger?.plan_review_event_id != null
@@ -220,42 +232,83 @@ function fileErrorOf(file: File | null): string | null {
   return file.size > MAX_FILE_BYTES ? '20MB 이하만 올릴 수 있습니다.' : null
 }
 
+function disabledReasonOf(ledger: Ledger | undefined, file: File | null, fileError: string | null, monthly: boolean, uploadTarget: UploadTarget): string | null {
+  if (!ledger && !file) return '원장과 .xlsx 파일을 선택하세요.'
+  if (!ledger) return '원장을 선택하세요.'
+  if (!file) return '.xlsx 파일을 선택하세요.'
+  if (fileError) return '올릴 수 있는 .xlsx 파일로 바꾸세요.'
+  if (monthly && uploadTarget.submissions.loading) return '제출 대상을 확인하는 중입니다.'
+  if (monthly && !uploadTarget.target) return '제출 대상을 확인한 뒤 올릴 수 있습니다.'
+  if (!monthly && uploadTarget.requestedTarget) return '선택한 제출 대상을 다시 확인하세요.'
+  return null
+}
+
 interface UploadFieldsProps {
   draft: UploadDraft
   uploadTarget: UploadTarget
   fileError: string | null
   canSubmit: boolean
+  disabledReason: string | null
+  blockDetails: readonly BlockDetail[]
+  onFile: (file: File) => void
+  onClearError: () => void
   action: ReturnType<typeof useAction>
 }
 
 /** 양식 다음의 입력 칸들. 고를 원장이 없으면 나머지 입력은 접는다. 채워도 올릴 수 없는 칸을 보이지 않는다. */
-function UploadFields({ draft, uploadTarget, fileError, canSubmit, action }: UploadFieldsProps) {
-  const { choices, ledger, ledgerId, setLedgerId, file, setFile, boundary, setBoundary, month, setMonth, comment, setComment, hasReviewFlow, monthly } = draft
+function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReason, blockDetails, onFile, onClearError, action }: UploadFieldsProps) {
+  const { choices, ledger, ledgerId, setLedgerId, file, boundary, setBoundary, month, setMonth, comment, setComment, hasReviewFlow, monthly } = draft
+  const ledgerFieldId = useId()
+  const commentFieldId = useId()
   if (choices.length === 0) return <p className="muted">이 양식으로 고를 수 있는 원장이 없습니다.</p>
   return <>
-    <Field label="원장" hint="원장은 조직 + 양식 + 경영계획 연도입니다. 새 파일은 이 원장의 다음 버전이 됩니다.">
-      {(props) => (
-        <select {...props} required value={ledgerId} onChange={(event) => { setLedgerId(event.target.value); action.clear() }}>
-          <option value="">원장을 고르세요</option>
-          {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
-        </select>
-      )}
-    </Field>
+    <div className="field">
+      <div className="field-head"><label htmlFor={ledgerFieldId}>원장</label><span className="field-badge required">필수</span></div>
+      <select id={ledgerFieldId} aria-describedby={`${ledgerFieldId}-hint`} required value={ledgerId} onChange={(event) => { setLedgerId(event.target.value); onClearError() }}>
+        <option value="">원장을 고르세요</option>
+        {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
+      </select>
+      <span className="hint" id={`${ledgerFieldId}-hint`}>원장은 조직 + 양식 + 경영계획 연도입니다. 새 파일은 이 원장의 다음 버전이 됩니다.</span>
+    </div>
 
     {ledger && <TargetNotice monthly={monthly} hasReviewFlow={hasReviewFlow} upload={uploadTarget} />}
 
-    <FileDrop file={file} invalid={fileError != null} onFile={setFile} />
+    <FileDrop file={file} invalid={fileError != null} onFile={onFile} />
     {fileError && <Banner>{fileError}</Banner>}
 
     {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} />}
 
-    <Field label="업로드 코멘트" hint="이 버전을 만든 이유입니다. 계보에 그대로 보입니다.">
-      {(props) => <textarea {...props} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="예: 4월 추정 수정 반영" />}
-    </Field>
+    <div className="field">
+      <div className="field-head"><label htmlFor={commentFieldId}>업로드 코멘트</label><span className="field-badge optional">선택</span></div>
+      <textarea id={commentFieldId} aria-describedby={`${commentFieldId}-hint`} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="예: 4월 추정 수정 반영" />
+      <span className="hint" id={`${commentFieldId}-hint`}>이 버전을 만든 이유입니다. 계보에 그대로 보입니다.</span>
+    </div>
 
     <PendingNotice ledgerId={ledgerId} />
-    {action.error && <Banner><span><b>업로드되지 않았습니다.</b> {action.error}</span></Banner>}
-    <button type="submit" className="btn primary" disabled={action.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
+    {action.error && (
+      <Banner>
+        <div className="upload-block-error">
+          <p><b>업로드되지 않았습니다.</b> {action.error}</p>
+          {blockDetails.length > 0 && (
+            <ul className="upload-block-list">
+              {blockDetails.map((detail, index) => {
+                const location = [detail.sheet, detail.cell].filter(Boolean).join(' · ')
+                return (
+                  <li key={`${location}-${detail.message}-${index}`}>
+                    {location && <span className="mono">{location}</span>}
+                    <span>{detail.message}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      </Banner>
+    )}
+    <div className="row-actions upload-submit">
+      <button type="submit" className="btn primary" disabled={action.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
+      {!action.busy && disabledReason && <span className="hint muted">{disabledReason}</span>}
+    </div>
   </>
 }
 
@@ -266,25 +319,41 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
   const draft = useUploadDraft(ledgers, preset)
   const { templateId, ledgerId, file, boundary, month, comment, hasReviewFlow, ledger, monthly } = draft
   const action = useAction()
+  const [blockDetails, setBlockDetails] = useState<BlockDetail[]>([])
   const notify = useToast()
   const uploadTarget = useUploadTarget(ledger, preset, monthly)
   const { requestedTarget, submissions, target } = uploadTarget
   const fileError = fileErrorOf(file)
   const canSubmit = !!file && !fileError && !!ledger && (monthly ? !!target && !submissions.loading && !submissions.error : !requestedTarget)
+  const disabledReason = canSubmit ? null : disabledReasonOf(ledger, file, fileError, monthly, uploadTarget)
 
+  const clearError = () => {
+    action.clear()
+    setBlockDetails([])
+  }
   const changeTemplate = (next: string) => {
     draft.setTemplateId(next)
     draft.setLedgerId('')
-    action.clear()
+    clearError()
+  }
+  const selectFile = (next: File) => {
+    draft.setFile(next)
+    clearError()
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!canSubmit || !file || action.busy) return
+    setBlockDetails([])
     void action.run(async () => {
       const form = buildUploadForm({ file, ledgerId, templateId, comment, actualThroughMonth: hasReviewFlow && boundary === 'manual' ? month : null, cycleTargetId: monthly && target ? target.cycle_target_id : null })
-      const result = await uploadFile(form)
-      notify(`v${result.version.document_version_version_no}로 올렸습니다. ${result.parse_run.parse_run_candidate_cell_count}칸 가운데 ${result.parse_run.parse_run_recognized_cell_count}칸을 읽었습니다.`)
-      navigate(`/versions/${result.version.document_version_id}/recognition`)
+      try {
+        const result = await uploadFile(form)
+        notify(`v${result.version.document_version_version_no}로 올렸습니다. ${result.parse_run.parse_run_candidate_cell_count}칸 가운데 ${result.parse_run.parse_run_recognized_cell_count}칸을 읽었습니다.`)
+        navigate(`/versions/${result.version.document_version_id}/recognition`)
+      } catch (error) {
+        if (error instanceof ApiError && error.details.length > 0) setBlockDetails(parseBlockDetails(error.details))
+        throw error
+      }
     })
   }
 
@@ -294,9 +363,8 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
       {action.busy && <div><UploadProgress monthly={monthly} filename={file?.name ?? ''} /></div>}
       <form className="panel" onSubmit={submit} noValidate hidden={action.busy}>
         <TemplateField templateId={templateId} hasReviewFlow={hasReviewFlow} onChange={changeTemplate} />
-        <UploadFields draft={draft} uploadTarget={uploadTarget} fileError={fileError} canSubmit={canSubmit} action={action} />
+        <UploadFields draft={draft} uploadTarget={uploadTarget} fileError={fileError} canSubmit={canSubmit} disabledReason={disabledReason} blockDetails={blockDetails} onFile={selectFile} onClearError={clearError} action={action} />
       </form>
-      <AfterUpload hasReviewFlow={hasReviewFlow} monthly={monthly} />
     </div>
   )
 }

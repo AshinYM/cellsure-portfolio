@@ -42,11 +42,12 @@ def result_text(result):
 
 
 async def run(question, user_id, max_steps=8, verbose=True, server=None, system_prompt=SYSTEM_PROMPT,
-              agent_name="agent", allowed_tools=None, tool_guards=None):
+              agent_name="agent", allowed_tools=None, tool_guards=None, tool_args=None):
     """server를 주면 그 MCPServer에 프로세스 안에서 붙는다(시험용). 없으면 MCP_URL로 HTTP 연결.
     tool_guards: {도구 이름: fn(args) → 오류 dict | None}. MCP 서버가 모르는 맥락(예: 담당자가 대화로 준 사실)으로
     도구를 부르기 전에 검사한다(10장). 오류면 도구를 부르지 않고 그 오류를 결과로 돌려준다."""
     model = llm.make_client()   # AsyncOpenAI: 모델을 기다리는 동안 이벤트 루프를 막지 않는다(C1)
+    tool_args = tool_args or {}
     if server is None:
         http = create_mcp_http_client(headers={"X-CellSure-User": str(user_id), "X-CellSure-Agent": agent_name,
                                                **obs.outgoing_headers()})
@@ -71,7 +72,7 @@ async def run(question, user_id, max_steps=8, verbose=True, server=None, system_
             if not message.tool_calls:
                 return {"answer": message.content, "steps": step, "trace": trace}
             for call in message.tool_calls:
-                args = json.loads(call.function.arguments or "{}")
+                args = {**json.loads(call.function.arguments or "{}"), **tool_args.get(call.function.name, {})}
                 if call.function.name not in names:   # 모델이 안 보여 준 도구 이름을 지어내도 실행하지 않는다
                     content = json.dumps({"error": "TOOL_NOT_ALLOWED", "tool": call.function.name})
                 elif tool_guards and call.function.name in tool_guards and \

@@ -73,6 +73,13 @@ class RelayTest(unittest.TestCase):
         be, _, counts, _ = self.run_once([item("1"), item("2")], [{"status": "QUEUED"}, {"status": "DUPLICATE"}])
         self.assertEqual([b["result"] for _, b in be.recorded], ["SENT", "SENT"])
 
+    def test_반려_중계는_같은_버전에서도_알림_행_ID를_구분하고_재시도에는_같은_ID를_쓴다(self):
+        items = [item("11", "REJECTED"), item("12", "REJECTED"), item("12", "REJECTED", rv=4), item("13")]
+        _, notify, _, _ = self.run_once(items, [{"status": "QUEUED"}] * 4)
+        self.assertEqual([args.get("meta") for args in notify.calls],
+                         [{"cellsure/notification_id": n} for n in ("11", "12", "12")] + [None])
+        self.assertEqual({args["link_path"] for args in notify.calls}, {"/versions/5101"})
+
     def test_실패는_다시_보낼_수_있는지_가려_보내고_사유는_오류_코드만(self):
         answers = [{"error": "SEND_FAILED", "message": "보내지 못했습니다: Graph 503"},
                    {"error": "DIRECTORY_UNAVAILABLE", "message": "…"},

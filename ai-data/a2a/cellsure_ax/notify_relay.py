@@ -30,6 +30,7 @@ from .cellsure_api import BASE_URL, ApiError, ServiceKeyApi
 
 AGENT_NAME = "notify-relay"
 TITLE_MAX = 80
+NOTIFICATION_ID_META = "cellsure/notification_id"
 
 # BE notification_kind → (사내 알림 MCP 종류, 제목, 본문). 조직 이름만 넣는다. 금액·증감률은 CellSure 안에서만 본다
 NOTICES = {
@@ -153,6 +154,8 @@ def relay_once(api, notify, limit=50, log=print, push=None):
             known = item.get("notification_kind") in NOTICES or item.get("notification_kind") == "AGENT_PROPOSAL"
             out = {"error": "INVALID_NOTICE" if known else "UNKNOWN_KIND"}
         else:
+            if item["notification_kind"] == "REJECTED":
+                args = {**args, "meta": {NOTIFICATION_ID_META: str(item["notification_id"])}}
             try:
                 out = notify(**args)
             except NotifyUnavailable as e:

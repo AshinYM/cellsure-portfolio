@@ -8,7 +8,7 @@ export const GROUP = { START: '시작', WORK: '제출과 버전', PLANNING: '경
 
 /** 왼쪽 내비. 한 줄 설명은 낭독기에 링크 설명으로 읽힌다. */
 export const NAV: NavGroup[] = [
-  { title: GROUP.START, items: [{ to: '/home', name: '업무 홈', about: '이번 회차의 금액과 검토할 제출', icon: 'home' }] },
+  { title: GROUP.START, items: [{ to: '/home', name: '업무 홈', about: '이번 회차의 금액과 검토할 제출', icon: 'home' }, { to: '/inbox', name: '받은 알림', about: 'Ping·리마인드·반려를 조직별 방으로', icon: 'bell' }] },
   {
     title: GROUP.WORK,
     items: [
@@ -16,7 +16,7 @@ export const NAV: NavGroup[] = [
       { to: '/upload', name: '파일 업로드', about: '회신 엑셀을 새 버전으로 올리기', icon: 'upload' },
       { to: '/ledgers', name: '원장·버전 계보', about: '버전 이력과 현재 반영 버전', icon: 'ledgers' },
       { to: '/baseline', name: '기준 버전 조회', about: '승인된 숫자만 읽기 전용으로', icon: 'baseline' },
-      { to: '/agent', name: 'Agent', about: '에이전트 제안 확정과 소명·집계 작업 맡기기', icon: 'search' },
+      { to: '/agent', name: 'Agent', about: '에이전트 제안 확정과 소명·집계 작업 맡기기', icon: 'sparkles' },
     ],
   },
   {
@@ -24,6 +24,7 @@ export const NAV: NavGroup[] = [
     planningOnly: true,
     items: [
       { to: '/gap-analysis', name: '갭 분석', about: '조직·월별 갭과 사유 모아 보기', icon: 'gap' },
+      { to: '/insights', name: '인사이트', about: '월간 리포트, 소명 검증, 분석 대화와 차년도 계획 제언', icon: 'insights' },
       { to: '/aggregates', name: '전사 집계', about: '승인분 합계와 Contingency', icon: 'aggregates' },
       { to: '/scenarios', name: '시나리오', about: '시점별 집계를 저장하고 비교', icon: 'scenarios' },
       { to: '/settings', name: '설정', about: '갭 기준과 Ping 수신자', icon: 'settings' },

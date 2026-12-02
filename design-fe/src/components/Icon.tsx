@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
 
-export type IconName = 'home' | 'guide' | 'submissions' | 'upload' | 'ledgers' | 'baseline' | 'gap' | 'aggregates' | 'scenarios' | 'settings' | 'users' | 'validation' | 'search' | 'check' | 'close' | 'download' | 'send' | 'monitor' | 'sun' | 'moon' | 'chevron-left' | 'chevron-right'
+export type IconName = 'home' | 'guide' | 'submissions' | 'upload' | 'ledgers' | 'baseline' | 'gap' | 'aggregates' | 'scenarios' | 'settings' | 'users' | 'validation' | 'search' | 'check' | 'close' | 'download' | 'send' | 'monitor' | 'sun' | 'moon' | 'chevron-left' | 'chevron-right' | 'bell' | 'sparkles' | 'insights' | 'help' | 'alert' | 'sort' | 'sort-asc' | 'sort-desc'
 
 // 24 격자, 선 굵기 1.7. 글자 옆에서 뜻을 거드는 용도라 장식 없이 한 가지 굵기만 쓴다.
 const SHAPES: Record<IconName, ReactNode> = {
@@ -26,6 +26,14 @@ const SHAPES: Record<IconName, ReactNode> = {
   'chevron-right': <path d="m9 6 6 6-6 6" />,
   moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />,
   send: <path d="M20 4 3 11l6 3m11-10-8 16-3-6m11-10L9 14" />,
+  bell: <path d="M15 17H5a1 1 0 0 1-.8-1.6L6 13V9.5a6 6 0 1 1 12 0V13l1.8 2.4A1 1 0 0 1 19 17h-4Zm-5 0a2 2 0 0 0 4 0" />,
+  sparkles: <path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Zm6.5 11.5.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1ZM5 15l.7 1.8L7.5 17.5l-1.8.7L5 20l-.7-1.8-1.8-.7 1.8-.7L5 15Z" />,
+  insights: <><path d="M3 20h18" /><path d="m5 15 4.5-4.5 3.5 3 6-6.5" /><path d="M15 7h4v4" /></>,
+  help: <><circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.5 2.5 0 0 1 4.7.9c0 1.6-2.3 2-2.3 3.2" /><circle cx="12" cy="16.8" r="0.6" fill="currentColor" stroke="none" /></>,
+  alert: <><circle cx="12" cy="12" r="9" /><path d="M12 8v5" /><circle cx="12" cy="16.3" r="0.6" fill="currentColor" stroke="none" /></>,
+  sort: <path d="m8 9 4-4 4 4M16 15l-4 4-4-4" />,
+  'sort-asc': <path d="m8 14 4-4 4 4" />,
+  'sort-desc': <path d="m8 10 4 4 4-4" />,
 }
 
 /** 선 아이콘. 항상 글자 옆에서 뜻을 거드는 용도라 낭독기에서는 숨긴다. */

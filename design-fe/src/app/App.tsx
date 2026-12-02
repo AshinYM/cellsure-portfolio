@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { ErrorBoundary, Skeleton, ToastProvider } from '../components/ui'
 import { Home } from '../screens/Home'
@@ -10,6 +10,8 @@ const AgentWorkspace = lazy(() => import('../screens/AgentWorkspace').then((m) =
 const Baseline = lazy(() => import('../screens/Baseline').then((m) => ({ default: m.Baseline })))
 const Compare = lazy(() => import('../screens/Compare').then((m) => ({ default: m.Compare })))
 const GapAnalysis = lazy(() => import('../screens/GapAnalysis').then((m) => ({ default: m.GapAnalysis })))
+const Insights = lazy(() => import('../screens/Insights').then((m) => ({ default: m.Insights })))
+const Inbox = lazy(() => import('../screens/Inbox').then((m) => ({ default: m.Inbox })))
 const Ledgers = lazy(() => import('../screens/Ledgers').then((m) => ({ default: m.Ledgers })))
 const Scenarios = lazy(() => import('../screens/Scenarios').then((m) => ({ default: m.Scenarios })))
 const Settings = lazy(() => import('../screens/Settings').then((m) => ({ default: m.Settings })))
@@ -20,10 +22,13 @@ const Validation = lazy(() => import('../screens/Validation').then((m) => ({ def
 const VersionWorkspace = lazy(() => import('../screens/version/VersionWorkspace').then((m) => ({ default: m.VersionWorkspace })))
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
+  useEffect(() => {
+    document.title = `${title} · CellSure`
+  }, [title])
   return (
     <div className="main">
       <div className="state" role="alert">
-        <h2>{title}</h2>
+        <h1>{title}</h1>
         <p>{children}</p>
         <Link className="btn" to="/">업무 홈으로</Link>
       </div>
@@ -54,11 +59,13 @@ export function AppRoutes() {
       <Route path="/versions/:versionId/:tab?" element={<VersionWorkspace />} />
       <Route path="/validation" element={<PlanningOnly><Validation /></PlanningOnly>} />
       <Route path="/gap-analysis" element={<PlanningOnly><GapAnalysis /></PlanningOnly>} />
+      <Route path="/insights" element={<PlanningOnly><Insights /></PlanningOnly>} />
       <Route path="/aggregates" element={<PlanningOnly><Aggregates /></PlanningOnly>} />
       <Route path="/scenarios" element={<PlanningOnly><Scenarios /></PlanningOnly>} />
       <Route path="/settings" element={<PlanningOnly><Settings /></PlanningOnly>} />
       <Route path="/users" element={<PlanningOnly><Users /></PlanningOnly>} />
       <Route path="/agent" element={<AgentWorkspace />} />
+      <Route path="/inbox" element={<Inbox />} />
       <Route path="*" element={<Notice title="없는 화면입니다">주소를 다시 확인하세요.</Notice>} />
     </Routes>
     </Suspense>

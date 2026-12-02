@@ -37,13 +37,16 @@ from pydantic import BaseModel, Field
 
 from . import intranet_auth, obs, pending, tools
 from .cellsure_api import BASE_URL, ApiError, CellSureApi
-from .guardrails import ITEM_CUES, missing_gap_amounts, squash
+from .guardrails import ITEM_CUES, missing_gap_amounts, squash, wrong_gap_directions
 
 USER_HEADER = "x-cellsure-user"
 AGENT_HEADER = "x-cellsure-agent"
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 # 제안 도구는 확인 대기 행을 만들 뿐 CellSure 상태를 바꾸지 않는다. 그래서 destructive가 아니다.
 PROPOSE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+MAX_REASON_CHARS = 2000  # FR-M3-11 · BE ReasonService
+DocumentVersionId = Annotated[str, Field(pattern=tools.DOCUMENT_VERSION_ID_PATTERN,
+                                        description="조회 또는 요청에서 확인한 숫자 버전 ID")]
 
 server = MCPServer(
     name="cellsure",
@@ -158,7 +161,7 @@ def list_open_submissions(ctx: Context) -> list[dict] | dict:
 
 @_tool(READ_ONLY)
 def get_gaps(
-    document_version_id: Annotated[str, Field(description="list_open_submissions가 준 버전 ID")],
+    document_version_id: DocumentVersionId,
     ctx: Context,
 ) -> dict:
     """한 버전에서 임계를 넘어 소명이 필요한 갭 목록. 시트·계정·기간·비교 종류와 뜻·증감액(천원)·증감률(%)."""
@@ -167,7 +170,7 @@ def get_gaps(
 
 @_tool(READ_ONLY)
 def get_reasons(
-    document_version_id: Annotated[str, Field(description="소명을 볼 버전 ID")],
+    document_version_id: DocumentVersionId,
     ctx: Context,
 ) -> list[dict] | dict:
     """한 버전에 이미 작성된 소명 목록과 연결된 갭 ID."""
@@ -176,7 +179,7 @@ def get_reasons(
 
 @_tool(READ_ONLY)
 def get_review_history(
-    document_version_id: Annotated[str, Field(description="검토 이력을 볼 버전 ID")],
+    document_version_id: DocumentVersionId,
     ctx: Context,
 ) -> list[dict] | dict:
     """한 버전의 검토 이력: 제출·승인·반려와 반려 사유(comment)."""
@@ -184,6 +187,10 @@ def get_review_history(
 
 
 def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
+    if len(content) > MAX_REASON_CHARS:
+        return {"error": "REASON_CONTENT_TOO_LONG",
+                "message": f"소명은 {MAX_REASON_CHARS}자까지 쓸 수 있습니다. 중복 표현을 줄여 다시 제안하세요. "
+                           "갭을 모두 설명할 수 없으면 제안 대신 담당자에게 여러 소명으로 작성하도록 안내하세요."}
     if "[확인 필요" in content:
         return {"error": "UNRESOLVED_PLACEHOLDER",
                 "message": "초안에 [확인 필요]가 남아 있어 제안할 수 없습니다. 담당자에게 먼저 물어보세요."}
@@ -201,27 +208,32 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
         meanings = sorted({g.get("comparison_meaning") for g in gaps["gaps"] if g.get("comparison_meaning")})
         return {"error": "WRONG_COMPARISON_WORDING",
                 "message": f"이 갭은 전월 대비가 아닙니다. 비교 기준을 {meanings}로 고쳐 쓰세요."}
-    unknown = set(map(str, gap_cell_ids)) - {g["gap_cell_id"] for g in gaps["gaps"]}
+    included = set(map(str, gap_cell_ids))
+    unknown = included - {g["gap_cell_id"] for g in gaps["gaps"]}
     if unknown:
         # 10장: 맞는 ID를 같이 돌려준다. 평가에서 이전 버전의 갭 ID로 제안했다가 거절되면 포기하는 일이 반복됐다.
         valid = [{"gap_cell_id": g["gap_cell_id"], "account_code": g.get("account_code")} for g in gaps["gaps"]]
         return {"error": "UNKNOWN_GAP_CELL",
                 "message": f"이 버전의 소명 대상 갭이 아닙니다: {sorted(unknown)}. 아래 gap_cell_id로 다시 제안하세요.",
                 "valid_gaps": valid}
-    # 20장 실기기 시연: 다시 올린 버전의 기준 초과 갭 9건 중 반려 사유의 1건만 소명해 제안했고, 사람이 확정하자
-    # BE가 REASON_INCOMPLETE(8건 누락)로 실패했다. 제출은 기준 초과 갭이 모두 소명돼야 되므로, 확정해도 실패할 제안은
-    # 만들지 않는다. 이미 쓴 소명에 연결된 갭은 채운 것으로 본다.
-    try:
-        covered = {str(c) for r in tools.get_reasons(api, document_version_id) for c in r["gap_cell_ids"] if c}
-    except ApiError as error:
-        return {"error": error.code, "message": error.message}
-    missing = [g for g in gaps["gaps"] if g["gap_cell_id"] not in set(map(str, gap_cell_ids)) | covered]
+    # BE는 제안으로 새로 만든 개정 한 건만 검토에 올린다.
+    missing = [g for g in gaps["gaps"] if g["gap_cell_id"] not in included]
     if missing:
         return {"error": "REASON_INCOMPLETE",
-                "message": f"기준 초과 갭 {len(missing)}건이 소명에 빠져 있어 제출하면 실패합니다. 모두 gap_cell_ids에 넣고 "
+                "message": f"이번 제안에 기준 초과 갭 {len(missing)}건이 빠졌습니다. "
+                           "기존 소명으로 설명한 갭이 있으면 담당자가 기존·추가 소명을 함께 검토 요청하도록 안내하세요. "
                            "원인을 모르는 갭은 [확인 필요]로 남겨 담당자에게 물어보세요.",
                 "missing_gaps": [{"gap_cell_id": g["gap_cell_id"], "account_code": g.get("account_code"),
                                   "delta_thousand_krw": g.get("delta_thousand_krw")} for g in missing]}
+    try:
+        linked = {str(c) for reason in tools.get_reasons(api, document_version_id) for c in reason["gap_cell_ids"]}
+    except ApiError as error:
+        return {"error": error.code, "message": error.message}
+    overlap = included & linked
+    if overlap:
+        return {"error": "REASON_GAPS_ALREADY_LINKED", "linked_gap_cell_ids": sorted(overlap),
+                "message": "이미 소명이 연결된 갭이 있어 새 제안을 만들 수 없습니다. "
+                           "담당자가 기존 소명을 확인하고 필요한 소명을 추가한 뒤 함께 검토 요청하도록 안내하세요."}
     return None
 
 
@@ -241,9 +253,9 @@ def _propose(api, kind, agent, summary, payload):
 
 @_tool(PROPOSE)
 def propose_reason_submission(
-    document_version_id: Annotated[str, Field(description="소명할 버전 ID")],
+    document_version_id: DocumentVersionId,
     gap_cell_ids: Annotated[list[str], Field(description="이 소명으로 설명할 갭 셀 ID(get_gaps의 gap_cell_id)", min_length=1)],
-    content: Annotated[str, Field(description="소명 본문 초안. 갭의 원인과 근거를 담당자가 확인할 수 있게 쓴다", min_length=10)],
+    content: Annotated[str, Field(description="소명 본문 초안(최대 2,000자). 갭의 원인과 근거를 담당자가 확인할 수 있게 쓴다", min_length=10)],
     ctx: Context,
     basis: Annotated[list[BasisItem], Field(
         description="본문의 원인·지속성·계획 영향이 어디서 왔는지. item마다 담당자가 준 사실·이전 소명의 구절을 그대로")] = [],
@@ -307,6 +319,11 @@ def _check_review_decision(api, document_version_id, decision, criteria: ReviewC
             return {"error": "AMOUNT_NOT_IN_REASON",
                     "message": f"소명 본문에 갭 증감액이 그대로 적혀 있지 않습니다: {missing}. 금액 정합 미충족이므로 승인할 수 없습니다. "
                                "반려를 제안하고 맞는 금액을 쓰라고 안내하세요."}
+        wrong = wrong_gap_directions(gaps, " ".join(r.get("content") or "" for r in reasons))
+        if wrong:
+            return {"error": "AMOUNT_DIRECTION_MISMATCH",
+                    "message": f"소명 본문의 증감 방향이 갭과 반대입니다: {wrong}. 금액 정합 미충족이므로 승인할 수 없습니다. "
+                               "반려를 제안하고 방향(증가/감소)을 바로 쓰라고 안내하세요."}
     # 인용 검사는 위험한 쪽(승인)에만 한다. 반려는 보수적 결정이라 막으면 오히려 안전한 결정을 방해한다
     # (10장 평가: 반려가 맞는데 충족 기준의 인용이 검사에 걸려 제안을 못 한 경우가 나왔다).
     for name, c in (criteria if decision == "APPROVE" else []):
@@ -340,7 +357,7 @@ def _check_review_decision(api, document_version_id, decision, criteria: ReviewC
 
 @_tool(PROPOSE)
 def propose_review_decision(
-    document_version_id: Annotated[str, Field(description="검토할 버전 ID")],
+    document_version_id: DocumentVersionId,
     decision: Annotated[Literal["APPROVE", "REJECT"], Field(description="승인 또는 반려 제안")],
     criteria: Annotated[ReviewCriteria, Field(description="기준별 판단. 모두 true여야 승인, 하나라도 false면 반려")],
     content: Annotated[str, Field(description="승인이면 검토 의견, 반려면 부서에 보낼 반려 사유(무엇을 보완해야 하는지)",
@@ -402,8 +419,10 @@ def propose_aggregate_decision(
          "blockers": review["blockers"]})
     if "error" in action:
         return action
+    next_step = ("담당자가 확인하면 마감 조건을 다시 확인한 뒤 회차 마감을 시도합니다." if decision == "CONFIRM"
+                 else "담당자가 확인하면 보류 결정이 기록되고 후속 부서 알림이 진행됩니다.")
     return {"pending_id": action["pending_id"], "status": action["status"],
-            "next": f"경영기획 담당자 확인 대기. BE에 집계 확정 API가 없어 확인하면 결정이 기록만 됩니다."}
+            "next": f"경영기획 담당자 확인 대기. {next_step}"}
 
 
 @_tool(READ_ONLY)

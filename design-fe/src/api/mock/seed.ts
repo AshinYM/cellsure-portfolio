@@ -3,6 +3,7 @@ import { REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SC
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, emptyDb, nextId, type Db, type SheetLine, type SheetSpec } from './db'
 import { seedAgentProposals } from './agent'
+import { seedAgentMessages } from './agentThreads'
 import { aggregateOf, gapsOf } from './engine'
 
 export const CYCLE_ID = 'cycle-2026-11'
@@ -159,6 +160,7 @@ export function createSeed(): Db {
   scenario(db, 'S2 11-08 시점(예시)', '08', adjustment(db, '08', '-25', '(예시) 전사 유보'))
 
   seedAgentProposals(db, aV3, CYCLE_ID, at)
+  seedAgentMessages(db, aV3, CYCLE_ID, at)
 
   const measured = ([['recognition_rate', 480, 500], ['read_accuracy', 495, 500], ['unit_conversion_accuracy', 100, 100]] as const).map(([metric_name, numerator, denominator]): S.Metric => ({
     dataset_id: '합성 세트 S1', mlflow_run_id: null, metric_name, template_id: 'tpl-1', document_version_id: aV3,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { isRunDone, RUN_KIND_LABEL, RUN_STATUS_LABEL, type AgentRun, type AgentRunStatus } from '../../api/agent'
 import { ApiError, errorMessage } from '../../api/client'
 import { api } from '../../api/endpoints'
+import { Banner } from '../../components/ui'
 import type { StatusTone } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
 
@@ -12,8 +13,16 @@ const RUN_TONE: Record<AgentRunStatus, StatusTone> = { PENDING: 'pending', RUNNI
 /** 권한이 없거나 없어진 요청은 다시 읽어도 같다. 그 밖의 실패(네트워크 등)는 계속 다시 읽는다. */
 const STOP_POLLING_STATUSES = [401, 403, 404]
 
+/** R3-06: 실제 저장된 제안 ID가 비어 있는데 답변 본문이 '제안함'이라고 주장하는지 판별한다. */
+const FALSE_PROPOSAL_CLAIM = /상태\s*:\s*제안함|제안함\s*\(\s*pending_id\s*=\s*(?:없음|null|none|미생성|-)\s*\)|pending_id\s*=\s*(?:없음|null|none)/i
+
+export function hasUnbackedProposalClaim(run: AgentRun): boolean {
+  if (run.agent_run_status !== 'SUCCEEDED' || run.agent_run_kind === 'ASK' || run.agent_proposal_ids.length > 0) return false
+  return FALSE_PROPOSAL_CLAIM.test(run.agent_run_reply_text ?? '')
+}
+
 /** 끝나지 않은 실행을 2초마다 읽어 갱신한다. 새로 고침으로 돌아와도 이어서 따라간다. */
-function useRunPolling(initial: AgentRun): { run: AgentRun; pollError: string | null } {
+export function useRunPolling(initial: AgentRun): { run: AgentRun; pollError: string | null } {
   const [run, setRun] = useState(initial)
   const [pollError, setPollError] = useState<string | null>(null)
   useEffect(() => {
@@ -53,11 +62,15 @@ interface Props {
 export function RunCard({ initial, canFollowUp, onFollowUp, onOpenProposal }: Props) {
   const { run, pollError } = useRunPolling(initial)
   const done = isRunDone(run.agent_run_status)
+  const missingProposal = run.agent_run_status === 'SUCCEEDED' && run.agent_run_kind !== 'ASK' && run.agent_proposal_ids.length === 0
+  const unbackedClaim = hasUnbackedProposalClaim(run)
+  const badgeTone: StatusTone = missingProposal ? 'pending' : RUN_TONE[run.agent_run_status]
+  const badgeLabel = missingProposal ? '제안 미생성' : RUN_STATUS_LABEL[run.agent_run_status]
   return (
     <article className="agent-run" aria-label={`${RUN_KIND_LABEL[run.agent_run_kind]} 요청`}>
       <header>
         <h3>{RUN_KIND_LABEL[run.agent_run_kind]}</h3>
-        <span className="status" data-tone={RUN_TONE[run.agent_run_status]}>{RUN_STATUS_LABEL[run.agent_run_status]}</span>
+        <span className="status" data-tone={badgeTone}>{badgeLabel}</span>
         <time className="muted" dateTime={run.agent_run_created_at}>{formatDateTime(run.agent_run_created_at)}</time>
       </header>
       {run.agent_run_message && <p className="agent-ask">{run.agent_run_message}</p>}
@@ -65,6 +78,15 @@ export function RunCard({ initial, canFollowUp, onFollowUp, onOpenProposal }: Pr
       {pollError && !done && <p className="form-error" role="alert">상태를 읽지 못했습니다. 다시 시도합니다. {pollError}</p>}
       {run.agent_run_status === 'SUCCEEDED' && (
         <div className="agent-reply">
+          {unbackedClaim ? (
+            <Banner tone="warn">
+              <span>실제 제안이 저장되지 않았습니다. 아래 답변에 ‘제안함’으로 적혀 있어도 확정할 제안이 없으므로, 필요한 내용을 보충해 ‘이어 묻기’로 다시 요청해 주세요.</span>
+            </Banner>
+          ) : missingProposal ? (
+            <Banner tone="info">
+              <span>확정할 제안은 아직 만들어지지 않았습니다. 필요한 정보를 보충해 ‘이어 묻기’로 다시 요청해 주세요.</span>
+            </Banner>
+          ) : null}
           <p>{run.agent_run_reply_text || '답변이 비어 있습니다.'}</p>
           {run.agent_proposal_ids.length > 0 && (
             <div className="row-actions">

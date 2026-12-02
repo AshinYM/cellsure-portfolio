@@ -1,8 +1,10 @@
 """6장: SDK 엔진 어댑터 시험(모델 없이). 결과 모양이 직접 구현과 같아야 채점·가드레일 코드를 그대로 쓴다."""
 
+import asyncio
 import json
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 from agents import Agent
 from agents.items import ToolCallItem, ToolCallOutputItem
@@ -39,6 +41,20 @@ class GuardrailTest(unittest.TestCase):
         self.assertIn("BASIS_MISSING", blocked.behavior["message"])
         self.assertEqual(g.guardrail_function(data("propose_reason_submission", {"basis": [1]})).behavior["type"], "allow")
         self.assertEqual(g.guardrail_function(data("get_gaps", {})).behavior["type"], "allow")
+
+
+class BoundArgumentsTest(unittest.TestCase):
+    def test_SDK의_로컬과_HTTP_도구가_모두_고정된_ID를_사용한다(self):
+        bound = {"get_gaps": {"document_version_id": "8"}}
+        mcp = sdk_agent.InProcessMCP(None, {"get_gaps"}, tool_args=bound)
+        mcp._client = mock.AsyncMock()
+        asyncio.run(mcp.call_tool("get_gaps", {"document_version_id": "R3"}))
+        mcp._client.call_tool.assert_awaited_once_with("get_gaps", {"document_version_id": "8"})
+
+        http = sdk_agent.HttpMCP(params={"url": "http://localhost/mcp"}, tool_args=bound)
+        with mock.patch.object(sdk_agent.MCPServerStreamableHttp, "call_tool", new_callable=mock.AsyncMock) as call:
+            asyncio.run(http.call_tool("get_gaps", {"document_version_id": "999"}))
+        call.assert_awaited_once_with("get_gaps", {"document_version_id": "8"}, None)
 
 
 if __name__ == "__main__":

@@ -69,6 +69,11 @@ class ReasonBasisTest(unittest.TestCase):
         self.assertEqual(out["error"], "BASIS_OFF_TOPIC")
         self.assertIn("[확인 필요", out["message"])
 
+    def test_일회성도_지속성을_말하는_구절이다(self):
+        facts = ["판촉 캠페인을 5월로 앞당겨 집행했어. 일회성 비용이야. 연간 계획 총액은 유지해."]
+        b = basis(cause="판촉 캠페인을 5월로 앞당겨 집행했어", persistence="일회성 비용이야", plan_impact="연간 계획 총액은 유지해")
+        self.assertIsNone(check_reason_basis(b, facts))
+
 
 class FakeModel:
     """첫 응답은 도구 호출, 둘째는 최종 답을 돌려주는 가짜 OpenAI 클라이언트."""

@@ -32,7 +32,18 @@ class BuildA2aTests(unittest.TestCase):
             (a2a / private).mkdir()
             (a2a / private / 'secret.json').write_text('{"term": "not for the image"}')
         (a2a / '.env').write_text('OPENAI_API_KEY=synthetic')
+        analysis = self.root / 'ai-data/analysis'
+        (analysis / 'qna/__pycache__').mkdir(parents=True)
+        (analysis / 'contracts.py').write_text('# synthetic')
+        (analysis / 'qna/service.py').write_text('# synthetic')
+        (analysis / 'qna/__pycache__/service.cpython-311.pyc').write_bytes(b'x')
+        (analysis / 'eval_qna_harness.py').write_text('# evaluation only')
+        (analysis / '.env').write_text('OPENAI_API_KEY=synthetic')
+        for private in ['tests', 'mock_data', 'docs', '.venv', '.chroma']:
+            (analysis / private).mkdir()
+            (analysis / private / 'not_for_image.py').write_text('# not for the image')
         self.patches = [patch.object(self.builder, 'ROOT', self.root), patch.object(self.builder, 'A2A', a2a),
+                        patch.object(self.builder, 'ANALYSIS', analysis),
                         patch.object(self.builder, 'CONTAINER', CONTAINER)]
         for p in self.patches:
             p.start()
@@ -58,8 +69,9 @@ class BuildA2aTests(unittest.TestCase):
         self.assertEqual(['docker', 'build'], commands[1][:2])
         self.assertEqual('linux/amd64', commands[1][commands[1].index('--platform') + 1])
         self.assertEqual('cellsure-ax:local', commands[1][commands[1].index('--tag') + 1])
-        self.assertEqual(['cellsure_ax/__init__.py', 'cellsure_ax/gateway.py', 'container/entrypoint.py',
-                          'container/healthcheck.py', 'requirements.txt'], seen['files'])
+        self.assertEqual(['analysis/contracts.py', 'analysis/qna/service.py', 'cellsure_ax/__init__.py',
+                          'cellsure_ax/gateway.py', 'container/entrypoint.py', 'container/healthcheck.py',
+                          'requirements-analysis.txt', 'requirements.txt'], seen['files'])
 
     def test_failed_unit_tests_never_build_an_image(self):
         def tool(command, **kwargs):
@@ -76,6 +88,15 @@ class BuildA2aTests(unittest.TestCase):
         (self.root / 'ai-data/a2a/requirements.txt').write_text('openai>=3\n')
         with patch.object(sys, 'argv', ['build_a2a.py']), patch.object(self.builder.subprocess, 'run') as run, \
                 redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            self.builder.main()
+        self.assertEqual(2, error.exception.code)
+        run.assert_not_called()
+
+    def test_unpinned_analysis_requirement_is_rejected_before_any_tool_runs(self):
+        with patch.object(self.builder, 'CONTAINER', self.root), \
+                patch.object(sys, 'argv', ['build_a2a.py']), patch.object(self.builder.subprocess, 'run') as run, \
+                redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            (self.root / 'requirements-analysis.txt').write_text('numpy>=2\n')
             self.builder.main()
         self.assertEqual(2, error.exception.code)
         run.assert_not_called()
@@ -108,8 +129,12 @@ class DockerfileTests(unittest.TestCase):
         self.assertIn('ENTRYPOINT ["python", "/opt/ax/entrypoint.py"]', self.text)
 
     def test_dependencies_come_only_from_the_pinned_requirements_file(self):
-        self.assertIn('pip install --no-cache-dir -r requirements.txt', self.text)
+        self.assertIn('pip install --no-cache-dir -r requirements.txt -r requirements-analysis.txt', self.text)
         self.assertNotIn('latest', self.text)
+
+    def test_analysis_code_is_copied_and_its_path_is_set_for_the_qna_bridge(self):
+        self.assertIn('COPY --chown=10001:10001 analysis/ /app/analysis/', self.text)
+        self.assertRegex(self.text, r'(?m)^ENV AX_ANALYSIS_PATH=/app/analysis$')
 
     def test_no_secret_or_state_is_copied_into_the_image(self):
         for forbidden in ['.env', 'var/', 'OPENAI_API_KEY', 'COPY . ']:
