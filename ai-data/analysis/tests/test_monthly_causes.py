@@ -10,8 +10,8 @@ from contracts import (
 )
 from eval_p1_models import sha256_text
 from llm_client import LLMClient
-from monthly_causes import _impact, build_monthly_causes
-from reason_tagger_cluster import TAGGING_SYSTEM_PROMPT, _profit_impact, cluster_reasons, tag_explanations
+from monthly_causes import build_monthly_causes
+from reason_tagger_cluster import TAGGING_SYSTEM_PROMPT, cluster_reasons, profit_impact_of, tag_explanations
 
 ANALYSIS_DIR = Path(__file__).resolve().parents[1]
 
@@ -285,5 +285,5 @@ def test_제목은_요약에_뽑힌_원인을_쓴_소명의_짧은_제목에서_
 def test_이익_영향_부호는_매출은_그대로_비용은_반전한다(sheet_type, amount):
     expected = amount if sheet_type is SheetType.REVENUE else -amount
 
-    assert _impact(sheet_type, amount) == expected
-    assert _profit_impact(sheet_type, amount) == expected
+    assert profit_impact_of(sheet_type, amount) == expected
+    assert profit_impact_of(sheet_type, profit_impact_of(sheet_type, amount)) == amount  # 자기 역변환
