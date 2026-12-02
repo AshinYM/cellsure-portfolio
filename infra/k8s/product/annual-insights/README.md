@@ -12,7 +12,7 @@ BE Pod 사이드카가 아니라 **별도 Deployment**로 둔다. 분석 서비�
 
 - 이 서비스는 요청 본문의 `user_id` 사용자로 행동한다. 그래서 NetworkPolicy로 **BE Pod만** 8087에 들어올 수 있게 한다. 나가는 곳은 DNS와 BE(8080)뿐이다.
 - 비루트·읽기 전용 루트 파일시스템. 쓰기는 `/tmp`(emptyDir 128Mi)만. 이미지의 `HOME=/tmp`.
-- 리소스 requests 100m/384Mi, limits 200m/768Mi. AX와 FE·BE 롤링을 더하면 팀 CPU limit(4000m)에 꽉 찬다(`test_annual_insights_manifest.py`가 검사). 이 서비스의 limit를 올리려면 다른 서비스를 줄여야 한다.
+- 리소스 requests 100m/384Mi, limits 200m/768Mi. AX와 FE·BE 롤링을 더해도 CPU limit 4000m/8000m로 팀 쿼터(12/2 조회) 안이다(`test_annual_insights_manifest.py`가 `tests/team_quota.py` 값으로 검사).
 - `deploy_campus.py`의 FE·BE 배포에는 포함되지 않는다. 이미지는 수동 워크플로 `analysis-publish.yml`로 `analysis-<SHA>`를 게시하고, 매니페스트는 사람이 적용한다(AX와 같은 방식).
 
 ## 배포 전에 다른 파트에서 필요한 변경

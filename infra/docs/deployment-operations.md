@@ -27,19 +27,21 @@ kubectl --context g1-3 -n g1-3 get limitrange team-defaults -o yaml
 kubectl --context g1-3 -n g1-3 top pods
 ```
 
-2026-11-20에 조회한 쿼터와 현재 FE·BE 리소스 설정을 대조했다.
+2026-11-20에 조회한 쿼터와 FE·BE 리소스 설정을 대조했고, 2026-12-02에 쿼터가 2배로 늘어난 것을 다시 조회했다.
 팀 사용량에는 FE·BE 외에 기존 PostgreSQL Pod 1개가 포함된다. 쿼터의 Used는 설정값 합계이며,
 `kubectl top pods`는 워크로드의 실제 CPU·메모리 사용량을 확인할 때 사용한다.
 
 | 범위 | CPU request | 메모리 request | CPU limit | 메모리 limit |
 | --- | ---: | ---: | ---: | ---: |
-| 팀 한도 | 2000m | 4096Mi | 4000m | 8192Mi |
-| 팀 사용량 조회값 | 550m | 1344Mi | 1400m | 2176Mi |
+| 팀 한도(12/2 조회) | 4000m | 16Gi | 8000m | 32Gi |
+| 팀 한도(11/20 조회, 이전 값) | 2000m | 4096Mi | 4000m | 8192Mi |
+| 팀 사용량 조회값(11/20, FE·BE·PostgreSQL) | 550m | 1344Mi | 1400m | 2176Mi |
+| 팀 사용량 조회값(12/2, 위 + AX) | 975m | 2208Mi | 2900m | 3904Mi |
 | FE·BE 롤링 중 새 Pod가 각각 1개 붙는 경우 | 900m | 2176Mi | 2300m | 3328Mi |
 | 컨테이너 기본값 `team-defaults` | 100m | 128Mi | 500m | 512Mi |
 
 FE·BE는 각각 복제본 1개와 `maxSurge: 25%`, `maxUnavailable: 25%`로 확인됐다.
-현재 조회값으로는 두 롤링 배포가 겹쳐도 팀 한도 안이다. 확인용 Pod나 AI Pod를 추가하는 날은
+현재 조회값으로는 두 롤링 배포가 겹쳐도 팀 한도 안이다. 시험이 쓰는 한도·롤링 값은 `infra/scripts/tests/team_quota.py` 한 곳에 두고, 쿼터가 바뀌면 이 표와 함께 고친다. 확인용 Pod나 AI Pod를 추가하는 날은
 그 Pod 몫까지 계산하고 배포 직전 Used와 Hard를 다시 비교한다.
 
 ### 추가 서비스와 GPU
