@@ -89,17 +89,18 @@ test('내려받기는 미리보기 내용을 Markdown 파일로 저장한다', a
 test('이전에 만든 리포트만 목록에 나오고 눌러 다시 열 수 있다', async () => {
   const server = installMockServer()
   localStorage.setItem(MOCK_USER_KEY, 'u-p1')
-  const report = await api.createAgentRun({ agent_run_kind: 'ASK', message: buildReportMessage('ANNUAL', '2026년'), collection_cycle_id: CYCLE_ID })
+  const legacyMessage = buildReportMessage('ANNUAL', '2026년').replace('연간 갭 분석·내년 계획 제안', '연간 갭 분석·내년 계획 제언')
+  const report = await api.createAgentRun({ agent_run_kind: 'ASK', message: legacyMessage, collection_cycle_id: CYCLE_ID })
   await api.createAgentRun({ agent_run_kind: 'ASK', message: '지금 회차 상태는?' })
   for (let step = 0; step < 2; step += 1) await api.agentRun(report.agent_run_id) // 목 서버는 조회할 때마다 한 단계 진행한다
   renderApp('/agent?view=report', 'u-p1', server)
 
   const list = await screen.findByRole('list', { name: '이전 리포트' })
   expect(within(list).getAllByRole('listitem')).toHaveLength(1)
-  fireEvent.click(within(list).getByRole('button', { name: /연간 갭 분석·내년 계획 제언 · 2026년/ }))
+  fireEvent.click(within(list).getByRole('button', { name: /연간 갭 분석·내년 계획 제안 · 2026년/ }))
 
   const preview = await screen.findByRole('article', { name: '리포트 미리보기' })
-  expect(within(preview).getByRole('heading', { name: '연간 갭 분석·내년 계획 제언 · 2026년' })).toBeTruthy()
+  expect(within(preview).getByRole('heading', { name: '연간 갭 분석·내년 계획 제안 · 2026년' })).toBeTruthy()
 })
 
 test('실패한 요청은 이유를 알리고 다시 만들 수 있게 둔다', async () => {

@@ -1,0 +1,50 @@
+.forecast-body { display: grid; gap: 8px; }
+.forecast-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: flex-end;
+  color: var(--muted);
+  font-size: var(--fs-1);
+}
+.forecast-key span { display: inline-flex; align-items: center; gap: 6px; }
+.forecast-key span::before { content: ''; width: 18px; border-top: 2px solid var(--ink); }
+.forecast-key .key-past-plan::before { border-top: 2px dotted var(--muted); }
+.forecast-key .key-baseline::before { border-top: 2px dashed var(--muted); }
+.forecast-key .key-submitted::before { border-color: var(--brand); }
+.forecast-key .key-band::before { height: 8px; border: 1px solid var(--line-strong); background: var(--sage); }
+.forecast-key .key-outside::before { width: 7px; height: 7px; border: 2px solid var(--gap-ink); border-radius: 100%; }
+.forecast-scroll { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+.forecast-plot { display: block; width: 100%; min-width: 740px; height: auto; }
+.forecast-plot text { fill: var(--muted); font: 13px var(--sans); }
+.forecast-plot .forecast-period-label { fill: var(--ink-2); font-size: 14px; font-weight: 650; }
+.forecast-plot .forecast-missing-label { font-size: 11px; }
+.forecast-plan-field { fill: var(--surface); }
+.forecast-missing-field { fill: var(--surface-2); }
+.forecast-gridline { stroke: var(--line); }
+.forecast-period-divider { fill: none; stroke: var(--line-strong); stroke-dasharray: 3 4; }
+.forecast-band { fill: var(--sage); opacity: .75; }
+.forecast-line { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.forecast-actual { stroke: var(--ink); stroke-width: 2.4; }
+.forecast-past-plan { stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: 1 4; }
+.forecast-baseline { stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.forecast-submitted { stroke: var(--brand); stroke-width: 2.3; }
+.forecast-month { cursor: pointer; }
+.forecast-hit { fill: transparent; }
+.forecast-month:hover .forecast-hit { fill: var(--surface-2); fill-opacity: .45; }
+.forecast-month:focus-visible { outline: none; }
+.forecast-month:focus-visible .forecast-hit { stroke: var(--brand); stroke-width: 1.5; }
+.forecast-crosshair { stroke: var(--line-strong); stroke-dasharray: 3 3; }
+.forecast-point-actual { fill: var(--ink); stroke: var(--card); stroke-width: 2; }
+.forecast-point-plan { fill: var(--brand); stroke: var(--card); stroke-width: 2; }
+.forecast-point-baseline { fill: var(--card); stroke: var(--muted); stroke-width: 1.5; }
+.forecast-point-outside { fill: var(--card); stroke: var(--gap-ink); stroke-width: 1.7; }
+.forecast-axis-note { font-size: var(--fs-1); color: var(--muted); }
+.forecast-detail { margin: 0; padding: 12px; }
+.forecast-detail-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.forecast-detail .insights-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; }
+@media (max-width: 800px) {
+  .forecast-key { justify-content: flex-start; }
+  .forecast-detail .insights-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .forecast-detail .insights-metrics dd { font-size: var(--fs-2); overflow-wrap: anywhere; }
+}

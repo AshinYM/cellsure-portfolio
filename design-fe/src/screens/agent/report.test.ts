@@ -14,7 +14,7 @@ const run = (overrides: Partial<AgentRun> = {}): AgentRun => ({
 test('요청문은 머리표로 시작하고 숫자·각주·초안 원칙을 적으며 2000자를 넘지 않는다', () => {
   const message = buildReportMessage('ANNUAL', '2026년')
 
-  expect(message.startsWith(`${REPORT_HEADER} 연간 갭 분석·내년 계획 제언 | 2026년\n`)).toBe(true)
+  expect(message.startsWith(`${REPORT_HEADER} 연간 갭 분석·내년 계획 제안 | 2026년\n`)).toBe(true)
   expect(message).toContain('DB 조회 결과만')
   expect(message).toContain('출처 각주')
   expect(message).toContain('초안')
@@ -32,7 +32,7 @@ test('머리표가 있는 질문 실행만 리포트로 읽고 종류·대상을
 
 test('파일명은 대상과 종류에서 공백·가운뎃점을 정리해 만든다', () => {
   expect(reportFileName(reportMeta(run())!)).toBe('CellSure_리포트_2026-09_월간실적요약.md')
-  expect(reportFileName(reportMeta(run({ agent_run_message: buildReportMessage('ANNUAL', '2026년') }))!)).toBe('CellSure_리포트_2026년_연간갭분석_내년계획제언.md')
+  expect(reportFileName(reportMeta(run({ agent_run_message: buildReportMessage('ANNUAL', '2026년') }))!)).toBe('CellSure_리포트_2026년_연간갭분석_내년계획제안.md')
 })
 
 test('내려받는 문서는 제목·생성 시각·초안 표시·본문 순서의 Markdown이다', () => {

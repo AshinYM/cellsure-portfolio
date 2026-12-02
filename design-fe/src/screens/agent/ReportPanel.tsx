@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { isRunDone, RUN_STATUS_LABEL, type AgentRun } from '../../api/agent'
 import { api } from '../../api/endpoints'
 import type * as S from '../../api/schema'
@@ -31,11 +32,11 @@ function targetsFor(kind: ReportKind, cycles: S.Cycle[]): Array<Target & { label
   return [...lastOfYear].map(([year, cycle]) => ({ target: `${year}년`, cycleId: cycle.collection_cycle_id, label: `${year}년` }))
 }
 
-function ReportComposer({ onCreated }: { onCreated: (run: AgentRun) => void }) {
+function ReportComposer({ initialKind, onCreated }: { initialKind: ReportKind; onCreated: (run: AgentRun) => void }) {
   const { cycles } = useSession()
   const currentCycle = useCurrentCycle()
   const action = useAction()
-  const [kind, setKind] = useState<ReportKind>('MONTHLY')
+  const [kind, setKind] = useState<ReportKind>(initialKind)
   const [picked, setPicked] = useState('')
   const options = targetsFor(kind, cycles)
   const defaultOption = (kind === 'MONTHLY' && currentCycle ? options.find((option) => option.cycleId === currentCycle.collection_cycle_id) : undefined) ?? options.at(-1)
@@ -108,7 +109,7 @@ function PastReports({ reports, selectedId, onSelect }: { reports: AgentRun[]; s
   )
 }
 
-function ReportWorkspace({ initial }: { initial: AgentRun[] }) {
+function ReportWorkspace({ initial, initialKind }: { initial: AgentRun[]; initialKind: ReportKind }) {
   const [reports, setReports] = useState(() => initial.filter((run) => reportMeta(run)).toSorted(byNewest))
   const [selected, setSelected] = useState<AgentRun | null>(null)
   return (
@@ -119,7 +120,7 @@ function ReportWorkspace({ initial }: { initial: AgentRun[] }) {
         <PastReports reports={reports} selectedId={selected?.agent_run_id ?? null} onSelect={setSelected} />
       </section>
       <aside aria-label="새 리포트">
-        <ReportComposer onCreated={(run) => { setReports((previous) => [run, ...previous]); setSelected(run) }} />
+        <ReportComposer key={initialKind} initialKind={initialKind} onCreated={(run) => { setReports((previous) => [run, ...previous]); setSelected(run) }} />
       </aside>
     </div>
   )
@@ -127,11 +128,13 @@ function ReportWorkspace({ initial }: { initial: AgentRun[] }) {
 
 /** 경영기획의 리포트 초안(FR-E4-01). 전용 API 없이 질문 실행(API-AX-07)으로 만들고 사람이 검토한 뒤 Markdown으로 내려받는다. */
 export function ReportPanel() {
+  const [params] = useSearchParams()
+  const initialKind = params.get('kind') === 'annual' ? 'ANNUAL' : 'MONTHLY'
   const history = useAsync(() => api.agentRuns(), [])
   return (
     <div className="agent-report-panel">
       <Banner tone="info"><span>{REPORT_NOTE}</span></Banner>
-      <Async state={history}>{(runs) => <ReportWorkspace initial={runs} />}</Async>
+      <Async state={history}>{(runs) => <ReportWorkspace initial={runs} initialKind={initialKind} />}</Async>
     </div>
   )
 }
