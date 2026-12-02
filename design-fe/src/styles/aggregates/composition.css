@@ -42,10 +42,24 @@
 details.fold { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 12px 16px; box-shadow: var(--shadow-card); }
 details.fold > summary { cursor: pointer; font-weight: 650; font-size: var(--fs-2); color: var(--ink-2); }
 
-/* 연결 합산 첫 열 고정(G-34) */
-.consolidated-table th:first-child { position: sticky; left: 0; z-index: 2; background: var(--card); border-right: 1px solid var(--line); }
+/* Contingency 1200px 이하 세로 스택 + 표 압축(G1-H02) */
+.two-col.wide-first.contingency-layout { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); gap: 20px; }
+@media (max-width: 1200px) {
+  .two-col.wide-first.contingency-layout { grid-template-columns: minmax(0, 1fr); }
+}
+table.contingency-table :is(th, td) { padding: 6px 10px; }
+table.contingency-table td.wrap { min-width: 140px; }
+.contingency-table .contingency-author { white-space: nowrap; }
+.contingency-table .contingency-status { white-space: nowrap; }
+
+/* 연결 합산 첫 열 고정 + 1440px 단일연도 1~12월 절단 방지(G-34 · G1-H02) */
+.consolidated-wrap { overflow-x: auto; scrollbar-gutter: stable; }
+table.data.consolidated-table { font-size: 13px; }
+table.consolidated-table :is(th, td) { padding: 4px; font-variant-numeric: tabular-nums; }
+table.consolidated-table th:first-child { position: sticky; left: 0; z-index: 2; padding-inline: 8px; background: var(--card); border-right: 1px solid var(--line); }
 .consolidated-table thead th:first-child { z-index: 3; background: var(--surface); }
 .consolidated-table tr.total th:first-child { background: var(--surface); }
+.consolidated-scroll-hint { margin: 0 0 6px; font-size: var(--fs-1); }
 
 @media (max-width: 660px) {
   .aggregates-overview .stats { grid-template-columns: 1fr; }

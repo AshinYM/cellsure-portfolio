@@ -1,8 +1,14 @@
-/* 갭 분석: 표 옆에 상세. 자리가 모자라면 상세가 표 아래로 내려가고, 그래도 좁으면 표 안에서 가로로 민다(글자를 자르지 않는다) */
-.gap-layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
-.gap-layout > .gaps-wrap { flex: 1000 1 720px; min-width: 0; container-type: inline-size; }
-.gap-layout > .detail { flex: 1 1 340px; }
+/* 갭 분석: 1152px에서도 선택한 갭의 상세를 목록 옆에 둔다(G1-H01). */
+.gap-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 30%); gap: 16px; align-items: start; }
+.gap-layout > .gaps-wrap { min-width: 0; container-type: inline-size; }
+.gap-layout > .detail { min-width: 0; position: sticky; top: 16px; }
 /* Astryx 표는 스크롤 래퍼 안에 table을 두므로 직계 자식(>)으로는 걸리지 않는다. */
-.gaps-wrap .gaps { min-width: 780px; }
-/* 막대는 고정 폭 대신 칸 너비를 따라가 좁은 열에서 잘리지 않는다 */
-.gaps .delta-bar { width: 100%; }
+.gaps-wrap .gaps { min-width: 700px; }
+@media (max-width: 1080px) {
+  .gap-layout { grid-template-columns: minmax(0, 1fr); }
+  .gap-layout > .detail { position: static; }
+  .gap-layout > .gaps-wrap > div { max-height: 310px; }
+}
+@media (max-width: 660px) {
+  .gap-overview .stats { grid-template-columns: 1fr; }
+}

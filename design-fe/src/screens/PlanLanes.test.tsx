@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
@@ -152,4 +152,125 @@ test('검증 결과는 개발 내부 코드·클래스명을 현업 표현으로
   expect(screen.queryByText('S03_첨부2')).toBeNull()
   expect(screen.queryByText(/Attachment2Reader|D-08|unmeasured/)).toBeNull()
   expect(screen.getAllByText('15,210').length).toBeGreaterThanOrEqual(2)
+})
+
+test('갭 분석은 실적 갭을 실적으로 표시하고, 기준월 드롭다운·열 정렬·소명 툴팁·사유 접기를 제공한다', async () => {
+  const server = installMockServer()
+  const originalGap = api.gapAnalysis
+  const originalReasons = api.gapAnalysisReasons
+  vi.spyOn(api, 'gapAnalysis').mockImplementation(async (params) => {
+    const data = await originalGap(params)
+    return {
+      ...data,
+      cells: data.cells.map((c) => ({ ...c, cell_value_value_kind: 'AMOUNT', cell_value_value_type: 'ACTUAL' })),
+    }
+  })
+  vi.spyOn(api, 'gapAnalysisReasons').mockImplementation(async (cycleId, month) => {
+    const [first] = await originalReasons(cycleId, month)
+    const ov = await originalGap({ collection_cycle_id: cycleId })
+    const allGapIds = ov.gaps.filter((g) => g.gap_cell_exceeds_threshold).map((g) => g.gap_cell_id)
+    if (!first) return []
+    return [{
+      ...first,
+      links: allGapIds.map((gap_cell_id, i) => ({ reason_gap_id: `rg-many-${i}`, reason_revision_id: first.revisions[0].reason_revision_id, gap_cell_id })),
+    }]
+  })
+  renderApp('/gap-analysis', 'u-p1', server)
+
+  const table = await screen.findByRole('table', { name: '갭 목록' })
+  // 1열은 계정명·조직명으로 분리되어 잘림을 막는다(G1-H01).
+  expect(table.querySelector('.gap-row-acct')).not.toBeNull()
+  expect(table.querySelector('.gap-row-org')).not.toBeNull()
+  // 기준월은 브라우저 빈 포맷(----년 ---)을 노출하지 않는 select다(G1-M07).
+  expect(screen.getByLabelText('기준월').tagName).toBe('SELECT')
+  // 상세 헤더는 cell_value_value_type=ACTUAL을 실적으로 표시한다(G1-M01).
+  const detail = screen.getByRole('region', { name: '선택한 갭' })
+  expect(detail.textContent).toContain('실적')
+  expect(detail.textContent).not.toMatch(/2026년 \d+월 추정/)
+  // 사유 모아 보기에서 연결 갭이 4건 이상이면 3건만 보이고 더 보기 단추로 펼친다(G1-M01).
+  const reasonTable = screen.getByRole('table', { name: '사유 모아 보기' })
+  const moreBtn = within(reasonTable).getByRole('button', { name: /외 \d+건 더 보기/ })
+  fireEvent.click(moreBtn)
+  expect(within(reasonTable).getByRole('button', { name: '접기' })).toBeTruthy()
+  // 공용 SortHeader·TermTooltip 연결(G1-M06).
+  const periodHeader = within(table).getByRole('columnheader', { name: '기간' })
+  expect(periodHeader.getAttribute('aria-sort')).toBe('none')
+  fireEvent.click(within(periodHeader).getByRole('button', { name: '기간' }))
+  expect(periodHeader.getAttribute('aria-sort')).toBe('ascending')
+  expect(screen.getByRole('button', { name: '소명 설명 보기' })).toBeTruthy()
+})
+
+test('전사 집계는 월 드롭다운·Contingency 상태 열·연결 합산 단일연도 축약 월 헤더·툴팁을 제공한다', async () => {
+  const server = installMockServer()
+  const originalCons = api.consolidated
+  vi.spyOn(api, 'consolidated').mockImplementation(async (cycleId) => {
+    const base = await originalCons(cycleId)
+    const months2026 = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
+    return {
+      ...base,
+      values: [
+        { period_month: '2025-12', account_key: '외주용역비', value_type: 'ESTIMATE', separate_amount: '100', subsidiary_amount: null, consolidated_amount: '100' },
+        ...months2026.map((m) => ({ period_month: m, account_key: '외주용역비', value_type: 'ESTIMATE', separate_amount: '15079312', subsidiary_amount: null, consolidated_amount: '15079312' })),
+      ],
+    }
+  })
+  renderApp('/aggregates', 'u-p1', server)
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+
+  // Contingency 월 선택은 select(G1-M07), 툴팁 연결(G1-M06)
+  expect(screen.getByLabelText('월').tagName).toBe('SELECT')
+  expect(screen.getByRole('button', { name: 'Contingency 설명 보기' })).toBeTruthy()
+  // Contingency 표는 상태 머리글을 가진다(G1-H02)
+  const contTable = screen.getByRole('table', { name: 'Contingency 항목' })
+  expect(within(contTable).getByRole('columnheader', { name: '상태' })).toBeTruthy()
+  // 연결 합산 단일 연도 조회 시 1월~12월 축약 헤더로 1440px 절단을 막는다(G1-H02)
+  const consTable = document.querySelector('.consolidated-table') as HTMLTableElement
+  expect(within(consTable).getByRole('columnheader', { name: '12월' })).toBeTruthy()
+})
+
+test('설정과 사용자 관리는 공용 TermTooltip과 SortHeader를 연결한다', async () => {
+  renderApp('/settings')
+  expect(await screen.findByRole('button', { name: '갭 설명 보기' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Ping 설명 보기' })).toBeTruthy()
+
+  renderApp('/users')
+  await screen.findByRole('button', { name: '신규 사용자1' })
+  const nameHeader = screen.getByRole('columnheader', { name: '표시명' })
+  expect(nameHeader.getAttribute('aria-sort')).toBe('none')
+  fireEvent.click(within(nameHeader).getByRole('button', { name: '표시명' }))
+  expect(nameHeader.getAttribute('aria-sort')).toBe('ascending')
+})
+
+test('연결 합산은 표가 실제로 넘칠 때만 가로 스크롤을 안내한다', async () => {
+  let resize = () => {}
+  vi.stubGlobal('ResizeObserver', class {
+    observe: (target: Element) => void
+    constructor(callback: () => void) {
+      this.observe = (target) => {
+        if (target.classList.contains('consolidated-wrap')) resize = callback
+      }
+    }
+    unobserve() {}
+    disconnect() {}
+  })
+  try {
+    renderApp('/aggregates')
+    const name = '연결 합산 표'
+    const region = await screen.findByRole('region', { name })
+    const hint = /좌우로 스크롤해 나머지 월의 금액/
+
+    expect(screen.queryByRole('region', { name, description: hint })).toBeNull()
+    Object.defineProperties(region, {
+      clientWidth: { value: 800 },
+      scrollWidth: { value: 1000, configurable: true },
+    })
+    act(resize)
+    expect(screen.getByRole('region', { name, description: hint })).toBe(region)
+
+    Object.defineProperty(region, 'scrollWidth', { value: 800 })
+    act(resize)
+    expect(screen.queryByRole('region', { name, description: hint })).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
