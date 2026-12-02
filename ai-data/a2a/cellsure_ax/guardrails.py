@@ -153,11 +153,20 @@ def _account_scopes(text, accounts):
     marks = sorted({(sentence_start(m.start()), a) for a in accounts for m in re.finditer(re.escape(a), text)})
     if not marks:
         return {None: [text]}
-    scopes = {None: [text[:marks[0][0]]]}
-    for i, (pos, account) in enumerate(marks):
-        end = next((p for p, _ in marks[i + 1:] if p > pos), len(text))
-        scopes.setdefault(account, []).append(text[pos:end])
+    # '(4) …'처럼 번호로 시작하는 줄은 새 항목이다. 계정 이름이 없는 항목 줄이 앞 계정 구간에 붙지 않게 끊는다
+    # (12/2 실제 BE: '(4) SMS기본료: …'가 계정 이름 '메시징기본료'를 안 써서 바로 위 '(3) 제휴상품' 구간에 묶였다)
+    items = [m.start() for m in ITEM_LINE.finditer(text)]
+    starts = sorted({p for p, _ in marks} | set(items))
+    scopes = {None: [text[:min(starts)]]}
+    for pos in starts:
+        end = next((p for p in starts if p > pos), len(text))
+        owners = [a for p, a in marks if p == pos] or [None]
+        for account in owners:
+            scopes.setdefault(account, []).append(text[pos:end])
     return scopes
+
+
+ITEM_LINE = re.compile(r"(?m)^[ \t]*(?:\(\d+\)|\d+[.)]|[-*•])[ \t]")
 
 
 def amounts_in(text):

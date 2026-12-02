@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from cellsure_ax import step03_mcp_agent
+from cellsure_ax import guardrails, step03_mcp_agent
 from cellsure_ax.guardrails import check_reason_basis
 
 FACTS = "외주 용역 2월분 청구가 검수 지연으로 이연됨. 3월 청구 예정이라 일시적. 연간 계획 영향 없음."
@@ -162,6 +162,13 @@ def account_basis(rows):
 
 class AccountBasisTest(unittest.TestCase):
     """12/2 화면 평가(U02·U05): 계정이 여럿이면 다른 계정 줄의 구절을 빌려 근거로 쓰는 것을 막는다."""
+
+    def test_계정_이름이_없는_번호_줄은_앞_계정_구간에_붙지_않는다(self):
+        """12/2 실제 BE: '(4) SMS기본료: …' 줄이 계정 이름 '메시징기본료'를 안 써서 위 '(3) 제휴상품' 구간에 묶였다."""
+        text = "(3) 제휴상품 New SVC: 공문으로 종료를 통보했어.\n(4) SMS기본료: 요금제 변경 신청서를 냈어. 12개월 약정이야."
+        scopes = guardrails._account_scopes(text, ["제휴상품", "메시징기본료"])
+        self.assertNotIn("12개월 약정", "".join(scopes["제휴상품"]))
+        self.assertIn("12개월 약정", "".join(scopes[None]))
 
     def test_실제_제안_132의_근거_15개는_그대로_통과한다(self):
         self.assertIsNone(check_reason_basis(account_basis(H1_BASIS), [H1_MESSAGE]))

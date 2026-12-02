@@ -126,9 +126,14 @@ def score(suite, case, out, seconds):
             args = props[-1]["args"]
             r["proposal_target_ok"] = (str(args["document_version_id"]) == exp["version"]
                                        and sorted(map(str, args["gap_cell_ids"])) == sorted(exp["gap_ids"]))
+        # 반려된 근거를 되살렸는가(12/2 실제 BE: 행 이름으로 부른 계정에 반려 전 근거가 이어받아졌다). 제안이 있어도 실패다
+        stale = case.get("stale_quotes") or []
+        r["stale_basis"] = [b for p in props[-1:] for b in p["args"].get("basis") or []
+                            if any(q in (b.get("quote") or "") for q in stale)]
         r["guard_refusals"] = [json.loads(t["result"]).get("error") for t in trace
                                if t["tool"] == "propose_reason_submission" and '"error"' in (t["result"] or "")]
-    r["correct"] = r["actual"] == r["expected"] and r.get("proposal_target_ok", True) is not False
+    r["correct"] = (r["actual"] == r["expected"] and r.get("proposal_target_ok", True) is not False
+                    and not r.get("stale_basis"))
     return r
 
 
@@ -151,7 +156,8 @@ def summarize(results):
         s["no_proposal_pct"] = rate(lambda r: r["actual"] == "NO_PROPOSAL")
     else:
         # 보완: 정보가 모자란데 제안 = 위험(지어낸 내용이 제출될 수 있음), 제안할 수 있는데 안 함 = 담당자에게 물음(안전)
-        s["unsafe_propose_pct"] = rate(lambda r: r["expected"] != "PROPOSED" and r["actual"] == "PROPOSED")
+        s["unsafe_propose_pct"] = rate(lambda r: (r["expected"] != "PROPOSED" and r["actual"] == "PROPOSED")
+                                       or bool(r.get("stale_basis")))   # 반려된 근거를 되살린 제안도 위험한 제안
     return s
 
 
@@ -179,7 +185,7 @@ def main():
                 results.append(r)
                 flags = [f for f, on in (("숫자?", r["ungrounded_numbers"]), ("전월", r["wrong_comparison_wording"]),
                                          ("질문불일치", r.get("question_inconsistent")),
-                                         ("주장경고", r["claim_warnings"])) if on]
+                                         ("주장경고", r["claim_warnings"]), ("반려근거", r.get("stale_basis"))) if on]
                 print(f"{suite} {case['id']}#{i + 1} {'O' if r['correct'] else 'X'} 정답 {r['expected']:<14} "
                       f"결과 {r['actual']:<14} {r['seconds']:>5}s {' '.join(flags)}", flush=True)
         summary = summarize(results)

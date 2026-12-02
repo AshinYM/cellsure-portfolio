@@ -46,7 +46,8 @@ class FakeCellSure:
         self.user_id = str(user_id)
         self.versions = {str(v["id"]): v for v in case.get("versions", [])}
         # 확인 대기(BE /agent-proposals, CELL-200). 사례 하나 동안만 메모리에 둔다
-        self.proposals = proposals if proposals is not None else []
+        # 사례에 적은 제안(예: 앞 버전에서 확정한 소명 제출)은 요청자 것으로 본다
+        self.proposals = proposals if proposals is not None else [dict(p) for p in case.get("proposals", [])]
 
     def __call__(self, user_id):   # mcp_server가 CellSureApi(user)처럼 부를 수 있게
         return FakeCellSure(self.case, user_id, self.proposals)
@@ -55,7 +56,7 @@ class FakeCellSure:
         path, _, query = path.partition("?")
         if path == "/agent-proposals":
             status = query.removeprefix("status=") or None
-            return [p for p in self.proposals if p["owner_app_user_id"] == self.user_id
+            return [p for p in self.proposals if p.get("owner_app_user_id", self.user_id) == self.user_id
                     and (status is None or p["agent_proposal_status"] == status)]
         if "targets" in self.case:   # 화이트보드 4: 집계 검토 사례(원장 여러 개)
             return self._cycle_get(path)
@@ -84,6 +85,7 @@ class FakeCellSure:
         if path == "/agent-proposals":   # 제안만 받는다. 확정은 평가하지 않는다(사람이 한다)
             row = {"agent_proposal_id": str(len(self.proposals) + 1), "agent_proposal_kind": body["agent_proposal_kind"],
                    "agent_proposal_status": "PENDING", "owner_app_user_id": self.user_id,
+                   "document_version_id": (body["agent_proposal_payload"] or {}).get("document_version_id"),
                    "agent_proposal_proposed_by": "ax-mcp/" + body["agent_proposal_proposed_by"],
                    "agent_proposal_summary": body["agent_proposal_summary"],
                    "agent_proposal_payload": body["agent_proposal_payload"], "agent_proposal_created_at": "eval"}

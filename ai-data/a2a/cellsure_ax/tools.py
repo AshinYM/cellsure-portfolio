@@ -117,19 +117,49 @@ def get_reasons(api: CellSureApi, document_version_id: str):
     return reasons
 
 
-def earlier_reasons(api: CellSureApi, document_version_id: str, max_versions: int = 3):
-    """같은 원장 계보에서 이 버전 앞 버전들의 소명(가까운 것부터, 소명이 있는 버전만 max_versions개까지).
-    재업로드한 버전에는 아직 소명이 없고 반려된 직전 버전에 있다. 화면 보완은 그 소명을 맥락·근거 원문으로 쓴다(QA-3, 12/2)."""
+def _versions_before(api: CellSureApi, document_version_id: str, limit: int = 20):
+    """같은 원장 계보에서 이 버전 앞 버전 ID(가까운 것부터)."""
     version = api.get(f"/versions/{document_version_id}/gaps")["version"]
     lineage = api.get(f"/ledgers/{version['ledger_id']}/lineage")["versions"]
     previous = {str(v["document_version_id"]): v.get("previous_document_version_id") for v in lineage}
-    found, current, steps = [], version.get("previous_document_version_id"), 0
-    while current and len(found) < max_versions and steps < 20:
-        reasons = get_reasons(api, str(current))
-        if reasons:
-            found.append({"document_version_id": str(current), "reasons": reasons})
-        current, steps = previous.get(str(current)), steps + 1
+    found, current = [], version.get("previous_document_version_id")
+    while current and len(found) < limit:
+        found.append(str(current))
+        current = previous.get(str(current))
     return found
+
+
+def earlier_reasons(api: CellSureApi, document_version_id: str, max_versions: int = 3):
+    """같은 원장 계보에서 이 버전 앞 버전들의 소명(가까운 것부터, 소명이 있는 버전만 max_versions개까지).
+    재업로드한 버전에는 아직 소명이 없고 반려된 직전 버전에 있다. 화면 보완은 그 소명을 맥락·근거 원문으로 쓴다(QA-3, 12/2)."""
+    found = []
+    for current in _versions_before(api, document_version_id):
+        reasons = get_reasons(api, current)
+        if reasons:
+            rejects = [e["comment"] for e in get_review_history(api, current) if e["action"] == "REJECT" and e.get("comment")]
+            # 반려 사유를 같이 준다. 반려된 그 근거를 반려본 문장으로 되풀이하지 않게(12/2 평가 U07)
+            found.append({"document_version_id": current, "reasons": reasons, "reject_comment": rejects[-1] if rejects else None})
+            if len(found) >= max_versions:
+                break
+    return found
+
+
+def confirmed_basis(api: CellSureApi, document_version_id: str):
+    """계보상 가장 가까운 앞 버전에서 담당자가 확정한 소명 제출 제안의 근거(basis)와 그 버전 ID.
+    확정본(final_payload)이 있으면 그것을, 없으면 원안을 쓴다. 없으면 (None, [])."""
+    before = _versions_before(api, document_version_id)
+    if not before:
+        return None, []
+    confirmed = [p for p in api.get("/agent-proposals?status=CONFIRMED")
+                 if p.get("agent_proposal_kind") == "SUBMIT_REASON" and p.get("document_version_id") is not None]
+    for version in before:
+        mine = [p for p in confirmed if str(p["document_version_id"]) == version]
+        if mine:
+            latest = max(mine, key=lambda p: int(p["agent_proposal_id"]))
+            payload = latest.get("agent_proposal_final_payload") or latest.get("agent_proposal_payload") or {}
+            basis = [b for b in payload.get("basis") or [] if b.get("account") and b.get("quote")]
+            return version, basis
+    return None, []
 
 
 def get_review_history(api: CellSureApi, document_version_id: str):
