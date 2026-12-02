@@ -31,6 +31,10 @@ export interface GridCellView {
   text: string
   numeric: boolean
   autoFilled: boolean
+  /** 숫자 칸의 원값(정규화 값). 상태 표시줄 합계에 쓴다. 숫자가 아니면 없다 */
+  value?: string
+  /** 행 이름 칸(표를 시트로 바꿀 때의 첫 열). 낭독기에는 행 머리글로 읽힌다 */
+  rowLabel?: boolean
   cell?: Cell
   row?: DataRow
 }
@@ -118,6 +122,7 @@ export function buildGridModel(grid: Grid, sheetId: string): GridModel {
         text: cell ? cellText(cell) : (layout.labels[address] ?? ''),
         numeric: cell != null,
         autoFilled: autoFilled.has(address),
+        value: cell?.cell_value_normalized_value ?? undefined,
         cell,
         row: rowByNo.get(rowNo),
       }

@@ -342,6 +342,7 @@ class ReconciliationSummary(BaseModel):
     needs_cell_split_followup: bool = False                                # 다중 셀 미지정 항목의 셀별 금액 분리 보완 요청 여부
     combined_gap_has_offset: bool = False                                  # 다중 셀 합산 참고 비교 시 부호 상쇄 존재 표시
     sign_direction_conflict: bool = False                                  # 라벨링 단계 부호-방향 충돌 차단 여부(unit_check_rejections 미포함, 11/29 A·B 합의)
+    detected_defects: tuple[NonEmpty, ...] = ()                            # 역분개 게이트 필터 후 확정된 소명 논리·회수시점 결함 코드(tuple 불변, 11/30 A·B 합의)
     followup_questions: tuple[NonEmpty, ...] = ()                          # Python 슬롯 바인딩 보완 질문(tuple 불변)
 
     @model_validator(mode="after")

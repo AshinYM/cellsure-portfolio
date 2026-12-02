@@ -58,20 +58,6 @@ const SERVER_STEPS: Array<{ title: string; text: string; reviewOnly?: boolean }>
   { title: '계획·승인본과 비교', text: '연초 계획, 직전 승인본과 달라진 칸(갭)을 찾습니다.', reviewOnly: true },
 ]
 
-/** 폼 옆 안내: 올리면 무슨 일이 일어나는지. 폼만 덩그러니 두지 않고 다음에 벌어질 일을 미리 보인다. */
-function AfterUpload({ hasReviewFlow, monthly }: { hasReviewFlow: boolean; monthly: boolean }) {
-  return (
-    <section className="panel after-upload" aria-label="올린 뒤에 일어나는 일">
-      <h2>올린 뒤에 일어나는 일</h2>
-      <ol className="flow">
-        {SERVER_STEPS.filter((step) => monthly || !step.reviewOnly).map((step) => <li key={step.title}><b>{step.title}</b><span>{step.text}</span></li>)}
-        <li><b>인식 결과 열림</b><span>읽힌 숫자를 원본 칸과 맞춰 보는 화면으로 넘어갑니다.{monthly ? ' 올리면 소명 전이 되고, 기준 초과 갭에 소명을 모두 붙여 검토를 요청하면 검토 큐에 들어갑니다(기준 초과 갭이 0건이면 바로 검토 큐).' : hasReviewFlow && ' 기준선은 검토 요청 없이 바로 검토 큐에 들어갑니다.'}</span></li>
-      </ol>
-      <p className="hint muted">숫자는 화면에서 고치지 않습니다. 틀렸으면 엑셀을 고쳐 새 버전으로 올립니다.</p>
-    </section>
-  )
-}
-
 /** 올리는 동안. 서버는 단계별 진행을 알려 주지 않으므로 순서만 적고 어디까지 왔는지는 꾸며 내지 않는다. */
 function UploadProgress({ monthly, filename }: { monthly: boolean; filename: string }) {
   const steps = SERVER_STEPS.filter((step) => monthly || !step.reviewOnly).map((step) => step.title)
@@ -296,7 +282,6 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
         <TemplateField templateId={templateId} hasReviewFlow={hasReviewFlow} onChange={changeTemplate} />
         <UploadFields draft={draft} uploadTarget={uploadTarget} fileError={fileError} canSubmit={canSubmit} action={action} />
       </form>
-      <AfterUpload hasReviewFlow={hasReviewFlow} monthly={monthly} />
     </div>
   )
 }

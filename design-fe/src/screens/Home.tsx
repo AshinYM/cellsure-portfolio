@@ -12,7 +12,9 @@ import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
 import { isResubmittable, RESUBMIT_TEXT } from '../domain/reviewStage'
 import { isInQueue, isReasonPending, needsMe, submissionUploadPath, toRow, type Row } from '../domain/submissions'
-import { ApprovedAmounts, monthsOf } from './aggregateShared'
+import { AccountSelect, accountsOf, ApprovedAmounts, defaultAccount, monthsOf } from './aggregateShared'
+import { AnnualPl } from './AnnualPl'
+import { HomeOverview } from './HomeOverview'
 import { pendingBaselines, type PendingBaseline } from './pendingBaselines'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
@@ -123,6 +125,9 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
   const [params] = useSearchParams()
   const id = cycle.collection_cycle_id
   const aggregate = useAsync(() => api.aggregates(id), [id])
+  const [selected, setSelectedAccount] = useState('')
+  const accounts = accountsOf(aggregate.data?.values ?? [])
+  const account = accounts.includes(selected) ? selected : aggregate.data ? defaultAccount(aggregate.data) : ''
   const gaps = useAsync(async () => {
     const [overview, reasons] = await Promise.all([api.gapAnalysis({ collection_cycle_id: id, comparison_kind: GAP_KIND.PLAN }), api.gapAnalysisReasons(id)])
     return toGaps(overview, reasons).filter((gap) => gap.plan && gap.periodKind === 'MONTH' && gap.valueKind === 'AMOUNT')
@@ -143,10 +148,15 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
     <div className="finance-home planning-home">
       <div className="planning-period">
         <AmountMonth months={months} month={month} onChange={setSelected} />
+        {!!accounts.length && <div className="amount-period"><AccountSelect accounts={accounts} value={account} onChange={setSelectedAccount} /></div>}
         {reviewCount > 0 && <Link to="/submissions?status=mine" className="planning-review-link">검토 큐 {reviewCount}건 보기</Link>}
       </div>
+      <AnnualPl cycleId={id} year={cycle.collection_cycle_planning_year} />
+      <div className="finance-overview">
+        <Async state={aggregate}>{(data) => <HomeOverview aggregate={data} account={account} month={month} />}</Async>
+      </div>
       <div className="finance-analysis">
-        <Async state={aggregate}>{({ values }) => <ApprovedAmounts values={values} month={month} title="계정별 전사 추정" />}</Async>
+        {aggregate.data && <ApprovedAmounts values={aggregate.data.values} month={month} title="계정별 전사 추정" />}
         <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month))} submissions={submissions.data ?? []} month={month} back={back} />}</Async>
       </div>
       <aside className="finance-review">

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+from decimal import Decimal
 import math
 from pathlib import Path
 
@@ -93,7 +94,14 @@ def _make_tagging(doc: ExplanationDoc, nature: ImpactNature = ImpactNature.ONE_O
 
 
 def test_audit_package_boundary_exports_and_no_reconcile_import() -> None:
-    assert audit.__all__ == ["audit_explanation"]
+    assert audit.__all__ == [
+        "AuditResult",
+        "DEFAULT_SIM_THRESHOLD",
+        "audit_explanation",
+    ]
+    assert callable(audit.audit_explanation)
+    assert isinstance(audit.DEFAULT_SIM_THRESHOLD, Decimal)
+    assert audit.AuditResult.__name__ == "AuditResult"
     for py_file in sorted(AUDIT_DIR.glob("*.py")):
         tree = ast.parse(py_file.read_text(encoding="utf-8"))
         for node in ast.walk(tree):

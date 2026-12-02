@@ -1,0 +1,170 @@
+[
+  {
+    "case_id": "DEF-H01",
+    "account_name": "제품매출",
+    "sheet_type": "REVENUE",
+    "target_gap_krw_thousand": 320000,
+    "text": "신규 대형 유통사 첫 출하가 시작되어 제품매출이 3.2억 늘어났습니다."
+  },
+  {
+    "case_id": "DEF-H02",
+    "account_name": "원재료비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 150000,
+    "text": "국제 구리 시세 급등과 수입 환율 상승으로 원재료 매입 단가가 높아졌습니다."
+  },
+  {
+    "case_id": "DEF-H03",
+    "account_name": "매출원가",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 180000,
+    "text": "포장재 매입비 증가로 매출원가가 1.8억 늘어났습니다."
+  },
+  {
+    "case_id": "DEF-H04",
+    "account_name": "판관비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 120000,
+    "text": "신규 연구 인력 급여 반영으로 판관비가 상승했습니다."
+  },
+  {
+    "case_id": "DEF-H05",
+    "account_name": "감가상각비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 140000,
+    "text": "시장 상황 변화에도 부산 물류창고 자동화 설비 증설로 감가상각비가 1.4억 늘었습니다."
+  },
+  {
+    "case_id": "DEF-H06",
+    "account_name": "수출매출",
+    "sheet_type": "REVENUE",
+    "target_gap_krw_thousand": -210000,
+    "text": "해외 통관 검사 지연 관련 문제로 선적 물량이 줄어 수출매출이 감소했습니다."
+  },
+  {
+    "case_id": "DEF-H07",
+    "account_name": "외주용역비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": -200000,
+    "text": "신규 ERP 모듈 검수 일정이 10월로 이연되어 외주용역비 2억 집행이 줄었습니다."
+  },
+  {
+    "case_id": "DEF-H08",
+    "account_name": "수선비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": -90000,
+    "text": "전월 과다 계상한 미지급 수선비 추정액 9,000만원을 당월 환입 정산했습니다."
+  },
+  {
+    "case_id": "DEF-H09",
+    "account_name": "광고선전비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 160000,
+    "text": "광고선전비가 연초 계획 대비 1.6억 증가했습니다."
+  },
+  {
+    "case_id": "DEF-H10",
+    "account_name": "접대비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": -40000,
+    "text": "접대비가 전년 동월 대비 일시적으로 소폭 감소했습니다."
+  },
+  {
+    "case_id": "DEF-H11",
+    "account_name": "클라우드 사용료",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 110000,
+    "text": "클라우드 사용료가 당초 예산 대비 크게 늘었습니다."
+  },
+  {
+    "case_id": "DEF-H12",
+    "account_name": "영업이익",
+    "sheet_type": "REVENUE",
+    "target_gap_krw_thousand": -190000,
+    "text": "일반관리비가 확대되어 영업이익이 계획보다 하회했습니다."
+  },
+  {
+    "case_id": "DEF-H13",
+    "account_name": "영업이익",
+    "sheet_type": "REVENUE",
+    "target_gap_krw_thousand": -250000,
+    "text": "제조원가가 상승해 영업이익이 2.5억 줄었습니다."
+  },
+  {
+    "case_id": "DEF-H14",
+    "account_name": "영업이익",
+    "sheet_type": "REVENUE",
+    "target_gap_krw_thousand": -170000,
+    "text": "매출원가가 증가하여 영업이익이 전월보다 감소했습니다."
+  },
+  {
+    "case_id": "DEF-H15",
+    "account_name": "여비교통비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 50000,
+    "text": "내부 경영 사정으로 여비교통비가 5,000만원 늘어났습니다."
+  },
+  {
+    "case_id": "DEF-H16",
+    "account_name": "지급수수료",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 80000,
+    "text": "지급수수료가 기타 내부 이슈로 인해 증가했습니다."
+  },
+  {
+    "case_id": "DEF-H17",
+    "account_name": "모바일매출",
+    "sheet_type": "REVENUE",
+    "target_gap_krw_thousand": -130000,
+    "text": "전반적인 업황 부진으로 모바일 매출이 감소했습니다."
+  },
+  {
+    "case_id": "DEF-H18",
+    "account_name": "제휴수수료",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 70000,
+    "text": "기타 파트너십 관련 이슈로 제휴수수료가 늘어났습니다."
+  },
+  {
+    "case_id": "DEF-H19",
+    "account_name": "소모품비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 60000,
+    "text": "상세 원인은 현재 부서 확인 중이며 추후 공유 예정입니다."
+  },
+  {
+    "case_id": "DEF-H20",
+    "account_name": "영업비용",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": 240000,
+    "text": "복합적 대외 여건 변동으로 비용 증가분이 확대되어 예산 대비 초과가 발생했습니다."
+  },
+  {
+    "case_id": "DEF-H21",
+    "account_name": "영업이익",
+    "sheet_type": "REVENUE",
+    "target_gap_krw_thousand": -280000,
+    "text": "각종 내부 사정으로 판관비 상승이 늘어 영업이익 감소가 커졌습니다."
+  },
+  {
+    "case_id": "DEF-H22",
+    "account_name": "보안설비비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": -300000,
+    "text": "데이터센터 방화벽 장비 납품 지연으로 보안 설비 투자비 3억 집행이 이연되었습니다."
+  },
+  {
+    "case_id": "DEF-H23",
+    "account_name": "용역매출",
+    "sheet_type": "REVENUE",
+    "target_gap_krw_thousand": -220000,
+    "text": "신규 고객사 검수 보류로 용역매출 2.2억 인식이 이연되었으며 3월 회수 일정은 미정입니다."
+  },
+  {
+    "case_id": "DEF-H24",
+    "account_name": "운영비",
+    "sheet_type": "OPEX",
+    "target_gap_krw_thousand": -150000,
+    "text": "기타 내부 사정으로 1.5억 비용 집행이 이연되었습니다."
+  }
+]

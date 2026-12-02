@@ -27,8 +27,7 @@ import openai
 from contracts import AmountDirection, AmountUnit, MentionedAmountItem, ReconciliationSummary, SheetType
 from eval_p1_models import parse_sha256_manifest, verify_eval_dir_hashes
 from llm_client import DEFAULT_LLM_MODEL, DEFAULT_MAX_LLM_RETRIES, LLMBudgetExceeded, LLMClient
-from reconcile import reconcile_explanation
-from reconcile.labeling import LabelingProtocolError, prompt_and_fewshot_sha256
+from reconcile import LabelingProtocolError, prompt_and_fewshot_sha256, reconcile_explanation
 
 HOLDOUT_DIR = Path(__file__).resolve().parent / "mock_data" / "p2_f5_eval_holdout"
 REQUIRED_FILES: tuple[str, ...] = ("cases.json", "expected.json")
@@ -155,6 +154,7 @@ def _score_all_cases(
                 client,
                 account_name=case["account_name"],
                 sheet_type=SheetType(case["sheet_type"]),
+                enable_logic_defects=False,
             )
         except LLMBudgetExceeded as exc:
             return scores, type(exc).__name__
@@ -242,6 +242,7 @@ def evaluate_holdout(
     required_cap = len(cases) * (1 + client.max_retries)
     if required_cap > client.max_calls:
         raise ValueError(f"LLM 호출 상한 부족: 필요 최대 호출({required_cap}) > max_calls({client.max_calls})")
+    client.check_dry_run(len(cases), required_cap, confirm_over_threshold=True)
     scores, aborted_reason = _score_all_cases(cases, expected, client)
     return _build_execute_report(
         scores=scores, total_cases=len(cases), aborted_reason=aborted_reason,

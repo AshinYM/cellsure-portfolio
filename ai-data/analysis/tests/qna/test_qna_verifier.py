@@ -23,7 +23,14 @@ from qna.schemas import (
     ResponseType,
     VerificationErrorCode,
 )
-from qna.verifier import build_fact_only_fallback, verify_and_render_answer
+from qna import verifier as verifier_mod
+from qna.verifier import (
+    _has_unbound_numeral,
+    build_fact_only_fallback,
+    find_unbound_numerals,
+    has_unbound_numeral,
+    verify_and_render_answer,
+)
 
 ANALYSIS_DIR = Path(__file__).resolve().parents[2]
 
@@ -37,14 +44,16 @@ def _make_fact(
     account_code: str = "5200",
     account_name: str = "판촉비",
     approval_status: ApprovalStatus = ApprovalStatus.APPROVED,
-    amount: int = 3_000_000,
+    amount: int | None = 3_000_000,
+    rate: Decimal | None = Decimal("0.1500"),
+    unit: str = "억원",
 ) -> LedgerFact:
     slot = BoundSlot(
         slot_id=fact_id,
         formatted=formatted,
         amount_krw_thousand=amount,
-        rate_decimal=Decimal("0.1500"),
-        unit="억원",
+        rate_decimal=rate,
+        unit=unit,
         numeric_direction=SlotDirection.UP,
         business_favorability=SlotFavorability.UNFAVORABLE,
         semantic_hint=f"{org_name} {account_name} 갭",
@@ -65,8 +74,8 @@ def _make_fact(
 def _make_fixture() -> tuple[FactLedger, EvidenceStore, QnAAnswerDraft]:
     ledger = FactLedger(
         facts=(
-            _make_fact("F_0001", "+30.00억원"),
-            _make_fact("F_0002", "+15.0%"),
+            _make_fact("F_0001", "+30.00억원", amount=3_000_000, unit="억원"),
+            _make_fact("F_0002", "+15.0%", amount=None, rate=Decimal("0.1500"), unit="%"),
         )
     )
     store = EvidenceStore(
@@ -160,8 +169,8 @@ def test_unapproved_and_rejected_with_valid_reason_and_labels() -> None:
     """미승인·반려 조회 허용 + 사유 + 라벨 충족 시 통과하고 발췌에 라벨을 자동 부착한다."""
     ledger = FactLedger(
         facts=(
-            _make_fact("F_0001", "+10.00억원", approval_status=ApprovalStatus.UNAPPROVED),
-            _make_fact("F_0002", "-5.00억원", approval_status=ApprovalStatus.REJECTED),
+            _make_fact("F_0001", "+10.00억원", amount=1_000_000, approval_status=ApprovalStatus.UNAPPROVED),
+            _make_fact("F_0002", "-5.00억원", amount=-500_000, approval_status=ApprovalStatus.REJECTED),
         )
     )
     store = EvidenceStore(
@@ -228,9 +237,9 @@ def test_fact_only_fallback_filters_and_fails_closed() -> None:
     """Fallback은 권한·승인 필터를 적용해 원장 수치만 반환하고, 0건이면 REFUSE(VERIFICATION_BLOCKED)."""
     ledger = FactLedger(
         facts=(
-            _make_fact("F_0001", "+30.00억원", org_id="ORG_01", approval_status=ApprovalStatus.APPROVED),
-            _make_fact("F_0002", "+10.00억원", org_id="ORG_01", approval_status=ApprovalStatus.UNAPPROVED),
-            _make_fact("F_0003", "+99.00억원", org_id="ORG_99", org_name="9사업부", approval_status=ApprovalStatus.APPROVED),
+            _make_fact("F_0001", "+30.00억원", amount=3_000_000, org_id="ORG_01", approval_status=ApprovalStatus.APPROVED),
+            _make_fact("F_0002", "+10.00억원", amount=1_000_000, org_id="ORG_01", approval_status=ApprovalStatus.UNAPPROVED),
+            _make_fact("F_0003", "+99.00억원", amount=9_900_000, org_id="ORG_99", org_name="9사업부", approval_status=ApprovalStatus.APPROVED),
         )
     )
     store = EvidenceStore(
@@ -370,7 +379,10 @@ def test_harness_has_teeth_citation_and_policy_defects() -> None:
 
     # 6. include_unapproved=False인데 미승인 Fact 사용 + 라벨 누락
     unapp_ledger = FactLedger(
-        facts=(_make_fact("F_0001", "+30.00억원", approval_status=ApprovalStatus.UNAPPROVED), _make_fact("F_0002", "+15.0%"))
+        facts=(
+            _make_fact("F_0001", "+30.00억원", approval_status=ApprovalStatus.UNAPPROVED),
+            _make_fact("F_0002", "+15.0%", amount=None, rate=Decimal("0.1500"), unit="%"),
+        )
     )
     res_unapp = verify_and_render_answer(draft, unapp_ledger, store, allowed_org_ids={"ORG_01"}, include_unapproved=False)
     assert res_unapp.passed is False
@@ -457,7 +469,7 @@ def test_isolated_permission_and_approval_mutations() -> None:
     foreign_fact_ledger = FactLedger(
         facts=(
             _make_fact("F_0001", "+30.00억원", org_id="ORG_99", org_name="9사업부"),
-            _make_fact("F_0002", "+15.0%", org_id="ORG_01"),
+            _make_fact("F_0002", "+15.0%", org_id="ORG_01", amount=None, rate=Decimal("0.1500"), unit="%"),
         )
     )
     res_f = verify_and_render_answer(draft, foreign_fact_ledger, store, allowed_org_ids={"ORG_01"})
@@ -492,7 +504,7 @@ def test_isolated_permission_and_approval_mutations() -> None:
     unapp_ledger = FactLedger(
         facts=(
             _make_fact("F_0001", "+30.00억원", approval_status=ApprovalStatus.UNAPPROVED),
-            _make_fact("F_0002", "+15.0%"),
+            _make_fact("F_0002", "+15.0%", amount=None, rate=Decimal("0.1500"), unit="%"),
         )
     )
     unapp_store = EvidenceStore(
@@ -524,3 +536,150 @@ def test_isolated_permission_and_approval_mutations() -> None:
     )
     assert res_missing_body_label.passed is False
     assert any(v.code is VerificationErrorCode.POLICY and v.field == "included_statuses" for v in res_missing_body_label.violations)
+
+
+# =====================================================================
+# Half-ULP 표기값 역파싱 대조 & 공개 심볼 호환 테스트 (4.6.6 PR 3)
+# =====================================================================
+
+
+def test_public_has_unbound_numeral_and_legacy_alias() -> None:
+    """has_unbound_numeral 공개 심볼과 _has_unbound_numeral 하위 호환 별칭이 동일 객체를 가리킨다."""
+    assert "has_unbound_numeral" in verifier_mod.__all__
+    assert has_unbound_numeral is _has_unbound_numeral
+    assert has_unbound_numeral("판촉비 30억원 증가", None) is True
+    assert has_unbound_numeral("판촉비 ⟨F_0001⟩ 증가", None) is False
+
+
+@pytest.mark.parametrize(
+    ("formatted", "amount", "rate", "unit"),
+    [
+        # 금액 Half-ULP 경계 통과 (소수 둘째 자리 억원 → ±500천원)
+        ("+12.35억원", 1_234_500, None, "억원"),
+        ("+12.35억원", 1_235_500, None, "억원"),
+        ("-12.35억원", -1_234_500, None, "억원"),
+        ("-0.00억원", -200, None, "억원"),
+        ("0.00억원", 0, None, "억원"),
+        ("3,000,000천원", 3_000_000, None, "천원"),
+        # 비율 Half-ULP 경계 통과 (소수 둘째 자리 % → ±0.005%, 첫째 자리 % → ±0.05%)
+        ("+15.21%", None, Decimal("0.15205"), "%"),
+        ("+15.20%", None, Decimal("0.15195"), "%"),
+        ("15.1%", None, Decimal("0.1505"), "%"),
+        ("-1.25%p", None, Decimal("-0.0125"), "%p"),
+        ("+25bp", None, Decimal("0.0025"), "bp"),
+        ("+26bp", None, Decimal("0.00255"), "bp"),
+        # 건수/일수 Fact (금액·비율 원본 없음)
+        ("21일", None, None, "일"),
+    ],
+)
+def test_half_ulp_valid_boundaries_pass(
+    formatted: str,
+    amount: int | None,
+    rate: Decimal | None,
+    unit: str,
+) -> None:
+    """표기 소수 자릿수 기준 Half-ULP 이내 금액·비율과 건수 Fact는 검증을 통과한다."""
+    _, store, draft = _make_fixture()
+    ledger = FactLedger(
+        facts=(
+            _make_fact("F_0001", formatted, amount=amount, rate=rate, unit=unit),
+            _make_fact("F_0002", "+15.0%", amount=None, rate=Decimal("0.1500"), unit="%"),
+        )
+    )
+    res = verify_and_render_answer(draft, ledger, store, allowed_org_ids={"ORG_01"})
+    assert res.passed is True
+
+
+@pytest.mark.parametrize(
+    ("formatted", "amount", "rate", "unit"),
+    [
+        # 금액 반올림 오차 초과 (±501천원 > ±500천원)
+        ("+12.35억원", 1_234_499, None, "억원"),
+        ("+12.35억원", 1_235_501, None, "억원"),
+        # 금액 단위 오차·범위 표기·부호 불일치
+        ("+30.00만원", 3_000_000, None, "억원"),
+        ("-30.00억원", 3_000_000, None, "억원"),
+        ("-0.00억원", 200, None, "억원"),
+        ("+0.00억원", -200, None, "억원"),
+        ("30.00억원", -3_000_000, None, "억원"),
+        ("+30.00%", 3_000_000, None, "억원"),
+        ("18~22억원", 2_000_000, None, "억원"),
+        # 비율 반올림 오차 초과·부호 불일치·단위 유형(% vs %p) 불일치
+        ("+15.21%", None, Decimal("0.15204"), "%"),
+        ("+15.00%", None, Decimal("-0.1500"), "%"),
+        ("-15.00%", None, Decimal("0.1500"), "%"),
+        ("+15.00%p", None, Decimal("0.1500"), "%"),
+        ("+15.00%", None, Decimal("0.1500"), "%p"),
+        ("+15.00억원", None, Decimal("0.1500"), "%"),
+        ("+26bp", None, Decimal("0.00254"), "bp"),
+        ("+26bp", None, Decimal("0.0025"), "bp"),
+    ],
+)
+def test_half_ulp_mismatches_return_ledger_mismatch(
+    formatted: str,
+    amount: int | None,
+    rate: Decimal | None,
+    unit: str,
+) -> None:
+    """단위 오차·Half-ULP 초과·부호 불일치·유형 불일치 Fact는 LEDGER_MISMATCH로 차단한다."""
+    _, store, draft = _make_fixture()
+    ledger = FactLedger(
+        facts=(
+            _make_fact("F_0001", formatted, amount=amount, rate=rate, unit=unit),
+            _make_fact("F_0002", "+15.0%", amount=None, rate=Decimal("0.1500"), unit="%"),
+        )
+    )
+    res = verify_and_render_answer(draft, ledger, store, allowed_org_ids={"ORG_01"})
+    assert res.passed is False
+    assert any(v.code is VerificationErrorCode.LEDGER_MISMATCH and v.field == "fact_ledger.F_0001" for v in res.violations)
+
+
+def test_fact_only_fallback_excludes_half_ulp_violating_facts() -> None:
+    """build_fact_only_fallback은 Half-ULP 위반 Fact를 제외하고, 유효 Fact가 0건이면 VERIFICATION_BLOCKED로 거절한다."""
+    _, store, _ = _make_fixture()
+    mixed_ledger = FactLedger(
+        facts=(
+            _make_fact("F_0001", "+30.00억원", amount=3_000_000, unit="억원"),
+            _make_fact("F_BAD", "+99.00억원", amount=3_000_000, unit="억원"),
+        )
+    )
+    fb = build_fact_only_fallback(mixed_ledger, store, base_version_id="v2.1", allowed_org_ids={"ORG_01"})
+    assert fb.response_type is ResponseType.ANSWER
+    assert fb.answer is not None
+    assert len(fb.answer.findings) == 1
+    assert "+30.00억원" in fb.answer.findings[0].text
+    assert "+99.00억원" not in fb.answer.findings[0].text
+
+    bad_only_ledger = FactLedger(facts=(_make_fact("F_BAD", "+99.00억원", amount=3_000_000, unit="억원"),))
+    blocked = build_fact_only_fallback(bad_only_ledger, store, base_version_id="v2.1", allowed_org_ids={"ORG_01"})
+    assert blocked.response_type is ResponseType.REFUSE
+    assert blocked.refusal is not None
+    assert blocked.refusal.refusal_code is RefusalCode.VERIFICATION_BLOCKED
+
+
+def test_find_unbound_numerals_preserves_whole_numbers_without_splitting() -> None:
+    """감지된 숫자가 한 자리씩 쪼개지지 않고 온전한 덩어리로 반환된다."""
+    assert find_unbound_numerals("15% 늘었다", None) == ("15%",)
+    assert find_unbound_numerals("1,200억 증가", None) == ("1,200억",)
+
+    mixed = find_unbound_numerals("12345 이고 7.25 와 1,200 그리고 88% 또한 2.5배 및 999", None)
+    assert len(mixed[:5]) == 5
+    assert set(mixed[:5]) == {"88%", "2.5배", "12345", "7.25", "1,200"}
+    assert "999" in mixed
+
+
+def test_n_months_exception_limits_digits_to_three() -> None:
+    """N개월 기간 표현은 1~3자리까지만 허용하고 4자리 이상(1200개월)은 UNBOUND_NUMERAL로 차단한다."""
+    for ok_period in ("3개월", "12개월", "120개월", "3 개월"):
+        assert has_unbound_numeral(ok_period, None) is False, ok_period
+
+    assert has_unbound_numeral("1200개월", None) is True
+
+    ledger, store, _ = _make_fixture()
+    bad_draft = QnAAnswerDraft(
+        summary_template="최근 1200개월 추세는 ⟨F_0001⟩입니다.",
+        base_version_id="v2.1",
+    )
+    res = verify_and_render_answer(bad_draft, ledger, store, allowed_org_ids={"ORG_01"})
+    assert res.passed is False
+    assert any(v.code is VerificationErrorCode.UNBOUND_NUMERAL for v in res.violations)

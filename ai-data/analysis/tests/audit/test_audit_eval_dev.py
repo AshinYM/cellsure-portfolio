@@ -1,6 +1,7 @@
 """F6 개발셋(`mock_data/p2_f6_eval/`) 및 공용 `history_13m` 오프라인 평가 테스트."""
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 
@@ -206,3 +207,21 @@ def test_holdout_evaluator_offline_with_synthetic_dir(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="사전 고정 해시"):
         evaluate_holdout(tmp_path, expected_sha256=expected_hashes, execute=False)
+
+
+def test_holdout_evaluator_does_not_import_audit_submodules() -> None:
+    import audit
+    import eval_p2_f6_holdout as scorer
+
+    allowed_exports = frozenset(audit.__all__)
+    src = Path(scorer.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            assert not node.module.startswith("audit."), node.module
+            if node.module == "audit":
+                for alias in node.names:
+                    assert alias.name in allowed_exports, alias.name
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                assert not alias.name.startswith("audit."), alias.name
