@@ -1155,14 +1155,17 @@ test('경영기획의 사용 안내는 검토와 전사 집계 순서를 보인�
   expect(screen.getByRole('link', { name: '전사 집계 열기 →' }).getAttribute('href')).toBe('/aggregates')
 })
 
-test('내비는 화면마다 이름과 무엇을 하는 곳인지를 함께 적고, 상단 바에서 중복 경로를 빼고 화면 제목과 목적을 본문에 둔다', async () => {
+test('공통 상단 바는 경로와 회차 배지를 숨기고 전사 집계 본문은 누계 기준월을 표시한다', async () => {
   renderApp('/aggregates')
   await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
 
   const link = screen.getByRole('link', { name: '전사 집계', description: '승인분 합계와 Contingency' })
   expect(link.getAttribute('aria-current')).toBe('page')
-  expect(screen.getByRole('banner').textContent).not.toContain('경영기획/전사 집계')
-  expect(screen.getByRole('banner').textContent).toContain('2026년 11월 회차')
+  const topBar = screen.getByRole('banner')
+  expect(topBar.textContent).not.toContain('경영기획/전사 집계')
+  expect(topBar.textContent).not.toContain('2026년 11월 회차')
+  expect(within(topBar).getByRole('button', { name: '사용 안내' })).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: '누계 기준월' })).toHaveProperty('value', '11')
   expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인 금액 합계')
 })
 
