@@ -1033,9 +1033,9 @@ def test_target_version_opens_only_that_pending_version(target: Any) -> None:
     assert {r.org_id for r in pending_rows} == {"101"}
 
 
-@pytest.mark.parametrize("target", ["3001", "9999"])
-def test_target_version_that_is_not_pending_opens_nothing(target: str) -> None:
-    """지정한 버전이 이 회차의 검토 대기 버전이 아니면(승인본·없는 버전) 아무것도 열지 않는다(Fail-Closed)."""
+@pytest.mark.parametrize("target", ["3001", "9999", "", " ", True, 2002.0])
+def test_target_version_that_is_not_pending_opens_nothing(target: Any) -> None:
+    """지정한 값이 이 회차의 검토 대기 버전 id가 아니면(승인본·없는 버전·빈 값·잘못된 형식) 아무것도 열지 않는다(Fail-Closed)."""
     payload = _two_pending_orgs_payload()
     payload["verify_document_version_id"] = target
     ctx, kwargs = _verify(payload)

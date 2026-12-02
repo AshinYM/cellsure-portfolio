@@ -379,7 +379,7 @@ def _extract_pending_version_orgs(
     """/submissions 응답(Submission 목록)에서 권한 범위 조직의 검토 대기 버전 (document_version_id→org_id)을 추출한다.
 
     상태는 BE `document_version_workflow_status`만 읽고, 명시적으로 PENDING_REVIEW인 버전만 받는다(Fail-Closed).
-    `verify_document_version_id`가 있으면 그 버전 하나만 남기고, 검토 대기가 아니면 아무것도 열지 않는다.
+    `verify_document_version_id`가 있으면(None 아님) 그 버전 하나만 남기고, 검토 대기 버전 id가 아니면(빈 값 포함) 아무것도 열지 않는다.
     """
     items = _unwrap_data(be.get("submissions"))
     if not _is_sequence(items):
@@ -399,8 +399,9 @@ def _extract_pending_version_orgs(
             version_id = _parse_id_str(version.get("document_version_id"))
             if status == "PENDING_REVIEW" and version_id and version_id not in approved_versions:
                 pending[version_id] = org_id
-    target = _parse_id_str(be.get("verify_document_version_id"))
-    if target:
+    raw_target = be.get("verify_document_version_id")
+    if raw_target is not None:
+        target = _parse_id_str(raw_target)
         return {target: pending[target]} if target in pending else {}
     return pending
 
