@@ -8,6 +8,7 @@
 - 알림 종류는 정해진 것만(KINDS)
 - 본문에 금액·증감률을 넣지 않는다. 숫자는 로그인 후 CellSure 안에서만 본다(기획서 9.2). 링크는 CellSure 안 경로만
 - 같은 사람에게 같은 알림(종류·제목·링크가 같음)을 10분 안에 다시 보내지 않는다(Agent 재시도·중복 이벤트).
+  BE 반려 알림에 행 ID가 있으면 같은 버전에서도 각 반려 사건을 별도로 보낸다.
   기록은 저장소(AX_DB)에 둬서 재시작·여러 레플리카에서도 유지된다(11/27 C2)
 - 감사 기록(var/notify_audit.jsonl): 누가·누구에게·종류·경로·결과. 본문은 남기지 않는다
 
@@ -40,6 +41,7 @@ from pydantic import Field
 
 from . import audit_sink, intranet_auth, netconf, obs, store
 from .cellsure_api import ApiError, CellSureApi
+from .notify_relay import NOTIFICATION_ID_META
 
 VAR = Path(__file__).resolve().parent.parent / "var"
 AUDIT_PATH = VAR / "notify_audit.jsonl"
@@ -281,8 +283,12 @@ def notify_person(
         _audit(agent, recipient_user_id, kind, channel, "RECIPIENT_NOT_FOUND")
         return {"error": "RECIPIENT_NOT_FOUND", "message": "CellSure 활성 사용자가 아니라 보내지 않았습니다."}
 
-    # 링크까지 같아야 같은 알림이다. 같은 원장에 새 버전을 올리면 제목이 같아도 다른 알림이다(CELL-205 중계 시 발견)
-    key = json.dumps([str(recipient_user_id), kind, title, channel, link_path], ensure_ascii=False)
+    key_parts = [str(recipient_user_id), kind, title, channel, link_path]
+    if kind == "REASON_REJECTED":
+        notification_id = (ctx.request_context.meta or {}).get(NOTIFICATION_ID_META)
+        if isinstance(notification_id, str) and re.fullmatch(r"[0-9]{1,19}", notification_id):
+            key_parts = [str(recipient_user_id), kind, channel, notification_id]
+    key = json.dumps(key_parts, ensure_ascii=False)
     if DEDUP.seen(key):
         _audit(agent, recipient_user_id, kind, channel, "DUPLICATE")
         return {"status": "DUPLICATE", "message": "같은 알림을 10분 안에 이미 보냈습니다."}

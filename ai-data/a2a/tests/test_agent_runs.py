@@ -156,6 +156,8 @@ class HistoryTest(unittest.TestCase):
         be.add(2, parent="1", user="9")
         self.assertEqual(go(worker(be, done()))["FAILED"], 1)
         self.assertEqual(be.results[-1][1]["error_code"], "HISTORY_UNAVAILABLE")
+        self.assertIn("현재 버전", be.results[-1][1]["error_message"])
+        self.assertIn("부모 실행 없이", be.results[-1][1]["error_message"])
 
     def test_대화_깊이에_상한이_있다(self):
         be = FakeBe()

@@ -1,0 +1,200 @@
+"""CELL-191: 경영기획 일반 질문(ASK)을 분석 QnA로 보내는 연결. BE·분석 코드·모델은 가짜로 바꾼다."""
+
+import asyncio
+import types
+import unittest
+from unittest import mock
+
+from cellsure_ax import qna_bridge as qb, run_executors as rx
+
+ON = {qb.FLAG: "on"}
+CYCLES = [
+    {"collection_cycle_id": "787", "collection_cycle_collection_month": "2026-01-01", "collection_cycle_status": "CLOSED"},
+    {"collection_cycle_id": "788", "collection_cycle_collection_month": "2026-02-01", "collection_cycle_status": "OPEN"},
+    {"collection_cycle_id": "789", "collection_cycle_collection_month": "2026-03-01", "collection_cycle_status": "CLOSED"},
+]
+AGGREGATES = {"used_versions": [
+    {"ledger": {"ledger_id": "1329"}, "review_event": {"parse_run_id": "1440"}},
+    {"ledger": {"ledger_id": "1330"}, "review_event": {"parse_run_id": "1986"}},
+    {"ledger": {"ledger_id": "1332"}, "review_event": None},   # 승인본 없는 원장은 grid를 부르지 않는다
+], "organization_values": []}
+
+
+class FakeApi:
+    def __init__(self, user, role="PLANNER"):
+        self.user, self.role, self.paths = user, role, []
+
+    def get(self, path):
+        self.paths.append(path)
+        if path == "/me":
+            return {"user": {"app_user_id": self.user, "app_user_role": self.role}}
+        if path == "/cycles":
+            return CYCLES
+        if path.startswith("/aggregates"):
+            return AGGREGATES
+        if path.startswith("/parse-runs/"):
+            return {"parse_run_id": path.split("/")[2], "sheets": [], "rows": []}
+        if path == "/organizations":
+            return [{"organization_id": "1343", "organization_name": "조직B"}]
+        if path.startswith("/gap-analysis/reasons"):
+            return []
+        raise AssertionError(path)
+
+
+class FakeAnalysis:
+    """build_qna_request·run_qna_request·render_reply_text·LLMClient 대신. 받은 인자를 모은다."""
+
+    def __init__(self, build_error=None):
+        self.calls = {}
+        self.build_error = build_error
+
+        def build(be, message, history, user):
+            self.calls["build"] = (be, message, history, user)
+            if build_error:
+                raise build_error
+            return "ctx", {"monthly_pnl": ()}
+
+        def run(ctx, **kw):
+            self.calls["run"] = (ctx, kw)
+            response = types.SimpleNamespace(response_type=types.SimpleNamespace(value="ANSWER"))
+            return types.SimpleNamespace(response=response, steps_used=2, used_fallback=False, llm_error=None)
+
+        class LLMClient:
+            def __init__(self, **kw):
+                self.kw = kw
+                self.calls_seen = kw
+
+        self.be_inputs = types.SimpleNamespace(build_qna_request=build)
+        self.service = types.SimpleNamespace(run_qna_request=run, QNA_DEFAULT_MAX_TOKENS=4000,
+                                             render_reply_text=lambda response: "2월 조직B 매출은 …")
+        self.llm_client = types.SimpleNamespace(LLMClient=LLMClient)
+
+    def __call__(self, env):
+        return self.be_inputs, self.service, self.llm_client
+
+
+def ask(message="2월 조직B 매출 갭 원인은?", **over):
+    return {"agent_run_id": "9", "agent_run_kind": "ASK", "requester_app_user_id": "1361", "message": message,
+            "document_version_id": None, "collection_cycle_id": None, "parent_agent_run_id": None,
+            "attempt_count": 1, **over}
+
+
+def answer(run, history=(), role="PLANNER", analysis=None, env=None):
+    apis = []
+
+    def factory(user):
+        apis.append(FakeApi(user, role))
+        return apis[-1]
+
+    analysis = analysis or FakeAnalysis()
+    env = {**ON, "OPENAI_API_KEY": "agent-key", "OPENAI_BASE_URL": "http://gateway/v1"} if env is None else env
+    out = asyncio.run(qb.try_answer(run, list(history), api_factory=factory, loader=analysis, env=env))
+    return out, (apis[0] if apis else None), analysis
+
+
+class RoutingTest(unittest.TestCase):
+
+    def test_플래그가_꺼져_있으면_BE도_부르지_않고_기존_경로로(self):
+        out, api, _ = answer(ask(), env={})
+        self.assertIsNone(out)
+        self.assertIsNone(api)
+
+    def test_리포트_초안_요청은_기존_경로로(self):
+        out, api, _ = answer(ask("[CellSure 리포트 초안] 월간 | 2026-02\n대상: 2026-02"))
+        self.assertIsNone(out)
+        self.assertIsNone(api)
+
+    def test_조직_담당자_질문은_역할만_보고_기존_경로로(self):
+        out, api, _ = answer(ask(), role="ORG_MEMBER")
+        self.assertIsNone(out)
+        self.assertEqual(api.paths, ["/me"])   # /aggregates(경영기획 전용)를 부르지 않는다
+
+    def test_분석_코드가_없으면_기존_경로로(self):
+        def missing(env):
+            raise ModuleNotFoundError("qna")
+        out = asyncio.run(qb.try_answer(ask(), [], api_factory=FakeApi, loader=missing, env=ON))
+        self.assertIsNone(out)
+
+
+class AnswerTest(unittest.TestCase):
+
+    def test_경영기획_질문은_요청자_권한으로_5종을_모아_QnA_답을_돌려준다(self):
+        out, api, analysis = answer(ask(), history=[("1월은?", "1월 답")])
+
+        self.assertEqual(out, {"reply_text": "2월 조직B 매출은 …", "agent_proposal_ids": []})
+        self.assertEqual(api.user, "1361")
+        be, message, history, user = analysis.calls["build"]
+        self.assertEqual(set(be), {"organizations", "cycle", "aggregates", "grids", "gap_analysis_reasons"})
+        self.assertEqual(be["organizations"], [{"organization_id": "1343", "organization_name": "조직B"}])
+        self.assertEqual(be["cycle"]["collection_cycle_id"], "788")   # 열린 회차 중 가장 늦은 것
+        self.assertIn("/aggregates?collection_cycle_id=788", api.paths)
+        self.assertIn("/gap-analysis/reasons?collection_cycle_id=788", api.paths)
+        self.assertEqual([g["parse_run_id"] for g in be["grids"]], ["1440", "1986"])   # 승인본 원장만
+        self.assertEqual((message, user), ("2월 조직B 매출 갭 원인은?", "1361"))
+        self.assertEqual(history, [{"message": "1월은?", "reply_text": "1월 답"}])
+
+    def test_QnA_모델_호출도_Gateway_주소와_별칭으로(self):
+        _, _, analysis = answer(ask())
+        client = analysis.calls["run"][1]["llm_client"]
+        self.assertEqual(client.kw["llm_model"], "ax-default")
+        self.assertEqual(client.kw["max_tokens"], 4000)
+        self.assertEqual(str(client.kw["openai_client"].base_url), "http://gateway/v1/")
+        self.assertEqual(client.kw["openai_client"].max_retries, 0)
+
+    def test_Gateway_필수인데_주소가_없으면_보내지_않는다(self):
+        with self.assertRaises(SystemExit):
+            answer(ask(), env={**ON, "OPENAI_API_KEY": "k", "AX_REQUIRE_GATEWAY": "true"})
+
+    def test_요청한_회차를_쓴다(self):
+        _, api, analysis = answer(ask(collection_cycle_id="787"))
+        self.assertEqual(analysis.calls["build"][0]["cycle"]["collection_cycle_id"], "787")
+
+    def test_없는_회차면_입력_불가로_끝낸다(self):
+        with self.assertRaises(qb.QnAInputRejected):
+            answer(ask(collection_cycle_id="999"))
+
+    def test_입력_변환이_막으면_입력_불가로_끝낸다(self):
+        with self.assertRaises(qb.QnAInputRejected):
+            answer(ask(), analysis=FakeAnalysis(build_error=ValueError("cycle 없음")))
+
+
+class CycleRuleTest(unittest.TestCase):
+
+    def test_열린_회차가_없으면_가장_늦은_회차(self):
+        closed = [{**c, "collection_cycle_status": "CLOSED"} for c in CYCLES]
+        self.assertEqual(qb.pick_cycle(closed)["collection_cycle_id"], "789")
+
+    def test_회차가_하나도_없으면_None(self):
+        self.assertIsNone(qb.pick_cycle([]))
+
+
+class ExecutorTest(unittest.TestCase):
+
+    def test_QnA가_답하면_조회_대화_Agent를_부르지_않는다(self):
+        async def qna(run, history):
+            return {"reply_text": "QnA 답", "agent_proposal_ids": []}
+        with mock.patch.object(qb, "try_answer", qna), mock.patch.object(rx, "_ask") as old:
+            out = asyncio.run(rx.execute(ask()))
+        self.assertEqual(out["reply_text"], "QnA 답")
+        old.assert_not_called()
+
+    def test_QnA가_맡지_않으면_기존_조회_대화로(self):
+        async def none(run, history):
+            return None
+
+        async def old(run, history):
+            return {"reply_text": "기존 답", "agent_proposal_ids": []}
+        with mock.patch.object(qb, "try_answer", none), mock.patch.object(rx, "_ask", old):
+            self.assertEqual(asyncio.run(rx.execute(ask()))["reply_text"], "기존 답")
+
+    def test_입력_불가는_다시_해도_같은_실패로(self):
+        async def rejected(run, history):
+            raise qb.QnAInputRejected("회차 없음")
+        with mock.patch.object(qb, "try_answer", rejected):
+            with self.assertRaises(rx.RunRejected) as caught:
+                asyncio.run(rx.execute(ask()))
+        self.assertEqual(caught.exception.code, "QNA_INPUT_UNAVAILABLE")
+
+
+if __name__ == "__main__":
+    unittest.main()
