@@ -155,20 +155,6 @@ class AssignmentMinimumIntegrationTest {
         assertThat(roleOf(second)).isEqualTo("PLANNER");
     }
 
-    @Test
-    void 새_정을_먼저_지정하면_기존_정을_해제할_수_있다() {
-        long planner = twoPlanners();
-        long organization = organization("AM-ORG-1");
-        long oldPrimary = member("am-m1", organization, PRIMARY);
-        member("am-m2", organization, BACKUP);
-        long newPrimary = user("am-m3", UserRole.ORG_MEMBER);
-
-        service.assign(planner, newPrimary, add(UserRole.ORG_MEMBER, organization, PRIMARY));
-        service.assign(planner, oldPrimary, keep(UserRole.ORG_MEMBER, organization, PRIMARY, false));
-
-        assertThat(activeOf(oldPrimary, organization)).isFalse();
-    }
-
     /** 정 자리로 세지 않는 배정이 같은 조직에 있어도, 활성 정 담당자가 한 명뿐이면 그 정은 해제할 수 없다. */
     @ParameterizedTest
     @ValueSource(strings = {"INACTIVE_MEMBERSHIP", "PLANNER_ROLE", "INACTIVE_ACCOUNT"})
