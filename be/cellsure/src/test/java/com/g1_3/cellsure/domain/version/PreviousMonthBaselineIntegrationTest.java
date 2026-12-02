@@ -32,6 +32,7 @@ import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.service.ReviewDecisionService;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
+import com.g1_3.cellsure.global.error.ErrorDetail;
 
 /** 월별 갭 기준과 마감 회차 승인 철회의 실제 업로드·DB 경로를 검증한다. */
 @SpringBootTest
@@ -125,7 +126,8 @@ class PreviousMonthBaselineIntegrationTest {
         close(augustCycle, "8월 마감");
         approve(upload(septemberTarget, 9, 1100, 2200));
 
-        UploadResponse correction = upload(septemberTarget, 9, 1130, 2250);
+        // 시험 회차는 2099년이라 2026년 칸은 모두 회차 월 전 달이다. 승인된 9월 실적(1100)을 바꾸면 막히므로 그대로 둔다.
+        UploadResponse correction = upload(septemberTarget, 9, 1100, 2250);
 
         assertThat(baselineOf(correction)).isEqualTo(august);
         assertThat(jdbc.queryForList("""
@@ -136,18 +138,22 @@ class PreviousMonthBaselineIntegrationTest {
                 join cell_values v on v.cell_value_id = g.current_cell_value_id
                 where c.current_parse_run_id = ? and c.gap_comparison_comparison_kind = 'PREVIOUS_VS_CURRENT'
                 """, String.class, correction.parseRun().parseRunId()))
-                .containsExactlyInAnyOrder("ESTIMATE→ACTUAL:130", "ESTIMATE→ESTIMATE:250");
+                .containsExactlyInAnyOrder("ESTIMATE→ACTUAL:100", "ESTIMATE→ESTIMATE:250");
     }
 
-    /** 12/3 QA: 승인본에서 마감 실적인 달이 새 파일에서 추정으로 읽히면 값이 바뀌어도 아무 신호가 없었다. */
+    /**
+     * 12/3 QA·PM: 승인본에서 마감 실적인 달이 새 파일에서 추정으로 읽히고 값이 다르면 받지 않는다(PM 결정: 경고가 아니라 차단).
+     * 시험 회차는 2099년이라 2026년 칸은 모두 회차 월 전 달이다. 회차 월 이후 칸을 막지 않는 것은 ConfirmedValueCheckTest가 본다.
+     */
     @Test
-    void 승인본의_마감_실적이_새_파일에서_추정으로_읽히고_값이_다르면_확정값_변동과_경계_월을_남긴다() {
-        UploadResponse behind = upload(augustTarget, 8, 1300, AMOUNT);
-
-        assertThat(issues(behind)).containsExactlyInAnyOrder(
-                "CONFIRMED_VALUE_CHANGED:BB6:마감된 실적이 승인본과 다릅니다(새 파일에서는 추정으로 읽음): 1000 → 1300",
-                "BOUNDARY_MISMATCH:-:마감 실적이 2026-08까지만 있어 현재 승인본(2026-09까지 실적)보다 앞섭니다. "
-                        + "2026-09는 추정으로 읽었습니다. 파일의 해당월과 답안지 실적·추정 머리글을 확인해 주세요.");
+    void 승인본의_마감_실적이_새_파일에서_추정으로_읽히고_값이_다르면_업로드를_막는다() {
+        assertThatThrownBy(() -> upload(septemberTarget, 8, 1300, AMOUNT))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
+                    assertThat(e.getDetails()).singleElement().isEqualTo(new ErrorDetail.UploadBlock(
+                            "CONFIRMED_VALUE_CHANGED", null, "BB6",
+                            "2026-09 마감된 실적이 승인본과 다릅니다(새 파일에서는 추정으로 읽음): 1000 → 1300"));
+                });
     }
 
     @Test

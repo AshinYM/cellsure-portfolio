@@ -47,7 +47,7 @@ import com.g1_3.cellsure.global.storage.FileStorage;
  * 파일 수락·새 버전 생성·파싱(API-UP-03, FR-M1-12, FR-M2-01~04, FR-M8-05·06).
  * 1. 수락 전 검사: 필수값, 경계 월, 확장자·내용 형식(WorkbookFileCheck, .xlsx만. .xlsb는 Q-I1 미결), 열람 범위, 확인된 양식 설정, 회차 귀속
  * 2. 트랜잭션 밖: 엑셀 해석(형식 오류면 여기서 거부) → 원본 보관
- *    한 트랜잭션: file_assets → 새 버전(원장 잠금·대체됨 처리) → 적재 → 감사 기록.
+ *    한 트랜잭션: file_assets → 새 버전(원장 잠금·대체됨 처리) → 적재 → 확정값 변동 차단(ConfirmedValueGuard) → 감사 기록.
  *    실패하면 DB는 되돌리고 보관한 원본도 지운다
  * 3. 커밋 뒤: 갭 계산과 자동 Ping. 갭 기준이 없는 등 갭을 못 구해도 업로드는 성공으로 둔다(재계산은 GET 갭에서)
  */
@@ -78,13 +78,15 @@ public class UploadService {
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final CycleLockGuard cycleLockGuard;
+    private final ConfirmedValueGuard confirmedValueGuard;
 
     public UploadService(VersionAccessService versionAccessService, UploadQueryRepository uploadQueryRepository,
             FileStorage fileStorage, FileAssetRepository fileAssetRepository,
             DocumentVersionService documentVersionService, DocumentVersionRepository documentVersionRepository,
             WorkbookLoadService workbookLoadService, ParsedDataQueryRepository parsedDataQueryRepository,
             GapCalculationService gapCalculationService, AuditEventRepository auditEventRepository,
-            TransactionTemplate transactionTemplate, Clock clock, CycleLockGuard cycleLockGuard) {
+            TransactionTemplate transactionTemplate, Clock clock, CycleLockGuard cycleLockGuard,
+            ConfirmedValueGuard confirmedValueGuard) {
         this.versionAccessService = versionAccessService;
         this.uploadQueryRepository = uploadQueryRepository;
         this.fileStorage = fileStorage;
@@ -98,6 +100,7 @@ public class UploadService {
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
         this.cycleLockGuard = cycleLockGuard;
+        this.confirmedValueGuard = confirmedValueGuard;
     }
 
     public UploadResponse upload(long actorId, UploadCommand command) {
@@ -139,6 +142,7 @@ public class UploadService {
                         command.templateId(), asset.getId(), command.cycleTargetId(), command.uploadComment(),
                         command.actualThroughMonth(), actorId));
                 long parseRunId = workbookLoadService.store(version.getId(), prepared).parseRunId();
+                confirmedValueGuard.requireUnchanged(version, parseRunId);
                 auditEventRepository.save(AuditEvent.record(actorId, AUDIT_UPLOADED, AUDIT_TARGET_TYPE,
                         String.valueOf(version.getId()), now));
                 return new Accepted(version.getId(), parseRunId);

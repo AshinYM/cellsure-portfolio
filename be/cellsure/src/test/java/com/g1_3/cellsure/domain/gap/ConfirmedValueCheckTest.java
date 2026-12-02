@@ -91,6 +91,30 @@ class ConfirmedValueCheckTest {
         assertThat(ConfirmedValueCheck.lastActualMonth(List.of(cell(1, "T-01", "ESTIMATE", "1")))).isEmpty();
     }
 
+    /** 12/3 PM: 차단. 재개한 과거 회차에서는 뒤 달 승인의 실적이 추정으로 읽히는 것이 정상이라 회차 월 이후 실적은 막지 않는다. */
+    @Test
+    void 확정_계획은_달과_무관하게_마감_실적은_회차_월_전_달만_업로드를_막는다() {
+        List<Change> changes = ConfirmedValueCheck.compare(
+                List.of(at(cell(1, "T-01", "PLAN", "100"), JUNE), cell(2, "T-02", "ACTUAL", "200"),
+                        at(cell(3, "T-03", "ACTUAL", "300"), JUNE)),
+                List.of(at(cell(11, "T-01", "PLAN", "120"), JUNE), cell(12, "T-02", "ESTIMATE", "210"),
+                        at(cell(13, "T-03", "ESTIMATE", "330"), JUNE)));
+
+        assertThat(ConfirmedValueCheck.blocking(changes, YearMonth.from(JUNE)))
+                .extracting(c -> c.current().cellValueId()).containsExactly(11L, 12L);
+    }
+
+    @Test
+    void 변동_안내문은_종류와_승인본_값과_새_값을_보여_준다() {
+        List<Change> changes = ConfirmedValueCheck.compare(
+                List.of(cell(1, "T-01", "PLAN", "100.00"), cell(2, "T-02", "ACTUAL", "200")),
+                List.of(cell(11, "T-01", "PLAN", "120"), cell(12, "T-02", "ESTIMATE", "-180")));
+
+        assertThat(changes).extracting(ConfirmedValueCheck::message).containsExactly(
+                "확정된 계획이 승인본과 다릅니다: 100 → 120",
+                "마감된 실적이 승인본과 다릅니다(새 파일에서는 추정으로 읽음): 200 → -180");
+    }
+
     private static ComparableCell at(ComparableCell cell, LocalDate month) {
         CellResponse c = cell.cell();
         return new ComparableCell(cell.businessKey(), new CellResponse(c.cellValueId(), c.parseRunId(), c.dataRowId(),

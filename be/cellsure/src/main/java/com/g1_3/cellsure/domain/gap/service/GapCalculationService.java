@@ -1,6 +1,5 @@
 package com.g1_3.cellsure.domain.gap.service;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
@@ -47,6 +46,7 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * 어느 비교든 기준을 넘은 셀이 있으면 책임 정·부에게 자동 Ping을 요청한다(FR-M3-01). 두 비교에 모두 걸려도
  * Ping은 수신자마다 1건이다(threshold_profile.json reporting). 발송 시점은 D-10 미결이라 계산 직후로 두었다.
  * 현재 반영 승인본 대비 확정 계획·마감 실적 변동은 확인 필요(parse_issues)로 남긴다(CELL-89).
+ * 업로드를 막는 변동은 업로드 때 ConfirmedValueGuard가 먼저 거르므로, 여기 남는 것은 재개한 과거 회차의 회차 월 이후 실적 변동이다.
  */
 @Service
 public class GapCalculationService {
@@ -196,19 +196,11 @@ public class GapCalculationService {
 
     private static ConfirmedValueChange toIssue(ConfirmedValueCheck.Change change) {
         CellResponse current = change.current();
-        String baselineValue = plain(change.baseline().cellValueNormalizedValue());
-        String currentValue = plain(current.cellValueNormalizedValue());
-        String what = "PLAN".equals(current.cellValueValueType()) ? "확정된 계획" : "마감된 실적";
-        String note = ConfirmedValueCheck.regressed(change.baseline(), current) ? "(새 파일에서는 추정으로 읽음)" : "";
         return new ConfirmedValueChange(current.dataRowId(), current.cellValueSourceCell(), Map.of(
-                DETAIL_MESSAGE, what + "이 승인본과 다릅니다" + note + ": " + baselineValue + " → " + currentValue,
+                DETAIL_MESSAGE, ConfirmedValueCheck.message(change),
                 "period", YearMonth.from(current.cellValuePeriodStart()).toString(),
-                "baseline_value", baselineValue,
-                "current_value", currentValue));
-    }
-
-    private static String plain(BigDecimal value) {
-        return value.stripTrailingZeros().toPlainString();
+                "baseline_value", ConfirmedValueCheck.plain(change.baseline().cellValueNormalizedValue()),
+                "current_value", ConfirmedValueCheck.plain(current.cellValueNormalizedValue())));
     }
 
     private void compare(ComparisonKind kind, DocumentVersion version, Long baselineRun,
