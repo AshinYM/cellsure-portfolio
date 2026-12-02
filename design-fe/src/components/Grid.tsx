@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { Sheet } from '../api/schema'
 import { formatAmount, spokenAmount } from '../domain/format'
-import { filterGridColumns, foldableMetaColumns, parseAddress, rectangle, tabStopOf, visibleRange, type CellMarks, type GridCellView, type GridModel } from '../domain/grid'
+import { filterGridColumns, foldableMetaColumns, parseAddress, rectangle, tabStopOf, visibleRange, type CellMarks, type CellNote, type GridCellView, type GridModel } from '../domain/grid'
 import { frozenColumnCount, jumpTarget, resolveNameBox, selectionStats, toTsv } from '../domain/sheet'
 import { useSheetRange, type SheetRange } from './useSheetRange'
 
@@ -31,25 +31,6 @@ const textWidthOf = (text: string) => [...text].reduce((width, char) => width + 
 /** 글자 수로 어림한 칸 너비. 표식(계·추)이 붙는 숫자 칸은 그 자리를 더 둔다 */
 function estimateWidth(text: string, numeric: boolean) {
   return textWidthOf(text) + (numeric ? 92 : 18)
-}
-
-/** 표식 하나(계·추·!·소·◆)가 차지하는 폭과 칸 안쪽 여백(px) */
-const MARK_WIDTH = 24
-const CELL_PADDING = 18
-
-/** 표식이 붙는 숫자 칸은 숫자가 잘리지 않게 그 열을 넓힌다. 글자 칸은 엑셀처럼 말줄임으로 두고 사용자가 열을 넓힌다.
- *  ◆(고른 소명)는 소명이 붙은 칸에만 생기므로 그 자리를 미리 둔다 */
-function widenForMarks(widths: readonly number[], model: GridModel, marks: ReadonlyMap<string, CellMarks> | undefined) {
-  if (!marks?.size) return widths
-  const next = [...widths]
-  model.rows.forEach(({ cells }) => cells.forEach((cell, index) => {
-    const mark = cell.numeric ? marks.get(cell.address) : undefined
-    if (!mark) return
-    const count = [mark.planGap, mark.estimateGap, mark.needsReview, mark.reasonLinked, mark.reasonLinked].filter(Boolean).length
-    if (count === 0) return
-    next[index + 1] = Math.max(next[index + 1], textWidthOf(cell.text) + count * MARK_WIDTH + CELL_PADDING)
-  }))
-  return next
 }
 
 /** 열 경계를 두 번 눌렀을 때: 그 열에서 가장 긴 내용에 맞춘다 */
@@ -244,21 +225,60 @@ function Spacer({ rows, columns }: { rows: number; columns: number }) {
   return <tr aria-hidden="true"><td colSpan={columns} style={{ height: rows * ROW_HEIGHT, padding: 0, border: 0 }} /></tr>
 }
 
-type CellState = { isSelected: boolean; isCursor: boolean; isTabStop: boolean; inRange: boolean }
+const MEMO_MAX_WIDTH = 280
+const MEMO_EST_HEIGHT = 120
+const MEMO_GAP = 8
+
+function noteOf(marks: CellMarks): CellNote | null {
+  if (marks.note && (marks.note.kinds.length > 0 || marks.note.comparisons.length > 0 || marks.note.reason)) return marks.note
+  const kinds = [marks.planGap && '계획 대비 갭', marks.estimateGap && '추정 변경 갭', marks.needsReview && '확인 필요', marks.reasonLinked && '소명 연결']
+    .filter((value): value is string => Boolean(value))
+  return kinds.length > 0 ? { kinds, comparisons: [] } : null
+}
+
+function memoPosition(rect: DOMRect): { left: number; top: number } {
+  const vw = window.innerWidth || 1280
+  const vh = window.innerHeight || 800
+  const maxWidth = Math.min(MEMO_MAX_WIDTH, vw - MEMO_GAP * 2)
+  const rightSpace = vw - rect.right - MEMO_GAP
+  const preferredLeft = rightSpace >= maxWidth ? rect.right + MEMO_GAP : rect.left - maxWidth - MEMO_GAP
+  const left = Math.max(MEMO_GAP, Math.min(preferredLeft, vw - maxWidth - MEMO_GAP))
+  const preferredTop = rect.top - 4
+  const top = preferredTop + MEMO_EST_HEIGHT <= vh - MEMO_GAP
+    ? Math.max(MEMO_GAP, preferredTop)
+    : Math.max(MEMO_GAP, rect.bottom - MEMO_EST_HEIGHT)
+  return { left: Math.round(left), top: Math.round(top) }
+}
+
+/** 엑셀 메모 상자: 노란 바탕(#FFFFE1)과 회색 테두리로 갭 종류·비교 금액·소명 첫 줄을 보인다. */
+function CellMemo({ id, note, pos }: { id: string; note: CellNote; pos: { left: number; top: number } }) {
+  return (
+    <div id={id} role="tooltip" className="grid-memo" style={{ left: pos.left, top: pos.top }}>
+      {note.kinds.length > 0 && <p className="grid-memo-title">{note.kinds.join(' · ')}</p>}
+      {note.comparisons.map((line, index) => <p key={index} className="grid-memo-line">{line}</p>)}
+      {note.reason && <p className="grid-memo-reason">소명: {note.reason}</p>}
+    </div>
+  )
+}
+
+type CellState = { isSelected: boolean; isCursor: boolean; isTabStop: boolean; inRange: boolean; describedBy?: string }
 
 type CellHandlers = {
   onMouseDown: (event: MouseEvent, address: string) => void
-  onMouseEnter: (address: string) => void
-  onFocus: (address: string) => void
+  onMouseEnter: (address: string, target: HTMLElement) => void
+  onMouseLeave: () => void
+  onFocus: (address: string, target: HTMLElement) => void
+  onBlur: () => void
   onKeyDown: (event: KeyboardEvent, address: string) => void
 }
 
 type CellProps = { cell: GridCellView; marks: CellMarks; state: CellState; handlers: CellHandlers; frozenLeft?: number; isFrozenEdge?: boolean }
 
-function GridCell({ cell, marks, state: { isSelected, isCursor, isTabStop, inRange }, handlers: { onMouseDown, onMouseEnter, onFocus, onKeyDown }, frozenLeft, isFrozenEdge }: CellProps) {
+function GridCell({ cell, marks, state: { isSelected, isCursor, isTabStop, inRange, describedBy }, handlers: { onMouseDown, onMouseEnter, onMouseLeave, onFocus, onBlur, onKeyDown }, frozenLeft, isFrozenEdge }: CellProps) {
   const base = cellClass(cell, marks, isCursor, inRange)
   const className = frozenLeft == null ? base : [base, 'frozen', isFrozenEdge && 'frozen-edge'].filter(Boolean).join(' ')
   const words = markWords(marks)
+  const hasNote = noteOf(marks) != null
   return (
     <td
       role={cell.rowLabel ? 'rowheader' : 'gridcell'}
@@ -267,23 +287,17 @@ function GridCell({ cell, marks, state: { isSelected, isCursor, isTabStop, inRan
       style={frozenLeft == null ? undefined : { left: frozenLeft }}
       aria-selected={isSelected}
       aria-label={cell.rowLabel ? cell.text : `${cell.address} ${cell.text ? spokenAmount(cell.text) : '빈 칸'}${words ? ', ' + words : ''}`}
+      aria-describedby={describedBy}
       tabIndex={isTabStop ? 0 : -1}
       onMouseDown={(event) => onMouseDown(event, cell.address)}
-      onMouseEnter={() => onMouseEnter(cell.address)}
-      onFocus={() => onFocus(cell.address)}
+      onMouseEnter={(event) => onMouseEnter(cell.address, event.currentTarget)}
+      onMouseLeave={onMouseLeave}
+      onFocus={(event) => onFocus(cell.address, event.currentTarget)}
+      onBlur={onBlur}
       onKeyDown={(event) => onKeyDown(event, cell.address)}
     >
       <span className="grid-cell-content">
-        {words && (
-          <span className="marks" aria-hidden="true">
-            {marks.planGap && <span className="mark">계</span>}
-            {marks.estimateGap && <span className="mark">추</span>}
-            {marks.needsReview && <span className="mark">!</span>}
-            {marks.reasonLinked && <span className="mark neutral">소</span>}
-            {marks.highlighted && <span className="mark on">◆</span>}
-          </span>
-        )}
-        <span className="grid-cell-value" title={cell.text || undefined}>{cell.text}</span>
+        <span className="grid-cell-value" title={hasNote ? undefined : (cell.text || undefined)}>{cell.text}</span>
       </span>
     </td>
   )
@@ -499,9 +513,11 @@ type RowsProps = {
   selection: SheetRange
   handlers: CellHandlers
   frozen: Frozen
+  noteAddress: string | null
+  noteId: string
 }
 
-function GridRows({ model, range, headRows, marks, active, tabStop, multi, selection, handlers, frozen }: RowsProps) {
+function GridRows({ model, range, headRows, marks, active, tabStop, multi, selection, handlers, frozen, noteAddress, noteId }: RowsProps) {
   const spansRange = selection.cells.length > 1
   return model.rows.slice(range.start, range.end).map((row, offset) => (
     <tr key={row.rowNo} aria-rowindex={headRows + range.start + offset + 1}>
@@ -512,7 +528,13 @@ function GridRows({ model, range, headRows, marks, active, tabStop, multi, selec
           <GridCell
             key={cell.address} cell={cell} marks={marks?.get(cell.address) ?? NO_MARKS} handlers={handlers}
             frozenLeft={frozen.left(columnIndex)} isFrozenEdge={columnIndex === frozen.count - 1}
-            state={{ isSelected: multi.enabled ? multi.isSelected(cell.address) : selection.has(cell.address), isCursor: cell.address === active && (multi.enabled || spansRange), isTabStop: cell.address === tabStop, inRange }}
+            state={{
+              isSelected: multi.enabled ? multi.isSelected(cell.address) : selection.has(cell.address),
+              isCursor: cell.address === active && (multi.enabled || spansRange),
+              isTabStop: cell.address === tabStop,
+              inRange,
+              describedBy: cell.address === noteAddress ? noteId : undefined,
+            }}
           />
         )
       })}
@@ -538,7 +560,7 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
   const displayModel = useMemo(() => (metaCollapsed ? filterGridColumns(model, foldableSet) : model), [metaCollapsed, model, foldableSet])
   const multi = useMultiSelect(displayModel, multiSelect)
   const selection = useSheetRange(displayModel, cursor.active, !multi.enabled, tabs.activeId)
-  const base = useMemo(() => widenForMarks(columnWidths(displayModel, collapsibleMeta), displayModel, marks), [displayModel, collapsibleMeta, marks])
+  const base = useMemo(() => columnWidths(displayModel, collapsibleMeta), [displayModel, collapsibleMeta, marks])
   // 사용자가 바꾼 열 너비. 시트나 메타 접기 상태가 바뀌면 처음 너비로 돌아간다.
   const resizeKey = `${tabs.activeId}:${metaCollapsed ? '1' : '0'}`
   const [resized, setResized] = useState<{ key: string; widths: ReadonlyMap<number, number> }>({ key: resizeKey, widths: NO_RESIZE })
@@ -557,6 +579,7 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
   }, [frozenCount, frozen.count])
   const { scroller, setScrollTop, range, scrollToCell } = viewport
   const [copied, setCopied] = useState<number | null>(null)
+  const [memoAnchor, setMemoAnchor] = useState<{ address: string; pos: { left: number; top: number } } | null>(null)
   const navigation = useCellNavigation({ model: displayModel, cursor, multi, viewport, range: selection, onCopied: setCopied })
   const tableWidth = columns.reduce((width, column) => width + column, 0)
 
@@ -565,6 +588,10 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
     const timer = setTimeout(() => setCopied(null), COPIED_NOTICE_MS)
     return () => clearTimeout(timer)
   }, [copied])
+
+  useEffect(() => {
+    setMemoAnchor(null)
+  }, [tabs.activeId])
 
   // 같은 이동 요청은 한 번만 처리해야 사용자가 해당 열을 다시 접을 수 있다.
   useEffect(() => {
@@ -594,8 +621,31 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
     navigation.jump(address)
   }
 
-  const handlers: CellHandlers = { onMouseDown: navigation.onMouseDown, onMouseEnter: navigation.onMouseEnter, onKeyDown: navigation.onKeyDown, onFocus: (address) => address !== cursor.active && cursor.onActive(address) }
+  const openMemo = (address: string, target: HTMLElement) => {
+    const note = noteOf(marks?.get(address) ?? NO_MARKS)
+    setMemoAnchor(note ? { address, pos: memoPosition(target.getBoundingClientRect()) } : null)
+  }
+  const closeMemo = () => setMemoAnchor(null)
+  const handlers: CellHandlers = {
+    onMouseDown: navigation.onMouseDown,
+    onMouseEnter: (address, target) => {
+      navigation.onMouseEnter(address)
+      openMemo(address, target)
+    },
+    onMouseLeave: closeMemo,
+    onFocus: (address, target) => {
+      if (address !== cursor.active) cursor.onActive(address)
+      openMemo(address, target)
+    },
+    onBlur: closeMemo,
+    onKeyDown: (event, address) => {
+      if (event.key === 'Escape') closeMemo()
+      navigation.onKeyDown(event, address)
+    },
+  }
   const panelId = useId()
+  const noteId = useId()
+  const activeNote = memoAnchor ? noteOf(marks?.get(memoAnchor.address) ?? NO_MARKS) : null
   const columnCount = displayModel.columns.length + 1
   // 낭독기가 읽는 행 번호는 머리글(열 이름 한 줄 + 양식 머리글)을 포함해 1부터 센다.
   const headRows = displayModel.headerRows.length + 1
@@ -619,17 +669,18 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
           </button>
         )}
       </div>
-      <div className="grid-scroll" id={panelId} role="tabpanel" aria-label={label} ref={scroller} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
+      <div className="grid-scroll" id={panelId} role="tabpanel" aria-label={label} ref={scroller} onScroll={(event) => { setScrollTop(event.currentTarget.scrollTop); closeMemo() }} onMouseLeave={closeMemo}>
         <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || selection.cells.length > 1 || undefined} aria-rowcount={headRows + displayModel.rows.length} style={{ width: tableWidth }}>
           <colgroup>{columns.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
           <GridHead model={displayModel} activeColumns={activeColumns} frozen={frozen} widths={columns} onResize={resize} onFit={(index) => resize(index, fitWidth(displayModel, index))} />
           <tbody>
             <Spacer rows={range.start} columns={columnCount} />
-            <GridRows model={displayModel} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(displayModel, range, cursor.active)} multi={multi} selection={selection} handlers={handlers} frozen={frozen} />
+            <GridRows model={displayModel} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(displayModel, range, cursor.active)} multi={multi} selection={selection} handlers={handlers} frozen={frozen} noteAddress={activeNote ? memoAnchor?.address ?? null : null} noteId={noteId} />
             <Spacer rows={displayModel.rows.length - range.end} columns={columnCount} />
           </tbody>
         </table>
       </div>
+      {memoAnchor && activeNote && <CellMemo id={noteId} note={activeNote} pos={memoAnchor.pos} />}
       <div className="grid-foot">
         <SheetTabs tabs={tabs} panelId={panelId} />
         <StatusBar model={displayModel} cells={statusCells} copied={copied} />
@@ -639,20 +690,45 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
 }
 
 export type LegendItem = 'plan' | 'estimate' | 'check' | 'linked'
-const LEGEND: Record<LegendItem, { mark: string; text: string; neutral?: boolean }> = {
-  plan: { mark: '계', text: '계획 대비 갭(빗금)' },
-  estimate: { mark: '추', text: '추정 변경 갭(점)' },
-  check: { mark: '!', text: '확인 필요(점선, 소명 대상 아님)' },
-  linked: { mark: '소', text: '소명 연결', neutral: true },
+
+type LegendEntry = { key: string; tone: string; sample: string; text: string }
+
+function legendEntries(items: readonly LegendItem[]): LegendEntry[] {
+  const hasPlan = items.includes('plan')
+  const hasEst = items.includes('estimate')
+  const entries: LegendEntry[] = []
+  let addedGap = false
+  for (const item of items) {
+    if (item === 'plan' || item === 'estimate') {
+      if (addedGap) continue
+      addedGap = true
+      const text = hasPlan && hasEst ? '갭(계획 대비·추정 변경)' : hasPlan ? '계획 대비 갭' : '추정 변경 갭'
+      entries.push({ key: 'gap', tone: 'xl-gap', sample: '120', text })
+    } else if (item === 'linked') {
+      entries.push({ key: 'linked', tone: 'xl-linked', sample: '260', text: '소명 연결' })
+      entries.push({ key: 'hl', tone: 'xl-hl', sample: '260', text: '고른 소명' })
+    } else if (item === 'check') {
+      entries.push({ key: 'check', tone: 'xl-check', sample: '3O', text: '확인 필요(소명 대상 아님)' })
+    }
+  }
+  return entries
 }
 
 export function Legend({ items }: { items: LegendItem[] }) {
+  const entries = legendEntries(items)
   return (
     <ul className="legend" aria-label="격자 표식">
-      {items.map((item) => (
-        <li key={item}><span className={LEGEND[item].neutral ? 'mark neutral' : 'mark'}>{LEGEND[item].mark}</span>{LEGEND[item].text}</li>
+      {entries.map((entry) => (
+        <li key={entry.key}>
+          <span className={`legend-chip ${entry.tone}`} aria-hidden="true">{entry.sample}</span>
+          <span>{entry.text}</span>
+        </li>
       ))}
-      <li>회색 칸은 코드표로 자동 채운 칸</li>
+      <li>
+        <span className="legend-chip xl-auto" aria-hidden="true">코드</span>
+        <span>자동 채운 칸</span>
+      </li>
+      <li>칸에 머물면 메모 표시</li>
     </ul>
   )
 }

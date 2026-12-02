@@ -17,6 +17,15 @@ export interface SheetLayout {
   auto_filled?: string[]
 }
 
+export interface CellNote {
+  /** 갭 종류·확인 필요 등 요약 제목 */
+  kinds: string[]
+  /** 비교 기준 금액과 차이(또는 확인 필요 사유) */
+  comparisons: string[]
+  /** 연결된 소명의 첫 줄 */
+  reason?: string
+}
+
 export interface CellMarks {
   needsReview?: boolean
   planGap?: boolean
@@ -24,6 +33,8 @@ export interface CellMarks {
   reasonLinked?: boolean
   memo?: boolean
   highlighted?: boolean
+  /** 마우스·키보드로 칸에 머물 때 엑셀 메모 상자에 보일 내용 */
+  note?: CellNote
 }
 
 export interface GridCellView {
