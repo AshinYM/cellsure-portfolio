@@ -336,6 +336,16 @@
 - 실제 해결방법: 정답표와 변경 목록을 만드는 경로에서 마감 실적·계획 변경을 검증한다. 갭 정답표의 승인본 대비 행은 직전 추정이 바뀐 셀로 제한했다.
 - 검증 결과: TDD에서 과거 실적 변경 허용과 승인본 대비 오분류를 재현했다. 수정 후 `python3 -m unittest discover -s ai-data/tests` 182건 통과. 합성 순수 계산에서 8→9월과 9→10월의 마감 실적 승인본 대비 갭 0건, 변경 목록 143행 중 마감 월 변경 0행. XLSX 생성과 시연 환경 연결은 실행하지 않았다.
 
+## 2026-12-02 · AI/Data3 · AX 이미지에서 소명 검증 도구 chromadb import 오류
+- 관련 ID: CELL-191, PR #618 후속(Infra 보고)
+- 발생 현상: chromadb를 넣지 않은 AX 이미지에서 QnA 소명 검증 질문이 매번 `R_PRIME_EXECUTION_ERROR`("소명 정합성 검증 실행 중 오류가 발생했습니다")로 끝남. `qna/tool_common.py` `_default_r_prime_builder` → `report_r_prime_builder.py` → `audit/nature_auditor.py`·`vector_store.py` 맨 위 `import chromadb`에서 `ModuleNotFoundError`가 나고 `qna/tier2_tools.py`가 이를 잡아 오류 응답으로 바꿈. `annual_plan/advisor.py`도 같은 이유로 import 불가
+- 대상: `ai-data/analysis/vector_store.py`(`ReasonVectorStore.__init__`), `ai-data/analysis/tests/test_report_r_prime_builder.py`
+- 목적: 벡터 저장소 없이(`vector_store=None`) 소명 검증 R'와 연간 인사이트를 실행
+- 원래 의도한 결과: chromadb가 없어도 `report_r_prime_builder`·`audit`·`annual_plan.advisor`·`qna.tier2_tools`를 불러올 수 있고, 저장소를 실제로 만들 때만 chromadb가 필요함
+- 해결방법 제안: Infra 제안은 `report_r_prime_builder.py`의 import 위치 이동. 그러나 R'는 `vector_store`의 승인 상태 상수·함수를 저장소 유무와 관계없이 쓰고, `audit/nature_auditor.py`도 `vector_store`를 맨 위에서 불러와 그 파일만 고쳐서는 해결되지 않음. chromadb를 실제로 쓰는 곳은 `ReasonVectorStore.__init__` 하나뿐이라 그 안으로 import를 옮기는 안을 택함
+- 실제 해결방법: `vector_store.py` 맨 위 `import chromadb`·`from chromadb.config import Settings`를 `ReasonVectorStore.__init__` 안으로 옮김. chromadb를 막은 하위 프로세스에서 네 모듈을 import하는 회귀 시험 1건 추가. requirements·Infra 파일 변경 없음
+- 검증 결과: 추가 시험은 수정 전 코드로 되돌리면 `ModuleNotFoundError`로 실패하고 수정 후 통과(변이 시험). chromadb를 막고 `tests/test_report_r_prime_builder.py`·`tests/qna`를 돌리면 351건 통과, 13건 실패(모두 Chroma 저장소를 직접 만드는 시험). 전체 `tests`는 1,605 passed. AX 이미지 빌드·실행은 하지 않음
+
 ## 2026-12-02 · Infra · 연간 인사이트 시트 유형 부분 일치와 가드 시험 누락
 - 관련 ID: FR-E4-01, CELL-208, PR #604
 - 발생 현상: 시트 이름의 부분 일치로 "매출원가"가 REVENUE로, "판매비와관리비"·"인건비"는 유형 없음으로 판정돼 F8에서 표시 없이 빠졌다. 승인 리비전·버전 상태·연속 이력 가드를 깨도 기존 시험 4건이 모두 통과했다.
