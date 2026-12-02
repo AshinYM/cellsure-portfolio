@@ -4275,6 +4275,156 @@ paths:
                   code: ANNUAL_ANALYSIS_UNAVAILABLE
                   message: 연간 분석 데이터를 불러올 수 없습니다.
                 meta: {}
+  /explanation-audits:
+    get:
+      operationId: getExplanationAudits
+      x-api-id: API-GP-08
+      summary: 경영기획 소명 검증(R′) 조회
+      description: 회차의 갭 칸에 연결된 소명마다 갭 대비 설명 정도(reconciliation)·결함·후속 질문을 조회한다. BE는 분석 서비스(POST /explanation-audits)에 user_id·cycle_id·year_month를 보내고 받은 JSON 객체를 그대로 data로 반환한다. 업무 상태를 변경하지 않는다.
+      tags:
+      - Annual Insights
+      x-fr-ids:
+      - FR-E4-01
+      x-mvp-stage: 고도화
+      x-decision-status: 초안(12/2 AI/Data 분석 B 요청, CELL-227). 응답 필드는 분석 쪽 계약을 따른다.
+      x-authentication: 서버 세션 인증과 경영기획 역할(PLANNER) 필수
+      parameters:
+      - name: collection_cycle_id
+        in: query
+        required: true
+        description: 수집 회차 ID(bigint 문자열). 회차의 수집 월이 분석 기준 월이다.
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+      responses:
+        '200':
+          description: 성공. data는 분석 서비스 응답 객체 그대로다. 금액은 천원 정수.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    additionalProperties: true
+                  error:
+                    nullable: true
+                  meta:
+                    type: object
+        '400':
+          description: INVALID_REQUEST. 회차 ID 누락 또는 형식 오류.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED. 유효한 인증 없음.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 경영기획 열람 권한 없음.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND. 조회할 회차 없음(분석 쪽 404 포함).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: EXPLANATION_AUDIT_UNAVAILABLE. 분석 서비스 주소 미설정, 접속 실패, 시간 초과(기본 90초) 또는 객체가 아닌 응답.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                success: false
+                data: null
+                error:
+                  code: EXPLANATION_AUDIT_UNAVAILABLE
+                  message: 소명 검증 결과를 불러올 수 없습니다.
+                meta: {}
+  /monthly-causes:
+    get:
+      operationId: getMonthlyCauses
+      x-api-id: API-GP-09
+      summary: 경영기획 변동 원인 조회
+      description: 회차 월의 영업이익 차이를 원인 → 조직 → 계정으로 나누고 소명 없는 칸을 함께 조회한다. BE는 분석 서비스(POST /monthly-causes)에 user_id·cycle_id·year_month를 보내고 받은 JSON 객체를 그대로 data로 반환한다. 업무 상태를 변경하지 않는다.
+      tags:
+      - Annual Insights
+      x-fr-ids:
+      - FR-E4-01
+      x-mvp-stage: 고도화
+      x-decision-status: 초안(12/2 AI/Data 분석 B 요청, CELL-227). 응답 필드는 분석 쪽 계약을 따른다.
+      x-authentication: 서버 세션 인증과 경영기획 역할(PLANNER) 필수
+      parameters:
+      - name: collection_cycle_id
+        in: query
+        required: true
+        description: 수집 회차 ID(bigint 문자열). 회차의 수집 월이 분석 기준 월이다.
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+      responses:
+        '200':
+          description: 성공. data는 분석 서비스 응답 객체 그대로다. 금액은 천원 정수.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    additionalProperties: true
+                  error:
+                    nullable: true
+                  meta:
+                    type: object
+        '400':
+          description: INVALID_REQUEST. 회차 ID 누락 또는 형식 오류.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED. 유효한 인증 없음.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 경영기획 열람 권한 없음.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: NOT_FOUND. 조회할 회차 없음(분석 쪽 404 포함).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: MONTHLY_CAUSES_UNAVAILABLE. 분석 서비스 주소 미설정, 접속 실패, 시간 초과(기본 90초) 또는 객체가 아닌 응답.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                success: false
+                data: null
+                error:
+                  code: MONTHLY_CAUSES_UNAVAILABLE
+                  message: 변동 원인 분석을 불러올 수 없습니다.
+                meta: {}
   /aggregates:
     get:
       operationId: apiAg01
