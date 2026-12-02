@@ -213,3 +213,6 @@
   .md-table :is(th, td) { padding: 1.5mm; font-size: 9pt; }
   .md-table tr { break-inside: avoid; }
 }
+
+/* 보고서는 인쇄물과 같게 다크 모드에서도 흰 종이로 보인다(토큰이 light-dark()라 color-scheme만 고정하면 된다) */
+.agent-report-document { color-scheme: light; background: var(--card); color: var(--ink); }
