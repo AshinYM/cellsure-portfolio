@@ -7,11 +7,12 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
-import { Progress, StackBar, Stat, Stats } from '../components/viz'
+import { Progress, Stat, Stats } from '../components/viz'
 import { VALUE_TYPE } from '../domain/codes'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
+import { AggregateComposition } from './AggregateComposition'
 import { AggregateSheet, usedNote } from './AggregateSheet'
-import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts, orgEstimate, pick } from './aggregateShared'
+import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts, pick } from './aggregateShared'
 
 type Loaded = { aggregate: AggregateView; adjustments: Adjustment[]; consolidated: ConsolidatedAggregate; submissions: Submission[] }
 
@@ -39,44 +40,6 @@ function Overview({ data }: { data: Loaded }) {
         <Stat label="Contingency" value={items.length} unit="개 달" note={items.length > 0 ? items.map((item) => `${formatMonth(item.adjustment_item_period_month)} ${formatAmount(item.adjustment_item_amount)}`).join(' · ') : '넣은 조정이 없습니다.'} />
       </Stats>
     </div>
-  )
-}
-
-/** 월별 구성: 그 달의 승인분을 어느 조직이 얼마씩 차지하는지. 조직이 많으면 막대가 잘게 나뉘므로 표가 기준이고 그림은 거든다. */
-function Composition({ data, account }: { data: Loaded; account: string }) {
-  const { orgName } = useSession()
-  const { aggregate } = data
-  const shares = (month: string) => aggregate.used_versions.flatMap((used) => {
-    const value = orgEstimate(aggregate, used.ledger.ledger_id, month, account)
-    return value != null ? [{ label: orgName(used.ledger.organization_id), value: Number(value), raw: value, tone: 'share' as const }] : []
-  })
-  return (
-    <dl className="composition">
-      {monthsWithAmounts(aggregate.values, account).map((month) => {
-        const value = pick(aggregate.values, account, month)
-        const segments = shares(month)
-        const shown = segments.filter((s) => s.value > 0)
-        return (
-          <div key={month} style={{ display: 'contents' }}>
-            <dt>{formatMonth(month)}</dt>
-            <dd>
-              <StackBar label={`${formatMonth(month)} 조직별 구성`} segments={segments} hideLegend />
-              {shown.length > 0 && (
-                <ul className="stack-legend" aria-hidden="true">
-                  {shown.map((s, index) => (
-                    <li key={s.label}>
-                      <i data-tone={s.tone} style={{ opacity: Math.max(0.3, 1 - index * 0.22) }} />
-                      {s.label} <b>{formatAmount(s.raw)}</b>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </dd>
-            <dd className="sum">승인분 {formatAmount(value?.approved_amount)} · 조정 {formatAmount(value?.adjustment_amount)}<b>{formatAmount(value?.total_amount)}</b></dd>
-          </div>
-        )
-      })}
-    </dl>
   )
 }
 
@@ -256,12 +219,12 @@ function AggregateBody({ data, cycleId, planningYear, reload }: { data: Loaded; 
         usedCount <= 1 ? (
           <details className="fold" style={{ marginTop: 16 }}>
             <summary>월별 조직 구성 보기 (현재 승인 반영 {usedCount}곳)</summary>
-            <div style={{ marginTop: 12 }}><Composition data={data} account={account} /></div>
+            <div style={{ marginTop: 12 }}><AggregateComposition aggregate={data.aggregate} account={account} /></div>
           </details>
         ) : (
           <section className="section">
             <h2>월별 조직 구성</h2>
-            <Composition data={data} account={account} />
+            <AggregateComposition aggregate={data.aggregate} account={account} />
           </section>
         )
       ) : null}
