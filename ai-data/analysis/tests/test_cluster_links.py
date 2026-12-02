@@ -98,3 +98,48 @@ def test_임베딩_없이_태그_벡터로_묶고_임베딩_API를_부르지_않
 
     assert sorted(group.doc_ids for group in groups) == [("a", "b"), ("c",)]
     assert client.usage_summary().calls == 1
+
+
+def _shared_cell_groups(order):
+    docs = {"a": doc("a", "ORG_MNO", "REV_01", "REVENUE", -9_000_001), "b": doc("b", "ORG_MNO", "REV_01", "REVENUE", -9_000_001)}
+    tags = {"a": tagging("a"), "b": tagging("b", ReasonTag.SEASONAL_CALENDAR)}
+    vectors = {"a": [1, 0], "b": [0, 1]}
+    groups = cluster_reasons([docs[k] for k in order], [tags[k] for k in order], [vectors[k] for k in order])
+    return {group.doc_ids: group.profit_impact for group in groups}
+
+
+def test_음수_공유_칸은_대표_doc_id가_앞선_묶음이_큰_몫을_받고_입력_순서와_무관하다():
+    assert _shared_cell_groups("ab") == _shared_cell_groups("ba") == {("a",): -4_500_001, ("b",): -4_500_000}
+
+
+def test_태그_벡터를_쓸_때는_평균_중심화를_끈다(monkeypatch):
+    import reason_tagger_cluster as module
+    seen = {}
+
+    def fake_cluster(docs, taggings, embeddings, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(module, "cluster_reasons", fake_cluster)
+    monkeypatch.setattr(module, "tag_explanations", lambda docs, client: [tagging("a")])
+
+    module.run_tagging_and_clustering([doc("a", "ORG_MKT", "OPEX_02", "OPEX", 1)], LLMClient(use_mock=True),
+                                      use_embeddings=False, mean_center=True, distance_threshold=None)
+
+    assert seen["mean_center"] is False
+
+
+def test_연결_계약은_빈_소명_목록과_같은_칸_중복과_합계_불일치를_거부한다():
+    import pytest
+    from pydantic import ValidationError
+    from contracts import ClusterLink
+
+    base = dict(org_id="ORG_A", org_name="A", account_code="OPEX_01", sheet_type="OPEX", year_month="2026-10")
+    with pytest.raises(ValidationError):
+        ClusterLink(**base, profit_impact=-1, doc_ids=())
+    group, = cluster_reasons([doc("a", "ORG_A", "OPEX_01", "OPEX", 1)], [tagging("a")], [[1, 0]])
+    link = group.links[0]
+    with pytest.raises(ValidationError):
+        group.model_validate({**group.model_dump(), "links": [link.model_dump(), link.model_dump()], "profit_impact": -2})
+    with pytest.raises(ValidationError):
+        group.model_validate({**group.model_dump(), "profit_impact": 5})

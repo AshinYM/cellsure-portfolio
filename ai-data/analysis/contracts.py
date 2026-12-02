@@ -222,7 +222,7 @@ class ClusterLink(BaseModel):
     sheet_type: SheetType
     year_month: YearMonth
     profit_impact: StrictInt
-    doc_ids: tuple[NonEmpty, ...]
+    doc_ids: tuple[NonEmpty, ...] = Field(min_length=1)
 
 
 class ClusterGroup(BaseModel):
@@ -249,6 +249,9 @@ class ClusterGroup(BaseModel):
     def _check_cluster_bounds(self) -> "ClusterGroup":
         if self.links and self.profit_impact != sum(link.profit_impact for link in self.links):
             raise ValueError("profit_impact는 links의 이익 영향 합계와 같아야 합니다")
+        link_cells = [(link.org_id, link.account_code, link.year_month) for link in self.links]
+        if len(set(link_cells)) != len(link_cells):
+            raise ValueError("links에 같은 조직·계정·월 칸이 중복되었습니다")
         if self.total_abs_gap < 0:
             raise ValueError("total_abs_gap은 0 이상이어야 합니다")
         if not (Decimal("0") <= self.max_org_gap_share <= Decimal("1")):

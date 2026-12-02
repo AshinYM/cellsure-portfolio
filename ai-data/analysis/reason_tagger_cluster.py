@@ -151,20 +151,29 @@ def _cluster_links(docs: Sequence[ExplanationDoc], grouped_indices: list[list[in
                 owners[cell].append(position)
         per_group.append(cells)
 
+    # 입력 순서와 무관하게: 대표 doc_id(묶음 내 최소)가 앞선 묶음부터 나머지를 받는다.
+    rank = {position: min(docs[index].doc_id for index in indices) for position, indices in enumerate(grouped_indices)}
     result = []
     for position, cells in enumerate(per_group):
         links = []
         for cell in sorted(cells, key=lambda key: (key.org_id, key.account_code, key.year_month)):
             meta = first_meta[cell].metadata
-            share, rest = divmod(_profit_impact(meta.sheet_type, meta.gap_amount), len(owners[cell]))
+            ordered = sorted(owners[cell], key=rank.__getitem__)
             links.append(ClusterLink(
                 org_id=cell.org_id, org_name=meta.org_name, account_code=cell.account_code,
                 sheet_type=meta.sheet_type, year_month=cell.year_month,
-                profit_impact=share + (1 if owners[cell].index(position) < rest else 0),
+                profit_impact=_share(_profit_impact(meta.sheet_type, meta.gap_amount), len(ordered), ordered.index(position)),
                 doc_ids=tuple(sorted(cells[cell])),
             ))
         result.append(tuple(links))
     return result
+
+
+def _share(amount: int, count: int, order: int) -> int:
+    """amount를 count개로 나눈 order번째 몫. 0 쪽으로 자른 뒤 남은 크기를 앞 순번부터 1씩 더한다(합계 보존)."""
+    sign = -1 if amount < 0 else 1
+    base, rest = divmod(abs(amount), count)
+    return sign * (base + (1 if order < rest else 0))
 
 
 def _summarize_group(
@@ -260,7 +269,9 @@ def run_tagging_and_clustering(
         return [], []
     taggings = tag_explanations(docs, llm_client)
     if not use_embeddings:
+        # 원-핫은 평균 중심화하면 다른 태그끼리 가까워질 수 있어 끈다. 태그 벡터는 저장소에 넣지 않는다.
         embeddings = tag_vectors(taggings)
+        mean_center = False
     else:
         texts = [build_embed_text(doc, tagging) for doc, tagging in zip(docs, taggings, strict=True)]
         embeddings = llm_client.embed_texts(texts)
