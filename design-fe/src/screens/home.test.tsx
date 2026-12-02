@@ -240,12 +240,11 @@ test('주소에 적힌 칸으로 갭 분석을 열면 그 칸이 펼쳐져 있�
   expect(within(list).queryByRole('columnheader', { name: '계획 대비' })).toBeNull()
 })
 
-test('검토 화면 주소의 칸이 이 버전에 없으면 아무 칸도 고르지 않고 연다', async () => {
+test('검토 화면 주소의 칸이 이 버전에 없으면 첫 미소명 갭으로 이동한다', async () => {
   const server = installMockServer()
   renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps?sheet=none&cell=ZZ99`, 'u-p1', server)
 
-  await screen.findByText(/가운데/)
-  expect(cellBar()).toContain('셀을 고르면')
+  await waitFor(() => expect(cellBar()).toContain('E3'))
 })
 
 test('업로드하는 동안 서버가 하는 일을 알리고, 끝나면 읽은 결과를 숫자로 알린다', async () => {
