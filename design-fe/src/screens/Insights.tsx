@@ -17,7 +17,6 @@ export function Insights() {
   const [params] = useSearchParams()
   const current = views.find(({ id }) => id === params.get('view')) ?? views[0]
   const { Content } = current
-  const isAnnual = current.id === 'annual'
   return (
     <Page title="인사이트">
       <div className="insights">
@@ -27,12 +26,6 @@ export function Insights() {
           ))}
         </nav>
         <section aria-label={current.label} className="insights-view">
-          {/* 월간 리포트와 소명 검증은 머리줄을 직접 그린다. */}
-          {isAnnual && (
-            <div className="insights-view-head">
-              <Link to="/agent?view=report&kind=annual" className="btn">연간 리포트 초안 열기</Link>
-            </div>
-          )}
           <Content />
         </section>
       </div>

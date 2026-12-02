@@ -3,6 +3,13 @@ import { formatAmount, formatDelta } from '../../domain/format'
 
 export const amount = (value: number | null) => formatAmount(value?.toString())
 export const delta = (value: number) => formatDelta(String(value))
+const oneDecimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
+/** 백만원 표시. 천 단위 콤마, 소수 한 자리까지. signed면 +/− 부호를 붙인다. */
+export function millions(value: number, signed = true): string {
+  const text = oneDecimal.format(Math.abs(value))
+  if (!signed || text === '0') return text
+  return (value > 0 ? '+' : '−') + text
+}
 export const amountTone = (value: number) => value < 0 ? 'insights-loss' : value > 0 ? 'insights-gain' : ''
 
 export function Unit({ label = '천원' }: { label?: string }) {

@@ -1,6 +1,9 @@
 // 소명 검증 대기열 한 줄. 합성 예시와 실제 응답(R')을 같은 모양으로 바꿔 화면은 하나만 그린다.
 import type { ApprovalStatus, ExplanationAuditReport, ReconciliationStatus } from '../../api/explanationAudits'
 import { demoAudits, type DemoAudit } from './auditData'
+import { millions } from './ui'
+
+export { millions }
 
 export interface AuditItem { label: string; raw: string; value: number }
 
@@ -23,15 +26,6 @@ export interface AuditRow {
   findings: string[]
   questions: string[]
   ok: boolean
-}
-
-const MINUS = '−'
-const oneDecimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
-/** 백만원 표시. 천 단위 콤마, 소수 한 자리까지. signed면 +/− 부호를 붙인다. */
-export function millions(value: number, signed = true): string {
-  const text = oneDecimal.format(Math.abs(value))
-  if (!signed || text === '0') return text
-  return (value > 0 ? '+' : MINUS) + text
 }
 
 export const STATUS_LABEL: Record<ApprovalStatus, string> = { APPROVED: '승인', UNAPPROVED: '[미승인]', REJECTED: '[반려]' }

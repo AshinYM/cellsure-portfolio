@@ -20,20 +20,8 @@
 .insights-choices { justify-self: start; align-self: start; max-width: 100%; }
 .insights-choices button { min-height: 32px; height: auto; white-space: normal; text-align: left; }
 .insights-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
-.insights-plot { display: block; width: 100%; min-width: 650px; height: auto; }
-.insights-plot text { fill: var(--muted); font: 13px var(--sans); }
-.insights-gridline { stroke: var(--line-strong); }
-.insights-plot text.insights-loss { fill: var(--gap-ink); font-weight: 700; }
-.insights-plot text.insights-gain { fill: var(--sage-ink); font-weight: 700; }
 .insights-detail { display: grid; gap: 8px; margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .insights-detail p { color: var(--ink-2); }
-.insights-source { margin-top: 12px; }
-.insights-source summary { width: fit-content; cursor: pointer; color: var(--brand-strong); }
-.insights-source pre { overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--fs-1); }
-.insights-list { display: grid; gap: 4px; margin-block: 0 12px; padding-inline-start: 24px; }
-.insights-list:last-child { margin-bottom: 0; }
-.insights-waterfall-total { fill: var(--brand); }
-.insights-waterfall-adjust { fill: var(--gap); }
 @media (max-width: 650px) {
   .insights-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .insights-nav a { min-height: 44px; }
