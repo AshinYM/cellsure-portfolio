@@ -334,7 +334,7 @@ function sortSubmissionRows(rows: Row[], sort: SortState, isPlanning: boolean): 
       const rankB = STAGE_ORDER[statusView(b).key] ?? 99
       return factor * (rankA - rankB || a.organization.localeCompare(b.organization, 'ko'))
     }
-    return factor * ((a.unexplainedCells - b.unexplainedCells) || (a.gapCells - b.gapCells) || a.organization.localeCompare(b.organization, 'ko'))
+    return factor * ((a.linkedCells - b.linkedCells) || (a.gapCells - b.gapCells) || a.organization.localeCompare(b.organization, 'ko'))
   })
 }
 
