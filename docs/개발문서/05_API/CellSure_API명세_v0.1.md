@@ -115,6 +115,8 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-GP-05 | GET | `/cells/{cell_value_id}/contributions` | 요약 셀의 기여 세부 출처 | FN-GP-03 | FR-M2-16, FR-M5-02 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-GP-06 | GET | `/gap-analysis/reasons` | 소명·소명 정리본 모아 보기 | FN-GP-03 | FR-M2-16 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-GP-07 | GET | `/annual-insights` | 경영기획 연간 인사이트 조회(반복 원인·차년도 계획 제안·기준선) | — | FR-E4-01 | 확장(E4) | 경영기획 담당자: 전체. | AI/Data·BE | 확정(12/2 PM, D-22) |
+| API-GP-08 | GET | `/explanation-audits` | 경영기획 소명 검증(R′) 조회(갭 대비 소명 설명 정도·결함·후속 질문) | — | FR-E4-01 | 확장(E4) | 경영기획 담당자: 전체. | AI/Data·BE | 초안(12/2 AI/Data 분석 B 요청, CELL-227) |
+| API-GP-09 | GET | `/monthly-causes` | 경영기획 변동 원인 조회(원인 → 조직 → 계정, 소명 없음 포함) | — | FR-E4-01 | 확장(E4) | 경영기획 담당자: 전체. | AI/Data·BE | 초안(12/2 AI/Data 분석 B 요청, CELL-227) |
 | API-RS-01 | GET | `/versions/{document_version_id}/reasons` | 소명·연결 셀·자동 요약 조회 | FN-RS-01, FN-RV-01 | FR-M3-05, FR-M3-06, FR-M3-08, FR-M3-10 | MVP-2 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RS-02 | POST | `/versions/{document_version_id}/reasons` | 선택 셀 묶음 소명 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 소명 전 또는 기준 초과 갭이 있는 해당 회차 제출 대상의 최신 반려본에서 새 소명 작성 가능. 경영기획이 올린 파일에도 같은 권한을 적용한다(D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RS-03 | POST | `/reasons/{gap_reason_id}/revisions` | 조직 소명 새 개정 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M3-16, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 소명 전 또는 기준 초과 갭이 있는 해당 회차 제출 대상의 최신 반려본에서 기존 소명 수정 가능 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
@@ -4507,6 +4509,17 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 권한 오류는 `401 UNAUTHENTICATED` 또는 `403 FORBIDDEN`이다. 누락·형식 오류는 `400 INVALID_REQUEST`, 등록되지 않은 회차는 `404 NOT_FOUND`, 분석 서비스의 접속·자료 조회·검산 실패는 `503 ANNUAL_ANALYSIS_UNAVAILABLE`을 반환한다. 응답과 예제는 [OpenAPI YAML](cellsure-openapi.yaml)의 `/annual-insights`를 참조한다.
 
 12/2 PM 확정: API ID는 API-GP-07, 경로·응답 형식은 이 절과 OpenAPI `/annual-insights`대로 한다(D-22). 과거 실적·소명은 승인본만 쓰고, 차년도 계획은 경영기획에 한해 검토 중 제출본(`PENDING_REVIEW`)도 상태를 표시해 함께 조회한다. 운영 적용은 통합 배포 때 Infra가 한다. 프런트엔드 #607, 백엔드 #606, 분석 #604에서 로컬 연결을 대조했다.
+
+#### API-GP-08·09 소명 검증·변동 원인 조회(CELL-227 초안)
+
+- 요청은 `GET /api/v1/explanation-audits?collection_cycle_id=<회차 ID>`(소명 검증 R′)와 `GET /api/v1/monthly-causes?collection_cycle_id=<회차 ID>`(변동 원인)이다. 세션 인증과 경영기획 역할(`PLANNER`)을 확인한다. 조회 전용이다.
+- BE는 계산하지 않는다. API-GP-07과 같이 분석 서비스 입구(`POST /explanation-audits`, `POST /monthly-causes`)에 `{"user_id", "cycle_id", "year_month"}`(모두 문자열, `year_month`는 회차 수집 월 `yyyy-MM`)를 보내고, 받은 JSON 객체를 그대로 `data`로 돌려준다. 응답 필드는 분석 쪽 계약(`contracts.py` ReportRPrime, `monthly_causes.py` MonthlyCauseReport)을 따른다. 금액은 천원 정수다.
+- 분석 서비스는 요청 본문의 사용자 권한으로 기존 CellSure 조회 API를 다시 읽는다(연간 인사이트와 같은 서비스 키 방식).
+- 두 입구 모두 LLM을 불러 오래 걸릴 수 있다. BE 읽기 제한은 기본 90초(`CELLSURE_INSIGHTS_LLM_READ_TIMEOUT`)이고, 캠퍼스 인그레스의 기본 대기 시간(60초)도 함께 늘려야 끊기지 않는다.
+
+권한 오류는 `401 UNAUTHENTICATED` 또는 `403 FORBIDDEN`이다. 누락·형식 오류는 `400 INVALID_REQUEST`, 등록되지 않은 회차는 `404 NOT_FOUND`(분석 쪽 404도 404)다. 분석 서비스 주소가 설정되지 않았거나, 접속 실패·시간 초과·객체가 아닌 응답이면 각각 `503 EXPLANATION_AUDIT_UNAVAILABLE`, `503 MONTHLY_CAUSES_UNAVAILABLE`이다.
+
+분석 서비스 주소는 API-GP-07·08·09 모두 설정값(`CELLSURE_INSIGHTS_ANNUAL_ANALYSIS_URL`·`..._EXPLANATION_AUDIT_URL`·`..._MONTHLY_CAUSES_URL`)이며, 루프백이나 클러스터 안 서비스 이름(예: `http://cellsure-annual-insights:8087/annual-insights`)만 받는다. 분석 서비스가 별도 Pod라는 12/2 Infra 결정(#619)에 맞췄다.
 
 ### 7.3 E2 조직개편
 
