@@ -3,7 +3,7 @@
 .annual-pl { margin-bottom: 0; }
 .annual-pl-body { display: grid; grid-template-columns: minmax(0, 62fr) minmax(320px, 38fr); gap: 16px; align-items: start; }
 .annual-pl .stats { margin-bottom: 0; }
-.annual-pl .stat-value { font-size: clamp(var(--fs-3), 10.5cqi, var(--fs-6)); }
+.annual-pl .stat-value { color: var(--ink); font-size: clamp(var(--fs-3), 10.5cqi, var(--fs-6)); }
 .annual-pl-note { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 5px; }
 .annual-pl-chunk { white-space: nowrap; }
 /* 손익 브리지의 세 열은 휴대폰에서도 카드 안에 함께 표시한다. */
