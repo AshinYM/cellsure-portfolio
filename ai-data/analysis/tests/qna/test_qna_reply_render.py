@@ -245,3 +245,33 @@ def test_qna_package_exports_clarify_header_and_render_reply_text() -> None:
     assert "CLARIFY_HEADER" in qna.__all__
     assert "render_reply_text" in qna.__all__
     assert qna.__all__ == sorted(qna.__all__)
+
+
+def test_render_reply_text_returns_fixed_fallback_when_rendered_text_is_empty() -> None:
+    """접두사 제거 후 본문이 비는 극단 입력에서도 빈 문자열 대신 고정 안내 문장을 반환한다."""
+    empty_answer = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary=CLARIFY_HEADER,
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=(),
+            citations=(),
+        ),
+    )
+    empty_refusal = FinalQnAResponse(
+        response_type=ResponseType.REFUSE,
+        refusal=RefusalPayload(
+            refusal_code=RefusalCode.PERMISSION_DENIED,
+            message=CLARIFY_HEADER,
+        ),
+    )
+
+    answer_reply = render_reply_text(empty_answer)
+    refusal_reply = render_reply_text(empty_refusal)
+
+    assert answer_reply.strip() != ""
+    assert not answer_reply.startswith(CLARIFY_HEADER)
+    assert refusal_reply.strip() != ""
+    assert not refusal_reply.startswith(CLARIFY_HEADER)
+    assert answer_reply == refusal_reply

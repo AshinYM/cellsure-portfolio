@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from vector_store import ReasonVectorStore
 
 CLARIFY_HEADER = "[추가 확인 필요]"
+_EMPTY_REPLY_FALLBACK = "답변을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요."
 QNA_DEFAULT_MAX_TOKENS = 4000  # 운영 QnA 출력 상한(평가 run-4~6과 동일). llm_client 기본 2000은 다른 기능 때문에 유지
 
 
@@ -72,12 +73,14 @@ def _render_clarification(clarification: ClarificationPayload) -> str:
 def render_reply_text(resp: FinalQnAResponse) -> str:
     """최종 QnA 응답(`FinalQnAResponse`)을 사람이 읽는 `reply_text`로 변환한다."""
     if resp.response_type is ResponseType.ANSWER and resp.answer is not None:
-        return _render_answer(resp.answer)
-    if resp.response_type is ResponseType.CLARIFY and resp.clarification is not None:
-        return _render_clarification(resp.clarification)
-    if resp.response_type is ResponseType.REFUSE and resp.refusal is not None:
-        return _strip_clarify_header(resp.refusal.message)
-    raise ValueError(f"지원하지 않는 응답 형식입니다: {resp.response_type!r}")
+        rendered = _render_answer(resp.answer)
+    elif resp.response_type is ResponseType.CLARIFY and resp.clarification is not None:
+        rendered = _render_clarification(resp.clarification)
+    elif resp.response_type is ResponseType.REFUSE and resp.refusal is not None:
+        rendered = _strip_clarify_header(resp.refusal.message)
+    else:
+        raise ValueError(f"지원하지 않는 응답 형식입니다: {resp.response_type!r}")
+    return rendered if rendered.strip() else _EMPTY_REPLY_FALLBACK
 
 
 def run_qna_request(

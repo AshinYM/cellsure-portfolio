@@ -1,0 +1,552 @@
+"""4.6.6(CELL-191) BE 응답 → QnA 입력 변환 함수 ① (`qna/be_inputs.py`)."""
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from decimal import Decimal
+from typing import Any
+
+from contracts import (
+    ApprovalStatus,
+    ExplanationDoc,
+    ExplanationMeta,
+    MonthlyPnl,
+    SheetType,
+    ValueType,
+    gap_rate_of,
+)
+from qna.schemas import QnARequestContext, ResponseType
+from qna.service import CLARIFY_HEADER
+
+_DECIMAL_TEXT_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+_YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def _unwrap_data(payload: Any) -> Any:
+    """BE 공통 ApiResponse({"data": ...}) envelope를 벗긴다."""
+    if isinstance(payload, Mapping) and "data" in payload:
+        return payload["data"]
+    return payload
+
+
+def _parse_id_str(raw: Any) -> str:
+    """BE Long ID(JSON 숫자 또는 문자열)를 비어 있지 않은 문자열 ID로 정규화한다."""
+    if raw is None or isinstance(raw, bool):
+        return ""
+    if isinstance(raw, int):
+        return str(raw)
+    if isinstance(raw, str):
+        return raw.strip()
+    return ""
+
+
+def parse_krw_thousand_amount(raw: Any) -> int:
+    """BE 금액 문자열(KRW_THOUSAND)을 임의 반올림 없이 천원 정수로 변환한다."""
+    if not isinstance(raw, str):
+        raise TypeError(f"금액은 문자열이어야 합니다: {type(raw).__name__}")
+    text = raw.strip()
+    if not text or not _DECIMAL_TEXT_RE.fullmatch(text):
+        raise ValueError(f"유효한 금액 문자열이 아닙니다: {raw!r}")
+    dec = Decimal(text)
+    if dec != dec.to_integral_value():
+        raise ValueError(f"소수점 이하가 0이 아닌 금액은 정수로 변환할 수 없습니다: {raw!r}")
+    return int(dec)
+
+
+def _is_clarify_turn(turn: Mapping[str, Any]) -> bool:
+    raw_type = turn.get("response_type")
+    if raw_type is not None:
+        return str(raw_type).strip().upper() == ResponseType.CLARIFY.value
+    return str(turn.get("reply_text") or "").lstrip().startswith(CLARIFY_HEADER)
+
+
+def build_user_query(
+    message: str,
+    history: Sequence[Mapping[str, Any]],
+) -> str:
+    """직전 되묻기(CLARIFY)가 이어지는 동안의 사용자 질문을 시간순으로 합친다."""
+    if not isinstance(message, str):
+        raise TypeError(f"message는 문자열이어야 합니다: {type(message).__name__}")
+    current = message.strip()
+    if not current:
+        raise ValueError("message는 비어 있을 수 없습니다.")
+
+    # 연속 되묻기(예: 연월 → 조직) 시 원 질문이 유실되지 않도록 뒤에서부터 연속 CLARIFY 턴을 모은다.
+    # 이전 답변 본문(예시 날짜 포함 가능)은 절대 합치지 않는다.
+    clarify_messages: list[str] = []
+    for turn in reversed(history):
+        if not _is_clarify_turn(turn):
+            break
+        prev_message = str(turn.get("message") or "").strip()
+        if prev_message:
+            clarify_messages.append(prev_message)
+
+    if clarify_messages:
+        clarify_messages.reverse()
+        return " ".join([*clarify_messages, current])
+    return current
+
+
+def _extract_org_entries(be: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """OpenAPI ApiAuth06Response({"data": [{"organization_id", "organization_name"}]}) 또는 봉투를 벗긴 목록에서 조직을 읽는다."""
+    items = _unwrap_data(be.get("organizations"))
+    if not isinstance(items, Sequence) or isinstance(items, (str, bytes)):
+        return []
+
+    entries: list[tuple[str, str]] = []
+    seen_ids: set[str] = set()
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        org_id = _parse_id_str(item.get("organization_id"))
+        raw_name = item.get("organization_name")
+        org_name = raw_name.strip() if isinstance(raw_name, str) else ""
+        if not org_id or not org_name or org_id in seen_ids:
+            continue
+        seen_ids.add(org_id)
+        entries.append((org_id, org_name))
+    return entries
+
+
+def match_requested_org_ids(
+    user_query: str,
+    orgs: Sequence[tuple[str, str]],
+) -> tuple[str, ...]:
+    """질문에 등장한 조직 이름을 대조해 requested_org_ids를 반환한다(없으면 빈 튜플)."""
+    if not user_query or not orgs:
+        return ()
+
+    candidates = [(-len(org_name), org_idx, org_id, org_name) for org_idx, (org_id, org_name) in enumerate(orgs)]
+    # 긴 이름 우선 매칭으로 부분 문자열 오탐(예: '사업부' vs '1사업부')을 방지한다.
+    candidates.sort()
+
+    remaining = user_query
+    matched_indices: set[int] = set()
+    for _, org_idx, _, org_name in candidates:
+        pattern = re.compile(re.escape(org_name))
+        if pattern.search(remaining):
+            matched_indices.add(org_idx)
+            remaining = pattern.sub(" " * len(org_name), remaining)
+
+    if not matched_indices:
+        return ()
+    return tuple(orgs[idx][0] for idx in sorted(matched_indices))
+
+
+def _extract_cycle_info(be: Mapping[str, Any]) -> tuple[str, str]:
+    """CycleResponse에서 (collection_cycle_id, YYYY-MM)을 추출한다(누락·형식 오류 시 Fail-Closed)."""
+    cycle = _unwrap_data(be.get("cycle"))
+    if not isinstance(cycle, Mapping):
+        raise ValueError("기준 회차(cycle) 정보가 없어 base_version_id를 결정할 수 없습니다.")
+
+    cycle_id = _parse_id_str(cycle.get("collection_cycle_id"))
+    raw_month = cycle.get("collection_cycle_collection_month")
+    month_str = raw_month.strip() if isinstance(raw_month, str) else ""
+    year_month = month_str[:7] if len(month_str) >= 7 else ""
+
+    if not cycle_id or not _YEAR_MONTH_RE.fullmatch(year_month):
+        raise ValueError(
+            "CycleResponse에 유효한 collection_cycle_id와 collection_cycle_collection_month가 필요합니다."
+        )
+    return cycle_id, year_month
+
+
+def _build_base_version_id(be: Mapping[str, Any]) -> tuple[str, str]:
+    """회차 기반 기준 버전 식별자(base_version_id)와 기준 연월(YYYY-MM)을 반환한다."""
+    cycle_id, year_month = _extract_cycle_info(be)
+    return f"cycle-{cycle_id}-{year_month}-approved", year_month
+
+
+def _sheet_type_from_sheet_name(sheet_name: str) -> SheetType | None:
+    upper = sheet_name.upper()
+    if "매출" in sheet_name or "REVENUE" in upper:
+        return SheetType.REVENUE
+    if "OPEX" in upper or "비용" in sheet_name or "판관" in sheet_name:
+        return SheetType.OPEX
+    return None
+
+
+def _collect_grid_sheet_types(
+    grid: Mapping[str, Any],
+    by_org_account: dict[tuple[str, str], SheetType],
+    by_account: dict[str, SheetType],
+) -> None:
+    sheets = grid.get("sheets")
+    rows = grid.get("rows")
+    if not isinstance(sheets, Sequence) or not isinstance(rows, Sequence):
+        return
+
+    sheet_type_by_id: dict[str, SheetType] = {}
+    for sheet in sheets:
+        if not isinstance(sheet, Mapping):
+            continue
+        sheet_id = _parse_id_str(sheet.get("version_sheet_id"))
+        st = _sheet_type_from_sheet_name(str(sheet.get("version_sheet_sheet_name") or ""))
+        if sheet_id and st is not None:
+            sheet_type_by_id[sheet_id] = st
+
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        st = sheet_type_by_id.get(_parse_id_str(row.get("version_sheet_id")))
+        account_key = str(row.get("data_row_account_key") or "").strip()
+        if st is None or not account_key:
+            continue
+        org_id = _parse_id_str(row.get("organization_id"))
+        if org_id:
+            by_org_account[(org_id, account_key)] = st
+        by_account[account_key] = st
+
+
+def _build_grid_sheet_type_map(
+    be: Mapping[str, Any],
+) -> tuple[dict[tuple[str, str], SheetType], dict[str, SheetType]]:
+    """/parse-runs/{id}/grid 응답 목록에서 (org_id, account_key) 및 account_key별 SheetType을 추출한다."""
+    raw_grids = be.get("grids")
+    if not isinstance(raw_grids, Sequence) or isinstance(raw_grids, (str, bytes)):
+        return {}, {}
+
+    by_org_account: dict[tuple[str, str], SheetType] = {}
+    by_account: dict[str, SheetType] = {}
+    for raw_grid in raw_grids:
+        grid = _unwrap_data(raw_grid)
+        if isinstance(grid, Mapping):
+            _collect_grid_sheet_types(grid, by_org_account, by_account)
+    return by_org_account, by_account
+
+
+def _resolve_sheet_type(
+    org_id: str,
+    account_key: str,
+    by_org_account: Mapping[tuple[str, str], SheetType],
+    by_account: Mapping[str, SheetType],
+) -> SheetType | None:
+    """grid 매핑으로만 SheetType을 결정한다(계정명 추측 금지, 미확인 시 None)."""
+    if (org_id, account_key) in by_org_account:
+        return by_org_account[(org_id, account_key)]
+    return by_account.get(account_key)
+
+
+def _extract_approved_mappings(
+    aggregate_data: Mapping[str, Any],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """AggregateResponse.used_versions에서 승인본이 있는 (ledger_id→org_id, document_version_id→org_id)를 추출한다."""
+    used_versions = aggregate_data.get("used_versions")
+    if not isinstance(used_versions, Sequence) or isinstance(used_versions, (str, bytes)):
+        return {}, {}
+
+    ledger_to_org: dict[str, str] = {}
+    version_to_org: dict[str, str] = {}
+    for entry in used_versions:
+        if not isinstance(entry, Mapping):
+            continue
+        # 승인본 없는 원장은 review_event·version이 null → 건너뜀
+        review_event = entry.get("review_event")
+        version = entry.get("version")
+        ledger = entry.get("ledger")
+        if not isinstance(review_event, Mapping) or not isinstance(version, Mapping) or not isinstance(ledger, Mapping):
+            continue
+        ledger_id = _parse_id_str(ledger.get("ledger_id"))
+        org_id = _parse_id_str(ledger.get("organization_id"))
+        version_id = _parse_id_str(version.get("document_version_id"))
+        if ledger_id and org_id:
+            ledger_to_org[ledger_id] = org_id
+        if version_id and org_id:
+            version_to_org[version_id] = org_id
+    return ledger_to_org, version_to_org
+
+
+def _group_approved_org_values(
+    aggregate_data: Mapping[str, Any] | None,
+    ledger_to_org: Mapping[str, str],
+) -> tuple[dict[tuple[str, str, str], dict[ValueType, int]], set[tuple[str, str, str]]]:
+    if not isinstance(aggregate_data, Mapping):
+        return {}, set()
+    org_values = aggregate_data.get("organization_values")
+    if not isinstance(org_values, Sequence) or isinstance(org_values, (str, bytes)):
+        return {}, set()
+
+    grouped: dict[tuple[str, str, str], dict[ValueType, int]] = {}
+    null_plan_keys: set[tuple[str, str, str]] = set()
+    for item in org_values:
+        if not isinstance(item, Mapping):
+            continue
+        org_id = ledger_to_org.get(_parse_id_str(item.get("ledger_id")))
+        period_month = str(item.get("period_month") or "").strip()
+        account_key = str(item.get("account_key") or "").strip()
+        if not org_id or not _YEAR_MONTH_RE.fullmatch(period_month) or not account_key:
+            continue
+        try:
+            vtype = ValueType(str(item.get("value_type") or "").strip().upper())
+        except ValueError:
+            continue
+        key = (org_id, period_month, account_key)
+        raw_amount = item.get("approved_amount")
+        if raw_amount is None:
+            if vtype is ValueType.PLAN:
+                null_plan_keys.add(key)
+            continue
+        amount = parse_krw_thousand_amount(raw_amount)
+        bucket = grouped.setdefault(key, {})
+        bucket[vtype] = bucket.get(vtype, 0) + amount
+    return grouped, null_plan_keys
+
+
+def _build_monthly_pnl(
+    aggregate_data: Mapping[str, Any] | None,
+    ledger_to_org: Mapping[str, str],
+    org_name_by_id: Mapping[str, str],
+    grid_by_org_account: Mapping[tuple[str, str], SheetType],
+    grid_by_account: Mapping[str, SheetType],
+) -> tuple[MonthlyPnl, ...]:
+    """AggregateResponse.organization_values(PLAN=base, ACTUAL/ESTIMATE=curr)를 MonthlyPnl 목록으로 변환한다."""
+    grouped, null_plan_keys = _group_approved_org_values(aggregate_data, ledger_to_org)
+    if grouped and not grid_by_org_account and not grid_by_account:
+        raise ValueError("aggregates.organization_values가 존재하지만 grids 매핑이 비어 있어 SheetType을 판별할 수 없습니다.")
+
+    rows: list[MonthlyPnl] = []
+    for key, amounts in sorted(grouped.items()):
+        if key in null_plan_keys:
+            continue
+        org_id, period_month, account_key = key
+        if ValueType.ACTUAL in amounts:
+            curr_type, curr_amount = ValueType.ACTUAL, amounts[ValueType.ACTUAL]
+        elif ValueType.ESTIMATE in amounts:
+            curr_type, curr_amount = ValueType.ESTIMATE, amounts[ValueType.ESTIMATE]
+        else:
+            continue
+
+        sheet_type = _resolve_sheet_type(org_id, account_key, grid_by_org_account, grid_by_account)
+        if sheet_type is None:
+            continue
+
+        # PLAN 행이 아예 없으면 BE 빈칸 0 규칙(AD-01)에 따라 base_amount=0으로 신규 계정 갭을 보존한다.
+        # 첨부1 전년 실적 블록(예: 2025)은 연도 전체에 PLAN이 없어 gap=실적 전액이 되지만, 전년 동월비(trend_comparison)가
+        # 이 행의 curr_amount를 쓰므로 빼지 않는다. ponytail: PLAN 없는 연도의 '계획 대비' 질문 거절은 프리즈 후 tools에서
+        # 처리(12/2 BE 확인: 2025는 ACTUAL만, 2026·2027만 PLAN).
+        base_amount = amounts.get(ValueType.PLAN, 0)
+        gap_amount = curr_amount - base_amount
+        rows.append(
+            MonthlyPnl(
+                fiscal_year=int(period_month[:4]),
+                month=int(period_month[5:7]),
+                year_month=period_month,
+                value_type=curr_type,
+                org_id=org_id,
+                org_name=org_name_by_id.get(org_id, org_id),
+                sheet_type=sheet_type,
+                account_code=account_key,
+                account_name=account_key,
+                base_amount=base_amount,
+                curr_amount=curr_amount,
+                gap_amount=gap_amount,
+                gap_rate=gap_rate_of(base_amount, gap_amount),
+            )
+        )
+    return tuple(rows)
+
+
+def _pick_latest_submitted_original_content(revisions: Any) -> str:
+    """최신 ORIGINAL 개정이 제출된 경우에만 그 본문을 반환한다(최신 ORIGINAL이 미제출이면 제외)."""
+    if not isinstance(revisions, Sequence) or isinstance(revisions, (str, bytes)):
+        return ""
+    originals: list[tuple[int, bool, str]] = []
+    for rev in revisions:
+        if not isinstance(rev, Mapping):
+            continue
+        if str(rev.get("reason_revision_reason_kind") or "").strip().upper() != "ORIGINAL":
+            continue
+        rev_no = rev.get("reason_revision_revision_no")
+        order = rev_no if isinstance(rev_no, int) and not isinstance(rev_no, bool) else 0
+        submitted_at = rev.get("reason_revision_submitted_at")
+        is_submitted = isinstance(submitted_at, str) and bool(submitted_at.strip())
+        content = str(rev.get("reason_revision_content") or "").strip()
+        originals.append((order, is_submitted, content))
+    if not originals:
+        return ""
+    originals.sort(key=lambda item: item[0], reverse=True)
+    _, latest_submitted, latest_content = originals[0]
+    return latest_content if latest_submitted else ""
+
+
+def _build_single_reason_doc(
+    acc: Mapping[str, Any],
+    *,
+    gap_reason_id: str,
+    org_id: str,
+    org_name: str,
+    text: str,
+    cycle_year_month: str,
+    pnl_gap_lookup: Mapping[tuple[str, str, str], int],
+    grid_by_org_account: Mapping[tuple[str, str], SheetType],
+    grid_by_account: Mapping[str, SheetType],
+) -> ExplanationDoc | None:
+    account_key = str(acc.get("data_row_account_key") or "").strip()
+    if not account_key:
+        return None
+    sheet_type = _resolve_sheet_type(org_id, account_key, grid_by_org_account, grid_by_account)
+    if sheet_type is None:
+        return None
+    raw_amt = acc.get("amount")
+    gap_amount = (
+        parse_krw_thousand_amount(raw_amt)
+        if raw_amt is not None
+        else pnl_gap_lookup.get((org_id, cycle_year_month, account_key))
+    )
+    if gap_amount is None:
+        return None
+    return ExplanationDoc(
+        doc_id=f"reason-{gap_reason_id}-{account_key}",
+        text=text,
+        metadata=ExplanationMeta(
+            org_id=org_id,
+            org_name=org_name,
+            account_code=account_key,
+            sheet_type=sheet_type,
+            year_month=cycle_year_month,
+            gap_amount=gap_amount,
+            tags=[],
+            approval_status=ApprovalStatus.APPROVED,
+        ),
+    )
+
+
+def _build_reason_docs_for_view(
+    view: Mapping[str, Any],
+    version_to_org: Mapping[str, str],
+    org_name_by_id: Mapping[str, str],
+    cycle_year_month: str,
+    pnl_gap_lookup: Mapping[tuple[str, str, str], int],
+    grid_by_org_account: Mapping[tuple[str, str], SheetType],
+    grid_by_account: Mapping[str, SheetType],
+) -> list[ExplanationDoc]:
+    reason = view.get("reason")
+    if not isinstance(reason, Mapping):
+        return []
+    gap_reason_id = _parse_id_str(reason.get("gap_reason_id"))
+    org_id = version_to_org.get(_parse_id_str(reason.get("document_version_id")))
+    text = _pick_latest_submitted_original_content(view.get("revisions"))
+    account_amounts = view.get("account_amounts")
+    if not gap_reason_id or not org_id or not text or not isinstance(account_amounts, Sequence):
+        return []
+
+    org_name = org_name_by_id.get(org_id, org_id)
+    docs: list[ExplanationDoc] = []
+    for acc in account_amounts:
+        if not isinstance(acc, Mapping):
+            continue
+        doc = _build_single_reason_doc(
+            acc,
+            gap_reason_id=gap_reason_id,
+            org_id=org_id,
+            org_name=org_name,
+            text=text,
+            cycle_year_month=cycle_year_month,
+            pnl_gap_lookup=pnl_gap_lookup,
+            grid_by_org_account=grid_by_org_account,
+            grid_by_account=grid_by_account,
+        )
+        if doc is not None:
+            docs.append(doc)
+    return docs
+
+
+def _build_explanations(
+    be: Mapping[str, Any],
+    version_to_org: Mapping[str, str],
+    org_name_by_id: Mapping[str, str],
+    cycle_year_month: str,
+    monthly_pnl: Sequence[MonthlyPnl],
+    grid_by_org_account: Mapping[tuple[str, str], SheetType],
+    grid_by_account: Mapping[str, SheetType],
+) -> tuple[ExplanationDoc, ...]:
+    """/gap-analysis/reasons(ReasonView 목록)를 승인본 기준 ExplanationDoc 목록으로 변환한다."""
+    raw_reasons = _unwrap_data(be.get("gap_analysis_reasons"))
+    if not isinstance(raw_reasons, Sequence) or isinstance(raw_reasons, (str, bytes)):
+        return ()
+
+    pnl_gap_lookup = {(r.org_id, r.year_month, r.account_code): r.gap_amount for r in monthly_pnl}
+    docs: list[ExplanationDoc] = []
+    for view in raw_reasons:
+        if isinstance(view, Mapping):
+            docs.extend(
+                _build_reason_docs_for_view(
+                    view,
+                    version_to_org,
+                    org_name_by_id,
+                    cycle_year_month,
+                    pnl_gap_lookup,
+                    grid_by_org_account,
+                    grid_by_account,
+                )
+            )
+    return tuple(docs)
+
+
+def _build_run_kwargs(
+    be: Mapping[str, Any],
+    org_name_by_id: Mapping[str, str],
+    base_version_id: str,
+    cycle_year_month: str,
+) -> dict[str, Any]:
+    aggregate_raw = _unwrap_data(be.get("aggregates"))
+    aggregate_data = aggregate_raw if isinstance(aggregate_raw, Mapping) else None
+    ledger_to_org, version_to_org = _extract_approved_mappings(aggregate_data) if aggregate_data else ({}, {})
+    grid_by_org_account, grid_by_account = _build_grid_sheet_type_map(be)
+
+    monthly_pnl = _build_monthly_pnl(
+        aggregate_data, ledger_to_org, org_name_by_id, grid_by_org_account, grid_by_account
+    )
+    explanations = _build_explanations(
+        be, version_to_org, org_name_by_id, cycle_year_month, monthly_pnl, grid_by_org_account, grid_by_account
+    )
+    return {
+        "monthly_pnl": monthly_pnl,
+        "explanations": explanations,
+        "version_pnl_map": {base_version_id: monthly_pnl},
+        "version_approval_statuses": {base_version_id: ApprovalStatus.APPROVED},
+    }
+
+
+def build_qna_request(
+    be: Mapping[str, Any],
+    message: str,
+    history: Sequence[Mapping[str, Any]],
+    requester_app_user_id: str,
+) -> tuple[QnARequestContext, dict[str, Any]]:
+    """BE 응답과 대화 이력을 QnARequestContext 및 run_qna_request 키워드 인자로 변환한다.
+
+    실행기 입력 규격 (`be` dict):
+    - 키 5개: `organizations`, `cycle`, `aggregates`, `grids`, `gap_analysis_reasons`
+    - 4개 GET(`organizations`·`aggregates`·`grids`·`gap_analysis_reasons`)은 모두 요청자 권한
+      (`X-Service-Key` + `X-On-Behalf-Of`)으로 조회한다(실행 전용 키 `agent-run-services`와 별도 키 필요).
+    - `grids`는 승인 원장(`used_versions` 중 `review_event` 존재)마다 `parse_run_id`별 1개씩 필수
+      (일부 누락 시 해당 원장 행 제외, 전체 비어 있고 `organization_values` 존재 시 `ValueError`).
+    """
+    if not isinstance(requester_app_user_id, str) or not requester_app_user_id.strip():
+        raise ValueError("requester_app_user_id는 비어 있을 수 없습니다.")
+
+    orgs = _extract_org_entries(be)
+    org_name_by_id = dict(orgs)
+    user_query = build_user_query(message, history)
+    base_version_id, cycle_year_month = _build_base_version_id(be)
+
+    ctx = QnARequestContext(
+        user_query=user_query,
+        allowed_org_ids=frozenset(org_name_by_id.keys()),
+        base_version_id=base_version_id,
+        requested_org_ids=match_requested_org_ids(user_query, orgs),
+        can_view_unapproved=False,
+        include_unapproved=False,
+    )
+    run_kwargs = _build_run_kwargs(be, org_name_by_id, base_version_id, cycle_year_month)
+    return ctx, run_kwargs
+
+
+__all__ = [
+    "CLARIFY_HEADER",
+    "build_qna_request",
+    "build_user_query",
+    "match_requested_org_ids",
+    "parse_krw_thousand_amount",
+]
