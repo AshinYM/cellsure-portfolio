@@ -23,12 +23,25 @@ class EntrypointTests(unittest.TestCase):
 
     def test_every_documented_service_has_a_python_module_command(self):
         expected = {'gateway', 'mcp-agent', 'mcp-intranet', 'notify-mcp', 'planner-agent',
-                    'dept-agent', 'notify-relay', 'proposal-events', 'run-worker', 'pseudonym-build'}
+                    'dept-agent', 'notify-relay', 'proposal-events', 'run-worker', 'pseudonym-build',
+                    'explanation-audit'}
         self.assertEqual(expected, set(self.entry.SERVICES))
-        for name in expected:
+        for name in expected - {'explanation-audit'}:
             argv, _ = self.entry.build_command(name, {'AX_MCP_AUTH': 'oidc', 'AX_BOOTSTRAP_USER_ID': '7'})
             self.assertEqual('-m', argv[0], name)
             self.assertTrue(argv[1].startswith('cellsure_ax.'), name)
+
+    def test_analysis_server_runs_the_flat_analysis_module_with_both_packages_importable(self):
+        # CELL-227: explanation_audit_service는 분석 모듈을 flat import하고 BE 클라이언트는 cellsure_ax에 있다
+        argv, env = self.entry.build_command('explanation-audit', {'AX_ANALYSIS_PATH': '/app/analysis', 'PATH': '/bin'})
+        self.assertEqual(['-m', 'explanation_audit_service'], argv)
+        self.assertEqual(['/app/analysis', '/app'], env['PYTHONPATH'].split(':'))
+        self.assertEqual('/bin', env['PATH'])
+
+    def test_analysis_server_refuses_to_start_without_the_analysis_path(self):
+        with self.assertRaises(SystemExit) as error:
+            self.entry.build_command('explanation-audit', {})
+        self.assertIn('AX_ANALYSIS_PATH', str(error.exception))
 
     def test_unknown_service_is_rejected_with_the_valid_names(self):
         with self.assertRaises(SystemExit) as error:

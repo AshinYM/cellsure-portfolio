@@ -1,4 +1,4 @@
-# Only the intranet MCP is published. Every other AX port listens on 127.0.0.1 inside the Pod.
+# Only the intranet MCP and the CELL-227 analysis server are published. Every other AX port listens on 127.0.0.1.
 apiVersion: v1
 kind: Service
 metadata:
@@ -15,3 +15,22 @@ spec:
     - name: mcp
       port: 8766
       targetPort: p8766
+---
+# CELL-227 analysis server for the BE (CELLSURE_INSIGHTS_EXPLANATION_AUDIT_URL / _MONTHLY_CAUSES_URL). Only the BE
+# reaches it (networkpolicy.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: cellsure-ax-analysis
+  namespace: g1-3
+  labels:
+    app.kubernetes.io/name: cellsure-ax
+    app.kubernetes.io/part-of: cellsure
+spec:
+  type: ClusterIP
+  selector:
+    app: cellsure-ax
+  ports:
+    - name: analysis
+      port: 8088
+      targetPort: p8088
