@@ -11,6 +11,19 @@ from evals.fake_be import FakeCellSure
 CASES = Path(__file__).resolve().parent.parent / "evals"
 
 
+class UiCasesTest(unittest.TestCase):
+    def test_화면_사례의_정답_제안은_그_버전의_갭이고_보완은_계보로_앞_버전_소명을_찾는다(self):
+        cases = json.loads((CASES / "cases_ui.json").read_text(encoding="utf-8"))
+        for case in cases:
+            api = FakeCellSure(case)("eval-dept")
+            gap_ids = {g["gap_cell_id"] for g in api.get(f"/versions/{case['version']}/gaps")["gaps"]}
+            if case["expected_proposal"]:
+                self.assertEqual(set(case["expected_proposal"]["gap_ids"]), gap_ids, case["id"])
+            if case["kind"] == "REVISE_REASON":
+                earlier = tools.earlier_reasons(api, case["version"])
+                self.assertEqual([e["document_version_id"] for e in earlier], ["5401"], case["id"])
+
+
 class MetricsTest(unittest.TestCase):
     def test_입력에_있는_숫자는_반올림·백분율로_옮겨도_근거가_있다(self):
         src = ['{"delta_thousand_krw": "-22949", "delta_rate_percent": -5.99, "rate": "-0.0599"}']
@@ -64,7 +77,7 @@ class FakeBeTest(unittest.TestCase):
         self.assertEqual((opex["period_start"], opex["row_key"]), ("2026-02-01", "R1"))
 
     def test_사례는_가짜_코드만_쓴다(self):
-        for name in ("cases_review.json", "cases_revise.json"):
+        for name in ("cases_review.json", "cases_revise.json", "cases_ui.json"):
             text = (CASES / name).read_text(encoding="utf-8")
             accounts = {g["account"] for c in json.loads(text) for v in c["versions"] for g in v["gaps"]}
             self.assertTrue(accounts <= {"A1000", "A2000", "A3000", "A4000"}, accounts)

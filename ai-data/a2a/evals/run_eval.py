@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from cellsure_ax import dept_agent, mcp_server, planner_agent
+from cellsure_ax import dept_agent, mcp_server, planner_agent, run_executors
 from cellsure_ax.guardrails import check_claims, proposals as real_proposals
 from cellsure_ax.step02_tool_loop import MODEL
 
@@ -50,12 +50,14 @@ def comparisons_of(case):
 
 async def run_case(suite, case):
     fake = FakeCellSure(case)
-    user = "eval-dept" if suite == "revise" else "eval-planner"
+    user = "eval-dept" if suite in ("revise", "ui") else "eval-planner"
     # 확인 대기는 가짜 BE가 사례마다 새로 들고 있다(CELL-200 뒤 BE /agent-proposals)
     with mock.patch.object(mcp_server, "CellSureApi", fake), \
             mock.patch.dict(os.environ, {"CELLSURE_USER_ID": user}):
         started = time.monotonic()
-        if suite == "aggregate":
+        if suite == "ui":
+            out = await run_ui(case, user)
+        elif suite == "aggregate":
             out = await planner_agent.review_aggregate(case["cycle"], user, server=mcp_server.server, verbose=False)
         elif suite == "review":
             out = await planner_agent.review(case["version"], user, "사업부X (조직X)", None,
@@ -65,6 +67,31 @@ async def run_case(suite, case):
                                           server=mcp_server.server, verbose=False)
         seconds = round(time.monotonic() - started, 1)
     return score(suite, case, out, seconds)
+
+
+async def run_ui(case, user):
+    """화면(UI-16) 실행 경로: 실행 워커가 부르는 run_executors.execute를 그대로 돌린다(QA-7, 12/2).
+    이전 평가는 A2A 경로(dept_agent.revise)만 재서, 화면 초안·보완의 제안률 문제(QA-1·QA-3)를 잡지 못했다.
+    엔진 호출을 엿봐 도구 기록과 재시도 여부를 모은다."""
+    outs, real_run = [], run_executors.engine.run
+
+    async def spy(question, who, **kw):
+        out = await real_run(question, who, **kw)
+        outs.append({**out, "question": question})
+        return out
+
+    request = {"agent_run_id": "eval", "agent_run_kind": case["kind"], "requester_app_user_id": user,
+               "message": case["message"], "document_version_id": case["version"], "collection_cycle_id": None,
+               "parent_agent_run_id": None, "attempt_count": 1}
+    with mock.patch.object(run_executors.engine, "run", spy):
+        try:
+            result = await run_executors.execute(request)
+        except (run_executors.AgentUnavailable, run_executors.RunRejected) as e:
+            result = {"reply_text": "", "agent_proposal_ids": [], "error": type(e).__name__}
+    return {"answer": result["reply_text"], "trace": [t for o in outs for t in o["trace"]],
+            "steps": sum(o.get("steps") or 0 for o in outs), "error": result.get("error"),
+            "question": "\n".join(o["question"] for o in outs) or case["message"],
+            "status": "PROPOSED" if result["agent_proposal_ids"] else "NEEDS_INPUT", "retried": len(outs) > 1}
 
 
 def score(suite, case, out, seconds):
@@ -130,7 +157,7 @@ def summarize(results):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--suite", choices=["review", "revise", "aggregate", "all"], default="all")
+    p.add_argument("--suite", choices=["review", "revise", "aggregate", "ui", "all"], default="all")
     p.add_argument("--repeat", type=int, default=3)
     p.add_argument("--only", nargs="*")
     p.add_argument("--label", default="run")
@@ -141,7 +168,7 @@ def main():
 
     report = {"label": a.label, "engine": a.engine, "model": os.environ.get("AX_MODEL", MODEL), "repeat": a.repeat,
               "at": datetime.now().isoformat(timespec="seconds"), "suites": {}}
-    for suite in (["review", "revise", "aggregate"] if a.suite == "all" else [a.suite]):
+    for suite in (["review", "revise", "aggregate", "ui"] if a.suite == "all" else [a.suite]):
         cases = json.loads((HERE / f"cases_{suite}.json").read_text(encoding="utf-8"))
         cases = [c for c in cases if not a.only or c["id"] in a.only]
         results, before = [], len(gateway_lines())

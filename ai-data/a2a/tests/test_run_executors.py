@@ -26,8 +26,22 @@ class FakeEngine:
         return out
 
 
-def run_with(fake, run, history=()):
-    with mock.patch.object(rx.engine, "run", fake):
+class NoReasonsApi:
+    """소명이 하나도 없는 BE. 실행기가 이미 쓴 소명을 읽을 때(QA-3) 진짜 BE를 부르지 않게 한다."""
+
+    def __init__(self, user_id):
+        self.user_id = user_id
+
+    def get(self, path):
+        if path.endswith("/reasons"):
+            return []
+        if path.endswith("/gaps"):
+            return {"version": {"ledger_id": "1", "previous_document_version_id": None}}
+        return {"versions": []}
+
+
+def run_with(fake, run, history=(), api=NoReasonsApi):
+    with mock.patch.object(rx.engine, "run", fake), mock.patch.object(mcp_server, "CellSureApi", api):
         return asyncio.run(rx.execute(run, history))
 
 
@@ -108,6 +122,70 @@ class DispatchTest(unittest.TestCase):
                 out = run_with(engine, req("DRAFT_REASON", document_version_id="5001"))
                 self.assertEqual(len(engine.calls), 1)
                 self.assertNotIn("제안함", out["reply_text"])
+
+    def test_근거_문구를_다시_달라거나_질문이_없는_정보_필요는_한번_더_시킨다(self):
+        """QA-1(12/2): 근거는 요청 원문에 다 있는데 모델이 basis 문구를 담당자에게 되묻고 끝냈다(화면 초안 제안 2/7)."""
+        blocked = [{"tool": "propose_reason_submission", "args": {},
+                    "result": json.dumps({"error": "BASIS_NOT_FOUND", "message": "원문에 없음"})}]
+        for engine in (FakeEngine("상태: 정보 필요\n질문: 아래 원인 근거를 문장 그대로 다시 주십시오.\n초안: …"),
+                       FakeEngine("상태: 정보 필요\n질문: 없음\n초안: …"),
+                       FakeEngine("상태: 정보 필요\n질문: 근거 문구를 주시면 제안하겠습니다.\n초안: …", blocked)):
+            with self.subTest(answer=engine.answer[:30]):
+                run_with(engine, req("DRAFT_REASON", "원인은 계약 이연, 일시적, 연간 영향 없음. 제출 준비해줘",
+                                     document_version_id="5001"))
+                self.assertEqual(len(engine.calls), 2)
+                self.assertIn("근거 문구를 다시 달라고 하지 마세요", engine.calls[1]["question"])
+
+    def test_빈칸이_남았거나_기존_제안이_있으면_다시_시키지_않는다(self):
+        for answer in ("상태: 정보 필요\n질문: 없음\n초안: [확인 필요: 지속성]", "상태: 기존 제안 확인 필요\n질문: 없음"):
+            engine = FakeEngine(answer)
+            with self.subTest(answer=answer):
+                run_with(engine, req("DRAFT_REASON", document_version_id="5001"))
+                self.assertEqual(len(engine.calls), 1)
+
+    def test_재업로드한_버전의_보완은_앞_버전_소명을_맥락과_근거로_쓴다(self):
+        """QA-3(12/2): 화면 보완의 근거 원문에 기존 소명이 빠져, 새 사실만 준 보완이 나머지 갭 근거를 다시 묻고 멈췄다(0/3)."""
+        from evals.fake_be import FakeCellSure
+        case = {"versions": [
+            {"id": 5101, "status": "REJECTED", "gaps": [{"id": 1, "account": "A1000", "delta": -500, "rate": -0.1}],
+             "reasons": [{"content": "A사 계약 이연으로 감소했다. 일시적이다. 연간 계획 영향은 없다.", "gaps": [1]}]},
+            {"id": 5102, "status": "PENDING_REVIEW", "gaps": [{"id": 2, "account": "A1000", "delta": -500, "rate": -0.1}]}]}
+        fake = FakeEngine()
+        run_with(fake, req("REVISE_REASON", "B사 공문(SYN-1)으로 이연을 확인했어. 제출 준비해줘", document_version_id="5102"),
+                 api=FakeCellSure(case))
+
+        call = fake.calls[0]
+        self.assertIn("<이전_소명>", call["question"])
+        self.assertIn("A사 계약 이연", call["question"])
+        guard = call["tool_guards"]["propose_reason_submission"]
+        basis = [{"item": "cause", "quote": "B사 공문(SYN-1)으로 이연을 확인했어"},
+                 {"item": "persistence", "quote": "일시적이다"}, {"item": "plan_impact", "quote": "연간 계획 영향은 없다"}]
+        self.assertIsNone(guard({"basis": basis}))   # 지속성·계획 영향은 앞 버전 소명에서 인용
+
+    def test_붙여_넣을_근거_문장을_줄_단위로_준다(self):
+        """QA-1(12/2): 모델이 인용 어미를 다듬어('통보했어'→'통보했으며') 근거 검사에 막혔다. 원문을 문장 단위로 준다."""
+        fake = FakeEngine()
+        run_with(fake, req("DRAFT_REASON", "(1) A1000: 계약 이연으로 줄었어. 일시적이야.\n(2) A2000: 증설로 늘었어.",
+                           document_version_id="5001"))
+        question = fake.calls[0]["question"]
+        self.assertIn("<근거_문장>", question)
+        for line in ("S1: (1) A1000: 계약 이연으로 줄었어.", "S2: 일시적이야.", "S3: (2) A2000: 증설로 늘었어."):
+            self.assertIn(line, question)
+
+    def test_근거는_문장_번호로_받아_원문으로_바꿔_넣고_검사한다(self):
+        fake = FakeEngine()
+        run_with(fake, req("DRAFT_REASON", "원인은 A사 계약 이연이야. 일시적이야. 연간 계획 영향은 없어.", document_version_id="5001"))
+        guard = fake.calls[0]["tool_guards"]["propose_reason_submission"]
+        args = {"basis": [{"item": "cause", "quote": "S1"}, {"item": "persistence", "quote": "S2"},
+                          {"item": "plan_impact", "quote": "S3"}]}
+        self.assertIsNone(guard(args))
+        self.assertEqual([b["quote"] for b in args["basis"]], ["원인은 A사 계약 이연이야.", "일시적이야.", "연간 계획 영향은 없어."])
+        several = {"basis": [{"item": "cause", "quote": "S1, S2"}, {"item": "persistence", "quote": "S2"},
+                             {"item": "plan_impact", "quote": "S3"}]}
+        self.assertIsNone(guard(several))
+        self.assertEqual(len(several["basis"]), 4)
+        self.assertEqual(guard({"basis": [{"item": "cause", "quote": "S9"}, {"item": "persistence", "quote": "S2"},
+                                          {"item": "plan_impact", "quote": "S3"}]})["error"], "BASIS_NOT_FOUND")
 
     def test_근거_인용은_담당자_말과_이전_소명_이전_대화에서만_인정한다(self):
         fake = FakeEngine()
