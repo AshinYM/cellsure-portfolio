@@ -345,3 +345,13 @@
 - 해결방법 제안: Infra 제안은 `report_r_prime_builder.py`의 import 위치 이동. 그러나 R'는 `vector_store`의 승인 상태 상수·함수를 저장소 유무와 관계없이 쓰고, `audit/nature_auditor.py`도 `vector_store`를 맨 위에서 불러와 그 파일만 고쳐서는 해결되지 않음. chromadb를 실제로 쓰는 곳은 `ReasonVectorStore.__init__` 하나뿐이라 그 안으로 import를 옮기는 안을 택함
 - 실제 해결방법: `vector_store.py` 맨 위 `import chromadb`·`from chromadb.config import Settings`를 `ReasonVectorStore.__init__` 안으로 옮김. chromadb를 막은 하위 프로세스에서 네 모듈을 import하는 회귀 시험 1건 추가. requirements·Infra 파일 변경 없음
 - 검증 결과: 추가 시험은 수정 전 코드로 되돌리면 `ModuleNotFoundError`로 실패하고 수정 후 통과(변이 시험). chromadb를 막고 `tests/test_report_r_prime_builder.py`·`tests/qna`를 돌리면 351건 통과, 13건 실패(모두 Chroma 저장소를 직접 만드는 시험). 전체 `tests`는 1,605 passed. AX 이미지 빌드·실행은 하지 않음
+
+## 2026-12-02 · AI/Data3 · 원인 묶음 금액이 조직·계정 합계와 맞지 않음
+- 관련 ID: 인사이트 "변동 원인과 영향 조직" 화면 피드백(12/2)
+- 발생 현상: 원인 묶음 금액을 `abs(gap_amount)`로 더해 매출 증가와 비용 증가가 상쇄되지 않았고, 비용 증가가 + 로 나와 이익 영향과 부호가 반대였음. 묶음 결과에 조직·계정별 금액이 없어 화면이 원인→조직→계정 금액을 그릴 수 없었고, 원인 합계·조직 합계·영업이익 차이가 서로 맞지 않았음
+- 대상: `ai-data/analysis/reason_tagger_cluster.py`(`_summarize_group`·`cluster_reasons`·`run_tagging_and_clustering`), `ai-data/analysis/contracts.py`(`ClusterGroup`)
+- 목적: 원인 묶음별 이익 영향과 조직·계정 연결 금액을 합계가 맞게 내보내고, 임베딩 API가 없을 때도 묶을 수 있게 함
+- 원래 의도한 결과: 이익 영향(매출=실적−계획, 비용=계획−실적)으로 부호를 살려 합산하고, 원인 합계 = 조직 합계 = 계정 합계 = 소명된 칸 차이 합계가 됨
+- 해결방법 제안: 기존 `total_abs_gap`(리포트 R)은 유지하고, 기본값 있는 `profit_impact`·`links` 필드를 추가해 별도로 계산. 칸 갭은 칸당 1회만 세고 여러 묶음이 같은 칸을 쓰면 균등 분배(나머지는 첫 묶음)
+- 실제 해결방법: `ClusterLink` 계약과 `ClusterGroup.profit_impact`·`links`(기본값) 추가, `_cluster_links`로 연결 금액 계산. `run_tagging_and_clustering(use_embeddings=False)`이면 `primary_tag` 원-핫 벡터로 군집(임베딩·Chroma 호출 없음)
+- 검증 결과: 신규 `tests/test_cluster_links.py` 5건 RED 확인 후 통과. requirements.txt로 만든 가상환경에서 `python -m pytest tests -q` → 1610 passed. 합성 통신사 소명 11건 수동 실행에서 묶음 합계가 영업이익 차이와 일치했으나, 태그 원-핫 군집은 다른 원인을 같은 태그로 합치는 한계를 확인함
