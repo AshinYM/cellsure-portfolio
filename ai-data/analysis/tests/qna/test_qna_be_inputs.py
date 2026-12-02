@@ -545,6 +545,29 @@ def test_build_qna_request_skips_null_amounts_and_unmapped_grid_rows_fail_closed
     assert doc_accounts == ["판촉비"]
 
 
+def test_approved_reason_uses_plan_gap_not_previous_version_amount() -> None:
+    """승인본 소명 금액도 계획 대비 갭(/aggregates)을 쓴다. account_amounts.amount는 직전 승인본 대비 차액이라 쓰지 않는다."""
+    payload = _be_payload(include_data=True)
+    payload["gap_analysis_reasons"] = {
+        "success": True,
+        "data": [
+            {
+                **_MOCK_REASONS_RESPONSE["data"][0],
+                "account_amounts": [
+                    {"data_row_account_key": "판촉비", "amount": "-3000"},  # 직전 승인본 대비: 계획 대비(20,000)와 부호·크기 다름
+                    {"data_row_account_key": "상품매출", "amount": None},  # 첫 제출·계획 대비 전용 소명
+                ],
+            }
+        ],
+    }
+
+    _, kwargs = build_qna_request(payload, "2026년 9월 1사업부 판촉비 원인은?", [], "user-1")
+
+    gaps = {d.metadata.account_code: d.metadata.gap_amount for d in kwargs["explanations"]}
+    assert gaps == {"판촉비": 20_000, "상품매출": 120_000}
+    assert all(d.metadata.approval_status is ApprovalStatus.APPROVED for d in kwargs["explanations"])
+
+
 def test_build_qna_request_excludes_reason_when_latest_original_is_unsubmitted() -> None:
     """최신 ORIGINAL 개정이 미제출이면 본문·금액 개정 불일치를 막기 위해 그 소명 전체를 제외한다."""
     payload = _be_payload(include_data=True)
