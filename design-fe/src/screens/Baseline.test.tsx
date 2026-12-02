@@ -48,3 +48,15 @@ test('승인본이 있지만 격자를 가져오지 못하면 오류를 표시�
     grid.mockRestore()
   }
 })
+
+test('기준 버전 조회 헤더에 원본 엑셀 내려받기 주 행동이 있고 연간 전망 총액은 경고 톤을 쓰지 않는다', async () => {
+  const server = installMockServer()
+  renderApp('/baseline?ledger=led-a', 'u-p1', server)
+
+  await screen.findByText(/적용 중인 기준 버전/)
+  const download = screen.getByRole('button', { name: '원본 엑셀 내려받기' })
+  expect(download.className).toContain('primary')
+  const outlookCard = screen.getByRole('group', { name: '연간 전망(실적+추정)' })
+  expect(outlookCard.getAttribute('data-tone')).toBeNull()
+  expect(screen.getByRole('button', { name: '기준 버전 설명 보기' })).toBeTruthy()
+})

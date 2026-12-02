@@ -237,6 +237,10 @@ test('REASON_INCOMPLETE 뒤 소명을 붙인 칸은 빠진 칸 목록에서 사�
   renderApp(`/versions/${id}/gaps`, 'u-a1', server)
 
   fireEvent.click(await screen.findByRole('button', { name: '검토 요청' }))
+  const missingList = await screen.findByText('미소명 목록 보기')
+  expect(missingList.closest('details')?.hasAttribute('open')).toBe(false)
+  expect(missingList.closest('.inspector-sticky')).toBeNull()
+  fireEvent.click(missingList)
   const list = await screen.findByRole('list', { name: '소명이 안 붙은 칸' })
   const before = within(list).getAllByRole('button').length
   expect(screen.getByText(`선택 ${before}칸`)).toBeTruthy()

@@ -127,7 +127,7 @@ function useGridCursor(grid: VersionData['grid']) {
     setActive(address)
     setReveal((previous) => ({ address, nonce: (previous?.nonce ?? 0) + 1 }))
   }
-  return { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump }
+  return { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump, hasRequestedCell: params.has('cell') }
 }
 
 /** 이 버전에서 갈 수 있는 곳: 들어온 화면, 원장 계보, 원본 파일. */
@@ -176,7 +176,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   const { lineage, grid } = data
   const { version } = data.recognition
   const { state } = useLocation()
-  const { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump } = useGridCursor(grid)
+  const { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump, hasRequestedCell } = useGridCursor(grid)
   const [highlightedReasonId, setHighlightedReasonId] = useState<string | null>(null)
 
   const showGaps = tab === 'gaps'
@@ -189,10 +189,10 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   useEffect(() => {
     if (!showGaps || autoJumped.current) return
     autoJumped.current = true
-    if (active != null) return
+    if (active != null || hasRequestedCell) return
     const first = entries.find((entry) => !entry.removed && entry.reasonIds.length === 0) ?? entries.find((entry) => !entry.removed)
     if (first) jump(first.sheetId, first.address)
-  }, [showGaps, active, entries, jump])
+  }, [showGaps, active, hasRequestedCell, entries, jump])
 
   return (
     <Page
@@ -209,6 +209,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       <div className="split">
         <div className="pane">
           <Grid
+            collapsibleMeta
             label={`${lineage.ledger.ledger_name} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
             tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}
             cursor={{ active, onActive: setActive }} reveal={reveal}

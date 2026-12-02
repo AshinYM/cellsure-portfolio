@@ -1,5 +1,17 @@
 /* 업로드: 입력 62 · 안내 38 */
-.upload-layout { display: grid; max-width: 760px; gap: 16px; align-items: start; }
+.upload-layout { display: grid; grid-template-columns: minmax(0, 62fr) minmax(280px, 38fr); gap: 20px; align-items: start; }
+.upload-guide { display: grid; gap: 16px; }
+.upload-guide h2 { margin: 0; font-size: var(--fs-3); }
+.upload-guide h3 { margin: 0 0 8px; font-size: var(--fs-2); color: var(--ink); }
+.upload-guide-notes { padding-top: 14px; border-top: 1px solid var(--line); }
+.upload-guide-notes ul { display: grid; gap: 6px; margin: 0; padding: 0 0 0 18px; font-size: var(--fs-1); color: var(--ink-2); }
+.upload-guide-notes li { text-wrap: pretty; }
+@media (max-width: 960px) {
+  .upload-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 660px) {
+  .upload-layout .choice label { min-height: 36px; padding: 6px 4px; }
+}
 .field-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .field-head label { margin: 0; }
 .field-badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.3; }
