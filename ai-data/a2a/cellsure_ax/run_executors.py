@@ -3,7 +3,7 @@
   DRAFT_REASON·REVISE_REASON → 부서 Agent(소명 작성·수정)   소명 제출은 '제안'만, 담당자가 UI-16에서 확정
   REVIEW_REASONS             → 경영기획 Agent(소명 검토)    승인·반려는 '제안'만
   REVIEW_AGGREGATE           → 경영기획 Agent(집계 검토)    확정·보류는 '제안'만
-  ASK                        → 조회 대화(읽기 도구만)
+  ASK                        → 조회 대화(읽기 도구만). AX_ANALYSIS_QNA=on이면 경영기획 일반 질문은 분석 QnA(qna_bridge)
 
 Agent는 요청자의 권한으로만 BE를 부른다. 운영 MCP(사내 모드)는 토큰이 말하는 사람만 믿어 워커가 사람을 고를 수 없으므로,
 워커는 같은 프로세스 안에서 MCP 서버 객체에 붙고(네트워크로 열지 않는다) 요청자를 mcp_server.acting_as로 알린다.
@@ -15,7 +15,7 @@ Agent는 요청자의 권한으로만 BE를 부른다. 운영 MCP(사내 모드)
 
 import re
 
-from . import engine, mcp_server, planner_agent, tools as ax_tools
+from . import engine, mcp_server, planner_agent, qna_bridge, tools as ax_tools
 from .dept_agent import REVISER_TOOLS
 from .guardrails import check_claims, check_reason_basis, no_proposal_attempt, proposals as real_proposals, quoted_data
 from .step02_tool_loop import SYSTEM_PROMPT as ASK_PROMPT
@@ -177,5 +177,9 @@ async def execute(run, history=()):
     if kind == "REVIEW_AGGREGATE":
         return await _review_aggregate(run, history)
     if kind == "ASK":
-        return await _ask(run, history)
+        try:
+            answer = await qna_bridge.try_answer(run, history)
+        except qna_bridge.QnAInputRejected as error:
+            raise RunRejected("QNA_INPUT_UNAVAILABLE", str(error)) from None
+        return answer if answer is not None else await _ask(run, history)
     raise RunRejected("UNSUPPORTED_KIND", "지원하지 않는 실행 종류입니다.")
