@@ -99,11 +99,3 @@ test('안 읽은 알림이 없으면 모달이 뜨지 않는다', async () => {
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(screen.queryByRole('dialog', { name: /읽지 않은 알림/ })).toBeNull()
 })
-
-test('받은 알림 머리글에서 Ping 용어 툴팁을 열 수 있다', async () => {
-  renderApp('/inbox', 'u-a1')
-  await screen.findByRole('list', { name: '알림 방' })
-
-  fireEvent.click(screen.getByRole('button', { name: 'Ping 설명 보기' }))
-  expect(screen.getByRole('tooltip').textContent).toContain('소명 요청 알림')
-})

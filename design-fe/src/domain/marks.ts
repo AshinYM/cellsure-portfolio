@@ -1,6 +1,7 @@
 import type { Cell, DataRow, GapView, Grid, ParseIssue, ReasonView } from '../api/schema'
-import { GAP_KIND, REASON_KIND } from './codes'
-import type { CellMarks } from './grid'
+import { GAP_KIND, issueKindLabel, REASON_KIND } from './codes'
+import { formatAmount, formatDelta } from './format'
+import type { CellMarks, CellNote } from './grid'
 
 export interface GapEntry {
   address: string
@@ -76,14 +77,59 @@ export function gapEntries(grid: Grid, gapView: GapView | null, reasons: ReasonV
   return [...entries.values()]
 }
 
-/** 한 시트의 셀 표식. 색만이 아니라 무늬·글자 표식으로 그리도록 종류만 알려 준다. */
+function firstLine(text: string | undefined): string | undefined {
+  if (!text) return undefined
+  const line = text.split(/\r?\n/).map((part) => part.trim()).find(Boolean)
+  return line || undefined
+}
+
+function mergeNote(prev: CellNote | undefined, next: CellNote): CellNote {
+  return {
+    kinds: [...new Set([...(prev?.kinds ?? []), ...next.kinds])],
+    comparisons: [...(prev?.comparisons ?? []), ...next.comparisons],
+    reason: next.reason ?? prev?.reason,
+  }
+}
+
+function reasonPreview(reasonIds: readonly string[], reasonById: ReadonlyMap<string, ReasonView>): string | undefined {
+  const first = reasonIds.map((id) => reasonById.get(id)).find((view): view is ReasonView => view != null)
+  if (!first) return undefined
+  const { original, planning } = splitRevisions(first)
+  const line = firstLine(original?.reason_revision_content ?? planning?.reason_revision_content)
+  if (!line) return undefined
+  return reasonIds.length > 1 ? `${line} 외 ${reasonIds.length - 1}건` : line
+}
+
+function gapNote(entry: GapEntry, reasonById: ReadonlyMap<string, ReasonView>): CellNote {
+  const kinds = [entry.planDelta != null && '계획 대비 갭', entry.estimateDelta != null && '추정 변경 갭'].filter((v): v is string => Boolean(v))
+  const comparisons: string[] = []
+  if (entry.planDelta != null) {
+    comparisons.push(entry.planBase != null ? `계획 ${formatAmount(entry.planBase)} (${formatDelta(entry.planDelta)})` : `계획 대비 ${formatDelta(entry.planDelta)}`)
+  }
+  if (entry.estimateDelta != null) {
+    comparisons.push(entry.approvedBase != null ? `승인 추정 ${formatAmount(entry.approvedBase)} (${formatDelta(entry.estimateDelta)})` : `추정 변경 ${formatDelta(entry.estimateDelta)}`)
+  }
+  const reason = reasonPreview(entry.reasonIds, reasonById)
+  return reason ? { kinds, comparisons, reason } : { kinds, comparisons }
+}
+
+/** 한 시트의 셀 표식. 엑셀 조건부 서식 채우기 상태와 메모 상자 요약(갭 종류·비교 금액·소명 첫 줄)을 만든다. */
 export function buildMarks(sheetId: string, issues: ParseIssue[], entries: GapEntry[], reasons: ReasonView[], highlightedReasonId: string | null): Map<string, CellMarks> {
   const marks = new Map<string, CellMarks>()
-  const merge = (address: string, patch: CellMarks) => marks.set(address, { ...marks.get(address), ...patch })
+  const merge = (address: string, patch: CellMarks) => {
+    const prev = marks.get(address)
+    marks.set(address, { ...prev, ...patch, ...(patch.note ? { note: mergeNote(prev?.note, patch.note) } : {}) })
+  }
+  const reasonById = new Map(reasons.map((view) => [view.reason.gap_reason_id, view]))
   const cellCountByReason = new Map(reasons.map((view) => [view.reason.gap_reason_id, entries.filter((e) => e.reasonIds.includes(view.reason.gap_reason_id)).length]))
 
   for (const issue of issues) {
-    if (issue.version_sheet_id === sheetId && issue.parse_issue_source_range) merge(issue.parse_issue_source_range, { needsReview: true })
+    if (issue.version_sheet_id !== sheetId || !issue.parse_issue_source_range) continue
+    const detail = String((issue.parse_issue_detail as { message?: string } | null)?.message ?? '').trim()
+    merge(issue.parse_issue_source_range, {
+      needsReview: true,
+      note: { kinds: ['확인 필요'], comparisons: [detail || issueKindLabel(issue.parse_issue_issue_type)] },
+    })
   }
   for (const entry of entries.filter((e) => e.sheetId === sheetId)) {
     merge(entry.address, {
@@ -93,6 +139,7 @@ export function buildMarks(sheetId: string, issues: ParseIssue[], entries: GapEn
       // 셀 하나짜리 소명은 엑셀 메모처럼 모서리 표시를 한다.
       memo: entry.reasonIds.some((id) => cellCountByReason.get(id) === 1) || undefined,
       highlighted: (highlightedReasonId != null && entry.reasonIds.includes(highlightedReasonId)) || undefined,
+      note: gapNote(entry, reasonById),
     })
   }
   return marks

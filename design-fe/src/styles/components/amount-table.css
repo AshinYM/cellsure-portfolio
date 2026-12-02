@@ -11,9 +11,8 @@
   from { background-color: color-mix(in srgb, var(--sage) 68%, var(--brand)); }
 }
 .amount-table { box-shadow: none; max-height: 460px; }
-/* 경영기획 계정별 전사 추정 우측 열은 색 채움 대신 굵기와 크기로만 강조한다(G1-M02·R1 원칙 3) */
-.amount-table th.amount-focus { color: var(--ink); font-weight: 700; }
-.amount-table td.amount-focus { color: var(--ink); font-weight: 700; font-size: var(--fs-3); }
+.amount-table :is(th, td).amount-focus { background: var(--sage); color: var(--sage-ink); font-weight: 700; }
+.amount-table td.amount-focus { font-size: var(--fs-3); }
 .amount-table td.amount-focus small { display: inline; }
 .amount-table .data td { height: 44px; }
 .amount-table.variance-table a { display: grid; align-content: center; min-height: 44px; padding-block: 4px; }
@@ -30,12 +29,3 @@
 .submitted-controls .amount-period { margin-bottom: 0; }
 .submitted-amount { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .submitted-amount small { font-weight: 400; color: var(--muted); }
-/* 조직 홈 이번 회차 제출 금액: 같은 계정·구분의 다중 셀을 한 줄 합계로 접고 펼친다(G1-M02) */
-.submitted-group-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: 650; text-align: left; cursor: pointer; }
-.submitted-group-toggle:hover { color: var(--brand-strong); }
-.submitted-group-toggle svg { flex: none; color: var(--muted); transition: transform 140ms var(--ease); }
-.submitted-group-toggle[aria-expanded='true'] svg { transform: rotate(90deg); color: var(--brand-strong); }
-.submitted-group-count { font-size: var(--fs-1); font-weight: 500; color: var(--muted); white-space: nowrap; }
-.submitted-detail > * { background: var(--surface); color: var(--ink-2); }
-.submitted-detail th[scope='row'] { padding-left: 32px; font-weight: 450; color: var(--ink-2); }
-.submitted-detail:hover > * { background: var(--surface-2); }

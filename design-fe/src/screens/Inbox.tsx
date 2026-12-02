@@ -4,7 +4,7 @@ import { api } from '../api/endpoints'
 import { INBOX_KIND_LABEL, inboxLink, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxKind, type InboxRoom } from '../api/inbox'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
-import { Async, Empty, Page, TermTooltip } from '../components/ui'
+import { Async, Empty, Page } from '../components/ui'
 import { formatDateTime } from '../domain/format'
 
 const KIND_TONE: Record<InboxKind, string> = { PING: 'pending', REMINDER: 'muted', REJECTED: 'rejected' }
@@ -140,7 +140,7 @@ function InboxBody({ items }: { items: InboxItem[] }) {
 export function Inbox() {
   const state = useAsync(() => api.inbox(), [])
   return (
-    <Page title="받은 알림" purpose={<>내가 받은 Ping<TermTooltip term="Ping" />·리마인드·반려를 조직별로 모아 봅니다. 방을 열면 읽음으로 바뀝니다.</>}>
+    <Page title="받은 알림" purpose="내가 받은 Ping·리마인드·반려를 조직별로 모아 봅니다. 방을 열면 읽음으로 바뀝니다.">
       <Async state={state}>{(items) => <InboxBody items={items} />}</Async>
     </Page>
   )

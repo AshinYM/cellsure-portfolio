@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import type { GridCellView, GridModel } from '../domain/grid'
-import { Grid, type GridProps } from './Grid'
+import type { CellMarks, GridCellView, GridModel } from '../domain/grid'
+import { Grid, Legend, type GridProps } from './Grid'
 
 /** 엑셀 100% 기본 행 높이와 열 폭(px) */
 const ROW = 20
@@ -119,19 +119,125 @@ test('열 경계를 두 번 누르면 그 열의 가장 긴 내용에 맞춘다'
   expect(widthOf('B')).toBeGreaterThan(300)
 })
 
-test('표식(계·추·소)이 붙은 숫자 칸은 숫자가 잘리지 않게 그 열을 넓힌다', () => {
-  // Arrange: 원본 열 폭 93px인 B열의 B1에 갭 표식 셋과 금액
+test('표식이 붙은 숫자 칸도 원본 열 폭을 그대로 유지한다(widenForMarks 제거)', () => {
+  // Arrange: 원본 열 폭 93px인 B열의 B1에 갭 표식과 금액
   const model = makeGrid()
   const amount = { ...model.rows[0].cells[1], text: '433,231', numeric: true }
   const rows = [{ ...model.rows[0], cells: model.rows[0].cells.map((cell, index) => (index === 1 ? amount : cell)) }, ...model.rows.slice(1)]
-  const marks = new Map([['B1', { planGap: true, estimateGap: true, reasonLinked: true }]])
+  const marks = new Map<string, CellMarks>([['B1', { planGap: true, estimateGap: true, reasonLinked: true }]])
 
   // Act
   render(<Grid label="표식 격자" model={{ ...model, rows, columnWidths: { B: 93, C: 93 } }} marks={marks} tabs={{ sheets: [], activeId: '', onChange: vi.fn() }} cursor={{ active: null, onActive: vi.fn() }} />)
 
-  // Assert: 표식 넷(◆ 자리 포함)과 7글자 금액이 들어갈 폭, 표식 없는 열은 원본 폭
-  expect(widthOf('B')).toBeGreaterThanOrEqual(4 * 20 + 7 * 8)
+  // Assert: 글자 표식이 사라졌으므로 원본 열 폭 그대로 유지한다
+  expect(widthOf('B')).toBe(93)
   expect(widthOf('C')).toBe(93)
+})
+
+test('격자 칸은 글자 표식(계·추·!·소·◆) 없이 채우기·테두리 클래스와 접근성 라벨로 상태를 구분한다', () => {
+  // Arrange: B1=미소명 갭(빨강), C1=소명 연결(초록)+고른 소명(테두리), D1=확인 필요(노랑)
+  const model = makeGrid()
+  const row0 = {
+    ...model.rows[0],
+    cells: model.rows[0].cells.map((cell, index) => {
+      if (index === 1) return { ...cell, text: '120', numeric: true }
+      if (index === 2) return { ...cell, text: '260', numeric: true }
+      if (index === 3) return { ...cell, text: '3O', numeric: false }
+      return cell
+    }),
+  }
+  const marks = new Map<string, CellMarks>([
+    ['B1', { planGap: true }],
+    ['C1', { planGap: true, estimateGap: true, reasonLinked: true, highlighted: true }],
+    ['D1', { needsReview: true }],
+  ])
+
+  // Act
+  render(<Grid label="색 규칙 격자" model={{ ...model, rows: [row0, ...model.rows.slice(1)] }} marks={marks} tabs={{ sheets: [], activeId: '', onChange: vi.fn() }} cursor={{ active: null, onActive: vi.fn() }} />)
+
+  // Assert: 글자 표식 없음 + 색/테두리 전환 클래스 + 화면낭독기 문구 유지
+  const redCell = screen.getByRole('gridcell', { name: /^B1 / })
+  expect(redCell.textContent).toBe('120')
+  expect(redCell.classList.contains('plan')).toBe(true)
+  expect(redCell.classList.contains('linked')).toBe(false)
+  expect(redCell.getAttribute('aria-label')).toContain('계획 대비 갭')
+
+  const greenCell = screen.getByRole('gridcell', { name: /^C1 / })
+  expect(greenCell.textContent).toBe('260')
+  expect(greenCell.classList.contains('plan')).toBe(true)
+  expect(greenCell.classList.contains('est')).toBe(true)
+  expect(greenCell.classList.contains('linked')).toBe(true)
+  expect(greenCell.classList.contains('hl')).toBe(true)
+  expect(greenCell.getAttribute('aria-label')).toContain('계획 대비 갭, 추정 변경 갭, 소명 연결, 고른 소명의 셀')
+
+  const yellowCell = screen.getByRole('gridcell', { name: /^D1 / })
+  expect(yellowCell.textContent).toBe('3O')
+  expect(yellowCell.classList.contains('check')).toBe(true)
+  expect(yellowCell.getAttribute('aria-label')).toContain('확인 필요')
+})
+
+test('표식 있는 칸에 마우스를 올리거나 키보드로 머물면 엑셀 메모 상자에 갭 종류·비교 금액·소명 첫 줄을 보인다', () => {
+  const model = makeGrid()
+  const row0 = {
+    ...model.rows[0],
+    cells: model.rows[0].cells.map((cell, index) => (index === 1 ? { ...cell, text: '120', numeric: true } : cell)),
+  }
+  const marks = new Map<string, CellMarks>([
+    ['B1', {
+      planGap: true,
+      estimateGap: true,
+      reasonLinked: true,
+      note: {
+        kinds: ['계획 대비 갭', '추정 변경 갭'],
+        comparisons: ['계획 100 (+20)', '승인 추정 110 (+10)'],
+        reason: '신규 파트너 계약 증가',
+      },
+    }],
+  ])
+
+  render(<Grid label="메모 격자" model={{ ...model, rows: [row0, ...model.rows.slice(1)] }} marks={marks} tabs={{ sheets: [], activeId: '', onChange: vi.fn() }} cursor={{ active: null, onActive: vi.fn() }} />)
+
+  // 표식 없는 칸은 메모 상자가 뜨지 않는다
+  fireEvent.mouseEnter(screen.getByRole('gridcell', { name: /^C1 / }))
+  expect(screen.queryByRole('tooltip')).toBeNull()
+
+  // 마우스 올림 → 메모 상자 표시
+  const gapCell = screen.getByRole('gridcell', { name: /^B1 / })
+  fireEvent.mouseEnter(gapCell)
+  const tip = screen.getByRole('tooltip')
+  expect(tip.textContent).toContain('계획 대비 갭')
+  expect(tip.textContent).toContain('추정 변경 갭')
+  expect(tip.textContent).toContain('계획 100 (+20)')
+  expect(tip.textContent).toContain('승인 추정 110 (+10)')
+  expect(tip.textContent).toContain('신규 파트너 계약 증가')
+
+  // 마우스 떠남 → 닫힘
+  fireEvent.mouseLeave(gapCell)
+  expect(screen.queryByRole('tooltip')).toBeNull()
+
+  // 키보드 포커스 → 메모 상자 표시, Escape로 닫힘
+  fireEvent.focus(gapCell)
+  expect(screen.getByRole('tooltip').textContent).toContain('신규 파트너 계약 증가')
+  fireEvent.keyDown(gapCell, { key: 'Escape' })
+  expect(screen.queryByRole('tooltip')).toBeNull()
+})
+
+test('범례는 글자 표식(계·추·!·소) 없이 엑셀 채우기 색과 테두리로 설명한다', () => {
+  render(<Legend items={['plan', 'estimate', 'linked', 'check']} />)
+  const legend = screen.getByRole('list', { name: '격자 표식' })
+  const text = legend.textContent ?? ''
+
+  expect(text).toContain('계획 대비')
+  expect(text).toContain('추정 변경')
+  expect(text).toContain('소명 연결')
+  expect(text).toContain('확인 필요')
+  expect(text).not.toContain('빗금')
+  expect(text).not.toContain('점 무늬')
+  expect(text).not.toContain('점선')
+  expect(within(legend).queryByText('계')).toBeNull()
+  expect(within(legend).queryByText('추')).toBeNull()
+  expect(within(legend).queryByText('!')).toBeNull()
+  expect(within(legend).queryByText('소')).toBeNull()
 })
 
 test('collapsibleMeta가 켜지면 보조 메타 열을 기본 접고 버튼으로 펼치거나 접힌 셀 이동 시 자동으로 펼친다', () => {

@@ -55,7 +55,7 @@ table.contingency-table td.wrap { min-width: 140px; }
 /* 연결 합산 첫 열 고정 + 1440px 단일연도 1~12월 절단 방지(G-34 · G1-H02) */
 .consolidated-wrap { overflow-x: auto; scrollbar-gutter: stable; }
 table.data.consolidated-table { font-size: 13px; }
-table.consolidated-table :is(th, td) { padding: 4px; font-variant-numeric: tabular-nums; }
+table.consolidated-table :is(th, td) { padding: 4px 3px; font-variant-numeric: tabular-nums; }
 table.consolidated-table th:first-child { position: sticky; left: 0; z-index: 2; padding-inline: 8px; background: var(--card); border-right: 1px solid var(--line); }
 .consolidated-table thead th:first-child { z-index: 3; background: var(--surface); }
 .consolidated-table tr.total th:first-child { background: var(--surface); }

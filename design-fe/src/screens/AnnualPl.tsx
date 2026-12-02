@@ -2,7 +2,7 @@ import { api } from '../api/endpoints'
 import { useAsync } from '../app/hooks'
 import { Stat, Stats, WaterfallChart } from '../components/viz'
 import { annualPl, plBridge, type PlLine } from '../domain/annualPl'
-import { deltaSentiment, formatAmount, formatDelta } from '../domain/format'
+import { deltaSentiment, formatAmount, formatDelta, keepTogether } from '../domain/format'
 
 const BRIDGE_LABELS = ['연간 매출', '영업비용', '연간 영업이익']
 
@@ -11,11 +11,10 @@ function PlStat({ label, line, costLike = false }: { label: string; line: PlLine
   const sentiment = deltaSentiment(line.gap, costLike ? 'cost' : 'revenue')
   // 총액 본체는 기본색(--ink)으로 두고, 하단 계획 대비 증감에만 계정별 의미색을 쓴다(G1-H03·R1 원칙 3).
   const note = gap ? (
-    <span className="annual-pl-note">
-      <span className={`annual-pl-chunk delta-${sentiment}`}>계획 대비 {gap}</span>
-      <span aria-hidden="true">·</span>
-      <span className="annual-pl-chunk">계획 {formatAmount(line.plan)}</span>
-    </span>
+    <>
+      <span className={`delta-${sentiment}`}>{keepTogether(`계획 대비 ${gap}`)}</span>
+      {' · '}{keepTogether(`계획 ${formatAmount(line.plan)}`)}
+    </>
   ) : '계획과 견줄 값 없음'
   // 단위는 카드 머리글(전사 연결 · 실적 + 남은 달 추정 · 천원)에 1회만 적고 큰 숫자는 잘림 없이 표시한다(Neon G-04·05).
   return <Stat label={label} value={formatAmount(line.outlook)} note={note} />

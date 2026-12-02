@@ -577,14 +577,38 @@ test('갭 셀을 고르면 계획 값과 고정 승인본 값을 이 버전 값 
   expect(cellBar()).not.toContain('고정 승인')
 })
 
-test('고른 소명의 셀은 색과 함께 ◆ 표식으로도 구분한다', async () => {
+test('고른 소명의 셀은 글자 표식(◆) 대신 테두리 강조(hl)와 접근성 라벨로 구분한다', async () => {
   const server = installMockServer()
   renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
 
   fireEvent.click(await screen.findByRole('button', { name: /수수료율 변경/ }))
 
-  expect(cell('F2').textContent).toContain('◆')
-  expect(cell('E1').textContent).not.toContain('◆')
+  expect(cell('F2').classList.contains('hl')).toBe(true)
+  expect(cell('F2').classList.contains('linked')).toBe(true)
+  expect(cell('F2').textContent).not.toContain('◆')
+  expect(cell('F2').textContent).not.toContain('소')
+  expect(cell('E1').classList.contains('hl')).toBe(false)
+})
+
+test('갭 칸에 마우스를 올리면 엑셀 메모 상자에 갭 종류·비교 금액·소명 첫 줄을 보인다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
+  await screen.findByText(/가운데/)
+
+  // 미소명 갭(계획 대비 + 추정 변경)
+  fireEvent.mouseEnter(cell('E1'))
+  const unexplained = screen.getByRole('tooltip')
+  expect(unexplained.textContent).toContain('계획 대비 갭')
+  expect(unexplained.textContent).toContain('추정 변경 갭')
+  expect(unexplained.textContent).toContain('계획 100')
+  expect(unexplained.textContent).toContain('+20')
+
+  // 소명이 연결된 갭
+  fireEvent.mouseEnter(cell('F2'))
+  const explained = screen.getByRole('tooltip')
+  expect(explained.textContent).toContain('계획 대비 갭')
+  expect(explained.textContent).toContain('계획 200')
+  expect(explained.textContent).toContain('수수료율 변경')
 })
 
 test('탭을 바꿔도 보던 셀과 시트가 유지된다', async () => {

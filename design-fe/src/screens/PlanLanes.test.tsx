@@ -115,8 +115,8 @@ test('사용자 관리는 기본 선택, 검색·역할 필터, 활성 배지를
   renderApp('/users')
   await screen.findByRole('button', { name: '신규 사용자1' })
 
-  // 역할 미지정 사용자가 기본 선택되어 우측 편집 폼이 바로 보인다.
-  expect(screen.getByRole('button', { name: '역할·조직 저장' })).toBeTruthy()
+  // 이름을 누르기 전에는 권한 지정 상자가 열려 있지 않다.
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByLabelText('사용자 검색')).toBeTruthy()
 
   const filterGroup = screen.getByRole('group', { name: '역할 필터' })
