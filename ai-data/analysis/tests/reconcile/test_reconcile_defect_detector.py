@@ -194,6 +194,12 @@ def test_기본_경량_모델과_account_name_및_최대_길이_절단을_검증
                 "is_vague_cause": False,
                 "reasoning": "정상",
             },
+            {
+                "evidence_quote": "정상 소명",
+                "is_tautology": False,
+                "is_vague_cause": False,
+                "reasoning": "정상",
+            },
         ],
         captured=captured,
     )
@@ -206,8 +212,9 @@ def test_기본_경량_모델과_account_name_및_최대_길이_절단을_검증
 
     llm.call_structured = _spy_call_structured  # type: ignore[method-assign]
 
+    llm.llm_model = "ax-default"
     detect_logic_defects("물류비 증가로 매출원가가 증가했습니다.", llm, account_name="  매출원가  ")
-    assert seen_models[0] == DEFAULT_DEFECT_MODEL
+    assert seen_models[0] == "ax-default"
     assert "계정명: 매출원가\n" in captured[0]["prompt"]
     assert captured[0]["system_prompt"] == SYSTEM_PROMPT
     assert captured[0]["schema"] is DefectJudgment
@@ -217,6 +224,10 @@ def test_기본_경량_모델과_account_name_및_최대_길이_절단을_검증
     assert seen_models[1] == "gpt-4o"
     assert "계정명:" not in captured[1]["prompt"].split("---")[-1]
     assert "꼬리표식" not in captured[1]["prompt"]
+
+    llm.llm_model = ""
+    detect_logic_defects("정상 소명", llm)
+    assert seen_models[2] == DEFAULT_DEFECT_MODEL
 
 
 def test_잘못된_인자_타입과_LLMBudgetExceeded_전파를_검증한다() -> None:
