@@ -642,9 +642,14 @@ test('갭·소명 목록에서 화면 밖 셀을 고르면 가로·세로 모두
   const eIndex = 4 // A(0), B(1), C(2), D(3), E(4), F(5)
   const eLeft = widths.slice(1, eIndex + 1).reduce((sum, w) => sum + w, 0)
   const eWidth = widths[eIndex + 1]
+  // 틀 고정된 앞쪽 글자 열은 가로 스크롤에도 남으므로 보이는 영역과 스크롤 위치에서 뺀다.
+  const frozenCount = grid.querySelectorAll('thead tr:first-child th.frozen').length
+  const frozenWidth = widths.slice(1, frozenCount + 1).reduce((sum, w) => sum + w, 0)
+  expect(frozenCount).toBeLessThan(eIndex)
 
-  Object.defineProperty(scroller, 'clientWidth', { value: 300, configurable: true })
-  Object.defineProperty(scroller, 'clientHeight', { value: 140, configurable: true })
+  Object.defineProperty(scroller, 'clientWidth', { value: 600, configurable: true })
+  // 엑셀 행 높이(20px) 기준으로 고른 셀이 창 아래로 벗어나는 높이
+  Object.defineProperty(scroller, 'clientHeight', { value: 100, configurable: true })
   scroller.scrollLeft = 0
   scroller.scrollTop = 0
 
@@ -652,16 +657,16 @@ test('갭·소명 목록에서 화면 밖 셀을 고르면 가로·세로 모두
   const gapSection = screen.getByRole('heading', { name: /^갭 셀/ }).closest('section')!
   fireEvent.click(within(gapSection).getByRole('button', { name: /^F3/ }))
 
-  const visibleWidth = 300 - stickyWidth
+  const visibleWidth = 600 - stickyWidth - frozenWidth
   const fLeft = eLeft + eWidth
   const fWidth = widths[6]
   expect(scroller.scrollLeft).toBeGreaterThan(0)
-  expect(fLeft).toBeGreaterThanOrEqual(scroller.scrollLeft)
-  expect(fLeft + fWidth).toBeLessThanOrEqual(scroller.scrollLeft + visibleWidth)
+  expect(fLeft - frozenWidth).toBeGreaterThanOrEqual(scroller.scrollLeft)
+  expect(fLeft + fWidth - frozenWidth).toBeLessThanOrEqual(scroller.scrollLeft + visibleWidth)
   expect(scroller.scrollTop).toBeGreaterThan(0)
 
   // 이미 가로·세로 모두 완전히 보이는 셀(E3)을 고르면 현재 스크롤 위치를 바꾸지 않는다.
-  const keptLeft = eLeft - 12
+  const keptLeft = eLeft - frozenWidth - 12
   const keptTop = scroller.scrollTop
   scroller.scrollLeft = keptLeft
   fireEvent.click(within(gapSection).getByRole('button', { name: /^E3/ }))
@@ -679,22 +684,126 @@ test('고정 행 머리글에 가려진 셀 선택과 방향키 이동에서도 
   const stickyWidth = widths[0]
   const eLeft = widths.slice(1, 5).reduce((sum, w) => sum + w, 0)
   const eWidth = widths[5]
+  // 틀 고정된 앞쪽 글자 열은 늘 보이므로 스크롤 좌표와 보이는 너비에서 뺀다.
+  const frozenCount = grid.querySelectorAll('thead tr:first-child th.frozen').length
+  const frozenWidth = widths.slice(1, frozenCount + 1).reduce((sum, w) => sum + w, 0)
+  const viewportWidth = 600
+  const centered = eLeft - frozenWidth - (viewportWidth - stickyWidth - frozenWidth - eWidth) / 2
 
-  Object.defineProperty(scroller, 'clientWidth', { value: 300, configurable: true })
+  Object.defineProperty(scroller, 'clientWidth', { value: viewportWidth, configurable: true })
   // 표 전체 좌표(stickyWidth + eLeft)보다는 작지만, 고정 열(44px) 뒤로 왼쪽 일부가 가려진 위치
-  scroller.scrollLeft = eLeft + 20
+  scroller.scrollLeft = eLeft - frozenWidth + 20
 
   // 소명 목록을 눌러 연결 셀(E1)로 이동하면 고정 열에 가려지지 않도록 왼쪽으로 당겨 가운데에 둔다.
   fireEvent.click(screen.getByRole('button', { name: /외주 일정 앞당김/ }))
-  expect(scroller.scrollLeft).toBeLessThanOrEqual(eLeft)
-  expect(scroller.scrollLeft).toBeCloseTo(eLeft - (300 - stickyWidth - eWidth) / 2, 0)
+  expect(scroller.scrollLeft).toBeLessThanOrEqual(eLeft - frozenWidth)
+  expect(scroller.scrollLeft).toBeCloseTo(centered, 0)
 
   // 다시 왼쪽 끝으로 두고 방향키(ArrowRight)로 화면 밖 열(E1)에 들어가도 가로 스크롤이 따라간다.
-  const focus = vi.spyOn(cell('E1'), 'focus')
+  // 600px 화면에서는 E1이 처음부터 보이므로 그 다음 열(F1)로 옮겨 화면 밖 칸을 따라가는지 본다.
+  const fWidth = widths[6]
+  const fCentered = eLeft + eWidth - frozenWidth - (viewportWidth - stickyWidth - frozenWidth - fWidth) / 2
+  const focus = vi.spyOn(cell('F1'), 'focus')
   scroller.scrollLeft = 0
-  fireEvent.mouseDown(cell('D1'))
-  fireEvent.keyDown(cell('D1'), { key: 'ArrowRight' })
-  expect(scroller.scrollLeft).toBeCloseTo(eLeft - (300 - stickyWidth - eWidth) / 2, 0)
+  fireEvent.mouseDown(cell('E1'))
+  fireEvent.keyDown(cell('E1'), { key: 'ArrowRight' })
+  expect(scroller.scrollLeft).toBeCloseTo(fCentered, 0)
   expect(focus).toHaveBeenCalledWith({ preventScroll: true })
-  expect(document.activeElement?.getAttribute('data-address')).toBe('E1')
+  expect(document.activeElement?.getAttribute('data-address')).toBe('F1')
+})
+
+test('소명 저장 직후 최신 개정으로 검토를 요청하고 수락 뒤 화면을 갱신하는 동안 중복 요청을 막는다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  const originalRequest = api.requestReview
+  const request = vi.spyOn(api, 'requestReview')
+  renderApp(`/versions/${id}/gaps`, 'u-a1', server)
+  await screen.findByText(/가운데/)
+
+  // 마지막 소명을 저장한 직후 reload 응답이 늦더라도, 검토 요청은 최신 reasons를 새로 읽어 보낸다.
+  let releaseReload!: () => void
+  let releaseSubmitted!: () => void
+  const originalRecognition = api.recognition
+  const recognitionSpy = vi.spyOn(api, 'recognition')
+  fireEvent.mouseDown(cell('E3'))
+  fireEvent.mouseEnter(cell('F3'))
+  fireEvent.mouseUp(window)
+  fireEvent.change(screen.getByLabelText('소명'), { target: { value: '저장 직후 즉시 요청' } })
+  // saveReason 이후 reload()의 첫 호출(recognition)을 지연시킨다.
+  recognitionSpy.mockImplementationOnce(() => new Promise((resolve) => {
+    releaseReload = () => { void originalRecognition(id).then(resolve) }
+  }))
+  fireEvent.click(screen.getByRole('button', { name: '소명 저장(셀 연결)' }))
+  expect(await screen.findByText('소명을 저장하고 2칸에 연결했습니다.')).toBeTruthy()
+
+  // reload 완료 전이라도 검토 요청을 누르면 최신 소명 목록을 서버에서 읽어 409 없이 성공한다.
+  request.mockImplementationOnce(async (id, input) => {
+    const result = await originalRequest(id, input)
+    recognitionSpy.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseSubmitted = () => { void originalRecognition(id).then(resolve) }
+    }))
+    return result
+  })
+  fireEvent.click(screen.getByRole('button', { name: '검토 요청' }))
+  await screen.findByText('검토를 요청했습니다. 제출 현황에서 진행 상태를 볼 수 있습니다.')
+  const sentIds = request.mock.calls[0][1].reason_revision_ids
+  const serverReasons = await api.reasons(id)
+  expect(sentIds).toHaveLength(serverReasons.length)
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: /검토 요청|제출 상태 갱신/ })
+  expect(button.disabled).toBe(true)
+  fireEvent.click(button)
+  expect(request).toHaveBeenCalledTimes(1)
+  releaseReload()
+  releaseSubmitted()
+  await screen.findByText(/검토 요청 완료/)
+})
+
+test('소명이 한 칸도 없으면 검토 요청을 비활성화하고 미소명 칸 수와 이동 단추를 안내한다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  server.db.reasons = server.db.reasons.filter((r) => r.document_version_id !== id)
+  server.db.links = []
+  renderApp(`/versions/${id}/gaps`, 'u-a1', server)
+
+  const button = await screen.findByRole<HTMLButtonElement>('button', { name: '검토 요청' })
+  expect(button.disabled).toBe(true)
+  expect(screen.getByText(/미소명 4칸/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '미소명 칸으로 이동' }))
+  expect(screen.getByText('선택 1칸')).toBeTruthy()
+})
+
+test('검토·승인과 갭·소명 화면은 첫 진입 시 첫 미소명 갭으로 자동 이동하고 판단·작성 영역을 목록 위에 둔다', async () => {
+  const server = installMockServer()
+  const id = submitted(server, versionId(server, 'led-a', 3))
+  renderApp(`/versions/${id}/gaps`, 'u-p1', server)
+
+  // 첫 미소명 갭(E3)으로 자동 이동한다.
+  await waitFor(() => expect(cellBar()).toContain('E3'))
+  // 두 기준 중복 안내와 비교 기준 버전이 요약에 포함된다.
+  expect(screen.getByText(/두 기준은 같은 칸에 중복 집계될 수 있음/)).toBeTruthy()
+  // 판단 영역이 갭 셀 목록보다 앞에 온다.
+  const decisionHeading = screen.getByRole('heading', { name: /^판단/ })
+  const gapHeading = screen.getByRole('heading', { name: /^갭 셀/ })
+  expect(decisionHeading.compareDocumentPosition(gapHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test.each([
+  [0, null, false, '산출 불가'],
+  [2064, '0.0000', true, '산출 불가(데이터 확인 필요)'],
+  [2064, '0.0000', false, '0.0%'],
+] as const)('인식률 후보 %i칸, 비율 %s, 미등록 조직 여부 %s의 결과는 %s다', async (candidateCount, rate, missingOrganization, expected) => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  localStorage.setItem(MOCK_USER_KEY, 'u-a1')
+  const recognition = await api.recognition(id)
+  vi.spyOn(api, 'recognition').mockResolvedValue({
+    ...recognition,
+    parse_run: { ...recognition.parse_run, parse_run_candidate_cell_count: candidateCount, parse_run_recognized_cell_count: 0 },
+    recognition_rate: rate,
+    issues: missingOrganization ? [{ ...recognition.issues[0], parse_issue_issue_type: 'ORGANIZATION_NOT_FOUND' }] : recognition.issues,
+  })
+  renderApp(`/versions/${id}/recognition`, 'u-a1', server)
+
+  expect(await screen.findByText(expected)).toBeTruthy()
+  if (candidateCount > 0) expect(screen.getByText(/확정 0 \/ 후보 2,064칸/)).toBeTruthy()
 })

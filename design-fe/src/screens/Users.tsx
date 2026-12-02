@@ -11,26 +11,42 @@ type Draft = { organizationId: string; responsibility: string; active: boolean; 
 const ROLES = [ROLE.ORG, ROLE.PLANNING]
 const LEGEND_STYLE = { padding: 0, marginBottom: 4, fontSize: 12, fontWeight: 600 }
 const FIELDSET_STYLE = { border: 0, padding: 0, margin: '0 0 14px' }
+/** 12/1 PM 결정: 정은 조직마다 필수이고 바꿀 때까지 이어 맡는다. 부는 권한을 더 주는 자리라 필수가 아니다(서버가 정 0명 변경을 409로 막는다). */
+const RESPONSIBILITY_RULE = '정은 조직마다 꼭 한 명 이상 있어야 합니다. 바꿀 때는 새 정을 먼저 지정한 뒤 기존 정을 해제합니다. 부는 없어도 됩니다.'
 
 function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selectedId: string; onSelect: (userId: string) => void }) {
   const { orgName } = useSession()
   const waitingForRole = ({ user }: Identity) => user.app_user_role === ROLE.NONE
-  const orderedUsers = users.toSorted((a, b) => Number(waitingForRole(b)) - Number(waitingForRole(a)))
   const assignments = (identity: Identity) => identity.memberships.filter((m) => m.organization_member_active).map((m) => `${orgName(m.organization_id)} (${label(m.organization_member_responsibility)})`).join(', ')
+  if (users.length === 0) return <div className="panel"><Empty title="조건에 맞는 사용자가 없습니다" /></div>
   return (
     <div className="table-wrap">
       <table className="data users-table">
         <thead><tr><th>표시명</th><th>이메일</th><th>역할</th><th>담당 조직</th><th>활성</th></tr></thead>
         <tbody>
-          {orderedUsers.map((identity) => (
-            <tr key={identity.user.app_user_id} className={waitingForRole(identity) ? 'attention' : undefined}>
-              <th scope="row"><button type="button" className="btn quiet" aria-pressed={identity.user.app_user_id === selectedId} onClick={() => onSelect(identity.user.app_user_id)}>{identity.user.app_user_display_name}</button></th>
-              <td className="muted">{identity.user.app_user_email}</td>
-              <td>{label(identity.user.app_user_role)}</td>
-              <td>{assignments(identity) || '—'}</td>
-              <td>{identity.user.app_user_active ? '활성' : '비활성'}</td>
-            </tr>
-          ))}
+          {users.map((identity) => {
+            const picked = identity.user.app_user_id === selectedId
+            const classes = [waitingForRole(identity) ? 'attention' : '', picked ? 'picked' : ''].filter(Boolean).join(' ') || undefined
+            return (
+              <tr key={identity.user.app_user_id} className={classes}>
+                <th scope="row" className="cell-btn">
+                  <button
+                    type="button"
+                    className="user-pick-btn"
+                    aria-label={identity.user.app_user_display_name}
+                    aria-pressed={picked}
+                    onClick={() => onSelect(identity.user.app_user_id)}
+                  >
+                    <span>{identity.user.app_user_display_name}</span>
+                  </button>
+                </th>
+                <td className="muted" data-label="이메일">{identity.user.app_user_email}</td>
+                <td data-label="역할">{label(identity.user.app_user_role)}</td>
+                <td data-label="담당 조직">{assignments(identity) || '—'}</td>
+                <td data-label="활성">{identity.user.app_user_active ? <span className="tag ok">활성</span> : <span className="tag">비활성</span>}</td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>
@@ -38,7 +54,7 @@ function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selecte
 }
 
 /** 담당 조직 추가·해제와 책임 정·부. 해제한 배정은 지우지 않고 비활성으로 보낸다(API-AUTH-05). */
-function OrgAssignments({ drafts, onChange }: { drafts: Draft[]; onChange: (next: Draft[]) => void }) {
+function OrgAssignments({ drafts, onChange, isLocked }: { drafts: Draft[]; onChange: (next: Draft[]) => void; isLocked: boolean }) {
   const { organizations, orgName } = useSession()
   const active = drafts.filter((d) => d.active)
   const addable = organizations.filter((o) => !active.some((d) => d.organizationId === o.organization_id))
@@ -51,8 +67,11 @@ function OrgAssignments({ drafts, onChange }: { drafts: Draft[]; onChange: (next
     setAdding('')
   }
   return (
-    <fieldset className="field" style={FIELDSET_STYLE}>
+    <fieldset className="field" style={FIELDSET_STYLE} disabled={isLocked}>
       <legend className="label" style={LEGEND_STYLE}>담당 조직</legend>
+      {isLocked
+        ? <p className="hint">경영기획은 전체 조직을 보므로 담당 조직을 지정하지 않습니다.</p>
+        : <p className="hint">{RESPONSIBILITY_RULE}</p>}
       {active.length === 0 && <p className="muted">지정된 조직이 없습니다.</p>}
       {active.map((draft) => (
         <div key={draft.organizationId} className="row-actions" style={{ marginBottom: 6 }}>
@@ -103,7 +122,7 @@ function AssignmentForm({ identity, reload }: { identity: Identity; reload: () =
         </div>
         <span className="hint">경영기획은 전체 조직을 봅니다. 조직 담당자는 담당 조직의 자료만 봅니다.</span>
       </fieldset>
-      <OrgAssignments drafts={drafts} onChange={setDrafts} />
+      <OrgAssignments drafts={drafts} onChange={setDrafts} isLocked={role === ROLE.PLANNING} />
       {save.error && <p className="form-error" role="alert">{save.error}</p>}
       <button type="submit" className="btn primary" disabled={save.busy || !ROLES.some((value) => value === role)}>{save.busy ? '저장하는 중…' : '역할·조직 저장'}</button>
     </form>
@@ -142,6 +161,8 @@ function UserDeletion({ user, onDeleted }: { user: User; onDeleted: () => void }
 export function Users() {
   const state = useAsync(() => api.users(), [])
   const [selectedId, setSelectedId] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
+  const [search, setSearch] = useState('')
   const onDeleted = (userId: string) => {
     setSelectedId((current) => current === userId ? '' : current)
     state.reload()
@@ -151,17 +172,46 @@ export function Users() {
       <Async state={state}>
         {(users) => {
           if (users.length === 0) return <Empty title="가입한 사용자가 없습니다" />
-          const waiting = users.filter((u) => u.user.app_user_role === ROLE.NONE).length
-          const selected = users.find((u) => u.user.app_user_id === selectedId)
+          const waitingForRole = ({ user }: Identity) => user.app_user_role === ROLE.NONE
+          const orderedUsers = users.toSorted((a, b) => Number(waitingForRole(b)) - Number(waitingForRole(a)))
+          const waiting = orderedUsers.filter(waitingForRole).length
+          const keyword = search.trim().toLowerCase()
+          const filtered = orderedUsers.filter(({ user }) => {
+            if (roleFilter && user.app_user_role !== roleFilter) return false
+            if (!keyword) return true
+            return user.app_user_display_name.toLowerCase().includes(keyword) || user.app_user_email.toLowerCase().includes(keyword)
+          })
+          const activeId = selectedId && filtered.some((u) => u.user.app_user_id === selectedId)
+            ? selectedId
+            : (filtered[0]?.user.app_user_id ?? '')
+          const selected = filtered.find((u) => u.user.app_user_id === activeId)
+          const filterOptions = [
+            { code: '', text: '전체', count: orderedUsers.length },
+            { code: ROLE.NONE, text: '역할 대기', count: waiting },
+            { code: ROLE.PLANNING, text: '경영기획', count: orderedUsers.filter((u) => u.user.app_user_role === ROLE.PLANNING).length },
+            { code: ROLE.ORG, text: '조직 담당자', count: orderedUsers.filter((u) => u.user.app_user_role === ROLE.ORG).length },
+          ]
           return (
             <>
-              <p className="lede" style={{ marginBottom: 16 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'} 이름을 누르면 상세 영역에서 고칩니다.</p>
+              <p className="lede" style={{ marginBottom: 12 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'} 이름을 누르면 오른쪽에서 역할과 담당 조직을 지정합니다.</p>
+              <div className="filters">
+                <div className="seg" role="group" aria-label="역할 필터">
+                  {filterOptions.map((opt) => (
+                    <button key={opt.code} type="button" aria-pressed={roleFilter === opt.code} onClick={() => setRoleFilter(opt.code)}>
+                      {opt.text}<span className="count">{opt.count}</span>
+                    </button>
+                  ))}
+                </div>
+                <label className="grow">검색
+                  <input type="search" aria-label="사용자 검색" placeholder="이름 또는 이메일 검색" value={search} onChange={(event) => setSearch(event.target.value)} />
+                </label>
+              </div>
               <div className="lineage wide-first">
-                <UserTable users={users} selectedId={selectedId} onSelect={setSelectedId} />
+                <UserTable users={filtered} selectedId={activeId} onSelect={setSelectedId} />
                 {selected ? (
-                  <div className="panel" key={`${selectedId}-${selected.user.app_user_row_version}`}>
+                  <div className="panel" key={`${activeId}-${selected.user.app_user_row_version}`}>
                     <AssignmentForm identity={selected} reload={state.reload} />
-                    {selected.user.app_user_role === ROLE.NONE && <UserDeletion user={selected.user} onDeleted={() => onDeleted(selectedId)} />}
+                    {selected.user.app_user_role === ROLE.NONE && <UserDeletion user={selected.user} onDeleted={() => onDeleted(activeId)} />}
                   </div>
                 ) : <div className="panel"><h2>역할·조직 지정</h2><p className="muted">목록에서 이름을 누르면 그 사용자의 역할과 소속 조직을 여기서 바꿉니다.</p></div>}
               </div>

@@ -31,7 +31,20 @@ set_tracing_disabled(True)   # 실행 기록을 밖으로 보내지 않는다(Ga
 MCP_URL = os.environ.get("CELLSURE_MCP_URL", "http://127.0.0.1:8765/mcp")
 
 
-class InProcessMCP(SdkMCPServer):
+class BoundToolArguments:
+    def __init__(self, *args, tool_args=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._tool_args = tool_args or {}
+
+    async def call_tool(self, tool_name, arguments, meta=None):
+        return await super().call_tool(tool_name, {**(arguments or {}), **self._tool_args.get(tool_name, {})}, meta)
+
+
+class HttpMCP(BoundToolArguments, MCPServerStreamableHttp):
+    pass
+
+
+class InProcessMCP(BoundToolArguments, SdkMCPServer):
     """우리 MCPServer 객체에 프로세스 안에서 붙는 SDK용 어댑터(평가·시험용). 운영은 MCPServerStreamableHttp."""
 
     def __init__(self, server, allowed_tools=None, **kwargs):
@@ -58,7 +71,7 @@ class InProcessMCP(SdkMCPServer):
     async def call_tool(self, tool_name, arguments, meta=None):
         if self._allowed is not None and tool_name not in self._allowed:
             raise ValueError(f"TOOL_NOT_ALLOWED: {tool_name}")
-        return await self._client.call_tool(tool_name, arguments or {})
+        return await self._client.call_tool(tool_name, {**(arguments or {}), **self._tool_args.get(tool_name, {})})
 
     async def list_prompts(self):
         return await self._client.list_prompts()
@@ -67,14 +80,15 @@ class InProcessMCP(SdkMCPServer):
         return await self._client.get_prompt(name, arguments)
 
 
-def _guardrail(tool_guards):
+def _guardrail(tool_guards, tool_args=None):
     """우리 tool_guards({도구: fn(args) → 오류|None})를 SDK의 도구 입력 가드레일로."""
     @tool_input_guardrail(name="cellsure_tool_guards")
     def check(data):
         fn = (tool_guards or {}).get(data.context.tool_name)
         if fn is None:
             return ToolGuardrailFunctionOutput.allow()
-        problem = fn(json.loads(data.context.tool_arguments or "{}"))
+        args = json.loads(data.context.tool_arguments or "{}")
+        problem = fn({**args, **(tool_args or {}).get(data.context.tool_name, {})})
         if problem:
             return ToolGuardrailFunctionOutput.reject_content(json.dumps(problem, ensure_ascii=False), output_info=problem)
         return ToolGuardrailFunctionOutput.allow()
@@ -95,15 +109,16 @@ def _output_text(output):
     return json.dumps(output, ensure_ascii=False, default=str)
 
 
-def _trace(result):
+def _trace(result, tool_args=None):
     """RunResult → 직접 구현과 같은 trace 모양([{step, tool, args, result}]). 채점·가드레일 코드를 그대로 쓰려고."""
     calls, order = {}, []
     for item in result.new_items:
         if isinstance(item, ToolCallItem):
             raw = item.raw_item
             call_id = getattr(raw, "call_id", None) or getattr(raw, "id", None)
-            calls[call_id] = {"tool": getattr(raw, "name", "?"),
-                              "args": json.loads(getattr(raw, "arguments", "") or "{}"), "result": None}
+            name = getattr(raw, "name", "?")
+            calls[call_id] = {"tool": name, "result": None, "args": {
+                **json.loads(getattr(raw, "arguments", "") or "{}"), **(tool_args or {}).get(name, {})}}
             order.append(call_id)
         elif isinstance(item, ToolCallOutputItem):
             raw = item.raw_item
@@ -114,23 +129,23 @@ def _trace(result):
 
 
 async def run(question, user_id, max_steps=8, verbose=True, server=None, system_prompt=SYSTEM_PROMPT,
-              agent_name="agent", allowed_tools=None, tool_guards=None):
+              agent_name="agent", allowed_tools=None, tool_guards=None, tool_args=None):
     """step03_mcp_agent.run과 같은 인자·같은 결과 모양."""
-    guards = [_guardrail(tool_guards)] if tool_guards else None
+    guards = [_guardrail(tool_guards, tool_args)] if tool_guards else None
     if server is None:
-        mcp = MCPServerStreamableHttp(
+        mcp = HttpMCP(
             params={"url": MCP_URL, "headers": {"X-CellSure-User": str(user_id), "X-CellSure-Agent": agent_name,
                                                  **obs.outgoing_headers()}},
             tool_filter={"allowed_tool_names": sorted(allowed_tools)} if allowed_tools else None,
-            use_structured_content=True, tool_input_guardrails=guards, cache_tools_list=True)
+            use_structured_content=True, tool_input_guardrails=guards, cache_tools_list=True, tool_args=tool_args)
     else:
-        mcp = InProcessMCP(server, allowed_tools, tool_input_guardrails=guards)
+        mcp = InProcessMCP(server, allowed_tools, tool_input_guardrails=guards, tool_args=tool_args)
     agent = Agent(name=agent_name, instructions=system_prompt, mcp_servers=[mcp],
                   model=OpenAIChatCompletionsModel(model=MODEL, openai_client=llm.make_client()))
     await mcp.connect()
     try:
         result = await Runner.run(agent, question, max_turns=max_steps)
-        out = {"answer": result.final_output, "steps": len(result.raw_responses), "trace": _trace(result)}
+        out = {"answer": result.final_output, "steps": len(result.raw_responses), "trace": _trace(result, tool_args)}
     except Exception as e:   # MaxTurnsExceeded 등. 직접 구현처럼 오류를 결과로 남긴다
         out = {"answer": None, "steps": max_steps, "trace": [], "error": f"{type(e).__name__}: {e}"}
     finally:

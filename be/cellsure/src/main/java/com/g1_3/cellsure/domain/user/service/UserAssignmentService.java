@@ -4,7 +4,6 @@ import static java.util.stream.Collectors.toMap;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,10 +37,11 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * - 화면이 읽은 row_version과 다르면 CONFLICT로 거부한다.
  * - 입력에 없는 기존 배정은 지우지 않고 그대로 둔다. 해제는 active=false로 한다.
  * - 변경마다 감사 기록을 남긴다.
- * - 경영기획은 자기 역할도 바꿀 수 있다(11/25 PM 결정, D-20). 대신 변경 뒤 어느 조직의 활성 정 또는 부가 0명이
- *   되거나 활성 경영기획이 2명 미만이 되면 CONFLICT로 거부하고 아무것도 바꾸지 않는다(기획서 3장).
- *   줄이는 변경만 막으므로, 정·부가 처음부터 없는 조직이나 경영기획 1명뿐인 초기 상태에서도 배정해 나갈 수 있다.
- * - 정·부 인원은 활성 사용자이고 역할이 조직 담당자인 사람의 활성 배정만 센다.
+ * - 경영기획은 자기 역할도 바꿀 수 있다(11/25 PM 결정, D-20). 대신 변경 뒤 어느 조직의 활성 정(PRIMARY)이 0명이
+ *   되거나 활성 경영기획이 2명 미만이 되면 CONFLICT로 거부하고 아무것도 바꾸지 않는다(기획서 3장, 12/1 PM 결정).
+ *   부(BACKUP)는 선택 배정이므로 0명이 되어도 허용한다.
+ *   줄이는 변경만 막으므로, 정이 처음부터 없는 조직이나 경영기획 1명뿐인 초기 상태에서도 배정해 나갈 수 있다.
+ * - 정 인원은 활성 사용자이고 역할이 조직 담당자인 사람의 활성 배정만 센다.
  */
 @Service
 public class UserAssignmentService {
@@ -134,7 +134,7 @@ public class UserAssignmentService {
         return user.isActive() && user.getRole() == UserRole.PLANNER;
     }
 
-    /** 대상자가 지금 배정됐거나 새로 배정될 조직마다, 변경 전에 있던 활성 정·부가 0명이 되는지 본다. */
+    /** 대상자가 지금 배정됐거나 새로 배정될 조직마다, 변경 전에 있던 활성 정(PRIMARY)이 0명이 되는지 본다. */
     private void requireMinimumMembers(AppUser target, UserAssignmentRequest request) {
         Set<Long> organizationIds = new TreeSet<>();
         organizationMemberRepository.findByAppUserIdOrderByIdAsc(target.getId())
@@ -149,58 +149,50 @@ public class UserAssignmentService {
                 .filter(user -> user.isActive() && user.getRole() == UserRole.ORG_MEMBER)
                 .map(AppUser::getId)
                 .collect(Collectors.toSet());
-        List<Seat> before = members.stream()
-                .filter(member -> member.isActive() && countedUsers.contains(member.getAppUserId()))
-                .map(member -> new Seat(member.getOrganizationId(), member.getResponsibility()))
-                .toList();
-        List<Seat> after = seatsAfter(target, request, members, countedUsers);
+        Set<Long> before = members.stream()
+                .filter(member -> isActivePrimary(member) && countedUsers.contains(member.getAppUserId()))
+                .map(OrganizationMember::getOrganizationId)
+                .collect(Collectors.toSet());
+        Set<Long> after = primaryOrganizationsAfter(target, request, members, countedUsers);
         for (Long organizationId : organizationIds) {
-            for (MemberResponsibility responsibility : MemberResponsibility.values()) {
-                Seat seat = new Seat(organizationId, responsibility);
-                if (before.contains(seat) && !after.contains(seat)) {
-                    throw new BusinessException(ErrorCode.CONFLICT, "변경하면 조직 '" + organizationName(organizationId)
-                            + "'의 활성 " + label(responsibility) + " 담당자가 0명이 됩니다. "
-                            + "새 담당자를 먼저 지정해 주세요.");
-                }
+            if (before.contains(organizationId) && !after.contains(organizationId)) {
+                throw new BusinessException(ErrorCode.CONFLICT, "변경하면 조직 '" + organizationName(organizationId)
+                        + "'의 활성 정(PRIMARY) 담당자가 0명이 됩니다. 새 정 담당자를 먼저 지정해 주세요.");
             }
         }
     }
 
-    /** 대상자를 뺀 다른 사람의 자리에, 요청이 반영된 대상자의 자리를 더한다. */
-    private static List<Seat> seatsAfter(AppUser target, UserAssignmentRequest request,
+    /** 대상자를 뺀 다른 사람의 활성 정(PRIMARY) 조직에, 요청이 반영된 대상자의 활성 정 조직을 더한다. */
+    private static Set<Long> primaryOrganizationsAfter(AppUser target, UserAssignmentRequest request,
             List<OrganizationMember> members, Set<Long> countedUsers) {
-        List<Seat> seats = new ArrayList<>(members.stream()
-                .filter(member -> member.isActive() && !member.getAppUserId().equals(target.getId())
+        Set<Long> organizations = members.stream()
+                .filter(member -> isActivePrimary(member) && !member.getAppUserId().equals(target.getId())
                         && countedUsers.contains(member.getAppUserId()))
-                .map(member -> new Seat(member.getOrganizationId(), member.getResponsibility()))
-                .toList());
+                .map(OrganizationMember::getOrganizationId)
+                .collect(Collectors.toCollection(HashSet::new));
         if (!target.isActive() || request.appUserRole() != UserRole.ORG_MEMBER) {
-            return seats;
+            return organizations;
         }
         Map<Long, MembershipAssignment> requested = request.memberships().stream()
                 .collect(toMap(MembershipAssignment::organizationId, Function.identity()));
         members.stream()
-                .filter(member -> member.getAppUserId().equals(target.getId()) && member.isActive()
+                .filter(member -> member.getAppUserId().equals(target.getId()) && isActivePrimary(member)
                         && !requested.containsKey(member.getOrganizationId()))
-                .forEach(member -> seats.add(new Seat(member.getOrganizationId(), member.getResponsibility())));
+                .forEach(member -> organizations.add(member.getOrganizationId()));
         requested.values().stream()
-                .filter(MembershipAssignment::organizationMemberActive)
-                .forEach(assignment -> seats.add(
-                        new Seat(assignment.organizationId(), assignment.organizationMemberResponsibility())));
-        return seats;
+                .filter(assignment -> assignment.organizationMemberActive()
+                        && assignment.organizationMemberResponsibility() == MemberResponsibility.PRIMARY)
+                .forEach(assignment -> organizations.add(assignment.organizationId()));
+        return organizations;
+    }
+
+    private static boolean isActivePrimary(OrganizationMember member) {
+        return member.isActive() && member.getResponsibility() == MemberResponsibility.PRIMARY;
     }
 
     private String organizationName(Long organizationId) {
         return organizationRepository.findById(organizationId).map(Organization::getName)
                 .orElse(String.valueOf(organizationId));
-    }
-
-    private static String label(MemberResponsibility responsibility) {
-        return responsibility == MemberResponsibility.PRIMARY ? "정(PRIMARY)" : "부(BACKUP)";
-    }
-
-    /** 조직 하나의 정 또는 부 한 자리. 같은 자리가 여럿이어도 있는지만 본다. */
-    private record Seat(Long organizationId, MemberResponsibility responsibility) {
     }
 
     private void requireOrganizationsExist(List<MembershipAssignment> assignments) {

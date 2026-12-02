@@ -21,7 +21,7 @@ import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 /**
  * 조직 책임 정·부에게 알림 발송을 요청한다(FR-M3-01~03·13, FR-M8-04).
  * 중복 방지(11/9 결정): 버전 + 수신자 + 알림 종류로 키를 만들고, 같은 키가 있으면 새 행을 만들지 않는다.
- * 같은 종류 안에서 따로 보내야 하는 알림(리마인드 종류·일수, CELL-204·206)은 keySuffix로 나눈다.
+ * 반려는 검토 사건별, 리마인드는 종류·일수별(CELL-204·206)로 키를 나눈다.
  * 같은 버전에 다시 보낼 수 있게 키에 날짜를 넣을지는 D-10 미결이다.
  * 호출하는 쪽이 원장을 잠근 트랜잭션 안에서 부른다. 같은 원장의 요청이 겹쳐 UNIQUE에 걸리지 않게 하려는 것이다.
  */
@@ -65,7 +65,8 @@ public class NotificationService {
     @Transactional(propagation = Propagation.MANDATORY)
     public Requested request(NotificationTarget target, NotificationKind kind, Long actorId, Long reviewEventId,
             Long gapComparisonId, OffsetDateTime now) {
-        return request(target, kind, "", actorId, reviewEventId, gapComparisonId, now);
+        String keySuffix = kind == NotificationKind.REJECTED ? ":" + reviewEventId : "";
+        return request(target, kind, keySuffix, actorId, reviewEventId, gapComparisonId, now);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

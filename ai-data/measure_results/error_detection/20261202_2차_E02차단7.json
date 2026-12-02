@@ -1,0 +1,42 @@
+{
+  "run": {
+    "measured_at": "2026-12-02",
+    "be_commit": "a3adb84",
+    "parser_version": "workbook-parser/2",
+    "threshold_profile": "SYN-01",
+    "method": "BE 적재 서비스(prepare·store) 로컬 실행 및 Attachment1ErrorSetTest 대조 후 evaluate_parser.evaluate_error_set 채점(인증·API 경로 미경유)",
+    "format_status": "확정 (D-22, 2026-11-20)",
+    "round": "2차",
+    "dataset_id": "E02_차단7"
+  },
+  "metrics": [
+    {
+      "dataset_id": "E02_차단7",
+      "mlflow_run_id": null,
+      "metric_name": "error_detection_rate",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 7,
+      "denominator": 7,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "차단 5종(E3 VALUE_NOT_NUMERIC@BB11, E6 CODE_NOT_FOUND@J11, E20 SHEET_MISSING@매출_세부, VALUE_UNDECIDED@BB11, CODE_NA LOOKUP_PARTIAL_NA@H11)과 비차단 2종(E14 SUM_MISMATCH@AS11, E11 DUPLICATE_ROW_KEY@F11·F12) 7/7 위치·유형 일치. 첨부1 E14 경고 생성 경로(WorkbookParser.checkAnnualSums) 실측 확인"
+    },
+    {
+      "dataset_id": "E02_차단7",
+      "mlflow_run_id": null,
+      "metric_name": "file_block_applied",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 5,
+      "denominator": 5,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "차단 5종 전부 UPLOAD_BLOCKED(422) 적용(5/5), 비차단 2종(E14·E11) 적재 후 parse_issues 경고 저장(오차단 0/2)"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+/* 틀 고정: 앞쪽 글자 열은 가로 스크롤에도 남고, 마지막 고정 열 오른쪽에 경계선을 둔다 */
+.grid td.frozen { position: sticky; z-index: 2; }
+.grid thead th.frozen { z-index: 4; }
+/* 틀 고정 경계: 엑셀처럼 그림자 없이 조금 진한 선 한 줄 */
+.grid .frozen-edge { box-shadow: 1px 0 0 #9b9b9b; }
