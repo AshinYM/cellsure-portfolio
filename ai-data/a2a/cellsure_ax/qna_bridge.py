@@ -61,7 +61,7 @@ def collect(api, requested_cycle_id=None):
     - gap_analysis_plan: 회차 수집월의 계획 대비 갭. 검토 대기 소명 금액은 분석 쪽이 여기서 읽는다
       (account_amounts.amount는 직전 승인본 대비만 합산해 계획 대비 소명은 null이다).
     - grids: 승인본 + 검토 대기 버전의 마지막 제출(SUBMIT) parse_run.
-    검토 대기 소명을 실제로 읽을지는 build_qna_request의 verify_unapproved_explanations가 정한다(지금은 끈다)."""
+    검토 대기 소명을 실제로 읽을지는 verify_target이 정한다(build_qna_request의 verify_unapproved_explanations)."""
     cycle = pick_cycle(api.get("/cycles"), requested_cycle_id)
     if cycle is None:
         raise QnAInputRejected("질문할 회차를 찾지 못했습니다. 회차를 골라 다시 질문해 주세요.")
@@ -106,6 +106,34 @@ def pending_parse_runs(submissions):
             if submits:
                 runs.add(str(max(submits, key=lambda e: int(e["review_event_id"]))["parse_run_id"]))
     return runs
+
+
+VERIFY_KEYWORDS_FLAG = "AX_QNA_VERIFY_KEYWORDS"   # 시연(12/4) 전 임시 2안. 시연 뒤 지운다
+VERIFY_KEYWORDS = ("검토 대기", "미승인", "승인 전", "소명 검증")
+UNAPPROVED_NOTICE = "※ 검토 대기(미승인) 소명 기준 답변입니다. 승인되면 내용이 달라질 수 있습니다."
+
+
+def pending_version_ids(submissions):
+    return {str(v["document_version_id"]) for s in submissions or [] for v in s.get("versions") or []
+            if v.get("document_version_workflow_status") == PENDING_REVIEW}
+
+
+def verify_target(run, submissions, env=os.environ):
+    """검토 대기 소명을 열지(12/2 분석 B 제안 1안 + 임시 2안). 역할(PLANNER)은 try_answer가 먼저 본다.
+
+    1안: 실행에 붙은 버전이 이 회차에서 PENDING_REVIEW면 그 버전 하나만 연다 → (True, 버전).
+         버전이 붙었는데 검토 대기가 아니면 열지 않는다(키워드로도 열지 않는다).
+    2안(임시, 플래그 켤 때만): 질문에 키워드가 있고 회차에 PENDING_REVIEW 버전이 있으면 연다 → (True, None).
+    그 밖에는 승인본만 → (False, None). REJECTED·SUPERSEDED·상태 없는 버전은 어느 경우에도 열리지 않는다.
+    """
+    pending = pending_version_ids(submissions)
+    version = run.get("document_version_id")
+    if version not in (None, ""):
+        return (True, str(version)) if str(version) in pending else (False, None)
+    keywords_on = env.get(VERIFY_KEYWORDS_FLAG, "").strip().lower() in ("1", "on", "true")
+    if keywords_on and pending and any(k in run["message"] for k in VERIFY_KEYWORDS):
+        return True, None
+    return False, None
 
 
 def load_analysis(env=os.environ):
@@ -153,14 +181,19 @@ async def try_answer(run, history, *, api_factory=CellSureApi, loader=load_analy
         _log("analysis_qna_unavailable", error=type(error).__name__)
         return None
     be = await asyncio.to_thread(collect, api, run.get("collection_cycle_id"))
+    verify, version = verify_target(run, be["submissions"], env)
+    if version:
+        be["verify_document_version_id"] = version   # 분석 쪽이 이 버전 하나만 열도록 좁힌다
     turns = [{"message": m, "reply_text": r} for m, r in history]
     try:
-        ctx, kwargs = be_inputs.build_qna_request(be, run["message"], turns, user)
+        ctx, kwargs = be_inputs.build_qna_request(be, run["message"], turns, user,
+                                                  verify_unapproved_explanations=verify)
     except ValueError as error:
         _log("analysis_qna_input_rejected", error=str(error)[:200])
         raise QnAInputRejected("이 회차의 승인 데이터로는 질문에 답할 입력을 만들 수 없습니다.") from None
     client = gateway_llm(llm_client_module, service.QNA_DEFAULT_MAX_TOKENS, env)
     result = await asyncio.to_thread(service.run_qna_request, ctx, llm_client=client, **kwargs)
     _log("analysis_qna_done", response_type=str(result.response.response_type.value), steps=result.steps_used,
-         fallback=result.used_fallback, llm_error=bool(result.llm_error))
-    return {"reply_text": service.render_reply_text(result.response), "agent_proposal_ids": []}
+         fallback=result.used_fallback, llm_error=bool(result.llm_error), verify_unapproved=verify)
+    reply = service.render_reply_text(result.response)
+    return {"reply_text": f"{UNAPPROVED_NOTICE}\n\n{reply}" if verify else reply, "agent_proposal_ids": []}

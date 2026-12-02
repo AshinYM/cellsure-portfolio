@@ -71,8 +71,9 @@ class FakeAnalysis:
         self.calls = {}
         self.build_error = build_error
 
-        def build(be, message, history, user):
+        def build(be, message, history, user, *, verify_unapproved_explanations=False):
             self.calls["build"] = (be, message, history, user)
+            self.calls["verify"] = verify_unapproved_explanations
             if build_error:
                 raise build_error
             return "ctx", {"monthly_pnl": ()}
@@ -199,6 +200,45 @@ class AnswerTest(unittest.TestCase):
     def test_입력_변환이_막으면_입력_불가로_끝낸다(self):
         with self.assertRaises(qb.QnAInputRejected):
             answer(ask(), analysis=FakeAnalysis(build_error=ValueError("cycle 없음")))
+
+
+class VerifyPendingTest(unittest.TestCase):
+    """검토 대기 소명은 소명 검증 요청일 때만 연다(12/2 분석 B 제안 1안 + 시연 전 임시 2안)."""
+
+    def test_일반_질문은_승인본만(self):
+        out, _, analysis = answer(ask("2월 조직C 소명 검토 대기 건은?"))   # 키워드가 있어도 플래그가 꺼져 있으면
+        self.assertIs(analysis.calls["verify"], False)
+        self.assertNotIn("verify_document_version_id", analysis.calls["build"][0])
+        self.assertEqual(out["reply_text"], "2월 조직B 매출은 …")
+
+    def test_1안_검토_대기_버전을_붙여_물으면_그_버전만_연다(self):
+        out, _, analysis = answer(ask("이 버전 소명 맞나요?", document_version_id="2196"))
+        self.assertIs(analysis.calls["verify"], True)
+        self.assertEqual(analysis.calls["build"][0]["verify_document_version_id"], "2196")
+        self.assertTrue(out["reply_text"].startswith(qb.UNAPPROVED_NOTICE))
+
+    def test_1안_검토_대기가_아닌_버전이면_키워드가_있어도_열지_않는다(self):
+        env = {**ON, qb.VERIFY_KEYWORDS_FLAG: "on", "OPENAI_API_KEY": "k"}
+        for version in ("2190", "2195", "9999"):   # 승인본, 대체됨, 이 회차에 없음
+            _, _, analysis = answer(ask("미승인 소명 검증", document_version_id=version), env=env)
+            self.assertIs(analysis.calls["verify"], False, version)
+
+    def test_2안_플래그를_켜면_키워드로_연다(self):
+        env = {**ON, qb.VERIFY_KEYWORDS_FLAG: "on", "OPENAI_API_KEY": "k"}
+        out, _, analysis = answer(ask("조직C 검토 대기 소명 검증해 줘"), env=env)
+        self.assertIs(analysis.calls["verify"], True)
+        self.assertNotIn("verify_document_version_id", analysis.calls["build"][0])
+        self.assertTrue(out["reply_text"].startswith(qb.UNAPPROVED_NOTICE))
+
+    def test_2안_검토_대기_버전이_없으면_키워드여도_열지_않는다(self):
+        self.assertEqual(qb.verify_target({"message": "미승인 소명", "document_version_id": None},
+                                          [SUBMISSIONS[1]], {qb.VERIFY_KEYWORDS_FLAG: "on"}), (False, None))
+
+    def test_조직_담당자는_키워드여도_QnA로_오지_않는다(self):
+        env = {**ON, qb.VERIFY_KEYWORDS_FLAG: "on", "OPENAI_API_KEY": "k"}
+        out, _, analysis = answer(ask("미승인 소명 검증"), role="ORG_MEMBER", env=env)
+        self.assertIsNone(out)
+        self.assertNotIn("build", analysis.calls)
 
 
 class CycleRuleTest(unittest.TestCase):
