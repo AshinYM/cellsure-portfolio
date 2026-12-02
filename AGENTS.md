@@ -108,6 +108,8 @@ gh api repos/SKALA4-YS/CELLSURE/actions/cache/usage
 | `infra.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `infra/**`, `.github/workflows/infra.yml`, `.gitignore` 변경 |
 | `mobile.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `mobile/**`, `.github/workflows/mobile.yml` 변경 |
 | `ax-publish.yml` | 수동 실행(`workflow_dispatch`)만, `main`에서. 캠퍼스 셀프호스팅 러너에서 AX 이미지를 빌드해 ECR에 `ax-<SHA>`로 게시(쿠버네티스 변경 없음, GitHub 분 사용 없음) |
+| `campus-db-preflight.yml` | 수동 실행(`workflow_dispatch`)만, `main`에서. 캠퍼스 셀프호스팅 러너에서 읽기 전용 Job으로 PostgreSQL·Flyway 버전 확인(GitHub 분 사용 없음) |
+| `campus-db-registration.yml` | 수동 실행만, `main`에서. 캠퍼스 셀프호스팅 러너. `check`는 읽기 전용 개수 점검, `apply`는 S3 백업(`pg_dump`) 후 `campus_registration.sql` 적용. 조직 키·이름 파일은 러너 로컬에서만 읽음(GitHub 분 사용 없음) |
 | `hello-deploy.yml` | `chore/CELL-23-cloud-onboarding` push 중 `infra/containers/hello/**`, `.github/workflows/hello-deploy.yml` 변경 |
 
 표의 워크플로 모두 `workflow_dispatch` 수동 실행을 지원합니다. `hello-deploy.yml`의 배포 job은 수동 실행도 `chore/CELL-23-cloud-onboarding` 브랜치에서만 실행됩니다. 실행 전 사용량·저장량 고지는 수동 실행에도 적용합니다.
