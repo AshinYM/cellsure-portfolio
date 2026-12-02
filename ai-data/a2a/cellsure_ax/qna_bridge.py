@@ -191,9 +191,12 @@ async def try_answer(run, history, *, api_factory=CellSureApi, loader=load_analy
     except ValueError as error:
         _log("analysis_qna_input_rejected", error=str(error)[:200])
         raise QnAInputRejected("이 회차의 승인 데이터로는 질문에 답할 입력을 만들 수 없습니다.") from None
+    # 안내는 요청(verify)이 아니라 분석이 실제로 미승인 소명을 열었을 때만. 소명이 없거나 계획 대비 갭과 맞지 않거나
+    # 권한 밖이면 분석은 verify=True여도 승인본만 쓴다(include_unapproved=False).
+    opened = getattr(ctx, "include_unapproved", False) is True
     client = gateway_llm(llm_client_module, service.QNA_DEFAULT_MAX_TOKENS, env)
     result = await asyncio.to_thread(service.run_qna_request, ctx, llm_client=client, **kwargs)
     _log("analysis_qna_done", response_type=str(result.response.response_type.value), steps=result.steps_used,
-         fallback=result.used_fallback, llm_error=bool(result.llm_error), verify_unapproved=verify)
+         fallback=result.used_fallback, llm_error=bool(result.llm_error), verify_unapproved=verify, unapproved_opened=opened)
     reply = service.render_reply_text(result.response)
-    return {"reply_text": f"{UNAPPROVED_NOTICE}\n\n{reply}" if verify else reply, "agent_proposal_ids": []}
+    return {"reply_text": f"{UNAPPROVED_NOTICE}\n\n{reply}" if opened else reply, "agent_proposal_ids": []}

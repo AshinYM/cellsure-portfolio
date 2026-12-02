@@ -67,16 +67,18 @@ class FakeApi:
 class FakeAnalysis:
     """build_qna_request·run_qna_request·render_reply_text·LLMClient 대신. 받은 인자를 모은다."""
 
-    def __init__(self, build_error=None):
+    def __init__(self, build_error=None, opens_unapproved=None):
         self.calls = {}
         self.build_error = build_error
+        self.opens_unapproved = opens_unapproved   # None이면 분석처럼 요청(verify)대로 연다
 
         def build(be, message, history, user, *, verify_unapproved_explanations=False):
             self.calls["build"] = (be, message, history, user)
             self.calls["verify"] = verify_unapproved_explanations
             if build_error:
                 raise build_error
-            return "ctx", {"monthly_pnl": ()}
+            opened = verify_unapproved_explanations if self.opens_unapproved is None else self.opens_unapproved
+            return types.SimpleNamespace(include_unapproved=opened), {"monthly_pnl": ()}
 
         def run(ctx, **kw):
             self.calls["run"] = (ctx, kw)
@@ -222,6 +224,14 @@ class VerifyPendingTest(unittest.TestCase):
         for version in ("2190", "2195", "9999"):   # 승인본, 대체됨, 이 회차에 없음
             _, _, analysis = answer(ask("미승인 소명 검증", document_version_id=version), env=env)
             self.assertIs(analysis.calls["verify"], False, version)
+
+    def test_요청했어도_분석이_미승인을_열지_않았으면_안내를_붙이지_않는다(self):
+        """검토 대기 버전에 소명이 없거나 계획 대비 갭과 맞지 않으면 분석은 승인본만 쓴다(include_unapproved=False)."""
+        out, _, analysis = answer(ask("이 버전 소명 맞나요?", document_version_id="2196"),
+                                  analysis=FakeAnalysis(opens_unapproved=False))
+        self.assertIs(analysis.calls["verify"], True)
+        self.assertFalse(out["reply_text"].startswith(qb.UNAPPROVED_NOTICE))
+        self.assertEqual(out["reply_text"], "2월 조직B 매출은 …")
 
     def test_2안_플래그를_켜면_키워드로_연다(self):
         env = {**ON, qb.VERIFY_KEYWORDS_FLAG: "on", "OPENAI_API_KEY": "k"}
