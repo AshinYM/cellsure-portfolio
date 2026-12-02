@@ -36,7 +36,7 @@ class NoReasonsApi:
         if path.endswith("/reasons"):
             return []
         if path.endswith("/gaps"):
-            return {"version": {"ledger_id": "1", "previous_document_version_id": None}}
+            return {"version": {"ledger_id": "1", "previous_document_version_id": None}, "gaps": []}
         return {"versions": []}
 
 
@@ -157,10 +157,118 @@ class DispatchTest(unittest.TestCase):
         call = fake.calls[0]
         self.assertIn("<이전_소명>", call["question"])
         self.assertIn("A사 계약 이연", call["question"])
+        self.assertIn('"reject_comment": null', call["question"])
         guard = call["tool_guards"]["propose_reason_submission"]
         basis = [{"item": "cause", "quote": "B사 공문(SYN-1)으로 이연을 확인했어"},
                  {"item": "persistence", "quote": "일시적이다"}, {"item": "plan_impact", "quote": "연간 계획 영향은 없다"}]
         self.assertIsNone(guard({"basis": basis}))   # 지속성·계획 영향은 앞 버전 소명에서 인용
+
+    CARRY_CASE = {
+        "versions": [
+            {"id": 5201, "status": "REJECTED", "gaps": [{"id": 1, "account": "회선임대", "delta": 700, "rate": 0.2}],
+             "reasons": [{"content": "회선임대는 증설로 늘었다. 제휴상품은 프로모션 종료로 줄었다. 계속 줄어들 것으로 보인다.",
+                          "gaps": [1]}],
+             "history": [{"action": "REJECT", "to_status": "REJECTED", "comment": "제휴상품 감소가 계속된다는 근거가 없습니다."}]},
+            {"id": 5202, "status": "PENDING_REVIEW", "gaps": [{"id": 2, "account": "회선임대", "delta": 700, "rate": 0.2}]}],
+        "proposals": [{"agent_proposal_id": "138", "agent_proposal_kind": "SUBMIT_REASON", "agent_proposal_status": "CONFIRMED",
+                       "document_version_id": "5201", "agent_proposal_payload": {"basis": [
+                           {"account": "회선임대", "item": "cause", "quote": "고객사 A 회선 증설 계약이 3월부터 시작돼 늘었어."},
+                           {"account": "회선임대", "item": "persistence", "quote": "계속되는 증가야."},
+                           {"account": "회선임대", "item": "plan_impact", "quote": "연간 계획에 증액 반영을 검토할 거야."},
+                           {"account": "제휴상품", "item": "cause", "quote": "프로모션 종료로 줄었어."},
+                           {"account": "제휴상품", "item": "persistence", "quote": "계속되는 감소로 보여."},
+                           {"account": "제휴상품", "item": "plan_impact", "quote": "연간 계획에 감액 반영을 검토할 거야."},
+                           {"account": "VAS", "item": "cause", "quote": "부가서비스 해지로 줄었어."}]}}]}
+    CHANGED = ("반려됐어. 나머지는 그대로야.\n제휴상품: 제휴사 B가 공문(SYN-L-0328)으로 종료를 통보했어. 재개 계획이 없어. "
+               "연간 계획에 감액 반영을 검토할 거야.")
+
+    def carry_guard(self, message=CHANGED):
+        from evals.fake_be import FakeCellSure
+        fake = FakeEngine()
+        run_with(fake, req("REVISE_REASON", message, document_version_id="5202"), api=FakeCellSure(self.CARRY_CASE))
+        return fake.calls[0]["question"], fake.calls[0]["tool_guards"]["propose_reason_submission"]
+
+    def test_바뀌지_않은_계정은_앞_버전에서_확정한_근거를_이어받는다(self):
+        """12/2 실제 BE 화면 보완 0/5: 새 사실을 준 계정 말고 나머지 계정까지 근거를 다시 고르다 막혔다."""
+        question, guard = self.carry_guard()
+        self.assertIn("<이어받는_근거>", question)
+        self.assertIn("회선임대 persistence: 계속되는 증가야.", question)
+        self.assertNotIn("제휴상품 cause: 프로모션 종료로 줄었어.", question)   # 이번에 말한 계정은 이어받지 않는다
+        self.assertNotIn("VAS", question.split("<이어받는_근거>")[1].split("</이어받는_근거>")[0])   # 세 항목이 없는 계정도
+        args = {"basis": [{"account": "제휴상품", "item": "cause", "quote": "제휴사 B가 공문(SYN-L-0328)으로 종료를 통보했어."},
+                          {"account": "제휴상품", "item": "persistence", "quote": "재개 계획이 없어."},
+                          {"account": "제휴상품", "item": "plan_impact", "quote": "연간 계획에 감액 반영을 검토할 거야."}]}
+        self.assertIsNone(guard(args))
+        self.assertEqual([(b["account"], b["item"]) for b in args["basis"][3:]],
+                         [("회선임대", "cause"), ("회선임대", "persistence"), ("회선임대", "plan_impact")])
+
+    def test_이어받는_계정에_모델이_넣은_근거는_확정_근거로_바꾼다(self):
+        """12/2 평가 U06: 바뀌지 않은 계정에 다른 줄 문장('나머지 사실은 그대로야')을 넣어 검사에 막혔다."""
+        _, guard = self.carry_guard()
+        args = {"basis": [{"account": "회선임대", "item": "persistence", "quote": "나머지는 그대로야."}]}
+        guard(args)
+        self.assertEqual([b["quote"] for b in args["basis"]],
+                         ["고객사 A 회선 증설 계약이 3월부터 시작돼 늘었어.", "계속되는 증가야.", "연간 계획에 증액 반영을 검토할 거야."])
+
+    def test_이어받은_구절을_다른_계정의_근거로_빌려_쓰지_못한다(self):
+        _, guard = self.carry_guard()
+        borrowed = {"basis": [{"account": "제휴상품", "item": "cause", "quote": "제휴사 B가 공문(SYN-L-0328)으로 종료를 통보했어."},
+                              {"account": "제휴상품", "item": "persistence", "quote": "재개 계획이 없어."},
+                              {"account": "제휴상품", "item": "plan_impact", "quote": "연간 계획에 증액 반영을 검토할 거야."}]}
+        self.assertEqual(guard(borrowed)["error"], "BASIS_WRONG_ACCOUNT")
+
+    def test_이어받을_근거가_있으면_계정_없는_근거는_버리고_채운다(self):
+        """12/2 실제 BE: 바뀌지 않은 계정 근거를 계정 없이 넣어 이어받기가 통째로 꺼졌다."""
+        _, guard = self.carry_guard()
+        args = {"basis": [{"item": "persistence", "quote": "나머지는 그대로야."},
+                          {"account": "제휴상품", "item": "cause", "quote": "제휴사 B가 공문(SYN-L-0328)으로 종료를 통보했어."},
+                          {"account": "제휴상품", "item": "persistence", "quote": "재개 계획이 없어."},
+                          {"account": "제휴상품", "item": "plan_impact", "quote": "연간 계획에 감액 반영을 검토할 거야."}]}
+        self.assertIsNone(guard(args))
+        self.assertEqual({b["account"] for b in args["basis"]}, {"제휴상품", "회선임대"})
+
+    def test_담당자가_행_이름으로_부른_계정도_말한_계정으로_보고_이어받지_않는다(self):
+        """12/2 실제 BE: 계정 '메시징기본료'를 담당자가 행 이름 'SMS기본료'로 불러, 반려 전 근거가 이어받아졌다."""
+        gaps = [{"account_code": "메시징기본료", "row_key": "3100 SMS|SMS기본료"},
+                {"account_code": "회선임대", "row_key": "6100 B2B수주|전용회선"}]
+        aliases = rx._account_aliases(gaps)
+        carried = [{"account": a, "item": i, "quote": "q"} for a in ("메시징기본료", "회선임대")
+                   for i in ("cause", "persistence", "plan_impact")]
+        kept = rx._carryable(carried, "(4) SMS기본료: 12개월 약정이야. 나머지는 그대로야.", aliases)
+        self.assertEqual({b["account"] for b in kept}, {"회선임대"})
+        self.assertEqual(rx._rejected_targets("SMS·제휴상품 감소의 지속성 근거 부족", [], ["메시징기본료", "회선임대"], (), aliases),
+                         {("메시징기본료", "persistence")})
+        sms = {"basis": [{"account": "SMS기본료", "item": "cause", "quote": "q"}]}
+        self.assertIsNone(rx._uncovered_account(sms, ["메시징기본료"], aliases))   # 행 이름으로 적어도 그 계정이 있는 것
+
+    def test_앞_버전에서_근거를_확정한_계정을_통째로_빼면_막는다(self):
+        """12/2 평가 U07: 반려된 계정을 basis에서 빼고 바뀌지 않은 계정 근거만 넣어 제안했다(근거 없는 제안)."""
+        _, guard = self.carry_guard()
+        args = {"basis": []}   # 바뀐 계정(제휴상품)을 빼면 이어받은 회선임대만 남는다
+        result = guard(args)
+        self.assertEqual(result["error"], "BASIS_MISSING")
+        self.assertIn("제휴상품", result["message"])
+
+    def test_반려_사유가_짚은_항목은_반려본_문장으로_다시_인용하지_못한다(self):
+        """12/2 평가 U07: 지속성 근거 부족으로 반려됐는데 반려본 소명의 지속성 문장을 다시 인용해 제안했다."""
+        question, guard = self.carry_guard()
+        self.assertIn("제휴상품 감소가 계속된다는 근거가 없습니다.", question)
+        new = [{"account": "제휴상품", "item": "cause", "quote": "제휴사 B가 공문(SYN-L-0328)으로 종료를 통보했어."},
+               {"account": "제휴상품", "item": "plan_impact", "quote": "연간 계획에 감액 반영을 검토할 거야."}]
+        stale = {"basis": new + [{"account": "제휴상품", "item": "persistence", "quote": "계속 줄어들 것으로 보인다."}]}
+        self.assertEqual(guard(stale)["error"], "BASIS_REJECTED_AGAIN")
+        fresh = {"basis": new + [{"account": "제휴상품", "item": "persistence", "quote": "재개 계획이 없어."}]}
+        self.assertIsNone(guard(fresh))
+        basis = [{"account": "A1000"}, {"account": "A2000"}, {"account": "A3000"}]
+        self.assertEqual(rx._rejected_targets("지속성 근거가 부족합니다", basis, carried={"A3000"}),
+                         {("A1000", "persistence"), ("A2000", "persistence")})   # 계정을 안 짚으면 이어받는 계정 말고 모두
+
+    def test_반려된_계정의_옛_근거는_되살리지_않는다(self):
+        """담당자가 말한 계정(제휴상품)은 이어받지 않는다. 모델이 그 계정을 빼도 옛 지속성('계속되는 감소로 보여')이 채워지지 않는다."""
+        _, guard = self.carry_guard()
+        args = {"basis": []}
+        guard(args)
+        self.assertFalse([b for b in args["basis"] if b["account"] == "제휴상품"])
 
     def test_붙여_넣을_근거_문장을_줄_단위로_준다(self):
         """QA-1(12/2): 모델이 인용 어미를 다듬어('통보했어'→'통보했으며') 근거 검사에 막혔다. 원문을 문장 단위로 준다."""

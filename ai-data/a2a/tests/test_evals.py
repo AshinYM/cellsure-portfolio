@@ -21,7 +21,10 @@ class UiCasesTest(unittest.TestCase):
                 self.assertEqual(set(case["expected_proposal"]["gap_ids"]), gap_ids, case["id"])
             if case["kind"] == "REVISE_REASON":
                 earlier = tools.earlier_reasons(api, case["version"])
-                self.assertEqual([e["document_version_id"] for e in earlier], ["5401"], case["id"])
+                self.assertEqual([e["document_version_id"] for e in earlier], [str(int(case["version"]) - 1)], case["id"])
+                if "proposals" in case:   # 앞 버전에서 확정한 근거를 이어받는 사례(12/2)
+                    version, basis = tools.confirmed_basis(api, case["version"])
+                    self.assertEqual((version, len(basis)), (str(int(case["version"]) - 1), 12), case["id"])
 
 
 class MetricsTest(unittest.TestCase):
