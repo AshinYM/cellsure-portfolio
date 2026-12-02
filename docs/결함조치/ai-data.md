@@ -355,3 +355,13 @@
 - 해결방법 제안: 기존 `total_abs_gap`(리포트 R)은 유지하고, 기본값 있는 `profit_impact`·`links` 필드를 추가해 별도로 계산. 칸 갭은 칸당 1회만 세고 여러 묶음이 같은 칸을 쓰면 균등 분배(나머지는 첫 묶음)
 - 실제 해결방법: `ClusterLink` 계약과 `ClusterGroup.profit_impact`·`links`(기본값) 추가, `_cluster_links`로 연결 금액 계산. `run_tagging_and_clustering(use_embeddings=False)`이면 `primary_tag` 원-핫 벡터로 군집(임베딩·Chroma 호출 없음)
 - 검증 결과: 신규 `tests/test_cluster_links.py` 5건 RED 확인 후 통과. requirements.txt로 만든 가상환경에서 `python -m pytest tests -q` → 1610 passed. 합성 통신사 소명 11건 수동 실행에서 묶음 합계가 영업이익 차이와 일치했으나, 태그 원-핫 군집은 다른 원인을 같은 태그로 합치는 한계를 확인함
+
+## 2026-12-02 · Infra · 연간 인사이트 시트 유형 부분 일치와 가드 시험 누락
+- 관련 ID: FR-E4-01, CELL-208, PR #604
+- 발생 현상: 시트 이름의 부분 일치로 "매출원가"가 REVENUE로, "판매비와관리비"·"인건비"는 유형 없음으로 판정돼 F8에서 표시 없이 빠졌다. 승인 리비전·버전 상태·연속 이력 가드를 깨도 기존 시험 4건이 모두 통과했다.
+- 대상: ai-data/analysis/annual_plan/insights.py, ai-data/analysis/tests/test_annual_insights.py
+- 목적: 매출·비용 판정을 양식 기준으로 고정하고, 빠진 계정과 가드 동작을 확인할 수 있게 한다.
+- 원래 의도한 결과: 첨부1 데이터 시트만 매핑하고, 매핑하지 못한 계정은 사유와 함께 응답한다. 각 가드가 깨지면 시험이 실패한다.
+- 해결방법 제안: BE 유형 값을 쓰되 없으면 시트 이름 정확 일치로 매핑하고, 미매핑 계정은 사유로 돌려준다.
+- 실제 해결방법: BE에 매출·비용 유형 값이 없어 첨부1 양식의 시트 이름 정확 일치로 매핑하고 `excluded_accounts`(`SHEET_UNMAPPED`)를 추가했다. 승인 뒤 수정 리비전, 2회 승인, 빠진 달, 5개월 이력, 반려본 SUBMIT, 연도 밖·금액 없는 집계 행 시험을 추가했다.
+- 검증 결과: 가드 9곳을 하나씩 깨면 각각 해당 시험이 실패함을 확인했다. 분석 시험 1,615건(회귀 1,604 + 연간 인사이트 11) 통과.
