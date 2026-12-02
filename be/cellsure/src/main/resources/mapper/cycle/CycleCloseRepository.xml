@@ -3,13 +3,27 @@
 <!-- 회차 마감·재개(API-SY-05·06). 마감 시각이 있으면 CLOSED라는 제약(V4 collection_cycles_closed_check)을 함께 지킨다. -->
 <mapper namespace="com.g1_3.cellsure.domain.cycle.repository.CycleCloseRepository">
 
+    <sql id="cycleColumns">
+        collection_cycle_id, collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
+        collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at, closed_by_app_user_id,
+        collection_cycle_updated_at, collection_cycle_row_version
+    </sql>
+
     <select id="findForUpdate" flushCache="true" useCache="false"
             resultType="com.g1_3.cellsure.domain.cycle.dto.CycleResponse">
-        select collection_cycle_id, collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
-               collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at, closed_by_app_user_id,
-               collection_cycle_updated_at, collection_cycle_row_version
-        from collection_cycles
+        select <include refid="cycleColumns"/> from collection_cycles
         where collection_cycle_id = #{id}
+        for update
+    </select>
+
+    <select id="findForUpdateByVersion" flushCache="true" useCache="false"
+            resultType="com.g1_3.cellsure.domain.cycle.dto.CycleResponse">
+        select <include refid="cycleColumns"/> from collection_cycles
+        where collection_cycle_id = (
+            select t.collection_cycle_id from document_versions v
+            join cycle_targets t on t.cycle_target_id = v.cycle_target_id
+            where v.document_version_id = #{versionId}
+        )
         for update
     </select>
 

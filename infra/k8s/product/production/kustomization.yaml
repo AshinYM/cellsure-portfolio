@@ -42,6 +42,9 @@ patches:
                       secretKeyRef:
                         name: cellsure-service-keys
                         key: CELLSURE_AGENT_RUN_SERVICES
+                  # FR-E4-01: 연간 인사이트 분석 서비스(../annual-insights). 클러스터 안 http 주소만 BE가 받는다.
+                  - name: CELLSURE_INSIGHTS_ANNUAL_ANALYSIS_URL
+                    value: http://cellsure-annual-insights:8087/annual-insights
   - patch: |-
       apiVersion: apps/v1
       kind: Deployment

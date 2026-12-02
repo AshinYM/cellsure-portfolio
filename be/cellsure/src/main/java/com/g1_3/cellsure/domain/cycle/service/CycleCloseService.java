@@ -3,8 +3,10 @@ package com.g1_3.cellsure.domain.cycle.service;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.cycle.dto.CycleCloseRequest;
@@ -82,10 +84,27 @@ public class CycleCloseService {
             throw new BusinessException(ErrorCode.CONFLICT, "마감된 회차만 다시 열 수 있습니다.");
         }
         verify(requestedRowVersion, cycle);
-        OffsetDateTime now = OffsetDateTime.now(clock);
-        repository.reopen(collectionCycleId, now);
-        repository.insertAudit(actorId, AUDIT_REOPENED, collectionCycleId, detail(reason), now);
+        reopenLocked(actorId, collectionCycleId, reason, OffsetDateTime.now(clock));
         return lock(collectionCycleId);
+    }
+
+    /** 철회는 회차를 먼저 배타 잠금한 뒤 원장을 잠근다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<CycleResponse> lockForRevocation(long documentVersionId) {
+        return repository.findForUpdateByVersion(documentVersionId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reopenForRevocation(CycleResponse cycle, long actorId, String reason, OffsetDateTime now) {
+        if (CycleLockGuard.CLOSED.equals(cycle.collectionCycleStatus())) {
+            reopenLocked(actorId, cycle.collectionCycleId(), reason == null || reason.isBlank() ? "승인 철회" : reason,
+                    now);
+        }
+    }
+
+    private void reopenLocked(long actorId, long cycleId, String reason, OffsetDateTime now) {
+        repository.reopen(cycleId, now);
+        repository.insertAudit(actorId, AUDIT_REOPENED, cycleId, detail(reason), now);
     }
 
     private CycleResponse lock(long collectionCycleId) {

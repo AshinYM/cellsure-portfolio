@@ -726,3 +726,13 @@
 - 해결방법 제안: 공통 상단 바에서 회차 배지와 전용 반응형 규칙을 제거한다.
 - 실제 해결방법: Shell의 배지와 회차 표시용 의존성을 제거했다. 전사 집계 기준월은 본문에서 계속 선택한다.
 - 검증 결과: 업무 홈·제출 현황의 배지 제거와 전사 집계의 기준월·사용 안내를 회귀 시험으로 확인했다. FE test:ci 50파일 608건 및 build 통과.
+
+## 2026-12-02 · Infra · BE 파싱 경고 SCALE_OUTLIER 추가로 캠퍼스 배포 실패
+- 관련 ID: CELL-226, #643, #671
+- 발생 현상: `backend → main`(#671) 병합 뒤 캠퍼스 배포(run 46843401202)가 FE 시험에서 실패했다. `codes.test.ts`의 "FE 목록이 BE ParseWarningCode enum 상수와 이름·개수까지 같다"가 15종과 16종 불일치로 실패했다.
+- 대상: design-fe/src/domain/codes.ts, design-fe/src/domain/codes.test.ts
+- 목적: BE에 새로 생긴 파싱 경고 코드를 화면이 "확인 필요" 대신 구체 유형으로 보여 주고 계약 시험을 맞춘다.
+- 원래 의도한 결과: `main` 병합 뒤 캠퍼스 배포가 FE·BE 모두 통과한다.
+- 해결방법 제안: FE 코드 목록과 시험의 BE 목록에 `SCALE_OUTLIER`를 추가한다. BE만 바뀐 PR은 frontend.yml이 돌지 않아 병합 전에 잡히지 않으므로, BE enum을 늘리는 PR은 FE 목록도 함께 고친다.
+- 실제 해결방법: `SCALE_OUTLIER`를 값 유형('값')으로 표기하고 시험 목록을 16종으로 늘렸다. 계약 시험이 같은 체크아웃의 BE enum을 읽으므로 #643이 있는 `main` 기준으로 고쳤다.
+- 검증 결과: 수정 전 표기 시험 1건 실패, 수정 후 `npm run test:ci` 50파일 609건 통과, `npm run build` 통과(Node 24).
