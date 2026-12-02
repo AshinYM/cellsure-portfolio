@@ -27,12 +27,10 @@ export function Insights() {
           ))}
         </nav>
         <section aria-label={current.label} className="insights-view">
-          {/* 월간 리포트는 조직 선택이 있는 머리줄을 직접 그린다. */}
-          {current.id !== 'qna' && current.id !== 'monthly' && (
+          {/* 월간 리포트와 소명 검증은 머리줄을 직접 그린다. */}
+          {isAnnual && (
             <div className="insights-view-head">
-              {!isAnnual && <span className="chip">합성 데이터 · 2026년 10월</span>}
-              {isAnnual && <Link to="/agent?view=report&kind=annual" className="btn">연간 리포트 초안 열기</Link>}
-              {current.id === 'audit' && <Link to="/gap-analysis" className="btn">현재 회차 갭 분석</Link>}
+              <Link to="/agent?view=report&kind=annual" className="btn">연간 리포트 초안 열기</Link>
             </div>
           )}
           <Content />

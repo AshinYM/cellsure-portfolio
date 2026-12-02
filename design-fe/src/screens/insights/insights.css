@@ -14,7 +14,6 @@
 .insights-metrics { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
 .insights-metrics dt { color: var(--muted); font-size: var(--fs-1); font-weight: 550; }
 .insights-metrics dd { margin: 4px 0 0; text-align: left; font-size: var(--fs-3); font-weight: 700; }
-.insights-note { max-width: 64ch; margin-top: 12px; color: var(--ink-2); }
 .insights-loss { color: var(--gap-ink); }
 .insights-gain { color: var(--sage-ink); }
 .insights-card-body > .insights-metrics:not(:first-child) { margin-top: 12px; }
@@ -28,19 +27,9 @@
 .insights-plot text.insights-gain { fill: var(--sage-ink); font-weight: 700; }
 .insights-detail { display: grid; gap: 8px; margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .insights-detail p { color: var(--ink-2); }
-.insights-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.insights-reconciliation { display: grid; gap: 8px; margin-top: 12px; color: var(--muted); font-size: var(--fs-1); }
-.insights-coverage { height: 8px; margin-top: 4px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
-.insights-coverage > span { display: block; height: 100%; background: var(--brand); }
-.insights-coverage.baseline > span { width: 100%; background: var(--ink-2); }
 .insights-source { margin-top: 12px; }
 .insights-source summary { width: fit-content; cursor: pointer; color: var(--brand-strong); }
 .insights-source pre { overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--fs-1); }
-.insights-questions { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; }
-.insights-questions legend { margin-bottom: 8px; font-weight: 650; }
-.insights-questions label { display: flex; align-items: flex-start; gap: 8px; }
-.insights-questions input { flex: none; margin: 2px 0 0; }
-.insights-history { display: flex; flex-wrap: wrap; gap: 4px; }
 .insights-list { display: grid; gap: 4px; margin-block: 0 12px; padding-inline-start: 24px; }
 .insights-list:last-child { margin-bottom: 0; }
 .insights-waterfall-total { fill: var(--brand); }
@@ -49,5 +38,4 @@
   .insights-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .insights-nav a { min-height: 44px; }
   .insights-card-head, .insights-card-body { padding: 12px; }
-  .insights-split { grid-template-columns: minmax(0, 1fr); }
 }

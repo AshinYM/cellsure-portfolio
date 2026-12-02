@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import type { AnnualInsightsData } from '../api/annualInsights'
+import type { ExplanationAuditReport } from '../api/explanationAudits'
 import { renderApp } from '../test/app'
 
 afterEach(() => {
@@ -80,17 +81,64 @@ test('원인 범위를 고르면 해당 원인만 남기고 원인의 근거 소
   expect(detail.getByText(/근거 소명: DOC-123\./)).toBeTruthy()
 })
 
-test('소명 검증은 금액이 표시되는 경우에만 원문과 이력에 단위를 표시한다', async () => {
+const auditReport = (docId: string, overrides: Partial<ExplanationAuditReport>): ExplanationAuditReport => ({
+  doc_id: docId, org_id: 'org-a', org_name: '조직A', account_code: '5100', account_name: '수선유지비',
+  sheet_type: 'OPEX', year_month: '2026-09', approval_status: 'UNAPPROVED', mentioned_items: [],
+  reconciliation: { target_gap: 260000, explained_sum: 0, unexplained_gap: 260000, coverage_rate: '0', status: 'NO_AMOUNT_MENTIONED' },
+  audit: { claimed_nature: '일회성' }, detected_defects: [], followup_questions: ['[금액 미기재] 실제 갭 2.6억원의 원인별 금액을 기입해 주세요.'],
+  ...overrides,
+})
+
+test('소명 검증은 회차의 원장 데이터를 대기열로 보여 주고 고른 줄의 보완 질문을 복사한다', async () => {
+  const read = vi.spyOn(api, 'explanationAudits').mockResolvedValue({
+    year_month: '2026-09', total_count: 2, included_statuses: ['APPROVED', 'UNAPPROVED'], excluded_counts: {},
+    items: [
+      { source_text: '보수 자재를 샀습니다.', report: auditReport('doc-1', {}) },
+      { source_text: '매출이 늘었습니다.', report: auditReport('doc-2', {
+        org_name: '조직B', account_name: '제품매출', sheet_type: 'REVENUE', approval_status: 'APPROVED', followup_questions: [],
+        mentioned_items: [{ raw_text: '조기 선적(4.8억원)', is_duplicate_or_subtotal: false, normalized_krw_thousand: 480000 }],
+        reconciliation: { target_gap: 480000, explained_sum: 480000, unexplained_gap: 0, coverage_rate: '1', status: 'MATCHED' },
+      }) },
+    ],
+  })
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
   renderApp('/insights?view=audit')
-  await screen.findByRole('region', { name: '현업 제출 소명 원문' })
-  const prose = () => within(screen.getByRole('region', { name: '현업 제출 소명 원문' }))
-  const history = () => within(screen.getByRole('region', { name: '최근 12개월 소명 이력' }))
-  expect(prose().getByText('단위: 천원')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '논리 결함 · 미승인' }))
-  expect(prose().queryByText('단위: 천원')).toBeNull()
-  expect(history().getByText('단위: 천원')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '정상 일치' }))
-  expect(history().queryByText('단위: 천원')).toBeNull()
+  const queue = within(await screen.findByRole('region', { name: '이번 회차 검토 대기열' }))
+  expect(read).toHaveBeenCalledOnce()
+  expect(screen.getByText('원장 데이터')).toBeTruthy()
+  expect(queue.getByRole('button', { name: '확인 필요1' }).getAttribute('aria-pressed')).toBe('true')
+  expect(queue.getByText('금액 미기재')).toBeTruthy()
+  expect(queue.getAllByText('−260')).toHaveLength(2)
+  const composition = within(screen.getByRole('region', { name: '원장 갭 구성' }))
+  expect(composition.getByText('미확인 −260')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '선택한 질문 복사' }))
+  expect(await screen.findByText('질문 1개를 복사했습니다.')).toBeTruthy()
+  expect(writeText).toHaveBeenCalledWith('[조직A · 수선유지비] 소명 보완 요청\n1. [금액 미기재] 실제 갭 2.6억원의 원인별 금액을 기입해 주세요.')
+  fireEvent.click(queue.getByRole('button', { name: '정상 일치1' }))
+  expect(await screen.findByRole('region', { name: '원장 대사 결과' })).toBeTruthy()
+  expect(screen.getByText(/확인할 사항이 없습니다/)).toBeTruthy()
+})
+
+test('검증할 소명이 없으면 빈 안내와 제외 사유를 보여 준다', async () => {
+  vi.spyOn(api, 'explanationAudits').mockResolvedValue({
+    year_month: '2026-09', total_count: 0, included_statuses: ['APPROVED'], excluded_counts: { REASON_WITHOUT_GAP: 2 }, items: [],
+  })
+  renderApp('/insights?view=audit')
+  expect(await screen.findByText('검증할 소명이 없습니다')).toBeTruthy()
+  expect(screen.getByText('검증에서 뺀 소명: 갭 없는 소명 2건')).toBeTruthy()
+})
+
+test('소명 검증 합성 예시는 별도로 열고, 체크를 모두 풀면 복사하지 않는다', async () => {
+  vi.spyOn(api, 'explanationAudits').mockResolvedValue({ year_month: '2026-09', total_count: 0, included_statuses: ['APPROVED'], excluded_counts: {}, items: [] })
+  renderApp('/insights?view=audit')
+  fireEvent.click(await screen.findByRole('button', { name: '합성 예시 보기' }))
+  expect(screen.getByText('합성 데이터 · 2026년 10월')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '경영지원본부 · 지급수수료' }))
+  expect(screen.getByText(/소명 합계 −90 \(150\.0%\)가 원장 갭/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.click(screen.getByRole('button', { name: '선택한 질문 복사' }))
+  expect(await screen.findByText('복사할 질문을 하나 이상 고르세요.')).toBeTruthy()
 })
 
 test('대화형 QnA는 기존 Agent 질문 API를 사용한다', async () => {
