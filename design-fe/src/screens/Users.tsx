@@ -7,7 +7,7 @@ import { Async, Empty, Page, SortHeader, type SortDirection } from '../component
 import { label, ROLE } from '../domain/codes'
 import { UserAssignDialog } from './UserAssignDialog'
 
-type UserSortKey = 'name' | 'role' | 'active'
+type UserSortKey = 'name' | 'role'
 type UserSort = { key: UserSortKey; dir: Exclude<SortDirection, null> } | null
 
 function sortUsers(users: Identity[], sort: UserSort): Identity[] {
@@ -15,8 +15,7 @@ function sortUsers(users: Identity[], sort: UserSort): Identity[] {
   const factor = sort.dir === 'asc' ? 1 : -1
   return users.toSorted((a, b) => {
     if (sort.key === 'name') return a.user.app_user_display_name.localeCompare(b.user.app_user_display_name, 'ko') * factor
-    if (sort.key === 'role') return label(a.user.app_user_role).localeCompare(label(b.user.app_user_role), 'ko') * factor
-    return (Number(a.user.app_user_active) - Number(b.user.app_user_active)) * factor
+    return label(a.user.app_user_role).localeCompare(label(b.user.app_user_role), 'ko') * factor
   })
 }
 
@@ -29,7 +28,10 @@ function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selecte
   const { orgName } = useSession()
   const [sort, setSort] = useState<UserSort>(null)
   const waitingForRole = ({ user }: Identity) => user.app_user_role === ROLE.NONE
-  const assignments = (identity: Identity) => identity.memberships.filter((m) => m.organization_member_active).map((m) => `${orgName(m.organization_id)} (${label(m.organization_member_responsibility)})`).join(', ')
+  const assignments = ({ user, memberships }: Identity) => memberships.filter((m) => m.organization_member_active).map((m) => {
+    const name = orgName(m.organization_id)
+    return user.app_user_role === ROLE.ORG ? `${name} (${label(m.organization_member_responsibility)})` : name
+  }).join(', ')
   if (users.length === 0) return <div className="panel"><Empty title="조건에 맞는 사용자가 없습니다" /></div>
   const ordered = sortUsers(users, sort)
   const dirOf = (key: UserSortKey): SortDirection => (sort?.key === key ? sort.dir : null)
@@ -42,7 +44,6 @@ function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selecte
             <th>이메일</th>
             <SortHeader label="역할" direction={dirOf('role')} onToggle={() => setSort((s) => nextUserSort(s, 'role'))} />
             <th>담당 조직</th>
-            <SortHeader label="활성" direction={dirOf('active')} onToggle={() => setSort((s) => nextUserSort(s, 'active'))} />
           </tr>
         </thead>
         <tbody>
@@ -65,7 +66,6 @@ function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selecte
                 <td className="muted" data-label="이메일">{identity.user.app_user_email}</td>
                 <td data-label="역할">{label(identity.user.app_user_role)}</td>
                 <td data-label="담당 조직">{assignments(identity) || '—'}</td>
-                <td data-label="활성">{identity.user.app_user_active ? <span className="tag ok">활성</span> : <span className="tag">비활성</span>}</td>
               </tr>
             )
           })}
@@ -87,7 +87,7 @@ export function Users() {
     state.reload()
   }
   return (
-    <Page title="사용자 관리" purpose="사용자의 역할, 담당 조직, 정·부 담당을 지정합니다. 변경은 감사 기록에 남습니다.">
+    <Page title="사용자 관리" purpose="사용자 이름을 눌러 역할과 담당 조직을 지정합니다. 변경은 감사 기록에 남습니다.">
       <Async state={state}>
         {(users) => {
           if (users.length === 0) return <Empty title="가입한 사용자가 없습니다" />
@@ -109,7 +109,7 @@ export function Users() {
           ]
           return (
             <>
-              <p className="lede" style={{ marginBottom: 12 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'} 이름을 누르면 역할, 담당 조직, 정·부를 단계별로 지정합니다.</p>
+              <p className="lede" style={{ marginBottom: 12 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'}</p>
               <div className="filters">
                 <div className="seg" role="group" aria-label="역할 필터">
                   {filterOptions.map((opt) => (
@@ -123,7 +123,7 @@ export function Users() {
                 </label>
               </div>
               <UserTable users={filtered} selectedId={selectedId} onSelect={setSelectedId} />
-              {selected && <UserAssignDialog key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} reload={state.reload} onClose={closeDialog} onDeleted={onDeleted} />}
+              {selected && <UserAssignDialog key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} users={users} reload={state.reload} onClose={closeDialog} onDeleted={onDeleted} />}
             </>
           )
         }}
