@@ -34,7 +34,8 @@ function versionOf(ctx: Ctx, versionId: string | null): S.Version {
 
 function identity(db: Db, user: S.User): S.Identity {
   const memberships = db.memberships.filter((m) => m.app_user_id === user.app_user_id)
-  return { user, memberships, organizations: db.orgs.filter((o) => memberships.some((m) => m.organization_id === o.organization_id)) }
+  const organizations = db.orgs.filter((o) => memberships.some((m) => m.organization_member_active && m.organization_id === o.organization_id))
+  return { user, memberships, organizations }
 }
 
 function runOf(db: Db, versionId: string): S.ParseRun {
@@ -132,14 +133,18 @@ const STALE = '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시
 const MIN_ACTIVE_PLANNERS = 2
 
 /** 최소 인원 규칙(API-AUTH-05): 활성 경영기획 2명 이상, 변경 대상 조직의 활성 책임 정 1명 이상. 부는 필수가 아니다(12/1 PM 결정). */
-function checkMinimumStaffing(db: Db, nextUsers: S.User[], nextMemberships: S.Membership[], touchedOrgIds: Set<string>): void {
-  const activeUserIds = new Set(nextUsers.filter((u) => u.app_user_active).map((u) => u.app_user_id))
+function activePrimaryOrganizations(users: S.User[], memberships: S.Membership[]): Set<string> {
+  const orgMemberIds = new Set(users.filter((u) => u.app_user_active && u.app_user_role === ROLE.ORG).map((u) => u.app_user_id))
+  return new Set(memberships.filter((m) => m.organization_member_active && m.organization_member_responsibility === RESPONSIBILITY.PRIMARY && orgMemberIds.has(m.app_user_id)).map((m) => m.organization_id))
+}
+
+function checkMinimumStaffing(db: Db, nextUsers: S.User[], nextMemberships: S.Membership[]): void {
   const activePlanners = nextUsers.filter((u) => u.app_user_active && u.app_user_role === ROLE.PLANNING).length
   if (activePlanners < MIN_ACTIVE_PLANNERS) fail(409, 'CONFLICT', `활성 경영기획 담당자는 최소 ${MIN_ACTIVE_PLANNERS}명 이상이어야 합니다.`)
-  for (const orgId of touchedOrgIds) {
-    const orgName = db.orgs.find((o) => o.organization_id === orgId)?.organization_name ?? orgId
-    const active = nextMemberships.filter((m) => m.organization_id === orgId && m.organization_member_active && activeUserIds.has(m.app_user_id))
-    if (!active.some((m) => m.organization_member_responsibility === RESPONSIBILITY.PRIMARY)) {
+  const after = activePrimaryOrganizations(nextUsers, nextMemberships)
+  for (const orgId of activePrimaryOrganizations(db.users, db.memberships)) {
+    if (!after.has(orgId)) {
+      const orgName = db.orgs.find((o) => o.organization_id === orgId)?.organization_name ?? orgId
       fail(409, 'CONFLICT', `${orgName}의 활성 책임 정은 최소 1명 이상이어야 합니다.`)
     }
   }
@@ -171,7 +176,7 @@ function assignUser(ctx: Ctx): S.Identity {
     organization_member_receive_ping: true, organization_member_active: input.organization_member_active, organization_member_assigned_at: at, organization_member_updated_at: at, organization_member_row_version: 1,
   }))
   const nextMemberships = [...updated, ...added]
-  checkMinimumStaffing(db, nextUsers, nextMemberships, new Set(inputs.map((i) => i.organization_id)))
+  checkMinimumStaffing(db, nextUsers, nextMemberships)
   db.users = nextUsers
   db.memberships = nextMemberships
   audit(db, ctx.me, '역할·담당 조직 지정', user.app_user_id, 'APP_USER')
