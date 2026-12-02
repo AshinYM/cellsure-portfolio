@@ -42,7 +42,7 @@ function forecastMonths(data: ForecastData) {
   }))
   const plan = data.plan.map((point) => {
     const { value, low, high } = point
-    const status = value === null || low === null || high === null ? null : BigInt(value) < BigInt(low) ? 'below' : BigInt(value) > BigInt(high) ? 'above' : 'within'
+    const status = value === null || low === null || high === null ? null : amountDifference(value, low)!.startsWith('-') ? 'below' : amountDifference(high, value)!.startsWith('-') ? 'above' : 'within'
     return { ...point, kind: 'plan' as const, status, slot: monthIndex(point.month) - first }
   })
   return { actual, plan, all: [...actual, ...plan], planStart, width: (plot.right - plot.left) / slots }
@@ -192,7 +192,7 @@ function ForecastDetail({ month }: { month: Month }) {
   )
 }
 
-export function AnnualForecast({ data }: { data: ForecastData }) {
+export function AnnualForecast({ data, readOnly = false }: { data: ForecastData; readOnly?: boolean }) {
   const periods = forecastMonths(data)
   const firstPlan = periods.plan.findIndex((point) => point.value !== null || point.baseline !== null)
   const [selectedIndex, setSelectedIndex] = useState(firstPlan >= 0 ? periods.actual.length + firstPlan : Math.max(0, periods.actual.findLastIndex((point) => point.value !== null || point.pastPlan !== null)))
@@ -213,20 +213,20 @@ export function AnnualForecast({ data }: { data: ForecastData }) {
         <div className="forecast-key">
           <span>확정 실적</span><span className="key-past-plan">당시 계획</span><span className="key-baseline">통계 기준선</span>
           <span className="key-submitted">제출 계획</span><span className="key-band">참고 범위</span>
-          <span className="key-outside">범위 이탈</span>
+          {!readOnly && <span className="key-outside">범위 이탈</span>}
         </div>
-        <div className="insights-scroll forecast-scroll" role="region" aria-label="과거 실적과 차년도 제출 계획 그래프" tabIndex={0}>
-          <svg className="forecast-plot" viewBox="0 0 1000 280" role="group" aria-label={`${data.org} ${data.account} 월별 추세. 월을 선택하면 상세 금액을 볼 수 있습니다.`}>
+        <div className="insights-scroll forecast-scroll" role="region" aria-label="과거 실적과 차년도 제출 계획 그래프" tabIndex={readOnly ? undefined : 0}>
+          <svg className="forecast-plot" viewBox="0 0 1000 280" role={readOnly ? "img" : "group"} aria-label={`${data.org} ${data.account} 월별 추세.${readOnly ? '' : ' 월을 선택하면 상세 금액을 볼 수 있습니다.'}`}>
             <ChartAxes periods={periods} scale={scale} />
             <ChartSeries periods={periods} y={scale.y} />
-            {periods.all.map((month, index) => (
+            {!readOnly && periods.all.map((month, index) => (
               <ChartMonth key={month.month} month={month} index={index} selected={index === selectedIndex} width={periods.width}
                 y={scale.y} onSelect={() => setSelectedIndex(index)} onKeyDown={(event) => moveMonth(event, index)} />
             ))}
           </svg>
         </div>
         {scale.start > 0 && <p className="forecast-axis-note">세로축은 {formatAmount(String(scale.start))}부터 표시합니다.</p>}
-        <ForecastDetail month={periods.all[selectedIndex]} />
+        {!readOnly && <ForecastDetail month={periods.all[selectedIndex]} />}
       </div>
     </Panel>
   )

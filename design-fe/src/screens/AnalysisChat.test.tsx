@@ -14,14 +14,14 @@ const askBox = () => screen.findByRole<HTMLTextAreaElement>('textbox', { name: /
 test('분석 대화 탭은 ?view=chat 주소로 열리고 숫자 출처 안내가 한 줄 보인다', async () => {
   renderApp('/agent?view=chat', 'u-p1')
 
-  expect(await screen.findByRole('link', { name: '분석 대화', current: 'page' })).toBeTruthy()
+  expect(await screen.findByRole('link', { name: '대화', current: 'page' })).toBeTruthy()
   expect(await screen.findByText(/답에 쓰인 숫자는 DB 조회 결과이며, 확정은 사람이 합니다/)).toBeTruthy()
   expect(await screen.findByText('아직 한 질문이 없습니다')).toBeTruthy()
 })
 
 test('탭 링크로 분석 대화에 들어갈 수 있다', async () => {
   renderApp('/agent', 'u-a1')
-  fireEvent.click(await screen.findByRole('link', { name: '분석 대화' }))
+  fireEvent.click(await screen.findByRole('link', { name: '대화' }))
   expect(await askBox()).toBeTruthy()
 })
 
@@ -101,7 +101,7 @@ test('실패한 질문은 이유를 알린다', async () => {
   expect(alert.textContent).toContain('Agent가 응답하지 못했습니다')
 })
 
-test('내 이전 질문은 최근순으로 보이고 다른 종류의 요청은 빠진다', async () => {
+test('내 이전 질문은 대화 순서대로 보이고 다른 종류의 요청은 빠진다', async () => {
   renderApp('/agent?view=chat', 'u-p1')
   await api.createAgentRun({ agent_run_kind: 'ASK', message: '첫 질문' })
   await api.createAgentRun({ agent_run_kind: 'REVIEW_AGGREGATE', message: '집계 검토 요청', collection_cycle_id: (await api.cycles())[0].collection_cycle_id })
@@ -110,7 +110,7 @@ test('내 이전 질문은 최근순으로 보이고 다른 종류의 요청은 
   renderApp('/agent?view=chat', 'u-p1')
 
   const turns = await screen.findAllByRole('article')
-  expect(turns.map((turn) => within(turn).getByText(/질문$/).textContent)).toEqual(['둘째 질문', '첫 질문'])
+  expect(turns.map((turn) => within(turn).getByText(/질문$/).textContent)).toEqual(['첫 질문', '둘째 질문'])
   expect(screen.queryByText('집계 검토 요청')).toBeNull()
 })
 

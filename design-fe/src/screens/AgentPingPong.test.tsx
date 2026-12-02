@@ -15,19 +15,19 @@ const PINGPONG = '/agent?view=pingpong'
 test('Agent 화면의 Agent 협업 현황 탭을 누르면 대화방 목록이 열린다', async () => {
   renderApp('/agent')
 
-  fireEvent.click(await screen.findByRole('link', { name: 'Agent 협업 현황' }))
+  fireEvent.click(await screen.findByRole('link', { name: '협업 현황' }))
 
   expect((await screen.findByTestId('location')).textContent).toBe(PINGPONG)
-  const table = await screen.findByRole('table', { name: '대화방 목록' })
-  expect(within(table).getAllByRole('row')).toHaveLength(3) // 머리글 + 버전 대화방 + 회차 대화방
-  expect(within(table).getByText('회차 집계')).toBeTruthy()
+  const table = await screen.findByRole('complementary', { name: '조직별 대화방' })
+  expect(within(table).getAllByRole('button')).toHaveLength(2) // 조직 대화방 + 전사 집계
+  expect(within(table).getByRole('button', { name: '전사 집계' })).toBeTruthy()
   expect(screen.getByText('대화방을 고르세요')).toBeTruthy()
   expect(document.querySelectorAll('.state img')).toHaveLength(0)
 })
 
 test('대화방을 고르면 Agent 간 메시지와 사람 확인 4단계와 인라인 확인 카드와 접이식 감사 기록이 보인다', async () => {
   renderApp(PINGPONG)
-  const table = await screen.findByRole('table', { name: '대화방 목록' })
+  const table = await screen.findByRole('complementary', { name: '조직별 대화방' })
 
   fireEvent.click(within(table).getByRole('button', { name: /ORG-A/ }))
 
@@ -75,9 +75,9 @@ test('확정한 제안은 확정자 역할과 시각이 단계와 타임라인 �
 test('조직 담당자는 자기 조직의 버전 대화방만 보고 회차 대화방은 보지 못한다', async () => {
   renderApp(PINGPONG, 'u-a1')
 
-  const table = await screen.findByRole('table', { name: '대화방 목록' })
-  expect(within(table).getAllByRole('row')).toHaveLength(2)
-  expect(within(table).queryByText('회차 집계')).toBeNull()
+  const table = await screen.findByRole('complementary', { name: '조직별 대화방' })
+  expect(within(table).getAllByRole('button')).toHaveLength(1)
+  expect(within(table).queryByRole('button', { name: '전사 집계' })).toBeNull()
 })
 
 test('대화방이 하나도 없으면 단일 빈 상태와 Agent에게 맡기기 이동 단추가 보인다', async () => {
@@ -99,7 +99,7 @@ test('목록을 불러오지 못하면 다시 시도 단추로 다시 부른다'
   fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
 
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
-  expect(await screen.findByRole('table', { name: '대화방 목록' })).toBeTruthy()
+  expect(await screen.findByRole('complementary', { name: '조직별 대화방' })).toBeTruthy()
 })
 
 test('대화방 상세를 불러오지 못하면 그 자리에서 다시 시도할 수 있다', async () => {
