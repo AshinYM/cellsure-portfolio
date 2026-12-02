@@ -4,6 +4,8 @@ import shutil
 import subprocess
 import unittest
 
+from team_quota import headroom
+
 try:
     import yaml
 except ImportError:  # CI runners without PyYAML skip the structural checks
@@ -22,10 +24,6 @@ def render(path):
 
 def by_kind(docs, kind):
     return [d for d in docs if d['kind'] == kind]
-
-
-def amount(text):
-    return int(text[:-1]) if text.endswith('m') else int(text[:-2])
 
 
 @unittest.skipUnless(shutil.which('kubectl') and yaml, 'kubectl and PyYAML are required')
@@ -92,16 +90,9 @@ class AnnualInsightsManifestTests(unittest.TestCase):
         self.assertEqual([PORT], [p['port'] for p in service['ports']])
 
     def test_team_quota_still_fits_with_ax_and_frontend_backend_rollouts(self):
-        # Team limit 2000m/4096Mi requests, 4000m/8192Mi limits; FE/BE rolling uses 900m/2176Mi, 2300m/3328Mi.
         ax = by_kind(render(PRODUCT / 'ax/base'), 'Deployment')[0]['spec']['template']['spec']['containers']
-        containers = [*ax, self.container]
-
-        def total(part, key):
-            return sum(amount(c['resources'][part][key]) for c in containers)
-        self.assertLessEqual(900 + total('requests', 'cpu'), 2000)
-        self.assertLessEqual(2176 + total('requests', 'memory'), 4096)
-        self.assertLessEqual(2300 + total('limits', 'cpu'), 4000)
-        self.assertLessEqual(3328 + total('limits', 'memory'), 8192)
+        for key, left in headroom([*ax, self.container]).items():
+            self.assertGreaterEqual(left, 0, key)
 
     def test_campus_fe_be_release_does_not_render_the_analysis_service(self):
         names = {d['metadata']['name'] for d in render(PRODUCT / 'production')}

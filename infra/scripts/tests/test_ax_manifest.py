@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import unittest
 
+from team_quota import headroom
+
 try:
     import yaml
 except ImportError:  # CI runners without PyYAML skip the structural checks
@@ -116,15 +118,8 @@ class AxManifestTests(unittest.TestCase):
                 self.assertTrue({'cpu', 'memory'} <= set(c['resources'][part]), f'{name} {part}')
 
     def test_team_quota_is_respected_with_room_for_frontend_and_backend_rollouts(self):
-        # Team limit 2000m/4096Mi requests, 4000m/8192Mi limits; FE/BE rolling already uses 900m/2176Mi, 2300m/3328Mi.
-        def total(part, key):
-            def amount(text):
-                return int(text[:-1]) if text.endswith('m') else int(text[:-2])
-            return sum(amount(c['resources'][part][key]) for c in self.containers.values())
-        self.assertLessEqual(900 + total('requests', 'cpu'), 2000)
-        self.assertLessEqual(2176 + total('requests', 'memory'), 4096)
-        self.assertLessEqual(2300 + total('limits', 'cpu'), 4000)
-        self.assertLessEqual(3328 + total('limits', 'memory'), 8192)
+        for key, left in headroom(self.containers.values()).items():
+            self.assertGreaterEqual(left, 0, key)
 
     def test_servers_have_readiness_and_liveness_probes_on_their_own_port(self):
         for name, port in SERVICES.items():
