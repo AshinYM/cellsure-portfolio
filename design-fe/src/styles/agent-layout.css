@@ -193,3 +193,23 @@
 .pp-milestone-who { padding: 3px 9px; border-radius: 999px; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-1); }
 .pp-milestone[data-tone='rejected'] .pp-milestone-who { background: var(--gap-soft); color: var(--gap-ink); }
 .pp-scroll .pp-hitl-card { margin-top: 16px; }
+
+/* Agent 답의 마크다운(제목·굵게·목록·표): 서식만 입히고 숫자는 그대로 둔다 */
+.md-body { display: grid; gap: 8px; min-width: 0; }
+.md-body > * { margin: 0; }
+.md-paragraph { white-space: pre-wrap; overflow-wrap: anywhere; }
+.md-heading { margin-top: 4px; color: var(--ink); }
+.md-body strong { color: var(--ink); font-weight: 700; }
+.md-list { display: grid; gap: 3px; padding-inline-start: 1.3em; }
+.md-list li { overflow-wrap: anywhere; }
+.md-table-frame { overflow-x: auto; }
+.md-table { width: 100%; border-collapse: collapse; font-size: var(--fs-2); font-variant-numeric: tabular-nums; white-space: normal; }
+.md-table :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+.md-table thead th { border-top: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font-size: var(--fs-1); }
+.md-table [data-numeric] { text-align: end; white-space: nowrap; }
+.agent-report-lead.md-body { gap: 10px; }
+.agent-report-evidence .md-body + .md-body { margin-top: 4px; }
+@media print {
+  .md-table :is(th, td) { padding: 1.5mm; font-size: 9pt; }
+  .md-table tr { break-inside: avoid; }
+}
