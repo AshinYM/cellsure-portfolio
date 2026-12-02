@@ -1,0 +1,48 @@
+/* 모바일의 제출과 소명은 한 건씩 세로로 읽고 처리한다. */
+@media (max-width: 700px) {
+  .composition { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 14px; }
+  .composition > div + div > dt { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .composition .sum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+  .composition .sum b { margin-left: auto; }
+}
+@media (max-width: 1080px) {
+  :is(.submission-table, .reason-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :is(.submission-table, .reason-table), :is(.submission-table, .reason-table) tbody { display: block; }
+  :is(.submission-table, .reason-table) tr { display: grid; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  :is(.submission-table, .reason-table) tr:last-child { border-bottom: 0; }
+  table:is(.submission-table, .reason-table) tbody :is(th, td) { height: auto; min-width: 0; padding: 4px 0; border: 0; white-space: normal; }
+  table:is(.submission-table, .reason-table) th[scope='row'] { font-size: var(--fs-3); }
+  table:is(.submission-table, .reason-table) td[data-label] { display: block; padding-left: 96px; position: relative; }
+  :is(.submission-table, .reason-table) td[data-label]::before { content: attr(data-label); position: absolute; left: 0; color: var(--muted); font-size: var(--fs-1); }
+  :is(.submission-table, .reason-table) td:last-child .btn { min-height: 44px; }
+  :is(.submission-table, .reason-table) tr.note { padding-block: 0; background: var(--gap-soft); }
+  :is(.submission-table, .reason-table) tr.attention { border-inline-start: 3px solid var(--brand); }
+  table:is(.submission-table, .reason-table) tr.attention > :first-child { box-shadow: none; }
+}
+
+@media (min-width: 701px) and (max-width: 1080px) {
+  .submission-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  .submission-table :is(th, td:last-child) { grid-column: 1 / -1; }
+}
+
+@media (max-width: 700px) {
+  .reason-table td[data-label] { overflow-wrap: anywhere; }
+  .prime-amount-table :is(th, td):is(:first-child, .num) { padding-inline: 8px; }
+  .prime-amount-table th:first-child { white-space: normal; }
+}
+
+@container (width < 720px) {
+  .gaps-wrap .gaps { min-width: 0; }
+  .gaps colgroup, .gaps .gap-bar-cell, .gap-bar-key { display: none; }
+  .gaps thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .gaps, .gaps tbody { display: block; }
+  .gaps tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+  .gaps tbody tr.picked { background: var(--sage); }
+  .gaps tbody tr:last-child { border-bottom: 0; }
+  /* Astryx measures the hidden column headers. The compact rows use grid tracks instead. */
+  .gaps tbody :is(th, td) { width: auto !important; max-width: none !important; }
+  .gaps tbody th { grid-column: 1 / -1; }
+  .gaps tbody th button { min-height: 44px; white-space: normal; }
+  .gaps tbody td[data-label] { min-width: 0; padding: 6px 12px; border: 0; text-align: start; white-space: normal; }
+  .gaps tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: var(--fs-1); }
+}

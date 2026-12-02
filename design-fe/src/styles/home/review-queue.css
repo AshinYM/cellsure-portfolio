@@ -1,0 +1,17 @@
+.home-review-card { padding: 16px 20px; }
+.home-review-card .home-section-head { margin-bottom: 12px; }
+.submission-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.submission-links a { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); text-decoration: none; }
+.submission-links a[data-hot] { border-color: color-mix(in srgb, var(--brand) 45%, transparent); background: var(--sage); color: var(--sage-ink); }
+.submission-links strong { font-variant-numeric: tabular-nums; color: var(--brand-strong); white-space: nowrap; }
+.review-queue { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.review-queue a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: var(--r-md); background: var(--card); color: var(--ink); text-decoration: none; }
+.review-queue small { display: block; margin-top: 3px; color: var(--muted); overflow-wrap: anywhere; }
+.review-queue-action { display: inline-flex; align-items: center; gap: 2px; color: var(--brand-strong); white-space: nowrap; font-weight: 600; }
+.submission-links a:hover, .review-queue a:hover { background: var(--surface-2); }
+.queue-footer { display: flex; border-top: 1px solid var(--line); }
+.queue-footer a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; }
+.home-section > h2 + .todo { margin-top: 12px; }
+@media (max-width: 780px) {
+  .submission-links { grid-template-columns: 1fr; }
+}

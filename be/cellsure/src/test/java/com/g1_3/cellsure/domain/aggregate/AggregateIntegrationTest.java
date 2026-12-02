@@ -292,10 +292,20 @@ class AggregateIntegrationTest {
                         tuple("2099-05", "매출액", "PLAN", "100", "100000", "100100"),
                         tuple("2099-05", "영업비용", "ESTIMATE", "60", null, "60"),
                         tuple("2099-05", "영업비용", "PLAN", "40", "50000", "50040"),
+                        tuple("2099-05", "영업이익", "ESTIMATE", "80", null, "80"),
+                        tuple("2099-05", "영업이익", "PLAN", "60", "50000", "50060"),
                         tuple("2099-06", "매출액", "PLAN", null, "200000", "200000"),
-                        tuple("2099-06", "영업비용", "PLAN", null, "100000", "100000"));
+                        tuple("2099-06", "영업비용", "PLAN", null, "100000", "100000"),
+                        tuple("2099-06", "영업이익", "PLAN", null, "100000", "100000"));
         assertThat(consolidatedService.consolidated(planner, cycle, "매출액", YearMonth.of(YEAR, 6)).values())
                 .extracting(v -> plain(v.consolidatedAmount())).containsExactly("200000");
+        assertThat(consolidatedService.consolidated(planner, cycle, "영업이익", YearMonth.of(YEAR, 5)).values())
+                .extracting(ConsolidatedValueResponse::accountKey, ConsolidatedValueResponse::valueType,
+                        v -> plain(v.separateAmount()), v -> plain(v.subsidiaryAmount()),
+                        v -> plain(v.consolidatedAmount()))
+                .containsExactly(
+                        tuple("영업이익", "ESTIMATE", "80", null, "80"),
+                        tuple("영업이익", "PLAN", "60", "50000", "50060"));
         assertRejected(() -> consolidatedService.consolidated(member, cycle, null, null), ErrorCode.FORBIDDEN);
     }
 

@@ -6,9 +6,12 @@ ARG PYTHON_IMAGE=python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9
 FROM ${PYTHON_IMAGE}
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
-COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt requirements-analysis.txt /app/
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-analysis.txt
 COPY --chown=10001:10001 cellsure_ax/ /app/cellsure_ax/
+# CELL-191: analysis QnA modules for the run-worker bridge (cellsure_ax/qna_bridge.py). Tests, mock data, evals excluded.
+COPY --chown=10001:10001 analysis/ /app/analysis/
+ENV AX_ANALYSIS_PATH=/app/analysis
 COPY container/ /opt/ax/
 RUN install -d -o 10001 -g 10001 /app/var
 USER 10001:10001

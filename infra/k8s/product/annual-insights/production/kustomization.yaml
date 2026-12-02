@@ -1,0 +1,10 @@
+# Enable after the Secret, the service key registration and the image digest exist (../README.md "배포 순서").
+# deploy-time image: a kustomize `images:` entry or kubectl set image with the ECR digest; never a floating tag.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: g1-3
+resources:
+  - ../base
+replicas:
+  - name: cellsure-annual-insights
+    count: 1

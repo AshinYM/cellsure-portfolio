@@ -45,7 +45,7 @@ class Senders(dict):
             answer = self.answers.get(event["agent_proposal_id"])
             if isinstance(answer, Exception):
                 raise answer
-            return "보냄"
+            return answer if answer is not None else "보냄"
         return send
 
 
@@ -138,6 +138,49 @@ class FollowTest(unittest.TestCase):
         state.save()
         reloaded = pe.State.load(db)
         self.assertEqual((reloaded.cursor, list(reloaded.retry)), (T0, ["1"]))
+
+    def test_A2A_수락은_완료와_구분하고_재시작해도_같은_task를_조회한다(self):
+        receipt = {"id": "a1", "_agent_url": "http://localhost:8097", "status": {"state": "submitted"}}
+        _, sender, state, counts, _ = self.run_once([event(1)], answers={"1": receipt})
+        self.assertEqual((counts["SENT"], counts["WAITING"]), (0, 1))
+        self.assertEqual(sender.calls, [("REASON_SUBMITTED", "1")])
+        self.assertNotIn("1", state.seen)
+        state = pe.State.load(state.db)
+        self.now += timedelta(minutes=1)
+        with mock.patch("cellsure_ax.a2a.get_task", return_value={"status": {"state": "completed"}}) as get_task:
+            _, sender, state, counts, _ = self.run_once([event(1)], state)
+        get_task.assert_called_once_with("http://localhost:8097", "a1")
+        self.assertEqual((counts["SENT"], sender.calls, state.retry), (1, [], {}))
+
+    def test_task_조회_연결이_끊겨도_재전송_없이_같은_task를_다시_확인한다(self):
+        receipt = {"id": "a1", "_agent_url": "http://localhost:8097", "status": {"state": "submitted"}}
+        _, _, state, _, _ = self.run_once([event(1)], answers={"1": receipt})
+        with mock.patch("cellsure_ax.a2a.get_task", side_effect=URLError("연결 끊김")):
+            _, sender, state, counts, _ = self.run_once([event(1)], state)
+        self.assertEqual((counts["WAITING"], sender.calls, state.retry["1"]["task_id"]), (1, [], "a1"))
+
+        self.now += pe.TASK_TIMEOUT + timedelta(minutes=1)
+        with mock.patch("cellsure_ax.a2a.get_task", return_value={"status": {"state": "completed"}}):
+            _, sender, state, counts, _ = self.run_once([event(1)], pe.State.load(state.db))
+        self.assertEqual((counts["SENT"], sender.calls, state.retry), (1, [], {}))
+
+    def test_미생성이_확실한_task만_실패_뒤_다시_보낸다(self):
+        receipt = {"id": "a1", "_agent_url": "http://localhost:8097", "status": {"state": "submitted"}}
+        for retryable in (True, False):
+            with self.subTest(retryable=retryable):
+                self.now = T0 + timedelta(hours=1)
+                _, _, state, _, _ = self.run_once([event(1)], answers={"1": receipt})
+                self.now += timedelta(minutes=1)
+                failure = {"status": {"state": "failed"}, "artifacts": [
+                    {"name": "review_opinion", "parts": [{"kind": "data", "data": {"retryable": retryable}}]},
+                ]}
+                with mock.patch("cellsure_ax.a2a.get_task", return_value=failure):
+                    _, sender, state, counts, _ = self.run_once([event(1)], state)
+                self.assertEqual((counts["WAITING"], counts["DEAD"], sender.calls),
+                                 (int(retryable), int(not retryable), []))
+                self.now += timedelta(minutes=2)
+                _, sender, _, _, _ = self.run_once([event(1)], state)
+                self.assertEqual(sender.calls, [("REASON_SUBMITTED", "1")] if retryable else [])
 
     def test_보낼_곳이_없으면_남기고_넘어간다(self):
         events = [event(1), event(2, at=T0 + timedelta(seconds=1))]

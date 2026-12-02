@@ -1,0 +1,20 @@
+/* 할 일 칸은 표를 가로로 밀어도 오른쪽에 붙어 있다 */
+table.data.actions-last tr:not(.note) > :last-child { position: sticky; right: 0; background: var(--card); box-shadow: -1px 0 0 var(--line); }
+table.data.actions-last thead tr > :last-child { background: var(--surface); }
+table.data.actions-last tbody tr:not(.note):hover > :last-child { background: var(--surface); }
+/* 표가 화면보다 훨씬 넓어지는 폭부터는 붙여 둔 할 일 칸이 진행·소명 칸을 가리므로 푼다 */
+@media (max-width: 1080px) {
+  table.data.actions-last tr:not(.note) > :last-child { position: static; box-shadow: none; }
+}
+table.data td.wrap.muted { min-width: 120px; }
+/* 검토 가능(경영기획 차례) 단계는 세이지 톤으로 조직 차례(중립)와 구분한다(PL-01·ORG-02) */
+.submission-table .status[data-tone='queue'] { background: var(--sage); color: var(--sage-ink); }
+.submission-table .status[data-tone='queue']::before { background: currentColor; }
+.submission-ratio { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.submission-ratio .meter { margin-right: 0; }
+.submission-current-link { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.submission-current-link:hover { color: var(--brand-strong); }
+@media (max-width: 1080px) {
+  .submission-table td.num { text-align: left; }
+  .submission-ratio { justify-content: flex-start; }
+}

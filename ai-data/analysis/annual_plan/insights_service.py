@@ -1,4 +1,4 @@
-"""같은 호스트의 BE 전용 연간 분석 진입점. 외부 인터페이스에 바인딩하지 않는다."""
+"""BE 전용 연간 분석 진입점. 기본은 루프백이고, 클러스터 배포에서만 CELLSURE_ANNUAL_ANALYSIS_HOST로 주소를 연다."""
 import json
 import logging
 import os
@@ -49,9 +49,18 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8087
+
+
+def bind_address(env):
+    """기본은 루프백. 클러스터에서는 별도 Pod의 BE가 부르므로 배포 설정이 주소를 정한다(NetworkPolicy가 BE만 허용)."""
+    host = env.get("CELLSURE_ANNUAL_ANALYSIS_HOST") or DEFAULT_HOST
+    return host, int(env.get("CELLSURE_ANNUAL_ANALYSIS_PORT") or DEFAULT_PORT)
+
+
 def main():
-    port = int(os.environ.get("CELLSURE_ANNUAL_ANALYSIS_PORT", "8087"))
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+    with ThreadingHTTPServer(bind_address(os.environ), Handler) as server:
         server.serve_forever()
 
 

@@ -21,6 +21,7 @@ test('상단 사용자 메뉴의 로그아웃을 누르면 세션을 끊고 로�
 
   // Assert
   expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
+  expect(document.title).toBe('로그인이 필요합니다 · CellSure')
   expect(logout).toHaveBeenCalledTimes(1)
   expect(localStorage.getItem(MOCK_USER_KEY)).toBeNull()
 })
@@ -43,6 +44,7 @@ test('역할 지정을 기다리는 계정도 로그아웃해 다른 계정으�
   // Arrange
   renderApp('/home', 'u-n1')
   await screen.findByText('역할 지정을 기다리고 있습니다')
+  expect(document.title).toBe('역할 지정을 기다리고 있습니다 · CellSure')
 
   // Act
   fireEvent.click(screen.getByRole('button', { name: '로그아웃' }))
@@ -51,24 +53,31 @@ test('역할 지정을 기다리는 계정도 로그아웃해 다른 계정으�
   expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
 })
 
-test('Google 로그인이 실패하고 돌아오면 실패 이유와 다시 시도 안내를 보인다', async () => {
+test('Google 로그인이 실패하고 돌아오면 실패 배너와 공식 Google 다시 로그인 단추를 보인다', async () => {
   // Arrange: 로그인 전(사용자 없음)이고 BE가 실패 주소(/?login=failed)로 돌려보낸 상태
   window.history.pushState({}, '', '/?login=failed')
   renderApp('/?login=failed', '')
 
   // Assert
   expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
-  expect(screen.getByRole('alert').textContent).toContain('Google 로그인에 실패했습니다')
+  const alert = screen.getByRole('alert')
+  expect(alert.className).toContain('banner')
+  expect(alert.textContent).toContain('Google 로그인에 실패했습니다')
   const retry = screen.getByRole('link', { name: 'Google로 다시 로그인' })
+  expect(retry.className).toContain('btn-google')
+  expect(retry.querySelector('svg')).toBeTruthy()
   expect(new URL(retry.getAttribute('href')!, window.location.origin).searchParams.get('return_to')).toBe('/')
 })
 
-test('처음 로그인 화면에는 실패 안내를 보이지 않는다', async () => {
+test('처음 로그인 화면은 공식 Google 로그인 단추와 계정 안내를 보이고 실패 배너는 숨긴다', async () => {
   renderApp('/', '')
 
   expect(await screen.findByText('로그인이 필요합니다')).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(screen.getByRole('link', { name: 'Google로 로그인' })).toBeTruthy()
+  const link = screen.getByRole('link', { name: 'Google로 로그인' })
+  expect(link.className).toContain('btn-google')
+  expect(link.querySelector('svg')).toBeTruthy()
+  expect(screen.getByText(/경영기획/)).toBeTruthy()
 })
 
 

@@ -43,10 +43,13 @@ class AggregateDecisionGuardTest(unittest.TestCase):
         self.assertEqual(out["error"], "HOLD_REASON_INCOMPLETE")
         out, p = self.propose("HOLD", "조직Y 첨부1 2026이 2월에 제출하지 않았습니다.")
         self.assertEqual(out["pending_id"], 9)
+        self.assertIn("보류 결정", out["next"])
+        self.assertIn("알림", out["next"])
 
     def test_막는_대상이_없으면_확정을_제안할_수_있다(self):
         out, _ = self.propose("CONFIRM", "모든 원장이 승인되어 확정합니다.", {**REVIEW, "blockers": []})
         self.assertEqual(out["pending_id"], 9)
+        self.assertIn("회차 마감", out["next"])
 
 
 class FakeCycleTest(unittest.TestCase):

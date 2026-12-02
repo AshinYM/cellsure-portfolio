@@ -1,0 +1,54 @@
+name: Campus database registration
+
+# CELL-142·149: be/cellsure/db/seed/campus_registration.sql on the campus RDS.
+# Organization key/name files stay on the self-hosted runner (~/cellsure-local-keys) and are never logged.
+# `check` is read-only. `apply` re-checks, backs up to the team S3 bucket (pg_dump -Fc, pg_restore --list),
+# then applies the seed in one transaction. Runs on the campus runner only, so no GitHub-hosted minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check (read-only) or apply
+        type: choice
+        options: [check, apply]
+        default: check
+      confirm:
+        description: For apply, type apply-campus-registration
+        type: string
+        default: ''
+
+permissions: {}
+concurrency:
+  group: cellsure-campus-db-registration
+  cancel-in-progress: false
+
+jobs:
+  registration:
+    if: github.repository == 'SKALA4-YS/CELLSURE' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macos, arm64, cellsure-campus]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate campus settings
+        id: campus
+        env:
+          CAMPUS_DEPLOY_CONFIG: ${{ vars.CAMPUS_DEPLOY_CONFIG }}
+        run: python3 infra/scripts/deploy_campus.py prepare
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ steps.campus.outputs.role_arn }}
+          aws-region: ap-northeast-2
+          mask-aws-account-id: true
+          unset-current-credentials: true
+      - name: Check or apply campus registration
+        env:
+          CAMPUS_DEPLOY_CONFIG: ${{ vars.CAMPUS_DEPLOY_CONFIG }}
+          REGISTRATION_MODE: ${{ inputs.mode }}
+          REGISTRATION_CONFIRM: ${{ inputs.confirm }}
+          AWS_PAGER: ''
+        run: python3 infra/scripts/campus_db_registration.py

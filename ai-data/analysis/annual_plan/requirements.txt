@@ -1,0 +1,7 @@
+# 연간 인사이트 분석 서비스(annual_plan.insights_service) 이미지 전용. infra/scripts/build_analysis.py가 모든 줄의 == 고정을 검사한다.
+# openai는 ai-data/a2a/requirements.txt의 고정 버전을 함께 쓴다. chromadb는 이 서비스 경로에서 불러오지 않는다(#636 지연 import).
+numpy==2.4.6
+scipy==1.17.1
+scikit-learn==1.9.1
+pydantic==2.14.4
+holidays==0.110
