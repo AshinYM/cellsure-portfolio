@@ -13,9 +13,12 @@ Agent는 요청자의 권한으로만 BE를 부른다. 운영 MCP(사내 모드)
 반환: {"reply_text": 요청자에게 보일 글, "agent_proposal_ids": [이 실행이 만든 제안 ID]}
 """
 
+import asyncio
+import os
 import re
 
 from . import engine, mcp_server, planner_agent, tools as ax_tools
+from .cellsure_api import ApiError, CellSureApi
 from .dept_agent import REVISER_TOOLS
 from .guardrails import check_claims, check_reason_basis, no_proposal_attempt, proposals as real_proposals, quoted_data
 from .step02_tool_loop import SYSTEM_PROMPT as ASK_PROMPT
@@ -24,6 +27,10 @@ MAX_REPLY_CHARS = 8000   # BE에 남기는 답 길이 상한. 넘으면 자른�
 DRAFTER_TOOLS = set(REVISER_TOOLS)
 ASK_TOOLS = {"list_open_submissions", "get_gaps", "get_reasons", "get_review_history", "list_my_pending",
              "get_cycle_review"}   # 조회만. 제안 도구는 주지 않는다
+
+# CELL-191: 켜면 경영기획 ASK를 분석 QnA(ai-data/analysis, PYTHONPATH 필요)로 보낸다. 끄면 기존 조회 대화 그대로
+ANALYSIS_QNA_FLAG = "AX_ASK_ANALYSIS_QNA"
+REPORT_HEADER = "[CellSure 리포트 초안]"   # design-fe agent/report.ts REPORT_HEADER와 같아야 한다. 리포트는 기존 경로
 
 DRAFTER_NAME = "dept-agent/reason-drafter"
 ASKER_NAME = "agent/asker"
@@ -160,8 +167,23 @@ async def _review_aggregate(run, history):
                       tools=planner_agent.AGGREGATOR_TOOLS)
 
 
+def _analysis_answer(message, history, user, cycle_id):
+    from qna.ask_runner import answer_ask   # 플래그를 켤 때만 분석 코드를 읽는다
+    return answer_ask(message, history, user, CellSureApi(user).get, cycle_id)
+
+
 async def _ask(run, history):
-    target = "".join(f"\n참고: {label} {run[f]}" for f, label in
+    if os.environ.get(ANALYSIS_QNA_FLAG) == "1" and not run["message"].lstrip().startswith(REPORT_HEADER):
+        user = str(run["requester_app_user_id"])
+        try:
+            reply = await asyncio.to_thread(_analysis_answer, run["message"], history, user,
+                                            run.get("collection_cycle_id"))
+            return {"reply_text": reply[:MAX_REPLY_CHARS], "agent_proposal_ids": []}
+        except ApiError as error:
+            if error.status != 403:
+                raise
+            # 조직 담당자: /aggregates가 경영기획 전용(403)이라 기존 조회 대화로 답한다
+    target ="".join(f"\n참고: {label} {run[f]}" for f, label in
                      (("document_version_id", "버전"), ("collection_cycle_id", "회차")) if run.get(f))
     question = f"{run['message']}{target}{_history_block(history)}"
     return await _run(str(run["requester_app_user_id"]), question, prompt=ASK_PROMPT, name=ASKER_NAME, tools=ASK_TOOLS)

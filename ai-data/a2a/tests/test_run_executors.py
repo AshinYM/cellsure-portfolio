@@ -177,5 +177,46 @@ class RejectionTest(unittest.TestCase):
         self.assertEqual(len(out["reply_text"]), rx.MAX_REPLY_CHARS)
 
 
+class AnalysisQnaTest(unittest.TestCase):
+    """CELL-191: 플래그를 켜면 ASK를 분석 QnA로 보낸다. 분석 코드는 가짜(_analysis_answer 대체)."""
+
+    def ask(self, message="9월 매출 갭 원인은?", answer="분석 답", flag="1", **over):
+        analysis = mock.Mock(side_effect=answer) if isinstance(answer, Exception) else mock.Mock(return_value=answer)
+        fake = FakeEngine("기존 답")
+        with mock.patch.dict(rx.os.environ, {rx.ANALYSIS_QNA_FLAG: flag}), \
+                mock.patch.object(rx, "_analysis_answer", analysis):
+            out = run_with(fake, req("ASK", message, **over), [("이전 질문", "이전 답")])
+        return out, analysis, fake
+
+    def test_플래그를_켜면_분석_QnA가_요청자_권한과_이전_대화로_답한다(self):
+        out, analysis, fake = self.ask(collection_cycle_id="788")
+        analysis.assert_called_once_with("9월 매출 갭 원인은?", [("이전 질문", "이전 답")], "8", "788")
+        self.assertEqual(out, {"reply_text": "분석 답", "agent_proposal_ids": []})
+        self.assertEqual(fake.calls, [])
+
+    def test_플래그가_꺼져_있으면_기존_조회_대화가_답한다(self):
+        out, analysis, _ = self.ask(flag="0")
+        analysis.assert_not_called()
+        self.assertEqual(out["reply_text"], "기존 답")
+
+    def test_리포트_초안_요청은_플래그와_상관없이_기존_경로로_간다(self):
+        out, analysis, _ = self.ask(message=f"{rx.REPORT_HEADER} 월간 | 2026-09")
+        analysis.assert_not_called()
+        self.assertEqual(out["reply_text"], "기존 답")
+
+    def test_집계_권한이_없으면_403_조직_담당자는_기존_조회_대화로_넘긴다(self):
+        out, _, fake = self.ask(answer=rx.ApiError(403, "FORBIDDEN", "권한 없음"))
+        self.assertEqual(out["reply_text"], "기존 답")
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_403이_아닌_BE_오류는_그대로_올려_워커가_처리한다(self):
+        with self.assertRaises(rx.ApiError):
+            self.ask(answer=rx.ApiError(500, "INTERNAL", "오류"))
+
+    def test_분석_답도_길면_자른다(self):
+        out, _, _ = self.ask(answer="가" * (rx.MAX_REPLY_CHARS + 50))
+        self.assertEqual(len(out["reply_text"]), rx.MAX_REPLY_CHARS)
+
+
 if __name__ == "__main__":
     unittest.main()
