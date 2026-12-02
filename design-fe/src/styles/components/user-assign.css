@@ -22,3 +22,7 @@ dialog.assign-dialog .row-actions { margin-top: 12px; }
   .assign-cell { min-height: 48px; padding: 8px 10px; }
 }
 dialog.assign-dialog .form-error { margin: 10px 0 0; }
+.replacement-summary { display: grid; gap: 12px; margin: 0; padding: 14px; background: var(--sage); border-radius: var(--r-md); }
+.replacement-summary > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; }
+.replacement-summary dt { color: var(--muted); }
+.replacement-summary dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }

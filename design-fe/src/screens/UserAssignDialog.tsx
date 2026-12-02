@@ -4,6 +4,9 @@ import type { Identity, Organization, RoleAssignment, User } from '../api/schema
 import { useSession } from '../app/session'
 import { Dialog, useAction, useToast } from '../components/ui'
 import { label, RESPONSIBILITY, ROLE } from '../domain/codes'
+import { organizationAssignees } from '../domain/userAssignments'
+import type { PrimaryReplacementResult } from '../api/userAssignments'
+import { PrimaryReplacementDialog } from './PrimaryReplacementDialog'
 
 const ROLES = [
   { value: ROLE.PLANNING, hint: '전체 조직의 자료를 봅니다.' },
@@ -14,10 +17,10 @@ const RESPONSIBILITY_SHORT: Record<string, string> = { [RESPONSIBILITY.PRIMARY]:
 
 function slotOwners(users: Identity[], organizationId: string, targetId: string): Map<string, string> {
   const owners = new Map<string, string>()
-  for (const { user, memberships } of users) {
-    if (user.app_user_id === targetId || !user.app_user_active || user.app_user_role !== ROLE.ORG) continue
-    const membership = memberships.find((m) => m.organization_id === organizationId && m.organization_member_active)
-    if (membership) owners.set(membership.organization_member_responsibility, user.app_user_display_name)
+  for (const responsibility of Object.values(RESPONSIBILITY)) {
+    const names = organizationAssignees(users, organizationId, responsibility)
+      .filter(({ user }) => user.app_user_id !== targetId).map(({ user }) => user.app_user_display_name)
+    if (names.length) owners.set(responsibility, names.join(', '))
   }
   return owners
 }
@@ -118,8 +121,9 @@ function UserDeletion({ user, onDeleted }: { user: User; onDeleted: () => void }
 }
 
 /** 사용자 권한 지정(UI-02, API-AUTH-05). 역할과 담당 조직 변경을 한 요청으로 저장한다. */
-export function UserAssignDialog({ identity, users, reload, onClose, onDeleted }: {
+export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, onReplaced }: {
   identity: Identity; users: Identity[]; reload: () => void; onClose: () => void; onDeleted: () => void
+  onReplaced: (result: PrimaryReplacementResult) => void
 }) {
   const { user } = identity
   const session = useSession()
@@ -130,6 +134,7 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted }
   const [plannerOrg, setPlannerOrg] = useState(initialOrg)
   const [responsibility, setResponsibility] = useState(initialOrg ? active[0].organization_member_responsibility : '')
   const [latestUsers, setLatestUsers] = useState<Identity[] | null>(null)
+  const [replacing, setReplacing] = useState(false)
   const save = useAction()
   const notify = useToast()
   const isPlanner = role === ROLE.PLANNING
@@ -137,6 +142,7 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted }
   const organizationId = isPlanner ? plannerOrg : memberOrg
   const org = organizations.find((o) => o.organization_id === organizationId)
   const owners = role === ROLE.ORG && org ? slotOwners(latestUsers ?? users, org.organization_id, user.app_user_id) : new Map<string, string>()
+  const primaries = org ? organizationAssignees(latestUsers ?? users, org.organization_id, RESPONSIBILITY.PRIMARY) : []
   const roleChosen = isPlanner || role === ROLE.ORG
   const needsSlot = role === ROLE.ORG && Boolean(organizationId)
   const canSave = roleChosen && organizationId !== null && (!needsSlot || (org && Object.hasOwn(RESPONSIBILITY_SHORT, responsibility) && !owners.has(responsibility)))
@@ -169,6 +175,10 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted }
     {save.busy ? '저장하는 중…' : '저장'}
   </button>
 
+  if (replacing && org) return <PrimaryReplacementDialog organization={org} targetId={user.app_user_id}
+    onCancel={() => { setReplacing(false); reload(); session.reload() }}
+    onSaved={(result) => { notify(`${org.organization_name}의 책임 정을 ${result.primary.user.app_user_display_name}님으로 교체했습니다.`); onReplaced(result); session.reload() }} />
+
   return (
     <Dialog title={`${user.app_user_display_name} 권한 지정`} onClose={onClose} actions={actions} className="assign-dialog">
       <fieldset className="assign-form" disabled={save.busy}>
@@ -184,6 +194,8 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted }
             <h3 className="assign-heading">책임 구분</h3>
             <p className="hint">{RESPONSIBILITY_RULE}</p>
             <ResponsibilityChoices organization={org} owners={owners} value={responsibility} onChange={(value) => { setResponsibility(value); save.clear() }} />
+            {primaries.length > 1 ? <p className="form-error" role="alert">책임 정이 여러 명입니다. 기존 중복 배정을 먼저 정리해 주세요.</p>
+              : primaries.length === 1 && primaries[0].user.app_user_id !== user.app_user_id && <button type="button" className="btn" onClick={() => setReplacing(true)}>책임 정 교체</button>}
           </section>
         )}
       </fieldset>
