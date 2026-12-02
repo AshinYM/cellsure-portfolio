@@ -94,7 +94,13 @@ python3 -m unittest discover -s CELLSURE/ai-data/tests       # 시험 (엑셀·C
 | `S03_첨부2`·`S03_첨부3` | 판독·음수·단위 변환(첨부2 15,210/15,210, 첨부3 720/720) | 1차 11/23 | `read_conversion/20261123_1차_S03첨부2.json`, `..._S03첨부3.json` | measured. 인식률은 D-08 분모가 첨부1 전용이라 `unmeasured` |
 
 - **CELL-109(2차 측정)**: `S02` 판독·인식률, `S02` 갭, `G01` 경계, `E01` 오류, `E02` 차단 7종 2차 결과 JSON 기록 완료(12/02, `be_commit: a3adb84`). 이 값은 AI/Data 로컬 실측(선행 재측정)이며 BE 재현·공식 확정(CELL-213) 결과가 아니다. 병합 후 운영 UI-08(`GET /validation-results`)에 `S02` `recognition_rate` 전환(`unmeasured`→`measured`)을 반영하려면 BE 재빌드·재배포 요청이 필요하다.
-- **CELL-103(규칙 검증 GR-1~GR-4)**: 이 폴더(`analysis/`·`a2a/` 제외)에 GR-1~GR-4를 검사하는 코드나 결과 파일은 없다. 이 폴더의 합성 코드는 LLM을 호출하지 않고(`basis_text.py`는 고정 표 사용), 외부 API 호출 코드도 없다. GR-1(숫자 편집 금지)·GR-3(격자 사용 범위)은 BE·FE 코드의 검증 대상이다. 위반 여부를 확인했다는 기록은 이 저장소에 없다.
+- **CELL-103(규칙 검증 GR-1~GR-4 · 열람 범위 · MVP AI 미사용)**: 2026-12-02 `origin/main`(`f9d718f`) 및 `origin/frontend`(PR #617 포함) 코드 정적 전수 점검 완료 — **위반 0건(PASS)**.
+  - **GR-1**: BE에 `cell_values` 수정 API·SQL 없음(`/cells/{id}` 읽기 전용), FE `Grid.tsx`에 셀 값 편집기 없음(유일한 `<input>`은 주소 이동용 이름 상자 `.namebox`).
+  - **GR-2**: `Grid.tsx`·`spreadsheet.css`는 갭 채우기·메모·셀/범위 선택·시트 탭·고정 행/열 등 기획 필요 동작만 구현.
+  - **GR-3**: `<Grid>` 사용 화면은 `VersionWorkspace`(UI-04·10·11)·`Baseline`(UI-06)·`AggregateSheet`(UI-12 시트 탭) 3곳뿐이며 목록·대화·검증 결과 화면은 표/목록/대화 형태 유지.
+  - **GR-4**: 파싱(`WorkbookParser`)·갭(`GapEngine`)은 100% 규칙 코드, A2A `mcp_server.py`는 `confirm` 도구 제외로 Agent 자가 확정 차단, `AgentProposalExecutor`는 사람 확정 시에만 소명·검토 실행(숫자 수정 경로 없음), `ai-data/` 합성 코드는 LLM·외부 API 호출 없음.
+  - **열람 범위**: BE `VersionAccessService`로 조직 담당자 활성 배정 조직 한정·`UNASSIGNED` 전체 차단, UI-08(`ValidationResultService`)·집계·갭분석·정책·내보내기·사용자 관리·회차 마감은 `requirePlanner`, `ReviewDecisionService`에서 업로더 본인 승인·반려 `SELF_REVIEW_FORBIDDEN` 차단, FE `App.tsx` 경영기획 전용 7개 라우트 `PlanningOnly` 가드 확인 *(경미한 참고: `ReasonService.list`·`ParseViewService.cell`은 조회 후 권한 검사라 404/403 응답 차이는 남으나 타 조직 열람은 403 차단)*.
+  - **MVP AI 미사용**: `be/cellsure/src/main/`·`build.gradle*`·`design-fe/src/` 내 OpenAI·LLM SDK/직접 호출 0건(AI 연계는 고도화 `/api/v1/agent-*`·`/api/v1/annual-insights` 경로에만 분리). 실배포 브라우저·API 동작 검증은 `CELL-150`(12/3 통합 테스트)에서 확인.
 
 ## 규칙과 주의
 
