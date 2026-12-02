@@ -110,6 +110,76 @@ test('이미 담당 중인 조직의 선택을 풀면 해제로 보내고 저장
   expect(server.db.memberships.find((m) => m.app_user_id === 'u-a2')?.organization_member_active).toBe(false)
 })
 
+test('새 책임 정을 먼저 지정한 뒤 기존 담당자의 경영기획 전환과 조직 해제를 함께 저장한다', async () => {
+  const server = renderApp('/users')
+  const replacement = await openDialog('신규 사용자1')
+  fireEvent.click(within(replacement).getByRole('radio', { name: '조직 담당자' }))
+  next(replacement)
+  fireEvent.click(within(replacement).getByRole('checkbox', { name: 'ORG-A' }))
+  next(replacement)
+  next(replacement)
+  fireEvent.click(within(replacement).getByRole('button', { name: '저장' }))
+  expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+
+  const dialog = await openDialog('담당자A1')
+  fireEvent.click(within(dialog).getByRole('radio', { name: '경영기획' }))
+  next(dialog)
+  const organization = within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'ORG-A' })
+  expect(organization.checked).toBe(true)
+  fireEvent.click(organization)
+  next(dialog)
+  next(dialog)
+  expect(within(dialog).getByText('담당 해제')).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+
+  expect(await screen.findByText('담당자A1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+  expect(server.db.users.find((u) => u.app_user_id === 'u-a1')?.app_user_role).toBe('PLANNER')
+  const activePrimaries = server.db.memberships.filter((m) => m.organization_id === 'org-a' && m.organization_member_active && m.organization_member_responsibility === 'PRIMARY')
+  expect(activePrimaries.map((m) => m.app_user_id)).toEqual(['u-n1'])
+  expect(server.db.memberships.find((m) => m.app_user_id === 'u-a1')).toMatchObject({ organization_member_active: false, organization_member_row_version: 2 })
+  await waitFor(() => expect(within(screen.getByRole('row', { name: /^담당자A1 / })).queryByText('ORG-A (책임 정)')).toBeNull())
+})
+
+test('기존 경영기획 사용자도 담당 조직 하나를 해제하고 다른 조직은 유지할 수 있다', async () => {
+  const server = renderApp('/users')
+  const membership = server.db.memberships.find((m) => m.app_user_id === 'u-a1')!
+  server.db.memberships.push(
+    { ...membership, organization_member_id: 'planner-a', app_user_id: 'u-p2' },
+    { ...membership, organization_member_id: 'planner-b', app_user_id: 'u-p2', organization_id: 'org-b' },
+    { ...membership, organization_member_id: 'planner-c', app_user_id: 'u-p2', organization_id: 'org-c', organization_member_active: false },
+  )
+  const dialog = await openDialog('경영기획 담당자2')
+  next(dialog)
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'ORG-A' }))
+  expect(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'ORG-B' }).checked).toBe(true)
+  expect(within(dialog).queryByRole('checkbox', { name: 'ORG-C' })).toBeNull()
+  next(dialog)
+  next(dialog)
+  expect(within(dialog).getByText('ORG-B')).toBeTruthy()
+  expect(within(dialog).queryByText('ORG-C')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+
+  expect(await screen.findByText('경영기획 담당자2의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+  expect(server.db.memberships.find((m) => m.organization_member_id === 'planner-a')?.organization_member_active).toBe(false)
+  expect(server.db.memberships.find((m) => m.organization_member_id === 'planner-b')).toMatchObject({ organization_member_active: true, organization_member_row_version: 1 })
+})
+
+test('조직 담당자 단계에서 임시 선택한 신규 조직은 경영기획 역할 저장에 포함하지 않는다', async () => {
+  const server = renderApp('/users')
+  const dialog = await openDialog('신규 사용자1')
+  fireEvent.click(within(dialog).getByRole('radio', { name: '조직 담당자' }))
+  next(dialog)
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'ORG-A' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: '이전' }))
+  fireEvent.click(within(dialog).getByRole('radio', { name: '경영기획' }))
+  next(dialog)
+  next(dialog)
+  fireEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+
+  expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+  expect(server.db.memberships.some((m) => m.app_user_id === 'u-n1')).toBe(false)
+})
+
 test('취소 단추를 누르면 저장하지 않고 닫힌다', async () => {
   const server = renderApp('/users')
   const dialog = await openDialog('신규 사용자1')

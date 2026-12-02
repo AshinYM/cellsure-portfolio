@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/endpoints'
-import type { Identity, User } from '../api/schema'
+import type { Identity, Organization, User } from '../api/schema'
 import { useSession } from '../app/session'
 import { Dialog, useAction, useToast } from '../components/ui'
 import { label, RESPONSIBILITY, ROLE } from '../domain/codes'
@@ -23,7 +23,7 @@ const PLANNER_NOTE = '경영기획 정·부는 표시용이며 저장되지 않�
 const RESPONSIBILITY_RULE = '정은 조직마다 꼭 한 명 이상 있어야 합니다. 바꿀 때는 새 정을 먼저 지정한 뒤 기존 정을 해제합니다. 부는 없어도 됩니다.'
 const RESPONSIBILITY_SHORT: Record<string, string> = { [RESPONSIBILITY.PRIMARY]: '정', [RESPONSIBILITY.BACKUP]: '부' }
 
-const stepsFor = (role: string): StepId[] => (role === ROLE.ORG ? ['role', 'orgs', 'responsibility', 'confirm'] : ['role', 'responsibility', 'confirm'])
+const stepsFor = (showOrganizations: boolean): StepId[] => (showOrganizations ? ['role', 'orgs', 'responsibility', 'confirm'] : ['role', 'responsibility', 'confirm'])
 
 const draftsOf = (identity: Identity): Draft[] => identity.memberships.map((m) => ({
   organizationId: m.organization_id, responsibility: m.organization_member_responsibility, active: m.organization_member_active, rowVersion: m.organization_member_row_version,
@@ -50,18 +50,20 @@ function RoleStep({ role, onChange }: { role: string; onChange: (role: string) =
   )
 }
 
-function OrgStep({ drafts, onToggle }: { drafts: Draft[]; onToggle: (organizationId: string) => void }) {
-  const { organizations } = useSession()
+function OrgStep({ organizations, drafts, onToggle }: { organizations: Organization[]; drafts: Draft[]; onToggle: (organizationId: string) => void }) {
   return (
-    <div className="assign-grid cols-2" role="group" aria-label="담당 조직">
-      {organizations.map((o) => (
-        <label key={o.organization_id} className="assign-cell">
-          <input type="checkbox" aria-label={o.organization_name} checked={drafts.some((d) => d.active && d.organizationId === o.organization_id)} onChange={() => onToggle(o.organization_id)} />
-          <span><b>{o.organization_name}</b></span>
-        </label>
-      ))}
-      {organizations.length % 2 === 1 && <span className="assign-cell filler" aria-hidden="true" />}
-    </div>
+    <>
+      <p className="hint">기존 담당 조직의 선택을 해제하면 저장할 때 담당에서 빠집니다.</p>
+      <div className="assign-grid cols-2" role="group" aria-label="담당 조직">
+        {organizations.map((o) => (
+          <label key={o.organization_id} className="assign-cell">
+            <input type="checkbox" aria-label={o.organization_name} checked={drafts.some((d) => d.active && d.organizationId === o.organization_id)} onChange={() => onToggle(o.organization_id)} />
+            <span><b>{o.organization_name}</b></span>
+          </label>
+        ))}
+        {organizations.length % 2 === 1 && <span className="assign-cell filler" aria-hidden="true" />}
+      </div>
+    </>
   )
 }
 
@@ -109,15 +111,13 @@ function ResponsibilityStep({ drafts, onPatch }: { drafts: Draft[]; onPatch: (or
   )
 }
 
-function ConfirmStep({ role, drafts, plannerResponsibility }: { role: string; drafts: Draft[]; plannerResponsibility: string }) {
+function ConfirmStep({ role, drafts, changes, plannerResponsibility }: { role: string; drafts: Draft[]; changes: Draft[]; plannerResponsibility: string }) {
   const { orgName } = useSession()
   const rows: [string, string][] = [['역할', label(role)]]
   if (role === ROLE.PLANNING) rows.push(['정·부(표시용)', label(plannerResponsibility)])
-  if (role === ROLE.ORG) {
-    drafts.filter((d) => d.active).forEach((d) => rows.push([orgName(d.organizationId), label(d.responsibility)]))
-    drafts.filter((d) => !d.active && d.rowVersion != null).forEach((d) => rows.push([orgName(d.organizationId), '담당 해제']))
-    if (rows.length === 1) rows.push(['담당 조직', '없음'])
-  }
+  drafts.filter((d) => d.active).forEach((d) => rows.push([orgName(d.organizationId), label(d.responsibility)]))
+  changes.filter((d) => !d.active).forEach((d) => rows.push([orgName(d.organizationId), '담당 해제']))
+  if (role === ROLE.ORG && rows.length === 1) rows.push(['담당 조직', '없음'])
   return (
     <>
       <dl className="assign-grid rows">
@@ -155,7 +155,7 @@ function UserDeletion({ user, onDeleted }: { user: User; onDeleted: () => void }
   )
 }
 
-/** 사용자 권한 지정 단계형 상자(UI-02, API-AUTH-05). 역할 → (조직 담당자만) 조직 → 정·부 → 확인 순서로 한 번에 저장한다. */
+/** 사용자 권한 지정 단계형 상자(UI-02, API-AUTH-05). 역할과 담당 조직 변경을 한 요청으로 저장한다. */
 export function UserAssignDialog({ identity, reload, onClose, onDeleted }: { identity: Identity; reload: () => void; onClose: () => void; onDeleted: () => void }) {
   const { user } = identity
   const session = useSession()
@@ -168,8 +168,23 @@ export function UserAssignDialog({ identity, reload, onClose, onDeleted }: { ide
   const headingRef = useRef<HTMLHeadingElement>(null)
   const moved = useRef(false)
 
-  const steps = stepsFor(role)
+  const isPlanner = role === ROLE.PLANNING
+  const organizations = isPlanner ? identity.organizations : session.organizations
+  const savedDrafts = draftsOf(identity)
+  const savedByOrganization = new Map(savedDrafts.map((d) => [d.organizationId, d]))
+  // 경영기획 역할에서는 기존 배정의 해제만 편집한다. 조직 담당자 단계에서 고른 신규 조직이나 정·부는 적용하지 않는다.
+  const roleDrafts = isPlanner ? savedDrafts.filter((d) => d.active).map((saved) => ({
+    ...saved,
+    active: drafts.some((d) => d.organizationId === saved.organizationId && d.active),
+  })) : drafts
+  const changes = roleDrafts.filter((d) => {
+    const saved = savedByOrganization.get(d.organizationId)
+    return !saved || saved.active !== d.active || saved.responsibility !== d.responsibility
+  })
+
+  const steps = stepsFor(role === ROLE.ORG || (isPlanner && organizations.length > 0))
   const step = steps[Math.min(stepIndex, steps.length - 1)]
+  const heading = isPlanner && step === 'orgs' ? '기존 담당 조직을 확인합니다' : STEP_TITLE[step].heading
   const isLast = step === 'confirm'
   const roleChosen = ROLES.some((r) => r.value === role)
 
@@ -186,7 +201,7 @@ export function UserAssignDialog({ identity, reload, onClose, onDeleted }: { ide
   const submit = () => void save.run(async () => {
     await api.assignUser(user.app_user_id, {
       app_user_role: role, app_user_row_version: user.app_user_row_version,
-      memberships: drafts.map((d) => ({ organization_id: d.organizationId, organization_member_responsibility: d.responsibility, organization_member_active: d.active, organization_member_row_version: d.rowVersion })),
+      memberships: changes.map((d) => ({ organization_id: d.organizationId, organization_member_responsibility: d.responsibility, organization_member_active: d.active, organization_member_row_version: d.rowVersion })),
     })
     notify(`${user.app_user_display_name}의 역할과 담당 조직을 저장했습니다.`)
     if (role === ROLE.PLANNING) notify(`경영기획 ${label(plannerResponsibility)}은 표시용이라 저장하지 않았습니다.`)
@@ -212,13 +227,13 @@ export function UserAssignDialog({ identity, reload, onClose, onDeleted }: { ide
           <li key={id} aria-current={id === step ? 'step' : undefined} className={index < stepIndex ? 'done' : undefined}><span className="n">{index + 1}</span>{STEP_TITLE[id].tab}</li>
         ))}
       </ol>
-      <h3 className="assign-heading" ref={headingRef} tabIndex={-1}>{STEP_TITLE[step].heading}</h3>
+      <h3 className="assign-heading" ref={headingRef} tabIndex={-1}>{heading}</h3>
       {step === 'role' && <RoleStep role={role} onChange={setRole} />}
-      {step === 'orgs' && <OrgStep drafts={drafts} onToggle={(organizationId) => setDrafts((current) => toggleOrg(current, organizationId))} />}
+      {step === 'orgs' && <OrgStep organizations={organizations} drafts={roleDrafts} onToggle={(organizationId) => setDrafts((current) => toggleOrg(current, organizationId))} />}
       {step === 'responsibility' && (role === ROLE.PLANNING
         ? <PlannerResponsibilityStep value={plannerResponsibility} onChange={setPlannerResponsibility} />
         : <ResponsibilityStep drafts={drafts} onPatch={patchResponsibility} />)}
-      {step === 'confirm' && <ConfirmStep role={role} drafts={drafts} plannerResponsibility={plannerResponsibility} />}
+      {step === 'confirm' && <ConfirmStep role={role} drafts={roleDrafts} changes={changes} plannerResponsibility={plannerResponsibility} />}
       {step === 'role' && user.app_user_role === ROLE.NONE && <UserDeletion user={user} onDeleted={onDeleted} />}
       {save.error && <p className="form-error" role="alert">{save.error}</p>}
     </Dialog>
