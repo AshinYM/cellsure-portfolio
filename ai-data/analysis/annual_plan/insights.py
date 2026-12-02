@@ -282,11 +282,13 @@ def read_insights(api, cycle_id):
     if not f8.db_verification_passed:
         raise ValueError("연간 집계 검산 실패")
     submitted, sources = _submitted_plans(api, next_year, unmapped)
+    excluded = _excluded_accounts(unmapped, accounts, org_names)
+    excluded_keys = {(item["org_id"], item["account_code"]) for item in excluded}
     return {
         "start_month": window[0], "end_month": end, "plan_year": next_year,
         "analysis": _analysis_response(f8),
-        "accounts": _account_reviews(amounts, accounts, submitted, sources, org_names, window, next_year),
-        "excluded_accounts": _excluded_accounts(unmapped, accounts, org_names),
+        "accounts": _account_reviews(amounts, accounts, submitted, sources, org_names, window, next_year, excluded_keys),
+        "excluded_accounts": excluded,
     }
 
 
@@ -298,13 +300,14 @@ def _excluded_accounts(unmapped, accounts, org_names):
     } for (org, code), (label, sheet_name) in sorted(unmapped.items()) if (org, code) not in accounts]
 
 
-def _account_reviews(amounts, accounts, submitted, sources, org_names, window, next_year):
+def _account_reviews(amounts, accounts, submitted, sources, org_names, window, next_year, excluded_keys):
+    """F9 계정별 검토. 매핑하지 못해 excluded_accounts로 돌려준 계정은 넣지 않는다(새 계정의 차년도 계획은 남긴다)."""
     by_account = defaultdict(dict)
     for (org, code, month), values in amounts.items():
         if month <= window[-1]:
             by_account[org, code][month] = values
     reviews = []
-    for key in sorted(by_account.keys() | submitted.keys()):
+    for key in sorted((by_account.keys() | submitted.keys()) - excluded_keys):
         org, code = key
         history = by_account[key]
         actuals = [(month, row["ACTUAL"]) for month, row in sorted(history.items()) if "ACTUAL" in row]

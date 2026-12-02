@@ -165,6 +165,7 @@ def test_only_exact_template_sheet_names_are_mapped_and_the_rest_are_returned_wi
     result = read_insights(OtherSheets(), "12")
 
     assert {trend["account_code"] for trend in result["analysis"]["account_trends"]} == {"5100"}
+    assert {account["account_code"] for account in result["accounts"]} == {"5100"}
     assert result["excluded_accounts"] == [
         {"org_id": "1", "org_name": "조직 A", "account_code": f"{id}000", "account_name": name,
          "sheet_name": name, "reason": "SHEET_UNMAPPED"}
@@ -273,3 +274,34 @@ def test_aggregate_rows_outside_the_cycle_year_or_without_an_amount_are_ignored(
     account = read_insights(NoisyAggregate(), "12")["accounts"][0]
 
     assert account["baseline"]["used_history_months"] == 12
+
+
+class PlanWithUnmappedSheet(Source):
+    """차년도 계획 grid에 미매핑 시트("인건비")가 있고, 그 시트에 승인 이력에서는 매핑된 5100과 새 계정 6100이 있다."""
+
+    def get(self, path):
+        result = super().get(path)
+        if path == "/parse-runs/3/grid":
+            result["sheets"].append({"version_sheet_id": "2", "version_sheet_sheet_name": "인건비"})
+            result["rows"] += [{"data_row_id": id, "version_sheet_id": "2", "data_row_account_key": code,
+                                "data_row_account_path": code} for id, code in (("2", "5100"), ("3", "6100"))]
+            result["cells"] += [
+                {**result["cells"][0], "data_row_id": id, "cell_value_period_start": f"2027-{month:02d}-01",
+                 "cell_value_normalized_value": amount}
+                for id, amount in (("2", "50"), ("3", "70")) for month in range(1, 13)
+            ]
+        return result
+
+
+def test_account_mapped_in_another_version_is_not_reported_as_excluded():
+    result = read_insights(PlanWithUnmappedSheet(), "12")
+
+    assert [item["account_code"] for item in result["excluded_accounts"]] == ["6100"]
+
+
+def test_unmapped_plan_sheet_is_reported_and_kept_out_of_submitted_amounts():
+    result = read_insights(PlanWithUnmappedSheet(), "12")
+
+    assert {account["account_code"] for account in result["accounts"]} == {"5100"}
+    assert result["accounts"][0]["submitted"][0] == {"month": "2027-01", "amount": "160"}
+    assert result["excluded_accounts"][0]["sheet_name"] == "인건비"
