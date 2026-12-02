@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api } from '../api/endpoints'
-import { inboxMessage, type InboxItem } from '../api/inbox'
+import { inboxLink, inboxMessage, type InboxItem } from '../api/inbox'
 import { Dialog } from '../components/ui'
 import { formatDateTime } from '../domain/format'
 
@@ -54,12 +54,18 @@ export function InboxPrompt() {
   return (
     <Dialog title={`읽지 않은 알림 ${unread.length}건`} onClose={close} cancelLabel="나중에" actions={<button type="button" className="btn primary" onClick={open}>알림함 열기</button>}>
       <ul className="inbox-prompt">
-        {unread.slice(0, PROMPT_LIMIT).map((item) => (
-          <li key={item.notification_id}>
-            <b>{item.organization_name}</b> <time dateTime={item.notification_scheduled_at}>{formatDateTime(item.notification_scheduled_at)}</time>
-            <p>{inboxMessage(item)}</p>
-          </li>
-        ))}
+        {unread.slice(0, PROMPT_LIMIT).map((item) => {
+          const link = inboxLink(item)
+          return (
+            <li key={item.notification_id}>
+              <div className="inbox-prompt-head">
+                <b>{item.organization_name}</b> <time dateTime={item.notification_scheduled_at}>{formatDateTime(item.notification_scheduled_at)}</time>
+              </div>
+              <p>{inboxMessage(item)}</p>
+              {link && <Link className="btn tonal" to={link} onClick={close}>갭·소명 열기</Link>}
+            </li>
+          )
+        })}
       </ul>
       {unread.length > PROMPT_LIMIT && <p className="muted">외 {unread.length - PROMPT_LIMIT}건은 알림함에서 볼 수 있습니다.</p>}
     </Dialog>

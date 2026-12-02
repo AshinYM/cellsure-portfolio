@@ -1,0 +1,12 @@
+.todo-deadline { margin: 10px 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--gap) 35%, transparent); border-radius: var(--r-md); background: var(--gap-soft); color: var(--ink); font-size: var(--fs-2); text-wrap: pretty; }
+.todo { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.todo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 12px 8px; border-top: 1px solid var(--line); }
+.todo li[data-mine] { border-color: color-mix(in srgb, var(--brand) 45%, transparent); background: var(--sage); box-shadow: inset 3px 0 0 var(--brand); }
+.todo b { font-size: var(--fs-2); font-weight: 700; }
+.todo span { grid-column: 1; font-size: var(--fs-2); color: var(--ink-2); text-wrap: pretty; }
+.todo .warn { display: block; color: var(--gap-ink); font-weight: 600; }
+.todo .btn { grid-column: 2; grid-row: 1 / span 2; }
+@media (max-width: 560px) {
+  .todo li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .todo .btn { grid-column: 1; grid-row: auto; justify-self: start; }
+}

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,6 +26,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
+import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
 import com.g1_3.cellsure.global.auth.CellsureOidcUser;
 
 /**
@@ -45,6 +49,9 @@ class NotificationInboxIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    NotificationService notificationService;
 
     long planner;
     long me;
@@ -110,6 +117,23 @@ class NotificationInboxIntegrationTest {
                 .andExpect(jsonPath("$.data[3].document_version_id").doesNotExist())
                 .andExpect(jsonPath("$.data[3].ledger_name").doesNotExist())
                 .andExpect(jsonPath("$.data[3].document_version_version_no").doesNotExist());
+    }
+
+    @Test
+    void 같은_버전의_두_반려를_각각_알리고_같은_사건의_재요청은_중복하지_않는다() throws Exception {
+        var target = new NotificationTarget(version, organizationA);
+        long first = rejectEvent("첫 번째 반려 사유");
+        long second = rejectEvent("두 번째 반려 사유");
+        OffsetDateTime now = OffsetDateTime.now();
+        notificationService.request(target, NotificationKind.REJECTED, planner, first, null, now.minusHours(2));
+        notificationService.request(target, NotificationKind.REJECTED, planner, second, null, now.minusHours(1));
+        notificationService.request(target, NotificationKind.REJECTED, planner, second, null, now);
+
+        mockMvc.perform(get(INBOX).with(loggedIn(me)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].review_event_review_comment").value("두 번째 반려 사유"))
+                .andExpect(jsonPath("$.data[1].review_event_review_comment").value("첫 번째 반려 사유"));
     }
 
     @Test

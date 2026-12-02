@@ -5,13 +5,58 @@ import { parseAddress, rectangle, tabStopOf, visibleRange, type CellMarks, type 
 import { frozenColumnCount, jumpTarget, resolveNameBox, selectionStats, toTsv } from '../domain/sheet'
 import { useSheetRange, type SheetRange } from './useSheetRange'
 
-const ROW_HEIGHT = 28
+/** 엑셀 100% 화면의 기본 행 높이(15pt)와 열 폭(8.43자). CSS의 .grid --row와 같아야 한다 */
+const ROW_HEIGHT = 20
+const DEFAULT_COLUMN_WIDTH = 64
 const ROW_NUMBER_WIDTH = 44
 const FALLBACK_VIEWPORT = 560
 const NO_MARKS: CellMarks = {}
 /** 틀 고정으로 붙잡아 둘 앞쪽 글자 열의 최대 너비(px)와, 격자 너비 대비 최대 비율 */
 const FROZEN_MAX_WIDTH = 360
 const FROZEN_MAX_RATIO = 0.4
+/** 열 너비 조절 한도와 방향키 한 번에 바뀌는 양(px). 엑셀처럼 잘린 칸은 사용자가 넓혀서 본다 */
+const COLUMN_MIN_WIDTH = 24
+const COLUMN_MAX_WIDTH = 800
+const RESIZE_STEP = 8
+const RESIZE_STEP_LARGE = 32
+const NO_RESIZE: ReadonlyMap<number, number> = new Map()
+
+const clampWidth = (width: number) => Math.round(Math.min(COLUMN_MAX_WIDTH, Math.max(COLUMN_MIN_WIDTH, width)))
+
+/** 11pt 엑셀 글꼴 기준으로 글자 수로 어림한 글자 폭(px) */
+const textWidthOf = (text: string) => [...text].reduce((width, char) => width + (/[^\x00-\x7F]/.test(char) ? 15 : 8), 0)
+
+/** 글자 수로 어림한 칸 너비. 표식(계·추)이 붙는 숫자 칸은 그 자리를 더 둔다 */
+function estimateWidth(text: string, numeric: boolean) {
+  return textWidthOf(text) + (numeric ? 92 : 18)
+}
+
+/** 표식 하나(계·추·!·소·◆)가 차지하는 폭과 칸 안쪽 여백(px) */
+const MARK_WIDTH = 24
+const CELL_PADDING = 18
+
+/** 표식이 붙는 숫자 칸은 숫자가 잘리지 않게 그 열을 넓힌다. 글자 칸은 엑셀처럼 말줄임으로 두고 사용자가 열을 넓힌다.
+ *  ◆(고른 소명)는 소명이 붙은 칸에만 생기므로 그 자리를 미리 둔다 */
+function widenForMarks(widths: readonly number[], model: GridModel, marks: ReadonlyMap<string, CellMarks> | undefined) {
+  if (!marks?.size) return widths
+  const next = [...widths]
+  model.rows.forEach(({ cells }) => cells.forEach((cell, index) => {
+    const mark = cell.numeric ? marks.get(cell.address) : undefined
+    if (!mark) return
+    const count = [mark.planGap, mark.estimateGap, mark.needsReview, mark.reasonLinked, mark.reasonLinked].filter(Boolean).length
+    if (count === 0) return
+    next[index + 1] = Math.max(next[index + 1], textWidthOf(cell.text) + count * MARK_WIDTH + CELL_PADDING)
+  }))
+  return next
+}
+
+/** 열 경계를 두 번 눌렀을 때: 그 열에서 가장 긴 내용에 맞춘다 */
+function fitWidth(model: GridModel, index: number) {
+  return model.rows.reduce((width, { cells }) => {
+    const cell = cells[index]
+    return cell?.text ? Math.max(width, estimateWidth(cell.text, cell.numeric)) : width
+  }, COLUMN_MIN_WIDTH)
+}
 
 /** 틀 고정 열의 왼쪽 위치(행 번호 열 바로 뒤부터). 고정하지 않는 열은 undefined */
 type Frozen = { count: number; left: (columnIndex: number) => number | undefined }
@@ -30,13 +75,12 @@ function columnWidths(model: GridModel) {
     const width = model.columnWidths?.[column]
     return typeof width === 'number' && Number.isFinite(width) && width > 0 ? width : undefined
   })
-  const widths = original.map((width) => width ?? 92)
+  const widths = original.map((width) => width ?? DEFAULT_COLUMN_WIDTH)
   if (original.every((width) => width !== undefined)) return [ROW_NUMBER_WIDTH, ...widths]
   for (const { cells } of model.rows) {
     cells.forEach(({ text, numeric }, index) => {
       if (original[index] !== undefined) return
-      const textWidth = [...text.slice(0, 40)].reduce((width, char) => width + (/[^\x00-\x7F]/.test(char) ? 13 : 7), 0)
-      widths[index] = Math.min(288, Math.max(widths[index], textWidth + (numeric ? 92 : 18)))
+      widths[index] = Math.min(288, Math.max(widths[index], estimateWidth(text.slice(0, 40), numeric)))
     })
   }
   return [ROW_NUMBER_WIDTH, ...widths]
@@ -120,13 +164,56 @@ function useMultiSelect(model: GridModel, multiSelect: GridMultiSelect | undefin
   return { enabled, toggle, press, dragOver, clear, isSelected: (address: string) => enabled && multiSelect.selected.has(address), selectedCells: () => (enabled ? multiSelect.selected : new Set<string>()) }
 }
 
-function GridHead({ model, activeColumns, frozen }: { model: GridModel; activeColumns: ReadonlySet<string>; frozen: Frozen }) {
+type ColumnResizerProps = { column: string; width: number; focusable: boolean; onResize: (width: number) => void; onFit: () => void }
+
+/** 열 머리 오른쪽 경계. 끌기·방향키(Shift는 크게)로 너비를 바꾸고, 두 번 누르면 내용에 맞춘다 */
+function ColumnResizer({ column, width, focusable, onResize, onFit }: ColumnResizerProps) {
+  const start = (event: MouseEvent<HTMLSpanElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    const startX = event.clientX
+    const move = (moved: globalThis.MouseEvent) => onResize(width + moved.clientX - startX)
+    const end = (ended: globalThis.MouseEvent) => {
+      move(ended)
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', end)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', end)
+  }
+  const key = (event: KeyboardEvent<HTMLSpanElement>) => {
+    const step = event.shiftKey ? RESIZE_STEP_LARGE : RESIZE_STEP
+    if (event.key === 'ArrowRight') onResize(width + step)
+    else if (event.key === 'ArrowLeft') onResize(width - step)
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  return (
+    <span
+      role="separator" aria-orientation="vertical" aria-label={`${column} 열 너비`} aria-valuenow={width} aria-valuemin={COLUMN_MIN_WIDTH} aria-valuemax={COLUMN_MAX_WIDTH}
+      tabIndex={focusable ? 0 : -1} className="col-resize" title="끌어서 열 너비 조절 · 두 번 눌러 내용에 맞춤"
+      onMouseDown={start} onKeyDown={key} onDoubleClick={onFit}
+    />
+  )
+}
+
+type GridHeadProps = { model: GridModel; activeColumns: ReadonlySet<string>; frozen: Frozen; widths: readonly number[]; onResize: (index: number, width: number) => void; onFit: (index: number) => void }
+
+function GridHead({ model, activeColumns, frozen, widths, onResize, onFit }: GridHeadProps) {
   const headClass = (column: string, index: number) => [activeColumns.has(column) && 'active', index < frozen.count && 'frozen', index === frozen.count - 1 && 'frozen-edge'].filter(Boolean).join(' ') || undefined
   return (
     <thead>
       <tr aria-rowindex={1}>
         <th className="corner" style={{ top: 0 }} aria-hidden="true" />
-        {model.columns.map((column, index) => <th key={column} scope="col" className={headClass(column, index)} style={{ top: 0, left: frozen.left(index) }}>{column}</th>)}
+        {model.columns.map((column, index) => (
+          <th key={column} scope="col" aria-label={column} className={headClass(column, index)} style={{ top: 0, left: frozen.left(index) }}>
+            {column}
+            {/* 지금 고른 열의 경계만 Tab으로 들어간다(열마다 Tab이 멈추지 않게) */}
+            <ColumnResizer column={column} width={widths[index + 1]} focusable={activeColumns.has(column)} onResize={(width) => onResize(index, width)} onFit={() => onFit(index)} />
+          </th>
+        ))}
       </tr>
       {model.headerRows.map((headerRow, index) => (
         <tr key={index} aria-rowindex={index + 2}>
@@ -434,7 +521,15 @@ const COPIED_NOTICE_MS = 2500
 export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, formula }: GridProps) {
   const multi = useMultiSelect(model, multiSelect)
   const selection = useSheetRange(model, cursor.active, !multi.enabled, tabs.activeId)
-  const columns = useMemo(() => columnWidths(model), [model])
+  const base = useMemo(() => widenForMarks(columnWidths(model), model, marks), [model, marks])
+  // 사용자가 바꾼 열 너비. 시트를 바꾸면 처음 너비로 돌아간다(저장 뒤 다시 불러와도 같은 시트면 유지)
+  const [resized, setResized] = useState<{ sheetId: string; widths: ReadonlyMap<number, number> }>({ sheetId: tabs.activeId, widths: NO_RESIZE })
+  const overrides = resized.sheetId === tabs.activeId ? resized.widths : NO_RESIZE
+  const columns = useMemo(() => base.map((width, index) => (index === 0 ? width : (overrides.get(index - 1) ?? width))), [base, overrides])
+  const resize = (index: number, width: number) => setResized((previous) => {
+    const kept = previous.sheetId === tabs.activeId ? previous.widths : NO_RESIZE
+    return { sheetId: tabs.activeId, widths: new Map(kept).set(index, clampWidth(width)) }
+  })
   const viewport = useViewport(model, columns)
   const frozen = useMemo(() => frozenOf(model, columns, viewport.width), [model, columns, viewport.width])
   const { frozenCount } = viewport
@@ -475,7 +570,7 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
       <div className="grid-scroll" id={panelId} role="tabpanel" aria-label={label} ref={scroller} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
         <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || selection.cells.length > 1 || undefined} aria-rowcount={headRows + model.rows.length} style={{ width: tableWidth }}>
           <colgroup>{columns.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
-          <GridHead model={model} activeColumns={activeColumns} frozen={frozen} />
+          <GridHead model={model} activeColumns={activeColumns} frozen={frozen} widths={columns} onResize={resize} onFit={(index) => resize(index, fitWidth(model, index))} />
           <tbody>
             <Spacer rows={range.start} columns={columnCount} />
             <GridRows model={model} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(model, range, cursor.active)} multi={multi} selection={selection} handlers={handlers} frozen={frozen} />

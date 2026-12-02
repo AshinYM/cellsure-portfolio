@@ -90,7 +90,7 @@ class NotificationServiceTest {
 
     @Test
     void 종류가_다르면_다른_알림이다() {
-        given(notificationRepository.findByIdempotencyKeyIn(List.of("23:7:REJECTED", "23:9:REJECTED")))
+        given(notificationRepository.findByIdempotencyKeyIn(List.of("23:7:REJECTED:600", "23:9:REJECTED:600")))
                 .willReturn(List.of());
 
         assertThat(service.request(TARGET, NotificationKind.REJECTED, 8L, 600L, null, NOW).created()).isTrue();

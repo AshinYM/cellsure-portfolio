@@ -59,10 +59,12 @@ function organizationAmount(snapshot: Snapshot, rows: UsedVersion[], month: stri
   return amounts.length === 0 ? null : amounts.length === 1 ? amounts[0] : sumAmounts(amounts)
 }
 
-function SaveCurrent({ current, account, cycleId, templateId, reload }: { current: AggregateView; account: string; cycleId: string; templateId: string; reload: () => void }) {
+function SaveCurrent({ current, cycleId, templateId, reload }: { current: AggregateView; cycleId: string; templateId: string; reload: () => void }) {
   const [name, setName] = useState('')
   const save = useAction()
   const notify = useToast()
+  const usedCount = current.used_versions.filter((u) => u.version).length
+  const totalCount = current.used_versions.length
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void save.run(async () => {
@@ -73,11 +75,14 @@ function SaveCurrent({ current, account, cycleId, templateId, reload }: { curren
     })
   }
   return (
-    <form onSubmit={submit} noValidate>
-      <ScenarioTable left={{ name: '현재', aggregate: current }} account={account} />
-      <p className="hint muted" style={{ marginBlock: 10 }}>저장하는 순간의 조직별 반영 버전이 자동으로 기록됩니다.</p>
-      <Field label="시나리오 이름" error={save.error}>{(props) => <input {...props} type="text" required value={name} onChange={(event) => setName(event.target.value)} />}</Field>
-      <button type="submit" className="btn primary" disabled={save.busy || name.trim() === ''}>{save.busy ? '저장하는 중…' : '현재 상태 저장'}</button>
+    <form className="panel scenario-save-bar" onSubmit={submit} noValidate>
+      <div className="scenario-save-row">
+        <Field label="시나리오 이름" error={save.error}>
+          {(props) => <input {...props} className="scenario-name-input" type="text" aria-label="시나리오 이름" placeholder="예: 9월 1차 마감 스냅샷" required value={name} onChange={(event) => setName(event.target.value)} />}
+        </Field>
+        <button type="submit" className="btn primary" disabled={save.busy || name.trim() === ''}>{save.busy ? '저장하는 중…' : '현재 상태 저장'}</button>
+      </div>
+      <p className="hint muted">저장하는 순간의 조직별 반영 버전({usedCount}/{totalCount}곳)과 Contingency가 집계 스냅샷으로 기록됩니다.</p>
     </form>
   )
 }
@@ -174,7 +179,7 @@ export function Scenarios() {
   return (
     <Page
       title="시나리오"
-      purpose="전사 집계를 저장하고, 조직별 승인 금액과 Contingency 차이를 비교합니다."
+      purpose="전사 집계 스냅샷을 시점별로 저장하고, 두 스냅샷의 조직별 승인 금액과 Contingency 차이를 비교합니다."
       actions={cycle && <Link className="btn" to="/aggregates">전사 집계 열기</Link>}
     >
       {cycle ? <ScenarioWorkspace key={cycle.collection_cycle_id} cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}
@@ -187,7 +192,13 @@ type ScenarioListProps = { scenarios: Scenario[]; picked: string[]; onToggle: (s
 /** 저장된 시나리오 목록. 비교에 넣을 두 개를 체크로 고른다. */
 function ScenarioList({ scenarios, picked, onToggle }: ScenarioListProps) {
   const { userName } = useSession()
-  if (scenarios.length === 0) return <Empty title="저장한 시나리오가 없습니다" />
+  if (scenarios.length === 0) {
+    return (
+      <Empty title="저장한 시나리오가 없습니다">
+        <p className="muted">현재 전사 집계를 스냅샷으로 두 개 이상 저장하면, 두 시점의 조직별 승인 금액과 Contingency 차이를 비교할 수 있습니다.</p>
+      </Empty>
+    )
+  }
   return (
     <div className="table-wrap">
       <table className="data">
@@ -228,16 +239,16 @@ function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
         const templateId = current.used_versions[0]?.ledger.template_id ?? templates[0]?.template_id ?? ''
         return (
           <>
-            <div className="filters"><AccountSelect accounts={accounts} value={account} onChange={setAccount} /></div>
-            <p className="hint muted" style={{ marginBottom: 8 }}>금액 단위는 천원입니다.</p>
+            <div className="filters">
+              <AccountSelect accounts={accounts} value={account} onChange={setAccount} />
+              <p className="hint muted" style={{ marginLeft: 'auto' }}>금액 단위는 천원입니다.</p>
+            </div>
+            <SaveCurrent current={current} cycleId={cycleId} templateId={templateId} reload={state.reload} />
             <section className="section">
-              <h2>현재 상태 저장</h2>
-              <SaveCurrent current={current} account={account} cycleId={cycleId} templateId={templateId} reload={state.reload} />
-            </section>
-            <section className="section">
-              <h2>저장된 시나리오</h2>
+              <h2>저장된 시나리오{scenarios.length > 0 ? <small>{scenarios.length}개 저장됨</small> : null}</h2>
               <ScenarioList scenarios={scenarios} picked={picked} onToggle={toggle} />
-              {scenarios.length > 0 && picked.length < 2 && <p className="hint muted">하나를 고르면 저장 금액을 보고, 두 개를 고르면 차이를 비교합니다.</p>}
+              {scenarios.length === 1 && <p className="hint muted" style={{ marginTop: 8 }}>비교하려면 스냅샷을 하나 더 저장해 두 개를 고르세요. 하나만 고르면 저장 시점의 금액을 봅니다.</p>}
+              {scenarios.length >= 2 && picked.length < 2 && <p className="hint muted" style={{ marginTop: 8 }}>하나를 고르면 저장 금액을 보고, 두 개를 고르면 차이를 비교합니다.</p>}
             </section>
             {picked.length > 0 && <section className="section">
               <h2>{picked.length === 2 ? '비교' : '저장 시점의 조직별 금액'}</h2>
@@ -245,6 +256,10 @@ function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
                 ? <ScenarioTable left={snapshotOf(result.left)} account={account} comparison={{ right: snapshotOf(result.right), differences: result.differences }} />
                 : <ScenarioTable left={snapshotOf(result)} account={account} />)}</Async>
             </section>}
+            <section className="section">
+              <h2>현재 상태 미리보기<small>지금 저장할 전사 집계 기준 금액입니다</small></h2>
+              <ScenarioTable left={{ name: '현재', aggregate: current }} account={account} />
+            </section>
           </>
         )
       }}

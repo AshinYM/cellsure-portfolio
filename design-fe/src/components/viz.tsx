@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { formatAmount, formatDelta, spokenAmount } from '../domain/format'
+import { deltaSentiment, formatAmount, formatDelta, spokenAmount, type DeltaPolarity } from '../domain/format'
 import type { MonthlyAmount, Waterfall } from '../domain/homeOverview'
 
 /** 화면 맨 위 요약 지표 띠. 지표는 그 화면에서 판단에 쓰는 것만 두고, 숫자마다 무엇의 몇인지 설명을 붙인다. */
@@ -53,10 +53,11 @@ export function Progress({ ratio, tone }: { ratio: number; tone?: 'gap' }) {
   return <span className="progress" data-tone={tone} aria-hidden="true"><i style={{ width: `${Math.min(1, Math.max(0, ratio)) * 100}%` }} /></span>
 }
 
-/** 증감 막대: 가운데를 0으로 두고 늘면 오른쪽(테라코타), 줄면 왼쪽(그린). 목록에서 차이의 크기를 한눈에 견주게 한다. */
-export function DeltaBar({ value, max }: { value: number; max: number }) {
+/** 증감 막대: 가운데를 0으로 두고 방향과 계정 성격(수익↑ 좋음, 비용↑ 나쁨)으로 색을 구분한다. */
+export function DeltaBar({ value, max, polarity = 'neutral' }: { value: number; max: number; polarity?: DeltaPolarity }) {
   const width = max > 0 ? (Math.abs(value) / max) * 50 : 0
-  return <span className="delta-bar" aria-hidden="true"><i data-dir={value < 0 ? 'down' : 'up'} style={{ width: `${width}%` }} /></span>
+  const sentiment = deltaSentiment(String(value), polarity)
+  return <span className="delta-bar" aria-hidden="true"><i data-dir={value < 0 ? 'down' : 'up'} data-sentiment={sentiment} style={{ width: `${width}%` }} /></span>
 }
 
 const PLOT_HEIGHT = 144

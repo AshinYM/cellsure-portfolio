@@ -9,6 +9,8 @@ export type Gap = {
   id: string
   targetId: string
   organizationId: string
+  /** 제출 최신 버전 번호(상세 표시용) */
+  versionNo?: number | null
   /** 원본 시트. 검토 화면에서 이 칸을 바로 고르는 데 쓴다 */
   sheetId: string
   account: string
@@ -34,10 +36,11 @@ export function widest({ plan, estimate }: Gap): [kind: string, comparison: Comp
 }
 
 /** 차이가 큰 칸부터 늘어놓는다. 금액은 계정을 넘어 더하지 않는다(매출과 비용을 한 숫자로 합치면 뜻이 없다, D-16·D-19). */
-export function toGaps(overview: GapOverview, reasons: ReasonView[]): Gap[] {
+export function toGaps(overview: GapOverview, reasons: ReasonView[], submissions: readonly Submission[] = []): Gap[] {
   const comparisons = new Map(overview.comparisons.map((c) => [c.gap_comparison_id, c]))
   const cellById = new Map(overview.cells.map((c) => [c.cell_value_id, c]))
   const rowById = new Map(overview.rows.map((r) => [r.data_row_id, r]))
+  const submissionByTarget = new Map(submissions.map((s) => [s.target.cycle_target_id, s]))
   const byCell = new Map<string, Gap>()
   for (const gap of overview.gaps) {
     // 서버는 임계를 넘지 않은 변동도 돌려준다. 넘은 것만 갭이다(M2-6).
@@ -48,8 +51,11 @@ export function toGaps(overview: GapOverview, reasons: ReasonView[]): Gap[] {
     const row = rowById.get(cell?.data_row_id ?? '')
     const comparisonOfGap = comparisons.get(gap.gap_comparison_id)
     if (!cell || !row || !comparisonOfGap) continue
+    const submission = submissionByTarget.get(comparisonOfGap.cycle_target_id)
+    const organizationId = row.organization_id || submission?.ledger.organization_id || ''
+    const versionNo = submission?.versions.at(-1)?.document_version_version_no ?? null
     const known = byCell.get(cell.cell_value_id) ?? {
-      id: cell.cell_value_id, targetId: comparisonOfGap.cycle_target_id, organizationId: row.organization_id ?? '',
+      id: cell.cell_value_id, targetId: comparisonOfGap.cycle_target_id, organizationId, versionNo,
       sheetId: row.version_sheet_id, account: row.data_row_account_key ?? '계정 미확정', periodStart: cell.cell_value_period_start,
       periodKind: cell.cell_value_period_kind, valueKind: cell.cell_value_value_kind, unit: label(cell.cell_value_unit_code ?? ''),
       address: cell.cell_value_source_cell, current: removed ? null : cell.cell_value_normalized_value, reasons: [],

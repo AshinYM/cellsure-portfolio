@@ -1,0 +1,26 @@
+/* 움직임은 "무엇이 바뀌었는지"를 알리는 데만 쓴다: 화면이 바뀜, 고른 줄의 상세가 바뀜 */
+.main { animation: enter 200ms var(--ease); }
+.detail { animation: rise 180ms var(--ease); }
+@keyframes enter { from { opacity: 0; transform: translateY(4px); } }
+
+@media (max-width: 1080px) {
+  .split { grid-template-columns: 1fr; overflow-y: auto; }
+  .split > .inspector { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .main.fill { height: auto; overflow: visible; }
+  .grid-scroll { max-height: 60dvh; }
+  .lineage, .wide-first, .upload-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 860px) {
+  .userbtn .who { display: none; }
+  .main, .main.fill { padding: 16px 16px 40px; }
+  .page-head { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .page-head > div:first-child, .page-head .actions { grid-column: 1 / -1; }
+  .page-head .actions { margin-left: 0; justify-content: flex-start; }
+  .terms > div { grid-template-columns: 1fr; gap: 2px; }
+  .guide { grid-template-columns: auto minmax(0, 1fr); }
+  .guide .row-actions { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .btn:active, .dropzone[data-over] .dropzone-mark { transform: none; }
+}
