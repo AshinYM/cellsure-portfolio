@@ -532,14 +532,8 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
   const foldableSet = useMemo(() => new Set(foldable), [foldable])
   const [metaState, setMetaState] = useState<{ sheetId: string; collapsed: boolean }>({ sheetId: tabs.activeId, collapsed: true })
   const metaCollapsed = foldable.length > 0 && (metaState.sheetId === tabs.activeId ? metaState.collapsed : true)
-
-  // 접힌 메타 열의 셀(확인 필요 칸 등)로 이동 요청이 오면 자동으로 펼쳐 그 셀을 보이게 한다.
-  useEffect(() => {
-    const targetAddress = reveal?.address ?? cursor.active
-    if (!metaCollapsed || !targetAddress) return
-    const col = parseAddress(targetAddress)?.column
-    if (col && foldableSet.has(col)) setMetaState({ sheetId: tabs.activeId, collapsed: false })
-  }, [metaCollapsed, reveal?.address, reveal?.nonce, cursor.active, foldableSet, tabs.activeId])
+  const handledReveal = useRef<number | null>(null)
+  const deferredNameBoxJump = useRef<string | null>(null)
 
   const displayModel = useMemo(() => (metaCollapsed ? filterGridColumns(model, foldableSet) : model), [metaCollapsed, model, foldableSet])
   const multi = useMultiSelect(displayModel, multiSelect)
@@ -572,16 +566,29 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
     return () => clearTimeout(timer)
   }, [copied])
 
-  // 목록에서 셀을 고를 때(nonce)와 접힌 메타 열을 막 펼쳤을 때 스크롤한다.
+  // 같은 이동 요청은 한 번만 처리해야 사용자가 해당 열을 다시 접을 수 있다.
   useEffect(() => {
-    if (reveal && displayModel.byAddress.has(reveal.address)) scrollToCell(reveal.address)
-  }, [reveal?.address, reveal?.nonce, metaCollapsed]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!reveal || handledReveal.current === reveal.nonce || !model.byAddress.has(reveal.address)) return
+    if (!displayModel.byAddress.has(reveal.address)) {
+      setMetaState({ sheetId: tabs.activeId, collapsed: false })
+      return
+    }
+    handledReveal.current = reveal.nonce
+    scrollToCell(reveal.address)
+  }, [reveal, model, displayModel, tabs.activeId, scrollToCell])
+
+  useEffect(() => {
+    const address = deferredNameBoxJump.current
+    if (!address || metaCollapsed) return
+    deferredNameBoxJump.current = null
+    navigation.jump(address)
+  }, [metaCollapsed, navigation])
 
   const jumpFromNameBox = (address: string) => {
     const col = parseAddress(address)?.column
     if (metaCollapsed && col && foldableSet.has(col)) {
+      deferredNameBoxJump.current = address
       setMetaState({ sheetId: tabs.activeId, collapsed: false })
-      cursor.onActive(address)
       return
     }
     navigation.jump(address)

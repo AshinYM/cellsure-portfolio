@@ -148,27 +148,34 @@ function ReviewRequest({ data, entries, isNext, resubmit, onJump, onSelect, relo
     reload()
   })
   return (
-    <section className="section inspector-sticky" aria-label="검토 요청">
-      <div className="sticky-head">
-        <h2>검토 요청</h2>
-        <span className={unexplained.length > 0 ? 'sticky-status warn' : 'sticky-status ok'}>
-          {unexplained.length > 0 ? `미소명 ${unexplained.length}칸 · 소명 ${explainedCount}/${entries.length}칸` : `소명 완료 ${explainedCount}/${entries.length}칸`}
-        </span>
-      </div>
-      {submit.error && <p className="form-error" role="alert">{submit.error}</p>}
-      {missing.length > 0 && <GapList label="소명이 안 붙은 칸" entries={missing} canPickRemoved onPick={(entry) => (entry.removed ? onSelect(new Set([selectionKey(entry)])) : onJump(entry.sheetId, entry.address))} />}
-      <div className="row-actions">
-        <button type="button" className={isNext ? 'btn primary' : 'btn'} disabled={submit.busy || sent || noReasonsYet} onClick={requestReview}>
-          {sent ? '제출 상태 갱신 중…' : submit.busy ? '요청하는 중…' : resubmit ? '검토 재요청' : '검토 요청'}
-        </button>
-        {unexplained.length > 0 && <button type="button" className="btn" onClick={jumpToUnexplained}>미소명 칸으로 이동</button>}
-      </div>
-      <p className="hint muted" style={{ marginTop: 6 }}>
-        {noReasonsYet
-          ? '미소명 칸에 소명을 연결한 뒤 요청하세요.'
-          : '기준 초과 갭에 소명이 모두 붙어야 요청할 수 있습니다. 요청한 뒤에는 소명을 고칠 수 없습니다. 숫자가 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.'}
-      </p>
-    </section>
+    <>
+      <section className="section inspector-sticky" aria-label="검토 요청">
+        <div className="sticky-head">
+          <h2>검토 요청</h2>
+          <span className={unexplained.length > 0 ? 'sticky-status warn' : 'sticky-status ok'}>
+            {unexplained.length > 0 ? `미소명 ${unexplained.length}칸 · 소명 ${explainedCount}/${entries.length}칸` : `소명 완료 ${explainedCount}/${entries.length}칸`}
+          </span>
+        </div>
+        {submit.error && <p className="form-error" role="alert">{submit.error}</p>}
+        <div className="row-actions">
+          <button type="button" className={isNext ? 'btn primary' : 'btn'} disabled={submit.busy || sent || noReasonsYet} onClick={requestReview}>
+            {sent ? '제출 상태 갱신 중…' : submit.busy ? '요청하는 중…' : resubmit ? '검토 재요청' : '검토 요청'}
+          </button>
+          {unexplained.length > 0 && <button type="button" className="btn" onClick={jumpToUnexplained}>미소명 칸으로 이동</button>}
+        </div>
+        <p className="hint muted" style={{ marginTop: 6 }}>
+          {noReasonsYet
+            ? '미소명 칸에 소명을 연결한 뒤 요청하세요.'
+            : '기준 초과 갭에 소명이 모두 붙어야 요청할 수 있습니다. 요청한 뒤에는 소명을 고칠 수 없습니다. 숫자가 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.'}
+        </p>
+      </section>
+      {missing.length > 0 && (
+        <details className="history-details">
+          <summary>미소명 목록 보기</summary>
+          <GapList label="소명이 안 붙은 칸" entries={missing} canPickRemoved onPick={(entry) => (entry.removed ? onSelect(new Set([selectionKey(entry)])) : onJump(entry.sheetId, entry.address))} />
+        </details>
+      )}
+    </>
   )
 }
 

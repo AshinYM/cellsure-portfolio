@@ -180,4 +180,23 @@ test('collapsibleMeta가 켜지면 보조 메타 열을 기본 접고 버튼으�
   // 접힌 F5로 이동(reveal) 요청이 오면 자동으로 펼쳐 F 열이 나타난다
   view.rerender(<Grid {...props} reveal={{ address: 'F5', nonce: 1 }} />)
   expect(screen.getByRole('columnheader', { name: 'F' })).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: /메타 열 접기/ }))
+  expect(screen.queryByRole('columnheader', { name: 'F' })).toBeNull()
+
+  // 같은 주소로 다시 이동하는 새 요청에는 응답한다.
+  view.rerender(<Grid {...props} reveal={{ address: 'F5', nonce: 2 }} />)
+  expect(screen.getByRole('columnheader', { name: 'F' })).toBeTruthy()
+
+  // 이름 상자로 접힌 셀을 지정하면, 펼쳐진 열의 위치에 맞춰 스크롤한다.
+  fireEvent.click(screen.getByRole('button', { name: /메타 열 접기/ }))
+  const viewport = screen.getByRole('tabpanel', { name: props.label })
+  Object.defineProperty(viewport, 'clientWidth', { value: 420 })
+  viewport.scrollLeft = 0
+  const nameBox = screen.getByRole('textbox', { name: '이름 상자' })
+  fireEvent.change(nameBox, { target: { value: 'F5' } })
+  fireEvent.keyDown(nameBox, { key: 'Enter' })
+  expect(screen.getByRole('columnheader', { name: 'F' })).toBeTruthy()
+  expect(props.cursor.onActive).toHaveBeenCalledWith('F5')
+  expect(viewport.scrollLeft).toBeGreaterThan(0)
 })
