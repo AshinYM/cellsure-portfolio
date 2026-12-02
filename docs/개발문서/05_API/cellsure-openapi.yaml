@@ -953,8 +953,7 @@ paths:
 
         첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT(error.details[0].reason=CYCLE_CLOSED)다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
-        상태 변화: 확장자·손상 검사와 파일 해석 후 원본을 보관하고 적재한다. 기본 BE 설정에서 파일과 전체 multipart 요청의 한도는 각각 20 MiB다. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 업로드 시 최신
-        승인 사건을 분리 저장하고 비교 기준 불변. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
+        상태 변화: 확장자·손상 검사와 파일 해석 후 원본을 보관하고 적재한다. 기본 BE 설정에서 파일과 전체 multipart 요청의 한도는 각각 20 MiB다. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 같은 원장의 직전 달 마감 회차 최종 유효 승인 사건을 분리 저장한다. 해당 승인 사건이 없으면 비교 기준은 null이며 업로드 이후 불변이다. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
         적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
         미결: 동시 처리는 원장 단위 잠금. 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 제출 대상이 0건이거나 복수일 때의 처리 TBD(D-14), 경계 월 충돌 TBD(D-18),
@@ -2053,7 +2052,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        미결: 첨부1만. 추정→실적 확정 차이 포함. 확정 계획·마감 실적 변동은 오류 의심군으로 분리. 갭 계산은 파싱 후 내부 동작; 별도 재계산 API 없음. 초과(>)·기준값 0 증감액·천원 단위 확정. 집계 층·비교 키·금액 임계 비활성 시 처리는 미결이고 MVP 예외 금액 판정은 11/16 결정.'
+        첨부1만. 추정 변경 비교는 업로드 때 고정한 직전 달 마감 승인본의 추정과 새 제출본의 같은 대상월 추정·실적을 사용한다. 기준본이 없으면 추정 변경 비교를 생략한다. 확정 계획·마감 실적 변동은 현재 반영 승인본과 대조해 오류 의심군으로 분리한다. 갭 계산은 파싱 후 내부 동작; 별도 재계산 API 없음. 초과(>)·기준값 0 증감액·천원 단위 확정. 집계 층·비교 키·금액 임계 비활성 시 처리는 미결이고 MVP 예외 금액 판정은 11/16 결정.'
       tags:
       - GP
       x-api-id: API-GP-01
@@ -3574,9 +3573,9 @@ paths:
       summary: 승인 철회·승인 직전 상태 복귀
       description: '경영기획 담당자: 전체.
 
-        상태 변화: review_events 철회 사건 추가, revoked_review_event_id로 대상 승인 참조. 승인 바로 이전 상태로 복귀하고 로그 보존. 승인 기록 삭제 없음. audit_events 추가.
+        상태 변화: review_events 철회 사건 추가, revoked_review_event_id로 대상 승인 참조. 현재 반영 중인 월별 승인만 철회할 수 있다. 버전 상태와 원장의 반영 승인 포인터를 승인 직전으로 되돌리고 철회 이력을 남긴다. 대상 회차가 마감 상태이면 같은 트랜잭션에서 회차를 다시 열고 재개 이력도 남긴다.
 
-        미결: 현재 반영 포인터·후속 버전 파급 TBD(D-03); 자동 이전 승인 교체로 확정하지 않음. 저장 시나리오는 저장 시점 스냅샷이라 철회가 바꾸지 않는다(11/9). 기존 버전 고정 비교 기준은 변경하지 않음.'
+        자기 제출본, 계획 기준선, 현재 반영 승인이 아닌 옛 승인, 같은 원장에 검토 대기본이 있는 경우는 409 DECISION_REQUIRED(D-20·D-14·D-03). 저장 시나리오는 저장 시점 스냅샷이라 철회가 바꾸지 않는다(11/9). 기존 버전 고정 비교 기준은 변경하지 않음.'
       tags:
       - RV
       x-api-id: API-RV-04
@@ -4167,6 +4166,124 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /notifications/inbox:
+    get:
+      operationId: apiNt06
+      summary: 받은 알림 조회
+      description: 예정 시각이 도래한 본인의 PING·REMINDER·REJECTED를 예정 시각·ID 내림차순으로 반환한다. 전체 목록이며 meta.next_cursor는 null이다.
+      tags:
+      - NT
+      x-api-id: API-NT-06
+      x-fn-ids:
+      - FN-NT-01
+      - FN-NT-02
+      x-fr-ids:
+      - FR-M8-04
+      x-mvp-stage: MVP-2
+      x-decision-status: 12/1 PM 결정(조직별 받은 알림함)
+      x-ui-ids:
+      - UI-17
+      x-authentication: 로그인 사용자 본인 수신분
+      x-erd-tables:
+      - notifications
+      - organization_members
+      parameters:
+      - name: unread_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: true이면 미읽음만 조회
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationInboxListEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /notifications/inbox/read:
+    post:
+      operationId: apiNt07
+      summary: 조직 방 읽음 처리
+      description: 선택 조직의 본인 미읽음 알림에 읽은 시각을 기록한다. 처리할 알림이 없으면 read_count는 0이다.
+      tags:
+      - NT
+      x-api-id: API-NT-07
+      x-fn-ids:
+      - FN-NT-01
+      - FN-NT-02
+      x-fr-ids:
+      - FR-M8-04
+      x-mvp-stage: MVP-2
+      x-decision-status: 12/1 PM 결정(조직별 받은 알림함)
+      x-ui-ids:
+      - UI-17
+      x-authentication: 로그인 사용자 본인 수신분
+      x-erd-tables:
+      - notifications
+      - organization_members
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationInboxReadInput'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationInboxReadEnvelope'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /annual-insights:
     get:
       operationId: getAnnualInsights
@@ -4284,9 +4401,9 @@ paths:
       tags:
       - Annual Insights
       x-fr-ids:
-      - FR-E4-01
+      - FR-M6-14
       x-mvp-stage: 고도화
-      x-decision-status: 초안(12/2 AI/Data 분석 B 요청, CELL-227). 응답 필드는 분석 쪽 계약을 따른다.
+      x-decision-status: 초안(CELL-227). 소명 검증 분석 HTTP 진입점 구현(#664·680·681), 캠퍼스·화면 연결 대기.
       x-authentication: 서버 세션 인증과 경영기획 역할(PLANNER) 필수
       parameters:
       - name: collection_cycle_id
@@ -4298,7 +4415,7 @@ paths:
           pattern: ^[0-9]+$
       responses:
         '200':
-          description: 성공. data는 분석 서비스 응답 객체 그대로다. 금액은 천원 정수.
+          description: 성공. data는 ExplanationAuditReport의 JSON 객체 그대로다. 검증 월, 전체·결함·재분류 건수, 정합성 상태별 건수, 포함 승인 상태, 제외 사유별 건수(excluded_counts), 검증 항목을 포함한다. 금액은 천원 정수.
           content:
             application/json:
               schema:
@@ -4359,7 +4476,7 @@ paths:
       tags:
       - Annual Insights
       x-fr-ids:
-      - FR-E4-01
+      - FR-M6-13
       x-mvp-stage: 고도화
       x-decision-status: 초안(12/2 AI/Data 분석 B 요청, CELL-227). 응답 필드는 분석 쪽 계약을 따른다.
       x-authentication: 서버 세션 인증과 경영기획 역할(PLANNER) 필수
@@ -4797,7 +4914,7 @@ paths:
 
         상태 변화: 저장 시점의 현재 상태 스냅샷을 저장한다. scenarios에 이름·회차·양식·저장자와, 해당 회차의 최신 Contingency 개정(adjustment_set_id, 없으면 NULL)을 서버가 기록하고, scenario_versions에 원장별 현재 반영 승인 사건(ledgers.current_review_event_id)을 서버가 자동 기록한다. 사용자가 조직별 버전을 고르거나 빼지 않는다. 현재 반영 승인본이 없는 원장은 행을 만들지 않는다(최초 승인본 부재 TBD(D-11)). audit_events 추가. 현재 조직 승인 포인터를 변경하지 않음. 응답의 versions는 저장된 원장별 승인 사건이며 재현용(M4-4)이다.
 
-        미결: 첨부1만. 시나리오는 저장 시점 스냅샷이므로 이후 철회가 저장된 시나리오를 바꾸지 않는다(11/9). 철회 뒤 현재 승인 포인터·후속 파급은 TBD(D-03) 유지. 설정/코드표 변경 뒤 재현 TBD(D-09), 이름 중복 정책 근거 없음 TBD(D-09).'
+        미결: 첨부1만. 시나리오는 저장 시점 스냅샷이므로 이후 철회가 저장된 시나리오를 바꾸지 않는다(11/9). 옛 승인 철회와 후속 제출 영향은 TBD(D-03) 유지. 설정/코드표 변경 뒤 재현 TBD(D-09), 이름 중복 정책 근거 없음 TBD(D-09).'
       tags:
       - AG
       x-api-id: API-AG-05
@@ -6228,10 +6345,10 @@ paths:
       summary: 회차 마감
       description: >-
           경영기획이 열린 회차를 마감한다(PingPong 계약 B, 11/27 PM: 집계 확정 = 실제 회차 마감·잠금).
-          마감된 회차에는 쓰기가 막힌다. 업로드(API-UP-03, 그 회차 제출 대상), 소명 작성·수정·정리본, 검토 요청, 승인·반려·철회
+          마감된 회차에는 쓰기가 막힌다. 업로드(API-UP-03, 그 회차 제출 대상), 소명 작성·수정·정리본, 검토 요청, 승인·반려
           (그 회차 제출 대상에 귀속된 버전), 조정 저장, 갭 기준 개정, Ping 설정 변경, Ping 수동 발송은 409 CONFLICT
           "마감된 회차입니다", error.details[0].reason=CYCLE_CLOSED. 읽기(조회·집계·내보내기)는 그대로다.
-          리마인드는 마감 회차를 건너뛴다(오류 아님). Agent 집계 확정(AGGREGATE_DECISION, CONFIRM) 제안 확정도 같은 마감을 실행한다.
+          리마인드는 마감 회차를 건너뛴다. 현재 승인 철회(API-RV-04)가 수락되면 예외로 같은 트랜잭션에서 회차를 재개한다(12/2 PM, PR #667). Agent 집계 확정(AGGREGATE_DECISION, CONFIRM) 제안 확정도 같은 마감을 실행한다.
 
           상태 변화: collection_cycle_status=CLOSED, collection_cycle_closed_at·closed_by_app_user_id 기록, row_version +1,
           감사 기록 CYCLE_CLOSED(target COLLECTION_CYCLE, 상세에 사유).
@@ -7605,7 +7722,7 @@ components:
           type:
           - string
           - 'null'
-          description: 업로드 시 고정한 최신 승인 사건 이후 불변 / review_events PK / NULL · bigint를 정밀도 손실 없이 문자열 전송
+          description: 업로드 시 고정한 직전 달 마감 회차 최종 유효 승인 사건(없으면 null), 이후 불변 / review_events PK / NULL · bigint를 정밀도 손실 없이 문자열 전송
           x-erd: document_versions.comparison_baseline_review_event_id
           pattern: ^[0-9]+$
         document_version_upload_comment:
@@ -10965,6 +11082,97 @@ components:
           type: 'null'
         meta:
           $ref: '#/components/schemas/Meta'
+    NotificationInboxItem:
+      type: object
+      properties:
+        notification_id:
+          type: string
+          pattern: ^[0-9]+$
+        notification_kind:
+          type: string
+          enum: [PING, REMINDER, REJECTED]
+        organization_id:
+          type: string
+          pattern: ^[0-9]+$
+        organization_name:
+          type: string
+        document_version_id:
+          type: [string, 'null']
+          pattern: ^[0-9]+$
+        ledger_name:
+          type: [string, 'null']
+        document_version_version_no:
+          type: [integer, 'null']
+        sender_display_name:
+          type: [string, 'null']
+        review_event_review_comment:
+          type: [string, 'null']
+        notification_scheduled_at:
+          type: string
+          format: date-time
+        notification_read_at:
+          type: [string, 'null']
+          format: date-time
+          description: 조직 방 읽음 처리 시각. 미읽음이면 null
+          x-erd: notifications.notification_read_at
+      additionalProperties: false
+      required:
+      - notification_id
+      - notification_kind
+      - organization_id
+      - organization_name
+      - document_version_id
+      - ledger_name
+      - document_version_version_no
+      - sender_display_name
+      - review_event_review_comment
+      - notification_scheduled_at
+      - notification_read_at
+    NotificationInboxListEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationInboxItem'
+        meta:
+          $ref: '#/components/schemas/Meta'
+        error:
+          type: 'null'
+      additionalProperties: false
+      required: [success, data, error, meta]
+    NotificationInboxReadInput:
+      type: object
+      properties:
+        organization_id:
+          type: string
+          pattern: ^[0-9]+$
+          x-erd: organizations.organization_id
+      additionalProperties: false
+      required: [organization_id]
+    NotificationInboxReadResult:
+      type: object
+      properties:
+        read_count:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required: [read_count]
+    NotificationInboxReadEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/NotificationInboxReadResult'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      additionalProperties: false
+      required: [success, data, error, meta]
     NotificationDeliveryListEnvelope:
       type: object
       properties:
