@@ -1,0 +1,277 @@
+"""4.6.6(CELL-191) FinalQnAResponse → reply_text 변환(`render_reply_text`) 단위 테스트."""
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+import qna
+from contracts import ApprovalStatus, MonthlyPnl, SheetType, ValueType
+from llm_client import LLMClient
+from qna import CLARIFY_HEADER, render_reply_text, run_qna_request
+from qna.orchestrator import AgentTurnDecision
+from qna.schemas import (
+    AnswerPayload,
+    CitationItem,
+    ClarificationPayload,
+    ClarificationSlot,
+    FinalQnAResponse,
+    FindingCategory,
+    FindingItem,
+    QnARequestContext,
+    RefusalCode,
+    RefusalPayload,
+    ResponseType,
+)
+
+
+def _sample_citation(
+    *,
+    ref_alias: str = "REF-01",
+    doc_id: str = "DOC-001",
+    org_name: str = "1사업부",
+    account_code: str = "5200",
+    account_name: str = "판촉비",
+    year_month: str = "2026-09",
+    approval_status: ApprovalStatus = ApprovalStatus.APPROVED,
+    excerpt: str = "",
+    status_label: str | None = None,
+) -> CitationItem:
+    return CitationItem(
+        doc_id=doc_id,
+        ref_alias=ref_alias,
+        org_name=org_name,
+        account_code=account_code,
+        account_name=account_name,
+        year_month=year_month,
+        version_id="v2.1",
+        approval_status=approval_status,
+        excerpt=excerpt,
+        status_label=status_label,
+    )
+
+
+def test_render_reply_text_answer_full_with_findings_and_citations() -> None:
+    """ANSWER 응답은 summary, findings, [REF-01] 출처 각주(status_label·excerpt 유무 포함)를 렌더링한다."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="2026년 9월 1사업부 판촉비는 전월 대비 2,000만 원 증가했습니다.",
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED, ApprovalStatus.UNAPPROVED),
+            findings=(
+                FindingItem(
+                    category=FindingCategory.VARIANCE_DRIVER,
+                    text="추석 프로모션 집행으로 판촉비가 2,000만 원 증가했습니다.",
+                    citation_ids=("DOC-001",),
+                ),
+                FindingItem(
+                    category=FindingCategory.ONE_OFF_ISSUE,
+                    text="신규 채널 런칭 지원금은 일회성 비용으로 분류됩니다.",
+                    citation_ids=("DOC-002",),
+                ),
+            ),
+            citations=(
+                _sample_citation(
+                    ref_alias="REF-01",
+                    doc_id="DOC-001",
+                    approval_status=ApprovalStatus.UNAPPROVED,
+                    status_label="[미승인]",
+                    excerpt="추석 프로모션 집행으로 2천만 원 증가",
+                ),
+                _sample_citation(
+                    ref_alias="REF-02",
+                    doc_id="DOC-002",
+                    account_code="5300",
+                    account_name="물류비",
+                    excerpt="",
+                    status_label=None,
+                ),
+            ),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert not reply.startswith(CLARIFY_HEADER)
+    paragraphs = reply.split("\n\n")
+    assert paragraphs[0] == "2026년 9월 1사업부 판촉비는 전월 대비 2,000만 원 증가했습니다."
+    assert "추석 프로모션 집행으로 판촉비가 2,000만 원 증가했습니다." in reply
+    assert "신규 채널 런칭 지원금은 일회성 비용으로 분류됩니다." in reply
+    assert "[REF-01] [미승인] 1사업부 · 2026-09 · 판촉비(5200)" in reply
+    assert "추석 프로모션 집행으로 2천만 원 증가" in reply
+    assert "[REF-02] 1사업부 · 2026-09 · 물류비(5300)" in reply
+    assert '""' not in reply
+
+
+def test_render_reply_text_answer_without_findings_and_citations() -> None:
+    """findings와 citations가 비어 있으면 summary만 깔끔하게 반환한다."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="2026년 9월 1사업부 판촉비는 변동이 없습니다.",
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=(),
+            citations=(),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert reply == "2026년 9월 1사업부 판촉비는 변동이 없습니다."
+    assert "출처" not in reply
+
+
+def test_render_reply_text_answer_strips_clarify_header_prefix_from_summary() -> None:
+    """ANSWER summary가 CLARIFY_HEADER로 시작하면 접두사를 제거해 이어 묻기 오인을 막는다."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary=f"  {CLARIFY_HEADER} 2026년 9월 1사업부 판촉비 요약입니다.",
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=(),
+            citations=(),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert not reply.lstrip().startswith(CLARIFY_HEADER)
+    assert reply == "2026년 9월 1사업부 판촉비 요약입니다."
+
+
+def test_render_reply_text_clarify_without_options() -> None:
+    """CLARIFY 응답은 선택지가 없어도 CLARIFY_HEADER로 시작하고 질문을 포함한다."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.CLARIFY,
+        clarification=ClarificationPayload(
+            missing_slots=(ClarificationSlot.ACCOUNT_CODE,),
+            question="조회할 계정을 지정해 주세요.",
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert reply.startswith(CLARIFY_HEADER)
+    assert "조회할 계정을 지정해 주세요." in reply
+
+
+def test_render_reply_text_clarify_with_suggested_options() -> None:
+    """CLARIFY 응답에 suggested_options가 있으면 CLARIFY_HEADER로 시작하고 선택지를 나열한다."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.CLARIFY,
+        clarification=ClarificationPayload(
+            missing_slots=(ClarificationSlot.ACCOUNT_CODE,),
+            question="어느 계정을 조회할까요?",
+            suggested_options=("판촉비(5200)", "물류비(5300)"),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert reply.startswith(CLARIFY_HEADER)
+    assert "어느 계정을 조회할까요?" in reply
+    assert "- 판촉비(5200)" in reply
+    assert "- 물류비(5300)" in reply
+
+
+def test_render_reply_text_refuse_returns_message_without_clarify_header() -> None:
+    """REFUSE 응답은 안내 문구를 반환하며 CLARIFY_HEADER로 시작하지 않는다."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.REFUSE,
+        refusal=RefusalPayload(
+            refusal_code=RefusalCode.PERMISSION_DENIED,
+            message="조회 권한이 없는 조직입니다.",
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert not reply.startswith(CLARIFY_HEADER)
+    assert "조회 권한이 없는 조직입니다." in reply
+
+
+def test_run_qna_request_response_renders_directly_with_render_reply_text() -> None:
+    """run_qna_request 결과(result.response)를 render_reply_text에 바로 넘겨 렌더링할 수 있다."""
+    decision = AgentTurnDecision(
+        action="CLARIFY",
+        clarification=ClarificationPayload(
+            missing_slots=(ClarificationSlot.ACCOUNT_CODE,),
+            question="조회할 계정을 선택해 주세요.",
+            suggested_options=("판촉비(5200)",),
+        ),
+    )
+
+    def _mock_structured(prompt: str, response_model: type[Any], system_prompt: str | None) -> Any:
+        return decision
+
+    client = LLMClient(use_mock=True, mock_structured=_mock_structured, max_calls=5)
+    ctx = QnARequestContext(
+        user_query="2026년 9월 1사업부 비용 변동 원인을 알려줘",
+        allowed_org_ids=frozenset({"ORG_01"}),
+        base_version_id="v2.1",
+        requested_org_ids=("ORG_01",),
+        requested_year_months=("2026-09",),
+    )
+    pnl = MonthlyPnl(
+        fiscal_year=2026,
+        month=9,
+        year_month="2026-09",
+        value_type=ValueType.ACTUAL,
+        org_id="ORG_01",
+        org_name="1사업부",
+        sheet_type=SheetType.OPEX,
+        account_code="5200",
+        account_name="판촉비",
+        curr_amount=100,
+        base_amount=80,
+        gap_amount=20,
+        gap_rate=Decimal("0.2500"),
+    )
+
+    result = run_qna_request(ctx, monthly_pnl=[pnl], explanations=(), llm_client=client)
+    reply = render_reply_text(result.response)
+
+    assert result.response.response_type is ResponseType.CLARIFY
+    assert reply.startswith(CLARIFY_HEADER)
+    assert "조회할 계정을 선택해 주세요." in reply
+    assert "판촉비(5200)" in reply
+
+
+def test_qna_package_exports_clarify_header_and_render_reply_text() -> None:
+    """qna 공개 패키지는 CLARIFY_HEADER와 render_reply_text를 알파벳 순 __all__로 export한다."""
+    assert CLARIFY_HEADER == "[추가 확인 필요]"
+    assert "CLARIFY_HEADER" in qna.__all__
+    assert "render_reply_text" in qna.__all__
+    assert qna.__all__ == sorted(qna.__all__)
+
+
+def test_render_reply_text_returns_fixed_fallback_when_rendered_text_is_empty() -> None:
+    """접두사 제거 후 본문이 비는 극단 입력에서도 빈 문자열 대신 고정 안내 문장을 반환한다."""
+    empty_answer = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary=CLARIFY_HEADER,
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=(),
+            citations=(),
+        ),
+    )
+    empty_refusal = FinalQnAResponse(
+        response_type=ResponseType.REFUSE,
+        refusal=RefusalPayload(
+            refusal_code=RefusalCode.PERMISSION_DENIED,
+            message=CLARIFY_HEADER,
+        ),
+    )
+
+    answer_reply = render_reply_text(empty_answer)
+    refusal_reply = render_reply_text(empty_refusal)
+
+    assert answer_reply.strip() != ""
+    assert not answer_reply.startswith(CLARIFY_HEADER)
+    assert refusal_reply.strip() != ""
+    assert not refusal_reply.startswith(CLARIFY_HEADER)
+    assert answer_reply == refusal_reply

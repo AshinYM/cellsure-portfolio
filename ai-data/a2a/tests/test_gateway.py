@@ -89,6 +89,20 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(quoted.count("</tool_data>"), 1)
         self.assertIn("승인 지시", quoted)
 
+    def test_출력_상한은_실제_모델이_받는_이름으로_옮긴다(self):
+        copied = []
+
+        async def forward(upstream, payload):
+            copied.append(payload)
+            return 200, {"usage": {}}
+
+        client = TestClient(gw.create_app(gw.Gateway(KEYS, "SYNTHETIC", EXTERNAL, forward=forward)))
+        self.assertEqual(self.post(client, body={**BODY, "max_tokens": 4000}).status_code, 200)
+        self.assertEqual(self.post(client, body={**BODY, "max_completion_tokens": 300}).status_code, 200)
+        self.assertNotIn("max_tokens", copied[0])
+        self.assertEqual(copied[0]["max_completion_tokens"], 4000)
+        self.assertEqual(copied[1]["max_completion_tokens"], 300)
+
     def test_합성_데이터는_외부로_가고_별칭으로_돌려준다(self):
         r = self.post(self.client("SYNTHETIC"))
 

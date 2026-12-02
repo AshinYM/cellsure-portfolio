@@ -166,6 +166,10 @@ class Gateway:
                                headers={"x-should-retry": "false"})
         session = self.masker.session() if masked else None
         payload = {**(session.mask_request(body) if session else body), "model": upstream.model}
+        if "max_tokens" in payload:
+            # 요청은 별칭으로 온다. 실제 모델(gpt-5 계열)은 max_tokens를 받지 않아 OpenAI 현재 이름으로 옮긴다(CELL-191 분석 QnA)
+            limit = payload.pop("max_tokens")
+            payload.setdefault("max_completion_tokens", limit)
         if session and self.masker.leaks(payload):
             # 가리는 곳을 빠뜨렸다(도구 설명, 메시지 name 등). 이름을 밖으로 보내지 않고 멈춘다
             return self._error(500, "mask_incomplete", "가명화 뒤에도 가릴 말이 남아 보내지 않았습니다.", client,

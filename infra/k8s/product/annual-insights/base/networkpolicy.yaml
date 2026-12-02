@@ -1,0 +1,41 @@
+# The service acts for whichever user_id the caller sends, so only backend Pods may reach it.
+#   in : 8087 from cellsure-backend Pods only
+#   out: DNS and the backend Service (8080). No internet: the service calls no LLM.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cellsure-annual-insights
+  namespace: g1-3
+  labels:
+    app.kubernetes.io/name: cellsure-annual-insights
+    app.kubernetes.io/part-of: cellsure
+spec:
+  podSelector:
+    matchLabels:
+      app: cellsure-annual-insights
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: cellsure-backend
+      ports:
+        - protocol: TCP
+          port: 8087
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app: cellsure-backend
+      ports:
+        - protocol: TCP
+          port: 8080

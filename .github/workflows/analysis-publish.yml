@@ -1,0 +1,56 @@
+name: Campus annual insights image publish
+
+# FR-E4-01: build the annual insights analysis image (ai-data/analysis/annual_plan) on the campus runner and
+# publish it to ECR as analysis-<sha>. Manual only. Publishes the image and reports its digest; it never changes
+# Kubernetes (apply infra/k8s/product/annual-insights by hand, see its README).
+on:
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: cellsure-campus-analysis-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'SKALA4-YS/CELLSURE' &&
+      github.ref == 'refs/heads/main' &&
+      vars.CAMPUS_DEPLOY_CONFIG != ''
+    runs-on: [self-hosted, macos, arm64, cellsure-campus]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate campus settings
+        id: campus
+        env:
+          CAMPUS_DEPLOY_CONFIG: ${{ vars.CAMPUS_DEPLOY_CONFIG }}
+        run: |
+          python3 infra/scripts/deploy_campus.py prepare
+          python3 -m unittest discover -s infra/scripts/tests -p test_campus_deploy.py
+          python3 -m unittest discover -s infra/scripts/tests -p test_build_analysis.py
+          docker info --format '{{.ServerVersion}}'
+      - name: Test and build analysis image
+        run: |
+          venv="$RUNNER_TEMP/analysis-venv"
+          python3 -m venv "$venv"
+          "$venv/bin/python" -m pip install --quiet --no-cache-dir pytest==8.4.2 \
+            -r ai-data/analysis/annual_plan/requirements.txt -r ai-data/a2a/requirements.txt
+          PYTHONPATH="$PWD/ai-data/analysis:$PWD/ai-data/a2a" \
+            "$venv/bin/python" infra/scripts/build_analysis.py --tag cellsure-analysis:campus --platform linux/amd64
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ steps.campus.outputs.role_arn }}
+          aws-region: ap-northeast-2
+          mask-aws-account-id: true
+          unset-current-credentials: true
+      - name: Publish analysis image to ECR
+        env:
+          CAMPUS_DEPLOY_CONFIG: ${{ vars.CAMPUS_DEPLOY_CONFIG }}
+          AWS_PAGER: ''
+        run: python3 infra/scripts/deploy_campus.py publish-analysis
