@@ -16,6 +16,26 @@ class CycleNotFound(LookupError):
     pass
 
 
+def _serialize_amounts(row, *fields):
+    return {**row, **{field: None if row[field] is None else str(row[field]) for field in fields}}
+
+
+def _analysis_response(report):
+    # 분석 모델 안에서는 천원 정수를 쓰고, 외부 응답만 공통 Decimal 문자열로 변환한다.
+    data = report.model_dump(mode="json", exclude={"markdown"})
+    data["recurring_causes"] = [
+        _serialize_amounts(cause, "cumulative_gap_amount", "cumulative_abs_gap_amount")
+        for cause in data["recurring_causes"]
+    ]
+    data["account_trends"] = [{
+        **_serialize_amounts(trend, "annual_base_amount", "annual_curr_amount", "annual_gap_amount",
+                            "one_off_gap_amount", "timing_gap_amount", "normalized_curr_amount", "normalized_gap_amount"),
+        "monthly_points": [_serialize_amounts(point, "base_amount", "curr_amount", "gap_amount")
+                           for point in trend["monthly_points"]],
+    } for trend in data["account_trends"]]
+    return data
+
+
 def _month(value):
     return value[:7]
 
@@ -220,7 +240,10 @@ def _baseline(past, submitted, year):
     if len(contiguous) < 6:
         return None, "HISTORY_INCOMPLETE"
     result = validate_plan_baseline(list(reversed(contiguous)), [submitted[month] for month in months])
-    return result.model_dump(mode="json"), "READY"
+    data = _serialize_amounts(result.model_dump(mode="json"), "baseline_total", "plan_total")
+    data["months"] = [_serialize_amounts(month, "baseline", "lo80", "hi80", "lo95", "hi95")
+                      for month in data["months"]]
+    return data, "READY"
 
 
 def read_insights(api, cycle_id):
@@ -253,7 +276,7 @@ def read_insights(api, cycle_id):
     submitted, sources = _submitted_plans(api, next_year)
     return {
         "start_month": window[0], "end_month": end, "plan_year": next_year,
-        "analysis": f8.model_dump(mode="json", exclude={"markdown"}),
+        "analysis": _analysis_response(f8),
         "accounts": _account_reviews(amounts, accounts, submitted, sources, org_names, window, next_year),
     }
 
@@ -275,8 +298,10 @@ def _account_reviews(amounts, accounts, submitted, sources, org_names, window, n
         reviews.append({
             "org_id": org, "org_name": org_names.get(org, org), "account_code": code,
             "account_name": accounts.get(key, (code,))[0],
-            "history": [{"month": month, "plan": history.get(month, {}).get("PLAN"), "actual": history.get(month, {}).get("ACTUAL")} for month in window],
-            "submitted": [{"month": month, "amount": value} for month, value in sorted(future.items())],
+            "history": [_serialize_amounts({"month": month, "plan": history.get(month, {}).get("PLAN"),
+                                             "actual": history.get(month, {}).get("ACTUAL")}, "plan", "actual")
+                        for month in window],
+            "submitted": [{"month": month, "amount": str(value)} for month, value in sorted(future.items())],
             "submitted_versions": [{"id": version, "status": version_status} for version, version_status in sorted(sources.get(key, {}).items())],
             "baseline": baseline, "baseline_status": status,
         })

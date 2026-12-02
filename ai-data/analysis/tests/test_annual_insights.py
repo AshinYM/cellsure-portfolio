@@ -88,16 +88,20 @@ def test_existing_f8_is_used_for_approved_evidence_and_f9_uses_submitted_amounts
     source = Source()
     result = read_insights(source, "12")
     assert result["analysis"]["db_verification_passed"]
+    assert result["analysis"]["recurring_causes"][0]["cumulative_gap_amount"] == "80"
+    assert result["analysis"]["account_trends"][0]["monthly_points"][0]["base_amount"] == "100"
+    assert result["accounts"][0]["history"][0] == {"month": "2026-01", "plan": "100", "actual": "140"}
+    assert result["accounts"][0]["baseline"]["plan_total"] == "1920"
     assert result["analysis"]["recurring_causes"][0]["repeat_month_count"] == 2
-    assert result["analysis"]["account_trends"][0]["annual_gap_amount"] == 480
+    assert result["analysis"]["account_trends"][0]["annual_gap_amount"] == "480"
     assert {item["evidence_quote"] for item in result["analysis"]["citations"]} == {"공통 캠페인 집행 증가"}
     assert result["analysis"]["advice_items"][0]["citation_ids"]
     account = result["accounts"][0]
     assert account["submitted_versions"] == [{"id": "3", "status": "PENDING_REVIEW"}]
-    assert account["submitted"][0] == {"month": "2027-01", "amount": 160}
+    assert account["submitted"][0] == {"month": "2027-01", "amount": "160"}
     assert account["baseline_status"] == "READY"
     assert account["baseline"]["months"][0]["year_month"] == "2027-01"
-    assert account["baseline"]["months"][0]["baseline"] == 140
+    assert account["baseline"]["months"][0]["baseline"] == "140"
 
 
 def test_does_not_shift_forecast_to_january_or_turn_missing_months_into_zeros():
@@ -107,7 +111,7 @@ def test_does_not_shift_forecast_to_january_or_turn_missing_months_into_zeros():
     account = result["accounts"][0]
     assert account["baseline_status"] == "HISTORY_UNALIGNED"
     assert account["baseline"] is None
-    assert account["submitted"][0]["amount"] == 160
+    assert account["submitted"][0]["amount"] == "160"
     assert {"month": "2026-03", "plan": None, "actual": None} in account["history"]
 
 
