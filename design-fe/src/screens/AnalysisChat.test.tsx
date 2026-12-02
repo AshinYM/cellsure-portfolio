@@ -43,6 +43,34 @@ test('질문을 보내면 ASK 실행을 만들고 답을 만드는 중 상태를
   expect(screen.queryByRole('region', { name: '출처' })).toBeNull()
 })
 
+test('이어 묻는 질문은 바로 앞 질문의 실행 번호를 parent_agent_run_id로 보낸다', async () => {
+  const create = vi.spyOn(api, 'createAgentRun')
+  renderApp('/agent?view=chat', 'u-p1')
+  fireEvent.change(await askBox(), { target: { value: '첫 질문' } })
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+  const first = await create.mock.results[0].value
+
+  fireEvent.change(await askBox(), { target: { value: '이어 묻기' } })
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
+
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2))
+  expect(create.mock.calls[0][0]).not.toHaveProperty('parent_agent_run_id')
+  expect(create.mock.calls[1][0]).toEqual({ agent_run_kind: 'ASK', message: '이어 묻기', parent_agent_run_id: first.agent_run_id })
+})
+
+test('이전 질문이 보이는 상태로 들어오면 가장 최근 질문에 이어 묻는다', async () => {
+  renderApp('/agent?view=chat', 'u-p1')
+  const previous = await api.createAgentRun({ agent_run_kind: 'ASK', message: '어제 한 질문' })
+  const create = vi.spyOn(api, 'createAgentRun')
+  expect(await screen.findByText('어제 한 질문')).toBeTruthy()
+
+  fireEvent.change(await askBox(), { target: { value: '오늘 이어 묻기' } })
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
+
+  await waitFor(() => expect(create).toHaveBeenCalledWith({ agent_run_kind: 'ASK', message: '오늘 이어 묻기', parent_agent_run_id: previous.agent_run_id }))
+})
+
 test('답에 각주가 있으면 본문 아래 출처 목록으로 나누어 보인다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   renderApp('/agent?view=chat', 'u-p1')

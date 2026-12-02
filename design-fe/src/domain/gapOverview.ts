@@ -17,6 +17,8 @@ export type Gap = {
   periodStart: string | null
   periodKind: string | null
   valueKind: string | null
+  /** 값 구분(ACTUAL=실적 · ESTIMATE=추정 · PLAN=계획). cell_value_value_kind(AMOUNT 등)와 분리한다. */
+  valueType: string | null
   unit: string
   address: string
   current: string | null
@@ -57,7 +59,7 @@ export function toGaps(overview: GapOverview, reasons: ReasonView[], submissions
     const known = byCell.get(cell.cell_value_id) ?? {
       id: cell.cell_value_id, targetId: comparisonOfGap.cycle_target_id, organizationId, versionNo,
       sheetId: row.version_sheet_id, account: row.data_row_account_key ?? '계정 미확정', periodStart: cell.cell_value_period_start,
-      periodKind: cell.cell_value_period_kind, valueKind: cell.cell_value_value_kind, unit: label(cell.cell_value_unit_code ?? ''),
+      periodKind: cell.cell_value_period_kind, valueKind: cell.cell_value_value_kind, valueType: cell.cell_value_value_type ?? null, unit: label(cell.cell_value_unit_code ?? ''),
       address: cell.cell_value_source_cell, current: removed ? null : cell.cell_value_normalized_value, reasons: [],
       ...(removed ? { removed: true as const } : {}),
     }

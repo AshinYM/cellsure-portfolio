@@ -1,4 +1,5 @@
 // OpenAPI의 API ID 순서대로 둔다. 경로·필드는 docs/개발문서/05_API/cellsure-openapi.yaml이 기준이다.
+import type { AnnualInsightsData } from './annualInsights'
 import { download, request, requestList } from './client'
 import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
 import { INBOX_UPDATED_EVENT, type InboxItem, type InboxReadResult } from './inbox'
@@ -61,6 +62,7 @@ export const api = {
   ping: (input: S.PingInput) => post<S.Notification[]>('/pings', input),
   pingSettings: (cycleId: string) => get<S.PingSettings>('/ping-settings', { collection_cycle_id: cycleId }),
   savePingSettings: (cycleId: string, input: PingSettingsInput) => request<S.PingSettings>('PUT', '/ping-settings', { json: input, query: { collection_cycle_id: cycleId } }),
+  annualInsights: (cycleId: string) => get<AnnualInsightsData>('/annual-insights', { collection_cycle_id: cycleId }),
   aggregates: (cycleId: string) => get<AggregateView>('/aggregates', { collection_cycle_id: cycleId }),
   /** 최신 개정이 맨 앞이다. */
   adjustments: (cycleId: string) => list<S.Adjustment>('/adjustments', { collection_cycle_id: cycleId }).then((list) => ordered(list, (a) => -a.set.adjustment_set_revision_no)),

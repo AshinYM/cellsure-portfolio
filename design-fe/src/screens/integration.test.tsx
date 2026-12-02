@@ -51,7 +51,7 @@ test('실서버가 조직별 금액을 제공하지 않으면 집계 금액과 �
   })
   try {
     renderApp('/aggregates', 'u-p1', server)
-    expect(await screen.findByText('조직별 금액 상세는 제공되지 않습니다.')).toBeTruthy()
+    expect(await screen.findByText('원장별 금액 상세는 제공되지 않습니다.')).toBeTruthy()
     expect(screen.getByRole('rowheader', { name: '조정 후 전사 추정' })).toBeTruthy()
     expect(screen.queryByRole('img', { name: /조직별 구성/ })).toBeNull()
   } finally {
@@ -81,18 +81,22 @@ test('전사 집계는 값 유형이 있는 응답에서 승인 추정과 월별
   }
 })
 
-test('전사 집계의 조직별 금액은 값 유형이 섞인 응답에서 추정 행만 쓴다', async () => {
+test('전사 집계의 원장별 누계는 계획과 추정을 합쳐 중복 계산하지 않는다', async () => {
   const server = installMockServer()
   const original = api.aggregates
   const spy = vi.spyOn(api, 'aggregates').mockImplementation(async (id) => {
     const aggregate = await original(id)
     const plans = (aggregate.organization_values ?? []).map((v) => ({ ...v, value_type: 'PLAN' as const, approved_amount: '987654' }))
-    return { ...aggregate, organization_values: [...plans, ...(aggregate.organization_values ?? [])] }
+    const estimate = aggregate.values.map((v) => ({ ...v, value_type: 'ESTIMATE' }))
+    const plan = estimate.map((v) => ({ ...v, value_type: 'PLAN', approved_amount: '987654' }))
+    return { ...aggregate, values: [...plan, ...estimate], organization_values: [...plans, ...(aggregate.organization_values ?? [])] }
   })
   try {
     renderApp('/aggregates', 'u-p1', server)
-    await screen.findByRole('rowheader', { name: '조정 후 전사 추정' })
-    expect(screen.queryByText(/987,654/)).toBeNull()
+    const ledgers = within(await screen.findByRole('table', { name: '원장별 누계' }))
+    const row = within(ledgers.getByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' }).closest('tr')!)
+    expect(row.getByText('1,975,308')).toBeTruthy()
+    expect(row.getByText('200')).toBeTruthy()
   } finally {
     spy.mockRestore()
   }

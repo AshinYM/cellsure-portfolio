@@ -9,7 +9,7 @@ export const REPORT_NOTE = '초안이며 숫자는 DB 조회 결과입니다. �
 
 export const REPORT_KIND_LABEL: Record<ReportKind, string> = {
   MONTHLY: '월간 실적 요약',
-  ANNUAL: '연간 갭 분석·내년 계획 제언',
+  ANNUAL: '연간 갭 분석·내년 계획 제안',
 }
 
 const REPORT_KINDS = Object.keys(REPORT_KIND_LABEL) as ReportKind[]
@@ -17,7 +17,7 @@ const HEADER_SEPARATOR = ' | '
 
 const REPORT_INSTRUCTION: Record<ReportKind, string> = {
   MONTHLY: '이 회차의 월간 실적을 요약한 리포트 초안을 써 줘. 구성: 한 줄 요약, 계정별 실적(계획 대비 차이), 갭과 소명 현황, 확인이 필요한 항목.',
-  ANNUAL: '이 해의 연간 갭 분석과 내년 계획 제언 리포트 초안을 써 줘. 구성: 한 줄 요약, 연간 갭 추이, 반복되는 원인, 내년 계획에 반영할 제언.',
+  ANNUAL: '이 해의 연간 갭 분석과 내년 계획 제안 초안을 써 줘. 구성: 우선 검토할 조직·계정, 최근 12개월 계획과 실적 차이, 반복 원인과 소명 근거, 차년도 계획 반영 제안. 금액은 숫자와 분리해 표 위에 단위(천원)를 표시한다.',
 }
 
 const REPORT_PRINCIPLES = [
@@ -50,9 +50,11 @@ export function reportMeta(run: AgentRun): ReportMeta | null {
   const firstLine = run.agent_run_message.split('\n', 1)[0]
   if (!firstLine.startsWith(`${REPORT_HEADER} `)) return null
   const [kindLabel, target] = firstLine.slice(REPORT_HEADER.length + 1).split(HEADER_SEPARATOR)
-  const kind = REPORT_KINDS.find((value) => REPORT_KIND_LABEL[value] === kindLabel)
+  const kind = kindLabel === '연간 갭 분석·내년 계획 제언'
+    ? 'ANNUAL'
+    : REPORT_KINDS.find((value) => REPORT_KIND_LABEL[value] === kindLabel)
   if (!kind || !target) return null
-  return { kind, kindLabel, target, title: `${kindLabel} · ${target}` }
+  return { kind, kindLabel: REPORT_KIND_LABEL[kind], target, title: `${REPORT_KIND_LABEL[kind]} · ${target}` }
 }
 
 export function reportFileName(meta: ReportMeta): string {

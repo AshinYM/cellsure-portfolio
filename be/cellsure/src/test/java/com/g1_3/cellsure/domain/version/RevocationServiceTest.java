@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.g1_3.cellsure.domain.version.service.LedgerLocks;
+import com.g1_3.cellsure.domain.cycle.service.CycleCloseService;
 import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
@@ -56,6 +57,7 @@ class RevocationServiceTest {
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
     @Mock CycleLockGuard cycleLockGuard;
+    @Mock CycleCloseService cycleCloseService;
     @Mock LedgerRepository ledgerRepository;
     @Mock DocumentVersionRepository documentVersionRepository;
     @Mock ReviewEventRepository reviewEventRepository;
@@ -72,7 +74,8 @@ class RevocationServiceTest {
     @BeforeEach
     void setUp() {
         service = new ReviewDecisionService(ledgerRepository, documentVersionRepository, reviewEventRepository,
-                userQueryService, auditEventRepository, notificationService, reviewStages, CLOCK, cycleLockGuard, new LedgerLocks(documentVersionRepository, ledgerRepository));
+                userQueryService, auditEventRepository, notificationService, reviewStages, CLOCK, cycleLockGuard,
+                new LedgerLocks(documentVersionRepository, ledgerRepository), cycleCloseService);
         // v2를 승인해 원장의 현재 반영 승인이 501, 그 직전 승인이 500인 상태
         version = TestEntities.version(VERSION_ID, LEDGER_ID, 2, WorkflowStatus.PENDING_REVIEW, UPLOADER_ID);
         approval = withId(version.approve(PARSE_RUN_ID, PREVIOUS_APPROVAL_ID, PLANNER_ID, TestEntities.AT),

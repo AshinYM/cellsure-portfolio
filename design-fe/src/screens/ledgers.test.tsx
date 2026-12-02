@@ -82,3 +82,24 @@ test('계보 상세는 비교 기준과 계획 기준선을 풀어 설명하고 
   const baselineLink = await screen.findByRole('link', { name: '기준 버전으로 보기' })
   expect(baselineLink.className).toContain('primary')
 })
+
+test('두 버전 비교에서 차이 있는 행만 보기 필터와 차이 절댓값 정렬을 지원한다', async () => {
+  const server = installMockServer()
+  const leftId = versionId(server, 'led-a', 1)
+  const rightId = versionId(server, 'led-a', 3)
+  server.db.versions.find((v) => v.document_version_id === leftId)!.document_version_upload_comment = ''
+  renderApp(`/ledgers/led-a/compare?left=${leftId}&right=${rightId}`, 'u-p1', server)
+
+  const table = await screen.findByRole('table')
+  const leftSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: '버전 A' })
+  expect(leftSelect.selectedOptions[0]?.textContent?.trim()).toBe('v1')
+
+  const onlyChanged = screen.getByRole('checkbox', { name: '차이 있는 행만 보기' })
+  expect(onlyChanged).toBeTruthy()
+  fireEvent.click(onlyChanged)
+
+  const deltaHeader = screen.getByRole('button', { name: '차이 (천원)' })
+  fireEvent.click(deltaHeader)
+  expect(deltaHeader.closest('th')?.getAttribute('aria-sort')).toBe('descending')
+  expect(table.querySelectorAll('tbody tr').length).toBeGreaterThan(0)
+})

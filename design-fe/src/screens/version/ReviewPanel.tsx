@@ -3,7 +3,7 @@ import { api } from '../../api/endpoints'
 import type { ReasonView } from '../../api/schema'
 import { useSession } from '../../app/session'
 import { Icon } from '../../components/Icon'
-import { Dialog, Field, useAction, useToast } from '../../components/ui'
+import { Dialog, Field, TermTooltip, useAction, useToast } from '../../components/ui'
 import { label, WORKFLOW } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
 import { splitRevisions, type GapEntry } from '../../domain/marks'
@@ -188,12 +188,12 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
         {status === WORKFLOW.SUPERSEDED && <p className="muted">대체된 버전이라 판단할 수 없습니다.</p>}
       </section>
       <section className="section">
-        <h2>소명<small>누르면 연결된 셀이 강조됩니다</small></h2>
+        <h2>소명 <TermTooltip term="소명" /><small>누르면 연결된 셀이 강조됩니다</small></h2>
         <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
         {selectedReason && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} editable={stage === REVIEW_STAGE.IN_QUEUE} blocked={isOwnUpload ? OWN_UPLOAD_PLANNING_TEXT : null} /></div>}
       </section>
       <section className="section">
-        <h2>갭 셀<small>누르면 격자에서 그 칸으로 갑니다</small></h2>
+        <h2>갭 셀 <TermTooltip term="갭" /><small>누르면 격자에서 그 칸으로 갑니다</small></h2>
         <GapList filterable entries={entries} onPick={(entry) => onJump(entry.sheetId, entry.address)} />
       </section>
       <section className="section">

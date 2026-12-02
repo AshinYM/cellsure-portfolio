@@ -8,6 +8,7 @@
 @import './components/metrics.css';
 @import './aggregates/composition.css';
 @import './components/feedback.css';
+@import './components/user-assign.css';
 @import './versions/workspace.css';
 @import './grid/spreadsheet.css';
 @import './ledgers.css';

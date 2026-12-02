@@ -12,6 +12,24 @@ import campus_db_registration as registration
 KEYS = {slot: f'SYN{index}' for index, slot in enumerate(registration.SLOTS, 1)}
 
 
+def kubernetes_expand(value, defined=()):
+    """What the container sees for an env `value`: `$$` becomes `$`, `$(NAME)` of a defined variable is replaced."""
+    out, index = [], 0
+    while index < len(value):
+        if value.startswith('$$', index):
+            out.append('$')
+            index += 2
+        elif value.startswith('$(', index) and ')' in value[index:]:
+            end = value.index(')', index)
+            name = value[index + 2:end]
+            out.append(f'<{name}>' if name in defined else value[index:end + 1])
+            index = end + 1
+        else:
+            out.append(value[index])
+            index += 1
+    return ''.join(out)
+
+
 def write(directory, name, text):
     path = Path(directory) / name
     path.write_text(text, encoding='utf-8')
@@ -91,6 +109,18 @@ class ManifestTest(unittest.TestCase):
         for item in (*pod['initContainers'], apply):
             self.assertTrue(item['securityContext']['readOnlyRootFilesystem'])
             subprocess.run(['sh', '-n', '-c', item['command'][-1]], check=True)
+
+    def test_apply_job_passes_seed_layouts_and_names_to_the_container_unchanged(self):
+        seed = "DO $$ BEGIN RAISE NOTICE '$(PGUSER) $1'; END $$;"
+        layouts = ('{"a": "$$"}', '{"b": "$(HOME)"}', '{}')
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS, {'a': '합성$(PGPASSWORD)$$'},
+                                        '1-1', seed, layouts)
+        apply = job['spec']['template']['spec']['containers'][0]
+        defined = {item['name'] for item in apply['env']}
+        seen = {item['name']: kubernetes_expand(item['value'], defined) for item in apply['env'] if 'value' in item}
+        self.assertEqual(seen['SEED_SQL'], seed)
+        self.assertEqual((seen['LAYOUT_1'], seen['LAYOUT_2'], seen['LAYOUT_3']), layouts)
+        self.assertEqual(seen['ORG_A_NAME'], '합성$(PGPASSWORD)$$')
 
     def test_unknown_mode_is_rejected(self):
         with self.assertRaises(ValueError):
