@@ -152,6 +152,12 @@ def database_env(keys):
     ] + [{'name': f'ORG_{slot.upper()}', 'value': keys[slot]} for slot in SLOTS]
 
 
+def literal(value):
+    """Kubernetes turns `$$` into `$` and `$(NAME)` into another variable in env values. Doubling every `$`
+    makes the container see the text as written (the seed's `DO $$` blocks broke without it)."""
+    return value.replace('$', '$$')
+
+
 def job_manifest(namespace, name, mode, keys, names=None, run_id='', seed_sql='', layouts=('', '', '')):
     env = database_env(keys)
     pod = {
@@ -165,9 +171,9 @@ def job_manifest(namespace, name, mode, keys, names=None, run_id='', seed_sql=''
     elif mode == 'apply':
         names = names or {}
         apply_env = env + [
-            {'name': 'SEED_SQL', 'value': seed_sql},
-            *({'name': f'LAYOUT_{index}', 'value': layout} for index, layout in enumerate(layouts, 1)),
-            *({'name': f'ORG_{slot.upper()}_NAME', 'value': names.get(slot, '')} for slot in SLOTS),
+            {'name': 'SEED_SQL', 'value': literal(seed_sql)},
+            *({'name': f'LAYOUT_{index}', 'value': literal(layout)} for index, layout in enumerate(layouts, 1)),
+            *({'name': f'ORG_{slot.upper()}_NAME', 'value': literal(names.get(slot, ''))} for slot in SLOTS),
         ]
         s3 = [{'name': variable, 'valueFrom': {'configMapKeyRef': {'name': 's3-config', 'key': variable}}}
               for variable in ('S3_BUCKET', 'AWS_REGION')]
