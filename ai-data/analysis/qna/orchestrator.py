@@ -461,15 +461,24 @@ def _handle_tool_call(
         state.trace.append(json.dumps({"status": ToolStatus.TOOL_TIMEOUT_OR_ERROR.value, "tool": tool_name}, ensure_ascii=False))
         return None
     state.executed_tool_calls.add(call_key)
-    if res.status is ToolStatus.PERMISSION_DENIED:
-        return _refuse(RefusalCode.PERMISSION_DENIED, "조회 권한이 없는 조직입니다.")
-    if res.status is ToolStatus.UNAPPROVED_ACCESS_DENIED:
-        return _refuse(RefusalCode.UNAPPROVED_ACCESS_DENIED, "미승인 자료 접근이 거부되었습니다.")
+    refusal = _tool_error_refusal(tool_name, res)
+    if refusal is not None:
+        return refusal
     if res.status is ToolStatus.NO_DATA_FOUND:
         state.saw_no_data = True
     if res.status is ToolStatus.OK:
         _merge_tool_output(state, is_tier1, res, ctx)
     _record_tool_trace(state, tool_name, res)
+    return None
+
+
+def _tool_error_refusal(tool_name: str, res: ToolExecutionResult) -> FinalQnAResponse | None:
+    if res.status is ToolStatus.PERMISSION_DENIED:
+        return _refuse(RefusalCode.PERMISSION_DENIED, "조회 권한이 없는 조직입니다.")
+    if res.status is ToolStatus.UNAPPROVED_ACCESS_DENIED:
+        return _refuse(RefusalCode.UNAPPROVED_ACCESS_DENIED, "미승인 자료 접근이 거부되었습니다.")
+    if res.status is ToolStatus.TOOL_TIMEOUT_OR_ERROR and tool_name == "reconcile_explanation_and_classify":
+        return _refuse(RefusalCode.TOOL_TIMEOUT_OR_ERROR, "소명 검증 도구 실행 오류로 검증하지 못했습니다.")
     return None
 
 

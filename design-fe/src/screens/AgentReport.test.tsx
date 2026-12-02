@@ -18,6 +18,11 @@ const finish = async () => {
   await act(() => vi.advanceTimersByTimeAsync(2100))
 }
 const makeButton = (form: HTMLElement) => within(form).getByRole('button', { name: '초안 만들기' })
+/** 리포트 초안은 대화상자에서 만든다. 새 초안 단추를 눌러 폼을 연다 */
+const openComposer = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: '새 초안' }))
+  return screen.findByRole('form', { name: '리포트 초안 만들기' })
+}
 
 test('경영기획에게만 리포트 탭이 보인다', async () => {
   renderApp('/agent', 'u-p1')
@@ -25,13 +30,13 @@ test('경영기획에게만 리포트 탭이 보인다', async () => {
   cleanup()
 
   renderApp('/agent', 'u-a1')
-  await screen.findByRole('button', { name: '업무 요청' })
+  await screen.findByRole('link', { name: '협업 현황' })
   expect(screen.queryByRole('link', { name: '리포트' })).toBeNull()
 })
 
 test('조직 담당자가 ?view=report로 들어와도 리포트 화면은 열리지 않는다', async () => {
   renderApp('/agent?view=report', 'u-a1')
-  expect(await screen.findByRole('button', { name: '확인할 제안' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /^확인할 제안/ })).toBeTruthy()
   expect(screen.queryByRole('form', { name: '리포트 초안 만들기' })).toBeNull()
 })
 
@@ -39,7 +44,7 @@ test('월간 실적 요약은 요청문 틀에 값을 넣은 질문 실행을 �
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const create = vi.spyOn(api, 'createAgentRun')
   renderApp('/agent?view=report')
-  const form = await screen.findByRole('form', { name: '리포트 초안 만들기' })
+  const form = await openComposer()
   expect(screen.getByText(/초안이며 숫자는 DB 조회 결과/)).toBeTruthy()
 
   fireEvent.click(makeButton(form))
@@ -59,7 +64,7 @@ test('월간 실적 요약은 요청문 틀에 값을 넣은 질문 실행을 �
 test('연간 갭 분석은 연도를 대상으로 보내고 그 해의 가장 늦은 회차에 붙인다', async () => {
   const create = vi.spyOn(api, 'createAgentRun')
   renderApp('/agent?view=report')
-  const form = await screen.findByRole('form', { name: '리포트 초안 만들기' })
+  const form = await openComposer()
 
   fireEvent.change(within(form).getByRole('combobox', { name: '리포트 종류' }), { target: { value: 'ANNUAL' } })
   expect(within(form).queryByRole('combobox', { name: '대상 회차' })).toBeNull()
@@ -77,7 +82,7 @@ test('PDF 저장은 원장 자료까지 표시한 동일한 문서를 인쇄 창
     { period_month: '2026-12-01', account_key: '영업이익', value_type: 'ESTIMATE', consolidated_amount: '900', separate_amount: null, subsidiary_amount: null },
   ] })
   renderApp('/agent?view=report')
-  fireEvent.click(makeButton(await screen.findByRole('form', { name: '리포트 초안 만들기' })))
+  fireEvent.click(makeButton(await openComposer()))
   await screen.findByText(/Agent가 작성하는 중입니다/)
   await finish()
 
@@ -115,19 +120,20 @@ test('실패한 요청은 이유를 알리고 다시 만들 수 있게 둔다', 
   const original = api.createAgentRun
   vi.spyOn(api, 'createAgentRun').mockImplementationOnce((input) => original({ ...input, message: `${input.message}\n실패` })) // 목 서버는 "실패"가 든 메시지를 실패시킨다
   renderApp('/agent?view=report')
-  const form = await screen.findByRole('form', { name: '리포트 초안 만들기' })
+  const form = await openComposer()
   fireEvent.click(makeButton(form))
   await screen.findByText(/Agent가 작성하는 중입니다/)
   await finish()
 
   expect(await screen.findByText(/Agent가 응답하지 못했습니다/)).toBeTruthy()
-  expect(makeButton(form)).toHaveProperty('disabled', false)
+  expect(form.isConnected).toBe(false) // 보낸 뒤 대화상자는 닫히고, 새 초안으로 다시 만들 수 있다
+  expect(makeButton(await openComposer())).toHaveProperty('disabled', false)
 })
 
 test('요청을 보내지 못하면 이유를 알린다', async () => {
   vi.spyOn(api, 'createAgentRun').mockRejectedValueOnce(new Error('서버가 응답하지 않습니다.'))
   renderApp('/agent?view=report')
-  fireEvent.click(makeButton(await screen.findByRole('form', { name: '리포트 초안 만들기' })))
+  fireEvent.click(makeButton(await openComposer()))
 
   expect(await screen.findByText('서버가 응답하지 않습니다.')).toBeTruthy()
 })
@@ -142,7 +148,7 @@ test('월간 리포트 초안 폼은 마감 회차가 뒤에 있어도 현재 �
   cleanup()
   renderApp('/agent?view=report', 'u-p1', server)
 
-  const form = await screen.findByRole('form', { name: '리포트 초안 만들기' })
+  const form = await openComposer()
   const targetSelect = within(form).getByRole<HTMLSelectElement>('combobox', { name: '대상 회차' })
   expect(targetSelect.value).toBe(openCycle.collection_cycle_id)
 })

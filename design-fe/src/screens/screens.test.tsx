@@ -16,7 +16,6 @@ const openAssign = async (name: string) => {
   fireEvent.click(await screen.findByRole('button', { name }))
   return screen.findByRole('dialog', { name: `${name} 권한 지정` })
 }
-const assignNext = (dialog: HTMLElement, times = 1) => { for (let i = 0; i < times; i += 1) fireEvent.click(within(dialog).getByRole('button', { name: '다음' })) }
 const assignSave = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: '저장' }))
 const select = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
@@ -37,7 +36,7 @@ test('조직 담당자는 자기 조직 줄과 자기 할 일만 본다', async 
   renderApp('/submissions', 'u-a1')
 
   expect(within(await screen.findByRole('group', { name: '내 차례' })).getByText('1')).toBeTruthy()
-  expect(screen.getByText('소명을 쓰거나 새 버전을 올려야 하는 제출입니다.')).toBeTruthy()
+  expect(screen.getByText('업로드·소명 작성·반려 보완 등 내가 조치할 대상입니다.')).toBeTruthy()
   expect(screen.queryByRole('rowheader', { name: 'ORG-B' })).toBeNull()
   expect(screen.getByRole('link', { name: '소명 작성' })).toBeTruthy()
   expect(screen.queryByRole('group', { name: '상태로 좁히기' })).toBeNull()
@@ -406,7 +405,7 @@ test('기준 버전 조회는 승인본만 보이고, 승인본이 없으면 없
   expect(await screen.findByText(/적용 중인 기준 버전은/)).toBeTruthy()
   expect(screen.getByRole('gridcell', { name: /^E1 / }).textContent).toBe('100')
 
-  select('원장', 'led-d')
+  select('조직', 'org-d')
   expect(await screen.findByText('승인된 버전이 없습니다')).toBeTruthy()
 })
 
@@ -542,14 +541,14 @@ test('현재 상태를 매출 계정의 조직별 월 금액과 합계로 표시
   renderApp('/scenarios')
 
   const table = within(await screen.findByRole('table', { name: '현재 조직별 금액' }))
-  expect(screen.getByLabelText('계정')).toHaveProperty('value', '제품매출')
+  expect(screen.getByLabelText('비교할 계정')).toHaveProperty('value', '제품매출')
   expect(table.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['조직', '사용 버전', '2026-04', '2026-05'])
   const cells = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((cell) => cell.textContent)
   expect(cells('ORG-A')).toEqual(['v1', '1,000', '1,000'])
   expect(cells('ORG-D')).toEqual(['—', '—', '—'])
   expect(cells('조직 승인분 합계')).toEqual(['', '1,000', '1,000'])
 
-  select('계정', '외주용역비')
+  select('비교할 계정', '외주용역비')
   expect(cells('ORG-A')).toEqual(['v1', '100', '100'])
   expect(cells('조직 승인분 합계')).toEqual(['', '640', '600'])
 })
@@ -565,7 +564,7 @@ test('매출원가가 있어도 시나리오의 기본 계정은 매출로 고�
     renderApp('/scenarios')
 
     await screen.findByRole('option', { name: '매출원가' })
-    expect(screen.getByLabelText('계정')).toHaveProperty('value', '제품매출')
+    expect(screen.getByLabelText('비교할 계정')).toHaveProperty('value', '제품매출')
   } finally {
     spy.mockRestore()
   }
@@ -574,7 +573,7 @@ test('매출원가가 있어도 시나리오의 기본 계정은 매출로 고�
 test('저장 시나리오를 하나 고르면 저장 시점의 조직 금액과 사용 버전을 표시한다', async () => {
   renderApp('/scenarios')
   await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
-  select('계정', '외주용역비')
+  select('비교할 계정', '외주용역비')
   fireEvent.click(screen.getByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
 
   const table = within(await screen.findByRole('table', { name: 'S1 11-07 시점(예시) 조직별 금액' }))
@@ -586,7 +585,7 @@ test('저장 시나리오를 하나 고르면 저장 시점의 조직 금액과 
 test('시점이 다른 두 시나리오를 조직별 금액·승인분 합계·Contingency로 비교한다', async () => {
   renderApp('/scenarios')
   await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
-  select('계정', '외주용역비')
+  select('비교할 계정', '외주용역비')
 
   fireEvent.click(screen.getByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
   fireEvent.click(screen.getByLabelText('S2 11-08 시점(예시) 비교에 넣기'))
@@ -613,17 +612,18 @@ test('현재 상태를 시나리오로 저장하고, 같은 이름은 거절한�
   expect(await screen.findByText('같은 이름이 있습니다.')).toBeTruthy()
 })
 
-test('갭 분석은 같은 칸의 두 비교를 한 줄로 묶어 차이가 큰 칸부터 보이고, 가장 큰 칸을 먼저 펼쳐 둔다', async () => {
+test('갭 분석은 조직 안에서 같은 칸의 두 비교를 한 줄로 묶고 가장 큰 칸을 먼저 펼쳐 둔다', async () => {
   const server = renderApp('/gap-analysis')
   const list = await screen.findByRole('table', { name: '갭 목록' })
-  const rows = within(list).getAllByRole('row').slice(1)
+  const rows = within(list).getAllByRole('row').filter((row) => row.querySelector('button[aria-pressed]'))
 
   // ORG-A 4칸 + ORG-B 1칸 + ORG-C 1칸. 한 칸에 계획 대비와 추정 변경이 함께 있어도 한 줄이다.
   expect(rows).toHaveLength(6)
-  expect(rows[0].textContent).toMatch(/ORG-A · 지급수수료.*2026-05.*260.*\+60.*\+30\.0%.*계획 200/)
+  expect(rows[0].textContent).toMatch(/지급수수료.*2026-05.*260.*\+60.*\+30\.0%.*계획 200/)
   expect(within(rows[0]).getByText('+60').classList.contains('delta-bad')).toBe(true)
   expect(rows[0].querySelector('.delta-bar i')?.getAttribute('data-sentiment')).toBe('bad')
-  expect(rows[1].textContent).toMatch(/ORG-C · 외주용역비.*340.*\+40.*계획 300.*\+40.*직전 승인본 300/)
+  const orgC = within(list).getByRole('rowgroup', { name: 'ORG-C' })
+  expect(orgC.textContent).toMatch(/외주용역비.*340.*\+40.*계획 300.*\+40.*직전 승인본 300/)
 
   expect(within(screen.getByRole('group', { name: '갭이 있는 칸' })).getByText('6')).toBeTruthy()
   expect(within(screen.getByRole('group', { name: '소명이 없는 칸' })).getByText('4')).toBeTruthy()
@@ -659,8 +659,8 @@ test('갭 분석은 비교 종류로 좁히고, 미정 조회용 비교 드롭�
   await screen.findByRole('table', { name: '갭 목록' })
 
   fireEvent.click(screen.getByRole('button', { name: '추정 변경' }))
-  // 추정 변경 갭이 있는 칸은 ORG-A 2칸, ORG-B 1칸, ORG-C 1칸(+ 머리글 줄).
-  await waitFor(() => expect(within(screen.getByRole('table', { name: '갭 목록' })).getAllByRole('row')).toHaveLength(5))
+  // 추정 변경 갭이 있는 칸은 ORG-A 2칸, ORG-B 1칸, ORG-C 1칸.
+  await waitFor(() => expect(within(screen.getByRole('table', { name: '갭 목록' })).getAllByRole('row').filter((row) => row.querySelector('button[aria-pressed]'))).toHaveLength(4))
   expect(within(screen.getByRole('table', { name: '갭 목록' })).queryByRole('columnheader', { name: '계획 대비' })).toBeNull()
 
   // 전월·전분기·전년 대비는 BE 계산 규칙이 정해지지 않아(409 DECISION_REQUIRED) 드롭다운을 숨긴다(G-30).
@@ -898,6 +898,29 @@ test('원장별 누계는 이번 회차 승인과 사용한 버전을 근거 열
   expect(ledgers.getByRole('columnheader', { name: '반영 근거' })).toBeTruthy()
 })
 
+test('사용자 권한 모달은 대상과 저장을 함께 보여주고 한 조직을 중복 배정하지 않는다', async () => {
+  const server = renderApp('/users')
+  const dialog = await openAssign('신규 사용자1')
+  const scope = within(dialog)
+  expect(scope.getByRole('heading', { name: '신규 사용자1 권한 지정' })).toBeTruthy()
+  expect(scope.queryByRole('button', { name: '다음' })).toBeNull()
+
+  fireEvent.click(scope.getByRole('radio', { name: '조직 담당자' }))
+  const org = scope.getByRole('checkbox', { name: 'ORG-D' })
+  fireEvent.click(org)
+  fireEvent.click(org)
+  fireEvent.click(org)
+  const responsibility = within(scope.getByRole('radiogroup', { name: 'ORG-D 책임 구분' }))
+  fireEvent.click(responsibility.getByRole('radio', { name: '부' }))
+  expect((responsibility.getByRole('radio', { name: '정' }) as HTMLInputElement).checked).toBe(false)
+  assignSave(dialog)
+
+  expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
+  expect(server.db.memberships.filter((member) => member.app_user_id === 'u-n1')).toEqual([
+    expect.objectContaining({ organization_id: 'org-d', organization_member_responsibility: 'BACKUP' }),
+  ])
+})
+
 test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직을 지정한다', async () => {
   const server = renderApp('/users')
 
@@ -905,11 +928,8 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
   expect(screen.getAllByRole('rowheader')[0].contains(newUser)).toBe(true)
   const dialog = await openAssign('신규 사용자1')
   fireEvent.click(within(dialog).getByRole('radio', { name: '조직 담당자' }))
-  assignNext(dialog)
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'ORG-D' }))
-  assignNext(dialog)
   fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: 'ORG-D 책임 구분' })).getByRole('radio', { name: '부' }))
-  assignNext(dialog)
   assignSave(dialog)
 
   expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
@@ -928,18 +948,13 @@ test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진�
   // 조직의 활성 책임 부가 0명이 되지 않도록 대체 담당자를 먼저 배정한다.
   const added = await openAssign('신규 사용자1')
   fireEvent.click(within(added).getByRole('radio', { name: '조직 담당자' }))
-  assignNext(added)
   fireEvent.click(within(added).getByRole('checkbox', { name: 'ORG-A' }))
-  assignNext(added)
   fireEvent.click(within(within(added).getByRole('radiogroup', { name: 'ORG-A 책임 구분' })).getByRole('radio', { name: '부' }))
-  assignNext(added)
   assignSave(added)
   expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
 
   const released = await openAssign('담당자A2')
-  assignNext(released)
   fireEvent.click(within(released).getByRole('checkbox', { name: 'ORG-A' }))
-  assignNext(released, 2)
   assignSave(released)
 
   expect(await screen.findByText('담당자A2의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
@@ -958,13 +973,11 @@ test('배정 변경이 409면 서버 안내를 그대로 표시하고 바꾼 입
   })
   try {
     const dialog = await openAssign('담당자A1')
-    assignNext(dialog, 2)
     fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: 'ORG-A 책임 구분' })).getByRole('radio', { name: '부' }))
-    assignNext(dialog)
     assignSave(dialog)
 
     expect((await within(dialog).findByRole('alert')).textContent).toBe(message)
-    expect(within(dialog).getByText('책임 부')).toBeTruthy()
+    expect(within(within(dialog).getByRole('radiogroup', { name: 'ORG-A 책임 구분' })).getByRole<HTMLInputElement>('radio', { name: '부' }).checked).toBe(true)
     expect(within(rowOf('담당자A1')).getByText('ORG-A (책임 정)')).toBeTruthy()
   } finally {
     conflict.mockRestore()
@@ -1042,7 +1055,6 @@ test('경영기획은 자기 역할을 바꿀 수 있고 최소 인원 409 거�
 
   // 활성 경영기획이 2명뿐이면 자기 역할 변경이 409로 거부되고 서버 메시지를 그대로 보인다.
   fireEvent.click(orgRadio)
-  assignNext(self, 3)
   assignSave(self)
   expect((await within(self).findByRole('alert')).textContent).toMatch(/경영기획.*2명/)
   fireEvent.click(within(self).getByRole('button', { name: '취소' }))
@@ -1051,13 +1063,11 @@ test('경영기획은 자기 역할을 바꿀 수 있고 최소 인원 409 거�
   // 다른 경영기획을 추가해 3명이 되면 자기 역할을 조직 담당자로 바꿀 수 있다.
   const other = await openAssign('신규 사용자1')
   fireEvent.click(within(other).getByRole('radio', { name: '경영기획' }))
-  assignNext(other, 2)
   assignSave(other)
   expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
 
   const again = await openAssign('경영기획 담당자1')
   fireEvent.click(within(again).getByRole('radio', { name: '조직 담당자' }))
-  assignNext(again, 3)
   assignSave(again)
   await waitFor(() => expect(server.db.users.find((u) => u.app_user_id === 'u-p1')?.app_user_role).toBe('ORG_MEMBER'))
 })
@@ -1066,9 +1076,7 @@ test('조직의 마지막 활성 책임 정을 해제하려 하면 서버 409 �
   renderApp('/users')
 
   const dialog = await openAssign('담당자A1')
-  assignNext(dialog)
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'ORG-A' }))
-  assignNext(dialog, 2)
   assignSave(dialog)
 
   expect((await within(dialog).findByRole('alert')).textContent).toMatch(/책임 정/)
@@ -1078,9 +1086,7 @@ test('조직의 마지막 활성 책임 부는 해제해도 저장된다(부는 
   renderApp('/users')
 
   const dialog = await openAssign('담당자A2')
-  assignNext(dialog)
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'ORG-A' }))
-  assignNext(dialog, 2)
   assignSave(dialog)
 
   expect(await screen.findByText('담당자A2의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
@@ -1176,8 +1182,8 @@ test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 
   renderApp('/submissions', 'u-p1', server)
 
   expect(within(await screen.findByRole('group', { name: '내 차례' })).getByText('1')).toBeTruthy()
-  expect(screen.getByRole('img', { name: '제출 진행: 검토 가능 1, 반려 1, 승인 1, 미제출 1' })).toBeTruthy()
-  expect(screen.getByRole('group', { name: '소명 연결' }).textContent).toContain('2/6칸')
+  expect(screen.getByRole('img', { name: '전체 업무 단계: 검토 가능 1, 반려 1, 승인 1, 미제출 1' })).toBeTruthy()
+  expect(screen.queryByRole('group', { name: '소명 연결' })).toBeNull()
   expect(within(rowOf('ORG-A')).getByText('검토 요청됨 · 경영기획 차례')).toBeTruthy()
   expect(screen.getAllByRole('rowheader')[0].textContent).toBe('ORG-A')
   // 표 안의 내 차례 단추는 옅은 채움이다. 진한 채움은 화면의 주 동작 하나에만 쓴다.
@@ -1280,7 +1286,7 @@ test('제출 현황은 소명 전과 검토 큐(요청됨·기준 초과 갭 0�
     select('소명', '소명 전')
     expect(screen.getAllByRole('rowheader').map((r) => r.textContent)).toEqual(['ORG-A', 'ORG-B'])
 
-    // 조직 담당자 시점: 소명 전이면 소명 작성(tonal), 검토 큐면 버전 열기(일반 btn)
+    // 조직 담당자 시점: 소명 전이면 소명 작성(tonal), 검토 큐면 갭·소명 보기(일반 btn)
     document.body.innerHTML = ''
     spy.mockResolvedValueOnce([rows[0]])
     renderApp('/submissions', 'u-a1', view)
@@ -1290,7 +1296,7 @@ test('제출 현황은 소명 전과 검토 큐(요청됨·기준 초과 갭 0�
     document.body.innerHTML = ''
     spy.mockResolvedValueOnce([rows[3]])
     renderApp('/submissions', 'u-d1', view)
-    const openLink = await screen.findByRole('link', { name: '버전 열기' })
+    const openLink = await screen.findByRole('link', { name: '갭·소명 보기' })
     expect(openLink.className).not.toContain('tonal')
   } finally {
     spy.mockRestore()

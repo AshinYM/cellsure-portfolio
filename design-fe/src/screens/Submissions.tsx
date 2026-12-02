@@ -6,9 +6,9 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Dialog, Empty, Guide, Page, useAction, useToast } from '../components/ui'
-import { Progress, StackBar, Stat, Stats, type Segment } from '../components/viz'
+import { StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { label, WORKFLOW } from '../domain/codes'
-import { formatMonthLong } from '../domain/format'
+import { formatDate, formatMonthLong } from '../domain/format'
 import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
 import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
 import { pendingBaselines } from './pendingBaselines'
@@ -44,7 +44,7 @@ function statusView(row: Row): StatusView {
       key: REASON_FILTER,
       label: '소명 필요 · 조직 차례',
       tone: 'pending',
-      detail: row.unexplainedCells > 0 ? `미소명 ${row.unexplainedCells}칸` : '소명 완료 · 검토 요청 전',
+      detail: row.unexplainedCells > 0 ? '소명 작성 · 검토 요청 대기' : '소명 완료 · 검토 요청 전',
     }
   }
   if (isInQueue(row)) {
@@ -181,8 +181,9 @@ function BaselineNotice() {
 }
 
 function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean; onPing: (row: Row) => void }) {
-  if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn tonal" to={submissionUploadPath(row.submission)}>업로드</Link>
+  if (!row.latest) return isPlanning ? <span className="muted">파일 없음</span> : <Link className="btn tonal" to={submissionUploadPath(row.submission)}>파일 업로드</Link>
   const versionPath = `/versions/${row.latest.document_version_id}`
+  const isApproved = row.latest.document_version_workflow_status === WORKFLOW.APPROVED
   if (isPlanning) {
     // 검토 큐에 들어온 제출만 옅은 그린으로 강조한다(진한 채움은 화면의 주 동작 하나에만 쓴다).
     if (isInQueue(row)) return <Link className="btn tonal" to={`${versionPath}/gaps`}><Icon name="check" size={14} />검토하기</Link>
@@ -195,7 +196,10 @@ function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean
         </span>
       )
     }
-    return <Link className="btn" to={`${versionPath}/gaps`}>버전 열기</Link>
+    if (isComparing(row) || row.comparisonUnavailable) return <Link className="btn" to={`${versionPath}/recognition`}>인식 결과 보기</Link>
+    if (row.rejection != null) return <Link className="btn" to={`${versionPath}/gaps`}>반려·소명 보기</Link>
+    if (isApproved) return <Link className="btn" to={`${versionPath}/gaps`}>승인·소명 보기</Link>
+    return <Link className="btn" to={`${versionPath}/gaps`}>갭·소명 보기</Link>
   }
   if (row.rejection != null) {
     // 소명할 갭이 있는 최신 반려본은 소명 보완 재요청과 엑셀 수정 새 버전 두 갈래, 그 밖의 반려본은 새 버전만 낸다.
@@ -206,7 +210,12 @@ function RowActions({ row, isPlanning, onPing }: { row: Row; isPlanning: boolean
       </span>
     )
   }
-  return <Link className={isReasonPending(row) ? 'btn tonal' : 'btn'} to={`${versionPath}/gaps`}>{isReasonPending(row) ? '소명 작성' : '버전 열기'}</Link>
+  if (isReasonPending(row)) {
+    return <Link className="btn tonal" to={`${versionPath}/gaps`}>{row.unexplainedCells > 0 ? '소명 작성' : '검토 요청하기'}</Link>
+  }
+  if (isComparing(row) || row.comparisonUnavailable) return <Link className="btn" to={`${versionPath}/recognition`}>인식 결과 보기</Link>
+  if (isApproved) return <Link className="btn" to={`${versionPath}/gaps`}>승인·소명 보기</Link>
+  return <Link className="btn" to={`${versionPath}/gaps`}>갭·소명 보기</Link>
 }
 
 /** 경영기획이 직접 올린 파일에도 자동 Ping처럼 조직 책임 정·부에게 보낸다(11/30 PM). */
@@ -238,9 +247,17 @@ export function Submissions() {
   return (
     <Page
       title="제출 현황"
-      purpose={isPlanning ? '조직별 제출·소명·검토 단계를 확인하고 내 차례인 원장을 바로 처리합니다.' : '우리 조직의 이번 회차 제출·소명 단계를 확인하고 다음 할 일로 이동합니다.'}
-      context={cycle && `${formatMonthLong(cycle.collection_cycle_collection_month)} 회차`}
-      actions={cycle && <button type="button" className="btn" onClick={state.reload}>제출 현황 새로 고침</button>}
+      context={cycle && (
+        <span className="submission-cycle">
+          <b>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</b>
+          {cycle.collection_cycle_due_at && <span className="submission-cycle-due">파일 회신 마감 {formatDate(cycle.collection_cycle_due_at)}</span>}
+        </span>
+      )}
+      actions={cycle && (
+        <button type="button" className="btn tonal submission-refresh" onClick={state.reload}>
+          <Icon name="refresh" size={15} />제출 현황 새로 고침
+        </button>
+      )}
     >
       {cycle && isPlanning && <BaselineNotice />}
       {cycle ? <Async state={state}>
@@ -284,27 +301,33 @@ export function Submissions() {
 
 const STACK_TONE: Record<string, Segment['tone']> = { '승인': 'approved', [QUEUE_FILTER]: 'pending', [REASON_FILTER]: 'muted', '반려': 'rejected' }
 
-/** 요약 지표: 내 차례가 몇 건인지, 제출이 어디까지 왔는지, 갭 칸 가운데 소명이 얼마나 붙었는지. */
+/** 요약 지표: 내 조치 대상(내 차례)과 전체 업무 단계. 전 조직 소명 연결 셀 집계는 두지 않는다(UI-09). */
 function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
   const mine = rows.filter((row) => needsMe(row, isPlanning)).length
   const submitted = rows.filter((row) => row.latest).length
-  const [gapCells, linkedCells] = [rows.reduce((sum, row) => sum + row.gapCells, 0), rows.reduce((sum, row) => sum + row.linkedCells, 0)]
-  const actionNote = isPlanning ? '검토 큐 대기' : '소명을 쓰거나 새 버전을 올려야 하는 제출입니다.'
+  const approved = rows.filter((row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED).length
+  const actionNote = isPlanning
+    ? (mine > 0 ? '지금 경영기획이 승인·반려할 검토 큐 대상입니다.' : '지금 경영기획이 승인·반려할 검토 큐 대상이 없습니다.')
+    : (mine > 0 ? '업로드·소명 작성·반려 보완 등 내가 조치할 대상입니다.' : '지금 우리 조직이 조치할 제출이 없습니다.')
   const segments = STATUS_TABS.map(({ key, text }) => ({
     label: text,
     value: rows.filter((row) => statusView(row).key === key).length,
     tone: STACK_TONE[key] ?? 'muted',
   }))
   return (
-    <Stats>
-      <Stat label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={mine > 0 ? actionNote : undefined} />
-      <Stat label="제출 진행" value={`${submitted}/${rows.length}`} unit="건">
-        <StackBar label="제출 진행" segments={segments} />
-      </Stat>
-      <Stat label="소명 연결" value={`${linkedCells}/${gapCells}`} unit="칸" note="소명 있는 칸 / 전체 갭">
-        <Progress ratio={gapCells > 0 ? linkedCells / gapCells : 0} />
-      </Stat>
-    </Stats>
+    <div className="submission-summary">
+      <Stats>
+        <Stat label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={actionNote} />
+        <Stat
+          label="전체 업무 단계"
+          value={`${submitted}/${rows.length}`}
+          unit="건 제출"
+          note={`전체 ${rows.length}건 중 파일 제출 ${submitted}건 · 승인 완료 ${approved}건`}
+        >
+          <StackBar label="전체 업무 단계" segments={segments} />
+        </Stat>
+      </Stats>
+    </div>
   )
 }
 
@@ -313,9 +336,9 @@ function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning
   const orderedRows = isPlanning ? rows.toSorted((a, b) => Number(needsMe(b, true)) - Number(needsMe(a, true))) : rows
   return (
     <div className="table-wrap">
-      <table className="data actions-last submission-table" aria-label="회차별 제출 현황">
+      <table className="data submission-table" aria-label="회차별 제출 현황">
         <thead>
-          <tr><th>조직</th>{isPlanning && <th>책임 정·부</th>}<th>원장 · 최신 버전</th><th>진행</th><th className="num">소명 연결 / 갭 셀</th><th>최근 알림</th><th>할 일</th></tr>
+          <tr><th>조직</th>{isPlanning && <th>책임 정·부</th>}<th>원장 · 최신 버전</th><th>진행</th><th>최근 알림</th><th>할 일</th></tr>
         </thead>
         <tbody>
           {orderedRows.map((row) => (
@@ -352,16 +375,10 @@ function Rows({ row, attention, showMembers, children }: { row: Row; attention: 
           <span className="status" data-tone={stage.tone}>{stage.label}</span>
           <small style={{ marginTop: 3 }}>{stage.detail}</small>
         </td>
-        <td className="num" data-label="소명 연결">
-          {!latest ? <span className="muted">—</span>
-            : isComparing(row) ? <span className="muted">{row.comparisonUnavailable ? '확인 필요' : '비교 전'}</span>
-            : row.gapCells > 0 ? <span className="submission-ratio"><span className="meter" aria-hidden="true"><i style={{ width: `${(row.linkedCells / row.gapCells) * 100}%` }} /></span>{row.linkedCells} / {row.gapCells}칸</span>
-            : <span className="muted">갭 없음</span>}
-        </td>
         <td className="muted" data-label="최근 알림">{row.lastNotice}</td>
         <td data-label="할 일">{children}</td>
       </tr>
-      {row.rejection != null && <tr className="note"><td colSpan={showMembers ? 7 : 6}>반려 사유 · {row.rejection}</td></tr>}
+      {row.rejection != null && <tr className="note"><td colSpan={showMembers ? 6 : 5}>반려 사유 · {row.rejection}</td></tr>}
     </>
   )
 }

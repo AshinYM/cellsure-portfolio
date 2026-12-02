@@ -189,7 +189,7 @@ def classify_plan_bases(
         LLMBudgetExceeded: 호출 상한 또는 추정 비용 상한 초과(삼키지 않고 전파).
     """
     cleaned = _validate_inputs(texts, llm_client, model)
-    target_model = model or DEFAULT_BASIS_MODEL
+    target_model = model or getattr(llm_client, "llm_model", None) or DEFAULT_BASIS_MODEL
     classified: list[BasisType] = []
     for start in range(0, len(cleaned), MAX_BASIS_BATCH_SIZE):
         batch_result = _classify_batch(cleaned[start : start + MAX_BASIS_BATCH_SIZE], llm_client, target_model)

@@ -23,10 +23,10 @@ function partOf(values: AggregateValue[], account: string, month: string, key: (
   return isTyped(values) && key === 'adjustment_amount' ? adjustmentOf(values, month) : pick(values, account, month)?.[key]
 }
 
-type Snapshot = { name: string; aggregate: AggregateView; versions?: ScenarioView['versions'] }
+type Snapshot = { name: string; capturedAt?: string; aggregate: AggregateView; versions?: ScenarioView['versions'] }
 type Comparison = { right: Snapshot; differences: AggregateValue[] }
 
-const snapshotOf = ({ scenario, aggregate, versions }: ScenarioView): Snapshot => ({ name: scenario.scenario_name, aggregate, versions })
+const snapshotOf = ({ scenario, aggregate, versions }: ScenarioView): Snapshot => ({ name: scenario.scenario_name, capturedAt: scenario.scenario_created_at, aggregate, versions })
 const isSales = (account: string) => /매출|영업수익|revenue|sales/i.test(account) && !/원가|채권|이익|cost|receivable|profit/i.test(account)
 
 function snapshotMonths(values: AggregateValue[], account: string) {
@@ -54,7 +54,7 @@ function versionLabel(rows: UsedVersion[] = []) {
 }
 
 function organizationAmount(snapshot: Snapshot, rows: UsedVersion[], month: string, account: string) {
-  const amounts = rows.map(({ ledger }) => decimalAmount(orgEstimate(snapshot.aggregate, ledger.ledger_id, month, account)))
+  const amounts = rows.filter(({ version }) => version !== null).map(({ ledger }) => decimalAmount(orgEstimate(snapshot.aggregate, ledger.ledger_id, month, account)))
     .filter((amount) => amount != null)
   return amounts.length === 0 ? null : amounts.length === 1 ? amounts[0] : sumAmounts(amounts)
 }
@@ -142,6 +142,37 @@ function OrganizationAmounts({ left, right, months, account }: { left: Snapshot;
   })}</tbody>
 }
 
+function OrganizationAdoption({ left, right }: { left: Snapshot; right?: Snapshot }) {
+  const { orgName } = useSession()
+  const leftRows = byOrganization(left)
+  const rightRows = right && byOrganization(right)
+  const organizations = [...new Set([...left.aggregate.used_versions, ...(right?.aggregate.used_versions ?? [])].map(({ ledger }) => ledger.organization_id))]
+  const caption = (snapshot: Snapshot) => snapshot.capturedAt ? `${snapshot.name} · ${formatDateTime(snapshot.capturedAt)} 저장` : snapshot.name
+  const times = (rows: UsedVersion[]) => [...new Set(rows.flatMap(({ version, review_event }) =>
+    version && review_event ? [formatDateTime(review_event.review_event_acted_at)] : []))].join(' · ') || '—'
+  if (!organizations.length) return <p className="muted">집계 대상 조직이 없습니다.</p>
+  return (
+    <section className="scenario-adoption" aria-label="조직별 반영 현황">
+      <h3>조직별 반영 현황</h3>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="조직별 반영 표">
+        <table className="data" aria-label="조직별 반영 현황">
+          <thead><tr><th scope="col">조직</th><th scope="col">{caption(left)}</th><th scope="col">반영 승인 시각</th>
+            {right && <><th scope="col">{caption(right)}</th><th scope="col">비교 기준 승인 시각</th></>}
+          </tr></thead>
+          <tbody>{organizations.map((id) => {
+            const before = leftRows.get(id) ?? []
+            const after = rightRows?.get(id) ?? []
+            return <tr key={id}>
+              <th scope="row">{orgName(id)}</th><td>{versionLabel(before) === '—' ? '미반영' : versionLabel(before)}</td><td>{times(before)}</td>
+              {right && <><td>{versionLabel(after) === '—' ? '미반영' : versionLabel(after)}</td><td>{times(after)}</td></>}
+            </tr>
+          })}</tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
 function ScenarioTable({ left, account, comparison }: { left: Snapshot; account: string; comparison?: Comparison }) {
   const right = comparison?.right
   const values = left.aggregate.values
@@ -151,6 +182,7 @@ function ScenarioTable({ left, account, comparison }: { left: Snapshot; account:
   const label = right ? '두 시나리오 조직별 비교' : `${left.name} 조직별 금액`
   return (
     <>
+      <OrganizationAdoption left={left} right={right} />
       {[left, right].map((snapshot) => snapshot && snapshot.aggregate.organization_values == null && (
         <p key={snapshot.name} className="hint muted">{snapshot.name}의 조직별 금액이 제공되지 않습니다.</p>
       ))}
@@ -240,7 +272,7 @@ function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
         return (
           <>
             <div className="filters">
-              <AccountSelect accounts={accounts} value={account} onChange={setAccount} />
+              <AccountSelect accounts={accounts} value={account} onChange={setAccount} label="비교할 계정" />
               <p className="hint muted" style={{ marginLeft: 'auto' }}>금액 단위는 천원입니다.</p>
             </div>
             <SaveCurrent current={current} cycleId={cycleId} templateId={templateId} reload={state.reload} />

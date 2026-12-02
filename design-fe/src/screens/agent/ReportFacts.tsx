@@ -3,8 +3,7 @@ import type { ConsolidatedAggregate } from '../../api/schema'
 import { PL_ACCOUNT } from '../../domain/annualPl'
 import { VALUE_TYPE } from '../../domain/codes'
 import { amountDifference, decimalAmount, formatAmount, formatDelta, formatMonthLong, sumAmounts } from '../../domain/format'
-import { AnnualForecast } from '../insights/AnnualForecast'
-import { forecastFor } from '../insights/LiveAnnualPlan'
+import { AnnualForecast, forecastFor } from '../insights/AnnualForecast'
 import '../insights/insights.css'
 
 type TableRow = { id: string; name: string; values: string[] }

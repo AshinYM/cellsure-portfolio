@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import { amountDifference, formatAmount, formatDelta, formatMonthLong } from '../../domain/format'
 import { Metrics, Panel } from './ui'
-import { annualPeriod, type AnnualSample } from './annualData'
+import type { AnnualInsightAccount } from '../../api/annualInsights'
 import './annualForecast.css'
 
 type ActualPoint = { month: string; value: string | null; pastPlan: string | null }
@@ -10,22 +10,24 @@ export type ForecastData = { org: string; account: string; model?: string; actua
 
 export const monthInYear = (year: number, index: number) => `${year}-${String(index + 1).padStart(2, '0')}`
 
-function monthAt(year: number, firstMonth: number, index: number) {
-  const absolute = firstMonth - 1 + index
-  return monthInYear(year + Math.floor(absolute / 12), absolute % 12)
+const BASELINE_LABEL: Record<AnnualInsightAccount['baseline_status'], string> = {
+  PLAN_INCOMPLETE: '차년도 월별 계획이 아직 모두 제출되지 않았습니다.',
+  HISTORY_UNALIGNED: '차년도 1월과 이어지는 직전 12월 확정 실적이 필요합니다.',
+  HISTORY_INCOMPLETE: '기준선을 계산하려면 확정 실적이 최소 6개월 연속으로 필요합니다.',
+  READY: '통계 기준선과 80% 예측 범위는 계획 검토 참고값입니다.',
 }
 
-export function demoForecast(sample: AnnualSample): ForecastData {
-  const [startYear, startMonth] = annualPeriod.actualStart.split('-').map(Number)
+/** 연간 인사이트 응답 한 계정을 그래프 자료로 바꾼다(Agent 연간 리포트가 쓴다). */
+export function forecastFor(account: AnnualInsightAccount, year: number): ForecastData {
+  const submitted = new Map(account.submitted.map(({ month, amount }) => [month, amount]))
+  const baseline = new Map(account.baseline?.months.map((month) => [month.year_month, month]))
   return {
-    ...sample,
-    actual: sample.past.map((value, index) => ({
-      month: monthAt(startYear, startMonth, index), value: String(value), pastPlan: String(sample.pastPlan[index]),
-    })),
-    plan: sample.submitted.map((value, index) => {
-      const baseline = sample.baseline[index]
-      return { month: monthInYear(annualPeriod.planYear, index), value: String(value), baseline: String(baseline),
-        low: String(baseline - sample.halfBand), high: String(baseline + sample.halfBand) }
+    org: account.org_name, account: account.account_name, model: BASELINE_LABEL[account.baseline_status],
+    actual: account.history.map(({ month, plan, actual }) => ({ month, value: actual, pastPlan: plan })),
+    plan: Array.from({ length: 12 }, (_, index) => {
+      const month = monthInYear(year, index)
+      const basis = baseline.get(month)
+      return { month, value: submitted.get(month) ?? null, baseline: basis?.baseline ?? null, low: basis?.lo80 ?? null, high: basis?.hi80 ?? null }
     }),
   }
 }

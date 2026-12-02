@@ -5,7 +5,8 @@ import { api } from '../../api/endpoints'
 import type * as S from '../../api/schema'
 import { useAsync } from '../../app/hooks'
 import { useCurrentCycle, useSession } from '../../app/session'
-import { Async, Banner, Empty, Field, useAction } from '../../components/ui'
+import { Icon } from '../../components/Icon'
+import { Async, Dialog, Empty, Field, useAction } from '../../components/ui'
 import type { StatusTone } from '../../domain/codes'
 import { splitFootnotes } from '../../domain/footnotes'
 import { formatDateTime, formatMonth, formatMonthLong } from '../../domain/format'
@@ -18,6 +19,9 @@ import {
 
 const REPORT_KINDS = Object.keys(REPORT_KIND_LABEL) as ReportKind[]
 const RUN_TONE: Record<AgentRun['agent_run_status'], StatusTone> = { PENDING: 'pending', RUNNING: 'pending', SUCCEEDED: 'approved', FAILED: 'rejected' }
+
+const SECTION_ID = { summary: 'report-summary', evidence: 'report-evidence', sources: 'report-sources' } as const
+const summaryTitle = (kind: ReportKind) => kind === 'MONTHLY' ? '실적 요약' : '계획 검토 요약'
 
 const byNewest = (a: AgentRun, b: AgentRun) => b.agent_run_created_at.localeCompare(a.agent_run_created_at)
 
@@ -32,7 +36,7 @@ function targetsFor(kind: ReportKind, cycles: S.Cycle[]): Array<Target & { label
   return [...lastOfYear].map(([year, cycle]) => ({ target: `${year}년`, cycleId: cycle.collection_cycle_id, label: `${year}년` }))
 }
 
-function ReportComposer({ initialKind, onCreated }: { initialKind: ReportKind; onCreated: (run: AgentRun) => void }) {
+function ReportComposer({ initialKind, onCreated, onCancel }: { initialKind: ReportKind; onCreated: (run: AgentRun) => void; onCancel: () => void }) {
   const { cycles } = useSession()
   const currentCycle = useCurrentCycle()
   const action = useAction()
@@ -57,7 +61,7 @@ function ReportComposer({ initialKind, onCreated }: { initialKind: ReportKind; o
         {(props) => <select {...props} value={chosen?.cycleId ?? ''} onChange={(event) => setPicked(event.target.value)} disabled={!chosen}>{options.map((option) => <option key={option.cycleId} value={option.cycleId}>{option.label}</option>)}</select>}
       </Field>
       {action.error && <p className="form-error" role="alert">{action.error}</p>}
-      <div className="row-actions"><button type="submit" className="btn primary" disabled={!chosen || action.busy}>{action.busy ? '보내는 중' : '초안 만들기'}</button></div>
+      <div className="row-actions"><button type="button" className="btn quiet" onClick={onCancel}>취소</button><button type="submit" className="btn primary" disabled={!chosen || action.busy}>{action.busy ? '보내는 중' : '초안 만들기'}</button></div>
     </form>
   )
 }
@@ -107,15 +111,14 @@ function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
       </div>
       <article className="agent-report-document" aria-label="리포트 미리보기">
         <header className="agent-report-masthead">
-          <p className="agent-report-meta">{meta.kind === 'MONTHLY' ? '대상 회차' : '대상 연도'} {meta.target} · 생성 {reportCreatedAt(run)}</p>
+          <p className="agent-report-meta"><span>{meta.kind === 'MONTHLY' ? '대상 회차' : '대상 연도'} {meta.target} · 생성 {reportCreatedAt(run)}</span><span>{REPORT_DRAFT_MARK}</span></p>
           <h3>{meta.title}</h3>
-          <p className="agent-report-meta">{REPORT_DRAFT_MARK}</p>
         </header>
-        <section>
-          <h4 className="agent-report-section-title">{meta.kind === 'MONTHLY' ? '실적 요약' : '계획 검토 요약'}</h4>
+        <section id={SECTION_ID.summary}>
+          <h4 className="agent-report-section-title">{summaryTitle(meta.kind)}</h4>
           <p className="agent-content agent-report-lead">{lead || '내용이 비어 있습니다.'}</p>
         </section>
-        {(details.length > 0 || sources.length > 0 || facts.data || facts.error || !cycleId) && <section className="agent-report-evidence">
+        {(details.length > 0 || sources.length > 0 || facts.data || facts.error || !cycleId) && <section className="agent-report-evidence" id={SECTION_ID.evidence}>
           <h4 className="agent-report-section-title">세부 분석과 근거</h4>
           {details.map((paragraph, index) => <p className="agent-content" key={index}>{paragraph}</p>)}
           {facts.data && <p className="agent-report-source">아래 원장 자료는 이 문서를 열 때 조회한 값입니다.</p>}
@@ -123,7 +126,7 @@ function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
           {facts.data?.kind === 'ANNUAL' && <AnnualFacts data={facts.data.data} />}
           {Boolean(facts.error) && <p className="muted">원장 자료를 조회하지 못했습니다. 이 문서에는 저장된 초안과 출처만 표시됩니다.</p>}
           {!cycleId && <p className="muted">연결된 회차가 없는 초안입니다.</p>}
-          {sources.length > 0 && <section className="agent-report-sources" aria-label="답변 출처">
+          {sources.length > 0 && <section className="agent-report-sources" id={SECTION_ID.sources} aria-label="답변 출처">
             <h4>출처</h4><ul>{sources.map(({ label, text }) => <li key={label}>[{label}] {text}</li>)}</ul>
           </section>}
         </section>}
@@ -133,7 +136,7 @@ function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
 }
 
 function PastReports({ reports, selectedId, onSelect }: { reports: AgentRun[]; selectedId: string | null; onSelect: (run: AgentRun) => void }) {
-  if (reports.length === 0) return <p className="muted">아직 만든 리포트가 없습니다.</p>
+  if (reports.length === 0) return <p className="muted agent-report-none">아직 만든 리포트가 없습니다.</p>
   return (
     <ul className="agent-report-list" aria-label="이전 리포트">
       {reports.map((run) => (
@@ -149,19 +152,43 @@ function PastReports({ reports, selectedId, onSelect }: { reports: AgentRun[]; s
   )
 }
 
-function ReportWorkspace({ initial, initialKind }: { initial: AgentRun[]; initialKind: ReportKind }) {
+function Outline({ kind }: { kind: ReportKind }) {
+  const items = [[SECTION_ID.summary, summaryTitle(kind)], [SECTION_ID.evidence, '세부 분석과 근거'], [SECTION_ID.sources, '출처']] as const
+  return (
+    <nav className="agent-report-outline" aria-label="현재 문서 목차">
+      <h3>문서 목차</h3>
+      {items.map(([id, label]) => <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })}>{label}</button>)}
+    </nav>
+  )
+}
+
+function ReportWorkspace({ initial, initialKind, openOnStart }: { initial: AgentRun[]; initialKind: ReportKind; openOnStart: boolean }) {
   const [reports, setReports] = useState(() => initial.filter((run) => reportMeta(run)).toSorted(byNewest))
   const [selected, setSelected] = useState<AgentRun | null>(() => reports[0] ?? null)
+  const [composing, setComposing] = useState(openOnStart)
+  const selectedMeta = selected ? reportMeta(selected) : null
+  const create = () => setComposing(true)
   return (
     <div className="agent-report-workspace">
-      <aside aria-label="리포트 목록">
-        <ReportComposer key={initialKind} initialKind={initialKind} onCreated={(run) => { setReports((previous) => [run, ...previous]); setSelected(run) }} />
-        <h3 className="agent-report-heading">이전 리포트</h3>
+      <aside className="agent-report-sidebar" aria-label="리포트 목록">
+        <div className="agent-report-sidebar-head">
+          <h2>리포트 초안</h2>
+          <button type="button" className="btn" onClick={create}><Icon name="sparkles" size={15} />새 초안</button>
+        </div>
         <PastReports reports={reports} selectedId={selected?.agent_run_id ?? null} onSelect={setSelected} />
+        {selectedMeta && <Outline kind={selectedMeta.kind} />}
+        <p className="agent-report-note">{REPORT_NOTE}</p>
       </aside>
-      <section aria-label="리포트">
-        {selected ? <ReportViewer key={selected.agent_run_id} initial={selected} /> : <Empty title="리포트를 고르세요">새 초안을 만들거나 이전 리포트를 열어 보세요.</Empty>}
+      <section className="agent-report-reader" aria-label="리포트">
+        {selected ? <ReportViewer key={selected.agent_run_id} initial={selected} /> : (
+          <Empty title="리포트 초안이 없습니다" action={<button type="button" className="btn primary" onClick={create}>새 초안 만들기</button>}>월간 실적이나 연간 계획 검토 초안을 Agent에게 맡겨 보세요.</Empty>
+        )}
       </section>
+      {composing && (
+        <Dialog title="새 리포트 초안" className="agent-report-dialog" cancelLabel={null} onClose={() => setComposing(false)}>
+          <ReportComposer initialKind={initialKind} onCancel={() => setComposing(false)} onCreated={(run) => { setReports((previous) => [run, ...previous]); setSelected(run); setComposing(false) }} />
+        </Dialog>
+      )}
     </div>
   )
 }
@@ -173,8 +200,7 @@ export function ReportPanel() {
   const history = useAsync(() => api.agentRuns(), [])
   return (
     <div className="agent-report-panel">
-      <Banner tone="info"><span>{REPORT_NOTE}</span></Banner>
-      <Async state={history}>{(runs) => <ReportWorkspace initial={runs} initialKind={initialKind} />}</Async>
+      <Async state={history}>{(runs) => <ReportWorkspace initial={runs} initialKind={initialKind} openOnStart={params.has('kind')} />}</Async>
     </div>
   )
 }

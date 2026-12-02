@@ -159,7 +159,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <AppShell topNav={topNav} mobileNav={{ breakpoint: 'lg', isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} unreadCount={unreadCount} />}>
             {children}
             {(showGuide || pathname === '/welcome') && <Welcome onClose={closeGuide} />}
-            {!showGuide && pathname !== '/welcome' && <InboxPrompt />}
+            {!showGuide && pathname === '/home' && <InboxPrompt />}
           </AppShell>
         </AstryxTheme>
       </LinkProvider>

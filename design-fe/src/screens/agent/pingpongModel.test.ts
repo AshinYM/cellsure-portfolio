@@ -27,6 +27,7 @@ test('대화방 주소 값은 종류와 번호로 왕복하고 모르는 값은 
 
 test('대화방 제목은 버전은 조직·원장·버전, 회차는 연월로 적는다', () => {
   expect(threadTitle(thread({}))).toBe('ORG-A · OpEx v3')
+  expect(threadTitle(thread({ ledger_name: 'ORG-A · 첨부1 · 2026' }))).toBe('ORG-A · 첨부1 · 2026 v3')
   expect(threadTitle(thread({ thread_kind: 'CYCLE', collection_cycle_planning_year: 2026, collection_cycle_collection_month: '2026-11-01' }))).toBe('2026년 11월 회차 전사 집계')
 })
 

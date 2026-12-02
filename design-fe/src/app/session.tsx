@@ -73,11 +73,9 @@ function Gate({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="gate">
       <div className="gate-brand">
-        <div className="gate-wordmark"><img src={mascot} alt="" width="72" height="47" /><span>CellSure</span></div>
-        <div className="gate-intro">
-          <p>경영계획 · 월별 마감</p>
-          <h2>제출부터 승인까지,<br />월별 추정을 한곳에서</h2>
-          <ol aria-label="월별 마감 흐름"><li>회신 접수</li><li>갭 소명</li><li>승인·집계</li></ol>
+        <div className="gate-wordmark">
+          <img src={mascot} alt="" width="180" height="118" />
+          <span>CellSure</span>
         </div>
       </div>
       <section className="gate-entry">
@@ -106,20 +104,27 @@ export function LogoutButton({ onDone, className = 'btn' }: { onDone: () => void
 /** BE가 Google 로그인 실패 뒤 돌려보내는 표시(API-AUTH-02 실패 Location `/?login=failed`). */
 const LOGIN_FAILED = 'failed'
 
+/** 같은 출처 상대 경로만 복귀 주소로 허용한다(UI-01). 그 외는 업무 홈(/)으로 보낸다. */
+function safeReturnTo(raw: string | null): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/'
+  return raw
+}
+
 function SignIn() {
   // 서버 리다이렉트로 온 주소라 라우터 밖에서도 읽을 수 있게 브라우저 주소를 직접 본다.
   const params = new URLSearchParams(window.location.search)
   const failed = params.get('login') === LOGIN_FAILED
-  const returnTo = failed ? (params.get('return_to') ?? '/') : window.location.pathname + window.location.search + window.location.hash
+  const returnTo = safeReturnTo(failed ? params.get('return_to') : window.location.pathname + window.location.search + window.location.hash)
   const loginUrl = '/api/v1/auth/google?' + new URLSearchParams({ return_to: returnTo })
   return (
     <Gate title="로그인이 필요합니다">
+      <p className="gate-lead">사내 Google 계정으로 로그인하면 업무 홈으로 이동합니다. 알림 링크로 들어온 경우 해당 화면으로 바로 돌아갑니다.</p>
       {failed && <Banner tone="warn"><span><b>Google 로그인에 실패했습니다.</b> 사내 계정을 확인하고 다시 시도하세요.</span></Banner>}
       <a className="btn btn-google" href={loginUrl}>
         <GoogleMark />
         <span>{failed ? 'Google로 다시 로그인' : 'Google로 로그인'}</span>
       </a>
-      <p className="gate-help">사내 Google 계정으로 로그인하세요. 역할이 아직 없다면 경영기획 담당자에게 지정을 요청하세요.</p>
+      <p className="gate-help">권한이 아직 없다면 로그인 후 경영기획 담당자에게 역할 지정을 요청하세요.</p>
     </Gate>
   )
 }

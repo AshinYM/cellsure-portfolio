@@ -5,6 +5,7 @@ import type { Submission } from '../api/schema'
 import { VALUE_TYPE } from '../domain/codes'
 import { decimalAmount, formatAmount, formatDateTime, formatMonth, sumAmounts } from '../domain/format'
 import { adjustmentOf, pick } from './aggregateShared'
+import { OrganizationTotals } from './OrganizationTotals'
 
 type Used = AggregateView['used_versions'][number]
 export type PeriodLine = { label: string; amounts: Array<string | null> }
@@ -138,6 +139,7 @@ export function AggregateTable({ aggregate, submissions, account, months, period
   ]
   return (
     <>
+      <OrganizationTotals aggregate={aggregate} account={account} months={months} period={period} />
       <section className="section aggregate-period">
         <div className="aggregate-section-head">
           <h2>전사 {period}</h2>

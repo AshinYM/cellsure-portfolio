@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any
@@ -320,10 +321,7 @@ def _build_monthly_pnl(
         if sheet_type is None:
             continue
 
-        # PLAN 행이 아예 없으면 BE 빈칸 0 규칙(AD-01)에 따라 base_amount=0으로 신규 계정 갭을 보존한다.
-        # 첨부1 전년 실적 블록(예: 2025)은 연도 전체에 PLAN이 없어 gap=실적 전액이 되지만, 전년 동월비(trend_comparison)가
-        # 이 행의 curr_amount를 쓰므로 빼지 않는다. ponytail: PLAN 없는 연도의 '계획 대비' 질문 거절은 프리즈 후 tools에서
-        # 처리(12/2 BE 확인: 2025는 ACTUAL만, 2026·2027만 PLAN).
+        # PLAN 없는 연도(첨부1 전년 실적 블록)도 전년 동월비용으로 유지. '계획 대비' 거절은 프리즈 후 tools(12/2 BE 확인).
         base_amount = amounts.get(ValueType.PLAN, 0)
         gap_amount = curr_amount - base_amount
         rows.append(
@@ -369,6 +367,123 @@ def _pick_latest_submitted_original_content(revisions: Any) -> str:
     return latest_content if latest_submitted else ""
 
 
+def _is_sequence(value: Any) -> bool:
+    return isinstance(value, Sequence) and not isinstance(value, (str, bytes))
+
+
+def _extract_pending_version_orgs(
+    be: Mapping[str, Any],
+    approved_versions: Mapping[str, str],
+    allowed_org_ids: frozenset[str],
+) -> dict[str, str]:
+    """/submissions 응답(Submission 목록)에서 권한 범위 조직의 검토 대기 버전 (document_version_id→org_id)을 추출한다.
+
+    상태는 BE `document_version_workflow_status`만 읽고, 명시적으로 PENDING_REVIEW인 버전만 받는다(Fail-Closed).
+    `verify_document_version_id`가 있으면(None 아님) 그 버전 하나만 남기고, 검토 대기 버전 id가 아니면(빈 값 포함) 아무것도 열지 않는다.
+    """
+    items = _unwrap_data(be.get("submissions"))
+    if not _is_sequence(items):
+        return {}
+
+    pending: dict[str, str] = {}
+    for item in items:
+        ledger = item.get("ledger") if isinstance(item, Mapping) else None
+        versions = item.get("versions") if isinstance(item, Mapping) else None
+        org_id = _parse_id_str(ledger.get("organization_id")) if isinstance(ledger, Mapping) else ""
+        if org_id not in allowed_org_ids or not _is_sequence(versions):
+            continue
+        for version in versions:
+            if not isinstance(version, Mapping):
+                continue
+            status = str(version.get("document_version_workflow_status") or "").strip().upper()
+            version_id = _parse_id_str(version.get("document_version_id"))
+            if status == "PENDING_REVIEW" and version_id and version_id not in approved_versions:
+                pending[version_id] = org_id
+    raw_target = be.get("verify_document_version_id")
+    if raw_target is not None:
+        target = _parse_id_str(raw_target)
+        return {target: pending[target]} if target in pending else {}
+    return pending
+
+
+def _plan_gap_cell(
+    gap: Mapping[str, Any],
+    cells: Mapping[str, Mapping[str, Any]],
+    rows: Mapping[str, Mapping[str, Any]],
+    year_month: str,
+) -> tuple[str, str, ValueType, int, int] | None:
+    """/gap-analysis 갭 1건에서 (org_id, account_key, 현재값 유형, 계획, 현재)를 읽는다. 당월 PLAN 대비 금액 갭만 받는다."""
+    current = cells.get(_parse_id_str(gap.get("current_cell_value_id")))
+    baseline = cells.get(_parse_id_str(gap.get("baseline_cell_value_id")))
+    if current is None or baseline is None:
+        return None
+    for cell in (current, baseline):
+        if (
+            cell.get("cell_value_period_kind") != "MONTH"
+            or cell.get("cell_value_value_kind") != "AMOUNT"
+            or str(cell.get("cell_value_period_start") or "")[:7] != year_month
+        ):
+            return None
+    curr_type = str(current.get("cell_value_value_type") or "")
+    if baseline.get("cell_value_value_type") != "PLAN" or curr_type not in {"ACTUAL", "ESTIMATE"}:
+        return None
+    row = rows.get(_parse_id_str(current.get("data_row_id")))
+    if row is None:
+        return None
+    org_id = _parse_id_str(row.get("organization_id"))
+    account_key = str(row.get("data_row_account_key") or "").strip()
+    try:
+        base = parse_krw_thousand_amount(baseline.get("cell_value_normalized_value"))
+        curr = parse_krw_thousand_amount(current.get("cell_value_normalized_value"))
+        delta = gap.get("gap_cell_delta_value")
+        delta_ok = delta is None or parse_krw_thousand_amount(delta) == curr - base
+    except (TypeError, ValueError):
+        return None
+    if not org_id or not account_key or not delta_ok:
+        return None
+    return org_id, account_key, ValueType(curr_type), base, curr
+
+
+def _build_pending_plan_pnl(
+    be: Mapping[str, Any],
+    pending_org_ids: frozenset[str],
+    org_name_by_id: Mapping[str, str],
+    year_month: str,
+    grid_by_org_account: Mapping[tuple[str, str], SheetType],
+    grid_by_account: Mapping[str, SheetType],
+) -> tuple[MonthlyPnl, ...]:
+    """`/gap-analysis?comparison_basis=PLAN` 응답에서 검토 대기 조직의 당월 계획 대비 손익을 만든다.
+
+    /gap-analysis는 제출 대상별 최신 제출본(승인 전 포함) 기준이다. 같은 (조직, 계정)에 하위 행 갭이 2건 이상이면
+    어느 갭이 소명 대상인지 계정 키로 구분할 수 없으므로 모두 제외한다.
+    """
+    overview = _unwrap_data(be.get("gap_analysis_plan"))
+    if not pending_org_ids or not isinstance(overview, Mapping) or not _is_sequence(overview.get("gaps")):
+        return ()
+    cells = {_parse_id_str(c.get("cell_value_id")): c for c in overview.get("cells") or () if isinstance(c, Mapping)}
+    rows = {_parse_id_str(r.get("data_row_id")): r for r in overview.get("rows") or () if isinstance(r, Mapping)}
+    parsed = [
+        item for gap in overview["gaps"] if isinstance(gap, Mapping)
+        and (item := _plan_gap_cell(gap, cells, rows, year_month)) is not None and item[0] in pending_org_ids
+    ]
+    counts = Counter((org_id, account_key) for org_id, account_key, *_ in parsed)
+
+    result: list[MonthlyPnl] = []
+    for org_id, account_key, curr_type, base, curr in parsed:
+        sheet_type = _resolve_sheet_type(org_id, account_key, grid_by_org_account, grid_by_account)
+        if counts[(org_id, account_key)] > 1 or sheet_type is None:
+            continue
+        result.append(
+            MonthlyPnl(
+                fiscal_year=int(year_month[:4]), month=int(year_month[5:7]), year_month=year_month,
+                value_type=curr_type, org_id=org_id, org_name=org_name_by_id.get(org_id, org_id),
+                sheet_type=sheet_type, account_code=account_key, account_name=account_key,
+                base_amount=base, curr_amount=curr, gap_amount=curr - base, gap_rate=gap_rate_of(base, curr - base),
+            )
+        )
+    return tuple(sorted(result, key=lambda r: (r.org_id, r.account_code)))
+
+
 def _build_single_reason_doc(
     acc: Mapping[str, Any],
     *,
@@ -377,9 +492,10 @@ def _build_single_reason_doc(
     org_name: str,
     text: str,
     cycle_year_month: str,
-    pnl_gap_lookup: Mapping[tuple[str, str, str], int],
+    gap_lookups: Mapping[ApprovalStatus, Mapping[tuple[str, str, str], int]],
     grid_by_org_account: Mapping[tuple[str, str], SheetType],
     grid_by_account: Mapping[str, SheetType],
+    approval_status: ApprovalStatus = ApprovalStatus.APPROVED,
 ) -> ExplanationDoc | None:
     account_key = str(acc.get("data_row_account_key") or "").strip()
     if not account_key:
@@ -387,12 +503,9 @@ def _build_single_reason_doc(
     sheet_type = _resolve_sheet_type(org_id, account_key, grid_by_org_account, grid_by_account)
     if sheet_type is None:
         return None
-    raw_amt = acc.get("amount")
-    gap_amount = (
-        parse_krw_thousand_amount(raw_amt)
-        if raw_amt is not None
-        else pnl_gap_lookup.get((org_id, cycle_year_month, account_key))
-    )
+    # 소명 금액은 계획 대비 갭(승인본 /aggregates, 검토 대기 /gap-analysis)이다.
+    # account_amounts.amount는 직전 승인본 대비 차액이라 부호·크기가 달라 쓰지 않는다.
+    gap_amount = gap_lookups.get(approval_status, {}).get((org_id, cycle_year_month, account_key))
     if gap_amount is None:
         return None
     return ExplanationDoc(
@@ -406,7 +519,7 @@ def _build_single_reason_doc(
             year_month=cycle_year_month,
             gap_amount=gap_amount,
             tags=[],
-            approval_status=ApprovalStatus.APPROVED,
+            approval_status=approval_status,
         ),
     )
 
@@ -414,9 +527,10 @@ def _build_single_reason_doc(
 def _build_reason_docs_for_view(
     view: Mapping[str, Any],
     version_to_org: Mapping[str, str],
+    version_approval_map: Mapping[str, ApprovalStatus],
     org_name_by_id: Mapping[str, str],
     cycle_year_month: str,
-    pnl_gap_lookup: Mapping[tuple[str, str, str], int],
+    gap_lookups: Mapping[ApprovalStatus, Mapping[tuple[str, str, str], int]],
     grid_by_org_account: Mapping[tuple[str, str], SheetType],
     grid_by_account: Mapping[str, SheetType],
 ) -> list[ExplanationDoc]:
@@ -424,12 +538,14 @@ def _build_reason_docs_for_view(
     if not isinstance(reason, Mapping):
         return []
     gap_reason_id = _parse_id_str(reason.get("gap_reason_id"))
-    org_id = version_to_org.get(_parse_id_str(reason.get("document_version_id")))
+    version_id = _parse_id_str(reason.get("document_version_id"))
+    org_id = version_to_org.get(version_id)
     text = _pick_latest_submitted_original_content(view.get("revisions"))
     account_amounts = view.get("account_amounts")
     if not gap_reason_id or not org_id or not text or not isinstance(account_amounts, Sequence):
         return []
 
+    approval_status = version_approval_map.get(version_id, ApprovalStatus.APPROVED)
     org_name = org_name_by_id.get(org_id, org_id)
     docs: list[ExplanationDoc] = []
     for acc in account_amounts:
@@ -442,9 +558,10 @@ def _build_reason_docs_for_view(
             org_name=org_name,
             text=text,
             cycle_year_month=cycle_year_month,
-            pnl_gap_lookup=pnl_gap_lookup,
+            gap_lookups=gap_lookups,
             grid_by_org_account=grid_by_org_account,
             grid_by_account=grid_by_account,
+            approval_status=approval_status,
         )
         if doc is not None:
             docs.append(doc)
@@ -454,18 +571,22 @@ def _build_reason_docs_for_view(
 def _build_explanations(
     be: Mapping[str, Any],
     version_to_org: Mapping[str, str],
+    version_approval_map: Mapping[str, ApprovalStatus],
     org_name_by_id: Mapping[str, str],
     cycle_year_month: str,
-    monthly_pnl: Sequence[MonthlyPnl],
+    pnl_by_status: Mapping[ApprovalStatus, Sequence[MonthlyPnl]],
     grid_by_org_account: Mapping[tuple[str, str], SheetType],
     grid_by_account: Mapping[str, SheetType],
 ) -> tuple[ExplanationDoc, ...]:
-    """/gap-analysis/reasons(ReasonView 목록)를 승인본 기준 ExplanationDoc 목록으로 변환한다."""
+    """/gap-analysis/reasons(ReasonView 목록)를 ExplanationDoc 목록으로 변환한다."""
     raw_reasons = _unwrap_data(be.get("gap_analysis_reasons"))
     if not isinstance(raw_reasons, Sequence) or isinstance(raw_reasons, (str, bytes)):
         return ()
 
-    pnl_gap_lookup = {(r.org_id, r.year_month, r.account_code): r.gap_amount for r in monthly_pnl}
+    gap_lookups = {
+        status: {(r.org_id, r.year_month, r.account_code): r.gap_amount for r in rows}
+        for status, rows in pnl_by_status.items()
+    }
     docs: list[ExplanationDoc] = []
     for view in raw_reasons:
         if isinstance(view, Mapping):
@@ -473,9 +594,10 @@ def _build_explanations(
                 _build_reason_docs_for_view(
                     view,
                     version_to_org,
+                    version_approval_map,
                     org_name_by_id,
                     cycle_year_month,
-                    pnl_gap_lookup,
+                    gap_lookups,
                     grid_by_org_account,
                     grid_by_account,
                 )
@@ -488,24 +610,58 @@ def _build_run_kwargs(
     org_name_by_id: Mapping[str, str],
     base_version_id: str,
     cycle_year_month: str,
+    *,
+    load_pending: bool = False,
 ) -> dict[str, Any]:
     aggregate_raw = _unwrap_data(be.get("aggregates"))
     aggregate_data = aggregate_raw if isinstance(aggregate_raw, Mapping) else None
-    ledger_to_org, version_to_org = _extract_approved_mappings(aggregate_data) if aggregate_data else ({}, {})
+    ledger_to_org, approved_version_to_org = (
+        _extract_approved_mappings(aggregate_data) if aggregate_data else ({}, {})
+    )
+    pending_version_to_org = (
+        _extract_pending_version_orgs(be, approved_version_to_org, frozenset(org_name_by_id))
+        if load_pending else {}
+    )
+    version_to_org = {**pending_version_to_org, **approved_version_to_org}
+    version_approval_map = {
+        **{vid: ApprovalStatus.UNAPPROVED for vid in pending_version_to_org},
+        **{vid: ApprovalStatus.APPROVED for vid in approved_version_to_org},
+    }
     grid_by_org_account, grid_by_account = _build_grid_sheet_type_map(be)
 
     monthly_pnl = _build_monthly_pnl(
         aggregate_data, ledger_to_org, org_name_by_id, grid_by_org_account, grid_by_account
     )
-    explanations = _build_explanations(
-        be, version_to_org, org_name_by_id, cycle_year_month, monthly_pnl, grid_by_org_account, grid_by_account
+    pending_pnl = _build_pending_plan_pnl(
+        be, frozenset(pending_version_to_org.values()), org_name_by_id, cycle_year_month,
+        grid_by_org_account, grid_by_account,
     )
-    return {
-        "monthly_pnl": monthly_pnl,
-        "explanations": explanations,
-        "version_pnl_map": {base_version_id: monthly_pnl},
-        "version_approval_statuses": {base_version_id: ApprovalStatus.APPROVED},
-    }
+    explanations = _build_explanations(
+        be,
+        version_to_org,
+        version_approval_map,
+        org_name_by_id,
+        cycle_year_month,
+        {ApprovalStatus.APPROVED: monthly_pnl, ApprovalStatus.UNAPPROVED: pending_pnl},
+        grid_by_org_account,
+        grid_by_account,
+    )
+    return {"monthly_pnl": monthly_pnl, "explanations": explanations, **_version_maps(base_version_id, monthly_pnl, pending_pnl)}
+
+
+def _version_maps(
+    base_version_id: str,
+    monthly_pnl: tuple[MonthlyPnl, ...],
+    pending_pnl: tuple[MonthlyPnl, ...],
+) -> dict[str, Any]:
+    """승인본 기준 버전과, 있으면 검토 대기 제출본 손익을 별도 미승인 버전으로 둔다(Tier-1이 version_id로 조회)."""
+    version_pnl_map = {base_version_id: monthly_pnl}
+    version_statuses = {base_version_id: ApprovalStatus.APPROVED}
+    if pending_pnl:
+        pending_version_id = base_version_id.removesuffix("-approved") + "-pending"
+        version_pnl_map[pending_version_id] = pending_pnl
+        version_statuses[pending_version_id] = ApprovalStatus.UNAPPROVED
+    return {"version_pnl_map": version_pnl_map, "version_approval_statuses": version_statuses}
 
 
 def build_qna_request(
@@ -513,15 +669,23 @@ def build_qna_request(
     message: str,
     history: Sequence[Mapping[str, Any]],
     requester_app_user_id: str,
+    *,
+    verify_unapproved_explanations: bool = False,
 ) -> tuple[QnARequestContext, dict[str, Any]]:
     """BE 응답과 대화 이력을 QnARequestContext 및 run_qna_request 키워드 인자로 변환한다.
 
     실행기 입력 규격 (`be` dict):
-    - 키 5개: `organizations`, `cycle`, `aggregates`, `grids`, `gap_analysis_reasons`
+    - 기본 키 5개: `organizations`, `cycle`, `aggregates`, `grids`, `gap_analysis_reasons`
     - 4개 GET(`organizations`·`aggregates`·`grids`·`gap_analysis_reasons`)은 모두 요청자 권한
       (`X-Service-Key` + `X-On-Behalf-Of`)으로 조회한다(실행 전용 키 `agent-run-services`와 별도 키 필요).
     - `grids`는 승인 원장(`used_versions` 중 `review_event` 존재)마다 `parse_run_id`별 1개씩 필수
       (일부 누락 시 해당 원장 행 제외, 전체 비어 있고 `organization_values` 존재 시 `ValueError`).
+    - 검토 대기 소명 검증용 선택 키 3개(경영기획만):
+      `can_view_unapproved`(bool), `submissions`(`GET /submissions?collection_cycle_id=` 응답),
+      `gap_analysis_plan`(`GET /gap-analysis?collection_cycle_id=&period_month=&comparison_basis=PLAN` 응답).
+      이때 `grids`에 검토 대기 버전의 grid도 넣는다. `verify_document_version_id`가 있으면 그 버전 하나만 연다.
+
+    검토 대기 소명은 `can_view_unapproved=True`이고 호출자가 `verify_unapproved_explanations=True`로 명시할 때만 읽는다.
     """
     if not isinstance(requester_app_user_id, str) or not requester_app_user_id.strip():
         raise ValueError("requester_app_user_id는 비어 있을 수 없습니다.")
@@ -530,16 +694,24 @@ def build_qna_request(
     org_name_by_id = dict(orgs)
     user_query = build_user_query(message, history)
     base_version_id, cycle_year_month = _build_base_version_id(be)
+    can_view_unapproved = be.get("can_view_unapproved") is True
+    load_pending = can_view_unapproved and verify_unapproved_explanations is True
+    run_kwargs = _build_run_kwargs(
+        be, org_name_by_id, base_version_id, cycle_year_month, load_pending=load_pending
+    )
+    has_unapproved = load_pending and any(
+        doc.metadata.approval_status == ApprovalStatus.UNAPPROVED for doc in run_kwargs["explanations"]
+    )
 
     ctx = QnARequestContext(
         user_query=user_query,
         allowed_org_ids=frozenset(org_name_by_id.keys()),
         base_version_id=base_version_id,
         requested_org_ids=match_requested_org_ids(user_query, orgs),
-        can_view_unapproved=False,
-        include_unapproved=False,
+        can_view_unapproved=can_view_unapproved,
+        include_unapproved=has_unapproved,
+        include_unapproved_reason="EXPLANATION_VERIFICATION" if has_unapproved else None,
     )
-    run_kwargs = _build_run_kwargs(be, org_name_by_id, base_version_id, cycle_year_month)
     return ctx, run_kwargs
 
 

@@ -77,3 +77,20 @@ table.contingency-table td.wrap { min-width: 140px; }
   .export-group select { min-width: 0; flex: 1 1 auto; }
   .aggregate-period-summary .data :is(th, td), .aggregate-monthly-table .data :is(th, td) { padding-inline: 8px; }
 }
+
+.organization-totals table { min-width: 340px; }
+.aggregate-adjustments > h2, .aggregate-adjustments > p { margin-top: 0; }
+.contingency-empty { align-self: start; }
+.contingency-empty h3 { margin: 0 0 6px; font-size: var(--fs-2); }
+.contingency-empty p { margin: 0; }
+.scenario-adoption { margin-bottom: 16px; }
+
+@media (max-width: 420px) {
+  .export-group { flex-direction: column; width: 100%; }
+  .export-group select { width: 100%; }
+  .export-group .btn.primary { justify-content: center; border-top: 1px solid var(--line-strong); border-left: 0; }
+  .export-scope { white-space: normal; }
+  .organization-totals table { min-width: 0; }
+  .organization-totals table.data :is(th, td), .aggregate-period-summary table.data :is(th, td) { padding-inline: 6px; }
+  .organization-totals table.data th, .aggregate-period-summary table.data thead th { white-space: normal; }
+}
