@@ -13,6 +13,10 @@ BE 의미와 데이터 원천:
   이로 인해 F6 역분개 판정(반대 부호이면서 `abs(prev)*2 >= abs(curr)`)과 이연 부호 판정이 단위가 다른 값을 비교할 수 있다.
 - 같은 달 같은 `(조직, 계정)`에 하위 행 갭이 2건 이상이면 시트 매핑 여부와 무관하게 어느 갭이 소명 대상인지 계정 키로 구분할 수
   없어 덮어쓰지 않고 `DUPLICATE_ACCOUNT_GAP`으로 세고 제외한다(로그 건수는 계정 수가 아니라 제외된 갭 행 수다).
+- 월간 변동 원인 로더(`load_monthly_cause_inputs_with_stats`)는 `/aggregates`(승인분, 같은 `account_key`의 행을 SQL에서 합산)를 바탕으로
+  깔고 `/gap-analysis`(기준 초과 갭만) 칸을 덮어쓴다. 승인 격자(`/parse-runs/{id}/grid`, BE가 전체 행을 준다)에서 같은 계정 키 행이
+  둘 이상인 칸은 갭 목록에 일부 행만 있을 수 있어 덮어쓰지 않고 승인값을 유지한다(`PARTIAL_ROW_GAP_KEPT_APPROVED`). 승인본이 없는 조직은 기준 초과 칸만 들어와 영업이익이 부분합이 되며,
+  이는 응답의 `input_coverage`(approved/gap_only/overridden 칸 수)로 알린다.
 - BE 소명 응답에 태그 필드가 없어 본문의 `#해시태그`만 태그로 읽는다. F6 반복 일회성·이연 판정은
   이력 소명에 해당 태그가 있을 때만 발동한다(태깅 단계 추가 여부는 별도 결정).
 """
@@ -20,7 +24,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 import logging
 import re
@@ -129,9 +133,11 @@ def _grid_accounts(grid: Mapping[str, Any]) -> dict[str, tuple[str, str, SheetTy
 def _collect_aggregate_accounts(
     api: BeApiClient,
     aggregate: Mapping[str, Any],
-) -> tuple[dict[str, str], dict[tuple[str, str], tuple[str, SheetType]]]:
+) -> tuple[dict[str, str], dict[tuple[str, str], tuple[str, SheetType]], frozenset[tuple[str, str]]]:
+    """승인 집계가 쓴 원장·계정 시트와, 승인 격자에서 같은 계정 키 행이 둘 이상이라 집계가 행을 합산한 (조직, 계정)을 모은다."""
     ledgers: dict[str, str] = {}
     accounts: dict[tuple[str, str], tuple[str, SheetType]] = {}
+    row_counts: Counter[tuple[str, str]] = Counter()
     for used in aggregate.get("used_versions", ()):
         review_event, ledger = used.get("review_event"), used.get("ledger")
         if not review_event or not review_event.get("parse_run_id") or not ledger:
@@ -140,9 +146,10 @@ def _collect_aggregate_accounts(
         ledgers[str(ledger["ledger_id"])] = org_id
         grid = api.get(f"/parse-runs/{review_event['parse_run_id']}/grid")
         for code, label, sheet_type in _grid_accounts(grid).values():
+            row_counts[(org_id, code)] += 1
             if sheet_type is not None:
                 accounts[(org_id, code)] = (label, sheet_type)
-    return ledgers, accounts
+    return ledgers, accounts, frozenset(key for key, count in row_counts.items() if count > 1)
 
 
 def _build_aggregate_pnl_row(
@@ -177,10 +184,12 @@ def _aggregate_pnl(
     org_names: Mapping[str, str],
     months: frozenset[str],
     skipped: Counter[str],
-) -> tuple[dict[tuple[str, str, str], MonthlyPnl], dict[tuple[str, str], tuple[str, SheetType]]]:
-    """회차 계획연도의 승인 집계에서 `months` 월의 (org, account, month)별 손익과 (org, account)별 시트를 만든다."""
+) -> tuple[
+    dict[tuple[str, str, str], MonthlyPnl], dict[tuple[str, str], tuple[str, SheetType]], frozenset[tuple[str, str]],
+]:
+    """회차 계획연도의 승인 집계에서 `months` 월의 (org, account, month)별 손익, (org, account)별 시트, 다중 행 계정을 만든다."""
     aggregate = api.get(f"/aggregates?collection_cycle_id={cycle_id}")
-    ledgers, accounts = _collect_aggregate_accounts(api, aggregate)
+    ledgers, accounts, multi_row = _collect_aggregate_accounts(api, aggregate)
     amounts: dict[tuple[str, str, str], dict[str, int]] = defaultdict(lambda: defaultdict(int))
     poisoned: set[tuple[str, str, str]] = set()
     for row in aggregate.get("organization_values", ()):
@@ -205,7 +214,7 @@ def _aggregate_pnl(
         built = _build_aggregate_pnl_row(org_id, code, month, values, account, org_names)
         if built is not None:
             pnl[key] = built
-    return pnl, accounts
+    return pnl, accounts, multi_row
 
 
 def _approved_pnl(
@@ -230,7 +239,7 @@ def _approved_pnl(
         if year_cycle_id is None:
             continue
         year_months = frozenset(month for month in months if month.startswith(f"{year}-"))
-        part_pnl, part_accounts = _aggregate_pnl(api, year_cycle_id, org_names, year_months, skipped)
+        part_pnl, part_accounts, _ = _aggregate_pnl(api, year_cycle_id, org_names, year_months, skipped)
         pnl.update(part_pnl)
         accounts.update(part_accounts)
     return pnl, accounts
@@ -491,6 +500,100 @@ class AuditInputs:
     monthly_pnl: list[MonthlyPnl]
     explanations: list[ExplanationDoc]
     excluded_counts: dict[str, int]
+    cell_sources: dict[str, int] = field(default_factory=dict)  # 당월 칸의 출처별 건수(approved/gap_only/overridden)
+
+
+def _overlay_gap_pnl(
+    pnl_by_key: dict[tuple[str, str, str], MonthlyPnl],
+    resolved: Mapping[str, tuple[_GapCell, SheetType]],
+    month: str,
+    org_names: Mapping[str, str],
+    skipped: Counter[str],
+    *,
+    multi_row_accounts: frozenset[tuple[str, str]] = frozenset(),
+) -> dict[str, int]:
+    """승인 집계 위에 최신 제출본 갭을 얹고 당월 칸의 출처별 건수를 돌려준다.
+
+    `multi_row_accounts`(승인 격자에서 같은 계정 키 행이 둘 이상이라 집계가 행을 합산한 (조직, 계정))의 칸은,
+    갭 목록에 일부 행만 있을 수 있어 갭으로 덮으면 부분합이 되므로 값이 다를 때 승인값을 유지한다.
+    """
+    sources = {
+        "approved_cells": sum(1 for key in pnl_by_key if key[2] == month), "gap_only_cells": 0, "overridden_cells": 0,
+    }
+    for gap, sheet in resolved.values():
+        key = (gap.org_id, gap.code, month)
+        approved = pnl_by_key.get(key)
+        if approved is None:
+            sources["gap_only_cells"] += 1
+        elif (approved.base_amount, approved.curr_amount) != (gap.base, gap.curr):
+            if (gap.org_id, gap.code) in multi_row_accounts:
+                skipped["PARTIAL_ROW_GAP_KEPT_APPROVED"] += 1
+                continue
+            sources["overridden_cells"] += 1
+        pnl_by_key[key] = _pnl_from_gap(gap, sheet, month, org_names)
+    return sources
+
+
+def _resolve_target_cycle(
+    api: BeApiClient, *, cycle_id: str, year_month: str,
+) -> tuple[list[Mapping[str, Any]], Mapping[str, Any], dict[str, str]]:
+    cycles = api.get("/cycles")
+    target_cycle = next((c for c in cycles if str(c.get("collection_cycle_id")) == cycle_id), None)
+    if target_cycle is None:
+        raise CycleNotFound(f"회차를 찾을 수 없습니다: cycle_id={cycle_id}")
+    if _month_prefix(target_cycle.get("collection_cycle_collection_month")) != year_month:
+        raise MonthMismatch("year_month가 회차의 수집월과 다릅니다.")
+    org_names = {
+        str(org["organization_id"]): str(org["organization_name"])
+        for org in api.get("/organizations")
+    }
+    return cycles, target_cycle, org_names
+
+
+def _load_inputs(
+    api: BeApiClient,
+    *,
+    cycle_id: str,
+    year_month: str,
+    include_history: bool,
+    log_label: str,
+) -> AuditInputs:
+    cycles, target_cycle, org_names = _resolve_target_cycle(api, cycle_id=cycle_id, year_month=year_month)
+    skipped: Counter[str] = Counter()
+    lookback = [shift_month(year_month, -offset) for offset in range(1, _HISTORY_LOOKBACK_MONTHS + 1)]
+    if include_history:
+        pnl_by_key, accounts = _approved_pnl(
+            api, cycles, cycle_id, target_cycle, [year_month, *lookback], org_names, skipped,
+        )
+        multi_row: frozenset[tuple[str, str]] = frozenset()  # 소명 검증은 기존처럼 최신 갭으로 덮어쓴다
+    else:
+        pnl_by_key, accounts, multi_row = _aggregate_pnl(api, cycle_id, org_names, frozenset({year_month}), skipped)
+
+    # 대상 월: 승인 전 제출본도 포함하는 최신 제출본의 갭이 정합성 기준이다(승인 집계의 해당 월 값을 덮어쓴다).
+    target_gaps = _gap_cells(api, cycle_id, year_month, skipped)
+    sheet_by_id = _sheet_types_by_sheet_id(
+        api, {gap.parse_run_id for gap in target_gaps.values() if gap.parse_run_id is not None},
+    )
+    resolved = _resolve_gaps(target_gaps, sheet_by_id, accounts, skipped)
+    cell_sources = _overlay_gap_pnl(
+        pnl_by_key, resolved, year_month, org_names, skipped, multi_row_accounts=multi_row,
+    )
+    explanations = _docs_from_reasons(
+        api.get(f"/gap-analysis/reasons?collection_cycle_id={cycle_id}&period_month={year_month}"),
+        version_map=_version_org_and_status(api, cycle_id), resolved=resolved, month=year_month,
+        org_names=org_names, approved_only=False, skipped=skipped,
+    )
+    if include_history:
+        explanations.extend(_load_history_docs(
+            api, cycles, cycle_id=cycle_id, lookback=lookback, accounts=accounts, org_names=org_names, skipped=skipped,
+        ))
+    excluded = dict(sorted(skipped.items()))
+    if excluded:
+        logger.info("%s 입력에서 제외된 항목(사유별 건수): %s", log_label, excluded)
+    return AuditInputs(
+        monthly_pnl=list(pnl_by_key.values()), explanations=explanations, excluded_counts=excluded,
+        cell_sources=cell_sources,
+    )
 
 
 def load_audit_inputs_with_stats(
@@ -500,44 +603,17 @@ def load_audit_inputs_with_stats(
     year_month: str,
 ) -> AuditInputs:
     """요청자 권한의 BE API로 회차 손익표·소명(당월 + 직전 6개월 승인 이력)과 사유별 제외 건수를 로드한다."""
-    cycles = api.get("/cycles")
-    target_cycle = next((c for c in cycles if str(c.get("collection_cycle_id")) == cycle_id), None)
-    if target_cycle is None:
-        raise CycleNotFound(f"회차를 찾을 수 없습니다: cycle_id={cycle_id}")
-    if _month_prefix(target_cycle.get("collection_cycle_collection_month")) != year_month:
-        raise MonthMismatch("year_month가 회차의 수집월과 다릅니다.")
+    return _load_inputs(api, cycle_id=cycle_id, year_month=year_month, include_history=True, log_label="소명 검증")
 
-    org_names = {
-        str(org["organization_id"]): str(org["organization_name"])
-        for org in api.get("/organizations")
-    }
-    skipped: Counter[str] = Counter()
-    lookback = [shift_month(year_month, -offset) for offset in range(1, _HISTORY_LOOKBACK_MONTHS + 1)]
-    pnl_by_key, accounts = _approved_pnl(
-        api, cycles, cycle_id, target_cycle, [year_month, *lookback], org_names, skipped,
-    )
 
-    # 대상 월: 승인 전 제출본도 포함하는 최신 제출본의 갭이 정합성 기준이다(승인 집계의 해당 월 값을 덮어쓴다).
-    target_gaps = _gap_cells(api, cycle_id, year_month, skipped)
-    sheet_by_id = _sheet_types_by_sheet_id(
-        api, {gap.parse_run_id for gap in target_gaps.values() if gap.parse_run_id is not None},
-    )
-    resolved = _resolve_gaps(target_gaps, sheet_by_id, accounts, skipped)
-    for gap, sheet in resolved.values():
-        pnl_by_key[(gap.org_id, gap.code, year_month)] = _pnl_from_gap(gap, sheet, year_month, org_names)
-    explanations = _docs_from_reasons(
-        api.get(f"/gap-analysis/reasons?collection_cycle_id={cycle_id}&period_month={year_month}"),
-        version_map=_version_org_and_status(api, cycle_id), resolved=resolved, month=year_month,
-        org_names=org_names, approved_only=False, skipped=skipped,
-    )
-
-    explanations.extend(_load_history_docs(
-        api, cycles, cycle_id=cycle_id, lookback=lookback, accounts=accounts, org_names=org_names, skipped=skipped,
-    ))
-    excluded = dict(sorted(skipped.items()))
-    if excluded:
-        logger.info("소명 검증 입력에서 제외된 항목(사유별 건수): %s", excluded)
-    return AuditInputs(monthly_pnl=list(pnl_by_key.values()), explanations=explanations, excluded_counts=excluded)
+def load_monthly_cause_inputs_with_stats(
+    api: BeApiClient,
+    *,
+    cycle_id: str,
+    year_month: str,
+) -> AuditInputs:
+    """월간 변동 원인용 당월 손익표·소명만 로드한다(직전 6개월 이력 조회 생략)."""
+    return _load_inputs(api, cycle_id=cycle_id, year_month=year_month, include_history=False, log_label="월간 변동 원인")
 
 
 def load_audit_inputs(
