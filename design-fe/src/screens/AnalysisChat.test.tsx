@@ -231,3 +231,18 @@ test('미승인본을 표시하고 버전 순번만 있으면 원장 ID로 사�
   expect(evidence().getByText('승인본 기준')).toBeTruthy()
   expect(evidence().getByRole('link').getAttribute('href')).toBe('/versions/72/gaps')
 })
+
+test('답의 마크다운 굵게는 굵은 글씨로 보이고 출처 표기는 그대로 단추가 된다', async () => {
+  const server = renderApp('/agent?view=chat', 'u-p1')
+  const run = await api.createAgentRun({ agent_run_kind: 'ASK', message: '굵게 표기 확인' })
+  server.db.agentRuns = server.db.agentRuns.map((item) => item.agent_run_id === run.agent_run_id
+    ? { ...item, agent_run_status: 'SUCCEEDED' as const, agent_run_reply_text: '지급수수료는 **12억원**입니다 [REF-01].\n\n- **[REF-01]** 2026-11 · ORG-A · 지급수수료' }
+    : item)
+  cleanup()
+  renderApp('/agent?view=chat', 'u-p1', server)
+
+  const amount = await screen.findByText('12억원')
+  expect(amount.tagName).toBe('STRONG')
+  expect(amount.closest('.agent-chat-text')?.textContent).not.toContain('**')
+  expect(screen.getByRole('button', { name: '출처 REF-01 근거 보기' })).toBeTruthy()
+})

@@ -4,6 +4,7 @@ import { isRunDone, type AgentRun } from '../../api/agent'
 import { Icon } from '../../components/Icon'
 import { bodySegments, splitFootnotes, type SourceNote } from '../../domain/footnotes'
 import { formatDateTime } from '../../domain/format'
+import { RichText } from './RichText'
 import { RUN_POLL_MS, useRunPolling } from './RunCard'
 
 const EMPTY_REPLY = '답변이 비어 있습니다.'
@@ -97,17 +98,15 @@ function ReplyBody({ run, selectedKey, onSelectSource }: { run: AgentRun; select
   const active = (label: string) => selectedKey === `${run.agent_run_id}:${label}`
   return (
     <>
-      <p className="agent-chat-text">
-        {bodySegments(body, sources).map((segment, index) => {
-          if (!('cite' in segment)) return <Fragment key={index}>{segment.text}</Fragment>
-          const source = byLabel.get(segment.cite)
-          return source ? (
-            <button key={index} type="button" className="agent-cite-btn" aria-pressed={active(segment.cite)} aria-label={`출처 ${segment.cite} 근거 보기`} onClick={() => pick(source)}>
-              [{segment.cite}]
-            </button>
-          ) : <sup key={index} className="agent-cite">{segment.cite}</sup>
-        })}
-      </p>
+      <RichText className="agent-chat-text" text={body} renderText={(text) => bodySegments(text, sources).map((segment, index) => {
+        if (!('cite' in segment)) return <Fragment key={index}>{segment.text}</Fragment>
+        const source = byLabel.get(segment.cite)
+        return source ? (
+          <button key={index} type="button" className="agent-cite-btn" aria-pressed={active(segment.cite)} aria-label={`출처 ${segment.cite} 근거 보기`} onClick={() => pick(source)}>
+            [{segment.cite}]
+          </button>
+        ) : <sup key={index} className="agent-cite">{segment.cite}</sup>
+      })} />
       {sources.length > 0 && (
         <section className="agent-sources" aria-label="출처">
           <ul>

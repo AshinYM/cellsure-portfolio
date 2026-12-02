@@ -9,6 +9,7 @@ import { Icon } from '../../components/Icon'
 import { Async, Dialog, Empty, Field, useAction } from '../../components/ui'
 import type { StatusTone } from '../../domain/codes'
 import { splitFootnotes } from '../../domain/footnotes'
+import { RichText } from './RichText'
 import { formatDateTime, formatMonth, formatMonthLong } from '../../domain/format'
 import { AnnualFacts, MonthlyFacts } from './ReportFacts'
 import { RUN_POLL_MS, useRunPolling } from './RunCard'
@@ -116,11 +117,11 @@ function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
         </header>
         <section id={SECTION_ID.summary}>
           <h4 className="agent-report-section-title">{summaryTitle(meta.kind)}</h4>
-          <p className="agent-content agent-report-lead">{lead || '내용이 비어 있습니다.'}</p>
+          {lead ? <RichText className="agent-report-lead" text={lead} /> : <p className="agent-report-lead">내용이 비어 있습니다.</p>}
         </section>
         {(details.length > 0 || sources.length > 0 || facts.data || facts.error || !cycleId) && <section className="agent-report-evidence" id={SECTION_ID.evidence}>
           <h4 className="agent-report-section-title">세부 분석과 근거</h4>
-          {details.map((paragraph, index) => <p className="agent-content" key={index}>{paragraph}</p>)}
+          {details.map((paragraph, index) => <RichText key={index} text={paragraph} />)}
           {facts.data && <p className="agent-report-source">아래 원장 자료는 이 문서를 열 때 조회한 값입니다.</p>}
           {facts.data?.kind === 'MONTHLY' && <MonthlyFacts data={facts.data.data} target={meta.target} />}
           {facts.data?.kind === 'ANNUAL' && <AnnualFacts data={facts.data.data} />}
