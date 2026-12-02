@@ -13,12 +13,11 @@ import { INBOX_UPDATED_EVENT } from '../api/inbox'
 import mascotMark from '../assets/mascot-mark.png'
 import { Icon, ICON_COMPONENTS, type IconName } from '../components/Icon'
 import { label } from '../domain/codes'
-import { formatMonthLong } from '../domain/format'
 import { useTheme, type Theme } from './hooks'
 import { InboxPrompt } from './InboxPrompt'
 import { NAV, type NavGroup } from './nav'
 import { hasOnboarded, ONBOARDED_KEY, Welcome } from '../screens/Welcome'
-import { LogoutButton, useCurrentCycle, useSession } from './session'
+import { LogoutButton, useSession } from './session'
 
 /** Astryx 링크(내비 항목 등)를 라우터 링크로 그려 화면을 새로 불러오지 않고 옮긴다. */
 function RouterLink({ href, ...rest }: Omit<ComponentProps<typeof Link>, 'to'> & { href: string }) {
@@ -120,10 +119,9 @@ function UserMenu({ scope }: { scope: string }) {
   )
 }
 
-/** 화면 틀: 왼쪽 내비 + 상단 바(회차와 계정) + 본문. Astryx AppShell이 본문 랜드마크(main)와 본문 바로가기를 만든다. */
+/** 화면 틀: 왼쪽 내비 + 상단 바 + 본문. Astryx AppShell이 본문 랜드마크(main)와 본문 바로가기를 만든다. */
 export function Shell({ children }: { children: ReactNode }) {
   const { identity, isPlanning, orgName } = useSession()
-  const cycle = useCurrentCycle()
   const [theme, setTheme] = useTheme()
   const { pathname } = useLocation()
   const unreadCount = useUnreadInboxCount(pathname)
@@ -147,7 +145,6 @@ export function Shell({ children }: { children: ReactNode }) {
       label="상단 바"
       endContent={
         <div className="bar-end">
-          {cycle && <span className="chip" title="지금 보고 있는 회차">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</span>}
           <button type="button" className="btn quiet guide-trigger" onClick={(event) => { event.currentTarget.focus(); setShowGuide(true) }}><Icon name="guide" size={16} />사용 안내</button>
           <ThemeSwitch theme={theme} setTheme={setTheme} />
           <UserMenu scope={scope} />
