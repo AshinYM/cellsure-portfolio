@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api/endpoints'
 import type { Identity } from '../api/schema'
 import { useAsync } from '../app/hooks'
@@ -6,6 +6,7 @@ import { useSession } from '../app/session'
 import { Async, Empty, Page, SortHeader, type SortDirection } from '../components/ui'
 import { label, ROLE } from '../domain/codes'
 import { UserAssignDialog } from './UserAssignDialog'
+import type { PrimaryReplacementResult } from '../api/userAssignments'
 
 type UserSortKey = 'name' | 'role'
 type UserSort = { key: UserSortKey; dir: Exclude<SortDirection, null> } | null
@@ -78,6 +79,8 @@ function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selecte
 /** 사용자 역할·조직 지정(UI-02). 로그인 계정만으로는 소속을 알 수 없어 경영기획이 지정한다. */
 export function Users() {
   const state = useAsync(() => api.users(), [])
+  const [replaced, setReplaced] = useState<PrimaryReplacementResult | null>(null)
+  useEffect(() => setReplaced(null), [state.data])
   const [selectedId, setSelectedId] = useState('')
   const [roleFilter, setRoleFilter] = useState('')
   const [search, setSearch] = useState('')
@@ -89,7 +92,9 @@ export function Users() {
   return (
     <Page title="사용자 관리" purpose="사용자 이름을 눌러 역할과 담당 조직을 지정합니다. 변경은 감사 기록에 남습니다.">
       <Async state={state}>
-        {(users) => {
+        {(loadedUsers) => {
+          const updated = [replaced?.primary, replaced?.previous_primary].filter((value): value is Identity => value != null)
+          const users = loadedUsers.map((identity) => updated.find(({ user }) => user.app_user_id === identity.user.app_user_id) ?? identity)
           if (users.length === 0) return <Empty title="가입한 사용자가 없습니다" />
           const waitingForRole = ({ user }: Identity) => user.app_user_role === ROLE.NONE
           const orderedUsers = users.toSorted((a, b) => Number(waitingForRole(b)) - Number(waitingForRole(a)))
@@ -123,7 +128,8 @@ export function Users() {
                 </label>
               </div>
               <UserTable users={filtered} selectedId={selectedId} onSelect={setSelectedId} />
-              {selected && <UserAssignDialog key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} users={users} reload={state.reload} onClose={closeDialog} onDeleted={onDeleted} />}
+              {selected && <UserAssignDialog key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} users={users} reload={state.reload} onClose={closeDialog} onDeleted={onDeleted}
+                onReplaced={(result) => { setReplaced(result); closeDialog(); state.reload() }} />}
             </>
           )
         }}

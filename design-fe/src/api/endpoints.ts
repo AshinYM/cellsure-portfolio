@@ -5,6 +5,7 @@ import { download, request, requestList } from './client'
 import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
 import { INBOX_UPDATED_EVENT, type InboxItem, type InboxReadResult } from './inbox'
 import type * as S from './schema'
+import { replacePrimary } from './userAssignments'
 
 /** API-AG-01. organization_values는 OpenAPI 선택 필드다(BE가 안 주면 합계 줄만 보인다). 생성 타입을 그대로 쓴다. */
 export type AggregateView = S.Aggregate
@@ -35,6 +36,7 @@ export const api = {
   logout: () => request<null>('POST', '/auth/logout'),
   users: () => list<S.Identity>('/users'),
   assignUser: (userId: string, input: S.UserAssignmentInput) => request<S.Identity>('PUT', `/users/${id(userId)}/assignment`, { json: input }),
+  replacePrimary,
   deleteUser: (userId: string) => request<{ app_user_id: string }>('DELETE', `/users/${id(userId)}`),
   organizations: () => list<S.Organization>('/organizations'),
   templates: () => get<S.Template[]>('/templates'),
