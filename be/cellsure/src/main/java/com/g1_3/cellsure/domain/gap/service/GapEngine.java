@@ -32,7 +32,7 @@ import com.g1_3.cellsure.domain.version.service.ComparableCell;
  */
 public final class GapEngine {
 
-    public static final String ENGINE_VERSION = "gap-engine-0.1";
+    public static final String ENGINE_VERSION = "gap-engine-0.2";
     static final String AMOUNT = "AMOUNT";
     private static final MathContext RATE_PRECISION = MathContext.DECIMAL64;
 
@@ -63,10 +63,12 @@ public final class GapEngine {
             }
             CellResponse baselineCell = b.isEmpty() ? null : b.getFirst();
             // 기준이 이미 실적이던 칸(마감 실적 변동)이나 새 제출에서 사라진 실적은 갭이 아니다.
-            if (!kind.acceptsBaseline(baselineCell == null ? null : baselineCell.cellValueValueType())) {
+            CellResponse currentCell = c.isEmpty() ? null : c.getFirst();
+            if (!kind.acceptsPair(baselineCell == null ? null : baselineCell.cellValueValueType(),
+                    currentCell == null ? null : currentCell.cellValueValueType())) {
                 continue;
             }
-            GapCellDraft draft = judge(key, baselineCell, c.isEmpty() ? null : c.getFirst(), policy);
+            GapCellDraft draft = judge(key, baselineCell, currentCell, policy);
             if (draft != null) {
                 drafts.add(draft);
             }

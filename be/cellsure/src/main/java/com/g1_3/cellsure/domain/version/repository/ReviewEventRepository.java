@@ -22,10 +22,7 @@ public interface ReviewEventRepository extends JpaRepository<ReviewEvent, Long> 
 
     boolean existsByDocumentVersionIdAndAction(Long documentVersionId, ReviewAction action);
 
-    /**
-     * 이전 달 최종 승인(12/2 PM 결정): 새 제출 회차보다 앞선 마감 회차 중 가장 최근 달에서, 철회되지 않은 마지막 승인.
-     * 마감 전(재개 포함)인 회차의 승인은 보지 않는다. 없으면 비어 있다.
-     */
+    /** 동일 원장의 직전 달 마감본을 고른다. 미마감·누락 시 비교 기준이 없다. */
     @Query(value = """
             select e.review_event_id
             from review_events e
@@ -35,12 +32,12 @@ public interface ReviewEventRepository extends JpaRepository<ReviewEvent, Long> 
             where v.ledger_id = :ledgerId
               and e.review_event_action = 'APPROVE'
               and c.collection_cycle_status = 'CLOSED'
-              and c.collection_cycle_collection_month < (
-                  select nc.collection_cycle_collection_month
+              and c.collection_cycle_collection_month = (
+                  select nc.collection_cycle_collection_month - interval '1 month'
                   from cycle_targets nt join collection_cycles nc on nc.collection_cycle_id = nt.collection_cycle_id
                   where nt.cycle_target_id = :cycleTargetId)
               and not exists (select 1 from review_events r where r.revoked_review_event_id = e.review_event_id)
-            order by c.collection_cycle_collection_month desc, e.review_event_id desc
+            order by e.review_event_id desc
             limit 1
             """, nativeQuery = true)
     Optional<Long> findPreviousMonthFinalApproval(@Param("ledgerId") Long ledgerId,
