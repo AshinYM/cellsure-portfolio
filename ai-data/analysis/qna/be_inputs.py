@@ -320,10 +320,7 @@ def _build_monthly_pnl(
         if sheet_type is None:
             continue
 
-        # PLAN 행이 아예 없으면 BE 빈칸 0 규칙(AD-01)에 따라 base_amount=0으로 신규 계정 갭을 보존한다.
-        # 첨부1 전년 실적 블록(예: 2025)은 연도 전체에 PLAN이 없어 gap=실적 전액이 되지만, 전년 동월비(trend_comparison)가
-        # 이 행의 curr_amount를 쓰므로 빼지 않는다. ponytail: PLAN 없는 연도의 '계획 대비' 질문 거절은 프리즈 후 tools에서
-        # 처리(12/2 BE 확인: 2025는 ACTUAL만, 2026·2027만 PLAN).
+        # PLAN 없는 연도(첨부1 전년 실적 블록)도 전년 동월비용으로 유지. '계획 대비' 거절은 프리즈 후 tools(12/2 BE 확인).
         base_amount = amounts.get(ValueType.PLAN, 0)
         gap_amount = curr_amount - base_amount
         rows.append(
