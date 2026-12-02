@@ -36,6 +36,7 @@ SUBMISSIONS = [   # API-SY-02. 조직C 원장: v2190 승인, v2196 검토 대기
      "versions": [{"document_version_id": "2200", "document_version_workflow_status": "PENDING_REVIEW"}],
      "review_events": []},
 ]
+GAP_PLAN = {"gaps": [], "cells": [], "rows": []}   # API /gap-analysis 계획 대비. 내용은 분석 쪽이 읽는다
 
 
 class FakeApi:
@@ -56,6 +57,8 @@ class FakeApi:
             return [{"organization_id": "1343", "organization_name": "조직B"}]
         if path.startswith("/gap-analysis/reasons"):
             return []
+        if path.startswith("/gap-analysis?"):
+            return GAP_PLAN
         if path.startswith("/submissions"):
             return SUBMISSIONS
         raise AssertionError(path)
@@ -145,7 +148,7 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(api.user, "1361")
         be, message, history, user = analysis.calls["build"]
         self.assertEqual(set(be), {"organizations", "cycle", "aggregates", "grids", "gap_analysis_reasons",
-                                   "can_view_unapproved", "pending_versions"})
+                                   "can_view_unapproved", "submissions", "gap_analysis_plan"})
         self.assertEqual(be["organizations"], [{"organization_id": "1343", "organization_name": "조직B"}])
         self.assertEqual(be["cycle"]["collection_cycle_id"], "788")   # 열린 회차 중 가장 늦은 것
         self.assertIn("/aggregates?collection_cycle_id=788", api.paths)
@@ -166,15 +169,22 @@ class AnswerTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             answer(ask(), env={**ON, "OPENAI_API_KEY": "k", "AX_REQUIRE_GATEWAY": "true"})
 
-    def test_검토_대기_버전과_그_제출본_grid를_넣는다(self):
-        """분석 #669: 경영기획 요청이면 검토 대기 소명도 소명 검증에 쓴다. 상태 값이 비면 분석 쪽이 버리므로 꼭 채운다."""
+    def test_검토_대기_판별용_제출_현황은_가공_없이_그대로_넘긴다(self):
+        """분석 #669: 검토 대기 상태·권한 조직 판별은 분석 be_inputs가 한다. 브리지는 원문만 넘긴다."""
         _, api, analysis = answer(ask())
         be = analysis.calls["build"][0]
         self.assertIs(be["can_view_unapproved"], True)
-        self.assertEqual(be["pending_versions"], [
-            {"document_version_id": "2196", "organization_id": "1344", "document_version_submission_status": "PENDING_REVIEW"},
-            {"document_version_id": "2200", "organization_id": "1342", "document_version_submission_status": "PENDING_REVIEW"}])
+        self.assertIs(be["submissions"], SUBMISSIONS)
         self.assertIn("/submissions?collection_cycle_id=788", api.paths)
+
+    def test_검토_대기_소명_금액은_회차_수집월_계획_대비_갭으로(self):
+        """account_amounts.amount는 직전 승인본 대비만이라 계획 대비 소명은 null이다. 분석 쪽이 이 응답에서 읽는다."""
+        _, api, analysis = answer(ask())
+        self.assertIs(analysis.calls["build"][0]["gap_analysis_plan"], GAP_PLAN)
+        self.assertIn("/gap-analysis?collection_cycle_id=788&period_month=2026-02&comparison_basis=PLAN", api.paths)
+
+    def test_검토_대기_제출본_grid는_마지막_제출_것만(self):
+        _, api, _ = answer(ask())
         self.assertNotIn("/parse-runs/1999/grid", api.paths)   # 같은 버전의 앞선 제출본은 부르지 않는다
         self.assertNotIn("/parse-runs/1990/grid", api.paths)   # 승인본 grid는 집계의 반영본 기준 그대로
 

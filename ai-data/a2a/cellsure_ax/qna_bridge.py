@@ -56,17 +56,24 @@ PENDING_REVIEW = "PENDING_REVIEW"
 
 def collect(api, requested_cycle_id=None):
     """build_qna_request의 be 입력. 모두 요청자 권한으로 부른다. 페이지 크기를 주지 않으면 BE가 전체를 준다.
-    경영기획 질문만 여기로 오므로 검토 대기(PENDING_REVIEW) 버전도 넣는다(분석 #669: 승인 전 소명 검증).
-    소명(/gap-analysis/reasons)은 BE가 대상마다 최신 버전 것을 주므로 검토 대기 소명이 이미 들어 있다."""
+    경영기획 질문만 여기로 오므로 검토 대기(PENDING_REVIEW) 입력도 넣는다(분석 #669: 승인 전 소명 검증).
+    - submissions: 제출 현황(API-SY-02) 원문. 검토 대기 상태·권한 조직 판별은 분석 be_inputs가 한다.
+    - gap_analysis_plan: 회차 수집월의 계획 대비 갭. 검토 대기 소명 금액은 분석 쪽이 여기서 읽는다
+      (account_amounts.amount는 직전 승인본 대비만 합산해 계획 대비 소명은 null이다).
+    - grids: 승인본 + 검토 대기 버전의 마지막 제출(SUBMIT) parse_run.
+    검토 대기 소명을 실제로 읽을지는 build_qna_request의 verify_unapproved_explanations가 정한다(지금은 끈다)."""
     cycle = pick_cycle(api.get("/cycles"), requested_cycle_id)
     if cycle is None:
         raise QnAInputRejected("질문할 회차를 찾지 못했습니다. 회차를 골라 다시 질문해 주세요.")
-    query = "?" + urlencode({"collection_cycle_id": cycle["collection_cycle_id"]})
+    cycle_id = cycle["collection_cycle_id"]
+    query = "?" + urlencode({"collection_cycle_id": cycle_id})
     aggregates = api.get("/aggregates" + query)
     approved_runs = {str(u["review_event"]["parse_run_id"]) for u in aggregates.get("used_versions", [])
                      if u.get("review_event") and u["review_event"].get("parse_run_id")}
-    pending, pending_runs = pending_versions(api.get("/submissions" + query))
-    parse_runs = sorted(approved_runs | pending_runs, key=int)
+    submissions = api.get("/submissions" + query)
+    parse_runs = sorted(approved_runs | pending_parse_runs(submissions), key=int)
+    plan_query = "?" + urlencode({"collection_cycle_id": cycle_id, "period_month": collection_month(cycle),
+                                  "comparison_basis": "PLAN"})
     return {
         "organizations": api.get("/organizations"),   # 분석 쪽은 봉투가 있든 없든 받는다(#588 7d59ad6)
         "cycle": cycle,
@@ -74,28 +81,31 @@ def collect(api, requested_cycle_id=None):
         "grids": [api.get(f"/parse-runs/{run_id}/grid") for run_id in parse_runs],
         "gap_analysis_reasons": api.get("/gap-analysis/reasons" + query),
         "can_view_unapproved": True,   # 경영기획 요청만 collect까지 온다(try_answer가 역할을 먼저 본다)
-        "pending_versions": pending,
+        "submissions": submissions,
+        "gap_analysis_plan": api.get("/gap-analysis" + plan_query),
     }
 
 
-def pending_versions(submissions):
-    """제출 현황(API-SY-02)에서 검토 대기 버전과 그 버전을 제출한 parse_run.
-    parse_run은 그 버전의 마지막 제출(SUBMIT) 사건에 적힌 것이다. 없으면 grid 없이 버전만 넣는다."""
-    pending, runs = [], set()
+def collection_month(cycle):
+    """회차 수집월 YYYY-MM(BE는 YYYY-MM-DD로 준다)."""
+    return str(cycle.get("collection_cycle_collection_month") or "")[:7]
+
+
+def pending_parse_runs(submissions):
+    """제출 현황(API-SY-02)에서 검토 대기 버전을 제출한 parse_run.
+    parse_run은 그 버전의 마지막 제출(SUBMIT) 사건에 적힌 것이다. 없으면 그 버전의 grid는 넣지 않는다."""
+    runs = set()
     for submission in submissions or []:
-        organization = (submission.get("ledger") or {}).get("organization_id")
         events = submission.get("review_events") or []
         for version in submission.get("versions") or []:
             if version.get("document_version_workflow_status") != PENDING_REVIEW:
                 continue
             version_id = str(version["document_version_id"])
-            pending.append({"document_version_id": version_id, "organization_id": organization,
-                            "document_version_submission_status": PENDING_REVIEW})
             submits = [e for e in events if str(e.get("document_version_id")) == version_id
                        and e.get("review_event_action") == "SUBMIT" and e.get("parse_run_id")]
             if submits:
                 runs.add(str(max(submits, key=lambda e: int(e["review_event_id"]))["parse_run_id"]))
-    return pending, runs
+    return runs
 
 
 def load_analysis(env=os.environ):
