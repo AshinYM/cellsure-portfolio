@@ -317,6 +317,108 @@ def recognition_metric(dataset_id: str, m: dict, measured_at: str, extra_note: s
     }
 
 
+ALLOWED_EXPECTED_ACTIONS = frozenset({"차단", "확인 필요", "알림"})
+
+
+def _norm_cell(cell) -> str:
+    return "" if cell in (None, "", "-") else str(cell)
+
+
+def _extract_expected_warning(truth_row: dict, expected_codes: dict | None) -> str | None:
+    """기대 경고 코드 추출. 명시 인자 expected_codes가 정답표 비고(warning=)보다 우선한다."""
+    if expected_codes and truth_row["파일"] in expected_codes:
+        return expected_codes[truth_row["파일"]]
+    note = truth_row.get("비고") or ""
+    for part in note.split(";"):
+        part = part.strip()
+        if part.startswith("warning="):
+            code = part.split("=", 1)[1].strip()
+            if code:
+                return code
+    return None
+
+
+def _normalize_detected(detected_locations: set[tuple]) -> tuple[set[tuple[str, str, str]], dict[tuple[str, str, str], set[str]]]:
+    loc_set: set[tuple[str, str, str]] = set()
+    codes_by_loc: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    for item in detected_locations:
+        if len(item) < 3:
+            raise ValueError(f"탐지 위치는 (파일, 시트, 셀[, 코드]) 형식이어야 합니다: {item!r}")
+        loc = (item[0], item[1], _norm_cell(item[2]))
+        loc_set.add(loc)
+        if len(item) >= 4 and item[3]:
+            codes_by_loc[loc].add(str(item[3]))
+    return loc_set, codes_by_loc
+
+
+def _score_issue_rows(
+    issue_rows: list[dict],
+    loc_set: set[tuple[str, str, str]],
+    codes_by_loc: dict[tuple[str, str, str], set[str]],
+    expected_codes: dict[str, str] | None,
+) -> tuple[int, int, set[tuple[str, str, str]]]:
+    """정답표 이슈 행을 탐지 위치·경고 코드와 대조해 적중 수·유형 검증 수·기대 위치 집합을 반환한다."""
+    expected_locs: set[tuple[str, str, str]] = set()
+    issue_hit = 0
+    type_checked = 0
+    for r in issue_rows:
+        loc = (r["파일"], r["시트"], _norm_cell(r.get("셀")))
+        expected_locs.add(loc)
+        if loc not in loc_set:
+            continue
+        want_code = _extract_expected_warning(r, expected_codes)
+        got_codes = codes_by_loc.get(loc)
+        if want_code and got_codes:
+            type_checked += 1
+            if want_code in got_codes:
+                issue_hit += 1
+        else:
+            issue_hit += 1
+    return issue_hit, type_checked, expected_locs
+
+
+def evaluate_error_set(
+    manifest_rows: list[dict],
+    truth_rows: list[dict],
+    blocked_files: set[str],
+    detected_locations: set[tuple],
+    *,
+    expected_codes: dict[str, str] | None = None,
+) -> dict:
+    """오류 변형본 세트(E01·E02·E03)의 파일 차단 적용률과 오류 위치·유형 탐지율을 채점한다.
+
+    - detected_locations는 (파일명, 시트명, 셀 주소) 3-튜플 또는 (파일명, 시트명, 셀 주소, 경고 코드) 4-튜플의 합집합이다.
+    - 시트 누락처럼 셀이 없는 항목은 정답표 셀 "-"·빈 문자열·None을 같게 본다.
+    - 기대 경고 코드 우선순위는 명시 인자 expected_codes > 정답표 비고(warning=<CODE>)다.
+      expected_codes는 파일 단위 매핑이므로 한 파일에 경고 코드가 다른 이슈 행이 여럿이면 비고(warning=)를 사용한다.
+    - 정답 코드와 4-튜플 탐지 코드가 모두 있는 행은 유형 일치까지 검증하고 "유형 검증 수"에 센다.
+    """
+    expected_block: set[str] = set()
+    expected_pass: set[str] = set()
+    for r in manifest_rows:
+        action = r.get("기대 처리")
+        if action not in ALLOWED_EXPECTED_ACTIONS:
+            raise ValueError(f"허용되지 않은 기대 처리 값입니다: {action!r} (파일: {r.get('파일명')})")
+        (expected_block if action == "차단" else expected_pass).add(r["파일명"])
+
+    loc_set, codes_by_loc = _normalize_detected(detected_locations)
+    issue_rows = [r for r in truth_rows if not r.get("gap_type") and r.get("기대 상태") == "확인 필요 후보"]
+    issue_hit, type_checked, expected_locs = _score_issue_rows(issue_rows, loc_set, codes_by_loc, expected_codes)
+    block_hit = len(expected_block & blocked_files)
+    return {
+        "오류 탐지율": rate_or_none(issue_hit, len(issue_rows)),
+        "오류 탐지 분자": issue_hit,
+        "오류 탐지 분모": len(issue_rows),
+        "파일 차단 적용률": rate_or_none(block_hit, len(expected_block)),
+        "파일 차단 분자": block_hit,
+        "파일 차단 분모": len(expected_block),
+        "비차단 오차단 수": len(expected_pass & blocked_files),
+        "비차단 파일 수": len(expected_pass),
+        "추가 탐지 수": len(loc_set - expected_locs),
+        "유형 검증 수": type_checked,
+    }
+
+
 def evaluate_agg(rows: list[dict], prof: dict, detected: set | None = None) -> dict:
     """집계 층. 키는 (버전, 층, 사업부, 계정, 기간)."""
     truth_gap, truth_ctrl = set(), set()
