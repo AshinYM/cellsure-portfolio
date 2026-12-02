@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
@@ -6,9 +6,9 @@ import type { Cycle, Grid, Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Delta, Empty, Page, Status } from '../components/ui'
+import { Async, Delta, Empty, Page, Status, TermTooltip } from '../components/ui'
 import { CYCLE_STATUS, GAP_KIND, label, WORKFLOW } from '../domain/codes'
-import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
+import { decimalAmount, formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong, sumAmounts } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
 import { isResubmittable, RESUBMIT_TEXT } from '../domain/reviewStage'
 import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
@@ -57,10 +57,11 @@ function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions:
   const magnitudes = topGaps.map((gap) => gap.plan?.delta == null ? NaN : Math.abs(Number(gap.plan.delta)))
   const sameUnit = new Set(topGaps.map((gap) => gap.unit)).size === 1
   const largest = sameUnit ? Math.max(0, ...magnitudes.filter(Number.isFinite)) : 0
+  const orgOf = (gap: Gap) => orgName(gap.organizationId || submissions.find((s) => s.target.cycle_target_id === gap.targetId)?.ledger.organization_id || '')
   return (
     <section className="home-section" aria-labelledby="home-variance">
       <header className="home-section-head">
-        <div><h2 id="home-variance">계획 대비 큰 차이</h2><p>최신 제출본 기준 · 차이 금액순</p></div>
+        <div><h2 id="home-variance">계획 대비 큰 차이</h2><p>최신 제출본 기준 · 차이 금액순 <TermTooltip term="갭" /></p></div>
         <Link className="btn" to={analysis}>전체 갭 분석</Link>
       </header>
       {gaps.length === 0 ? <p className="amount-note">선택한 월의 계획 대비 갭이 없습니다.</p> : (
@@ -69,7 +70,7 @@ function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions:
             <thead><tr><th scope="col">계정 · 원본</th><th scope="col" className="num">계획</th><th scope="col" className="num">제출</th><th scope="col" className="num">차이</th></tr></thead>
             <tbody>{topGaps.map((gap, index) => (
               <tr key={gap.id} data-largest={index === 0 || undefined}>
-                <th scope="row"><Link to={reviewPath(gap, submissions) ?? `${analysis}&gap=${encodeURIComponent(gap.id)}`} state={{ back }}>{gap.account}<small>{orgName(gap.organizationId)} · {formatMonth(gap.periodStart)} · {gap.address}</small></Link><small>소명 {gap.reasons.length ? '있음' : '없음'}</small></th>
+                <th scope="row"><Link to={reviewPath(gap, submissions) ?? `${analysis}&gap=${encodeURIComponent(gap.id)}`} state={{ back }}>{gap.account}<small>{orgOf(gap)} · {formatMonth(gap.periodStart)} · {gap.address}</small></Link><small>소명 {gap.reasons.length ? '있음' : '없음'}</small></th>
                 <td className="num">{formatAmount(gap.plan?.baseline)}</td>
                 <td className="num">{gap.removed ? '없어진 줄' : formatAmount(gap.current)}</td>
                 <td className="num">
@@ -108,7 +109,7 @@ function ReviewQueue({ rows, baselines, back }: { rows: Row[]; baselines: Pendin
       <header className="home-section-head">
         <div>
           <h2 id="home-review">제출 검토</h2>
-          <p>경영기획 차례와 조직 소명·미제출 현황을 바로 확인합니다.</p>
+          <p>경영기획 차례와 조직 소명<TermTooltip term="소명" />·미제출 현황을 바로 확인합니다.</p>
         </div>
         {count > 0
           ? <Link to="/submissions?status=mine" className="btn tonal">검토 큐 {count}건 보기</Link>
@@ -210,6 +211,29 @@ function taskOf(row: Row): { text: ReactNode; to: string; link: string } {
   return { text: isApproved(row) ? '승인되어 전사 집계에 반영됐습니다.' : '지금 할 일이 없습니다.', to: version, link: '버전 열기' }
 }
 
+type SubmittedEntry = { cell: Grid['cells'][number]; period_month: string; row: Grid['rows'][number] | undefined }
+type SubmittedGroup = { key: string; account: string; valueType: string; unitCode: string; entries: SubmittedEntry[]; total: string | null }
+
+/** 같은 계정·구분·단위의 다중 셀을 한 줄 합계로 묶는다(G1-M02·R1 §2.1-1). */
+function groupSubmittedEntries(entries: SubmittedEntry[]): SubmittedGroup[] {
+  const byKey = new Map<string, SubmittedEntry[]>()
+  for (const entry of entries) {
+    const account = entry.row?.data_row_account_key ?? '계정 미확정'
+    const valueType = entry.cell.cell_value_value_type ?? ''
+    const unitCode = entry.cell.cell_value_unit_code ?? ''
+    const key = `${account}\0${valueType}\0${unitCode}`
+    const list = byKey.get(key)
+    if (list) list.push(entry)
+    else byKey.set(key, [entry])
+  }
+  return [...byKey.entries()].map(([key, list]) => {
+    const [account, valueType, unitCode] = key.split('\0')
+    const decimals = list.map(({ cell }) => decimalAmount(cell.cell_value_normalized_value))
+    const total = decimals.every((d): d is string => d != null) ? sumAmounts(decimals) : null
+    return { key, account, valueType, unitCode, entries: list, total }
+  })
+}
+
 function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) {
   const rows = new Map(grid.rows.map((row) => [row.data_row_id, row]))
   const sheets = new Map(grid.sheets.map((sheet) => [sheet.version_sheet_id, sheet.version_sheet_sheet_name]))
@@ -220,13 +244,16 @@ function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) 
   const months = monthsOf(amounts)
   const { month, setSelected } = useAmountMonth(months, preferred)
   const [valueType, setValueType] = useState('')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   if (!amounts.length) return <Empty title="조회된 월별 금액이 없습니다" />
   const monthEntries = amounts.filter((entry) => entry.period_month === month)
   const valueTypes = [...new Set(monthEntries.map(({ cell }) => cell.cell_value_value_type).filter((type): type is string => Boolean(type)))]
   const activeType = valueType && valueTypes.includes(valueType) ? valueType : ''
   const visible = activeType ? monthEntries.filter(({ cell }) => cell.cell_value_value_type === activeType) : monthEntries
+  const groups = groupSubmittedEntries(visible)
   const units = [...new Set(visible.map(({ cell }) => label(cell.cell_value_unit_code)).filter(Boolean))]
   const singleUnit = units.length === 1 ? units[0] : ''
+  const toggleGroup = (key: string) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }))
   return (
     <>
       <div className="submitted-controls">
@@ -245,13 +272,41 @@ function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) 
       <div className="table-wrap amount-table submitted-amount-table" tabIndex={0} role="region" aria-label="제출 파일의 월별 금액">
         <table className="data" aria-labelledby="home-submitted">
           <thead><tr><th scope="col">계정 · 원본 위치</th><th scope="col">구분</th><th scope="col" className="num">{singleUnit ? `금액 (${singleUnit})` : '금액'}</th></tr></thead>
-          <tbody key={`${month}-${activeType}`}>{visible.map(({ cell, row }) => (
-            <tr key={cell.cell_value_id}>
-              <th scope="row">{row?.data_row_account_key ?? '계정 미확정'}<small>{sheets.get(row?.version_sheet_id ?? '')} · {cell.cell_value_source_cell}</small></th>
-              <td>{label(cell.cell_value_value_type)}</td>
-              <td className="num submitted-amount">{formatAmount(cell.cell_value_normalized_value)}{!singleUnit && <> <small>{label(cell.cell_value_unit_code)}</small></>}</td>
-            </tr>
-          ))}</tbody>
+          <tbody key={`${month}-${activeType}`}>{groups.map((group) => {
+            if (group.entries.length === 1) {
+              const [{ cell, row }] = group.entries
+              return (
+                <tr key={cell.cell_value_id}>
+                  <th scope="row"><span>{group.account}</span><small>{sheets.get(row?.version_sheet_id ?? '')} · {cell.cell_value_source_cell}</small></th>
+                  <td>{label(group.valueType)}</td>
+                  <td className="num submitted-amount">{formatAmount(cell.cell_value_normalized_value)}{!singleUnit && <> <small>{label(group.unitCode)}</small></>}</td>
+                </tr>
+              )
+            }
+            const isOpen = Boolean(expanded[`${month}\0${group.key}`])
+            return (
+              <Fragment key={group.key}>
+                <tr>
+                  <th scope="row">
+                    <button type="button" className="submitted-group-toggle" aria-expanded={isOpen} onClick={() => toggleGroup(`${month}\0${group.key}`)}>
+                      <Icon name="chevron-right" size={14} />
+                      <span>{group.account}</span>
+                      <span className="submitted-group-count">{group.entries.length}개 항목</span>
+                    </button>
+                  </th>
+                  <td>{label(group.valueType)}</td>
+                  <td className="num submitted-amount">{formatAmount(group.total)}{!singleUnit && <> <small>{label(group.unitCode)}</small></>}</td>
+                </tr>
+                {isOpen && group.entries.map(({ cell, row }) => (
+                  <tr key={cell.cell_value_id} className="submitted-detail">
+                    <th scope="row"><span>{sheets.get(row?.version_sheet_id ?? '')} · {cell.cell_value_source_cell}</span></th>
+                    <td>{label(cell.cell_value_value_type)}</td>
+                    <td className="num submitted-amount">{formatAmount(cell.cell_value_normalized_value)}{!singleUnit && <> <small>{label(cell.cell_value_unit_code)}</small></>}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            )
+          })}</tbody>
         </table>
       </div>
     </>

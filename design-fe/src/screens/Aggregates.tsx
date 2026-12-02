@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, type AggregateView } from '../api/endpoints'
 import type { Adjustment, ConsolidatedAggregate, Submission } from '../api/schema'
@@ -6,10 +6,10 @@ import { saveBlob } from '../app/download'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
+import { Async, Banner, Empty, Field, Page, TermTooltip, useAction, useToast } from '../components/ui'
 import { Progress, Stat, Stats } from '../components/viz'
 import { VALUE_TYPE } from '../domain/codes'
-import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
+import { formatAmount, formatDateTime, formatMonth, formatMonthLong } from '../domain/format'
 import { AggregateComposition } from './AggregateComposition'
 import { AggregateSheet, usedNote } from './AggregateSheet'
 import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts, pick } from './aggregateShared'
@@ -59,13 +59,15 @@ function contingencyRows(adjustments: Adjustment[]): Array<{ item: AdjustmentIte
   }))
 }
 
-function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment[]; cycleId: string; reload: () => void }) {
+function Contingency({ adjustments, cycleId, planningYear, reload }: { adjustments: Adjustment[]; cycleId: string; planningYear?: number; reload: () => void }) {
   const { userName } = useSession()
   const [month, setMonth] = useState('')
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
   const save = useAction()
   const notify = useToast()
+  const year = planningYear ?? new Date().getFullYear()
+  const monthOptions = Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)
   const valid = /^\d{4}-\d{2}$/.test(month) && /^-?\d+(\.\d+)?$/.test(amount) && reason.trim() !== ''
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -80,25 +82,25 @@ function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment
   }
   const rows = contingencyRows(adjustments)
   return (
-    <div className="two-col wide-first">
+    <div className="two-col wide-first contingency-layout">
       {rows.length === 0 ? (
         <div className="panel">
           <Empty title="등록된 Contingency 조정이 없습니다">
-            <p className="muted">오른쪽 양식에서 월별 조정을 추가할 수 있습니다.</p>
+            <p className="muted">입력 양식에서 월별 조정을 추가할 수 있습니다.</p>
           </Empty>
         </div>
       ) : (
-        <div className="table-wrap">
-          <table className="data" aria-label="Contingency 항목">
-            <thead><tr><th>월</th><th className="num">금액(천원)</th><th>근거</th><th>입력</th><th /></tr></thead>
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="Contingency 조정 이력">
+          <table className="data contingency-table" aria-label="Contingency 항목">
+            <thead><tr><th>월</th><th className="num">금액(천원)</th><th>근거</th><th>입력</th><th>상태</th></tr></thead>
             <tbody>
               {rows.map(({ item, origin, isCurrent }) => (
                 <tr key={item.adjustment_item_id}>
                   <th scope="row">{formatMonth(item.adjustment_item_period_month)}</th>
                   <td className="num">{formatAmount(item.adjustment_item_amount)}</td>
                   <td className="wrap">{item.adjustment_item_reason}</td>
-                  <td>{userName(origin.app_user_id)} · {formatDateTime(origin.adjustment_set_created_at)}</td>
-                  <td>{isCurrent ? <span className="tag">현재</span> : <span className="muted">이력</span>}</td>
+                  <td className="contingency-author"><span>{userName(origin.app_user_id)}</span><small>{formatDateTime(origin.adjustment_set_created_at)}</small></td>
+                  <td className="contingency-status">{isCurrent ? <span className="tag ok">현재</span> : <span className="muted">이력</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -106,7 +108,14 @@ function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment
         </div>
       )}
       <form className="panel" onSubmit={submit} noValidate>
-        <Field label="월">{(props) => <input {...props} type="month" aria-label="월" required value={month} onChange={(event) => setMonth(event.target.value)} />}</Field>
+        <Field label="월">
+          {(props) => (
+            <select {...props} aria-label="월" required value={month} onChange={(event) => setMonth(event.target.value)}>
+              <option value="">월을 고르세요</option>
+              {monthOptions.map((m) => <option key={m} value={m}>{formatMonthLong(m)}</option>)}
+            </select>
+          )}
+        </Field>
         <Field label="금액(천원)" hint="전사 총액입니다. 줄이려면 음수, 없애려면 0을 넣습니다. 같은 달을 다시 넣으면 그 달 값이 바뀝니다.">
           {(props) => <input {...props} type="text" inputMode="decimal" aria-label="금액(천원)" placeholder="예: -20000" required value={amount} onChange={(event) => setAmount(event.target.value)} />}
         </Field>
@@ -126,8 +135,20 @@ function Consolidated({ consolidated, account: aggregateAccount, planningYear }:
   const years = [...new Set(allMonths.map((m) => m.slice(0, 4)))].sort()
   const defaultYear = planningYear != null && years.includes(String(planningYear)) ? String(planningYear) : (years[0] ?? '')
   const [selectedYear, setSelectedYear] = useState('')
+  const viewport = useRef<HTMLDivElement>(null)
+  const [hasOverflow, setHasOverflow] = useState(false)
+  useLayoutEffect(() => {
+    const element = viewport.current
+    const table = element?.firstElementChild
+    if (!element || !table || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => setHasOverflow(element.scrollWidth > element.clientWidth + 1))
+    observer.observe(element)
+    observer.observe(table)
+    return () => observer.disconnect()
+  }, [])
   const activeYear = selectedYear === 'ALL' ? '' : (years.includes(selectedYear) ? selectedYear : (years.length > 1 ? defaultYear : ''))
   const months = activeYear ? allMonths.filter((m) => m.startsWith(activeYear)) : allMonths
+  const monthLabel = (m: string) => (activeYear ? `${Number(m.slice(5, 7))}월` : formatMonth(m))
   const row = (title: string, key: 'separate_amount' | 'subsidiary_amount' | 'consolidated_amount', className?: string) => (
     <tr className={className}><th scope="row">{title}</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(consolidated.values, account, m)?.[key])}</td>)}</tr>
   )
@@ -145,9 +166,10 @@ function Consolidated({ consolidated, account: aggregateAccount, planningYear }:
         )}
       </div>
       <Banner tone="info"><span><b>내부거래 소거 전</b> — 소거 자료가 없어 별도 합계에 자회사(첨부2) 값을 그대로 더했습니다. Contingency는 넣지 않았습니다.</span></Banner>
-      <div className="table-wrap consolidated-wrap">
+      {hasOverflow && <p id="consolidated-scroll-hint" className="consolidated-scroll-hint muted">좌우로 스크롤해 나머지 월의 금액을 확인할 수 있습니다.</p>}
+      <div ref={viewport} className="table-wrap consolidated-wrap" tabIndex={0} role="region" aria-label="연결 합산 표" aria-describedby={hasOverflow ? 'consolidated-scroll-hint' : undefined}>
         <table className="data consolidated-table">
-          <thead><tr><th>구분</th>{months.map((m) => <th key={m} className="num">{formatMonth(m)}</th>)}</tr></thead>
+          <thead><tr><th>구분</th>{months.map((m) => <th key={m} className="num" title={formatMonth(m)}>{monthLabel(m)}</th>)}</tr></thead>
           <tbody>
             {row('별도 (조직 승인분 합계)', 'separate_amount')}
             {row('자회사 합산 (첨부2)', 'subsidiary_amount')}
@@ -229,8 +251,8 @@ function AggregateBody({ data, cycleId, planningYear, reload }: { data: Loaded; 
         )
       ) : null}
       <section className="section">
-        <h2>Contingency<small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>
-        <Contingency adjustments={data.adjustments} cycleId={cycleId} reload={reload} />
+        <h2>Contingency <TermTooltip term="Contingency" /><small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>
+        <Contingency adjustments={data.adjustments} cycleId={cycleId} planningYear={planningYear} reload={reload} />
       </section>
       <section className="section">
         <h2>연결 합산</h2>

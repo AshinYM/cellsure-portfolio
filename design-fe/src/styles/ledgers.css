@@ -17,3 +17,10 @@
 .timeline .meta { font-size: var(--fs-1); color: var(--muted); }
 .source-file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .compare-chooser { align-items: end; }
+.compare-filters .compare-check { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--card); color: var(--ink); font-size: var(--fs-2); font-weight: 550; cursor: pointer; }
+.compare-filters .compare-check input { margin: 0; }
+@media (max-width: 660px) {
+  .lineage .kv { grid-template-columns: 1fr; gap: 2px 0; }
+  .lineage .kv dt { margin-top: 8px; font-size: var(--fs-1); }
+  .lineage .kv dt:first-child { margin-top: 0; }
+}

@@ -79,7 +79,8 @@ function FileHistory({ group, templateName }: { group: FileGroup; templateName: 
           <span>{templateName(group.templateId)}</span> · {group.versionId ? <Link to={`/versions/${group.versionId}/recognition`}>측정한 파일 열기</Link> : <span>파일 미연결</span>}
         </p>
       </header>
-      <div className="table-wrap">
+      <p className="validation-scroll-hint muted">좌우로 스크롤해 상태·설명·측정 시각 열을 확인하세요.</p>
+      <div className="table-wrap validation-table-wrap" tabIndex={0} role="region" aria-label={`${displayTitle} 검증 지표`}>
         <table className="data validation-table">
           <colgroup>
             <col className="col-metric" />

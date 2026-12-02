@@ -428,3 +428,58 @@ test('사용 안내의 반려 설명은 소명 보완 재요청과 새 버전 �
 
   expect(within(guide).getByText(/소명을 보완해 검토를 재요청하고, 엑셀을 고쳐야 하면 새 버전을 올립니다/)).toBeTruthy()
 })
+
+test.each([
+  { scenario: '모두 읽음', secondAmount: '250', summary: '350' },
+  { scenario: '일부 읽지 못함', secondAmount: null, summary: '—' },
+])('조직 홈은 같은 계정과 구분의 금액을 한 줄로 접고 원본 셀을 펼친다 ($scenario)', async ({ secondAmount, summary }) => {
+  const server = installMockServer()
+  const gridSpy = vi.spyOn(api, 'grid').mockResolvedValue({
+    document_version_id: 'ver-1',
+    parse_run_id: 'pr-1',
+    sheets: [{ version_sheet_id: 'sh-1', parse_run_id: 'pr-1', version_sheet_sheet_name: 'OpEx_세부', version_sheet_sheet_order: 0, version_sheet_sheet_role: 'DETAIL', version_sheet_layout_snapshot: {} }],
+    rows: [
+      { data_row_id: 'r-1', parse_run_id: 'pr-1', version_sheet_id: 'sh-1', organization_id: 'org-a', data_row_source_row: 6, data_row_business_key: null, data_row_account_key: '무형자산상각비', data_row_account_path: null, data_row_row_role: 'DATA', data_row_dimensions: {}, data_row_calculation_basis: null },
+      { data_row_id: 'r-2', parse_run_id: 'pr-1', version_sheet_id: 'sh-1', organization_id: 'org-a', data_row_source_row: 7, data_row_business_key: null, data_row_account_key: '무형자산상각비', data_row_account_path: null, data_row_row_role: 'DATA', data_row_dimensions: {}, data_row_calculation_basis: null },
+      { data_row_id: 'r-3', parse_run_id: 'pr-1', version_sheet_id: 'sh-1', organization_id: 'org-a', data_row_source_row: 8, data_row_business_key: null, data_row_account_key: '지급수수료', data_row_account_path: null, data_row_row_role: 'DATA', data_row_dimensions: {}, data_row_calculation_basis: null },
+    ],
+    cells: [
+      { cell_value_id: 'c-1', parse_run_id: 'pr-1', data_row_id: 'r-1', cell_value_source_cell: 'BB6', cell_value_period_start: '2026-05-01', cell_value_period_end: '2026-05-31', cell_value_period_kind: 'MONTH', cell_value_value_type: 'ESTIMATE', cell_value_value_kind: 'AMOUNT', cell_value_unit_code: 'KRW_THOUSAND', cell_value_normalized_value: '100', cell_value_raw_value: '100', cell_value_unit_multiplier: '1000', cell_value_recognition_status: 'RECOGNIZED' },
+      { cell_value_id: 'c-2', parse_run_id: 'pr-1', data_row_id: 'r-2', cell_value_source_cell: 'BB7', cell_value_period_start: '2026-05-01', cell_value_period_end: '2026-05-31', cell_value_period_kind: 'MONTH', cell_value_value_type: 'ESTIMATE', cell_value_value_kind: 'AMOUNT', cell_value_unit_code: 'KRW_THOUSAND', cell_value_normalized_value: secondAmount, cell_value_raw_value: '250', cell_value_unit_multiplier: '1000', cell_value_recognition_status: secondAmount == null ? 'WARNING' : 'RECOGNIZED' },
+      { cell_value_id: 'c-3', parse_run_id: 'pr-1', data_row_id: 'r-3', cell_value_source_cell: 'BB8', cell_value_period_start: '2026-05-01', cell_value_period_end: '2026-05-31', cell_value_period_kind: 'MONTH', cell_value_value_type: 'ESTIMATE', cell_value_value_kind: 'AMOUNT', cell_value_unit_code: 'KRW_THOUSAND', cell_value_normalized_value: '40', cell_value_raw_value: '40', cell_value_unit_multiplier: '1000', cell_value_recognition_status: 'RECOGNIZED' },
+    ],
+  })
+  try {
+    renderApp('/home', 'u-a1', server)
+    const table = await screen.findByRole('table', { name: '이번 회차 제출 금액' })
+    const toggle = within(table).getByRole('button', { name: /무형자산상각비/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(within(toggle.closest('tr')!).getByText(summary)).toBeTruthy()
+    expect(within(table).queryByText(/BB6/)).toBeNull()
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(within(table).getByText(/BB6/)).toBeTruthy()
+    expect(within(table).getByText(/BB7/)).toBeTruthy()
+  } finally {
+    gridSpy.mockRestore()
+  }
+})
+
+test('경영기획 홈은 업무 용어 툴팁(소명·갭)을 열고 갭 행의 조직이 비어 있으면 제출 원장 조직을 표시한다', async () => {
+  const server = installMockServer()
+  const origGap = api.gapAnalysis.bind(api)
+  const gapSpy = vi.spyOn(api, 'gapAnalysis').mockImplementation(async (query) => {
+    const res = await origGap(query)
+    return { ...res, rows: res.rows.map((r) => ({ ...r, organization_id: null })) }
+  })
+  try {
+    renderApp('/home', 'u-p1', server)
+    const top = await screen.findByRole('region', { name: '계획 대비 큰 차이' })
+    expect(within(top).getByText(/ORG-A · 2026-05 · F2/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '갭 설명 보기' }))
+    expect(screen.getByRole('tooltip').textContent).toContain('설정한 기준을 넘게 달라진 칸')
+  } finally {
+    gapSpy.mockRestore()
+  }
+})
