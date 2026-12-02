@@ -26,4 +26,4 @@ PYTHONPATH=ai-data/analysis:ai-data/a2a \
   python -m annual_plan.insights_service
 ```
 
-BE 시작 인자에 `--cellsure.insights.annual-analysis-url=http://127.0.0.1:8087/annual-insights`를 지정합니다. 분석 포트를 바꿀 때는 `CELLSURE_ANNUAL_ANALYSIS_PORT`와 BE 설정을 함께 바꿉니다. 로컬 개발은 기존 BE 개발 인증을, 배포 시에는 기존 대리 조회용 서비스 인증을 사용합니다. 분석 서비스는 루프백에 바인딩하며 LLM API를 호출하지 않습니다.
+BE 시작 인자에 `--cellsure.insights.annual-analysis-url=http://127.0.0.1:8087/annual-insights`를 지정합니다. 분석 포트를 바꿀 때는 `CELLSURE_ANNUAL_ANALYSIS_PORT`와 BE 설정을 함께 바꿉니다. 로컬 개발은 기존 BE 개발 인증을, 배포 시에는 기존 대리 조회용 서비스 인증을 사용합니다. 분석 서비스는 기본으로 루프백에 바인딩하고, 클러스터 배포에서만 `CELLSURE_ANNUAL_ANALYSIS_HOST`(배포 구성은 `0.0.0.0`, NetworkPolicy가 BE만 허용)로 주소를 엽니다. LLM API는 호출하지 않습니다. 배포 이미지의 의존성은 `annual_plan/requirements.txt`(모두 `==` 고정)와 `ai-data/a2a/requirements.txt`입니다.
