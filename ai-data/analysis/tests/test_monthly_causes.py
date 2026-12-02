@@ -240,14 +240,30 @@ def test_짧은_제목을_받지_않은_기존_군집은_원인_문장_전체를
     assert group.title == LONG_CAUSE
 
 
-@pytest.mark.parametrize("bad_title", ["마케팅본부 프로모션 확대", "프로모션 10% 확대"])
-def test_짧은_제목에_숫자나_조직명이_있으면_쓰지_않고_원인_문장을_줄여_쓴다(bad_title):
+@pytest.mark.parametrize("bad_title", [
+    "마케팅본부 프로모션 확대",  # 조직명
+    "프로모션 10% 확대", "전력비 5억원 증가", "단가 1,200원 상승",  # 비율·금액
+    "2026년 단말 보조금", "3월 판촉비 증가", "1분기 수주 확대",  # 날짜·분기
+    "5G 가입자 10% 증가", "10G 회선 증설", "1Q 수주 확대", "5G 단말 100대 판매",  # 도메인 용어가 있어도 수치가 남으면 막는다
+])
+def test_짧은_제목에_수치나_조직명이_있으면_쓰지_않고_원인_문장을_줄여_쓴다(bad_title):
     docs = explanations()[:1]  # EXP_01: 마케팅본부 소명
 
     group, = cluster_reasons(docs, [_tagging(docs[0].doc_id)], [[1.0, 0.0]], short_titles={docs[0].doc_id: bad_title})
 
     assert group.title != bad_title
     assert group.title.endswith("…") and len(group.title) <= 18
+
+
+@pytest.mark.parametrize("domain_title", [
+    "5G 기지국 전력비 증가", "B2B 솔루션 수주 확대", "B2C 프로모션 확대", "3G 망 유지보수 감소", "4G 가입자 이탈",
+])
+def test_짧은_제목의_5G_B2B_같은_도메인_용어는_숫자여도_그대로_쓴다(domain_title):
+    docs = explanations()[:1]  # EXP_01: 마케팅본부 소명
+
+    group, = cluster_reasons(docs, [_tagging(docs[0].doc_id)], [[1.0, 0.0]], short_titles={docs[0].doc_id: domain_title})
+
+    assert group.title == domain_title
 
 
 def test_제목은_요약에_뽑힌_원인을_쓴_소명의_짧은_제목에서_고른다():
