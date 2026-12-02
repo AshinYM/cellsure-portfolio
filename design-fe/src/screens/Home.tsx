@@ -229,7 +229,7 @@ function groupSubmittedEntries(entries: SubmittedEntry[]): SubmittedGroup[] {
   return [...byKey.entries()].map(([key, list]) => {
     const [account, valueType, unitCode] = key.split('\0')
     const decimals = list.map(({ cell }) => decimalAmount(cell.cell_value_normalized_value))
-    const total = decimals.every((d): d is string => d != null) ? sumAmounts(decimals) : (list[0]?.cell.cell_value_normalized_value ?? null)
+    const total = decimals.every((d): d is string => d != null) ? sumAmounts(decimals) : null
     return { key, account, valueType, unitCode, entries: list, total }
   })
 }

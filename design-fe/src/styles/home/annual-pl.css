@@ -6,5 +6,7 @@
 .annual-pl .stat-value { font-size: clamp(var(--fs-3), 10.5cqi, var(--fs-6)); }
 .annual-pl-note { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 5px; }
 .annual-pl-chunk { white-space: nowrap; }
+/* 손익 브리지의 세 열은 휴대폰에서도 카드 안에 함께 표시한다. */
+.annual-pl .home-chart-scroll > div { display: contents; }
 @media (max-width: 1280px) { .annual-pl-body { grid-template-columns: 1fr; } }
 @media (max-width: 780px) { .annual-pl .stats { grid-template-columns: 1fr; } }

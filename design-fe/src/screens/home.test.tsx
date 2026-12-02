@@ -429,7 +429,10 @@ test('사용 안내의 반려 설명은 소명 보완 재요청과 새 버전 �
   expect(within(guide).getByText(/소명을 보완해 검토를 재요청하고, 엑셀을 고쳐야 하면 새 버전을 올립니다/)).toBeTruthy()
 })
 
-test('조직 홈 제출 금액 표는 같은 계정과 구분의 여러 셀을 합계 한 줄로 접고 누르면 세부 셀을 펼친다', async () => {
+test.each([
+  { scenario: '모두 읽음', secondAmount: '250', summary: '350' },
+  { scenario: '일부 읽지 못함', secondAmount: null, summary: '—' },
+])('조직 홈은 같은 계정과 구분의 금액을 한 줄로 접고 원본 셀을 펼친다 ($scenario)', async ({ secondAmount, summary }) => {
   const server = installMockServer()
   const gridSpy = vi.spyOn(api, 'grid').mockResolvedValue({
     document_version_id: 'ver-1',
@@ -442,7 +445,7 @@ test('조직 홈 제출 금액 표는 같은 계정과 구분의 여러 셀을 �
     ],
     cells: [
       { cell_value_id: 'c-1', parse_run_id: 'pr-1', data_row_id: 'r-1', cell_value_source_cell: 'BB6', cell_value_period_start: '2026-05-01', cell_value_period_end: '2026-05-31', cell_value_period_kind: 'MONTH', cell_value_value_type: 'ESTIMATE', cell_value_value_kind: 'AMOUNT', cell_value_unit_code: 'KRW_THOUSAND', cell_value_normalized_value: '100', cell_value_raw_value: '100', cell_value_unit_multiplier: '1000', cell_value_recognition_status: 'RECOGNIZED' },
-      { cell_value_id: 'c-2', parse_run_id: 'pr-1', data_row_id: 'r-2', cell_value_source_cell: 'BB7', cell_value_period_start: '2026-05-01', cell_value_period_end: '2026-05-31', cell_value_period_kind: 'MONTH', cell_value_value_type: 'ESTIMATE', cell_value_value_kind: 'AMOUNT', cell_value_unit_code: 'KRW_THOUSAND', cell_value_normalized_value: '250', cell_value_raw_value: '250', cell_value_unit_multiplier: '1000', cell_value_recognition_status: 'RECOGNIZED' },
+      { cell_value_id: 'c-2', parse_run_id: 'pr-1', data_row_id: 'r-2', cell_value_source_cell: 'BB7', cell_value_period_start: '2026-05-01', cell_value_period_end: '2026-05-31', cell_value_period_kind: 'MONTH', cell_value_value_type: 'ESTIMATE', cell_value_value_kind: 'AMOUNT', cell_value_unit_code: 'KRW_THOUSAND', cell_value_normalized_value: secondAmount, cell_value_raw_value: '250', cell_value_unit_multiplier: '1000', cell_value_recognition_status: secondAmount == null ? 'WARNING' : 'RECOGNIZED' },
       { cell_value_id: 'c-3', parse_run_id: 'pr-1', data_row_id: 'r-3', cell_value_source_cell: 'BB8', cell_value_period_start: '2026-05-01', cell_value_period_end: '2026-05-31', cell_value_period_kind: 'MONTH', cell_value_value_type: 'ESTIMATE', cell_value_value_kind: 'AMOUNT', cell_value_unit_code: 'KRW_THOUSAND', cell_value_normalized_value: '40', cell_value_raw_value: '40', cell_value_unit_multiplier: '1000', cell_value_recognition_status: 'RECOGNIZED' },
     ],
   })
@@ -451,7 +454,7 @@ test('조직 홈 제출 금액 표는 같은 계정과 구분의 여러 셀을 �
     const table = await screen.findByRole('table', { name: '이번 회차 제출 금액' })
     const toggle = within(table).getByRole('button', { name: /무형자산상각비/ })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(within(toggle.closest('tr')!).getByText('350')).toBeTruthy()
+    expect(within(toggle.closest('tr')!).getByText(summary)).toBeTruthy()
     expect(within(table).queryByText(/BB6/)).toBeNull()
 
     fireEvent.click(toggle)
