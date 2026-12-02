@@ -99,7 +99,7 @@ function Advice({ account, analysis }: { account: AnnualInsightAccount; analysis
   )
 }
 
-function forecastFor(account: AnnualInsightAccount, year: number): ForecastData {
+export function forecastFor(account: AnnualInsightAccount, year: number): ForecastData {
   const submitted = new Map(account.submitted.map(({ month, amount }) => [month, amount]))
   const baseline = new Map(account.baseline?.months.map((month) => [month.year_month, month]))
   return {

@@ -3,19 +3,19 @@ import { useSearchParams } from 'react-router'
 import { isRunDone, RUN_STATUS_LABEL, type AgentRun } from '../../api/agent'
 import { api } from '../../api/endpoints'
 import type * as S from '../../api/schema'
-import { saveBlob } from '../../app/download'
 import { useAsync } from '../../app/hooks'
 import { useCurrentCycle, useSession } from '../../app/session'
 import { Async, Banner, Empty, Field, useAction } from '../../components/ui'
 import type { StatusTone } from '../../domain/codes'
+import { splitFootnotes } from '../../domain/footnotes'
 import { formatDateTime, formatMonth, formatMonthLong } from '../../domain/format'
+import { AnnualFacts, MonthlyFacts } from './ReportFacts'
 import { RUN_POLL_MS, useRunPolling } from './RunCard'
 import {
   buildReportMessage, REPORT_DRAFT_MARK, REPORT_KIND_LABEL, REPORT_NOTE,
-  reportCreatedAt, reportFileName, reportMarkdown, reportMeta, type ReportKind,
+  reportCreatedAt, reportMeta, type ReportKind, type ReportMeta,
 } from './report'
 
-const MARKDOWN_TYPE = 'text/markdown;charset=utf-8'
 const REPORT_KINDS = Object.keys(REPORT_KIND_LABEL) as ReportKind[]
 const RUN_TONE: Record<AgentRun['agent_run_status'], StatusTone> = { PENDING: 'pending', RUNNING: 'pending', SUCCEEDED: 'approved', FAILED: 'rejected' }
 
@@ -78,17 +78,57 @@ function ReportViewer({ initial }: { initial: AgentRun }) {
       </div>
     )
   }
-  const download = () => saveBlob(new Blob([reportMarkdown(run)], { type: MARKDOWN_TYPE }), reportFileName(meta))
+  return <ReportDocument run={run} meta={meta} />
+}
+
+async function printReport(title: string) {
+  await document.fonts?.ready
+  const previous = document.title
+  document.title = `CellSure ${title}`
+  window.addEventListener('afterprint', () => { document.title = previous }, { once: true })
+  window.print()
+}
+
+function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
+  const cycleId = run.collection_cycle_id
+  const facts = useAsync(async () => {
+    if (!cycleId) return null
+    return meta.kind === 'MONTHLY'
+      ? { kind: 'MONTHLY' as const, data: await api.consolidated(cycleId) }
+      : { kind: 'ANNUAL' as const, data: await api.annualInsights(cycleId) }
+  }, [cycleId, meta.kind])
+  const { body, sources } = splitFootnotes(run.agent_run_reply_text ?? '')
+  const [lead, ...details] = body.trim().split(/\n[\t ]*\n+/)
   return (
-    <article className="agent-run agent-report" aria-label="리포트 미리보기">
-      <header>
-        <h3>{meta.title}</h3>
-        <span className="status" data-tone="muted">{REPORT_DRAFT_MARK}</span>
-      </header>
-      <p className="muted">{meta.kind === 'MONTHLY' ? '대상 회차' : '대상 연도'} {meta.target} · 생성 {reportCreatedAt(run)}</p>
-      <div className="agent-content">{run.agent_run_reply_text || '내용이 비어 있습니다.'}</div>
-      <div className="row-actions"><button type="button" className="btn" onClick={download}>.md로 내려받기</button></div>
-    </article>
+    <div className="agent-report-preview">
+      <div className="agent-report-actions">
+        <button type="button" className="btn" disabled={facts.loading} onClick={() => void printReport(meta.title)}>PDF 저장</button>
+        {facts.loading && <span className="muted" role="status">원장 자료를 불러오는 중입니다.</span>}
+      </div>
+      <article className="agent-report-document" aria-label="리포트 미리보기">
+        <header className="agent-report-masthead">
+          <p className="agent-report-meta">{meta.kind === 'MONTHLY' ? '대상 회차' : '대상 연도'} {meta.target} · 생성 {reportCreatedAt(run)}</p>
+          <h3>{meta.title}</h3>
+          <p className="agent-report-meta">{REPORT_DRAFT_MARK}</p>
+        </header>
+        <section>
+          <h4 className="agent-report-section-title">{meta.kind === 'MONTHLY' ? '실적 요약' : '계획 검토 요약'}</h4>
+          <p className="agent-content agent-report-lead">{lead || '내용이 비어 있습니다.'}</p>
+        </section>
+        {(details.length > 0 || sources.length > 0 || facts.data || facts.error || !cycleId) && <section className="agent-report-evidence">
+          <h4 className="agent-report-section-title">세부 분석과 근거</h4>
+          {details.map((paragraph, index) => <p className="agent-content" key={index}>{paragraph}</p>)}
+          {facts.data && <p className="agent-report-source">아래 원장 자료는 이 문서를 열 때 조회한 값입니다.</p>}
+          {facts.data?.kind === 'MONTHLY' && <MonthlyFacts data={facts.data.data} target={meta.target} />}
+          {facts.data?.kind === 'ANNUAL' && <AnnualFacts data={facts.data.data} />}
+          {Boolean(facts.error) && <p className="muted">원장 자료를 조회하지 못했습니다. 이 문서에는 저장된 초안과 출처만 표시됩니다.</p>}
+          {!cycleId && <p className="muted">연결된 회차가 없는 초안입니다.</p>}
+          {sources.length > 0 && <section className="agent-report-sources" aria-label="답변 출처">
+            <h4>출처</h4><ul>{sources.map(({ label, text }) => <li key={label}>[{label}] {text}</li>)}</ul>
+          </section>}
+        </section>}
+      </article>
+    </div>
   )
 }
 
@@ -111,22 +151,22 @@ function PastReports({ reports, selectedId, onSelect }: { reports: AgentRun[]; s
 
 function ReportWorkspace({ initial, initialKind }: { initial: AgentRun[]; initialKind: ReportKind }) {
   const [reports, setReports] = useState(() => initial.filter((run) => reportMeta(run)).toSorted(byNewest))
-  const [selected, setSelected] = useState<AgentRun | null>(null)
+  const [selected, setSelected] = useState<AgentRun | null>(() => reports[0] ?? null)
   return (
-    <div className="agent-split">
-      <section aria-label="리포트">
-        {selected ? <ReportViewer key={selected.agent_run_id} initial={selected} /> : <Empty title="리포트를 고르세요">오른쪽에서 새 초안을 만들거나 이전 리포트를 열어 보세요.</Empty>}
+    <div className="agent-report-workspace">
+      <aside aria-label="리포트 목록">
+        <ReportComposer key={initialKind} initialKind={initialKind} onCreated={(run) => { setReports((previous) => [run, ...previous]); setSelected(run) }} />
         <h3 className="agent-report-heading">이전 리포트</h3>
         <PastReports reports={reports} selectedId={selected?.agent_run_id ?? null} onSelect={setSelected} />
-      </section>
-      <aside aria-label="새 리포트">
-        <ReportComposer key={initialKind} initialKind={initialKind} onCreated={(run) => { setReports((previous) => [run, ...previous]); setSelected(run) }} />
       </aside>
+      <section aria-label="리포트">
+        {selected ? <ReportViewer key={selected.agent_run_id} initial={selected} /> : <Empty title="리포트를 고르세요">새 초안을 만들거나 이전 리포트를 열어 보세요.</Empty>}
+      </section>
     </div>
   )
 }
 
-/** 경영기획의 리포트 초안(FR-E4-01). 전용 API 없이 질문 실행(API-AX-07)으로 만들고 사람이 검토한 뒤 Markdown으로 내려받는다. */
+/** 경영기획의 리포트 초안(FR-E4-01). 전용 API 없이 질문 실행(API-AX-07)으로 만들고 사람이 검토한 뒤 PDF로 저장한다. */
 export function ReportPanel() {
   const [params] = useSearchParams()
   const initialKind = params.get('kind') === 'annual' ? 'ANNUAL' : 'MONTHLY'

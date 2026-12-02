@@ -11,12 +11,16 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const openQueue = async () => fireEvent.click(await screen.findByRole('button', { name: '확인할 제안' }))
+
 const proposalRow = (summary: RegExp) => screen.findByRole('button', { name: summary })
 
 test('경영기획은 확인 대기 제안을 보고 하나를 고르면 근거와 본문이 열린다', async () => {
   renderApp('/agent')
 
   expect(await screen.findByRole('heading', { name: 'Agent' })).toBeTruthy()
+  expect(await screen.findByRole('form', { name: '분석 질문' })).toBeTruthy()
+  await openQueue()
   const table = await screen.findByRole('table', { name: 'Agent 제안 목록' })
   expect(within(table).getAllByRole('row')).toHaveLength(3) // 머리글 + 검토·집계 제안
   expect(screen.getByText('제안을 고르세요')).toBeTruthy()
@@ -32,6 +36,7 @@ test('경영기획은 확인 대기 제안을 보고 하나를 고르면 근거�
 
 test('상태·범위 필터로 처리된 제안과 내가 받은 제안을 볼 수 있다', async () => {
   renderApp('/agent', 'u-a2')
+  await openQueue()
   expect(await screen.findByRole('button', { name: /ORG-A 지급수수료/ })).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: '내가 받은 제안' }))
@@ -164,7 +169,7 @@ test('Agent는 조직 담당자의 내비에도 있고 역할이 없는 계정�
 // --- 대화형 실행 -------------------------------------------------------------------------------------
 
 async function openRunTab() {
-  fireEvent.click(await screen.findByRole('link', { name: 'Agent에게 맡기기' }))
+  fireEvent.click(await screen.findByRole('button', { name: '업무 요청' }))
   return screen.findByRole('form', { name: 'Agent에게 요청' })
 }
 
@@ -353,13 +358,15 @@ test('이어 묻기의 이전 버전이 최신 목록에서 빠지면 대상을 
 test('제안 목록이 비면 단일 빈 상태와 Agent에게 맡기기 이동 단추가 보이고 마스코트는 하나뿐이다', async () => {
   vi.spyOn(api, 'agentProposals').mockResolvedValue([])
   renderApp('/agent', 'u-p1')
+  await openQueue()
 
   expect(await screen.findByText('보여 줄 제안이 없습니다')).toBeTruthy()
   expect(screen.queryByText('제안을 고르세요')).toBeNull()
   expect(screen.queryByText(/요청 탭/)).toBeNull()
-  expect(document.querySelectorAll('.state img')).toHaveLength(1)
+  const queue = screen.getByRole('complementary', { name: '확인할 제안' })
+  expect(queue.querySelectorAll('.state img')).toHaveLength(1)
 
-  fireEvent.click(within(document.querySelector('.state') as HTMLElement).getByRole('button', { name: 'Agent에게 맡기기' }))
+  fireEvent.click(within(queue).getByRole('button', { name: 'Agent에게 맡기기' }))
   expect(await screen.findByRole('form', { name: 'Agent에게 요청' })).toBeTruthy()
 })
 

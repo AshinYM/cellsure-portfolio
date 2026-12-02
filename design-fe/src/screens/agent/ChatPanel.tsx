@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { isRunDone, type AgentRun } from '../../api/agent'
 import { api } from '../../api/endpoints'
@@ -9,6 +9,7 @@ import { bodySegments, splitFootnotes, type SourceNote } from '../../domain/foot
 import { formatDateTime, formatMonthLong } from '../../domain/format'
 import { MESSAGE_MAX } from './RunComposer'
 import { RUN_POLL_MS, useRunPolling } from './RunCard'
+import { reportMeta } from './report'
 
 /** 기록으로 보이는 최근 질문 수. 더 오래된 질문은 목록 API(API-AX-08)에 있지만 이 화면은 최근 것만 보인다. */
 const HISTORY_LIMIT = 30
@@ -222,7 +223,12 @@ function AskForm({
   )
 }
 
-function Conversation({ initial }: { initial: AgentRun[] }) {
+interface ConversationProps {
+  sidePanel?: ReactNode
+  onSourceSelected?: () => void
+}
+
+function Conversation({ initial, sidePanel, onSourceSelected }: ConversationProps & { initial: AgentRun[] }) {
   const { isPlanning } = useSession()
   const currentCycle = useCurrentCycle()
   const location = useLocation()
@@ -230,9 +236,14 @@ function Conversation({ initial }: { initial: AgentRun[] }) {
   const [message, setMessage] = useState('')
   const [evidence, setEvidence] = useState<SelectedEvidence | null>(null)
   const inInsights = location.pathname.startsWith('/insights')
+  const feed = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (feed.current && !inInsights) feed.current.scrollTop = feed.current.scrollHeight
+  }, [inInsights, runs.length])
   const prompts = isPlanning ? PLANNING_PROMPTS : ORG_PROMPTS
   const selectedKey = evidence ? `${evidence.runId}:${evidence.source.label}` : null
 
+  const ask = <AskForm message={message} parentRunId={runs[0]?.agent_run_id ?? null} onChange={setMessage} onCreated={(run) => setRuns((previous) => [run, ...previous])} />
   return (
     <div className="agent-chat-wrap">
       <div className="agent-grounding">
@@ -244,46 +255,48 @@ function Conversation({ initial }: { initial: AgentRun[] }) {
           <span className="agent-grounding-cycle">기준 회차: {formatMonthLong(currentCycle.collection_cycle_collection_month)}</span>
         )}
       </div>
-      <div className={evidence ? 'agent-rag-grid has-drawer' : 'agent-rag-grid'}>
+      <div className={evidence || sidePanel ? 'agent-rag-grid has-drawer' : 'agent-rag-grid'}>
         <div className="agent-chat">
-          <AskForm message={message} parentRunId={runs[0]?.agent_run_id ?? null} onChange={setMessage} onCreated={(run) => setRuns((previous) => [run, ...previous])} />
-          {runs.length === 0 ? (
-            <Empty title="아직 한 질문이 없습니다" description="위에 질문을 쓰면 Agent가 DB를 조회해 답합니다. 답에 표시된 [1] 등의 출처 번호를 누르면 근거가 열립니다.">
-              <div className="agent-prompt-chips" role="group" aria-label="추천 질문">
-                {prompts.map((prompt) => (
-                  <button key={prompt} type="button" className="agent-fchip" onClick={() => setMessage(prompt)}>{prompt}</button>
+          {inInsights && ask}
+          <div className="agent-chat-feed" ref={feed}>
+            {runs.length === 0 ? (
+              <Empty title="아직 한 질문이 없습니다" description="질문을 보내면 Agent가 DB를 조회해 답합니다. 답의 출처를 누르면 근거가 열립니다.">
+                <div className="agent-prompt-chips" role="group" aria-label="추천 질문">
+                  {prompts.map((prompt) => (
+                    <button key={prompt} type="button" className="agent-fchip" onClick={() => setMessage(prompt)}>{prompt}</button>
+                  ))}
+                </div>
+              </Empty>
+            ) : (
+              <section className="agent-thread" aria-label="대화 기록">
+                {(inInsights ? runs : runs.toReversed()).map((run) => (
+                  <ChatTurn
+                    key={run.agent_run_id}
+                    initial={run}
+                    selectedKey={selectedKey}
+                    onSelectSource={(activeRun, source) => {
+                      setEvidence({ runId: activeRun.agent_run_id, askedAt: activeRun.agent_run_created_at, source })
+                      onSourceSelected?.()
+                    }}
+                  />
                 ))}
-              </div>
-            </Empty>
-          ) : (
-            <section className="agent-thread" aria-label="대화 기록">
-              {runs.map((run) => (
-                <ChatTurn
-                  key={run.agent_run_id}
-                  initial={run}
-                  selectedKey={selectedKey}
-                  onSelectSource={(activeRun, source) => setEvidence({
-                    runId: activeRun.agent_run_id,
-                    askedAt: activeRun.agent_run_created_at,
-                    source,
-                  })}
-                />
-              ))}
-            </section>
-          )}
+              </section>
+            )}
+          </div>
+          {!inInsights && ask}
         </div>
-        {evidence && <EvidenceDrawer evidence={evidence} isPlanning={isPlanning} onClose={() => setEvidence(null)} />}
+        {sidePanel || (evidence && <EvidenceDrawer evidence={evidence} isPlanning={isPlanning} onClose={() => setEvidence(null)} />)}
       </div>
     </div>
   )
 }
 
 /** UI-16 분석 대화(FR-M6-01·04·08·13). 질문은 ASK 실행(API-AX-07)으로 보내고 답은 같은 실행을 읽어 보인다. 열람 범위는 서버가 정한다. */
-export function ChatPanel() {
+export function ChatPanel(props: ConversationProps = {}) {
   const history = useAsync(() => api.agentRuns(), [])
   return (
     <Async state={history}>
-      {(runs) => <Conversation initial={runs.filter((run) => run.agent_run_kind === 'ASK').toSorted((a, b) => b.agent_run_created_at.localeCompare(a.agent_run_created_at)).slice(0, HISTORY_LIMIT)} />}
+      {(runs) => <Conversation {...props} initial={runs.filter((run) => run.agent_run_kind === 'ASK' && !reportMeta(run)).toSorted((a, b) => b.agent_run_created_at.localeCompare(a.agent_run_created_at)).slice(0, HISTORY_LIMIT)} />}
     </Async>
   )
 }

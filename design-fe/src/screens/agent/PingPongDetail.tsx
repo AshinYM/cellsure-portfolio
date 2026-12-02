@@ -103,7 +103,7 @@ function Timeline({ entries }: { entries: readonly TimelineEntry[] }) {
         const text = message.agent_message_text
         const role = agentRoleOf(message.agent_message_from_agent)
         return (
-          <li key={entry.key} className="pp-msg">
+          <li key={entry.key} className="pp-msg" data-speaker={role}>
             <span className={`pp-av pp-av-${role}`} aria-hidden="true">{AVATAR_TEXT[role]}</span>
             <div className="pp-bubble">
               <div className="pp-route">
@@ -179,6 +179,7 @@ function DetailBody({ detail }: { detail: AgentThreadDetail }) {
   const nameOf = (proposal: AgentProposal) => { const name = userName(proposal.decided_by_app_user_id); return name === '—' ? '' : name }
   const entries = timelineEntries(detail, nameOf)
   const pendingProposals = detail.proposals.filter((proposal) => proposal.agent_proposal_status === 'PENDING')
+  const pendingRoles = [...new Set(pendingProposals.map(deciderRole))]
   const versionLink = detail.thread.thread_kind === 'VERSION' && detail.thread.document_version_id
     ? `/versions/${encodeURIComponent(detail.thread.document_version_id)}/gaps`
     : null
@@ -187,10 +188,15 @@ function DetailBody({ detail }: { detail: AgentThreadDetail }) {
       <header className="pp-detail-head">
         <div>
           <h3>{threadTitle(detail.thread)}</h3>
-          <span className="muted">{THREAD_KIND_LABEL[detail.thread.thread_kind]} 협업 대화방 · 읽기 전용 기록</span>
+          <span className="muted">{THREAD_KIND_LABEL[detail.thread.thread_kind]} 협업 대화방{pendingRoles.length > 0 && ` · ${pendingRoles.join(', ')} 확인 대기`}</span>
         </div>
         {versionLink && <Link className="btn" to={versionLink}>버전 작업공간 열기 →</Link>}
       </header>
+      <section aria-labelledby="pp-timeline-title">
+        <h4 id="pp-timeline-title">협업 타임라인</h4>
+        <Timeline entries={entries} />
+        {pendingProposals.map((proposal) => <PendingProposalCard key={proposal.agent_proposal_id} proposal={proposal} />)}
+      </section>
       <section aria-labelledby="pp-stages-title">
         <h4 id="pp-stages-title">사람 확인 4단계</h4>
         <ol className="pp-stages" aria-label="사람 확인 4단계">
@@ -198,11 +204,6 @@ function DetailBody({ detail }: { detail: AgentThreadDetail }) {
         </ol>
         <p className="muted">내가 확정할 수 있는 제안만 보입니다. 보이지 않는 단계는 기록 없음으로 표시됩니다.</p>
         <Proposals proposals={detail.proposals} />
-      </section>
-      <section aria-labelledby="pp-timeline-title">
-        <h4 id="pp-timeline-title">협업 타임라인</h4>
-        <Timeline entries={entries} />
-        {pendingProposals.map((proposal) => <PendingProposalCard key={proposal.agent_proposal_id} proposal={proposal} />)}
       </section>
       <section aria-labelledby="pp-audit-title">
         <h4 id="pp-audit-title" className="sr-only">감사 기록</h4>
