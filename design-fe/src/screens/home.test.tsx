@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { addReviewEvent, addVersion } from '../api/mock/db'
 import { installMockServer } from '../api/mock/server'
@@ -10,6 +10,20 @@ import { renderApp, versionId } from '../test/app'
 const location = () => screen.getByTestId('location').textContent
 const cellBar = () => screen.getByLabelText('셀 해석').textContent
 
+beforeEach(() => vi.setSystemTime(new Date('2026-05-01T00:00:00+09:00')))
+afterEach(() => vi.useRealTimers())
+
+test('업무 홈은 한국 시간 기준 현월을 먼저 선택하고 조직별 누계를 제공한다', async () => {
+  vi.setSystemTime(new Date('2026-06-30T15:10:00Z'))
+  renderApp('/')
+
+  const organizations = await screen.findByRole('table', { name: '조직별 누계' })
+  expect((screen.getByRole('combobox', { name: '금액 기준월' }) as HTMLSelectElement).value).toBe('2026-07-01')
+  expect(within(organizations).getByRole('rowheader', { name: 'ORG-A' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox', { name: '조회 조직' }), { target: { value: 'org-a' } })
+  expect(within(organizations).getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])
+})
+
 /** ORG-A가 v3의 검토를 요청해 둔 상태로 만든다. */
 function withReviewRequest() {
   const server = installMockServer()
@@ -17,9 +31,9 @@ function withReviewRequest() {
   return server
 }
 
-test('경영기획 홈은 요약 지표 아래 계정별 월별 집계를 보여 주고 금액 기준월을 바꿀 수 있다', async () => {
+test('경영기획 홈은 요약 지표 아래 계정 상세를 보여 주고 금액 기준월을 바꿀 수 있다', async () => {
   renderApp('/')
-  const summary = await screen.findByRole('table', { name: '계정별 전사 추정' })
+  const summary = await screen.findByRole('table', { name: '선택 월 계정 상세' })
   expect(location()).toBe('/home')
   expect(within(summary).getByRole('columnheader', { name: '추정' })).toBeTruthy()
   expect(within(summary).queryByRole('columnheader', { name: '실적' })).toBeNull()
@@ -33,7 +47,7 @@ test('경영기획 홈은 요약 지표 아래 계정별 월별 집계를 보여
 
 test('기준월 화살표는 제공된 월 사이에서만 이동하며 금액을 바로 갱신한다', async () => {
   renderApp('/home')
-  const table = await screen.findByRole('table', { name: '계정별 전사 추정' })
+  const table = await screen.findByRole('table', { name: '선택 월 계정 상세' })
   const month = screen.getByLabelText('금액 기준월') as HTMLSelectElement
   const prev = screen.getByRole('button', { name: '이전 기준월' }) as HTMLButtonElement
   const next = screen.getByRole('button', { name: '다음 기준월' }) as HTMLButtonElement
@@ -80,7 +94,7 @@ test('업무 홈은 계획과 가장 크게 벌어진 칸을 보이고, 누르�
 
 test('경영기획 홈은 전사 추정과 계획 대비 갭을 같은 기준월로 바꾼다', async () => {
   renderApp('/home')
-  const forecast = await screen.findByRole('table', { name: '계정별 전사 추정' })
+  const forecast = await screen.findByRole('table', { name: '선택 월 계정 상세' })
   const gaps = await screen.findByRole('table', { name: '계획 대비 큰 차이' })
   expect(within(gaps).getByRole('link', { name: /지급수수료.*2026-05/ })).toBeTruthy()
 
@@ -109,7 +123,7 @@ test('승인본의 계획·실적·추정은 한 계정에서 비교하고 전�
   }))
   try {
     renderApp('/home')
-    const table = await screen.findByRole('table', { name: '계정별 전사 추정' })
+    const table = await screen.findByRole('table', { name: '선택 월 계정 상세' })
     expect(within(table).getAllByRole('rowheader', { name: '제품매출' })).toHaveLength(1)
     expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['100', '90', '110'])
     expect(screen.getByText('전사 조정').parentElement?.textContent).toContain('(25)')
@@ -204,7 +218,7 @@ test('조직 담당자의 홈은 자기 제출 파일의 원본 위치와 월별
   expect(row).toBeTruthy()
   expect(within(row!).getByText('260')).toBeTruthy()
   expect(row!.textContent).toContain('추정')
-  expect(screen.queryByRole('table', { name: '계정별 전사 추정' })).toBeNull()
+  expect(screen.queryByRole('table', { name: '선택 월 계정 상세' })).toBeNull()
 })
 
 test('다시 요청할 수 있는 반려본은 업무 홈에서 소명 보완 화면으로 간다', async () => {
@@ -390,9 +404,9 @@ test('조직 홈은 기준 초과 갭 기준으로 남은 소명 칸을 세고 �
     expect(items[1].textContent).toContain('모든 기준 초과 갭에 소명을 썼습니다. 검토를 요청하세요.')
     expect(within(items[1]).getByRole('link', { name: '소명 작성' }).className).toContain('tonal')
     expect(items[2].textContent).toContain('기준 초과 갭이 없어 바로 검토 큐에 들어갔습니다.')
-    expect(within(items[2]).getByRole('link', { name: '버전 열기' }).className).toBe('btn')
+    expect(within(items[2]).getByRole('link', { name: '갭·소명 보기' }).className).toBe('btn')
     expect(items[3].textContent).toContain('검토를 요청했습니다. 경영기획의 판단을 기다립니다.')
-    expect(within(items[3]).getByRole('link', { name: '버전 열기' }).className).toBe('btn')
+    expect(within(items[3]).getByRole('link', { name: '갭·소명 보기' }).className).toBe('btn')
   } finally {
     spy.mockRestore()
   }

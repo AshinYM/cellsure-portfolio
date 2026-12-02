@@ -49,3 +49,6 @@
   .gaps tbody td:last-child:nth-child(even) { grid-column: 1 / -1; }
   .gaps tbody td small { justify-content: flex-start; }
 }
+
+.gaps .gap-organization-row th { padding: 8px 12px; background: var(--surface-2); color: var(--ink); }
+.gap-organization-row small { margin-inline-start: 8px; color: var(--muted); }

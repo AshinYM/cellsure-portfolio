@@ -1,6 +1,7 @@
+import { inboxKindLabel } from '../api/inbox'
 import type { Submission } from '../api/schema'
 import type { OrgMember } from '../app/session'
-import { label, REVIEW_ACTION, WORKFLOW, workflowView } from './codes'
+import { REVIEW_ACTION, WORKFLOW, workflowView } from './codes'
 import { formatDateTime } from './format'
 import { exceedingGaps, REVIEW_STAGE, reviewStage, unexplainedGapIds, type ReviewStage } from './reviewStage'
 
@@ -43,7 +44,7 @@ export function toRow(submission: Submission, organization: string, members: Org
     linkedCells: linked.size,
     currentNo: currentVersionNo ?? submission.versions.find((v) => v.document_version_id === currentEvent?.document_version_id)?.document_version_version_no,
     rejection: latest?.document_version_workflow_status === WORKFLOW.REJECTED ? (latestEvents.filter((e) => e.review_event_action === REVIEW_ACTION.REJECT).at(-1)?.review_event_review_comment ?? null) : null,
-    lastNotice: notice ? `${label(notice.notification_kind)} ${notice.notification_status === 'FAILED' ? '발송 실패' : formatDateTime(notice.notification_sent_at ?? notice.notification_scheduled_at)}` : '—',
+    lastNotice: notice ? `${inboxKindLabel(notice.notification_kind)} ${notice.notification_status === 'FAILED' ? '발송 실패' : formatDateTime(notice.notification_sent_at ?? notice.notification_scheduled_at)}` : '—',
   }
 }
 

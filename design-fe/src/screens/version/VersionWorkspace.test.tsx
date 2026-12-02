@@ -51,6 +51,16 @@ test('인식 결과는 인식률과 확인 필요 칸을 보이고, 목록을 �
   expect(cell('F4').getAttribute('aria-label')).toContain('확인 필요')
 })
 
+test('인식 결과는 확인할 칸이 없을 때 격자에 넓은 배치를 적용한다', async () => {
+  const server = installMockServer()
+  const recognition = api.recognition
+  vi.spyOn(api, 'recognition').mockImplementation(async (id) => ({ ...await recognition(id), issues: [] }))
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
+
+  const heading = await screen.findByRole('heading', { name: /^확인 필요 칸/ })
+  expect(heading.closest('.split')?.classList.contains('split-compact')).toBe(true)
+})
+
 test('격자는 읽기 전용이고 방향키로 셀을 옮긴다', async () => {
   const server = installMockServer()
   renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)

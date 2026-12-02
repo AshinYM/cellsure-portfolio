@@ -13,6 +13,7 @@
   --xl-head-ink: #444444;
   --xl-head-active: color-mix(in srgb, var(--xl-green) 16%, #ffffff);
   --xl-green: #107c41;
+  --xl-green-ink: #0b5e31;
   --xl-range: #e6e6e6;
   --xl-ink: #000000;
   --xl-bar: #f3f3f3;
@@ -64,15 +65,16 @@
 .grid-formula { flex: none; display: flex; align-items: stretch; min-height: 26px; border-bottom: 1px solid var(--xl-head-line); background: var(--xl-sheet); font: 10.5pt var(--xl-ui); }
 .namebox { flex: none; width: 96px; padding: 0 6px; border: 0; border-right: 1px solid var(--xl-head-line); background: var(--xl-sheet); color: var(--xl-ink); font: 400 10.5pt var(--xl-ui); }
 .namebox:focus-visible { outline: 2px solid var(--xl-green); outline-offset: -2px; }
-.namebox[aria-invalid='true'] { color: var(--gap); box-shadow: inset 0 -2px 0 var(--gap); }
+.namebox[aria-invalid='true'] { color: #a3482b; box-shadow: inset 0 -2px 0 #a3482b; }
 .fx { flex: none; display: grid; place-items: center; width: 32px; border-right: 1px solid var(--xl-gridline); color: var(--xl-head-ink); font: italic 400 11pt Cambria, Georgia, serif; }
 .formula { flex: 1; min-width: 0; display: flex; }
 .formula .reading { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; padding: 3px 8px; color: #262626; }
+.grid .muted { color: #525c56; }
 .formula .reading > span { max-width: 100%; overflow-wrap: anywhere; }
 .formula .reading b { color: var(--xl-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 .grid-meta-toggle { flex: none; padding: 0 10px; border: 0; border-left: 1px solid var(--xl-head-line); background: var(--xl-head); color: var(--xl-head-ink); font: 600 9.5pt var(--xl-ui); white-space: nowrap; cursor: pointer; }
 .grid-meta-toggle:hover { background: #eaeaea; color: var(--xl-ink); }
-.grid-meta-toggle[aria-pressed='true'] { background: var(--xl-head-active); color: var(--xl-green); }
+.grid-meta-toggle[aria-pressed='true'] { background: var(--xl-head-active); color: var(--xl-green-ink); }
 .grid-meta-toggle:focus-visible { outline: 2px solid var(--xl-green); outline-offset: -2px; }
 @media (max-width: 660px) {
   .grid-formula { flex-wrap: wrap; }
@@ -84,9 +86,9 @@
 /* 상태 표시줄: 왼쪽 ‘준비’, 오른쪽 평균·개수·합계 */
 .grid-status { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 22px; padding: 0 8px; border-top: 1px solid var(--xl-head-line); color: var(--xl-head-ink); font-size: 9pt; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .grid-status-stats { display: flex; gap: 16px; color: #262626; }
-/* 고른 칸의 열 문자·행 번호: 엑셀 초록을 옅게 깐 바탕에 초록 글자와 초록 줄 */
-.grid thead tr:first-child th.active { background: var(--xl-head-active); color: var(--xl-green); box-shadow: inset 0 -2px 0 var(--xl-green); }
-.grid tbody th.active { background: var(--xl-head-active); color: var(--xl-green); box-shadow: inset -2px 0 0 var(--xl-green); }
+/* 고른 칸의 열 문자·행 번호: 엑셀 초록을 옅게 깐 바탕에 고대비 초록 글자와 초록 줄 */
+.grid thead tr:first-child th.active { background: var(--xl-head-active); color: var(--xl-green-ink); box-shadow: inset 0 -2px 0 var(--xl-green); }
+.grid tbody th.active { background: var(--xl-head-active); color: var(--xl-green-ink); box-shadow: inset -2px 0 0 var(--xl-green); }
 .grid td.in-range { background-color: var(--xl-range); }
 .grid td.in-range[aria-selected='true'] { outline: 0; }
 .grid td.in-range.cursor { outline: 2px solid var(--xl-green); outline-offset: -2px; background-color: var(--xl-sheet); }
@@ -95,7 +97,7 @@
 .sheet-tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: inset 0 2px 0 var(--brand); }
 /* 엑셀 시트 탭: 회색 줄 위에 이름만, 지금 시트는 흰 바탕·초록 굵은 글자·아래 초록 줄 */
 .grid .sheet-tabs button { padding: 4px 14px; border-right: 1px solid var(--xl-head-line); color: var(--xl-head-ink); font: 400 10.5pt var(--xl-ui); }
-.grid .sheet-tabs button[aria-selected='true'] { background: var(--xl-sheet); color: var(--xl-green); font-weight: 700; box-shadow: inset 0 -2px 0 var(--xl-green); }
+.grid .sheet-tabs button[aria-selected='true'] { background: var(--xl-sheet); color: var(--xl-green-ink); font-weight: 700; box-shadow: inset 0 -2px 0 var(--xl-green); }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--fs-1); color: var(--muted); }
 .legend li { display: inline-flex; align-items: center; gap: 5px; }
 .legend-chip { display: inline-block; padding: 0 5px; border: 1px solid #d4d4d4; font: 600 11px/16px var(--xl-font); font-variant-numeric: tabular-nums; }

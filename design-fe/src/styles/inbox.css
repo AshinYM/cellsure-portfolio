@@ -16,10 +16,14 @@
 .inbox-bubble { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px var(--r-lg) var(--r-lg) var(--r-lg); background: var(--card); font-size: var(--fs-2); text-wrap: pretty; }
 .inbox-msg.unread .inbox-bubble { border-left: 3px solid var(--brand); font-weight: 600; }
 .inbox-msg .btn { justify-self: start; }
-.inbox-prompt { display: grid; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; }
-.inbox-prompt li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
-.inbox-prompt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-.inbox-prompt time { font-size: var(--fs-1); color: var(--muted); }
-.inbox-prompt p { margin: 0; }
+dialog.dialog.inbox-prompt-dialog { width: min(540px, calc(100vw - 32px)); border-top: 3px solid var(--brand); }
+.inbox-prompt-lead { margin: 0 0 12px; font-size: var(--fs-2); color: var(--ink-2); text-wrap: pretty; }
+.inbox-prompt { display: grid; gap: 10px; margin: 0 0 10px; padding: 0; list-style: none; }
+.inbox-prompt li { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: var(--r-md); background: var(--surface); }
+.inbox-prompt li[data-kind='REJECTED'] { border-left-color: var(--gap); }
+.inbox-prompt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.inbox-prompt-sender { font-size: var(--fs-1); color: var(--ink-2); }
+.inbox-prompt time { margin-left: auto; font-size: var(--fs-1); color: var(--muted); font-variant-numeric: tabular-nums; }
+.inbox-prompt p { margin: 0; color: var(--ink); text-wrap: pretty; }
 .inbox-prompt .btn { justify-self: start; }
 @media (max-width: 700px) { .inbox-split { grid-template-columns: 1fr; } }
