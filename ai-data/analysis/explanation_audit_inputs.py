@@ -484,13 +484,22 @@ def _load_history_docs(
     return list(docs.values())
 
 
-def load_audit_inputs(
+@dataclass(frozen=True)
+class AuditInputs:
+    """BE 로드 결과(손익표·소명 목록·사유 코드별 제외 건수)."""
+
+    monthly_pnl: list[MonthlyPnl]
+    explanations: list[ExplanationDoc]
+    excluded_counts: dict[str, int]
+
+
+def load_audit_inputs_with_stats(
     api: BeApiClient,
     *,
     cycle_id: str,
     year_month: str,
-) -> tuple[list[MonthlyPnl], list[ExplanationDoc]]:
-    """요청자 권한의 BE API로 회차 손익표와 소명(당월 + 직전 6개월 승인 이력)을 로드한다."""
+) -> AuditInputs:
+    """요청자 권한의 BE API로 회차 손익표·소명(당월 + 직전 6개월 승인 이력)과 사유별 제외 건수를 로드한다."""
     cycles = api.get("/cycles")
     target_cycle = next((c for c in cycles if str(c.get("collection_cycle_id")) == cycle_id), None)
     if target_cycle is None:
@@ -525,6 +534,18 @@ def load_audit_inputs(
     explanations.extend(_load_history_docs(
         api, cycles, cycle_id=cycle_id, lookback=lookback, accounts=accounts, org_names=org_names, skipped=skipped,
     ))
-    if skipped:
-        logger.info("소명 검증 입력에서 제외된 항목(사유별 건수): %s", dict(sorted(skipped.items())))
-    return list(pnl_by_key.values()), explanations
+    excluded = dict(sorted(skipped.items()))
+    if excluded:
+        logger.info("소명 검증 입력에서 제외된 항목(사유별 건수): %s", excluded)
+    return AuditInputs(monthly_pnl=list(pnl_by_key.values()), explanations=explanations, excluded_counts=excluded)
+
+
+def load_audit_inputs(
+    api: BeApiClient,
+    *,
+    cycle_id: str,
+    year_month: str,
+) -> tuple[list[MonthlyPnl], list[ExplanationDoc]]:
+    """요청자 권한의 BE API로 회차 손익표와 소명(당월 + 직전 6개월 승인 이력)을 로드한다."""
+    loaded = load_audit_inputs_with_stats(api, cycle_id=cycle_id, year_month=year_month)
+    return loaded.monthly_pnl, loaded.explanations

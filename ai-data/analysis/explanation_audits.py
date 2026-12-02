@@ -7,7 +7,8 @@
 
 공개 함수 `build_explanation_audits` 계약:
 - 정렬·범위: 응답 `items`는 대상 갭 절대액이 큰 순(동률은 `org_id`·`account_code`·`doc_id` 순)이며,
-  `included_statuses`에 이번 검증에 적용된 승인 상태 범위를 담는다(0건 응답의 원인 구분용).
+  `included_statuses`에 이번 검증에 적용된 승인 상태 범위를, `excluded_counts`에 입력 로더 단계에서 사유 코드별로
+  제외된 건수(0건 초과는 코드명 순, 없으면 `{}`)를 담는다(0건 응답의 원인 구분·"N건 중 M건 검증 제외" 안내용).
 - LLM 호출(예상, 재시도 제외): 소명 N건 × (라벨링 1 + 결함 판정 1, `enable_logic_defects=False`면 라벨링만)
   + 임베딩 0~1회. 첫 호출 전에 `check_dry_run`으로 `max_calls`와 비교하고, 부족하면 `LLMBudgetExceeded`로
   비용을 쓰기 전에 중단한다. `defect_llm_client`를 주면 결함 판정 호출은 그 클라이언트 예산으로 따로 점검한다.
@@ -26,7 +27,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import logging
 import re
 
@@ -76,10 +77,14 @@ class ExplanationAuditReport(BaseModel):
     status_counts: dict[ReconciliationStatus, StrictInt]
     # 이번 검증에 적용된 승인 상태 범위. 0건 응답이 "승인본만 봤다"인지 "소명이 없다"인지 구분하는 데 쓴다.
     included_statuses: tuple[ApprovalStatus, ...] = Field(min_length=1)
+    # 입력 로더 단계에서 사유 코드별로 제외된 항목 건수(예: DUPLICATE_ACCOUNT_GAP, REASON_WITHOUT_GAP).
+    excluded_counts: dict[NonEmpty, StrictInt] = Field(default_factory=dict)
     items: tuple[ExplanationAuditItem, ...]
 
     @model_validator(mode="after")
     def _check_consistency(self) -> "ExplanationAuditReport":
+        if any(count < 0 for count in self.excluded_counts.values()):
+            raise ValueError("excluded_counts의 건수는 0 이상이어야 합니다")
         if self.total_count != len(self.items):
             raise ValueError("total_count가 items 개수와 다릅니다")
         outside = [item.report.doc_id for item in self.items if item.report.approval_status not in self.included_statuses]
@@ -138,6 +143,25 @@ def _validate_options(
     if exclude_rejected:
         return frozenset({ApprovalStatus.APPROVED, ApprovalStatus.UNAPPROVED})
     return frozenset({ApprovalStatus.APPROVED, ApprovalStatus.UNAPPROVED, ApprovalStatus.REJECTED})
+
+
+def _normalize_excluded_counts(excluded_counts: Mapping[str, int] | None) -> dict[str, int]:
+    """입력 로더 제외 건수 사전을 검증·정규화한다(0건 항목 제외, 코드명 순 정렬)."""
+    if excluded_counts is None:
+        return {}
+    if not isinstance(excluded_counts, Mapping):
+        raise TypeError(f"excluded_counts는 Mapping 또는 None이어야 합니다: {type(excluded_counts).__name__}")
+    normalized: dict[str, int] = {}
+    for reason, count in excluded_counts.items():
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(f"excluded_counts의 사유 코드는 비어 있지 않은 문자열이어야 합니다: {reason!r}")
+        if isinstance(count, bool) or not isinstance(count, int):
+            raise TypeError(f"excluded_counts의 건수는 정수여야 합니다: {reason!r}={count!r}")
+        if count < 0:
+            raise ValueError(f"excluded_counts의 건수는 0 이상이어야 합니다: {reason!r}={count}")
+        if count > 0:
+            normalized[reason.strip()] = count
+    return dict(sorted(normalized.items()))
 
 
 def _month_cells(pnl: Sequence[MonthlyPnl], year_month: str) -> dict[tuple[str, str], MonthlyPnl]:
@@ -271,6 +295,7 @@ def _assemble_report(
     *,
     year_month: str,
     included_statuses: tuple[ApprovalStatus, ...],
+    excluded_counts: Mapping[str, int] | None = None,
 ) -> ExplanationAuditReport:
     """검증 결과를 갭 절대액 큰 순으로 정렬하고 건수 집계를 채워 응답으로 묶는다(0건도 같은 경로)."""
     ordered = sorted(
@@ -290,6 +315,7 @@ def _assemble_report(
         reclassified_count=sum(1 for item in ordered if item.report.audit.is_reclassified_to_structural),
         status_counts={status: counts.get(status, 0) for status in ReconciliationStatus},
         included_statuses=included_statuses,
+        excluded_counts=dict(excluded_counts or {}),
         items=tuple(ordered),
     )
 
@@ -337,6 +363,7 @@ def build_explanation_audits(
     defect_llm_client: LLMClient | None = None,
     defect_model: str | None = None,
     confirm_over_threshold: bool = False,
+    excluded_counts: Mapping[str, int] | None = None,
 ) -> ExplanationAuditReport:
     """회차(월)의 손익표와 소명 목록으로 소명 1건당 검증 결과 R'를 일괄 생성한다.
 
@@ -348,11 +375,12 @@ def build_explanation_audits(
         enable_logic_defects=enable_logic_defects, defect_model=defect_model,
         confirm_over_threshold=confirm_over_threshold,
     )
+    normalized_excluded = _normalize_excluded_counts(excluded_counts)
     included_statuses = tuple(status for status in ApprovalStatus if status in allowed_statuses)
     cells = _month_cells(monthly_pnl, year_month)
     target_docs = _select_target_docs(explanations, cells, year_month=year_month, allowed_statuses=allowed_statuses)
     if not target_docs:
-        return _assemble_report([], year_month=year_month, included_statuses=included_statuses)
+        return _assemble_report([], year_month=year_month, included_statuses=included_statuses, excluded_counts=normalized_excluded)
 
     to_embed = _plan_embedding_docs(target_docs, explanations, year_month=year_month) if use_embeddings else []
     _check_call_budget(
@@ -366,7 +394,7 @@ def build_explanation_audits(
         embeddings=_embed_docs(to_embed, llm_client), enable_logic_defects=enable_logic_defects,
         defect_llm_client=defect_llm_client, defect_model=defect_model,
     )
-    return _assemble_report(audited_items, year_month=year_month, included_statuses=included_statuses)
+    return _assemble_report(audited_items, year_month=year_month, included_statuses=included_statuses, excluded_counts=normalized_excluded)
 
 
 __all__ = [

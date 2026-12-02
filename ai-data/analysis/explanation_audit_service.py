@@ -25,10 +25,12 @@ from typing import Any
 from contracts import YEAR_MONTH_PATTERN, ApprovalStatus, ExplanationDoc
 from explanation_audit_inputs import (
     SHEET_TYPES,
+    AuditInputs,
     BeApiClient,
     CycleNotFound,
     MonthMismatch,
     load_audit_inputs,
+    load_audit_inputs_with_stats,
     map_be_approval_status,
 )
 from explanation_audits import build_explanation_audits
@@ -209,14 +211,14 @@ def _run_audit(
     config: _ServiceConfig,
 ) -> dict[str, Any]:
     """BE에서 입력을 읽고, 절대 상한 검사 후 새 LLM 클라이언트로 검증해 JSON 응답 객체를 만든다."""
-    monthly_pnl, explanations = load_audit_inputs(api, cycle_id=cycle_id, year_month=year_month)
-    target_count = _count_target_docs(explanations, year_month)
+    loaded = load_audit_inputs_with_stats(api, cycle_id=cycle_id, year_month=year_month)
+    target_count = _count_target_docs(loaded.explanations, year_month)
     if target_count > config.max_docs:
         raise _TooManyDocs(target_count, config.max_docs)
     primary_calls, defect_calls = _call_budgets(target_count)
     report = build_explanation_audits(
-        monthly_pnl,
-        explanations,
+        loaded.monthly_pnl,
+        loaded.explanations,
         config.primary_factory(primary_calls),  # 요청마다 새 LLMClient 생성(전역 공유 금지)
         year_month=year_month,
         include_unapproved=AUDIT_INCLUDE_UNAPPROVED,
@@ -227,6 +229,7 @@ def _run_audit(
         defect_llm_client=config.defect_factory(defect_calls),
         defect_model=config.defect_model,
         confirm_over_threshold=AUDIT_CONFIRM_OVER_THRESHOLD,
+        excluded_counts=loaded.excluded_counts,
     )
     return report.model_dump(mode="json")
 
@@ -398,12 +401,14 @@ __all__ = [
     "LLM_CALL_MARGIN",
     "SHEET_TYPES",
     "SOCKET_TIMEOUT_SECONDS",
+    "AuditInputs",
     "CycleNotFound",
     "MonthMismatch",
     "bind_address",
     "create_handler",
     "create_server",
     "load_audit_inputs",
+    "load_audit_inputs_with_stats",
     "main",
     "map_be_approval_status",
     "max_concurrent_audits",

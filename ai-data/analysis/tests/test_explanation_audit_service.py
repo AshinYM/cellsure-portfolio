@@ -1022,3 +1022,31 @@ def test_defect_model_propagates_to_defect_llm_call() -> None:
     assert status == 200
     assert data["total_count"] == 1
     assert captured_models == ["ax-default"]
+
+
+# ---------- 10. 응답 excluded_counts 노출 (B 후속 제안 반영) ----------
+
+
+def test_response_includes_empty_excluded_counts_when_nothing_skipped() -> None:
+    status, data = _run_server_call()
+    assert status == 200
+    assert data["excluded_counts"] == {}
+
+
+def test_response_includes_excluded_counts_for_duplicate_account_gaps() -> None:
+    routes = _base_be_routes()
+    routes[f"/gap-analysis?collection_cycle_id=10&period_month={YM}&comparison_basis=PLAN"] = _overview(
+        YM,
+        _gap_entry(gap_id=701, account="마케팅비", base="200000", curr="250000", row_id=11, cell_base=600, run=310, sheet=2),
+        _gap_entry(gap_id=702, account="마케팅비", base="100000", curr="90000", row_id=12, cell_base=610, run=310, sheet=2),
+        _gap_entry(gap_id=703, account="외주비", base="50000", curr="80000", row_id=13, cell_base=620, run=310, sheet=2),
+    )
+    routes[f"/gap-analysis/reasons?collection_cycle_id=10&period_month={YM}"] = [
+        _reason_view(reason_id=101, version_id=501, rev_id=901, text="지원금 5천만원 증가.", gap_ids=[701], ym=YM),
+        _reason_view(reason_id=103, version_id=501, rev_id=903, text="외주 용역 3천만원 증가.", gap_ids=[703], ym=YM),
+    ]
+
+    status, data = _run_server_call(routes=routes)
+    assert status == 200
+    assert data["total_count"] == 1
+    assert data["excluded_counts"] == {"DUPLICATE_ACCOUNT_GAP": 2, "REASON_WITHOUT_GAP": 1}

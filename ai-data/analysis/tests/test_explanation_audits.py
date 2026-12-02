@@ -667,3 +667,28 @@ def test_duplicate_past_month_pnl_row_is_rejected_before_any_llm_call() -> None:
         build_explanation_audits(pnl, docs, llm, year_month=YM, use_embeddings=False)
 
     assert llm.usage_summary().calls == 0
+
+
+# ---------- 10. excluded_counts 입력 검증·정규화 ----------
+
+
+def test_excluded_counts_normalized_and_invalid_rejected_before_llm_call() -> None:
+    pnl = [_make_pnl(org_id="ORG_A", org_name="조직A", account_code="OPEX_01", account_name="수선비")]
+    docs = [_make_doc(doc_id="DOC_1", text="설비 교체로 5천만원 증가.", org_id="ORG_A", org_name="조직A",
+                      account_code="OPEX_01")]
+    llm = _make_mock_llm([_slot_response(), _defect_response()])
+
+    result = build_explanation_audits(
+        pnl, docs, llm, year_month=YM, use_embeddings=False,
+        excluded_counts={"REASON_WITHOUT_GAP": 1, "DUPLICATE_ACCOUNT_GAP": 2, "ZERO_SKIP": 0},
+    )
+    assert list(result.excluded_counts.items()) == [("DUPLICATE_ACCOUNT_GAP", 2), ("REASON_WITHOUT_GAP", 1)]
+
+    llm_unused = _make_mock_llm([])
+    with pytest.raises(ValueError):
+        build_explanation_audits(pnl, docs, llm_unused, year_month=YM, excluded_counts={"BAD": -1})
+    with pytest.raises(TypeError):
+        build_explanation_audits(pnl, docs, llm_unused, year_month=YM, excluded_counts={"BAD": True})
+    with pytest.raises(TypeError):
+        build_explanation_audits(pnl, docs, llm_unused, year_month=YM, excluded_counts=["BAD"])  # type: ignore[arg-type]
+    assert llm_unused.usage_summary().calls == 0
