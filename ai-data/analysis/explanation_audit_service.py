@@ -1,11 +1,12 @@
-"""CELL-227 B안: BE 전용 월간 소명 검증(R') HTTP 입구 (`POST /explanation-audits`).
+"""CELL-227 B안: BE 전용 월간 분석 HTTP 입구(`POST /explanation-audits`, `POST /monthly-causes`).
 
 패키지 경계 규칙(`AGENTS.md` 4장 3번):
-- `reconcile/`·`audit/`·`openai`·`chromadb`를 직접 import하지 않고 `explanation_audits.build_explanation_audits`만 호출한다.
+- `reconcile/`·`audit/`·`openai`·`chromadb`를 직접 import하지 않고
+  `explanation_audits.build_explanation_audits`와 `monthly_causes.build_monthly_causes`만 호출한다.
 - 기본 바인딩은 루프백(`127.0.0.1:8088`)이며, 클러스터 배포에서만 환경변수로 주소를 연다.
 - 모든 요청은 `user_id` 대리 권한으로 BE를 조회해 `/me`가 활성 `PLANNER`인지 확인한 뒤 처리한다.
 - LLM 클라이언트는 요청마다 새로 생성하며(전역 공유 금지), 로그·오류 응답에 소명 원문·금액·비밀값을 남기지 않는다.
-- 동시에 처리하는 요청 수를 제한한다(기본 2). 가득 차면 대기시키지 않고 즉시 503(`EXPLANATION_AUDIT_BUSY`)이다.
+- 동시에 처리하는 요청 수를 제한한다(기본 2). 가득 차면 대기시키지 않고 즉시 503(`*_BUSY`)이다.
 
 BE 데이터 로드(원천·제외 사유)는 `explanation_audit_inputs.py`가 맡는다.
 """
@@ -31,10 +32,12 @@ from explanation_audit_inputs import (
     MonthMismatch,
     load_audit_inputs,
     load_audit_inputs_with_stats,
+    load_monthly_cause_inputs_with_stats,
     map_be_approval_status,
 )
 from explanation_audits import build_explanation_audits
 from llm_client import DEFAULT_LLM_MODEL, LLMClient
+from monthly_causes import build_monthly_causes
 from vector_store import UnapprovedReason
 
 logger = logging.getLogger(__name__)
@@ -62,6 +65,7 @@ DEFAULT_MAX_TARGET_DOCS: int = 30
 MAX_BODY_BYTES: int = 512
 SOCKET_TIMEOUT_SECONDS: int = 10
 AUDIT_PATH: str = "/explanation-audits"
+MONTHLY_CAUSES_PATH: str = "/monthly-causes"
 
 ENV_HOST: str = "CELLSURE_EXPLANATION_AUDIT_HOST"
 ENV_PORT: str = "CELLSURE_EXPLANATION_AUDIT_PORT"
@@ -234,6 +238,71 @@ def _run_audit(
     return report.model_dump(mode="json")
 
 
+def _causes_call_budget(target_count: int, *, use_embeddings: bool) -> int:
+    """월간 변동 원인 LLM 호출 상한(태깅 ceil(N/10) + 선택 임베딩 1 + 재시도 여유)."""
+    batches = (target_count + 9) // 10
+    embed_calls = 2 if use_embeddings and target_count > 0 else 0
+    return max(1, batches * 2 + embed_calls + LLM_CALL_MARGIN)
+
+
+def _run_monthly_causes(
+    api: BeApiClient,
+    *,
+    cycle_id: str,
+    year_month: str,
+    config: _ServiceConfig,
+) -> dict[str, Any]:
+    """당월 손익·소명을 읽고 상한 검사 후 월간 변동 원인 응답을 만든다."""
+    loaded = load_monthly_cause_inputs_with_stats(api, cycle_id=cycle_id, year_month=year_month)
+    target_count = sum(
+        1 for doc in loaded.explanations
+        if doc.metadata.year_month == year_month and doc.metadata.approval_status is not ApprovalStatus.REJECTED
+    )
+    if target_count > config.max_docs:
+        raise _TooManyDocs(target_count, config.max_docs)
+    budget = _causes_call_budget(target_count, use_embeddings=config.use_embeddings)
+    report = build_monthly_causes(
+        loaded.monthly_pnl,
+        loaded.explanations,
+        config.primary_factory(budget),  # 요청마다 새 LLMClient 생성(전역 공유 금지)
+        year_month=year_month,
+        use_embeddings=config.use_embeddings,
+    )
+    # 영업이익이 어떤 입력(승인 집계·승인 전 제출본 갭)으로 계산됐는지 알려 부분합을 화면이 구분하게 한다.
+    coverage = {**loaded.cell_sources, "excluded_counts": loaded.excluded_counts}
+    return {**report.model_dump(mode="json"), "input_coverage": coverage}
+
+
+@dataclass(frozen=True)
+class _RouteSpec:
+    label: str
+    busy_code: str
+    too_many_code: str
+    unavailable_code: str
+    runner: Callable[..., dict[str, Any]]
+    count_field: Callable[[Mapping[str, Any]], tuple[str, int]]
+
+
+_POST_ROUTES: dict[str, _RouteSpec] = {
+    AUDIT_PATH: _RouteSpec(
+        label="소명 검증",
+        busy_code="EXPLANATION_AUDIT_BUSY",
+        too_many_code="EXPLANATION_AUDIT_TOO_MANY_DOCS",
+        unavailable_code="EXPLANATION_AUDIT_UNAVAILABLE",
+        runner=_run_audit,
+        count_field=lambda data: ("items", int(data["total_count"])),
+    ),
+    MONTHLY_CAUSES_PATH: _RouteSpec(
+        label="월간 변동 원인",
+        busy_code="MONTHLY_CAUSES_BUSY",
+        too_many_code="MONTHLY_CAUSES_TOO_MANY_DOCS",
+        unavailable_code="MONTHLY_CAUSES_UNAVAILABLE",
+        runner=_run_monthly_causes,
+        count_field=lambda data: ("causes", len(data["causes"])),
+    ),
+}
+
+
 class _AuditHandler(BaseHTTPRequestHandler):
     timeout = SOCKET_TIMEOUT_SECONDS  # 본문을 보내지 않고 매달리는 연결이 스레드를 잡지 않게 한다
     config: _ServiceConfig
@@ -245,7 +314,8 @@ class _AuditHandler(BaseHTTPRequestHandler):
         self._respond(404, {"error": "NOT_FOUND"})
 
     def do_POST(self) -> None:
-        if self.path != AUDIT_PATH:
+        spec = _POST_ROUTES.get(self.path)
+        if spec is None:
             self._respond(404, {"error": "NOT_FOUND"})
             return
         try:
@@ -253,12 +323,12 @@ class _AuditHandler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError):
             self._respond(400, {"error": "INVALID_REQUEST"})
             return
-        self._handle_audit_post(user_id, cycle_id, year_month)
+        self._handle_route_post(spec, user_id, cycle_id, year_month)
 
-    def _handle_audit_post(self, user_id: str, cycle_id: str, year_month: str) -> None:
+    def _handle_route_post(self, spec: _RouteSpec, user_id: str, cycle_id: str, year_month: str) -> None:
         started = time.monotonic()
         try:
-            data = self._audit(user_id, cycle_id, year_month)
+            data = self._execute(spec, user_id, cycle_id, year_month)
         except _Forbidden:
             self._respond(403, {"error": "FORBIDDEN"})
         except CycleNotFound:
@@ -266,20 +336,21 @@ class _AuditHandler(BaseHTTPRequestHandler):
         except MonthMismatch:
             self._respond(400, {"error": "INVALID_REQUEST"})
         except _Busy:
-            logger.warning("소명 검증 동시 실행 한도 초과: cycle_id=%s year_month=%s", cycle_id, year_month)
-            self._respond(503, {"error": "EXPLANATION_AUDIT_BUSY"})
+            logger.warning("%s 동시 실행 한도 초과: cycle_id=%s year_month=%s", spec.label, cycle_id, year_month)
+            self._respond(503, {"error": spec.busy_code})
         except _TooManyDocs as exc:
             logger.warning(
-                "소명 검증 대상 건수 상한 초과: cycle_id=%s year_month=%s count=%d limit=%d",
-                cycle_id, year_month, exc.count, exc.limit,
+                "%s 대상 건수 상한 초과: cycle_id=%s year_month=%s count=%d limit=%d",
+                spec.label, cycle_id, year_month, exc.count, exc.limit,
             )
-            self._respond(503, {"error": "EXPLANATION_AUDIT_TOO_MANY_DOCS"})
+            self._respond(503, {"error": spec.too_many_code})
         except Exception as exc:  # noqa: BLE001 - 어떤 실패든 구조화된 응답을 돌려주고 원문 없이 타입만 남긴다
-            self._respond_failure(exc, cycle_id, year_month)
+            self._respond_failure(spec, exc, cycle_id, year_month)
         else:
+            metric, count = spec.count_field(data)
             logger.info(
-                "소명 검증 완료: cycle_id=%s year_month=%s items=%d elapsed=%.1fs",
-                cycle_id, year_month, data["total_count"], time.monotonic() - started,
+                "%s 완료: cycle_id=%s year_month=%s %s=%d elapsed=%.1fs",
+                spec.label, cycle_id, year_month, metric, count, time.monotonic() - started,
             )
             self._respond(200, data)
 
@@ -289,7 +360,7 @@ class _AuditHandler(BaseHTTPRequestHandler):
             raise ValueError("invalid body size")
         return self.rfile.read(size)
 
-    def _audit(self, user_id: str, cycle_id: str, year_month: str) -> dict[str, Any]:
+    def _execute(self, spec: _RouteSpec, user_id: str, cycle_id: str, year_month: str) -> dict[str, Any]:
         api = self.config.api_factory(user_id)
         identity = api.get("/me")["user"]
         if identity.get("app_user_role") != "PLANNER" or not identity.get("app_user_active"):
@@ -297,19 +368,19 @@ class _AuditHandler(BaseHTTPRequestHandler):
         if not self.config.slots.acquire(blocking=False):
             raise _Busy
         try:
-            return _run_audit(api, cycle_id=cycle_id, year_month=year_month, config=self.config)
+            return spec.runner(api, cycle_id=cycle_id, year_month=year_month, config=self.config)
         finally:
             self.config.slots.release()
 
-    def _respond_failure(self, exc: Exception, cycle_id: str, year_month: str) -> None:
+    def _respond_failure(self, spec: _RouteSpec, exc: Exception, cycle_id: str, year_month: str) -> None:
         if getattr(exc, "status", None) in (401, 403):  # BE가 위임한 사용자를 거부했다
             logger.warning("BE가 위임 사용자를 거부했습니다: cycle_id=%s", cycle_id)
             self._respond(403, {"error": "FORBIDDEN"})
             return
         logger.warning(
-            "소명 검증 처리 실패(%s): cycle_id=%s year_month=%s", type(exc).__name__, cycle_id, year_month,
+            "%s 처리 실패(%s): cycle_id=%s year_month=%s", spec.label, type(exc).__name__, cycle_id, year_month,
         )
-        self._respond(503, {"error": "EXPLANATION_AUDIT_UNAVAILABLE"})
+        self._respond(503, {"error": spec.unavailable_code})
 
     def _respond(self, status: int, data: Mapping[str, Any]) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -385,6 +456,7 @@ __all__ = [
     "AUDIT_ENABLE_LOGIC_DEFECTS",
     "AUDIT_EXCLUDE_REJECTED",
     "AUDIT_INCLUDE_UNAPPROVED",
+    "AUDIT_PATH",
     "AUDIT_UNAPPROVED_REASON",
     "DEFECT_LLM_MAX_TOKENS",
     "DEFECT_LLM_TIMEOUT_SECONDS",
@@ -399,6 +471,7 @@ __all__ = [
     "ENV_PORT",
     "ENV_USE_EMBEDDINGS",
     "LLM_CALL_MARGIN",
+    "MONTHLY_CAUSES_PATH",
     "SHEET_TYPES",
     "SOCKET_TIMEOUT_SECONDS",
     "AuditInputs",
@@ -409,6 +482,7 @@ __all__ = [
     "create_server",
     "load_audit_inputs",
     "load_audit_inputs_with_stats",
+    "load_monthly_cause_inputs_with_stats",
     "main",
     "map_be_approval_status",
     "max_concurrent_audits",

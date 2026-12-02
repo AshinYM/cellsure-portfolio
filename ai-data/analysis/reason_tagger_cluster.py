@@ -4,10 +4,12 @@ from __future__ import annotations
 import json
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
+import contextvars
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 from sklearn.cluster import AgglomerativeClustering
 
 from contracts import (
@@ -33,10 +35,33 @@ needs_followup=True를 반환한다. normalized_cause에는 원인을 특정할 
 followup_reason에 어떤 근거가 빠졌는지 적는다. needs_followup=False이면 followup_reason은 null이다.
 """.strip()
 
+SHORT_TITLE_PROMPT_LEN = 15
+# P1 평가가 사전등록한 TAGGING_SYSTEM_PROMPT 해시를 지키려고 위 프롬프트는 건드리지 않고, 월간 입구만 이 프롬프트를 쓴다.
+TITLED_TAGGING_SYSTEM_PROMPT = (
+    f"{TAGGING_SYSTEM_PROMPT}\n"
+    f"short_title에는 카드 제목용 짧은 명사구({SHORT_TITLE_PROMPT_LEN}자 이내, 마침표·숫자·조직명 제외)를 작성한다."
+)
+
 DEFAULT_DISTANCE_THRESHOLD = 0.45
 DEFAULT_MEAN_CENTER = False
 MIN_VECTOR_NORM = 1e-12
 MAX_COMMON_ORG_SHARE = Decimal("0.75")
+MAX_CAUSE_TITLE_LEN = SHORT_TITLE_PROMPT_LEN + 3  # 모델이 조금 넘겨 써도 자르지 않도록 3자 여유
+# 짧은 제목은 월간 입구(run_tagging_and_clustering)가 이 그릇을 열어 둘 때만 받는다. 요청마다 스레드별 컨텍스트라 섞이지 않는다.
+_SHORT_TITLES_SINK: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "_SHORT_TITLES_SINK", default=None,
+)
+
+
+class _TaggedItem(TaggingResult):
+    short_title: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_tagging_result(cls, value: Any) -> Any:
+        if isinstance(value, TaggingResult) and not isinstance(value, cls):
+            return value.model_dump()
+        return value
 
 
 class _TaggingBatch(BaseModel):
@@ -44,15 +69,36 @@ class _TaggingBatch(BaseModel):
     items: list[TaggingResult]
 
 
-def tag_explanations(
-    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int = 10,
-) -> list[TaggingResult]:
+class _TitledTaggingBatch(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    items: list[_TaggedItem]
+
+
+def _shorten_cause_title(text: str, max_len: int = MAX_CAUSE_TITLE_LEN) -> str:
+    """원인 카드 제목용으로 공백·마침표를 정리하고 길면 어절 경계에서 줄인다."""
+    cleaned = " ".join(text.split()).rstrip(".。·, ")
+    if len(cleaned) <= max_len:
+        return cleaned
+    limit = max_len - 1
+    cut = cleaned[:limit]
+    if " " in cut and cut.rfind(" ") >= limit // 2:
+        cut = cut[:cut.rfind(" ")]
+    return f"{cut.rstrip('.。·, ')}…"
+
+
+def _tag_batches(
+    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int, titled: bool,
+) -> tuple[list[TaggingResult], dict[str, str]]:
     if batch_size < 1:
         raise ValueError("batch_size는 1 이상이어야 합니다")
     if len({doc.doc_id for doc in docs}) != len(docs):
         raise ValueError("입력에 중복 doc_id가 있습니다")
 
+    batch_model, system_prompt = (
+        (_TitledTaggingBatch, TITLED_TAGGING_SYSTEM_PROMPT) if titled else (_TaggingBatch, TAGGING_SYSTEM_PROMPT)
+    )
     taggings: list[TaggingResult] = []
+    short_titles: dict[str, str] = {}
     for start in range(0, len(docs), batch_size):
         batch = docs[start:start + batch_size]
         temp_to_orig = {f"DOC_{idx:02d}": doc.doc_id for idx, doc in enumerate(batch, start=start + 1)}
@@ -64,14 +110,27 @@ def tag_explanations(
             }
             for temp_id, doc in zip(temp_to_orig, batch, strict=True)
         ], ensure_ascii=False)
-        response = llm_client.call_structured(prompt, _TaggingBatch, system_prompt=TAGGING_SYSTEM_PROMPT)
-        by_id = {tagging.doc_id: tagging for tagging in response.items}
+        response = llm_client.call_structured(prompt, batch_model, system_prompt=system_prompt)
+        by_id = {item.doc_id: item for item in response.items}
         if len(response.items) != len(batch) or by_id.keys() != set(temp_to_orig):
             raise ValueError("태깅 결과의 doc_id가 입력과 일대일로 일치해야 합니다")
-        taggings.extend(
-            by_id[temp_id].model_copy(update={"doc_id": orig_id})
-            for temp_id, orig_id in temp_to_orig.items()
-        )
+        for temp_id, orig_id in temp_to_orig.items():
+            item = by_id[temp_id]
+            taggings.append(TaggingResult.model_validate({**item.model_dump(exclude={"short_title"}), "doc_id": orig_id}))
+            title = _shorten_cause_title(getattr(item, "short_title", ""))
+            if title:
+                short_titles[orig_id] = title
+    return taggings, short_titles
+
+
+def tag_explanations(
+    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int = 10,
+) -> list[TaggingResult]:
+    """그릇(_SHORT_TITLES_SINK)이 열려 있을 때만 짧은 제목을 함께 받는다. 아니면 사전등록 프롬프트·스키마 그대로다."""
+    sink = _SHORT_TITLES_SINK.get()
+    taggings, short_titles = _tag_batches(docs, llm_client, batch_size=batch_size, titled=sink is not None)
+    if sink is not None:
+        sink.update(short_titles)
     return taggings
 
 
@@ -176,9 +235,29 @@ def _share(amount: int, count: int, order: int) -> int:
     return sign * (base + (1 if order < rest else 0))
 
 
+def _select_cause_title(
+    ranked: Sequence[tuple[ExplanationDoc, TaggingResult]], cause: str, short_titles: Mapping[str, str] | None,
+) -> str:
+    """짧은 제목을 받지 않은 호출은 기존 제목(원인 문장)을 유지한다. 받았으면 요약에 뽑힌 원인을 쓴 소명의 제목에서 고른다."""
+    if short_titles is None:
+        return cause.rstrip(".") or cause
+    org_names = {doc.metadata.org_name for doc, _ in ranked if doc.metadata.org_name}
+    candidates = [
+        _shorten_cause_title(short_titles.get(doc.doc_id, "")) for doc, tagging in ranked
+        if tagging.normalized_cause == cause
+    ]
+    # 제목의 숫자는 DB 값이 아니고 조직명은 카드 맥락에서 중복이라 프롬프트 요구를 코드로도 확인한다.
+    usable = [
+        title for title in candidates
+        if title and not any(ch.isdigit() for ch in title) and not any(name in title for name in org_names)
+    ]
+    return Counter(usable).most_common(1)[0][0] if usable else _shorten_cause_title(cause) or cause
+
+
 def _summarize_group(
     members: list[tuple[ExplanationDoc, TaggingResult]], org_parent_map: Mapping[str, str],
     org_names: Mapping[str, str], links: tuple[ClusterLink, ...],
+    short_titles: Mapping[str, str] | None = None,
 ) -> ClusterGroup:
     ranked = sorted(members, key=lambda pair: (-abs(pair[0].metadata.gap_amount), pair[0].doc_id))
     cell_amounts: dict[CellKey, int] = {}
@@ -205,7 +284,7 @@ def _summarize_group(
     return ClusterGroup(
         cluster_id="pending",
         scope=ClusterScope.ENTERPRISE_COMMON if is_common else ClusterScope.LOCAL_ISSUE,
-        title=cause.rstrip(".") or cause,
+        title=_select_cause_title(ranked, cause, short_titles),
         common_cause=cause,
         primary_tag=primary_tag,
         impact_nature=nature,
@@ -223,7 +302,7 @@ def _summarize_group(
 def cluster_reasons(
     docs: Sequence[ExplanationDoc], taggings: Sequence[TaggingResult], embeddings: Sequence[Sequence[float]],
     *, distance_threshold: float | None = DEFAULT_DISTANCE_THRESHOLD, org_parent_map: Mapping[str, str] | None = None,
-    mean_center: bool = DEFAULT_MEAN_CENTER,
+    mean_center: bool = DEFAULT_MEAN_CENTER, short_titles: Mapping[str, str] | None = None,
 ) -> list[ClusterGroup]:
     if not len(docs) == len(taggings) == len(embeddings):
         raise ValueError("문서, 태깅, 임베딩의 길이가 일치해야 합니다")
@@ -253,7 +332,10 @@ def cluster_reasons(
 
     org_names = {doc.metadata.org_id: doc.metadata.org_name for doc in docs}
     groups = [
-        _summarize_group([(docs[index], taggings[index]) for index in indices], org_parent_map or {}, org_names, links)
+        _summarize_group(
+            [(docs[index], taggings[index]) for index in indices],
+            org_parent_map or {}, org_names, links, short_titles=short_titles,
+        )
         for indices, links in zip(grouped_indices, _cluster_links(docs, grouped_indices), strict=True)
     ]
     groups.sort(key=lambda group: (group.scope is ClusterScope.LOCAL_ISSUE, -group.total_abs_gap, group.doc_ids[0]))
@@ -267,7 +349,12 @@ def run_tagging_and_clustering(
 ) -> tuple[list[TaggingResult], list[ClusterGroup]]:
     if len(docs) == 0:
         return [], []
-    taggings = tag_explanations(docs, llm_client)
+    short_titles: dict[str, str] = {}
+    token = _SHORT_TITLES_SINK.set(short_titles)
+    try:
+        taggings = tag_explanations(docs, llm_client)
+    finally:
+        _SHORT_TITLES_SINK.reset(token)
     if not use_embeddings:
         # 원-핫은 평균 중심화하면 다른 태그끼리 가까워질 수 있어 끈다. 태그 벡터는 저장소에 넣지 않는다.
         embeddings = tag_vectors(taggings)
@@ -279,6 +366,7 @@ def run_tagging_and_clustering(
             vector_store.upsert(docs, taggings, embeddings)
     groups = cluster_reasons(
         docs, taggings, embeddings,
-        distance_threshold=distance_threshold, org_parent_map=org_parent_map, mean_center=mean_center,
+        distance_threshold=distance_threshold, org_parent_map=org_parent_map,
+        mean_center=mean_center, short_titles=short_titles,
     )
     return taggings, groups

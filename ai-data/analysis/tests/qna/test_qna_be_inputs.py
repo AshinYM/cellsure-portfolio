@@ -545,6 +545,48 @@ def test_build_qna_request_skips_null_amounts_and_unmapped_grid_rows_fail_closed
     assert doc_accounts == ["판촉비"]
 
 
+def test_approved_reason_uses_plan_gap_not_previous_version_amount() -> None:
+    """승인본 소명 금액도 계획 대비 갭(/aggregates)을 쓴다. account_amounts.amount는 직전 승인본 대비 차액이라 쓰지 않는다."""
+    payload = _be_payload(include_data=True)
+    payload["gap_analysis_reasons"] = {
+        "success": True,
+        "data": [
+            {
+                **_MOCK_REASONS_RESPONSE["data"][0],
+                "account_amounts": [
+                    {"data_row_account_key": "판촉비", "amount": "-3000"},  # 직전 승인본 대비: 계획 대비(20,000)와 부호·크기 다름
+                    {"data_row_account_key": "상품매출", "amount": None},  # 첫 제출·계획 대비 전용 소명
+                ],
+            }
+        ],
+    }
+
+    _, kwargs = build_qna_request(payload, "2026년 9월 1사업부 판촉비 원인은?", [], "user-1")
+
+    gaps = {d.metadata.account_code: d.metadata.gap_amount for d in kwargs["explanations"]}
+    assert gaps == {"판촉비": 20_000, "상품매출": 120_000}
+    assert all(d.metadata.approval_status is ApprovalStatus.APPROVED for d in kwargs["explanations"])
+
+
+def test_approved_reason_without_plan_gap_is_excluded_even_with_amount() -> None:
+    """승인 집계에 계획 대비 갭이 없으면 account_amounts.amount가 있어도 그 승인본 소명은 제외한다(Fail-Closed)."""
+    payload = _be_payload(include_data=True)
+    payload["aggregates"] = {
+        **_MOCK_AGGREGATES_RESPONSE,
+        "data": {
+            **_MOCK_AGGREGATES_RESPONSE["data"],
+            "organization_values": [
+                v for v in _MOCK_AGGREGATES_RESPONSE["data"]["organization_values"] if v["account_key"] != "판촉비"
+            ],
+        },
+    }
+    # 기본 소명(7001)은 판촉비 amount "20000.00"을 그대로 갖는다.
+
+    _, kwargs = build_qna_request(payload, "2026년 9월 1사업부 판촉비 원인은?", [], "user-1")
+
+    assert kwargs["explanations"] == ()
+
+
 def test_build_qna_request_excludes_reason_when_latest_original_is_unsubmitted() -> None:
     """최신 ORIGINAL 개정이 미제출이면 본문·금액 개정 불일치를 막기 위해 그 소명 전체를 제외한다."""
     payload = _be_payload(include_data=True)
@@ -943,3 +985,60 @@ def test_plan_gap_with_mismatched_delta_is_excluded() -> None:
     payload["gap_analysis_plan"]["data"]["gaps"][0]["gap_cell_delta_value"] = "47600.00"
     ctx, _ = _verify(payload)
     assert ctx.include_unapproved is True
+
+
+def _two_pending_orgs_payload() -> dict[str, Any]:
+    """조직 101(버전 2002)과 102(버전 2005)가 함께 검토 대기인 회차."""
+    payload = _pending_be_payload()
+    payload["submissions"]["data"].append(_submissions((2005, "PENDING_REVIEW"), org_id=102)["data"][0])
+    overview = payload["gap_analysis_plan"]["data"]
+    overview["rows"].append({**overview["rows"][0], "data_row_id": 22, "organization_id": 102})
+    overview["cells"] += [
+        {**overview["cells"][0], "cell_value_id": 41, "data_row_id": 22, "cell_value_normalized_value": "10000"},
+        {**overview["cells"][1], "cell_value_id": 42, "data_row_id": 22, "cell_value_normalized_value": "15000"},
+    ]
+    overview["gaps"].append({"gap_cell_id": 6103, "baseline_cell_value_id": 41, "current_cell_value_id": 42})
+    payload["gap_analysis_reasons"]["data"].append({
+        "reason": {"gap_reason_id": 7005, "document_version_id": 2005, "app_user_id": 202},
+        "revisions": [{
+            "reason_revision_id": 8020, "gap_reason_id": 7005, "reason_revision_revision_no": 1,
+            "reason_revision_reason_kind": "ORIGINAL", "reason_revision_content": "2사업부 판촉비 500만원 증가",
+            "reason_revision_submitted_at": "2026-09-27T09:00:00Z",
+        }],
+        "account_amounts": [{"data_row_account_key": "판촉비", "amount": None}],
+    })
+    return payload
+
+
+def _pending_doc_ids(kwargs: dict[str, Any]) -> list[str]:
+    return sorted(d.doc_id for d in kwargs["explanations"] if d.metadata.approval_status is ApprovalStatus.UNAPPROVED)
+
+
+def test_without_target_version_all_pending_versions_open() -> None:
+    """대상 버전을 지정하지 않은 검증 요청(a2a 임시 2안)은 회차의 검토 대기 버전을 모두 연다."""
+    ctx, kwargs = _verify(_two_pending_orgs_payload())
+    assert ctx.include_unapproved is True
+    assert _pending_doc_ids(kwargs) == ["reason-7002-판촉비", "reason-7005-판촉비"]
+
+
+@pytest.mark.parametrize("target", ["2002", 2002])
+def test_target_version_opens_only_that_pending_version(target: Any) -> None:
+    """verify_document_version_id가 있으면 그 검토 대기 버전 하나만 연다(다른 조직의 검토 대기 소명·손익은 닫힘)."""
+    payload = _two_pending_orgs_payload()
+    payload["verify_document_version_id"] = target
+    ctx, kwargs = _verify(payload)
+    assert ctx.include_unapproved is True
+    assert _pending_doc_ids(kwargs) == ["reason-7002-판촉비"]
+    pending_rows = kwargs["version_pnl_map"]["cycle-12-2026-09-pending"]
+    assert {r.org_id for r in pending_rows} == {"101"}
+
+
+@pytest.mark.parametrize("target", ["3001", "9999", "", " ", True, 2002.0])
+def test_target_version_that_is_not_pending_opens_nothing(target: Any) -> None:
+    """지정한 값이 이 회차의 검토 대기 버전 id가 아니면(승인본·없는 버전·빈 값·잘못된 형식) 아무것도 열지 않는다(Fail-Closed)."""
+    payload = _two_pending_orgs_payload()
+    payload["verify_document_version_id"] = target
+    ctx, kwargs = _verify(payload)
+    assert ctx.include_unapproved is False
+    assert _pending_doc_ids(kwargs) == []
+    assert list(kwargs["version_pnl_map"]) == [ctx.base_version_id]
