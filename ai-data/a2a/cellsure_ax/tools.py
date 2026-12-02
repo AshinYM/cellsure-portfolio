@@ -117,6 +117,21 @@ def get_reasons(api: CellSureApi, document_version_id: str):
     return reasons
 
 
+def earlier_reasons(api: CellSureApi, document_version_id: str, max_versions: int = 3):
+    """같은 원장 계보에서 이 버전 앞 버전들의 소명(가까운 것부터, 소명이 있는 버전만 max_versions개까지).
+    재업로드한 버전에는 아직 소명이 없고 반려된 직전 버전에 있다. 화면 보완은 그 소명을 맥락·근거 원문으로 쓴다(QA-3, 12/2)."""
+    version = api.get(f"/versions/{document_version_id}/gaps")["version"]
+    lineage = api.get(f"/ledgers/{version['ledger_id']}/lineage")["versions"]
+    previous = {str(v["document_version_id"]): v.get("previous_document_version_id") for v in lineage}
+    found, current, steps = [], version.get("previous_document_version_id"), 0
+    while current and len(found) < max_versions and steps < 20:
+        reasons = get_reasons(api, str(current))
+        if reasons:
+            found.append({"document_version_id": str(current), "reasons": reasons})
+        current, steps = previous.get(str(current)), steps + 1
+    return found
+
+
 def get_review_history(api: CellSureApi, document_version_id: str):
     """한 버전의 검토 이력(제출·승인·반려와 반려 사유)."""
     events = api.get(f"/versions/{document_version_id}/review-history")["events"]

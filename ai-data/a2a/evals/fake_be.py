@@ -70,6 +70,9 @@ class FakeCellSure:
                      "gaps": [{"gap_cell_exceeds_threshold": True} for g in vs[-1]["gaps"]],
                      "notifications": [], "reasons": vs[-1].get("reasons", [])}]
         parts = path.strip("/").split("/")
+        if len(parts) == 3 and parts[0] == "ledgers" and parts[2] == "lineage":
+            return {"versions": [{"document_version_id": vid, "previous_document_version_id": self._previous(vid)}
+                                 for vid in self.versions]}
         if len(parts) == 3 and parts[0] == "versions":
             v = self.versions.get(parts[1])
             if v is None:
@@ -88,10 +91,19 @@ class FakeCellSure:
             return row
         raise ApiError(400, "EVAL_READ_ONLY", "평가 중에는 BE를 바꾸지 않습니다.")
 
-    @staticmethod
-    def _gaps(v):
+    def _previous(self, version_id):
+        """계보: 사례의 버전 순서가 업로드 순서다(앞 버전 = 바로 앞에 적힌 버전). previous로 따로 줄 수도 있다."""
+        ids = list(self.versions)
+        v = self.versions[str(version_id)]
+        if "previous" in v:
+            return v["previous"] and str(v["previous"])
+        i = ids.index(str(version_id))
+        return ids[i - 1] if i > 0 else None
+
+    def _gaps(self, v):
         return {"version": {"document_version_id": str(v["id"]), "ledger_id": str(v.get("ledger_id", "7001")),
-                            "document_version_workflow_status": v["status"]},
+                            "document_version_workflow_status": v["status"],
+                            "previous_document_version_id": self._previous(v["id"])},
                 "comparisons": [{"gap_comparison_id": i, "gap_comparison_comparison_kind": k}
                                 for k, i in COMPARISON_IDS.items()],
                 "gaps": [_gap(g) for g in v["gaps"]]}
