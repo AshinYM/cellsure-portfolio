@@ -57,6 +57,28 @@ export function deltaTone(value: string | null | undefined): 'up' | 'down' | 'fl
   return text.startsWith('+') ? 'up' : text.startsWith('−') ? 'down' : 'flat'
 }
 
+export type DeltaPolarity = 'revenue' | 'cost' | 'neutral'
+export type DeltaSentiment = 'good' | 'bad' | 'neutral'
+
+const COST_ACCOUNT = /비용|원가|수수료|임차료|상각비|급여|인건비|분석비|광고|선전|판촉|접대|운반|지급|경비|세금|공과|손실|감가|연구|개발비|유지|보수비|OpEx|CapEx/i
+const REVENUE_ACCOUNT = /매출|수익|이익|수입|기본료|통화료|전송료|가입비|로밍|임대료|가산금|재판매|제휴|신사업|VAS|BWA|MVNO|Biz|Data/i
+
+/** 계정 이름으로 재무 증감 성격(수익·비용·중립)을 분류한다(C-07). */
+export function accountPolarity(account: string | null | undefined): DeltaPolarity {
+  if (!account) return 'neutral'
+  if (COST_ACCOUNT.test(account)) return 'cost'
+  if (REVENUE_ACCOUNT.test(account)) return 'revenue'
+  return 'neutral'
+}
+
+/** 증감 값과 계정 성격으로 호악을 판정한다(수익↑ 좋음, 비용↑ 나쁨, 미지정 중립). */
+export function deltaSentiment(value: string | null | undefined, polarity: DeltaPolarity = 'neutral'): DeltaSentiment {
+  const tone = deltaTone(value)
+  if (tone === 'flat' || polarity === 'neutral') return 'neutral'
+  if (polarity === 'revenue') return tone === 'up' ? 'good' : 'bad'
+  return tone === 'up' ? 'bad' : 'good'
+}
+
 /** 0~1 비율 문자열을 백분율로. "0.96" → "96.0%" */
 export function formatRate(ratio: string | null | undefined): string {
   if (ratio == null || ratio === '' || Number.isNaN(Number(ratio))) return EMPTY
@@ -119,4 +141,14 @@ export function spokenAmount(text: string): string {
 
 export function formatDate(iso: string | null | undefined): string {
   return iso ? iso.slice(0, 10) : EMPTY
+}
+
+/** 한 덩어리로 읽어야 하는 말(‘계획 174,994,116’, ‘현재 반영’)은 화면 폭이 좁아도 띄어쓰기에서 줄을 바꾸지 않는다 */
+export function keepTogether(text: string): string {
+  return text.replace(/ /g, '\u00A0')
+}
+
+/** 덩어리들을 ‘ · ’로 잇는다. 줄은 덩어리 사이에서만 바뀐다. 빈 덩어리는 뺀다 */
+export function joinKept(parts: readonly string[]): string {
+  return parts.filter(Boolean).map(keepTogether).join(' · ')
 }

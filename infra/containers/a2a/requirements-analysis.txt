@@ -1,0 +1,9 @@
+# CELL-191: ai-data/analysis modules the run-worker QnA bridge imports (qna, contracts, llm_client).
+# Pinned to the versions the analysis tests pass with. chromadb is left out: the bridge runs without a vector store.
+numpy==2.4.6
+scipy==1.17.1
+scikit-learn==1.9.1
+holidays==0.109
+tiktoken==0.14.0
+pydantic-settings==2.16.3
+python-dotenv==1.2.4

@@ -14,14 +14,14 @@ const askBox = () => screen.findByRole<HTMLTextAreaElement>('textbox', { name: /
 test('분석 대화 탭은 ?view=chat 주소로 열리고 숫자 출처 안내가 한 줄 보인다', async () => {
   renderApp('/agent?view=chat', 'u-p1')
 
-  expect(await screen.findByRole('button', { name: '분석 대화', pressed: true })).toBeTruthy()
+  expect(await screen.findByRole('link', { name: '분석 대화', current: 'page' })).toBeTruthy()
   expect(await screen.findByText(/답에 쓰인 숫자는 DB 조회 결과이며, 확정은 사람이 합니다/)).toBeTruthy()
   expect(await screen.findByText('아직 한 질문이 없습니다')).toBeTruthy()
 })
 
-test('탭 단추로 분석 대화에 들어갈 수 있다', async () => {
+test('탭 링크로 분석 대화에 들어갈 수 있다', async () => {
   renderApp('/agent', 'u-a1')
-  fireEvent.click(await screen.findByRole('button', { name: '분석 대화' }))
+  fireEvent.click(await screen.findByRole('link', { name: '분석 대화' }))
   expect(await askBox()).toBeTruthy()
 })
 
@@ -103,4 +103,64 @@ test('질문을 보내지 못하면 오류를 보이고 입력은 남긴다', as
 
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('서버가 응답하지 않습니다'))
   expect((await askBox()).value).toBe('보낼 질문')
+})
+
+test('본문의 출처 칩을 누르면 우측 출처 근거 미리보기 패널이 열리고 닫을 수 있다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  renderApp('/agent?view=chat', 'u-p1')
+  fireEvent.change(await askBox(), { target: { value: '출처를 붙여 답해 줘' } })
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
+  await screen.findByText(/답을 만드는 중/)
+  await act(() => vi.advanceTimersByTimeAsync(4300))
+
+  const citeBtn = await screen.findByRole('button', { name: '출처 REF-01 근거 보기' })
+  fireEvent.click(citeBtn)
+
+  const drawer = await screen.findByRole('complementary', { name: '출처 근거 미리보기' })
+  expect(within(drawer).getByText(/출처 \[REF-01\]/)).toBeTruthy()
+  expect(within(drawer).getByText(/ORG-A · 지급수수료/)).toBeTruthy()
+
+  fireEvent.click(within(drawer).getByRole('button', { name: '근거 닫기' }))
+  expect(screen.queryByRole('complementary', { name: '출처 근거 미리보기' })).toBeNull()
+})
+
+test('대화가 비어 있을 때 추천 질문 칩을 누르면 질문 입력 칸에 채워진다', async () => {
+  renderApp('/agent?view=chat', 'u-p1')
+
+  const chip = await screen.findByRole('button', { name: /계획 대비 갭이 가장 큰 계정/ })
+  fireEvent.click(chip)
+
+  expect((await askBox()).value).toContain('계획 대비 갭이 가장 큰 계정')
+})
+
+test('인사이트 기존 QnA 주소에서도 같은 분석 대화 이름과 Agent 링크를 보인다', async () => {
+  renderApp('/insights?view=qna', 'u-p1')
+
+  const menu = await screen.findByRole('navigation', { name: '인사이트 메뉴' })
+  expect(within(menu).getByRole('link', { name: '분석 대화', current: 'page' })).toBeTruthy()
+  expect((await screen.findByRole('link', { name: /Agent 분석 대화로 열기/ })).getAttribute('href')).toBe('/agent?view=chat')
+})
+
+test('미승인본을 표시하고 버전 순번만 있으면 원장 ID로 사용하지 않는다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const read = api.agentRun
+  vi.spyOn(api, 'agentRun').mockImplementation(async (id) => ({
+    ...await read(id),
+    agent_run_status: 'SUCCEEDED',
+    agent_run_reply_text: '조회 결과 [1] [2].\n\n출처\n[1] 미승인본 · version 3\n[2] 승인본 · document_version_id: 72',
+  }))
+  renderApp('/agent?view=chat', 'u-p1')
+  fireEvent.change(await askBox(), { target: { value: '두 버전을 비교해 주세요' } })
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
+  await screen.findByText(/답을 만드는 중/)
+  await act(() => vi.advanceTimersByTimeAsync(4300))
+
+  fireEvent.click(await screen.findByRole('button', { name: '출처 1 근거 보기' }))
+  const evidence = () => within(screen.getByRole('complementary', { name: '출처 근거 미리보기' }))
+  expect(evidence().getByText('검토·제출본 기준')).toBeTruthy()
+  expect(evidence().getByRole('link').getAttribute('href')).toBe('/gap-analysis')
+
+  fireEvent.click(screen.getByRole('button', { name: '출처 2 근거 보기' }))
+  expect(evidence().getByText('승인본 기준')).toBeTruthy()
+  expect(evidence().getByRole('link').getAttribute('href')).toBe('/versions/72/gaps')
 })

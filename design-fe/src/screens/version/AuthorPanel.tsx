@@ -32,14 +32,14 @@ type SelectedGapsProps = { selected: GapEntry[]; inSheetCount: number; candidate
 /** 고른 갭 셀의 주소·계정·차이 금액. 고른 것이 없으면 고르는 방법을 안내한다. */
 function SelectedGaps({ selected, inSheetCount, candidateCount }: SelectedGapsProps) {
   if (selected.length === 0) {
-    return <p className="muted" style={{ marginBottom: 10 }}>{inSheetCount === 0 ? '이 시트에는 갭이 없습니다.' : '격자에서 갭 셀을 누르거나 끌어서 고르세요. Ctrl(⌘)을 누른 채 누르면 여러 칸을 따로 고를 수 있습니다.'}{candidateCount > inSheetCount && ' 없어진 줄은 위 갭 셀 목록에서 눌러 고릅니다.'}</p>
+    return <p className="muted" style={{ marginBottom: 10 }}>{inSheetCount === 0 ? '이 시트에는 갭이 없습니다.' : '격자에서 갭 셀을 누르거나 끌어서 고르세요. Ctrl(⌘)을 누른 채 누르면 여러 칸을 따로 고를 수 있습니다.'}{candidateCount > inSheetCount && ' 없어진 줄은 갭 셀 목록에서 고르세요.'}</p>
   }
   return (
     <dl className="kv" style={{ marginBottom: 10 }}>
       {selected.map((entry) => (
         <div key={entry.cellId} style={{ display: 'contents' }}>
           <dt><span className="mono">{entry.removed ? '삭제' : entry.address}</span> {entry.account}</dt>
-          <dd><Delta value={entry.planDelta ?? entry.estimateDelta} /></dd>
+          <dd><Delta value={entry.planDelta ?? entry.estimateDelta} account={entry.account} /></dd>
         </div>
       ))}
     </dl>
@@ -95,22 +95,41 @@ function Composer({ versionId, candidates, selection, onSelect, editing, onEndEd
 type ReviewRequestProps = { data: VersionData; entries: GapEntry[]; isNext: boolean; resubmit: boolean; onJump: Jump; onSelect: (next: Set<string>) => void; reload: () => void }
 
 /**
- * 검토 요청·재요청. 소명마다 최신 원문 개정을 싣는다. 재요청이면 고친 개정과 고치지 않은 기존 개정(직전 SUBMIT에 실은 것)이 함께 실린다.
+ * 검토 요청·재요청. 요청 직전에 서버에서 최신 소명 목록과 버전 정보를 다시 읽어 누락 409를 막는다(R2b-03).
+ * 소명이 한 칸도 없으면 버튼을 비활성화하고 미소명 칸 이동을 안내한다(ORG-05).
  * 기준 초과 갭에 소명이 다 붙지 않으면 서버가 409 REASON_INCOMPLETE로 거부한다(API-RS-04). 그때 빠진 칸을 보이고 첫 칸으로 옮겨 골라 둔다.
  */
 function ReviewRequest({ data, entries, isNext, resubmit, onJump, onSelect, reload }: ReviewRequestProps) {
-  const { recognition: { version }, reasons } = data
+  const { recognition: { version } } = data
   const submit = useAction()
   const notify = useToast()
+  const [sent, setSent] = useState(false)
   // 누락 갭 ID만 들고, 칸은 그릴 때 고른다. 소명을 붙여 다시 불러오면 목록에서 빠진다.
   const [missingIds, setMissingIds] = useState<ReadonlySet<string>>(new Set())
   const missing = entries.filter((e) => e.reasonIds.length === 0 && e.gapIds.some((id) => missingIds.has(id)))
+  const explainedCount = entries.filter((e) => e.reasonIds.length > 0).length
+  const unexplained = entries.filter((e) => e.reasonIds.length === 0)
+  const noReasonsYet = entries.length > 0 && explainedCount === 0
+  const jumpToUnexplained = () => {
+    const first = unexplained.find((entry) => !entry.removed)
+    if (first) {
+      onJump(first.sheetId, first.address)
+      onSelect(new Set([first.address]))
+      return
+    }
+    const removed = unexplained[0]
+    if (removed) onSelect(new Set([selectionKey(removed)]))
+  }
   const requestReview = () => submit.run(async () => {
     setMissingIds(new Set())
+    const [freshReasons, freshRecognition] = await Promise.all([
+      api.reasons(version.document_version_id),
+      api.recognition(version.document_version_id),
+    ])
     try {
       await api.requestReview(version.document_version_id, {
-        reason_revision_ids: latestOriginalRevisionIds(reasons),
-        document_version_row_version: version.document_version_row_version,
+        reason_revision_ids: latestOriginalRevisionIds(freshReasons),
+        document_version_row_version: freshRecognition.version.document_version_row_version,
       })
     } catch (error) {
       const ids = new Set(missingReasonGapIds(error))
@@ -124,18 +143,31 @@ function ReviewRequest({ data, entries, isNext, resubmit, onJump, onSelect, relo
       onSelect(new Set(found.filter((e) => e.removed || e.sheetId === (first?.sheetId ?? e.sheetId)).map(selectionKey)))
       throw new Error(`소명이 안 붙은 칸 ${cells}개가 있어 검토를 요청하지 못했습니다. 골라 둔 칸에 소명을 쓰고 다시 요청하세요.`)
     }
+    setSent(true)
     notify(resubmit ? '검토를 다시 요청했습니다. 같은 버전이 경영기획 검토 큐에 들어갑니다.' : '검토를 요청했습니다. 제출 현황에서 진행 상태를 볼 수 있습니다.')
     reload()
   })
   return (
-    <section className="section">
-      <h2>검토 요청</h2>
+    <section className="section inspector-sticky" aria-label="검토 요청">
+      <div className="sticky-head">
+        <h2>검토 요청</h2>
+        <span className={unexplained.length > 0 ? 'sticky-status warn' : 'sticky-status ok'}>
+          {unexplained.length > 0 ? `미소명 ${unexplained.length}칸 · 소명 ${explainedCount}/${entries.length}칸` : `소명 완료 ${explainedCount}/${entries.length}칸`}
+        </span>
+      </div>
       {submit.error && <p className="form-error" role="alert">{submit.error}</p>}
       {missing.length > 0 && <GapList label="소명이 안 붙은 칸" entries={missing} canPickRemoved onPick={(entry) => (entry.removed ? onSelect(new Set([selectionKey(entry)])) : onJump(entry.sheetId, entry.address))} />}
-      <button type="button" className={isNext ? 'btn primary' : 'btn'} disabled={submit.busy} onClick={requestReview}>
-        {submit.busy ? '요청하는 중…' : resubmit ? '검토 재요청' : '검토 요청'}
-      </button>
-      <p className="hint muted" style={{ marginTop: 6 }}>기준 초과 갭에 소명이 모두 붙어야 요청할 수 있습니다. 요청한 뒤에는 소명을 고칠 수 없습니다. 숫자는 여기서 고칠 수 없으니, 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.</p>
+      <div className="row-actions">
+        <button type="button" className={isNext ? 'btn primary' : 'btn'} disabled={submit.busy || sent || noReasonsYet} onClick={requestReview}>
+          {sent ? '제출 상태 갱신 중…' : submit.busy ? '요청하는 중…' : resubmit ? '검토 재요청' : '검토 요청'}
+        </button>
+        {unexplained.length > 0 && <button type="button" className="btn" onClick={jumpToUnexplained}>미소명 칸으로 이동</button>}
+      </div>
+      <p className="hint muted" style={{ marginTop: 6 }}>
+        {noReasonsYet
+          ? '미소명 칸에 소명을 연결한 뒤 요청하세요.'
+          : '기준 초과 갭에 소명이 모두 붙어야 요청할 수 있습니다. 요청한 뒤에는 소명을 고칠 수 없습니다. 숫자가 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.'}
+      </p>
     </section>
   )
 }
@@ -203,19 +235,19 @@ export function AuthorPanel({ data, entries, sheetId, select, highlight, onJump,
     <>
       {/* 반려 여부는 버전 상태로 가린다. 사유는 반려 사건이 있으면 붙인다. */}
       <RejectedBanner data={data} />
-      <section className="section">
-        <h2>갭 셀<small>누르면 격자에서 그 칸으로 갑니다</small></h2>
-        <GapList entries={entries} isSelected={(entry) => (entry.removed || entry.sheetId === sheetId) && selection.has(selectionKey(entry))} canPickRemoved={editable} onPick={pick} />
-      </section>
+      {/* 소명 작성과 검토 요청을 첫 화면 상단에 배치해 48개 갭 목록 아래에 묻히지 않게 한다(ORG-03). */}
+      {editable && <ReviewRequest data={data} entries={entries} isNext={entries.every((entry) => entry.reasonIds.length > 0)} resubmit={resubmit} onJump={onJump} onSelect={onSelect} reload={reload} />}
+      <StageNotice data={data} />
       {editable && <Composer key={editing?.view.reason.gap_reason_id ?? 'new'} versionId={version.document_version_id} candidates={entries.filter((e) => e.removed || e.sheetId === sheetId)} selection={selection} onSelect={onSelect} editing={editing} onEndEdit={() => setEditingAt(null)} reload={reload} />}
       <section className="section">
         <h2>소명 목록<small>누르면 연결된 셀이 강조됩니다</small></h2>
         <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
         {highlighted && !editing && <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => startEdit(highlighted)}>고른 소명 수정</button>}
       </section>
-      {/* 소명이 남았으면 주 동작은 소명 저장이고, 모든 갭에 소명이 붙으면 검토 요청이 주 동작이 된다. */}
-      {editable && <ReviewRequest data={data} entries={entries} isNext={entries.every((entry) => entry.reasonIds.length > 0)} resubmit={resubmit} onJump={onJump} onSelect={onSelect} reload={reload} />}
-      <StageNotice data={data} />
+      <section className="section">
+        <h2>갭 셀<small>누르면 격자에서 그 칸으로 갑니다</small></h2>
+        <GapList filterable entries={entries} isSelected={(entry) => (entry.removed || entry.sheetId === sheetId) && selection.has(selectionKey(entry))} canPickRemoved={editable} onPick={pick} />
+      </section>
     </>
   )
 }

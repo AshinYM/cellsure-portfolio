@@ -50,7 +50,7 @@ function DifferenceTable({ comparison, leftNo, rightNo }: { comparison: Comparis
       <div className="table-wrap">
         <table className="data">
           <thead>
-            <tr><th>계정</th><th>기간</th><th>구분</th><th className="num">v{leftNo}</th><th className="num">v{rightNo}</th><th className="num">차이</th><th>원본 셀</th></tr>
+            <tr><th>계정</th><th>기간</th><th>구분</th><th className="num">v{leftNo} (천원)</th><th className="num">v{rightNo} (천원)</th><th className="num">차이 (천원)</th><th>원본 셀</th></tr>
           </thead>
           <tbody>
             {visible.map(({ difference, cell, account: rowAccount, month: rowMonth }) => (
@@ -60,7 +60,7 @@ function DifferenceTable({ comparison, leftNo, rightNo }: { comparison: Comparis
                 <td>{label(cell.cell_value_value_type)}</td>
                 <td className="num">{cellText(difference.left_cell)}</td>
                 <td className="num">{cellText(difference.right_cell)}</td>
-                <td className="num strong"><Delta value={difference.delta} /></td>
+                <td className="num strong"><Delta value={difference.delta} account={rowAccount} /></td>
                 <td className="mono">v{leftNo} {difference.left_cell?.cell_value_source_cell ?? '—'} / v{rightNo} {difference.right_cell?.cell_value_source_cell ?? '—'}</td>
               </tr>
             ))}

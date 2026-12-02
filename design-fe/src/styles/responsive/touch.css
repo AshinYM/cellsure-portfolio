@@ -1,0 +1,16 @@
+/* 좁은 화면에서 중복되는 회차 표시는 본문에 둔다. */
+@media (max-width: 767px) {
+  .bar-end .chip { display: none; }
+  .bar-end { gap: 4px; min-width: 0; }
+  .guide-trigger { min-height: 44px; }
+  .userbtn { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .users-table th .btn { min-height: 44px; }
+  .month-controls .btn, .amount-period select, .home-section .btn, .dialog-actions .btn, .upload-layout button[type='submit'] { min-height: 44px; }
+  .month-controls .btn { width: 44px; }
+  .theme-switch button { width: 34px; height: 34px; }
+  .btn.primary, .btn.danger, .btn.tonal, button[type='submit'], .page-head .btn, .filters :is(select, input), .field :is(input:not([type='radio'], [type='checkbox'], [type='file']), select), .seg button, .tabs a, .sheet-tabs button { min-height: 44px; }
+  .filters .grow { margin-left: 0; }
+  .filters > label { flex: 1 1 140px; }
+  .filters > label :is(select, input) { width: 100%; }
+  table.data td.wrap { min-width: 150px; }
+}

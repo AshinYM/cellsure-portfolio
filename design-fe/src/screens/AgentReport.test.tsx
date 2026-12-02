@@ -22,17 +22,17 @@ const makeButton = (form: HTMLElement) => within(form).getByRole('button', { nam
 
 test('경영기획에게만 리포트 탭이 보인다', async () => {
   renderApp('/agent', 'u-p1')
-  expect(await screen.findByRole('button', { name: '리포트' })).toBeTruthy()
+  expect(await screen.findByRole('link', { name: '리포트' })).toBeTruthy()
   cleanup()
 
   renderApp('/agent', 'u-a1')
-  await screen.findByRole('button', { name: 'Agent에게 맡기기' })
-  expect(screen.queryByRole('button', { name: '리포트' })).toBeNull()
+  await screen.findByRole('link', { name: 'Agent에게 맡기기' })
+  expect(screen.queryByRole('link', { name: '리포트' })).toBeNull()
 })
 
 test('조직 담당자가 ?view=report로 들어와도 리포트 화면은 열리지 않는다', async () => {
   renderApp('/agent?view=report', 'u-a1')
-  expect(await screen.findByRole('button', { name: '확인할 제안' })).toBeTruthy()
+  expect(await screen.findByRole('link', { name: '확인할 제안' })).toBeTruthy()
   expect(screen.queryByRole('form', { name: '리포트 초안 만들기' })).toBeNull()
 })
 
@@ -122,4 +122,19 @@ test('요청을 보내지 못하면 이유를 알린다', async () => {
   fireEvent.click(makeButton(await screen.findByRole('form', { name: '리포트 초안 만들기' })))
 
   expect(await screen.findByText('서버가 응답하지 않습니다.')).toBeTruthy()
+})
+
+test('월간 리포트 초안 폼은 마감 회차가 뒤에 있어도 현재 열린 회차를 기본으로 고른다', async () => {
+  const server = renderApp('/agent?view=report')
+  const openCycle = server.db.cycles[0]
+  server.db.cycles = [
+    openCycle,
+    { ...openCycle, collection_cycle_id: 'cycle-closed-12', collection_cycle_collection_month: '2026-12-01', collection_cycle_status: 'CLOSED' },
+  ]
+  cleanup()
+  renderApp('/agent?view=report', 'u-p1', server)
+
+  const form = await screen.findByRole('form', { name: '리포트 초안 만들기' })
+  const targetSelect = within(form).getByRole<HTMLSelectElement>('combobox', { name: '대상 회차' })
+  expect(targetSelect.value).toBe(openCycle.collection_cycle_id)
 })

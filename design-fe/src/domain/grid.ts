@@ -1,5 +1,5 @@
 import type { Cell, DataRow, Grid, Sheet } from '../api/schema'
-import { label, RECOGNITION } from './codes'
+import { label } from './codes'
 import { formatAmount } from './format'
 
 /**
@@ -86,7 +86,7 @@ function visibleHeaders(headers: SheetLayout['header_rows'], visible: readonly b
 }
 
 function cellText(cell: Cell): string {
-  if (cell.cell_value_recognition_status === RECOGNITION.RECOGNIZED && cell.cell_value_normalized_value != null) {
+  if (cell.cell_value_normalized_value != null) {
     return formatAmount(cell.cell_value_normalized_value)
   }
   return cell.cell_value_raw_value ?? ''

@@ -1,0 +1,156 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import campus_db_registration as registration
+
+KEYS = {slot: f'SYN{index}' for index, slot in enumerate(registration.SLOTS, 1)}
+
+
+def write(directory, name, text):
+    path = Path(directory) / name
+    path.write_text(text, encoding='utf-8')
+    return path
+
+
+def keys_text(keys=KEYS):
+    return ''.join(f'\\set org_{slot} {value}\n' for slot, value in keys.items())
+
+
+class LoadInputsTest(unittest.TestCase):
+    def test_reads_five_keys_and_optional_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            write(directory, registration.KEYS_FILE, keys_text())
+            keys, names = registration.load_inputs(Path(directory))
+            self.assertEqual(keys, KEYS)
+            self.assertEqual(names, {})
+            write(directory, registration.NAMES_FILE, "\\set org_a_name '합성 영업'\n\\set org_c_name '합성 생산'\n")
+            self.assertEqual(registration.load_inputs(Path(directory))[1], {'a': '합성 영업', 'c': '합성 생산'})
+
+    def test_rejects_missing_duplicate_placeholder_or_malformed_keys_without_echoing_values(self):
+        cases = {
+            'missing': keys_text({slot: KEYS[slot] for slot in 'abcd'}),
+            'duplicate value': keys_text({**KEYS, 'e': KEYS['a']}),
+            'placeholder': keys_text({**KEYS, 'b': 'ORG-B'}),
+            'quoted': keys_text({**KEYS, 'c': "'SYN3'"}),
+            'extra line': keys_text() + 'SELECT 1;\n',
+        }
+        for label, text in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as directory:
+                write(directory, registration.KEYS_FILE, text)
+                with self.assertRaises(ValueError) as raised:
+                    registration.load_inputs(Path(directory))
+                self.assertNotIn('SYN', str(raised.exception))
+
+    def test_rejects_empty_or_unquoted_names(self):
+        for text in ("\\set org_a_name '  '\n", '\\set org_a_name 합성\n'):
+            with self.subTest(text), tempfile.TemporaryDirectory() as directory:
+                write(directory, registration.KEYS_FILE, keys_text())
+                write(directory, registration.NAMES_FILE, text)
+                with self.assertRaises(ValueError):
+                    registration.load_inputs(Path(directory))
+
+
+class ManifestTest(unittest.TestCase):
+    def test_check_job_is_read_only_and_reads_credentials_from_secrets(self):
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-check-1-1', 'check', KEYS)
+        pod = job['spec']['template']['spec']
+        self.assertNotIn('initContainers', pod)
+        self.assertNotIn('serviceAccountName', pod)
+        [check] = pod['containers']
+        script = check['command'][-1]
+        self.assertIn('default_transaction_read_only=on', script)
+        self.assertIn('BEGIN READ ONLY;', script)
+        refs = {item['name']: item['valueFrom']['secretKeyRef']['name'] for item in check['env'] if 'valueFrom' in item}
+        self.assertEqual(set(refs.values()), {'rds-credentials', 'cellsure-google-oauth'})
+        self.assertFalse(pod['automountServiceAccountToken'])
+        self.assertGreater(job['spec']['ttlSecondsAfterFinished'], 0)
+        subprocess.run(['sh', '-n', '-c', script], check=True)
+
+    def test_apply_job_backs_up_and_verifies_before_running_the_seed(self):
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS, {'a': '합성'},
+                                        '1-1', 'SELECT 1;', ('{}', '{}', '{}'))
+        pod = job['spec']['template']['spec']
+        self.assertEqual([item['name'] for item in pod['initContainers']], ['dump', 'upload'])
+        self.assertEqual([item['name'] for item in pod['containers']], ['apply'])
+        self.assertEqual(pod['serviceAccountName'], 's3-access')
+        dump, upload = (item['command'][-1] for item in pod['initContainers'])
+        self.assertIn('pg_restore --list', dump)
+        self.assertIn('--sse AES256', upload)
+        self.assertIn('head-object', upload)
+        apply = pod['containers'][0]
+        env = {item['name']: item.get('value') for item in apply['env']}
+        self.assertEqual(env['SEED_SQL'], 'SELECT 1;')
+        self.assertEqual(env['ORG_A_NAME'], '합성')
+        self.assertEqual(env['ORG_B_NAME'], '')
+        for item in (*pod['initContainers'], apply):
+            self.assertTrue(item['securityContext']['readOnlyRootFilesystem'])
+            subprocess.run(['sh', '-n', '-c', item['command'][-1]], check=True)
+
+    def test_unknown_mode_is_rejected(self):
+        with self.assertRaises(ValueError):
+            registration.job_manifest('g1-3', 'x', 'drop', KEYS)
+
+
+class DecisionTest(unittest.TestCase):
+    def result(self, **values):
+        return {**dict.fromkeys(registration.COUNTS, 0), 'planner': 1, **values}
+
+    def test_allows_empty_placeholder_and_rerun_states(self):
+        for state in ({}, {'orgs': 5, 'placeholders': 5}, {'orgs': 5, 'file_keys': 5}):
+            with self.subTest(state):
+                self.assertIsNone(registration.apply_blocker(self.result(**state)))
+
+    def test_blocks_other_keys_and_missing_planner(self):
+        self.assertIn('neither the file keys', registration.apply_blocker(self.result(orgs=5)))
+        self.assertIn('first planner', registration.apply_blocker(self.result(planner=0)))
+
+    def test_counts_parse_only_expected_rows(self):
+        output = '\n'.join(f'{key}|{index}' for index, key in enumerate(registration.COUNTS))
+        self.assertEqual(registration.counts(output)['targets'], 6)
+        with self.assertRaisesRegex(RuntimeError, 'Raw Job logs omitted'):
+            registration.counts('orgs|5\nERROR: secret detail')
+
+    def test_backup_evidence_requires_matching_sizes(self):
+        digest = 'a' * 64
+        lines = registration.backup_evidence(f'dump|10|{digest}', 'backup|db-backups/campus-registration-1-1.dump|10')
+        self.assertIn('10 bytes', lines[0])
+        with self.assertRaises(RuntimeError):
+            registration.backup_evidence(f'dump|10|{digest}', 'backup|db-backups/campus-registration-1-1.dump|9')
+
+
+class RunJobTest(unittest.TestCase):
+    def test_validates_before_create_and_maps_failure_marker_without_raw_logs(self):
+        def fake(*args, stage, **options):
+            if stage == 'Job':
+                raise RuntimeError('timed out')
+            if stage == 'Job status':
+                return '1'
+            if stage == 'Inspect failed Job':
+                return 'noise\nupload_failed' if 'upload' in args else 'dump|1|' + 'a' * 64
+            return ''
+
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS, {}, '1-1', '', ('', '', ''))
+        with patch.object(registration, 'checked', side_effect=fake) as command:
+            with self.assertRaisesRegex(RuntimeError, 'nothing was applied'):
+                registration.run_job('g1-3', job, ['dump', 'upload', 'apply'])
+        calls = command.call_args_list
+        self.assertIn('--dry-run=server', calls[0].args)
+        self.assertEqual(json.loads(calls[1].kwargs['input'])['metadata']['name'], 'cellsure-db-reg-apply-1-1')
+        self.assertFalse(any('delete' in call.args for call in calls))
+
+    def test_main_refuses_apply_without_confirmation(self):
+        env = {'GITHUB_REPOSITORY': registration.REPOSITORY, 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+               'GITHUB_REF': 'refs/heads/main', 'REGISTRATION_MODE': 'apply', 'REGISTRATION_CONFIRM': 'yes'}
+        with patch.dict(registration.os.environ, env, clear=True), patch.object(registration, 'checked') as command:
+            self.assertEqual(registration.main(), 1)
+        command.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
