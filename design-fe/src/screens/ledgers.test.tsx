@@ -65,22 +65,46 @@ test('주소에 원장이 없으면 승인본이 있는 첫 원장을 연다', a
   expect(server.db.ledgers.find((l) => l.ledger_id === select.value)?.current_review_event_id).not.toBeNull()
 })
 
-test('계보 상세는 비교 기준과 계획 기준선을 풀어 설명하고 내려받기·비교 단추 모양과 주 행동을 갖춘다', async () => {
+test('계보 상세는 정보 위계와 간결한 기준 설명, 내려받기·비교 단추 모양과 주 행동을 갖춘다', async () => {
   const server = installMockServer()
   renderApp('/ledgers/led-a', 'u-p1', server)
 
-  expect(await screen.findByText(/직전 승인 추정/)).toBeTruthy()
-  expect(screen.getByText(/연초 계획\(연초 승인본, 계획 대비 갭 비교\)/)).toBeTruthy()
+  const detail = await screen.findByRole('region', { name: 'v3 상세' })
+  expect(detail.textContent).toContain('재제출')
+  expect(detail.textContent).toContain('직전 승인 추정')
+  expect(detail.textContent).toContain('연초 승인 계획')
+  // 중첩 괄호 장문 설명을 제거한다.
+  expect(detail.textContent).not.toContain('연초 계획(연초 승인본, 계획 대비 갭 비교)')
   const download = screen.getByRole('button', { name: '원본 엑셀 내려받기' })
   expect(download.className).toBe('btn')
   expect(download.querySelector('svg')).not.toBeNull()
   const compareButton = screen.getByRole<HTMLButtonElement>('button', { name: '차이 표 보기' })
   expect(compareButton.disabled).toBe(true)
 
-  // 승인본 선택 시 '기준 버전으로 보기'가 주 행동이 된다.
+  // 승인본 선택 시 헤더에 현재 반영 표시와 함께 '기준 버전으로 보기'가 주 행동이 된다.
   fireEvent.click(screen.getByRole('button', { name: /^v1/ }))
+  const v1Detail = await screen.findByRole('region', { name: 'v1 상세' })
+  expect(v1Detail.textContent).toContain('현재 반영')
   const baselineLink = await screen.findByRole('link', { name: '기준 버전으로 보기' })
   expect(baselineLink.className).toContain('primary')
+})
+
+test('조직 담당자가 경영기획 승인본을 볼 때 승인자 미표시 대시 없이 승인 시각만 보여 준다', async () => {
+  const server = installMockServer()
+  renderApp('/ledgers/led-a', 'u-a1', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: /^v1/ }))
+  const detail = await screen.findByRole('region', { name: 'v1 상세' })
+  expect(detail.textContent).not.toContain('— ·')
+  expect(detail.textContent).toContain('현재 반영')
+})
+
+test('접근 가능한 원장이 없으면 빈 상태를 표시한다', async () => {
+  const server = installMockServer()
+  server.db.ledgers = []
+  renderApp('/ledgers', 'u-p1', server)
+
+  expect(await screen.findByRole('heading', { name: '볼 수 있는 원장이 없습니다' })).toBeTruthy()
 })
 
 test('두 버전 비교에서 차이 있는 행만 보기 필터와 차이 절댓값 정렬을 지원한다', async () => {

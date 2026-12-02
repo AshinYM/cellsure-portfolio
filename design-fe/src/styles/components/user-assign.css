@@ -1,32 +1,25 @@
-/* 사용자 권한 지정 단계형 상자. 칸은 모두 같은 크기로 맞물리게 1px 선만 두고 간격을 두지 않는다. */
+/* 사용자 권한 지정(UI-02) */
 dialog.assign-dialog { width: min(560px, calc(100vw - 32px)); }
-.assign-steps { display: grid; grid-template-columns: repeat(var(--steps, 4), minmax(0, 1fr)); margin: 0 0 14px; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--line); gap: 1px; }
-.assign-steps li { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 6px; background: var(--card); color: var(--muted); font-size: var(--fs-1); font-weight: 600; white-space: nowrap; }
-.assign-steps li .n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--surface-2); font-size: 11px; }
-.assign-steps li.done { color: var(--ink-2); }
-.assign-steps li[aria-current='step'] { background: var(--sage); color: var(--sage-ink); }
-.assign-steps li[aria-current='step'] .n { background: var(--brand); color: var(--card); }
+dialog.assign-dialog .dialog-head h2 { color: var(--sage-ink); background: var(--sage); padding: 6px 10px; border-radius: var(--r-md); }
+.assign-form { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
 dialog.assign-dialog .assign-heading { margin: 0 0 10px; font-size: var(--fs-2); font-weight: 650; outline: none; }
 dialog.assign-dialog .hint { margin: 0 0 10px; font-size: var(--fs-1); color: var(--muted); }
 dialog.assign-dialog .muted { margin: 10px 0 0; font-size: var(--fs-1); }
 .assign-grid { display: grid; gap: 1px; margin: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--line); max-height: min(46dvh, 360px); overflow-y: auto; }
 .assign-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.assign-grid.rows { grid-template-columns: minmax(0, 1fr); }
-.assign-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; }
-.assign-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.assign-org-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px; background: var(--card); }
+.assign-responsibility { display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; width: fit-content; }
+.assign-org-row .assign-responsibility { border: 0; border-radius: 0; }
+.assign-grid + .hint { margin: 8px 0 0; }
 .assign-cell { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; padding: 8px 12px; background: var(--card); color: var(--ink); font-size: var(--fs-2); cursor: pointer; min-width: 0; }
-b.assign-cell, dt.assign-cell, dd.assign-cell { cursor: default; font-weight: 600; }
-dd.assign-cell { font-weight: 400; }
 .assign-cell span { display: grid; gap: 2px; min-width: 0; }
 .assign-cell small { color: var(--muted); font-size: var(--fs-1); }
 .assign-cell input { flex: none; margin: 0; accent-color: var(--brand); }
 .assign-cell:has(input:checked) { background: var(--sage); color: var(--sage-ink); }
 .assign-cell:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: -2px; }
-.assign-cell.filler { cursor: default; }
 .assign-grid.roles .assign-cell { min-height: 72px; align-items: flex-start; }
 dialog.assign-dialog .row-actions { margin-top: 12px; }
 @media (max-width: 480px) {
-  .assign-steps li { gap: 4px; padding: 0 2px; }
   .assign-grid.roles { grid-template-columns: minmax(0, 1fr); }
   .assign-cell { min-height: 48px; padding: 8px 10px; }
 }

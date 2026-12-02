@@ -2,9 +2,36 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
-import { renderApp } from '../test/app'
+import { renderApp, versionId } from '../test/app'
 
 afterEach(() => vi.restoreAllMocks())
+
+test('갭 분석은 조직 제목 아래에 해당 조직의 계정·칸을 묶는다', async () => {
+  renderApp('/gap-analysis')
+
+  const table = await screen.findByRole('table', { name: '갭 목록' })
+  const group = within(table).getByRole('rowgroup', { name: /ORG-A/ })
+  expect(within(group).getAllByRole('button', { name: /^ORG-A/ }).length).toBeGreaterThan(0)
+  expect(within(group).queryByRole('button', { name: /^ORG-C/ })).toBeNull()
+})
+
+test('전사 집계는 조직별 누계를 원장 상세와 연결 합산보다 먼저 보인다', async () => {
+  renderApp('/aggregates')
+
+  const organizations = await screen.findByRole('table', { name: '조직별 누계' })
+  expect(within(organizations).getByRole('rowheader', { name: 'ORG-C' })).toBeTruthy()
+  const ledgerDetail = screen.getByRole('heading', { name: '원장별 누계' })
+  expect(organizations.compareDocumentPosition(ledgerDetail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('시나리오는 저장 전에 조직별 반영 여부를 확인할 수 있다', async () => {
+  renderApp('/scenarios')
+
+  const adopted = await screen.findByRole('table', { name: '조직별 반영 현황' })
+  expect(within(adopted).getByRole('columnheader', { name: '반영 승인 시각' })).toBeTruthy()
+  expect(within(adopted).getByRole('rowheader', { name: 'ORG-C' })).toBeTruthy()
+  expect(within(adopted).getAllByText('미반영').length).toBeGreaterThan(0)
+})
 
 test('갭 분석은 부제와 금액 단위 머리글을 보이고 미정 조회용 비교 드롭다운을 숨긴다', async () => {
   renderApp('/gap-analysis')
@@ -36,7 +63,7 @@ test('전사 집계는 승인 조직이 1곳뿐일 때 구성 막대를 접고 1
     expect(screen.getByText(/선택 원장 승인본.*Contingency 제외/)).toBeTruthy()
     expect(screen.getByText(/반영된 원장 1건은 최신 승인본/)).toBeTruthy()
     expect(screen.queryByText(/모든 원장이 최신 승인본으로 집계됐습니다/)).toBeNull()
-    expect(screen.getByText(/등록된 Contingency 조정이 없습니다/)).toBeTruthy()
+    expect(screen.getByText(/등록된 조정이 없습니다/)).toBeTruthy()
     const detail = screen.getByRole('button', { name: '전사 월별 상세' })
     expect(detail.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByText('월별 조직 구성')).toBeNull()
@@ -91,6 +118,19 @@ test('시나리오는 빈 목록에서 두 개 저장해야 비교할 수 있다
 
   expect(await screen.findByText(/두 개 이상 저장하면/)).toBeTruthy()
   expect(screen.getByLabelText('시나리오 이름').getAttribute('aria-label')).toBe('시나리오 이름')
+})
+
+test('전사 설정은 바로가기에서 갭 기준, 알림, 변경 이력으로 이동할 수 있다', async () => {
+  renderApp('/settings')
+
+  const navigation = await screen.findByRole('navigation', { name: '설정 바로가기' })
+  const links = within(navigation).getAllByRole('link')
+  expect(links.map((link) => link.textContent)).toEqual(['갭 기준', 'Ping 수신자와 리마인드', '변경 이력'])
+  expect(links.map((link) => document.querySelector(link.getAttribute('href')!))).toEqual([
+    screen.getByRole('region', { name: /^갭 기준/ }),
+    screen.getByRole('region', { name: /^Ping 수신자와 리마인드/ }),
+    screen.getByRole('region', { name: '변경 이력' }),
+  ])
 })
 
 test('설정은 전사 설정임을 제목·부제로 밝히고 Ping 저장 단추도 변경이 있을 때만 활성화하며 빈 변경 이력을 안내한다', async () => {
@@ -158,6 +198,38 @@ test('검증 결과는 개발 내부 코드·클래스명을 현업 표현으로
   expect(screen.getAllByText('15,210').length).toBeGreaterThanOrEqual(2)
 })
 
+test('검증 결과는 연결된 기록을 조직, 원장, 버전, 지표 순으로 보여준다', async () => {
+  const server = installMockServer()
+  const [metric] = server.db.metrics
+  server.db.metrics = [
+    { ...metric, metric_name: 'read_accuracy', measured_at: '2026-11-20T02:00:00Z' },
+    { ...metric, metric_name: 'recognition_rate', measured_at: '2026-11-18T02:00:00Z' },
+    { ...metric, metric_name: 'recognition_rate', measured_at: '2026-11-19T02:00:00Z' },
+    { ...metric, document_version_id: versionId(server, 'led-b', 1), dataset_id: '조직B 합성 세트' },
+    { ...metric, document_version_id: null, dataset_id: '미연결 합성 세트' },
+  ]
+  renderApp('/validation', 'u-p1', server)
+
+  const orgA = await screen.findByRole('region', { name: 'ORG-A' })
+  const ledger = within(orgA).getByRole('region', { name: 'ORG-A · 첨부1 · 2026' })
+  const version = within(ledger).getByRole('region', { name: '버전 v3' })
+  const rows = within(version).getAllByRole('rowheader')
+  expect(rows.map((row) => row.textContent)).toEqual(['인식률', '인식률', '판독 정확도'])
+  expect(rows[0].closest('tr')?.textContent).toContain('11-19 11:00')
+
+  expect(within(screen.getByRole('region', { name: 'ORG-B' })).getByText('조직B 합성 세트')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: '조직 미연결' })).getByText('미연결 합성 세트')).toBeTruthy()
+})
+
+test('검증 결과는 버전 연결을 조회할 수 없어도 측정값을 보여준다', async () => {
+  vi.spyOn(api, 'recognition').mockRejectedValueOnce(new Error('조회 실패'))
+  renderApp('/validation')
+
+  expect(await screen.findByText('일부 측정 기록의 조직·원장 연결 정보를 확인하지 못했습니다.')).toBeTruthy()
+  const files = screen.getByRole('region', { name: '조직 확인 필요' })
+  expect(within(files).getByRole('rowheader', { name: '인식률' })).toBeTruthy()
+})
+
 test('갭 분석은 실적 갭을 실적으로 표시하고, 기준월 드롭다운·열 정렬·소명 툴팁·사유 접기를 제공한다', async () => {
   const server = installMockServer()
   const originalGap = api.gapAnalysis
@@ -223,7 +295,7 @@ test('전사 집계는 Contingency 관리와 연결 합산의 월 상세·연도
 
   // Contingency 월 선택은 select(G1-M07), 툴팁 연결(G1-M06)
   expect(screen.getByLabelText('월').tagName).toBe('SELECT')
-  expect(screen.getByRole('button', { name: 'Contingency 설명 보기' })).toBeTruthy()
+  expect(screen.getByText(/전사 조정은 조직 승인 금액과 별도로 관리/)).toBeTruthy()
   // Contingency 표는 상태 머리글을 가진다(G1-H02)
   const contTable = screen.getByRole('table', { name: 'Contingency 항목' })
   expect(within(contTable).getByRole('columnheader', { name: '상태' })).toBeTruthy()

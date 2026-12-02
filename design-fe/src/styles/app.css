@@ -35,6 +35,7 @@
 @import './responsive/tables.css';
 @import './grid/frozen.css';
 @import './validation.css';
+@import './settings.css';
 @import './home/annual-pl.css';
 @import './versions/baseline.css';
 @import './inbox.css';

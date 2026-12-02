@@ -12,7 +12,9 @@ import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
 import { isResubmittable, RESUBMIT_TEXT } from '../domain/reviewStage'
 import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
-import { AccountSelect, accountsOf, ApprovedAmounts, defaultAccount, monthsOf } from './aggregateShared'
+import { AccountSelect, accountsOf, ApprovedAmounts, defaultAccount, monthsOf, scopeAggregate } from './aggregateShared'
+import { monthsThrough } from './AggregateTable'
+import { OrganizationTotals } from './OrganizationTotals'
 import { AnnualPl } from './AnnualPl'
 import { HomeOverview } from './HomeOverview'
 import { pendingBaselines, type PendingBaseline } from './pendingBaselines'
@@ -21,6 +23,8 @@ import { loadSubmissionRows } from './submissionRows'
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
 const PLAN_GAP_LIMIT = 5
 const REVIEW_PREVIEW_LIMIT = 3
+const MONTH_IN_KOREA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' })
+const currentMonth = () => `${MONTH_IN_KOREA.format(new Date())}-01`
 const isApproved = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED
 
 function useAmountMonth(months: string[], preferred: string, initial = '') {
@@ -50,9 +54,9 @@ function AmountMonth({ months, month, onChange }: { months: string[]; month: str
   )
 }
 
-function TopGaps({ gaps, submissions, month, back }: { gaps: Gap[]; submissions: Submission[]; month: string; back: Back }) {
+function TopGaps({ gaps, submissions, month, back, organizationId }: { gaps: Gap[]; submissions: Submission[]; month: string; back: Back; organizationId: string }) {
   const { orgName } = useSession()
-  const analysis = `/gap-analysis?kind=${GAP_KIND.PLAN}&month=${formatMonth(month)}`
+  const analysis = `/gap-analysis?kind=${GAP_KIND.PLAN}&month=${formatMonth(month)}${organizationId ? `&org=${encodeURIComponent(organizationId)}` : ''}`
   const topGaps = gaps.slice(0, PLAN_GAP_LIMIT)
   const magnitudes = topGaps.map((gap) => gap.plan?.delta == null ? NaN : Math.abs(Number(gap.plan.delta)))
   const sameUnit = new Set(topGaps.map((gap) => gap.unit)).size === 1
@@ -131,14 +135,40 @@ function ReviewQueue({ rows, baselines, back }: { rows: Row[]; baselines: Pendin
   )
 }
 
-function PlanningHome({ cycle }: { cycle: Cycle }) {
-  const session = useSession()
-  const [params] = useSearchParams()
-  const id = cycle.collection_cycle_id
+function usePlanningAmounts(id: string, gaps: Gap[]) {
+  const [params, setParams] = useSearchParams()
   const aggregate = useAsync(() => api.aggregates(id), [id])
   const [selected, setSelectedAccount] = useState('')
-  const accounts = accountsOf(aggregate.data?.values ?? [])
-  const account = accounts.includes(selected) ? selected : aggregate.data ? defaultAccount(aggregate.data) : ''
+  const organizations = [...new Set(aggregate.data?.used_versions.map(({ ledger }) => ledger.organization_id))]
+  const requestedOrganization = params.get('org') ?? ''
+  const organizationId = organizations.includes(requestedOrganization) ? requestedOrganization : ''
+  const scoped = aggregate.data && scopeAggregate(aggregate.data, organizationId)
+  const accounts = accountsOf(scoped?.values ?? [])
+  const account = accounts.includes(selected) ? selected : scoped ? defaultAccount(scoped) : ''
+  const setOrganization = (value: string) => setParams((previous) => {
+    const next = new URLSearchParams(previous)
+    if (value) next.set('org', value)
+    else next.delete('org')
+    return next
+  }, { replace: true })
+  const preferred = currentMonth()
+  const months = monthsOf([
+    { period_month: preferred },
+    ...(aggregate.data?.values ?? []).map(({ period_month }) => ({ period_month: `${formatMonth(period_month)}-01` })),
+    ...gaps.flatMap(({ periodStart }) => periodStart ? [{ period_month: `${formatMonth(periodStart)}-01` }] : []),
+  ])
+  const { month, defaultMonth, setSelected } = useAmountMonth(months, preferred, params.get('month') ?? '')
+  const [year, monthNumber] = formatMonth(month).split('-')
+  const query = new URLSearchParams()
+  if (month !== defaultMonth) query.set('month', formatMonth(month))
+  if (organizationId) query.set('org', organizationId)
+  const back = query.size ? { ...BACK, to: `/home?${query}` } : BACK
+  return { aggregate, scoped, organizations, organizationId, account, accounts, setSelectedAccount, setOrganization, month, months, setSelected, year, monthNumber, back }
+}
+
+function PlanningHome({ cycle }: { cycle: Cycle }) {
+  const session = useSession()
+  const id = cycle.collection_cycle_id
   const gaps = useAsync(async () => {
     const [overview, reasons] = await Promise.all([api.gapAnalysis({ collection_cycle_id: id, comparison_kind: GAP_KIND.PLAN }), api.gapAnalysisReasons(id)])
     return toGaps(overview, reasons).filter((gap) => gap.plan && gap.periodKind === 'MONTH' && gap.valueKind === 'AMOUNT')
@@ -146,16 +176,24 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
   const submissions = useAsync(() => loadSubmissionRows(id, session), [id])
   const baselines = useAsync(pendingBaselines, [])
   const pending = baselines.data ?? []
-  const preferred = cycle.collection_cycle_collection_month
-  const availableMonths = monthsOf([
-    ...(aggregate.data?.values ?? []).map(({ period_month }) => ({ period_month: `${formatMonth(period_month)}-01` })),
-    ...(gaps.data ?? []).flatMap(({ periodStart }) => periodStart ? [{ period_month: `${formatMonth(periodStart)}-01` }] : []),
-  ])
-  const months = availableMonths.length ? availableMonths : [preferred]
-  const { month, defaultMonth, setSelected } = useAmountMonth(months, preferred, params.get('month') ?? '')
-  const back = month === defaultMonth ? BACK : { ...BACK, to: `/home?month=${formatMonth(month)}` }
+  const { aggregate, scoped, organizations, organizationId, account, accounts, setSelectedAccount, setOrganization,
+    month, months, setSelected, year, monthNumber, back } = usePlanningAmounts(id, gaps.data ?? [])
   return (
     <div className="finance-home planning-home">
+      <div className="planning-period">
+        <AmountMonth months={months} month={month} onChange={setSelected} />
+        {organizations.length > 0 && <label className="amount-period">조회 조직
+          <select value={organizationId} onChange={(event) => setOrganization(event.target.value)}>
+            <option value="">전체 조직</option>
+            {organizations.map((organization) => <option key={organization} value={organization}>{session.orgName(organization)}</option>)}
+          </select>
+        </label>}
+        {!!accounts.length && <div className="amount-period"><AccountSelect accounts={accounts} value={account} onChange={setSelectedAccount} /></div>}
+      </div>
+      <div className="finance-overview">
+        <Async state={aggregate}>{(data) => <HomeOverview aggregate={scoped ?? data} account={account} month={month} />}</Async>
+      </div>
+      {scoped && <OrganizationTotals aggregate={scoped} account={account} months={monthsThrough(year, Number(monthNumber))} period="누계" />}
       <div className="finance-review">
         <Async state={submissions}>
           {(rows) => rows.length > 0 || pending.length > 0 ? <ReviewQueue rows={rows} baselines={pending} back={back} /> : <NoTargets />}
@@ -163,17 +201,12 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
         {baselines.error != null && <p className="muted" role="alert">연초 기준선 검토 대기를 불러오지 못했습니다. {errorMessage(baselines.error)}</p>}
         {submissions.data?.some((row) => row.comparisonUnavailable) && <p className="muted" role="alert">일부 제출의 갭 비교 결과는 제출 현황에서 다시 확인할 수 있습니다.</p>}
       </div>
-      <div className="planning-period">
-        <AmountMonth months={months} month={month} onChange={setSelected} />
-        {!!accounts.length && <div className="amount-period"><AccountSelect accounts={accounts} value={account} onChange={setSelectedAccount} /></div>}
-      </div>
-      <AnnualPl cycleId={id} year={cycle.collection_cycle_planning_year} />
-      <div className="finance-overview">
-        <Async state={aggregate}>{(data) => <HomeOverview aggregate={data} account={account} month={month} />}</Async>
-      </div>
+      {!organizationId && <AnnualPl cycleId={id} year={cycle.collection_cycle_planning_year} />}
       <div className="finance-analysis">
-        {aggregate.data && <ApprovedAmounts values={aggregate.data.values} month={month} title="계정별 전사 추정" />}
-        <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month))} submissions={submissions.data?.map(({ submission }) => submission) ?? []} month={month} back={back} />}</Async>
+        {scoped && <ApprovedAmounts values={scoped.values} month={month} title="선택 월 계정 상세" />}
+        <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month)
+          && (!organizationId || gap.organizationId === organizationId))} submissions={submissions.data?.map(({ submission }) => submission) ?? []}
+          month={month} back={back} organizationId={organizationId} />}</Async>
       </div>
     </div>
   )
@@ -203,11 +236,11 @@ function taskOf(row: Row): { text: ReactNode; to: string; link: string } {
     return {
       text: row.requested ? '검토를 요청했습니다. 경영기획의 판단을 기다립니다.' : '기준 초과 갭이 없어 바로 검토 큐에 들어갔습니다. 경영기획의 판단을 기다립니다.',
       to: version,
-      link: '버전 열기',
+      link: '갭·소명 보기',
     }
   }
-  if (isComparing(row)) return { text: row.comparisonUnavailable ? '갭 비교 결과를 불러오지 못했습니다.' : '갭 비교가 끝나면 소명 필요 여부를 확인할 수 있습니다.', to: version, link: '버전 열기' }
-  return { text: isApproved(row) ? '승인되어 전사 집계에 반영됐습니다.' : '지금 할 일이 없습니다.', to: version, link: '버전 열기' }
+  if (isComparing(row)) return { text: row.comparisonUnavailable ? '갭 비교 결과를 불러오지 못했습니다.' : '갭 비교가 끝나면 소명 필요 여부를 확인할 수 있습니다.', to: version, link: '갭·소명 보기' }
+  return { text: isApproved(row) ? '승인되어 전사 집계에 반영됐습니다.' : '지금 할 일이 없습니다.', to: version, link: '갭·소명 보기' }
 }
 
 function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) {
@@ -217,11 +250,11 @@ function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) 
     cell.cell_value_period_kind === 'MONTH' && cell.cell_value_value_kind === 'AMOUNT' && cell.cell_value_period_start
       ? [{ cell, period_month: cell.cell_value_period_start, row: rows.get(cell.data_row_id) }] : []
   ))
-  const months = monthsOf(amounts)
+  const months = monthsOf([...amounts, { period_month: preferred }])
   const { month, setSelected } = useAmountMonth(months, preferred)
   const [valueType, setValueType] = useState('')
   if (!amounts.length) return <Empty title="조회된 월별 금액이 없습니다" />
-  const monthEntries = amounts.filter((entry) => entry.period_month === month)
+  const monthEntries = amounts.filter((entry) => formatMonth(entry.period_month) === formatMonth(month))
   const valueTypes = [...new Set(monthEntries.map(({ cell }) => cell.cell_value_value_type).filter((type): type is string => Boolean(type)))]
   const activeType = valueType && valueTypes.includes(valueType) ? valueType : ''
   const visible = activeType ? monthEntries.filter(({ cell }) => cell.cell_value_value_type === activeType) : monthEntries
@@ -242,6 +275,7 @@ function SubmittedTable({ grid, preferred }: { grid: Grid; preferred: string }) 
           </div>
         )}
       </div>
+      {visible.length === 0 && <p className="amount-note">선택한 월의 제출 금액이 없습니다.</p>}
       <div className="table-wrap amount-table submitted-amount-table" tabIndex={0} role="region" aria-label="제출 파일의 월별 금액">
         <table className="data" aria-labelledby="home-submitted">
           <thead><tr><th scope="col">계정 · 원본 위치</th><th scope="col">구분</th><th scope="col" className="num">{singleUnit ? `금액 (${singleUnit})` : '금액'}</th></tr></thead>
@@ -297,7 +331,7 @@ function OrgHome({ rows, cycle }: { rows: Row[]; cycle: Cycle }) {
             if (closed) return <li key={key}>
               <b>{row.submission.ledger.ledger_name}</b>
               <span>{row.status}</span>
-              {row.latest && <Link className="btn" to={`/versions/${row.latest.document_version_id}/gaps`} state={{ back: BACK }}>버전 열기</Link>}
+              {row.latest && <Link className="btn" to={`/versions/${row.latest.document_version_id}/gaps`} state={{ back: BACK }}>갭·소명 보기</Link>}
             </li>
             const task = taskOf(row)
             const mine = needsMe(row, false)
@@ -324,7 +358,7 @@ function OrganizationHome({ cycle }: { cycle: Cycle }) {
   const state = useAsync(() => loadSubmissionRows(id, session), [id])
   return <div className="finance-home">
     <Async state={state}>{(rows) => rows.length
-      ? <><OrgHome rows={rows} cycle={cycle} /><SubmittedAmounts rows={rows} preferred={cycle.collection_cycle_collection_month} /></>
+      ? <><OrgHome rows={rows} cycle={cycle} /><SubmittedAmounts rows={rows} preferred={currentMonth()} /></>
       : <NoTargets />}</Async>
   </div>
 }
