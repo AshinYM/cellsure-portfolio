@@ -1,7 +1,6 @@
 import type { AggregateView } from '../api/endpoints'
 import { useSession } from '../app/session'
 import { formatAmount, formatMonth, spokenAmount } from '../domain/format'
-import { monthsWithAmounts } from './aggregateShared'
 import { compositionChart, type CompositionColumn } from './compositionChart'
 
 const PLOT_HEIGHT = 176
@@ -37,10 +36,10 @@ function Column({ column, index, y, slotOf, labelOf }: {
   </g>
 }
 
-/** 월별 조직 구성: 달마다 조직 승인분을 한 막대에 쌓는다. 조직마다 색이 다르고, 정확한 금액은 위 표와 막대 툴팁에 있다. */
-export function AggregateComposition({ aggregate, account }: { aggregate: AggregateView; account: string }) {
+/** 선택한 기간에 추정 값이 있는 달의 조직 승인분을 보여 준다. */
+export function AggregateComposition({ aggregate, account, months }: { aggregate: AggregateView; account: string; months: string[] }) {
   const { orgName } = useSession()
-  const chart = compositionChart(aggregate, account, monthsWithAmounts(aggregate.values, account), orgName)
+  const chart = compositionChart(aggregate, account, months, orgName)
   if (!chart.series.length) return <p className="hint muted">고른 계정에 조직 승인분이 없습니다.</p>
   const y = scale(chart.min, chart.max)
   const width = chart.columns.length * SLOT
@@ -67,6 +66,6 @@ export function AggregateComposition({ aggregate, account }: { aggregate: Aggreg
         </table>
       </div>
     </div>
-    <p className="hint muted chart-note">막대 아래 숫자는 그 달 조직 승인분 합계(천원, Contingency 제외)입니다. 조직별 금액은 막대에 마우스를 올리거나 위 표에서 봅니다.</p>
+    <p className="hint muted chart-note">막대 아래 숫자는 그 달 조직 승인 추정 합계(천원, Contingency 제외)입니다. 막대나 원장별 월별 상세에서 구성 금액을 확인합니다.</p>
   </div>
 }
