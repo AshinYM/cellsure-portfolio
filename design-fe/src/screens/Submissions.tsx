@@ -5,7 +5,7 @@ import { api } from '../api/endpoints'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Dialog, Empty, Guide, Page, SortHeader, TermTooltip, useAction, useToast, type SortDirection } from '../components/ui'
+import { Async, Banner, Dialog, Empty, Guide, Page, useAction, useToast } from '../components/ui'
 import { Progress, StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { label, WORKFLOW } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
@@ -238,9 +238,7 @@ export function Submissions() {
   return (
     <Page
       title="제출 현황"
-      purpose={isPlanning
-        ? <>조직별 제출·소명<TermTooltip term="소명" />·검토 단계를 확인하고 내 차례인 원장<TermTooltip term="원장" />을 바로 처리합니다.</>
-        : <>우리 조직의 이번 회차 제출·소명<TermTooltip term="소명" /> 단계를 확인하고 다음 할 일로 이동합니다.</>}
+      purpose={isPlanning ? '조직별 제출·소명·검토 단계를 확인하고 내 차례인 원장을 바로 처리합니다.' : '우리 조직의 이번 회차 제출·소명 단계를 확인하고 다음 할 일로 이동합니다.'}
       context={cycle && `${formatMonthLong(cycle.collection_cycle_collection_month)} 회차`}
       actions={cycle && <button type="button" className="btn" onClick={state.reload}>제출 현황 새로 고침</button>}
     >
@@ -276,7 +274,7 @@ export function Submissions() {
       </Async> : <Empty title={isPlanning ? '등록된 회차가 없습니다' : '조회할 수 있는 회차가 없습니다'} />}
       {pingTarget && (
         <Dialog title={`${pingTarget.organization}에 Ping을 보냅니다`} onClose={() => setPingTarget(null)} actions={<button type="button" className="btn primary" disabled={ping.busy} onClick={sendPing}>{ping.busy ? '보내는 중…' : 'Ping 보내기'}</button>}>
-          <p>{pingTarget.organization} 책임 정·부 가운데 Ping<TermTooltip term="Ping" /> 수신으로 설정된 사람에게 소명 요청 메일을 보냅니다.</p>
+          <p>{pingTarget.organization} 책임 정·부 가운데 Ping 수신으로 설정된 사람에게 소명 요청 메일을 보냅니다.</p>
           {ping.error && <p className="form-error" role="alert">{ping.error}</p>}
         </Dialog>
       )}
@@ -310,55 +308,14 @@ function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
   )
 }
 
-type SortKey = 'organization' | 'stage' | 'gaps'
-type SortState = { key: SortKey; direction: Exclude<SortDirection, null> } | null
-
-const STAGE_ORDER: Record<string, number> = {
-  [QUEUE_FILTER]: 0,
-  [REASON_FILTER]: 1,
-  반려: 2,
-  [COMPARING_FILTER]: 3,
-  [COMPARISON_UNAVAILABLE]: 4,
-  미제출: 5,
-  승인: 6,
-  대체됨: 7,
-}
-
-function sortSubmissionRows(rows: Row[], sort: SortState, isPlanning: boolean): Row[] {
-  if (!sort) return isPlanning ? rows.toSorted((a, b) => Number(needsMe(b, true)) - Number(needsMe(a, true))) : rows
-  const factor = sort.direction === 'asc' ? 1 : -1
-  return rows.toSorted((a, b) => {
-    if (sort.key === 'organization') return factor * a.organization.localeCompare(b.organization, 'ko')
-    if (sort.key === 'stage') {
-      const rankA = STAGE_ORDER[statusView(a).key] ?? 99
-      const rankB = STAGE_ORDER[statusView(b).key] ?? 99
-      return factor * (rankA - rankB || a.organization.localeCompare(b.organization, 'ko'))
-    }
-    return factor * ((a.linkedCells - b.linkedCells) || (a.gapCells - b.gapCells) || a.organization.localeCompare(b.organization, 'ko'))
-  })
-}
-
 function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning: boolean; onPing: (row: Row) => void }) {
-  const [sort, setSort] = useState<SortState>(null)
   if (rows.length === 0) return <Empty title="조건에 맞는 제출이 없습니다" />
-  const directionOf = (key: SortKey): SortDirection => (sort?.key === key ? sort.direction : null)
-  const toggleSort = (key: SortKey) => setSort((prev) => (
-    prev?.key !== key ? { key, direction: 'asc' } : prev.direction === 'asc' ? { key, direction: 'desc' } : null
-  ))
-  const orderedRows = sortSubmissionRows(rows, sort, isPlanning)
+  const orderedRows = isPlanning ? rows.toSorted((a, b) => Number(needsMe(b, true)) - Number(needsMe(a, true))) : rows
   return (
     <div className="table-wrap">
       <table className="data actions-last submission-table" aria-label="회차별 제출 현황">
         <thead>
-          <tr>
-            <SortHeader label="조직" direction={directionOf('organization')} onToggle={() => toggleSort('organization')} />
-            {isPlanning && <th scope="col">책임 정·부</th>}
-            <th scope="col">원장 · 최신 버전</th>
-            <SortHeader label="진행" direction={directionOf('stage')} onToggle={() => toggleSort('stage')} />
-            <SortHeader label="소명 연결 / 갭 셀" align="right" direction={directionOf('gaps')} onToggle={() => toggleSort('gaps')} />
-            <th scope="col">최근 알림</th>
-            <th scope="col">할 일</th>
-          </tr>
+          <tr><th>조직</th>{isPlanning && <th>책임 정·부</th>}<th>원장 · 최신 버전</th><th>진행</th><th className="num">소명 연결 / 갭 셀</th><th>최근 알림</th><th>할 일</th></tr>
         </thead>
         <tbody>
           {orderedRows.map((row) => (
