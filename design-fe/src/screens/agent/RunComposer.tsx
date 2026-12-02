@@ -38,7 +38,8 @@ interface Props {
 export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
   const { isPlanning, cycles } = useSession()
   const currentCycle = useCurrentCycle()
-  const kinds = runKindsFor(isPlanning)
+  // 숫자 질문(ASK)은 대화 탭의 RAG 대화에서 한다. 업무 요청은 Agent 협업을 시작하는 종류만 고른다.
+  const kinds: readonly AgentRunKind[] = runKindsFor(isPlanning).filter((value) => value !== 'ASK')
   const action = useAction()
   const [kind, setKind] = useState<AgentRunKind>(() => (parent && kinds.includes(followKind(parent)) ? followKind(parent) : kinds[0]))
   const [cycleId, setCycleId] = useState(() => parent?.collection_cycle_id ?? currentCycle?.collection_cycle_id ?? cycles.at(-1)?.collection_cycle_id ?? '')
@@ -106,7 +107,7 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
         </Field>
       )}
       <Field label="요청 내용" hint={`${message.length} / ${MESSAGE_MAX}자`} error={tooLong ? `${MESSAGE_MAX}자까지 쓸 수 있습니다.` : null}>
-        {(props) => <textarea {...props} rows={5} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="예: 지급수수료 갭의 원인을 수수료율 변경 중심으로 정리해 주세요" />}
+        {(props) => <textarea {...props} rows={2} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="예: 지급수수료 갭의 원인을 수수료율 변경 중심으로 정리해 주세요" />}
       </Field>
       {action.error && <p className="form-error" role="alert">{action.error}</p>}
       <div className="row-actions"><button type="submit" className="btn primary" disabled={!canSend}>{action.busy ? '보내는 중' : '요청 보내기'}</button></div>

@@ -19,6 +19,19 @@ test('분석 대화 탭은 ?view=chat 주소로 열리고 숫자 출처 안내�
   expect(await screen.findByText('아직 한 질문이 없습니다')).toBeTruthy()
 })
 
+test('대화 탭은 RAG 질문만 받고 업무 요청과 확인할 제안은 협업 현황에서 연다', async () => {
+  renderApp('/agent?view=chat', 'u-p1')
+  await askBox()
+  expect(screen.queryByRole('button', { name: '업무 요청' })).toBeNull()
+  expect(screen.queryByRole('form', { name: 'Agent에게 요청' })).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: /^확인할 제안/ }))
+  expect(await screen.findByRole('link', { name: '협업 현황', current: 'page' })).toBeTruthy()
+  expect(await screen.findByRole('complementary', { name: '확인할 제안' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '업무 요청' }))
+  expect(await screen.findByRole('form', { name: 'Agent에게 요청' })).toBeTruthy()
+})
+
 test('탭 링크로 분석 대화에 들어갈 수 있다', async () => {
   renderApp('/agent', 'u-a1')
   fireEvent.click(await screen.findByRole('link', { name: '대화' }))
@@ -133,21 +146,47 @@ test('질문을 보내지 못하면 오류를 보이고 입력은 남긴다', as
   expect((await askBox()).value).toBe('보낼 질문')
 })
 
-test('본문의 출처 칩을 누르면 우측 출처 근거 미리보기 패널이 열리고 닫을 수 있다', async () => {
+test('Agent 화면의 조회 근거 패널은 늘 열려 있고 출처 칩을 누르면 그 출처를 보인다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   renderApp('/agent?view=chat', 'u-p1')
+  const panel = await screen.findByRole('complementary', { name: '출처 근거 미리보기' })
+  expect(within(panel).getByText(/답의 출처를 누르면/)).toBeTruthy()
+  expect(within(panel).queryByRole('button', { name: '근거 닫기' })).toBeNull()
+
   fireEvent.change(await askBox(), { target: { value: '출처를 붙여 답해 줘' } })
   fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
   await screen.findByText(/답을 만드는 중/)
   await act(() => vi.advanceTimersByTimeAsync(4300))
+  fireEvent.click(await screen.findByRole('button', { name: '출처 REF-01 근거 보기' }))
 
-  const citeBtn = await screen.findByRole('button', { name: '출처 REF-01 근거 보기' })
-  fireEvent.click(citeBtn)
+  const drawer = screen.getByRole('complementary', { name: '출처 근거 미리보기' })
+  expect(within(drawer).getByText(/출처 \[REF-01\]/)).toBeTruthy()
+  expect(within(drawer).getAllByText(/ORG-A · 지급수수료/).length).toBeGreaterThan(0)
+})
+
+test('입력 칸에서 Enter를 누르면 보내고 Shift+Enter는 보내지 않는다', async () => {
+  const create = vi.spyOn(api, 'createAgentRun')
+  renderApp('/agent?view=chat', 'u-p1')
+  const box = await askBox()
+  fireEvent.change(box, { target: { value: '엔터로 보내기' } })
+  fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })
+  expect(create).not.toHaveBeenCalled()
+
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(create).toHaveBeenCalledWith({ agent_run_kind: 'ASK', message: '엔터로 보내기' }))
+})
+
+test('인사이트 분석 대화에서는 출처를 누를 때 근거를 열고 닫을 수 있다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  renderApp('/insights?view=qna', 'u-p1')
+  expect(screen.queryByRole('complementary', { name: '출처 근거 미리보기' })).toBeNull()
+  fireEvent.change(await askBox(), { target: { value: '출처를 붙여 답해 줘' } })
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
+  await screen.findByText(/답을 만드는 중/)
+  await act(() => vi.advanceTimersByTimeAsync(4300))
+  fireEvent.click(await screen.findByRole('button', { name: '출처 REF-01 근거 보기' }))
 
   const drawer = await screen.findByRole('complementary', { name: '출처 근거 미리보기' })
-  expect(within(drawer).getByText(/출처 \[REF-01\]/)).toBeTruthy()
-  expect(within(drawer).getByText(/ORG-A · 지급수수료/)).toBeTruthy()
-
   fireEvent.click(within(drawer).getByRole('button', { name: '근거 닫기' }))
   expect(screen.queryByRole('complementary', { name: '출처 근거 미리보기' })).toBeNull()
 })
