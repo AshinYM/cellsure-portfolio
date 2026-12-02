@@ -125,7 +125,7 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(api.user, "1361")
         be, message, history, user = analysis.calls["build"]
         self.assertEqual(set(be), {"organizations", "cycle", "aggregates", "grids", "gap_analysis_reasons"})
-        self.assertEqual(be["organizations"], {"data": [{"organization_id": "1343", "organization_name": "조직B"}]})
+        self.assertEqual(be["organizations"], [{"organization_id": "1343", "organization_name": "조직B"}])
         self.assertEqual(be["cycle"]["collection_cycle_id"], "788")   # 열린 회차 중 가장 늦은 것
         self.assertIn("/aggregates?collection_cycle_id=788", api.paths)
         self.assertIn("/gap-analysis/reasons?collection_cycle_id=788", api.paths)

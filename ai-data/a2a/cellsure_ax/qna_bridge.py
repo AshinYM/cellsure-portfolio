@@ -61,8 +61,7 @@ def collect(api, requested_cycle_id=None):
     parse_runs = sorted({str(u["review_event"]["parse_run_id"]) for u in aggregates.get("used_versions", [])
                          if u.get("review_event") and u["review_event"].get("parse_run_id")}, key=int)
     return {
-        # 분석 쪽 조직 목록 읽기는 BE 응답 봉투({"data": [...]})만 받는다(다른 키는 봉투가 없어도 된다). 봉투를 씌워 맞춘다
-        "organizations": {"data": api.get("/organizations")},
+        "organizations": api.get("/organizations"),   # 분석 쪽은 봉투가 있든 없든 받는다(#588 7d59ad6)
         "cycle": cycle,
         "aggregates": aggregates,
         "grids": [api.get(f"/parse-runs/{run_id}/grid") for run_id in parse_runs],
@@ -81,7 +80,11 @@ def load_analysis(env=os.environ):
 
 
 def gateway_llm(llm_client_module, max_tokens, env=os.environ):
-    """분석 LLMClient를 다른 Agent와 같은 Gateway 설정으로. 분석 쪽은 동기 클라이언트(OpenAI)를 쓴다."""
+    """분석 LLMClient를 다른 Agent와 같은 Gateway 설정으로. 분석 쪽은 동기 클라이언트(OpenAI)를 쓴다.
+
+    비용: 분석 가격표에 별칭(ax-default)이 없어 분석 쪽 추정 비용은 0이다. 그래서 분석 쪽 달러 상한은 걸리지 않고,
+    질문당 호출 상한(분석 LLMClient)과 Gateway 비용 한도(spend.py, 실제 모델 가격 기준)가 막는다.
+    """
     import openai
     url = llm.base_url(env)
     if env.get("AX_REQUIRE_GATEWAY", "").lower() == "true" and (not url or llm.DIRECT_HOST in url):
