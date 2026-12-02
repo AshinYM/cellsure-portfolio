@@ -1,8 +1,11 @@
 package com.g1_3.cellsure.domain.upload;
 
-import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,33 +13,35 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.test.web.servlet.MockMvc;
 
 import com.g1_3.cellsure.domain.parse.TestWorkbook;
-import com.g1_3.cellsure.domain.upload.dto.UploadCommand;
-import com.g1_3.cellsure.domain.upload.service.UploadService;
-import com.g1_3.cellsure.global.error.BusinessException;
-import com.g1_3.cellsure.global.error.ErrorCode;
+import com.g1_3.cellsure.global.auth.CellsureOidcUser;
 
 /**
  * FN-UP-05: 형식 오류로 막힌 업로드는 버전·파일·파싱 기록과 저장 원본을 하나도 남기지 않는다(CELL-155).
  * 업로드 트랜잭션이 실제로 되돌려지는지 보려고 테스트 트랜잭션으로 감싸지 않는다. 만든 행은 끝나면 지운다.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 class UploadBlockRollbackIntegrationTest {
-
-    @TempDir
-    Path uploads;
 
     static final String KEY = "IT-BLOCK-ROLLBACK";
 
@@ -44,7 +49,7 @@ class UploadBlockRollbackIntegrationTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    UploadService uploadService;
+    MockMvc mockMvc;
 
     @Value("${cellsure.storage.local-dir}")
     String storageDir;
@@ -94,7 +99,7 @@ class UploadBlockRollbackIntegrationTest {
     }
 
     @Test
-    void 형식_오류로_막힌_업로드는_버전_파일_파싱_기록과_저장_원본을_남기지_않는다() throws IOException {
+    void 형식_오류로_막힌_업로드는_오류_위치를_알리고_아무것도_적재하지_않는다() throws Exception {
         long storedBefore = storedFiles();
         // 코드표에 없는 팀코드(T99)는 차단 유형이다.
         byte[] blocked = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
@@ -105,10 +110,19 @@ class UploadBlockRollbackIntegrationTest {
                 .set(TestWorkbook.SALES, "I5", 500)
                 .bytes();
 
-        assertThatThrownBy(() -> uploadService.upload(uploader,
-                new UploadCommand("it-block.xlsx", write(uploads, blocked), ledger, template, "", null, null)))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED));
+        var file = new MockMultipartFile("file", "it-block.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", blocked);
+        Instant now = Instant.now();
+        var idToken = new OidcIdToken("token", now, now.plusSeconds(60), Map.of("sub", KEY));
+        var user = new CellsureOidcUser(uploader, List.of(), idToken, null);
+        mockMvc.perform(multipart("/api/v1/uploads").file(file).with(csrf())
+                        .with(authentication(new OAuth2AuthenticationToken(user, List.of(), "google")))
+                        .param("ledger_id", String.valueOf(ledger))
+                        .param("template_id", String.valueOf(template)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("UPLOAD_BLOCKED"))
+                .andExpect(jsonPath("$.error.details[?(@.sheet == '%s' && @.cell == 'F6' && @.issue_type == 'CODE_NOT_FOUND')].message",
+                        TestWorkbook.OPEX).isNotEmpty());
 
         assertThat(jdbc.queryForObject("select count(*) from document_versions where ledger_id = ?", Integer.class, ledger))
                 .isZero();
