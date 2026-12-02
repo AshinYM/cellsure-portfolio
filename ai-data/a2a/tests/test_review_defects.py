@@ -119,8 +119,8 @@ class OtherReviewTest(unittest.TestCase):
                 asyncio.run(server._run(task, {}))
         self.assertNotIn('1', server.live)
 
-    def test_소명_조회_실패를_소명_누락으로_바꾸지_않는다(self):
-        gaps = {'status': 'PENDING_REVIEW', 'gaps': [{'gap_cell_id': '1'}, {'gap_cell_id': '2'}]}
+    def test_기존_소명_조회_실패를_통과로_바꾸지_않는다(self):
+        gaps = {'status': 'PENDING_REVIEW', 'gaps': [{'gap_cell_id': '1'}]}
         with mock.patch.object(mcp_server.tools, 'get_gaps', return_value=gaps), \
              mock.patch.object(mcp_server.tools, 'get_reasons', side_effect=ApiError(503, 'UNAVAILABLE', '조회 실패')):
             result = mcp_server._check_reason_proposal(object(), '1', ['1'], '충분한 길이의 소명 본문')

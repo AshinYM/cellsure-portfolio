@@ -70,6 +70,45 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(out["agent_proposal_ids"], [])
         self.assertIn("점검", out["reply_text"])
 
+    def test_첫_초안이_제안없이_끝나면_제안_또는_질문을_한번_더_요청한다(self):
+        trace = proposal_trace("propose_reason_submission", {"document_version_id": "5001"}, 41)
+        engine = mock.AsyncMock(side_effect=[
+            {"answer": "상태: 제안함(pending_id=없음)\n질문: 없음", "trace": []},
+            {"answer": "초안을 작성했습니다.", "trace": trace},
+        ])
+        out = run_with(engine, req("DRAFT_REASON", document_version_id="5001"))
+        self.assertEqual(engine.await_count, 2)
+        self.assertEqual(out["agent_proposal_ids"], [41])
+        self.assertTrue(out["reply_text"].startswith("상태: 제안함(pending_id=41)"))
+
+    def test_두번_모두_제안이_없으면_실제_상태를_표시한다(self):
+        engine = FakeEngine("상태: 제안함(pending_id=없음)\n질문: 없음\n초안: 임시 초안")
+        out = run_with(engine, req("DRAFT_REASON", document_version_id="5001"))
+        self.assertEqual(len(engine.calls), 2)
+        self.assertEqual(out["agent_proposal_ids"], [])
+        self.assertIn("상태: 제안 미생성", out["reply_text"])
+        self.assertNotIn("제안함", out["reply_text"])
+        self.assertIn("임시 초안", out["reply_text"])
+
+    def test_마크다운으로_꾸민_거짓_상태도_실제_상태로_교체한다(self):
+        engine = FakeEngine("**상태:** 제안함(pending_id=없음)\n질문: 없음\n초안: 임시 초안")
+        out = run_with(engine, req("DRAFT_REASON", document_version_id="5001"))
+        self.assertIn("상태: 제안 미생성", out["reply_text"])
+        self.assertNotIn("제안함", out["reply_text"])
+
+    def test_정보가_필요하거나_제안_호출의_결과가_불명확하면_다시_호출하지_않는다(self):
+        cases = [
+            FakeEngine("상태: 정보 필요\n질문: 어떤 원인인가요?"),
+            FakeEngine("상태: 제안함(pending_id=없음)", [
+                {"tool": "propose_reason_submission", "args": {}, "result": "서버 응답 없음"},
+            ]),
+        ]
+        for engine in cases:
+            with self.subTest(answer=engine.answer):
+                out = run_with(engine, req("DRAFT_REASON", document_version_id="5001"))
+                self.assertEqual(len(engine.calls), 1)
+                self.assertNotIn("제안함", out["reply_text"])
+
     def test_근거_인용은_담당자_말과_이전_소명_이전_대화에서만_인정한다(self):
         fake = FakeEngine()
         history = [("원인은 A사 계약 이연이다", "초안 …")]

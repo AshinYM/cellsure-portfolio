@@ -60,10 +60,10 @@ class NotifyFixture(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def call(self, **over):
+    def call(self, *, meta=None, **over):
         async def go():
             async with Client(notify_mcp.server) as c:
-                r = await c.call_tool("notify_person", {**NOTICE, **over})
+                r = await c.call_tool("notify_person", {**NOTICE, **over}, meta=meta)
                 return json.loads(r.content[0].text)
         return asyncio.run(go())
 
@@ -105,6 +105,15 @@ class NotifyMcpTest(NotifyFixture):
         # 같은 원장의 새 버전: 제목이 같아도 링크가 다르면 다른 알림이다(CELL-205 중계에서 새 버전 Ping이 빠졌다)
         self.assertEqual(self.call(link_path="/cycles/789")["status"], "QUEUED")
         self.assertEqual(len(self.outbox.read_text().splitlines()), 3)
+
+    def test_같은_버전의_두_반려_알림은_둘_다_보내고_같은_사건의_재시도만_중복이다(self):
+        args = {"kind": "REASON_REJECTED", "link_path": "/versions/5101"}
+        first = self.call(**args, meta={"cellsure/notification_id": "11"})
+        second = self.call(**args, meta={"cellsure/notification_id": "12"})
+        retry = self.call(**args, title="반려 안내", meta={"cellsure/notification_id": "12"})
+
+        self.assertEqual([first["status"], second["status"], retry["status"]], ["QUEUED", "QUEUED", "DUPLICATE"])
+        self.assertEqual(len(self.outbox.read_text().splitlines()), 2)
 
     def test_재시작해도_중복을_기억한다(self):
         """C2: 중복 기록이 메모리가 아니라 저장소에 있다. 프로세스가 다시 떠도 같은 알림을 또 보내지 않는다."""
