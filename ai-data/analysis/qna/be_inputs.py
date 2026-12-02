@@ -498,12 +498,9 @@ def _build_single_reason_doc(
     sheet_type = _resolve_sheet_type(org_id, account_key, grid_by_org_account, grid_by_account)
     if sheet_type is None:
         return None
-    raw_amt = acc.get("amount")
-    if approval_status is ApprovalStatus.APPROVED and raw_amt is not None:
-        gap_amount = parse_krw_thousand_amount(raw_amt)
-    else:
-        # 검토 대기 소명은 account_amounts.amount(직전 승인본 대비)가 아니라 /gap-analysis 계획 대비 갭과 대사한다.
-        gap_amount = gap_lookups.get(approval_status, {}).get((org_id, cycle_year_month, account_key))
+    # 소명 금액은 계획 대비 갭(승인본 /aggregates, 검토 대기 /gap-analysis)이다.
+    # account_amounts.amount는 직전 승인본 대비 차액이라 부호·크기가 달라 쓰지 않는다.
+    gap_amount = gap_lookups.get(approval_status, {}).get((org_id, cycle_year_month, account_key))
     if gap_amount is None:
         return None
     return ExplanationDoc(

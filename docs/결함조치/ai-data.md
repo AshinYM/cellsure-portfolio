@@ -495,3 +495,13 @@
 - 해결방법 제안: 상태는 `GET /submissions`의 `document_version_workflow_status`에서, 갭은 `GET /gap-analysis?comparison_basis=PLAN`에서 읽고(`explanation_audit_inputs.py`와 같은 규칙), 검토 대기 손익은 별도 미승인 버전으로 둔다. 미승인 열람은 호출자가 명시할 때만 켠다
 - 실제 해결방법: 입력 키를 `submissions`(`/submissions` 응답 그대로)·`gap_analysis_plan`(`/gap-analysis` PLAN 응답)으로 바꾸고, 권한 범위 조직의 `PENDING_REVIEW` 버전만 받는다. 당월·월 단위·금액·PLAN 대비 갭만 읽고, 같은 조직·계정 갭이 2건 이상이거나 차이값이 맞지 않으면 뺀다. 검토 대기 손익은 `cycle-…-pending` 미승인 버전으로 `version_pnl_map`에 넣고, 검토 대기 소명 금액은 이 갭을 쓴다. `build_qna_request(..., verify_unapproved_explanations=True)`일 때만 검토 대기 입력을 읽는다. 대상 소명은 승인본보다 미승인을 먼저 고른다
 - 검증 결과: 실제 오케스트레이터 경로 시험(미승인 버전 Tier-1 조회 → `doc_id` 없는 소명 검증 → 실제 R' 빌더)에서 지연 0건, 검토 대기 소명 선택, 대상 갭 47,600천원, `MATCHED` 확인. 수정 7곳을 하나씩 되돌리면 각각 시험이 실패함을 확인했다. 최신 `ai-analysis`(#664·#670 포함) 병합 후 분석 `tests` 1,768 passed, 2 failed(`test_annual_insights` 2건, 로컬 가상환경 `starlette` 미설치, 이번 변경과 무관)
+
+## 2026-12-02 · AI/Data3 · 승인본 소명 금액이 직전 승인본 대비 차액으로 들어감
+- 관련 ID: CELL-191, PR #669 리뷰 후속(AI/Data2)
+- 발생 현상: QnA 입력 변환(`be_inputs.py`)이 승인본 소명의 갭 금액을 BE `account_amounts[].amount`에서 먼저 읽었다. 이 값은 직전 승인본 대비 차액(`PREVIOUS_VS_CURRENT`)이라, 계획 대비 갭이 20,000천원인 계정이 -3,000천원으로 들어가는 등 부호·크기가 달랐다. 검토 대기 소명은 #669에서 계획 대비 갭으로 바꿨으나 승인본은 그대로여서 두 축이 섞였다
+- 대상: `ai-data/analysis/qna/be_inputs.py`(`_build_single_reason_doc`)
+- 목적: 승인본·검토 대기 소명 모두 같은 계획 대비 갭으로 대사·검색·F6 부호 대조를 하게 한다
+- 원래 의도한 결과: 승인본 소명 금액은 승인 집계(`/aggregates`)의 계획 대비 갭, 검토 대기 소명은 `/gap-analysis` 계획 대비 갭을 쓴다
+- 해결방법 제안: `account_amounts[].amount`를 쓰지 않고 승인 상태별 계획 대비 갭만 쓴다
+- 실제 해결방법: 제안대로 승인 상태별 갭 조회만 남기고 `amount` 읽기를 지웠다. 계획 대비 갭이 없는 계정의 소명은 추측하지 않고 제외한다(Fail-Closed)
+- 검증 결과: 신규 시험(승인본 `amount` -3,000 → 계획 대비 20,000, `amount` null → 120,000)과 승인 집계에 없는 계정은 `amount`가 있어도 제외하는 시험, 신규 2건을 수정 전 코드에서 실패 확인 후 통과. 변이 시험: 승인 상태와 상관없이 `amount`를 먼저 읽으면 6건, 계획 대비 갭이 없을 때 `amount`로 채우면 3건 실패. 분석 `tests` 1,770 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관)
