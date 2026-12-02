@@ -191,10 +191,13 @@ function ChatTurn({
 
 function AskForm({
   message,
+  parentRunId,
   onChange,
   onCreated,
 }: {
   message: string
+  /** 이어 물을 바로 앞 질문(API-AX-07 parent_agent_run_id). 첫 질문이면 null이고 필드를 보내지 않는다 */
+  parentRunId: string | null
   onChange: (next: string) => void
   onCreated: (run: AgentRun) => void
 }) {
@@ -202,7 +205,9 @@ function AskForm({
   const tooLong = message.length > MESSAGE_MAX
   const canSend = message.trim() !== '' && !tooLong && !action.busy
   const send = () => action.run(async () => {
-    const run = await api.createAgentRun({ agent_run_kind: 'ASK', message })
+    const run = await api.createAgentRun(parentRunId
+      ? { agent_run_kind: 'ASK', message, parent_agent_run_id: parentRunId }
+      : { agent_run_kind: 'ASK', message })
     onChange('')
     onCreated(run)
   })
@@ -241,7 +246,7 @@ function Conversation({ initial }: { initial: AgentRun[] }) {
       </div>
       <div className={evidence ? 'agent-rag-grid has-drawer' : 'agent-rag-grid'}>
         <div className="agent-chat">
-          <AskForm message={message} onChange={setMessage} onCreated={(run) => setRuns((previous) => [run, ...previous])} />
+          <AskForm message={message} parentRunId={runs[0]?.agent_run_id ?? null} onChange={setMessage} onCreated={(run) => setRuns((previous) => [run, ...previous])} />
           {runs.length === 0 ? (
             <Empty title="아직 한 질문이 없습니다" description="위에 질문을 쓰면 Agent가 DB를 조회해 답합니다. 답에 표시된 [1] 등의 출처 번호를 누르면 근거가 열립니다.">
               <div className="agent-prompt-chips" role="group" aria-label="추천 질문">
