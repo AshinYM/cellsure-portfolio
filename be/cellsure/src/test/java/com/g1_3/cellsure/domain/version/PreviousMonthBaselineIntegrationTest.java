@@ -139,6 +139,30 @@ class PreviousMonthBaselineIntegrationTest {
                 .containsExactlyInAnyOrder("ESTIMATE→ACTUAL:130", "ESTIMATE→ESTIMATE:250");
     }
 
+    /** 12/3 QA: 승인본에서 마감 실적인 달이 새 파일에서 추정으로 읽히면 값이 바뀌어도 아무 신호가 없었다. */
+    @Test
+    void 승인본의_마감_실적이_새_파일에서_추정으로_읽히고_값이_다르면_확정값_변동과_경계_월을_남긴다() {
+        UploadResponse behind = upload(augustTarget, 8, 1300, AMOUNT);
+
+        assertThat(issues(behind)).containsExactlyInAnyOrder(
+                "CONFIRMED_VALUE_CHANGED:BB6:마감된 실적이 승인본과 다릅니다(새 파일에서는 추정으로 읽음): 1000 → 1300",
+                "BOUNDARY_MISMATCH:-:마감 실적이 2026-08까지만 있어 현재 승인본(2026-09까지 실적)보다 앞섭니다. "
+                        + "2026-09는 추정으로 읽었습니다. 파일의 해당월과 답안지 실적·추정 머리글을 확인해 주세요.");
+    }
+
+    @Test
+    void 경계_월만_앞서고_값이_같으면_경계_월만_남긴다() {
+        UploadResponse behind = upload(augustTarget, 8, AMOUNT, AMOUNT);
+
+        assertThat(issues(behind)).singleElement().asString().startsWith("BOUNDARY_MISMATCH:-:마감 실적이 2026-08까지만");
+    }
+
+    @Test
+    void 경계_월이_승인본과_같거나_뒤면_경계_월_경고가_없다() {
+        assertThat(issues(upload(augustTarget, 9, AMOUNT, AMOUNT))).isEmpty();
+        assertThat(issues(upload(augustTarget, 10, AMOUNT, AMOUNT))).isEmpty();
+    }
+
     @Test
     void 마감_회차에서_현재_승인을_철회하면_회차도_재개되고_철회_이력이_남는다() {
         ReviewDecisionResponse august = approve(upload(augustTarget));
@@ -164,6 +188,15 @@ class PreviousMonthBaselineIntegrationTest {
         assertThatThrownBy(() -> revoke(august)).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DECISION_REQUIRED));
         assertThat(cycleStatus(augustCycle)).isEqualTo("CLOSED");
+    }
+
+    private java.util.List<String> issues(UploadResponse upload) {
+        return jdbc.queryForList("""
+                select concat(parse_issue_issue_type, ':', coalesce(parse_issue_source_range, '-'), ':',
+                              parse_issue_detail ->> 'message')
+                from parse_issues where current_parse_run_id = ?
+                  and parse_issue_issue_type in ('CONFIRMED_VALUE_CHANGED', 'BOUNDARY_MISMATCH')
+                """, String.class, upload.parseRun().parseRunId());
     }
 
     private String cycleStatus(long cycleId) {

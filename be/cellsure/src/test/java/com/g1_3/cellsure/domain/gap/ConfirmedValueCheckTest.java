@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import com.g1_3.cellsure.domain.version.service.ComparableCell;
 class ConfirmedValueCheckTest {
 
     static final LocalDate MAY = LocalDate.of(2026, 5, 1);
+    static final LocalDate JUNE = LocalDate.of(2026, 6, 1);
 
     @Test
     void 확정_계획과_마감_실적이_승인본과_다르면_변동이다() {
@@ -60,6 +62,41 @@ class ConfirmedValueCheckTest {
 
         assertThat(changes).extracting(c -> c.baseline().cellValueId(), c -> c.current().cellValueId())
                 .containsExactly(tuple(2L, 12L));
+    }
+
+    @Test
+    void 승인본의_마감_실적이_새_파일에서_추정으로_읽혀도_값이_다르면_변동이다() {
+        List<Change> changes = ConfirmedValueCheck.compare(
+                List.of(cell(1, "T-01", "ACTUAL", "100"), cell(2, "T-02", "ACTUAL", "100")),
+                List.of(cell(11, "T-01", "ESTIMATE", "130"), cell(12, "T-02", "ESTIMATE", "100")));
+
+        assertThat(changes).singleElement().satisfies(c -> {
+            assertThat(c.current().cellValueId()).isEqualTo(11L);
+            assertThat(ConfirmedValueCheck.regressed(c.baseline(), c.current())).isTrue();
+        });
+    }
+
+    @Test
+    void 확정_계획은_추정과_짝짓지_않는다() {
+        assertThat(ConfirmedValueCheck.compare(List.of(cell(1, "T-01", "PLAN", "100")),
+                List.of(cell(11, "T-01", "ESTIMATE", "130")))).isEmpty();
+    }
+
+    @Test
+    void 마감_실적의_마지막_월은_금액_실적_칸에서만_찾는다() {
+        assertThat(ConfirmedValueCheck.lastActualMonth(List.of(cell(1, "T-01", "ACTUAL", "1"),
+                at(cell(2, "T-01", "ACTUAL", "1"), JUNE), at(cell(3, "T-01", "ESTIMATE", "1"), JUNE.plusMonths(1)),
+                at(cell(4, "T-01", "PLAN", "1"), JUNE.plusMonths(2)))))
+                .contains(YearMonth.of(2026, 6));
+        assertThat(ConfirmedValueCheck.lastActualMonth(List.of(cell(1, "T-01", "ESTIMATE", "1")))).isEmpty();
+    }
+
+    private static ComparableCell at(ComparableCell cell, LocalDate month) {
+        CellResponse c = cell.cell();
+        return new ComparableCell(cell.businessKey(), new CellResponse(c.cellValueId(), c.parseRunId(), c.dataRowId(),
+                c.cellValueSourceCell(), month, month.withDayOfMonth(month.lengthOfMonth()), c.cellValuePeriodKind(),
+                c.cellValueValueType(), c.cellValueValueKind(), c.cellValueUnitCode(), c.cellValueNormalizedValue(),
+                c.cellValueRawValue(), c.cellValueUnitMultiplier(), c.cellValueRecognitionStatus()));
     }
 
     private static ComparableCell cell(long id, String businessKey, String valueType, String value) {
