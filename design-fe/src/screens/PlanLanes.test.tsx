@@ -48,7 +48,7 @@ test('전사 집계는 승인 조직이 1곳뿐일 때 구성 막대를 접고 1
   }
 })
 
-test('전사 집계 월별 구성 범례 숫자는 천 단위 쉼표를 적용한다', async () => {
+test('전사 집계 월별 구성 막대 툴팁 숫자는 천 단위 쉼표를 적용한다', async () => {
   const server = installMockServer()
   const originalAgg = api.aggregates
   vi.spyOn(api, 'aggregates').mockImplementation(async (cycleId) => {
@@ -61,9 +61,9 @@ test('전사 집계 월별 구성 범례 숫자는 천 단위 쉼표를 적용�
   renderApp('/aggregates', 'u-p1', server)
   await screen.findByRole('rowheader', { name: 'ORG-A' })
 
-  const legend = document.querySelector('.composition .stack-legend')
-  expect(legend?.textContent).toContain('530,137')
-  expect(legend?.textContent).not.toContain('530137')
+  const tooltip = document.querySelector('.composition-chart rect title')
+  expect(tooltip?.textContent).toContain('530,137')
+  expect(tooltip?.textContent).not.toContain('530137')
 })
 
 test('전사 집계의 실적 월 안내에는 회차 계획 연도의 실적만 표시한다', async () => {
