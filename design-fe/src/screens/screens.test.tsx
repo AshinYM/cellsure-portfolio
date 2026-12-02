@@ -899,14 +899,16 @@ test('원장별 누계는 이번 회차 승인과 사용한 버전을 근거 열
 })
 
 test('사용자 권한 모달은 대상과 저장을 함께 보여주고 한 조직을 중복 배정하지 않는다', async () => {
-  const server = renderApp('/users')
+  const server = installMockServer()
+  server.db.memberships = server.db.memberships.filter((member) => member.organization_id !== 'org-d')
+  renderApp('/users', 'u-p1', server)
   const dialog = await openAssign('신규 사용자1')
   const scope = within(dialog)
   expect(scope.getByRole('heading', { name: '신규 사용자1 권한 지정' })).toBeTruthy()
   expect(scope.queryByRole('button', { name: '다음' })).toBeNull()
 
   fireEvent.click(scope.getByRole('radio', { name: '조직 담당자' }))
-  const org = scope.getByRole('checkbox', { name: 'ORG-D' })
+  const org = scope.getByRole('radio', { name: 'ORG-D' })
   fireEvent.click(org)
   fireEvent.click(org)
   fireEvent.click(org)
@@ -922,13 +924,15 @@ test('사용자 권한 모달은 대상과 저장을 함께 보여주고 한 조
 })
 
 test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직을 지정한다', async () => {
-  const server = renderApp('/users')
+  const server = installMockServer()
+  server.db.memberships = server.db.memberships.filter((member) => member.app_user_id !== 'u-d2')
+  renderApp('/users', 'u-p1', server)
 
   const newUser = await screen.findByRole('button', { name: '신규 사용자1' })
   expect(screen.getAllByRole('rowheader')[0].contains(newUser)).toBe(true)
   const dialog = await openAssign('신규 사용자1')
   fireEvent.click(within(dialog).getByRole('radio', { name: '조직 담당자' }))
-  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'ORG-D' }))
+  fireEvent.click(within(dialog).getByRole('radio', { name: 'ORG-D' }))
   fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: 'ORG-D 책임 구분' })).getByRole('radio', { name: '부' }))
   assignSave(dialog)
 
@@ -939,22 +943,14 @@ test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직�
 
   // 다른 화면도 새로 고치지 않고 바뀐 배정을 안다.
   fireEvent.click(screen.getByRole('link', { name: '제출 현황' }))
-  expect(await screen.findByText('정 담당자D1 · 부 담당자D2 · 부 신규 사용자1')).toBeTruthy()
+  expect(await screen.findByText('정 담당자D1 · 부 신규 사용자1')).toBeTruthy()
 })
 
 test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진다', async () => {
   const server = renderApp('/users')
 
-  // 조직의 활성 책임 부가 0명이 되지 않도록 대체 담당자를 먼저 배정한다.
-  const added = await openAssign('신규 사용자1')
-  fireEvent.click(within(added).getByRole('radio', { name: '조직 담당자' }))
-  fireEvent.click(within(added).getByRole('checkbox', { name: 'ORG-A' }))
-  fireEvent.click(within(within(added).getByRole('radiogroup', { name: 'ORG-A 책임 구분' })).getByRole('radio', { name: '부' }))
-  assignSave(added)
-  expect(await screen.findByText('신규 사용자1의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
-
   const released = await openAssign('담당자A2')
-  fireEvent.click(within(released).getByRole('checkbox', { name: 'ORG-A' }))
+  fireEvent.click(within(released).getByRole('radio', { name: '미지정' }))
   assignSave(released)
 
   expect(await screen.findByText('담당자A2의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
@@ -962,7 +958,9 @@ test('사용자 관리에서 담당 조직을 해제하면 목록에서 빠진�
 })
 
 test('배정 변경이 409면 서버 안내를 그대로 표시하고 바꾼 입력을 유지한다', async () => {
-  renderApp('/users')
+  const server = installMockServer()
+  server.db.memberships = server.db.memberships.filter((member) => member.app_user_id !== 'u-a2')
+  renderApp('/users', 'u-p1', server)
   const message = '변경하면 조직 ‘ORG-A’의 활성 정(PRIMARY) 담당자가 0명이 됩니다. 새 담당자를 먼저 지정해 주세요.'
   const mockFetch = globalThis.fetch
   const conflict = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
@@ -1076,7 +1074,7 @@ test('조직의 마지막 활성 책임 정을 해제하려 하면 서버 409 �
   renderApp('/users')
 
   const dialog = await openAssign('담당자A1')
-  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'ORG-A' }))
+  fireEvent.click(within(dialog).getByRole('radio', { name: '미지정' }))
   assignSave(dialog)
 
   expect((await within(dialog).findByRole('alert')).textContent).toMatch(/책임 정/)
@@ -1086,7 +1084,7 @@ test('조직의 마지막 활성 책임 부는 해제해도 저장된다(부는 
   renderApp('/users')
 
   const dialog = await openAssign('담당자A2')
-  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'ORG-A' }))
+  fireEvent.click(within(dialog).getByRole('radio', { name: '미지정' }))
   assignSave(dialog)
 
   expect(await screen.findByText('담당자A2의 역할과 담당 조직을 저장했습니다.')).toBeTruthy()
