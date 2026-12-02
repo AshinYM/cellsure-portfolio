@@ -1,6 +1,4 @@
-/* 좁은 화면에서 중복되는 회차 표시는 본문에 둔다. */
 @media (max-width: 767px) {
-  .bar-end .chip { display: none; }
   .bar-end { gap: 4px; min-width: 0; }
   .guide-trigger { min-height: 44px; }
   .userbtn { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
