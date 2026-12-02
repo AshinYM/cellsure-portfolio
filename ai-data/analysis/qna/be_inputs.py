@@ -379,6 +379,7 @@ def _extract_pending_version_orgs(
     """/submissions 응답(Submission 목록)에서 권한 범위 조직의 검토 대기 버전 (document_version_id→org_id)을 추출한다.
 
     상태는 BE `document_version_workflow_status`만 읽고, 명시적으로 PENDING_REVIEW인 버전만 받는다(Fail-Closed).
+    `verify_document_version_id`가 있으면(None 아님) 그 버전 하나만 남기고, 검토 대기 버전 id가 아니면(빈 값 포함) 아무것도 열지 않는다.
     """
     items = _unwrap_data(be.get("submissions"))
     if not _is_sequence(items):
@@ -398,6 +399,10 @@ def _extract_pending_version_orgs(
             version_id = _parse_id_str(version.get("document_version_id"))
             if status == "PENDING_REVIEW" and version_id and version_id not in approved_versions:
                 pending[version_id] = org_id
+    raw_target = be.get("verify_document_version_id")
+    if raw_target is not None:
+        target = _parse_id_str(raw_target)
+        return {target: pending[target]} if target in pending else {}
     return pending
 
 
@@ -498,12 +503,9 @@ def _build_single_reason_doc(
     sheet_type = _resolve_sheet_type(org_id, account_key, grid_by_org_account, grid_by_account)
     if sheet_type is None:
         return None
-    raw_amt = acc.get("amount")
-    if approval_status is ApprovalStatus.APPROVED and raw_amt is not None:
-        gap_amount = parse_krw_thousand_amount(raw_amt)
-    else:
-        # 검토 대기 소명은 account_amounts.amount(직전 승인본 대비)가 아니라 /gap-analysis 계획 대비 갭과 대사한다.
-        gap_amount = gap_lookups.get(approval_status, {}).get((org_id, cycle_year_month, account_key))
+    # 소명 금액은 계획 대비 갭(승인본 /aggregates, 검토 대기 /gap-analysis)이다.
+    # account_amounts.amount는 직전 승인본 대비 차액이라 부호·크기가 달라 쓰지 않는다.
+    gap_amount = gap_lookups.get(approval_status, {}).get((org_id, cycle_year_month, account_key))
     if gap_amount is None:
         return None
     return ExplanationDoc(
@@ -681,7 +683,7 @@ def build_qna_request(
     - 검토 대기 소명 검증용 선택 키 3개(경영기획만):
       `can_view_unapproved`(bool), `submissions`(`GET /submissions?collection_cycle_id=` 응답),
       `gap_analysis_plan`(`GET /gap-analysis?collection_cycle_id=&period_month=&comparison_basis=PLAN` 응답).
-      이때 `grids`에 검토 대기 버전의 `parse_run_id`별 grid도 넣는다.
+      이때 `grids`에 검토 대기 버전의 grid도 넣는다. `verify_document_version_id`가 있으면 그 버전 하나만 연다.
 
     검토 대기 소명은 `can_view_unapproved=True`이고 호출자가 `verify_unapproved_explanations=True`로 명시할 때만 읽는다.
     """
