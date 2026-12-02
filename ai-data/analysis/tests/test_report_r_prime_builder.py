@@ -6,6 +6,8 @@ from decimal import Decimal
 import inspect
 from pathlib import Path
 import re
+import subprocess
+import sys
 from typing import Any, get_args, get_type_hints
 
 import pytest
@@ -1537,3 +1539,18 @@ def test_build_report_r_prime_and_qna_fail_closed_on_logic_defect_errors() -> No
             ),
             explanations=[doc],
         )
+
+
+def test_r_prime_audit_annual_plan_import_without_chromadb() -> None:
+    """chromadb가 없는 AX 이미지에서도 R'·F6·F8 모듈을 불러올 수 있다(#618 후속)."""
+    code = (
+        "import sys\n"
+        "sys.modules['chromadb'] = None\n"
+        "sys.modules['chromadb.config'] = None\n"
+        "import report_r_prime_builder, audit, annual_plan.advisor, qna.tier2_tools\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
