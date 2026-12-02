@@ -31,5 +31,5 @@ BE Pod 사이드카가 아니라 **별도 Deployment**로 둔다. 분석 서비�
 4. `main`에서 `analysis-publish.yml`을 수동 실행하고 요약의 `analysis-<SHA>@sha256:…`를 확인한다.
 5. `production/`을 그 digest로 적용한다(`kustomize edit set image cellsure-analysis:release-required=<ECR 이미지>@<digest>` 후 `kubectl apply -k`, 또는 적용 뒤 `kubectl set image`). Pod가 Ready인지 본다.
 6. BE 재시작으로 2의 키를 반영하고, 로그의 `서비스 대리 인증 켬: [...]`에 `annual-insights`가 있는지 본다.
-7. BE에 `CELLSURE_INSIGHTS_ANNUAL_ANALYSIS_URL=http://cellsure-annual-insights:8087/annual-insights`를 넣는다(`../production/kustomization.yaml`). **3의 BE 변경이 배포되기 전에는 넣지 않는다.**
+7. BE에 `CELLSURE_INSIGHTS_ANNUAL_ANALYSIS_URL=http://cellsure-annual-insights:8087/annual-insights`를 넣는다(`../production/kustomization.yaml`). **3의 BE 변경이 배포되기 전에는 넣지 않는다.** 2026-12-02 반영 완료(#644 배포 뒤).
 8. 경영기획 계정으로 인사이트 화면을 열어 200 응답을 확인한다. 분석 서비스를 멈추면 503이고 BE는 계속 동작해야 한다.
