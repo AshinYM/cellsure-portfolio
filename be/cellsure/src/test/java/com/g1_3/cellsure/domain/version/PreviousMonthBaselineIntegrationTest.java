@@ -2,10 +2,12 @@ package com.g1_3.cellsure.domain.version;
 
 import static com.g1_3.cellsure.domain.upload.UploadTestFiles.write;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -28,12 +30,10 @@ import com.g1_3.cellsure.domain.upload.service.UploadService;
 import com.g1_3.cellsure.domain.version.dto.ReviewDecisionResponse;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
 import com.g1_3.cellsure.domain.version.service.ReviewDecisionService;
+import com.g1_3.cellsure.global.error.BusinessException;
+import com.g1_3.cellsure.global.error.ErrorCode;
 
-/**
- * 추정 변경 비교 기준은 "이전 달 최종 승인본"이다(12/2 PM 결정). 이전 달 최종 승인본은 마감된 회차(전사 집계가 끝난 달) 중
- * 새 제출의 달보다 앞선 가장 최근 달에서, 철회되지 않은 마지막 승인이다. 마감된 달이 없으면 연초 계획 승인이다.
- * 같은 달 안의 수정·보완 승인과 아직 마감 전(재개 포함)인 달의 승인은 기준이 아니다.
- */
+/** 월별 갭 기준과 마감 회차 승인 철회의 실제 업로드·DB 경로를 검증한다. */
 @SpringBootTest
 @Transactional
 class PreviousMonthBaselineIntegrationTest {
@@ -42,7 +42,7 @@ class PreviousMonthBaselineIntegrationTest {
     Path uploads;
 
     static final int YEAR = 2099;
-    /** 모든 파일 금액이 같아 기준 초과 갭이 없으므로 소명·검토 요청 없이 바로 승인 큐에 든다. 이 시험은 비교 기준만 본다. */
+    /** 기본 월별 파일의 합성 금액. */
     static final int AMOUNT = 1000;
 
     @Autowired JdbcTemplate jdbc;
@@ -60,7 +60,6 @@ class PreviousMonthBaselineIntegrationTest {
     long julyTarget;
     long augustTarget;
     long septemberTarget;
-    long planApproval;
 
     @BeforeEach
     void setUp() {
@@ -97,53 +96,79 @@ class PreviousMonthBaselineIntegrationTest {
         augustTarget = target(augustCycle);
         septemberTarget = target(septemberCycle);
 
-        planApproval = approval(approve(upload(null)));
+        approve(upload(null));
     }
 
     @Test
-    void 이전_달_회차가_아직_열려_있으면_그_달_승인본이_아니라_계획_승인본과_비교한다() {
+    void 직전_달_마감본이_없으면_계획_비교만_계산한다() {
+        approve(upload(julyTarget));
+        close(julyCycle, "7월 마감");
         approve(upload(augustTarget));
 
         UploadResponse september = upload(septemberTarget);
 
-        assertThat(baselineOf(september)).isEqualTo(planApproval);
+        assertThat(baselineOf(september)).isNull();
+        assertThat(jdbc.queryForList("""
+                select gap_comparison_comparison_kind from gap_comparisons where current_parse_run_id = ?
+                """, String.class, september.parseRun().parseRunId())).containsExactly("PLAN_VS_CURRENT");
+        assertThat(jdbc.queryForObject("""
+                select g.gap_cell_delta_value
+                from gap_comparisons c join gap_cells g using (gap_comparison_id)
+                join cell_values v on v.cell_value_id = g.current_cell_value_id
+                where c.current_parse_run_id = ? and v.cell_value_source_cell = 'BC6'
+                """, BigDecimal.class, september.parseRun().parseRunId())).isEqualByComparingTo("100");
     }
 
     @Test
-    void 이전_달이_마감되면_그_달의_철회되지_않은_마지막_승인본과_비교하고_같은_달_재제출도_같은_기준을_쓴다() {
-        long augustFirst = approval(approve(upload(augustTarget)));
-        ReviewDecisionResponse augustSecond = approve(upload(augustTarget));
-        revoke(augustSecond);
+    void 직전_달_마감본의_추정과_동일한_대상월의_추정_및_실적을_비교한다() {
+        long august = approval(approve(upload(augustTarget, 8, 1000, 2000)));
+        close(augustCycle, "8월 마감");
+        approve(upload(septemberTarget, 9, 1100, 2200));
+
+        UploadResponse correction = upload(septemberTarget, 9, 1130, 2250);
+
+        assertThat(baselineOf(correction)).isEqualTo(august);
+        assertThat(jdbc.queryForList("""
+                select concat(b.cell_value_value_type, '→', v.cell_value_value_type, ':',
+                              trim_scale(g.gap_cell_delta_value))
+                from gap_comparisons c join gap_cells g using (gap_comparison_id)
+                join cell_values b on b.cell_value_id = g.baseline_cell_value_id
+                join cell_values v on v.cell_value_id = g.current_cell_value_id
+                where c.current_parse_run_id = ? and c.gap_comparison_comparison_kind = 'PREVIOUS_VS_CURRENT'
+                """, String.class, correction.parseRun().parseRunId()))
+                .containsExactlyInAnyOrder("ESTIMATE→ACTUAL:130", "ESTIMATE→ESTIMATE:250");
+    }
+
+    @Test
+    void 마감_회차에서_현재_승인을_철회하면_회차도_재개되고_철회_이력이_남는다() {
+        ReviewDecisionResponse august = approve(upload(augustTarget));
         close(augustCycle, "8월 마감");
 
-        UploadResponse septemberFirst = upload(septemberTarget);
-        assertThat(baselineOf(septemberFirst)).isEqualTo(augustFirst);
+        revoke(august);
 
-        approve(septemberFirst);
-        UploadResponse septemberSecond = upload(septemberTarget);
-        assertThat(baselineOf(septemberSecond)).isEqualTo(augustFirst);
+        assertThat(cycleStatus(augustCycle)).isEqualTo("OPEN");
+        assertThat(jdbc.queryForObject("select count(*) from review_events where revoked_review_event_id = ?",
+                Long.class, approval(august))).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from audit_events where audit_event_action = 'CYCLE_REOPENED'
+                and audit_event_target_key = ?
+                """, Long.class, String.valueOf(augustCycle))).isEqualTo(1L);
     }
 
     @Test
-    void 마감한_달을_다시_열어_올리면_그보다_앞선_마감_달과_비교하고_다시_마감해야_다음_달의_기준이_된다() {
-        long july = approval(approve(upload(julyTarget)));
-        close(julyCycle, "7월 마감");
-        approve(upload(augustTarget));
+    void 더_새로운_승인이_있으면_철회와_회차_재개_모두_하지_않는다() {
+        ReviewDecisionResponse august = approve(upload(augustTarget));
         close(augustCycle, "8월 마감");
         approve(upload(septemberTarget));
 
-        reopen(augustCycle, "8월 정정");
-        UploadResponse augustAgain = upload(augustTarget);
-        assertThat(baselineOf(augustAgain)).isEqualTo(july);
-        long augustFinal = approval(approve(augustAgain));
+        assertThatThrownBy(() -> revoke(august)).isInstanceOfSatisfying(BusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DECISION_REQUIRED));
+        assertThat(cycleStatus(augustCycle)).isEqualTo("CLOSED");
+    }
 
-        UploadResponse septemberWhileAugustOpen = upload(septemberTarget);
-        assertThat(baselineOf(septemberWhileAugustOpen)).isEqualTo(july);
-        approve(septemberWhileAugustOpen);
-
-        close(augustCycle, "8월 재마감");
-        UploadResponse september = upload(septemberTarget);
-        assertThat(baselineOf(september)).isEqualTo(augustFinal);
+    private String cycleStatus(long cycleId) {
+        return jdbc.queryForObject("select collection_cycle_status from collection_cycles where collection_cycle_id = ?",
+                String.class, cycleId);
     }
 
     private static Long baselineOf(UploadResponse upload) {
@@ -156,11 +181,6 @@ class PreviousMonthBaselineIntegrationTest {
 
     private void close(long collectionCycleId, String reason) {
         cycleCloseService.close(planner, collectionCycleId,
-                new CycleCloseRequest(cycleRowVersion(collectionCycleId), reason));
-    }
-
-    private void reopen(long collectionCycleId, String reason) {
-        cycleCloseService.reopen(planner, collectionCycleId,
                 new CycleCloseRequest(cycleRowVersion(collectionCycleId), reason));
     }
 
@@ -187,10 +207,16 @@ class PreviousMonthBaselineIntegrationTest {
     }
 
     private UploadResponse upload(Long cycleTargetId) {
-        byte[] workbook = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
+        return upload(cycleTargetId, 9, AMOUNT, AMOUNT);
+    }
+
+    private UploadResponse upload(Long cycleTargetId, int actualThrough, int september, int october) {
+        byte[] workbook = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, actualThrough))
+                .block(TestWorkbook.OPEX, 4, 5, "Q", "'26년 계획", "연간 계획")
                 .block(TestWorkbook.OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
+                .set(TestWorkbook.OPEX, "AA6", 900)
                 .set(TestWorkbook.OPEX, "F6", "T01").set(TestWorkbook.OPEX, "J6", "B100")
-                .set(TestWorkbook.OPEX, "BB6", AMOUNT)
+                .set(TestWorkbook.OPEX, "BB6", september).set(TestWorkbook.OPEX, "BC6", october)
                 .block(TestWorkbook.SALES, 3, 4, "H", "'26년 실적", "연간 추정")
                 .set(TestWorkbook.SALES, "A5", "사업부가").set(TestWorkbook.SALES, "B5", "제품매출")
                 .set(TestWorkbook.SALES, "I5", 500)

@@ -46,8 +46,11 @@ public enum ComparisonKind {
         return currentTypes.contains(valueType);
     }
 
-    /** 기준 쪽이 이 유형일 때만 갭으로 인정한다. 없는 쪽은 null이다. */
-    public boolean acceptsBaseline(String valueType) {
-        return valueType == null || baselineAccepted.contains(valueType);
+    /** 새 실적은 같은 대상월에 승인된 추정이 있을 때만 추정→실적 비교가 된다. */
+    public boolean acceptsPair(String baselineType, String currentType) {
+        if (baselineType == null) {
+            return this != PREVIOUS_VS_CURRENT || !"ACTUAL".equals(currentType);
+        }
+        return baselineAccepted.contains(baselineType);
     }
 }
