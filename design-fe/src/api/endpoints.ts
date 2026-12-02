@@ -1,7 +1,7 @@
 // OpenAPI의 API ID 순서대로 둔다. 경로·필드는 docs/개발문서/05_API/cellsure-openapi.yaml이 기준이다.
 import { download, request, requestList } from './client'
 import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
-import type { InboxItem, InboxReadResult } from './inbox'
+import { INBOX_UPDATED_EVENT, type InboxItem, type InboxReadResult } from './inbox'
 import type * as S from './schema'
 
 /** API-AG-01. organization_values는 OpenAPI 선택 필드다(BE가 안 주면 합계 줄만 보인다). 생성 타입을 그대로 쓴다. */
@@ -94,6 +94,10 @@ export const api = {
   /** 받은 알림함(BE 계약 초안, OpenAPI 반영 전). 최신순. unreadOnly면 안 읽은 것만. */
   inbox: ({ unreadOnly = false }: { unreadOnly?: boolean } = {}) => list<InboxItem>('/notifications/inbox', { unread_only: unreadOnly ? 'true' : undefined }),
   /** 그 조직 방의 내 알림을 모두 읽음으로. */
-  markInboxRead: (organizationId: string) => post<InboxReadResult>('/notifications/inbox/read', { organization_id: organizationId }),
+  markInboxRead: async (organizationId: string) => {
+    const result = await post<InboxReadResult>('/notifications/inbox/read', { organization_id: organizationId })
+    window.dispatchEvent(new Event(INBOX_UPDATED_EVENT))
+    return result
+  },
   validationResults: () => list<S.Metric>('/validation-results'),
 }

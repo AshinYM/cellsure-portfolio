@@ -1,0 +1,20 @@
+/* 화면 머리글: 제목 → 이 화면에서 하는 일 → 지금 보는 대상. 크기와 색이 차례로 내려간다 */
+.page-head { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--line-strong); margin-bottom: 20px; }
+.page-icon { flex: none; display: grid; place-items: center; width: 24px; height: calc(var(--fs-5) * 1.3); color: var(--muted); }
+.page-head h1 { font-size: var(--fs-5); font-weight: 700; line-height: 1.3; letter-spacing: -0.022em; }
+.page-head h1:focus { outline: none; }
+.page-head .purpose { margin-top: 4px; max-width: 60ch; font-size: var(--fs-2); color: var(--muted); text-wrap: pretty; }
+.page-head .context { margin-top: 8px; font-size: var(--fs-1); color: var(--muted); }
+.page-head .context b { color: var(--ink-2); font-weight: 600; }
+.page-head .context .keep { white-space: nowrap; }
+.page-head .actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.main.fill .page-head { margin-bottom: 12px; }
+.main.fill .page-head .purpose { font-size: var(--fs-2); }
+.section { margin-top: 32px; }
+.section > :is(h1, h2, h3) { margin-bottom: 8px; font-size: var(--fs-3); font-weight: 650; letter-spacing: -0.015em; }
+.section > :is(h1, h2, h3) small { margin-left: 8px; font-weight: 400; font-size: var(--fs-1); letter-spacing: 0; color: var(--muted); }
+/* 화면의 한 줄 요약. 숫자만 굵고 진하게 두어 먼저 읽히게 한다 */
+.lede { max-width: 64ch; font-size: var(--fs-3); color: var(--ink-2); text-wrap: pretty; }
+.lede b { font-weight: 700; color: var(--ink); }
+.lede .warn { color: var(--gap-ink); font-weight: 650; }
+.main.fill .lede { font-size: var(--fs-2); }

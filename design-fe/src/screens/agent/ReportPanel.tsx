@@ -4,7 +4,7 @@ import { api } from '../../api/endpoints'
 import type * as S from '../../api/schema'
 import { saveBlob } from '../../app/download'
 import { useAsync } from '../../app/hooks'
-import { useSession } from '../../app/session'
+import { useCurrentCycle, useSession } from '../../app/session'
 import { Async, Banner, Empty, Field, useAction } from '../../components/ui'
 import type { StatusTone } from '../../domain/codes'
 import { formatDateTime, formatMonth, formatMonthLong } from '../../domain/format'
@@ -33,11 +33,13 @@ function targetsFor(kind: ReportKind, cycles: S.Cycle[]): Array<Target & { label
 
 function ReportComposer({ onCreated }: { onCreated: (run: AgentRun) => void }) {
   const { cycles } = useSession()
+  const currentCycle = useCurrentCycle()
   const action = useAction()
   const [kind, setKind] = useState<ReportKind>('MONTHLY')
   const [picked, setPicked] = useState('')
   const options = targetsFor(kind, cycles)
-  const chosen = options.find((option) => option.cycleId === picked) ?? options.at(-1)
+  const defaultOption = (kind === 'MONTHLY' && currentCycle ? options.find((option) => option.cycleId === currentCycle.collection_cycle_id) : undefined) ?? options.at(-1)
+  const chosen = options.find((option) => option.cycleId === picked) ?? defaultOption
 
   const send = () => action.run(async () => {
     if (!chosen) return

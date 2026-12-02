@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatDeltaRate } from '../../domain/format'
+import { formatDeltaRate, joinKept } from '../../domain/format'
 import { Causes } from './Causes'
 import { AccountChart, DriverChart, TrendChart } from './MonthlyCharts'
 import { currentMonth, monthlyTrend } from './monthlyData'
@@ -17,12 +17,12 @@ export function MonthlyReport() {
   const gap = actual - plan
   const lastQuarterGap = monthlyTrend.slice(-3).reduce((total, month) => total + (month.actual ?? month.plan) - month.plan, 0)
   const { title, Content } = charts.find(({ id }) => id === chart) ?? charts[0]
-  const subtitle = chart === 'trend' ? `최근 3개월 연속 계획 하회 · 누적 차이 ${delta(lastQuarterGap)}` :
+  const subtitle = chart === 'trend' ? joinKept(['최근 3개월 연속 계획 하회', `누적 차이 ${delta(lastQuarterGap)}`]) :
     chart === 'account' ? '막대를 고르면 계정 실적과 변동 요인을 볼 수 있습니다.' :
       '선은 누적 영업이익, 점 위 숫자는 각 요인의 기여액입니다.'
   return (
     <>
-      <Panel title="전사 월간 리포트" subtitle="전사 연결 · 2026년 10월 · 계획 대비 확정 실적" unit>
+      <Panel title="전사 월간 리포트" subtitle={joinKept(['전사 연결', '2026년 10월', '계획 대비 확정 실적'])} unit>
         <div className="insights-card-body">
           <Metrics items={[
             { label: '계획', value: amount(plan) },

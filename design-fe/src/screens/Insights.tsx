@@ -9,7 +9,7 @@ import './insights/insights.css'
 const views = [
   { id: 'monthly', label: '전사 월간 리포트', Content: MonthlyReport },
   { id: 'audit', label: '소명 검증', Content: ExplanationAudit },
-  { id: 'qna', label: '대화형 QnA', Content: ChatPanel },
+  { id: 'qna', label: '분석 대화', Content: ChatPanel },
   { id: 'annual', label: '차년도 계획 제언', Content: AnnualPlan },
 ] as const
 

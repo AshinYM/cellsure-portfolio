@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { AgentMessage, AgentProposal, AgentThread, AgentThreadDetail } from '../../api/schema'
-import { agentName, auditRows, parseThreadParam, stageDecision, stagesOf, summarize, threadParam, threadTitle } from './pingpongModel'
+import { agentName, agentRoleOf, auditRows, messageKindLabel, parseThreadParam, stageDecision, stagesOf, summarize, threadParam, threadTitle, timelineEntries } from './pingpongModel'
 
 const proposal = (over: Partial<AgentProposal>): AgentProposal => ({
   agent_proposal_id: 'p1', agent_proposal_kind: 'SUBMIT_REASON', agent_proposal_status: 'PENDING', owner_app_user_id: 'u1', agent_proposal_proposed_by: 'ax/agent',
@@ -98,5 +98,34 @@ test('감사 기록은 메시지와 확정 이벤트를 시간순으로 섞고 �
   const rows = auditRows(detail, (p) => `사람-${p.decided_by_app_user_id}`)
   expect(rows.map((r) => r.key)).toEqual(['m-m1', 'd-p1', 'm-m2'])
   expect(rows[1]).toMatchObject({ actor: '조직 담당자 · 사람-u1', action: '소명 제출 확정' })
-  expect(rows[0]).toMatchObject({ actor: '부서 Agent · ORG-A', action: 'SUBMIT · 경영기획 Agent에게' })
+  expect(rows[0]).toMatchObject({ actor: '부서 Agent · ORG-A', action: '소명 초안 전달 · 경영기획 Agent에게' })
+})
+
+test('영문 agent_message_kind를 현업 한글 라벨로 바꾸고 발화자 역할을 구분한다', () => {
+  expect(messageKindLabel('REASON_SUBMITTED')).toBe('검토 요청 전달')
+  expect(messageKindLabel('REASON_REJECTED')).toBe('반려 보완 요청')
+  expect(messageKindLabel('REASON_REJECTED_DONE')).toBe('보완 응답 완료')
+  expect(messageKindLabel('AGGREGATE_HOLD')).toBe('집계 보류 전달')
+  expect(messageKindLabel('REQUEST')).toBe('소명 요청')
+  expect(agentRoleOf('CellSure 부서 Agent · ORG-A')).toBe('dept')
+  expect(agentRoleOf('CellSure 경영기획 Agent')).toBe('plan')
+})
+
+test('협업 타임라인은 메시지와 사람 확정·반려 마일스톤을 시간순으로 섞어 보여 준다', () => {
+  const detail: AgentThreadDetail = {
+    thread: thread({}),
+    messages: [
+      message({ agent_message_id: 'm1', agent_message_kind: 'PROPOSAL', agent_proposal_id: 'p1', agent_message_created_at: '2026-11-09T09:00:00+09:00' }),
+      message({ agent_message_id: 'm2', agent_message_kind: 'REASON_REJECTED', agent_message_from_agent: 'CellSure 경영기획 Agent', agent_message_to_agent: 'CellSure 부서 Agent · ORG-A', agent_message_created_at: '2026-11-09T10:10:00+09:00' }),
+    ],
+    proposals: [
+      proposal({ agent_proposal_id: 'p1', agent_proposal_kind: 'SUBMIT_REASON', agent_proposal_status: 'CONFIRMED', agent_proposal_decided_at: '2026-11-09T09:15:00+09:00', decided_by_app_user_id: 'u1' }),
+      proposal({ agent_proposal_id: 'p2', agent_proposal_kind: 'REVIEW_DECISION', agent_proposal_created_at: '2026-11-09T10:00:00+09:00', agent_proposal_status: 'CONFIRMED', agent_proposal_payload: { decision: 'REJECT' }, agent_proposal_decided_at: '2026-11-09T10:05:00+09:00', decided_by_app_user_id: 'u2' }),
+    ],
+  }
+  const entries = timelineEntries(detail, (p) => (p.decided_by_app_user_id === 'u1' ? '조직 정' : '기획 담당'))
+  expect(entries.map((e) => e.key)).toEqual(['m-m1', 'd-p1', 'p-p2', 'd-p2', 'm-m2'])
+  expect(entries[1].kind === 'milestone' && entries[1].text).toContain('조직 정')
+  expect(entries[2].kind === 'milestone' && entries[2].text).toContain('승인·반려 제안 등록')
+  expect(entries[3].kind === 'milestone' && entries[3].text).toContain('반려를 확정함')
 })
