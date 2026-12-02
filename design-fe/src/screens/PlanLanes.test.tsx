@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
@@ -239,4 +239,38 @@ test('설정과 사용자 관리는 공용 TermTooltip과 SortHeader를 연결�
   expect(nameHeader.getAttribute('aria-sort')).toBe('none')
   fireEvent.click(within(nameHeader).getByRole('button', { name: '표시명' }))
   expect(nameHeader.getAttribute('aria-sort')).toBe('ascending')
+})
+
+test('연결 합산은 표가 실제로 넘칠 때만 가로 스크롤을 안내한다', async () => {
+  let resize = () => {}
+  vi.stubGlobal('ResizeObserver', class {
+    observe: (target: Element) => void
+    constructor(callback: () => void) {
+      this.observe = (target) => {
+        if (target.classList.contains('consolidated-wrap')) resize = callback
+      }
+    }
+    unobserve() {}
+    disconnect() {}
+  })
+  try {
+    renderApp('/aggregates')
+    const name = '연결 합산 표'
+    const region = await screen.findByRole('region', { name })
+    const hint = /좌우로 스크롤해 나머지 월의 금액/
+
+    expect(screen.queryByRole('region', { name, description: hint })).toBeNull()
+    Object.defineProperties(region, {
+      clientWidth: { value: 800 },
+      scrollWidth: { value: 1000, configurable: true },
+    })
+    act(resize)
+    expect(screen.getByRole('region', { name, description: hint })).toBe(region)
+
+    Object.defineProperty(region, 'scrollWidth', { value: 800 })
+    act(resize)
+    expect(screen.queryByRole('region', { name, description: hint })).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

@@ -28,6 +28,10 @@
 .reason-linked-item { display: block; }
 .reason-more-btn { margin-top: 4px; padding: 0 6px; min-height: 28px; font-size: var(--fs-1); color: var(--brand-strong); }
 @container (width < 720px) {
+  .gaps-wrap .gaps thead { position: sticky; top: 0; z-index: 2; display: block; width: auto; height: auto; overflow: visible; clip-path: none; background: var(--surface); }
+  .gaps thead tr { display: flex; flex-wrap: wrap; padding-inline: 4px; }
+  .gaps thead th:not(.sort-col) { display: none; }
+  .gaps thead th.sort-col { position: static; }
   .gaps th.cell-btn button { padding: 8px 12px; }
   .gaps .gap-inline-bar { justify-content: flex-start; }
 }

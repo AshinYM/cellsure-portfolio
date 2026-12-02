@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, type AggregateView } from '../api/endpoints'
 import type { Adjustment, ConsolidatedAggregate, Submission } from '../api/schema'
@@ -86,11 +86,11 @@ function Contingency({ adjustments, cycleId, planningYear, reload }: { adjustmen
       {rows.length === 0 ? (
         <div className="panel">
           <Empty title="등록된 Contingency 조정이 없습니다">
-            <p className="muted">오른쪽 양식에서 월별 조정을 추가할 수 있습니다.</p>
+            <p className="muted">입력 양식에서 월별 조정을 추가할 수 있습니다.</p>
           </Empty>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="Contingency 조정 이력">
           <table className="data contingency-table" aria-label="Contingency 항목">
             <thead><tr><th>월</th><th className="num">금액(천원)</th><th>근거</th><th>입력</th><th>상태</th></tr></thead>
             <tbody>
@@ -135,6 +135,17 @@ function Consolidated({ consolidated, account: aggregateAccount, planningYear }:
   const years = [...new Set(allMonths.map((m) => m.slice(0, 4)))].sort()
   const defaultYear = planningYear != null && years.includes(String(planningYear)) ? String(planningYear) : (years[0] ?? '')
   const [selectedYear, setSelectedYear] = useState('')
+  const viewport = useRef<HTMLDivElement>(null)
+  const [hasOverflow, setHasOverflow] = useState(false)
+  useLayoutEffect(() => {
+    const element = viewport.current
+    const table = element?.firstElementChild
+    if (!element || !table || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => setHasOverflow(element.scrollWidth > element.clientWidth + 1))
+    observer.observe(element)
+    observer.observe(table)
+    return () => observer.disconnect()
+  }, [])
   const activeYear = selectedYear === 'ALL' ? '' : (years.includes(selectedYear) ? selectedYear : (years.length > 1 ? defaultYear : ''))
   const months = activeYear ? allMonths.filter((m) => m.startsWith(activeYear)) : allMonths
   const monthLabel = (m: string) => (activeYear ? `${Number(m.slice(5, 7))}월` : formatMonth(m))
@@ -155,7 +166,8 @@ function Consolidated({ consolidated, account: aggregateAccount, planningYear }:
         )}
       </div>
       <Banner tone="info"><span><b>내부거래 소거 전</b> — 소거 자료가 없어 별도 합계에 자회사(첨부2) 값을 그대로 더했습니다. Contingency는 넣지 않았습니다.</span></Banner>
-      <div className="table-wrap consolidated-wrap" tabIndex={0} role="region" aria-label="연결 합산 표">
+      {hasOverflow && <p id="consolidated-scroll-hint" className="consolidated-scroll-hint muted">좌우로 스크롤해 나머지 월의 금액을 확인할 수 있습니다.</p>}
+      <div ref={viewport} className="table-wrap consolidated-wrap" tabIndex={0} role="region" aria-label="연결 합산 표" aria-describedby={hasOverflow ? 'consolidated-scroll-hint' : undefined}>
         <table className="data consolidated-table">
           <thead><tr><th>구분</th>{months.map((m) => <th key={m} className="num" title={formatMonth(m)}>{monthLabel(m)}</th>)}</tr></thead>
           <tbody>
