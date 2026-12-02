@@ -19,9 +19,9 @@ BE Pod 사이드카가 아니라 **별도 Deployment**로 둔다. 분석 서비�
 
 | 담당 | 변경 | 이유 |
 | --- | --- | --- |
-| AI/Data(PR #604) | `insights_service.py`가 `CELLSURE_ANNUAL_ANALYSIS_HOST`(기본 `127.0.0.1`)에 바인딩 | 지금은 `127.0.0.1`로 고정이라 다른 Pod에서 닿지 않는다 |
-| AI/Data(PR #604) | `ai-data/analysis/annual_plan/requirements.txt`에 이 서비스가 쓰는 패키지를 모두 `==`로 고정 | `build_analysis.py`가 고정되지 않은 의존성을 거부한다. `vector_store.py`가 `chromadb`를 바로 불러오므로 포함해야 한다 |
-| BE | `cellsure.insights.annual-analysis-url`이 `http://cellsure-annual-insights:8087/annual-insights`를 받도록 허용 | 지금 `AnnualInsightsController`는 루프백만 받고, 다른 주소면 **BE가 시작하지 않는다** |
+| AI/Data(PR #651) | `insights_service.py`가 `CELLSURE_ANNUAL_ANALYSIS_HOST`(기본 `127.0.0.1`)에 바인딩 | 지금은 `127.0.0.1`로 고정이라 다른 Pod에서 닿지 않는다 |
+| AI/Data(PR #651) | `ai-data/analysis/annual_plan/requirements.txt`에 이 서비스가 쓰는 패키지를 모두 `==`로 고정 | `build_analysis.py`가 고정되지 않은 의존성을 거부한다. #636 이후 `chromadb`는 소명 검색에서만 늦게 불러와 이 서비스 경로에는 필요 없다(12/2 깨끗한 환경에서 확인). openai는 `ai-data/a2a/requirements.txt` 고정본을 쓴다 |
+| BE(PR #644, `backend`) | `cellsure.insights.annual-analysis-url`이 `http://cellsure-annual-insights:8087/annual-insights`를 받도록 허용 | 지금 `AnnualInsightsController`는 루프백만 받고, 다른 주소면 **BE가 시작하지 않는다** |
 
 ## 배포 순서
 
