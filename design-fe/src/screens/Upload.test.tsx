@@ -33,3 +33,12 @@ test('선택 가능한 원장이 하나면 바로 선택하고 업로드에 필�
   expect(ledger).toHaveProperty('value', 'led-a')
   expect(screen.getByText('.xlsx 파일을 선택하세요.')).toBeTruthy()
 })
+
+test('업로드 화면 우측에 처리 절차 3단계와 재업로드 유의사항 안내 패널을 상시 표시한다', async () => {
+  renderApp('/upload', 'u-p1')
+  const guide = await screen.findByRole('complementary', { name: '업로드 처리 안내' })
+  expect(within(guide).getByText('형식 확인')).toBeTruthy()
+  expect(within(guide).getByText('숫자 읽기')).toBeTruthy()
+  expect(within(guide).getByText('계획·승인본과 비교')).toBeTruthy()
+  expect(within(guide).getByText(/원본 엑셀을 수정해 새 버전으로/)).toBeTruthy()
+})

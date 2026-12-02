@@ -257,8 +257,12 @@ function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
                 : <ScenarioTable left={snapshotOf(result)} account={account} />)}</Async>
             </section>}
             <section className="section">
-              <h2>현재 상태 미리보기<small>지금 저장할 전사 집계 기준 금액입니다</small></h2>
-              <ScenarioTable left={{ name: '현재', aggregate: current }} account={account} />
+              <details className="fold" open={picked.length === 0}>
+                <summary>현재 상태 미리보기 · 지금 저장할 전사 집계 기준 금액입니다</summary>
+                <div style={{ marginTop: 12 }}>
+                  <ScenarioTable left={{ name: '현재', aggregate: current }} account={account} />
+                </div>
+              </details>
             </section>
           </>
         )

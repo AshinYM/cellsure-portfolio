@@ -84,17 +84,20 @@ class DocumentVersionServiceTest {
     }
 
     @Test
-    void 두번째_버전은_앞_버전을_이전_버전으로_원장의_현재_승인을_비교_기준으로_고정한다() {
-        // v1 승인 → v2 반려 → v3 제출: 이전 버전은 v2, 비교 기준은 v1 승인 사건(ERD README 2장 예시)
+    void 월별_재제출은_계보와_직전_달_마감_승인을_각각_고정한다() {
+        // 앞서 올린 반려본과 이전 달 최종 승인본은 서로 다른 기준이다.
         givenLedger(500L, "FULL_REVIEW");
         DocumentVersion v2 = existingVersion(22L, 2, WorkflowStatus.REJECTED);
         given(documentVersionRepository.findTopByLedgerIdOrderByVersionNoDesc(LEDGER_ID)).willReturn(Optional.of(v2));
 
-        DocumentVersion created = service.create(request("재제출"));
+        given(reviewEventRepository.findPreviousMonthFinalApproval(LEDGER_ID, 45L)).willReturn(Optional.of(400L));
+
+        DocumentVersion created = service.create(
+                new NewDocumentVersion(LEDGER_ID, TEMPLATE_ID, 1L, 45L, "재제출", null, 7L));
 
         assertThat(created.getVersionNo()).isEqualTo(3);
         assertThat(created.getPreviousDocumentVersionId()).isEqualTo(22L);
-        assertThat(created.getComparisonBaselineReviewEventId()).isEqualTo(500L);
+        assertThat(created.getComparisonBaselineReviewEventId()).isEqualTo(400L);
     }
 
     @Test

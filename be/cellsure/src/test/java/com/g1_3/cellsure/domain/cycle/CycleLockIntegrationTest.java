@@ -148,14 +148,13 @@ class CycleLockIntegrationTest {
     }
 
     @Test
-    void 마감_회차_버전의_검토_요청_승인_반려_철회는_막힌다() {
+    void 마감_회차_버전의_검토_요청_승인_반려는_막힌다() {
         long version = monthly.version().documentVersionId();
         long run = monthly.parseRun().parseRunId();
         int rowVersion = monthly.version().documentVersionRowVersion();
         assertClosed(() -> reviewRequestService.submit(version, uploader, new ReviewSubmitRequest(List.of(), rowVersion)));
         assertClosed(() -> reviewDecisionService.approve(version, run, rowVersion, planner));
         assertClosed(() -> reviewDecisionService.reject(version, run, "다시", rowVersion, planner));
-        assertClosed(() -> reviewDecisionService.revoke(version, 1L, "철회", rowVersion, planner));
     }
 
     @Test

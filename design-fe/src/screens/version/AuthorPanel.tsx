@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../../api/endpoints'
 import type { ReasonView } from '../../api/schema'
-import { Banner, Delta, Field, useAction, useToast } from '../../components/ui'
+import { Banner, Delta, Field, TermTooltip, useAction, useToast } from '../../components/ui'
 import { REVIEW_ACTION } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
 import { selectionKey, splitRevisions, type GapEntry } from '../../domain/marks'
@@ -148,27 +148,34 @@ function ReviewRequest({ data, entries, isNext, resubmit, onJump, onSelect, relo
     reload()
   })
   return (
-    <section className="section inspector-sticky" aria-label="검토 요청">
-      <div className="sticky-head">
-        <h2>검토 요청</h2>
-        <span className={unexplained.length > 0 ? 'sticky-status warn' : 'sticky-status ok'}>
-          {unexplained.length > 0 ? `미소명 ${unexplained.length}칸 · 소명 ${explainedCount}/${entries.length}칸` : `소명 완료 ${explainedCount}/${entries.length}칸`}
-        </span>
-      </div>
-      {submit.error && <p className="form-error" role="alert">{submit.error}</p>}
-      {missing.length > 0 && <GapList label="소명이 안 붙은 칸" entries={missing} canPickRemoved onPick={(entry) => (entry.removed ? onSelect(new Set([selectionKey(entry)])) : onJump(entry.sheetId, entry.address))} />}
-      <div className="row-actions">
-        <button type="button" className={isNext ? 'btn primary' : 'btn'} disabled={submit.busy || sent || noReasonsYet} onClick={requestReview}>
-          {sent ? '제출 상태 갱신 중…' : submit.busy ? '요청하는 중…' : resubmit ? '검토 재요청' : '검토 요청'}
-        </button>
-        {unexplained.length > 0 && <button type="button" className="btn" onClick={jumpToUnexplained}>미소명 칸으로 이동</button>}
-      </div>
-      <p className="hint muted" style={{ marginTop: 6 }}>
-        {noReasonsYet
-          ? '미소명 칸에 소명을 연결한 뒤 요청하세요.'
-          : '기준 초과 갭에 소명이 모두 붙어야 요청할 수 있습니다. 요청한 뒤에는 소명을 고칠 수 없습니다. 숫자가 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.'}
-      </p>
-    </section>
+    <>
+      <section className="section inspector-sticky" aria-label="검토 요청">
+        <div className="sticky-head">
+          <h2>검토 요청</h2>
+          <span className={unexplained.length > 0 ? 'sticky-status warn' : 'sticky-status ok'}>
+            {unexplained.length > 0 ? `미소명 ${unexplained.length}칸 · 소명 ${explainedCount}/${entries.length}칸` : `소명 완료 ${explainedCount}/${entries.length}칸`}
+          </span>
+        </div>
+        {submit.error && <p className="form-error" role="alert">{submit.error}</p>}
+        <div className="row-actions">
+          <button type="button" className={isNext ? 'btn primary' : 'btn'} disabled={submit.busy || sent || noReasonsYet} onClick={requestReview}>
+            {sent ? '제출 상태 갱신 중…' : submit.busy ? '요청하는 중…' : resubmit ? '검토 재요청' : '검토 요청'}
+          </button>
+          {unexplained.length > 0 && <button type="button" className="btn" onClick={jumpToUnexplained}>미소명 칸으로 이동</button>}
+        </div>
+        <p className="hint muted" style={{ marginTop: 6 }}>
+          {noReasonsYet
+            ? '미소명 칸에 소명을 연결한 뒤 요청하세요.'
+            : '기준 초과 갭에 소명이 모두 붙어야 요청할 수 있습니다. 요청한 뒤에는 소명을 고칠 수 없습니다. 숫자가 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.'}
+        </p>
+      </section>
+      {missing.length > 0 && (
+        <details className="history-details">
+          <summary>미소명 목록 보기</summary>
+          <GapList label="소명이 안 붙은 칸" entries={missing} canPickRemoved onPick={(entry) => (entry.removed ? onSelect(new Set([selectionKey(entry)])) : onJump(entry.sheetId, entry.address))} />
+        </details>
+      )}
+    </>
   )
 }
 
@@ -240,12 +247,12 @@ export function AuthorPanel({ data, entries, sheetId, select, highlight, onJump,
       <StageNotice data={data} />
       {editable && <Composer key={editing?.view.reason.gap_reason_id ?? 'new'} versionId={version.document_version_id} candidates={entries.filter((e) => e.removed || e.sheetId === sheetId)} selection={selection} onSelect={onSelect} editing={editing} onEndEdit={() => setEditingAt(null)} reload={reload} />}
       <section className="section">
-        <h2>소명 목록<small>누르면 연결된 셀이 강조됩니다</small></h2>
+        <h2>소명 목록 <TermTooltip term="소명" /><small>누르면 연결된 셀이 강조됩니다</small></h2>
         <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
         {highlighted && !editing && <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => startEdit(highlighted)}>고른 소명 수정</button>}
       </section>
       <section className="section">
-        <h2>갭 셀<small>누르면 격자에서 그 칸으로 갑니다</small></h2>
+        <h2>갭 셀 <TermTooltip term="갭" /><small>누르면 격자에서 그 칸으로 갑니다</small></h2>
         <GapList filterable entries={entries} isSelected={(entry) => (entry.removed || entry.sheetId === sheetId) && selection.has(selectionKey(entry))} canPickRemoved={editable} onPick={pick} />
       </section>
     </>

@@ -45,4 +45,7 @@
   .gaps tbody th button { min-height: 44px; white-space: normal; }
   .gaps tbody td[data-label] { min-width: 0; padding: 6px 12px; border: 0; text-align: start; white-space: normal; }
   .gaps tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: var(--fs-1); }
+  /* 칸 수가 홀수면 마지막 칸이 반쪽만 차므로 카드 폭 전체로 늘린다. 보조 숫자는 값 아래 왼쪽에 맞춘다. */
+  .gaps tbody td:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .gaps tbody td small { justify-content: flex-start; }
 }

@@ -19,9 +19,13 @@ test('사이드 내비 아이콘은 중복되지 않고 의미에 맞다(C-03)',
   expect(new Set(items.map((item) => item.icon)).size).toBe(items.length)
 })
 
-test('상단 바 현재 회차 칩은 업무 홈과 제출 현황을 포함해 모든 화면에 고정 노출된다(C-10)', async () => {
-  renderApp('/home')
-  expect(await screen.findByTitle('지금 보고 있는 회차')).toBeTruthy()
+test.each([
+  ['/home', '업무 홈', 'u-a1'],
+  ['/submissions', '제출 현황', 'u-p1'],
+])('%s의 공통 상단 바에 현재 회차 배지가 나타나지 않는다', async (path, heading, userId) => {
+  renderApp(path, userId)
+  await screen.findByRole('heading', { level: 1, name: heading })
+  expect(screen.queryByTitle('지금 보고 있는 회차')).toBeNull()
 })
 
 test('안 읽은 알림이 있으면 사이드 내비 받은 알림 항목에 미읽음 배지를 표시한다(C-03)', async () => {

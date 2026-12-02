@@ -6,9 +6,10 @@ import java.time.OffsetDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.cycle.service.CycleCloseService;
+import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
@@ -32,7 +33,7 @@ import com.g1_3.cellsure.global.error.ErrorCode;
 /**
  * 경영기획의 파일 전체 판단: 승인(API-RV-02), 반려(API-RV-03), 승인 철회(API-RV-04).
  * 판단 사건 추가와 원장의 현재 반영 승인 변경을 원장 행을 잠근 한 트랜잭션에서 처리한다.
- * 재제출은 업로드가 새 버전으로 만든다. 이전 버전은 반려본, 비교 기준은 현재 반영 승인이다(FR-M2-05).
+ * 재제출은 업로드가 새 버전으로 만든다(FR-M2-05).
  */
 @Service
 public class ReviewDecisionService {
@@ -53,11 +54,13 @@ public class ReviewDecisionService {
     private final Clock clock;
     private final CycleLockGuard cycleLockGuard;
     private final LedgerLocks ledgerLocks;
+    private final CycleCloseService cycleCloseService;
 
     public ReviewDecisionService(LedgerRepository ledgerRepository,
             DocumentVersionRepository documentVersionRepository, ReviewEventRepository reviewEventRepository,
             UserQueryService userQueryService, AuditEventRepository auditEventRepository,
-            NotificationService notificationService, ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard, LedgerLocks ledgerLocks) {
+            NotificationService notificationService, ReviewStages reviewStages, Clock clock,
+            CycleLockGuard cycleLockGuard, LedgerLocks ledgerLocks, CycleCloseService cycleCloseService) {
         this.ledgerRepository = ledgerRepository;
         this.documentVersionRepository = documentVersionRepository;
         this.reviewEventRepository = reviewEventRepository;
@@ -68,6 +71,7 @@ public class ReviewDecisionService {
         this.clock = clock;
         this.cycleLockGuard = cycleLockGuard;
         this.ledgerLocks = ledgerLocks;
+        this.cycleCloseService = cycleCloseService;
     }
 
     @Transactional
@@ -114,10 +118,21 @@ public class ReviewDecisionService {
     public ReviewDecisionResponse revoke(Long documentVersionId, Long revokedReviewEventId, String reason,
             int requestedRowVersion, Long actorId) {
         userQueryService.requirePlanner(actorId);
-        cycleLockGuard.requireOpenForVersion(documentVersionId);
+        var cycle = cycleCloseService.lockForRevocation(documentVersionId);
         Ledger ledger = lockLedgerOf(documentVersionId);
         DocumentVersion version = documentVersionRepository.findById(documentVersionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        ReviewEvent approval = revocableApproval(version, ledger, revokedReviewEventId, requestedRowVersion, actorId);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        ReviewEvent revocation = version.revoke(approval, reason, actorId, now);
+        cycle.ifPresent(locked -> cycleCloseService.reopenForRevocation(locked, actorId, reason, now));
+        ReviewEvent event = reviewEventRepository.save(revocation);
+        ledger.changeCurrentApproval(approval.getPreviousApprovalReviewEventId(), now);
+        return finish(AUDIT_REVOKED, event, version, ledger, actorId, now);
+    }
+
+    private ReviewEvent revocableApproval(DocumentVersion version, Ledger ledger, Long revokedReviewEventId,
+            int requestedRowVersion, Long actorId) {
         if (version.getAppUserId().equals(actorId)) {
             throw new BusinessException(ErrorCode.DECISION_REQUIRED, "자기가 올린 파일의 승인 철회는 정해지지 않았습니다(D-20).");
         }
@@ -140,13 +155,10 @@ public class ReviewDecisionService {
         if (!documentVersionRepository.findByLedgerIdAndWorkflowStatus(ledger.getId(), WorkflowStatus.PENDING_REVIEW)
                 .isEmpty()) {
             throw new BusinessException(ErrorCode.DECISION_REQUIRED,
-                    "이 승인을 비교 기준으로 둔 검토 대기 버전이 있어 철회 영향이 정해지지 않았습니다(D-03).");
+                    "같은 원장에 검토 대기 버전이 있어 철회 영향이 정해지지 않았습니다(D-03).");
         }
 
-        OffsetDateTime now = OffsetDateTime.now(clock);
-        ReviewEvent event = reviewEventRepository.save(version.revoke(approval, reason, actorId, now));
-        ledger.changeCurrentApproval(approval.getPreviousApprovalReviewEventId(), now);
-        return finish(AUDIT_REVOKED, event, version, ledger, actorId, now);
+        return approval;
     }
 
     private Ledger lockLedgerOf(Long documentVersionId) {

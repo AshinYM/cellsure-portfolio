@@ -3,6 +3,8 @@ package com.g1_3.cellsure.domain.notification.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,16 +70,21 @@ public class NotificationRelayService {
         if (ids.isEmpty()) {
             return List.of();
         }
-        Map<Boolean, List<DeliveryRow>> byActive = repository.findDeliveries(ids).stream()
-                .collect(Collectors.partitioningBy(row -> Boolean.TRUE.equals(row.recipientActive())));
-        List<Long> undeliverable = byActive.get(false).stream().map(DeliveryRow::notificationId).toList();
-        if (!undeliverable.isEmpty()) {
-            repository.markUndeliverable(undeliverable, now);
-            for (Long id : undeliverable) {
-                repository.insertAudit(AUDIT_UNDELIVERABLE, id, detail(service, "RECIPIENT_INACTIVE", null, true), now);
+        List<Long> sending = new ArrayList<>();
+        Map<Long, String> undeliverable = new LinkedHashMap<>();
+        for (DeliveryRow row : repository.findDeliveries(ids)) {
+            String reason = undeliverableReason(row);
+            if (reason == null) {
+                sending.add(row.notificationId());
+            } else {
+                undeliverable.put(row.notificationId(), reason);
             }
         }
-        List<Long> sending = byActive.get(true).stream().map(DeliveryRow::notificationId).toList();
+        if (!undeliverable.isEmpty()) {
+            repository.markUndeliverable(List.copyOf(undeliverable.keySet()), now);
+            undeliverable.forEach((id, reason) ->
+                    repository.insertAudit(AUDIT_UNDELIVERABLE, id, detail(service, reason, null, true), now));
+        }
         if (sending.isEmpty()) {
             return List.of();
         }
@@ -92,6 +99,20 @@ public class NotificationRelayService {
         return rows.stream()
                 .map(row -> NotificationDeliveryResponse.from(row, tokens.getOrDefault(row.recipientAppUserId(), List.of())))
                 .toList();
+    }
+
+    /**
+     * 보내지 않고 끝낼 이유. 받는 사람이 비활성이면 RECIPIENT_INACTIVE, 제안 확인 요청인데 그 제안이 이미 확정·버림이면
+     * PROPOSAL_DECIDED다(QA-2, 12/2: 버린 제안의 "확인할 제안이 있다" 알림이 버린 뒤에 나갔다). 보낼 것이면 null.
+     */
+    private static String undeliverableReason(DeliveryRow row) {
+        if (!Boolean.TRUE.equals(row.recipientActive())) {
+            return "RECIPIENT_INACTIVE";
+        }
+        if (row.agentProposalId() != null && !"PENDING".equals(row.agentProposalStatus())) {
+            return "PROPOSAL_DECIDED";
+        }
+        return null;
     }
 
     /** API-NT-05. SENDING이고 가져갈 때 받은 row_version이어야 기록한다(늦게 온 결과가 새 시도를 덮지 않게). */

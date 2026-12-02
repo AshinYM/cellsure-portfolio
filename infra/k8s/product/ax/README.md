@@ -48,7 +48,7 @@ PM 11/27 결정: 12/4 캠퍼스 EKS에 실제로 올린다. 대상은 `ai-data/a
 
 ## 리소스
 
-AX 전체 requests는 425m/864Mi, limits는 1500m/1,728Mi다. 팀 쿼터(2000m/4096Mi, 4000m/8192Mi)에서 FE·BE 롤링 중 사용량(900m/2176Mi, 2300m/3328Mi)을 더해도 넘지 않는다(`test_ax_manifest.py`가 검사). 배포 전에는 [팀 쿼터 확인](../../../docs/deployment-operations.md#배포-전에-확인할-팀-쿼터)을 다시 한다.
+AX 전체 requests는 425m/928Mi, limits는 1500m/2,112Mi다(run-worker는 분석 QnA를 프로세스 안에서 돌려 128Mi/512Mi). 팀 쿼터(12/2 조회 requests 4000m/16Gi, limits 8000m/32Gi)에서 FE·BE 롤링 중 사용량(900m/2176Mi, 2300m/3328Mi)을 더해도 넘지 않는다(`test_ax_manifest.py`가 `tests/team_quota.py` 값으로 검사). 배포 전에는 [팀 쿼터 확인](../../../docs/deployment-operations.md#배포-전에-확인할-팀-쿼터)을 다시 한다.
 
 ## 이미지
 

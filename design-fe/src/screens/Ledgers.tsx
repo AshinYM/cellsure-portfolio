@@ -5,7 +5,7 @@ import { api } from '../api/endpoints'
 import type { Ledger, Lineage, Version } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
-import { Async, Empty, Page, Status } from '../components/ui'
+import { Async, Empty, Page, Status, TermTooltip } from '../components/ui'
 import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
 import { formatDateTime } from '../domain/format'
@@ -108,7 +108,7 @@ function LineageView({ lineage }: { lineage: Lineage }) {
   const statusOf = (versionId: string | null) => lineage.versions.find((v) => v.document_version_id === versionId)?.document_version_workflow_status
   return (
     <>
-      <p className="lede" style={{ marginBottom: 16 }}>현재 반영 버전은 <b>{versionLabel(current)}</b>입니다. 전사 집계와 다음 업로드의 비교 기준으로 쓰입니다.</p>
+      <p className="lede" style={{ marginBottom: 16 }}>현재 반영 버전은 <b>{versionLabel(current)}</b>입니다. 전사 집계와 다음 업로드의 비교 기준으로 쓰입니다. <TermTooltip term="계보" /></p>
       <div className="lineage">
         <ol className="timeline" aria-label="버전 계보(최신순)">
           {[...lineage.versions].reverse().map((version) => {
