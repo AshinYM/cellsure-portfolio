@@ -45,10 +45,11 @@ patches:
                   # FR-E4-01: 연간 인사이트 분석 서비스(../annual-insights). 클러스터 안 http 주소만 BE가 받는다.
                   - name: CELLSURE_INSIGHTS_ANNUAL_ANALYSIS_URL
                     value: http://cellsure-annual-insights:8087/annual-insights
-                  # CELL-227: 소명 검증은 AX Pod의 분석 서버(../ax, Service cellsure-ax-analysis). 월간 변동 원인
-                  # CELLSURE_INSIGHTS_MONTHLY_CAUSES_URL은 /monthly-causes가 AX 이미지에 들어온 뒤에 넣는다.
+                  # CELL-227: 소명 검증·월간 변동 원인은 AX Pod의 분석 서버(../ax, Service cellsure-ax-analysis)
                   - name: CELLSURE_INSIGHTS_EXPLANATION_AUDIT_URL
                     value: http://cellsure-ax-analysis:8088/explanation-audits
+                  - name: CELLSURE_INSIGHTS_MONTHLY_CAUSES_URL
+                    value: http://cellsure-ax-analysis:8088/monthly-causes
   - patch: |-
       apiVersion: apps/v1
       kind: Deployment
