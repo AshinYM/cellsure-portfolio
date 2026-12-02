@@ -1,6 +1,7 @@
 package com.g1_3.cellsure.domain.gap.service;
 
 import java.time.YearMonth;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,7 +21,9 @@ import com.g1_3.cellsure.domain.version.service.ComparableCell;
  * - 승인본에서 추정이던 달이 새로 실적이 된 것은 추정 변경 갭이지 확정값 변동이 아니다
  * - 승인본에서 마감 실적이던 달이 새 파일에서 추정으로 읽혀도(경계 월이 승인본보다 앞섬) 마감 실적과 비교한다.
  *   유형만 보고 건너뛰면 값이 바뀌어도 경고·갭이 모두 0건이 된다(12/3 QA)
- * - 값을 못 읽었거나 단위가 다르거나 한쪽에만 있는 줄은 보지 않는다(정상 정정·차단 기준은 D-15 미결)
+ * - 값을 못 읽었거나 단위가 다르거나 한쪽에만 있는 줄은 보지 않는다
+ * - 차단(12/3 PM, D-15): 확정 계획 변동과 회차 월 전 달의 마감 실적 변동은 업로드를 받지 않는다(blocking).
+ *   재개한 과거 회차에는 뒤 달 승인의 실적이 추정으로 읽히는 것이 정상이라 회차 월 이후 실적은 경고로만 남긴다
  */
 public final class ConfirmedValueCheck {
 
@@ -50,6 +53,26 @@ public final class ConfirmedValueCheck {
             }
         });
         return changes;
+    }
+
+    /** 업로드를 막는 변동: 확정 계획은 모든 달, 마감 실적은 회차 월보다 앞선 달. */
+    public static List<Change> blocking(List<Change> changes, YearMonth cycleMonth) {
+        return changes.stream()
+                .filter(c -> !ACTUAL.equals(c.baseline().cellValueValueType())
+                        || YearMonth.from(c.baseline().cellValuePeriodStart()).isBefore(cycleMonth))
+                .toList();
+    }
+
+    /** 확인 필요·차단 사유 안내문. 사용자가 올린 값과 승인본 값만 담는다. */
+    public static String message(Change change) {
+        String what = "PLAN".equals(change.baseline().cellValueValueType()) ? "확정된 계획" : "마감된 실적";
+        String note = regressed(change.baseline(), change.current()) ? "(새 파일에서는 추정으로 읽음)" : "";
+        return what + "이 승인본과 다릅니다" + note + ": " + plain(change.baseline().cellValueNormalizedValue())
+                + " → " + plain(change.current().cellValueNormalizedValue());
+    }
+
+    public static String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
     }
 
     /** 금액 칸 중 마감 실적의 마지막 월. 파서가 경계 월로 정한 실적 범위의 끝과 같다. 실적 칸이 없으면 비어 있다. */

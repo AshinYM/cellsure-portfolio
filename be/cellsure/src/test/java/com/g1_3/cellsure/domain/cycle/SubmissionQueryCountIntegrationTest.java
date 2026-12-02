@@ -129,7 +129,8 @@ class SubmissionQueryCountIntegrationTest {
     }
 
     private UploadResponse upload(long ledger, Long cycleTargetId, int amount) {
-        byte[] workbook = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
+        // 기준선은 실제 흐름처럼 1월 파일로 둔다. 9월까지 실적인 기준선을 승인하면 월별 회신이 승인된 9월 실적을 바꾸는 셈이라 차단된다(12/3 PM).
+        byte[] workbook = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, cycleTargetId == null ? 1 : 9))
                 .block(TestWorkbook.OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
                 .set(TestWorkbook.OPEX, "F6", "T01").set(TestWorkbook.OPEX, "J6", "B100")
                 .set(TestWorkbook.OPEX, "BB6", amount)

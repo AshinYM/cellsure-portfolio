@@ -210,7 +210,8 @@ class UploadIntegrationTest {
     }
 
     private UploadResponse upload(long ledgerId, long templateId, Long cycleTargetId, int amount) {
-        return uploadService.upload(uploader, new UploadCommand("it-upload.xlsx", write(uploads, workbook(amount)), ledgerId,
+        byte[] workbook = workbook(amount, cycleTargetId == null ? 1 : 9);
+        return uploadService.upload(uploader, new UploadCommand("it-upload.xlsx", write(uploads, workbook), ledgerId,
                 templateId, "", null, cycleTargetId));
     }
 
@@ -256,9 +257,13 @@ class UploadIntegrationTest {
                 """, Long.class, cycleId, ledgerId);
     }
 
-    /** OpEx '26년 실적 블록 한 줄(T01·B100, 9월 값 amount)과 매출 한 줄. 9월까지 실적. */
-    private static byte[] workbook(int amount) {
-        return TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
+    /**
+     * OpEx '26년 실적 블록 한 줄(T01·B100, 9월 값 amount)과 매출 한 줄. actualThrough월까지 실적.
+     * 기준선은 실제 흐름처럼 1월 파일(1), 월별 회신은 9월 파일(9)로 올린다. 9월까지 실적인 기준선을 승인하면
+     * 월별 회신이 승인된 9월 실적을 바꾸는 셈이라 차단된다(12/3 PM).
+     */
+    private static byte[] workbook(int amount, int actualThrough) {
+        return TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, actualThrough))
                 .block(TestWorkbook.OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
                 .set(TestWorkbook.OPEX, "F6", "T01").set(TestWorkbook.OPEX, "J6", "B100")
                 .set(TestWorkbook.OPEX, "BB6", amount)
