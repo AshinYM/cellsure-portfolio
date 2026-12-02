@@ -1,4 +1,5 @@
 from itertools import product
+from pathlib import Path
 
 from annual_plan.insights import read_insights
 
@@ -305,3 +306,23 @@ def test_unmapped_plan_sheet_is_reported_and_kept_out_of_submitted_amounts():
     assert {account["account_code"] for account in result["accounts"]} == {"5100"}
     assert result["accounts"][0]["submitted"][0] == {"month": "2027-01", "amount": "160"}
     assert result["excluded_accounts"][0]["sheet_name"] == "인건비"
+
+
+
+A2A = Path(__file__).resolve().parents[2] / "a2a"   # 서비스가 쓰는 CellSure API 클라이언트(cellsure_ax)
+
+
+def test_서비스는_설정이_없으면_루프백에만_바인딩한다(monkeypatch):
+    monkeypatch.syspath_prepend(str(A2A))
+    from annual_plan.insights_service import bind_address
+
+    assert bind_address({}) == ("127.0.0.1", 8087)
+
+
+def test_클러스터_배포에서는_환경변수의_주소와_포트로_바인딩한다(monkeypatch):
+    monkeypatch.syspath_prepend(str(A2A))
+    from annual_plan.insights_service import bind_address
+
+    env = {"CELLSURE_ANNUAL_ANALYSIS_HOST": "0.0.0.0", "CELLSURE_ANNUAL_ANALYSIS_PORT": "9000"}
+
+    assert bind_address(env) == ("0.0.0.0", 9000)
