@@ -415,3 +415,13 @@
 - 해결방법 제안: 알림 행마다 전달되는 API-NT-04의 `notification_id`로 중계 중복을 판정한다. 두 번째 반려의 알림 행 생성은 BE가 담당한다.
 - 실제 해결방법: 도구 인자와 링크를 유지하고, 반려 중계의 MCP 요청 메타데이터에서 알림 행 ID를 사용한다. 반려 이외의 알림은 기존 중복 키를 사용한다.
 - 검증 결과: 단위 시험에서 같은 버전의 두 반려 행과 한 행의 재시도를 구분했다. 모의 발송 대기열과 8084 사용자 조회·실제 HTTP MCP·로그 발송기를 연결해 `QUEUED`, `QUEUED`, `DUPLICATE`와 로그 2건을 확인했다.
+
+## 2026-12-02 · AI/Data3 · AX 이미지에서 소명 검증 도구 chromadb import 오류
+- 관련 ID: CELL-191, PR #618 후속(Infra 보고)
+- 발생 현상: chromadb를 넣지 않은 AX 이미지에서 QnA 소명 검증 질문이 매번 `R_PRIME_EXECUTION_ERROR`("소명 정합성 검증 실행 중 오류가 발생했습니다")로 끝남. `qna/tool_common.py` `_default_r_prime_builder` → `report_r_prime_builder.py` → `audit/nature_auditor.py`·`vector_store.py` 맨 위 `import chromadb`에서 `ModuleNotFoundError`가 나고 `qna/tier2_tools.py`가 이를 잡아 오류 응답으로 바꿈. `annual_plan/advisor.py`도 같은 이유로 import 불가
+- 대상: `ai-data/analysis/vector_store.py`(`ReasonVectorStore.__init__`), `ai-data/analysis/tests/test_report_r_prime_builder.py`
+- 목적: 벡터 저장소 없이(`vector_store=None`) 소명 검증 R'와 연간 인사이트를 실행
+- 원래 의도한 결과: chromadb가 없어도 `report_r_prime_builder`·`audit`·`annual_plan.advisor`·`qna.tier2_tools`를 불러올 수 있고, 저장소를 실제로 만들 때만 chromadb가 필요함
+- 해결방법 제안: Infra 제안은 `report_r_prime_builder.py`의 import 위치 이동. 그러나 R'는 `vector_store`의 승인 상태 상수·함수를 저장소 유무와 관계없이 쓰고, `audit/nature_auditor.py`도 `vector_store`를 맨 위에서 불러와 그 파일만 고쳐서는 해결되지 않음. chromadb를 실제로 쓰는 곳은 `ReasonVectorStore.__init__` 하나뿐이라 그 안으로 import를 옮기는 안을 택함
+- 실제 해결방법: `vector_store.py` 맨 위 `import chromadb`·`from chromadb.config import Settings`를 `ReasonVectorStore.__init__` 안으로 옮김. chromadb를 막은 하위 프로세스에서 네 모듈을 import하는 회귀 시험 1건 추가. requirements·Infra 파일 변경 없음
+- 검증 결과: 추가 시험은 수정 전 코드로 되돌리면 `ModuleNotFoundError`로 실패하고 수정 후 통과(변이 시험). chromadb를 막고 `tests/test_report_r_prime_builder.py`·`tests/qna`를 돌리면 351건 통과, 13건 실패(모두 Chroma 저장소를 직접 만드는 시험). 전체 `tests`는 1,605 passed. AX 이미지 빌드·실행은 하지 않음
