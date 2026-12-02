@@ -7,7 +7,7 @@ PM 11/27 결정: 12/4 캠퍼스 EKS에 실제로 올린다. 대상은 `ai-data/a
 | 파일 | 내용 |
 | --- | --- |
 | `base/` | Deployment(`cellsure-ax`, 복제본 0), Service(`cellsure-ax-mcp`:8766), ConfigMap(`cellsure-ax-config`), PVC(`cellsure-ax-var` 2Gi `ebs-sc`), NetworkPolicy |
-| `production/` | `base`에 복제본 1을 얹는 overlay. 아래 "배포 순서"의 조건을 채운 뒤에만 쓴다 |
+| `production/` | `base`에 복제본 1과 캠퍼스 시연 값(`campus-config.yaml`: 조회 계정 ID 1, `gpt-5.4-mini` 단가)을 얹는 overlay. 이미지는 여전히 자리표시자라 적용 뒤 `kubectl set image`로 digest를 넣는다. 아래 "배포 순서"의 조건을 채운 뒤에만 쓴다 |
 | `secret.yaml.example` | Secret `cellsure-ax-secrets`의 키 이름(값 없음) |
 | `be-service-keys.secret.yaml.example` | 캠퍼스 BE가 읽는 Secret `cellsure-service-keys`의 키 이름(값 없음, CELL-211) |
 | `bootstrap-job.yaml.example` | 가명 목록(`var/pseudonym_terms.json`)을 만드는 1회성 Job |
@@ -23,7 +23,7 @@ PM 11/27 결정: 12/4 캠퍼스 EKS에 실제로 올린다. 대상은 `ai-data/a
 
 | 묶음 | 키 | 기본 |
 | --- | --- | --- |
-| BE·주변 | `CELLSURE_API`, `AX_WEB_URL`, `AX_PLANNER_USER_ID`, `AX_MCP_LOOKUP_USER_ID`, `AX_NOTIFY_LOOKUP_USER_ID`, `AX_BOOTSTRAP_USER_ID` | 앞 둘만 채움. ID는 배포 때 채운다 |
+| BE·주변 | `CELLSURE_API`, `AX_WEB_URL`, `AX_PLANNER_USER_ID`, `AX_MCP_LOOKUP_USER_ID`, `AX_NOTIFY_LOOKUP_USER_ID`, `AX_BOOTSTRAP_USER_ID` | 앞 둘만 채움. ID는 환경마다 overlay에서 채운다(캠퍼스는 `production/campus-config.yaml`) |
 | 바인드 | `AX_A2A_HOST`(127.0.0.1), `AX_GATEWAY_PORT`, `AX_PLANNER_PORT`, `AX_DEPT_PORT`, `AX_MCP_INTRANET_HOST`(0.0.0.0), `AX_MCP_INTRANET_PORT` | 루프백, 사내 MCP만 0.0.0.0 |
 | 데이터 등급 | `AX_DATA_CLASS=REAL`, `AX_REAL_EXTERNAL=masked` | 실데이터는 가명화 뒤에만 외부로 |
 | 비용 상한(USD) | `AX_BUDGET_DAILY_USD`, `AX_BUDGET_MONTHLY_USD`, `AX_BUDGET_WARN_RATIO` | 10 / 250 / 0.8 (팀 LLM 예산 월 $350 안에서 AX 몫) |
@@ -48,7 +48,7 @@ PM 11/27 결정: 12/4 캠퍼스 EKS에 실제로 올린다. 대상은 `ai-data/a
 
 ## 리소스
 
-AX 전체 requests는 425m/864Mi, limits는 1500m/1,728Mi다. 팀 쿼터(2000m/4096Mi, 4000m/8192Mi)에서 FE·BE 롤링 중 사용량(900m/2176Mi, 2300m/3328Mi)을 더해도 넘지 않는다(`test_ax_manifest.py`가 검사). 배포 전에는 [팀 쿼터 확인](../../../docs/deployment-operations.md#배포-전에-확인할-팀-쿼터)을 다시 한다.
+AX 전체 requests는 425m/928Mi, limits는 1500m/2,112Mi다(run-worker는 분석 QnA를 프로세스 안에서 돌려 128Mi/512Mi). 팀 쿼터(12/2 조회 requests 4000m/16Gi, limits 8000m/32Gi)에서 FE·BE 롤링 중 사용량(900m/2176Mi, 2300m/3328Mi)을 더해도 넘지 않는다(`test_ax_manifest.py`가 `tests/team_quota.py` 값으로 검사). 배포 전에는 [팀 쿼터 확인](../../../docs/deployment-operations.md#배포-전에-확인할-팀-쿼터)을 다시 한다.
 
 ## 이미지
 

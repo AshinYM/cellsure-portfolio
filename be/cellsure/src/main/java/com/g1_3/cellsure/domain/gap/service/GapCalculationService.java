@@ -43,7 +43,7 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * - 추정 변경: 업로드 때 고정한 비교 기준 승인의 수치 실행이 기준. 검토 중 승인이 바뀌어도 그대로다(D-13)
  * 어느 비교든 기준을 넘은 셀이 있으면 책임 정·부에게 자동 Ping을 요청한다(FR-M3-01). 두 비교에 모두 걸려도
  * Ping은 수신자마다 1건이다(threshold_profile.json reporting). 발송 시점은 D-10 미결이라 계산 직후로 두었다.
- * 추정 변경의 기준 승인본과 비교해 확정 계획·마감 실적이 바뀐 칸은 갭이 아니라 확인 필요(parse_issues)로 남긴다(CELL-89).
+ * 현재 반영 승인본 대비 확정 계획·마감 실적 변동은 확인 필요(parse_issues)로 남긴다(CELL-89).
  */
 @Service
 public class GapCalculationService {
@@ -93,7 +93,7 @@ public class GapCalculationService {
         if (!FULL_REVIEW.equals(ledgerRepository.findTemplateWorkflowScope(ledger.getId()))) {
             return List.of();
         }
-        // 갭 기준은 회차 단위다. 회차에 귀속되지 않은 버전은 계산할 기준이 없다(귀속 규칙 D-14 미결).
+        // 갭 기준은 회차 단위다. 회차에 귀속되지 않은 버전(첨부1 기준선 업로드)은 계산할 기준이 없다(귀속 규칙은 11/25 확정, UploadService.checkAttribution).
         if (version.getCycleTargetId() == null) {
             log.info("회차에 귀속되지 않은 버전이라 갭을 계산하지 않음: document_version_id={}", documentVersionId);
             return List.of();
@@ -121,10 +121,12 @@ public class GapCalculationService {
         }
         Long previousRun = baselineRun(version.getComparisonBaselineReviewEventId(), currentRun);
         if (previousRun != null) {
-            List<ComparableCell> previousCells = cells(previousRun);
-            compare(ComparisonKind.PREVIOUS_VS_CURRENT, version, previousRun, previousCells, currentRun, currentCells,
-                    policy, now, comparisons, exceeding);
-            flagConfirmedValueChanges(currentRun, previousRun, previousCells, currentCells);
+            compare(ComparisonKind.PREVIOUS_VS_CURRENT, version, previousRun, cells(previousRun), currentRun,
+                    currentCells, policy, now, comparisons, exceeding);
+        }
+        Long confirmedRun = baselineRun(ledger.getCurrentReviewEventId(), currentRun);
+        if (confirmedRun != null) {
+            flagConfirmedValueChanges(currentRun, confirmedRun, cells(confirmedRun), currentCells);
         }
         if (!exceeding.isEmpty()) {
             // 묶음 발송 방식이 미결이라 원인 비교는 먼저 기준을 넘은 종류 하나만 남긴다.

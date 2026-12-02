@@ -1,0 +1,11 @@
+.chart-note { margin: 8px 0; }
+/* 업무 홈 전사 연간 손익(12/1 멘토 피드백): 지표 셋 + 손익 브리지 */
+.annual-pl { margin-bottom: 0; }
+.annual-pl-body { display: grid; grid-template-columns: minmax(0, 62fr) minmax(280px, 38fr); gap: 16px; align-items: start; }
+.annual-pl .stats { margin-bottom: 0; }
+.annual-pl .stat-value { color: var(--ink); font-size: clamp(var(--fs-3), 10.5cqi, var(--fs-6)); }
+.annual-pl .stat-note > span { font-weight: inherit; }
+/* 세 열 브리지는 캠퍼스 레이아웃의 기존 차트 칸 안에 맞춘다. */
+.annual-pl .home-chart-scroll > div { display: contents; }
+@media (max-width: 1120px) { .annual-pl-body { grid-template-columns: 1fr; } }
+@media (max-width: 780px) { .annual-pl .stats { grid-template-columns: 1fr; } }

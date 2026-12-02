@@ -1,0 +1,22 @@
+/* 검증 결과(UI-08): 측정한 파일마다 카드 하나, 안은 측정 이력 */
+.validation-files { display: grid; gap: 16px; }
+.validation-files > * { min-width: 0; }
+.validation-file-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 8px; }
+.validation-file-head h2 { margin: 0; font-size: var(--fs-3); }
+.validation-file-head p { margin: 0; }
+/* 모든 검증 카드에서 세로 열선이 맞도록 고정 비율을 둔다(G-42) */
+table.validation-table { table-layout: fixed; min-width: 840px; }
+table.validation-table col.col-metric { width: 15%; }
+table.validation-table col.col-ratio { width: 18%; }
+table.validation-table col.col-num { width: 9%; }
+table.validation-table col.col-den { width: 9%; }
+table.validation-table col.col-status { width: 9%; }
+table.validation-table col.col-note { width: 27%; }
+table.validation-table col.col-at { width: 13%; }
+table.validation-table td.wrap { min-width: 0; overflow-wrap: anywhere; }
+.validation-scroll-hint { display: none; margin: 0 0 6px; font-size: var(--fs-1); }
+.validation-table-wrap { scrollbar-gutter: stable; }
+@media (max-width: 900px) {
+  .validation-scroll-hint { display: block; }
+  .validation-table-wrap { box-shadow: inset -14px 0 12px -12px rgba(22, 27, 24, 0.22); }
+}

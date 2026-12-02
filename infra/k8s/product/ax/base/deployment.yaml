@@ -99,6 +99,9 @@ spec:
             - configMapRef:
                 name: cellsure-ax-config
           env:
+            # Loopback-only MCP for the in-Pod agents. The shared AX_MCP_AUTH=oidc is for mcp-intranet.
+            - name: AX_MCP_AUTH
+              value: dev
             - name: CELLSURE_SERVICE_KEY
               valueFrom:
                 secretKeyRef:
@@ -502,13 +505,14 @@ spec:
                 secretKeyRef:
                   name: cellsure-ax-secrets
                   key: AX_A2A_TOKEN
+          # 분석 QnA(AX_ANALYSIS_QNA=on)가 이 프로세스 안에서 돈다. 128Mi에서는 OOM(12/2 캠퍼스 확인).
           resources:
             requests:
               cpu: 25m
-              memory: 64Mi
+              memory: 128Mi
             limits:
               cpu: 100m
-              memory: 128Mi
+              memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

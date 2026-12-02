@@ -1,9 +1,12 @@
 """AX (ai-data/a2a) Kubernetes manifests: rendered offline with kustomize, no values, least privilege."""
+import json
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import unittest
+
+from team_quota import amount, headroom
 
 try:
     import yaml
@@ -58,6 +61,22 @@ class AxManifestTests(unittest.TestCase):
         deployment = by_kind(render(AX / 'production'), 'Deployment')[0]
         self.assertEqual(1, deployment['spec']['replicas'])
 
+    def test_production_overlay_carries_the_campus_demo_ids_and_model_price(self):
+        # 2026-12-01 캠퍼스에 kubectl patch로 넣은 값. overlay에 없으면 다시 적용할 때 빈 값으로 되돌아가
+        # Gateway가 단가 없음(ValueError)으로 막히고 Agent가 BE 조회 계정을 잃는다.
+        config = by_kind(render(AX / 'production'), 'ConfigMap')[0]['data']
+        for key in ['AX_PLANNER_USER_ID', 'AX_MCP_LOOKUP_USER_ID', 'AX_NOTIFY_LOOKUP_USER_ID', 'AX_BOOTSTRAP_USER_ID']:
+            self.assertEqual('1', config[key], key)
+        prices = json.loads(config['AX_MODEL_PRICES_USD'])
+        self.assertEqual({config['AX_MODEL_EXTERNAL']: [0.75, 4.50]}, prices)
+        base = by_kind(self.docs, 'ConfigMap')[0]['data']
+        self.assertEqual('{}', base['AX_MODEL_PRICES_USD'])
+        self.assertEqual('', base['AX_PLANNER_USER_ID'])
+        # 나머지 설정은 base 그대로다(overlay가 표를 통째로 바꾸지 않는다).
+        changed = {k for k in base if base[k] != config[k]}
+        self.assertEqual({'AX_PLANNER_USER_ID', 'AX_MCP_LOOKUP_USER_ID', 'AX_NOTIFY_LOOKUP_USER_ID',
+                          'AX_BOOTSTRAP_USER_ID', 'AX_MODEL_PRICES_USD'}, changed)
+
     def test_one_container_per_service_started_with_its_service_name(self):
         self.assertEqual(set(SERVICES), set(self.containers))
         for name, container in self.containers.items():
@@ -98,16 +117,16 @@ class AxManifestTests(unittest.TestCase):
             for part in ('requests', 'limits'):
                 self.assertTrue({'cpu', 'memory'} <= set(c['resources'][part]), f'{name} {part}')
 
+    def test_run_worker_has_room_for_the_analysis_qna_it_runs_in_process(self):
+        # AX_ANALYSIS_QNA=on이면 분석 QnA(분석 모듈 약 58MiB + 회차 데이터)가 run-worker 프로세스 안에서 돈다.
+        # 12/2 캠퍼스에서 128Mi 한도로는 진단 실행이 OOM(137)으로 끝났다.
+        resources = self.containers['run-worker']['resources']
+        self.assertGreaterEqual(amount(resources['limits']['memory']), 512)
+        self.assertGreaterEqual(amount(resources['requests']['memory']), 128)
+
     def test_team_quota_is_respected_with_room_for_frontend_and_backend_rollouts(self):
-        # Team limit 2000m/4096Mi requests, 4000m/8192Mi limits; FE/BE rolling already uses 900m/2176Mi, 2300m/3328Mi.
-        def total(part, key):
-            def amount(text):
-                return int(text[:-1]) if text.endswith('m') else int(text[:-2])
-            return sum(amount(c['resources'][part][key]) for c in self.containers.values())
-        self.assertLessEqual(900 + total('requests', 'cpu'), 2000)
-        self.assertLessEqual(2176 + total('requests', 'memory'), 4096)
-        self.assertLessEqual(2300 + total('limits', 'cpu'), 4000)
-        self.assertLessEqual(3328 + total('limits', 'memory'), 8192)
+        for key, left in headroom(self.containers.values()).items():
+            self.assertGreaterEqual(left, 0, key)
 
     def test_servers_have_readiness_and_liveness_probes_on_their_own_port(self):
         for name, port in SERVICES.items():
@@ -175,6 +194,16 @@ class AxManifestTests(unittest.TestCase):
         ca = {v['name']: v for v in self.pod['volumes']}['ca']['configMap']
         self.assertTrue(ca['optional'])
         self.assertEqual('cellsure-ax-ca', ca['name'])
+
+    def test_loopback_mcp_agent_uses_dev_auth_while_the_intranet_mcp_keeps_oidc(self):
+        # mcp-agent는 Pod 안 Agent만 127.0.0.1:8765로 부른다. 공용 ConfigMap의 AX_MCP_AUTH=oidc(사내 IdP용)를
+        # 그대로 받으면 IdP 값을 요구하며 재시작을 반복한다(2026-12-01 캠퍼스). dev 인증은 루프백 밖으로 열리지 않는다.
+        env = {e['name']: e.get('value') for e in self.containers['mcp-agent'].get('env', [])}
+        self.assertEqual('dev', env.get('AX_MCP_AUTH'))
+        intranet = {e['name'] for e in self.containers['mcp-intranet'].get('env', [])}
+        self.assertNotIn('AX_MCP_AUTH', intranet)
+        config = by_kind(self.docs, 'ConfigMap')[0]['data']
+        self.assertEqual('oidc', config['AX_MCP_AUTH'])
 
     def test_only_the_intranet_mcp_port_is_published(self):
         service = by_kind(self.docs, 'Service')[0]

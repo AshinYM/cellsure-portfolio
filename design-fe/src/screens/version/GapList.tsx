@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import type { ReasonView } from '../../api/schema'
 import { Delta } from '../../components/ui'
-import { formatDelta, formatMonth } from '../../domain/format'
+import { formatDelta, formatMonth, joinKept } from '../../domain/format'
 import { splitRevisions, type GapEntry } from '../../domain/marks'
 import type { Jump } from './types'
 
@@ -13,30 +14,47 @@ type GapListProps = {
   onPick: (entry: GapEntry) => void
   /** 목록의 접근성 이름. 한 패널에 목록이 여럿일 때 구분한다 */
   label?: string
+  /** 전체 / 미소명만 필터 칩을 표시할지 */
+  filterable?: boolean
 }
 
 /** 갭 셀 점프 목록. 수천 행 격자를 스크롤해 찾지 않고 갭으로 바로 간다. */
-export function GapList({ entries, isSelected, canPickRemoved = false, onPick, label }: GapListProps) {
+export function GapList({ entries, isSelected, canPickRemoved = false, onPick, label, filterable = false }: GapListProps) {
+  const [unexplainedOnly, setUnexplainedOnly] = useState(false)
   if (entries.length === 0) return <p className="muted">갭이 없습니다.</p>
+  const unexplainedCount = entries.filter((entry) => entry.reasonIds.length === 0).length
+  const visible = filterable && unexplainedOnly ? entries.filter((entry) => entry.reasonIds.length === 0) : entries
   return (
-    <ul className="jump" aria-label={label}>
-      {entries.map((entry) => (
-        <li key={entry.cellId}>
-          {/* 없어진 줄은 이번 버전 격자에 칸이 없어 옮겨 갈 곳이 없다. 소명을 쓸 때만 목록에서 고른다. */}
-          <button type="button" aria-pressed={isSelected?.(entry) ?? false} aria-disabled={entry.removed && !canPickRemoved} onClick={() => { if (!entry.removed || canPickRemoved) onPick(entry) }}>
-            <span className="addr">{entry.removed ? '삭제' : entry.address}</span>
-            <span>
-              {entry.account ?? '계정 미확정'} <small>{formatMonth(entry.periodStart)}</small><br />
-              <small>
-                {entry.planDelta != null && <>계획 대비 <Delta value={entry.planDelta} /> </>}
-                {entry.estimateDelta != null && <>· 추정 변경 <Delta value={entry.estimateDelta} /></>}
-              </small>
-            </span>
-            <span className="tag">{entry.reasonIds.length > 0 ? '소명 연결' : '소명 없음'}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      {filterable && (
+        <div className="gap-filter-chips" role="group" aria-label="갭 목록 필터">
+          <button type="button" className="gap-chip" aria-pressed={!unexplainedOnly} onClick={() => setUnexplainedOnly(false)}>전체 {entries.length}</button>
+          <button type="button" className="gap-chip" aria-pressed={unexplainedOnly} onClick={() => setUnexplainedOnly(true)}>미소명만 {unexplainedCount}</button>
+        </div>
+      )}
+      {visible.length === 0 ? (
+        <p className="muted">미소명 갭 칸이 없습니다.</p>
+      ) : (
+        <ul className="jump" aria-label={label}>
+          {visible.map((entry) => (
+            <li key={entry.cellId}>
+              {/* 없어진 줄은 이번 버전 격자에 칸이 없어 옮겨 갈 곳이 없다. 소명을 쓸 때만 목록에서 고른다. */}
+              <button type="button" aria-pressed={isSelected?.(entry) ?? false} aria-disabled={entry.removed && !canPickRemoved} onClick={() => { if (!entry.removed || canPickRemoved) onPick(entry) }}>
+                <span className="addr">{entry.removed ? '삭제' : entry.address}</span>
+                <span>
+                  {entry.account ?? '계정 미확정'} <small>{formatMonth(entry.periodStart)}</small><br />
+                  <small>
+                    {entry.planDelta != null && <>계획 대비 <Delta value={entry.planDelta} account={entry.account} /> </>}
+                    {entry.estimateDelta != null && <>· 추정 변경 <Delta value={entry.estimateDelta} account={entry.account} /></>}
+                  </small>
+                </span>
+                <span className="tag">{entry.reasonIds.length > 0 ? '소명 연결' : '소명 없음'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 
@@ -48,15 +66,27 @@ type ReasonListProps = {
   onJump: Jump
 }
 
+const accountParts = (view: ReasonView) => view.account_amounts.map((a) => `${a.data_row_account_key ?? '계정 미확정'} ${formatDelta(a.amount)}`)
+
 export function amountSummary(view: ReasonView): string {
-  return view.account_amounts.map((a) => `${a.data_row_account_key ?? '계정 미확정'} ${formatDelta(a.amount)}`).join(' · ')
+  return joinKept(accountParts(view))
+}
+
+/** 접은 소명 목록에서 보일 계정 수 */
+const BRIEF_ACCOUNT_LIMIT = 3
+
+/** 소명 목록에 접어 보이는 금액 요약. 앞의 limit개 계정만 온전한 금액으로 보이고 나머지는 개수로 줄인다(숫자를 중간에서 자르지 않는다) */
+export function amountBrief(view: ReasonView, limit: number): string {
+  const parts = accountParts(view)
+  if (parts.length <= limit) return joinKept(parts)
+  return joinKept([...parts.slice(0, limit), `외 ${parts.length - limit}개 계정`])
 }
 
 /** 소명 목록. 누르면 연결된 셀이 격자에서 강조된다(FR-M3-10). */
 export function ReasonList({ reasons, entries, highlightedReasonId, onHighlight, onJump }: ReasonListProps) {
   if (reasons.length === 0) return <p className="muted">아직 소명이 없습니다.</p>
   return (
-    <ul className="jump">
+    <ul className="jump reasons">
       {reasons.map((view, index) => {
         const id = view.reason.gap_reason_id
         const cells = entries.filter((e) => e.reasonIds.includes(id))
@@ -70,7 +100,7 @@ export function ReasonList({ reasons, entries, highlightedReasonId, onHighlight,
           <li key={id}>
             <button type="button" aria-pressed={highlightedReasonId === id} onClick={pick}>
               <span className="addr">{index + 1}</span>
-              <span>{splitRevisions(view).original?.reason_revision_content}<br /><small>{amountSummary(view)}</small></span>
+              <span><span className="reason-body">{splitRevisions(view).original?.reason_revision_content}</span><small>{highlightedReasonId === id ? amountSummary(view) : amountBrief(view, BRIEF_ACCOUNT_LIMIT)}</small></span>
               <span className="tag">{cells.length}칸{cells.length === 1 ? ' 메모' : ''}</span>
             </button>
           </li>

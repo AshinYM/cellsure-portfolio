@@ -7,9 +7,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from contracts import ApprovalStatus, ImpactNature, NonEmpty, ReasonTag, SheetType, YearMonth
+from plan_thresholds import AlertLevel
 
-AlertLevel = Literal["NONE", "AMBER", "RED"]
-GroupingMode = Literal["SEMANTIC_CLUSTER", "TAG_EXACT"]
+GroupingMode = Literal["SEMANTIC_CLUSTER", "TAG_EXACT", "TEXT_EXACT"]
 
 
 class CitationFootnote(BaseModel):

@@ -114,6 +114,9 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-GP-04 | GET | `/gap-analysis` | 조직·계정·월 갭 모아 보기(비교 기준 5종 선택) | FN-GP-03 | FR-M2-16 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-GP-05 | GET | `/cells/{cell_value_id}/contributions` | 요약 셀의 기여 세부 출처 | FN-GP-03 | FR-M2-16, FR-M5-02 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-GP-06 | GET | `/gap-analysis/reasons` | 소명·소명 정리본 모아 보기 | FN-GP-03 | FR-M2-16 | MVP-2 | 경영기획 담당자: 전체. | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
+| API-GP-07 | GET | `/annual-insights` | 경영기획 연간 인사이트 조회(반복 원인·차년도 계획 제안·기준선) | — | FR-E4-01 | 확장(E4) | 경영기획 담당자: 전체. | AI/Data·BE | 확정(12/2 PM, D-22) |
+| API-GP-08 | GET | `/explanation-audits` | 경영기획 소명 검증(R′) 조회(갭 대비 소명 설명 정도·결함·후속 질문) | — | FR-E4-01 | 확장(E4) | 경영기획 담당자: 전체. | AI/Data·BE | 초안(12/2 AI/Data 분석 B 요청, CELL-227) |
+| API-GP-09 | GET | `/monthly-causes` | 경영기획 변동 원인 조회(원인 → 조직 → 계정, 소명 없음 포함) | — | FR-E4-01 | 확장(E4) | 경영기획 담당자: 전체. | AI/Data·BE | 초안(12/2 AI/Data 분석 B 요청, CELL-227) |
 | API-RS-01 | GET | `/versions/{document_version_id}/reasons` | 소명·연결 셀·자동 요약 조회 | FN-RS-01, FN-RV-01 | FR-M3-05, FR-M3-06, FR-M3-08, FR-M3-10 | MVP-2 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RS-02 | POST | `/versions/{document_version_id}/reasons` | 선택 셀 묶음 소명 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 소명 전 또는 기준 초과 갭이 있는 해당 회차 제출 대상의 최신 반려본에서 새 소명 작성 가능. 경영기획이 올린 파일에도 같은 권한을 적용한다(D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-RS-03 | POST | `/reasons/{gap_reason_id}/revisions` | 조직 소명 새 개정 저장 | FN-RS-01, FN-SY-04 | FR-M3-05, FR-M3-06, FR-M3-07, FR-M3-08, FR-M3-16, FR-M8-06 | MVP-2 | 해당 제출 조직 담당자. 소명 전 또는 기준 초과 갭이 있는 해당 회차 제출 대상의 최신 반려본에서 기존 소명 수정 가능 | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
@@ -3564,7 +3567,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `current_parse_run_id` | string | 예 | 발생 실행 / parse_runs PK · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.current_parse_run_id |
 | `version_sheet_id` | string/null | 예 | 문제 시트 / version_sheets PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.version_sheet_id |
 | `parse_issue_source_range` | string/null | 예 | 문제 셀 또는 범위 / NULL | parse_issues.parse_issue_source_range |
-| `parse_issue_issue_type` | string | 예 | 현행 BE ParseWarningCode 15종: SHEET_MISSING, HEADER_UNREADABLE, CODE_NOT_FOUND, CODE_LEVEL_MISMATCH, CODE_TYPO, BOUNDARY_MISMATCH, BOUNDARY_UNKNOWN, ORGANIZATION_NOT_FOUND, DUPLICATE_ROW_KEY, VALUE_NOT_NUMERIC, VALUE_UNDECIDED, OUTSIDE_INPUT_CELL, SUM_MISMATCH, LOOKUP_PARTIAL_NA, CONFIRMED_VALUE_CHANGED. E/F는 검토용 번호이며 전송 코드가 아님(AD-15). 내용상 Alert 저장 위치는 별도 미결 | parse_issues.parse_issue_issue_type |
+| `parse_issue_issue_type` | string | 예 | 현행 BE ParseWarningCode 16종: SHEET_MISSING, HEADER_UNREADABLE, CODE_NOT_FOUND, CODE_LEVEL_MISMATCH, CODE_TYPO, BOUNDARY_MISMATCH, BOUNDARY_UNKNOWN, ORGANIZATION_NOT_FOUND, DUPLICATE_ROW_KEY, VALUE_NOT_NUMERIC, VALUE_UNDECIDED, OUTSIDE_INPUT_CELL, SUM_MISMATCH, LOOKUP_PARTIAL_NA, CONFIRMED_VALUE_CHANGED, SCALE_OUTLIER. E/F는 검토용 번호이며 전송 코드가 아님(AD-15). 내용상 이상치(E4 단위 혼용·E17 자릿수)는 SCALE_OUTLIER로 이 표에 비차단 경고로 남는다(12/02 PM 기준, CELL-226) | parse_issues.parse_issue_issue_type |
 | `parse_issue_severity` | string | 예 | 경고 수준 | parse_issues.parse_issue_severity |
 | `parse_issue_detail` | object | 예 | 판정 근거 및 미확정 차원 · 물리 구조 미확정. 임의 하위 필드 없음. TBD(D-18) | parse_issues.parse_issue_detail |
 | `baseline_parse_run_id` | string/null | 예 | 확정 계획 실적 변동 검증의 비교 실행 / parse_runs PK / NULL · bigint를 정밀도 손실 없이 문자열 전송 | parse_issues.baseline_parse_run_id |
@@ -4454,7 +4457,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(D-14) | 회차 생성·마감 관리와 UI-03에서 제출 대상이 0건이거나 복수일 때의 처리는 TBD(D-14)다. 첨부1 원장의 회차 없는 첫 파일을 승인해 계획 기준선으로 연결한다 | API-VE-01, API-UP-03, API-RV-02, API-SY-01 | P 5장/10장; 화면 6장13 |
 | TBD(D-20) | UI-04 후 첨부2·3의 UI-05 복귀는 내비게이션만. 첨부2·3 계보 제공은 미결이며 업무 흐름 없음 | API-VE-02, API-UP-03 | 화면 6장11; P 11.1 |
 | CELL-204, TBD(D-14) | 리마인드 일수는 저장 후 1시간 안에 열린 회차에 공통 적용한다. 새 갭 기준은 다음 회차부터 적용한다. 회차 생성 시 기준 개정을 연결하는 절차는 TBD(D-14). | API-NT-02/03, API-GP-02/03 | P M3-3; ERD gap_policies; 화면 UI-15 |
-| D-22 | UI-08은 회차별 결과 파일에서 데이터셋·지표별 최신 기록과 status·note를 조회한다. 통합 이후 MLflow 조회·필드 연결은 미결 | API-QA-01 | P M7-4; 화면 6장9 |
+| D-22 | UI-08은 회차별 결과 파일에서 데이터셋·지표별 최신 기록과 status·note를 조회한다. 통합 이후 MLflow 조회·필드 연결은 미결. 12/2 PM: E4 연간 인사이트 조회 경로·응답은 API-GP-07로 확정(차년도 계획은 경영기획 한정 검토 중 제출본 포함·상태 표시) | API-QA-01, API-GP-07 | P M7-4; 화면 6장9 |
 | TBD(D-20) | UI-05 MVP-2 이후 승인 진입점 유지·UI-11 중복은 화면 판단 미결. 두 화면은 동일 승인 API 사용 | API-RV-02 | 화면 6장4 |
 | TBD(D-05) | UI-15에 0/신규/삭제/부호 예외 규칙 편집 UI/API를 추가할지는 근거 없음. 기준 정책 내부 정의는 유지 | API-GP-03 | P M2-7; 화면 6장3 |
 
@@ -4481,9 +4484,42 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 - 기존 MVP 수치 쓰기·승인·발송 권한/상태는 바뀌지 않는다. AX 부서 Agent는 자기 조직의 소명 전·반려본 갭을 조회한다(M6-5, CELL-183). 색인 갱신은 TBD(D-21), 무응답·목표는 TBD(D-22). LLM 호출은 개발·시연·고객사 운영 모두 AI Gateway를 거쳐 OpenAI API로 보낸다(11/25 PM, P M6-7·9.2).
 - UI-08의 Agent 지표는 고도화에서 API-QA-01의 허용 지표 범위를 넓힐 때 추가하며 MVP YAML에는 없다.
 
-### 7.2 E4 연간 갭 분석·제언
+### 7.2 E4 연간 갭 분석·차년도 계획 제안
 
-11/26 PM 결정으로 F8 연간 반복 원인·내년 계획 제언을 본 범위에 복구했다(FR-E4-01, 4.16.1·2). 부서별 챌린지 질문은 4.6.6·4.6.7을 완료한 뒤 여유가 있을 때 합성 시나리오 기반 경량 버전으로 제공한다. 화면에 합성 기준임을 표시한다. 현업 기준은 없다. UI-12 회색 자리 또는 UI-16 연결 위치는 미결. 새 분석 동작의 경로·출력 구조는 TBD(D-22). API-GP-04/06의 갭·사유와 cell_values·reason_revisions·search_documents를 재사용한다. 코드가 수치를 집계하고 Agent는 반복 원인·내년 계획 제언에 근거를 붙인다. 기존 API에 연간 분석 결과 필드를 임의 추가하지 않는다. 새 저장 테이블은 근거 없으므로 미정. 권한은 경영기획·조회/검색만이며 업무 승인 상태는 변경하지 않는다(P E4·M6).
+11/26 PM 결정으로 F8 연간 반복 원인·내년 계획 제언을 본 범위에 복구했다(FR-E4-01, 세부 WBS 4.16.1·2). 부서별 챌린지 질문은 4.6.6·4.6.7 완료 뒤 여유 범위의 합성 시나리오로 둔다. 기존 보고·대화 경로 배치는 별도 검토 사항이다.
+
+#### API-GP-07 경영기획 연간 인사이트 조회(D-22)
+
+- 요청은 `GET /api/v1/annual-insights?collection_cycle_id=<회차 ID>`이다. 필수 쿼리의 bigint ID는 전송 시 문자열이다. 세션 인증과 경영기획 역할(`PLANNER`)을 확인한다. 조회 전용이며 원장·승인 상태를 변경하지 않는다.
+- 회차의 종료월을 포함해 최근 12개월을 반환한다. `history`는 **조회 시점의 현재 승인 구성**에서 읽은 과거 계획과 확정 실적이다. 종료월은 조회 기간의 상한으로 쓰인다.
+- F8은 승인 사건에 고정된 소명 원문과 계획 대비 갭을 사용한다. 같은 조직·계정의 원문이 일치하는 소명을 묶고, 반복 원인·반영 제안·소명 각주·영업일수·DB 검산 상태를 반환한다. 각주 ID는 응답 내에서 연결한다. 확인된 원문과 반복 월수를 제공한다.
+- 차년도 제출액은 원장의 승인 또는 실제 검토 요청 사건이 가리키는 파싱 실행에서 읽는다. `submitted_versions[].status`에서 승인본(`APPROVED`)과 검토 중 제출본(`PENDING_REVIEW`)을 구분한다. 원장에 없는 제출 월은 생략하고, `history`의 미집계 금액은 `null`로 둔다.
+- F9 기준선은 차년도 12개월 제출액과 직전 12월까지 최소 6개월의 연속 확정 실적이 갖춰지면 계산한다. 80%·95% 예측 범위를 반환하며 합성 데이터에서 검증한 참고 산식이라는 표시를 유지한다. 입력이 부족하면 `baseline: null`과 아래 상태를 제공한다.
+- 금액은 공통 AD-09에 따라 **천원을 나타내는 십진 문자열**이다. 금액 예시는 `"140000"`이다. 비율도 십진 문자열이며 월수·연도·건수는 정수다. 조회는 커서 없이 결과 하나를 반환하고, 회차에 조회 가능한 계정이 없으면 200과 `accounts: []`를 반환한다.
+
+| 기준선 상태 | 의미 |
+| --- | --- |
+| `READY` | 차년도 기준선·참고 범위를 계산함 |
+| `PLAN_INCOMPLETE` | 차년도 제출액 12개월이 갖춰지지 않음 |
+| `HISTORY_UNALIGNED` | 확정 실적의 마지막 달이 직전 연도 12월이 아님 |
+| `HISTORY_INCOMPLETE` | 직전 12월까지 6개월 이상의 연속 확정 실적이 없음 |
+
+- 매출·비용 구분은 BE 응답에 유형 값이 없어 첨부1 데이터 시트 이름이 정확히 같을 때만 매핑한다(`OpEx_세부_IFRS15後`→OPEX, `매출_세부_IFRS15後`→REVENUE). 매핑하지 못한 계정은 F8·F9에서 빼고 `excluded_accounts[]`에 조직·계정·시트 이름과 사유 `SHEET_UNMAPPED`로 반환한다. 없으면 빈 배열이다.
+
+권한 오류는 `401 UNAUTHENTICATED` 또는 `403 FORBIDDEN`이다. 누락·형식 오류는 `400 INVALID_REQUEST`, 등록되지 않은 회차는 `404 NOT_FOUND`, 분석 서비스의 접속·자료 조회·검산 실패는 `503 ANNUAL_ANALYSIS_UNAVAILABLE`을 반환한다. 응답과 예제는 [OpenAPI YAML](cellsure-openapi.yaml)의 `/annual-insights`를 참조한다.
+
+12/2 PM 확정: API ID는 API-GP-07, 경로·응답 형식은 이 절과 OpenAPI `/annual-insights`대로 한다(D-22). 과거 실적·소명은 승인본만 쓰고, 차년도 계획은 경영기획에 한해 검토 중 제출본(`PENDING_REVIEW`)도 상태를 표시해 함께 조회한다. 운영 적용은 통합 배포 때 Infra가 한다. 프런트엔드 #607, 백엔드 #606, 분석 #604에서 로컬 연결을 대조했다.
+
+#### API-GP-08·09 소명 검증·변동 원인 조회(CELL-227 초안)
+
+- 요청은 `GET /api/v1/explanation-audits?collection_cycle_id=<회차 ID>`(소명 검증 R′)와 `GET /api/v1/monthly-causes?collection_cycle_id=<회차 ID>`(변동 원인)이다. 세션 인증과 경영기획 역할(`PLANNER`)을 확인한다. 조회 전용이다.
+- BE는 계산하지 않는다. API-GP-07과 같이 분석 서비스 입구(`POST /explanation-audits`, `POST /monthly-causes`)에 `{"user_id", "cycle_id", "year_month"}`(모두 문자열, `year_month`는 회차 수집 월 `yyyy-MM`)를 보내고, 받은 JSON 객체를 그대로 `data`로 돌려준다. 응답 필드는 분석 쪽 계약(`contracts.py` ReportRPrime, `monthly_causes.py` MonthlyCauseReport)을 따른다. 금액은 천원 정수다.
+- 분석 서비스는 요청 본문의 사용자 권한으로 기존 CellSure 조회 API를 다시 읽는다(연간 인사이트와 같은 서비스 키 방식).
+- 두 입구 모두 LLM을 불러 오래 걸릴 수 있다. BE 읽기 제한은 기본 90초(`CELLSURE_INSIGHTS_LLM_READ_TIMEOUT`)이고, 캠퍼스 인그레스의 기본 대기 시간(60초)도 함께 늘려야 끊기지 않는다.
+
+권한 오류는 `401 UNAUTHENTICATED` 또는 `403 FORBIDDEN`이다. 누락·형식 오류는 `400 INVALID_REQUEST`, 등록되지 않은 회차는 `404 NOT_FOUND`(분석 쪽 404도 404)다. 분석 서비스 주소가 설정되지 않았거나, 접속 실패·시간 초과·객체가 아닌 응답이면 각각 `503 EXPLANATION_AUDIT_UNAVAILABLE`, `503 MONTHLY_CAUSES_UNAVAILABLE`이다.
+
+분석 서비스 주소는 API-GP-07·08·09 모두 설정값(`CELLSURE_INSIGHTS_ANNUAL_ANALYSIS_URL`·`..._EXPLANATION_AUDIT_URL`·`..._MONTHLY_CAUSES_URL`)이며, 루프백이나 클러스터 안 서비스 이름(예: `http://cellsure-annual-insights:8087/annual-insights`)만 받는다. 분석 서비스가 별도 Pod라는 12/2 Infra 결정(#619)에 맞췄다.
 
 ### 7.3 E2 조직개편
 

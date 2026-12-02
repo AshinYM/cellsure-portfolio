@@ -1,0 +1,187 @@
+{
+  "pre_registration": {
+    "execution_commit": "13aac13db1bd657caccd5a006b22fc8ca547324e",
+    "execution_pr": "#493",
+    "executed_at_kst": "2026-11-30T16:03:21+09:00",
+    "completed_at_kst": "2026-11-30T16:04:15+09:00",
+    "executed_by": "AI/Data2 (담당 A)",
+    "approved_by": "AI/Data2 (담당 A, 사람 사전 승인 — AGENTS.md 1장 2번 실명 비기재)",
+    "prompt_hash_preregistered_by": "AI/Data3 (담당 B, #493 병합 커밋 기준 두 프롬프트 SHA 선기록 확인 완료)",
+    "labeling_prompt_sha256": "26dc7b59ac6ca28e8b704b9e81919f7fe888cc62e81202e2e04f8e2bdb266077",
+    "defect_prompt_sha256": "e17e5306a1925958a59beeb897444772321e41b8ebfab6de244e09549debdc82",
+    "labeling_model": "gpt-4o",
+    "defect_model": "gpt-4o-mini",
+    "max_llm_retries": 2,
+    "max_labeling_calls_cap": 72,
+    "max_defect_calls_cap": 72,
+    "defect_client_max_tokens": 256,
+    "defect_client_timeout_seconds": 15,
+    "pass_criteria": "전체 3종 결함 Micro-F1 >= 0.90 및 error_count == 0 (03 문서 §4.2, 사전 고정)",
+    "holdout_verification": {
+      "eval_dir": "ai-data/analysis/mock_data/p2_defect_eval_holdout",
+      "expected_files_sha256": {
+        "cases.json": "82e61db0b8b3f3c64a20543834ddda23a3360ce679cc250e95dd68eef2183305",
+        "expected.json": "19e53be7a811eecba02b898135a2db2717c7ace991d483d43336a93e023b9044"
+      },
+      "blind_protocol": "reconcile/defect_detector.py 구현자(담당 B)는 cases.json·expected.json 원문을 실행 전후 모두 열람하지 않음(MANIFEST.sha256 해시와 README 채점 기준만 확인)"
+    },
+    "limitations": [
+      "규칙 예시 변형(DEF-H03·DEF-H06·DEF-H14·DEF-H16) 및 Few-shot과 문형이 같은 케이스(DEF-H10·DEF-H20)가 포함되어 있어 합격률이 실제 일반화 성능보다 높게 나올 수 있음.",
+      "24건은 작은 표본임.",
+      "DEF-H17은 경계 케이스임(본 1회 실행에서는 정답 일치)."
+    ]
+  },
+  "holdout_run": {
+    "mode": "execute",
+    "hash_verified": true,
+    "aborted_reason": null,
+    "labeling_model": "gpt-4o",
+    "defect_model": "gpt-4o-mini",
+    "labeling_prompt_sha256": "26dc7b59ac6ca28e8b704b9e81919f7fe888cc62e81202e2e04f8e2bdb266077",
+    "labeling_prompt_sha256_matches": true,
+    "defect_prompt_sha256": "e17e5306a1925958a59beeb897444772321e41b8ebfab6de244e09549debdc82",
+    "defect_prompt_sha256_matches": true,
+    "pass_criteria_min_micro_f1": "0.90",
+    "passed": true,
+    "total_cases": 24,
+    "evaluated_cases": 24,
+    "error_count": 0,
+    "exact_match": "21/24",
+    "overall_micro_f1": "0.9189",
+    "overall_micro": {
+      "tp": 17,
+      "fp": 1,
+      "fn": 2,
+      "precision": "0.9444",
+      "recall": "0.8947",
+      "f1": "0.9189"
+    },
+    "logic_2_micro_f1": "0.9032",
+    "logic_2_micro": {
+      "tp": 14,
+      "fp": 1,
+      "fn": 2,
+      "precision": "0.9333",
+      "recall": "0.8750",
+      "f1": "0.9032"
+    },
+    "per_defect": {
+      "동어반복_단순재진술": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 2,
+        "precision": "1.0000",
+        "recall": "0.7500",
+        "f1": "0.8571"
+      },
+      "원인불명_추상표현": {
+        "tp": 8,
+        "fp": 1,
+        "fn": 0,
+        "precision": "0.8889",
+        "recall": "1.0000",
+        "f1": "0.9412"
+      },
+      "MISSING_RECOVERY_MONTH": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": "1.0000",
+        "recall": "1.0000",
+        "f1": "1.0000"
+      }
+    },
+    "failed_cases": [
+      {
+        "case_id": "DEF-H06",
+        "expected_defects": [],
+        "predicted_defects": [
+          "원인불명_추상표현"
+        ],
+        "exact_match": false,
+        "labeling_calls": 0,
+        "defect_calls": 1,
+        "error": null
+      },
+      {
+        "case_id": "DEF-H13",
+        "expected_defects": [
+          "동어반복_단순재진술"
+        ],
+        "predicted_defects": [],
+        "exact_match": false,
+        "labeling_calls": 1,
+        "defect_calls": 1,
+        "error": null
+      },
+      {
+        "case_id": "DEF-H21",
+        "expected_defects": [
+          "동어반복_단순재진술",
+          "원인불명_추상표현"
+        ],
+        "predicted_defects": [
+          "원인불명_추상표현"
+        ],
+        "exact_match": false,
+        "labeling_calls": 0,
+        "defect_calls": 1,
+        "error": null
+      }
+    ],
+    "usage": {
+      "labeling": {
+        "llm_model": "gpt-4o",
+        "calls": 11,
+        "prompt_tokens": 24605,
+        "completion_tokens": 941,
+        "estimated_cost_usd": "0.070923"
+      },
+      "defect": {
+        "llm_model": "gpt-4o-mini",
+        "calls": 24,
+        "prompt_tokens": 48348,
+        "completion_tokens": 1541,
+        "estimated_cost_usd": "0.008177"
+      },
+      "total_estimated_cost_usd": "0.079100"
+    }
+  },
+  "result_summary": {
+    "verdict": "PASS (전체 3종 Micro-F1 0.9189 >= 0.90, error_count=0)",
+    "holdout_consumed": true,
+    "consumption_note": "1회 소진 완료. 결과를 본 뒤 프롬프트·로직을 수정해 재실행할 경우 별도 실행(비블라인드 사후 검증)으로 구분함.",
+    "contamination_sensitivity_check": {
+      "excluded_case_ids": [
+        "DEF-H03",
+        "DEF-H06",
+        "DEF-H10",
+        "DEF-H14",
+        "DEF-H16",
+        "DEF-H20"
+      ],
+      "remaining_cases": 18,
+      "overall_3_micro": {
+        "tp": 12,
+        "fp": 0,
+        "fn": 2,
+        "precision": "1.0000",
+        "recall": "0.8571",
+        "f1": "0.9231"
+      },
+      "logic_2_micro": {
+        "tp": 9,
+        "fp": 0,
+        "fn": 2,
+        "precision": "1.0000",
+        "recall": "0.8182",
+        "f1": "0.9000"
+      },
+      "note": "변형·Few-shot 동일 6건 제외 시 전체 3종 Micro-F1은 0.9231로 오염 영향 크지 않음. 논리 2종 Micro-F1은 0.9000이며 참고 지표(합격 기준은 전체 3종)"
+    },
+    "known_weaknesses": {
+      "tautology_recall": "동어반복_단순재진술 재현율 0.7500 (TP=6, FN=2 — DEF-H13, DEF-H21)",
+      "next_action": "본 실행 기록만 남기고 프롬프트 수정은 다음 신규 확인 세트 구성 시 진행(담당 B 미열람 원칙 유지)"
+    }
+  }
+}

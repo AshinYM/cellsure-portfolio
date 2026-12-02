@@ -3,6 +3,26 @@
 const EMPTY = '—'
 const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/
 
+export const decimalAmount = (amount: string | null | undefined): string | null =>
+  amount != null && DECIMAL.test(amount) ? amount : null
+
+// 십진수 문자열을 공통 자릿수의 정수로 맞춰 계산한다.
+export function sumAmounts(values: string[]): string {
+  const parts = values.map((value) => value.split('.'))
+  const scale = Math.max(0, ...parts.map(([, fraction]) => fraction?.length ?? 0))
+  const minor = parts.reduce((sum, [whole, fraction = '']) => sum + BigInt(whole + fraction.padEnd(scale, '0')), 0n)
+  const sign = minor < 0n ? '-' : ''
+  const digits = (minor < 0n ? -minor : minor).toString().padStart(scale + 1, '0')
+  const point = digits.length - scale
+  const fraction = digits.slice(point).replace(/0+$/, '')
+  return sign + digits.slice(0, point) + (fraction ? `.${fraction}` : '')
+}
+
+export function amountDifference(after: string | null, before: string | null): string | null {
+  if (after == null || before == null) return null
+  return sumAmounts([after, before.startsWith('-') ? before.slice(1) : `-${before}`])
+}
+
 function group(integer: string): string {
   return integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }
@@ -35,6 +55,28 @@ export function formatDelta(value: string | null | undefined): string {
 export function deltaTone(value: string | null | undefined): 'up' | 'down' | 'flat' {
   const text = formatDelta(value)
   return text.startsWith('+') ? 'up' : text.startsWith('−') ? 'down' : 'flat'
+}
+
+export type DeltaPolarity = 'revenue' | 'cost' | 'neutral'
+export type DeltaSentiment = 'good' | 'bad' | 'neutral'
+
+const COST_ACCOUNT = /비용|원가|수수료|임차료|상각비|급여|인건비|분석비|광고|선전|판촉|접대|운반|지급|경비|세금|공과|손실|감가|연구|개발비|유지|보수비|OpEx|CapEx/i
+const REVENUE_ACCOUNT = /매출|수익|이익|수입|기본료|통화료|전송료|가입비|로밍|임대료|가산금|재판매|제휴|신사업|VAS|BWA|MVNO|Biz|Data/i
+
+/** 계정 이름으로 재무 증감 성격(수익·비용·중립)을 분류한다(C-07). */
+export function accountPolarity(account: string | null | undefined): DeltaPolarity {
+  if (!account) return 'neutral'
+  if (COST_ACCOUNT.test(account)) return 'cost'
+  if (REVENUE_ACCOUNT.test(account)) return 'revenue'
+  return 'neutral'
+}
+
+/** 증감 값과 계정 성격으로 호악을 판정한다(수익↑ 좋음, 비용↑ 나쁨, 미지정 중립). */
+export function deltaSentiment(value: string | null | undefined, polarity: DeltaPolarity = 'neutral'): DeltaSentiment {
+  const tone = deltaTone(value)
+  if (tone === 'flat' || polarity === 'neutral') return 'neutral'
+  if (polarity === 'revenue') return tone === 'up' ? 'good' : 'bad'
+  return tone === 'up' ? 'bad' : 'good'
 }
 
 /** 0~1 비율 문자열을 백분율로. "0.96" → "96.0%" */
@@ -99,4 +141,14 @@ export function spokenAmount(text: string): string {
 
 export function formatDate(iso: string | null | undefined): string {
   return iso ? iso.slice(0, 10) : EMPTY
+}
+
+/** 한 덩어리로 읽어야 하는 말(‘계획 174,994,116’, ‘현재 반영’)은 화면 폭이 좁아도 띄어쓰기에서 줄을 바꾸지 않는다 */
+export function keepTogether(text: string): string {
+  return text.replace(/ /g, '\u00A0')
+}
+
+/** 덩어리들을 ‘ · ’로 잇는다. 줄은 덩어리 사이에서만 바뀐다. 빈 덩어리는 뺀다 */
+export function joinKept(parts: readonly string[]): string {
+  return parts.filter(Boolean).map(keepTogether).join(' · ')
 }

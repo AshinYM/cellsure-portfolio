@@ -337,6 +337,118 @@ class RecognitionMetricTest(unittest.TestCase):
                          "ATTACHMENT_2")
 
 
+class ErrorSetEvaluationTest(unittest.TestCase):
+    """E01·E02·E03 오류 변형본 세트의 파일 단위 차단(UPLOAD_BLOCKED)과 위치 탐지 채점."""
+
+    def setUp(self):
+        self.manifest = [
+            {"파일명": "e3.xlsx", "기대 처리": "차단"},
+            {"파일명": "e20.xlsx", "기대 처리": "차단"},
+            {"파일명": "e14.xlsx", "기대 처리": "확인 필요"},
+            {"파일명": "e4.xlsx", "기대 처리": "알림"},
+        ]
+        self.truth = [
+            {"파일": "e3.xlsx", "시트": OPEX, "셀": "BB11", "기대 상태": "확인 필요 후보", "비고": "기대 처리=차단"},
+            {"파일": "e20.xlsx", "시트": REV, "셀": "-", "기대 상태": "확인 필요 후보", "비고": "기대 처리=차단"},
+            {"파일": "e14.xlsx", "시트": OPEX, "셀": "AS11", "기대 상태": "확인 필요 후보", "비고": "기대 처리=확인 필요"},
+            {"파일": "e4.xlsx", "시트": OPEX, "셀": "BB11", "기대 상태": "확인 필요 후보", "비고": "기대 처리=알림;warning=SCALE_OUTLIER"},
+        ]
+
+    def test_차단과_비차단_경고가_모두_맞으면_100퍼센트다(self):
+        blocked_files = {"e3.xlsx", "e20.xlsx"}
+        detected = {
+            ("e3.xlsx", OPEX, "BB11"),
+            ("e20.xlsx", REV, ""),     # 시트 누락은 cell이 비거나 "-"
+            ("e14.xlsx", OPEX, "AS11"),
+            ("e4.xlsx", OPEX, "BB11"),
+        }
+        m = ev.evaluate_error_set(self.manifest, self.truth, blocked_files, detected)
+        self.assertEqual((m["오류 탐지 분자"], m["오류 탐지 분모"], m["오류 탐지율"]), (4, 4, 1.0))
+        self.assertEqual((m["파일 차단 분자"], m["파일 차단 분모"], m["파일 차단 적용률"]), (2, 2, 1.0))
+        self.assertEqual((m["비차단 오차단 수"], m["비차단 파일 수"]), (0, 2))
+        self.assertEqual(m["추가 탐지 수"], 0)
+
+    def test_경고_유형_4튜플과_비고_warning이_일치해야_탐지로_인정한다(self):
+        blocked_files = {"e3.xlsx", "e20.xlsx"}
+        # e4.xlsx에 다른 경고 코드가 오면 위치가 같아도 미탐
+        detected_wrong = {
+            ("e3.xlsx", OPEX, "BB11", "VALUE_NOT_NUMERIC"),
+            ("e20.xlsx", REV, None, "SHEET_MISSING"),
+            ("e14.xlsx", OPEX, "AS11", "SUM_MISMATCH"),
+            ("e4.xlsx", OPEX, "BB11", "SUM_MISMATCH"),
+        }
+        m_wrong = ev.evaluate_error_set(self.manifest, self.truth, blocked_files, detected_wrong)
+        self.assertEqual((m_wrong["오류 탐지 분자"], m_wrong["오류 탐지 분모"]), (3, 4))
+
+        detected_right = {
+            ("e3.xlsx", OPEX, "BB11", "VALUE_NOT_NUMERIC"),
+            ("e20.xlsx", REV, None, "SHEET_MISSING"),
+            ("e14.xlsx", OPEX, "AS11", "SUM_MISMATCH"),
+            ("e4.xlsx", OPEX, "BB11", "SCALE_OUTLIER"),
+        }
+        expected_codes = {
+            "e3.xlsx": "VALUE_NOT_NUMERIC",
+            "e20.xlsx": "SHEET_MISSING",
+            "e14.xlsx": "SUM_MISMATCH",
+            "e4.xlsx": "SCALE_OUTLIER",
+        }
+        m_right = ev.evaluate_error_set(
+            self.manifest, self.truth, blocked_files, detected_right, expected_codes=expected_codes
+        )
+        self.assertEqual((m_right["오류 탐지 분자"], m_right["오류 탐지 분모"], m_right["추가 탐지 수"]), (4, 4, 0))
+
+    def test_정답표에_없는_추가_탐지와_셀_None과_매니페스트_단독_파일을_정확히_처리한다(self):
+        manifest = self.manifest + [{"파일명": "manifest_only.xlsx", "기대 처리": "확인 필요"}]
+        detected = {
+            ("e3.xlsx", OPEX, "BB11"),
+            ("e20.xlsx", REV, None),
+            ("e14.xlsx", OPEX, "AS11"),
+            ("e4.xlsx", OPEX, "BB11"),
+            ("e14.xlsx", OPEX, "Z99"),  # 정답표에 없는 추가 탐지(오탐)
+        }
+        m = ev.evaluate_error_set(manifest, self.truth, {"e3.xlsx", "e20.xlsx"}, detected)
+        self.assertEqual((m["오류 탐지 분자"], m["오류 탐지 분모"]), (4, 4))
+        self.assertEqual(m["추가 탐지 수"], 1)
+        self.assertEqual((m["비차단 오차단 수"], m["비차단 파일 수"]), (0, 3))
+
+    def test_허용값_밖의_기대_처리는_ValueError를_낸다(self):
+        bad_manifest = [{"파일명": "x.xlsx", "기대 처리": "무시"}]
+        with self.assertRaises(ValueError):
+            ev.evaluate_error_set(bad_manifest, [], set(), set())
+
+    def test_명시_인자_expected_codes가_정답표_비고_warning보다_우선한다(self):
+        manifest = [{"파일명": "e4.xlsx", "기대 처리": "알림"}]
+        truth = [{"파일": "e4.xlsx", "시트": OPEX, "셀": "BB11", "기대 상태": "확인 필요 후보",
+                  "비고": "기대 처리=알림;warning=SCALE_OUTLIER"}]
+        m = ev.evaluate_error_set(
+            manifest, truth, set(), {("e4.xlsx", OPEX, "BB11", "SUM_MISMATCH")},
+            expected_codes={"e4.xlsx": "SUM_MISMATCH"},
+        )
+        self.assertEqual((m["오류 탐지 분자"], m["오류 탐지 분모"], m["유형 검증 수"]), (1, 1, 1))
+
+    def test_유형_검증_수는_4튜플_비교_행만_세고_3튜플은_0이다(self):
+        manifest = [{"파일명": "e4.xlsx", "기대 처리": "알림"}]
+        truth = [{"파일": "e4.xlsx", "시트": OPEX, "셀": "BB11", "기대 상태": "확인 필요 후보",
+                  "비고": "기대 처리=알림;warning=SCALE_OUTLIER"}]
+        m4 = ev.evaluate_error_set(manifest, truth, set(), {("e4.xlsx", OPEX, "BB11", "SCALE_OUTLIER")})
+        m3 = ev.evaluate_error_set(manifest, truth, set(), {("e4.xlsx", OPEX, "BB11")})
+        self.assertEqual(m4["유형 검증 수"], 1)
+        self.assertEqual(m3["유형 검증 수"], 0)
+
+    def test_길이_3_미만_탐지_튜플은_ValueError를_낸다(self):
+        with self.assertRaises(ValueError):
+            ev.evaluate_error_set(self.manifest, self.truth, set(), {("e3.xlsx", OPEX)})
+
+    def test_차단_대상인데_적재되면_파일_차단_적용률이_내려간다(self):
+        m = ev.evaluate_error_set(self.manifest, self.truth, {"e3.xlsx"}, {("e3.xlsx", OPEX, "BB11")})
+        self.assertEqual((m["파일 차단 분자"], m["파일 차단 분모"], m["파일 차단 적용률"]), (1, 2, 0.5))
+        self.assertEqual((m["오류 탐지 분자"], m["오류 탐지 분모"]), (1, 4))
+
+    def test_비차단_파일이_차단되면_오차단으로_센다(self):
+        m = ev.evaluate_error_set(self.manifest, self.truth, {"e3.xlsx", "e20.xlsx", "e14.xlsx"}, set())
+        self.assertEqual((m["비차단 오차단 수"], m["비차단 파일 수"]), (1, 2))
+
+
 class PathTest(unittest.TestCase):
     def tearDown(self):
         importlib.reload(ev)

@@ -27,19 +27,21 @@ kubectl --context g1-3 -n g1-3 get limitrange team-defaults -o yaml
 kubectl --context g1-3 -n g1-3 top pods
 ```
 
-2026-11-20에 조회한 쿼터와 현재 FE·BE 리소스 설정을 대조했다.
+2026-11-20에 조회한 쿼터와 FE·BE 리소스 설정을 대조했고, 2026-12-02에 쿼터가 2배로 늘어난 것을 다시 조회했다.
 팀 사용량에는 FE·BE 외에 기존 PostgreSQL Pod 1개가 포함된다. 쿼터의 Used는 설정값 합계이며,
 `kubectl top pods`는 워크로드의 실제 CPU·메모리 사용량을 확인할 때 사용한다.
 
 | 범위 | CPU request | 메모리 request | CPU limit | 메모리 limit |
 | --- | ---: | ---: | ---: | ---: |
-| 팀 한도 | 2000m | 4096Mi | 4000m | 8192Mi |
-| 팀 사용량 조회값 | 550m | 1344Mi | 1400m | 2176Mi |
+| 팀 한도(12/2 조회) | 4000m | 16Gi | 8000m | 32Gi |
+| 팀 한도(11/20 조회, 이전 값) | 2000m | 4096Mi | 4000m | 8192Mi |
+| 팀 사용량 조회값(11/20, FE·BE·PostgreSQL) | 550m | 1344Mi | 1400m | 2176Mi |
+| 팀 사용량 조회값(12/2, 위 + AX) | 975m | 2208Mi | 2900m | 3904Mi |
 | FE·BE 롤링 중 새 Pod가 각각 1개 붙는 경우 | 900m | 2176Mi | 2300m | 3328Mi |
 | 컨테이너 기본값 `team-defaults` | 100m | 128Mi | 500m | 512Mi |
 
 FE·BE는 각각 복제본 1개와 `maxSurge: 25%`, `maxUnavailable: 25%`로 확인됐다.
-현재 조회값으로는 두 롤링 배포가 겹쳐도 팀 한도 안이다. 확인용 Pod나 AI Pod를 추가하는 날은
+현재 조회값으로는 두 롤링 배포가 겹쳐도 팀 한도 안이다. 시험이 쓰는 한도·롤링 값은 `infra/scripts/tests/team_quota.py` 한 곳에 두고, 쿼터가 바뀌면 이 표와 함께 고친다. 확인용 Pod나 AI Pod를 추가하는 날은
 그 Pod 몫까지 계산하고 배포 직전 Used와 Hard를 다시 비교한다.
 
 ### 추가 서비스와 GPU
@@ -196,6 +198,15 @@ Ingress의 이전 설정 및 이미지 참조를 권한 있는 운영자가 확�
    승인된 최초 등록 SQL은 같은 입력으로 재실행할 수 있다. 등록 결과 확인과 업무 시연 재실행은
    각각 다른 단계이므로 기존 승인 버전과 저장된 파일을 기준으로 재개 지점을 정한다.
 
+### 캠퍼스 등록 SQL 적용(`campus-db-registration.yml`)
+
+`be/cellsure/db/seed/campus_registration.sql`은 캠퍼스 러너에서 수동 워크플로로 적용한다. 팀 계정은 Job 생성·로그 조회만 되고 Pod exec는 막혀 있어 일회성 Job 안에서 백업과 적용을 함께 한다.
+
+1. AI/Data가 1:1로 전달한 조직 키 파일을 러너 맥의 `~/cellsure-local-keys/S02_org-keys.psql`(폴더 700, 파일 600)에 둔다. 조직 이름을 바꿀 때만 같은 폴더에 `org-names.psql`(`\set org_a_name '<이름>'` 형식)을 둔다. 두 파일은 git·워크플로 로그에 올라가지 않는다.
+2. `mode=check`로 실행한다. 읽기 전용 Job이 조직 수, 파일 키와 같은 조직 수, 자리표시(`ORG-A`~`ORG-E`) 수, 첫 경영기획 계정 수, 2026 원장·회차·제출 대상 수만 요약에 남긴다. `other_keys`가 0이 아니면(다른 키로 이미 등록) 적용하면 조직이 새로 생기므로 적용하지 않고 PM·AI/Data와 확인한다.
+3. `mode=apply`, `confirm=apply-campus-registration`으로 실행한다. 다시 점검한 뒤 같은 Job에서 `pg_dump -Fc` → `pg_restore --list` → 팀 S3 `db-backups/campus-registration-<run>.dump`(SSE) 업로드·크기 대조를 마쳐야 등록 SQL을 한 트랜잭션으로 적용한다. 실패하면 SQL 전체가 되돌아간다.
+4. 요약의 결과(조직 5, 파일 키 5, 원장 5, 회차 12, 제출 대상 60)를 확인하고, AI/Data에 적용 완료를 회신한 뒤 러너의 키·이름 파일을 지운다. Job은 끝난 뒤 5분 안에 TTL로 지워진다.
+
 ## 6. 롤백 리허설
 
 ```sh
@@ -213,3 +224,29 @@ python3 infra/scripts/rollback_rehearsal.py --previous-image "$OLD_FE_IMAGE" \
 `main`에 반영하고 1절과 같은 방법으로 배포한다. 긴급히 이전 Deployment 리비전으로 복구해야
 한다면 팀 프로젝트 포털을 통해 권한 있는 운영자에게 요청하고 복구 대상과 이전 digest를 전달한다.
 복구 후 실행 digest와 서비스 응답, 복구 시간을 기록한다. DB 복구는 별도 절차를 따른다.
+
+## 7. 팀 RDS 스키마 복원 리허설
+
+팀 RDS의 PostgreSQL 메이저 버전을 확인하고 해당 버전 이상의 `pg_dump`를 사용한다.
+`rds-credentials`는 기존 접근 권한으로 실행 중에만 주입한다. TLS를 사용하고 세션을 읽기 전용으로
+설정한 뒤 `pg_dump -Fc --schema-only --schema=public --no-owner --no-acl --lock-wait-timeout=5s`로
+스키마를 내보낸다. 아카이브는 접근 권한을 제한해 저장하고 SHA-256을 기록한다.
+
+별도 PostgreSQL 18 시험 인스턴스를 빈 상태로 시작한다. 원본 접속 정보와 네트워크를 공유하지 않도록 하고,
+아카이브를 `pg_restore --exit-on-error --single-transaction --no-owner --no-acl`로 복원한다.
+원본과 복원본의 `public` 테이블, 열 정의, 제약조건, 인덱스, 시퀀스 정의가 일치하는지 비교한다.
+Flyway 적용 버전과 성공 여부는 원본 DB에서 읽기 전용으로 확인한다. 스키마 아카이브에는 Flyway 이력 행과
+업무 행이 담기지 않으므로 복원본에 연결할 앱을 기동하려면 별도 데이터 복원 절차가 필요하다.
+
+2026-11-18 운영 스키마를 네트워크가 차단된 PostgreSQL 18에 복원해 테이블 33개, 열 276개,
+제약조건 384개, 인덱스 124개, 시퀀스 32개의 정의가 일치함을 확인했다. 실제 업무 데이터 수용 전에는
+팀 데이터 덤프의 저장 위치·암호화·보관 기간과 AWS 관리형 복구 가능 시점·권한을 확인한다.
+
+## 8. 팀 S3 권한 검증
+
+임시 Pod에서 팀 `s3-access` ServiceAccount와 `s3-config`의 버킷·리전을 사용한다.
+IRSA 웹 자격 증명으로 무작위 시험 경로에 합성 파일 하나를 저장하고, 같은 객체를 내려받아 바이트를 비교한다.
+객체 버전 ID가 반환되면 그 버전으로 삭제하고, 버전 ID가 없으면 시험 키만 삭제한다. 임시 Pod도 정리한다.
+
+2026-11-18 이 절차로 업로드·다운로드·바이트 일치·시험 객체 삭제를 확인했다. 제품 BE에서 S3 저장을
+활성화하는 작업에는 백엔드 `FileStorage` 구현, 새 이미지, 합성 업로드와 원본 조회 및 DB 버전 연결 검증이 필요하다.

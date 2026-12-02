@@ -1,0 +1,72 @@
+{
+  "pre_registration": {
+    "execution_commit": "8311d94fa6d1b4ce30318c8de144a0aa1a0478e3",
+    "execution_pr": "#458",
+    "executed_at_kst": "2026-11-30T11:05:56+09:00",
+    "executed_by": "AI/Data2 (담당 A)",
+    "labeling_prompt_sha256": "26dc7b59ac6ca28e8b704b9e81919f7fe888cc62e81202e2e04f8e2bdb266077",
+    "llm_model": "gpt-4o",
+    "max_llm_retries": 2,
+    "max_calls_cap": 54,
+    "max_estimated_cost_usd": "1.00",
+    "pass_criteria": "사전 고정 합격 기준 없음",
+    "holdout_verification": {
+      "eval_dir": "ai-data/analysis/mock_data/p2_f5_eval_holdout",
+      "expected_files_sha256": {
+        "cases.json": "c2bc24e0e1d26e51bb474c952ebfde7b25ff9968d91b136f409f4a4a94469350",
+        "expected.json": "cf09d0881c0f78af445b10b19d9a56827ab4e3219a3dd51902ef8bf313018af0"
+      },
+      "holdout_not_inspected": "실행 담당 A는 ai-data/analysis/mock_data/p2_f5_eval_holdout/cases.json 및 expected.json 원문을 실행 전후 모두 열람하지 않음 (MANIFEST.sha256 해시 대조만 수행)",
+      "post_consumption_inspection": "담당 B는 1회 소진 후 원인 분석을 위해 F5-H16 1건(문장·정답)만 열람했고, labeling.py 수정은 이 열람 후에 이뤄짐"
+    },
+    "limitation_note": "확인 세트 제작자(담당 B)와 라벨링 구현자(담당 B)가 동일함"
+  },
+  "holdout_run": {
+    "mode": "execute",
+    "hash_verified": true,
+    "llm_model": "gpt-4o",
+    "prompt_sha256": "26dc7b59ac6ca28e8b704b9e81919f7fe888cc62e81202e2e04f8e2bdb266077",
+    "prompt_sha256_matches": true,
+    "limitation_note": "확인 세트 제작자(담당 B)와 라벨링 구현자(담당 B)가 동일함",
+    "aborted_reason": null,
+    "total_cases": 18,
+    "evaluated_cases": 18,
+    "passed_cases": 17,
+    "accuracy": "17/18",
+    "llm_calls_zero_ok": "1/1",
+    "leaf_count_exact_match": "17/18",
+    "subtotal_count_exact_match": "18/18",
+    "failed_cases": [
+      {
+        "case_id": "F5-H16",
+        "passed": false,
+        "mismatched_fields": [
+          "status",
+          "explained_sum",
+          "unexplained_gap",
+          "expect_sign_direction_conflict"
+        ],
+        "leaf_count_match": false,
+        "subtotal_count_match": true,
+        "llm_calls": 1,
+        "expect_llm_calls_zero": false
+      }
+    ],
+    "usage": {
+      "llm_model": "gpt-4o",
+      "calls": 17,
+      "prompt_tokens": 38205,
+      "completion_tokens": 2316,
+      "estimated_cost_usd": "0.118673"
+    }
+  },
+  "result_summary": {
+    "accuracy_label": "17/18 (사전 고정 합격 기준 없음)",
+    "holdout_consumed": true,
+    "reverification_limitation": "H16 원인 수정 후 확인 세트 미재검증(개발 테스트로만 확인)",
+    "failed_case_notes": {
+      "F5-H16": "labeling.py 프롬프트가 명시 부호를 따르게 해서, +15억 절감처럼 부호와 방향 단어가 어긋나도 충돌로 차단하지 못함 (담당 B 후속 수정 예정)"
+    },
+    "next_action": "프롬프트 SHA 유지, H16 원인 수정 후 확인 세트 미재검증(개발 테스트로만 확인). 담당 B가 labeling.py에 명시 부호와 방향 단어 Python 대조 검사만 추가 예정이며, 일정 여유 시 새 확인 세트 별도 검토"
+  }
+}

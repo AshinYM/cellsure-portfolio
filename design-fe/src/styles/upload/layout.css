@@ -1,0 +1,32 @@
+/* 업로드: 입력 62 · 안내 38 */
+.upload-layout { display: grid; grid-template-columns: minmax(0, 62fr) minmax(280px, 38fr); gap: 20px; align-items: start; }
+.upload-guide { display: grid; gap: 16px; }
+.upload-guide h2 { margin: 0; font-size: var(--fs-3); }
+.upload-guide h3 { margin: 0 0 8px; font-size: var(--fs-2); color: var(--ink); }
+.upload-guide-notes { padding-top: 14px; border-top: 1px solid var(--line); }
+.upload-guide-notes ul { display: grid; gap: 6px; margin: 0; padding: 0 0 0 18px; font-size: var(--fs-1); color: var(--ink-2); }
+.upload-guide-notes li { text-wrap: pretty; }
+@media (max-width: 960px) {
+  .upload-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 660px) {
+  .upload-layout .choice label { min-height: 36px; padding: 6px 4px; }
+}
+.field-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.field-head label { margin: 0; }
+.field-badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.3; }
+.field-badge.required { background: var(--sage); color: var(--sage-ink); }
+.field-badge.optional { background: var(--surface-2); color: var(--muted); }
+.template-single { display: flex; align-items: center; gap: 8px; }
+.upload-block-error { display: grid; gap: 6px; width: 100%; }
+.upload-block-error p { margin: 0; }
+.upload-block-list { display: grid; gap: 4px; margin: 0; padding: 0 0 0 18px; font-size: var(--fs-1); }
+.upload-block-list li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.upload-block-list .mono { font-weight: 650; }
+.upload-submit { margin-top: 4px; }
+.upload-submit .hint { margin: 0; }
+.flow { display: grid; gap: 12px; margin: 0 0 12px; padding: 0; list-style: none; counter-reset: flow; }
+.flow li { counter-increment: flow; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 8px; }
+.flow li::before { content: counter(flow); grid-row: span 2; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-1); font-weight: 700; }
+.flow b { font-weight: 650; }
+.flow span { font-size: var(--fs-2); color: var(--ink-2); text-wrap: pretty; }

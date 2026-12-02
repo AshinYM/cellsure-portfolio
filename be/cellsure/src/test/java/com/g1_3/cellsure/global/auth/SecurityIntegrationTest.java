@@ -78,6 +78,14 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    void 로그인_시작은_Google_계정_선택_화면을_띄운다() throws Exception {
+        // 한 브라우저에서 조직 담당자·경영기획 계정을 바꿔 들어가야 한다(CELL-170 캠퍼스 검증)
+        mockMvc.perform(get("/api/v1/auth/google"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", containsString("prompt=select_account")));
+    }
+
+    @Test
     void 로그인한_사용자는_세션의_사용자로_API를_부른다() throws Exception {
         long userId = insertUser("sub-me", "ORG_MEMBER");
 

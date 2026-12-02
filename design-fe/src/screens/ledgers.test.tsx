@@ -53,3 +53,53 @@ test('볼 수 있는 원장을 불러오면 해당 원장으로 가는 새 버�
   const upload = await screen.findByRole('link', { name: '새 버전 올리기' })
   expect(upload.getAttribute('href')).toBe('/upload?ledger=led-a')
 })
+
+test('주소에 원장이 없으면 승인본이 있는 첫 원장을 연다', async () => {
+  const server = installMockServer()
+  const unapproved = server.db.ledgers.find((l) => l.current_review_event_id == null)!
+  server.db.ledgers = [unapproved, ...server.db.ledgers.filter((l) => l !== unapproved)]
+  renderApp('/ledgers', 'u-p1', server)
+
+  const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: '원장' })
+  expect(select.value).not.toBe(unapproved.ledger_id)
+  expect(server.db.ledgers.find((l) => l.ledger_id === select.value)?.current_review_event_id).not.toBeNull()
+})
+
+test('계보 상세는 비교 기준과 계획 기준선을 풀어 설명하고 내려받기·비교 단추 모양과 주 행동을 갖춘다', async () => {
+  const server = installMockServer()
+  renderApp('/ledgers/led-a', 'u-p1', server)
+
+  expect(await screen.findByText(/직전 승인 추정/)).toBeTruthy()
+  expect(screen.getByText(/연초 계획\(연초 승인본, 계획 대비 갭 비교\)/)).toBeTruthy()
+  const download = screen.getByRole('button', { name: '원본 엑셀 내려받기' })
+  expect(download.className).toBe('btn')
+  expect(download.querySelector('svg')).not.toBeNull()
+  const compareButton = screen.getByRole<HTMLButtonElement>('button', { name: '차이 표 보기' })
+  expect(compareButton.disabled).toBe(true)
+
+  // 승인본 선택 시 '기준 버전으로 보기'가 주 행동이 된다.
+  fireEvent.click(screen.getByRole('button', { name: /^v1/ }))
+  const baselineLink = await screen.findByRole('link', { name: '기준 버전으로 보기' })
+  expect(baselineLink.className).toContain('primary')
+})
+
+test('두 버전 비교에서 차이 있는 행만 보기 필터와 차이 절댓값 정렬을 지원한다', async () => {
+  const server = installMockServer()
+  const leftId = versionId(server, 'led-a', 1)
+  const rightId = versionId(server, 'led-a', 3)
+  server.db.versions.find((v) => v.document_version_id === leftId)!.document_version_upload_comment = ''
+  renderApp(`/ledgers/led-a/compare?left=${leftId}&right=${rightId}`, 'u-p1', server)
+
+  const table = await screen.findByRole('table')
+  const leftSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: '버전 A' })
+  expect(leftSelect.selectedOptions[0]?.textContent?.trim()).toBe('v1')
+
+  const onlyChanged = screen.getByRole('checkbox', { name: '차이 있는 행만 보기' })
+  expect(onlyChanged).toBeTruthy()
+  fireEvent.click(onlyChanged)
+
+  const deltaHeader = screen.getByRole('button', { name: '차이 (천원)' })
+  fireEvent.click(deltaHeader)
+  expect(deltaHeader.closest('th')?.getAttribute('aria-sort')).toBe('descending')
+  expect(table.querySelectorAll('tbody tr').length).toBeGreaterThan(0)
+})

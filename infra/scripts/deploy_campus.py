@@ -265,23 +265,41 @@ def deploy(config, sha):
         output.write(f'### CellSure production · `{sha}`\n\n{summary}\n\nFE/BE rollout, /healthz and API 401 verified.\n')
 
 
-def publish_ax(config, sha):
-    """CELL-211: publish the AX image (built as cellsure-ax:campus) as ax-<sha>. No Kubernetes change."""
+# 쿠버네티스를 바꾸지 않고 이미지만 게시하는 서비스: 매니페스트(디렉터리)에 digest를 사람이 넣고 적용한다.
+MANUAL_IMAGES = {
+    'ax': ('AX', 'infra/k8s/product/ax'),
+    'analysis': ('annual insights analysis', 'infra/k8s/product/annual-insights'),
+}
+
+
+def publish_manual(config, sha, service):
+    """CELL-211 / FR-E4-01: publish an image built as cellsure-<service>:campus as <service>-<sha>. No Kubernetes change."""
     if not re.fullmatch(COMMIT_PATTERN, sha):
         raise ValueError('A full Git commit SHA is required.')
-    require_event('workflow_dispatch', 'AX publishing requires a manual run on main')
+    title, manifests = MANUAL_IMAGES[service]
+    require_event('workflow_dispatch', f'{title} publishing requires a manual run on main')
     verify_checkout_and_account(config, sha)
     with ecr_session(config):
-        image = publish_image(config, 'ax', sha)
+        image = publish_image(config, service, sha)
+    # 로그에도 digest를 남긴다(레지스트리 호스트=계정 ID는 제외). 실행 요약을 못 보는 곳에서 확인용.
+    print(f'{title} image published: {image.split("/", 1)[1]}', flush=True)
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
-        output.write(f'### CellSure AX image · `{sha}`\n\n- `{image.split("/", 1)[1]}`\n\n'
-                     'Published only. Set this digest in infra/k8s/product/ax before applying.\n')
+        output.write(f'### CellSure {title} image · `{sha}`\n\n- `{image.split("/", 1)[1]}`\n\n'
+                     f'Published only. Set this digest in {manifests} before applying.\n')
     return image
+
+
+def publish_ax(config, sha):
+    return publish_manual(config, sha, 'ax')
+
+
+def publish_analysis(config, sha):
+    return publish_manual(config, sha, 'analysis')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('prepare', 'deploy', 'publish-ax'))
+    parser.add_argument('mode', choices=('prepare', 'deploy', 'publish-ax', 'publish-analysis'))
     args = parser.parse_args()
     config = {}
     try:
@@ -291,8 +309,10 @@ def main():
                 output.write(f'role_arn={config["roleArn"]}\n')
         elif args.mode == 'deploy':
             deploy(config, os.environ['GITHUB_SHA'])
-        else:
+        elif args.mode == 'publish-ax':
             publish_ax(config, os.environ['GITHUB_SHA'])
+        else:
+            publish_analysis(config, os.environ['GITHUB_SHA'])
     except (KeyError, ValueError, RuntimeError, OSError) as error:
         message = str(error)
         for value in (config.get('awsAccountId'), config.get('roleArn'), *config.get('classroomCidr', [])):

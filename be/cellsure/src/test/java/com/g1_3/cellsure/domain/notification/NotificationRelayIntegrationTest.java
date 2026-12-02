@@ -195,6 +195,23 @@ class NotificationRelayIntegrationTest {
         assertThat(auditReason(id, "NOTIFICATION_UNDELIVERABLE")).isEqualTo("RECIPIENT_INACTIVE");
     }
 
+    @Test
+    void 확정하거나_버린_제안의_확인_요청_알림은_돌려주지_않고_FAILED로_끝낸다() throws Exception {
+        long pendingNotice = proposalNotice("PENDING");
+        long discarded = proposalNotice("DISCARDED");
+        long confirmed = proposalNotice("CONFIRMED");
+
+        JsonNode items = outbox(null);
+
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).get("notification_id").asString()).isEqualTo(String.valueOf(pendingNotice));
+        for (long id : List.of(discarded, confirmed)) {
+            assertThat(statusOf(id)).isEqualTo("FAILED");
+            assertThat(attemptsOf(id)).isZero();
+            assertThat(auditReason(id, "NOTIFICATION_UNDELIVERABLE")).isEqualTo("PROPOSAL_DECIDED");
+        }
+    }
+
     // ---- 결과 기록(NT-05) -----------------------------------------------------------
 
     @Test
@@ -281,6 +298,22 @@ class NotificationRelayIntegrationTest {
                     notification_idempotency_key, notification_status, notification_scheduled_at)
                 values (?, ?, ?, ?, 'PENDING', now() - interval '1 second') returning notification_id
                 """, Long.class, version, member, kind, "it-nr-" + (++nextKey));
+    }
+
+    private long proposalNotice(String proposalStatus) {
+        long proposal = jdbc.queryForObject("""
+                insert into agent_proposals (agent_proposal_kind, agent_proposal_status, owner_app_user_id,
+                    agent_proposal_proposed_by, agent_proposal_summary, agent_proposal_payload, document_version_id,
+                    agent_proposal_decided_at, decided_by_app_user_id)
+                values ('SUBMIT_REASON', ?, ?, 'ax-mcp/test', '시험 요약', '{}'::jsonb, ?,
+                    case when ? = 'PENDING' then null else now() end, case when ? = 'PENDING' then null else ? end)
+                returning agent_proposal_id
+                """, Long.class, proposalStatus, recipient, version, proposalStatus, proposalStatus, recipient);
+        return jdbc.queryForObject("""
+                insert into notifications (document_version_id, recipient_app_user_id, agent_proposal_id, notification_kind,
+                    notification_idempotency_key, notification_status, notification_scheduled_at)
+                values (?, ?, ?, 'AGENT_PROPOSAL', ?, 'PENDING', now() - interval '1 second') returning notification_id
+                """, Long.class, version, recipient, proposal, "it-nr-" + (++nextKey));
     }
 
     private JsonNode outbox(Integer limit) throws Exception {

@@ -1,0 +1,70 @@
+{
+  "run": {
+    "measured_at": "2026-12-02",
+    "be_commit": "a3adb84",
+    "parser_version": "workbook-parser/2",
+    "threshold_profile": "SYN-01",
+    "method": "BE 적재 서비스(prepare·store)·갭 엔진 로컬 실행 후 evaluate_parser 채점(인증·API 경로 미경유)",
+    "format_status": "확정 (D-22, 2026-11-20)",
+    "round": "2차",
+    "dataset_id": "G01_경계1"
+  },
+  "metrics": [
+    {
+      "dataset_id": "G01_경계1",
+      "mlflow_run_id": null,
+      "metric_name": "boundary_match",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 6,
+      "denominator": 6,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "1차(4/6) 대비 2칸 개선. 매출 줄 키(A~D열, GD-9) 반영 후 경계 6칸(금액 미만·동일·초과, 증감률 미만·동일·초과) 전부 일치(AS23·AS32 해소)"
+    },
+    {
+      "dataset_id": "G01_경계1",
+      "mlflow_run_id": null,
+      "metric_name": "gap_recall",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 47,
+      "denominator": 47,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "1차(21/47) 대비 26칸 개선(매출 줄 키 반영)"
+    },
+    {
+      "dataset_id": "G01_경계1",
+      "mlflow_run_id": null,
+      "metric_name": "gap_false_positive_rate",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 0,
+      "denominator": 20,
+      "ratio": "0.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "1차(0/20)와 동일 유지"
+    },
+    {
+      "dataset_id": "G01_경계1",
+      "mlflow_run_id": null,
+      "metric_name": "read_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 1547,
+      "denominator": 1547,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "1차(1,547/1,547)와 동일 유지"
+    }
+  ]
+}

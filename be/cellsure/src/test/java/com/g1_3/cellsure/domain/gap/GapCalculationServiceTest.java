@@ -159,15 +159,18 @@ class GapCalculationServiceTest {
     @Test
     void 직전_승인본_대비_마감_실적_변동은_갭이_아니라_확인_필요로_남긴다() {
         givenReadyToCalculate();
-        // 같은 줄의 '25년 3월 실적이 승인본 500에서 520으로 바뀜(오류 정의서 F3)
-        given(parsedDataQueryRepository.findCells(BASELINE_RUN, null, null))
-                .willReturn(List.of(cell(2L, "ESTIMATE", "140"), actual(4L, "500")));
+        // 확정값 경고는 월별 추정 기준과 별개로 현재 반영 승인(파싱 47)에서 확인한다.
+        Ledger ledger = ledger(PLAN_EVENT);
+        ledger.changeCurrentApproval(44L, OffsetDateTime.now(CLOCK));
+        given(ledgerRepository.findByIdForUpdate(LEDGER_ID)).willReturn(Optional.of(ledger));
+        given(reviewEventRepository.findById(44L)).willReturn(Optional.of(event(44L, 47L)));
+        given(parsedDataQueryRepository.findCells(47L, null, null)).willReturn(List.of(actual(4L, "500")));
         given(parsedDataQueryRepository.findCells(CURRENT_RUN, null, null))
                 .willReturn(List.of(cell(3L, "ESTIMATE", "150"), actual(5L, "520")));
 
         service.calculate(VERSION_ID);
 
-        verify(parseResultRepository).insertConfirmedValueChanges(CURRENT_RUN, BASELINE_RUN, List.of(
+        verify(parseResultRepository).insertConfirmedValueChanges(CURRENT_RUN, 47L, List.of(
                 new ConfirmedValueChange(5L, "U11", Map.of(
                         "message", "마감된 실적이 승인본과 다릅니다: 500 → 520",
                         "period", "2025-03", "baseline_value", "500", "current_value", "520"))));

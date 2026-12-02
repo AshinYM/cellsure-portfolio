@@ -51,11 +51,11 @@ function ReadingGuide() {
   return (
     <div className="two-col">
       <dl className="read" aria-label="격자 표식">
-        <dt><span className="swatch plan"><span className="mark">계</span> 120</span></dt><dd>연초 계획과 다른 칸(계획 대비 갭). 빗금 무늬.</dd>
-        <dt><span className="swatch est"><span className="mark">추</span> 120</span></dt><dd>직전 승인본과 다른 칸(추정 변경 갭). 점 무늬.</dd>
-        <dt><span className="swatch check"><span className="mark">!</span> 3O</span></dt><dd>확인 필요. 점선 테두리이며 소명 대상이 아닙니다.</dd>
-        <dt><span className="swatch"><span className="mark neutral">소</span> 260</span></dt><dd>소명이 연결된 칸.</dd>
-        <dt><span className="swatch hl"><span className="mark on">◆</span> 260</span></dt><dd>오른쪽에서 고른 소명에 묶인 칸.</dd>
+        <dt><span className="swatch xl-gap">120</span></dt><dd>계획 대비 갭 또는 추정 변경 갭. 아직 소명이 연결되지 않은 칸입니다.</dd>
+        <dt><span className="swatch xl-linked">260</span></dt><dd>소명이 연결된 갭 칸입니다.</dd>
+        <dt><span className="swatch xl-check">3O</span></dt><dd>확인 필요. 사람이 봐야 할 칸이며 소명 대상이 아닙니다.</dd>
+        <dt><span className="swatch xl-hl">260</span></dt><dd>오른쪽에서 고른 소명에 묶인 칸. 엑셀 범위 선택처럼 테두리로 강조합니다.</dd>
+        <dt><span className="swatch xl-memo">메모</span></dt><dd>칸에 마우스를 올리거나 키보드로 머물면 갭 종류·비교 금액·소명 첫 줄을 보입니다.</dd>
       </dl>
       <dl className="read" aria-label="버전 상태">
         <dt><Status status={WORKFLOW.PENDING} /></dt><dd>소명 전(조직 작성) 또는 검토 큐(경영기획 판단 대기) 상태입니다.</dd>
@@ -108,7 +108,7 @@ function TasksStep({ headingRef, onClose }: StepProps) {
 function ReadingStep({ headingRef }: StepProps) {
   return (
     <section className="section">
-      <h3 ref={headingRef} tabIndex={-1}>화면 읽는 법<small>색만이 아니라 무늬와 글자 표식으로 구분합니다</small></h3>
+      <h3 ref={headingRef} tabIndex={-1}>화면 읽는 법<small>엑셀 조건부 서식처럼 칸 색으로 구분하고, 칸에 머물면 메모로 자세히 봅니다</small></h3>
       <ReadingGuide />
     </section>
   )

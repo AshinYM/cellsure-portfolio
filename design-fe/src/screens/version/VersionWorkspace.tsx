@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, useLocation, useParams, useSearchParams } from 'react-router'
 import type { AsyncState } from '../../app/hooks'
 import { useSession } from '../../app/session'
@@ -62,26 +62,48 @@ function HeadContext({ data }: { data: VersionData }) {
   const file = lineage.files.find((f) => f.file_asset_id === version.file_asset_id)
   return (
     <>
-      <Status status={version.document_version_workflow_status} /> · {file?.file_asset_original_name} · {userName(version.app_user_id)} {formatDateTime(version.document_version_created_at)} 업로드
-      {gapView && <> · 비교 기준 <b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b>(업로드 때 고정) · 현재 반영 <b>{versionLabel(versionOfEvent(lineage, lineage.ledger.current_review_event_id))}</b></>}
+      {/* 덩어리(‘12-01 14:35 업로드’, ‘현재 반영 v2’)는 한 줄로 두고 ‘ · ’에서만 줄을 바꾼다 */}
+      <Status status={version.document_version_workflow_status} /> · {file?.file_asset_original_name} · <span className="keep">{userName(version.app_user_id)} {formatDateTime(version.document_version_created_at)} 업로드</span>
+      {gapView && <> · <span className="keep">비교 기준 <b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b>(업로드 때 고정)</span> · <span className="keep">현재 반영 <b>{versionLabel(versionOfEvent(lineage, lineage.ledger.current_review_event_id))}</b></span></>}
     </>
   )
 }
 
 /** 탭마다 한 문장으로 지금 상태를 말한다. 숫자 타일을 늘어놓지 않는다. */
 function Lede({ data, tab, entries }: { data: VersionData; tab: Tab; entries: GapEntry[] }) {
-  const { recognition } = data
-  const { parse_run: run, issues } = recognition
+  const { recognition, grid, lineage } = data
+  const { parse_run: run, issues, version } = recognition
   if (tab === 'recognition') {
+    const recognized = run.parse_run_recognized_cell_count
+    const candidate = run.parse_run_candidate_cell_count
+    if (candidate === 0 || recognition.recognition_rate == null) {
+      return (
+        <p className="lede" style={{ marginBottom: 12 }}>
+          인식률 <b>산출 불가</b> ({candidate === 0 ? '후보 0칸 · 인식률 집계 대상 칸이 없습니다' : '인식률 집계 결과가 없습니다'}). {issueSummary(data)}
+        </p>
+      )
+    }
+    if (recognized === 0 && issues.some((issue) => issue.parse_issue_issue_type === 'ORGANIZATION_NOT_FOUND')) {
+      const parsedCount = grid.cells.filter((cell) => cell.cell_value_normalized_value != null).length
+      return (
+        <p className="lede" style={{ marginBottom: 12 }}>
+          인식률 <b>산출 불가(데이터 확인 필요)</b> (확정 0 / 후보 {candidate.toLocaleString('ko-KR')}칸 · 격자에 읽힌 숫자 {parsedCount.toLocaleString('ko-KR')}칸). 확인 필요 목록에서 등록되지 않은 조직 코드를 확인하세요.
+        </p>
+      )
+    }
     return (
       <p className="lede" style={{ marginBottom: 12 }}>
-        인식률 <b>{formatRate(recognition.recognition_rate)}</b> ({run.parse_run_recognized_cell_count} / {run.parse_run_candidate_cell_count}칸). {issueSummary(data)}
+        인식률 <b>{formatRate(recognition.recognition_rate)}</b> (확정 {recognized.toLocaleString('ko-KR')} / 후보 {candidate.toLocaleString('ko-KR')}칸). {issueSummary(data)}
       </p>
     )
   }
+  const compareVer = versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))
+  const planCount = entries.filter((e) => e.planDelta != null).length
+  const estCount = entries.filter((e) => e.estimateDelta != null).length
+  const explainedCount = entries.filter((e) => e.reasonIds.length > 0).length
   return (
     <p className="lede" style={{ marginBottom: 12 }}>
-      갭 <b>{entries.length}칸</b>(계획 대비 {entries.filter((e) => e.planDelta != null).length} · 추정 변경 {entries.filter((e) => e.estimateDelta != null).length}) 가운데 <b>{entries.filter((e) => e.reasonIds.length > 0).length}칸</b>에 소명이 연결됐습니다.
+      소명 대상 갭 <b>{entries.length}칸</b>(계획 대비 {planCount} · 추정 변경 {estCount}, 비교 기준 {compareVer} · 두 기준은 같은 칸에 중복 집계될 수 있음) 가운데 <b>{explainedCount}칸</b>에 소명이 연결됐습니다.
       {issues.length > 0 && <> <span className="warn">확인 필요 {issues.length}칸</span>은 갭이 아니며 승인을 막지 않습니다.</>}
     </p>
   )
@@ -105,7 +127,7 @@ function useGridCursor(grid: VersionData['grid']) {
     setActive(address)
     setReveal((previous) => ({ address, nonce: (previous?.nonce ?? 0) + 1 }))
   }
-  return { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump }
+  return { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump, hasRequestedCell: params.has('cell') }
 }
 
 /** 이 버전에서 갈 수 있는 곳: 들어온 화면, 원장 계보, 원본 파일. */
@@ -123,7 +145,7 @@ function VersionTabs({ data, state }: { data: VersionData; state: unknown }) {
   const { isPlanning } = useSession()
   const versionId = data.recognition.version.document_version_id
   return (
-    <nav className="tabs" aria-label="버전 작업">
+    <nav className="tabs underline-tabs" aria-label="버전 작업">
       <NavLink to={`/versions/${versionId}/recognition`} state={state}>인식 결과</NavLink>
       {data.gapView != null && <NavLink to={`/versions/${versionId}/gaps`} state={state}>{isPlanning ? '검토·승인' : '갭·소명'}</NavLink>}
     </nav>
@@ -154,7 +176,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   const { lineage, grid } = data
   const { version } = data.recognition
   const { state } = useLocation()
-  const { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump } = useGridCursor(grid)
+  const { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump, hasRequestedCell } = useGridCursor(grid)
   const [highlightedReasonId, setHighlightedReasonId] = useState<string | null>(null)
 
   const showGaps = tab === 'gaps'
@@ -162,6 +184,15 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   const sheet = grid.sheets.find((s) => s.version_sheet_id === sheetId)
   // 격자에서 갭을 골라 소명을 쓰는 것은 소명 전과 최신 반려본에서만 한다.
   const authoring = showGaps && !isPlanning && canWriteReasons(data)
+  // /gaps 탭에 특정 셀 지정 없이 처음 들어오면 첫 미소명 갭 셀(없으면 첫 갭 셀)로 이동해 숫자와 표식을 바로 보여 준다(G-26).
+  const autoJumped = useRef(false)
+  useEffect(() => {
+    if (!showGaps || autoJumped.current) return
+    autoJumped.current = true
+    if (active != null || hasRequestedCell) return
+    const first = entries.find((entry) => !entry.removed && entry.reasonIds.length === 0) ?? entries.find((entry) => !entry.removed)
+    if (first) jump(first.sheetId, first.address)
+  }, [showGaps, active, hasRequestedCell, entries, jump])
 
   return (
     <Page
@@ -177,15 +208,18 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
 
       <div className="split">
         <div className="pane">
-          <CellBar
-            cell={active ? model.byAddress.get(active) : undefined} organization={orgName(lineage.ledger.organization_id)} sheetName={sheet?.version_sheet_sheet_name ?? ''}
-            trace={showGaps ? traceOf(entries.find((e) => e.sheetId === sheetId && e.address === active), data) : []}
-          />
           <Grid
+            collapsibleMeta
             label={`${lineage.ledger.ledger_name} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
             tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}
             cursor={{ active, onActive: setActive }} reveal={reveal}
             multiSelect={authoring ? gapSelection(entries, sheetId, selection, setSelection) : undefined}
+            formula={(
+              <CellBar
+                cell={active ? model.byAddress.get(active) : undefined} organization={orgName(lineage.ledger.organization_id)} sheetName={sheet?.version_sheet_sheet_name ?? ''}
+                trace={showGaps ? traceOf(entries.find((e) => e.sheetId === sheetId && e.address === active), data) : []}
+              />
+            )}
           />
           <Legend items={showGaps ? ['plan', 'estimate', 'linked', 'check'] : ['check']} />
         </div>

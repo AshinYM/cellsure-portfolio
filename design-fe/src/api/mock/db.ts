@@ -36,13 +36,16 @@ export interface Db {
   auditEvents: S.AuditEvent[]
   agentProposals: S.AgentProposal[]
   agentRuns: AgentRun[]
+  agentMessages: S.AgentMessage[]
+  /** 받은 알림함 읽음 시각(notification_id → 시각). 예전에 저장된 목 DB에는 없을 수 있다 */
+  inboxReads?: Record<string, string>
 }
 
 export function emptyDb(): Db {
   return {
     seq: 0, users: [], memberships: [], orgs: [], templates: [], ledgers: [], files: [], versions: [], parseRuns: [], sheets: [], rows: [], cells: [], issues: [],
     reviewEvents: [], reasons: [], revisions: [], links: [], cycles: [], targets: [], policies: [], plannedPolicyId: null, adjustmentSets: [], adjustmentItems: [],
-    scenarios: [], notifications: [], metrics: [], auditEvents: [], agentProposals: [], agentRuns: [],
+    scenarios: [], notifications: [], metrics: [], auditEvents: [], agentProposals: [], agentRuns: [], agentMessages: [], inboxReads: {},
   }
 }
 

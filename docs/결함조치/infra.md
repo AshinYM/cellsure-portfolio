@@ -164,3 +164,43 @@
 - 해결방법 제안: 이미 캠퍼스에 있고 BE가 쓰는 `cellsure-service-keys`로 통일한다(운영 변경 없음). FCM은 Secret `cellsure-fcm-service-account`를 `notify-relay`에만 읽기 전용 마운트한다.
 - 실제 해결방법: 위 대상의 `cellsure-be-service-keys`를 `cellsure-service-keys`로 바꾸고, `notify-relay`에 `/etc/ax/fcm` 읽기 전용 마운트(`defaultMode` 0400)와 `FCM_SERVICE_ACCOUNT`를 추가했다. production 렌더 결과는 바꾸지 않았다(BE 재시작 없음).
 - 검증 결과: 테스트를 먼저 바꿔 3건 실패를 확인한 뒤 수정. PyYAML을 설치한 임시 환경에서 인프라 테스트 144개 통과(AX 매니페스트 19개 포함), 기본 환경 144개 통과·19개 건너뜀(PyYAML 없음). production 렌더가 main과 동일함을 diff로 확인. production·AX base 서버 dry-run 통과. 실제 AX Pod 기동과 앱 푸시는 미확인.
+
+## 2026-12-01 · Infra · AX 매니페스트 테스트가 CI에서 실행되지 않음
+- 관련 ID: CELL-211, PR #505·#513
+- 발생 현상: `infra/scripts/tests/test_ax_manifest.py`(19개)는 PyYAML·kubectl이 없으면 건너뛰는데, 어느 워크플로도 이 파일을 실행하지 않아 AX 매니페스트 변경이 CI 검증 없이 병합될 수 있었다. 또 `publish-ax`의 이미지 digest가 실행 요약에만 남아 로그만 보는 곳에서는 확인할 수 없었다.
+- 대상: `.github/workflows/infra.yml`, `infra/scripts/deploy_campus.py`, `infra/scripts/tests/test_campus_deploy.py`
+- 목적: AX 매니페스트 구조 검사를 PR마다 실행하고, 게시한 AX 이미지 digest를 실행 로그에서도 확인한다.
+- 원래 의도한 결과: `infra/**` PR에서 AX 매니페스트 19개 검사가 실제로 실행되고, 도구가 없으면 건너뛰지 않고 실패한다. `publish-ax` 로그에 `teams/g1-3/app:ax-<SHA>@sha256:…`가 찍힌다(레지스트리 호스트·계정 ID 제외).
+- 해결방법 제안: `infra.yml`에 임시 venv로 PyYAML을 고정 버전으로 설치하고 kubectl 존재를 먼저 확인한 뒤 테스트를 실행한다. `publish_ax`가 레지스트리를 뺀 이미지 참조를 출력한다.
+- 실제 해결방법: `infra.yml`에 "Check AX manifests with kustomize" 단계(`pyyaml==6.0.2`, `import yaml`·`kubectl version --client` 선확인)를 추가했다. `publish_ax`가 `AX image published: <저장소:태그@digest>`를 출력한다.
+- 검증 결과: 로그 검사 테스트를 먼저 추가해 실패 1건을 확인한 뒤 구현해 `test_campus_deploy.py` 13개 통과. 새 CI 단계의 명령을 로컬에서 그대로 실행해 AX 매니페스트 19개 통과(건너뜀 0). GitHub 러너에서의 실행은 PR 전이라 미확인.
+
+## 2026-12-01 · Infra · AX mcp-agent가 사내 IdP 설정을 요구하며 재시작 반복
+- 관련 ID: CELL-211
+- 발생 현상: 캠퍼스에서 AX를 복제본 1로 올리자 `mcp-agent` 컨테이너가 "사내 모드(AX_MCP_AUTH=oidc)에는 AX_MCP_ISSUER·AX_MCP_AUDIENCE·AX_MCP_JWKS_URL 환경변수가 필요합니다"로 종료되며 재시작을 반복했다.
+- 대상: `infra/k8s/product/ax/base/deployment.yaml`, `infra/scripts/tests/test_ax_manifest.py`
+- 목적: Pod 안 Agent가 쓰는 루프백 MCP(`127.0.0.1:8765`)를 IdP 결정과 무관하게 기동한다.
+- 원래 의도한 결과: 공용 ConfigMap의 `AX_MCP_AUTH=oidc`는 고객사 IdP용 `mcp-intranet`에만 쓰이고, `mcp-agent`는 루프백 전용 개발 인증으로 뜬다.
+- 해결방법 제안: `mcp-agent` 컨테이너에만 `AX_MCP_AUTH=dev`를 덮어쓴다. 코드(`intranet_auth.check_bind`)가 dev 인증을 루프백 밖으로 열지 못하게 막으므로 외부 노출은 없다.
+- 실제 해결방법: `mcp-agent`의 `env`에 `AX_MCP_AUTH=dev`를 추가했다. `mcp-intranet`과 ConfigMap 값은 그대로 둔다. 캠퍼스에는 같은 값을 `kubectl set env`로 먼저 적용했다.
+- 검증 결과: 테스트를 먼저 추가해 실패 1건을 확인한 뒤 수정. PyYAML 환경에서 인프라 테스트 147개 통과(AX 매니페스트 20개 포함). 캠퍼스 적용 후 `mcp-agent` `/readyz` 200, 재시작 0. AX는 9개 중 8개 Ready이며 gateway는 모델 단가(`AX_MODEL_PRICES_USD`) 미설정으로 별도 대기.
+
+## 2026-12-02 · Infra · 캠퍼스 DB 등록 apply의 seed `$$` 손상
+- 관련 ID: campus-db-registration 워크플로, run 46811197594
+- 발생 현상: `apply`가 "Registration SQL failed and was rolled back"으로 실패했다. 롤백 전용 진단 Job에서 `seed.sql:52: ERROR: syntax error at or near "$"`를 확인했다.
+- 대상: infra/scripts/campus_db_registration.py, infra/scripts/tests/test_campus_db_registration.py
+- 목적: 조직 이름 파일을 반영하는 등록 SQL을 워크플로에서 실행한다.
+- 원래 의도한 결과: 백업 뒤 seed SQL이 한 트랜잭션으로 적용된다.
+- 해결방법 제안: Kubernetes가 env `value`의 `$$`를 `$`로, `$(NAME)`을 다른 변수로 바꾸므로 넘기는 글자를 이스케이프한다.
+- 실제 해결방법: SEED_SQL·LAYOUT_1~3·ORG_*_NAME 값의 `$`를 `$$`로 바꿔 넘긴다(`literal`). Kubernetes 치환 규칙을 흉내 내는 시험을 추가했다.
+- 검증 결과: 새 시험이 수정 전 실패(`DO $ BEGIN …`), 수정 후 통과. infra/scripts/tests 184건 통과. 같은 이스케이프로 만든 롤백 전용 진단 Job이 캠퍼스 DB에서 오류 없이 끝까지 실행됨(변경 없음).
+
+## 2026-12-02 · Infra · AX run-worker 메모리 한도 부족(분석 QnA)
+- 관련 ID: CELL-191, #609·#636
+- 발생 현상: 캠퍼스 run-worker 안에서 분석 QnA 진단을 돌리자 회차 데이터를 읽는 중 프로세스가 exit 137(OOM)로 끝났다. run-worker 한도는 128Mi, 평상시 사용량은 66Mi였다.
+- 대상: infra/k8s/product/ax/base/deployment.yaml, infra/scripts/tests/test_ax_manifest.py
+- 목적: AX_ANALYSIS_QNA=on에서 분석 QnA가 run-worker 프로세스 안에서 돌 수 있게 한다.
+- 원래 의도한 결과: 질문 하나를 처리하는 동안 run-worker가 재시작하지 않는다.
+- 해결방법 제안: run-worker 메모리를 올리고 시험으로 하한을 고정한다.
+- 실제 해결방법: run-worker requests 64Mi→128Mi, limits 128Mi→512Mi. AX 전체는 425m/928Mi, 1500m/2,112Mi로 팀 쿼터 안이다.
+- 검증 결과: 새 시험이 수정 전 실패(128 < 512), 수정 후 infra 시험 185건 통과. 캠퍼스 반영 후 확인은 PR 본문에 적는다.
