@@ -3,11 +3,25 @@
 패키지 경계 규칙(`AGENTS.md` 4장 3번):
 - `reconcile/`·`audit/`를 직접 import하지 않고 `report_r_prime_builder.build_report_r_prime`만 호출한다.
 - 최상위 응답은 BE `AnalysisService` 계약에 맞춰 JSON 객체(`ExplanationAuditReport`)로 반환한다.
-- 운영에서 Chroma를 쓰지 않는 결정(12/2)에 따라 `use_embeddings=True`일 때 대상 소명과
-  직전 6개월 승인 이력을 `llm_client.embed_texts` 1회 배치로 임베딩해 전달한다.
-- 임베딩 호출·응답이 실패하면 월 전체를 실패시키지 않고, 해당 소명을 "수동 확인 필요"로 낮춰 진행한다.
-- 첫 LLM 호출 전에 예상 호출 수를 `check_dry_run`으로 점검해, 예산이 모자라면 비용을 쓰기 전에 멈춘다.
 - 응답 타입은 BE·FE 연동이 확정되면 `contracts.py`로 옮긴다.
+
+공개 함수 `build_explanation_audits` 계약:
+- 정렬·범위: 응답 `items`는 대상 갭 절대액이 큰 순(동률은 `org_id`·`account_code`·`doc_id` 순)이며,
+  `included_statuses`에 이번 검증에 적용된 승인 상태 범위를 담는다(0건 응답의 원인 구분용).
+- LLM 호출(예상, 재시도 제외): 소명 N건 × (라벨링 1 + 결함 판정 1, `enable_logic_defects=False`면 라벨링만)
+  + 임베딩 0~1회. 첫 호출 전에 `check_dry_run`으로 `max_calls`와 비교하고, 부족하면 `LLMBudgetExceeded`로
+  비용을 쓰기 전에 중단한다. `defect_llm_client`를 주면 결함 판정 호출은 그 클라이언트 예산으로 따로 점검한다.
+  실호출 10회 초과 사전 확인 규칙(`AGENTS.md` 2장)에 따라 `confirm_over_threshold=False`(기본)에서는 중단되며,
+  운영자가 한도를 정해 둔 서버 입구에서만 `confirm_over_threshold=True`로 넘긴다.
+- 임베딩(12/2 Chroma 미사용 결정): `use_embeddings=True`이고 직전 6개월 승인 `#일회성` 이력이 2건 이상 있는 셀이
+  있을 때만 `llm_client.embed_texts`를 1회 배치 호출한다(`use_embeddings=False`면 0회). 임베딩 호출·응답 검증이
+  실패하면 월 전체를 실패시키지 않고 경고 로그만 남긴 채 해당 소명을 "임베딩 미제공 — 수동 확인 필요"(보완 질문·markdown)로
+  낮춰 진행한다. 예산 초과(`LLMBudgetExceeded`)는 그대로 전파한다.
+- 승인·손익·권한 규칙: 과거 이력 대조(F6)는 `include_unapproved=True`일 때도 항상 `APPROVED` 이력만 사용한다.
+  손익표는 `(org_id, account_code, year_month)`당 1행이어야 하며 어느 월이든 중복이면 LLM 호출 전에 `ValueError`를 낸다.
+  같은 칸·같은 달에 소명이 여러 건이면 각각 칸 전체 갭과 개별 대조한다(분할 소명의 합산이 아니다).
+  이 함수에는 조직 권한 필터가 없으므로 호출하는 쪽이 요청자 권한으로 먼저 걸러 넘겨야 한다.
+- 전파 예외: `ValueError`, `TypeError`, `LookupError`, `LabelingProtocolError`, `LLMBudgetExceeded`, `RuntimeError`.
 """
 from __future__ import annotations
 
@@ -280,6 +294,35 @@ def _assemble_report(
     )
 
 
+def _audit_target_docs(
+    target_docs: Sequence[ExplanationDoc],
+    *,
+    monthly_pnl: Sequence[MonthlyPnl],
+    explanations: Sequence[ExplanationDoc],
+    llm_client: LLMClient,
+    year_month: str,
+    include_unapproved: bool,
+    unapproved_reason: UnapprovedReason,
+    embeddings: dict[str, list[float]],
+    enable_logic_defects: bool,
+    defect_llm_client: LLMClient | None,
+    defect_model: str | None,
+) -> list[ExplanationAuditItem]:
+    history_embeddings = embeddings or None
+    items: list[ExplanationAuditItem] = []
+    for doc in target_docs:
+        report = build_report_r_prime(
+            org_id=doc.metadata.org_id, account_code=doc.metadata.account_code, year_month=year_month,
+            doc_id=doc.doc_id, monthly_pnl=monthly_pnl, llm_client=llm_client, explanations=explanations,
+            include_unapproved=include_unapproved, unapproved_reason=unapproved_reason,
+            query_embedding=embeddings.get(doc.doc_id), history_embeddings=history_embeddings,
+            enable_logic_defects=enable_logic_defects, defect_llm_client=defect_llm_client,
+            defect_model=defect_model,
+        )
+        items.append(ExplanationAuditItem(source_text=doc.text, report=report))
+    return items
+
+
 def build_explanation_audits(
     monthly_pnl: Sequence[MonthlyPnl],
     explanations: Sequence[ExplanationDoc],
@@ -297,39 +340,17 @@ def build_explanation_audits(
 ) -> ExplanationAuditReport:
     """회차(월)의 손익표와 소명 목록으로 소명 1건당 검증 결과 R'를 일괄 생성한다.
 
-    - 응답 `items`는 대상 갭 절대액이 큰 순(동률은 org_id·account_code·doc_id 순)이다.
-    - 응답 `included_statuses`에 적용된 승인 상태 범위를 담는다(0건 응답의 원인 구분용).
-    - LLM 호출(예상, 재시도 제외): 소명 N건 × (라벨링 1 + 결함 판정 1, `enable_logic_defects=False`면 라벨링만)
-      + 임베딩 0~1회. 첫 호출 전에 `check_dry_run`으로 `max_calls`와 비교하고, 부족하면 `LLMBudgetExceeded`로
-      비용을 쓰기 전에 멈춘다. `defect_llm_client`를 주면 결함 판정 호출은 그 클라이언트 예산으로 따로 점검한다.
-      호출하는 쪽은 요청마다 새 `LLMClient`를 만들고 `max_calls`를 `2N + 1`에 재시도 여유를 더해 정한다.
-    - 실호출이 10회를 넘으면 `check_dry_run`의 사전 확인 규칙(AGENTS.md 2장)에 따라 기본은 중단한다.
-      운영자가 한도를 정해 둔 서버 입구에서만 `confirm_over_threshold=True`로 넘긴다.
-    - 임베딩: `use_embeddings=True`이고 직전 6개월 승인 `#일회성` 이력이 2건 이상 있는 셀이 있을 때만
-      `llm_client.embed_texts`를 1회 배치 호출한다(`use_embeddings=False`이면 0회). 호출·응답 검증이 실패하면
-      경고 로그만 남기고, 해당 소명은 "임베딩 미제공 — 수동 확인 필요"(보완 질문·markdown)로 낮춰 진행한다.
-    - 과거 이력 대조(F6)는 `include_unapproved=True`일 때도 항상 `APPROVED` 이력만 사용한다.
-    - 손익표는 (org_id, account_code, year_month)마다 1행이어야 한다(어느 월이든 중복이면 LLM 호출 전에 `ValueError`).
-      `value_type`이 여러 개면 호출하는 쪽에서 하나로 골라 넘긴다.
-    - 같은 칸·같은 달에 소명이 여러 건이면 각각 칸 전체 갭과 따로 대조한다(분할 소명의 합산이 아니다).
-    - 호출하는 쪽에서 조직 권한을 먼저 걸러 `monthly_pnl`·`explanations`를 넘긴다(이 함수는 조직 필터가 없다).
-    - 전파 예외: `ValueError`, `TypeError`, `LookupError`, `LabelingProtocolError`, `LLMBudgetExceeded`, `RuntimeError`.
+    정렬·예산 선점검·임베딩 폴백·승인/권한 정책·전파 예외 등 자세한 계약은 모듈 독스트링을 따른다.
     """
     allowed_statuses = _validate_options(
-        year_month=year_month,
-        include_unapproved=include_unapproved,
-        unapproved_reason=unapproved_reason,
-        exclude_rejected=exclude_rejected,
-        use_embeddings=use_embeddings,
-        enable_logic_defects=enable_logic_defects,
-        defect_model=defect_model,
+        year_month=year_month, include_unapproved=include_unapproved, unapproved_reason=unapproved_reason,
+        exclude_rejected=exclude_rejected, use_embeddings=use_embeddings,
+        enable_logic_defects=enable_logic_defects, defect_model=defect_model,
         confirm_over_threshold=confirm_over_threshold,
     )
     included_statuses = tuple(status for status in ApprovalStatus if status in allowed_statuses)
     cells = _month_cells(monthly_pnl, year_month)
-    target_docs = _select_target_docs(
-        explanations, cells, year_month=year_month, allowed_statuses=allowed_statuses,
-    )
+    target_docs = _select_target_docs(explanations, cells, year_month=year_month, allowed_statuses=allowed_statuses)
     if not target_docs:
         return _assemble_report([], year_month=year_month, included_statuses=included_statuses)
 
@@ -339,28 +360,12 @@ def build_explanation_audits(
         enable_logic_defects=enable_logic_defects, defect_llm_client=defect_llm_client,
         confirm_over_threshold=confirm_over_threshold,
     )
-    embeddings = _embed_docs(to_embed, llm_client)
-    history_embeddings = embeddings or None
-
-    audited_items: list[ExplanationAuditItem] = []
-    for doc in target_docs:
-        report = build_report_r_prime(
-            org_id=doc.metadata.org_id,
-            account_code=doc.metadata.account_code,
-            year_month=year_month,
-            doc_id=doc.doc_id,
-            monthly_pnl=monthly_pnl,
-            llm_client=llm_client,
-            explanations=explanations,
-            include_unapproved=include_unapproved,
-            unapproved_reason=unapproved_reason,
-            query_embedding=embeddings.get(doc.doc_id),
-            history_embeddings=history_embeddings,
-            enable_logic_defects=enable_logic_defects,
-            defect_llm_client=defect_llm_client,
-            defect_model=defect_model,
-        )
-        audited_items.append(ExplanationAuditItem(source_text=doc.text, report=report))
+    audited_items = _audit_target_docs(
+        target_docs, monthly_pnl=monthly_pnl, explanations=explanations, llm_client=llm_client,
+        year_month=year_month, include_unapproved=include_unapproved, unapproved_reason=unapproved_reason,
+        embeddings=_embed_docs(to_embed, llm_client), enable_logic_defects=enable_logic_defects,
+        defect_llm_client=defect_llm_client, defect_model=defect_model,
+    )
     return _assemble_report(audited_items, year_month=year_month, included_statuses=included_statuses)
 
 

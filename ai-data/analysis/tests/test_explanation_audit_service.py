@@ -24,9 +24,12 @@ from explanation_audit_service import (
     AUDIT_INCLUDE_UNAPPROVED,
     AUDIT_UNAPPROVED_REASON,
     DEFAULT_MAX_CONCURRENT,
+    DEFAULT_MAX_TARGET_DOCS,
     DEFECT_LLM_MAX_TOKENS,
     DEFECT_LLM_TIMEOUT_SECONDS,
+    ENV_DEFECT_MODEL,
     ENV_MAX_CONCURRENT,
+    ENV_MAX_TARGET_DOCS,
     LLM_CALL_MARGIN,
     SOCKET_TIMEOUT_SECONDS,
     CycleNotFound,
@@ -37,7 +40,10 @@ from explanation_audit_service import (
     load_audit_inputs,
     map_be_approval_status,
     max_concurrent_audits,
+    max_target_docs,
     parse_use_embeddings,
+    resolve_defect_model,
+    resolve_llm_model,
 )
 from llm_client import LLMClient
 
@@ -261,6 +267,7 @@ def _base_be_routes(
 def _serving(
     *, routes: dict[str, Any] | None = None, api_factory: Any | None = None, llm_factory: Any | None = None,
     defect_llm_factory: Any | None = None, use_embeddings: bool = False, max_concurrent: int | None = None,
+    max_docs: int | None = None, defect_model: str | None = None,
 ) -> Iterator[int]:
     server = create_server(
         ("127.0.0.1", 0),
@@ -269,6 +276,8 @@ def _serving(
         defect_llm_client_factory=defect_llm_factory or _mock_defect,
         use_embeddings=use_embeddings,
         max_concurrent=max_concurrent,
+        max_docs=max_docs,
+        defect_model=defect_model,
     )
     thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.02), daemon=True)
     thread.start()
@@ -806,3 +815,210 @@ def test_success_is_logged_with_elapsed_time_and_failures_never_log_text(caplog:
     messages = [r.getMessage() for r in caplog.records]
     assert any("elapsed=" in m for m in messages)
     assert not any("프로모션" in m or "5천만원" in m for m in messages)
+
+
+# ---------- 8. 중복 하위 행 갭 제외 & 대상 소명 절대 상한 (#664 리뷰 반영) ----------
+
+
+def test_duplicate_subrow_account_gaps_excluded_without_overwriting(caplog: pytest.LogCaptureFixture) -> None:
+    routes = _base_be_routes()
+    routes[f"/gap-analysis?collection_cycle_id=10&period_month={YM}&comparison_basis=PLAN"] = _overview(
+        YM,
+        _gap_entry(gap_id=701, account="마케팅비", base="200000", curr="250000", row_id=11, cell_base=600, run=310, sheet=2),
+        _gap_entry(gap_id=702, account="마케팅비", base="100000", curr="90000", row_id=12, cell_base=610, run=310, sheet=2),
+    )
+    routes[f"/gap-analysis/reasons?collection_cycle_id=10&period_month={YM}"] = [
+        _reason_view(reason_id=101, version_id=501, rev_id=901, text="지원금 5천만원 증가.", gap_ids=[701], ym=YM),
+        _reason_view(reason_id=102, version_id=501, rev_id=902, text="행사 취소 1천만원 감소.", gap_ids=[702], ym=YM),
+    ]
+
+    with caplog.at_level(logging.INFO):
+        _, docs = load_audit_inputs(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    assert [d for d in docs if d.metadata.year_month == YM] == []
+    assert any("'DUPLICATE_ACCOUNT_GAP': 2" in r.getMessage() for r in caplog.records)
+
+
+def test_single_subrow_account_gap_preserved_alongside_duplicate_account(caplog: pytest.LogCaptureFixture) -> None:
+    routes = _base_be_routes()
+    routes[f"/gap-analysis?collection_cycle_id=10&period_month={YM}&comparison_basis=PLAN"] = _overview(
+        YM,
+        _gap_entry(gap_id=701, account="마케팅비", base="200000", curr="250000", row_id=11, cell_base=600, run=310, sheet=2),
+        _gap_entry(gap_id=702, account="마케팅비", base="100000", curr="90000", row_id=12, cell_base=610, run=310, sheet=2),
+        _gap_entry(gap_id=703, account="외주비", base="50000", curr="80000", row_id=13, cell_base=620, run=310, sheet=2),
+    )
+    routes[f"/gap-analysis/reasons?collection_cycle_id=10&period_month={YM}"] = [
+        _reason_view(reason_id=101, version_id=501, rev_id=901, text="지원금 5천만원 증가.", gap_ids=[701], ym=YM),
+        _reason_view(reason_id=103, version_id=501, rev_id=903, text="외주 용역 3천만원 증가.", gap_ids=[703], ym=YM),
+    ]
+
+    with caplog.at_level(logging.INFO):
+        pnl, docs = load_audit_inputs(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    curr_docs = [d for d in docs if d.metadata.year_month == YM]
+    assert [d.metadata.account_code for d in curr_docs] == ["외주비"]
+    assert curr_docs[0].metadata.gap_amount == 30_000
+    assert any(r.account_code == "외주비" and r.gap_amount == 30_000 for r in pnl)
+    assert any("'DUPLICATE_ACCOUNT_GAP': 2" in r.getMessage() for r in caplog.records)
+
+
+def test_max_target_docs_env_parsing_and_validation() -> None:
+    assert DEFAULT_MAX_TARGET_DOCS == 30
+    assert max_target_docs({}) == 30
+    assert max_target_docs({ENV_MAX_TARGET_DOCS: "15"}) == 15
+    with pytest.raises(ValueError):
+        max_target_docs({ENV_MAX_TARGET_DOCS: "0"})
+    with pytest.raises(ValueError):
+        max_target_docs({ENV_MAX_TARGET_DOCS: "-5"})
+
+
+def test_too_many_target_docs_returns_503_before_any_llm_call(caplog: pytest.LogCaptureFixture) -> None:
+    routes = _base_be_routes()
+    routes[f"/gap-analysis?collection_cycle_id=10&period_month={YM}&comparison_basis=PLAN"] = _overview(
+        YM,
+        _gap_entry(gap_id=701, account="마케팅비", base="200000", curr="250000", row_id=11, cell_base=600, run=310, sheet=2),
+        _gap_entry(gap_id=702, account="외주비", base="50000", curr="80000", row_id=12, cell_base=610, run=310, sheet=2),
+    )
+    routes[f"/gap-analysis/reasons?collection_cycle_id=10&period_month={YM}"] = [
+        _reason_view(reason_id=101, version_id=501, rev_id=901, text="지원금 5천만원 증가.", gap_ids=[701], ym=YM),
+        _reason_view(reason_id=102, version_id=501, rev_id=902, text="외주비 3천만원 증가.", gap_ids=[702], ym=YM),
+    ]
+
+    factory_called = False
+
+    def _boom_factory(max_calls: int) -> LLMClient:
+        nonlocal factory_called
+        factory_called = True
+        raise AssertionError("대상 소명 상한 초과 시 LLMClient를 만들면 안 됩니다")
+
+    # 상한 1건 < 대상 2건 -> LLM 호출 0회, 503
+    with caplog.at_level(logging.WARNING):
+        status, data = _run_server_call(
+            routes=routes, max_docs=1, llm_factory=_boom_factory, defect_llm_factory=_boom_factory,
+        )
+    assert status == 503
+    assert data == {"error": "EXPLANATION_AUDIT_TOO_MANY_DOCS"}
+    assert factory_called is False
+    assert any("count=2 limit=1" in r.getMessage() for r in caplog.records)
+
+    # 경계값: 상한 2건 == 대상 2건 -> 200 정상 통과
+    ok_status, ok_data = _run_server_call(routes=routes, max_docs=2)
+    assert ok_status == 200
+    assert ok_data["total_count"] == 2
+
+
+def test_slot_is_released_after_too_many_docs_rejection() -> None:
+    """D-1: 상한 초과 거절 후 동시 실행 슬롯이 누수 없이 반환되어 두 번째 요청도 BUSY가 아니어야 한다."""
+    with _serving(routes=_base_be_routes(reason_count=2), max_docs=1, max_concurrent=1) as port:
+        url = f"http://127.0.0.1:{port}/explanation-audits"
+        first = _post_json(url, REQUEST)
+        second = _post_json(url, REQUEST)
+    assert first == (503, {"error": "EXPLANATION_AUDIT_TOO_MANY_DOCS"})
+    assert second == (503, {"error": "EXPLANATION_AUDIT_TOO_MANY_DOCS"})
+
+
+def test_duplicate_subrow_gaps_in_history_month_excluded(caplog: pytest.LogCaptureFixture) -> None:
+    """D-2: 이력 회차(2026-08)의 같은 계정 하위 행 2개는 중복 제외되어 해당 월 이력 소명이 비어야 한다."""
+    routes = _base_be_routes(include_history_cycles=True)
+    routes["/gap-analysis?collection_cycle_id=8&period_month=2026-08&comparison_basis=PLAN"] = _overview(
+        "2026-08",
+        _gap_entry(gap_id=788, account="마케팅비", base="100000", curr="140000", row_id=21, cell_base=800, run=81, sheet=8),
+        _gap_entry(gap_id=789, account="마케팅비", base="50000", curr="40000", row_id=22, cell_base=810, run=81, sheet=8),
+    )
+
+    with caplog.at_level(logging.INFO):
+        _, docs = load_audit_inputs(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    hist_months = [d.metadata.year_month for d in docs if d.metadata.year_month != YM]
+    assert "2026-08" not in hist_months
+    assert "2026-06" in hist_months
+    assert any("'DUPLICATE_ACCOUNT_GAP': 2" in r.getMessage() for r in caplog.records)
+
+
+def test_account_amounts_fallback_with_duplicate_subrow_gaps_excluded(caplog: pytest.LogCaptureFixture) -> None:
+    """D-3: links 없이 account_amounts 폴백이어도 같은 계정 하위 행 2개면 제외된다."""
+    routes = _base_be_routes()
+    routes[f"/gap-analysis?collection_cycle_id=10&period_month={YM}&comparison_basis=PLAN"] = _overview(
+        YM,
+        _gap_entry(gap_id=701, account="마케팅비", base="200000", curr="250000", row_id=11, cell_base=600, run=310, sheet=2),
+        _gap_entry(gap_id=702, account="마케팅비", base="100000", curr="90000", row_id=12, cell_base=610, run=310, sheet=2),
+    )
+    routes[f"/gap-analysis/reasons?collection_cycle_id=10&period_month={YM}"] = [
+        _reason_view(
+            reason_id=101, version_id=501, rev_id=901, text="지원금 5천만원 증가.",
+            gap_ids=[], ym=YM, accounts=["마케팅비"],
+        ),
+    ]
+
+    with caplog.at_level(logging.INFO):
+        _, docs = load_audit_inputs(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    assert [d for d in docs if d.metadata.year_month == YM] == []
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("'DUPLICATE_ACCOUNT_GAP': 2" in m and "'REASON_WITHOUT_GAP': 1" in m for m in messages)
+
+
+def test_duplicate_subrow_with_one_unmapped_sheet_still_excludes_both(caplog: pytest.LogCaptureFixture) -> None:
+    """D-4 (B 회귀): 같은 계정 2행 중 하나의 시트가 미매핑이고 승인 집계에도 없으면 둘 다 중복 제외되어야 한다."""
+    routes = _base_be_routes()
+    routes["/parse-runs/310/grid"] = {
+        "sheets": [
+            {"version_sheet_id": 2, "version_sheet_sheet_name": OPEX_SHEET},
+            {"version_sheet_id": 99, "version_sheet_sheet_name": "알수없는시트"},
+        ],
+        "rows": [],
+    }
+    routes[f"/gap-analysis?collection_cycle_id=10&period_month={YM}&comparison_basis=PLAN"] = _overview(
+        YM,
+        _gap_entry(gap_id=701, account="신규계정", base="200000", curr="250000", row_id=11, cell_base=600, run=310, sheet=2),
+        _gap_entry(gap_id=702, account="신규계정", base="100000", curr="90000", row_id=12, cell_base=610, run=310, sheet=99),
+    )
+    routes[f"/gap-analysis/reasons?collection_cycle_id=10&period_month={YM}"] = [
+        _reason_view(reason_id=101, version_id=501, rev_id=901, text="신규계정 5천만원 증가.", gap_ids=[701], ym=YM),
+    ]
+
+    with caplog.at_level(logging.INFO):
+        _, docs = load_audit_inputs(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    assert [d for d in docs if d.metadata.year_month == YM] == []
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("'DUPLICATE_ACCOUNT_GAP': 2" in m for m in messages)
+    assert not any("SHEET_UNMAPPED" in m for m in messages)
+
+
+# ---------- 9. 결함 판정 모델 해석 및 전달 (E 항목) ----------
+
+
+def test_resolve_models_priority_env() -> None:
+    assert resolve_llm_model({}) is None
+    assert resolve_llm_model({"AX_MODEL": "ax-default"}) == "ax-default"
+    assert resolve_llm_model({"OPENAI_LLM_MODEL": "gpt-5.4-mini", "AX_MODEL": "ax-default"}) == "gpt-5.4-mini"
+
+    assert resolve_defect_model({"AX_MODEL": "ax-default"}) == "ax-default"
+    assert resolve_defect_model({"OPENAI_LLM_MODEL": "gpt-5.4-mini", "AX_MODEL": "ax-default"}) == "gpt-5.4-mini"
+    assert resolve_defect_model({
+        ENV_DEFECT_MODEL: "ax-fast",
+        "OPENAI_LLM_MODEL": "gpt-5.4-mini",
+        "AX_MODEL": "ax-default",
+    }) == "ax-fast"
+    assert resolve_defect_model({}) != "gpt-4o-mini"
+
+
+def test_defect_model_propagates_to_defect_llm_call() -> None:
+    captured_models: list[str | None] = []
+
+    def _spy_defect_factory(max_calls: int) -> LLMClient:
+        client = _mock_defect(max_calls)
+        original = client.call_structured
+
+        def _wrapped(*args: Any, **kwargs: Any) -> Any:
+            captured_models.append(kwargs.get("model"))
+            return original(*args, **kwargs)
+
+        client.call_structured = _wrapped  # type: ignore[method-assign]
+        return client
+
+    status, data = _run_server_call(defect_llm_factory=_spy_defect_factory, defect_model="ax-default")
+    assert status == 200
+    assert data["total_count"] == 1
+    assert captured_models == ["ax-default"]

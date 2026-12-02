@@ -8,8 +8,13 @@ BE 의미와 데이터 원천:
 - 읽을 수 없는 입력(천원 정수 아님, 기준·현재 쌍 없음, 시트 미매핑 등)은 사유 코드별 건수만 로그에 남기고 제외한다.
   소명 원문·금액은 로그에 남기지 않는다.
 
-알려진 한계: BE 소명 응답에 태그 필드가 없어 본문의 `#해시태그`만 태그로 읽는다. F6 반복 일회성·이연 판정은
-이력 소명에 해당 태그가 있을 때만 발동한다(태깅 단계 추가 여부는 별도 결정).
+알려진 한계:
+- 당월 갭·금액은 하위 행 단위(`/gap-analysis`), 과거월 손익(F6용)은 계정 합계 단위(`/aggregates`)라 단위가 섞일 수 있다.
+  이로 인해 F6 역분개 판정(반대 부호이면서 `abs(prev)*2 >= abs(curr)`)과 이연 부호 판정이 단위가 다른 값을 비교할 수 있다.
+- 같은 달 같은 `(조직, 계정)`에 하위 행 갭이 2건 이상이면 시트 매핑 여부와 무관하게 어느 갭이 소명 대상인지 계정 키로 구분할 수
+  없어 덮어쓰지 않고 `DUPLICATE_ACCOUNT_GAP`으로 세고 제외한다(로그 건수는 계정 수가 아니라 제외된 갭 행 수다).
+- BE 소명 응답에 태그 필드가 없어 본문의 `#해시태그`만 태그로 읽는다. F6 반복 일회성·이연 판정은
+  이력 소명에 해당 태그가 있을 때만 발동한다(태깅 단계 추가 여부는 별도 결정).
 """
 from __future__ import annotations
 
@@ -121,15 +126,10 @@ def _grid_accounts(grid: Mapping[str, Any]) -> dict[str, tuple[str, str, SheetTy
     return result
 
 
-def _aggregate_pnl(
+def _collect_aggregate_accounts(
     api: BeApiClient,
-    cycle_id: str,
-    org_names: Mapping[str, str],
-    months: frozenset[str],
-    skipped: Counter[str],
-) -> tuple[dict[tuple[str, str, str], MonthlyPnl], dict[tuple[str, str], tuple[str, SheetType]]]:
-    """회차 계획연도의 승인 집계에서 `months` 월의 (org, account, month)별 손익과 (org, account)별 시트를 만든다."""
-    aggregate = api.get(f"/aggregates?collection_cycle_id={cycle_id}")
+    aggregate: Mapping[str, Any],
+) -> tuple[dict[str, str], dict[tuple[str, str], tuple[str, SheetType]]]:
     ledgers: dict[str, str] = {}
     accounts: dict[tuple[str, str], tuple[str, SheetType]] = {}
     for used in aggregate.get("used_versions", ()):
@@ -142,7 +142,45 @@ def _aggregate_pnl(
         for code, label, sheet_type in _grid_accounts(grid).values():
             if sheet_type is not None:
                 accounts[(org_id, code)] = (label, sheet_type)
+    return ledgers, accounts
 
+
+def _build_aggregate_pnl_row(
+    org_id: str,
+    code: str,
+    month: str,
+    values: Mapping[str, int],
+    account: tuple[str, SheetType],
+    org_names: Mapping[str, str],
+) -> MonthlyPnl | None:
+    if "PLAN" not in values:
+        return None
+    if "ACTUAL" in values:
+        curr_type, curr_amount = ValueType.ACTUAL, values["ACTUAL"]
+    elif "ESTIMATE" in values:
+        curr_type, curr_amount = ValueType.ESTIMATE, values["ESTIMATE"]
+    else:
+        return None
+    base_amount = values["PLAN"]
+    gap_amount = curr_amount - base_amount
+    return MonthlyPnl(
+        fiscal_year=int(month[:4]), month=int(month[5:]), year_month=month, value_type=curr_type,
+        org_id=org_id, org_name=org_names.get(org_id, org_id), sheet_type=account[1],
+        account_code=code, account_name=account[0], base_amount=base_amount, curr_amount=curr_amount,
+        gap_amount=gap_amount, gap_rate=gap_rate_of(base_amount, gap_amount),
+    )
+
+
+def _aggregate_pnl(
+    api: BeApiClient,
+    cycle_id: str,
+    org_names: Mapping[str, str],
+    months: frozenset[str],
+    skipped: Counter[str],
+) -> tuple[dict[tuple[str, str, str], MonthlyPnl], dict[tuple[str, str], tuple[str, SheetType]]]:
+    """회차 계획연도의 승인 집계에서 `months` 월의 (org, account, month)별 손익과 (org, account)별 시트를 만든다."""
+    aggregate = api.get(f"/aggregates?collection_cycle_id={cycle_id}")
+    ledgers, accounts = _collect_aggregate_accounts(api, aggregate)
     amounts: dict[tuple[str, str, str], dict[str, int]] = defaultdict(lambda: defaultdict(int))
     poisoned: set[tuple[str, str, str]] = set()
     for row in aggregate.get("organization_values", ()):
@@ -162,20 +200,11 @@ def _aggregate_pnl(
     for key, values in sorted(amounts.items()):
         org_id, code, month = key
         account = accounts.get((org_id, code))
-        if key in poisoned or account is None or "PLAN" not in values:
+        if key in poisoned or account is None:
             continue
-        if "ACTUAL" in values:
-            curr_type, curr_amount = ValueType.ACTUAL, values["ACTUAL"]
-        elif "ESTIMATE" in values:
-            curr_type, curr_amount = ValueType.ESTIMATE, values["ESTIMATE"]
-        else:
-            continue
-        pnl[key] = MonthlyPnl(
-            fiscal_year=int(month[:4]), month=int(month[5:]), year_month=month, value_type=curr_type,
-            org_id=org_id, org_name=org_names.get(org_id, org_id), sheet_type=account[1],
-            account_code=code, account_name=account[0], base_amount=values["PLAN"], curr_amount=curr_amount,
-            gap_amount=curr_amount - values["PLAN"], gap_rate=gap_rate_of(values["PLAN"], curr_amount - values["PLAN"]),
-        )
+        built = _build_aggregate_pnl_row(org_id, code, month, values, account, org_names)
+        if built is not None:
+            pnl[key] = built
     return pnl, accounts
 
 
@@ -298,9 +327,14 @@ def _resolve_gaps(
     accounts: Mapping[tuple[str, str], tuple[str, SheetType]],
     skipped: Counter[str],
 ) -> dict[str, tuple[_GapCell, SheetType]]:
-    """갭마다 시트 유형을 정한다(그 버전 시트 → 승인 집계 계정 순). 못 정하면 제외한다."""
+    """같은 (조직, 계정) 하위 행 갭이 2건 이상이면 시트 매핑 전에 먼저 중복 제외하고, 남은 갭의 시트 유형을 정한다."""
+    account_counts = Counter((gap.org_id, gap.code) for gap in gaps.values())
+    duplicated = {key for key, count in account_counts.items() if count > 1}
     resolved: dict[str, tuple[_GapCell, SheetType]] = {}
     for gap_id, gap in gaps.items():
+        if (gap.org_id, gap.code) in duplicated:
+            skipped["DUPLICATE_ACCOUNT_GAP"] += 1
+            continue
         sheet = sheet_by_id.get(gap.version_sheet_id or "") or (accounts.get((gap.org_id, gap.code)) or (None, None))[1]
         if sheet is None:
             skipped["SHEET_UNMAPPED"] += 1

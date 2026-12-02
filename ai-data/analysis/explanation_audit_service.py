@@ -12,6 +12,7 @@ BE 데이터 로드(원천·제외 사유)는 `explanation_audit_inputs.py`가 �
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
@@ -31,7 +32,7 @@ from explanation_audit_inputs import (
     map_be_approval_status,
 )
 from explanation_audits import build_explanation_audits
-from llm_client import LLMClient
+from llm_client import DEFAULT_LLM_MODEL, LLMClient
 from vector_store import UnapprovedReason
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,8 @@ DEFECT_LLM_TIMEOUT_SECONDS: int = 15
 DEFAULT_HOST: str = "127.0.0.1"
 DEFAULT_PORT: int = 8088
 DEFAULT_MAX_CONCURRENT: int = 2
+# 운영 모델(ax-default)은 단가표 미등록으로 비용 상한이 0 추정될 수 있어 요청당 대상 소명 절대 상한을 둔다.
+DEFAULT_MAX_TARGET_DOCS: int = 30
 MAX_BODY_BYTES: int = 512
 SOCKET_TIMEOUT_SECONDS: int = 10
 AUDIT_PATH: str = "/explanation-audits"
@@ -62,6 +65,8 @@ ENV_HOST: str = "CELLSURE_EXPLANATION_AUDIT_HOST"
 ENV_PORT: str = "CELLSURE_EXPLANATION_AUDIT_PORT"
 ENV_USE_EMBEDDINGS: str = "CELLSURE_EXPLANATION_AUDIT_USE_EMBEDDINGS"
 ENV_MAX_CONCURRENT: str = "CELLSURE_EXPLANATION_AUDIT_MAX_CONCURRENT"
+ENV_MAX_TARGET_DOCS: str = "CELLSURE_EXPLANATION_AUDIT_MAX_DOCS"
+ENV_DEFECT_MODEL: str = "CELLSURE_EXPLANATION_AUDIT_DEFECT_MODEL"
 
 _YEAR_MONTH_RE = re.compile(YEAR_MONTH_PATTERN)
 
@@ -74,18 +79,49 @@ class _Busy(Exception):
     """동시 실행 슬롯이 모두 사용 중(503)."""
 
 
+class _TooManyDocs(Exception):
+    """검증 대상 소명 수가 절대 상한을 초과(503, LLM 호출 0회)."""
+
+    def __init__(self, count: int, limit: int) -> None:
+        super().__init__("대상 소명 수 상한 초과")
+        self.count = count
+        self.limit = limit
+
+
 def _default_api_factory(user_id: str) -> BeApiClient:
     from cellsure_ax.cellsure_api import CellSureApi
     return CellSureApi(user_id)
 
 
+def resolve_llm_model(env: Mapping[str, str]) -> str | None:
+    """주 LLM 모델명을 환경변수에서 읽는다(OPENAI_LLM_MODEL → AX_MODEL 순, 미설정 시 None)."""
+    for key in ("OPENAI_LLM_MODEL", "AX_MODEL"):
+        value = str(env.get(key, "")).strip()
+        if value:
+            return value
+    return None
+
+
+def resolve_defect_model(env: Mapping[str, str]) -> str:
+    """결함 판정 모델명을 결정한다(전용 환경변수 → 주 모델 → AX_MODEL → 기본 모델 순).
+
+    `reconcile/defect_detector.py`의 고정 `gpt-4o-mini`가 운영 AI Gateway(`ax-default` 별칭 전용)에서
+    `400 model_not_allowed`로 거절되는 문제를 막기 위해 항상 명시적 모델명을 전달한다.
+    """
+    explicit = str(env.get(ENV_DEFECT_MODEL, "")).strip()
+    if explicit:
+        return explicit
+    return resolve_llm_model(env) or DEFAULT_LLM_MODEL
+
+
 def _default_llm_client_factory(max_calls: int) -> LLMClient:
-    return LLMClient(max_calls=max_calls)
+    return LLMClient(max_calls=max_calls, llm_model=resolve_llm_model(os.environ))
 
 
 def _default_defect_llm_client_factory(max_calls: int) -> LLMClient:
     return LLMClient(
         max_calls=max_calls,
+        llm_model=resolve_defect_model(os.environ),
         max_tokens=DEFECT_LLM_MAX_TOKENS,
         timeout_seconds=DEFECT_LLM_TIMEOUT_SECONDS,
     )
@@ -102,6 +138,14 @@ def max_concurrent_audits(env: Mapping[str, str]) -> int:
     value = int(env.get(ENV_MAX_CONCURRENT) or DEFAULT_MAX_CONCURRENT)
     if value < 1:
         raise ValueError(f"{ENV_MAX_CONCURRENT}는 1 이상이어야 합니다: {value}")
+    return value
+
+
+def max_target_docs(env: Mapping[str, str]) -> int:
+    """요청 1건당 허용할 최대 대상 소명 수(기본 30). 1 이상이어야 한다."""
+    value = int(env.get(ENV_MAX_TARGET_DOCS) or DEFAULT_MAX_TARGET_DOCS)
+    if value < 1:
+        raise ValueError(f"{ENV_MAX_TARGET_DOCS}는 1 이상이어야 합니다: {value}")
     return value
 
 
@@ -146,32 +190,136 @@ def _parse_request_payload(raw_body: bytes) -> tuple[str, str, str]:
     return user_id, cycle_id, year_month
 
 
+@dataclass(frozen=True)
+class _ServiceConfig:
+    api_factory: Callable[[str], BeApiClient]
+    primary_factory: Callable[[int], LLMClient]
+    defect_factory: Callable[[int], LLMClient]
+    use_embeddings: bool
+    slots: threading.BoundedSemaphore
+    max_docs: int
+    defect_model: str
+
+
 def _run_audit(
     api: BeApiClient,
     *,
     cycle_id: str,
     year_month: str,
-    primary_factory: Callable[[int], LLMClient],
-    defect_factory: Callable[[int], LLMClient],
-    use_embeddings: bool,
+    config: _ServiceConfig,
 ) -> dict[str, Any]:
-    """BE에서 입력을 읽고, 소명 건수에 맞춘 새 LLM 클라이언트로 검증해 JSON 응답 객체를 만든다."""
+    """BE에서 입력을 읽고, 절대 상한 검사 후 새 LLM 클라이언트로 검증해 JSON 응답 객체를 만든다."""
     monthly_pnl, explanations = load_audit_inputs(api, cycle_id=cycle_id, year_month=year_month)
-    primary_calls, defect_calls = _call_budgets(_count_target_docs(explanations, year_month))
+    target_count = _count_target_docs(explanations, year_month)
+    if target_count > config.max_docs:
+        raise _TooManyDocs(target_count, config.max_docs)
+    primary_calls, defect_calls = _call_budgets(target_count)
     report = build_explanation_audits(
         monthly_pnl,
         explanations,
-        primary_factory(primary_calls),  # 요청마다 새 LLMClient 생성(전역 공유 금지)
+        config.primary_factory(primary_calls),  # 요청마다 새 LLMClient 생성(전역 공유 금지)
         year_month=year_month,
         include_unapproved=AUDIT_INCLUDE_UNAPPROVED,
         unapproved_reason=AUDIT_UNAPPROVED_REASON,
         exclude_rejected=AUDIT_EXCLUDE_REJECTED,
-        use_embeddings=use_embeddings,
+        use_embeddings=config.use_embeddings,
         enable_logic_defects=AUDIT_ENABLE_LOGIC_DEFECTS,
-        defect_llm_client=defect_factory(defect_calls),
+        defect_llm_client=config.defect_factory(defect_calls),
+        defect_model=config.defect_model,
         confirm_over_threshold=AUDIT_CONFIRM_OVER_THRESHOLD,
     )
     return report.model_dump(mode="json")
+
+
+class _AuditHandler(BaseHTTPRequestHandler):
+    timeout = SOCKET_TIMEOUT_SECONDS  # 본문을 보내지 않고 매달리는 연결이 스레드를 잡지 않게 한다
+    config: _ServiceConfig
+
+    def do_GET(self) -> None:
+        if self.path in {"/healthz", "/readyz"}:
+            self._respond(200, {"status": "ok"})
+            return
+        self._respond(404, {"error": "NOT_FOUND"})
+
+    def do_POST(self) -> None:
+        if self.path != AUDIT_PATH:
+            self._respond(404, {"error": "NOT_FOUND"})
+            return
+        try:
+            user_id, cycle_id, year_month = _parse_request_payload(self._read_body())
+        except (ValueError, KeyError, TypeError):
+            self._respond(400, {"error": "INVALID_REQUEST"})
+            return
+        self._handle_audit_post(user_id, cycle_id, year_month)
+
+    def _handle_audit_post(self, user_id: str, cycle_id: str, year_month: str) -> None:
+        started = time.monotonic()
+        try:
+            data = self._audit(user_id, cycle_id, year_month)
+        except _Forbidden:
+            self._respond(403, {"error": "FORBIDDEN"})
+        except CycleNotFound:
+            self._respond(404, {"error": "NOT_FOUND"})
+        except MonthMismatch:
+            self._respond(400, {"error": "INVALID_REQUEST"})
+        except _Busy:
+            logger.warning("소명 검증 동시 실행 한도 초과: cycle_id=%s year_month=%s", cycle_id, year_month)
+            self._respond(503, {"error": "EXPLANATION_AUDIT_BUSY"})
+        except _TooManyDocs as exc:
+            logger.warning(
+                "소명 검증 대상 건수 상한 초과: cycle_id=%s year_month=%s count=%d limit=%d",
+                cycle_id, year_month, exc.count, exc.limit,
+            )
+            self._respond(503, {"error": "EXPLANATION_AUDIT_TOO_MANY_DOCS"})
+        except Exception as exc:  # noqa: BLE001 - 어떤 실패든 구조화된 응답을 돌려주고 원문 없이 타입만 남긴다
+            self._respond_failure(exc, cycle_id, year_month)
+        else:
+            logger.info(
+                "소명 검증 완료: cycle_id=%s year_month=%s items=%d elapsed=%.1fs",
+                cycle_id, year_month, data["total_count"], time.monotonic() - started,
+            )
+            self._respond(200, data)
+
+    def _read_body(self) -> bytes:
+        size = int(self.headers.get("Content-Length", "0"))
+        if not 0 < size <= MAX_BODY_BYTES:
+            raise ValueError("invalid body size")
+        return self.rfile.read(size)
+
+    def _audit(self, user_id: str, cycle_id: str, year_month: str) -> dict[str, Any]:
+        api = self.config.api_factory(user_id)
+        identity = api.get("/me")["user"]
+        if identity.get("app_user_role") != "PLANNER" or not identity.get("app_user_active"):
+            raise _Forbidden
+        if not self.config.slots.acquire(blocking=False):
+            raise _Busy
+        try:
+            return _run_audit(api, cycle_id=cycle_id, year_month=year_month, config=self.config)
+        finally:
+            self.config.slots.release()
+
+    def _respond_failure(self, exc: Exception, cycle_id: str, year_month: str) -> None:
+        if getattr(exc, "status", None) in (401, 403):  # BE가 위임한 사용자를 거부했다
+            logger.warning("BE가 위임 사용자를 거부했습니다: cycle_id=%s", cycle_id)
+            self._respond(403, {"error": "FORBIDDEN"})
+            return
+        logger.warning(
+            "소명 검증 처리 실패(%s): cycle_id=%s year_month=%s", type(exc).__name__, cycle_id, year_month,
+        )
+        self._respond(503, {"error": "EXPLANATION_AUDIT_UNAVAILABLE"})
+
+    def _respond(self, status: int, data: Mapping[str, Any]) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        # 기본 stderr access log 억제(민감 경로/헤더 노출 방지). 처리 결과는 위 logger로 남긴다.
+        return
 
 
 def create_handler(
@@ -181,98 +329,21 @@ def create_handler(
     defect_llm_client_factory: Callable[[int], LLMClient] | None = None,
     use_embeddings: bool | None = None,
     max_concurrent: int | None = None,
+    max_docs: int | None = None,
+    defect_model: str | None = None,
 ) -> type[BaseHTTPRequestHandler]:
-    primary_factory = llm_client_factory or _default_llm_client_factory
-    defect_factory = defect_llm_client_factory or _default_defect_llm_client_factory
-    resolved_use_embeddings = parse_use_embeddings(os.environ) if use_embeddings is None else use_embeddings
     slot_env = os.environ if max_concurrent is None else {ENV_MAX_CONCURRENT: str(max_concurrent)}
-    slots = threading.BoundedSemaphore(max_concurrent_audits(slot_env))
-
-    class Handler(BaseHTTPRequestHandler):
-        timeout = SOCKET_TIMEOUT_SECONDS  # 본문을 보내지 않고 매달리는 연결이 스레드를 잡지 않게 한다
-
-        def do_GET(self) -> None:
-            if self.path in {"/healthz", "/readyz"}:
-                self._respond(200, {"status": "ok"})
-                return
-            self._respond(404, {"error": "NOT_FOUND"})
-
-        def do_POST(self) -> None:
-            if self.path != AUDIT_PATH:
-                self._respond(404, {"error": "NOT_FOUND"})
-                return
-            try:
-                user_id, cycle_id, year_month = _parse_request_payload(self._read_body())
-            except (ValueError, KeyError, TypeError):
-                self._respond(400, {"error": "INVALID_REQUEST"})
-                return
-
-            started = time.monotonic()
-            try:
-                data = self._audit(user_id, cycle_id, year_month)
-            except _Forbidden:
-                self._respond(403, {"error": "FORBIDDEN"})
-            except CycleNotFound:
-                self._respond(404, {"error": "NOT_FOUND"})
-            except MonthMismatch:
-                self._respond(400, {"error": "INVALID_REQUEST"})
-            except _Busy:
-                logger.warning("소명 검증 동시 실행 한도 초과: cycle_id=%s year_month=%s", cycle_id, year_month)
-                self._respond(503, {"error": "EXPLANATION_AUDIT_BUSY"})
-            except Exception as exc:  # noqa: BLE001 - 어떤 실패든 구조화된 응답을 돌려주고 원문 없이 타입만 남긴다
-                self._respond_failure(exc, cycle_id, year_month)
-            else:
-                logger.info(
-                    "소명 검증 완료: cycle_id=%s year_month=%s items=%d elapsed=%.1fs",
-                    cycle_id, year_month, data["total_count"], time.monotonic() - started,
-                )
-                self._respond(200, data)
-
-        def _read_body(self) -> bytes:
-            size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= MAX_BODY_BYTES:
-                raise ValueError("invalid body size")
-            return self.rfile.read(size)
-
-        def _audit(self, user_id: str, cycle_id: str, year_month: str) -> dict[str, Any]:
-            api = api_factory(user_id)
-            identity = api.get("/me")["user"]
-            if identity.get("app_user_role") != "PLANNER" or not identity.get("app_user_active"):
-                raise _Forbidden
-            if not slots.acquire(blocking=False):
-                raise _Busy
-            try:
-                return _run_audit(
-                    api, cycle_id=cycle_id, year_month=year_month, primary_factory=primary_factory,
-                    defect_factory=defect_factory, use_embeddings=resolved_use_embeddings,
-                )
-            finally:
-                slots.release()
-
-        def _respond_failure(self, exc: Exception, cycle_id: str, year_month: str) -> None:
-            if getattr(exc, "status", None) in (401, 403):  # BE가 위임한 사용자를 거부했다
-                logger.warning("BE가 위임 사용자를 거부했습니다: cycle_id=%s", cycle_id)
-                self._respond(403, {"error": "FORBIDDEN"})
-                return
-            logger.warning(
-                "소명 검증 처리 실패(%s): cycle_id=%s year_month=%s", type(exc).__name__, cycle_id, year_month,
-            )
-            self._respond(503, {"error": "EXPLANATION_AUDIT_UNAVAILABLE"})
-
-        def _respond(self, status: int, data: Mapping[str, Any]) -> None:
-            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, format: str, *args: Any) -> None:
-            # 기본 stderr access log 억제(민감 경로/헤더 노출 방지). 처리 결과는 위 logger로 남긴다.
-            return
-
-    return Handler
+    docs_env = os.environ if max_docs is None else {ENV_MAX_TARGET_DOCS: str(max_docs)}
+    service_config = _ServiceConfig(
+        api_factory=api_factory,
+        primary_factory=llm_client_factory or _default_llm_client_factory,
+        defect_factory=defect_llm_client_factory or _default_defect_llm_client_factory,
+        use_embeddings=parse_use_embeddings(os.environ) if use_embeddings is None else use_embeddings,
+        slots=threading.BoundedSemaphore(max_concurrent_audits(slot_env)),
+        max_docs=max_target_docs(docs_env),
+        defect_model=resolve_defect_model(os.environ) if defect_model is None else defect_model,
+    )
+    return type("Handler", (_AuditHandler,), {"config": service_config})
 
 
 def create_server(
@@ -283,6 +354,8 @@ def create_server(
     defect_llm_client_factory: Callable[[int], LLMClient] | None = None,
     use_embeddings: bool | None = None,
     max_concurrent: int | None = None,
+    max_docs: int | None = None,
+    defect_model: str | None = None,
 ) -> ThreadingHTTPServer:
     resolved_address = bind_address(os.environ) if address is None else address
     handler = create_handler(
@@ -291,6 +364,8 @@ def create_server(
         defect_llm_client_factory=defect_llm_client_factory,
         use_embeddings=use_embeddings,
         max_concurrent=max_concurrent,
+        max_docs=max_docs,
+        defect_model=defect_model,
     )
     return ThreadingHTTPServer(resolved_address, handler)
 
@@ -312,9 +387,12 @@ __all__ = [
     "DEFECT_LLM_TIMEOUT_SECONDS",
     "DEFAULT_HOST",
     "DEFAULT_MAX_CONCURRENT",
+    "DEFAULT_MAX_TARGET_DOCS",
     "DEFAULT_PORT",
+    "ENV_DEFECT_MODEL",
     "ENV_HOST",
     "ENV_MAX_CONCURRENT",
+    "ENV_MAX_TARGET_DOCS",
     "ENV_PORT",
     "ENV_USE_EMBEDDINGS",
     "LLM_CALL_MARGIN",
@@ -329,7 +407,10 @@ __all__ = [
     "main",
     "map_be_approval_status",
     "max_concurrent_audits",
+    "max_target_docs",
     "parse_use_embeddings",
+    "resolve_defect_model",
+    "resolve_llm_model",
 ]
 
 
