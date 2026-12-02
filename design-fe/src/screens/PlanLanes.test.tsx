@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
@@ -31,15 +31,15 @@ test('전사 집계는 승인 조직이 1곳뿐일 때 구성 막대를 접고 1
   vi.spyOn(api, 'adjustments').mockResolvedValue([])
   try {
     renderApp('/aggregates', 'u-p1', server)
-    await screen.findByRole('rowheader', { name: 'ORG-A' })
+    await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
 
-    expect(screen.getByText(/선택 조직 승인본.*Contingency 제외/)).toBeTruthy()
-    expect(screen.getByText(/반영된 1곳이 최신 승인본/)).toBeTruthy()
-    expect(screen.queryByText(/모든 조직이 최신 승인본으로 집계됐습니다/)).toBeNull()
+    expect(screen.getByText(/선택 원장 승인본.*Contingency 제외/)).toBeTruthy()
+    expect(screen.getByText(/반영된 원장 1건은 최신 승인본/)).toBeTruthy()
+    expect(screen.queryByText(/모든 원장이 최신 승인본으로 집계됐습니다/)).toBeNull()
     expect(screen.getByText(/등록된 Contingency 조정이 없습니다/)).toBeTruthy()
-    const fold = screen.getByText(/월별 조직 구성/).closest('details')
-    expect(fold).not.toBeNull()
-    expect(fold?.hasAttribute('open')).toBe(false)
+    const detail = screen.getByRole('button', { name: '전사 월별 상세' })
+    expect(detail.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('월별 조직 구성')).toBeNull()
     expect(screen.getByLabelText('월').getAttribute('aria-label')).toBe('월')
     expect(screen.getByLabelText('금액(천원)').getAttribute('aria-label')).toBe('금액(천원)')
     expect(screen.getByLabelText('근거').getAttribute('aria-label')).toBe('근거')
@@ -59,14 +59,15 @@ test('전사 집계 월별 구성 막대 툴팁 숫자는 천 단위 쉼표를 �
     }
   })
   renderApp('/aggregates', 'u-p1', server)
-  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
 
+  fireEvent.click(screen.getByRole('button', { name: '전사 월별 상세' }))
   const tooltip = document.querySelector('.composition-chart rect title')
   expect(tooltip?.textContent).toContain('530,137')
   expect(tooltip?.textContent).not.toContain('530137')
 })
 
-test('전사 집계의 실적 월 안내에는 회차 계획 연도의 실적만 표시한다', async () => {
+test('전사 집계는 회차 계획 연도와 누계 기간의 실적만 합산한다', async () => {
   const originalAgg = api.aggregates
   vi.spyOn(api, 'aggregates').mockImplementation(async (cycleId) => ({
     ...(await originalAgg(cycleId)),
@@ -77,7 +78,10 @@ test('전사 집계의 실적 월 안내에는 회차 계획 연도의 실적만
   }))
   renderApp('/aggregates')
 
-  expect(await screen.findByText(/승인 추정 2026-10~2026-12 표시 · 실적\(2026-02~2026-09\)/)).toBeTruthy()
+  const summary = within(await screen.findByRole('table', { name: '전사 누계' }))
+  const row = (label: string) => within(summary.getByRole('rowheader', { name: label }).closest('tr')!)
+  expect(row('계정별 승인 실적').getByText('200')).toBeTruthy()
+  expect(row('계정별 승인 추정').getByText('100')).toBeTruthy()
 })
 
 test('시나리오는 빈 목록에서 두 개 저장해야 비교할 수 있다고 안내하고 이름 칸에 접근 가능한 이름을 둔다', async () => {
@@ -200,7 +204,7 @@ test('갭 분석은 실적 갭을 실적으로 표시하고, 기준월 드롭다
   expect(screen.getByRole('button', { name: '소명 설명 보기' })).toBeTruthy()
 })
 
-test('전사 집계는 월 드롭다운·Contingency 상태 열·연결 합산 단일연도 축약 월 헤더·툴팁을 제공한다', async () => {
+test('전사 집계는 Contingency 관리와 연결 합산의 월 상세·연도 선택을 제공한다', async () => {
   const server = installMockServer()
   const originalCons = api.consolidated
   vi.spyOn(api, 'consolidated').mockImplementation(async (cycleId) => {
@@ -215,7 +219,7 @@ test('전사 집계는 월 드롭다운·Contingency 상태 열·연결 합산 �
     }
   })
   renderApp('/aggregates', 'u-p1', server)
-  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
 
   // Contingency 월 선택은 select(G1-M07), 툴팁 연결(G1-M06)
   expect(screen.getByLabelText('월').tagName).toBe('SELECT')
@@ -223,9 +227,15 @@ test('전사 집계는 월 드롭다운·Contingency 상태 열·연결 합산 �
   // Contingency 표는 상태 머리글을 가진다(G1-H02)
   const contTable = screen.getByRole('table', { name: 'Contingency 항목' })
   expect(within(contTable).getByRole('columnheader', { name: '상태' })).toBeTruthy()
-  // 연결 합산 단일 연도 조회 시 1월~12월 축약 헤더로 1440px 절단을 막는다(G1-H02)
-  const consTable = document.querySelector('.consolidated-table') as HTMLTableElement
-  expect(within(consTable).getByRole('columnheader', { name: '12월' })).toBeTruthy()
+  const consYear = screen.getByRole('combobox', { name: '연결 조회 연도' })
+  expect(consYear).toHaveProperty('value', '2026')
+  fireEvent.click(screen.getByRole('button', { name: '연간 합계' }))
+  fireEvent.click(screen.getByRole('button', { name: '연결 월별 상세' }))
+  const consTable = within(screen.getByRole('table', { name: '연결 월별 금액' }))
+  expect(consTable.getByRole('rowheader', { name: '12월' })).toBeTruthy()
+  fireEvent.change(consYear, { target: { value: '2025' } })
+  const december = within(consTable.getByRole('rowheader', { name: '12월' }).closest('tr')!)
+  expect(december.getAllByText('100')).toHaveLength(2)
 })
 
 test('설정과 사용자 관리는 공용 TermTooltip과 SortHeader를 연결한다', async () => {
@@ -241,36 +251,15 @@ test('설정과 사용자 관리는 공용 TermTooltip과 SortHeader를 연결�
   expect(nameHeader.getAttribute('aria-sort')).toBe('ascending')
 })
 
-test('연결 합산은 표가 실제로 넘칠 때만 가로 스크롤을 안내한다', async () => {
-  let resize = () => {}
-  vi.stubGlobal('ResizeObserver', class {
-    observe: (target: Element) => void
-    constructor(callback: () => void) {
-      this.observe = (target) => {
-        if (target.classList.contains('consolidated-wrap')) resize = callback
-      }
-    }
-    unobserve() {}
-    disconnect() {}
-  })
-  try {
-    renderApp('/aggregates')
-    const name = '연결 합산 표'
-    const region = await screen.findByRole('region', { name })
-    const hint = /좌우로 스크롤해 나머지 월의 금액/
+test('연결 합산은 누계를 먼저 보이고 펼친 상세에서 같은 월 범위를 읽는다', async () => {
+  renderApp('/aggregates')
+  const summary = within(await screen.findByRole('table', { name: '연결 합산 누계' }))
+  const row = within(summary.getByRole('rowheader', { name: '연결 합산 (내부거래 소거 전)' }).closest('tr')!)
+  expect(row.getByText('1,360')).toBeTruthy()
+  expect(screen.queryByRole('table', { name: '연결 월별 금액' })).toBeNull()
 
-    expect(screen.queryByRole('region', { name, description: hint })).toBeNull()
-    Object.defineProperties(region, {
-      clientWidth: { value: 800 },
-      scrollWidth: { value: 1000, configurable: true },
-    })
-    act(resize)
-    expect(screen.getByRole('region', { name, description: hint })).toBe(region)
-
-    Object.defineProperty(region, 'scrollWidth', { value: 800 })
-    act(resize)
-    expect(screen.queryByRole('region', { name, description: hint })).toBeNull()
-  } finally {
-    vi.unstubAllGlobals()
-  }
+  fireEvent.click(screen.getByRole('button', { name: '연결 월별 상세' }))
+  const detail = within(screen.getByRole('table', { name: '연결 월별 금액' }))
+  expect(detail.getByRole('rowheader', { name: '11월' })).toBeTruthy()
+  expect(detail.queryByRole('rowheader', { name: '12월' })).toBeNull()
 })

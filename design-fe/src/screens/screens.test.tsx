@@ -445,23 +445,22 @@ test('같은 값의 두 버전은 차이가 없다고 알린다', async () => {
 
 test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 줄로 보인다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
 
   // 처음에는 가장 많은 조직이 쓰는 계정(외주용역비)이 골라져 있다.
   expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('외주용역비')
-  expect(within(rowOf('조직 승인분 합계')).getByText('640')).toBeTruthy()
+  expect(within(rowOf('조직 승인분 합계')).getByText('1,240')).toBeTruthy()
   expect(within(rowOf('전사 조정')).getByText('(25)')).toBeTruthy()
-  // 엑셀 시트처럼 맨 앞은 행 번호(7)다.
-  expect(rowOf('조정 후 전사 추정').textContent).toBe('7조정 후 전사 추정615600')
-  expect(within(rowOf('ORG-A')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
-  expect(within(rowOf('ORG-D')).getByText(/승인본 없음/)).toBeTruthy()
-  expect(within(rowOf('연결 합산 (내부거래 소거 전)')).getByText('760')).toBeTruthy()
+  expect(within(rowOf('조정 후 전사 추정')).getByText('1,215')).toBeTruthy()
+  expect(within(rowOf('ORG-A · 첨부1 · 2026')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
+  expect(within(rowOf('ORG-D · 첨부1 · 2026')).getByText(/승인본 없음/)).toBeTruthy()
+  expect(within(rowOf('연결 합산 (내부거래 소거 전)')).getByText('1,360')).toBeTruthy()
 })
 
 test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A' })
-  expect(screen.getByText(/금액 단위는 천원입니다/)).toBeTruthy()
+  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  expect(screen.getAllByText('단위: 천원')[0]).toBeTruthy()
   select('계정', '외주용역비')
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
@@ -470,14 +469,13 @@ test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
 
   expect(await screen.findByText(/Contingency를 반영했습니다/)).toBeTruthy()
-  // 4월만 640 − 40 = 600으로 바뀐다(5월은 원래 600). 줄 전체를 본다.
-  await waitFor(() => expect(rowOf('조정 후 전사 추정').textContent).toBe('7조정 후 전사 추정600600'))
+  await waitFor(() => expect(within(rowOf('조정 후 전사 추정')).getByText('1,200')).toBeTruthy())
   expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy()
 })
 
 test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 그대로 남는다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
   select('계정', '광고선전비')
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
@@ -492,7 +490,7 @@ test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 �
 
 test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 새 개정으로 보낸다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
   const mock = globalThis.fetch
   const sent: unknown[] = []
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -891,14 +889,13 @@ test('제출 현황을 조직, 소명 단계, 검색어로 좁히고 책임 정�
   expect(screen.getByText('조건에 맞는 제출이 없습니다')).toBeTruthy()
 })
 
-test('전사 집계 비고는 이번 회차에 승인된 조직을 구분해 적는다', async () => {
+test('원장별 누계는 이번 회차 승인과 사용한 버전을 근거 열에 표시한다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-C' })
+  const ledgers = within(await screen.findByRole('table', { name: '원장별 누계' }))
+  const ledger = ledgers.getByRole('rowheader', { name: 'ORG-C · 첨부1 · 2026' })
 
-  expect(within(rowOf('ORG-C')).getByText('이번 회차 승인')).toBeTruthy()
-  // 합계 줄은 조직 줄들 아래에 온다.
-  const rowIndex = (name: string) => Number(rowOf(name).getAttribute('aria-rowindex'))
-  expect(rowIndex('조직 승인분 합계')).toBeGreaterThan(rowIndex('ORG-D'))
+  expect(within(ledger.closest('tr')!).getByText('이번 회차 승인')).toBeTruthy()
+  expect(ledgers.getByRole('columnheader', { name: '반영 근거' })).toBeTruthy()
 })
 
 test('경영기획이 역할 미지정 사용자에게 역할과 담당 조직을 지정한다', async () => {
@@ -1160,7 +1157,7 @@ test('경영기획의 사용 안내는 검토와 전사 집계 순서를 보인�
 
 test('내비는 화면마다 이름과 무엇을 하는 곳인지를 함께 적고, 상단 바에서 중복 경로를 빼고 화면 제목과 목적을 본문에 둔다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
 
   const link = screen.getByRole('link', { name: '전사 집계', description: '승인분 합계와 Contingency' })
   expect(link.getAttribute('aria-current')).toBe('page')
@@ -1202,10 +1199,12 @@ test('화면 찾기를 제거하고 상단의 사용 안내 단추에서 모달�
 
 test('전사 집계는 월마다 어느 조직이 얼마를 차지하는지 구성 막대로도 보인다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  const detail = await screen.findByRole('button', { name: '전사 월별 상세' })
+  expect(screen.queryByRole('img', { name: /^2026-04 조직별 구성/ })).toBeNull()
+  fireEvent.click(detail)
 
   expect(screen.getByRole('img', { name: '2026-04 조직별 구성: ORG-A 100, ORG-B 200, ORG-C 340' })).toBeTruthy()
-  expect(within(screen.getByRole('group', { name: '집계에 반영된 조직' })).getByText('3')).toBeTruthy()
+  expect(within(screen.getByRole('group', { name: '집계에 반영된 원장' })).getByText('3')).toBeTruthy()
 })
 
 test('제출 현황은 소명 전과 검토 큐(요청됨·기준 초과 갭 0건)에 따라 표시와 동작, Ping 노출을 나눈다', async () => {

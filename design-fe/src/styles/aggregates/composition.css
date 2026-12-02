@@ -52,14 +52,22 @@ table.contingency-table td.wrap { min-width: 140px; }
 .contingency-table .contingency-author { white-space: nowrap; }
 .contingency-table .contingency-status { white-space: nowrap; }
 
-/* 연결 합산 첫 열 고정 + 1440px 단일연도 1~12월 절단 방지(G-34 · G1-H02) */
-.consolidated-wrap { overflow-x: auto; scrollbar-gutter: stable; }
-table.data.consolidated-table { font-size: 13px; }
-table.consolidated-table :is(th, td) { padding: 4px 3px; font-variant-numeric: tabular-nums; }
-table.consolidated-table th:first-child { position: sticky; left: 0; z-index: 2; padding-inline: 8px; background: var(--card); border-right: 1px solid var(--line); }
-.consolidated-table thead th:first-child { z-index: 3; background: var(--surface); }
-.consolidated-table tr.total th:first-child { background: var(--surface); }
-.consolidated-scroll-hint { margin: 0 0 6px; font-size: var(--fs-1); }
+.aggregate-period-filters { align-items: end; }
+.aggregate-period-caption { align-self: center; font-size: var(--fs-2); }
+.aggregate-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.aggregate-section-head h2 { margin: 0; }
+.aggregate-section-head > span { white-space: nowrap; font-size: var(--fs-1); }
+.aggregate-period-summary .data .num { width: 24%; }
+.aggregate-period-summary .data td:nth-child(2) { font-weight: 650; font-variant-numeric: tabular-nums; }
+.aggregate-ledger-table .data :is(th, td), .aggregate-monthly-table .data :is(th, td) { padding: 9px 12px; }
+.aggregate-ledger-table .data :is(th, td):first-child { white-space: normal; }
+.aggregate-ledger-table :is(th, td) .btn { white-space: nowrap; }
+.aggregate-ledger-table td small { display: block; margin-top: 3px; font-size: var(--fs-1); }
+.aggregate-ledger-table td.num { font-variant-numeric: tabular-nums; }
+.aggregate-ledger-table .aggregate-ledger-detail > td { padding: 12px; background: var(--surface); }
+.aggregate-monthly-detail { margin-top: 12px; }
+.aggregate-monthly-detail > div:not([hidden]), .aggregate-composition-detail { margin-top: 12px; }
+.aggregate-composition-detail h3 { margin: 0 0 8px; font-size: var(--fs-3); }
 
 @media (max-width: 660px) {
   .aggregates-overview .stats { grid-template-columns: 1fr; }
@@ -67,4 +75,5 @@ table.consolidated-table th:first-child { position: sticky; left: 0; z-index: 2;
   .export-stack { align-items: flex-start; width: 100%; }
   .export-group { max-width: 100%; }
   .export-group select { min-width: 0; flex: 1 1 auto; }
+  .aggregate-period-summary .data :is(th, td), .aggregate-monthly-table .data :is(th, td) { padding-inline: 8px; }
 }
