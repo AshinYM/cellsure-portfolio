@@ -425,3 +425,33 @@
 - 해결방법 제안: Infra 제안은 `report_r_prime_builder.py`의 import 위치 이동. 그러나 R'는 `vector_store`의 승인 상태 상수·함수를 저장소 유무와 관계없이 쓰고, `audit/nature_auditor.py`도 `vector_store`를 맨 위에서 불러와 그 파일만 고쳐서는 해결되지 않음. chromadb를 실제로 쓰는 곳은 `ReasonVectorStore.__init__` 하나뿐이라 그 안으로 import를 옮기는 안을 택함
 - 실제 해결방법: `vector_store.py` 맨 위 `import chromadb`·`from chromadb.config import Settings`를 `ReasonVectorStore.__init__` 안으로 옮김. chromadb를 막은 하위 프로세스에서 네 모듈을 import하는 회귀 시험 1건 추가. requirements·Infra 파일 변경 없음
 - 검증 결과: 추가 시험은 수정 전 코드로 되돌리면 `ModuleNotFoundError`로 실패하고 수정 후 통과(변이 시험). chromadb를 막고 `tests/test_report_r_prime_builder.py`·`tests/qna`를 돌리면 351건 통과, 13건 실패(모두 Chroma 저장소를 직접 만드는 시험). 전체 `tests`는 1,605 passed. AX 이미지 빌드·실행은 하지 않음
+
+## 2026-12-02 · AI/Data1 · BE 시드 SQL 선택 조직명 열 추가 후 `test_org_keys.py` 정규식 불일치
+- 관련 ID: CELL-140, CELL-109
+- 발생 현상: `origin/ai-data` 기준 `ai-data/tests` 실행 시 `test_org_keys.SeedPlaceholderTest` 2건(`campus_registration.sql`, `dev_seed.sql`)이 실패함. BE가 두 시드 SQL의 `VALUES` 행에 선택 조직명 열(`NULLIF(:'org_a_name', '')`)을 4번째 열로 추가하고 `dev_seed.sql`도 `('ORG-A', :'org_a', '조직A', ...)` 4열 형식으로 통일했으나, `CAMPUS_TRIPLE`·`DEV_PAIR` 정규식이 기존 3열 형식만 매칭해 빈 목록 `[]`을 반환함. `origin/main`의 같은 테스트도 옛 정규식이라 같은 수정이 필요함
+- 대상: `ai-data/tests/test_org_keys.py`(`SEED_ROW`, 구 `CAMPUS_TRIPLE`·`DEV_PAIR`)
+- 목적: BE 시드 SQL의 자리표시(`ORG-A~E`)·psql 변수(`org_a~e`)·기본 조직명(`조직A~E`)·선택 조직명 변수(`org_a_name~org_e_name`) 4열 순서 일치 점검이 누락이나 약화 없이 동작하도록 복구
+- 원래 의도한 결과: 두 SQL 파일에서 5개 조직(`조직A~E`)의 4열이 같은 순서로 추출되고, 어긋난 순서·4번째 열 변수 불일치·임의 문자열은 걸러짐
+- 해결방법 제안: 두 SQL이 같은 4열 형식이므로 단일 정규식 `SEED_ROW`로 통일해 4번째 열 `NULLIF(:'(org_[a-e])_name', '')`까지 명시 검증하고, 어긋난 순서·불일치·쓰레기 문자열 거절 단위 테스트를 추가
+- 실제 해결방법: 제안대로 `SEED_ROW` 단일 정규식으로 통일하고 4열 순서 검증 및 거절 단위 테스트 1건을 추가함. BE SQL 파일은 수정하지 않음
+- 검증 결과: `/opt/homebrew/bin/python3.11 -m unittest discover -s ai-data/tests` **228건 전체 통과**(0.101s, `SeedPlaceholderTest` 3건 포함)
+
+## 2026-12-02 · AI/Data3 · 원인 묶음 금액이 조직·계정 합계와 맞지 않음
+- 관련 ID: 인사이트 "변동 원인과 영향 조직" 화면 피드백(12/2)
+- 발생 현상: 원인 묶음 금액을 `abs(gap_amount)`로 더해 매출 증가와 비용 증가가 상쇄되지 않았고, 비용 증가가 + 로 나와 이익 영향과 부호가 반대였음. 묶음 결과에 조직·계정별 금액이 없어 화면이 원인→조직→계정 금액을 그릴 수 없었고, 원인 합계·조직 합계·영업이익 차이가 서로 맞지 않았음
+- 대상: `ai-data/analysis/reason_tagger_cluster.py`(`_summarize_group`·`cluster_reasons`·`run_tagging_and_clustering`), `ai-data/analysis/contracts.py`(`ClusterGroup`)
+- 목적: 원인 묶음별 이익 영향과 조직·계정 연결 금액을 합계가 맞게 내보내고, 임베딩 API가 없을 때도 묶을 수 있게 함
+- 원래 의도한 결과: 이익 영향(매출=실적−계획, 비용=계획−실적)으로 부호를 살려 합산하고, 원인 합계 = 조직 합계 = 계정 합계 = 소명된 칸 차이 합계가 됨
+- 해결방법 제안: 기존 `total_abs_gap`(리포트 R)은 유지하고, 기본값 있는 `profit_impact`·`links` 필드를 추가해 별도로 계산. 칸 갭은 칸당 1회만 세고 여러 묶음이 같은 칸을 쓰면 균등 분배(나머지는 첫 묶음)
+- 실제 해결방법: `ClusterLink` 계약과 `ClusterGroup.profit_impact`·`links`(기본값) 추가, `_cluster_links`로 연결 금액 계산. `run_tagging_and_clustering(use_embeddings=False)`이면 `primary_tag` 원-핫 벡터로 군집(임베딩·Chroma 호출 없음)
+- 검증 결과: 신규 `tests/test_cluster_links.py` 5건 RED 확인 후 통과. requirements.txt로 만든 가상환경에서 `python -m pytest tests -q` → 1610 passed. 합성 통신사 소명 11건 수동 실행에서 묶음 합계가 영업이익 차이와 일치했으나, 태그 원-핫 군집은 다른 원인을 같은 태그로 합치는 한계를 확인함
+
+## 2026-12-02 · Infra · 연간 인사이트 시트 유형 부분 일치와 가드 시험 누락
+- 관련 ID: FR-E4-01, CELL-208, PR #604
+- 발생 현상: 시트 이름의 부분 일치로 "매출원가"가 REVENUE로, "판매비와관리비"·"인건비"는 유형 없음으로 판정돼 F8에서 표시 없이 빠졌다. 승인 리비전·버전 상태·연속 이력 가드를 깨도 기존 시험 4건이 모두 통과했다.
+- 대상: ai-data/analysis/annual_plan/insights.py, ai-data/analysis/tests/test_annual_insights.py
+- 목적: 매출·비용 판정을 양식 기준으로 고정하고, 빠진 계정과 가드 동작을 확인할 수 있게 한다.
+- 원래 의도한 결과: 첨부1 데이터 시트만 매핑하고, 매핑하지 못한 계정은 사유와 함께 응답한다. 각 가드가 깨지면 시험이 실패한다.
+- 해결방법 제안: BE 유형 값을 쓰되 없으면 시트 이름 정확 일치로 매핑하고, 미매핑 계정은 사유로 돌려준다.
+- 실제 해결방법: BE에 매출·비용 유형 값이 없어 첨부1 양식의 시트 이름 정확 일치로 매핑하고 `excluded_accounts`(`SHEET_UNMAPPED`)를 추가했다. 승인 뒤 수정 리비전, 2회 승인, 빠진 달, 5개월 이력, 반려본 SUBMIT, 연도 밖·금액 없는 집계 행 시험을 추가했다.
+- 검증 결과: 가드 9곳을 하나씩 깨면 각각 해당 시험이 실패함을 확인했다. 분석 시험 1,615건(회귀 1,604 + 연간 인사이트 11) 통과.

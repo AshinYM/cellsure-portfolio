@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 import logging
 import re
 from collections import Counter, defaultdict
@@ -180,9 +181,18 @@ def _group_account_pairs(
     pairs: Sequence[Pair],
     embeddings_by_id: Mapping[str, Sequence[float]],
     semantic_distance_threshold: float,
+    match_exact_text: bool,
 ) -> list[tuple[str, ReasonTag, GroupingMode, list[Pair]]]:
     """같은 조직×계정 소명들을 임베딩 의미 군집(가능 시) 또는 태그 일치로 묶는다."""
     ordered = sorted(pairs, key=lambda p: (p[0].metadata.year_month, p[0].doc_id))
+    if match_exact_text:
+        by_text: dict[str, list[Pair]] = defaultdict(list)
+        for pair in ordered:
+            by_text[" ".join(pair[0].text.split())].append(pair)
+        return [
+            (f"{org_id}|{account_code}|TEXT|{sha256(text.encode()).hexdigest()}", ReasonTag.OTHER, "TEXT_EXACT", members)
+            for text, members in sorted(by_text.items())
+        ]
     has_all_embeddings = bool(embeddings_by_id) and all(doc.doc_id in embeddings_by_id for doc, _ in ordered)
 
     if has_all_embeddings and len(ordered) >= 2:
@@ -240,10 +250,11 @@ def _rank_candidates(
     min_repeat_months: int,
     embeddings_by_id: Mapping[str, Sequence[float]],
     semantic_distance_threshold: float,
+    match_exact_text: bool,
 ) -> list[_Candidate]:
     candidates: list[_Candidate] = []
     for (org_id, account_code), pairs in sorted(by_account.items()):
-        groups = _group_account_pairs(org_id, account_code, pairs, embeddings_by_id, semantic_distance_threshold)
+        groups = _group_account_pairs(org_id, account_code, pairs, embeddings_by_id, semantic_distance_threshold, match_exact_text)
         for group_key, primary_tag, grouping_mode, ordered_pairs in groups:
             months = tuple(sorted({doc.metadata.year_month for doc, _ in ordered_pairs}))
             if len(months) < min_repeat_months:
@@ -320,6 +331,7 @@ def _extract_recurring_causes(
     include_unapproved: bool,
     embeddings_by_id: Mapping[str, Sequence[float]],
     semantic_distance_threshold: float,
+    match_exact_text: bool,
 ) -> tuple[tuple[RecurringCauseRow, ...], tuple[AccountPlanActualTrend, ...], tuple[CitationFootnote, ...]]:
     window_set = set(window_months)
     pnl_by_cell = index_pnl_by_cell(monthly_pnl, window_set)
@@ -329,7 +341,7 @@ def _extract_recurring_causes(
 
     by_account, natures = _collect_pairs(explanations, taggings, window_set, include_unapproved)
     selected = _rank_candidates(
-        by_account, pnl_by_cell, min_repeat_months, embeddings_by_id, semantic_distance_threshold,
+        by_account, pnl_by_cell, min_repeat_months, embeddings_by_id, semantic_distance_threshold, match_exact_text,
     )[:top_n]
 
     rows: list[RecurringCauseRow] = []
@@ -502,6 +514,7 @@ def generate_next_year_plan_advice(
     semantic_distance_threshold: float = DEFAULT_DISTANCE_THRESHOLD,
     llm_client: LLMClient | None = None,
     max_retries: int = DEFAULT_MAX_VALIDATION_RETRIES,
+    match_exact_text: bool = False,
 ) -> AnnualPlanAdviceReport:
     """F8 공개 함수: 최근 12개월 반복 원인 집계표 + 경상 체력/편향 진단 + 근거 각주 포함 내년 계획 제언을 생성한다."""
     if top_n <= 0:
@@ -532,6 +545,7 @@ def generate_next_year_plan_advice(
         include_unapproved=include_unapproved,
         embeddings_by_id=embeddings_by_id,
         semantic_distance_threshold=semantic_distance_threshold,
+        match_exact_text=match_exact_text,
     )
     advice_items, used_fallback = _generate_advice_items(
         recurring_causes, account_trends, citations, llm_client, max_retries,

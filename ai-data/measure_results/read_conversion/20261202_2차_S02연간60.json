@@ -1,0 +1,84 @@
+{
+  "run": {
+    "measured_at": "2026-12-02",
+    "be_commit": "a3adb84",
+    "parser_version": "workbook-parser/2",
+    "threshold_profile": "SYN-01",
+    "method": "BE 적재 서비스(prepare·store)·갭 엔진 로컬 실행 후 evaluate_parser 채점(인증·API 경로 미경유)",
+    "format_status": "확정 (D-22, 2026-11-20)",
+    "round": "2차",
+    "dataset_id": "S02_연간60"
+  },
+  "metrics": [
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "recognition_rate",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 92880,
+      "denominator": 92880,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "D-08 확정 분모 기준(월별 직접 입력 금액 칸, 빈칸·명시적 0 포함, 수식·점검·코드·머리글·'27 추정 제외. '27 계획은 정답표에 있는 칸만 셈, SR-M6). 정답표 분모 92,880/92,880(100.0%). BE parse_runs 후보·확정 합계 123,840/123,840(100.0%, workbook-parser/2)이며 차이 30,960칸은 S02에서 생성하지 않은 '27 계획 빈 칸(OpEx 5,760 + 매출 25,200)으로 실측 일치(BE-04 확인). 1차(11/18) unmeasured → 2차 measured 전환. AI/Data 로컬 실측, 공식 확정은 CELL-213 별도"
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "read_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 92820,
+      "denominator": 92820,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "1차(92,820/92,820)와 동일 유지"
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "negative_conversion_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 120,
+      "denominator": 120,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "1차(120/120)와 동일 유지"
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "blank_to_zero_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 60,
+      "denominator": 60,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "정규값 0이고 원본값 없음. 1차(60/60)와 동일 유지"
+    },
+    {
+      "dataset_id": "S02_연간60",
+      "mlflow_run_id": null,
+      "metric_name": "unit_conversion_accuracy",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 0,
+      "denominator": 0,
+      "ratio": null,
+      "measured_at": "2026-12-02",
+      "status": "no_case",
+      "note": "모든 세트의 숫자 입력 칸이 천원 단위라 해당 사례 없음(단위 변환은 S03_첨부2·3에서 실측)"
+    }
+  ]
+}

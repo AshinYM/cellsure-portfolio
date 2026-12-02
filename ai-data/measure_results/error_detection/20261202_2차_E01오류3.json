@@ -1,0 +1,42 @@
+{
+  "run": {
+    "measured_at": "2026-12-02",
+    "be_commit": "a3adb84",
+    "parser_version": "workbook-parser/2",
+    "threshold_profile": "SYN-01",
+    "method": "BE 적재 서비스(prepare·store)·갭 엔진 로컬 실행 후 evaluate_parser.evaluate_error_set 채점(인증·API 경로 미경유)",
+    "format_status": "확정 (D-22, 2026-11-20)",
+    "round": "2차",
+    "dataset_id": "E01_오류3"
+  },
+  "metrics": [
+    {
+      "dataset_id": "E01_오류3",
+      "mlflow_run_id": null,
+      "metric_name": "error_detection_rate",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 3,
+      "denominator": 3,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "E24 OUTSIDE_INPUT_CELL(P8), E25 CODE_LEVEL_MISMATCH(F13), F1 CONFIRMED_VALUE_CHANGED(U11) 3/3 일치"
+    },
+    {
+      "dataset_id": "E01_오류3",
+      "mlflow_run_id": null,
+      "metric_name": "file_block_applied",
+      "template_id": null,
+      "template_key": "ATTACHMENT_1",
+      "document_version_id": null,
+      "numerator": 2,
+      "denominator": 2,
+      "ratio": "1.000000",
+      "measured_at": "2026-12-02",
+      "status": "measured",
+      "note": "1차(0/2) → 2차(2/2) 개선. CELL-155(PR #218) 반영 후 E24·E25 모두 UPLOAD_BLOCKED(422) 차단, 비차단 F1은 적재 후 확인 필요 경고(오차단 0/1)"
+    }
+  ]
+}
