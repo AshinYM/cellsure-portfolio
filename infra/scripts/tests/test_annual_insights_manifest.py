@@ -98,6 +98,13 @@ class AnnualInsightsManifestTests(unittest.TestCase):
         names = {d['metadata']['name'] for d in render(PRODUCT / 'production')}
         self.assertNotIn('cellsure-annual-insights', names)
 
+    def test_campus_backend_calls_the_analysis_service_inside_the_cluster(self):
+        backend = next(d for d in by_kind(render(PRODUCT / 'production'), 'Deployment')
+                       if d['metadata']['name'] == 'cellsure-backend')
+        env = {e['name']: e for e in backend['spec']['template']['spec']['containers'][0]['env']}
+        self.assertEqual(f'http://{SECRET_NAME}:{PORT}/annual-insights',
+                         env['CELLSURE_INSIGHTS_ANNUAL_ANALYSIS_URL']['value'])
+
 
 if __name__ == '__main__':
     unittest.main()
