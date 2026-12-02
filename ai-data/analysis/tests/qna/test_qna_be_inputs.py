@@ -568,6 +568,25 @@ def test_approved_reason_uses_plan_gap_not_previous_version_amount() -> None:
     assert all(d.metadata.approval_status is ApprovalStatus.APPROVED for d in kwargs["explanations"])
 
 
+def test_approved_reason_without_plan_gap_is_excluded_even_with_amount() -> None:
+    """승인 집계에 계획 대비 갭이 없으면 account_amounts.amount가 있어도 그 승인본 소명은 제외한다(Fail-Closed)."""
+    payload = _be_payload(include_data=True)
+    payload["aggregates"] = {
+        **_MOCK_AGGREGATES_RESPONSE,
+        "data": {
+            **_MOCK_AGGREGATES_RESPONSE["data"],
+            "organization_values": [
+                v for v in _MOCK_AGGREGATES_RESPONSE["data"]["organization_values"] if v["account_key"] != "판촉비"
+            ],
+        },
+    }
+    # 기본 소명(7001)은 판촉비 amount "20000.00"을 그대로 갖는다.
+
+    _, kwargs = build_qna_request(payload, "2026년 9월 1사업부 판촉비 원인은?", [], "user-1")
+
+    assert kwargs["explanations"] == ()
+
+
 def test_build_qna_request_excludes_reason_when_latest_original_is_unsubmitted() -> None:
     """최신 ORIGINAL 개정이 미제출이면 본문·금액 개정 불일치를 막기 위해 그 소명 전체를 제외한다."""
     payload = _be_payload(include_data=True)

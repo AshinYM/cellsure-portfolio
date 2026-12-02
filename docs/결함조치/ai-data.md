@@ -504,4 +504,4 @@
 - 원래 의도한 결과: 승인본 소명 금액은 승인 집계(`/aggregates`)의 계획 대비 갭, 검토 대기 소명은 `/gap-analysis` 계획 대비 갭을 쓴다
 - 해결방법 제안: `account_amounts[].amount`를 쓰지 않고 승인 상태별 계획 대비 갭만 쓴다
 - 실제 해결방법: 제안대로 승인 상태별 갭 조회만 남기고 `amount` 읽기를 지웠다. 계획 대비 갭이 없는 계정의 소명은 추측하지 않고 제외한다(Fail-Closed)
-- 검증 결과: 신규 시험(승인본 `amount` -3,000 → 계획 대비 20,000, `amount` null → 120,000)을 수정 전 코드에서 실패 확인 후 통과. `amount` 우선 읽기를 되돌리면 시험 5건 실패. 분석 `tests` 1,769 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관)
+- 검증 결과: 신규 시험(승인본 `amount` -3,000 → 계획 대비 20,000, `amount` null → 120,000)과 승인 집계에 없는 계정은 `amount`가 있어도 제외하는 시험, 신규 2건을 수정 전 코드에서 실패 확인 후 통과. 변이 시험: 승인 상태와 상관없이 `amount`를 먼저 읽으면 6건, 계획 대비 갭이 없을 때 `amount`로 채우면 3건 실패. 분석 `tests` 1,770 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관)
