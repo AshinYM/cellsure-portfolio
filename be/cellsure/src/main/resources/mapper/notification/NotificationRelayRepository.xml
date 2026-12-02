@@ -7,7 +7,7 @@
     <sql id="delivery">
         select n.notification_id, n.notification_kind, n.notification_status, n.notification_attempt_count,
                n.notification_scheduled_at, n.notification_sent_at, n.notification_row_version, n.document_version_id,
-               n.agent_proposal_id, o.organization_name,
+               n.agent_proposal_id, ap.agent_proposal_status, o.organization_name,
                u.app_user_id as recipient_app_user_id, u.app_user_email as recipient_email,
                u.app_user_display_name as recipient_display_name,
                (u.app_user_active and coalesce(m.organization_member_active, true)) as recipient_active
@@ -17,6 +17,7 @@
         left join document_versions v on v.document_version_id = n.document_version_id
         left join ledgers l on l.ledger_id = v.ledger_id
         left join organizations o on o.organization_id = l.organization_id
+        left join agent_proposals ap on ap.agent_proposal_id = n.agent_proposal_id
     </sql>
 
     <select id="lockDue" resultType="long" flushCache="true" useCache="false">
