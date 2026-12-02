@@ -690,3 +690,256 @@ def test_be_inputs_imports_clarify_header_from_service() -> None:
     from qna import service as qna_service
 
     assert CLARIFY_HEADER is qna_service.CLARIFY_HEADER
+
+
+def _submissions(*versions: tuple[int, str | None], org_id: int = 101) -> dict[str, Any]:
+    """GET /submissions 응답(Submission 목록) — 버전마다 document_version_workflow_status."""
+    return {
+        "success": True,
+        "data": [
+            {
+                "ledger": {"ledger_id": 1001, "organization_id": org_id},
+                "versions": [
+                    {"document_version_id": vid, "document_version_workflow_status": status}
+                    for vid, status in versions
+                ],
+            }
+        ],
+    }
+
+
+def _plan_gap_overview(account_key: str = "판촉비", plan: str = "80000.00", current: str = "127600.00") -> dict[str, Any]:
+    """GET /gap-analysis?comparison_basis=PLAN 응답(GapOverview) — 검토 대기 제출본(parse_run 4002)의 당월 계획 대비 갭."""
+    def _cell(cell_id: int, value_type: str, value: str) -> dict[str, Any]:
+        return {
+            "cell_value_id": cell_id, "parse_run_id": 4002, "data_row_id": 21,
+            "cell_value_period_start": "2026-09-01", "cell_value_period_kind": "MONTH",
+            "cell_value_value_type": value_type, "cell_value_value_kind": "AMOUNT",
+            "cell_value_normalized_value": value,
+        }
+
+    return {
+        "success": True,
+        "data": {
+            "comparisons": [],
+            "gaps": [{"gap_cell_id": 6101, "baseline_cell_value_id": 31, "current_cell_value_id": 32}],
+            "cells": [_cell(31, "PLAN", plan), _cell(32, "ESTIMATE", current)],
+            "rows": [{
+                "data_row_id": 21, "parse_run_id": 4002, "version_sheet_id": 11,
+                "organization_id": 101, "data_row_account_key": account_key,
+            }],
+        },
+    }
+
+
+_PENDING_REASON_TEXT = "검토 대기 소명: 외부 추심 위탁 2,960만원 및 법무 1,800만원 증가"
+
+
+def _pending_be_payload() -> dict[str, Any]:
+    payload = _be_payload(include_data=True)
+    payload["can_view_unapproved"] = True
+    payload["submissions"] = _submissions((3001, "SUPERSEDED"), (2002, "PENDING_REVIEW"))
+    payload["gap_analysis_plan"] = _plan_gap_overview()
+    payload["gap_analysis_reasons"] = {
+        "success": True,
+        "data": [
+            *_MOCK_REASONS_RESPONSE["data"],
+            {
+                "reason": {
+                    "gap_reason_id": 7002,
+                    "document_version_id": 2002,
+                    "app_user_id": 201,
+                },
+                "revisions": [
+                    {
+                        "reason_revision_id": 8010,
+                        "gap_reason_id": 7002,
+                        "reason_revision_revision_no": 1,
+                        "reason_revision_reason_kind": "ORIGINAL",
+                        "reason_revision_content": _PENDING_REASON_TEXT,
+                        "reason_revision_submitted_at": "2026-09-26T09:00:00Z",
+                    }
+                ],
+                # amount는 BE 기준상 직전 승인본 대비(PREVIOUS_VS_CURRENT) 차액이라 계획 대비 대사에 쓰지 않는다.
+                "account_amounts": [
+                    {"data_row_account_key": "판촉비", "amount": "12000"},
+                    {"data_row_account_key": "상품매출", "amount": None},
+                ],
+            },
+        ],
+    }
+    return payload
+
+
+def _verify(payload: dict[str, Any], requester: str = "planner-1", *, verify: bool = True) -> tuple[QnARequestContext, dict[str, Any]]:
+    return build_qna_request(
+        payload, "2026년 9월 1사업부 판촉비 소명 검증해줘", [], requester, verify_unapproved_explanations=verify
+    )
+
+
+def test_pending_review_reason_uses_plan_gap_and_separate_unapproved_version() -> None:
+    """검토 대기 소명은 /gap-analysis 계획 대비 갭과 대사하고, 그 손익은 별도 미승인 버전으로 둔다."""
+    ctx, kwargs = _verify(_pending_be_payload())
+    assert ctx.can_view_unapproved is True
+    assert ctx.include_unapproved is True
+    assert ctx.include_unapproved_reason == "EXPLANATION_VERIFICATION"
+
+    pending_docs = [d for d in kwargs["explanations"] if d.metadata.approval_status is ApprovalStatus.UNAPPROVED]
+    assert [d.doc_id for d in pending_docs] == ["reason-7002-판촉비"]  # 계획 대비 갭 없는 상품매출 제외
+    assert pending_docs[0].metadata.gap_amount == 47_600  # amount(12000)가 아니라 127,600 - 80,000
+
+    pending_version = "cycle-12-2026-09-pending"
+    assert kwargs["version_approval_statuses"] == {
+        ctx.base_version_id: ApprovalStatus.APPROVED,
+        pending_version: ApprovalStatus.UNAPPROVED,
+    }
+    [row] = kwargs["version_pnl_map"][pending_version]
+    assert (row.org_id, row.account_code, row.base_amount, row.curr_amount, row.gap_amount) == ("101", "판촉비", 80_000, 127_600, 47_600)
+    assert row.value_type is ValueType.ESTIMATE
+    assert row.sheet_type is SheetType.OPEX
+    assert kwargs["monthly_pnl"] == kwargs["version_pnl_map"][ctx.base_version_id]  # 승인본 손익은 그대로
+
+
+def test_pending_review_reason_verified_end_to_end_through_orchestrator(monkeypatch: pytest.MonkeyPatch) -> None:
+    """실제 오케스트레이터 경로: 미승인 버전 Tier-1 조회로 수치 확정 → doc_id 없이 reconcile → 검토 대기 소명이 계획 대비 갭과 일치."""
+    import json
+
+    import report_r_prime_builder
+    from contracts import ReconciliationStatus
+
+    reports: list[Any] = []
+    real_builder = report_r_prime_builder.build_report_r_prime
+
+    def _recording_builder(**call_kwargs: Any) -> Any:
+        reports.append(real_builder(**call_kwargs))
+        return reports[-1]
+
+    monkeypatch.setattr(report_r_prime_builder, "build_report_r_prime", _recording_builder)
+    ctx, kwargs = _verify(_pending_be_payload())
+    decisions = [
+        AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json=json.dumps(
+            {"org_ids": ["101"], "year_month": "2026-09", "account_codes": ["판촉비"], "version_id": "cycle-12-2026-09-pending"})),
+        AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify", tool_args_json=json.dumps(
+            {"org_id": "101", "account_code": "판촉비", "year_month": "2026-09"})),
+        AgentTurnDecision(action="CLARIFY", clarification=ClarificationPayload(
+            missing_slots=(ClarificationSlot.ACCOUNT_CODE,), question="계속할까요?")),
+    ]
+    slot_items = [
+        {"placeholder_id": f"DOC_01:AMT_0{i}", "structural_cue": f"DOC_01:AMT_0{i}", "direction": "INCREASE",
+         "is_duplicate_or_subtotal": False, "parent_placeholder_id": None, "impact_nature": "일회성",
+         "expected_reversal_month": None}
+        for i in (1, 2)
+    ]
+    other_responses = [
+        {"items": slot_items},
+        {"evidence_quote": "외부 추심 위탁", "is_tautology": False, "is_vague_cause": False, "reasoning": "구체적 원인"},
+    ]
+
+    def _handler(prompt: str, schema: Any, system_prompt: str | None) -> Any:
+        if schema is AgentTurnDecision:
+            return decisions.pop(0)
+        return schema.model_validate(other_responses.pop(0))
+
+    result = run_qna_request(ctx, **kwargs, llm_client=LLMClient(use_mock=True, mock_structured=_handler, max_calls=10))
+
+    assert result.deferred_dependency_count == 0  # 첫 제출·재제출 모두 미승인 버전 수치로 Tier-2가 열린다
+    assert result.tool_calls[:2] == ("get_pnl_version_data", "reconcile_explanation_and_classify")
+    assert result.tool_outcomes[:2] == ("get_pnl_version_data:OK:4:1", "reconcile_explanation_and_classify:OK:4:1")
+    [report] = reports
+    assert report.doc_id == "reason-7002-판촉비"  # doc_id 없이도 구 승인본(7001)이 아니라 검토 대기 소명
+    assert report.approval_status is ApprovalStatus.UNAPPROVED
+    assert report.reconciliation.target_gap == 47_600  # 승인본 갭(20,000)·amount(12,000)가 아니라 계획 대비 갭
+    assert report.reconciliation.status is ReconciliationStatus.MATCHED  # 2,960만원 + 1,800만원 = 47,600천원
+
+
+def test_pending_reasons_closed_without_explicit_verification_request() -> None:
+    """경영기획이라도 호출자가 소명 검증 요청으로 명시하지 않으면 일반 질문에 미승인 소명·손익을 열지 않는다."""
+    ctx, kwargs = _verify(_pending_be_payload(), verify=False)
+    assert ctx.can_view_unapproved is True
+    assert ctx.include_unapproved is False
+    assert ctx.include_unapproved_reason is None
+    assert all(d.metadata.approval_status is ApprovalStatus.APPROVED for d in kwargs["explanations"])
+    assert list(kwargs["version_pnl_map"]) == [ctx.base_version_id]
+
+
+def test_org_user_never_receives_pending_review_reasons() -> None:
+    """조직 담당자(can_view_unapproved=False/미지정) 요청에는 검토 대기 소명이 절대 포함되지 않는다."""
+    for flag in (False, None):
+        payload = _pending_be_payload()
+        if flag is None:
+            payload.pop("can_view_unapproved")
+        else:
+            payload["can_view_unapproved"] = False
+        ctx, kwargs = _verify(payload, "org-user-1")
+        assert ctx.can_view_unapproved is False
+        assert ctx.include_unapproved is False
+        assert ctx.include_unapproved_reason is None
+        assert all(d.metadata.approval_status is ApprovalStatus.APPROVED for d in kwargs["explanations"])
+        assert all(d.doc_id != "reason-7002-판촉비" for d in kwargs["explanations"])
+
+
+def test_approved_only_behavior_unchanged_when_no_pending_versions() -> None:
+    """승인본만 있을 때는 검증 요청이어도 include_unapproved=False로 기존 동작이 유지된다."""
+    payload = _be_payload(include_data=True)
+    payload["can_view_unapproved"] = True
+    payload["submissions"] = _submissions((3001, "APPROVED"))
+
+    ctx, kwargs = _verify(payload)
+    assert ctx.can_view_unapproved is True
+    assert ctx.include_unapproved is False
+    assert ctx.include_unapproved_reason is None
+    assert len(kwargs["explanations"]) == 1
+    assert kwargs["explanations"][0].metadata.approval_status is ApprovalStatus.APPROVED
+
+
+def test_submissions_keep_approved_version_status() -> None:
+    """승인본으로 쓰인 버전(3001)은 PENDING_REVIEW로 와도 APPROVED를 유지한다."""
+    payload = _be_payload(include_data=True)
+    payload["can_view_unapproved"] = True
+    payload["submissions"] = _submissions((3001, "PENDING_REVIEW"))
+    ctx, kwargs = _verify(payload)
+    assert ctx.include_unapproved is False
+    assert [d.metadata.approval_status for d in kwargs["explanations"]] == [ApprovalStatus.APPROVED]
+
+
+@pytest.mark.parametrize("status_value", ["", None, "REJECTED", "SUPERSEDED", "APPROVED"])
+def test_versions_without_pending_review_workflow_status_are_excluded(status_value: str | None) -> None:
+    """document_version_workflow_status가 PENDING_REVIEW가 아니거나 비었으면 검토 대기로 받지 않는다(Fail-Closed)."""
+    payload = _pending_be_payload()
+    payload["submissions"] = _submissions((2002, status_value))
+    ctx, kwargs = _verify(payload)
+    assert ctx.include_unapproved is False
+    assert all(d.metadata.approval_status is ApprovalStatus.APPROVED for d in kwargs["explanations"])
+
+
+def test_pending_version_of_org_outside_allowed_scope_is_ignored() -> None:
+    """권한 범위(organizations) 밖 조직의 검토 대기 버전은 받지 않는다."""
+    payload = _pending_be_payload()
+    payload["submissions"] = _submissions((2002, "PENDING_REVIEW"), org_id=999)
+    payload["gap_analysis_plan"]["data"]["rows"][0]["organization_id"] = 999
+    ctx, kwargs = _verify(payload)
+    assert ctx.include_unapproved is False
+    assert list(kwargs["version_pnl_map"]) == [ctx.base_version_id]
+
+
+def test_duplicate_plan_gaps_for_same_account_are_excluded() -> None:
+    """같은 (조직, 계정)에 계획 대비 갭이 2건이면 어느 갭이 소명 대상인지 알 수 없으므로 검토 대기 손익·소명에서 뺀다."""
+    payload = _pending_be_payload()
+    overview = payload["gap_analysis_plan"]["data"]
+    overview["gaps"].append({"gap_cell_id": 6102, "baseline_cell_value_id": 31, "current_cell_value_id": 32})
+    ctx, kwargs = _verify(payload)
+    assert ctx.include_unapproved is False
+    assert list(kwargs["version_pnl_map"]) == [ctx.base_version_id]
+
+
+def test_plan_gap_with_mismatched_delta_is_excluded() -> None:
+    """BE 차이값(gap_cell_delta_value)이 현재 - 계획과 다르면 어느 값이 맞는지 알 수 없으므로 뺀다(explanation_audit_inputs와 같은 규칙)."""
+    payload = _pending_be_payload()
+    payload["gap_analysis_plan"]["data"]["gaps"][0]["gap_cell_delta_value"] = "47599.00"
+    ctx, kwargs = _verify(payload)
+    assert ctx.include_unapproved is False
+    assert list(kwargs["version_pnl_map"]) == [ctx.base_version_id]
+
+    payload["gap_analysis_plan"]["data"]["gaps"][0]["gap_cell_delta_value"] = "47600.00"
+    ctx, _ = _verify(payload)
+    assert ctx.include_unapproved is True
