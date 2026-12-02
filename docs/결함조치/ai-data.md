@@ -455,3 +455,23 @@
 - 해결방법 제안: BE 유형 값을 쓰되 없으면 시트 이름 정확 일치로 매핑하고, 미매핑 계정은 사유로 돌려준다.
 - 실제 해결방법: BE에 매출·비용 유형 값이 없어 첨부1 양식의 시트 이름 정확 일치로 매핑하고 `excluded_accounts`(`SHEET_UNMAPPED`)를 추가했다. 승인 뒤 수정 리비전, 2회 승인, 빠진 달, 5개월 이력, 반려본 SUBMIT, 연도 밖·금액 없는 집계 행 시험을 추가했다.
 - 검증 결과: 가드 9곳을 하나씩 깨면 각각 해당 시험이 실패함을 확인했다. 분석 시험 1,615건(회귀 1,604 + 연간 인사이트 11) 통과.
+
+## 2026-12-02 · AI/Data2 · 소명 검증 입력 로더의 동일 계정 하위 행 갭 덮어쓰기 및 미매핑 중복 누출
+- 관련 ID: CELL-227, PR #664
+- 발생 현상: `explanation_audit_inputs.py`에서 같은 달 같은 `(조직, 계정)`에 하위 행 갭이 2건 이상 있을 때 마지막 행 갭이 앞 행 갭을 덮어썼고, 1차 수정에서 시트 매핑 뒤에 중복을 세어 한 행의 시트가 미매핑이면 남은 한 행이 단독 통과하는 문제가 있었음
+- 대상: `ai-data/analysis/explanation_audit_inputs.py`(`_resolve_gaps`, 모듈 독스트링), `ai-data/analysis/tests/test_explanation_audit_service.py`
+- 목적: 같은 `(조직, 계정)`에 하위 행 갭이 2건 이상이면 시트 매핑 여부와 무관하게 모두 `DUPLICATE_ACCOUNT_GAP`으로 제외해 잘못된 대상 갭 대조를 차단
+- 원래 의도한 결과: 중복 하위 행 갭은 덮어쓰지 않고 모두 제외되며, 비중복 행만 시트 매핑·검증 대상이 됨
+- 해결방법 제안: `_resolve_gaps`에서 `(org_id, code)` 중복 집계를 시트 매핑 앞으로 옮기고, 당월(하위 행)과 과거월(계정 합계) 단위 혼재 한계를 모듈 독스트링에 명시
+- 실제 해결방법: 제안대로 `_resolve_gaps` 순서를 변경하고 당월·이력·`account_amounts` 폴백·미매핑 혼재 중복 제외 회귀 테스트 4건을 TDD(RED 확인 → GREEN) 및 변형 시험으로 검증함
+- 검증 결과: `test_explanation_audits.py`·`test_explanation_audit_service.py` 117건 통과. `origin/ai-analysis` 동기화 후 `.venv`(`chromadb` 포함, `starlette` 미설치) 전체 실행 시 1,748 passed, 2 failed(기존 `test_annual_insights.py`의 `starlette` 의존 2건)
+
+## 2026-12-02 · AI/Data2 · 소명 검증 HTTP 입구의 결함 판정 모델 고정(`gpt-4o-mini`)으로 인한 AI Gateway 거절 위험
+- 관련 ID: CELL-227, PR #664
+- 발생 현상: `explanation_audit_service.py`가 `build_explanation_audits`에 `defect_model`을 넘기지 않아 `reconcile/defect_detector.py` 기본값(`gpt-4o-mini`)이 사용되고, 운영 AI Gateway(`gateway.py`)는 별칭(`AX_MODEL=ax-default`) 외 모델을 `400 model_not_allowed`로 거절해 결함 판정이 실패할 수 있었음
+- 대상: `ai-data/analysis/explanation_audit_service.py`(`resolve_llm_model`·`resolve_defect_model`·`_run_audit`), `ai-data/analysis/tests/test_explanation_audit_service.py`
+- 목적: 운영 AI Gateway(`AX_MODEL`) 및 전용 환경변수 설정에 맞춰 주·결함 판정 모델명을 명시 전달해 400 거절을 방지
+- 원래 의도한 결과: `CELLSURE_EXPLANATION_AUDIT_DEFECT_MODEL` → `OPENAI_LLM_MODEL` → `AX_MODEL` → 기본 모델 순으로 결함 판정 모델이 결정되어 `defect_llm_client.call_structured`까지 전달됨
+- 해결방법 제안: `resolve_llm_model`·`resolve_defect_model` 헬퍼를 추가하고 `_run_audit`에서 `defect_model`을 명시 주입
+- 실제 해결방법: 제안대로 환경변수 우선순위 해석 헬퍼를 추가하고 `_default_llm_client_factory`·`_default_defect_llm_client_factory`·`_run_audit`에 연결함. TDD(RED → GREEN)로 모델명 전달 단위 테스트 2건을 추가
+- 검증 결과: 신규 모델 해석·전달 테스트 2건 포함 `test_explanation_audit_service.py` 84건 통과. 합성 소명 3건 실호출(6회, `gpt-4o-mini`, `use_embeddings=False`) 11.98초 완료. 실제 AX 운영 Gateway 연동은 이번 범위에서 미실행
