@@ -18,6 +18,24 @@ AGGREGATES = {"used_versions": [
     {"ledger": {"ledger_id": "1330"}, "review_event": {"parse_run_id": "1986"}},
     {"ledger": {"ledger_id": "1332"}, "review_event": None},   # 승인본 없는 원장은 grid를 부르지 않는다
 ], "organization_values": []}
+SUBMISSIONS = [   # API-SY-02. 조직C 원장: v2190 승인, v2196 검토 대기(제출 두 번, 마지막 parse_run 2001)
+    {"ledger": {"ledger_id": "1332", "organization_id": "1344"},
+     "versions": [{"document_version_id": "2190", "document_version_workflow_status": "APPROVED"},
+                  {"document_version_id": "2195", "document_version_workflow_status": "SUPERSEDED"},
+                  {"document_version_id": "2196", "document_version_workflow_status": "PENDING_REVIEW"}],
+     "review_events": [{"review_event_id": "1040", "document_version_id": "2190", "review_event_action": "APPROVE",
+                        "parse_run_id": "1990"},
+                       {"review_event_id": "1060", "document_version_id": "2196", "review_event_action": "SUBMIT",
+                        "parse_run_id": "1999"},
+                       {"review_event_id": "1062", "document_version_id": "2196", "review_event_action": "SUBMIT",
+                        "parse_run_id": "2001"}]},
+    {"ledger": {"ledger_id": "1330", "organization_id": "1343"},   # 승인본만(검토 대기 없음)
+     "versions": [{"document_version_id": "2100", "document_version_workflow_status": "APPROVED"}],
+     "review_events": []},
+    {"ledger": {"ledger_id": "1329", "organization_id": "1342"},   # 제출 사건에 parse_run이 없는 검토 대기
+     "versions": [{"document_version_id": "2200", "document_version_workflow_status": "PENDING_REVIEW"}],
+     "review_events": []},
+]
 
 
 class FakeApi:
@@ -38,6 +56,8 @@ class FakeApi:
             return [{"organization_id": "1343", "organization_name": "조직B"}]
         if path.startswith("/gap-analysis/reasons"):
             return []
+        if path.startswith("/submissions"):
+            return SUBMISSIONS
         raise AssertionError(path)
 
 
@@ -124,12 +144,13 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(out, {"reply_text": "2월 조직B 매출은 …", "agent_proposal_ids": []})
         self.assertEqual(api.user, "1361")
         be, message, history, user = analysis.calls["build"]
-        self.assertEqual(set(be), {"organizations", "cycle", "aggregates", "grids", "gap_analysis_reasons"})
+        self.assertEqual(set(be), {"organizations", "cycle", "aggregates", "grids", "gap_analysis_reasons",
+                                   "can_view_unapproved", "pending_versions"})
         self.assertEqual(be["organizations"], [{"organization_id": "1343", "organization_name": "조직B"}])
         self.assertEqual(be["cycle"]["collection_cycle_id"], "788")   # 열린 회차 중 가장 늦은 것
         self.assertIn("/aggregates?collection_cycle_id=788", api.paths)
         self.assertIn("/gap-analysis/reasons?collection_cycle_id=788", api.paths)
-        self.assertEqual([g["parse_run_id"] for g in be["grids"]], ["1440", "1986"])   # 승인본 원장만
+        self.assertEqual([g["parse_run_id"] for g in be["grids"]], ["1440", "1986", "2001"])   # 승인본 + 검토 대기 제출본
         self.assertEqual((message, user), ("2월 조직B 매출 갭 원인은?", "1361"))
         self.assertEqual(history, [{"message": "1월은?", "reply_text": "1월 답"}])
 
@@ -144,6 +165,18 @@ class AnswerTest(unittest.TestCase):
     def test_Gateway_필수인데_주소가_없으면_보내지_않는다(self):
         with self.assertRaises(SystemExit):
             answer(ask(), env={**ON, "OPENAI_API_KEY": "k", "AX_REQUIRE_GATEWAY": "true"})
+
+    def test_검토_대기_버전과_그_제출본_grid를_넣는다(self):
+        """분석 #669: 경영기획 요청이면 검토 대기 소명도 소명 검증에 쓴다. 상태 값이 비면 분석 쪽이 버리므로 꼭 채운다."""
+        _, api, analysis = answer(ask())
+        be = analysis.calls["build"][0]
+        self.assertIs(be["can_view_unapproved"], True)
+        self.assertEqual(be["pending_versions"], [
+            {"document_version_id": "2196", "organization_id": "1344", "document_version_submission_status": "PENDING_REVIEW"},
+            {"document_version_id": "2200", "organization_id": "1342", "document_version_submission_status": "PENDING_REVIEW"}])
+        self.assertIn("/submissions?collection_cycle_id=788", api.paths)
+        self.assertNotIn("/parse-runs/1999/grid", api.paths)   # 같은 버전의 앞선 제출본은 부르지 않는다
+        self.assertNotIn("/parse-runs/1990/grid", api.paths)   # 승인본 grid는 집계의 반영본 기준 그대로
 
     def test_요청한_회차를_쓴다(self):
         _, api, analysis = answer(ask(collection_cycle_id="787"))

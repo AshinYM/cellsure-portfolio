@@ -455,3 +455,43 @@
 - 해결방법 제안: BE 유형 값을 쓰되 없으면 시트 이름 정확 일치로 매핑하고, 미매핑 계정은 사유로 돌려준다.
 - 실제 해결방법: BE에 매출·비용 유형 값이 없어 첨부1 양식의 시트 이름 정확 일치로 매핑하고 `excluded_accounts`(`SHEET_UNMAPPED`)를 추가했다. 승인 뒤 수정 리비전, 2회 승인, 빠진 달, 5개월 이력, 반려본 SUBMIT, 연도 밖·금액 없는 집계 행 시험을 추가했다.
 - 검증 결과: 가드 9곳을 하나씩 깨면 각각 해당 시험이 실패함을 확인했다. 분석 시험 1,615건(회귀 1,604 + 연간 인사이트 11) 통과.
+
+## 2026-12-02 · AI/Data3 · 검토 대기 소명이 이전 승인본 갭과 비교됨
+- 관련 ID: CELL-191, PR #669 리뷰(Infra)
+- 발생 현상: 경영기획 요청에서 검토 대기(`UNAPPROVED`) 소명을 소명 검증 도구에 넘기면, `report_r_prime_builder.py`가 갭 금액을 소명이 아니라 승인본으로만 만든 `MonthlyPnl`에서 다시 찾았다. 이전 버전이 승인돼 있으면 새 소명(47,599천원)을 이전 승인본 갭(20,000천원)과 비교해 오류 없이 틀린 판정이 나왔고, 첫 제출이라 승인 행이 없으면 `LookupError`로 도구가 실패했다. `pending_versions` 항목에 상태 값이 비어 있어도 검토 대기로 받았다
+- 대상: `ai-data/analysis/report_r_prime_builder.py`(`build_report_r_prime`·`_assemble_report_r_prime`), `ai-data/analysis/qna/be_inputs.py`(`_extract_pending_version_orgs`)
+- 목적: 검토 대기 소명을 그 소명이 제출한 갭과 비교하고, 상태를 알 수 없는 버전은 받지 않는다
+- 원래 의도한 결과: 승인본 소명은 기존대로 승인본 갭과 비교하고, 승인본이 아닌 소명은 소명 자체 갭(BE `account_amounts`)과 비교한다. 승인 행이 없어도 도구가 실패하지 않는다
+- 해결방법 제안: 대상 소명을 먼저 찾은 뒤 승인 상태에 따라 비교 기준 갭을 고른다. 상태 값이 `PENDING_REVIEW`가 아니면(빈 값 포함) 제외한다
+- 실제 해결방법: `_target_gap_basis`를 추가해 `APPROVED`는 `MonthlyPnl` 갭·계정명·시트를, 그 밖은 `metadata.gap_amount`·`sheet_type`과 승인 행의 계정명(없으면 계정 코드)을 쓴다. `_extract_pending_version_orgs`는 `PENDING_REVIEW`만 받는다
+- 검증 결과: 신규 시험 5건(승인 행 있음·없음 2건, 상태 빈 값·None·REJECTED 3건)을 수정 전 코드에서 실패(빈 값·None·갭 불일치·LookupError) 확인 후 통과. 분석 `tests` 1,640 passed, 2 failed(`test_annual_insights` 2건, 로컬 가상환경에 `starlette` 미설치로 인한 `ModuleNotFoundError`, 이번 변경과 무관)
+
+## 2026-12-02 · AI/Data2 · 소명 검증 입력 로더의 동일 계정 하위 행 갭 덮어쓰기 및 미매핑 중복 누출
+- 관련 ID: CELL-227, PR #664
+- 발생 현상: `explanation_audit_inputs.py`에서 같은 달 같은 `(조직, 계정)`에 하위 행 갭이 2건 이상 있을 때 마지막 행 갭이 앞 행 갭을 덮어썼고, 1차 수정에서 시트 매핑 뒤에 중복을 세어 한 행의 시트가 미매핑이면 남은 한 행이 단독 통과하는 문제가 있었음
+- 대상: `ai-data/analysis/explanation_audit_inputs.py`(`_resolve_gaps`, 모듈 독스트링), `ai-data/analysis/tests/test_explanation_audit_service.py`
+- 목적: 같은 `(조직, 계정)`에 하위 행 갭이 2건 이상이면 시트 매핑 여부와 무관하게 모두 `DUPLICATE_ACCOUNT_GAP`으로 제외해 잘못된 대상 갭 대조를 차단
+- 원래 의도한 결과: 중복 하위 행 갭은 덮어쓰지 않고 모두 제외되며, 비중복 행만 시트 매핑·검증 대상이 됨
+- 해결방법 제안: `_resolve_gaps`에서 `(org_id, code)` 중복 집계를 시트 매핑 앞으로 옮기고, 당월(하위 행)과 과거월(계정 합계) 단위 혼재 한계를 모듈 독스트링에 명시
+- 실제 해결방법: 제안대로 `_resolve_gaps` 순서를 변경하고 당월·이력·`account_amounts` 폴백·미매핑 혼재 중복 제외 회귀 테스트 4건을 TDD(RED 확인 → GREEN) 및 변형 시험으로 검증함
+- 검증 결과: `test_explanation_audits.py`·`test_explanation_audit_service.py` 117건 통과. `origin/ai-analysis` 동기화 후 `.venv`(`chromadb` 포함, `starlette` 미설치) 전체 실행 시 1,748 passed, 2 failed(기존 `test_annual_insights.py`의 `starlette` 의존 2건)
+
+## 2026-12-02 · AI/Data2 · 소명 검증 HTTP 입구의 결함 판정 모델 고정(`gpt-4o-mini`)으로 인한 AI Gateway 거절 위험
+- 관련 ID: CELL-227, PR #664
+- 발생 현상: `explanation_audit_service.py`가 `build_explanation_audits`에 `defect_model`을 넘기지 않아 `reconcile/defect_detector.py` 기본값(`gpt-4o-mini`)이 사용되고, 운영 AI Gateway(`gateway.py`)는 별칭(`AX_MODEL=ax-default`) 외 모델을 `400 model_not_allowed`로 거절해 결함 판정이 실패할 수 있었음
+- 대상: `ai-data/analysis/explanation_audit_service.py`(`resolve_llm_model`·`resolve_defect_model`·`_run_audit`), `ai-data/analysis/tests/test_explanation_audit_service.py`
+- 목적: 운영 AI Gateway(`AX_MODEL`) 및 전용 환경변수 설정에 맞춰 주·결함 판정 모델명을 명시 전달해 400 거절을 방지
+- 원래 의도한 결과: `CELLSURE_EXPLANATION_AUDIT_DEFECT_MODEL` → `OPENAI_LLM_MODEL` → `AX_MODEL` → 기본 모델 순으로 결함 판정 모델이 결정되어 `defect_llm_client.call_structured`까지 전달됨
+- 해결방법 제안: `resolve_llm_model`·`resolve_defect_model` 헬퍼를 추가하고 `_run_audit`에서 `defect_model`을 명시 주입
+- 실제 해결방법: 제안대로 환경변수 우선순위 해석 헬퍼를 추가하고 `_default_llm_client_factory`·`_default_defect_llm_client_factory`·`_run_audit`에 연결함. TDD(RED → GREEN)로 모델명 전달 단위 테스트 2건을 추가
+- 검증 결과: 신규 모델 해석·전달 테스트 2건 포함 `test_explanation_audit_service.py` 84건 통과. 합성 소명 3건 실호출(6회, `gpt-4o-mini`, `use_embeddings=False`) 11.98초 완료. 실제 AX 운영 Gateway 연동은 이번 범위에서 미실행
+
+## 2026-12-02 · AI/Data3 · 검토 대기 소명 입력이 실제 BE 응답과 맞지 않음
+- 관련 ID: CELL-191, PR #669 리뷰(AI/Data2)
+- 발생 현상: 실제 BE 응답 형식으로 보면 검토 대기 소명 검증이 동작하지 않았다. ① 상태를 BE에 없는 필드(`document_version_submission_status`)에서 읽어 실제 버전이 모두 제외됐다. ② 소명 금액을 `account_amounts[].amount`(직전 승인본 대비 차액)에서 읽어 첫 제출본은 빠지고, 값이 있어도 계획 대비 갭이 아니었다. ③ 첫 제출이면 승인본 손익이 없어 Tier-1 조회가 비고 소명 검증 도구가 `DEFERRED_DEPENDENCY`로 막혔다. ④ `doc_id` 없이 부르면 정렬 순서 때문에 이전 승인본 소명이 골라졌다. ⑤ 미승인 소명이 1건만 있어도 일반 질문까지 미승인 검색이 열렸다. 권한 밖 조직의 검토 대기 버전도 받았다
+- 대상: `ai-data/analysis/qna/be_inputs.py`(`_extract_pending_version_orgs`·`_plan_gap_cell`·`_build_pending_plan_pnl`·`_version_maps`·`build_qna_request`), `ai-data/analysis/report_r_prime_builder.py`(`_find_target_in_memory`·`_find_target_in_vector_store`)
+- 목적: 실제 BE 응답으로 검토 대기 소명을 계획 대비 갭과 대사하고, 미승인 소명은 소명 검증 요청에만 연다
+- 원래 의도한 결과: 경영기획의 소명 검증 요청에서 검토 대기 소명이 그 제출본의 계획 대비 갭과 비교되고, 첫 제출이어도 검증까지 이어진다. 일반 질문은 승인본만 쓴다
+- 해결방법 제안: 상태는 `GET /submissions`의 `document_version_workflow_status`에서, 갭은 `GET /gap-analysis?comparison_basis=PLAN`에서 읽고(`explanation_audit_inputs.py`와 같은 규칙), 검토 대기 손익은 별도 미승인 버전으로 둔다. 미승인 열람은 호출자가 명시할 때만 켠다
+- 실제 해결방법: 입력 키를 `submissions`(`/submissions` 응답 그대로)·`gap_analysis_plan`(`/gap-analysis` PLAN 응답)으로 바꾸고, 권한 범위 조직의 `PENDING_REVIEW` 버전만 받는다. 당월·월 단위·금액·PLAN 대비 갭만 읽고, 같은 조직·계정 갭이 2건 이상이거나 차이값이 맞지 않으면 뺀다. 검토 대기 손익은 `cycle-…-pending` 미승인 버전으로 `version_pnl_map`에 넣고, 검토 대기 소명 금액은 이 갭을 쓴다. `build_qna_request(..., verify_unapproved_explanations=True)`일 때만 검토 대기 입력을 읽는다. 대상 소명은 승인본보다 미승인을 먼저 고른다
+- 검증 결과: 실제 오케스트레이터 경로 시험(미승인 버전 Tier-1 조회 → `doc_id` 없는 소명 검증 → 실제 R' 빌더)에서 지연 0건, 검토 대기 소명 선택, 대상 갭 47,600천원, `MATCHED` 확인. 수정 7곳을 하나씩 되돌리면 각각 시험이 실패함을 확인했다. 최신 `ai-analysis`(#664·#670 포함) 병합 후 분석 `tests` 1,768 passed, 2 failed(`test_annual_insights` 2건, 로컬 가상환경 `starlette` 미설치, 이번 변경과 무관)

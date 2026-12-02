@@ -125,6 +125,20 @@ def _find_target_pnl(
     )
 
 
+def _target_gap_basis(target_doc: ExplanationDoc, monthly_pnl: Sequence[MonthlyPnl]) -> tuple[int, str, SheetType]:
+    """F5 비교 기준 (갭, 계정명, 시트). 승인본이 아닌 소명은 승인본 갭이 아니라 소명 자체 갭과 비교한다."""
+    meta = target_doc.metadata
+    key = {"org_id": meta.org_id, "account_code": meta.account_code, "year_month": meta.year_month}
+    if meta.approval_status is ApprovalStatus.APPROVED:
+        row = _find_target_pnl(monthly_pnl, **key)
+        return row.gap_amount, row.account_name, row.sheet_type
+    try:
+        account_name = _find_target_pnl(monthly_pnl, **key).account_name
+    except LookupError:
+        account_name = meta.account_code  # 첫 제출이라 승인 행이 없으면 계정명 대신 계정 코드
+    return meta.gap_amount, account_name, meta.sheet_type
+
+
 def _find_target_in_memory(
     explanations: Sequence[ExplanationDoc],
     *,
@@ -145,7 +159,8 @@ def _find_target_in_memory(
     ]
     if not matched:
         return None
-    matched.sort(key=lambda d: d.doc_id)
+    # doc_id 없이 승인본과 검토 대기 소명이 함께 있으면 검증 대상인 미승인 소명을 고른다.
+    matched.sort(key=lambda d: (d.metadata.approval_status is ApprovalStatus.APPROVED, d.doc_id))
     return matched[0]
 
 
@@ -206,7 +221,7 @@ def _find_target_in_vector_store(
             candidates.append(parsed)
     if not candidates:
         return None
-    candidates.sort(key=lambda item: item[0].doc_id)
+    candidates.sort(key=lambda item: (item[0].metadata.approval_status is ApprovalStatus.APPROVED, item[0].doc_id))
     return candidates[0]
 
 
@@ -482,7 +497,8 @@ def _run_f6_audit(
 def _assemble_report_r_prime(
     *,
     target_doc: ExplanationDoc,
-    target_pnl: MonthlyPnl,
+    account_name: str,
+    sheet_type: SheetType,
     mentioned_items: tuple[MentionedAmountItem, ...],
     reconciliation: ReconciliationSummary,
     audit_summary: AuditSummary,
@@ -494,7 +510,7 @@ def _assemble_report_r_prime(
         reconciliation, audit_summary, embedding_unavailable=embedding_unavailable,
     )
     markdown = _render_markdown(
-        target_doc=target_doc, account_name=target_pnl.account_name, status_label=status_label,
+        target_doc=target_doc, account_name=account_name, status_label=status_label,
         reconciliation=reconciliation, audit_summary=audit_summary,
         detected_defects=detected_defects, followup_questions=followup_questions,
         embedding_unavailable=embedding_unavailable,
@@ -502,8 +518,8 @@ def _assemble_report_r_prime(
     meta = target_doc.metadata
     return ReportRPrime(
         doc_id=target_doc.doc_id, org_id=meta.org_id, org_name=meta.org_name,
-        account_code=meta.account_code, account_name=target_pnl.account_name,
-        sheet_type=target_pnl.sheet_type, year_month=meta.year_month,
+        account_code=meta.account_code, account_name=account_name,
+        sheet_type=sheet_type, year_month=meta.year_month,
         approval_status=meta.approval_status, status_label=status_label,
         mentioned_items=mentioned_items, reconciliation=reconciliation, audit=audit_summary,
         detected_defects=detected_defects, followup_questions=followup_questions,
@@ -561,15 +577,15 @@ def build_report_r_prime(
     전파 예외: `ValueError`·`TypeError`·`LookupError`·`LabelingProtocolError`·`LLMBudgetExceeded`·`RuntimeError`.
     """
     allowed_statuses = _validate_build_options(include_unapproved, unapproved_reason, enable_logic_defects, defect_model)
-    target_pnl = _find_target_pnl(monthly_pnl, org_id=org_id, account_code=account_code, year_month=year_month)
     target_doc, stored_embedding, stored_nature = _resolve_target_doc(
         org_id=org_id, account_code=account_code, year_month=year_month, doc_id=doc_id,
         explanations=explanations, vector_store=vector_store, include_unapproved=include_unapproved,
         unapproved_reason=unapproved_reason, allowed_statuses=allowed_statuses,
     )
+    target_gap, account_name, sheet_type = _target_gap_basis(target_doc, monthly_pnl)
     mentioned_items, reconciliation = reconcile_explanation(
-        target_doc.text, target_pnl.gap_amount, llm_client, account_name=target_pnl.account_name,
-        sheet_type=target_pnl.sheet_type, enable_logic_defects=enable_logic_defects,
+        target_doc.text, target_gap, llm_client, account_name=account_name,
+        sheet_type=sheet_type, enable_logic_defects=enable_logic_defects,
         defect_llm_client=defect_llm_client, defect_model=defect_model,
     )
     resolved_nature = _derive_claimed_nature(claimed_nature, mentioned_items, target_doc, stored_nature)
@@ -580,7 +596,7 @@ def build_report_r_prime(
         history_embeddings=history_embeddings,
     )
     return _assemble_report_r_prime(
-        target_doc=target_doc, target_pnl=target_pnl, mentioned_items=mentioned_items,
+        target_doc=target_doc, account_name=account_name, sheet_type=sheet_type, mentioned_items=mentioned_items,
         reconciliation=reconciliation, audit_summary=audit_summary, embedding_unavailable=embedding_unavailable,
     )
 
