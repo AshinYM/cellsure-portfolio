@@ -617,6 +617,8 @@ test('갭 분석은 같은 칸의 두 비교를 한 줄로 묶어 차이가 큰 
   // ORG-A 4칸 + ORG-B 1칸 + ORG-C 1칸. 한 칸에 계획 대비와 추정 변경이 함께 있어도 한 줄이다.
   expect(rows).toHaveLength(6)
   expect(rows[0].textContent).toMatch(/ORG-A · 지급수수료.*2026-05.*260.*\+60.*\+30\.0%.*계획 200/)
+  expect(within(rows[0]).getByText('+60').classList.contains('delta-bad')).toBe(true)
+  expect(rows[0].querySelector('.delta-bar i')?.getAttribute('data-sentiment')).toBe('bad')
   expect(rows[1].textContent).toMatch(/ORG-C · 외주용역비.*340.*\+40.*계획 300.*\+40.*직전 승인본 300/)
 
   expect(within(screen.getByRole('group', { name: '갭이 있는 칸' })).getByText('6')).toBeTruthy()
@@ -628,6 +630,7 @@ test('갭 분석은 같은 칸의 두 비교를 한 줄로 묶어 차이가 큰 
   expect(detail.textContent).toMatch(/계획\s?200/)
   expect(detail.textContent).toMatch(/이번 제출\s?260/)
   expect(detail.textContent).toContain('+60천원')
+  expect(within(detail).getAllByText('+60').every((value) => value.classList.contains('delta-bad'))).toBe(true)
   expect(detail.textContent).toContain('추정 변경 갭 없음')
   expect(within(detail).getByText('수수료율 변경(예시)')).toBeTruthy()
   expect(within(detail).getByRole('link', { name: '이 칸 검토하기' }).getAttribute('href')).toContain(`/versions/${versionId(server, 'led-a', 3)}/gaps?sheet=`)
@@ -647,7 +650,7 @@ test('갭 목록에서 줄을 고르면 그 칸의 두 비교와 사유가 옆�
   expect(within(detail).getByText('이 칸에 연결된 소명이 없습니다.')).toBeTruthy()
 })
 
-test('갭 분석은 비교 종류로 좁히고, 조회용 비교에는 갭 탐지에 쓰이지 않는다고 알린다', async () => {
+test('갭 분석은 비교 종류로 좁히고, 미정 조회용 비교 드롭다운은 숨긴다', async () => {
   renderApp('/gap-analysis')
   await screen.findByRole('table', { name: '갭 목록' })
 
@@ -656,13 +659,8 @@ test('갭 분석은 비교 종류로 좁히고, 조회용 비교에는 갭 탐�
   await waitFor(() => expect(within(screen.getByRole('table', { name: '갭 목록' })).getAllByRole('row')).toHaveLength(5))
   expect(within(screen.getByRole('table', { name: '갭 목록' })).queryByRole('columnheader', { name: '계획 대비' })).toBeNull()
 
-  // 전월·전분기·전년 대비는 BE 계산 규칙이 정해지지 않아(409 DECISION_REQUIRED) 고를 수 없게 둔다.
-  const basis = screen.getByLabelText('조회용 비교') as HTMLSelectElement
-  for (const code of ['MOM', 'QOQ', 'YOY_MONTH', 'YOY_QUARTER']) {
-    const option = [...basis.options].find((o) => o.value === code)!
-    expect(option.disabled).toBe(true)
-    expect(option.textContent).toContain('계산 규칙 미정')
-  }
+  // 전월·전분기·전년 대비는 BE 계산 규칙이 정해지지 않아(409 DECISION_REQUIRED) 드롭다운을 숨긴다(G-30).
+  expect(screen.queryByLabelText('조회용 비교')).toBeNull()
 })
 
 test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 함께 적는다', async () => {
@@ -671,6 +669,7 @@ test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 
   const reasons = await screen.findByRole('table', { name: '사유 모아 보기' })
   const row = within(reasons).getByText('수수료율 변경(예시)').closest('tr')!
   expect(row.textContent).toContain('지급수수료 2026-05 +60')
+  expect(within(row).getByText('+60').classList.contains('delta-bad')).toBe(true)
   expect(row.textContent).toContain('ORG-A v3')
 })
 

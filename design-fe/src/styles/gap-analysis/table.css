@@ -1,9 +1,17 @@
 /* Astryx 표(갭 목록). 표 자체는 Astryx 기본값을 쓰고, 줄 고르기와 보조 숫자만 더한다. */
+.gaps-wrap > div { max-height: 62dvh; overflow: auto; }
+.gaps thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); }
 .gaps th, .gaps td { white-space: nowrap; }
-.gaps small { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--muted); white-space: normal; }
+.gaps small { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 3px; font-size: var(--fs-1); font-weight: 400; color: var(--muted); white-space: normal; }
 /* 칸이 좁으면 ‘·’에서만 줄을 바꾼다(‘직전 승인본 534,126’은 한 덩어리) */
 .gaps small > span { white-space: nowrap; }
 .gaps th.cell-btn { padding: 0; }
 .gaps th.cell-btn button { width: 100%; min-height: 40px; padding: 0 12px; border: 0; background: transparent; font: inherit; font-weight: 650; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .gaps tr.picked > * { background: var(--sage); }
 .gaps tr.picked > :first-child { box-shadow: inset 3px 0 0 var(--brand); }
+/* 상세 경로에서 화살표(→) 단독 줄바꿈과 숫자 겹침을 막는다 */
+.gap-layout .compare { grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }
+.gap-layout .compare dd.cmp-delta { justify-self: end; white-space: nowrap; }
+.gap-layout .compare dd.path { grid-column: 1 / -1; margin-bottom: 6px; font-size: var(--fs-1); display: flex; flex-wrap: wrap; gap: 0 4px; }
+.gap-layout .compare dd.path:last-child { margin-bottom: 0; }
+.gap-layout .compare dd.path > span { white-space: nowrap; }

@@ -3,6 +3,6 @@
 .gap-layout > .gaps-wrap { flex: 1000 1 720px; min-width: 0; container-type: inline-size; }
 .gap-layout > .detail { flex: 1 1 340px; }
 /* Astryx 표는 스크롤 래퍼 안에 table을 두므로 직계 자식(>)으로는 걸리지 않는다. */
-.gaps-wrap .gaps { min-width: 720px; }
+.gaps-wrap .gaps { min-width: 780px; }
 /* 막대는 고정 폭 대신 칸 너비를 따라가 좁은 열에서 잘리지 않는다 */
 .gaps .delta-bar { width: 100%; }

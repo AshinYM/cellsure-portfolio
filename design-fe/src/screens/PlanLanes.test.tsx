@@ -1,0 +1,155 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { api } from '../api/endpoints'
+import { installMockServer } from '../api/mock/server'
+import { renderApp } from '../test/app'
+
+afterEach(() => vi.restoreAllMocks())
+
+test('갭 분석은 부제와 금액 단위 머리글을 보이고 미정 조회용 비교 드롭다운을 숨긴다', async () => {
+  renderApp('/gap-analysis')
+  const table = await screen.findByRole('table', { name: '갭 목록' })
+
+  expect(screen.getByRole('heading', { level: 1, name: '갭 분석' }).parentElement?.textContent).toContain('기준을 초과한')
+  expect(within(table).getByRole('columnheader', { name: /이번 제출.*천원/ })).toBeTruthy()
+  expect(screen.queryByLabelText('조회용 비교')).toBeNull()
+  expect(screen.getByLabelText('기준월').getAttribute('aria-label')).toBe('기준월')
+})
+
+test('전사 집계는 승인 조직이 1곳뿐일 때 구성 막대를 접고 1/N곳 문구 모순을 없애며 내보내기 범위를 단추 옆에 둔다', async () => {
+  const server = installMockServer()
+  const originalAgg = api.aggregates
+  vi.spyOn(api, 'aggregates').mockImplementation(async (cycleId) => {
+    const agg = await originalAgg(cycleId)
+    // ORG-C(idx=2)는 최신 승인본이 반영된 조직이라 stale=0, 반영 1/4곳 상태를 만든다.
+    return {
+      ...agg,
+      used_versions: agg.used_versions.map((u, idx) => (idx === 2 ? u : { ...u, version: null, review_event: null })),
+      organization_values: agg.organization_values?.map((v) => ({ ...v, approved_amount: '530137' })),
+    }
+  })
+  vi.spyOn(api, 'adjustments').mockResolvedValue([])
+  try {
+    renderApp('/aggregates', 'u-p1', server)
+    await screen.findByRole('rowheader', { name: 'ORG-A' })
+
+    expect(screen.getByText(/선택 조직 승인본.*Contingency 제외/)).toBeTruthy()
+    expect(screen.getByText(/반영된 1곳이 최신 승인본/)).toBeTruthy()
+    expect(screen.queryByText(/모든 조직이 최신 승인본으로 집계됐습니다/)).toBeNull()
+    expect(screen.getByText(/등록된 Contingency 조정이 없습니다/)).toBeTruthy()
+    const fold = screen.getByText(/월별 조직 구성/).closest('details')
+    expect(fold).not.toBeNull()
+    expect(fold?.hasAttribute('open')).toBe(false)
+    expect(screen.getByLabelText('월').getAttribute('aria-label')).toBe('월')
+    expect(screen.getByLabelText('금액(천원)').getAttribute('aria-label')).toBe('금액(천원)')
+    expect(screen.getByLabelText('근거').getAttribute('aria-label')).toBe('근거')
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
+test('전사 집계 월별 구성 범례 숫자는 천 단위 쉼표를 적용한다', async () => {
+  const server = installMockServer()
+  const originalAgg = api.aggregates
+  vi.spyOn(api, 'aggregates').mockImplementation(async (cycleId) => {
+    const agg = await originalAgg(cycleId)
+    return {
+      ...agg,
+      organization_values: agg.organization_values?.map((v) => ({ ...v, approved_amount: '530137' })),
+    }
+  })
+  renderApp('/aggregates', 'u-p1', server)
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+
+  const legend = document.querySelector('.composition .stack-legend')
+  expect(legend?.textContent).toContain('530,137')
+  expect(legend?.textContent).not.toContain('530137')
+})
+
+test('전사 집계의 실적 월 안내에는 회차 계획 연도의 실적만 표시한다', async () => {
+  const originalAgg = api.aggregates
+  vi.spyOn(api, 'aggregates').mockImplementation(async (cycleId) => ({
+    ...(await originalAgg(cycleId)),
+    values: [
+      ...['2025-01', '2026-02', '2026-09'].map((month) => ({ period_month: month, value_type: 'ACTUAL' })),
+      ...['2026-10', '2026-12'].map((month) => ({ period_month: month, value_type: 'ESTIMATE' })),
+    ].map((value) => ({ ...value, account_key: 'BWA', approved_amount: '100', adjustment_amount: null, total_amount: '100' })),
+  }))
+  renderApp('/aggregates')
+
+  expect(await screen.findByText(/승인 추정 2026-10~2026-12 표시 · 실적\(2026-02~2026-09\)/)).toBeTruthy()
+})
+
+test('시나리오는 빈 목록에서 두 개 저장해야 비교할 수 있다고 안내하고 이름 칸에 접근 가능한 이름을 둔다', async () => {
+  const server = installMockServer()
+  server.db.scenarios = []
+  renderApp('/scenarios', 'u-p1', server)
+
+  expect(await screen.findByText(/두 개 이상 저장하면/)).toBeTruthy()
+  expect(screen.getByLabelText('시나리오 이름').getAttribute('aria-label')).toBe('시나리오 이름')
+})
+
+test('설정은 전사 설정임을 제목·부제로 밝히고 Ping 저장 단추도 변경이 있을 때만 활성화하며 빈 변경 이력을 안내한다', async () => {
+  const server = installMockServer()
+  const originalPing = api.pingSettings
+  vi.spyOn(api, 'pingSettings').mockImplementation(async (cycleId) => ({
+    ...(await originalPing(cycleId)),
+    audit_events: [],
+  }))
+  renderApp('/settings', 'u-p1', server)
+
+  const heading = await screen.findByRole('heading', { level: 1 })
+  expect(heading.textContent).toContain('전사')
+  expect(heading.parentElement?.textContent).toContain('전사')
+  const pingSave = (await screen.findByRole('button', { name: 'Ping 설정 저장' })) as HTMLButtonElement
+  expect(pingSave.disabled).toBe(true)
+  expect(screen.getByText('아직 변경 이력이 없습니다.')).toBeTruthy()
+  expect(screen.getByLabelText('다음 회차부터 — 증감률(%)').getAttribute('aria-label')).toBe('다음 회차부터 — 증감률(%)')
+  expect(screen.getByLabelText('다음 회차부터 — 금액(천원)').getAttribute('aria-label')).toBe('다음 회차부터 — 금액(천원)')
+
+  fireEvent.click(screen.getByLabelText('담당자B2 Ping 수신'))
+  expect(pingSave.disabled).toBe(false)
+})
+
+test('사용자 관리는 기본 선택, 검색·역할 필터, 활성 배지를 제공한다', async () => {
+  renderApp('/users')
+  await screen.findByRole('button', { name: '신규 사용자1' })
+
+  // 역할 미지정 사용자가 기본 선택되어 우측 편집 폼이 바로 보인다.
+  expect(screen.getByRole('button', { name: '역할·조직 저장' })).toBeTruthy()
+  expect(screen.getByLabelText('사용자 검색')).toBeTruthy()
+
+  const filterGroup = screen.getByRole('group', { name: '역할 필터' })
+  fireEvent.click(within(filterGroup).getByRole('button', { name: /경영기획/ }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: '신규 사용자1' })).toBeNull())
+
+  fireEvent.click(within(filterGroup).getByRole('button', { name: /전체/ }))
+  fireEvent.change(screen.getByLabelText('사용자 검색'), { target: { value: '담당자A1' } })
+  expect(screen.getByRole('button', { name: '담당자A1' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '신규 사용자1' })).toBeNull()
+})
+
+test('검증 결과는 개발 내부 코드·클래스명을 현업 표현으로 바꾸고 분자·분모에 쉼표를 적용한다', async () => {
+  const server = installMockServer()
+  server.db.metrics = [
+    {
+      dataset_id: 'S03_첨부2',
+      mlflow_run_id: null,
+      metric_name: 'recognition_rate',
+      template_id: null,
+      document_version_id: null,
+      numerator: 15210,
+      denominator: 15210,
+      ratio: null,
+      measured_at: '2026-11-23T00:00:00+09:00',
+      status: 'unmeasured',
+      note: 'D-08 공식 인식률 분모 기준은 첨부1(OpEx·매출) 전용이라 unmeasured로 둠. 참고: BE Attachment2Reader 후보 칸 기준 15,210/15,210칸(경고 0건) 전부 인식',
+    },
+  ]
+  renderApp('/validation', 'u-p1', server)
+
+  expect(await screen.findByRole('heading', { name: /첨부2/ })).toBeTruthy()
+  expect(screen.queryByText('S03_첨부2')).toBeNull()
+  expect(screen.queryByText(/Attachment2Reader|D-08|unmeasured/)).toBeNull()
+  expect(screen.getAllByText('15,210').length).toBeGreaterThanOrEqual(2)
+})
