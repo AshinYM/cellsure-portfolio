@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import unittest
 
-from team_quota import headroom
+from team_quota import amount, headroom
 
 try:
     import yaml
@@ -116,6 +116,13 @@ class AxManifestTests(unittest.TestCase):
             self.assertEqual(['ALL'], ctx['capabilities']['drop'], name)
             for part in ('requests', 'limits'):
                 self.assertTrue({'cpu', 'memory'} <= set(c['resources'][part]), f'{name} {part}')
+
+    def test_run_worker_has_room_for_the_analysis_qna_it_runs_in_process(self):
+        # AX_ANALYSIS_QNA=on이면 분석 QnA(분석 모듈 약 58MiB + 회차 데이터)가 run-worker 프로세스 안에서 돈다.
+        # 12/2 캠퍼스에서 128Mi 한도로는 진단 실행이 OOM(137)으로 끝났다.
+        resources = self.containers['run-worker']['resources']
+        self.assertGreaterEqual(amount(resources['limits']['memory']), 512)
+        self.assertGreaterEqual(amount(resources['requests']['memory']), 128)
 
     def test_team_quota_is_respected_with_room_for_frontend_and_backend_rollouts(self):
         for key, left in headroom(self.containers.values()).items():

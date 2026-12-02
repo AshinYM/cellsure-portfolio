@@ -194,3 +194,13 @@
 - 해결방법 제안: Kubernetes가 env `value`의 `$$`를 `$`로, `$(NAME)`을 다른 변수로 바꾸므로 넘기는 글자를 이스케이프한다.
 - 실제 해결방법: SEED_SQL·LAYOUT_1~3·ORG_*_NAME 값의 `$`를 `$$`로 바꿔 넘긴다(`literal`). Kubernetes 치환 규칙을 흉내 내는 시험을 추가했다.
 - 검증 결과: 새 시험이 수정 전 실패(`DO $ BEGIN …`), 수정 후 통과. infra/scripts/tests 184건 통과. 같은 이스케이프로 만든 롤백 전용 진단 Job이 캠퍼스 DB에서 오류 없이 끝까지 실행됨(변경 없음).
+
+## 2026-12-02 · Infra · AX run-worker 메모리 한도 부족(분석 QnA)
+- 관련 ID: CELL-191, #609·#636
+- 발생 현상: 캠퍼스 run-worker 안에서 분석 QnA 진단을 돌리자 회차 데이터를 읽는 중 프로세스가 exit 137(OOM)로 끝났다. run-worker 한도는 128Mi, 평상시 사용량은 66Mi였다.
+- 대상: infra/k8s/product/ax/base/deployment.yaml, infra/scripts/tests/test_ax_manifest.py
+- 목적: AX_ANALYSIS_QNA=on에서 분석 QnA가 run-worker 프로세스 안에서 돌 수 있게 한다.
+- 원래 의도한 결과: 질문 하나를 처리하는 동안 run-worker가 재시작하지 않는다.
+- 해결방법 제안: run-worker 메모리를 올리고 시험으로 하한을 고정한다.
+- 실제 해결방법: run-worker requests 64Mi→128Mi, limits 128Mi→512Mi. AX 전체는 425m/928Mi, 1500m/2,112Mi로 팀 쿼터 안이다.
+- 검증 결과: 새 시험이 수정 전 실패(128 < 512), 수정 후 infra 시험 185건 통과. 캠퍼스 반영 후 확인은 PR 본문에 적는다.
