@@ -20,7 +20,7 @@ import com.g1_3.cellsure.global.error.ErrorCode;
 /**
  * 원장에 새 버전을 덮어쓰기 없이 추가하고 계보 두 필드를 고정한다(FR-M2-03·04, WBS 4.2.1).
  * - 이전 버전: 같은 원장에 바로 앞서 올라온 버전(반려본 포함)
- * - 비교 기준: 업로드 시점에 원장이 현재 반영 중인 승인 사건
+ * - 비교 기준: 동일 원장의 직전 달 마감본(없으면 null). 같은 달 정정본은 비교 기준이 아니다.
  * 첨부1이면 새 버전은 검토 대기로 들어가고, 앞 검토 대기본은 대체됨으로 큐에서 빠진다(FR-M3-20, WBS 4.7.1).
  */
 @Service
@@ -62,7 +62,7 @@ public class DocumentVersionService {
                 request.cycleTargetId(),
                 latest.map(v -> v.getVersionNo() + 1).orElse(1),
                 latest.map(DocumentVersion::getId).orElse(null),
-                ledger.getCurrentReviewEventId(),
+                fullReview ? comparisonBaseline(ledger.getId(), request.cycleTargetId()) : null,
                 request.uploadComment() == null ? "" : request.uploadComment(),
                 request.actualThroughMonth(),
                 fullReview ? WorkflowStatus.PENDING_REVIEW : null,
@@ -74,6 +74,11 @@ public class DocumentVersionService {
             supersedePendingVersions(ledger.getId(), version, request.uploaderId(), now);
         }
         return version;
+    }
+
+    private Long comparisonBaseline(Long ledgerId, Long cycleTargetId) {
+        return cycleTargetId == null ? null
+                : reviewEventRepository.findPreviousMonthFinalApproval(ledgerId, cycleTargetId).orElse(null);
     }
 
     private void supersedePendingVersions(Long ledgerId, DocumentVersion newVersion, Long actorId,

@@ -37,5 +37,10 @@ public enum ParseWarningCode {
      */
     LOOKUP_PARTIAL_NA,
     /** 확정 계획·마감 실적이 업로드 때 고정한 승인본과 다르다(F1~F3, FR-M2-18). 갭 계산 때 남기며 갭으로 보지 않는다. */
-    CONFIRMED_VALUE_CHANGED
+    CONFIRMED_VALUE_CHANGED,
+    /**
+     * 같은 줄·같은 연도 블록의 다른 달보다 규모가 크게 벗어난다(E4 단위 혼용·E17 자릿수 오타, 오류 정의서 §4·§9, CELL-226).
+     * 막지 않고 값도 고치지 않는다. 갭 탐지는 계속한다. 판정은 {@code ScaleOutlierCheck}.
+     */
+    SCALE_OUTLIER
 }

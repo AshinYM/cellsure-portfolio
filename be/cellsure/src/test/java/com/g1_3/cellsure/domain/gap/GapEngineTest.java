@@ -203,11 +203,12 @@ class GapEngineTest {
     }
 
     @Test
-    void 추정_변경은_마감_실적끼리의_변동을_갭으로_보지_않는다() {
+    void 추정_변경은_추정과_대응하는_실적만_갭으로_본다() {
         // 확정 실적 변동은 오류 의심군이다(FR-M2-18). 추정 → 실적 확정 차이만 갭이다.
         List<GapCellDraft> drafts = GapEngine.compare(ComparisonKind.PREVIOUS_VS_CURRENT,
                 List.of(cell("T-01", "ACTUAL", "100"), cell("T-02", "ESTIMATE", "100")),
-                List.of(cell("T-01", "ACTUAL", "130"), cell("T-02", "ACTUAL", "130")),
+                List.of(cell("T-01", "ACTUAL", "130"), cell("T-02", "ACTUAL", "130"),
+                        cell("T-NEW", "ACTUAL", "130")),
                 new GapPolicy(null, null, "OR"));
 
         assertThat(drafts).singleElement().satisfies(d -> assertThat(d.matchKey()).startsWith("T-02|"));

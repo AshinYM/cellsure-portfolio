@@ -6,7 +6,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -203,6 +205,7 @@ public class WorkbookParser {
             List<ParseWarning> rowWarnings = new ArrayList<>();
             ParsedRow parsed = keyedRow(row, layout, codes, cells, rowWarnings);
             checkAnnualSums(toRead, row, rowWarnings);
+            checkScaleOutliers(layout.sheet(), periods, cells, rowWarnings);
             rowWarnings.forEach(w -> warnings.add(blank ? w.onBlankRow() : w));
             rows.add(parsed);
             readRows.add(new LookupCheck.ReadRow(row, blank, hasRowKey(row, layout)));
@@ -219,6 +222,26 @@ public class WorkbookParser {
         for (SumGroup group : toRead.sumGroups()) {
             if (CellTexts.text(row.getCell(group.totalColumn())) != null) {
                 FormCells.checkSum(toRead.layout().sheet(), row, group.totalColumn(), group.monthColumns(), warnings);
+            }
+        }
+    }
+
+    /**
+     * 내용상 이상치(CELL-226): 한 줄의 월 금액을 연도 블록(머리글의 연도·종류)마다 묶어 판정한다. 실적 블록은 경계 월 뒤가
+     * 추정이어도 한 블록이다(AI/Data 기준의 '26AE). 승인본 칸(계획·전년 실적)도 매월 검사한다(12/02 PM).
+     */
+    private static void checkScaleOutliers(String sheet, List<PeriodColumn> periods, List<ParsedCell> cells,
+            List<ParseWarning> warnings) {
+        Map<String, Map<String, String>> blocks = new LinkedHashMap<>();
+        for (int i = 0; i < periods.size(); i++) {
+            PeriodColumn period = periods.get(i);
+            blocks.computeIfAbsent(period.month().getYear() + "-" + period.blockKind(), k -> new LinkedHashMap<>())
+                    .put(cells.get(i).cell(), cells.get(i).rawValue());
+        }
+        for (Map<String, String> block : blocks.values()) {
+            for (ScaleOutlierCheck.Hit<String> hit : ScaleOutlierCheck.detect(block, sheet)) {
+                warnings.add(new ParseWarning(ParseWarningCode.SCALE_OUTLIER, sheet, hit.key(),
+                        hit.message()));
             }
         }
     }
