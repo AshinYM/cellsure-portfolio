@@ -49,6 +49,20 @@ class FakeBeTest(unittest.TestCase):
         self.assertEqual(tools.get_review_history(api, "5101")[-1]["action"], "REJECT")
         self.assertEqual(tools.list_open_submissions(api)[0]["latest_document_version_id"], "5102")
 
+    def test_매출_갭은_BE처럼_행_의미_키_5칸이고_기간을_제대로_읽는다(self):
+        case = {"versions": [{"id": 5201, "status": "PENDING_REVIEW", "gaps": [
+            {"id": 1, "account": "A2000", "delta": -1200, "rate": -0.03, "sheet": "매출_세부_IFRS15後",
+             "row": "중분류X", "detail": "세부Y"},
+            {"id": 2, "account": "A1000", "delta": 500, "rate": 0.02}]}]}
+        api = FakeCellSure(case)("eval-dept")
+        keys = [g["gap_cell_match_key"].split("|") for g in api.get("/versions/5201/gaps")["gaps"]]
+        self.assertEqual([len(k) for k in keys], [7, 6])   # BE GapEngine.matchKey와 같은 칸 수
+
+        revenue, opex = tools.get_gaps(api, "5201")["gaps"]
+        self.assertEqual((revenue["period_start"], revenue["period_end"]), ("2026-02-01", "2026-02-28"))
+        self.assertEqual((revenue["account_code"], revenue["row_key"]), ("A2000", "중분류X|세부Y"))
+        self.assertEqual((opex["period_start"], opex["row_key"]), ("2026-02-01", "R1"))
+
     def test_사례는_가짜_코드만_쓴다(self):
         for name in ("cases_review.json", "cases_revise.json"):
             text = (CASES / name).read_text(encoding="utf-8")

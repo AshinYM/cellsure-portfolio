@@ -4,7 +4,7 @@
 → 점수는 '실제로 돌아가는 Agent'의 점수다. BE 상태를 바꾸지 않고, 같은 사례를 몇 번이든 다시 돌릴 수 있다.
 
 사례 모양(evals/cases_*.json)
-  versions: [{id, status, ledger_id?, gaps:[{id, account, delta, rate, comparison?, sheet?}],
+  versions: [{id, status, ledger_id?, gaps:[{id, account, delta, rate, comparison?, sheet?, detail?}],
               reasons:[{content, gaps:[gap id…], submitted?}], history:[{action, comment}]}]
 금액 단위는 천원. 계정·조직 코드는 가짜(A1000, ORG-X)만 쓴다.
 """
@@ -12,7 +12,17 @@
 from cellsure_ax.cellsure_api import ApiError
 
 SHEET = "OpEx_세부_IFRS15後"
+REVENUE_SHEET = "매출_세부_IFRS15後"
 COMPARISON_IDS = {"PREVIOUS_VS_CURRENT": "1", "PLAN_VS_CURRENT": "2"}
+
+
+def _row_key(g):
+    """BE GapEngine.matchKey의 행 의미 키. OpEx는 시트|조직|계정|행 4칸, 매출은 시트|사업부|대분류|중분류|세부 5칸이다.
+    예전에는 매출도 4칸으로 만들어, 매출 갭 기간을 잘못 읽는 결함(CELL-187 한 바퀴)을 평가가 잡지 못했다."""
+    sheet = g.get("sheet", SHEET)
+    if sheet == REVENUE_SHEET:
+        return f"{sheet}|ORG-X|{g['account']}|{g.get('row', '중분류')}|{g.get('detail', '세부')}"
+    return f"{sheet}|ORG-X|{g['account']}|{g.get('row', 'R1')}"
 
 
 def _gap(g):
@@ -20,7 +30,7 @@ def _gap(g):
     return {
         "gap_cell_id": str(g["id"]),
         "gap_comparison_id": COMPARISON_IDS[g.get("comparison", "PREVIOUS_VS_CURRENT")],
-        "gap_cell_match_key": f"{g.get('sheet', SHEET)}|ORG-X|{g['account']}|{g.get('row', 'R1')}|{period}",
+        "gap_cell_match_key": f"{_row_key(g)}|{period}",
         "gap_cell_change_kind": "CHANGED",
         "gap_cell_delta_value": str(g["delta"]),
         "gap_cell_delta_rate": None if g.get("rate") is None else str(g["rate"]),
