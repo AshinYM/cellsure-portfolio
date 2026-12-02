@@ -28,7 +28,7 @@ const insights = (accounts: AnnualInsightAccount[], withAdvice = true): AnnualIn
   },
 })
 
-describe('차년도 계획 제언', () => {
+describe('차년도 계획 제안', () => {
   test('합성 예시는 시안 숫자 그대로 합계와 차이를 낸다', () => {
     const [repair, marketing] = demoCases
     expect(totals(repair)).toEqual({ plan: 2058, baseline: 3156, diff: -1098, rate: expect.closeTo(-34.79, 2) })
@@ -56,14 +56,14 @@ describe('차년도 계획 제언', () => {
     expect(item.title).toBe('기준선 대비 계획 과소 검토')
   })
 
-  test('반복 원인이 있으면 원인 이름·제언 문장·소명 근거를 쓴다', () => {
+  test('반복 원인이 있으면 원인 이름·제안 문장·소명 근거를 쓴다', () => {
     const [item] = fromInsights(insights([account()]))
     expect(item.label).toBe('노후 설비 반복 보수')
     expect(item.advice).toBe('경상 유지보수로 보고 기준선을 다시 잡습니다.')
     expect(item.cites).toEqual([{ ref: 'REF-01', month: '2026-03', quote: '감속기 노후 부품을 교체했습니다.' }])
   })
 
-  test('반복 원인이 없으면 숫자로 제언 문장을 만들고, 기준선이 없으면 이유를 적는다', () => {
+  test('반복 원인이 없으면 숫자로 제안 문장을 만들고, 기준선이 없으면 이유를 적는다', () => {
     const [item] = fromInsights(insights([account({ baseline: null, baseline_status: 'HISTORY_UNALIGNED', submitted_versions: [] })], false))
     expect(item.label).toBe('상습 계획 초과')
     expect(item.advice).toBe('2026년 12개월 중 12개월 실적이 계획을 넘었습니다.')
