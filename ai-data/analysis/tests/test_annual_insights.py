@@ -32,7 +32,7 @@ class Source:
     def get(self, path):
         self.calls.append(path)
         grid = {
-            "sheets": [{"version_sheet_id": "1", "version_sheet_sheet_name": "OpEx"}],
+            "sheets": [{"version_sheet_id": "1", "version_sheet_sheet_name": "OpEx_세부_IFRS15後"}],
             "rows": [{"data_row_id": "1", "version_sheet_id": "1",
                       "data_row_account_key": "5100", "data_row_account_path": "광고선전비"}],
             "cells": [],
@@ -139,3 +139,137 @@ def test_uploaded_but_unsubmitted_plan_is_not_displayed():
     assert account["submitted"] == []
     assert account["baseline_status"] == "PLAN_INCOMPLETE"
     assert "/parse-runs/3/grid" not in source.calls
+
+
+def citation_quotes(result):
+    return {item["evidence_quote"] for item in result["analysis"]["citations"]}
+
+
+def test_only_exact_template_sheet_names_are_mapped_and_the_rest_are_returned_with_a_reason():
+    sheets = {"2": "매출원가", "3": "판매비와관리비", "4": "인건비"}
+
+    class OtherSheets(Source):
+        def get(self, path):
+            result = super().get(path)
+            if path == "/parse-runs/1/grid":
+                result["sheets"] += [{"version_sheet_id": id, "version_sheet_sheet_name": name} for id, name in sheets.items()]
+                result["rows"] += [{"data_row_id": id, "version_sheet_id": id, "data_row_account_key": f"{id}000",
+                                    "data_row_account_path": name} for id, name in sheets.items()]
+            if path.startswith("/aggregates?"):
+                result["organization_values"] += [
+                    {"ledger_id": "1", "period_month": month, "account_key": f"{id}000", "value_type": kind, "approved_amount": "50"}
+                    for id in sheets for month, kind in product(self.months, ["ACTUAL", "PLAN"])
+                ]
+            return result
+
+    result = read_insights(OtherSheets(), "12")
+
+    assert {trend["account_code"] for trend in result["analysis"]["account_trends"]} == {"5100"}
+    assert result["excluded_accounts"] == [
+        {"org_id": "1", "org_name": "조직 A", "account_code": f"{id}000", "account_name": name,
+         "sheet_name": name, "reason": "SHEET_UNMAPPED"}
+        for id, name in sorted(sheets.items())
+    ]
+
+
+def test_latest_of_two_approvals_selects_the_reason_revision():
+    class TwoApprovals(Source):
+        def get(self, path):
+            result = super().get(path)
+            if path == "/versions/1/review-history":
+                result["events"].insert(0, {"review_event_id": "8", "review_event_action": "APPROVE"})
+                result["reasons"] += [{"review_event_id": "8", "gap_reason_id": month, "original_reason_revision_id": f"old{month}"}
+                                      for month in ("11", "12")]
+            if path.startswith("/gap-analysis/reasons?"):
+                for view in result:
+                    id = view["reason"]["gap_reason_id"]
+                    view["revisions"].append({**view["revisions"][0], "reason_revision_id": f"old{id}",
+                                              "reason_revision_content": "첫 승인 때 문구"})
+                    view["links"].append({"reason_revision_id": f"old{id}", "gap_cell_id": id})
+            return result
+
+    assert citation_quotes(read_insights(TwoApprovals(), "12")) == {"공통 캠페인 집행 증가"}
+
+
+def test_revision_written_after_approval_is_not_used_for_text_or_links():
+    class RevisedAfterApproval(Source):
+        def get(self, path):
+            result = super().get(path)
+            if path == "/parse-runs/1/grid":
+                result["rows"].append({"data_row_id": "2", "version_sheet_id": "1", "data_row_account_key": "5200",
+                                       "data_row_account_path": "지급수수료"})
+            if path.startswith("/aggregates?"):
+                result["organization_values"] += [
+                    {"ledger_id": "1", "period_month": month, "account_key": "5200", "value_type": kind, "approved_amount": amount}
+                    for month, (kind, amount) in product(self.months, [("ACTUAL", "90"), ("PLAN", "100")])
+                ]
+            if path.startswith("/gap-analysis?"):
+                month = path.split("period_month=")[1].split("&")[0]
+                result["rows"].append({"data_row_id": "2", "data_row_account_key": "5200"})
+                result["cells"].append({"cell_value_id": "2", "data_row_id": "2", "cell_value_period_start": month})
+                result["gaps"].append({"gap_cell_id": f"b{month[-2:]}", "current_cell_value_id": "2", "baseline_cell_value_id": None})
+            if path.startswith("/gap-analysis/reasons?"):
+                for view in result:
+                    id = view["reason"]["gap_reason_id"]
+                    # 승인 뒤에 쓴 리비전이 앞에 오고, 다른 계정(5200)의 갭에 연결된다.
+                    view["revisions"].insert(0, {**view["revisions"][0], "reason_revision_id": f"late{id}",
+                                                 "reason_revision_revision_no": 2, "reason_revision_content": "승인 뒤 수정"})
+                    view["links"].append({"reason_revision_id": f"late{id}", "gap_cell_id": f"b{id}"})
+            return result
+
+    result = read_insights(RevisedAfterApproval(), "12")
+
+    assert citation_quotes(result) == {"공통 캠페인 집행 증가"}
+    assert all("-5200-" not in item["doc_id"] for item in result["analysis"]["citations"])
+
+
+def test_rejected_version_with_a_submit_event_is_not_used_as_the_submitted_plan():
+    class RejectedResubmit(Source):
+        def get(self, path):
+            if path == "/ledgers/2/lineage":
+                return {"versions": [version("3", "PENDING_REVIEW"), version("4", "REJECTED")],
+                        "review_events": [{"document_version_id": id, "review_event_action": "SUBMIT", "parse_run_id": id}
+                                          for id in ("3", "4")]}
+            return super().get(path)
+
+    source = RejectedResubmit()
+    account = read_insights(source, "12")["accounts"][0]
+
+    assert account["submitted_versions"] == [{"id": "3", "status": "PENDING_REVIEW"}]
+    assert "/parse-runs/4/grid" not in source.calls
+
+
+def test_baseline_uses_only_the_contiguous_months_after_a_missing_month():
+    source = Source()
+    source.months.remove("2026-05")
+
+    account = read_insights(source, "12")["accounts"][0]
+
+    assert account["baseline_status"] == "READY"
+    assert account["baseline"]["used_history_months"] == 7
+
+
+def test_five_months_of_history_are_not_enough_for_a_baseline():
+    source = Source()
+    source.months = [f"2026-{month:02d}" for month in range(8, 13)]
+
+    account = read_insights(source, "12")["accounts"][0]
+
+    assert account["baseline_status"] == "HISTORY_INCOMPLETE"
+    assert account["baseline"] is None
+
+
+def test_aggregate_rows_outside_the_cycle_year_or_without_an_amount_are_ignored():
+    class NoisyAggregate(Source):
+        def get(self, path):
+            result = super().get(path)
+            if path.startswith("/aggregates?"):
+                result["organization_values"] += [
+                    {"ledger_id": "1", "period_month": "2025-12", "account_key": "5100", "value_type": kind, "approved_amount": "140"}
+                    for kind in ("ACTUAL", "PLAN")
+                ] + [{"ledger_id": "1", "period_month": "2026-01", "account_key": "5100", "value_type": "ACTUAL", "approved_amount": None}]
+            return result
+
+    account = read_insights(NoisyAggregate(), "12")["accounts"][0]
+
+    assert account["baseline"]["used_history_months"] == 12

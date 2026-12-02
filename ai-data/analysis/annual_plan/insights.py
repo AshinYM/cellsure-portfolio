@@ -6,7 +6,7 @@ from contracts import (
     ApprovalStatus, ExplanationDoc, ExplanationMeta, ImpactNature, MonthlyPnl,
     ReasonTag, SheetType, TaggingResult, ValueType, gap_rate_of,
 )
-from plan_review.baseline import validate_plan_baseline
+from plan_review import validate_plan_baseline
 
 from .advisor import generate_next_year_plan_advice
 from .diagnostics import build_window_months
@@ -47,30 +47,33 @@ def _amount(value):
     return int(amount)
 
 
-def _sheet_type(name):
-    if "매출" in name or "REVENUE" in name.upper():
-        return SheetType.REVENUE
-    if "비용" in name or "손익" in name or "판관" in name or "OPEX" in name.upper():
-        return SheetType.OPEX
-    return None
+# 첨부1 양식(be/.../template-layouts/attachment1.json)의 데이터 시트. BE 응답에는 매출·비용 유형 값이 없어
+# 시트 이름이 정확히 같을 때만 매핑하고, 나머지 계정은 excluded_accounts에 사유와 함께 돌려준다.
+SHEET_TYPES = {"OpEx_세부_IFRS15後": SheetType.OPEX, "매출_세부_IFRS15後": SheetType.REVENUE}
+SHEET_UNMAPPED = "SHEET_UNMAPPED"
 
 
 def _accounts(grid):
-    sheets = {
-        sheet["version_sheet_id"]: _sheet_type(sheet["version_sheet_sheet_name"])
-        for sheet in grid["sheets"]
-    }
+    """data_row_id → (계정 코드, 계정 이름, 시트 유형 또는 None, 시트 이름)."""
+    names = {sheet["version_sheet_id"]: sheet["version_sheet_sheet_name"] for sheet in grid["sheets"]}
     return {
         row["data_row_id"]: (
             row["data_row_account_key"],
             row["data_row_account_path"] or row["data_row_account_key"],
-            sheets.get(row["version_sheet_id"]),
+            SHEET_TYPES.get(names.get(row["version_sheet_id"])),
+            names.get(row["version_sheet_id"]),
         )
         for row in grid["rows"] if row["data_row_account_key"]
     }
 
 
-def _approved_history(api, cycles, org_names):
+def _note_unmapped(unmapped, org, account):
+    code, label, sheet, sheet_name = account
+    if sheet is None:
+        unmapped[org, code] = (label, sheet_name)
+
+
+def _approved_history(api, cycles, org_names, unmapped):
     amounts = defaultdict(lambda: defaultdict(int))
     accounts = {}
     for cycle in cycles:
@@ -84,9 +87,11 @@ def _approved_history(api, cycles, org_names):
             org_id = str(ledger["organization_id"])
             ledgers[str(ledger["ledger_id"])] = org_id
             run = used["review_event"]["parse_run_id"]
-            for code, label, sheet in _accounts(api.get(f"/parse-runs/{run}/grid")).values():
+            for account in _accounts(api.get(f"/parse-runs/{run}/grid")).values():
+                code, label, sheet, _ = account
                 if sheet:
                     accounts[org_id, code] = (label, sheet)
+                _note_unmapped(unmapped, org_id, account)
         for row in result["organization_values"]:
             org = ledgers.get(str(row["ledger_id"]))
             month, code = _month(row["period_month"]), row["account_key"]
@@ -203,13 +208,15 @@ def _plan_versions(api, year):
             yield ledger, version, run
 
 
-def _submitted_plans(api, year):
+def _submitted_plans(api, year, unmapped):
     amounts = defaultdict(lambda: defaultdict(int))
     sources = defaultdict(dict)
     for ledger, version, run in _plan_versions(api, year):
         version_id = version["document_version_id"]
         grid = api.get(f"/parse-runs/{run}/grid")
         accounts = _accounts(grid)
+        for account in accounts.values():
+            _note_unmapped(unmapped, str(ledger["organization_id"]), account)
         for cell in grid["cells"]:
             account = accounts.get(cell["data_row_id"])
             period = cell["cell_value_period_start"]
@@ -262,7 +269,8 @@ def read_insights(api, cycle_id):
         relevant, key=lambda cycle: cycle["collection_cycle_collection_month"],
     ) if int(end[:4]) - 2 <= cycle["collection_cycle_planning_year"] <= int(end[:4])}
     by_year[selected["collection_cycle_planning_year"]] = selected
-    history, amounts, accounts = _approved_history(api, by_year.values(), org_names)
+    unmapped = {}
+    history, amounts, accounts = _approved_history(api, by_year.values(), org_names, unmapped)
     reasons = _eligible_reasons(api, [
         cycle for cycle in relevant if _month(cycle["collection_cycle_collection_month"]) in window
     ], history)
@@ -273,12 +281,21 @@ def read_insights(api, cycle_id):
     f8 = generate_next_year_plan_advice(tuple(history.values()), reasons, taggings, end_month=end, match_exact_text=True)
     if not f8.db_verification_passed:
         raise ValueError("연간 집계 검산 실패")
-    submitted, sources = _submitted_plans(api, next_year)
+    submitted, sources = _submitted_plans(api, next_year, unmapped)
     return {
         "start_month": window[0], "end_month": end, "plan_year": next_year,
         "analysis": _analysis_response(f8),
         "accounts": _account_reviews(amounts, accounts, submitted, sources, org_names, window, next_year),
+        "excluded_accounts": _excluded_accounts(unmapped, accounts, org_names),
     }
+
+
+def _excluded_accounts(unmapped, accounts, org_names):
+    """매출·비용으로 매핑하지 못해 F8·F9에서 뺀 계정. 다른 버전에서 매핑된 계정은 빼지 않은 것으로 본다."""
+    return [{
+        "org_id": org, "org_name": org_names.get(org, org), "account_code": code, "account_name": label,
+        "sheet_name": sheet_name, "reason": SHEET_UNMAPPED,
+    } for (org, code), (label, sheet_name) in sorted(unmapped.items()) if (org, code) not in accounts]
 
 
 def _account_reviews(amounts, accounts, submitted, sources, org_names, window, next_year):
