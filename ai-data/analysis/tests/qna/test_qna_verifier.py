@@ -683,3 +683,18 @@ def test_n_months_exception_limits_digits_to_three() -> None:
     res = verify_and_render_answer(bad_draft, ledger, store, allowed_org_ids={"ORG_01"})
     assert res.passed is False
     assert any(v.code is VerificationErrorCode.UNBOUND_NUMERAL for v in res.violations)
+
+
+def test_answer_data_sources_list_only_used_facts_once_per_org_account_month() -> None:
+    """정상 답은 답에 쓴 Fact 출처만 조직·계정·연월·승인 상태별 1건으로, fallback은 허용된 Fact 출처 전부를 담는다."""
+    ledger, store, draft = _make_fixture()
+    unused = _make_fact("F_0003", "+5.00억원", account_code="5300", account_name="물류비", amount=500_000)
+    ledger = FactLedger(facts=(*ledger.facts, unused))
+
+    result = verify_and_render_answer(draft, ledger, store, allowed_org_ids={"ORG_01"})
+    fb = build_fact_only_fallback(ledger, store, base_version_id="v2.1", allowed_org_ids={"ORG_01"})
+
+    assert result.passed is True and result.rendered_answer is not None
+    assert [(s.account_code, s.year_month) for s in result.rendered_answer.data_sources] == [("5200", "2026-09")]
+    assert fb.answer is not None
+    assert [s.account_code for s in fb.answer.data_sources] == ["5200", "5300"]
