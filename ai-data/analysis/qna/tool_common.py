@@ -12,7 +12,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from contracts import (
     YEAR_MONTH_PATTERN,
@@ -46,6 +46,25 @@ _YEAR_MONTH_RE = re.compile(YEAR_MONTH_PATTERN)
 RPrimeBuilder = Callable[..., ReportRPrime]
 
 
+class ReasonSearcher(Protocol):
+    """Tier-2 소명 검색 전용 주입점(R'·F6용 `vector_store`와 분리).
+
+    질문 임베딩과 정규화된 필터를 받아 `{"id", "document", "metadata": {"org_id", "org_name",
+    "account_code", "year_month", "approval_status"}}` 레코드 목록을 돌려준다.
+    """
+
+    def __call__(
+        self,
+        *,
+        query_embedding: Sequence[float],
+        org_ids: tuple[str, ...],
+        year_month_from: str,
+        year_month_to: str,
+        account_codes: frozenset[str] | None,
+        top_k: int,
+    ) -> Sequence[Mapping[str, Any]]: ...
+
+
 @dataclass
 class _IdAllocator:
     """요청 단위 단조 증가 ID 발급기(멀티턴 `fact_id`·`ref_alias` 충돌 방지)."""
@@ -76,6 +95,7 @@ class _ToolBundle:
     version_approval_statuses: Mapping[str, ApprovalStatus]
     account_names: Mapping[str, str]
     allocator: _IdAllocator = field(default_factory=_IdAllocator)
+    reason_searcher: ReasonSearcher | None = None
 
 
 def _auth_error(decision: AuthDecision) -> ToolExecutionResult:

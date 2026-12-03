@@ -18,6 +18,7 @@ from qna.schemas import (
     QnARequestContext,
     ResponseType,
 )
+from qna.tool_common import ReasonSearcher
 from qna.tools import build_qna_tools
 
 if TYPE_CHECKING:
@@ -155,6 +156,7 @@ def run_qna_request(
     version_pnl_map: Mapping[str, Sequence[MonthlyPnl]] | None = None,
     version_approval_statuses: Mapping[str, ApprovalStatus] | None = None,
     llm_client: LLMClient | None = None,
+    reason_searcher: ReasonSearcher | None = None,
 ) -> OrchestratorRunResult:
     """운영 QnA 단일 진입점: 도구·대응표를 만들고 출력 상한 4000 클라이언트로 오케스트레이터를 실행한다."""
     client = llm_client if llm_client is not None else LLMClient(max_tokens=QNA_DEFAULT_MAX_TOKENS)
@@ -166,6 +168,7 @@ def run_qna_request(
         pnl_approval_statuses=pnl_approval_statuses,
         version_pnl_map=version_pnl_map,
         version_approval_statuses=version_approval_statuses,
+        reason_searcher=reason_searcher,
     )
     catalog = build_qna_catalog(
         monthly_pnl,
