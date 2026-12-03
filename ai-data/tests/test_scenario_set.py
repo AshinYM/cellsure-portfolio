@@ -1,4 +1,5 @@
 """다조직·재제출 시나리오 시험. 엑셀·CSV 없이 dict만 쓴다."""
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -75,6 +76,14 @@ class PickOrgTest(unittest.TestCase):
     def test_사업부가_모자라면_알린다(self):
         with self.assertRaises(SystemExit):
             gen._pick_org(org_ctx(2), 2)
+
+    def test_생성기_모듈은_불러올_때_폐기된_S01_구성을_읽지_않는다(self):
+        # 모든 세트가 generate_synthetic_opex를 import하므로, S01 전용 scenario_set은 main() 안에서만 가져온다.
+        code = f"import sys; sys.path.insert(0, {str(AI_DATA)!r}); import generate_synthetic_opex; print('scenario_set' in sys.modules)"
+
+        result = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True)
+
+        self.assertEqual(result.stdout.strip(), "False")
 
 
 if __name__ == "__main__":
