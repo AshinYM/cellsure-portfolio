@@ -214,6 +214,14 @@ Ingress의 이전 설정 및 이미지 참조를 권한 있는 운영자가 확�
 3. `mode=reset`, `confirm=reset-campus-cycles-2026`으로 실행한다. apply와 같은 점검·백업·업로드 확인 뒤, 등록 SQL의 트랜잭션 안에서 `infra/scripts/sql/campus_cycle_reset.sql`이 원장·회차·제출 대상과 업로드에서 나온 모든 행(파싱·갭·소명·검토·조정·시나리오·알림·검색 문서·Agent 기록)을 비우고, 이어서 등록 SQL이 원장 5·회차 12(모두 미개시)·제출 대상 60을 다시 넣는다. 하나라도 실패하면 정리까지 모두 되돌아간다.
 4. 조직·계정·조직 배정·양식·코드표·갭 정책·감사 기록·모바일 세션은 남는다. S3 원본 객체는 지우지 않는다. 요약에서 원장 5, 회차 12, 제출 대상 60을 확인한다.
 
+**시연 스냅숏(`mode=backup`·`mode=restore`, 12/4 리허설)**: 시연 시작 상태를 DB와 AX 작업 저장소(`/app/var/ax.db`)를 함께 떠 두고, 리허설 뒤 그 상태로 되돌린다. AX는 a2a 작업 상태·처리한 이벤트 위치·알림 중복 방지를 `ax.db`에 두므로 DB만 되돌리면 같은 장면이 "이미 처리함"으로 건너뛸 수 있다. 조직 키 파일은 필요 없다.
+
+1. 백업: `mode=backup`, `confirm=backup-campus-snapshot`, `label=<짧은 이름>`(예: `demo-start`, 영문 소문자·숫자·하이픈 32자 이하). AX를 0개로 내려 Pod가 사라진 뒤, 일회성 Job(AX와 같은 사용자 10001)이 `pg_dump -Fc`(읽기 전용)와 `pg_restore --list` 확인, AX 볼륨의 `ax.db`(있으면 `-wal`·`-shm`)를 tar로 묶어 S3 `db-backups/campus-snapshot-<label>-<run>.dump`·`.ax.tar`(SSE)에 올리고 크기를 대조한다. 성공·실패와 관계없이 AX를 원래 개수로 다시 올린다. 요약의 S3 키를 복원 때 쓴다.
+2. 복원: `mode=restore`, `confirm=restore-campus-snapshot`, `snapshot_key=<1번 요약의 .dump 키>`. 백엔드와 AX를 차례로 0개로 내리고, 현재 상태를 `campus-snapshot-pre-restore-<run>`으로 먼저 백업한다. 그다음 대상 덤프와 AX 묶음을 받아 읽을 수 있는지(묶음에는 `ax.db*`만 있는지) 확인하고, `pg_restore --clean --if-exists --single-transaction --exit-on-error`(잠금 대기 30초)로 DB를 되돌린 뒤 `ax.db*`만 바꾼다. 끝나면 백엔드·AX를 원래 개수로 올리고 롤아웃을 기다린다.
+3. 복원 전에 현재 DB와 스냅숏의 Flyway 최신 버전을 비교해 다르면(백업 뒤 BE 배포로 마이그레이션이 추가됨) 아무것도 바꾸지 않고 멈춘다. 이때는 `reset` 후 다시 적재한다. DB 복원이 실패하면 한 트랜잭션이라 그대로 남고 AX도 건드리지 않는다. AX 묶음 풀기만 실패하면 요약에 그렇게 나오므로 AX를 쓰기 전에 다시 복원한다.
+4. 복원은 `audit.db`(감사 기록)·`gateway.jsonl`(LLM 호출 기록)·`departments.json`·가명 목록을 건드리지 않는다. 가장 최근 `reset` 이후에 뜬 스냅숏이면 조직·계정·원장 id가 같으므로 부서 등록부를 다시 만들 필요가 없다. `reset` 전에 뜬 스냅숏을 복원하거나 `reset`을 새로 하면 원장 id가 바뀌므로 다시 만든다.
+5. 복원 중에는 화면이 백엔드 오류를 보이므로 시작 전에 팀에 공지한다. 리허설 중 올린 파일의 S3 원본 객체는 DB 참조만 사라진 채 남는다.
+
 ## 6. 롤백 리허설
 
 ```sh

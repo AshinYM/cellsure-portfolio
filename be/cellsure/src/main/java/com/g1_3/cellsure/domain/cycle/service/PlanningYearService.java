@@ -2,6 +2,7 @@ package com.g1_3.cellsure.domain.cycle.service;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.time.Year;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -22,12 +23,11 @@ import tools.jackson.databind.json.JsonMapper;
  * 활성 TEAM 조직마다 첨부1 원장, 1~12월 미개시 회차, 제출 대상을 만들고 감사 기록을 남긴다. 이미 있는 것은 건드리지 않고
  * 빠진 것만 채우며(SQL로 넣은 연도 포함), 새로 만들 것이 하나도 없으면 409다.
  * 개설 뒤에는 회차 규칙을 그대로 따른다: 그해 원장의 계획 기준선이 모두 승인되면 1월이 열리고, 마감하면 다음 달이 열린다.
+ * 받는 연도는 서버 시각 기준 올해와 다음 해뿐이다(12/3 Infra 확인 뒤 결정). 지난 해를 열면 남은 달이 미개시로 들어가
+ * 진행 중이던 회차 마감을 막을 수 있어서다. 지난 해 이력 등록은 D-14 미결로 따로 정한다.
  */
 @Service
 public class PlanningYearService {
-
-    static final int MIN_YEAR = 2000;
-    static final int MAX_YEAR = 2100;
 
     private final PlanningYearRepository repository;
     private final UserQueryService userQueryService;
@@ -46,9 +46,10 @@ public class PlanningYearService {
     public PlanningYearResponse open(long actorId, PlanningYearOpenRequest request) {
         userQueryService.requirePlanner(actorId);
         Integer year = request == null ? null : request.planningYear();
-        if (year == null || year < MIN_YEAR || year > MAX_YEAR) {
+        int thisYear = Year.now(clock).getValue();
+        if (year == null || year < thisYear || year > thisYear + 1) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST,
-                    "planning_year는 " + MIN_YEAR + "~" + MAX_YEAR + " 사이의 연도로 적어 주세요.");
+                    "planning_year는 올해(" + thisYear + ")나 다음 해(" + (thisYear + 1) + ")만 개설할 수 있습니다.");
         }
         repository.lockYear(year);
         if (!repository.hasGapPolicy()) {

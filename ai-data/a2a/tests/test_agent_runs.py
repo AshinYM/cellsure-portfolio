@@ -218,6 +218,40 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(be.rows["1"]["attempt_count"], MAX_ATTEMPTS)
         self.assertNotIn("max_steps", json.dumps(body, ensure_ascii=False))   # 원문 오류는 BE에 보내지 않는다
 
+    def test_모델이_입력_한도_초과로_거절하면_재시도하지_않고_이유를_남긴다(self):
+        # QA A-1(12/4): 리포트 초안이 context_length_exceeded 400인데 5분 간격 재시도 끝에 10분 뒤 AGENT_UNAVAILABLE이었다
+        class BadRequest(Exception):
+            status_code, code = 400, "context_length_exceeded"
+
+        be = FakeBe()
+        be.add(1)
+        counts = go(worker(be, failing(ExceptionGroup("tool loop", [BadRequest("too long")]))))
+
+        self.assertEqual(counts["FAILED"], 1)
+        _, body = be.results[0]
+        self.assertEqual((body["status"], body["error_code"]), ("FAILED", "AGENT_INPUT_TOO_LARGE"))
+        self.assertIn("좁혀", body["error_message"])
+        self.assertEqual(be.rows["1"]["attempt_count"], 1)
+
+    def test_쓰기_실행은_모델_거절이어도_제안_여부를_모르니_기존대로_결과_불명으로_끝낸다(self):
+        class BadRequest(Exception):
+            status_code, code = 400, "invalid_request_error"
+
+        be = FakeBe()
+        be.add(1, "DRAFT_REASON")
+        go(worker(be, failing(BadRequest("bad"))))
+        _, body = be.results[0]
+        self.assertEqual(body["error_code"], "PROPOSAL_OUTCOME_UNCERTAIN")
+
+    def test_429나_5xx_모델_오류는_예전처럼_일시_오류로_다시_준다(self):
+        class RateLimited(Exception):
+            status_code, code = 429, "rate_limit_exceeded"
+
+        be = FakeBe()
+        be.add(1)
+        self.assertEqual(go(worker(be, failing(RateLimited("slow down"))))["RETRY"], 1)
+        self.assertEqual(be.results, [])
+
     def test_제한_시간을_넘기면_일시_오류로_본다(self):
         be = FakeBe()
         be.add(1)

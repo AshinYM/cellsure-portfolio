@@ -12,8 +12,10 @@
     <select id="findLedgerAttribution"
             resultType="com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository$LedgerAttribution">
         select l.template_id, l.ledger_planning_year as planning_year,
-               l.plan_review_event_id is not null as plan_approved, t.template_workflow_scope as workflow_scope
+               l.plan_review_event_id is not null as plan_approved, t.template_workflow_scope as workflow_scope,
+               o.organization_id, o.organization_key, o.organization_name
         from ledgers l join templates t on t.template_id = l.template_id
+        join organizations o on o.organization_id = l.organization_id
         where l.ledger_id = #{id}
     </select>
 

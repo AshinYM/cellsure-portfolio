@@ -37,7 +37,7 @@ public class GapPolicyService {
 
     static final Set<String> OPERATORS = Set.of("AND", "OR");
     /** 감사 사건 코드는 확정 enum 아님 TBD(D-04) */
-    static final String AUDIT_REVISED = "GAP_POLICY_REVISED";
+    public static final String AUDIT_REVISED = "GAP_POLICY_REVISED";
     static final String AUDIT_TARGET_TYPE = "GAP_POLICY";
 
     private final UserQueryService userQueryService;
@@ -77,8 +77,8 @@ public class GapPolicyService {
     public GapPolicyResponse revise(long actorId, long collectionCycleId, PolicyRevisionRequest request) {
         userQueryService.requirePlanner(actorId);
         cycleLockGuard.requireOpen(collectionCycleId);
-        requireNonNegative(request.gapPolicyRateThreshold(), "증감률");
-        requireNonNegative(request.gapPolicyAmountThreshold(), "금액");
+        requirePositive(request.gapPolicyRateThreshold());
+        requirePositive(request.gapPolicyAmountThreshold());
         if (request.gapPolicyRateThreshold() == null && request.gapPolicyAmountThreshold() == null) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "증감률·금액 기준 중 하나는 있어야 합니다.");
         }
@@ -126,9 +126,10 @@ public class GapPolicyService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
-    private static void requireNonNegative(BigDecimal value, String name) {
-        if (value != null && value.signum() < 0) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST, name + " 기준은 0 이상이어야 합니다.");
+    /** 판정이 초과(>)라 0이면 조금만 바뀌어도 모두 갭이 된다(QA #7). null은 그 기준을 쓰지 않음. 허용 범위는 D-05 미결이라 추천안. */
+    private static void requirePositive(BigDecimal value) {
+        if (value != null && value.signum() <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "갭 기준은 0보다 큰 값으로 적어 주세요.");
         }
     }
 }

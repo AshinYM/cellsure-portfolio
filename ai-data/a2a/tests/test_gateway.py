@@ -50,6 +50,24 @@ class GatewayTest(unittest.TestCase):
         return client.post("/v1/chat/completions", json=body,
                            headers={"Authorization": f"Bearer {key}", **(headers or {})})
 
+    def test_외부_모델이_거절한_이유를_로그에_남기고_그대로_돌려준다(self):
+        # QA A-1(12/4): 리포트 초안 400의 원인(context_length_exceeded)이 로그에 없었다
+        error = {"error": {"message": "Input tokens exceed the configured limit of 272000 tokens.",
+                           "type": "invalid_request_error", "param": "messages", "code": "context_length_exceeded"}}
+
+        async def forward(upstream, payload):
+            return 400, error
+        client = TestClient(gw.create_app(gw.Gateway(KEYS, "SYNTHETIC", EXTERNAL, forward=forward)))
+        r = self.post(client)
+
+        self.assertEqual((r.status_code, r.json()), (400, error))
+        entry = json.loads(self.log.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertTrue(entry["error"].startswith("context_length_exceeded | invalid_request_error | messages | Input tokens"))
+
+    def test_성공한_호출은_오류_칸이_비어_있다(self):
+        self.post(self.client())
+        self.assertIsNone(json.loads(self.log.read_text(encoding="utf-8").splitlines()[-1])["error"])
+
     def test_배포_프로브는_외부_모델을_부르지_않는다(self):
         client = self.client()
         self.assertEqual(client.get("/healthz").status_code, 200)

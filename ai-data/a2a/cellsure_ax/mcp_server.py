@@ -164,8 +164,9 @@ def get_gaps(
     document_version_id: DocumentVersionId,
     ctx: Context,
 ) -> dict:
-    """한 버전에서 임계를 넘어 소명이 필요한 갭 목록. 시트·계정·기간·비교 종류와 뜻·증감액(천원)·증감률(%)."""
-    return _call(tools.get_gaps, ctx, document_version_id=document_version_id)
+    """한 버전에서 임계를 넘어 소명이 필요한 갭 목록. 시트·계정·기간·비교 종류와 뜻·증감액(천원)·증감률(%).
+    갭이 많으면 증감액이 큰 것부터 일부만 주고 total_gaps에 전체 건수를 적는다."""
+    return tools.limit_gaps(_call(tools.get_gaps, ctx, document_version_id=document_version_id))
 
 
 @_tool(READ_ONLY)
@@ -184,6 +185,27 @@ def get_review_history(
 ) -> list[dict] | dict:
     """한 버전의 검토 이력: 제출·승인·반려와 반려 사유(comment)."""
     return _call(tools.get_review_history, ctx, document_version_id=document_version_id)
+
+
+# "연초 계획 기준선 대비 47,599천원", "직전 승인본 대비 39,385천원" 같은 비교 금액 문구
+COMPARISON_AMOUNT = re.compile(r"(연초\s*계획\s*기준선|계획\s*기준선|계획|직전\s*승인본|승인본)\s*대비\s*[+\-−△]?\s*([\d,]+)\s*천원")
+
+
+def _wrong_comparison_amounts(content, gaps):
+    """소명의 비교 금액이 이 버전 갭에 없는 금액이면 그 목록. QA A-2(12/4): 추정 변경 갭이 없는 v7 초안에
+    앞 버전 소명의 '직전 승인본 대비 39,385천원'이 그대로 들어가 경영기획 Agent가 금액 불일치로 반려했다."""
+    allowed = {"PLAN_VS_CURRENT": set(), "PREVIOUS_VS_CURRENT": set()}
+    for g in gaps:
+        try:
+            allowed.setdefault(g.get("comparison"), set()).add(abs(int(float(g.get("delta_thousand_krw")))))
+        except (TypeError, ValueError):
+            continue
+    wrong = []
+    for match in COMPARISON_AMOUNT.finditer(content):
+        kind = "PLAN_VS_CURRENT" if "계획" in match.group(1) else "PREVIOUS_VS_CURRENT"
+        if int(match.group(2).replace(",", "")) not in allowed.get(kind, set()):
+            wrong.append(match.group(0))
+    return wrong
 
 
 def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
@@ -208,6 +230,16 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
         meanings = sorted({g.get("comparison_meaning") for g in gaps["gaps"] if g.get("comparison_meaning")})
         return {"error": "WRONG_COMPARISON_WORDING",
                 "message": f"이 갭은 전월 대비가 아닙니다. 비교 기준을 {meanings}로 고쳐 쓰세요."}
+    wrong = _wrong_comparison_amounts(content, gaps["gaps"])
+    if wrong:
+        has_previous = "PREVIOUS_VS_CURRENT" in kinds
+        return {"error": "AMOUNT_NOT_IN_GAPS",
+                "message": f"이 버전 갭에 없는 비교 금액입니다: {wrong}. 금액은 이번 get_gaps의 delta_thousand_krw만 쓰고 "
+                           "앞 버전 소명의 금액을 옮기지 마세요."
+                           + ("" if has_previous else " 이 버전에는 직전 승인본 대비 갭이 없으니 그 문구와 금액은 빼세요."),
+                "valid_amounts": [{"gap_cell_id": g["gap_cell_id"], "account_code": g.get("account_code"),
+                                   "comparison_meaning": g.get("comparison_meaning"),
+                                   "delta_thousand_krw": g.get("delta_thousand_krw")} for g in gaps["gaps"]]}
     included = set(map(str, gap_cell_ids))
     unknown = included - {g["gap_cell_id"] for g in gaps["gaps"]}
     if unknown:

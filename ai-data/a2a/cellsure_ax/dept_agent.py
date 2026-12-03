@@ -96,7 +96,7 @@ async def revise(api, user, version, department, facts=None, agent_name="dept-ag
     rejections = [e for e in tools.get_review_history(api, version) if e["action"] == "REJECT"]
     previous = tools.get_reasons(api, version)
     context = json.dumps({"rejection": rejections[-1] if rejections else None, "previous_reasons": previous,
-                          "resubmitted_version": resubmission and tools.get_gaps(api, resubmission)},
+                          "resubmitted_version": resubmission and tools.limit_gaps(tools.get_gaps(api, resubmission))},
                          ensure_ascii=False)
     question = f"버전 {version}의 소명이 반려됐다. 반려 사유를 반영해 보완해라.\n반려 정보·이전 소명·다시 올린 버전: {context}"
     if facts:

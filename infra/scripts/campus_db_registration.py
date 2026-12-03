@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check, apply or reset the campus registration SQL with runner-local organization keys.
+`backup` and `restore` take or restore a database + AX store snapshot instead (campus_db_snapshot.py).
 
 The organization key and name files never enter Git or the workflow log. They are read on the
 self-hosted campus runner, passed to one-off Jobs and reported only as counts. `apply` first
@@ -15,6 +16,7 @@ import re
 import sys
 import tempfile
 
+import campus_db_snapshot as snapshot
 from campus_db_preflight import POSTGRES_IMAGE, checked
 from deploy_campus import COMMIT_PATTERN, REPOSITORY, load_config
 
@@ -252,8 +254,9 @@ def wait_complete(kubectl, name, rounds=WAIT_ROUNDS):
     raise RuntimeError('Job did not complete in time.')
 
 
-def run_job(namespace, manifest, containers):
+def run_job(namespace, manifest, containers, rounds=WAIT_ROUNDS, failures=None):
     name = manifest['metadata']['name']
+    failures = failures or FAILURES
 
     def kubectl(*args, **options):
         return checked('kubectl', '-n', namespace, *args, **options)
@@ -262,7 +265,7 @@ def run_job(namespace, manifest, containers):
     kubectl('create', '--dry-run=server', '-f', '-', input=payload, stage='Job admission dry run')
     kubectl('create', '-f', '-', input=payload, stage='Create Job')
     try:
-        wait_complete(kubectl, name)
+        wait_complete(kubectl, name, rounds)
     except RuntimeError:
         for part in containers:
             last = ''
@@ -271,8 +274,8 @@ def run_job(namespace, manifest, containers):
                 last = last[0] if last else ''
             except RuntimeError:
                 pass  # The container may not have started.
-            if last in FAILURES:
-                raise RuntimeError(FAILURES[last]) from None
+            if last in failures:
+                raise RuntimeError(failures[last]) from None
         raise RuntimeError('Job did not complete. Raw Job logs omitted.') from None
     return {part: kubectl('logs', f'job/{name}', '-c', part, stage=f'Read {part} result') for part in containers}
 
@@ -292,15 +295,22 @@ def main():
         ):
             raise RuntimeError('Campus registration requires a manual main run in the registered repository.')
         mode = os.environ.get('REGISTRATION_MODE', '')
-        if mode in CONFIRMATIONS and os.environ.get('REGISTRATION_CONFIRM') != CONFIRMATIONS[mode]:
-            raise RuntimeError(f'{mode} requires the confirmation input `{CONFIRMATIONS[mode]}`.')
+        confirmations = {**CONFIRMATIONS, **snapshot.CONFIRMATIONS}
+        if mode in confirmations and os.environ.get('REGISTRATION_CONFIRM') != confirmations[mode]:
+            raise RuntimeError(f'{mode} requires the confirmation input `{confirmations[mode]}`.')
+        label, source_key = os.environ.get('SNAPSHOT_LABEL', ''), os.environ.get('SNAPSHOT_KEY', '')
+        if mode == 'backup':
+            snapshot.snapshot_key(label, '0-0')
+        elif mode == 'restore':
+            snapshot.require_restore_key(source_key)
         sha = os.environ['GITHUB_SHA']
         if not re.fullmatch(COMMIT_PATTERN, sha) or checked('git', 'rev-parse', 'HEAD', stage='Source revision') != sha:
             raise RuntimeError('Checkout SHA differs from the run SHA.')
         identity = '-'.join(os.environ[key] for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'))
         if not re.fullmatch(r'[0-9]{1,20}-[0-9]{1,6}', identity):
             raise RuntimeError('Invalid workflow run identity.')
-        keys, names = load_inputs(Path(os.environ.get('CELLSURE_LOCAL_KEYS_DIR') or Path.home() / 'cellsure-local-keys'))
+        if mode not in snapshot.CONFIRMATIONS:
+            keys, names = load_inputs(Path(os.environ.get('CELLSURE_LOCAL_KEYS_DIR') or Path.home() / 'cellsure-local-keys'))
         config = load_config(os.environ['CAMPUS_DEPLOY_CONFIG'])
         account = checked('aws', 'sts', 'get-caller-identity', '--query', 'Account', '--output', 'text',
                           '--region', config['region'], stage='AWS caller identity')
@@ -311,6 +321,14 @@ def main():
             os.environ['KUBECONFIG'] = str(Path(directory) / 'kubeconfig')
             checked('aws', 'eks', 'update-kubeconfig', '--name', config['eksCluster'], '--region', config['region'],
                     stage='Campus EKS context')
+            if mode in snapshot.CONFIRMATIONS:
+                def snapshot_job(namespace_, manifest, containers, rounds):
+                    return run_job(namespace_, manifest, containers, rounds, snapshot.FAILURES)
+                summary = snapshot.run(mode, namespace, identity, label, source_key, snapshot_job)
+                with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as handle:
+                    handle.write(summary)
+                print(summary)
+                return 0
             check = job_manifest(namespace, f'cellsure-db-reg-check-{identity}', 'check', keys)
             before = counts(run_job(namespace, check, ['check'])['check'])
             summary = report('Campus registration check (before)', before,
