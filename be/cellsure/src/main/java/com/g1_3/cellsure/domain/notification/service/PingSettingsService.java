@@ -49,7 +49,7 @@ public class PingSettingsService {
     /** 감사 사건 코드는 확정 enum 아님 TBD(D-04) */
     static final String AUDIT_PING_SETTINGS_UPDATED = "PING_SETTINGS_UPDATED";
     static final String AUDIT_CYCLE_TARGET_TYPE = "COLLECTION_CYCLE";
-    /** 설정 화면 변경 이력에 함께 보일 저장 기록. Ping 저장도 Ping 규칙 개정이라 GAP_POLICY_REVISED가 같이 남는다 */
+    /** 설정 화면 변경 이력에 함께 보일 저장 기록. 갭 기준 저장은 GAP_POLICY_REVISED, Ping 저장은 PING_SETTINGS_UPDATED만 남는다 */
     static final List<String> SETTINGS_AUDIT_ACTIONS = List.of(GapPolicyService.AUDIT_REVISED,
             AUDIT_PING_SETTINGS_UPDATED);
 
