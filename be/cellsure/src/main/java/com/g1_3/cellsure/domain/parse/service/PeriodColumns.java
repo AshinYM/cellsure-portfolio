@@ -4,6 +4,8 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -88,6 +90,28 @@ final class PeriodColumns {
             }
         }
         return List.copyOf(groups);
+    }
+
+    /**
+     * 파일의 원장 연도. 첨부1은 전년 실적·올해 계획·올해 실적(추정)·내년 계획·내년 추정 블록을 함께 담으므로
+     * 같은 해에 계획과 실적 블록이 함께 있는 해가 그 파일의 원장 연도다('26년 계획 + '26년 실적 → 2026).
+     * 그런 해가 없으면(시험용 축소 파일) 가장 늦은 실적 블록의 해를 쓴다. 그런 해가 둘 이상이거나 실적 블록이 없으면 빈 값이다.
+     */
+    static Optional<Integer> fileYear(List<PeriodColumn> columns) {
+        Set<Integer> planYears = new TreeSet<>();
+        TreeSet<Integer> actualYears = new TreeSet<>();
+        for (PeriodColumn column : columns) {
+            if (column.blockKind() == ValueType.PLAN) {
+                planYears.add(column.month().getYear());
+            } else if (column.blockKind() == ValueType.ACTUAL) {
+                actualYears.add(column.month().getYear());
+            }
+        }
+        List<Integer> both = actualYears.stream().filter(planYears::contains).toList();
+        if (both.size() == 1) {
+            return Optional.of(both.getFirst());
+        }
+        return both.isEmpty() && !actualYears.isEmpty() ? Optional.of(actualYears.last()) : Optional.empty();
     }
 
     /** 월 이름(1~12)을 읽는다. 월이 아니면 빈 값. 답안지 경계 해석도 같은 규칙을 쓴다. */

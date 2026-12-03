@@ -482,6 +482,56 @@ class WorkbookParserTest {
         assertThat(warningsAt(result, ParseWarningCode.LOOKUP_PARTIAL_NA)).isEmpty();
     }
 
+    // ---- 파일 원장 연도: 같은 해에 계획과 실적 블록이 함께 있는 해 ----
+
+    @Test
+    void 실제_양식_머리글에서_계획과_실적이_함께_있는_해를_파일_원장_연도로_본다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 실적")
+                .block(OPEX, 4, 5, "AE", "'26년 계획", "연간 계획")
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "BG", "'27년 계획", "연간 계획")
+                .block(OPEX, 4, 5, "BU", "'27년 추정", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AT6", 1)
+                .bytes();
+
+        assertThat(parse(file, null).fileYear()).isEqualTo(2026);
+    }
+
+    @Test
+    void 계획과_실적이_함께_있는_해가_없으면_가장_늦은_실적_블록의_해를_쓴다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 실적")
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AT6", 1)
+                .bytes();
+
+        assertThat(parse(file, null).fileYear()).isEqualTo(2026);
+    }
+
+    @Test
+    void 계획과_실적이_함께_있는_해가_둘이면_파일_원장_연도를_정하지_않는다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'26년 계획", "연간 계획")
+                .block(OPEX, 4, 5, "AE", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "AS", "'27년 계획", "연간 계획")
+                .block(OPEX, 4, 5, "BG", "'27년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AF6", 1)
+                .bytes();
+
+        assertThat(parse(file, null).fileYear()).isNull();
+    }
+
+    @Test
+    void 실적_블록이_없으면_파일_원장_연도를_정하지_않는다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'27년 계획", "연간 계획")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "R6", 1)
+                .bytes();
+
+        assertThat(parse(file, null).fileYear()).isNull();
+    }
+
     private ParsedWorkbook parse(byte[] file, Integer submittedThroughMonth) {
         return parser.parse(ATTACHMENT_1, new ByteArrayInputStream(file), submittedThroughMonth);
     }
