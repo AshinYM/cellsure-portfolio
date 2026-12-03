@@ -23,10 +23,8 @@ test.each(NAV.flatMap(group => group.items))('$name 머리글에는 아이콘과
   expect(action).toHaveBeenCalledTimes(1)
 })
 
-test('머리글 위에 화면 묶음과 화면 이름으로 현재 위치를 보여 준다', () => {
+test('본문 위에 현재 위치 줄을 따로 두지 않는다(제목은 상단 띠)', () => {
   render(<MemoryRouter initialEntries={['/submissions']}><Page title="제출 현황"><p>본문</p></Page></MemoryRouter>)
-  const trail = screen.getByRole('navigation', { name: '현재 위치' })
-  expect(trail.textContent).toBe('홈으로제출과 버전제출 현황')
-  expect(screen.getByRole('link', { name: '홈으로' }).getAttribute('href')).toBe('/home')
-  expect(trail.querySelector('[aria-current="page"]')?.textContent).toBe('제출 현황')
+  expect(screen.queryByRole('navigation', { name: '현재 위치' })).toBeNull()
+  expect(screen.getByRole('heading', { level: 1, name: '제출 현황' })).toBeTruthy()
 })

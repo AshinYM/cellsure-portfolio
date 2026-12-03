@@ -38,12 +38,6 @@
 .astryx-side-nav .userbtn .avatar { width: 32px; height: 32px; background: var(--color-accent); color: var(--color-on-accent); }
 .menu.account-menu { inset: auto auto 76px 16px; }
 
-/* 본문 바탕과 현재 위치 */
-.page-trail ol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1-5); margin: 0 0 var(--spacing-3); padding: 0; list-style: none; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
-.page-trail li + li::before { content: '›'; margin-right: var(--spacing-1-5); color: var(--color-border-emphasized); }
-.page-trail [aria-current='page'] { color: var(--cellsure-color-text-emphasis); font-weight: var(--font-weight-semibold); }
-.page-trail-home { display: inline-flex; color: var(--color-text-secondary); }
-.page-trail-home:hover { color: var(--color-text-accent); }
 .page-head { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--spacing-5); }
 
 /* 화면 아이콘·제목은 상단 띠 왼쪽에 둔다 */
@@ -51,4 +45,3 @@
 .band-title .page-head { align-items: center; gap: var(--spacing-2); margin: 0; padding: 0; border: 0; }
 .band-title .page-icon { width: 22px; height: auto; color: var(--color-on-accent); opacity: 0.9; }
 .band-title .page-head h1 { color: var(--color-on-accent); font-size: var(--cellsure-font-size-xl); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.page-trail ol { margin-bottom: var(--spacing-4); }
