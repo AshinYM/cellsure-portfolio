@@ -184,7 +184,8 @@ def run_model(
     )
     record: dict[str, Any] = {"model": model, "use_embeddings": use_embeddings}
     try:
-        taggings, groups = run_tagging_and_clustering(docs, client, use_embeddings=use_embeddings)
+        # 기록하는 prompt_sha256(_prompt_sha256)과 같은 프롬프트로 재도록 월간 상위 사건 지시는 끈다.
+        taggings, groups = run_tagging_and_clustering(docs, client, use_embeddings=use_embeddings, event_hint=False)
     except Exception as exc:  # 모델별 실패(파라미터 거절·길이 초과·스키마 불일치)도 비교 결과다
         taggings, groups = None, None
         record["error"] = _error_record(exc)

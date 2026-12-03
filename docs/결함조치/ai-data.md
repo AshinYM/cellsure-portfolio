@@ -573,5 +573,5 @@
 - 목적: 소명에 적힌 상위 사업 사건이 원인구에 남게 해 부서를 가로지르는 공통 원인을 묶는다
 - 원래 의도한 결과: 서로 다른 계정·부서의 소명이라도 같은 사건이면 ENTERPRISE_COMMON 한 묶음이 된다
 - 해결방법 제안: ① 시연 소명 문장을 사건이 직접 원인이 되도록 고침 ② 월간 입구 프롬프트에 상위 사건 지시 추가 ③ 해시태그로 묶음. ③은 이연처럼 성격 태그만 같은 다른 사건(`#집행이연` 3건)을 한데 묶어 버려 뺐다. 소명 원문의 표현 차이를 살리려고 ②를 택했다
-- 실제 해결방법: 월간 입구에서만 쓰는 프롬프트 끝에 "여러 계정·부서에 걸친 상위 사업 사건이 명시돼 있으면 `normalized_cause`·`short_title`을 그 사건으로 시작하고, 해시태그는 원인 근거로 쓰지 않는다"를 호출 때 붙인다(`_titled_prompt`). P1 사전등록 프롬프트(`TAGGING_SYSTEM_PROMPT`)와 모델 비교 해시 대상 상수(`TITLED_TAGGING_SYSTEM_PROMPT`)는 그대로다. 환경변수 `CELLSURE_MONTHLY_CAUSE_EVENT_HINT=off`면 원래 프롬프트로 돌아간다(재빌드 없이 재시작만)
-- 검증 결과: 지시 부착·`off` 해제·P1 경로 미포함 시험 2건 추가. 분석 `tests` 1,862 passed, 3 failed(`test_annual_insights` 2건 `starlette` 미설치, `test_eval_model_compare` 1건 확인 세트 1회 실행 고정, 모두 무관). 실제 LLM 군집 결과는 아직 확인하지 않았다(시연 데이터로 3~5회 실행 확인 필요)
+- 실제 해결방법: 월간 입구에서만 쓰는 프롬프트 끝에 "여러 계정·부서에 걸친 상위 사업 사건이 명시돼 있으면 `normalized_cause`·`short_title`을 그 사건으로 시작하고, 해시태그는 원인 근거로 쓰지 않는다"를 호출 때 붙인다(`_titled_prompt`). P1 사전등록 프롬프트(`TAGGING_SYSTEM_PROMPT`)와 모델 비교 해시 대상 상수(`TITLED_TAGGING_SYSTEM_PROMPT`)는 그대로다. 환경변수 `CELLSURE_MONTHLY_CAUSE_EVENT_HINT=off`면 원래 프롬프트로 돌아간다(재빌드 없이 재시작만). 모델 비교 평가(`eval_model_compare.run_model`)는 기록하는 `prompt_sha256`과 같은 프롬프트를 쓰도록 `event_hint=False`로 지시를 끈다(담당 A 리뷰 반영)
+- 검증 결과: 지시 부착·`off` 해제·P1 경로 미포함 시험 2건, 모델 비교 평가가 기록 해시의 프롬프트를 쓰는 시험 1건(수정 전 실패 확인) 추가. 분석 `tests` 1,863 passed, 3 failed(`test_annual_insights` 2건 `starlette` 미설치, `test_eval_model_compare` 1건 확인 세트 1회 실행 고정, 모두 무관). 실제 LLM 군집 결과는 아직 확인하지 않았다(시연 데이터로 3~5회 실행 확인 필요)

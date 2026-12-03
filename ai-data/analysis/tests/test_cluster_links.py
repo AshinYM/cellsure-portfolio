@@ -121,7 +121,7 @@ def test_태그_벡터를_쓸_때는_평균_중심화를_끈다(monkeypatch):
         return []
 
     monkeypatch.setattr(module, "cluster_reasons", fake_cluster)
-    monkeypatch.setattr(module, "tag_explanations", lambda docs, client: [tagging("a")])
+    monkeypatch.setattr(module, "tag_explanations", lambda docs, client, **_: [tagging("a")])
 
     module.run_tagging_and_clustering([doc("a", "ORG_MKT", "OPEX_02", "OPEX", 1)], LLMClient(use_mock=True),
                                       use_embeddings=False, mean_center=True, distance_threshold=None)

@@ -54,10 +54,11 @@ MONTHLY_EVENT_HINT = (
 )
 
 
-def _titled_prompt(env: Mapping[str, str] = os.environ) -> str:
-    if str(env.get(ENV_MONTHLY_EVENT_HINT, "")).strip().lower() in ("0", "off", "false"):
-        return TITLED_TAGGING_SYSTEM_PROMPT
-    return f"{TITLED_TAGGING_SYSTEM_PROMPT}\n{MONTHLY_EVENT_HINT}"
+def _titled_prompt(event_hint: bool | None, env: Mapping[str, str] = os.environ) -> str:
+    """event_hint=None이면 환경변수를 따른다. 평가처럼 기록한 해시와 같아야 하는 곳은 False로 고정한다."""
+    if event_hint is None:
+        event_hint = str(env.get(ENV_MONTHLY_EVENT_HINT, "")).strip().lower() not in ("0", "off", "false")
+    return f"{TITLED_TAGGING_SYSTEM_PROMPT}\n{MONTHLY_EVENT_HINT}" if event_hint else TITLED_TAGGING_SYSTEM_PROMPT
 
 
 DEFAULT_DISTANCE_THRESHOLD = 0.45
@@ -109,7 +110,7 @@ def _shorten_cause_title(text: str, max_len: int = MAX_CAUSE_TITLE_LEN) -> str:
 
 
 def _tag_batches(
-    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int, titled: bool,
+    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int, titled: bool, event_hint: bool | None,
 ) -> tuple[list[TaggingResult], dict[str, str]]:
     if batch_size < 1:
         raise ValueError("batch_size는 1 이상이어야 합니다")
@@ -117,7 +118,7 @@ def _tag_batches(
         raise ValueError("입력에 중복 doc_id가 있습니다")
 
     batch_model, system_prompt = (
-        (_TitledTaggingBatch, _titled_prompt()) if titled else (_TaggingBatch, TAGGING_SYSTEM_PROMPT)
+        (_TitledTaggingBatch, _titled_prompt(event_hint)) if titled else (_TaggingBatch, TAGGING_SYSTEM_PROMPT)
     )
     taggings: list[TaggingResult] = []
     short_titles: dict[str, str] = {}
@@ -146,11 +147,13 @@ def _tag_batches(
 
 
 def tag_explanations(
-    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int = 10,
+    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int = 10, event_hint: bool | None = None,
 ) -> list[TaggingResult]:
     """그릇(_SHORT_TITLES_SINK)이 열려 있을 때만 짧은 제목을 함께 받는다. 아니면 사전등록 프롬프트·스키마 그대로다."""
     sink = _SHORT_TITLES_SINK.get()
-    taggings, short_titles = _tag_batches(docs, llm_client, batch_size=batch_size, titled=sink is not None)
+    taggings, short_titles = _tag_batches(
+        docs, llm_client, batch_size=batch_size, titled=sink is not None, event_hint=event_hint,
+    )
     if sink is not None:
         sink.update(short_titles)
     return taggings
@@ -372,14 +375,14 @@ def cluster_reasons(
 def run_tagging_and_clustering(
     docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, vector_store: ReasonVectorStore | None = None,
     distance_threshold: float | None = DEFAULT_DISTANCE_THRESHOLD, org_parent_map: Mapping[str, str] | None = None,
-    mean_center: bool = DEFAULT_MEAN_CENTER, use_embeddings: bool = True,
+    mean_center: bool = DEFAULT_MEAN_CENTER, use_embeddings: bool = True, event_hint: bool | None = None,
 ) -> tuple[list[TaggingResult], list[ClusterGroup]]:
     if len(docs) == 0:
         return [], []
     short_titles: dict[str, str] = {}
     token = _SHORT_TITLES_SINK.set(short_titles)
     try:
-        taggings = tag_explanations(docs, llm_client)
+        taggings = tag_explanations(docs, llm_client, event_hint=event_hint)
     finally:
         _SHORT_TITLES_SINK.reset(token)
     if not use_embeddings:
