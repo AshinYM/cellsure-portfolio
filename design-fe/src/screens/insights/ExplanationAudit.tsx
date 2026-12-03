@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { ExplanationAuditData } from '../../api/explanationAudits'
 import { api } from '../../api/endpoints'
+import type { ExplanationAuditData } from '../../api/explanationAudits'
 import { useAsync } from '../../app/hooks'
 import { useCurrentCycle, useSession } from '../../app/session'
 import { Async, Empty, Field } from '../../components/ui'
@@ -16,29 +16,64 @@ const EXCLUDED_REASON: Record<string, string> = {
   REASON_WITHOUT_GAP: '갭 없는 소명',
 }
 
-function AuditView({ rows }: { rows: readonly AuditRow[] }) {
+function AuditView({ rows, organizations = new Map(), cycleControl, excluded }: {
+  rows: readonly AuditRow[]
+  organizations?: ReadonlyMap<string, string>
+  cycleControl?: ReactNode
+  excluded?: ReactNode
+}) {
+  const [organizationId, setOrganizationId] = useState('')
   const [filter, setFilter] = useState<QueueFilter>('need')
-  const [picked, setPicked] = useState(rows[0]?.id)
-  const shown = rows.filter(row => inFilter(row, filter))
+  const [picked, setPicked] = useState<string>()
+  const orgs = new Map(organizations)
+  rows.forEach(row => orgs.set(row.orgId, row.org))
+  const options = [...orgs].sort(([, a], [, b]) => a.localeCompare(b, 'ko-KR'))
+  const scoped = organizationId ? rows.filter(row => row.orgId === organizationId) : rows
+  const shown = scoped.filter(row => inFilter(row, filter))
   const selected = shown.find(({ id }) => id === picked) ?? shown[0]
   return (
     <>
-      <AuditQueue rows={rows} filter={filter} selected={selected?.id} onFilter={setFilter} onSelect={setPicked} />
-      {selected && <AuditDetail key={selected.id} row={selected} />}
+      <div className="audit-filters">
+        {cycleControl}
+        {options.length > 0 && (
+          <Field label="조직">
+            {props => <select {...props} value={organizationId} onChange={event => setOrganizationId(event.target.value)}>
+              <option value="">전체 조직</option>
+              {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>}
+          </Field>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <Empty title="검증할 소명이 없습니다">이 회차에 제출된 소명이 들어오면 원장 갭과 대조해 보여 줍니다.</Empty>
+      ) : (
+        <div className="audit-workspace">
+          <AuditQueue key={organizationId} rows={scoped} filter={filter} selected={selected?.id} onFilter={setFilter} onSelect={setPicked} />
+          {selected ? <AuditDetail key={selected.id} row={selected} /> : (
+            <div className="insights-card audit-detail-empty">
+              <Empty title="표시할 소명이 없습니다">조직이나 검증 결과 조건을 바꿔 보세요.</Empty>
+            </div>
+          )}
+        </div>
+      )}
+      {excluded}
     </>
   )
 }
 
-function LiveResult({ data }: { data: ExplanationAuditData }) {
-  const rows = ordered(data.items.map(({ report, source_text }) => fromReport(report, source_text)))
-  const excluded = Object.entries(data.excluded_counts)
-  const note = excluded.length > 0 && <p className="audit-legend-note">검증에서 뺀 소명: {excluded.map(([code, count]) => `${EXCLUDED_REASON[code] ?? code} ${count}건`).join(', ')}</p>
-  if (!rows.length) return <><Empty title="검증할 소명이 없습니다">이 회차에 제출된 소명이 들어오면 원장 갭과 대조해 보여 줍니다.</Empty>{note}</>
-  return <><AuditView rows={rows} />{note}</>
+function excludedNotice(data: ExplanationAuditData) {
+  const excluded = Object.entries(data.excluded_counts).filter(([, count]) => count > 0)
+  if (!excluded.length) return null
+  const labels = new Map<string, number>()
+  for (const [code, count] of excluded) {
+    const label = EXCLUDED_REASON[code] ?? '기타 사유'
+    labels.set(label, (labels.get(label) ?? 0) + count)
+  }
+  return <p className="audit-meta">검증 제외 · {[...labels].map(([label, count]) => `${label} ${count}건`).join(', ')}</p>
 }
 
 function LiveAudit() {
-  const { cycles } = useSession()
+  const { cycles, organizations } = useSession()
   const defaultCycle = useCurrentCycle()
   const [params, setParams] = useSearchParams()
   const cycle = cycles.find(item => item.collection_cycle_id === params.get('cycle_id')) ?? defaultCycle
@@ -50,35 +85,51 @@ function LiveAudit() {
     next.set('cycle_id', value)
     return next
   })
+  const cycleControl = (
+    <Field label="검증 회차">
+      {props => <select {...props} value={cycleId} onChange={event => choose(event.target.value)}>
+        {cycles.map(item => <option key={item.collection_cycle_id} value={item.collection_cycle_id}>{formatMonthLong(item.collection_cycle_collection_month)}</option>)}
+      </select>}
+    </Field>
+  )
+  const orgs = new Map(organizations.filter(org => org.organization_active).map(org => [org.organization_id, org.organization_name]))
   return (
     <>
-      <div className="audit-cycle">
-        <Field label="검증 회차">
-          {props => <select {...props} value={cycleId} onChange={event => choose(event.target.value)}>
-            {cycles.map(item => <option key={item.collection_cycle_id} value={item.collection_cycle_id}>{formatMonthLong(item.collection_cycle_collection_month)}</option>)}
-          </select>}
-        </Field>
-        {state.loading && <p className="audit-legend-note" role="status">소명을 원장 갭과 대조하고 있습니다. 10~30초 걸릴 수 있습니다.</p>}
-      </div>
-      <Async state={state}>{data => data && <LiveResult key={cycleId} data={data} />}</Async>
+      {state.data === undefined && <div className="audit-filters">
+        {cycleControl}
+        {state.loading && <p className="audit-meta" role="status">원장 갭과 소명을 대조 중입니다.</p>}
+      </div>}
+      <Async state={state}>{data => data && (
+        <AuditView key={cycleId} rows={ordered(data.items.map(({ report, source_text }) => fromReport(report, source_text)))}
+          organizations={orgs} cycleControl={cycleControl} excluded={excludedNotice(data)} />
+      )}</Async>
     </>
   )
 }
 
 export function ExplanationAudit() {
-  const [demo, setDemo] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const demo = params.get('sample') === '1'
+  const currentCycle = useCurrentCycle()
+  const changeSource = () => setParams(previous => {
+    const next = new URLSearchParams(previous)
+    if (demo) next.delete('sample')
+    else next.set('sample', '1')
+    return next
+  })
+  const activeCycle = params.get('cycle_id') ?? currentCycle?.collection_cycle_id
   return (
     <div className="audit">
       <div className="insights-view-head">
-        <span className="chip">{demo ? '합성 데이터 · 2026년 10월' : '원장 데이터'}</span>
-        <div className="audit-head-tools">
-          <button type="button" className="btn" onClick={() => setDemo(!demo)}>{demo ? '원장 데이터 보기' : '합성 예시 보기'}</button>
-          <Link to="/gap-analysis" className="btn">현재 회차 갭 분석</Link>
+        <div className="audit-section-head">
+          <h2>소명 검증</h2>
+          <span className="chip">{demo ? '합성 데이터 · 2026년 10월' : '원장 데이터'}</span>
         </div>
-      </div>
-      <div className="audit-section-head">
-        <h2>소명 검증</h2>
-        <p>제출된 소명이 원장 갭을 얼마나 설명하는지, 무엇을 더 물어야 하는지 봅니다.</p>
+        <div className="audit-head-tools">
+          {!demo && currentCycle && activeCycle === currentCycle.collection_cycle_id &&
+            <Link to="/gap-analysis" className="btn">현재 회차 갭 분석</Link>}
+          <button type="button" className="btn" onClick={changeSource}>{demo ? '원장 데이터 보기' : '합성 예시 보기'}</button>
+        </div>
       </div>
       {demo ? <AuditView rows={demoRows} /> : <LiveAudit />}
     </div>

@@ -1,4 +1,4 @@
-.insights { display: grid; gap: var(--spacing-4); max-width: 1440px; }
+.insights { display: grid; gap: var(--spacing-4); min-width: 0; }
 .insights-nav { display: flex; flex-wrap: wrap; gap: var(--spacing-1); padding: var(--spacing-1); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--color-background-card); }
 .insights-nav a { display: flex; align-items: center; min-height: var(--size-element-lg); padding: var(--spacing-1-5) var(--spacing-3); border-radius: var(--radius-inner); color: var(--cellsure-color-text-emphasis); font-weight: var(--cellsure-font-weight-control); }
 .insights-nav a:hover { background: var(--cellsure-color-background-subtle); text-decoration: none; }

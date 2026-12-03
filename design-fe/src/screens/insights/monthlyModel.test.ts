@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { CURRENT, rows } from './monthlyData'
 import {
-  bridge, causeTotals, kindsIn, missCount, plainText, priorQuarter, scopes, series, signed, stats, summaryLines,
+  causeTotals, kindsIn, missCount, plainText, priorQuarter, profitDrivers, scopes, series, signed, stats, summaryLines,
 } from './monthlyModel'
 
 describe('전사 월간 리포트 계산', () => {
@@ -35,25 +35,25 @@ describe('전사 월간 리포트 계산', () => {
   })
 
   test('비용만 있는 조직은 영업비용만 다루고 직전 분기 대비는 내지 않는다', () => {
-    expect(scopes[0]).toBe('전사')
-    expect(kindsIn('생산2본부')).toEqual(['cost'])
-    expect(priorQuarter('생산2본부')).toBeNull()
+    expect(scopes).toEqual(['전사', 'A', 'B', 'C', 'D', 'E'])
+    expect(kindsIn('C')).toEqual(['cost'])
+    expect(priorQuarter('C')).toBeNull()
   })
 
   test('요약 설명은 매출 1줄·영업비용 1줄로 가장 큰 차이 계정과 원인을 쓴다', () => {
     const lines = summaryLines('전사')
     expect(lines.map(({ label }) => label)).toEqual(['매출', '영업비용'])
-    expect(lines[1].text[1]).toEqual({ text: '+1,240(+9.5%)', tone: 'loss' })
-    expect(plainText(lines[0].text)).toBe('영업본부 제품매출이 계획보다 +480(+1.0%) 많았습니다. 유럽 OEM 물량 조기 수주 영향입니다.')
-    expect(plainText(lines[1].text)).toBe('원재료비가 계획보다 +1,240(+9.5%) 더 들었습니다. 니켈·리튬 국제시세 상승 영향입니다. 판매관리비는 230 덜 썼지만 시점 차이입니다.')
+    expect(lines[1].text[1]).toEqual({ text: '+1,240,000(+9.5%)', tone: 'loss' })
+    expect(plainText(lines[0].text)).toBe('조직A 제품매출이 계획보다 +480,000(+1.0%) 많았습니다. 유럽 OEM 물량 조기 수주 영향입니다.')
+    expect(plainText(lines[1].text)).toBe('원재료비가 계획보다 +1,240,000(+9.5%) 더 들었습니다. 니켈·리튬 국제시세 상승 영향입니다. 판매관리비는 230,000 덜 썼지만 시점 차이입니다.')
   })
 
-  test('영업이익 증감 요인은 매출 → 초과 비용 큰 순 → 절감 → 기타 순으로 실적까지 이어진다', () => {
-    const { plan, actual, steps } = bridge()
-    expect(steps.map(({ label, value }) => `${label} ${signed(value)}`)).toEqual([
-      '제품매출 +480', '원재료비 −1,240', '외주가공비 −510', '판매관리비 +230', '기타 영업비용 −380',
+  test('영업이익 영향이 큰 계정부터 정렬하고 기여액 합계가 계획 대비 차이와 같다', () => {
+    const { plan, actual, drivers } = profitDrivers()
+    expect(drivers.map(([label, value]) => `${label} ${signed(value)}`)).toEqual([
+      '원재료비 −1,240,000', '외주가공비 −510,000', '제품매출 +480,000', '기타 영업비용 −380,000', '판매관리비 +230,000',
     ])
-    expect(steps.at(-1)?.after).toBe(actual)
+    expect(plan + drivers.reduce((sum, [, impact]) => sum + impact, 0)).toBe(actual)
     expect(plan).toBe(8400)
   })
 
@@ -61,7 +61,7 @@ describe('전사 월간 리포트 계산', () => {
     const { byCause, byOrg, byAccount } = causeTotals()
     const total = (values: Record<string, number>) => Object.values(values).reduce((sum, value) => sum + value, 0)
     expect([total(byCause), total(byOrg), total(byAccount)]).toEqual([-1420, -1420, -1420])
-    expect(byOrg['생산2본부']).toBe(-850)
+    expect(byOrg.C).toBe(-850)
     expect(rows.reduce((sum, row) => sum + row.impact, 0)).toBe(-1420)
   })
 })

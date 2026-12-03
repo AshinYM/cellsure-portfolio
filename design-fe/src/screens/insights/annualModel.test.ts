@@ -31,19 +31,20 @@ const insights = (accounts: AnnualInsightAccount[], withAdvice = true): AnnualIn
 describe('차년도 계획 제안', () => {
   test('합성 예시는 시안 숫자 그대로 합계와 차이를 낸다', () => {
     const [repair, marketing] = demoCases
-    expect(totals(repair)).toEqual({ plan: 2058, baseline: 3156, diff: -1098, rate: expect.closeTo(-34.79, 2) })
+    expect(totals(repair)).toEqual({ plan: 2058000, baseline: 3156000, diff: -1098000, rate: expect.closeTo(-34.79, 2) })
     expect(repair.flags.map(({ text }) => text)).toEqual(['상습 비용 초과 · 12개월 중 12개월', '제출 계획이 참고 범위 아래 · 12개월'])
     expect(marketing.flags[1]).toEqual({ text: '2027년 계획도 12월 쏠림 · 2.2배', info: true })
   })
 
-  test('원장 응답은 마지막 12개월 실적과 차년도 제출·기준선을 백만원으로 바꾼다', () => {
+  test('원장 응답의 최근 12개월 실적과 차년도 제출·기준선을 천원으로 유지한다', () => {
     const [item] = fromInsights(insights([account()]))
     expect(item.actual).toHaveLength(12)
-    expect(item.actual[0]).toBe(250)
-    expect([item.actualYear, item.planYear]).toEqual([2026, 2027])
-    expect(item.submitted[0]).toBe(170)
-    expect([item.baseline?.[0], item.low?.[0], item.high?.[0]]).toEqual([263, 229, 297])
-    expect(totals(item)).toEqual({ plan: 2040, baseline: 3156, diff: -1116, rate: expect.closeTo(-35.36, 2) })
+    expect(item.actual[0]).toBe(250000)
+    expect(item.actualMonths).toEqual(months(2026))
+    expect(item.planYear).toBe(2027)
+    expect(item.submitted[0]).toBe(170000)
+    expect([item.baseline?.[0], item.low?.[0], item.high?.[0]]).toEqual([263000, 229000, 297000])
+    expect(totals(item)).toEqual({ plan: 2040000, baseline: 3156000, diff: -1116000, rate: expect.closeTo(-35.36, 2) })
   })
 
   test('실적 초과와 참고 범위 밖 제출 계획을 세어 배지와 제목을 만든다', () => {
@@ -66,7 +67,7 @@ describe('차년도 계획 제안', () => {
   test('반복 원인이 없으면 숫자로 제안 문장을 만들고, 기준선이 없으면 이유를 적는다', () => {
     const [item] = fromInsights(insights([account({ baseline: null, baseline_status: 'HISTORY_UNALIGNED', submitted_versions: [] })], false))
     expect(item.label).toBe('상습 계획 초과')
-    expect(item.advice).toBe('2026년 12개월 중 12개월 실적이 계획을 넘었습니다.')
+    expect(item.advice).toBe('비교 가능한 최근 12개월 중 12개월 실적이 계획을 넘었습니다.')
     expect(item.baseline).toBeNull()
     expect(totals(item).baseline).toBeNull()
     expect(methodText(item)).toBe('차년도 1월과 이어지는 직전 12월 확정 실적이 필요합니다.')
