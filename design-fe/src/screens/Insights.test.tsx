@@ -27,7 +27,7 @@ test('경영기획은 CellSure 주 메뉴에서 인사이트를 열고 상단에
   fireEvent.click(within(menu).getByRole('link', { name: '차년도 계획 제안' }))
   expect(screen.getByTestId('location').textContent).toBe('/insights?view=annual')
   await showAnnualDemo()
-  expect(await screen.findByRole('heading', { name: '경상 유지보수 기준선 상향 검토' })).toBeTruthy()
+  expect(await screen.findByRole('table', { name: '차년도 계획 검토 목록' })).toBeTruthy()
 })
 
 test('조직 담당자의 주 메뉴와 직접 주소에서 인사이트 전사 수치를 숨긴다', async () => {
@@ -199,28 +199,29 @@ test('대화형 QnA는 기존 Agent 질문 API를 사용한다', async () => {
   expect(screen.queryByText('합성 데이터 · 2026년 10월')).toBeNull()
 })
 
-test('차년도 합성 예시는 계정을 바꾸면 합계·배지·근거와 기준선 산출 방식을 함께 바꾼다', async () => {
+test('차년도 합성 예시는 검토 목록에서 계정을 선택하면 비교와 근거를 함께 바꾼다', async () => {
   renderApp('/insights?view=annual')
   await showAnnualDemo()
-  expect(screen.getByText('합성 데이터 · 2026년 12월 마감 · 2027년 계획 검토')).toBeTruthy()
-  const cases = within(screen.getByRole('group', { name: '검토할 계정' }))
-  expect(cases.getByRole('combobox', { name: '조직' })).toHaveProperty('value', '생산1본부')
-  expect(cases.getByRole('combobox', { name: '계정' })).toHaveProperty('value', 'repair')
-  const summary = within(screen.getByRole('region', { name: '경상 유지보수 기준선 상향 검토' }))
+  expect(screen.getByText('합성 예시')).toBeTruthy()
+  const list = within(screen.getByRole('table', { name: '차년도 계획 검토 목록' }))
+  expect(list.getAllByRole('row')).toHaveLength(4)
+  expect(list.getByRole('button', { name: '구매실 · 원재료비' }).getAttribute('aria-pressed')).toBe('true')
+
+  fireEvent.click(list.getByRole('button', { name: '생산1본부 · 수선유지비' }))
+  const summary = within(screen.getByRole('region', { name: '생산1본부 · 수선유지비' }))
   expect(summary.getByText('2,058,000')).toBeTruthy()
   expect(summary.getByText('3,156,000')).toBeTruthy()
-  expect(summary.getByText('−1,098,000')).toBeTruthy()
   expect(summary.getByText('(−34.8%)')).toBeTruthy()
-  expect(summary.getByText('단위: 천원')).toBeTruthy()
-  expect(screen.getByRole('img', { name: '2026년 1월부터 2026년 12월까지의 확정 실적과 2027년 제출 계획' })).toBeTruthy()
-  expect(screen.getByRole('note').textContent).toContain('최근 6개월 실적의 중앙값')
+  expect(summary.getByRole('img', { name: '2026년 1월부터 2026년 12월까지의 확정 실적과 2027년 제출 계획' }).querySelector('.annual-plan-line')).toBeTruthy()
+  expect(screen.getByRole('note', { name: '기준선 산출 방식' }).textContent).toContain('최근 6개월 실적의 중앙값')
 
-  fireEvent.change(cases.getByRole('combobox', { name: '조직' }), { target: { value: '구매실' } })
-  expect(screen.getByRole('heading', { name: '분기 원재료 단가 범위 반영 검토' })).toBeTruthy()
+  fireEvent.click(list.getByRole('button', { name: '구매실 · 원재료비' }))
   expect(screen.getByRole('note').textContent).toContain('선형 기준선')
-  const cites = within(screen.getByRole('region', { name: '제안 근거' }))
-  expect(cites.getByText('탄산리튬 수입 단가가 올랐습니다.')).toBeTruthy()
-  expect(cites.getByText('2026-07 · 구매실 · 원재료비')).toBeTruthy()
+  const checks = within(screen.getByRole('region', { name: '경영기획이 확인할 사항' }))
+  expect(checks.getByText('제출안의 단가·물량 가정과 산정 근거를 확인하세요.')).toBeTruthy()
+  expect(checks.getByText('반복 3개월')).toBeTruthy()
+  expect(checks.getByText('탄산리튬 수입 단가가 올랐습니다.')).toBeTruthy()
+  expect(checks.getByText('2026년 7월')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('link', { name: '리포트 초안 열기' }))
   expect(await screen.findByRole('combobox', { name: '리포트 종류' })).toHaveProperty('value', 'ANNUAL')
@@ -250,46 +251,52 @@ test('연간 원장 조회가 기본이고 반복 원인·제안·근거와 기�
   }
   const read = vi.spyOn(api, 'annualInsights').mockResolvedValue(result)
   renderApp('/insights?view=annual')
-  expect(await screen.findByRole('combobox', { name: '계정' })).toBeTruthy()
-  expect(screen.getByText('캠페인 집행 증가')).toBeTruthy()
+  const list = within(await screen.findByRole('table', { name: '차년도 계획 검토 목록' }))
+  expect(list.getByText('검토 중')).toBeTruthy()
+  expect(list.getByText('12 / 12개월')).toBeTruthy()
+  expect(list.getByText('−600,000')).toBeTruthy()
   expect(read).toHaveBeenCalledOnce()
-  expect(screen.getByText('원장 데이터')).toBeTruthy()
-  const summary = within(screen.getByRole('region', { name: '기준선 대비 계획 과소 검토' }))
+  const summary = within(screen.getByRole('region', { name: '조직A · 광고선전비' }))
   expect(summary.getByText('1,200,000')).toBeTruthy()
   expect(summary.getByText('1,800,000')).toBeTruthy()
-  expect(summary.getByText('−600,000')).toBeTruthy()
-  expect(summary.getByText('상습 계획 초과 · 11개월 중 11개월')).toBeTruthy()
-  expect(summary.getByText('제출 계획이 참고 범위 아래 · 12개월')).toBeTruthy()
-  expect(summary.getByText('검토 중인 제출본 포함')).toBeTruthy()
-  expect(summary.getByText('편성 근거를 확인하세요.')).toBeTruthy()
-  expect(screen.getByText('캠페인 예산을 앞당겨 집행했습니다.')).toBeTruthy()
-  expect(screen.getByRole('note').textContent).toContain('선형 기준선')
+  const departures = within(summary.getByRole('table', { name: '주요 이탈 월' }))
+  expect(departures.getAllByRole('row')).toHaveLength(4)
+  expect(departures.getAllByText('참고 범위 하회')).toHaveLength(3)
+  fireEvent.click(summary.getByRole('button', { name: '이탈 월 12개 모두 보기' }))
+  expect(departures.getAllByRole('row')).toHaveLength(13)
+  const checks = within(screen.getByRole('region', { name: '경영기획이 확인할 사항' }))
+  expect(checks.getByText(/비교 가능한 11개월 중 11개월/)).toBeTruthy()
+  expect(checks.getByText('편성 근거를 확인하세요.')).toBeTruthy()
+  expect(checks.getByText('반복 2개월')).toBeTruthy()
+  expect(checks.getByText('캠페인 예산을 앞당겨 집행했습니다.')).toBeTruthy()
 })
 
-test('차년도 검토 항목이 150개여도 선택 상자 두 개만 표시하고 조직별 계정을 고른다', async () => {
+test('차년도 검토 항목이 많으면 처음 5개만 보여주고 전체 목록을 조직별로 탐색한다', async () => {
   vi.spyOn(api, 'annualInsights').mockResolvedValue({
     start_month: '2026-01', end_month: '2026-12', plan_year: 2027,
     accounts: Array.from({ length: 150 }, (_, index) => ({
       org_id: `org-${Math.floor(index / 30)}`, org_name: `조직${Math.floor(index / 30) + 1}`,
       account_code: String(index % 30), account_name: `계정${index % 30 + 1}`,
       history: [{ month: '2026-12', plan: '100', actual: '120' }], submitted: [], submitted_versions: [],
-      baseline: null, baseline_status: 'HISTORY_INCOMPLETE' as const,
+      baseline: null, baseline_status: 'PLAN_INCOMPLETE' as const,
     })),
     analysis: { recurring_causes: [], advice_items: [], citations: [], next_year_calendar: { summary_note: '' } },
   })
   renderApp('/insights?view=annual')
-  const choices = within(await screen.findByRole('group', { name: '검토할 계정' }))
-  expect(choices.getAllByRole('combobox')).toHaveLength(2)
-  expect(choices.queryAllByRole('button')).toHaveLength(0)
-  const org = choices.getByRole('combobox', { name: '조직' })
-  const account = choices.getByRole('combobox', { name: '계정' })
-  expect(within(org).getAllByRole('option')).toHaveLength(5)
-  expect(within(account).getAllByRole('option')).toHaveLength(30)
-  fireEvent.change(account, { target: { value: within(account).getByRole('option', { name: '계정30' }).getAttribute('value') } })
-  expect(screen.getByRole('region', { name: '차년도 계획 검토' }).textContent).toContain('조직1 · 계정30')
-  fireEvent.change(org, { target: { value: '조직5' } })
-  expect(screen.getByRole('region', { name: '차년도 계획 검토' }).textContent).toContain('조직5 · 계정1')
-  expect(within(account).getAllByRole('option')).toHaveLength(30)
+  const list = within(await screen.findByRole('table', { name: '차년도 계획 검토 목록' }))
+  expect(list.getAllByRole('row')).toHaveLength(6)
+  expect(list.getAllByText('계획 제출 미완료')).toHaveLength(5)
+  expect(list.getAllByText('미제출')).toHaveLength(5)
+  fireEvent.click(screen.getByRole('button', { name: '전체 150개 보기' }))
+  expect(list.getAllByRole('row')).toHaveLength(11)
+  fireEvent.click(screen.getByRole('button', { name: '다음' }))
+  expect(list.getByRole('button', { name: '조직1 · 계정11' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox', { name: '조직' }), { target: { value: 'org-4' } })
+  const selected = list.getByRole('button', { name: '조직5 · 계정6' })
+  fireEvent.click(selected)
+  expect(selected.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('region', { name: '조직5 · 계정6' })).toBeTruthy()
+  expect(list.queryByRole('button', { name: /조직1/ })).toBeNull()
 })
 
 test('차년도 차트는 두 해에 걸친 실제 연월과 미집계 구간을 표시한다', async () => {
@@ -309,8 +316,8 @@ test('차년도 차트는 두 해에 걸친 실제 연월과 미집계 구간을
     analysis: { recurring_causes: [], advice_items: [], citations: [], next_year_calendar: { summary_note: '' } },
   })
   renderApp('/insights?view=annual')
-  expect(await screen.findByText('실적과 제출 계획에서 눈에 띄는 차이가 없습니다.')).toBeTruthy()
-  expect(screen.getAllByText('—')).toHaveLength(3)
+  expect(await screen.findByText('확정 실적 이력 부족')).toBeTruthy()
+  expect(screen.queryByRole('table', { name: '주요 이탈 월' })).toBeNull()
   expect(screen.getByRole('note').textContent).toContain('최소 6개월 연속')
   const chart = screen.getByRole('img', { name: '2025년 11월부터 2026년 10월까지의 확정 실적과 2027년 제출 계획' })
   const chartLabels = within(chart)
@@ -320,7 +327,7 @@ test('차년도 차트는 두 해에 걸친 실제 연월과 미집계 구간을
   expect(chartLabels.queryByText(/2026년 9월 확정 실적/)).toBeNull()
   expect(chart.querySelectorAll('.annual-actual')).toHaveLength(1)
   expect(chart.querySelectorAll('.annual-actual-point')).toHaveLength(3)
-  expect(screen.getByText('이 계정에 연결된 소명 근거가 없습니다.')).toBeTruthy()
+  expect(screen.getByText('승인 소명에서 확인된 반복 원인이 없습니다.')).toBeTruthy()
 })
 
 test('원장 조회가 비면 별도 합성 보기를 열기 전까지 예시 수치를 섞지 않는다', async () => {
@@ -330,6 +337,6 @@ test('원장 조회가 비면 별도 합성 보기를 열기 전까지 예시 �
   })
   renderApp('/insights?view=annual')
   expect(await screen.findByText('조회 가능한 실적과 제출 계획이 없습니다')).toBeTruthy()
-  expect(screen.queryByText('합성 데이터 · 2026년 12월 마감 · 2027년 계획 검토')).toBeNull()
+  expect(screen.queryByText('합성 예시')).toBeNull()
   expect(screen.queryByRole('button', { name: '구매실 · 원재료비' })).toBeNull()
 })
