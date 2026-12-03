@@ -55,6 +55,19 @@ BUDGET_ERRORS = ("budget_exceeded", "pricing_not_configured", "request_exceeds_t
 LOG_PATH = Path(os.environ.get("AX_GATEWAY_LOG", Path(__file__).resolve().parent.parent / "var" / "gateway.jsonl"))
 
 
+def upstream_error(status, response):
+    """외부 모델이 거절한 이유를 로그에 남긴다(QA A-1, 12/4: 리포트 초안 400의 원인을 볼 수 없었다).
+    code·type·param과 메시지 앞 200자만 남긴다. 성공이면 None"""
+    if status == 200 or not isinstance(response, dict):
+        return None
+    error = response.get("error")
+    if not isinstance(error, dict):
+        return f"upstream_{status}"
+    parts = [str(error.get(k)) for k in ("code", "type", "param") if error.get(k)]
+    message = str(error.get("message") or "")[:200]
+    return " | ".join(parts + ([message] if message else [])) or f"upstream_{status}"
+
+
 def quote_tool_data(messages):
     if not any(isinstance(m, dict) and m.get("role") == "tool" for m in messages):
         return messages
@@ -212,7 +225,8 @@ class Gateway:
             return self._error(status, code, message, client, data_class, headers)
         status, response = result
         usage = response.get("usage") or {}
-        self._log(client, data_class, upstream, status, started, usage, masked=session and session.count)
+        self._log(client, data_class, upstream, status, started, usage, upstream_error(status, response),
+                  masked=session and session.count)
         if status == 200:
             if session:
                 response = session.unmask_response(response)   # Agent는 진짜 이름을 받는다

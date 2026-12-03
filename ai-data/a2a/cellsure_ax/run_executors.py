@@ -322,9 +322,29 @@ def _fill_carried(args, carried):
     args["basis"] = kept + [{"item": b["item"], "quote": b["quote"], "account": b["account"]} for b in carried]
 
 
+# 소명은 검토 대기 버전에만 붙는다(mcp_server의 VERSION_NOT_PENDING). 전에는 모델을 다 돌린 뒤 "제안 미생성"만 남아
+# 담당자가 이유를 몰랐다(QA A-3, 12/4: 반려된 v7에 고쳐 쓰기 4번이 모두 제안 0건)
+NOT_PENDING_MESSAGES = {
+    "REJECTED": "반려된 버전에는 소명을 제안할 수 없습니다. 반려 사유를 반영한 파일을 다시 올린 뒤 새 버전에서 요청해 주세요.",
+    "APPROVED": "승인된 버전에는 소명을 고칠 수 없습니다. 고쳐야 하면 승인 철회 뒤 파일을 다시 올려 주세요.",
+    "SUPERSEDED": "다른 버전으로 대체된 버전입니다. 최신 검토 대기 버전에서 요청해 주세요.",
+}
+
+
+def _require_pending(user, version):
+    try:
+        status = ax_tools.get_gaps(mcp_server.CellSureApi(user), version)["status"]
+    except (ApiError, OSError, KeyError):
+        return   # 못 읽으면 예전처럼 진행하고 제안 도구 검사에 맡긴다
+    if status != "PENDING_REVIEW":
+        raise RunRejected("VERSION_NOT_PENDING", NOT_PENDING_MESSAGES.get(
+            status, f"이 버전은 {status} 상태라 소명을 받을 수 없습니다. 검토 대기 버전에서 요청해 주세요."))
+
+
 async def _draft(run, history, revise):
     kind = "REVISE_REASON" if revise else "DRAFT_REASON"
     version, user = _need(run, "document_version_id", kind), str(run["requester_app_user_id"])
+    await asyncio.to_thread(_require_pending, user, version)
     verb = "이미 쓴 소명을 수정" if revise else "소명 초안을 작성"
     question = f"버전 {version}의 {verb}해 달라는 요청이다.\n담당자 요청: {run['message']}{_history_block(history)}"
     written = await asyncio.to_thread(_written_reasons, user, version)
