@@ -13,13 +13,13 @@
 .inbox-msg-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
 .inbox-msg-head b { color: var(--color-text-primary); font-size: var(--cellsure-font-size-base); }
 .inbox-bubble { margin: 0; padding: 10px var(--spacing-3); border: var(--border-width) solid var(--color-border); border-radius: var(--cellsure-radius-small) var(--radius-container) var(--radius-container) var(--radius-container); background: var(--color-background-card); font-size: var(--cellsure-font-size-base); text-wrap: pretty; }
-.inbox-msg.unread .inbox-bubble { border-left: 3px solid var(--color-accent); font-weight: var(--font-weight-semibold); }
+.inbox-msg.unread .inbox-bubble { font-weight: var(--font-weight-semibold); }
 .inbox-msg .btn { justify-self: start; }
 dialog.dialog.inbox-prompt-dialog { width: min(540px, calc(100vw - 32px)); border-top: 3px solid var(--color-accent); }
 .inbox-prompt-lead { margin: 0 0 var(--spacing-3); font-size: var(--cellsure-font-size-base); color: var(--cellsure-color-text-emphasis); text-wrap: pretty; }
 .inbox-prompt { display: grid; gap: 10px; margin: 0 0 10px; padding: 0; list-style: none; }
-.inbox-prompt li { display: grid; gap: var(--spacing-2); padding: var(--spacing-3) 14px; border: var(--border-width) solid var(--color-border); border-left: 3px solid var(--color-accent); border-radius: var(--radius-element); background: var(--cellsure-color-background-subtle); }
-.inbox-prompt li[data-kind='REJECTED'] { border-left-color: var(--cellsure-color-gap); }
+.inbox-prompt li { display: grid; gap: var(--spacing-2); padding: var(--spacing-3) 14px; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--cellsure-color-background-subtle); }
+.inbox-prompt li[data-kind='REJECTED'] { background: var(--cellsure-color-background-gap); }
 .inbox-prompt-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1-5) var(--spacing-2); }
 .inbox-prompt-sender { font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); }
 .inbox-prompt time { margin-left: auto; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }

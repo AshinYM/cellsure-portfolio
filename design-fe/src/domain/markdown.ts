@@ -19,7 +19,7 @@ const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/
 const TABLE_ROW = /^\s*\|.*\|\s*$/
 const TABLE_DIVIDER = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/
 /** 숫자 칸: 부호·증감 표시(△▲▼)·천 단위 쉼표·소수·%·금액 단위. 값은 읽기만 한다. */
-const NUMERIC_CELL = /^[-+△▲▼]?\s*[\d,]+(?:\.\d+)?\s*(?:%|%p|원|천원|백만원|억원|조원|건|개)?$/
+const NUMERIC_CELL = /^[-+−△▲▼]?\s*[\d,]+(?:\.\d+)?\s*(?:%|%p|원|천원|백만원|억원|조원|건|개)?$/
 
 export function parseInline(text: string): Inline[] {
   const parts: Inline[] = []

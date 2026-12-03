@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Empty, Field } from '../../components/ui'
-import { formatMonthLong } from '../../domain/format'
+import { formatMonthLong, NEGATIVE_SIGN } from '../../domain/format'
 import { AnnualChart } from './AnnualChart'
 import { baselineLabel, methodText, rankForReview, submissionLabel, type AnnualCase, type AnnualReviewRow } from './annualModel'
 import { Panel, thousands, Unit } from './ui'
@@ -97,7 +97,7 @@ function Comparison({ row }: { row: AnnualReviewRow }) {
             <div><dt>제출 계획 합계</dt><dd>{shownAmount(amounts.plan)}</dd></div>
             <div><dt>기준선 합계</dt><dd>{shownAmount(amounts.baseline)}</dd></div>
             <div><dt>계획 − 기준선</dt><dd>{amounts.diff === null ? '—' : thousands(amounts.diff)}
-              {amounts.rate !== null && <small> {amounts.rate === 0 ? '(0.0%)' : `(${amounts.rate < 0 ? '−' : '+'}${Math.abs(amounts.rate).toFixed(1)}%)`}</small>}
+              {amounts.rate !== null && <small> {amounts.rate === 0 ? '(0.0%)' : `(${amounts.rate < 0 ? NEGATIVE_SIGN : '+'}${Math.abs(amounts.rate).toFixed(1)}%)`}</small>}
             </dd></div>
           </dl>
           <div className="annual-legend">

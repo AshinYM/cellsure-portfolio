@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import { amountDifference, formatAmount, formatDelta, formatMonthLong } from '../../domain/format'
+import { amountDifference, formatAmount, formatDelta, formatMonthLong, NEGATIVE_SIGN } from '../../domain/format'
 import { Metrics, Panel } from './ui'
 import type { AnnualInsightAccount } from '../../api/annualInsights'
 import './annualForecast.css'
@@ -162,7 +162,7 @@ function planGapRate(difference: string, baseline: string | null) {
   const denominator = base < 0n ? -base : base
   const magnitude = gap < 0n ? -gap : gap
   const tenths = (magnitude * 1000n + denominator / 2n) / denominator
-  const sign = tenths === 0n ? '' : gap < 0n ? '−' : '+'
+  const sign = tenths === 0n ? '' : gap < 0n ? NEGATIVE_SIGN : '+'
   return ` (${sign}${tenths / 10n}.${tenths % 10n}%)`
 }
 

@@ -75,7 +75,7 @@ test('전사 집계는 값 유형이 있는 응답에서 승인 추정과 월별
     const row = (await screen.findByRole('rowheader', { name: '계정별 승인 추정' })).closest('tr')!
     expect(within(row).getByText('110')).toBeTruthy()
     const adjustment = screen.getByRole('rowheader', { name: '전사 조정' }).closest('tr')!
-    expect(within(adjustment).getByText('(25)')).toBeTruthy()
+    expect(within(adjustment).getByText('△25')).toBeTruthy()
   } finally {
     response.mockRestore()
   }
@@ -174,6 +174,6 @@ test('조직별 시나리오 차이는 과거 계정의 큰 십진 금액과 한
   expect(table.getAllByRole('columnheader', { name: '2026-04' })).toHaveLength(1)
   const row = within(table.getByRole('rowheader', { name: 'ORG-A' }).closest('tr')!)
   expect(row.getAllByRole('cell').slice(2).map((cell) => cell.textContent)).toEqual([
-    '9,007,199,254,740,992.1', '9,007,199,254,740,992.3', '+0.2', '12', '—', '−12',
+    '9,007,199,254,740,992.1', '9,007,199,254,740,992.3', '+0.2', '12', '—', '△12',
   ])
 })

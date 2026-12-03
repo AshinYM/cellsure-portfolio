@@ -39,8 +39,7 @@
 .upload-section { display: grid; gap: var(--spacing-3); min-width: 0; }
 .upload-section + .upload-section { padding-top: var(--spacing-5); border-top: var(--border-width) solid var(--color-border); }
 .upload-section-head { display: flex; align-items: baseline; gap: var(--spacing-2); }
-.upload-section-head h2 { display: flex; align-items: center; gap: var(--spacing-2); margin: 0; font-size: var(--cellsure-font-size-lg); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
-.upload-section-head h2::before { content: ''; flex: none; width: 5px; height: 18px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
+.upload-section-head h2 { margin: 0; font-size: var(--cellsure-font-size-lg); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
 .upload-section-head .muted { font-size: var(--cellsure-font-size-sm); }
 .upload-section .field { margin: 0; }
 .upload-section > .hint, .upload-section .hint.muted { margin: 0; }

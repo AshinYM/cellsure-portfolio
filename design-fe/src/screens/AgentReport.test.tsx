@@ -89,7 +89,7 @@ test('PDF 저장은 원장 자료까지 표시한 동일한 문서를 인쇄 창
 
   const table = await screen.findByRole('table', { name: /월별 영업이익 계획과 실적/ })
   expect(within(table).getByText('1,000.5')).toBeTruthy()
-  expect(within(table).getByText('−80.3')).toBeTruthy()
+  expect(within(table).getByText('△80.3')).toBeTruthy()
   expect(within(table).queryByText('2026년 12월')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'PDF 저장' }))
 
@@ -178,7 +178,7 @@ test('연간 리포트는 차년도 계획 조회값을 차트 클릭 없이 월
   expect(annual).toHaveBeenCalledWith(CYCLE_ID)
   expect(within(doc).getByRole('img', { name: /조직 A 원재료비 월별 추세/ })).toBeTruthy()
   expect(within(doc).queryByRole('button', { name: /2027년 1월 제출 계획/ })).toBeNull()
-  expect(within(table).getByText('−20.3')).toBeTruthy()
+  expect(within(table).getByText('△20.3')).toBeTruthy()
   expect(within(table).getByText('하회')).toBeTruthy()
   expect(within(doc).getByText(/검토 중인 제출본이 포함/)).toBeTruthy()
 })
