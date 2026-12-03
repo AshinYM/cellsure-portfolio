@@ -162,7 +162,7 @@ function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettin
 export function Settings() {
   const cycle = useCurrentCycle()
   return (
-    <Page title="전사 설정" purpose="전사 모든 조직에 적용되는 갭 판단 기준과 소명 요청(Ping) 수신자·리마인드 일정을 설정합니다.">
+    <Page title="설정" purpose="전사 모든 조직에 적용되는 갭 판단 기준과 소명 요청(Ping) 수신자·리마인드 일정을 설정합니다.">
       {cycle ? <CycleSettings cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}
     </Page>
   )
