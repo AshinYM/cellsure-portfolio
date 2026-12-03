@@ -18,6 +18,8 @@ public enum ErrorCode {
     DECISION_REQUIRED(HttpStatus.CONFLICT, "아직 정해지지 않은 업무 규칙이 필요합니다."),
     /** 검토 요청에 기준 초과 갭의 소명이 빠졌다(FR-M3-19). 누락 갭 ID는 error.details에 있다. */
     REASON_INCOMPLETE(HttpStatus.CONFLICT, "기준 초과 갭의 소명이 누락되었습니다."),
+    /** 유사 소명 검색(RAG, 12/4)에 쓸 pgvector 확장이 DB에 없다. 호출 쪽(AX)은 키워드 검색으로 대신한다. */
+    VECTOR_SEARCH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "벡터 검색을 쓸 수 없습니다. 키워드 검색으로 대신하세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "내부 오류가 발생했습니다.");
 
     private final HttpStatus status;

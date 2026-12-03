@@ -33,7 +33,7 @@ import com.g1_3.cellsure.global.error.ErrorCode;
 
 /**
  * Ping 수신자·리마인드 설정·변경 이력 조회(API-NT-02, FR-M3-04).
- * - memberships: 회차 대상 원장 조직들의 배정(책임 정·부, Ping 수신 여부)
+ * - memberships: 회차 대상 원장 조직들의 활성 배정(책임 정·부, Ping 수신 여부). 해제된 배정은 빼고 이력에만 남긴다
  * - policy: 회차 정책. 리마인드 일수는 gap_policy_ping_rules에 있다
  * - audit_events: 그 배정 사용자들의 배정 변경 기록(Ping 수신 여부는 API-AUTH-05로 바뀐다)과
  *   갭 기준·Ping 설정 저장 기록(회차와 관계없이 전부, UI-15 (D) 변경 이력, QA #9)
@@ -49,7 +49,7 @@ public class PingSettingsService {
     /** 감사 사건 코드는 확정 enum 아님 TBD(D-04) */
     static final String AUDIT_PING_SETTINGS_UPDATED = "PING_SETTINGS_UPDATED";
     static final String AUDIT_CYCLE_TARGET_TYPE = "COLLECTION_CYCLE";
-    /** 설정 화면 변경 이력에 함께 보일 저장 기록. Ping 저장도 Ping 규칙 개정이라 GAP_POLICY_REVISED가 같이 남는다 */
+    /** 설정 화면 변경 이력에 함께 보일 저장 기록. 갭 기준 저장은 GAP_POLICY_REVISED, Ping 저장은 PING_SETTINGS_UPDATED만 남는다 */
     static final List<String> SETTINGS_AUDIT_ACTIONS = List.of(GapPolicyService.AUDIT_REVISED,
             AUDIT_PING_SETTINGS_UPDATED);
 
@@ -166,6 +166,8 @@ public class PingSettingsService {
         List<AuditEventResponse> audits = Stream.concat(assignments.stream(),
                         auditEventRepository.findByActionInOrderByIdAsc(SETTINGS_AUDIT_ACTIONS).stream())
                 .map(AuditEventResponse::from).toList();
-        return new PingSettingsResponse(members.stream().map(MembershipResponse::from).toList(), policy, audits);
+        // 수신자 목록은 지금 배정된 정·부만(서버 QA #10). 해제된 배정의 변경 이력은 위 audits에 남는다.
+        return new PingSettingsResponse(members.stream().filter(OrganizationMember::isActive)
+                .map(MembershipResponse::from).toList(), policy, audits);
     }
 }
