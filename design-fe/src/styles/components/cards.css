@@ -30,3 +30,44 @@
 .card-more { display: inline-flex; align-items: center; height: 26px; padding: 0 var(--spacing-2-5, 10px); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-inner); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; }
 .card-more:hover { border-color: var(--color-border-emphasized); color: var(--color-text-primary); }
 .chart-card-legend { justify-content: flex-end; margin-top: var(--spacing-3); }
+
+/* 기존 요약 지표 띠(.stats)를 숫자 카드 줄로(2단계, 12/3). 강조(brand)는 채운 녹색 카드, 갭은 주황 숫자. */
+.stats { gap: var(--spacing-4); border: 0; border-radius: 0; background: none; overflow: visible; }
+.stats .stat { position: relative; min-height: 132px; padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
+.stats .stat-label { font-size: var(--cellsure-font-size-base); color: var(--cellsure-color-text-emphasis); }
+.stats .stat-value { color: var(--color-text-accent); font-size: clamp(var(--cellsure-font-size-2xl), 14cqi, 36px); }
+.stats .stat-note { padding-right: 52px; }
+.stat-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.5; pointer-events: none; }
+.stats .stat[data-tone='gap'] .stat-value { color: var(--cellsure-color-text-gap); }
+.stats .stat[data-tone='brand'] { border-color: transparent; background: var(--color-accent); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--color-accent) 80%, transparent); }
+.stats .stat[data-tone='brand'] :is(.stat-label, .stat-value, .stat-value span, .stat-note, .stat-icon) { color: var(--color-on-accent); }
+.stats .stat[data-tone='brand'] .stat-icon { opacity: 0.8; }
+.finance-overview .stats .stat { padding: var(--spacing-5); gap: var(--spacing-1-5); }
+
+/* 업무 홈 섹션과 제출 검토 타일 */
+.home-section { padding: var(--spacing-5); border-radius: var(--radius-container); box-shadow: var(--cellsure-shadow-card); }
+.home-section-head h2 { display: flex; align-items: center; gap: var(--spacing-2); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
+.home-section-head h2::before { content: ''; flex: none; width: 6px; height: 20px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
+.submission-links { gap: var(--spacing-4); }
+.submission-links a { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: start; min-height: 118px; padding: var(--spacing-4) var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); color: var(--cellsure-color-text-emphasis); font-weight: var(--font-weight-semibold); text-decoration: none; transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard); }
+.submission-links a > span:first-child { grid-column: 1; grid-row: 1; }
+.submission-links a > svg { grid-column: 2; grid-row: 1; color: var(--color-text-secondary); }
+.submission-links strong { grid-column: 1; grid-row: 2; align-self: end; font-size: 32px; font-weight: var(--font-weight-bold); line-height: 1.1; letter-spacing: -0.03em; }
+.submission-links .submission-link-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.5; }
+.submission-links a:hover { transform: translateY(-2px); background: var(--color-background-card); box-shadow: var(--shadow-med); }
+.submission-links a[data-hot] { border-color: transparent; background: var(--color-accent); color: var(--color-on-accent); }
+.submission-links a[data-hot] :is(strong, svg, .submission-link-icon) { color: var(--color-on-accent); opacity: 1; }
+.submission-links a[data-hot]:hover { background: var(--color-accent); }
+
+/* 제출 현황의 좁히기 도구를 검색 카드로 */
+.filters.filter-card { align-items: end; gap: var(--spacing-3) var(--spacing-4); padding: var(--spacing-4) var(--spacing-5); }
+.filters.filter-card label { font-size: var(--cellsure-font-size-sm); }
+.filters.filter-card select, .filters.filter-card input { min-width: 0; }
+.submission-table { box-shadow: var(--cellsure-shadow-card); }
+
+/* 업무 홈 검색 카드: 이름은 위, 고르는 칸은 아래로 맞춘다 */
+.filter-card .amount-period { display: grid; gap: var(--spacing-2); margin: 0; }
+.filter-card .amount-period label { display: grid; gap: var(--spacing-2); font-size: var(--cellsure-font-size-base); color: var(--color-text-primary); }
+.filter-card .month-controls { display: flex; align-items: center; gap: var(--spacing-1-5); }
+.filter-card .month-controls select { min-width: 180px; }
+.filter-card > label.amount-period { display: grid; }

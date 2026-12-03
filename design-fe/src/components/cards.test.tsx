@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { expect, test } from 'vitest'
 import { ChartCard, FilterCard, StatCards, TableCard } from './cards'
+import { Stat, Stats } from './viz'
 
 const wrap = (node: React.ReactNode) => render(<MemoryRouter>{node}</MemoryRouter>)
 
@@ -54,4 +55,12 @@ test('차트 카드는 제목과 보조 설명, 범례를 둔다', () => {
   expect(card.textContent).toContain('2026년 11월 회차')
   expect(within(card).getByRole('list', { name: '범례' }).textContent).toBe('승인검토 대기')
   expect(within(card).getByRole('img', { name: '막대' })).toBeTruthy()
+})
+
+test('요약 지표 카드의 선 아이콘은 장식이라 낭독기에 읽히지 않는다', () => {
+  render(<Stats><Stat icon="check" label="내 차례" value={2} unit="건" tone="brand" /></Stats>)
+  const card = screen.getByRole('group', { name: '내 차례' })
+  expect(card.querySelector('.stat-icon svg')?.getAttribute('aria-hidden')).toBe('true')
+  expect(card.getAttribute('data-tone')).toBe('brand')
+  expect(card.textContent).toBe('내 차례2건')
 })

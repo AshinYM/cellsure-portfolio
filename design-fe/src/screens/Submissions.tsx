@@ -142,7 +142,7 @@ function Filters({ rows, filter, onChange, isPlanning }: FilterProps) {
   if (!isPlanning && rows.length <= 1) return null
   const set = (key: keyof Filter) => (event: { target: { value: string } }) => onChange({ ...filter, [key]: event.target.value })
   return (
-    <div className="filters">
+    <div className="filters filter-card" role="search" aria-label="제출 대상 좁히기">
       <StatusTabs rows={rows} filter={filter} onChange={onChange} isPlanning={isPlanning} />
       {isPlanning && (
         <label className="grow">조직
@@ -359,8 +359,9 @@ function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
   return (
     <div className="submission-summary">
       <Stats>
-        <Stat label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={actionNote} />
+        <Stat icon="check" label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={actionNote} />
         <Stat
+          icon="submissions"
           label="전체 업무 단계"
           value={`${submitted}/${rows.length}`}
           unit="건 제출"
