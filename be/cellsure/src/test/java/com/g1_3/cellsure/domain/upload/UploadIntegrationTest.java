@@ -258,18 +258,18 @@ class UploadIntegrationTest {
     }
 
     /**
-     * OpEx '26년 실적 블록 한 줄(T01·B100, 9월 값 amount)과 매출 한 줄. actualThrough월까지 실적.
+     * OpEx '99년 실적 블록 한 줄(T01·B100, 9월 값 amount)과 매출 한 줄. actualThrough월까지 실적.
      * 기준선은 실제 흐름처럼 1월 파일(1), 월별 회신은 9월 파일(9)로 올린다. 9월까지 실적인 기준선을 승인하면
      * 월별 회신이 승인된 9월 실적을 바꾸는 셈이라 차단된다(12/3 PM).
      */
     private static byte[] workbook(int amount, int actualThrough) {
-        return TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, actualThrough))
-                .block(TestWorkbook.OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
+        return TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(YEAR, actualThrough))
+                .block(TestWorkbook.OPEX, 4, 5, "AS", "'99년 실적", "연간 추정").opexLabels()
                 .set(TestWorkbook.OPEX, "F6", "T01").set(TestWorkbook.OPEX, "J6", "B100")
                 .set(TestWorkbook.OPEX, "BB6", amount)
                 // 매출 시트도 필수 시트다(E20). 없으면 업로드가 막힌다. OpEx처럼 실적 블록으로 둬야
                 // 기준선에 계획 칸이 생기지 않아 "같은 값이면 갭 0건" 같은 비교 시험이 OpEx 값만으로 정해진다.
-                .block(TestWorkbook.SALES, 3, 4, "H", "'26년 실적", "연간 추정")
+                .block(TestWorkbook.SALES, 3, 4, "H", "'99년 실적", "연간 추정")
                 .set(TestWorkbook.SALES, "A5", "사업부가").set(TestWorkbook.SALES, "B5", "제품매출").set(TestWorkbook.SALES, "I5", 500)
                 .bytes();
     }

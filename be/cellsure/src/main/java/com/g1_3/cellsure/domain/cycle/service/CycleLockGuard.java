@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.domain.cycle.service;
 
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 
@@ -8,6 +9,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.g1_3.cellsure.domain.cycle.repository.CycleLockRepository;
+import com.g1_3.cellsure.domain.cycle.repository.CycleLockRepository.EarlierCycle;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 import com.g1_3.cellsure.global.error.ErrorDetail;
@@ -48,6 +50,32 @@ public class CycleLockGuard {
 
     public void requireOpenForReason(long gapReasonId) {
         requireOpen(repository.lockStatusByReason(gapReasonId));
+    }
+
+    /**
+     * 월별 회차는 1월부터 한 달씩 진행한다(12/3 PM 가드레일 1·5). 같은 계획 연도에 앞선 달 회차가 열려 있으면
+     * (예: 지난 달 승인을 철회해 다시 연 동안) 뒷달 업로드·승인·마감을 보류한다. 앞선 회차 행을 공유 잠금해
+     * 앞선 달의 재개·마감과 엇갈리지 않는다. 회차가 없으면(기준선) 막지 않는다.
+     */
+    public void requireEarlierClosed(long collectionCycleId) {
+        requireEarlierClosed(repository.lockEarlierCycles(collectionCycleId, null, null));
+    }
+
+    public void requireEarlierClosedForTarget(Long cycleTargetId) {
+        if (cycleTargetId != null) {
+            requireEarlierClosed(repository.lockEarlierCycles(null, cycleTargetId, null));
+        }
+    }
+
+    public void requireEarlierClosedForVersion(long documentVersionId) {
+        requireEarlierClosed(repository.lockEarlierCycles(null, null, documentVersionId));
+    }
+
+    private static void requireEarlierClosed(List<EarlierCycle> earlier) {
+        earlier.stream().filter(c -> !CLOSED.equals(c.status())).findFirst().ifPresent(open -> {
+            throw new BusinessException(ErrorCode.CONFLICT, "앞선 " + YearMonth.from(open.collectionMonth())
+                    + " 회차가 아직 마감되지 않았습니다. 먼저 마감해 주세요.");
+        });
     }
 
     public static BusinessException closed() {

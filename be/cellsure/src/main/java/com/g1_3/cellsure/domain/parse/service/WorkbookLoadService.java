@@ -6,10 +6,12 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.LongFunction;
 import java.util.function.Supplier;
@@ -89,14 +91,29 @@ public class WorkbookLoadService {
         private final List<NormalizedRows.Row> rows;
         private final List<ParseWarning> warnings;
         private final LongFunction<Map<String, Long>> insertSheets;
+        private final String boundarySheet;
+        private final YearMonth headerBoundary;
 
         private Prepared(long templateRevisionId, OffsetDateTime startedAt, List<NormalizedRows.Row> rows,
-                List<ParseWarning> warnings, LongFunction<Map<String, Long>> insertSheets) {
+                List<ParseWarning> warnings, LongFunction<Map<String, Long>> insertSheets, String boundarySheet,
+                YearMonth headerBoundary) {
             this.templateRevisionId = templateRevisionId;
             this.startedAt = startedAt;
             this.rows = List.copyOf(rows);
             this.warnings = List.copyOf(warnings);
             this.insertSheets = insertSheets;
+            this.boundarySheet = boundarySheet;
+            this.headerBoundary = headerBoundary;
+        }
+
+        /** 실적·추정 경계 월을 읽는 시트(첨부1 답안지). 첨부2·3은 null. */
+        public String boundarySheet() {
+            return boundarySheet;
+        }
+
+        /** 답안지 머리글에서 읽은 실적 마지막 월. 제출 때 지정한 월과 무관하다. 못 읽었거나 첨부2·3이면 비어 있다. */
+        public Optional<YearMonth> headerBoundary() {
+            return Optional.ofNullable(headerBoundary);
         }
     }
 
@@ -153,7 +170,8 @@ public class WorkbookLoadService {
         List<NormalizedRows.Row> rows = NormalizedRows.of(layout, parsed.rows(), organizationIds, warnings);
         requireNotBlocked(warnings);
         return new Prepared(templateRevisionId, startedAt, rows, warnings,
-                parseRunId -> insertSheets(parseRunId, layout, parsed));
+                parseRunId -> insertSheets(parseRunId, layout, parsed),
+                layout.boundarySheet() == null ? null : layout.boundarySheet().sheet(), parsed.headerBoundary());
     }
 
     /** 첨부2·3은 승인 흐름이 없어 조직 대조 없이 시트의 줄을 그대로 적재한다(CELL-91, FR-E1-01·04). */
@@ -169,7 +187,8 @@ public class WorkbookLoadService {
         requireTemplateSheets(read.sheets());
         return new Prepared(templateRevisionId, startedAt, read.rows(), warnings,
                 parseRunId -> read.sheets().stream().collect(Collectors.toMap(ReadSheet::name, sheet -> repository
-                        .insertVersionSheet(parseRunId, sheet.name(), sheet.order(), DETAIL, layout, sheet.display()))));
+                        .insertVersionSheet(parseRunId, sheet.name(), sheet.order(), DETAIL, layout, sheet.display()))),
+                null, null);
     }
 
     /**

@@ -79,6 +79,7 @@ public class ReviewDecisionService {
             Long actorId) {
         userQueryService.requirePlanner(actorId);
         cycleLockGuard.requireOpenForVersion(documentVersionId);
+        cycleLockGuard.requireEarlierClosedForVersion(documentVersionId);
         Ledger ledger = lockLedgerOf(documentVersionId);
         DocumentVersion version = readPendingForReview(documentVersionId, parseRunId, requestedRowVersion, actorId,
                 "승인");
