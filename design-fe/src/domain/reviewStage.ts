@@ -1,5 +1,5 @@
 import { ApiError } from '../api/client'
-import type { GapCell, ReasonView, ReviewEvent, Version } from '../api/schema'
+import type { GapCell, Lineage, ReasonView, ReviewEvent, Version } from '../api/schema'
 import { REASON_KIND, REVIEW_ACTION, WORKFLOW } from './codes'
 
 /** 검토 대기 버전의 제출 단계(기획서 M3-13·14, CELL-164). 버전 상태 코드는 늘리지 않고 판단만 한다. BE ReviewStages와 같은 규칙. */
@@ -25,6 +25,17 @@ export function reviewStage(version: Version | undefined, events: readonly Revie
   if (version.cycle_target_id == null || requested) return REVIEW_STAGE.IN_QUEUE
   if (!gapsReady) return REVIEW_STAGE.GAPS_NOT_READY
   return exceedingGaps(gaps).length === 0 ? REVIEW_STAGE.IN_QUEUE : REVIEW_STAGE.REASON_PENDING
+}
+
+/** API-RV-04의 철회 제한. 마감 여부는 철회를 막지 않는다. */
+export function revocationBlock(version: Version, approvalId: string, { ledger, versions }: Pick<Lineage, 'ledger' | 'versions'>, actorId: string): string | null {
+  if (version.app_user_id === actorId) return '본인이 올린 파일의 승인은 철회할 수 없습니다.'
+  if (version.cycle_target_id == null || approvalId === ledger.plan_review_event_id) return '계획 기준선의 승인은 철회할 수 없습니다.'
+  if (approvalId !== ledger.current_review_event_id) return '현재 반영 중인 월별 승인만 철회할 수 있습니다.'
+  if (versions.some((candidate) => candidate.ledger_id === ledger.ledger_id && candidate.document_version_workflow_status === WORKFLOW.PENDING)) {
+    return '같은 원장에 검토 대기 버전이 있어 승인을 철회할 수 없습니다.'
+  }
+  return null
 }
 
 /**

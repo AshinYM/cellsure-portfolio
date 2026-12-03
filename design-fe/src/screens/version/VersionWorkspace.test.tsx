@@ -336,16 +336,65 @@ test('반려는 사유를 적어야 하고, 승인은 철회할 수 있다', asy
   expect(screen.getByText(/소명을 보완해 검토를 재요청/)).toBeTruthy()
 })
 
-test('승인된 버전은 철회 확인 뒤 검토 대기로 돌아간다', async () => {
+test('마감된 달의 현재 승인을 철회하면 검토 대기로 돌아가고 회차가 다시 열린다', async () => {
   const server = installMockServer()
   const id = versionId(server, 'led-c', 2)
+  const approved = server.db.versions.find((version) => version.document_version_id === id)!
+  const approval = server.db.reviewEvents.find((event) => event.document_version_id === id && event.review_event_action === REVIEW_ACTION.APPROVE)!
+  server.db.cycles[0] = { ...server.db.cycles[0], collection_cycle_status: 'CLOSED' }
+  const revoke = vi.spyOn(api, 'revoke')
   renderApp(`/versions/${id}/gaps`, 'u-p2', server)
 
   fireEvent.click(await screen.findByRole('button', { name: '승인 철회' }))
-  fireEvent.click(within(screen.getByRole('dialog', { name: '승인을 철회합니다', hidden: true })).getByRole('button', { name: '승인 철회', hidden: true }))
+  const dialog = within(screen.getByRole('dialog', { name: '승인을 철회합니다', hidden: true }))
+  expect(dialog.getByText('반영 상태가 승인 전으로 돌아갑니다. 마감된 회차는 다시 열립니다.')).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button', { name: '승인 철회', hidden: true }))
 
   expect(await screen.findByText(/승인을 철회했습니다/)).toBeTruthy()
-  await waitFor(() => expect(server.db.versions.find((v) => v.document_version_id === id)?.document_version_workflow_status).toBe(WORKFLOW.PENDING))
+  expect(revoke).toHaveBeenCalledWith(id, { revoked_review_event_id: approval.review_event_id, document_version_row_version: approved.document_version_row_version })
+  expect(server.db.cycles[0].collection_cycle_status).toBe('OPEN')
+  expect(server.db.versions.find((version) => version.document_version_id === id)?.document_version_workflow_status).toBe(WORKFLOW.PENDING)
+  expect(server.db.ledgers.find((ledger) => ledger.ledger_id === approved.ledger_id)?.current_review_event_id).toBe(approval.previous_approval_review_event_id)
+})
+
+test.each([
+  ['baseline', '계획 기준선의 승인은 철회할 수 없습니다.'],
+  ['own', '본인이 올린 파일의 승인은 철회할 수 없습니다.'],
+  ['previous', '현재 반영 중인 월별 승인만 철회할 수 있습니다.'],
+  ['pending', '같은 원장에 검토 대기 버전이 있어 승인을 철회할 수 없습니다.'],
+])('승인 철회 제한 이유를 알려주고 요청을 보내지 않는다: %s', async (blockedBy, message) => {
+  const server = installMockServer()
+  const { db } = server
+  const id = versionId(server, 'led-c', blockedBy === 'baseline' ? 1 : 2)
+  if (blockedBy === 'own') db.versions = db.versions.map((version) => version.document_version_id === id ? { ...version, app_user_id: 'u-p2' } : version)
+  if (blockedBy === 'previous' || blockedBy === 'pending') {
+    const newer = addVersion(db, { ...specsOf(db, id), ledgerId: 'led-c', cycleTargetId: 'target-led-c', uploaderId: 'u-c1', fileName: '수정.xlsx', comment: '', createdAt: '2026-12-01T09:00:00+09:00' }).version
+    if (blockedBy === 'previous') addReviewEvent(db, { versionId: newer.document_version_id, action: REVIEW_ACTION.APPROVE, toStatus: WORKFLOW.APPROVED, actorId: 'u-p1', at: '2026-12-02T09:00:00+09:00' })
+  }
+  const revoke = vi.spyOn(api, 'revoke')
+  renderApp(`/versions/${id}/gaps`, 'u-p2', server)
+
+  const button = await screen.findByRole<HTMLButtonElement>('button', { name: '승인 철회' })
+
+  expect(button.disabled).toBe(true)
+  expect(screen.getByText(message)).toBeTruthy()
+  fireEvent.click(button)
+  expect(revoke).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog', { name: '승인을 철회합니다' })).toBeNull()
+})
+
+test('승인 철회에 실패하면 확인창에서 서버가 반환한 사유를 알린다', async () => {
+  const server = installMockServer()
+  const message = '다른 사람이 먼저 처리했습니다. 새로 고친 뒤 다시 확인하세요.'
+  vi.spyOn(api, 'revoke').mockRejectedValueOnce(new ApiError('CONFLICT', message, 409))
+  renderApp(`/versions/${versionId(server, 'led-c', 2)}/gaps`, 'u-p2', server)
+
+  fireEvent.click(await screen.findByRole('button', { name: '승인 철회' }))
+  const dialog = within(screen.getByRole('dialog', { name: '승인을 철회합니다', hidden: true }))
+  fireEvent.click(dialog.getByRole('button', { name: '승인 철회', hidden: true }))
+
+  expect(await dialog.findByRole('alert')).toHaveProperty('textContent', message)
+  expect(screen.queryByText(/승인을 철회했습니다/)).toBeNull()
 })
 
 test('자기가 올린 파일은 승인·반려 단추가 꺼지고 이유를 알려 준다', async () => {

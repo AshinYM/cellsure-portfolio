@@ -1,18 +1,20 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { matchPath, useInRouterContext, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Cycle, Identity, Organization, Template } from '../api/schema'
 import mascot from '../assets/mascot.png'
 import { Async, Banner, useAction } from '../components/ui'
 import { CYCLE_STATUS, label, RESPONSIBILITY, ROLE } from '../domain/codes'
+import { clearSourceFileCache } from '../screens/agent/sourceFile'
 import { useAsync } from './hooks'
+import { NAV } from './nav'
 
 export type OrgMember = { name: string; responsibility: string }
 // 책임 정을 먼저, 부를 다음에 보인다(값 이름의 알파벳 순서에 기대지 않는다).
 const rank = (responsibility: string) => (responsibility === RESPONSIBILITY.PRIMARY ? 0 : 1)
 
-type Session = {
-  identity: Identity
+type SessionData = {
   isPlanning: boolean
   organizations: Organization[]
   templates: Template[]
@@ -22,19 +24,23 @@ type Session = {
   userName: (userId: string | null | undefined) => string
   /** 조직의 책임 정·부. 사용자 목록을 볼 수 있는 경영기획에게만 채워진다 */
   orgMembers: (organizationId: string) => OrgMember[]
+}
+
+type Session = SessionData & {
+  identity: Identity
   /** 역할·배정을 바꾼 뒤 이름·책임 정·부를 다시 읽는다 */
   reload: () => void
+  /** 자기 배정은 저장 응답을 먼저 반영한다(API-AUTH-05). */
+  assignmentSaved: (identity: Identity) => void
 }
 
 const SessionContext = createContext<Session | null>(null)
 
 const hasRole = (identity: Identity) => identity.user.app_user_role === ROLE.ORG || identity.user.app_user_role === ROLE.PLANNING
 
-async function loadSession(): Promise<Omit<Session, 'reload'>> {
-  const identity = await api.me()
+async function loadSessionData(identity: Identity): Promise<SessionData> {
   const isPlanning = identity.user.app_user_role === ROLE.PLANNING
-  // 역할이 없는 계정은 /me 말고는 아무것도 부르지 않는다(자료 접근 없음, UI-01).
-  const [organizations, templates, cycles, users]: [Organization[], Template[], Cycle[], Identity[]] = !hasRole(identity) ? [[], [], [], [identity]] : await Promise.all([
+  const [organizations, templates, cycles, users] = await Promise.all([
     api.organizations(),
     api.templates(),
     api.cycles(),
@@ -45,11 +51,81 @@ async function loadSession(): Promise<Omit<Session, 'reload'>> {
   const userNames = new Map(users.map((u) => [u.user.app_user_id, u.user.app_user_display_name]))
   const members = users.flatMap((u) => u.memberships.filter((m) => m.organization_member_active).map((m) => ({ organizationId: m.organization_id, name: u.user.app_user_display_name, responsibility: m.organization_member_responsibility })))
   return {
-    identity, isPlanning, organizations, templates, cycles,
+    isPlanning, organizations, templates, cycles,
     orgName: (id) => (id && orgNames.get(id)) || '—',
     userName: (id) => (id && userNames.get(id)) || '—',
     orgMembers: (id) => (isPlanning ? members.filter((m) => m.organizationId === id).sort((a, b) => rank(a.responsibility) - rank(b.responsibility)) : []),
   }
+}
+
+const IDENTITY_CHECK_INTERVAL_MS = 10_000
+const denied = (error: unknown) => error instanceof ApiError && (error.status === 401 || error.status === 403)
+
+function useIdentity() {
+  const [state, setState] = useState<{ data: Identity | undefined; error: unknown; loading: boolean }>({ data: undefined, error: null, loading: true })
+  const latest = useRef(0)
+  const pending = useRef(false)
+  const reload = useCallback(async (force = true) => {
+    if (!force && pending.current) return
+    const call = ++latest.current
+    pending.current = true
+    if (force) setState((previous) => previous.data === undefined && !previous.loading ? { ...previous, loading: true } : previous)
+    try {
+      const data = await api.me()
+      if (call !== latest.current) return
+      setState({ data, error: null, loading: false })
+      return data
+    } catch (error) {
+      if (call === latest.current) setState((previous) => ({ data: denied(error) ? undefined : previous.data, error, loading: false }))
+    } finally {
+      if (call === latest.current) pending.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    void reload()
+    const recheckVisible = () => { if (document.visibilityState === 'visible') void reload(false) }
+    const timer = window.setInterval(recheckVisible, IDENTITY_CHECK_INTERVAL_MS)
+    window.addEventListener('focus', recheckVisible)
+    document.addEventListener('visibilitychange', recheckVisible)
+    return () => {
+      latest.current += 1
+      window.clearInterval(timer)
+      window.removeEventListener('focus', recheckVisible)
+      document.removeEventListener('visibilitychange', recheckVisible)
+    }
+  }, [reload])
+
+  const acceptAssignment = useCallback((data: Identity) => {
+    setState((previous) => {
+      const current = previous.data?.user
+      if (current?.app_user_id !== data.user.app_user_id || current.app_user_row_version > data.user.app_user_row_version) return previous
+      return { data, error: null, loading: false }
+    })
+  }, [])
+  return { ...state, reload, acceptAssignment }
+}
+
+function accessScope(identity: Identity): string {
+  const { user, memberships } = identity
+  const active = memberships.filter((m) => m.organization_member_active).map((m) => `${m.organization_id}:${m.organization_member_responsibility}`)
+  return JSON.stringify([user.app_user_id, user.app_user_role, active.toSorted()])
+}
+
+function PlanningAccessRedirect({ identity }: { identity?: Identity }) {
+  const previous = useRef<Identity | undefined>(undefined)
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    const before = previous.current?.user
+    const current = identity?.user
+    previous.current = identity
+    if (before?.app_user_role !== ROLE.PLANNING || current?.app_user_id !== before.app_user_id || current.app_user_role === ROLE.PLANNING) return
+    if (NAV.some((group) => group.planningOnly && group.items.some(({ to }) => matchPath(to, pathname)))) {
+      void navigate('/home', { replace: true })
+    }
+  }, [identity, navigate, pathname])
+  return null
 }
 
 /** Google 공식 Identity 브랜딩 4색 G 마크(G-01). */
@@ -139,13 +215,43 @@ function Waiting({ identity, onRecheck }: { identity: Identity; onRecheck: () =>
   )
 }
 
-export function SessionProvider({ children }: { children: ReactNode }) {
-  const state = useAsync(() => loadSession(), [])
-  if (state.error instanceof ApiError && state.error.status === 401) return <SignIn />
+function ScopedSession({ identity, refresh, acceptAssignment, children }: {
+  identity: Identity; refresh: () => Promise<Identity | undefined>; acceptAssignment: (identity: Identity) => void; children: ReactNode
+}) {
+  const state = useAsync(() => loadSessionData(identity), [])
+  const reloadData = state.reload
+  const scope = accessScope(identity)
+  const reload = useCallback(() => {
+    void refresh().then((current) => {
+      if (current && accessScope(current) === scope) reloadData()
+    })
+  }, [refresh, reloadData, scope])
+  const assignmentSaved = (saved: Identity) => {
+    acceptAssignment(saved)
+    reload()
+  }
+  useEffect(() => clearSourceFileCache, [])
   return (
     <Async state={state}>
-      {(session) => (hasRole(session.identity) ? <SessionContext.Provider value={{ ...session, reload: state.reload }}>{children}</SessionContext.Provider> : <Waiting identity={session.identity} onRecheck={state.reload} />)}
+      {(data) => <SessionContext.Provider value={{ ...data, identity, reload, assignmentSaved }}>{children}</SessionContext.Provider>}
     </Async>
+  )
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const state = useIdentity()
+  const inRouter = useInRouterContext()
+  if (state.error instanceof ApiError && state.error.status === 401) return <SignIn />
+  return (
+    <>
+      {inRouter && <PlanningAccessRedirect identity={state.data} />}
+      <Async state={state}>
+        {(identity) => hasRole(identity) ? (
+          // 기존 업무 데이터와 진행 중인 조회를 새 역할·조직 범위에 넘기지 않는다(FR-M8-03).
+          <ScopedSession key={accessScope(identity)} identity={identity} refresh={state.reload} acceptAssignment={state.acceptAssignment}>{children}</ScopedSession>
+        ) : <Waiting identity={identity} onRecheck={state.reload} />}
+      </Async>
+    </>
   )
 }
 
