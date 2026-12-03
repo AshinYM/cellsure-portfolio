@@ -4,7 +4,7 @@ import { amountDifference, decimalAmount, formatMonth, sumAmounts } from './form
 
 type OrganizationValue = NonNullable<Aggregate['organization_values']>[number]
 type Amount = string | null
-export type MonthlyAmount = { month: string; plan: Amount; estimate: Amount }
+export type MonthlyAmount = { month: string; plan: Amount; actual: Amount; estimate: Amount }
 type WaterfallStep = { amount: string; from: string; to: string; organizationId?: string }
 export type Waterfall = { basis: 'plan' | 'previous-month'; steps: WaterfallStep[] }
 
@@ -13,35 +13,42 @@ function amountAt(values: AggregateValue[], month: string, type: string): Amount
     && (row.value_type === type || (row.value_type === undefined && type === VALUE_TYPE.ESTIMATE)))?.approved_amount)
 }
 
-/**
- * 월별 계획과 승인 실적·추정. 집계는 조직마다 승인된 최신 버전 하나만 쓰므로 한 조직의 한 달 값은
- * ACTUAL과 ESTIMATE 중 한쪽에만 있다. 그래서 두 값을 더해 지난달은 실적, 남은 달은 추정, 기준월은 조직별 승인본 그대로가 된다.
- */
+export function approvedMonthlyAmount(actual: Amount, estimate: Amount): Amount {
+  return actual == null || estimate == null ? actual ?? estimate : sumAmounts([actual, estimate])
+}
+
 export function monthlyAmounts(values: AggregateValue[], account: string, selectedMonth: string): MonthlyAmount[] {
   const basis = formatMonth(selectedMonth)
   const year = basis.slice(0, 4)
-  const all = values.filter((row) => row.account_key === account && row.period_month.startsWith(`${year}-`))
-  const rows = all.filter((row) => row.value_type !== VALUE_TYPE.ACTUAL)
+  const rows = values.filter((row) => row.account_key === account && row.period_month.startsWith(`${year}-`))
   const lastMonth = Math.max(Number(basis.slice(5, 7)), ...rows.map((row) => Number(row.period_month.slice(5, 7))))
   return Array.from({ length: lastMonth }, (_, index) => {
     const month = `${year}-${String(index + 1).padStart(2, '0')}`
-    const approved = [amountAt(all, month, VALUE_TYPE.ACTUAL), amountAt(rows, month, VALUE_TYPE.ESTIMATE)].filter((amount) => amount != null)
-    return { month, plan: amountAt(rows, month, VALUE_TYPE.PLAN), estimate: approved.length ? sumAmounts(approved) : null }
+    return {
+      month,
+      plan: amountAt(rows, month, VALUE_TYPE.PLAN),
+      actual: amountAt(rows, month, VALUE_TYPE.ACTUAL),
+      estimate: amountAt(rows, month, VALUE_TYPE.ESTIMATE),
+    }
   })
 }
 
 export function cumulativeAmounts(months: MonthlyAmount[], selectedMonth: string) {
   const through = months.filter(({ month }) => month <= formatMonth(selectedMonth))
-  const cumulative = (series: 'plan' | 'estimate') => {
-    const values = through.map((row) => row[series]).filter((amount) => amount != null)
+  const cumulative = (amountOf: (row: MonthlyAmount) => Amount) => {
+    const values = through.map(amountOf).filter((amount) => amount != null)
     return { amount: values.length ? sumAmounts(values) : null, count: values.length }
   }
-  return { plan: cumulative('plan'), estimate: cumulative('estimate') }
+  return { plan: cumulative((row) => row.plan), outlook: cumulative(({ actual, estimate }) => approvedMonthlyAmount(actual, estimate)) }
 }
 
-function byLedger(details: OrganizationValue[], month: string, type: string) {
-  return new Map(details.filter((row) => formatMonth(row.period_month) === month && row.value_type === type)
-    .map((row) => [row.ledger_id, decimalAmount(row.approved_amount)]))
+function byLedger(details: OrganizationValue[], month: string, plan: boolean) {
+  const amounts = new Map<string, Amount>()
+  for (const row of details) {
+    if (formatMonth(row.period_month) !== month || (row.value_type === VALUE_TYPE.PLAN) !== plan) continue
+    amounts.set(row.ledger_id, approvedMonthlyAmount(amounts.get(row.ledger_id) ?? null, decimalAmount(row.approved_amount)))
+  }
+  return amounts
 }
 
 function bridgeSteps(start: Amount, end: Amount, before: Map<string, Amount>, after: Map<string, Amount>, organizations: Map<string, string>) {
@@ -76,13 +83,14 @@ export function waterfall(values: AggregateValue[], details: OrganizationValue[]
   const month = formatMonth(selectedMonth)
   const rows = values.filter((row) => row.account_key === account)
   const orgValues = (details ?? []).filter((row) => row.account_key === account)
-  const end = amountAt(rows, month, VALUE_TYPE.ESTIMATE)
-  const current = byLedger(orgValues, month, VALUE_TYPE.ESTIMATE)
-  const plan = bridgeSteps(amountAt(rows, month, VALUE_TYPE.PLAN), end, byLedger(orgValues, month, VALUE_TYPE.PLAN), current, organizations)
+  const approvedAt = (period: string) => approvedMonthlyAmount(amountAt(rows, period, VALUE_TYPE.ACTUAL), amountAt(rows, period, VALUE_TYPE.ESTIMATE))
+  const end = approvedAt(month)
+  const current = byLedger(orgValues, month, false)
+  const plan = bridgeSteps(amountAt(rows, month, VALUE_TYPE.PLAN), end, byLedger(orgValues, month, true), current, organizations)
   if (plan) return { basis: 'plan', steps: plan }
   const previousMonth = new Date(`${month}-01T00:00:00Z`)
   previousMonth.setUTCDate(0)
   const previous = formatMonth(previousMonth.toISOString())
-  const steps = bridgeSteps(amountAt(rows, previous, VALUE_TYPE.ESTIMATE), end, byLedger(orgValues, previous, VALUE_TYPE.ESTIMATE), current, organizations)
+  const steps = bridgeSteps(approvedAt(previous), end, byLedger(orgValues, previous, false), current, organizations)
   return steps ? { basis: 'previous-month', steps } : null
 }

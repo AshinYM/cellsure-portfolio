@@ -2,18 +2,11 @@
 .finance-analysis { display: grid; gap: var(--spacing-4); min-width: 0; }
 .planning-home { row-gap: var(--spacing-4); }
 .planning-period { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-6); }
-.planning-review-link { display: inline-flex; align-items: center; min-height: var(--cellsure-size-touch); font-weight: var(--cellsure-font-weight-emphasis); }
 .planning-home .amount-period { margin: 0; }
-/* 제출 검토 카드와 조직별 진행 카드 사이도 다른 카드와 같은 간격으로 */
-.finance-review { display: grid; gap: var(--spacing-4); min-width: 0; }
-.finance-review > .home-section, .finance-review > .board-card, .finance-home > .board-card { margin: 0; }
+.finance-home > .board-card { margin: 0; }
 .finance-overview { min-width: 0; }
 .finance-overview .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .finance-overview .stat { gap: var(--spacing-1); padding: 14px var(--spacing-4); }
-.home-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-4); }
-.home-charts .home-section { padding: var(--spacing-4); }
-.home-charts .home-section-head { margin-bottom: var(--spacing-3); }
-.home-charts h2 { font-size: var(--cellsure-font-size-lg); }
 .home-chart-scroll { overflow-x: auto; }
 .home-chart { display: block; width: 100%; height: 144px; }
 .chart-axis, .chart-connector { stroke: var(--color-border-emphasized); vector-effect: non-scaling-stroke; }
@@ -33,7 +26,6 @@
   .planning-home { grid-template-columns: minmax(0, 1fr); }
   .finance-analysis { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
-@media (min-width: 1280px) { .home-charts { grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); } }
 @media (max-width: 900px) { .finance-overview .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .finance-overview .stats { grid-template-columns: 1fr; } }
 .home-section { min-width: 0; padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--cellsure-radius-panel); background: var(--color-background-card); }
@@ -50,3 +42,19 @@
 .planning-home > .filter-card select { min-width: 0; width: auto; height: var(--size-element-md, 32px); }
 .planning-home > .filter-card .month-controls select { min-width: 0; }
 .planning-home > .filter-card .month-controls .btn { width: 32px; height: 32px; padding: 0; }
+
+.chart-bar[data-tone='actual'] { fill: var(--cellsure-color-text-emphasis); }
+.chart-key[data-tone='actual'] { background: var(--cellsure-color-text-emphasis); }
+.home-cycle-status { display: inline-flex; margin-inline-end: var(--spacing-1); }
+.bridge-labels {
+  display: flex;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  text-align: center;
+  font-size: var(--cellsure-font-size-sm);
+}
+.bridge-labels li { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.bridge-labels small { display: block; visibility: hidden; }
+.home-chart-scroll:hover .bridge-labels :is(li:hover, li:focus-within) small,
+.bridge-labels :focus small { visibility: visible; }

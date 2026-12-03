@@ -15,8 +15,8 @@ test('제출 대상이 비어 있으면 전부 승인됐다는 보고를 표시�
   const server = installMockServer()
   server.db.targets = []
   renderApp('/home', 'u-p1', server)
-  expect(await screen.findByRole('heading', { name: '이 회차의 제출 대상이 없습니다' })).toBeTruthy()
-  expect(screen.queryByText(/모든 조직의 이번 회차 제출이 승인/)).toBeNull()
+  expect(await screen.findByText('이 회차의 제출 대상이 없습니다')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: '회차 마감' })).toBeNull()
 })
 
 test('검증 지표의 미연결 양식과 실행을 구분한다', async () => {
@@ -31,7 +31,7 @@ test('검증 지표의 미연결 양식과 실행을 구분한다', async () => 
 test('경영기획은 회차 요약에서 검토 요청과 미제출 건을 바로 연다', async () => {
   renderApp('/home')
   const summary = await screen.findByRole('navigation', { name: '제출 상태' })
-  expect(within(summary).getByRole('link', { name: '검토 큐 0건' }).getAttribute('href')).toBe('/submissions?status=mine')
+  expect(within(summary).getByRole('link', { name: '검토 대기 0' }).getAttribute('href')).toBe('/submissions?status=mine')
   expect(within(summary).getByRole('link', { name: /미제출/ }).getAttribute('href')).toBe('/submissions?status=미제출')
 })
 

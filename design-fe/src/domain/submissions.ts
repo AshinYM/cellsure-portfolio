@@ -1,7 +1,7 @@
 import { inboxKindLabel } from '../api/inbox'
-import type { Submission } from '../api/schema'
+import type { Cycle, Submission } from '../api/schema'
 import type { OrgMember } from '../app/session'
-import { REVIEW_ACTION, WORKFLOW, workflowView } from './codes'
+import { CYCLE_STATUS, REVIEW_ACTION, WORKFLOW, workflowView } from './codes'
 import { formatDateTime } from './format'
 import { exceedingGaps, REVIEW_STAGE, reviewStage, unexplainedGapIds, type ReviewStage } from './reviewStage'
 
@@ -65,4 +65,13 @@ export function submissionUploadPath({ ledger, target }: Submission): string {
     query.set('target', target.cycle_target_id)
   }
   return `/upload?${query}`
+}
+
+export function canCloseCycle(cycle: Cycle, cycles: Cycle[], rows: Row[]) {
+  return cycle.collection_cycle_status === CYCLE_STATUS.OPEN
+    && rows.length > 0
+    && rows.every(({ latest }) => latest?.document_version_workflow_status === WORKFLOW.APPROVED)
+    && !cycles.some((item) => item.collection_cycle_planning_year === cycle.collection_cycle_planning_year
+      && item.collection_cycle_collection_month < cycle.collection_cycle_collection_month
+      && item.collection_cycle_status !== CYCLE_STATUS.CLOSED)
 }
