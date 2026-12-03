@@ -77,6 +77,22 @@ test('수동 회차 재개는 뒤 달에 마감 회차가 있으면 409로 막�
   expect(febReopened.collection_cycle_status).toBe('OPEN')
 })
 
+test('같은 원장에 검토 대기본이 있으면 마감 회차 승인 철회는 아무 것도 바꾸지 않는다', async () => {
+  const { db } = setup()
+  approveCycleTargets(db)
+  const jan = db.cycles[0]
+  await api.closeCycle(jan.collection_cycle_id, { collection_cycle_row_version: jan.collection_cycle_row_version, reason: '1월 마감' })
+  const feb = db.cycles.find((cycle) => cycle.collection_cycle_collection_month === '2026-02-01')!
+  const target = db.targets.find((item) => item.collection_cycle_id === feb.collection_cycle_id && item.ledger_id === 'led-c')!
+  const approved = db.versions.find((version) => version.cycle_target_id === 'target-led-c')!
+  const approval = db.reviewEvents.find((event) => event.document_version_id === approved.document_version_id && event.review_event_action === 'APPROVE')!
+  addVersion(db, { ...specsOf(db, approved.document_version_id), ledgerId: 'led-c', cycleTargetId: target.cycle_target_id, uploaderId: 'u-c1', fileName: '합성.xlsx', comment: '', createdAt: '2026-02-01T09:00:00+09:00' })
+  const before = JSON.stringify(db)
+
+  await expect(api.revoke(approved.document_version_id, { document_version_row_version: approved.document_version_row_version, revoked_review_event_id: approval.review_event_id })).rejects.toMatchObject({ status: 409, code: 'DECISION_REQUIRED' })
+  expect(JSON.stringify(db)).toBe(before)
+})
+
 test('과거 승인 철회는 회차를 재개하고 후행 업로드·승인·마감을 막으며 재마감은 다음 달을 중복 생성하지 않는다', async () => {
   const { db } = setup()
   approveCycleTargets(db)
@@ -87,10 +103,10 @@ test('과거 승인 철회는 회차를 재개하고 후행 업로드·승인·�
   const target = db.targets.find((t) => t.collection_cycle_id === feb.collection_cycle_id && t.ledger_id === 'led-a')!
   const janVersion = db.versions.filter((v) => v.cycle_target_id === 'target-led-a').at(-1)!
   const approval = db.reviewEvents.findLast((e) => e.document_version_id === janVersion.document_version_id && e.review_event_action === 'APPROVE')!
-  const febVersion = addVersion(db, { ...specsOf(db, janVersion.document_version_id), ledgerId: 'led-a', cycleTargetId: target.cycle_target_id, uploaderId: 'u-a1', fileName: '합성.xlsx', comment: '', createdAt: '2026-02-01T09:00:00+09:00' }).version
   await api.revoke(janVersion.document_version_id, { document_version_row_version: janVersion.document_version_row_version, revoked_review_event_id: approval.review_event_id })
   expect(db.cycles.find((c) => c.collection_cycle_id === jan.collection_cycle_id)?.collection_cycle_status).toBe('OPEN')
   expect(db.ledgers.find((l) => l.ledger_id === 'led-a')?.current_review_event_id).toBe(approval.previous_approval_review_event_id)
+  const febVersion = addVersion(db, { ...specsOf(db, janVersion.document_version_id), ledgerId: 'led-a', cycleTargetId: target.cycle_target_id, uploaderId: 'u-a1', fileName: '합성.xlsx', comment: '', createdAt: '2026-02-01T09:00:00+09:00' }).version
   await expect(api.upload(form(target.cycle_target_id, '2026-02'))).rejects.toMatchObject({ status: 409 })
   await expect(api.approve(febVersion.document_version_id, { document_version_row_version: febVersion.document_version_row_version, parse_run_id: db.parseRuns.find((r) => r.document_version_id === febVersion.document_version_id)!.parse_run_id })).rejects.toMatchObject({ status: 409 })
   await expect(api.closeCycle(feb.collection_cycle_id, { collection_cycle_row_version: 1, reason: '후행 마감' })).rejects.toMatchObject({ status: 409 })
