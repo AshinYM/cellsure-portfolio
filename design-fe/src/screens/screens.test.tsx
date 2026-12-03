@@ -686,7 +686,7 @@ test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 �
   expect(screen.getByText(/하나라도 기준을 초과하면 갭/)).toBeTruthy()
 
   fireEvent.change(rate, { target: { value: '-3' } })
-  expect(screen.getByText('0 이상의 숫자로 적으세요.')).toBeTruthy()
+  expect(screen.getByText('0보다 큰 숫자로 적으세요.')).toBeTruthy()
   expect((screen.getByRole('button', { name: '갭 기준 저장' }) as HTMLButtonElement).disabled).toBe(true)
 
   fireEvent.change(rate, { target: { value: '10' } })
