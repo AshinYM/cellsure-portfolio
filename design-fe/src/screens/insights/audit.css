@@ -24,10 +24,10 @@
   gap: var(--spacing-4);
 }
 .audit-queue {
+  /* 상세와 같은 그리드 행을 채우고, 넘치는 목록만 내부에서 스크롤한다. */
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   min-block-size: 22rem;
-  max-block-size: min(70svh, 44rem);
 }
 .audit-queue-controls { padding: var(--spacing-3) var(--spacing-3) var(--spacing-2); }
 .audit-queue-filters { display: flex; width: 100%; flex-wrap: wrap; }
@@ -140,7 +140,7 @@
 
 @container audit (max-width: 740px) {
   .audit-workspace { grid-template-columns: minmax(0, 1fr); }
-  .audit-queue { min-block-size: 0; max-block-size: none; }
+  .audit-queue { min-block-size: 0; }
   .audit-queue-list { contain: none; max-block-size: 20rem; }
 }
 @container audit-detail (max-width: 520px) {
