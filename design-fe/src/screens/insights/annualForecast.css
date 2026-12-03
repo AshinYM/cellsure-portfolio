@@ -1,0 +1,50 @@
+.forecast-body { display: grid; gap: var(--spacing-2); }
+.forecast-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+  justify-content: flex-end;
+  color: var(--color-text-secondary);
+  font-size: var(--cellsure-font-size-sm);
+}
+.forecast-key span { display: inline-flex; align-items: center; gap: var(--spacing-1-5); }
+.forecast-key span::before { content: ''; width: 18px; border-top: 2px solid var(--color-text-primary); }
+.forecast-key .key-past-plan::before { border-top: 2px dotted var(--color-text-secondary); }
+.forecast-key .key-baseline::before { border-top: 2px dashed var(--color-text-secondary); }
+.forecast-key .key-submitted::before { border-color: var(--color-accent); }
+.forecast-key .key-band::before { height: 8px; border: var(--border-width) solid var(--color-border-emphasized); background: var(--color-accent-muted); }
+.forecast-key .key-outside::before { width: 7px; height: 7px; border: 2px solid var(--cellsure-color-text-gap); border-radius: 100%; }
+.forecast-scroll { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--color-background-card); }
+.forecast-plot { display: block; width: 100%; min-width: 740px; height: auto; }
+.forecast-plot text { fill: var(--color-text-secondary); font: 13px var(--font-family-body); }
+.forecast-plot .forecast-period-label { fill: var(--cellsure-color-text-emphasis); font-size: var(--cellsure-font-size-base); font-weight: var(--cellsure-font-weight-emphasis); }
+.forecast-plot .forecast-missing-label { font-size: var(--cellsure-text-chart-size); }
+.forecast-plan-field { fill: var(--cellsure-color-background-subtle); }
+.forecast-missing-field { fill: var(--color-neutral); }
+.forecast-gridline { stroke: var(--color-border); }
+.forecast-period-divider { fill: none; stroke: var(--color-border-emphasized); stroke-dasharray: 3 4; }
+.forecast-band { fill: var(--color-accent-muted); opacity: .75; }
+.forecast-line { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.forecast-actual { stroke: var(--color-text-primary); stroke-width: 2.4; }
+.forecast-past-plan { stroke: var(--color-text-secondary); stroke-width: 1.6; stroke-dasharray: 1 4; }
+.forecast-baseline { stroke: var(--color-text-secondary); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.forecast-submitted { stroke: var(--color-accent); stroke-width: 2.3; }
+.forecast-month { cursor: pointer; }
+.forecast-hit { fill: transparent; }
+.forecast-month:hover .forecast-hit { fill: var(--color-neutral); fill-opacity: .45; }
+.forecast-month:focus-visible { outline: none; }
+.forecast-month:focus-visible .forecast-hit { stroke: var(--color-accent); stroke-width: 1.5; }
+.forecast-crosshair { stroke: var(--color-border-emphasized); stroke-dasharray: 3 3; }
+.forecast-point-actual { fill: var(--color-text-primary); stroke: var(--color-background-card); stroke-width: 2; }
+.forecast-point-plan { fill: var(--color-accent); stroke: var(--color-background-card); stroke-width: 2; }
+.forecast-point-baseline { fill: var(--color-background-card); stroke: var(--color-text-secondary); stroke-width: 1.5; }
+.forecast-point-outside { fill: var(--color-background-card); stroke: var(--cellsure-color-text-gap); stroke-width: 1.7; }
+.forecast-axis-note { font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.forecast-detail { margin: 0; padding: var(--spacing-3); }
+.forecast-detail-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-2); }
+.forecast-detail .insights-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spacing-2) var(--spacing-4); }
+@media (max-width: 800px) {
+  .forecast-key { justify-content: flex-start; }
+  .forecast-detail .insights-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .forecast-detail .insights-metrics dd { font-size: var(--cellsure-font-size-base); overflow-wrap: anywhere; }
+}

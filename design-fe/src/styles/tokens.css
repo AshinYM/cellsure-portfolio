@@ -1,0 +1,104 @@
+/* CellSure의 기존 디자인 값으로 맞춘 Astryx 토큰. 마크업·레이아웃 수치는 유지한다.
+ * --cellsure-*는 금융 의미색·표/차트의 밀도·브랜드 등 Astryx 공통 역할에 없는 확장이다.
+ * .grid의 --xl-*는 원본 엑셀 표현을 위한 독립 팔레트로 유지한다. */
+:root, [data-astryx-theme], [data-astryx-media] {
+  --color-neutral: light-dark(#e8ece8, #232a26);
+  --color-background-card: light-dark(#ffffff, #141917);
+  --color-border: light-dark(#e1e5e1, #262d29);
+  --color-border-emphasized: light-dark(#cdd3ce, #3a433d);
+  --color-text-primary: light-dark(#161b18, #e9edea);
+  --color-text-secondary: light-dark(#525c56, #a3aea7);
+  --color-accent: light-dark(#3a744c, #7fbf92);
+  --color-text-accent: light-dark(#2c5d3b, #9dd4ad);
+  --color-on-accent: light-dark(#ffffff, #0d1a11);
+  --color-accent-muted: light-dark(#dceadd, #1c2f24);
+  --shadow-low: light-dark(0 1px 0 rgb(22 27 24 / 0.04), 0 1px 0 rgb(0 0 0 / 0.3));
+  --shadow-med: light-dark(0 8px 24px rgb(22 27 24 / 0.12), 0 8px 24px rgb(0 0 0 / 0.5));
+  --shadow-high: light-dark(0 20px 60px rgb(22 27 24 / 0.18), 0 20px 60px rgb(0 0 0 / 0.6));
+  --radius-inner: 6px;
+  --radius-element: 8px;
+  --radius-container: 12px;
+  --size-element-md: 32px;
+  --size-element-lg: 36px;
+  --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-entrance: cubic-bezier(.22, 1, .36, 1);
+  --ease-move: cubic-bezier(.28, 1.32, .58, 1);
+  --duration-fast: 150ms;
+  --duration-medium: 220ms;
+  --font-family-body: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+  --font-family-code: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-family-heading: var(--font-family-body);
+  --size-element-sm: 28px;
+  --border-width: 1px;
+  --radius-full: 9999px;
+  --color-on-dark: #ffffff;
+  --color-on-light: #000000;
+  --spacing-0-5: 2px;
+  --spacing-1: 4px;
+  --spacing-1-5: 6px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-5: 20px;
+  --spacing-6: 24px;
+  --spacing-7: 28px;
+  --spacing-8: 32px;
+  --spacing-9: 36px;
+  --spacing-10: 40px;
+  --spacing-11: 44px;
+  --spacing-12: 48px;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* 기존 팔레트·고정 밀도 보존. Astryx의 반응형 font-size/text-size 토큰은 덮지 않는다. */
+  --cellsure-color-background-canvas: light-dark(#e4efdc, #0b0e0c);
+  --cellsure-color-background-sidebar: light-dark(#eef1ee, #0f1311);
+  /* 상단 띠(디자인 개편 12/3): 사이드바에서 고른 메뉴와 같은 녹색 */
+  --cellsure-color-band: light-dark(#3a744c, #24442f);
+  /* 띠·선택 메뉴 위 글자. 다크에서는 띠를 깊은 숲색으로 낮추고 글자를 밝게 둔다(민트 덩어리 방지). */
+  --cellsure-color-on-band: light-dark(#ffffff, #e3f1e6);
+  --cellsure-color-background-subtle: light-dark(#f4f6f4, #1b211e);
+  --cellsure-font-size-sm: 12px;
+  --cellsure-font-size-base: 14px;
+  --cellsure-font-size-lg: 16px;
+  --cellsure-font-size-xl: 19px;
+  --cellsure-font-size-2xl: 22px;
+  --cellsure-font-size-3xl: 26px;
+  --cellsure-font-size-4xl: 30px;
+  --cellsure-color-shell-text: light-dark(#000000, #ffffff);
+  --cellsure-color-text-emphasis: light-dark(#3a433d, #c5cdc7);
+  --cellsure-color-on-accent-muted: light-dark(#234a30, #b6ddc1);
+  --cellsure-color-gap: light-dark(#d97656, #e08a6c);
+  --cellsure-color-text-gap: light-dark(#a3482b, #f0a78e);
+  --cellsure-color-background-gap: light-dark(#fcefe9, #2f1e18);
+  --cellsure-color-gap-hatch: light-dark(#d976563d, #e08a6c47);
+  --cellsure-shadow-selected: light-dark(0 1px 2px rgb(22 27 24 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4));
+  --cellsure-shadow-card: light-dark(0 1px 2px rgb(22 27 24 / 0.05), 0 1px 3px rgb(0 0 0 / 0.45)), light-dark(0 4px 16px -8px rgb(22 27 24 / 0.1), 0 0 0 transparent);
+  --cellsure-sheet-row-height: 28px;
+  --cellsure-shell-header-height: 52px;
+  --cellsure-size-touch: 44px;
+  --cellsure-duration-press: 80ms;
+  --cellsure-duration-stagger: 50ms;
+  --cellsure-font-family-brand: 'Nanum Myeongjo', NanumMyeongjo, '나눔명조', 'Noto Serif KR', AppleMyungjo, 'Iowan Old Style', Batang, serif;
+  --cellsure-text-chart-size: 11px;
+  --cellsure-text-table-size: 11.5px;
+  --cellsure-text-note-size: 12.5px;
+  --cellsure-text-compact-size: 13px;
+  --cellsure-text-panel-size: 15px;
+  --cellsure-text-section-size: 17px;
+  --cellsure-text-report-size: 21px;
+  --cellsure-font-weight-control: 550;
+  --cellsure-font-weight-emphasis: 650;
+  --cellsure-radius-mark: 2px;
+  --cellsure-radius-bar: 3px;
+  --cellsure-radius-small: 4px;
+  --cellsure-radius-label: 5px;
+  --cellsure-radius-segment: 9px;
+  --cellsure-radius-panel: 10px;
+}
+
+:root { color-scheme: light dark; }
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }

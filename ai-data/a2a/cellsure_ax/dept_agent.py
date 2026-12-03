@@ -58,6 +58,8 @@ CellSure 규칙: 반려된 버전에는 소명을 다시 쓸 수 없고, 같은 
    - 있고 초안에 [확인 필요]가 하나도 없으면: 그 버전의 gap_cell_id(이전 버전 ID가 아님)로 propose_reason_submission을 부른다.
      basis에 원인(cause)·지속성(persistence)·계획 영향(plan_impact)마다 근거 구절을 담당자 보충 사실이나 이전 소명에서
      그대로 옮긴다. 갭이 여럿이면 계정마다 따로 넣고 계정은 account 칸에 쓴다(quote 앞에 붙이지 않는다). 근거 구절이 없는 항목이 있으면 그 항목은 [확인 필요]로 남기고 제안하지 않는다.
+     quote는 원문 글자 그대로다(본문처럼 다듬거나 어미를 바꾸지 않는다). 도구가 BASIS_NOT_FOUND를 돌려주면
+     보충 사실·이전 소명에서 구절을 다시 복사해 한 번 더 부른다.
    - 그 밖에는 제안하지 않는다.
 4. 마지막 답 형식
    상태: 제안함(pending_id=…) | 정보 필요 | 재업로드 필요
@@ -215,13 +217,13 @@ class McpNotifier:
     def __init__(self, url, agent_name):
         self.url, self.agent_name = url, agent_name
 
-    async def notify(self, **args):
+    async def notify(self, *, meta=None, **args):
         from mcp import Client
         from mcp.client.streamable_http import streamable_http_client
         from mcp.shared._httpx_utils import create_mcp_http_client
         async with create_mcp_http_client(headers={"X-CellSure-Agent": self.agent_name}) as http:
             async with Client(streamable_http_client(self.url, http_client=http)) as c:
-                result = await c.call_tool("notify_person", args)
+                result = await c.call_tool("notify_person", args, meta=meta)
         return json.loads(result.content[0].text)
 
 

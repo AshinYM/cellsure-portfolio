@@ -6,9 +6,12 @@ import type * as S from '../schema'
 import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
 import { aggregateDifferences, aggregateOf, dec, gapsOf, reasonView } from './engine'
 import { agentRoutes } from './agent'
+import { checkMonthlyUpload, requireCycleWritable } from './cycleGuards'
 import { agentThreadRoutes } from './agentThreads'
 import { inboxRoutes } from './inbox'
+import { primaryReplacementRoutes } from './primaryReplacement'
 import { fail, isPlanning, MockError, myOrgIds, now, requirePlanning, type Ctx, type Route } from './context'
+import { planningYearRoutes } from './planningYears'
 import { createSeed } from './seed'
 import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
 
@@ -34,7 +37,8 @@ function versionOf(ctx: Ctx, versionId: string | null): S.Version {
 
 function identity(db: Db, user: S.User): S.Identity {
   const memberships = db.memberships.filter((m) => m.app_user_id === user.app_user_id)
-  return { user, memberships, organizations: db.orgs.filter((o) => memberships.some((m) => m.organization_id === o.organization_id)) }
+  const organizations = db.orgs.filter((o) => memberships.some((m) => m.organization_member_active && m.organization_id === o.organization_id))
+  return { user, memberships, organizations }
 }
 
 function runOf(db: Db, versionId: string): S.ParseRun {
@@ -117,12 +121,12 @@ function upload(ctx: Ctx): S.UploadResult {
     if (ledger.plan_review_event_id != null && !cycleTargetId) fail(400, 'INVALID_REQUEST', '월별 회신은 회차 제출 대상을 지정해 올립니다.')
     if (ledger.plan_review_event_id == null && cycleTargetId) fail(400, 'INVALID_REQUEST', '계획 기준선이 승인되기 전에는 월별 회신을 받지 않습니다.')
   }
+  const month = checkMonthlyUpload(db, ledger, cycleTargetId, file, form!)
   const previous = latestVersion(db, ledger.ledger_id)
   const base = applySample(specsOf(db, (previous ?? db.versions[0]).document_version_id), file.name)
-  const month = Number(form?.get('document_version_actual_through_month'))
   const created = addVersion(db, {
     ledgerId: ledger.ledger_id, cycleTargetId, uploaderId: me.app_user_id, comment: String(form?.get('document_version_upload_comment') ?? ''), createdAt: now(), fileName: file.name,
-    sheets: base.sheets, issues: base.issues, actualThroughMonth: month >= 1 && month <= 12 ? month : null,
+    sheets: base.sheets, issues: base.issues, actualThroughMonth: month != null && month >= 1 && month <= 12 ? month : null,
   })
   return { version: created.version, parse_run: created.parseRun }
 }
@@ -132,14 +136,18 @@ const STALE = '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시
 const MIN_ACTIVE_PLANNERS = 2
 
 /** 최소 인원 규칙(API-AUTH-05): 활성 경영기획 2명 이상, 변경 대상 조직의 활성 책임 정 1명 이상. 부는 필수가 아니다(12/1 PM 결정). */
-function checkMinimumStaffing(db: Db, nextUsers: S.User[], nextMemberships: S.Membership[], touchedOrgIds: Set<string>): void {
-  const activeUserIds = new Set(nextUsers.filter((u) => u.app_user_active).map((u) => u.app_user_id))
+function activePrimaryOrganizations(users: S.User[], memberships: S.Membership[]): Set<string> {
+  const orgMemberIds = new Set(users.filter((u) => u.app_user_active && u.app_user_role === ROLE.ORG).map((u) => u.app_user_id))
+  return new Set(memberships.filter((m) => m.organization_member_active && m.organization_member_responsibility === RESPONSIBILITY.PRIMARY && orgMemberIds.has(m.app_user_id)).map((m) => m.organization_id))
+}
+
+function checkMinimumStaffing(db: Db, nextUsers: S.User[], nextMemberships: S.Membership[]): void {
   const activePlanners = nextUsers.filter((u) => u.app_user_active && u.app_user_role === ROLE.PLANNING).length
   if (activePlanners < MIN_ACTIVE_PLANNERS) fail(409, 'CONFLICT', `활성 경영기획 담당자는 최소 ${MIN_ACTIVE_PLANNERS}명 이상이어야 합니다.`)
-  for (const orgId of touchedOrgIds) {
-    const orgName = db.orgs.find((o) => o.organization_id === orgId)?.organization_name ?? orgId
-    const active = nextMemberships.filter((m) => m.organization_id === orgId && m.organization_member_active && activeUserIds.has(m.app_user_id))
-    if (!active.some((m) => m.organization_member_responsibility === RESPONSIBILITY.PRIMARY)) {
+  const after = activePrimaryOrganizations(nextUsers, nextMemberships)
+  for (const orgId of activePrimaryOrganizations(db.users, db.memberships)) {
+    if (!after.has(orgId)) {
+      const orgName = db.orgs.find((o) => o.organization_id === orgId)?.organization_name ?? orgId
       fail(409, 'CONFLICT', `${orgName}의 활성 책임 정은 최소 1명 이상이어야 합니다.`)
     }
   }
@@ -171,7 +179,7 @@ function assignUser(ctx: Ctx): S.Identity {
     organization_member_receive_ping: true, organization_member_active: input.organization_member_active, organization_member_assigned_at: at, organization_member_updated_at: at, organization_member_row_version: 1,
   }))
   const nextMemberships = [...updated, ...added]
-  checkMinimumStaffing(db, nextUsers, nextMemberships, new Set(inputs.map((i) => i.organization_id)))
+  checkMinimumStaffing(db, nextUsers, nextMemberships)
   db.users = nextUsers
   db.memberships = nextMemberships
   audit(db, ctx.me, '역할·담당 조직 지정', user.app_user_id, 'APP_USER')
@@ -322,7 +330,9 @@ function revoke(ctx: Ctx): S.ReviewResult {
   const version = checkDecision(ctx, WORKFLOW.APPROVED, false)
   const target = ctx.db.reviewEvents.find((e) => e.review_event_id === ctx.json.revoked_review_event_id && e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.APPROVE)
   if (!target) fail(400, 'INVALID_REQUEST', '철회할 승인 기록을 찾을 수 없습니다.')
-  // 승인 바로 이전 상태로 되돌린다(FN-RV-05). 후속 버전 영향은 TBD(D-03).
+  const cycleTarget = ctx.db.targets.find((t) => t.cycle_target_id === version.cycle_target_id)
+  ctx.db.cycles = ctx.db.cycles.map((c) => c.collection_cycle_id === cycleTarget?.collection_cycle_id && c.collection_cycle_status === 'CLOSED'
+    ? { ...c, collection_cycle_status: 'OPEN', collection_cycle_closed_at: null, closed_by_app_user_id: null, collection_cycle_row_version: c.collection_cycle_row_version + 1, collection_cycle_updated_at: now() } : c)
   return reviewResult(ctx.db, addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REVOKE, toStatus: target!.review_event_from_status || WORKFLOW.PENDING, actorId: ctx.me.app_user_id, at: now(), revokedEventId: target!.review_event_id }))
 }
 
@@ -471,6 +481,7 @@ function consolidated(ctx: Ctx): S.ConsolidatedAggregate {
 
 const ID = '([^/]+)'
 const routes: Route[] = [
+  ...primaryReplacementRoutes,
   ['GET', /^\/me$/, ({ db, me }) => identity(db, me)],
   ['GET', /^\/users$/, (ctx) => (requirePlanning(ctx), ctx.db.users.map((u) => identity(ctx.db, u)))],
   ['PUT', new RegExp(`^/users/${ID}/assignment$`), assignUser],
@@ -535,6 +546,9 @@ const routes: Route[] = [
   ['POST', new RegExp(`^/reasons/${ID}/planning-revisions$`), savePlanningRevision, 201],
   ['POST', new RegExp(`^/versions/${ID}/approvals$`), (ctx) => {
     const version = checkDecision(ctx, WORKFLOW.PENDING, true)
+    const target = ctx.db.targets.find((t) => t.cycle_target_id === version.cycle_target_id)
+    const cycle = ctx.db.cycles.find((c) => c.collection_cycle_id === target?.collection_cycle_id)
+    if (cycle) requireCycleWritable(ctx.db, cycle)
     return reviewResult(ctx.db, addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.APPROVE, toStatus: WORKFLOW.APPROVED, actorId: ctx.me.app_user_id, at: now() }))
   }, 201],
   ['POST', new RegExp(`^/versions/${ID}/rejections$`), reject, 201],
@@ -562,6 +576,7 @@ const routes: Route[] = [
   ...agentRoutes,
   ...agentThreadRoutes,
   ...inboxRoutes,
+  ...planningYearRoutes,
   ['GET', /^\/submissions$/, submissions],
   ['GET', new RegExp(`^/versions/${ID}/source$`), (ctx) => (versionOf(ctx, ctx.params[0]), fail(404, 'NOT_FOUND', '목 서버에는 원본 파일이 없습니다.'))],
   ['GET', /^\/validation-results$/, (ctx) => (requirePlanning(ctx), ctx.db.metrics)],

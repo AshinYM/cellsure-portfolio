@@ -32,3 +32,32 @@ test('같은 조직의 원장이 여럿이어도 갭을 낸 원장의 검토 버
 
   expect(reviewPath(entry, submissions)).toBe('/versions/version-2/gaps?sheet=sheet-1&cell=E1')
 })
+
+test('행에 organization_id가 없으면 제출 원장의 organization_id를 폴백으로 쓴다', () => {
+  const nullOrgOverview = {
+    ...overview([gap({})], [cell('cur', '120'), cell('base', '100')]),
+    rows: [{ ...row, organization_id: null }],
+  } as GapOverview
+  const submissions = [{
+    target: { cycle_target_id: 'target-2' },
+    ledger: { organization_id: 'org-c' },
+    versions: [{ document_version_id: 'version-2', document_version_version_no: 2 }],
+  }] as Submission[]
+
+  const [entry] = toGaps(nullOrgOverview, [], submissions)
+
+  expect(entry.organizationId).toBe('org-c')
+})
+
+test('실적(ACTUAL)·추정(ESTIMATE) 구분은 cell_value_value_kind가 AMOUNT여도 cell_value_value_type에서 읽는다', () => {
+  const actualCell = {
+    ...cell('cur', '667658'),
+    cell_value_period_start: '2026-07-01',
+    cell_value_value_kind: 'AMOUNT',
+    cell_value_value_type: 'ACTUAL',
+  } as Cell
+
+  const [entry] = toGaps(overview([gap({})], [actualCell, cell('base', '524064')]), [])
+
+  expect(entry.valueType).toBe('ACTUAL')
+})

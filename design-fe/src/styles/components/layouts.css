@@ -1,0 +1,35 @@
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--spacing-7); align-items: start; }
+/* 표 + 입력 폼: 표가 가로로 잘리지 않게 표 쪽을 넓게 준다 */
+.wide-first { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: var(--spacing-5); }
+
+/* 시나리오 상단 인라인 저장 바(G-36) */
+.scenario-save-bar { display: grid; gap: var(--spacing-2); }
+.scenario-save-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.scenario-save-row .field { flex: 0 1 360px; min-width: 220px; margin-bottom: 0; }
+.scenario-name-input { width: 100%; max-width: 360px; }
+
+/* 설정 화면 숫자 입력 폭 제한(G-37) 및 현재 회차 요약 줄바꿈 정렬 */
+.input-compact { width: 100%; max-width: 220px; }
+.policy-current { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing-0-5) var(--spacing-1-5); }
+.policy-current > span { white-space: nowrap; }
+
+/* 사용자 관리: 표시명 클릭 어포던스·세로선 정렬(G-38) */
+.users-table th.cell-btn button.user-pick-btn { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); width: 100%; min-height: 40px; padding: 0 var(--spacing-3); border: 0; background: transparent; color: var(--color-text-primary); font-weight: var(--cellsure-font-weight-emphasis); text-align: left; cursor: pointer; }
+.users-table th.cell-btn button.user-pick-btn::after { content: '→'; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); opacity: 0.65; flex: none; }
+.users-table th.cell-btn button.user-pick-btn:hover { color: var(--color-text-accent); }
+.users-table th.cell-btn button.user-pick-btn:hover::after,
+.users-table th.cell-btn button.user-pick-btn[aria-pressed='true']::after { color: var(--color-text-accent); opacity: 1; }
+
+/* 사용자 관리 모바일 카드 전환(G-39) */
+@media (max-width: 700px) {
+  .users-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .users-table, .users-table tbody { display: block; }
+  .users-table tbody tr { display: grid; padding: 10px 14px; border-bottom: var(--border-width) solid var(--color-border); }
+  .users-table tbody tr:last-child { border-bottom: 0; }
+  .users-table tbody tr.picked { background: var(--color-accent-muted); border-inline-start: 3px solid var(--color-accent); }
+  table.data.users-table tbody tr.picked > :first-child { box-shadow: none; }
+  table.data.users-table tbody :is(th, td) { height: auto; min-width: 0; padding: var(--spacing-1) 0; border: 0; white-space: normal; background: transparent; }
+  table.data.users-table th.cell-btn button.user-pick-btn { padding: var(--spacing-1) 0; min-height: var(--cellsure-size-touch); font-size: var(--cellsure-font-size-lg); }
+  table.data.users-table td[data-label] { display: block; padding-left: 84px; position: relative; overflow-wrap: anywhere; }
+  .users-table td[data-label]::before { content: attr(data-label); position: absolute; left: 0; color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
+}

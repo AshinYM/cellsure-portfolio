@@ -22,9 +22,6 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
-import chromadb
-from chromadb.config import Settings
-
 from contracts import YEAR_MONTH_PATTERN, ApprovalStatus, ExplanationDoc, SheetType, TaggingResult
 
 DEFAULT_PERSIST_DIR = Path(__file__).resolve().parent / ".chroma"
@@ -180,6 +177,10 @@ class ReasonVectorStore:
     def __init__(self, persist_dir: str | Path | None = None) -> None:
         if persist_dir is None:
             persist_dir = os.getenv("CHROMA_PERSIST_DIR") or DEFAULT_PERSIST_DIR
+        # chromadb가 없는 실행 이미지(AX)에서도 이 모듈의 상수·함수는 쓰이므로 저장소를 만들 때만 불러온다.
+        import chromadb
+        from chromadb.config import Settings
+
         client = chromadb.PersistentClient(
             path=str(persist_dir), settings=Settings(_env_file=None, anonymized_telemetry=False),
         )

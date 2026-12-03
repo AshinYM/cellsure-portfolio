@@ -1,12 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
-import { INBOX_KIND_LABEL, inboxLink, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxRoom } from '../api/inbox'
+import { INBOX_KIND_LABEL, INBOX_KIND_TONE, inboxLink, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxKind, type InboxRoom } from '../api/inbox'
 import { useAsync } from '../app/hooks'
+import { useSession } from '../app/session'
 import { Async, Empty, Page } from '../components/ui'
 import { formatDateTime } from '../domain/format'
 
-const KIND_TONE: Record<InboxItem['notification_kind'], string> = { PING: 'pending', REMINDER: 'muted', REJECTED: 'rejected' }
+const KINDS: InboxKind[] = ['PING', 'REMINDER', 'REJECTED']
 
 function RoomList({ rooms, selected, onSelect }: { rooms: InboxRoom[]; selected: string | null; onSelect: (organizationId: string) => void }) {
   return (
@@ -30,11 +31,11 @@ function Message({ item }: { item: InboxItem }) {
     <li className={item.notification_read_at ? 'inbox-msg' : 'inbox-msg unread'}>
       <div className="inbox-msg-head">
         <b>{inboxSender(item)}</b>
-        <span className="status" data-tone={KIND_TONE[item.notification_kind]}>{INBOX_KIND_LABEL[item.notification_kind]}</span>
+        <span className="status" data-tone={INBOX_KIND_TONE[item.notification_kind]}>{INBOX_KIND_LABEL[item.notification_kind]}</span>
         <time dateTime={item.notification_scheduled_at}>{formatDateTime(item.notification_scheduled_at)}</time>
       </div>
       <p className="inbox-bubble">{inboxMessage(item)}</p>
-      {link && <Link className="btn quiet" to={link}>갭·소명 열기</Link>}
+      {link && <Link className="btn tonal" to={link}>갭·소명 열기</Link>}
     </li>
   )
 }
@@ -42,7 +43,10 @@ function Message({ item }: { item: InboxItem }) {
 function Room({ room }: { room: InboxRoom }) {
   return (
     <section className="inbox-room" aria-label={`${room.organization_name} 알림`}>
-      <h2>{room.organization_name}</h2>
+      <header className="inbox-room-head">
+        <h2>{room.organization_name}</h2>
+        <span className="muted">{room.items.length}건</span>
+      </header>
       <ol className="inbox-msgs" aria-label="알림 메시지">
         {room.items.map((item) => <Message key={item.notification_id} item={item} />)}
       </ol>
@@ -60,20 +64,74 @@ function useMarkRead(room: InboxRoom | undefined) {
   }, [room])
 }
 
+function InboxFilters({ kind, unreadOnly, onKind, onUnread }: {
+  kind: InboxKind | ''
+  unreadOnly: boolean
+  onKind: (next: InboxKind | '') => void
+  onUnread: (next: boolean) => void
+}) {
+  return (
+    <div className="inbox-filters" role="group" aria-label="알림 필터">
+      <div className="seg">
+        <button type="button" aria-pressed={kind === '' && !unreadOnly} onClick={() => { onKind(''); onUnread(false) }}>전체</button>
+        <button type="button" aria-pressed={unreadOnly} onClick={() => onUnread(!unreadOnly)}>안 읽음</button>
+        {KINDS.map((value) => (
+          <button key={value} type="button" aria-pressed={kind === value} onClick={() => onKind(kind === value ? '' : value)}>
+            {INBOX_KIND_LABEL[value]}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function InboxBody({ items }: { items: InboxItem[] }) {
+  const { isPlanning } = useSession()
   const [params, setParams] = useSearchParams()
-  const rooms = inboxRooms(items)
+  const [kind, setKind] = useState<InboxKind | ''>('')
+  const [unreadOnly, setUnreadOnly] = useState(false)
+  const filtered = items.filter((item) => (!kind || item.notification_kind === kind) && (!unreadOnly || item.notification_read_at === null))
+  const rooms = inboxRooms(filtered)
   const selected = rooms.find((room) => room.organization_id === params.get('org')) ?? rooms[0]
   useEffect(() => {
     if (selected && params.get('org') !== selected.organization_id) setParams({ org: selected.organization_id }, { replace: true })
   }, [selected, params, setParams])
   useMarkRead(selected)
-  if (rooms.length === 0) return <Empty title="받은 알림이 없습니다">책임 정·부로 지정된 조직에 Ping·리마인드·반려가 오면 조직별 방에 쌓입니다.</Empty>
+
+  if (items.length === 0) {
+    return isPlanning ? (
+      <Empty
+        title="받은 알림이 없습니다"
+        description="경영기획은 조직의 소명을 요청하거나 반려할 때 알림을 보냅니다. 보낸 요청과 소명 상태는 제출 현황에서 확인할 수 있습니다."
+        action={<>
+          <Link className="btn primary" to="/submissions?status=reason">제출 현황에서 Ping 보내기</Link>
+          <Link className="btn" to="/settings">Ping 설정 열기</Link>
+        </>}
+      />
+    ) : (
+      <Empty
+        title="받은 알림이 없습니다"
+        description="책임 정·부로 지정된 조직에 Ping·리마인드·반려가 오면 조직별 방에 쌓입니다."
+        action={<Link className="btn" to="/submissions">제출 현황 보기</Link>}
+      />
+    )
+  }
+
   return (
-    <div className="inbox-split">
-      <RoomList rooms={rooms} selected={selected?.organization_id ?? null} onSelect={(org) => setParams({ org })} />
-      {selected && <Room room={selected} />}
-    </div>
+    <>
+      <InboxFilters kind={kind} unreadOnly={unreadOnly} onKind={setKind} onUnread={setUnreadOnly} />
+      {rooms.length === 0 ? (
+        <Empty
+          title="조건에 맞는 알림이 없습니다"
+          action={<button type="button" className="btn" onClick={() => { setKind(''); setUnreadOnly(false) }}>필터 초기화</button>}
+        />
+      ) : (
+        <div className="inbox-split">
+          <RoomList rooms={rooms} selected={selected?.organization_id ?? null} onSelect={(org) => setParams({ org })} />
+          {selected && <Room room={selected} />}
+        </div>
+      )}
+    </>
   )
 }
 

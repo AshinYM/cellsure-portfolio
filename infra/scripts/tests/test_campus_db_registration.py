@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import campus_db_registration as registration
 
 KEYS = {slot: f'SYN{index}' for index, slot in enumerate(registration.SLOTS, 1)}
+
+
+def kubernetes_expand(value, defined=()):
+    """What the container sees for an env `value`: `$$` becomes `$`, `$(NAME)` of a defined variable is replaced."""
+    out, index = [], 0
+    while index < len(value):
+        if value.startswith('$$', index):
+            out.append('$')
+            index += 2
+        elif value.startswith('$(', index) and ')' in value[index:]:
+            end = value.index(')', index)
+            name = value[index + 2:end]
+            out.append(f'<{name}>' if name in defined else value[index:end + 1])
+            index = end + 1
+        else:
+            out.append(value[index])
+            index += 1
+    return ''.join(out)
 
 
 def write(directory, name, text):
@@ -92,6 +111,18 @@ class ManifestTest(unittest.TestCase):
             self.assertTrue(item['securityContext']['readOnlyRootFilesystem'])
             subprocess.run(['sh', '-n', '-c', item['command'][-1]], check=True)
 
+    def test_apply_job_passes_seed_layouts_and_names_to_the_container_unchanged(self):
+        seed = "DO $$ BEGIN RAISE NOTICE '$(PGUSER) $1'; END $$;"
+        layouts = ('{"a": "$$"}', '{"b": "$(HOME)"}', '{}')
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS, {'a': '합성$(PGPASSWORD)$$'},
+                                        '1-1', seed, layouts)
+        apply = job['spec']['template']['spec']['containers'][0]
+        defined = {item['name'] for item in apply['env']}
+        seen = {item['name']: kubernetes_expand(item['value'], defined) for item in apply['env'] if 'value' in item}
+        self.assertEqual(seen['SEED_SQL'], seed)
+        self.assertEqual((seen['LAYOUT_1'], seen['LAYOUT_2'], seen['LAYOUT_3']), layouts)
+        self.assertEqual(seen['ORG_A_NAME'], '합성$(PGPASSWORD)$$')
+
     def test_unknown_mode_is_rejected(self):
         with self.assertRaises(ValueError):
             registration.job_manifest('g1-3', 'x', 'drop', KEYS)
@@ -150,6 +181,56 @@ class RunJobTest(unittest.TestCase):
         with patch.dict(registration.os.environ, env, clear=True), patch.object(registration, 'checked') as command:
             self.assertEqual(registration.main(), 1)
         command.assert_not_called()
+
+
+class ResetTest(unittest.TestCase):
+    """reset: 2026 회차·업로드 데이터를 지우고 같은 트랜잭션에서 등록 SQL로 1~12월 미개시 회차를 다시 넣는다."""
+
+    def test_reset_runs_inside_the_seed_transaction_right_after_begin(self):
+        seed = '-- 머리말\nBEGIN;\nINSERT INTO x VALUES (1);\nDO $$\nBEGIN\n  NULL;\nEND $$;\nCOMMIT;\n'
+        combined = registration.reset_seed(seed, 'TRUNCATE y;\n')
+        self.assertEqual(combined.count('BEGIN;'), 1)
+        self.assertLess(combined.index('BEGIN;'), combined.index('TRUNCATE y;'))
+        self.assertLess(combined.index('TRUNCATE y;'), combined.index('INSERT INTO x'))
+
+    def test_reset_refuses_a_seed_without_exactly_one_top_level_begin(self):
+        for seed in ('INSERT INTO x VALUES (1);\n', 'BEGIN;\nCOMMIT;\nBEGIN;\nCOMMIT;\n'):
+            with self.subTest(seed), self.assertRaises(ValueError):
+                registration.reset_seed(seed, 'TRUNCATE y;\n')
+
+    def test_reset_sql_has_no_own_transaction_or_cascade(self):
+        reset = registration.RESET.read_text(encoding='utf-8')
+        code = '\n'.join(line.split('--', 1)[0] for line in reset.splitlines()).upper()
+        for word in ('BEGIN', 'COMMIT', 'ROLLBACK', 'CASCADE', 'DROP'):
+            self.assertNotIn(word, code)
+        registration.reset_seed(registration.SEED.read_text(encoding='utf-8'), reset)
+
+    def test_reset_clears_every_table_except_the_kept_reference_tables(self):
+        migrations = registration.ROOT / 'be/cellsure/src/main/resources/db/migration'
+        tables = set()
+        for path in migrations.glob('V*.sql'):
+            tables |= set(re.findall(r'CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(\w+)', path.read_text(encoding='utf-8'), re.I))
+        reset = registration.RESET.read_text(encoding='utf-8')
+        truncate = re.search(r'TRUNCATE\s+(.*?);', reset, re.S)[1]
+        cleared = {name.strip() for name in truncate.split(',') if name.strip()}
+        self.assertEqual(cleared | registration.RESET_KEEPS, tables)
+        self.assertFalse(cleared & registration.RESET_KEEPS)
+
+    def test_reset_job_backs_up_first_like_apply(self):
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-reset-1-1', 'reset', KEYS, {}, '1-1', 'SELECT 1;',
+                                        ('{}', '{}', '{}'))
+        pod = job['spec']['template']['spec']
+        self.assertEqual([item['name'] for item in pod['initContainers']], ['dump', 'upload'])
+        self.assertEqual([item['name'] for item in pod['containers']], ['apply'])
+
+    def test_main_refuses_reset_without_its_own_confirmation(self):
+        for confirm in ('', registration.CONFIRMATION):
+            env = {'GITHUB_REPOSITORY': registration.REPOSITORY, 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+                   'GITHUB_REF': 'refs/heads/main', 'REGISTRATION_MODE': 'reset', 'REGISTRATION_CONFIRM': confirm}
+            with self.subTest(confirm), patch.dict(registration.os.environ, env, clear=True), \
+                    patch.object(registration, 'checked') as command:
+                self.assertEqual(registration.main(), 1)
+            command.assert_not_called()
 
 
 if __name__ == '__main__':

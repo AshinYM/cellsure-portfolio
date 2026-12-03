@@ -247,17 +247,21 @@ def test_프롬프트_배선_system_prompt_fewshot_temperature_model을_정확�
         )
 
     monkeypatch.setattr(client, "call_structured", _spy)
+    client.llm_model = "ax-default"
     long_text = "가" * (MAX_BASIS_SENTENCE_CHARS + 200)
     assert classify_plan_bases([long_text], client) == (BasisType.ASSUMPTION_MACRO,)
     assert classify_plan_bases(["둘째"], client, model="custom-model-x") == (BasisType.ASSUMPTION_MACRO,)
+    client.llm_model = ""
+    assert classify_plan_bases(["셋째"], client) == (BasisType.ASSUMPTION_MACRO,)
 
-    assert len(calls) == 2
+    assert len(calls) == 3
     assert calls[0]["system_prompt"] == SYSTEM_PROMPT
     assert FEW_SHOT_BLOCK in str(calls[0]["prompt"])
     assert calls[0]["temperature"] == 0
-    assert calls[0]["model"] == DEFAULT_BASIS_MODEL
+    assert calls[0]["model"] == "ax-default"
     assert ("가" * (MAX_BASIS_SENTENCE_CHARS + 1)) not in str(calls[0]["prompt"])
     assert calls[1]["model"] == "custom-model-x"
+    assert calls[2]["model"] == DEFAULT_BASIS_MODEL
 
 
 def test_basis_prompt_sha256은_시스템_fewshot_템플릿_변경에_모두_민감하다(monkeypatch):

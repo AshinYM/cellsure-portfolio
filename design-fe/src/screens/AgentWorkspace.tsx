@@ -1,59 +1,103 @@
+import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type { ProposalScope } from '../api/agent'
 import { api } from '../api/endpoints'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
-import { Page } from '../components/ui'
+import { Icon } from '../components/Icon'
+import { Async, Empty, Page, UnderlineTabs } from '../components/ui'
 import { ChatPanel } from './agent/ChatPanel'
 import { ProposalDetail } from './agent/ProposalDetail'
 import { ProposalFilters, ProposalList, type StatusFilter } from './agent/ProposalList'
 import { PingPongStatus } from './agent/PingPongStatus'
 import { ReportPanel } from './agent/ReportPanel'
 import { RunPanel } from './agent/RunPanel'
-import { useState } from 'react'
 
-type View = 'proposals' | 'run' | 'chat' | 'pingpong' | 'report'
-/** 주소의 ?view= 값 중 화면이 아는 것. 모르는 값은 확인할 제안으로 연다. 리포트는 경영기획만 연다. */
-const VIEWS: readonly View[] = ['run', 'chat', 'pingpong', 'report']
+const VIEWS = [
+  { key: 'chat', label: '대화' },
+  { key: 'pingpong', label: '협업 현황' },
+  { key: 'report', label: '리포트' },
+] as const
 
-function ProposalsView({ selectedId, onSelect }: { selectedId: string | null; onSelect: (proposalId: string) => void }) {
+type View = (typeof VIEWS)[number]['key']
+
+function ProposalsView({
+  selectedId,
+  onSelect,
+  onOpenRun,
+}: {
+  selectedId: string | null
+  onSelect: (proposalId: string) => void
+  onOpenRun: () => void
+}) {
   const [scope, setScope] = useState<ProposalScope>('team')
   const [status, setStatus] = useState<StatusFilter>('PENDING')
   const proposals = useAsync(() => api.agentProposals(scope, status || undefined), [scope, status])
+  const emptyHint = '새 제안은 에이전트가 만들면 여기에 쌓입니다. 상태나 범위를 바꿔 보거나, 대화의 업무 요청에서 작업을 맡겨 보세요.'
   return (
     <div className="agent-proposals">
       <ProposalFilters scope={scope} status={status} onScope={setScope} onStatus={setStatus} />
-      <div className="agent-split">
-        <ProposalList state={proposals} selectedId={selectedId} onSelect={onSelect} emptyHint="새 제안은 에이전트가 만들면 여기에 쌓입니다. 상태나 범위를 바꿔 보거나, 요청 탭에서 에이전트에게 작업을 맡기세요." />
-        <ProposalDetail proposalId={selectedId} onChanged={proposals.reload} />
-      </div>
+      <Async state={proposals}>
+        {(items) => items.length === 0 && !selectedId ? (
+          <Empty
+            title="보여 줄 제안이 없습니다"
+            description={emptyHint}
+            action={<button type="button" className="btn primary" onClick={onOpenRun}>Agent에게 맡기기</button>}
+          />
+        ) : (
+          <div className="agent-proposal-selection">
+            <ProposalList proposals={items} selectedId={selectedId} onSelect={onSelect} emptyHint={emptyHint} onOpenRun={onOpenRun} />
+            <ProposalDetail proposalId={selectedId} onChanged={proposals.reload} />
+          </div>
+        )}
+      </Async>
     </div>
   )
 }
 
-/** UI-16. 에이전트가 만든 제안을 사람이 확인·확정하고(HITL), 소명 작성·검토·집계 검토를 대화로 맡긴다. 접근 범위는 서버가 정한다(부서는 자기 조직, 경영기획은 전사). */
+/** 머리 줄의 확인할 제안 단추. 내 팀의 확인 대기 제안 수를 함께 보인다. */
+function QueueButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const pending = useAsync(() => api.agentProposals('team', 'PENDING'), [])
+  const count = pending.data?.length
+  return (
+    <button className="btn" type="button" aria-expanded={open} aria-label={count == null ? '확인할 제안' : `확인할 제안 ${count}건`} onClick={onToggle}>
+      <Icon name="submissions" size={16} />확인할 제안{count != null && <span className="agent-count" aria-hidden="true">{count}</span>}
+    </button>
+  )
+}
+
+/** UI-16. 대화는 RAG 질문, 협업 현황은 Agent 간 협업과 업무 요청·제안 확인(HITL), 리포트는 경영기획 초안. 접근 범위는 서버가 정한다(부서는 자기 조직, 경영기획은 전사). */
 export function AgentWorkspace() {
   const [params, setParams] = useSearchParams()
   const { isPlanning } = useSession()
-  const requested = VIEWS.find((v) => v === params.get('view')) ?? 'proposals'
-  const view: View = requested === 'report' && !isPlanning ? 'proposals' : requested
+  const views = VIEWS.filter(({ key }) => key !== 'report' || isPlanning)
+  const route = params.get('view')
   const selectedId = params.get('proposal')
-  const show = (next: View, proposalId: string | null = null) => setParams(next !== 'proposals' ? { view: next } : proposalId ? { proposal: proposalId } : {})
+  const thread = params.get('thread')
+  const queueOpen = selectedId !== null || route === 'proposals' || params.get('panel') === 'proposals'
+  // 예전 주소(view=run·proposals)는 협업 현황으로 연다.
+  const showRequests = route === 'run'
+  const view: View = queueOpen || showRequests ? 'pingpong' : views.find(({ key }) => key === route)?.key ?? 'chat'
+  const tabs = views.map(({ key, label }) => ({ key, label, active: view === key, to: `?view=${key}` }))
+  const place = () => (showRequests ? { view: 'run' } : { view: 'pingpong', ...(thread ? { thread } : {}) })
+  const showRun = () => setParams({ view: 'run', ...(queueOpen ? { panel: 'proposals' } : {}) })
+  const closeQueue = () => setParams(place())
+  const openQueue = (proposalId?: string) => setParams({ ...place(), panel: 'proposals', ...(proposalId ? { proposal: proposalId } : {}) })
+  const queue = queueOpen ? (
+    <aside className="agent-side agent-proposal-tray" aria-label="확인할 제안">
+      <header><h2>확인할 제안</h2><button className="btn quiet agent-icon-button" type="button" onClick={closeQueue} aria-label="제안 패널 닫기"><Icon name="close" size={18} /></button></header>
+      <div className="agent-side-body"><ProposalsView selectedId={selectedId} onSelect={openQueue} onOpenRun={showRun} /></div>
+    </aside>
+  ) : undefined
   return (
-    <Page title="Agent" purpose="에이전트가 만든 제안을 확인해 확정하거나 버립니다. 소명 작성·검토·집계 검토도 여기서 맡깁니다. 확정은 항상 사람이 합니다.">
-      <div className="agent-workspace">
-        <div className="seg" role="group" aria-label="Agent 화면">
-          <button type="button" aria-pressed={view === 'proposals'} onClick={() => show('proposals', selectedId)}>확인할 제안</button>
-          <button type="button" aria-pressed={view === 'run'} onClick={() => show('run')}>Agent에게 맡기기</button>
-          <button type="button" aria-pressed={view === 'chat'} onClick={() => show('chat')}>분석 대화</button>
-          <button type="button" aria-pressed={view === 'pingpong'} onClick={() => show('pingpong')}>Ping-Pong 현황</button>
-          {isPlanning && <button type="button" aria-pressed={view === 'report'} onClick={() => show('report')}>리포트</button>}
+    <Page title="Agent" purpose="숫자를 묻고, 업무를 맡기고, Agent끼리 협업한 제안을 확인합니다." fill actions={<QueueButton open={queueOpen} onToggle={queueOpen ? closeQueue : () => openQueue()} />}>
+      <div className="agent-workspace agent-card">
+        <UnderlineTabs label="Agent 화면" items={tabs} />
+        <div className="agent-card-body" data-view={view}>
+          {view === 'chat' && <ChatPanel />}
+          {view === 'pingpong' && <PingPongStatus showRequests={showRequests} onShowRequests={showRun} requests={<RunPanel onOpenProposal={openQueue} />} sidePanel={queue} />}
+          {view === 'report' && <ReportPanel />}
         </div>
-        {view === 'proposals' && <ProposalsView selectedId={selectedId} onSelect={(proposalId) => show('proposals', proposalId)} />}
-        {view === 'run' && <RunPanel onOpenProposal={(proposalId) => show('proposals', proposalId)} />}
-        {view === 'chat' && <ChatPanel />}
-        {view === 'pingpong' && <PingPongStatus />}
-        {view === 'report' && <ReportPanel />}
       </div>
     </Page>
   )

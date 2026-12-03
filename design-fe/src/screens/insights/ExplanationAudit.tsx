@@ -1,131 +1,137 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { api } from '../../api/endpoints'
+import type { ExplanationAuditData } from '../../api/explanationAudits'
+import { useAsync } from '../../app/hooks'
+import { useCurrentCycle, useSession } from '../../app/session'
+import { Async, Empty, Field } from '../../components/ui'
 import { formatMonthLong } from '../../domain/format'
-import { useToast } from '../../components/ui'
-import { auditExamples } from './auditData'
-import { ChoiceGroup, Metrics, Panel, Unit, amount, amountTone, delta } from './ui'
+import { AuditDetail } from './AuditDetail'
+import { AuditQueue, inFilter, type QueueFilter } from './AuditQueue'
+import { demoRows, fromReport, ordered, type AuditRow } from './auditModel'
+import './audit.css'
 
-type Sample = (typeof auditExamples)[number]
-
-function AuditSummary({ sample }: { sample: Sample }) {
-  return (
-    <Panel title="원장 대사 결과" subtitle={sample.subject} unit>
-      <div className="insights-card-body">
-        <Metrics items={[
-          { label: '원장 갭', value: delta(sample.target), tone: amountTone(sample.target) },
-          { label: '미소명', value: delta(sample.unexplained), tone: amountTone(sample.unexplained) },
-          { label: '검증 커버율', value: `${sample.coverage}%` },
-        ]} />
-        <div className="insights-reconciliation">
-          <div><span>원장 기준 갭 (100%)</span><div className="insights-coverage baseline" aria-hidden="true"><span /></div></div>
-          <div><span>검증 커버율</span>
-            <div className="insights-coverage" role="progressbar" aria-label="검증 커버율" aria-valuenow={sample.coverage}>
-              <span style={{ width: `${sample.coverage}%` }} />
-            </div>
-          </div>
-        </div>
-        <p className="insights-note">제출 성격 <strong>{sample.claim}</strong> · 감사 판정 <strong>{sample.finding}</strong></p>
-      </div>
-    </Panel>
-  )
+const EXCLUDED_REASON: Record<string, string> = {
+  DUPLICATE_ACCOUNT_GAP: '같은 칸 중복',
+  REASON_WITHOUT_GAP: '갭 없는 소명',
 }
 
-function History({ history }: Pick<Sample, 'history'>) {
-  const [index, setIndex] = useState(0)
-  const selected = history[index]
+function AuditView({ rows, organizations = new Map(), cycleControl, excluded }: {
+  rows: readonly AuditRow[]
+  organizations?: ReadonlyMap<string, string>
+  cycleControl?: ReactNode
+  excluded?: ReactNode
+}) {
+  const [organizationId, setOrganizationId] = useState('')
+  const [filter, setFilter] = useState<QueueFilter>('need')
+  const [picked, setPicked] = useState<string>()
+  const orgs = new Map(organizations)
+  rows.forEach(row => orgs.set(row.orgId, row.org))
+  const options = [...orgs].sort(([, a], [, b]) => a.localeCompare(b, 'ko-KR'))
+  const scoped = organizationId ? rows.filter(row => row.orgId === organizationId) : rows
+  const shown = scoped.filter(row => inFilter(row, filter))
+  const selected = shown.find(({ id }) => id === picked) ?? shown[0]
   return (
-    <Panel title="최근 12개월 소명 이력">
-      <div className="insights-card-body">
-        {!selected ? <p className="muted">반복 일회성이나 미해소 이월 경고 이력이 없습니다.</p> : (
-          <>
-            <div className="insights-history" role="group" aria-label="소명 이력 월 선택">
-              {history.map(({ month }, position) => (
-                <button key={month} type="button" className="btn" aria-pressed={index === position} onClick={() => setIndex(position)}>{formatMonthLong(month)}</button>
-              ))}
-            </div>
-            <div className="insights-detail" aria-live="polite">
-              <Unit />
-              <Metrics items={[{ label: '원장 갭', value: delta(selected.gap), tone: amountTone(selected.gap) }, { label: '유사도', value: selected.similarity }]} />
-              <p>{selected.source}</p>
-            </div>
-          </>
+    <>
+      <div className="audit-filters">
+        {cycleControl}
+        {options.length > 0 && (
+          <Field label="조직">
+            {props => <select {...props} value={organizationId} onChange={event => setOrganizationId(event.target.value)}>
+              <option value="">전체 조직</option>
+              {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>}
+          </Field>
         )}
       </div>
-    </Panel>
+      {rows.length === 0 ? (
+        <Empty title="검증할 소명이 없습니다">이 회차에 제출된 소명이 들어오면 원장 갭과 대조해 보여 줍니다.</Empty>
+      ) : (
+        <div className="audit-workspace">
+          <AuditQueue key={organizationId} rows={scoped} filter={filter} selected={selected?.id} onFilter={setFilter} onSelect={setPicked} />
+          {selected ? <AuditDetail key={selected.id} row={selected} /> : (
+            <div className="insights-card audit-detail-empty">
+              <Empty title="표시할 소명이 없습니다">조직이나 검증 결과 조건을 바꿔 보세요.</Empty>
+            </div>
+          )}
+        </div>
+      )}
+      {excluded}
+    </>
   )
 }
 
-function Followup({ sample }: { sample: Sample }) {
-  const [open, setOpen] = useState(false)
-  const [selected, setSelected] = useState(sample.questions)
-  const toast = useToast()
-  async function copyQuestions() {
-    const hasAmount = selected.some((text) => text.includes(delta(sample.target)) || text.includes(delta(sample.unexplained)))
-    const text = [...(hasAmount ? ['단위: 천원'] : []), ...selected].join('\n')
-    try {
-      await navigator.clipboard.writeText(text)
-      toast(`보완 질문 ${selected.length}건을 복사했습니다.`)
-    } catch {
-      toast('복사할 수 없습니다. 화면에서 질문을 선택해 복사해 주세요.')
-    }
+function excludedNotice(data: ExplanationAuditData) {
+  const excluded = Object.entries(data.excluded_counts).filter(([, count]) => count > 0)
+  if (!excluded.length) return null
+  const labels = new Map<string, number>()
+  for (const [code, count] of excluded) {
+    const label = EXCLUDED_REASON[code] ?? '기타 사유'
+    labels.set(label, (labels.get(label) ?? 0) + count)
   }
-  return (
-    <Panel title="AI 반증 가설 및 보완 질의서">
-      <div className="insights-card-body">
-        {!sample.questions.length ? <p>탐지된 결함이 없습니다.</p> : open ? (
-          <>
-            <Unit />
-            <ul className="insights-list">{sample.defects.map((item) => <li key={item}>{item}</li>)}</ul>
-            <fieldset className="insights-questions">
-              <legend>보완 질문</legend>
-              {sample.questions.map((question) => <label key={question}>
-                <input type="checkbox" checked={selected.includes(question)} onChange={(event) =>
-                  setSelected(event.target.checked ? sample.questions.filter((item) => item === question || selected.includes(item)) : selected.filter((item) => item !== question))} />
-                {question}
-              </label>)}
-            </fieldset>
-            <button className="btn" type="button" disabled={!selected.length} onClick={() => void copyQuestions()}>선택 질문 복사</button>
-          </>
-        ) : <button className="btn primary" type="button" onClick={() => setOpen(true)}>원장·이력 확인 완료 · 보완 질문 열기</button>}
-      </div>
-    </Panel>
-  )
+  return <p className="audit-meta">검증 제외 · {[...labels].map(([label, count]) => `${label} ${count}건`).join(', ')}</p>
 }
 
-function ExplanationSource({ sample }: { sample: Sample }) {
-  const markdown = [
-    `## [소명 검증] ${sample.subject} (2026.10)`,
-    ...(sample.unexplained && sample.amounts.length ? ['단위: 천원', `- 미소명: ${delta(sample.unexplained)}`] : []),
-    `- 정합성: ${sample.label} (검증 커버율 ${sample.coverage}%)`,
-    `- 감사: ${sample.finding}`,
-  ].join('\n')
+function LiveAudit() {
+  const { cycles, organizations } = useSession()
+  const defaultCycle = useCurrentCycle()
+  const [params, setParams] = useSearchParams()
+  const cycle = cycles.find(item => item.collection_cycle_id === params.get('cycle_id')) ?? defaultCycle
+  const cycleId = cycle?.collection_cycle_id
+  const state = useAsync(() => cycleId ? api.explanationAudits(cycleId) : Promise.resolve(null), [cycleId])
+  if (!cycle) return <Empty title="조회할 회차가 없습니다" />
+  const choose = (value: string) => setParams(previous => {
+    const next = new URLSearchParams(previous)
+    next.set('cycle_id', value)
+    return next
+  })
+  const cycleControl = (
+    <Field label="검증 회차">
+      {props => <select {...props} value={cycleId} onChange={event => choose(event.target.value)}>
+        {cycles.map(item => <option key={item.collection_cycle_id} value={item.collection_cycle_id}>{formatMonthLong(item.collection_cycle_collection_month)}</option>)}
+      </select>}
+    </Field>
+  )
+  const orgs = new Map(organizations.filter(org => org.organization_active).map(org => [org.organization_id, org.organization_name]))
   return (
-    <Panel title="현업 제출 소명 원문" subtitle={sample.subject} unit={sample.amounts.length > 0}>
-      <div className="insights-card-body">
-        <p>{sample.reported}</p>
-        {sample.amounts.length > 0 && <Metrics items={sample.amounts.map(({ label, value }) => ({ label, value: amount(value) }))} />}
-        <details className="insights-source">
-          <summary>Markdown 원문</summary>
-          <pre>{markdown}</pre>
-        </details>
-      </div>
-    </Panel>
+    <>
+      {state.data === undefined && <div className="audit-filters">
+        {cycleControl}
+        {state.loading && <p className="audit-meta" role="status">원장 갭과 소명을 대조 중입니다.</p>}
+      </div>}
+      <Async state={state}>{data => data && (
+        <AuditView key={cycleId} rows={ordered(data.items.map(({ report, source_text }) => fromReport(report, source_text)))}
+          organizations={orgs} cycleControl={cycleControl} excluded={excludedNotice(data)} />
+      )}</Async>
+    </>
   )
 }
 
 export function ExplanationAudit() {
-  const [id, setId] = useState(auditExamples[0].id)
-  const sample = auditExamples.find((item) => item.id === id) ?? auditExamples[0]
+  const [params, setParams] = useSearchParams()
+  const demo = params.get('sample') === '1'
+  const currentCycle = useCurrentCycle()
+  const changeSource = () => setParams(previous => {
+    const next = new URLSearchParams(previous)
+    if (demo) next.delete('sample')
+    else next.set('sample', '1')
+    return next
+  })
+  const activeCycle = params.get('cycle_id') ?? currentCycle?.collection_cycle_id
   return (
-    <>
-      <ChoiceGroup label="소명 검증 예시" options={auditExamples} selected={id} onChange={setId} />
-      <div className="insights-view" key={sample.id}>
-        <AuditSummary sample={sample} />
-        <div className="insights-split">
-          <ExplanationSource sample={sample} />
-          <History history={sample.history} />
+    <div className="audit">
+      <div className="insights-view-head">
+        <div className="audit-section-head">
+          <h2>소명 검증</h2>
+          <span className="chip">{demo ? '합성 데이터 · 2026년 10월' : '원장 데이터'}</span>
         </div>
-        <Followup sample={sample} />
+        <div className="audit-head-tools">
+          {!demo && currentCycle && activeCycle === currentCycle.collection_cycle_id &&
+            <Link to="/gap-analysis" className="btn">현재 회차 갭 분석</Link>}
+          <button type="button" className="btn" onClick={changeSource}>{demo ? '원장 데이터 보기' : '합성 예시 보기'}</button>
+        </div>
       </div>
-    </>
+      {demo ? <AuditView rows={demoRows} /> : <LiveAudit />}
+    </div>
   )
 }

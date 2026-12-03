@@ -3,7 +3,7 @@ import { isCycleClosed, RUN_KIND_LABEL, runKindsFor, runTargetOf, type AgentRun,
 import { api } from '../../api/endpoints'
 import type * as S from '../../api/schema'
 import { useAsync } from '../../app/hooks'
-import { useSession } from '../../app/session'
+import { useCurrentCycle, useSession } from '../../app/session'
 import { Banner, Field, useAction } from '../../components/ui'
 import { CYCLE_STATUS, workflowView } from '../../domain/codes'
 import { formatMonthLong } from '../../domain/format'
@@ -37,16 +37,25 @@ interface Props {
 /** 대화형 실행 요청(API-AX-07). 이어 묻기는 이전 실행(parent_agent_run_id)의 종류·대상을 이어받는다. */
 export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
   const { isPlanning, cycles } = useSession()
-  const kinds = runKindsFor(isPlanning)
+  const currentCycle = useCurrentCycle()
+  // 숫자 질문(ASK)은 대화 탭의 RAG 대화에서 한다. 업무 요청은 Agent 협업을 시작하는 종류만 고른다.
+  const kinds: readonly AgentRunKind[] = runKindsFor(isPlanning).filter((value) => value !== 'ASK')
   const action = useAction()
   const [kind, setKind] = useState<AgentRunKind>(() => (parent && kinds.includes(followKind(parent)) ? followKind(parent) : kinds[0]))
-  const [cycleId, setCycleId] = useState(() => parent?.collection_cycle_id ?? cycles.at(-1)?.collection_cycle_id ?? '')
+  const [cycleId, setCycleId] = useState(() => parent?.collection_cycle_id ?? currentCycle?.collection_cycle_id ?? cycles.at(-1)?.collection_cycle_id ?? '')
   const [versionId, setVersionId] = useState(() => parent?.document_version_id ?? '')
   const [message, setMessage] = useState('')
   const target = runTargetOf(kind)
   const versions = useAsync(() => (target === 'version' && cycleId ? api.submissions(cycleId) : Promise.resolve([])), [target, cycleId])
   const options = latestVersions(versions.data ?? [])
   const selectedVersion = options.some((option) => option.id === versionId) ? versionId : (parent ? '' : options[0]?.id ?? '')
+  const selectedCycle = cycles.find((cycle) => cycle.collection_cycle_id === cycleId)
+  const canJumpOpenCycle = Boolean(
+    currentCycle
+    && currentCycle.collection_cycle_status === CYCLE_STATUS.OPEN
+    && currentCycle.collection_cycle_id !== cycleId
+    && (selectedCycle?.collection_cycle_status === CYCLE_STATUS.CLOSED || (target === 'version' && !versions.loading && options.length === 0)),
+  )
   const targetReady = target === null || (target === 'cycle' ? cycleId !== '' : selectedVersion !== '')
   const requestedVersion = target === 'version' ? selectedVersion : target === null ? parent?.document_version_id ?? undefined : undefined
   const requestedCycle = target !== null ? cycleId : parent?.collection_cycle_id ?? undefined
@@ -84,13 +93,21 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
           {(props) => <select {...props} value={cycleId} onChange={(event) => setCycleId(event.target.value)}>{cycles.map((cycle) => <option key={cycle.collection_cycle_id} value={cycle.collection_cycle_id}>{cycleLabel(cycle)}</option>)}</select>}
         </Field>
       )}
+      {canJumpOpenCycle && currentCycle && (
+        <div className="agent-cycle-jump">
+          <span className="muted">현재 열린 회차에서 대상을 고를 수 있습니다.</span>
+          <button type="button" className="btn" onClick={() => setCycleId(currentCycle.collection_cycle_id)}>
+            열린 회차({formatMonthLong(currentCycle.collection_cycle_collection_month)})로 이동
+          </button>
+        </div>
+      )}
       {target === 'version' && (
         <Field label="대상 버전" hint={versions.loading ? '불러오는 중' : options.length === 0 ? '이 회차에 고를 수 있는 버전이 없습니다.' : parent && !selectedVersion ? '이전 대상 버전이 최신 목록에 없습니다. 새 질문의 대상 버전을 골라 주세요.' : undefined}>
           {(props) => <select {...props} value={selectedVersion} onChange={(event) => setVersionId(event.target.value)} disabled={options.length === 0}>{!selectedVersion && <option value="">대상 버전을 골라 주세요</option>}{options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>}
         </Field>
       )}
       <Field label="요청 내용" hint={`${message.length} / ${MESSAGE_MAX}자`} error={tooLong ? `${MESSAGE_MAX}자까지 쓸 수 있습니다.` : null}>
-        {(props) => <textarea {...props} rows={5} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="예: 지급수수료 갭의 원인을 수수료율 변경 중심으로 써 줘" />}
+        {(props) => <textarea {...props} rows={2} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="예: 지급수수료 갭의 원인을 수수료율 변경 중심으로 정리해 주세요" />}
       </Field>
       {action.error && <p className="form-error" role="alert">{action.error}</p>}
       <div className="row-actions"><button type="submit" className="btn primary" disabled={!canSend}>{action.busy ? '보내는 중' : '요청 보내기'}</button></div>

@@ -1,0 +1,668 @@
+{
+  "created_at": "2026-12-02T13:59:24+00:00",
+  "eval_dir": "p1_eval",
+  "plan": {
+    "input_count": 20,
+    "models": [
+      "gpt-4o",
+      "gpt-4o-mini",
+      "gpt-5.4-mini"
+    ],
+    "repeat": 1,
+    "use_embeddings": true,
+    "expected_calls_per_run": 3,
+    "expected_calls_total": 9,
+    "requires_confirmation": false,
+    "max_tokens": 3000,
+    "prompt_sha256": "ae8e5e647110f38c4bf02e50a3147410a644e699f36cebafc735b8379944a7ee"
+  },
+  "path": "OpenAI 직접 호출(합성 개발셋), Gateway와 같은 max_completion_tokens 변환, 가명화 없음, 임베딩 text-embedding-3-large",
+  "runs": [
+    {
+      "model": "gpt-4o",
+      "use_embeddings": true,
+      "score": {
+        "passed": false,
+        "common_f1": 0.9231,
+        "tp": 6,
+        "false_positives": 1,
+        "fn": 0,
+        "false_merges": 1,
+        "clustering_ari": 0.7034,
+        "primary_tag_hits": 16,
+        "primary_tag_accuracy": 0.8,
+        "primary_tag_accuracy_g1_relaxed": 0.9,
+        "impact_nature_accuracy": 0.95,
+        "needs_followup_passed": true,
+        "needs_followup_detail": {
+          "true_hits": 2,
+          "true_total": 2,
+          "false_positives": 0
+        },
+        "diag_normalized_cause_leaks": 1,
+        "common_groups_doc_ids": [
+          [
+            "EXP_202610_ORG_DEV_OPEX_05",
+            "EXP_202610_ORG_OPS_OPEX_05"
+          ],
+          [
+            "EXP_202610_ORG_MKT_OPEX_01",
+            "EXP_202610_ORG_OPS_OPEX_01",
+            "EXP_202610_ORG_SALES_OPEX_02"
+          ],
+          [
+            "EXP_202610_ORG_SALES_OPEX_05",
+            "EXP_202610_ORG_SUP_OPEX_05"
+          ]
+        ]
+      },
+      "score_tag_only_same_tags": {
+        "passed": false,
+        "common_f1": 0.6,
+        "tp": 6,
+        "false_positives": 8,
+        "fn": 0,
+        "false_merges": 9,
+        "clustering_ari": 0.4708,
+        "primary_tag_hits": 16,
+        "primary_tag_accuracy": 0.8,
+        "primary_tag_accuracy_g1_relaxed": 0.9,
+        "impact_nature_accuracy": 0.95,
+        "needs_followup_passed": true,
+        "needs_followup_detail": {
+          "true_hits": 2,
+          "true_total": 2,
+          "false_positives": 0
+        },
+        "diag_normalized_cause_leaks": 1,
+        "common_groups_doc_ids": [
+          [
+            "EXP_202610_ORG_DEV_OPEX_03",
+            "EXP_202610_ORG_MKT_OPEX_01",
+            "EXP_202610_ORG_OPS_OPEX_01",
+            "EXP_202610_ORG_SALES_OPEX_02",
+            "EXP_202610_ORG_SALES_REV_01"
+          ],
+          [
+            "EXP_202610_ORG_DEV_OPEX_05",
+            "EXP_202610_ORG_OPS_OPEX_05",
+            "EXP_202610_ORG_SALES_OPEX_05",
+            "EXP_202610_ORG_SUP_OPEX_05"
+          ],
+          [
+            "EXP_202610_ORG_MKT_OPEX_03",
+            "EXP_202610_ORG_SUP_OPEX_03"
+          ],
+          [
+            "EXP_202610_ORG_MKT_OPEX_06",
+            "EXP_202610_ORG_OPS_OPEX_06",
+            "EXP_202610_ORG_SUP_OPEX_06"
+          ]
+        ]
+      },
+      "primary_tag_misses": [
+        "EXP_202610_ORG_DEV_OPEX_03",
+        "EXP_202610_ORG_MKT_OPEX_01",
+        "EXP_202610_ORG_OPS_OPEX_01",
+        "EXP_202610_ORG_SALES_OPEX_02"
+      ],
+      "tags": {
+        "EXP_202610_ORG_MKT_OPEX_01": [
+          "TIMING_DEFER",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_OPEX_02": [
+          "TIMING_DEFER",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_01": [
+          "TIMING_DEFER",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_DEV_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_OPEX_04": [
+          "OUTSOURCING_FEE",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_04": [
+          "OUTSOURCING_FEE",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_MKT_OPEX_03": [
+          "HEADCOUNT_LABOR",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_DEV_OPEX_03": [
+          "TIMING_DEFER",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_06": [
+          "OVERHEAD_ADMIN",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_MKT_OPEX_06": [
+          "OVERHEAD_ADMIN",
+          "ONE_OFF",
+          false
+        ],
+        "EXP_202610_ORG_DEV_OPEX_06": [
+          "OTHER",
+          "UNKNOWN",
+          true
+        ],
+        "EXP_202610_ORG_OPS_REV_01": [
+          "OTHER",
+          "UNKNOWN",
+          true
+        ],
+        "EXP_202610_ORG_SUP_OPEX_03": [
+          "HEADCOUNT_LABOR",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_SUP_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SUP_OPEX_06": [
+          "OVERHEAD_ADMIN",
+          "ONE_OFF",
+          false
+        ],
+        "EXP_202610_ORG_SUP_OPEX_07": [
+          "ONE_OFF_ACCOUNTING",
+          "ONE_OFF",
+          false
+        ],
+        "EXP_202610_ORG_SALES_REV_01": [
+          "TIMING_DEFER",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_MKT_REV_01": [
+          "SALES_PERFORMANCE",
+          "RECURRING",
+          false
+        ]
+      },
+      "calls": [
+        {
+          "seconds": 9.38,
+          "prompt_tokens": 1789,
+          "completion_tokens": 1062,
+          "reasoning_tokens": 0,
+          "finish_reason": "stop"
+        },
+        {
+          "seconds": 6.38,
+          "prompt_tokens": 1753,
+          "completion_tokens": 981,
+          "reasoning_tokens": 0,
+          "finish_reason": "stop"
+        }
+      ],
+      "embedding_tokens": 427,
+      "timing": {
+        "max_call_seconds": 9.38,
+        "run_seconds": 15.76,
+        "monthly_worst_case_seconds": 28.14,
+        "within_be_timeout": true,
+        "max_completion_tokens_used": 1062,
+        "max_reasoning_tokens": 0,
+        "truncated_calls": 0
+      },
+      "estimated_cost_usd": "0.029341"
+    },
+    {
+      "model": "gpt-4o-mini",
+      "use_embeddings": true,
+      "score": {
+        "passed": false,
+        "common_f1": 0.9231,
+        "tp": 6,
+        "false_positives": 1,
+        "fn": 0,
+        "false_merges": 1,
+        "clustering_ari": 0.7034,
+        "primary_tag_hits": 17,
+        "primary_tag_accuracy": 0.85,
+        "primary_tag_accuracy_g1_relaxed": 0.85,
+        "impact_nature_accuracy": 0.7,
+        "needs_followup_passed": true,
+        "needs_followup_detail": {
+          "true_hits": 2,
+          "true_total": 2,
+          "false_positives": 0
+        },
+        "diag_normalized_cause_leaks": 0,
+        "common_groups_doc_ids": [
+          [
+            "EXP_202610_ORG_DEV_OPEX_05",
+            "EXP_202610_ORG_OPS_OPEX_05"
+          ],
+          [
+            "EXP_202610_ORG_MKT_OPEX_01",
+            "EXP_202610_ORG_OPS_OPEX_01",
+            "EXP_202610_ORG_SALES_OPEX_02"
+          ],
+          [
+            "EXP_202610_ORG_SALES_OPEX_05",
+            "EXP_202610_ORG_SUP_OPEX_05"
+          ]
+        ]
+      },
+      "score_tag_only_same_tags": {
+        "passed": false,
+        "common_f1": 0.6316,
+        "tp": 6,
+        "false_positives": 7,
+        "fn": 0,
+        "false_merges": 6,
+        "clustering_ari": 0.5604,
+        "primary_tag_hits": 17,
+        "primary_tag_accuracy": 0.85,
+        "primary_tag_accuracy_g1_relaxed": 0.85,
+        "impact_nature_accuracy": 0.7,
+        "needs_followup_passed": true,
+        "needs_followup_detail": {
+          "true_hits": 2,
+          "true_total": 2,
+          "false_positives": 0
+        },
+        "diag_normalized_cause_leaks": 0,
+        "common_groups_doc_ids": [
+          [
+            "EXP_202610_ORG_DEV_OPEX_03",
+            "EXP_202610_ORG_SUP_OPEX_06",
+            "EXP_202610_ORG_SUP_OPEX_07"
+          ],
+          [
+            "EXP_202610_ORG_DEV_OPEX_05",
+            "EXP_202610_ORG_OPS_OPEX_05",
+            "EXP_202610_ORG_SALES_OPEX_05",
+            "EXP_202610_ORG_SUP_OPEX_05"
+          ],
+          [
+            "EXP_202610_ORG_MKT_OPEX_01",
+            "EXP_202610_ORG_MKT_OPEX_06",
+            "EXP_202610_ORG_OPS_OPEX_01",
+            "EXP_202610_ORG_SALES_OPEX_02"
+          ],
+          [
+            "EXP_202610_ORG_MKT_OPEX_03",
+            "EXP_202610_ORG_SUP_OPEX_03"
+          ]
+        ]
+      },
+      "primary_tag_misses": [
+        "EXP_202610_ORG_DEV_OPEX_03",
+        "EXP_202610_ORG_MKT_OPEX_06",
+        "EXP_202610_ORG_SUP_OPEX_06"
+      ],
+      "tags": {
+        "EXP_202610_ORG_MKT_OPEX_01": [
+          "PROMOTION_MKT",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_OPEX_02": [
+          "PROMOTION_MKT",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_01": [
+          "PROMOTION_MKT",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_DEV_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_OPEX_04": [
+          "OUTSOURCING_FEE",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_04": [
+          "OUTSOURCING_FEE",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_MKT_OPEX_03": [
+          "HEADCOUNT_LABOR",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_DEV_OPEX_03": [
+          "ONE_OFF_ACCOUNTING",
+          "ONE_OFF",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_06": [
+          "OVERHEAD_ADMIN",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_MKT_OPEX_06": [
+          "PROMOTION_MKT",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_DEV_OPEX_06": [
+          "OTHER",
+          "RECURRING",
+          true
+        ],
+        "EXP_202610_ORG_OPS_REV_01": [
+          "OTHER",
+          "RECURRING",
+          true
+        ],
+        "EXP_202610_ORG_SUP_OPEX_03": [
+          "HEADCOUNT_LABOR",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SUP_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SUP_OPEX_06": [
+          "ONE_OFF_ACCOUNTING",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SUP_OPEX_07": [
+          "ONE_OFF_ACCOUNTING",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_REV_01": [
+          "TIMING_DEFER",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_MKT_REV_01": [
+          "SALES_PERFORMANCE",
+          "RECURRING",
+          false
+        ]
+      },
+      "calls": [
+        {
+          "seconds": 13.09,
+          "prompt_tokens": 1789,
+          "completion_tokens": 999,
+          "reasoning_tokens": 0,
+          "finish_reason": "stop"
+        },
+        {
+          "seconds": 10.91,
+          "prompt_tokens": 1753,
+          "completion_tokens": 897,
+          "reasoning_tokens": 0,
+          "finish_reason": "stop"
+        }
+      ],
+      "embedding_tokens": 368,
+      "timing": {
+        "max_call_seconds": 13.09,
+        "run_seconds": 24.0,
+        "monthly_worst_case_seconds": 39.27,
+        "within_be_timeout": true,
+        "max_completion_tokens_used": 999,
+        "max_reasoning_tokens": 0,
+        "truncated_calls": 0
+      },
+      "estimated_cost_usd": "0.001717"
+    },
+    {
+      "model": "gpt-5.4-mini",
+      "use_embeddings": true,
+      "score": {
+        "passed": true,
+        "common_f1": 0.9091,
+        "tp": 5,
+        "false_positives": 0,
+        "fn": 1,
+        "false_merges": 0,
+        "clustering_ari": 0.7611,
+        "primary_tag_hits": 16,
+        "primary_tag_accuracy": 0.8,
+        "primary_tag_accuracy_g1_relaxed": 0.8,
+        "impact_nature_accuracy": 1.0,
+        "needs_followup_passed": true,
+        "needs_followup_detail": {
+          "true_hits": 2,
+          "true_total": 2,
+          "false_positives": 0
+        },
+        "diag_normalized_cause_leaks": 0,
+        "common_groups_doc_ids": [
+          [
+            "EXP_202610_ORG_DEV_OPEX_05",
+            "EXP_202610_ORG_OPS_OPEX_05"
+          ],
+          [
+            "EXP_202610_ORG_MKT_OPEX_01",
+            "EXP_202610_ORG_OPS_OPEX_01",
+            "EXP_202610_ORG_SALES_OPEX_02"
+          ]
+        ]
+      },
+      "score_tag_only_same_tags": {
+        "passed": false,
+        "common_f1": 0.5556,
+        "tp": 5,
+        "false_positives": 7,
+        "fn": 1,
+        "false_merges": 5,
+        "clustering_ari": 0.4491,
+        "primary_tag_hits": 16,
+        "primary_tag_accuracy": 0.8,
+        "primary_tag_accuracy_g1_relaxed": 0.8,
+        "impact_nature_accuracy": 1.0,
+        "needs_followup_passed": true,
+        "needs_followup_detail": {
+          "true_hits": 2,
+          "true_total": 2,
+          "false_positives": 0
+        },
+        "diag_normalized_cause_leaks": 0,
+        "common_groups_doc_ids": [
+          [
+            "EXP_202610_ORG_DEV_OPEX_03",
+            "EXP_202610_ORG_SUP_OPEX_06",
+            "EXP_202610_ORG_SUP_OPEX_07"
+          ],
+          [
+            "EXP_202610_ORG_DEV_OPEX_05",
+            "EXP_202610_ORG_OPS_OPEX_05",
+            "EXP_202610_ORG_SALES_OPEX_05",
+            "EXP_202610_ORG_SUP_OPEX_05"
+          ],
+          [
+            "EXP_202610_ORG_MKT_OPEX_01",
+            "EXP_202610_ORG_MKT_OPEX_06",
+            "EXP_202610_ORG_SALES_OPEX_02"
+          ],
+          [
+            "EXP_202610_ORG_MKT_OPEX_03",
+            "EXP_202610_ORG_SUP_OPEX_03"
+          ]
+        ]
+      },
+      "primary_tag_misses": [
+        "EXP_202610_ORG_DEV_OPEX_03",
+        "EXP_202610_ORG_MKT_OPEX_06",
+        "EXP_202610_ORG_OPS_OPEX_01",
+        "EXP_202610_ORG_SUP_OPEX_06"
+      ],
+      "tags": {
+        "EXP_202610_ORG_MKT_OPEX_01": [
+          "PROMOTION_MKT",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_OPEX_02": [
+          "PROMOTION_MKT",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_01": [
+          "SEASONAL_CALENDAR",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_DEV_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SALES_OPEX_04": [
+          "OUTSOURCING_FEE",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_04": [
+          "OUTSOURCING_FEE",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_MKT_OPEX_03": [
+          "HEADCOUNT_LABOR",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_DEV_OPEX_03": [
+          "ONE_OFF_ACCOUNTING",
+          "ONE_OFF",
+          false
+        ],
+        "EXP_202610_ORG_OPS_OPEX_06": [
+          "OVERHEAD_ADMIN",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_MKT_OPEX_06": [
+          "PROMOTION_MKT",
+          "ONE_OFF",
+          false
+        ],
+        "EXP_202610_ORG_DEV_OPEX_06": [
+          "OTHER",
+          "UNKNOWN",
+          true
+        ],
+        "EXP_202610_ORG_OPS_REV_01": [
+          "OTHER",
+          "UNKNOWN",
+          true
+        ],
+        "EXP_202610_ORG_SUP_OPEX_03": [
+          "HEADCOUNT_LABOR",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_SUP_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "EXP_202610_ORG_SUP_OPEX_06": [
+          "ONE_OFF_ACCOUNTING",
+          "ONE_OFF",
+          false
+        ],
+        "EXP_202610_ORG_SUP_OPEX_07": [
+          "ONE_OFF_ACCOUNTING",
+          "ONE_OFF",
+          false
+        ],
+        "EXP_202610_ORG_SALES_REV_01": [
+          "TIMING_DEFER",
+          "TIMING",
+          false
+        ],
+        "EXP_202610_ORG_MKT_REV_01": [
+          "SALES_PERFORMANCE",
+          "RECURRING",
+          false
+        ]
+      },
+      "calls": [
+        {
+          "seconds": 6.43,
+          "prompt_tokens": 1784,
+          "completion_tokens": 1054,
+          "reasoning_tokens": 0,
+          "finish_reason": "stop"
+        },
+        {
+          "seconds": 6.93,
+          "prompt_tokens": 1748,
+          "completion_tokens": 1039,
+          "reasoning_tokens": 0,
+          "finish_reason": "stop"
+        }
+      ],
+      "embedding_tokens": 430,
+      "timing": {
+        "max_call_seconds": 6.93,
+        "run_seconds": 13.36,
+        "monthly_worst_case_seconds": 20.79,
+        "within_be_timeout": true,
+        "max_completion_tokens_used": 1054,
+        "max_reasoning_tokens": 0,
+        "truncated_calls": 0
+      },
+      "estimated_cost_usd": "0.012123"
+    }
+  ]
+}

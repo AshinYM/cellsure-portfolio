@@ -53,7 +53,9 @@ class RunWorker:
     def history(self, run):
         turns = run.get("history", [])
         if not isinstance(turns, list) or (run.get("parent_agent_run_id") and not turns):
-            raise run_executors.RunRejected("HISTORY_UNAVAILABLE", "이전 대화를 불러올 수 없습니다. 새 질문을 시작해 주세요.")
+            raise run_executors.RunRejected(
+                "HISTORY_UNAVAILABLE", "이전 대화를 불러올 수 없습니다. 다른 버전으로 바꿨다면 필요한 사실을 다시 적어 주세요. "
+                "현재 버전 또는 회차에서 부모 실행 없이 새 요청을 시작해 주세요.")
         history = []
         for turn in turns[-MAX_HISTORY_TURNS:]:
             if not isinstance(turn, dict) or not isinstance(turn.get("message"), str):

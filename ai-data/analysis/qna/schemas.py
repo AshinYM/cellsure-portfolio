@@ -263,6 +263,16 @@ class FindingItem(StrictQnAModel):
     citation_ids: tuple[NonEmpty, ...]
 
 
+class DataSourceItem(StrictQnAModel):
+    """답에 쓴 원장 수치(Fact)의 출처 1건. `[DATA-01]` 출처 각주로 렌더링한다."""
+
+    org_name: NonEmpty
+    account_code: NonEmpty
+    account_name: NonEmpty
+    year_month: YearMonth
+    approval_status: ApprovalStatus
+
+
 class AnswerPayload(StrictQnAModel):
     """최종 검증·치환 완료 답변 본문."""
 
@@ -272,6 +282,7 @@ class AnswerPayload(StrictQnAModel):
     findings: tuple[FindingItem, ...]
     citations: tuple[CitationItem, ...]
     is_fact_only_fallback: bool = False
+    data_sources: tuple[DataSourceItem, ...] = ()
 
 
 class ClarificationPayload(StrictQnAModel):

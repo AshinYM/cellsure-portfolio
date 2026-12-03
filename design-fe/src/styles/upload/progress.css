@@ -1,0 +1,8 @@
+.server-steps { display: flex; flex-wrap: wrap; gap: var(--spacing-1) var(--spacing-2); margin: var(--spacing-2) 0 var(--spacing-0-5); padding: 0; list-style: none; counter-reset: step; font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); }
+.server-steps li { counter-increment: step; }
+.server-steps li::before { content: counter(step) '. '; }
+.server-steps li:not(:last-child)::after { content: '→'; margin-left: var(--spacing-2); opacity: 0.6; }
+/* 얼마나 걸릴지 모르는 일: 채워지는 진행률 대신 오가는 띠로 "일하는 중"만 알린다 */
+.indeterminate { display: block; height: 4px; margin: var(--spacing-1) 0; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 18%, transparent); overflow: hidden; }
+.indeterminate::before { content: ''; display: block; width: 35%; height: 100%; border-radius: var(--cellsure-radius-mark); background: var(--color-accent); animation: slide 1.2s var(--ease-standard) infinite alternate; }
+@keyframes slide { from { transform: translateX(-20%); } to { transform: translateX(205%); } }

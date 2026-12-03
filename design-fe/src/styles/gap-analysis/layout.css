@@ -1,0 +1,18 @@
+/* 갭 분석: 1152px에서도 선택한 갭의 상세를 목록 옆에 둔다(G1-H01). */
+.gap-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 30%); gap: var(--spacing-4); align-items: start; }
+.gap-layout > .gaps-wrap, .gap-list-card .gaps-wrap { min-width: 0; container-type: inline-size; }
+.gap-layout > .detail { min-width: 0; position: sticky; top: 16px; }
+/* Astryx 표는 스크롤 래퍼 안에 table을 두므로 직계 자식(>)으로는 걸리지 않는다. */
+.gaps-wrap .gaps { min-width: 700px; }
+@media (max-width: 1080px) {
+  .gap-layout { grid-template-columns: minmax(0, 1fr); }
+  .gap-layout > .detail { position: static; }
+  .gap-layout > .gaps-wrap > div, .gap-list-card .gaps-wrap > div { max-height: 310px; }
+}
+@media (max-width: 660px) {
+  .gap-overview .stats { grid-template-columns: 1fr; }
+}
+
+/* 카드형(12/3): 갭 목록 카드가 격자 칸을 채우고, 표 안쪽 스크롤은 그대로 둔다. */
+.gap-layout > .gap-list-card { min-width: 0; margin: 0; container-type: inline-size; }
+.gap-layout > .panel.detail { border-radius: var(--radius-container); box-shadow: var(--cellsure-shadow-card); }

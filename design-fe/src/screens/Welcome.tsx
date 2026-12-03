@@ -36,7 +36,7 @@ const PLANNING_TASKS: Task[] = [
 const TERMS: Array<[term: string, meaning: string]> = [
   ['원장', '조직 + 양식 + 경영계획 연도로 정해지는 한 묶음입니다. 회신 파일은 이 원장에 버전으로 쌓입니다.'],
   ['버전', '원장에 올린 회신 파일 하나입니다. 숫자가 틀렸으면 화면에서 고치지 않고 새 버전을 올립니다.'],
-  ['현재 반영 버전', '그 원장에서 가장 최근에 승인된 버전입니다. 전사 집계에 쓰이고, 다음 업로드의 비교 기준이 됩니다.'],
+  ['현재 반영 버전', '그 원장에서 가장 최근에 승인된 버전입니다. 전사 집계와 확정 계획·마감 실적 보호의 기준입니다.'],
   ['갭', '설정한 기준을 넘게 달라진 칸입니다. 연초 계획과 견주면 계획 대비 갭, 직전 승인본의 추정과 견주면 추정 변경 갭입니다.'],
   ['확인 필요', '오타로 보이는 값처럼 사람이 한 번 봐야 하는 칸입니다. 갭이 아니며 승인을 막지 않습니다.'],
   ['소명', '조직 담당자가 갭 셀을 묶어 적는 이유입니다. 경영기획은 원문을 그대로 두고 소명 정리본을 따로 남깁니다.'],
@@ -51,11 +51,11 @@ function ReadingGuide() {
   return (
     <div className="two-col">
       <dl className="read" aria-label="격자 표식">
-        <dt><span className="swatch plan"><span className="mark">계</span> 120</span></dt><dd>연초 계획과 다른 칸(계획 대비 갭). 빗금 무늬.</dd>
-        <dt><span className="swatch est"><span className="mark">추</span> 120</span></dt><dd>직전 승인본과 다른 칸(추정 변경 갭). 점 무늬.</dd>
-        <dt><span className="swatch check"><span className="mark">!</span> 3O</span></dt><dd>확인 필요. 점선 테두리이며 소명 대상이 아닙니다.</dd>
-        <dt><span className="swatch"><span className="mark neutral">소</span> 260</span></dt><dd>소명이 연결된 칸.</dd>
-        <dt><span className="swatch hl"><span className="mark on">◆</span> 260</span></dt><dd>오른쪽에서 고른 소명에 묶인 칸.</dd>
+        <dt><span className="swatch xl-gap">120</span></dt><dd>계획 대비 갭 또는 추정 변경 갭. 아직 소명이 연결되지 않은 칸입니다.</dd>
+        <dt><span className="swatch xl-linked">260</span></dt><dd>소명이 연결된 갭 칸입니다.</dd>
+        <dt><span className="swatch xl-check">3O</span></dt><dd>확인 필요. 사람이 봐야 할 칸이며 소명 대상이 아닙니다.</dd>
+        <dt><span className="swatch xl-hl">260</span></dt><dd>오른쪽에서 고른 소명에 묶인 칸. 엑셀 범위 선택처럼 테두리로 강조합니다.</dd>
+        <dt><span className="swatch xl-memo">메모</span></dt><dd>칸에 마우스를 올리거나 키보드로 머물면 갭 종류·비교 금액·소명 첫 줄을 보입니다.</dd>
       </dl>
       <dl className="read" aria-label="버전 상태">
         <dt><Status status={WORKFLOW.PENDING} /></dt><dd>소명 전(조직 작성) 또는 검토 큐(경영기획 판단 대기) 상태입니다.</dd>
@@ -108,7 +108,7 @@ function TasksStep({ headingRef, onClose }: StepProps) {
 function ReadingStep({ headingRef }: StepProps) {
   return (
     <section className="section">
-      <h3 ref={headingRef} tabIndex={-1}>화면 읽는 법<small>색만이 아니라 무늬와 글자 표식으로 구분합니다</small></h3>
+      <h3 ref={headingRef} tabIndex={-1}>화면 읽는 법<small>엑셀 조건부 서식처럼 칸 색으로 구분하고, 칸에 머물면 메모로 자세히 봅니다</small></h3>
       <ReadingGuide />
     </section>
   )

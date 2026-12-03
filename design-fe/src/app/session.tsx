@@ -1,9 +1,9 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Cycle, Identity, Organization, Template } from '../api/schema'
 import mascot from '../assets/mascot.png'
-import { Async, useAction } from '../components/ui'
+import { Async, Banner, useAction } from '../components/ui'
 import { CYCLE_STATUS, label, RESPONSIBILITY, ROLE } from '../domain/codes'
 import { useAsync } from './hooks'
 
@@ -52,16 +52,30 @@ async function loadSession(): Promise<Omit<Session, 'reload'>> {
   }
 }
 
+/** Google 공식 Identity 브랜딩 4색 G 마크(G-01). */
+function GoogleMark() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true">
+      <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z" />
+      <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18Z" />
+      <path fill="#FBBC05" d="M3.96 10.71a5.41 5.41 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3-2.33Z" />
+      <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.59C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58Z" />
+    </svg>
+  )
+}
+
 /** 로그인(UI-01)과 역할 지정 대기. 틀(내비) 없이 서비스 이름과 안내만 보인다. */
 function Gate({ title, children }: { title: string; children: ReactNode }) {
+  useEffect(() => {
+    document.title = `${title} · CellSure`
+  }, [title])
+
   return (
     <main className="gate">
       <div className="gate-brand">
-        <div className="gate-wordmark"><img src={mascot} alt="" width="54" height="35" /><span>CellSure</span></div>
-        <div className="gate-intro">
-          <p>경영계획 · 월별 마감</p>
-          <h2>제출부터 승인까지,<br />월별 추정을 한곳에서</h2>
-          <ol aria-label="월별 마감 흐름"><li>회신 접수</li><li>갭 소명</li><li>승인·집계</li></ol>
+        <div className="gate-wordmark">
+          <img src={mascot} alt="" width="180" height="118" />
+          <span>CellSure</span>
         </div>
       </div>
       <section className="gate-entry">
@@ -90,17 +104,27 @@ export function LogoutButton({ onDone, className = 'btn' }: { onDone: () => void
 /** BE가 Google 로그인 실패 뒤 돌려보내는 표시(API-AUTH-02 실패 Location `/?login=failed`). */
 const LOGIN_FAILED = 'failed'
 
+/** 같은 출처 상대 경로만 복귀 주소로 허용한다(UI-01). 그 외는 업무 홈(/)으로 보낸다. */
+function safeReturnTo(raw: string | null): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/'
+  return raw
+}
+
 function SignIn() {
   // 서버 리다이렉트로 온 주소라 라우터 밖에서도 읽을 수 있게 브라우저 주소를 직접 본다.
   const params = new URLSearchParams(window.location.search)
   const failed = params.get('login') === LOGIN_FAILED
-  const returnTo = failed ? (params.get('return_to') ?? '/') : window.location.pathname + window.location.search + window.location.hash
+  const returnTo = safeReturnTo(failed ? params.get('return_to') : window.location.pathname + window.location.search + window.location.hash)
   const loginUrl = '/api/v1/auth/google?' + new URLSearchParams({ return_to: returnTo })
   return (
     <Gate title="로그인이 필요합니다">
-      {failed && <p role="alert">Google 로그인에 실패했습니다. 계정을 확인하고 다시 시도하세요.</p>}
-      <p>배정된 조직의 제출과 검토 업무를 시작하세요.</p>
-      <a className="btn primary" href={loginUrl}>{failed ? 'Google로 다시 로그인' : 'Google로 로그인'}</a>
+      <p className="gate-lead">사내 Google 계정으로 로그인하면 업무 홈으로 이동합니다. 알림 링크로 들어온 경우 해당 화면으로 바로 돌아갑니다.</p>
+      {failed && <Banner tone="warn"><span><b>Google 로그인에 실패했습니다.</b> 사내 계정을 확인하고 다시 시도하세요.</span></Banner>}
+      <a className="btn btn-google" href={loginUrl}>
+        <GoogleMark />
+        <span>{failed ? 'Google로 다시 로그인' : 'Google로 로그인'}</span>
+      </a>
+      <p className="gate-help">권한이 아직 없다면 로그인 후 경영기획 담당자에게 역할 지정을 요청하세요.</p>
     </Gate>
   )
 }
@@ -131,9 +155,10 @@ export function useSession(): Session {
   return session
 }
 
-/** 지금 회차. 회차 선택·개폐 규칙은 TBD(D-14)라 열린 회차 가운데 가장 늦은 것을 쓰고, 열린 회차가 없으면 가장 늦은 회차를 쓴다. */
+/** 재개된 선행 월을 먼저 처리하고, 열린 회차가 없으면 가장 최근 마감 회차를 보인다. */
 export function useCurrentCycle(planningYear?: number): Cycle | undefined {
   const { cycles } = useSession()
   const candidates = planningYear === undefined ? cycles : cycles.filter((cycle) => cycle.collection_cycle_planning_year === planningYear)
-  return candidates.filter((c) => c.collection_cycle_status === CYCLE_STATUS.OPEN).at(-1) ?? candidates.at(-1)
+  const ordered = candidates.toSorted((a, b) => a.collection_cycle_collection_month.localeCompare(b.collection_cycle_collection_month))
+  return ordered.find((c) => c.collection_cycle_status === CYCLE_STATUS.OPEN) ?? ordered.filter((c) => c.collection_cycle_status === CYCLE_STATUS.CLOSED).at(-1)
 }

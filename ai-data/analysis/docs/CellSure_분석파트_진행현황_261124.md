@@ -18,13 +18,13 @@
 - 통합 리포트 R': R' 빌더 #494 + 논리 결함 기본 연결 #503 병합 완료.
 
 **`4.6.6` 대화형 QnA(Jira CELL-191)는 12/1 기준 `ai-analysis` `30714ff`까지 구현·평가·운영 진입 헬퍼를 완료했습니다.**
-- 스키마·검증기·오케스트레이터 #440·#442·#443(B), 도구 래퍼·권한 필터 #486(A), Half-ULP 대조 #489(B), 28문항 평가 하네스·메타 테스트 #498(B), QnA↔실제 R' E2E 시나리오·테스트 #506(A), Tier-2 예산 예외 재전파 #514(A), live 1차 기록 #516(B), 도구 인자 오류 안내 #535(A), 하네스 진단·프롬프트 보강 #531(B, `run-6a`/`6b` 모두 **24/27**, 환각 0·조직 유출 0 마감, 개발 전용 `requirements-dev.txt` LangSmith opt-in 분리), 검증기 숫자 분할·`N개월` 자릿수 제한 #564(B), 운영 진입 헬퍼 `run_qna_request` #573(B, `30714ff`) 병합 완료.
+- 스키마·검증기·오케스트레이터 #440·#442·#443(B), 도구 래퍼·권한 필터 #486(A), Half-ULP 대조 #489(B), 28문항 평가 하네스·메타 테스트 #498(B), QnA↔실제 R' E2E 시나리오·테스트 #506(A), Tier-2 예산 예외 재전파 #514(A), live 1차 기록 #516(B), 도구 인자 오류 안내 #535(A), 하네스 진단·프롬프트 보강 #531(B, `run-6a`/`6b` 모두 **24/27**, 환각 0·조직 유출 0 마감, 개발 전용 `requirements-dev.txt` LangSmith opt-in 분리), 검증기 숫자 분할·`N개월` 자릿수 제한 #564(B), 운영 진입 헬퍼 `run_qna_request` #573(B, `30714ff`) 병합 완료. BE 응답 QnA 입력 변환은 **#588 Draft**(12/2 실행기 결정 대기)로 진행 중.
 
-**P3(경영계획 검증 · What-if, WBS `4.16.3`, Jira CELL-192, 여유 범위)는 12/1 기준 1차 MVP + RF-10 lite 병합을 마쳤습니다.**
+**P3(경영계획 검증 · What-if, WBS `4.16.3`, Jira CELL-192, 여유 범위)는 12/1 기준 1차 MVP + RF-10 lite 병합과 2차 근거 분류기·확인셋 검증을 마쳤습니다.**
 - 11/29 A·B 3차 합의 확정: 담당 A 주도 `plan_review/` 신설, 외부 시계열 오픈소스(`statsmodels`·Prophet 등) 미채택 → `numpy` + `scipy.stats.t.ppf` 사용(`requirements.txt` 명시), OLS 내부(`baseline.py` 비공개 함수)만 `float` 허용·외부 천원 `StrictInt`/비율 `Decimal`, 1차 MVP는 100% Python(LLM 호출 0회), 타입은 `plan_review/schemas.py` 선고정(연동 확정 시 `contracts.py` 승격).
 - 병합 완료: PR 1 Baseline #517(A) · 공용 임계 `plan_thresholds.py` #518(B) · PR 2 Red Flags 9종 #532(A) · PR 3 What-if + 합성 개발셋(`mock_data/p3_plan_review_dev/`) #536(A) (`plan_review` 162 / 전체 1,476 = 회귀 1,430 + 신규 46) · **RF-10 lite #570(A, `9e31b06`)**(부서 단위 `account_code=None`, `BasisType` 7종, LLM 0회, `plan_review` 174 / 전체 1,520, 최신 base 1,522).
-- 12/1 합의(2차 근거 분류기 + 블라인드 확인셋): 자연어 근거 → `BasisType` 7종 분류 어댑터 `plan_review/basis_classifier.py` **#576 OPEN**(A 구현, `gpt-4o-mini` Structured Output, 프롬프트 SHA `e7dcf35bbd90567e4288c8711287f6fe7b87f23695ddb1af4c6fdfe0d274c76e`, 이 파일 1개만 `llm_client` 허용·`openai` 직접 import 금지·실패 시 `MISSING_INPUT`·`LLMBudgetExceeded` 전파) + 블라인드 확인셋 `mock_data/p3_basis_eval_holdout/` **#574 병합(`e1142f3`)**(B 제작, 24문장, A 미열람, **1회 실행은 담당 B** — `#574` README §5, 문장 1:1 라벨, `FACT`/`ASSUMPTION` 경계 규칙).
-- 동기화 현황: `main → ai-data` #511·#529·#540, `ai-data → ai-analysis` #515 병합 완료.
+- 12/1 합의(2차 근거 분류기 + 블라인드 확인셋): 자연어 근거 → `BasisType` 7종 분류 어댑터 `plan_review/basis_classifier.py` **#576 병합(`286525d`)**(A 구현, `gpt-4o-mini` Structured Output, 프롬프트 SHA `e7dcf35bbd90567e4288c8711287f6fe7b87f23695ddb1af4c6fdfe0d274c76e`, 이 파일 1개만 `llm_client` 허용·`openai` 직접 import 금지·실패 시 `MISSING_INPUT`·`LLMBudgetExceeded` 전파) + 블라인드 확인셋 `mock_data/p3_basis_eval_holdout/` **#574 병합(`e1142f3`)**(B 제작, 24문장, A 미열람, 문장 1:1 라벨, `FACT`/`ASSUMPTION` 경계 규칙) → 커밋 `286525d` 기준 담당 B **1회 실행(소진) PASS**(#577 병합 `2167279`, `FACT` 이진 `1.0000` 24/24 · 7종 `0.9583` 23/24 · `error_count=0`, 전체 1,552 passed).
+- 동기화 현황: `main → ai-data` #511·#529·#540, `ai-data → ai-analysis` #515·#578, `ai-analysis → main` #580, `ai-analysis → ai-data` #581 병합 완료.
 
 **11/29~12/1 A·B 주요 합의 기록:**
 
@@ -45,8 +45,8 @@
 | --- | --- | --- |
 | P1 (완료) | 전사 월간 요약 리포트 `R` | 상위 N개 갭과 비교 기준 제안, 조직×계정 기여도(건수·액수), 소명 `#tagging`과 타조직 공통 패턴 감지, 3단 레이아웃 조립 |
 | P2 (완료) | 사업부 소명 검증 `R'` & RAG | 소명 금액 정합성(F5)·반복 감사(F6)·논리 결함 LLM 판정·통합 리포트 `R'` 및 확인 세트 3종(F5·F6·결함) 소진 완료 |
-| `4.6.6` (완료) | 대화형 QnA | 권한·승인본 필터 도구 래퍼, Half-ULP 사후 검증, 28문항 평가 하네스(`run-6` 24/27 마감), 실제 R' 종단 E2E 완료 |
-| P3 (1차 MVP + RF-10 lite 완료) | 경영계획 검증 + What-if | 경량 Baseline(#517)·Red Flags 9종(#532)·What-if(#536)·RF-10 lite(#570, `9e31b06`) 병합 완료, 2차 확인셋(#574, `e1142f3`) 병합 완료 · `basis_classifier.py`(#576 OPEN) |
+| `4.6.6` (완료) | 대화형 QnA | 권한·승인본 필터 도구 래퍼, Half-ULP 사후 검증, 28문항 평가 하네스(`run-6` 24/27 마감), 실제 R' 종단 E2E·운영 진입 헬퍼(#573) 병합 완료, BE 입력 변환(#588 Draft) 진행 중 |
+| P3 (1차 MVP + RF-10 lite + 2차 근거 분류기 완료) | 경영계획 검증 + What-if | 경량 Baseline(#517)·Red Flags 9종(#532)·What-if(#536)·RF-10 lite(#570, `9e31b06`)·2차 근거 분류기 `basis_classifier.py`(#576, `286525d`) 병합 완료, 블라인드 확인셋(#574, `e1142f3`) 1회 실행 PASS(#577, 7종 23/24) |
 
 ## 추가로 확정한 원칙
 
@@ -74,8 +74,25 @@
 - `contracts.py`: P2 확장 합의 안건 중 ① 근사 사용 플래그(`has_approximate_item`) ② 금액 항목 범위 최소·최대 ③ 항목 단위 변동 성격(`impact_nature`)은 #414·#420으로 병합됐음. ⑤ `ClaimedNature` 타입은 도입하지 않았고 F6 `audit/`는 `ImpactNature`를 씀. 필요해지면 다시 합의함. `llm_client.py` 기본값은 #395에서 확정 모델로 맞춤.
 - 수치 파서 공용화(설계 문서 08 §3 "수치 파서 이중 구현" 함정, #447 담당 B 제안 반영·11/29 합의): **공용 범위 = 금액·비율 표현 → 숫자 변환**(`ai-data/analysis/amount_parser.py`: `extract_amounts`·`extract_percent_mentions`·`ExtractedAmount`·`ExtractedPercent`)으로 한정해 분석 폴더 최상위 공용 모듈로 옮기고(기존 `reconcile/amount_parser.py`는 호환용 재노출 유지), `AGENTS.md` 4장 3번 공용 모듈 목록에 추가함. 반면 마스킹·유출 검사 정규식 4곳(`annual_plan/advisor.py`의 `mask_numbers`, `qna/verifier.py`의 `METRIC_NUMERAL_RE`, `qna/orchestrator.py`의 `_MASKED_TOKEN_RE`, `report_r_builder.py`의 `RAW_NUMBER`)은 목적(재현율 우선·누락 0)이 금액 파서(정확성 우선)와 반대이므로 **통합 대상에서 제외하고 각자 유지**함. 담당 B의 `4.6.6` PR 3(Half-ULP)와 F5 `masking.py`는 `from amount_parser import ...`를 기본으로 쓴다(기존 `reconcile.amount_parser` 경로도 같은 객체를 재노출해 동작한다).
 - `gates.py`(#428) 후속: F5·F6이 호출할 때 입력 길이 제한·공백 정규화(권장). `미지급`+비목명 변형 앵커 확장은 F6 확인 세트에 그 변형 문장이 없어 판단 근거가 되지 못했으므로 필요하면 담당 B의 개발셋(`mock_data/p2_f6_eval/`)에서 다룸.
-- `4.6.6` QnA 통합·후속(#531·#573 기록): `qna.catalog.build_qna_catalog` 대응표 주입과 운영 QnA 클라이언트 `max_tokens=4000`은 `#573`(`run_qna_request`)으로 반영 완료, 다중 조직 preflight(`not requested_org_ids and len(allowed_org_ids) > 1` → `CLARIFY`)는 BE가 권한 조직 전체를 보내므로 수정 불필요(12/2 통합 반영). 비차단 후속: `QNA-28`(미승인 조회 시 기준 버전 병행 조회 코드 강제 여부 A·B 협의), `QNA-18`(중복 호출 시 강제 답변 전환), `QNA-19`(되묻기 슬롯 정렬).
-- P3 후속·운영 연동 제약(#536·#570·#574·#576 기록):
+- `4.6.6` QnA 통합·후속(#531·#573·#588 기록): `qna.catalog.build_qna_catalog` 대응표 주입과 운영 QnA 클라이언트 `max_tokens=4000`은 `#573`(`run_qna_request`)으로 반영 완료, 다중 조직 preflight(`not requested_org_ids and len(allowed_org_ids) > 1` → `CLARIFY`)는 BE가 권한 조직 전체를 보내므로 수정 불필요(12/2 통합 반영), BE 응답 QnA 입력 변환은 `#588`(Draft, 12/2 실행기 결정 대기)로 진행 중. 비차단 후속: `QNA-28`(미승인 조회 시 기준 버전 병행 조회 코드 강제 여부 A·B 협의), `QNA-18`(중복 호출 시 강제 답변 전환), `QNA-19`(되묻기 슬롯 정렬).
+- P3 후속·운영 연동 제약(#536·#570·#574·#576·#577 기록):
   - **2차 백로그: `SNAP_BAU` 캘린더 보정** (`#536` 리뷰 기록 — Baseline에 캘린더 항이 없어 `SNAP_BAU` 후 2026 이동 월 RF-05 발생).
   - **RF-10 운영 연동은 PM 변경요청 필요:** 현재 개발문서·OpenAPI·양식에 근거 유형(`BasisType`) 및 근거 문장 필드가 없음.
-  - `plan_review/basis_classifier.py`(#576 OPEN, 프롬프트 SHA `e7dcf35b…`) 병합 후 담당 B가 블라인드 확인셋(`mock_data/p3_basis_eval_holdout/`, #574 병합) 1회 교차 검증 실행 예정.
+  - `plan_review/basis_classifier.py`(#576 병합 `286525d`, 프롬프트 SHA `e7dcf35b…`)에 대한 블라인드 확인셋(`mock_data/p3_basis_eval_holdout/`, #574 병합) 1회 교차 검증은 담당 B 실행으로 **PASS 소진 완료**(#577 병합 `2167279`, `FACT` 이진 `1.0000` 24/24 · 7종 `0.9583` 23/24 · `error_count=0`).
+
+
+## 12/2 통합 코드 대조
+
+- 소명 검증의 별도 HTTP 진입점과 제외 사유별 건수가 `main`에 반영됐다(CELL-227, #664·680·681). API-GP-08의 실서버 및 UI-18 연결 검증은 남았다.
+
+- BE 응답 변환(`qna/be_inputs.py`)과 AX 실행 브리지(`ai-data/a2a/cellsure_ax/qna_bridge.py`)가 `main`에 반영됐다. AX의 경영기획 일반 질의는 `AX_ANALYSIS_QNA`를 켜면 분석 QnA와 Gateway를 사용한다. 추적 배포 설정의 기본은 기존 ASK 경로다. 독립 분석 모듈의 기본 클라이언트와는 구분한다.
+- 기본 답변은 승인 데이터에서 조회하고 소명은 키워드로 검색한다. 경영기획 AX 브리지는 검토 대기 버전과 제출 격자도 준비한다(#674·677). 분석 입력 어댑터는 소명 검증을 명시한 호출에서만 미승인 소명을 답변 범위에 포함하며, 현행 일반 ASK 브리지는 해당 옵션을 지정하지 않는다(#669·680). 각주는 텍스트로 반환한다. 벡터 검색·지정 버전 비교·정확한 원천 링크와 실서버 검증은 후속이다(FR-M6-02~04·06·07, WBS 4.6.6).
+
+## 12/3 통합·시연 준비 기록
+
+- 통합: QnA 출처 보강·운영 모델 비교 기록 #715(`ai-analysis`)가 `ai-data → main` #730으로 `main`에 들어갔고, `ai-data → ai-analysis` #736·`ai-data → ai-a2a` #737로 동기화했다. 이후 분석 트랙 변경 #725·#746·#759는 `ai-analysis → ai-data` #767로 통합했다(`main` 통합은 다음 단계).
+- P1 확인 세트 v2: 세트와 1회 실행 고정을 #725로 넣고, 담당 A가 사전 고정 조합(`gpt-5.4-mini` + `text-embedding-3-large`, 거리 임계 0.45)으로 1회 실행(소진)한 결과를 #746에 기록했다. 실행 커밋 `d8ab998` 기준 공통 F1 `1.00`·오탐 0·오병합 0으로 합격했고, 같은 태깅을 태그만으로 묶으면 공통 F1 `0.63`·오탐 7건이었다.
+- F8 승인 소명 판본 조회 수정(#759): BE는 소명 판본(`review_reasons`)을 검토 요청(SUBMIT) 때만 저장하는데, F8은 마지막 승인(APPROVE) 사건의 판본을 찾아 실제 BE 데이터에서 승인 소명을 0건 읽었다. 마지막 APPROVE 직전의 마지막 SUBMIT 판본을 읽도록 고쳤다.
+- Gateway 임베딩: `/v1/embeddings` 추가(#749, `ai-a2a`) → `ai-a2a → ai-data` #750 → `ai-data → main` #752 → 소명 검증(`explanation-audit`) 임베딩 켜기와 `text-embedding-3-large` 단가 추가(#753, Infra)로 이어졌다. F6 좀비 이연(`ZOMBIE_TIMING`)·만성 일회성(`CHRONIC_ONE_OFF`)은 임베딩을 켜면 계산되지만, FE 배지 목록(`design-fe/src/screens/insights/auditModel.ts`의 `DEFECTS`)에 두 코드가 없어 시연에서는 제외한다(12/3 결정).
+- #768(Draft, 진행 중): 월간 변동 원인 전용 프롬프트에 소명에 적힌 상위 사업 사건으로 원인구를 시작하라는 지시를 붙였다. 끄는 스위치는 `CELLSURE_MONTHLY_CAUSE_EVENT_HINT=off`이고, 모델 비교 평가(`eval_model_compare.run_model`)는 지시를 끈다. 실제 LLM 군집 결과는 담당 A의 5회 실행 판정 대기다.
+- 시연 범위(12/3 결정): 6단계는 2026-10 회차만 보여 주고, F8 반복 원인 제언은 시연 데이터에 반복 원인이 0건이라 시연에서 제외한다.

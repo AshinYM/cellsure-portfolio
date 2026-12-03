@@ -1,0 +1,19 @@
+/* 화면 머리글: 제목 → 이 화면에서 하는 일 → 지금 보는 대상. 크기와 색이 차례로 내려간다 */
+.page-head { display: flex; align-items: flex-start; gap: var(--spacing-3); padding-bottom: var(--spacing-4); border-bottom: var(--border-width) solid var(--color-border-emphasized); margin-bottom: var(--spacing-5); }
+.page-icon { flex: none; display: grid; place-items: center; width: 24px; height: calc(var(--cellsure-font-size-2xl) * 1.3); color: var(--color-text-secondary); }
+.page-head h1 { font-size: var(--cellsure-font-size-2xl); font-weight: var(--font-weight-bold); line-height: 1.3; letter-spacing: -0.022em; }
+.page-head h1:focus { outline: none; }
+.page-toolbar { display: flex; flex-wrap: wrap; gap: var(--spacing-2); align-items: center; margin-bottom: var(--spacing-5); }
+.page-toolbar .context { font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.page-toolbar .context b { color: var(--cellsure-color-text-emphasis); font-weight: var(--font-weight-semibold); }
+.page-toolbar .context .keep { white-space: nowrap; }
+.page-toolbar .actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--spacing-2); align-items: center; justify-content: flex-end; }
+.main.fill .page-head { margin-bottom: var(--spacing-3); }
+.section { margin-top: var(--spacing-8); }
+.section > :is(h1, h2, h3) { margin-bottom: var(--spacing-2); font-size: var(--cellsure-font-size-lg); font-weight: var(--cellsure-font-weight-emphasis); letter-spacing: -0.015em; }
+.section > :is(h1, h2, h3) small { margin-left: var(--spacing-2); font-weight: var(--font-weight-normal); font-size: var(--cellsure-font-size-sm); letter-spacing: 0; color: var(--color-text-secondary); }
+/* 화면의 한 줄 요약. 숫자만 굵고 진하게 두어 먼저 읽히게 한다 */
+.lede { max-width: 64ch; font-size: var(--cellsure-font-size-lg); color: var(--cellsure-color-text-emphasis); text-wrap: pretty; }
+.lede b { font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.lede .warn { color: var(--cellsure-color-text-gap); font-weight: var(--cellsure-font-weight-emphasis); }
+.main.fill .lede { font-size: var(--cellsure-font-size-base); }

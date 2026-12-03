@@ -1,45 +1,45 @@
-import { useState } from 'react'
-import { formatDeltaRate } from '../../domain/format'
+import { useId, useState } from 'react'
+import { Link } from 'react-router'
 import { Causes } from './Causes'
-import { AccountChart, DriverChart, TrendChart } from './MonthlyCharts'
-import { currentMonth, monthlyTrend } from './monthlyData'
-import { ChoiceGroup, Metrics, Panel, amount, delta } from './ui'
-
-const charts = [
-  { id: 'trend', label: '12개월 추세', title: '최근 12개월 영업이익 계획·실적 갭 추세', Content: TrendChart },
-  { id: 'account', label: '조직·계정별 손익 차이', title: '조직·계정별 손익 차이', Content: AccountChart },
-  { id: 'driver', label: '영업이익 변동 요인', title: '영업이익 변동 요인', Content: DriverChart },
-] as const
+import { CURRENT, YEAR } from './monthlyData'
+import { ALL, scopeLabel, scopes } from './monthlyModel'
+import { MonthlySummary } from './MonthlySummary'
+import { MonthlyTrend } from './MonthlyTrend'
+import { ImpactOverview, OrgImpact } from './OrgImpact'
+import { ProfitBridge } from './ProfitBridge'
+import './monthly.css'
 
 export function MonthlyReport() {
-  const [chart, setChart] = useState<(typeof charts)[number]['id']>('trend')
-  const { plan, actual } = currentMonth
-  const gap = actual - plan
-  const lastQuarterGap = monthlyTrend.slice(-3).reduce((total, month) => total + (month.actual ?? month.plan) - month.plan, 0)
-  const { title, Content } = charts.find(({ id }) => id === chart) ?? charts[0]
-  const subtitle = chart === 'trend' ? `최근 3개월 연속 계획 하회 · 누적 차이 ${delta(lastQuarterGap)}` :
-    chart === 'account' ? '막대를 고르면 계정 실적과 변동 요인을 볼 수 있습니다.' :
-      '선은 누적 영업이익, 점 위 숫자는 각 요인의 기여액입니다.'
+  const [picked, setScope] = useState(ALL)
+  const scope = scopes.includes(picked) ? picked : ALL
+  const scopeId = useId()
   return (
-    <>
-      <Panel title="전사 월간 리포트" subtitle="전사 연결 · 2026년 10월 · 계획 대비 확정 실적" unit>
-        <div className="insights-card-body">
-          <Metrics items={[
-            { label: '계획', value: amount(plan) },
-            { label: '실적', value: amount(actual) },
-            { label: '차이', value: `${delta(gap)} (${formatDeltaRate(String(gap / plan))})`, tone: 'insights-loss' },
-          ]} />
-          <p className="insights-note">원재료비 증가와 외주가공비 초과가 영업이익을 낮춘 주요 요인입니다.</p>
+    <div className="monthly">
+      <div className="monthly-head">
+        <div className="monthly-context">
+          <strong>{YEAR}년 {CURRENT + 1}월 마감</strong>
+          <span className="chip">합성 데이터</span>
         </div>
-      </Panel>
-
-      <Panel title={title} subtitle={subtitle} unit>
-        <div className="insights-card-body">
-          <ChoiceGroup label="손익 분석 그래프" options={charts} selected={chart} onChange={setChart} />
-          <Content />
+        <div className="monthly-actions">
+          <label htmlFor={scopeId}>조직</label>
+          <select id={scopeId} value={scope} onChange={event => setScope(event.target.value)}>
+            {scopes.map(id => <option key={id} value={id}>{scopeLabel(id)}</option>)}
+          </select>
+          <Link to="/agent?view=report" className="btn">리포트 초안 열기</Link>
         </div>
-      </Panel>
-      <Causes />
-    </>
+      </div>
+      <MonthlySummary key={`summary-${scope}`} scope={scope} />
+      <div className="monthly-overview">
+        <MonthlyTrend key={`trend-${scope}`} scope={scope} />
+        <ImpactOverview scope={scope} />
+      </div>
+      <div id="monthly-impact-detail" className="monthly-anchor" tabIndex={-1}>
+        <OrgImpact key={`org-${scope}`} scope={scope} />
+      </div>
+      <div id="monthly-cause-map" className="monthly-anchor" tabIndex={-1}>
+        <Causes key={scope} scope={scope} />
+      </div>
+      {scope === ALL && <ProfitBridge />}
+    </div>
   )
 }

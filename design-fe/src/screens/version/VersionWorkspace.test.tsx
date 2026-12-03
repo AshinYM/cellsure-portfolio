@@ -51,6 +51,16 @@ test('인식 결과는 인식률과 확인 필요 칸을 보이고, 목록을 �
   expect(cell('F4').getAttribute('aria-label')).toContain('확인 필요')
 })
 
+test('인식 결과는 확인할 칸이 없을 때 격자에 넓은 배치를 적용한다', async () => {
+  const server = installMockServer()
+  const recognition = api.recognition
+  vi.spyOn(api, 'recognition').mockImplementation(async (id) => ({ ...await recognition(id), issues: [] }))
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
+
+  const heading = await screen.findByRole('heading', { name: /^확인 필요 칸/ })
+  expect(heading.closest('.split')?.classList.contains('split-compact')).toBe(true)
+})
+
 test('격자는 읽기 전용이고 방향키로 셀을 옮긴다', async () => {
   const server = installMockServer()
   renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
@@ -237,6 +247,10 @@ test('REASON_INCOMPLETE 뒤 소명을 붙인 칸은 빠진 칸 목록에서 사�
   renderApp(`/versions/${id}/gaps`, 'u-a1', server)
 
   fireEvent.click(await screen.findByRole('button', { name: '검토 요청' }))
+  const missingList = await screen.findByText('미소명 목록 보기')
+  expect(missingList.closest('details')?.hasAttribute('open')).toBe(false)
+  expect(missingList.closest('.inspector-sticky')).toBeNull()
+  fireEvent.click(missingList)
   const list = await screen.findByRole('list', { name: '소명이 안 붙은 칸' })
   const before = within(list).getAllByRole('button').length
   expect(screen.getByText(`선택 ${before}칸`)).toBeTruthy()
@@ -573,14 +587,38 @@ test('갭 셀을 고르면 계획 값과 고정 승인본 값을 이 버전 값 
   expect(cellBar()).not.toContain('고정 승인')
 })
 
-test('고른 소명의 셀은 색과 함께 ◆ 표식으로도 구분한다', async () => {
+test('고른 소명의 셀은 글자 표식(◆) 대신 테두리 강조(hl)와 접근성 라벨로 구분한다', async () => {
   const server = installMockServer()
   renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
 
   fireEvent.click(await screen.findByRole('button', { name: /수수료율 변경/ }))
 
-  expect(cell('F2').textContent).toContain('◆')
-  expect(cell('E1').textContent).not.toContain('◆')
+  expect(cell('F2').classList.contains('hl')).toBe(true)
+  expect(cell('F2').classList.contains('linked')).toBe(true)
+  expect(cell('F2').textContent).not.toContain('◆')
+  expect(cell('F2').textContent).not.toContain('소')
+  expect(cell('E1').classList.contains('hl')).toBe(false)
+})
+
+test('갭 칸에 마우스를 올리면 엑셀 메모 상자에 갭 종류·비교 금액·소명 첫 줄을 보인다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/gaps`, 'u-a1', server)
+  await screen.findByText(/가운데/)
+
+  // 미소명 갭(계획 대비 + 추정 변경)
+  fireEvent.mouseEnter(cell('E1'))
+  const unexplained = screen.getByRole('tooltip')
+  expect(unexplained.textContent).toContain('계획 대비 갭')
+  expect(unexplained.textContent).toContain('추정 변경 갭')
+  expect(unexplained.textContent).toContain('계획 100')
+  expect(unexplained.textContent).toContain('+20')
+
+  // 소명이 연결된 갭
+  fireEvent.mouseEnter(cell('F2'))
+  const explained = screen.getByRole('tooltip')
+  expect(explained.textContent).toContain('계획 대비 갭')
+  expect(explained.textContent).toContain('계획 200')
+  expect(explained.textContent).toContain('수수료율 변경')
 })
 
 test('탭을 바꿔도 보던 셀과 시트가 유지된다', async () => {
@@ -648,7 +686,8 @@ test('갭·소명 목록에서 화면 밖 셀을 고르면 가로·세로 모두
   expect(frozenCount).toBeLessThan(eIndex)
 
   Object.defineProperty(scroller, 'clientWidth', { value: 600, configurable: true })
-  Object.defineProperty(scroller, 'clientHeight', { value: 140, configurable: true })
+  // 엑셀 행 높이(20px) 기준으로 고른 셀이 창 아래로 벗어나는 높이
+  Object.defineProperty(scroller, 'clientHeight', { value: 100, configurable: true })
   scroller.scrollLeft = 0
   scroller.scrollTop = 0
 
@@ -709,4 +748,100 @@ test('고정 행 머리글에 가려진 셀 선택과 방향키 이동에서도 
   expect(scroller.scrollLeft).toBeCloseTo(fCentered, 0)
   expect(focus).toHaveBeenCalledWith({ preventScroll: true })
   expect(document.activeElement?.getAttribute('data-address')).toBe('F1')
+})
+
+test('소명 저장 직후 최신 개정으로 검토를 요청하고 수락 뒤 화면을 갱신하는 동안 중복 요청을 막는다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  const originalRequest = api.requestReview
+  const request = vi.spyOn(api, 'requestReview')
+  renderApp(`/versions/${id}/gaps`, 'u-a1', server)
+  await screen.findByText(/가운데/)
+
+  // 마지막 소명을 저장한 직후 reload 응답이 늦더라도, 검토 요청은 최신 reasons를 새로 읽어 보낸다.
+  let releaseReload!: () => void
+  let releaseSubmitted!: () => void
+  const originalRecognition = api.recognition
+  const recognitionSpy = vi.spyOn(api, 'recognition')
+  fireEvent.mouseDown(cell('E3'))
+  fireEvent.mouseEnter(cell('F3'))
+  fireEvent.mouseUp(window)
+  fireEvent.change(screen.getByLabelText('소명'), { target: { value: '저장 직후 즉시 요청' } })
+  // saveReason 이후 reload()의 첫 호출(recognition)을 지연시킨다.
+  recognitionSpy.mockImplementationOnce(() => new Promise((resolve) => {
+    releaseReload = () => { void originalRecognition(id).then(resolve) }
+  }))
+  fireEvent.click(screen.getByRole('button', { name: '소명 저장(셀 연결)' }))
+  expect(await screen.findByText('소명을 저장하고 2칸에 연결했습니다.')).toBeTruthy()
+
+  // reload 완료 전이라도 검토 요청을 누르면 최신 소명 목록을 서버에서 읽어 409 없이 성공한다.
+  request.mockImplementationOnce(async (id, input) => {
+    const result = await originalRequest(id, input)
+    recognitionSpy.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseSubmitted = () => { void originalRecognition(id).then(resolve) }
+    }))
+    return result
+  })
+  fireEvent.click(screen.getByRole('button', { name: '검토 요청' }))
+  await screen.findByText('검토를 요청했습니다. 제출 현황에서 진행 상태를 볼 수 있습니다.')
+  const sentIds = request.mock.calls[0][1].reason_revision_ids
+  const serverReasons = await api.reasons(id)
+  expect(sentIds).toHaveLength(serverReasons.length)
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: /검토 요청|제출 상태 갱신/ })
+  expect(button.disabled).toBe(true)
+  fireEvent.click(button)
+  expect(request).toHaveBeenCalledTimes(1)
+  releaseReload()
+  releaseSubmitted()
+  await screen.findByText(/검토 요청 완료/)
+})
+
+test('소명이 한 칸도 없으면 검토 요청을 비활성화하고 미소명 칸 수와 이동 단추를 안내한다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  server.db.reasons = server.db.reasons.filter((r) => r.document_version_id !== id)
+  server.db.links = []
+  renderApp(`/versions/${id}/gaps`, 'u-a1', server)
+
+  const button = await screen.findByRole<HTMLButtonElement>('button', { name: '검토 요청' })
+  expect(button.disabled).toBe(true)
+  expect(screen.getByText(/미소명 4칸/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '미소명 칸으로 이동' }))
+  expect(screen.getByText('선택 1칸')).toBeTruthy()
+})
+
+test('검토·승인과 갭·소명 화면은 첫 진입 시 첫 미소명 갭으로 자동 이동하고 판단·작성 영역을 목록 위에 둔다', async () => {
+  const server = installMockServer()
+  const id = submitted(server, versionId(server, 'led-a', 3))
+  renderApp(`/versions/${id}/gaps`, 'u-p1', server)
+
+  // 첫 미소명 갭(E3)으로 자동 이동한다.
+  await waitFor(() => expect(cellBar()).toContain('E3'))
+  // 두 기준 중복 안내와 비교 기준 버전이 요약에 포함된다.
+  expect(screen.getByText(/두 기준은 같은 칸에 중복 집계될 수 있음/)).toBeTruthy()
+  // 판단 영역이 갭 셀 목록보다 앞에 온다.
+  const decisionHeading = screen.getByRole('heading', { name: /^판단/ })
+  const gapHeading = screen.getByRole('heading', { name: /^갭 셀/ })
+  expect(decisionHeading.compareDocumentPosition(gapHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test.each([
+  [0, null, false, '산출 불가'],
+  [2064, '0.0000', true, '산출 불가(데이터 확인 필요)'],
+  [2064, '0.0000', false, '0.0%'],
+] as const)('인식률 후보 %i칸, 비율 %s, 미등록 조직 여부 %s의 결과는 %s다', async (candidateCount, rate, missingOrganization, expected) => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  localStorage.setItem(MOCK_USER_KEY, 'u-a1')
+  const recognition = await api.recognition(id)
+  vi.spyOn(api, 'recognition').mockResolvedValue({
+    ...recognition,
+    parse_run: { ...recognition.parse_run, parse_run_candidate_cell_count: candidateCount, parse_run_recognized_cell_count: 0 },
+    recognition_rate: rate,
+    issues: missingOrganization ? [{ ...recognition.issues[0], parse_issue_issue_type: 'ORGANIZATION_NOT_FOUND' }] : recognition.issues,
+  })
+  renderApp(`/versions/${id}/recognition`, 'u-a1', server)
+
+  expect(await screen.findByText(expected)).toBeTruthy()
+  if (candidateCount > 0) expect(screen.getByText(/확정 0 \/ 후보 2,064칸/)).toBeTruthy()
 })

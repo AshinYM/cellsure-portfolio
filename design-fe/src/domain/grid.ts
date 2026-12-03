@@ -1,5 +1,5 @@
 import type { Cell, DataRow, Grid, Sheet } from '../api/schema'
-import { label, RECOGNITION } from './codes'
+import { label } from './codes'
 import { formatAmount } from './format'
 
 /**
@@ -17,6 +17,15 @@ export interface SheetLayout {
   auto_filled?: string[]
 }
 
+export interface CellNote {
+  /** 갭 종류·확인 필요 등 요약 제목 */
+  kinds: string[]
+  /** 비교 기준 금액과 차이(또는 확인 필요 사유) */
+  comparisons: string[]
+  /** 연결된 소명의 첫 줄 */
+  reason?: string
+}
+
 export interface CellMarks {
   needsReview?: boolean
   planGap?: boolean
@@ -24,6 +33,8 @@ export interface CellMarks {
   reasonLinked?: boolean
   memo?: boolean
   highlighted?: boolean
+  /** 마우스·키보드로 칸에 머물 때 엑셀 메모 상자에 보일 내용 */
+  note?: CellNote
 }
 
 export interface GridCellView {
@@ -53,6 +64,11 @@ export interface GridModel {
 }
 
 const ADDRESS = /^([A-Z]+)(\d+)$/
+const PURE_NUMBER = /^-?\d+(?:\.\d+)?$/
+const CODE_HEADER = /code|코드/i
+const KEEP_META_MIN = 2
+const KEEP_META_MAX_WIDTH = 220
+const FALLBACK_META_WIDTH = 80
 
 export function parseAddress(address: string): { column: string; row: number } | null {
   const match = ADDRESS.exec(address)
@@ -85,8 +101,24 @@ function visibleHeaders(headers: SheetLayout['header_rows'], visible: readonly b
   })
 }
 
+/** 열별로 겹치는 모든 머리글 문구를 모은다. 코드 열(예산Code 등)을 금액과 가르는 데 쓴다. */
+function codeColumnFlags(headers: SheetLayout['header_rows'], columnCount: number): boolean[] {
+  const flags = Array.from({ length: columnCount }, () => false)
+  for (const row of headers) {
+    let start = 0
+    for (const header of row) {
+      const span = header.span ?? 1
+      if (CODE_HEADER.test(header.label)) {
+        for (let i = start; i < Math.min(columnCount, start + span); i += 1) flags[i] = true
+      }
+      start += span
+    }
+  }
+  return flags
+}
+
 function cellText(cell: Cell): string {
-  if (cell.cell_value_recognition_status === RECOGNITION.RECOGNIZED && cell.cell_value_normalized_value != null) {
+  if (cell.cell_value_normalized_value != null) {
     return formatAmount(cell.cell_value_normalized_value)
   }
   return cell.cell_value_raw_value ?? ''
@@ -99,6 +131,8 @@ export function buildGridModel(grid: Grid, sheetId: string): GridModel {
   const layout = readLayout(sheet)
   const visible = layout.columns.map((column) => layout.column_widths?.[column] !== 0)
   const columns = layout.columns.filter((_, index) => visible[index])
+  const headerRows = visibleHeaders(layout.header_rows, visible)
+  const codeColumns = codeColumnFlags(headerRows, columns.length)
   const sheetRows = grid.rows.filter((r) => r.version_sheet_id === sheetId)
   const rowById = new Map(sheetRows.map((r) => [r.data_row_id, r]))
   const rowByNo = new Map(sheetRows.map((r) => [r.data_row_source_row, r]))
@@ -114,15 +148,18 @@ export function buildGridModel(grid: Grid, sheetId: string): GridModel {
   const byAddress = new Map<string, GridCellView>()
   const rows = [...rowNumbers].sort((a, b) => a - b).map((rowNo) => ({
     rowNo,
-    cells: columns.map((column) => {
+    cells: columns.map((column, colIndex) => {
       const address = `${column}${rowNo}`
       const cell = cellByAddress.get(address)
+      const rawLabel = layout.labels[address]
+      const trimmed = rawLabel?.trim()
+      const numericLabel = !cell && !codeColumns[colIndex] && trimmed != null && PURE_NUMBER.test(trimmed) ? trimmed : null
       const view: GridCellView = {
         address,
-        text: cell ? cellText(cell) : (layout.labels[address] ?? ''),
-        numeric: cell != null,
+        text: cell ? cellText(cell) : (numericLabel != null ? formatAmount(numericLabel) : (rawLabel ?? '')),
+        numeric: cell != null || numericLabel != null,
         autoFilled: autoFilled.has(address),
-        value: cell?.cell_value_normalized_value ?? undefined,
+        value: cell ? (cell.cell_value_normalized_value ?? undefined) : (numericLabel ?? undefined),
         cell,
         row: rowByNo.get(rowNo),
       }
@@ -130,7 +167,34 @@ export function buildGridModel(grid: Grid, sheetId: string): GridModel {
       return view
     }),
   }))
-  return { columns, columnWidths: layout.column_widths, headerRows: visibleHeaders(layout.header_rows, visible), rows, byAddress }
+  return { columns, columnWidths: layout.column_widths, headerRows, rows, byAddress }
+}
+
+/** 첫 화면에서 금액 열을 바로 보이도록 접어 둘 앞쪽 보조 메타 열 목록. 핵심 식별 열(2~3개)은 남긴다. */
+export function foldableMetaColumns(model: GridModel): string[] {
+  const firstNumeric = model.columns.findIndex((_, index) => model.rows.some((row) => row.cells[index]?.numeric))
+  if (firstNumeric <= KEEP_META_MIN) return []
+  const widthOf = (column: string) => model.columnWidths?.[column] ?? FALLBACK_META_WIDTH
+  let keep = KEEP_META_MIN
+  if (firstNumeric > KEEP_META_MIN + 1 && widthOf(model.columns[0]) + widthOf(model.columns[1]) + widthOf(model.columns[2]) <= KEEP_META_MAX_WIDTH) {
+    keep = KEEP_META_MIN + 1
+  }
+  return model.columns.slice(keep, firstNumeric)
+}
+
+/** 지정한 열을 숨긴 격자 모델. 묶인 머리글 span과 셀 조회 맵을 함께 맞춘다. */
+export function filterGridColumns(model: GridModel, hidden: ReadonlySet<string>): GridModel {
+  if (hidden.size === 0) return model
+  const visible = model.columns.map((column) => !hidden.has(column))
+  if (visible.every(Boolean)) return model
+  const columns = model.columns.filter((_, index) => visible[index])
+  const byAddress = new Map<string, GridCellView>()
+  const rows = model.rows.map((row) => {
+    const cells = row.cells.filter((_, index) => visible[index])
+    for (const cell of cells) byAddress.set(cell.address, cell)
+    return { rowNo: row.rowNo, cells }
+  })
+  return { columns, columnWidths: model.columnWidths, headerRows: visibleHeaders(model.headerRows, visible), rows, byAddress }
 }
 
 /** 가상 스크롤: 지금 그릴 행 범위. end는 포함하지 않는다. */

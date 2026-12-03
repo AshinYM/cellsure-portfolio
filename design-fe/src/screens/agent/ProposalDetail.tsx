@@ -6,7 +6,7 @@ import {
 import { api } from '../../api/endpoints'
 import { useAsync } from '../../app/hooks'
 import { useSession } from '../../app/session'
-import { Async, Banner, Dialog, Empty, Field, useAction, useToast } from '../../components/ui'
+import { Async, Banner, Dialog, Field, useAction, useToast } from '../../components/ui'
 import { formatDateTime } from '../../domain/format'
 
 const CONTENT_LABEL: Record<ProposalKind, string> = { SUBMIT_REASON: '소명 본문', REVIEW_DECISION: '검토 의견', AGGREGATE_DECISION: '집계 결정 사유' }
@@ -129,7 +129,14 @@ interface DetailProps {
 
 /** 고른 제안 한 건. 확정·버리기 뒤에는 서버의 결과를 다시 읽어 보인다. 행 버전이 어긋난 409는 다시 불러와 안내한다. */
 export function ProposalDetail({ proposalId, onChanged }: DetailProps) {
-  if (!proposalId) return <Empty title="제안을 고르세요">왼쪽 목록에서 제안을 고르면 근거와 본문을 보고 확정하거나 버릴 수 있습니다.</Empty>
+  if (!proposalId) {
+    return (
+      <div className="agent-detail agent-empty-pane">
+        <h3>제안을 고르세요</h3>
+        <p className="muted">왼쪽 목록에서 제안을 고르면 근거와 본문을 보고 확정하거나 버릴 수 있습니다.</p>
+      </div>
+    )
+  }
   return <LoadedDetail key={proposalId} proposalId={proposalId} onChanged={onChanged} />
 }
 

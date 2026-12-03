@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import type { AggregateView } from '../api/endpoints'
 import type { AggregateValue } from '../api/schema'
 import { VALUE_TYPE } from '../domain/codes'
-import { formatAmount, formatMonth } from '../domain/format'
+import { decimalAmount, formatAmount, formatMonth, sumAmounts } from '../domain/format'
 
 const UNMAPPED_ACCOUNT = '(조회 실패)'
 const AMOUNT_COLUMNS = [
@@ -25,6 +25,26 @@ export function defaultAccount(aggregate: AggregateView): string {
   const accounts = accountsOf(aggregate.values)
   const ledgerCount = (account: string) => new Set(aggregate.organization_values?.filter((v) => v.account_key === account && (v.value_type ?? VALUE_TYPE.ESTIMATE) === VALUE_TYPE.ESTIMATE).map((v) => v.ledger_id)).size
   return accounts.reduce((best, account) => (ledgerCount(account) > ledgerCount(best) ? account : best), accounts[0] ?? '')
+}
+
+/** 금액은 서버가 승인 원장별로 제공한 같은 월·계정·값 유형 안에서만 합친다. */
+export function scopeAggregate(aggregate: AggregateView, organizationId: string): AggregateView {
+  if (!organizationId) return aggregate
+  const used_versions = aggregate.used_versions.filter(({ ledger }) => ledger.organization_id === organizationId)
+  const approved = new Set(used_versions.flatMap(({ ledger, version }) => version ? [ledger.ledger_id] : []))
+  const organization_values = aggregate.organization_values?.filter((row) => approved.has(row.ledger_id))
+  const values = new Map<string, AggregateValue>()
+  for (const row of organization_values ?? []) {
+    const amount = decimalAmount(row.approved_amount)
+    if (amount == null) continue
+    const period = formatMonth(row.period_month)
+    const valueType = row.value_type ?? VALUE_TYPE.ESTIMATE
+    const key = JSON.stringify([period, row.account_key, valueType])
+    const previous = values.get(key)?.approved_amount
+    const total = previous == null ? amount : sumAmounts([previous, amount])
+    values.set(key, { period_month: period, account_key: row.account_key, value_type: valueType, approved_amount: total, adjustment_amount: null, total_amount: total })
+  }
+  return { ...aggregate, used_versions, organization_values, values: [...values.values()], adjustment_set: null }
 }
 
 /** 조직별 금액(API-AG-01 organization_values)은 원장 × 월 × 계정 × 값 유형 행이다. 화면은 집계와 같은 추정 값을 쓴다. */

@@ -92,7 +92,7 @@ def _cause_table(report: AnnualPlanAdviceReport) -> list[str]:
         "| :---: | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |",
     ]
     for idx, row in enumerate(report.recurring_causes, 1):
-        mode_label = "의미 군집" if row.grouping_mode == "SEMANTIC_CLUSTER" else "태그 일치"
+        mode_label = {"SEMANTIC_CLUSTER": "의미 군집", "TAG_EXACT": "태그 일치", "TEXT_EXACT": "원문 일치"}[row.grouping_mode]
         lines.append(
             f"| {idx} | {row.org_name} | {row.account_name} | {row.primary_tag.value} | "
             f"{row.dominant_impact_nature.value} | {mode_label} | {row.repeat_month_count}개월 | "

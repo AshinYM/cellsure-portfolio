@@ -162,9 +162,10 @@ class MainExitCodeTest(unittest.TestCase):
         self.assertEqual(code, 2)
 
 
-# 자리표시 ORG-A~E, psql 변수 org_a~e, 조직 이름 조직A~E가 한 줄에서 같은 순서로 이어지는지 본다.
-CAMPUS_TRIPLE = re.compile(r"\('(ORG-[A-E])',\s*:'(org_[a-e])',\s*'(조직[A-E])'\)")
-DEV_PAIR = re.compile(r"\(:'(org_[a-e])',\s*'TEAM',\s*'(조직[A-E])'\)")
+# 자리표시 ORG-A~E, psql 변수 org_a~e, 기본 조직명 조직A~E, 선택 조직명 변수 org_a_name~org_e_name 4열을 함께 검증한다.
+SEED_ROW = re.compile(
+    r"\('(ORG-[A-E])',\s*:'(org_[a-e])',\s*'(조직[A-E])',\s*NULLIF\(:'(org_[a-e])_name',\s*''\)\)"
+)
 
 
 class SeedPlaceholderTest(unittest.TestCase):
@@ -176,14 +177,26 @@ class SeedPlaceholderTest(unittest.TestCase):
             self.skipTest(f"BE 시드 파일이 없습니다: {name}")
         return path.read_text(encoding="utf-8")
 
+    def expected_rows(self):
+        return [(f"ORG-{o[-1]}", v, o, v) for v, o in zip(VARS, ms.ORGS)]
+
     def test_최초_등록_SQL의_자리표시_변수_조직이름이_같은_순서로_이어진다(self):
-        found = CAMPUS_TRIPLE.findall(self.read_seed("campus_registration.sql"))
-        expected = [(f"ORG-{o[-1]}", v, o) for v, o in zip(VARS, ms.ORGS)]
-        self.assertEqual(found, expected)
+        found = SEED_ROW.findall(self.read_seed("campus_registration.sql"))
+        self.assertEqual(found, self.expected_rows())
 
     def test_개발_시드의_변수_조직이름이_같은_순서로_이어진다(self):
-        found = DEV_PAIR.findall(self.read_seed("dev_seed.sql"))
-        self.assertEqual(found, list(zip(VARS, ms.ORGS)))
+        found = SEED_ROW.findall(self.read_seed("dev_seed.sql"))
+        self.assertEqual(found, self.expected_rows())
+
+    def test_어긋난_조직_순서와_4번째_열_불일치_쓰레기_문자열을_걸러낸다(self):
+        swapped = "('ORG-B', :'org_a', '조직A', NULLIF(:'org_a_name', ''))"
+        self.assertEqual(SEED_ROW.findall(swapped), [("ORG-B", "org_a", "조직A", "org_a")])
+
+        wrong_name_var = "('ORG-A', :'org_a', '조직A', NULLIF(:'org_b_name', ''))"
+        self.assertEqual(SEED_ROW.findall(wrong_name_var), [("ORG-A", "org_a", "조직A", "org_b")])
+
+        garbage_fourth_col = "('ORG-A', :'org_a', '조직A', 'GARBAGE')"
+        self.assertEqual(SEED_ROW.findall(garbage_fourth_col), [])
 
 
 if __name__ == "__main__":

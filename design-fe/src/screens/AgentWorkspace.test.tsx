@@ -1,9 +1,10 @@
+import { approveCycleTargets } from '../test/cycles'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import { CYCLE_ID } from '../api/mock/seed'
-import { renderApp } from '../test/app'
+import { renderApp, versionId } from '../test/app'
 
 afterEach(() => {
   cleanup()
@@ -11,12 +12,16 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const openQueue = async () => fireEvent.click(await screen.findByRole('button', { name: /^확인할 제안/ }))
+
 const proposalRow = (summary: RegExp) => screen.findByRole('button', { name: summary })
 
 test('경영기획은 확인 대기 제안을 보고 하나를 고르면 근거와 본문이 열린다', async () => {
   renderApp('/agent')
 
   expect(await screen.findByRole('heading', { name: 'Agent' })).toBeTruthy()
+  expect(await screen.findByRole('form', { name: '분석 질문' })).toBeTruthy()
+  await openQueue()
   const table = await screen.findByRole('table', { name: 'Agent 제안 목록' })
   expect(within(table).getAllByRole('row')).toHaveLength(3) // 머리글 + 검토·집계 제안
   expect(screen.getByText('제안을 고르세요')).toBeTruthy()
@@ -32,6 +37,7 @@ test('경영기획은 확인 대기 제안을 보고 하나를 고르면 근거�
 
 test('상태·범위 필터로 처리된 제안과 내가 받은 제안을 볼 수 있다', async () => {
   renderApp('/agent', 'u-a2')
+  await openQueue()
   expect(await screen.findByRole('button', { name: /ORG-A 지급수수료/ })).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: '내가 받은 제안' }))
@@ -163,8 +169,10 @@ test('Agent는 조직 담당자의 내비에도 있고 역할이 없는 계정�
 
 // --- 대화형 실행 -------------------------------------------------------------------------------------
 
+/** 업무 요청은 Agent 협업을 시작하는 입력이라 협업 현황 탭에 있다. */
 async function openRunTab() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Agent에게 맡기기' }))
+  fireEvent.click(await screen.findByRole('link', { name: '협업 현황' }))
+  fireEvent.click(await screen.findByRole('button', { name: '업무 요청' }))
   return screen.findByRole('form', { name: 'Agent에게 요청' })
 }
 
@@ -173,7 +181,7 @@ test('조직 담당자는 소명 작성·고쳐 쓰기·질문만 고를 수 있
   const form = await openRunTab()
 
   const kind = within(form).getByRole<HTMLSelectElement>('combobox', { name: '요청 종류' })
-  expect([...kind.options].map((o) => o.text)).toEqual(['소명 초안 작성', '소명 고쳐 쓰기', '질문'])
+  expect([...kind.options].map((o) => o.text)).toEqual(['소명 초안 작성', '소명 고쳐 쓰기'])
   expect(await within(form).findByRole('option', { name: /ORG-A · 첨부1 · 2026 · v3 \(검토 대기\)/ })).toBeTruthy()
   expect(within(form).getByRole<HTMLButtonElement>('button', { name: '요청 보내기' }).disabled).toBe(true)
 })
@@ -183,12 +191,12 @@ test('경영기획은 검토·집계 검토·질문을 고르고 집계 검토�
   const form = await openRunTab()
 
   const kind = within(form).getByRole<HTMLSelectElement>('combobox', { name: '요청 종류' })
-  expect([...kind.options].map((o) => o.text)).toEqual(['소명 검토', '집계 검토', '질문'])
+  expect([...kind.options].map((o) => o.text)).toEqual(['소명 검토', '집계 검토']) // 숫자 질문은 대화 탭의 RAG 대화에서 한다
   fireEvent.change(kind, { target: { value: 'REVIEW_AGGREGATE' } })
   expect(within(form).getByRole('combobox', { name: '회차' })).toBeTruthy()
   expect(within(form).queryByRole('combobox', { name: '대상 버전' })).toBeNull()
-  fireEvent.change(kind, { target: { value: 'ASK' } })
-  expect(within(form).queryByRole('combobox', { name: '회차' })).toBeNull()
+  fireEvent.change(kind, { target: { value: 'REVIEW_REASONS' } })
+  expect(within(form).getByRole('combobox', { name: '대상 버전' })).toBeTruthy()
 })
 
 test('요청을 보내면 2초마다 상태를 읽어 답변과 만들어진 제안으로 이어진다', async () => {
@@ -242,7 +250,7 @@ test('실패한 요청은 이유를 알리고 부모 이력 없이 다시 요청
   const create = vi.spyOn(api, 'createAgentRun')
   renderApp('/agent', 'u-p1')
   const form = await openRunTab()
-  fireEvent.change(within(form).getByRole('combobox', { name: '요청 종류' }), { target: { value: 'ASK' } })
+  fireEvent.change(within(form).getByRole('combobox', { name: '요청 종류' }), { target: { value: 'REVIEW_AGGREGATE' } })
   fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '실패를 시험한다' } })
   fireEvent.click(within(form).getByRole('button', { name: '요청 보내기' }))
   await screen.findByText(/Agent가 작업하는 중입니다/)
@@ -262,7 +270,8 @@ test('실패한 요청은 이유를 알리고 부모 이력 없이 다시 요청
 })
 
 test('마감된 회차에 집계 검토를 요청하면 마감 안내가 나온다', async () => {
-  renderApp('/agent', 'u-p1')
+  const server = renderApp('/agent', 'u-p1')
+  approveCycleTargets(server.db)
   const cycle = (await api.cycles())[0]
   await api.closeCycle(cycle.collection_cycle_id, { collection_cycle_row_version: cycle.collection_cycle_row_version, reason: '시험' })
   const form = await openRunTab()
@@ -277,7 +286,6 @@ test('마감된 회차에 집계 검토를 요청하면 마감 안내가 나온�
 test('요청 내용이 2000자를 넘으면 보낼 수 없고 글자 수가 보인다', async () => {
   renderApp('/agent', 'u-p1')
   const form = await openRunTab()
-  fireEvent.change(within(form).getByRole('combobox', { name: '요청 종류' }), { target: { value: 'ASK' } })
 
   fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: 'x'.repeat(2001) } })
 
@@ -288,23 +296,25 @@ test('요청 내용이 2000자를 넘으면 보낼 수 없고 글자 수가 보�
 test('이전에 보낸 요청이 있으면 새로 들어와도 이어서 보이고 끝나지 않은 것은 계속 따라간다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const server = renderApp('/agent', 'u-a1')
-  const pending = await api.createAgentRun({ agent_run_kind: 'ASK', message: '새로 고침 전에 보낸 질문' })
+  const pending = await api.createAgentRun({ agent_run_kind: 'DRAFT_REASON', document_version_id: versionId(server, 'led-a', 3), collection_cycle_id: CYCLE_ID, message: '새로 고침 전에 보낸 요청' })
+  await api.createAgentRun({ agent_run_kind: 'ASK', message: '대화 탭에서 한 질문' })
   expect(pending.agent_run_status).toBe('PENDING')
   await openRunTab()
 
-  expect(await screen.findByText('새로 고침 전에 보낸 질문')).toBeTruthy()
+  expect(await screen.findByText('새로 고침 전에 보낸 요청')).toBeTruthy()
+  expect(screen.queryByText('대화 탭에서 한 질문')).toBeNull() // RAG 질문은 업무 요청 기록에 섞지 않는다
   await act(() => vi.advanceTimersByTimeAsync(4300))
-  expect(await screen.findByText(/질문에 답했습니다/)).toBeTruthy()
+  expect(await screen.findByText(/소명 초안을 만들었습니다/)).toBeTruthy()
   expect(server.db.agentRuns[0].agent_run_status).toBe('SUCCEEDED')
 })
 
 test('상태를 읽지 못하면 안내하고 계속 다시 시도한다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  renderApp('/agent', 'u-a1')
-  const run = await api.createAgentRun({ agent_run_kind: 'ASK', message: '질문' })
+  const server = renderApp('/agent', 'u-a1')
+  const run = await api.createAgentRun({ agent_run_kind: 'DRAFT_REASON', document_version_id: versionId(server, 'led-a', 3), collection_cycle_id: CYCLE_ID, message: '초안' })
   const read = vi.spyOn(api, 'agentRun').mockRejectedValueOnce(new ApiError('UNKNOWN', '서버가 응답하지 않습니다', 503))
   await openRunTab()
-  await screen.findByRole('article', { name: '질문 요청' })
+  await screen.findByRole('article', { name: '소명 초안 작성 요청' })
 
   await act(() => vi.advanceTimersByTimeAsync(2100))
   expect(await screen.findByText(/상태를 읽지 못했습니다/)).toBeTruthy()
@@ -348,4 +358,70 @@ test('이어 묻기의 이전 버전이 최신 목록에서 빠지면 대상을 
   await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
   expect(create.mock.calls[0][0].document_version_id).toBe(selected)
   expect(create.mock.calls[0][0].parent_agent_run_id).toBeUndefined()
+})
+
+test('제안 목록이 비면 단일 빈 상태와 Agent에게 맡기기 이동 단추가 보이고 마스코트는 하나뿐이다', async () => {
+  vi.spyOn(api, 'agentProposals').mockResolvedValue([])
+  renderApp('/agent', 'u-p1')
+  await openQueue()
+
+  expect(await screen.findByText('보여 줄 제안이 없습니다')).toBeTruthy()
+  expect(screen.queryByText('제안을 고르세요')).toBeNull()
+  expect(screen.queryByText(/요청 탭/)).toBeNull()
+  const queue = screen.getByRole('complementary', { name: '확인할 제안' })
+  expect(queue.querySelectorAll('.state img')).toHaveLength(1)
+
+  fireEvent.click(within(queue).getByRole('button', { name: 'Agent에게 맡기기' }))
+  expect(await screen.findByRole('form', { name: 'Agent에게 요청' })).toBeTruthy()
+})
+
+test('요청 폼은 뒤에 마감 회차가 있어도 현재 열린 회차를 기본으로 고르고 존댓말 예시를 보인다', async () => {
+  const server = renderApp('/agent?view=run', 'u-p1')
+  const openCycle = server.db.cycles[0]
+  server.db.cycles = [
+    openCycle,
+    { ...openCycle, collection_cycle_id: 'cycle-closed-12', collection_cycle_collection_month: '2026-12-01', collection_cycle_status: 'CLOSED' },
+  ]
+  cleanup()
+  renderApp('/agent?view=run', 'u-p1', server)
+
+  const form = await screen.findByRole('form', { name: 'Agent에게 요청' })
+  const cycleSelect = within(form).getByRole<HTMLSelectElement>('combobox', { name: '회차' })
+  expect(cycleSelect.value).toBe(openCycle.collection_cycle_id)
+  const textarea = within(form).getByRole<HTMLTextAreaElement>('textbox', { name: /요청 내용/ })
+  expect(textarea.placeholder).toContain('정리해 주세요')
+  expect(textarea.placeholder).not.toContain('써 줘')
+
+  fireEvent.change(cycleSelect, { target: { value: 'cycle-closed-12' } })
+  const jumpBtn = await within(form).findByRole('button', { name: /열린 회차.*로 이동/ })
+  fireEvent.click(jumpBtn)
+  expect(cycleSelect.value).toBe(openCycle.collection_cycle_id)
+})
+
+test('R3-06: 실제 제안 ID 없이 답에 제안함이라고 적힌 완료 실행은 제안 미생성 경고를 보인다', async () => {
+  const server = renderApp('/agent?view=run', 'u-a1')
+  server.db.agentRuns = [{
+    agent_run_id: 'run-r3-06',
+    agent_run_kind: 'DRAFT_REASON',
+    agent_run_status: 'SUCCEEDED',
+    requester_app_user_id: 'u-a1',
+    document_version_id: 'ver-1',
+    collection_cycle_id: CYCLE_ID,
+    parent_agent_run_id: null,
+    agent_run_message: '초안을 만들어 주세요',
+    agent_run_reply_text: '상태: 제안함(pending_id=없음)\n초안: 지급수수료가 증가했습니다.',
+    agent_proposal_ids: [],
+    agent_run_error_code: null,
+    agent_run_error_message: null,
+    agent_run_created_at: '2026-12-01T10:00:00+09:00',
+    agent_run_finished_at: '2026-12-01T10:00:05+09:00',
+    agent_run_attempt_count: 1,
+    agent_run_row_version: 1,
+  }]
+  cleanup()
+  renderApp('/agent?view=run', 'u-a1', server)
+
+  const card = await screen.findByRole('article', { name: '소명 초안 작성 요청' })
+  expect(within(card).getByText('제안 미생성')).toBeTruthy()
+  expect(within(card).getByRole('alert').textContent).toContain('실제 제안이 저장되지 않았습니다')
 })
