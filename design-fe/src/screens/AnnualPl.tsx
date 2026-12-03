@@ -9,7 +9,7 @@ const BRIDGE_LABELS = ['연간 매출', '영업비용', '연간 영업이익']
 function PlStat({ label, line, costLike = false }: { label: string; line: PlLine; costLike?: boolean }) {
   const gap = line.gap == null ? null : formatDelta(line.gap)
   const sentiment = deltaSentiment(line.gap, costLike ? 'cost' : 'revenue')
-  // 총액 본체는 기본색(--ink)으로 두고, 하단 계획 대비 증감에만 계정별 의미색을 쓴다(G1-H03·R1 원칙 3).
+  // 총액 본체는 기본색(--color-text-primary)으로 두고, 하단 계획 대비 증감에만 계정별 의미색을 쓴다(G1-H03·R1 원칙 3).
   const note = gap ? (
     <>
       <span className={`delta-${sentiment}`}>{keepTogether(`계획 대비 ${gap}`)}</span>

@@ -33,11 +33,11 @@ test('시나리오는 저장 전에 조직별 반영 여부를 확인할 수 있
   expect(within(adopted).getAllByText('미반영').length).toBeGreaterThan(0)
 })
 
-test('갭 분석은 부제와 금액 단위 머리글을 보이고 미정 조회용 비교 드롭다운을 숨긴다', async () => {
+test('갭 분석은 제목만 표시하고 금액 단위 머리글을 유지한다', async () => {
   renderApp('/gap-analysis')
   const table = await screen.findByRole('table', { name: '갭 목록' })
 
-  expect(screen.getByRole('heading', { level: 1, name: '갭 분석' }).parentElement?.textContent).toContain('기준을 초과한')
+  expect(screen.getByRole('heading', { level: 1, name: '갭 분석' }).closest('.page-head')?.textContent).toBe('갭 분석')
   expect(within(table).getByRole('columnheader', { name: /이번 제출.*천원/ })).toBeTruthy()
   expect(screen.queryByLabelText('조회용 비교')).toBeNull()
   expect(screen.getByLabelText('기준월').getAttribute('aria-label')).toBe('기준월')
@@ -133,7 +133,7 @@ test('전사 설정은 바로가기에서 갭 기준, 알림, 변경 이력으�
   ])
 })
 
-test('설정은 전사 설정임을 제목·부제로 밝히고 Ping 저장 단추도 변경이 있을 때만 활성화하며 빈 변경 이력을 안내한다', async () => {
+test('설정은 메뉴 이름만 제목에 표시하고 Ping 변경과 빈 이력을 안내한다', async () => {
   const server = installMockServer()
   const originalPing = api.pingSettings
   vi.spyOn(api, 'pingSettings').mockImplementation(async (cycleId) => ({
@@ -143,8 +143,8 @@ test('설정은 전사 설정임을 제목·부제로 밝히고 Ping 저장 단�
   renderApp('/settings', 'u-p1', server)
 
   const heading = await screen.findByRole('heading', { level: 1 })
-  expect(heading.textContent).toContain('전사')
-  expect(heading.parentElement?.textContent).toContain('전사')
+  expect(heading.textContent).toBe('설정')
+  expect(heading.closest('.page-head')?.textContent).toBe('설정')
   const pingSave = (await screen.findByRole('button', { name: 'Ping 설정 저장' })) as HTMLButtonElement
   expect(pingSave.disabled).toBe(true)
   expect(screen.getByText('아직 변경 이력이 없습니다.')).toBeTruthy()

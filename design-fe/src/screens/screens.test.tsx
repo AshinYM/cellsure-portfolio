@@ -1170,7 +1170,7 @@ test('공통 상단 바는 경로와 회차 배지를 숨기고 전사 집계 �
   expect(topBar.textContent).not.toContain('2026년 11월 회차')
   expect(within(topBar).getByRole('button', { name: '사용 안내' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: '누계 기준월' })).toHaveProperty('value', '11')
-  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인 금액 합계')
+  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).closest('.page-head')!.textContent).toBe('전사 집계')
 })
 
 test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 있다', async () => {
