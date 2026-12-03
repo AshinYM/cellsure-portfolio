@@ -576,7 +576,10 @@ def test_다중_행_응답은_가상_코드를_싣지_않고_원인_합과_소�
 
 @pytest.mark.parametrize(
     "module_file",
-    ["explanation_audit_service.py", "explanation_audit_inputs.py", "monthly_causes.py", "reason_tagger_cluster.py"],
+    [
+        "explanation_audit_service.py", "explanation_audit_inputs.py", "monthly_causes.py", "reason_tagger_cluster.py",
+        "row_level_pnl.py",
+    ],
 )
 def test_no_forbidden_imports_and_function_length_within_50_lines(module_file: str) -> None:
     tree = ast.parse((ANALYSIS_DIR / module_file).read_text(encoding="utf-8"))
@@ -587,6 +590,7 @@ def test_no_forbidden_imports_and_function_length_within_50_lines(module_file: s
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
     assert not (imported & {"reconcile", "audit", "openai", "chromadb"})
+    assert len((ANALYSIS_DIR / module_file).read_text(encoding="utf-8").splitlines()) < 800
     too_long = [
         (node.name, (node.end_lineno or node.lineno) - node.lineno + 1)
         for node in ast.walk(tree)

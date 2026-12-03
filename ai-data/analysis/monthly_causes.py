@@ -17,6 +17,7 @@ from contracts import (
 )
 from llm_client import LLMClient
 from reason_tagger_cluster import profit_impact_of, run_tagging_and_clustering
+from row_level_pnl import strip_row_code
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
 
@@ -122,11 +123,6 @@ def _month_docs(docs: Sequence[ExplanationDoc], cells: dict[tuple[str, str], Mon
     return kept
 
 
-def _strip_row_code(code: str) -> str:
-    """다중 행 계정의 행별 가상 코드(`계정#row:해시`)에서 화면에 보일 계정 코드만 남긴다."""
-    return code.split("#row:", 1)[0]
-
-
 def _merge_links(first: CauseLinkView, second: CauseLinkView) -> CauseLinkView:
     return first.model_copy(update={
         "profit_impact": first.profit_impact + second.profit_impact,
@@ -143,7 +139,7 @@ def _cause_links(group: ClusterGroup, cells: dict[tuple[str, str], MonthlyPnl]) 
     for link in group.links:
         row = cells[(link.org_id, link.account_code)]
         view = CauseLinkView(
-            org_id=link.org_id, org_name=row.org_name, account_code=_strip_row_code(link.account_code),
+            org_id=link.org_id, org_name=row.org_name, account_code=strip_row_code(link.account_code),
             account_name=row.account_name, sheet_type=link.sheet_type, profit_impact=link.profit_impact,
             plan_change=profit_impact_of(link.sheet_type, link.profit_impact),
             cell_base_amount=row.base_amount, cell_curr_amount=row.curr_amount, doc_ids=link.doc_ids,
@@ -170,7 +166,7 @@ def _unexplained_cells(
     for key, row in sorted(cells.items()):
         if key in explained:
             continue
-        account = (row.org_id, _strip_row_code(row.account_code), row.sheet_type)
+        account = (row.org_id, strip_row_code(row.account_code), row.sheet_type)
         first.setdefault(account, row)
         impacts[account] += profit_impact_of(row.sheet_type, row.gap_amount)
     return tuple(
