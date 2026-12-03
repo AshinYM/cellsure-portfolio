@@ -41,3 +41,12 @@
 .home-section h2 { font-size: var(--cellsure-font-size-xl); }
 .home-section-head p, .amount-note { font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
 .home-section-head p { margin-top: var(--spacing-1); }
+
+/* 시안(12/3): 업무 홈 조회 조건은 예전처럼 '라벨 [선택]'을 한 줄로 작게. 카드 모양만 유지한다. */
+.planning-home > .filter-card { margin: 0; align-items: center; gap: var(--spacing-2) var(--spacing-6); padding: var(--spacing-3) var(--spacing-5); }
+.planning-home > .filter-card .amount-period,
+.planning-home > .filter-card .amount-period label,
+.planning-home > .filter-card > label.amount-period { display: inline-flex; align-items: center; gap: var(--spacing-2-5, 10px); font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); }
+.planning-home > .filter-card select { min-width: 0; width: auto; height: var(--size-element-md, 32px); }
+.planning-home > .filter-card .month-controls select { min-width: 0; }
+.planning-home > .filter-card .month-controls .btn { width: 32px; height: 32px; padding: 0; }
