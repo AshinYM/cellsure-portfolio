@@ -555,3 +555,23 @@
 - 해결방법 제안: REF 대신 요약을 줄 단위로 줄인다. 출처 줄만으로 상한을 넘는 극단 경우에만 전체를 줄 단위로 끊는다
 - 실제 해결방법: 제안대로 바꿨다. 상한은 `REPLY_CHAR_BUDGET = 7,500`을 유지한다(AX가 답 뒤에 "※ 점검" 문구를 붙인 뒤 8,000자에서 자르므로)
 - 검증 결과: 바뀐 시험 3건(긴 fallback의 `[DATA] 외 110건` 위치·REF 3줄 유지, DATA만 길 때 `[DATA] 외 290건`, 요약만 넘칠 때 REF 줄 유지)을 수정 전 코드에서 실패 확인 후 통과. 긴 답(7,491자)을 `origin/frontend` `footnotes.ts` 로직으로 읽어 REF 3건 유지 확인. 분석 `tests` 1,826 passed, 2 failed(`test_annual_insights` 2건, `starlette` 미설치, 무관). 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 연간 인사이트(F8)가 실제 BE 데이터에서 승인 소명을 하나도 읽지 못함
+- 관련 ID: CELL-191, F8 `annual_plan/`
+- 발생 현상: F8은 승인 당시 소명 판본만 쓰려고 `/versions/{id}/review-history`에서 마지막 승인(APPROVE) 사건에 붙은 판본을 찾는다. BE는 판본 기록(`review_reasons`)을 검토 요청(SUBMIT) 때만 저장해(`ReviewRequestService`) 승인 사건에 붙은 판본은 항상 0건이고, F8 진단(`analysis`)에 소명이 하나도 들어가지 않는다. 시험의 가짜 데이터는 승인 사건에 판본이 붙은 형태라 드러나지 않았다
+- 대상: `ai-data/analysis/annual_plan/insights.py`(`_approval_revisions`), `tests/test_annual_insights.py`
+- 목적: 실제 BE 검토 이력에서 승인된 소명 판본을 읽는다
+- 원래 의도한 결과: 승인된 버전마다 승인 당시 판본의 소명이 F8에 들어간다
+- 해결방법 제안: ① BE가 승인 때도 판본을 저장 ② F8이 마지막 승인 바로 전 검토 요청의 판본을 읽음. 승인은 직전 요청 판본을 승인하는 것이고 분석 폴더 안에서 끝나므로 ②를 택한다
+- 실제 해결방법: `_approval_revisions`가 마지막 APPROVE 이전의 마지막 SUBMIT 사건 판본을 읽게 바꿨다(BE 이력은 id 오름차순, `ReviewHistoryService`). 시험 가짜 데이터를 판본이 SUBMIT에만 붙는 실제 BE 모양으로 고쳤다
+- 검증 결과: `test_annual_insights.py` 수정 전 코드 6 failed → 수정 후 13 passed, 2 failed(`starlette` 미설치, 무관). 분석 `tests` 1,860 passed, 3 failed(`starlette` 2건, `test_eval_model_compare` 1건은 확인 세트 결과가 이미 있어 1회 실행 차단, 모두 이번 변경과 무관). 캠퍼스 실데이터로는 실행하지 않았다. 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 월간 변동 원인에서 같은 사건의 소명이 부서별로 흩어져 공통 원인으로 묶이지 않음
+- 관련 ID: CELL-227, 월간 변동 원인 `/monthly-causes`(`reason_tagger_cluster.py`)
+- 발생 현상: 시연 데이터(2026-10) 소명 13건을 실제 LLM으로 2회 돌렸을 때 13건이 모두 단독 원인(LOCAL_ISSUE)으로 나왔다. 이동통신 2건과 마케팅 1건이 모두 "신규 단말 출시 경쟁"을 적었지만 LLM이 원인구(`normalized_cause`)를 계정 단위 결과("5G 고가 요금제 가입자 증가", "기기변경 고객 지원금 확대", "대리점 유통망 장려금 추가 집행")로만 뽑았고, 군집은 원인구만 임베딩하므로 서로 멀어졌다
+- 대상: `ai-data/analysis/reason_tagger_cluster.py` 월간 입구 태깅 프롬프트
+- 목적: 소명에 적힌 상위 사업 사건이 원인구에 남게 해 부서를 가로지르는 공통 원인을 묶는다
+- 원래 의도한 결과: 서로 다른 계정·부서의 소명이라도 같은 사건이면 ENTERPRISE_COMMON 한 묶음이 된다
+- 해결방법 제안: ① 시연 소명 문장을 사건이 직접 원인이 되도록 고침 ② 월간 입구 프롬프트에 상위 사건 지시 추가 ③ 해시태그로 묶음. ③은 이연처럼 성격 태그만 같은 다른 사건(`#집행이연` 3건)을 한데 묶어 버려 뺐다. 소명 원문의 표현 차이를 살리려고 ②를 택했다
+- 실제 해결방법: 월간 입구에서만 쓰는 프롬프트 끝에 "여러 계정·부서에 걸친 상위 사업 사건이 명시돼 있으면 `normalized_cause`·`short_title`을 그 사건으로 시작하고, 해시태그는 원인 근거로 쓰지 않는다"를 호출 때 붙인다(`_titled_prompt`). P1 사전등록 프롬프트(`TAGGING_SYSTEM_PROMPT`)와 모델 비교 해시 대상 상수(`TITLED_TAGGING_SYSTEM_PROMPT`)는 그대로다. 환경변수 `CELLSURE_MONTHLY_CAUSE_EVENT_HINT=off`면 원래 프롬프트로 돌아간다(재빌드 없이 재시작만). 모델 비교 평가(`eval_model_compare.run_model`)는 기록하는 `prompt_sha256`과 같은 프롬프트를 쓰도록 `event_hint=False`로 지시를 끈다(담당 A 리뷰 반영)
+- 검증 결과: 지시 부착·`off` 해제·P1 경로 미포함 시험 2건, 모델 비교 평가가 기록 해시의 프롬프트를 쓰는 시험 1건(수정 전 실패 확인) 추가. 분석 `tests` 1,863 passed, 3 failed(`test_annual_insights` 2건 `starlette` 미설치, `test_eval_model_compare` 1건 확인 세트 1회 실행 고정, 모두 무관). 실제 LLM 군집 결과는 아직 확인하지 않았다(시연 데이터로 3~5회 실행 확인 필요)

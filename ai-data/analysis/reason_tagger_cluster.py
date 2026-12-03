@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
@@ -42,6 +43,23 @@ TITLED_TAGGING_SYSTEM_PROMPT = (
     f"{TAGGING_SYSTEM_PROMPT}\n"
     f"short_title에는 카드 제목용 짧은 명사구({SHORT_TITLE_PROMPT_LEN}자 이내, 마침표·금액·비율·날짜 등 수치·조직명 제외)를 작성한다."
 )
+# 월간 입구에서 부서마다 계정 단위 결과만 원인구로 뽑혀 같은 사건이 흩어지는 것을 막는다(12/3 시연 데이터 실측).
+# 상수(모델 비교 사전등록 해시 대상)는 그대로 두고 호출 때만 붙인다. 해시태그를 근거로 쓰면 이연처럼
+# 성격 태그만 같은 다른 사건이 묶이므로 쓰지 않는다. 문제가 생기면 환경변수를 off로 두고 재시작하면 원래 프롬프트다.
+ENV_MONTHLY_EVENT_HINT = "CELLSURE_MONTHLY_CAUSE_EVENT_HINT"
+MONTHLY_EVENT_HINT = (
+    "소명에 여러 계정·부서에 걸친 상위 사업 사건(신제품 출시 경쟁, 경쟁사 공세, 규제 변경 등)이 명시돼 있으면 "
+    "normalized_cause는 그 사건 이름으로 시작하고 계정별 결과는 뒤에 쓰며, short_title에도 그 사건을 담는다. "
+    "해시태그(#…)는 원인 근거로 쓰지 않는다."
+)
+
+
+def _titled_prompt(event_hint: bool | None, env: Mapping[str, str] = os.environ) -> str:
+    """event_hint=None이면 환경변수를 따른다. 평가처럼 기록한 해시와 같아야 하는 곳은 False로 고정한다."""
+    if event_hint is None:
+        event_hint = str(env.get(ENV_MONTHLY_EVENT_HINT, "")).strip().lower() not in ("0", "off", "false")
+    return f"{TITLED_TAGGING_SYSTEM_PROMPT}\n{MONTHLY_EVENT_HINT}" if event_hint else TITLED_TAGGING_SYSTEM_PROMPT
+
 
 DEFAULT_DISTANCE_THRESHOLD = 0.45
 DEFAULT_MEAN_CENTER = False
@@ -92,7 +110,7 @@ def _shorten_cause_title(text: str, max_len: int = MAX_CAUSE_TITLE_LEN) -> str:
 
 
 def _tag_batches(
-    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int, titled: bool,
+    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int, titled: bool, event_hint: bool | None,
 ) -> tuple[list[TaggingResult], dict[str, str]]:
     if batch_size < 1:
         raise ValueError("batch_size는 1 이상이어야 합니다")
@@ -100,7 +118,7 @@ def _tag_batches(
         raise ValueError("입력에 중복 doc_id가 있습니다")
 
     batch_model, system_prompt = (
-        (_TitledTaggingBatch, TITLED_TAGGING_SYSTEM_PROMPT) if titled else (_TaggingBatch, TAGGING_SYSTEM_PROMPT)
+        (_TitledTaggingBatch, _titled_prompt(event_hint)) if titled else (_TaggingBatch, TAGGING_SYSTEM_PROMPT)
     )
     taggings: list[TaggingResult] = []
     short_titles: dict[str, str] = {}
@@ -129,11 +147,13 @@ def _tag_batches(
 
 
 def tag_explanations(
-    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int = 10,
+    docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, batch_size: int = 10, event_hint: bool | None = None,
 ) -> list[TaggingResult]:
     """그릇(_SHORT_TITLES_SINK)이 열려 있을 때만 짧은 제목을 함께 받는다. 아니면 사전등록 프롬프트·스키마 그대로다."""
     sink = _SHORT_TITLES_SINK.get()
-    taggings, short_titles = _tag_batches(docs, llm_client, batch_size=batch_size, titled=sink is not None)
+    taggings, short_titles = _tag_batches(
+        docs, llm_client, batch_size=batch_size, titled=sink is not None, event_hint=event_hint,
+    )
     if sink is not None:
         sink.update(short_titles)
     return taggings
@@ -355,14 +375,14 @@ def cluster_reasons(
 def run_tagging_and_clustering(
     docs: Sequence[ExplanationDoc], llm_client: LLMClient, *, vector_store: ReasonVectorStore | None = None,
     distance_threshold: float | None = DEFAULT_DISTANCE_THRESHOLD, org_parent_map: Mapping[str, str] | None = None,
-    mean_center: bool = DEFAULT_MEAN_CENTER, use_embeddings: bool = True,
+    mean_center: bool = DEFAULT_MEAN_CENTER, use_embeddings: bool = True, event_hint: bool | None = None,
 ) -> tuple[list[TaggingResult], list[ClusterGroup]]:
     if len(docs) == 0:
         return [], []
     short_titles: dict[str, str] = {}
     token = _SHORT_TITLES_SINK.set(short_titles)
     try:
-        taggings = tag_explanations(docs, llm_client)
+        taggings = tag_explanations(docs, llm_client, event_hint=event_hint)
     finally:
         _SHORT_TITLES_SINK.reset(token)
     if not use_embeddings:
