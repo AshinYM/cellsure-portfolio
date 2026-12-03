@@ -214,3 +214,13 @@
 - 해결방법 제안: 캠퍼스 러너 계정은 배포에서 Deployment `patch`·`set image`·`apply`만 써 왔고 `deployments/scale` 하위 리소스 권한은 확인된 적이 없다. replicas를 Deployment patch로 바꾸고, 다시 올리기도 실패하면 처음 실패를 메시지에 함께 남긴다.
 - 실제 해결방법: `kubectl scale` 대신 `kubectl patch deploy/<이름> --type=merge -p '{"spec":{"replicas":N}}'`로 내리고 올린다. 몸체·내리기에서 난 오류를 기억해 "Could not bring back" 메시지에 `First failure:`로 붙인다. 내리기 단계에서 실패하면 원래 개수로 되돌린 뒤 그 단계 오류를 그대로 낸다.
 - 검증 결과: 시험 4건을 먼저 고치거나 추가해 실패(3 error·2 fail)를 확인한 뒤 구현, 스냅숏 시험 20건과 `verify_local.py` 인프라 검사 통과. 팀 kubeconfig로 같은 patch 명령의 서버 dry-run 통과(no change). 러너 계정의 실제 동작은 병합 뒤 backup 재실행으로 확인한다(scale 권한 부족이 원인이라는 것은 추정).
+
+## 2026-12-04 · Infra · 캠퍼스 스냅숏 restore가 vector 확장 삭제 권한 부족으로 롤백
+- 관련 ID: campus-db-registration 워크플로 `restore` 모드(#782), run 47180851487
+- 발생 현상: test 스냅숏으로 `restore`를 돌리자 "pg_restore failed and was rolled back (single transaction); AX was not touched."로 실패했다. pre-restore 백업과 스키마 버전 확인(7·7)은 통과했고, BE·AX는 원래 개수로 돌아왔다.
+- 대상: infra/scripts/campus_db_snapshot.py, infra/scripts/tests/test_campus_db_snapshot.py
+- 목적: 리허설 직전에 시연 기준 스냅숏으로 DB를 되돌린다.
+- 원래 의도한 결과: `pg_restore --clean --if-exists --single-transaction`이 앱 계정으로 끝까지 실행된다.
+- 해결방법 제안: DB 접속 없는 진단 Job으로 덤프를 살펴보니 `DROP EXTENSION IF EXISTS vector`·`CREATE EXTENSION`·`COMMENT ON EXTENSION`이 들어 있었다. 읽기 전용 조회로 `vector` 소유자가 `rdsadmin`, 앱 계정이 `g1_3`, vector 타입 컬럼 0개임을 확인했다. 확장은 RDS가 관리하므로 복원 목록에서 뺀다.
+- 실제 해결방법: `pg_restore --list` 결과에서 EXTENSION·COMMENT ON EXTENSION 항목(`RESTORE_SKIP`)을 뺀 목록을 만들고 `--use-list`로 복원한다. 빠진 항목은 `--clean`도 지우지 않아 기존 확장이 그대로 남는다. 뺀 개수를 `skipped|N`으로 남긴다.
+- 검증 결과: 시험 2건을 먼저 추가해 실패를 확인한 뒤 구현, 스냅숏 시험 22건 통과. 실제 복원은 병합 뒤 test 스냅숏으로 다시 실행해 확인한다.

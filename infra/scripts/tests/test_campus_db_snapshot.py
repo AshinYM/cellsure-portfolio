@@ -95,6 +95,29 @@ class RestoreJobTest(unittest.TestCase):
             self.assertIn(flag, restore)
         self.assertIn('lock_timeout', restore)
 
+    def test_restores_from_a_list_without_extensions_owned_by_rds(self):
+        # 12/4 run 47180851487: `DROP EXTENSION vector` was refused because rdsadmin owns it, so the whole restore
+        # rolled back. Extensions are managed by RDS, so they are left out of the restore list (and so not dropped).
+        restore = script(self.init['restore-db'])
+        self.assertIn('--use-list=/work/restore.list', restore)
+        self.assertLess(restore.index('/work/restore.list'), restore.index('pg_restore --clean'))
+        env = {item['name']: item.get('value') for item in self.init['restore-db']['env']}
+        self.assertEqual(env['RESTORE_SKIP'], snapshot.RESTORE_SKIP)
+
+    def test_the_restore_list_drops_only_extension_entries(self):
+        listing = (';\n; Archive created at 2026-12-03\n'
+                   '6; 2615 2200 SCHEMA - public g1_3\n'
+                   '2; 3079 27625 EXTENSION - vector \n'
+                   '5244; 0 0 COMMENT - EXTENSION vector \n'
+                   '231; 1259 27950 TABLE public adjustment_items g1_3\n'
+                   '5245; 0 0 COMMENT public TABLE adjustment_items g1_3\n'
+                   '5100; 0 27950 TABLE DATA public adjustment_items g1_3\n')
+        result = subprocess.run(['grep', '-vE', snapshot.RESTORE_SKIP], input=listing, text=True,
+                                capture_output=True, check=True)
+        self.assertNotIn('EXTENSION', result.stdout)
+        for kept in ('SCHEMA - public', 'TABLE public adjustment_items', 'COMMENT public TABLE', 'TABLE DATA'):
+            self.assertIn(kept, result.stdout)
+
     def test_stops_before_restoring_when_the_schema_changed_after_the_backup(self):
         restore = script(self.init['restore-db'])
         self.assertIn('flyway_schema_history', restore)
