@@ -147,7 +147,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-SY-03 | GET | `/versions/{document_version_id}/source` | 권한 내 원본 파일 열람 | FN-SY-03 | FR-M8-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감(마감 회차 쓰기 차단) | - | - | 고도화 | 경영기획 사람 로그인만. 서비스 키 403 | BE | 11/27 PM 승인(PingPong 계약 B). 부록 7.8 |
 | API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개 | - | - | 고도화 | 같음 | BE | 11/27 PM 승인(PingPong 계약 B). 부록 7.8 |
-| API-SY-07 | POST | `/planning-years` | 계획연도 개설(원장·미개시 회차·제출 대상) | - | FR-M2-02 | 고도화 | 경영기획 사람 로그인만. 서비스 키 403 | BE | 12/3 PM(위임) 결정, Infra 제안. 부록 7.8 |
+| API-SY-07 | POST | `/planning-years` | 계획연도 개설(원장·미개시 회차·제출 대상) | FN-VE-01, FN-SY-04 | FR-M2-02 | 고도화 | 경영기획 사람 로그인만. 서비스 키 403 | BE | 제출 현황(UI-09). 12/3 PM(위임) 결정, Infra 제안. 부록 7.8 |
 | API-SY-04 | GET | `/versions/{document_version_id}/review-history` | 버전 판단 이력·당시 소명 참조 | FN-SY-04 | FR-M3-16, FR-M8-06 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-QA-01 | GET | `/validation-results` | 인식률과 평가 지표 조회 | FN-QA-02 | FR-M7-04, FR-M7-05, FR-M7-06 | MVP-1 (MLflow 기록은 MVP 통합 이후) | 경영기획만 열람(D-20, CELL-139). 로그인한 조직 담당자와 미지정 계정은 403(FORBIDDEN)으로 응답한다 | AI/Data 결과 관리 · BE 조회 | MVP 파일 조회·열람 범위 확정 |
 | API-AX-01 | POST | `/agent-proposals` | Agent 제안 생성 | - | FR-M6-05 | 고도화 | 서비스 대리 인증 | BE2 | CELL-200 시제품 |
@@ -4649,7 +4649,7 @@ PingPong Agent를 12/4 캠퍼스 EKS에 실사용 수준으로 배포하기 위�
 | --- | --- | --- | --- | --- |
 | API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감. 본문 `collection_cycle_row_version`·`reason`(1~500자). 이미 마감·row_version 불일치 409. 12/3: 미개시 회차, 승인되지 않은 제출 대상이 있거나 앞선 달 회차가 열려 있으면 409. 마감하면 같은 트랜잭션에서 다음 달 회차가 미개시면 OPEN으로 바꾸고, 없으면 만든다(최신 갭 기준, 다음 달 10일 18:00 KST 마감). 그해 첨부1 원장 제출 대상을 만들고 `CYCLE_OPENED`를 감사에 남긴다. 12월이거나 다음 달이 이미 열렸거나 마감됐으면 건드리지 않는다 | 경영기획 사람 로그인만. 서비스 키 403 |
 | API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개. 마감 시각·마감자를 비움. 12/3: 마감 회차가 아니면(열림·미개시) 409 "마감된 회차만 다시 열 수 있습니다.", 같은 연도 뒤 달에 마감 회차가 있으면 409(가장 최근 마감 회차만 수동 재개, PM 확정. 지난 달은 API-RV-04 철회로 연다) | 같음 |
-| API-SY-07 | POST | `/planning-years` | 계획연도 개설. 본문 `planning_year`(2000~2100). 활성 TEAM 조직마다 첨부1 원장(`<조직명> 첨부1 <연도>`), 1~12월 미개시 회차(최신 갭 기준, 다음 달 10일 18:00 KST 마감), 마감되지 않은 회차 × 원장 제출 대상을 만든다. 이미 있는 것은 두고 빠진 것만 채운다(SQL로 넣은 연도 포함). 새로 만들 것이 없으면 409 "이미 개설된 계획연도입니다.", 갭 기준·첨부1 양식이 없으면 409. 응답 `planning_year`·`ledgers_created`·`cycles_created`·`cycle_targets_created`. 감사 `PLANNING_YEAR_OPENED`(target `PLANNING_YEAR`). 개설 뒤에는 1월 기준선 전체 승인 → 1월 오픈 → 마감 → 다음 달 규칙을 따른다 | 경영기획 사람 로그인만. 서비스 키 403 |
+| API-SY-07 | POST | `/planning-years` | 계획연도 개설. 본문 `planning_year`(2000~2100). 활성 TEAM 조직마다 첨부1 원장(`<조직명> 첨부1 <연도>`), 1~12월 미개시 회차(최신 갭 기준, 다음 달 10일 18:00 KST 마감), 마감되지 않은 회차 × 원장 제출 대상을 만든다. 이미 있는 것은 두고 빠진 것만 채운다(SQL로 넣은 연도 포함). 새로 만들 것이 없으면 409 "이미 개설된 계획연도입니다.", 갭 기준·첨부1 양식이 없으면 409. 응답 `planning_year`·`ledgers_created`·`cycles_created`·`cycle_targets_created`. 감사 `PLANNING_YEAR_OPENED`(target `PLANNING_YEAR`). 제출 현황(UI-09)에서 호출한다. 개설 뒤에는 해당 연도 첨부1 원장의 계획 기준선 전체 승인 → 1월 오픈 → 마감 → 다음 달 규칙을 따른다 | 경영기획 사람 로그인만. 서비스 키 403 |
 | API-AX-07 | POST | `/agent-runs` | 실행 요청 만들기(201, PENDING) | 사람 로그인만 |
 | API-AX-08 | GET | `/agent-runs?status=&cursor=&page_size=` | 내 요청 목록(최신 순) | 사람 로그인만 |
 | API-AX-09 | GET | `/agent-runs/{agent_run_id}` | 상태·결과(FE 2초 간격). 남의 것은 404 | 요청자 본인만 |

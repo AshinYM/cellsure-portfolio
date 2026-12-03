@@ -6619,8 +6619,13 @@ paths:
       x-mvp-stage: 고도화
       x-owner: BE
       x-decision-status: 12/3 PM(위임) 결정, Infra 제안
+      x-fn-ids:
+      - FN-VE-01
+      - FN-SY-04
+      x-fr-ids:
+      - FR-M2-02
       x-ui-ids:
-      - UI-13
+      - UI-09
       x-authentication: 서버 세션 인증 필수(CELL-133). 경영기획만. 서비스 키(X-Service-Key)는 403
       x-erd-tables:
       - ledgers
