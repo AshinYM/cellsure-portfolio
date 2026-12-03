@@ -1,4 +1,5 @@
 import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
 import mascot from '../assets/mascot-mark.png'
@@ -20,6 +21,9 @@ interface PageProps {
   children: ReactNode
 }
 
+/** 공통 틀이 상단 띠에 마련한 제목 자리. 있으면 화면 아이콘·제목을 그 자리에 그린다(12/3 디자인 개편). */
+export const PageTitleSlot = createContext<HTMLElement | null>(null)
+
 // 처음 열 때는 포커스를 옮기지 않고, 화면을 옮겨 다닐 때만 제목으로 옮긴다.
 let hasNavigated = false
 
@@ -30,11 +34,20 @@ export function Page({ title, context, actions, fill, children }: PageProps) {
   const nav = navItemOf(pathname)
   const group = navGroupOf(pathname)
   const name = pathname === nav?.to ? nav.name : title
+  const titleSlot = useContext(PageTitleSlot)
   useEffect(() => {
     document.title = `${name} · CellSure`
     if (hasNavigated) heading.current?.focus({ preventScroll: true })
     hasNavigated = true
   }, [name])
+  const head = (
+    <div className="page-head">
+      {nav && <span className="page-icon"><Icon name={nav.icon} size={20} /></span>}
+      <div className="page-head-body">
+        <h1 ref={heading} tabIndex={-1}>{name}</h1>
+      </div>
+    </div>
+  )
   return (
     <div className={fill ? 'main fill' : 'main'}>
       {group && <nav className="page-trail" aria-label="현재 위치">
@@ -44,12 +57,7 @@ export function Page({ title, context, actions, fill, children }: PageProps) {
           <li aria-current="page">{name}</li>
         </ol>
       </nav>}
-      <div className="page-head">
-        {nav && <span className="page-icon"><Icon name={nav.icon} size={20} /></span>}
-        <div className="page-head-body">
-          <h1 ref={heading} tabIndex={-1}>{name}</h1>
-        </div>
-      </div>
+      {titleSlot ? createPortal(head, titleSlot) : head}
       {(context || actions) && <div className="page-toolbar">
         {context && <p className="context">{context}</p>}
         {actions && <div className="actions">{actions}</div>}

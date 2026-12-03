@@ -45,3 +45,10 @@
 .page-trail-home { display: inline-flex; color: var(--color-text-secondary); }
 .page-trail-home:hover { color: var(--color-text-accent); }
 .page-head { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--spacing-5); }
+
+/* 화면 아이콘·제목은 상단 띠 왼쪽에 둔다 */
+.band-title { display: flex; align-items: center; min-width: 0; }
+.band-title .page-head { align-items: center; gap: var(--spacing-2); margin: 0; padding: 0; border: 0; }
+.band-title .page-icon { width: 22px; height: auto; color: var(--color-on-accent); opacity: 0.9; }
+.band-title .page-head h1 { color: var(--color-on-accent); font-size: var(--cellsure-font-size-xl); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page-trail ol { margin-bottom: var(--spacing-4); }

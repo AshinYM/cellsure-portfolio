@@ -107,3 +107,12 @@ test('계정 메뉴는 사이드 내비 아래에 둔다', async () => {
   expect(within(side).getByRole('button', { name: /경영기획/ })).toBeTruthy()
   expect(within(screen.getByRole('navigation', { name: '상단 바' })).queryByRole('button', { name: /경영기획/ })).toBeNull()
 })
+
+test('화면 아이콘과 제목(h1)은 상단 띠에 둔다', async () => {
+  renderApp('/submissions', 'u-p1')
+  const heading = await screen.findByRole('heading', { level: 1, name: '제출 현황' })
+  const band = screen.getByRole('navigation', { name: '상단 바' })
+  expect(band.contains(heading)).toBe(true)
+  expect(heading.closest('.page-head')?.querySelector('svg')).toBeTruthy()
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+})

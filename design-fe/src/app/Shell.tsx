@@ -12,6 +12,7 @@ import { api } from '../api/endpoints'
 import { INBOX_UPDATED_EVENT } from '../api/inbox'
 import mascotMark from '../assets/mascot-mark.png'
 import { Icon, ICON_COMPONENTS, type IconName } from '../components/Icon'
+import { PageTitleSlot } from '../components/ui'
 import { label } from '../domain/codes'
 import { useTheme, type Theme } from './hooks'
 import { InboxPrompt } from './InboxPrompt'
@@ -157,9 +158,11 @@ export function Shell({ children }: { children: ReactNode }) {
     if (pathname === '/welcome') navigate('/home', { replace: true })
   }
   const scope = isPlanning ? '전체 조직' : identity.memberships.filter((m) => m.organization_member_active).map((m) => orgName(m.organization_id)).join(', ')
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
   const topNav = (
     <TopNav
       label="상단 바"
+      startContent={<div className="band-title" ref={setTitleSlot} />}
       endContent={
         <div className="bar-end">
           <BandMenu items={bandItems} pathname={pathname} />
@@ -174,7 +177,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <LinkProvider component={RouterLink}>
         <AstryxTheme theme={neutralTheme} mode={theme}>
           <AppShell topNav={topNav} mobileNav={{ breakpoint: 'lg', isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} unreadCount={unreadCount} footer={<UserMenu scope={scope} />} />}>
-            {children}
+            <PageTitleSlot.Provider value={titleSlot}>{children}</PageTitleSlot.Provider>
             {(showGuide || pathname === '/welcome') && <Welcome onClose={closeGuide} />}
             {!showGuide && pathname === '/home' && <InboxPrompt />}
           </AppShell>
