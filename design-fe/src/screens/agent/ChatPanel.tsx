@@ -1,21 +1,21 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type Ref } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { AgentRun } from '../../api/agent'
 import { api } from '../../api/endpoints'
 import { useAsync } from '../../app/hooks'
 import { useCurrentCycle, useSession } from '../../app/session'
 import { Icon } from '../../components/Icon'
-import { Async, Empty, Field, useAction } from '../../components/ui'
+import { Async, Empty, useAction } from '../../components/ui'
 import type { SourceNote } from '../../domain/footnotes'
 import { formatMonthLong } from '../../domain/format'
 import { ChatTurn, EvidencePanel, type SelectedEvidence } from './chatParts'
 import { MESSAGE_MAX } from './RunComposer'
 import { reportMeta } from './report'
+import '../insights/analysisChat.css'
 
 /** 기록으로 보이는 최근 질문 수. 더 오래된 질문은 목록 API(API-AX-08)에 있지만 이 화면은 최근 것만 보인다. */
 const HISTORY_LIMIT = 30
 const NUMBERS_NOTICE = '답에 쓰인 숫자는 DB 조회 결과이며, 확정은 사람이 합니다.'
-const NUMBERS_NOTICE_FULL = `${NUMBERS_NOTICE} 이 화면은 숫자를 고치거나 계산하지 않습니다.`
 
 const PLANNING_PROMPTS = [
   '이번 회차에서 계획 대비 갭이 가장 큰 계정 3개를 알려 주세요',
@@ -27,6 +27,12 @@ const ORG_PROMPTS = [
   '우리 조직의 소명 연결 현황을 요약해 주세요',
   '직전 승인본 대비 금액 변동이 큰 항목을 알려 주세요',
 ]
+
+const INSIGHTS_PROMPTS = [
+  { label: '계획 대비 차이', icon: 'gap', prompt: PLANNING_PROMPTS[0] },
+  { label: '미제출·검토 대기', icon: 'submissions', prompt: PLANNING_PROMPTS[1] },
+  { label: '소명 근거 확인', icon: 'ledgers', prompt: '지급수수료의 주요 소명과 출처를 알려 주세요' },
+] as const
 
 interface AskProps {
   message: string
@@ -50,24 +56,9 @@ function useAsk({ message, parentRunId, onChange, onCreated }: AskProps) {
   return { action, tooLong, canSend, send }
 }
 
-/** 인사이트 분석 대화의 질문 칸(위쪽 배치). */
-function AskForm(props: AskProps) {
-  const { message, onChange } = props
-  const { action, tooLong, canSend, send } = useAsk(props)
-  return (
-    <form className="agent-composer" aria-label="분석 질문" onSubmit={(event) => { event.preventDefault(); if (canSend) void send() }}>
-      <Field label="질문" hint={`${message.length} / ${MESSAGE_MAX}자`} error={tooLong ? `${MESSAGE_MAX}자까지 쓸 수 있습니다.` : null}>
-        {(field) => <textarea {...field} rows={3} value={message} onChange={(event) => onChange(event.target.value)} placeholder="예: 이번 회차에서 계획 대비 갭이 가장 큰 계정과 소명 요약을 알려 주세요" />}
-      </Field>
-      {action.error && <p className="form-error" role="alert">{action.error}</p>}
-      <div className="row-actions"><button type="submit" className="btn primary" disabled={!canSend}>{action.busy ? '보내는 중' : '질문 보내기'}</button></div>
-    </form>
-  )
-}
-
 /** Agent 대화 아래쪽 입력 막대. Enter로 보내고 Shift+Enter로 줄을 바꾼다(한글 조합 중에는 보내지 않는다). */
-function AskBar(props: AskProps) {
-  const { message, onChange } = props
+function AskBar(props: AskProps & { inputRef?: Ref<HTMLTextAreaElement>; placeholder?: string }) {
+  const { message, onChange, inputRef, placeholder } = props
   const { action, tooLong, canSend, send } = useAsk(props)
   const id = useId()
   return (
@@ -76,8 +67,9 @@ function AskBar(props: AskProps) {
         <div className="agent-dock-input" data-invalid={tooLong || undefined}>
           <label className="sr-only" htmlFor={id}>질문</label>
           <textarea
+            ref={inputRef}
             id={id} rows={2} value={message} aria-invalid={tooLong || undefined} aria-describedby={`${id}-hint`}
-            placeholder="원장 숫자나 소명 근거를 물어보세요"
+            placeholder={placeholder ?? '원장 숫자나 소명 근거를 물어보세요'}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
@@ -98,17 +90,22 @@ function AskBar(props: AskProps) {
 }
 
 function useConversation(initial: AgentRun[]) {
-  const [runs, setRuns] = useState(initial)
-  const [message, setMessage] = useState('')
+  const [{ runs, message, revision }, setConversation] = useState({ runs: initial, message: '', revision: 0 })
   const [evidence, setEvidence] = useState<SelectedEvidence | null>(null)
+  const setMessage = (next: string) => setConversation((current) => current.revision === revision
+    ? { ...current, message: next } : current)
   const select = (run: AgentRun, source: SourceNote, sources: SourceNote[]) =>
     setEvidence({ runId: run.agent_run_id, askedAt: run.agent_run_created_at, cycleId: run.collection_cycle_id ?? null, sources, source })
   const pick = (source: SourceNote) => setEvidence((current) => current && { ...current, source })
-  const restart = () => { setRuns([]); setEvidence(null) }
+  const restart = (clearMessage = false) => {
+    setConversation((current) => ({ runs: [], message: clearMessage ? '' : current.message, revision: current.revision + 1 }))
+    setEvidence(null)
+  }
   return {
     runs, message, evidence, setMessage, setEvidence, select, pick, restart,
     selectedKey: evidence ? `${evidence.runId}:${evidence.source.label}` : null,
-    add: (run: AgentRun) => setRuns((previous) => [run, ...previous]),
+    add: (run: AgentRun) => setConversation((current) => current.revision === revision
+      ? { ...current, runs: [run, ...current.runs] } : current),
   }
 }
 
@@ -127,11 +124,11 @@ function Starter({ onPick }: { onPick: (prompt: string) => void }) {
   )
 }
 
-function Turns({ state, runs }: { state: ConversationState; runs: AgentRun[] }) {
+function Turns({ state, runs, compact }: { state: ConversationState; runs: AgentRun[]; compact?: boolean }) {
   return (
     <section className="agent-thread" aria-label="대화 기록">
       {runs.map((run) => (
-        <ChatTurn key={run.agent_run_id} initial={run} selectedKey={state.selectedKey} onSelectSource={state.select} />
+        <ChatTurn key={run.agent_run_id} initial={run} selectedKey={state.selectedKey} onSelectSource={state.select} compact={compact} />
       ))}
     </section>
   )
@@ -151,7 +148,7 @@ function AgentConversation({ state }: { state: ConversationState }) {
       <section className="agent-conversation" aria-label="Agent 대화">
         <header className="agent-conversation-head">
           <div><h2>{ordered.length > 0 ? '분석 대화' : '새 대화'}</h2>{summary && <p>{summary}</p>}</div>
-          <button type="button" className="btn" onClick={state.restart} disabled={state.runs.length === 0}>새 대화</button>
+          <button type="button" className="btn" onClick={() => state.restart()} disabled={state.runs.length === 0}>새 대화</button>
         </header>
         <div className="agent-feed" ref={feed} tabIndex={0} aria-label="대화 내역">
           {ordered.length === 0 ? <Starter onPick={state.setMessage} /> : <Turns state={state} runs={ordered} />}
@@ -163,25 +160,62 @@ function AgentConversation({ state }: { state: ConversationState }) {
   )
 }
 
-/** 인사이트 분석 대화(위에 질문 칸, 최근 질문부터). 근거는 출처를 누를 때만 연다. */
 function InsightsConversation({ state }: { state: ConversationState }) {
   const { isPlanning } = useSession()
   const currentCycle = useCurrentCycle()
+  const feed = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const ordered = state.runs.toReversed()
+  const started = ordered.length > 0
+  useEffect(() => { if (feed.current) feed.current.scrollTop = feed.current.scrollHeight }, [state.runs.length])
+  const restart = () => {
+    state.restart(true)
+    input.current?.focus()
+  }
+  const closeEvidence = () => {
+    const selected = feed.current?.querySelector<HTMLButtonElement>('.agent-cite-btn[aria-pressed="true"], .insights-chat-sources [aria-expanded="true"]')
+    selected?.focus({ preventScroll: true })
+    state.setEvidence(null)
+  }
   return (
-    <div className="agent-chat-wrap">
-      <div className="agent-grounding">
-        <span><b>분석 대화</b> · {NUMBERS_NOTICE_FULL} <Link to="/agent?view=chat">Agent 분석 대화로 열기 →</Link></span>
-        {currentCycle && <span className="agent-grounding-cycle">기준 회차: {formatMonthLong(currentCycle.collection_cycle_collection_month)}</span>}
-      </div>
-      <div className={state.evidence ? 'agent-rag-grid has-drawer' : 'agent-rag-grid'}>
-        <div className="agent-chat">
-          <AskForm message={state.message} parentRunId={state.runs[0]?.agent_run_id ?? null} onChange={state.setMessage} onCreated={state.add} />
-          <div className="agent-chat-feed">
-            {state.runs.length === 0 ? <Starter onPick={state.setMessage} /> : <Turns state={state} runs={state.runs} />}
-          </div>
+    <div className="insights-chat">
+      <header className="insights-chat-head">
+        <div className="insights-chat-context">
+          <h2>분석 대화</h2>
+          {currentCycle && <span>기준 회차 <strong>{formatMonthLong(currentCycle.collection_cycle_collection_month)}</strong></span>}
         </div>
-        {state.evidence && <EvidencePanel evidence={state.evidence} isPlanning={isPlanning} onPick={state.pick} onClose={() => state.setEvidence(null)} />}
+        <button type="button" className="btn" onClick={restart} disabled={!started && state.message === ''}>새 대화</button>
+      </header>
+      <div className="insights-chat-surface" data-evidence={state.evidence != null || undefined}
+        onKeyDown={(event) => { if (event.key === 'Escape' && state.evidence) closeEvidence() }}>
+        <div className="insights-chat-column" data-started={started || undefined}>
+          {started ? (
+            <div className="insights-chat-feed" ref={feed} tabIndex={0} aria-label="대화 내역">
+              <Turns state={state} runs={ordered} compact />
+            </div>
+          ) : (
+            <div className="insights-chat-intro">
+              <span className="insights-chat-mark"><Icon name="insights" size={25} /></span>
+              <h3>무엇을 확인할까요?</h3>
+              <p>계획과 실적의 차이부터 조직별 변동과 소명 근거까지 물어보세요.</p>
+            </div>
+          )}
+          <AskBar inputRef={input} message={state.message} parentRunId={state.runs[0]?.agent_run_id ?? null}
+            placeholder={started ? '이어서 물어보세요' : '원장 숫자나 소명 근거를 물어보세요'}
+            onChange={state.setMessage} onCreated={state.add} />
+          {!started && (
+            <div className="insights-chat-prompts" role="group" aria-label="추천 질문">
+              {INSIGHTS_PROMPTS.map(({ label, icon, prompt }) => (
+                <button key={label} type="button" className="btn" onClick={() => { state.setMessage(prompt); input.current?.focus() }}>
+                  <Icon name={icon} size={16} />{label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {state.evidence && <EvidencePanel evidence={state.evidence} isPlanning={isPlanning} onPick={state.pick} onClose={closeEvidence} compact />}
       </div>
+      <Link className="insights-chat-agent-link" to="/agent?view=chat">Agent 분석 대화로 열기 <Icon name="chevron-right" size={14} /></Link>
     </div>
   )
 }

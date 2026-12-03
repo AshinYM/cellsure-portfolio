@@ -83,10 +83,6 @@
 .agent-proposal-selection { display: grid; gap: var(--spacing-3); min-width: 0; }
 .agent-proposal-selection .table-wrap { overflow-x: auto; }
 
-/* 인사이트 분석 대화(근거는 열고 닫는다) */
-.agent-rag-grid .agent-side { position: sticky; top: 16px; border: var(--border-width) solid var(--color-border-emphasized); border-radius: var(--cellsure-radius-panel); background: var(--color-background-card); }
-.agent-rag-grid .agent-turn { width: 100%; }
-
 /* 리포트: 왼쪽 목록·목차, 오른쪽 문서 */
 .agent-report-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .agent-report-workspace { display: grid; flex: 1; grid-template-columns: minmax(200px, 22%) minmax(0, 1fr); min-height: 0; }
