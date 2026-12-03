@@ -182,7 +182,7 @@ function assignUser(ctx: Ctx): S.Identity {
   checkMinimumStaffing(db, nextUsers, nextMemberships)
   db.users = nextUsers
   db.memberships = nextMemberships
-  audit(db, ctx.me, '역할·담당 조직 지정', user.app_user_id, 'APP_USER')
+  audit(db, ctx.me, 'USER_ASSIGNMENT_UPDATED', user.app_user_id, 'APP_USER')
   return identity(db, db.users.find((u) => u.app_user_id === user.app_user_id)!)
 }
 

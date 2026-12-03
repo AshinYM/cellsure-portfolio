@@ -120,39 +120,44 @@ test('시나리오는 빈 목록에서 두 개 저장해야 비교할 수 있다
   expect(screen.getByLabelText('시나리오 이름').getAttribute('aria-label')).toBe('시나리오 이름')
 })
 
-test('전사 설정은 바로가기에서 갭 기준, 알림, 변경 이력으로 이동할 수 있다', async () => {
+test('설정 탭은 현재 화면만 표시하고 탭을 바꿔도 작성 중인 값을 유지한다', async () => {
   renderApp('/settings')
 
-  const navigation = await screen.findByRole('navigation', { name: '설정 바로가기' })
-  const links = within(navigation).getAllByRole('link')
-  expect(links.map((link) => link.textContent)).toEqual(['갭 기준', 'Ping 수신자와 리마인드', '변경 이력'])
-  expect(links.map((link) => document.querySelector(link.getAttribute('href')!))).toEqual([
-    screen.getByRole('region', { name: /^갭 기준/ }),
-    screen.getByRole('region', { name: /^Ping 수신자와 리마인드/ }),
-    screen.getByRole('region', { name: '변경 이력' }),
-  ])
+  const navigation = await screen.findByRole('navigation', { name: '설정' })
+  const rules = within(navigation).getByRole('link', { name: '갭 기준·리마인드' })
+  const recipients = within(navigation).getByRole('link', { name: '조직별 수신자' })
+  const history = within(navigation).getByRole('link', { name: '담당자 배정 이력' })
+  expect(await screen.findByRole('region', { name: /^갭 기준/ })).toBeTruthy()
+  expect(rules.getAttribute('aria-current')).toBe('page')
+  expect(screen.queryByRole('region', { name: '담당자 배정 이력' })).toBeNull()
+
+  const rate = screen.getByLabelText('다음 회차부터 — 증감률(%)')
+  fireEvent.change(rate, { target: { value: '10' } })
+  fireEvent.click(recipients)
+  const receiver = await screen.findByRole('checkbox', { name: /담당자B2 Ping 수신/ })
+  fireEvent.click(receiver)
+  expect(screen.getByText('변경한 조직 1곳')).toBeTruthy()
+  expect(screen.queryByRole('region', { name: /^갭 기준/ })).toBeNull()
+
+  fireEvent.click(history)
+  expect(await screen.findByRole('table', { name: '담당자 배정 이력' })).toBeTruthy()
+  expect(screen.queryByRole('checkbox', { name: /담당자B2 Ping 수신/ })).toBeNull()
+
+  fireEvent.click(rules)
+  expect((screen.getByLabelText('다음 회차부터 — 증감률(%)') as HTMLInputElement).value).toBe('10')
+  fireEvent.click(recipients)
+  expect((await screen.findByRole('checkbox', { name: /담당자B2 Ping 수신/ }) as HTMLInputElement).checked).toBe(false)
 })
 
-test('설정은 메뉴 이름만 제목에 표시하고 Ping 변경과 빈 이력을 안내한다', async () => {
+test('설정은 메뉴 이름만 제목에 표시하고 빈 배정 이력을 안내한다', async () => {
   const server = installMockServer()
-  const originalPing = api.pingSettings
-  vi.spyOn(api, 'pingSettings').mockImplementation(async (cycleId) => ({
-    ...(await originalPing(cycleId)),
-    audit_events: [],
-  }))
-  renderApp('/settings', 'u-p1', server)
+  server.db.auditEvents = []
+  renderApp('/settings?view=history', 'u-p1', server)
 
   const heading = await screen.findByRole('heading', { level: 1 })
   expect(heading.textContent).toBe('설정')
   expect(heading.closest('.page-head')?.textContent).toBe('설정')
-  const pingSave = (await screen.findByRole('button', { name: 'Ping 설정 저장' })) as HTMLButtonElement
-  expect(pingSave.disabled).toBe(true)
-  expect(screen.getByText('아직 변경 이력이 없습니다.')).toBeTruthy()
-  expect(screen.getByLabelText('다음 회차부터 — 증감률(%)').getAttribute('aria-label')).toBe('다음 회차부터 — 증감률(%)')
-  expect(screen.getByLabelText('다음 회차부터 — 금액(천원)').getAttribute('aria-label')).toBe('다음 회차부터 — 금액(천원)')
-
-  fireEvent.click(screen.getByLabelText('담당자B2 Ping 수신'))
-  expect(pingSave.disabled).toBe(false)
+  expect(await screen.findByText('아직 담당자 배정 이력이 없습니다.')).toBeTruthy()
 })
 
 test('사용자 관리는 검색과 역할 필터를 제공한다', async () => {
