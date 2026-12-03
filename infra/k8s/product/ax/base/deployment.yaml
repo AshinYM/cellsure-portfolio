@@ -526,6 +526,79 @@ spec:
             - name: ca
               mountPath: /etc/ax/ca
               readOnly: true
+        # CELL-227 분석 서버(소명 검증 /explanation-audits, 월간 변동 원인 /monthly-causes). Gateway가 127.0.0.1에만
+        # 열려 있어 같은 Pod에 둔다. BE만 Service cellsure-ax-analysis:8088로 부른다(NetworkPolicy).
+        # 서비스 키·Gateway 키는 이 서버 전용이다(BE 감사 기록·Gateway 사용량을 다른 AX 서비스와 나눠 본다).
+        - name: explanation-audit
+          image: cellsure-ax:release-required
+          args: ["explanation-audit"]
+          envFrom:
+            - configMapRef:
+                name: cellsure-ax-config
+          env:
+            - name: CELLSURE_EXPLANATION_AUDIT_HOST
+              value: "0.0.0.0"
+            - name: CELLSURE_EXPLANATION_AUDIT_PORT
+              value: "8088"
+            - name: OPENAI_BASE_URL
+              value: "http://127.0.0.1:8780/v1"
+            - name: AX_MODEL
+              value: "ax-default"
+            # 월간 태깅 1회가 2,000의 약 62%(완료 1,145토큰). gpt-5.4-mini 실호출에서 추론 토큰 0, 12/2 AI/Data 확정
+            - name: LLM_MAX_TOKENS
+              value: "3000"
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_GATEWAY_KEY_ANALYSIS
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-ax-secrets
+                  key: AX_ANALYSIS_SERVICE_KEY
+          ports:
+            - name: p8088
+              containerPort: 8088
+          # 로컬 측정: 임포트 직후 약 140MiB, 요청 처리 후 약 145MiB. 동시 2건 여유를 둔다
+          resources:
+            requests:
+              cpu: 25m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8088/healthz"]
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8088/readyz"]
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["python", "/opt/ax/healthcheck.py", "http://127.0.0.1:8088/healthz"]
+            failureThreshold: 3
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: var
+              mountPath: /app/var
+            - name: temporary
+              mountPath: /tmp
+            - name: ca
+              mountPath: /etc/ax/ca
+              readOnly: true
       volumes:
         - name: var
           persistentVolumeClaim:

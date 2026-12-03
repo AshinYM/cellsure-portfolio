@@ -11,8 +11,8 @@ export const VALUE_TYPE = { PLAN: 'PLAN', ACTUAL: 'ACTUAL', ESTIMATE: 'ESTIMATE'
 export const WORKFLOW_SCOPE = { FULL: 'FULL_REVIEW', PARSE_ONLY: 'PARSE_ONLY' } as const
 export const CYCLE_STATUS = { OPEN: 'OPEN', CLOSED: 'CLOSED' } as const
 export const RESPONSIBILITY = { PRIMARY: 'PRIMARY', BACKUP: 'BACKUP' } as const
-/** BE NotificationKind. 반려 알림은 REJECTED 하나다. */
-export const NOTIFICATION_KIND = { PING: 'PING', REMINDER: 'REMINDER', REJECTED: 'REJECTED' } as const
+/** BE NotificationKind. 반려 알림은 REJECTED, Agent 제안은 AGENT_PROPOSAL이다. */
+export const NOTIFICATION_KIND = { PING: 'PING', REMINDER: 'REMINDER', REJECTED: 'REJECTED', AGENT_PROPOSAL: 'AGENT_PROPOSAL' } as const
 
 export type StatusTone = 'approved' | 'pending' | 'rejected' | 'muted'
 
@@ -49,6 +49,7 @@ const LABELS: Record<string, string> = {
   PING: 'Ping',
   REMINDER: '리마인드',
   [NOTIFICATION_KIND.REJECTED]: '반려 알림',
+  [NOTIFICATION_KIND.AGENT_PROPOSAL]: 'Agent 제안',
   SENT: '발송',
   FAILED: '발송 실패',
   PENDING: '발송 예정',

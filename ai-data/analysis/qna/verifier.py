@@ -12,7 +12,7 @@
 """
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from decimal import Decimal
 import re
 
@@ -25,6 +25,7 @@ from qna.schemas import (
     FACT_PLACEHOLDER_SUFFIX,
     AnswerPayload,
     CitationItem,
+    DataSourceItem,
     EvidenceDocument,
     EvidenceStore,
     FactLedger,
@@ -540,8 +541,21 @@ def verify_and_render_answer(
         summary=summary, base_version_id=draft.base_version_id,
         included_statuses=tuple(statuses) if statuses else (ApprovalStatus.APPROVED,),
         findings=tuple(findings), citations=tuple(citations),
+        data_sources=_build_data_sources(fact_map[f] for f in used_unique if f in fact_map),
     )
     return VerificationResult(passed=True, rendered_answer=answer, used_fact_ids=used_unique)
+
+
+def _build_data_sources(facts: Iterable[LedgerFact]) -> tuple[DataSourceItem, ...]:
+    """답에 쓴 Fact의 출처를 조직·계정·연월·승인 상태별로 1건씩, 처음 나온 순서대로 모은다."""
+    sources: dict[tuple[str, str, str, ApprovalStatus], DataSourceItem] = {}
+    for fact in facts:
+        p = fact.provenance
+        sources.setdefault((p.org_id, p.account_code, p.year_month, p.approval_status), DataSourceItem(
+            org_name=p.org_name, account_code=p.account_code, account_name=p.account_name,
+            year_month=p.year_month, approval_status=p.approval_status,
+        ))
+    return tuple(sources.values())
 
 
 def _build_fallback_finding(
@@ -601,8 +615,7 @@ def build_fact_only_fallback(
             summary=f"{summary_prefix}응답 검증에 실패하여 확인된 원장 수치만 표시합니다.",
             base_version_id=base_version_id,
             included_statuses=statuses,
-            findings=findings,
-            citations=citations,
+            findings=findings, citations=citations, data_sources=_build_data_sources(permitted_facts),
             is_fact_only_fallback=True,
         ),
     )

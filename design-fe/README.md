@@ -64,7 +64,7 @@ CELL-147의 목 서버 시험은 회차 갭 분석과 소명 목록이 선택한
 | `src/screens/` | 화면. `version/`은 한 버전의 인식 결과·갭·소명·검토를 탭으로 묶은 작업 공간(UI-04·10·11) |
 | `src/styles/` | `app.css`가 토큰·기본·공용 UI·화면·반응형 스타일 파일을 기존 캐스케이드 순서대로 불러옵니다. |
 
-화면과 주소: 업무 홈 `/home`(화면 명세에 없는 화면. `/`가 여기로 옵니다) · 제출 현황 `/submissions`(UI-09) · 업로드 `/upload`(UI-03) · 원장·계보 `/ledgers/:id`(UI-05) · 두 버전 비교 `/ledgers/:id/compare`(UI-07) · 기준 버전 조회 `/baseline`(UI-06) · 버전 작업 공간 `/versions/:id/recognition|gaps`(UI-04·10·11) · 갭 분석 `/gap-analysis`(UI-12) · 전사 집계 `/aggregates`(UI-13) · 시나리오 `/scenarios`(UI-14) · 설정 `/settings`(UI-15) · 검증 결과 `/validation`(UI-08, 경영기획 전용) · 사용 안내(첫 방문과 상단 바에서 열리는 모달) · 사용자 관리 `/users`(UI-02) · Agent `/agent`(UI-16, 경영기획 전용, **개발 서버(`import.meta.env.DEV`)에서만 열리고 운영 빌드에는 없습니다**. 지금은 A2A 연결 대기 상태의 Ping-Pong 현황과 대화·확인 대기 화면이며 Agent API 경로·응답 검증은 TBD입니다 — `src/api/agent.ts`)
+화면과 주소: 업무 홈 `/home`(화면 명세에 없는 화면. `/`가 여기로 옵니다) · 제출 현황 `/submissions`(UI-09) · 업로드 `/upload`(UI-03) · 원장·계보 `/ledgers/:id`(UI-05) · 두 버전 비교 `/ledgers/:id/compare`(UI-07) · 기준 버전 조회 `/baseline`(UI-06) · 버전 작업 공간 `/versions/:id/recognition|gaps`(UI-04·10·11) · 갭 분석 `/gap-analysis`(UI-12) · 전사 집계 `/aggregates`(UI-13) · 시나리오 `/scenarios`(UI-14) · 설정 `/settings`(UI-15) · 검증 결과 `/validation`(UI-08, 경영기획 전용) · 사용 안내(첫 방문과 상단 바에서 열리는 모달) · 사용자 관리 `/users`(UI-02) · Agent `/agent`(UI-16, 경영기획·조직 담당자, 역할별 AX 실행·제안 확인. 실서버 검증은 후속입니다) · 받은 알림 `/inbox`(UI-17, 본인 수신분) · 인사이트 `/insights`(UI-18, 경영기획)
 
 ## 디자인 기준
 

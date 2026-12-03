@@ -122,7 +122,7 @@ test('시나리오 비교는 값 유형이 있는 응답에서 계정 없는 Con
   try {
     renderApp('/scenarios')
     await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
-    fireEvent.change(screen.getByLabelText('계정'), { target: { value: '외주용역비' } })
+    fireEvent.change(screen.getByLabelText('비교할 계정'), { target: { value: '외주용역비' } })
     fireEvent.click(screen.getByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
     fireEvent.click(screen.getByLabelText('S2 11-08 시점(예시) 비교에 넣기'))
 
@@ -142,7 +142,7 @@ test('시나리오 비교는 한쪽 조직별 금액이 없으면 저장 버전�
   server.db.scenarios = [{ ...left, aggregate }, right]
   renderApp('/scenarios', 'u-p1', server)
   await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
-  fireEvent.change(screen.getByLabelText('계정'), { target: { value: '외주용역비' } })
+  fireEvent.change(screen.getByLabelText('비교할 계정'), { target: { value: '외주용역비' } })
   fireEvent.click(screen.getByLabelText('S1 11-07 시점(예시) 비교에 넣기'))
   fireEvent.click(screen.getByLabelText('S2 11-08 시점(예시) 비교에 넣기'))
 
@@ -170,7 +170,7 @@ test('조직별 시나리오 차이는 과거 계정의 큰 십진 금액과 한
   fireEvent.click(screen.getByLabelText('S2 11-08 시점(예시) 비교에 넣기'))
   const table = within(await screen.findByRole('table', { name: '두 시나리오 조직별 비교' }))
 
-  fireEvent.change(screen.getByLabelText('계정'), { target: { value: account_key } })
+  fireEvent.change(screen.getByLabelText('비교할 계정'), { target: { value: account_key } })
   expect(table.getAllByRole('columnheader', { name: '2026-04' })).toHaveLength(1)
   const row = within(table.getByRole('rowheader', { name: 'ORG-A' }).closest('tr')!)
   expect(row.getAllByRole('cell').slice(2).map((cell) => cell.textContent)).toEqual([

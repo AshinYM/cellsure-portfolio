@@ -5,12 +5,13 @@ from pathlib import Path
 import pytest
 
 from contracts import (
-    ApprovalStatus, ExplanationDoc, ExplanationMeta, ImpactNature, MonthlyPnl, ReasonTag, TaggingResult, gap_rate_of,
+    ApprovalStatus, ExplanationDoc, ExplanationMeta, ImpactNature, MonthlyPnl, ReasonTag, SheetType, TaggingResult,
+    gap_rate_of,
 )
 from eval_p1_models import sha256_text
 from llm_client import LLMClient
 from monthly_causes import build_monthly_causes
-from reason_tagger_cluster import TAGGING_SYSTEM_PROMPT, cluster_reasons, tag_explanations
+from reason_tagger_cluster import TAGGING_SYSTEM_PROMPT, cluster_reasons, profit_impact_of, tag_explanations
 
 ANALYSIS_DIR = Path(__file__).resolve().parents[1]
 
@@ -277,3 +278,12 @@ def test_제목은_요약에_뽑힌_원인을_쓴_소명의_짧은_제목에서_
 
     assert group.common_cause == "전력비 인상 원인"
     assert group.title == "전력비 상승"
+
+
+@pytest.mark.parametrize("sheet_type", [SheetType.REVENUE, SheetType.OPEX])
+@pytest.mark.parametrize("amount", [-1_500, 0, 7, 20_000])
+def test_이익_영향_부호는_매출은_그대로_비용은_반전한다(sheet_type, amount):
+    expected = amount if sheet_type is SheetType.REVENUE else -amount
+
+    assert profit_impact_of(sheet_type, amount) == expected
+    assert profit_impact_of(sheet_type, profit_impact_of(sheet_type, amount)) == amount  # 자기 역변환

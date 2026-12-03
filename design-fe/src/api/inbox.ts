@@ -37,6 +37,18 @@ export interface InboxRoom {
 }
 
 export const INBOX_KIND_LABEL: Record<InboxKind, string> = { PING: 'Ping', REMINDER: '리마인드', REJECTED: '반려' }
+export const INBOX_KIND_TONE: Record<InboxKind, string> = { PING: 'pending', REMINDER: 'muted', REJECTED: 'rejected' }
+
+const EXTRA_NOTIFICATION_KIND_LABEL: Record<string, string> = {
+  AGENT_PROPOSAL: 'Agent 제안',
+}
+
+/** 받은 알림·제출 현황 최근 알림에서 공통으로 쓰는 알림 유형 한글 표기. 알 수 없는 코드는 원시 enum 대신 "알림"으로 적는다. */
+export function inboxKindLabel(kind: string | null | undefined): string {
+  if (!kind) return '알림'
+  if (kind in INBOX_KIND_LABEL) return INBOX_KIND_LABEL[kind as InboxKind]
+  return EXTRA_NOTIFICATION_KIND_LABEL[kind] ?? '알림'
+}
 
 const time = (iso: string) => Date.parse(iso)
 const isUnread = (item: InboxItem) => item.notification_read_at === null
@@ -69,3 +81,5 @@ export function inboxMessage(item: InboxItem): string {
 export const inboxSender = (item: InboxItem): string => item.sender_display_name ?? 'CellSure 자동 알림'
 
 export const inboxLink = (item: InboxItem): string | null => (item.document_version_id ? `/versions/${encodeURIComponent(item.document_version_id)}/gaps` : null)
+
+export const inboxLinkLabel = (isPlanning = false): string => (isPlanning ? '갭·소명 검토 열기' : '갭·소명 열기')

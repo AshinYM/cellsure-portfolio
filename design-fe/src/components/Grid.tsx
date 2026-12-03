@@ -106,6 +106,8 @@ export type GridProps = {
   formula?: ReactNode
   /** 앞쪽 보조 메타 열이 많을 때 기본 접고 '메타 열 펼치기/접기' 토글을 제공한다 */
   collapsibleMeta?: boolean
+  /** 선택 전 상태 표시줄에 기본 문구('준비')를 보일지. 기본은 참이다 */
+  showIdleStatus?: boolean
 }
 
 function markWords(marks: CellMarks): string {
@@ -468,14 +470,15 @@ function NameBox({ model, name, onJump }: { model: GridModel; name: string; onJu
 }
 
 /** 엑셀 아래 상태 표시줄. 두 칸 이상 고르면 평균·개수·합계, 복사하면 복사한 칸 수를 알린다. */
-function StatusBar({ model, cells, copied }: { model: GridModel; cells: readonly string[]; copied: number | null }) {
+function StatusBar({ model, cells, copied, showIdleStatus = true }: { model: GridModel; cells: readonly string[]; copied: number | null; showIdleStatus?: boolean }) {
   const stats = selectionStats(model, cells)
   const parts = cells.length < 2 ? [] : stats.numericCount > 0
     ? [`평균 ${formatAmount(stats.average)}`, `개수 ${stats.count}`, `합계 ${formatAmount(stats.sum)}`]
     : [`개수 ${stats.count}`]
+  const message = copied != null ? `${copied}칸을 복사했습니다` : (showIdleStatus ? '준비' : '')
   return (
     <div className="grid-status" role="status" aria-label="상태 표시줄">
-      <span>{copied != null ? `${copied}칸을 복사했습니다` : '준비'}</span>
+      <span>{message}</span>
       <span className="grid-status-stats">{parts.map((part) => <span key={part}>{part}</span>)}</span>
     </div>
   )
@@ -549,7 +552,7 @@ const COPIED_NOTICE_MS = 2500
  * CP-01 엑셀형 격자. 위에는 이름 상자·fx·수식 입력줄, 아래에는 시트 탭·상태 표시줄이 있다.
  * 읽기 전용이며 값 편집·붙여넣기·행 추가가 없다(GR-1). 고르기·옮기기·복사만 엑셀처럼 된다.
  */
-export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, formula, collapsibleMeta = false }: GridProps) {
+export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, formula, collapsibleMeta = false, showIdleStatus = true }: GridProps) {
   const foldable = useMemo(() => (collapsibleMeta ? foldableMetaColumns(model) : []), [collapsibleMeta, model])
   const foldableSet = useMemo(() => new Set(foldable), [foldable])
   const [metaState, setMetaState] = useState<{ sheetId: string; collapsed: boolean }>({ sheetId: tabs.activeId, collapsed: true })
@@ -683,7 +686,7 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
       {memoAnchor && activeNote && <CellMemo id={noteId} note={activeNote} pos={memoAnchor.pos} />}
       <div className="grid-foot">
         <SheetTabs tabs={tabs} panelId={panelId} />
-        <StatusBar model={displayModel} cells={statusCells} copied={copied} />
+        <StatusBar model={displayModel} cells={statusCells} copied={copied} showIdleStatus={showIdleStatus} />
       </div>
     </div>
   )
@@ -728,7 +731,7 @@ export function Legend({ items }: { items: LegendItem[] }) {
         <span className="legend-chip xl-auto" aria-hidden="true">코드</span>
         <span>자동 채운 칸</span>
       </li>
-      <li>칸에 머물면 메모 표시</li>
+      <li>칸에서 메모 보기</li>
     </ul>
   )
 }

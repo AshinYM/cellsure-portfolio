@@ -325,13 +325,14 @@ interface DialogProps {
   actions?: ReactNode
   className?: string
   cancelLabel?: string | null
+  closeDisabled?: boolean
 }
 
 /**
  * 화면 안 확인 상자. 브라우저 confirm 대신 쓴다. 포커스 가두기와 Esc는 <dialog>가 맡는다.
  * close 이벤트는 늦게 도착한다. 개발 모드(StrictMode)는 효과를 한 번 더 돌려 "닫았다가 다시 연" 뒤에 첫 닫힘 신호가 오므로, 지금 열려 있으면 무시한다.
  */
-export function Dialog({ title, onClose, children, actions, className, cancelLabel = '취소' }: DialogProps) {
+export function Dialog({ title, onClose, children, actions, className, cancelLabel = '취소', closeDisabled = false }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   useEffect(() => {
@@ -356,16 +357,16 @@ export function Dialog({ title, onClose, children, actions, className, cancelLab
     }
   }, [])
   return (
-    <dialog ref={ref} className={className ? `dialog ${className}` : 'dialog'} aria-labelledby={titleId} onClose={(event) => { if (!event.currentTarget.open) onClose() }} onCancel={onClose}>
+    <dialog ref={ref} className={className ? `dialog ${className}` : 'dialog'} aria-labelledby={titleId} onClose={(event) => { if (!event.currentTarget.open && !closeDisabled) onClose() }} onCancel={(event) => { if (closeDisabled) event.preventDefault(); else onClose() }}>
       <div className="dialog-head">
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="dialog-close" aria-label={`${title} 닫기`} onClick={onClose}>
+        <button type="button" className="dialog-close" aria-label={`${title} 닫기`} disabled={closeDisabled} onClick={onClose}>
           <Icon name="close" size={16} />
         </button>
       </div>
       {children}
       <div className="dialog-actions">
-        {cancelLabel != null && <button type="button" className="btn quiet" onClick={onClose}>{cancelLabel}</button>}
+        {cancelLabel != null && <button type="button" className="btn quiet" disabled={closeDisabled} onClick={onClose}>{cancelLabel}</button>}
         {actions}
       </div>
     </dialog>

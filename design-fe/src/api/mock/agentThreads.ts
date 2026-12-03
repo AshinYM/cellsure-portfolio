@@ -63,13 +63,25 @@ export const agentThreadRoutes: Route[] = [
   ['GET', /^\/agent-threads\/([^/]+)\/([^/]+)$/, threadDetail],
 ]
 
-/** 시연 흐름: ORG-A v3 소명 초안 제안 → 경영기획 검토 제안, 회차 집계 제안. 시드 제안(prop-seed-1~3)에 이어 붙는다. */
+/**
+ * 시연 흐름(합성): ORG-A v3는 소명 요청 → 초안 → 보완 요청 → 수정 초안 → 승인 제안으로 두 번 오가고,
+ * 회차 대화방은 반영 확인 → 회신 → 집계 확정 제안으로 오간다. 시드 제안(prop-seed-1~3)에 이어 붙는다.
+ */
 export function seedAgentMessages(db: Db, versionId: string, cycleId: string, at: (day: string, time: string) => string): void {
-  const base = { collection_cycle_id: null, agent_message_a2a_task_id: null }
+  const version = { collection_cycle_id: null, document_version_id: versionId, agent_message_a2a_task_id: null }
+  const cycle = { collection_cycle_id: cycleId, document_version_id: null, agent_message_a2a_task_id: null }
+  const say = (id: string, scope: typeof version | typeof cycle, from: string, to: string, kind: string, text: string, time: string, proposal: string | null = null): S.AgentMessage => ({
+    ...scope, agent_message_id: id, agent_proposal_id: proposal, agent_message_from_agent: from, agent_message_to_agent: to,
+    agent_message_kind: kind, agent_message_text: text, agent_message_created_at: at('09', time),
+  })
   db.agentMessages = [
-    { ...base, agent_message_id: 'msg-seed-1', document_version_id: versionId, agent_proposal_id: null, agent_message_from_agent: PLANNER_AGENT, agent_message_to_agent: DEPT_AGENT, agent_message_kind: 'REQUEST', agent_message_text: 'ORG-A v3의 갭 두 건에 소명이 필요합니다. 초안을 만들어 주세요.', agent_message_created_at: at('09', '08:50') },
-    { ...base, agent_message_id: 'msg-seed-2', document_version_id: versionId, agent_proposal_id: 'prop-seed-1', agent_message_from_agent: DEPT_AGENT, agent_message_to_agent: PLANNER_AGENT, agent_message_kind: 'PROPOSAL', agent_message_text: '지급수수료·광고선전비 갭 소명 초안을 만들었습니다. 담당자 확인을 기다립니다.', agent_message_created_at: at('09', '09:00') },
-    { ...base, agent_message_id: 'msg-seed-3', document_version_id: versionId, agent_proposal_id: 'prop-seed-2', agent_message_from_agent: PLANNER_AGENT, agent_message_to_agent: DEPT_AGENT, agent_message_kind: 'REVIEW', agent_message_text: '금액·방향이 맞고 원인과 지속성이 구체적이라 승인을 제안합니다.', agent_message_created_at: at('09', '09:30') },
-    { ...base, agent_message_id: 'msg-seed-4', document_version_id: null, collection_cycle_id: cycleId, agent_proposal_id: 'prop-seed-3', agent_message_from_agent: PLANNER_AGENT, agent_message_to_agent: DEPT_AGENT, agent_message_kind: 'AGGREGATE', agent_message_text: '검토 대기 소명이 없어 집계 확정을 제안합니다. 확정하면 회차가 마감됩니다.', agent_message_created_at: at('09', '10:00'), agent_message_a2a_task_id: null },
+    say('msg-seed-1', version, PLANNER_AGENT, DEPT_AGENT, 'REQUEST', 'ORG-A v3의 갭 두 건에 소명이 필요합니다. 초안을 만들어 주세요.', '08:50'),
+    say('msg-seed-2', version, DEPT_AGENT, PLANNER_AGENT, 'PROPOSAL', '지급수수료·광고선전비 갭 소명 초안을 만들었습니다. 담당자 확인을 기다립니다.', '09:00', 'prop-seed-1'),
+    say('msg-seed-2a', version, PLANNER_AGENT, DEPT_AGENT, 'REASON_REJECTED', '광고선전비 소명에 효과가 언제까지 이어지는지가 빠졌습니다. 지속 여부를 보완해 주세요.', '09:08'),
+    say('msg-seed-2b', version, DEPT_AGENT, PLANNER_AGENT, 'REASON_REJECTED_DONE', '캠페인 효과가 다음 분기까지 이어진다는 근거를 넣어 수정 초안을 보냈습니다.', '09:18'),
+    say('msg-seed-3', version, PLANNER_AGENT, DEPT_AGENT, 'REVIEW', '금액·방향이 맞고 원인과 지속성이 구체적이라 승인을 제안합니다.', '09:30', 'prop-seed-2'),
+    say('msg-seed-4a', cycle, PLANNER_AGENT, DEPT_AGENT, 'MESSAGE', '11월 회차에 아직 반영되지 않은 제출본이 있는지 확인해 주세요.', '09:40'),
+    say('msg-seed-4b', cycle, DEPT_AGENT, PLANNER_AGENT, 'MESSAGE', 'ORG-A v3가 검토 대기로 반영되어 있고, 남은 미제출 조직은 없습니다.', '09:50'),
+    say('msg-seed-4', cycle, PLANNER_AGENT, DEPT_AGENT, 'AGGREGATE', '검토 대기 소명이 없어 집계 확정을 제안합니다. 확정하면 회차가 마감됩니다.', '10:00', 'prop-seed-3'),
   ]
 }

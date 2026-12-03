@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import { amountDifference, formatAmount, formatDelta, formatMonthLong } from '../../domain/format'
 import { Metrics, Panel } from './ui'
-import { annualPeriod, type AnnualSample } from './annualData'
+import type { AnnualInsightAccount } from '../../api/annualInsights'
 import './annualForecast.css'
 
 type ActualPoint = { month: string; value: string | null; pastPlan: string | null }
@@ -10,22 +10,24 @@ export type ForecastData = { org: string; account: string; model?: string; actua
 
 export const monthInYear = (year: number, index: number) => `${year}-${String(index + 1).padStart(2, '0')}`
 
-function monthAt(year: number, firstMonth: number, index: number) {
-  const absolute = firstMonth - 1 + index
-  return monthInYear(year + Math.floor(absolute / 12), absolute % 12)
+const BASELINE_LABEL: Record<AnnualInsightAccount['baseline_status'], string> = {
+  PLAN_INCOMPLETE: '차년도 월별 계획이 아직 모두 제출되지 않았습니다.',
+  HISTORY_UNALIGNED: '차년도 1월과 이어지는 직전 12월 확정 실적이 필요합니다.',
+  HISTORY_INCOMPLETE: '기준선을 계산하려면 확정 실적이 최소 6개월 연속으로 필요합니다.',
+  READY: '통계 기준선과 80% 예측 범위는 계획 검토 참고값입니다.',
 }
 
-export function demoForecast(sample: AnnualSample): ForecastData {
-  const [startYear, startMonth] = annualPeriod.actualStart.split('-').map(Number)
+/** 연간 인사이트 응답 한 계정을 그래프 자료로 바꾼다(Agent 연간 리포트가 쓴다). */
+export function forecastFor(account: AnnualInsightAccount, year: number): ForecastData {
+  const submitted = new Map(account.submitted.map(({ month, amount }) => [month, amount]))
+  const baseline = new Map(account.baseline?.months.map((month) => [month.year_month, month]))
   return {
-    ...sample,
-    actual: sample.past.map((value, index) => ({
-      month: monthAt(startYear, startMonth, index), value: String(value), pastPlan: String(sample.pastPlan[index]),
-    })),
-    plan: sample.submitted.map((value, index) => {
-      const baseline = sample.baseline[index]
-      return { month: monthInYear(annualPeriod.planYear, index), value: String(value), baseline: String(baseline),
-        low: String(baseline - sample.halfBand), high: String(baseline + sample.halfBand) }
+    org: account.org_name, account: account.account_name, model: BASELINE_LABEL[account.baseline_status],
+    actual: account.history.map(({ month, plan, actual }) => ({ month, value: actual, pastPlan: plan })),
+    plan: Array.from({ length: 12 }, (_, index) => {
+      const month = monthInYear(year, index)
+      const basis = baseline.get(month)
+      return { month, value: submitted.get(month) ?? null, baseline: basis?.baseline ?? null, low: basis?.lo80 ?? null, high: basis?.hi80 ?? null }
     }),
   }
 }
@@ -42,7 +44,7 @@ function forecastMonths(data: ForecastData) {
   }))
   const plan = data.plan.map((point) => {
     const { value, low, high } = point
-    const status = value === null || low === null || high === null ? null : BigInt(value) < BigInt(low) ? 'below' : BigInt(value) > BigInt(high) ? 'above' : 'within'
+    const status = value === null || low === null || high === null ? null : amountDifference(value, low)!.startsWith('-') ? 'below' : amountDifference(high, value)!.startsWith('-') ? 'above' : 'within'
     return { ...point, kind: 'plan' as const, status, slot: monthIndex(point.month) - first }
   })
   return { actual, plan, all: [...actual, ...plan], planStart, width: (plot.right - plot.left) / slots }
@@ -192,7 +194,7 @@ function ForecastDetail({ month }: { month: Month }) {
   )
 }
 
-export function AnnualForecast({ data }: { data: ForecastData }) {
+export function AnnualForecast({ data, readOnly = false }: { data: ForecastData; readOnly?: boolean }) {
   const periods = forecastMonths(data)
   const firstPlan = periods.plan.findIndex((point) => point.value !== null || point.baseline !== null)
   const [selectedIndex, setSelectedIndex] = useState(firstPlan >= 0 ? periods.actual.length + firstPlan : Math.max(0, periods.actual.findLastIndex((point) => point.value !== null || point.pastPlan !== null)))
@@ -213,20 +215,20 @@ export function AnnualForecast({ data }: { data: ForecastData }) {
         <div className="forecast-key">
           <span>확정 실적</span><span className="key-past-plan">당시 계획</span><span className="key-baseline">통계 기준선</span>
           <span className="key-submitted">제출 계획</span><span className="key-band">참고 범위</span>
-          <span className="key-outside">범위 이탈</span>
+          {!readOnly && <span className="key-outside">범위 이탈</span>}
         </div>
-        <div className="insights-scroll forecast-scroll" role="region" aria-label="과거 실적과 차년도 제출 계획 그래프" tabIndex={0}>
-          <svg className="forecast-plot" viewBox="0 0 1000 280" role="group" aria-label={`${data.org} ${data.account} 월별 추세. 월을 선택하면 상세 금액을 볼 수 있습니다.`}>
+        <div className="insights-scroll forecast-scroll" role="region" aria-label="과거 실적과 차년도 제출 계획 그래프" tabIndex={readOnly ? undefined : 0}>
+          <svg className="forecast-plot" viewBox="0 0 1000 280" role={readOnly ? "img" : "group"} aria-label={`${data.org} ${data.account} 월별 추세.${readOnly ? '' : ' 월을 선택하면 상세 금액을 볼 수 있습니다.'}`}>
             <ChartAxes periods={periods} scale={scale} />
             <ChartSeries periods={periods} y={scale.y} />
-            {periods.all.map((month, index) => (
+            {!readOnly && periods.all.map((month, index) => (
               <ChartMonth key={month.month} month={month} index={index} selected={index === selectedIndex} width={periods.width}
                 y={scale.y} onSelect={() => setSelectedIndex(index)} onKeyDown={(event) => moveMonth(event, index)} />
             ))}
           </svg>
         </div>
         {scale.start > 0 && <p className="forecast-axis-note">세로축은 {formatAmount(String(scale.start))}부터 표시합니다.</p>}
-        <ForecastDetail month={periods.all[selectedIndex]} />
+        {!readOnly && <ForecastDetail month={periods.all[selectedIndex]} />}
       </div>
     </Panel>
   )

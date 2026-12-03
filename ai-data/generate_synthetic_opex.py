@@ -39,7 +39,6 @@ from openpyxl.utils import get_column_letter as L
 from basis_text import make_basis
 from answer_key_columns import NEW_AGG_COLS, NEW_CSV_COLS, finish_aggregate, finish_row
 from profile_loader import load_profile
-from scenario_set import ORGS, org_versions
 
 # =============================================================
 # 0. 설정 (금액 규칙 값은 여기 한곳에 모은다: SR-A4)
@@ -790,6 +789,7 @@ def verify(xlsx, ver, csv_path=None):
 # 9. 실행
 # =============================================================
 def main():
+    from scenario_set import ORGS, org_versions   # 폐기된 S01 전용. 모든 세트가 이 모듈을 import하므로 여기서만 읽는다
     ctx = read_template(TEMPLATE)
     print(f"템플릿 읽음: 예산코드 {ctx['n_codes']}개 중 규칙상 사용 가능 {ctx['n148']}개(SR-C7), "
           f"그중 답안지 라벨 중복·구분 없음을 빼고 {len(ctx['ok'])}개에서 고름")

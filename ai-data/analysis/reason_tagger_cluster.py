@@ -194,9 +194,9 @@ def tag_vectors(taggings: Sequence[TaggingResult]) -> list[list[float]]:
     return [[1.0 if tag is tagging.primary_tag else 0.0 for tag in tags] for tagging in taggings]
 
 
-def _profit_impact(sheet_type: SheetType, gap_amount: int) -> int:
-    """실적−계획 갭을 이익 영향으로: 매출은 그대로, 비용은 부호 반전."""
-    return gap_amount if sheet_type is SheetType.REVENUE else -gap_amount
+def profit_impact_of(sheet_type: SheetType, amount: int) -> int:
+    """실적−계획 갭을 이익 영향으로: 매출은 그대로, 비용은 부호 반전. 자기 역변환이라 이익 영향 → 갭에도 쓴다."""
+    return amount if sheet_type is SheetType.REVENUE else -amount
 
 
 def _cluster_links(docs: Sequence[ExplanationDoc], grouped_indices: list[list[int]]) -> list[tuple[ClusterLink, ...]]:
@@ -226,7 +226,7 @@ def _cluster_links(docs: Sequence[ExplanationDoc], grouped_indices: list[list[in
             links.append(ClusterLink(
                 org_id=cell.org_id, org_name=meta.org_name, account_code=cell.account_code,
                 sheet_type=meta.sheet_type, year_month=cell.year_month,
-                profit_impact=_share(_profit_impact(meta.sheet_type, meta.gap_amount), len(ordered), ordered.index(position)),
+                profit_impact=_share(profit_impact_of(meta.sheet_type, meta.gap_amount), len(ordered), ordered.index(position)),
                 doc_ids=tuple(sorted(cells[cell])),
             ))
         result.append(tuple(links))

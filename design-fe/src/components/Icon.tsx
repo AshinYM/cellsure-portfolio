@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
 
-export type IconName = 'home' | 'guide' | 'submissions' | 'upload' | 'ledgers' | 'baseline' | 'gap' | 'aggregates' | 'scenarios' | 'settings' | 'users' | 'validation' | 'search' | 'check' | 'close' | 'download' | 'send' | 'monitor' | 'sun' | 'moon' | 'chevron-left' | 'chevron-right' | 'bell' | 'sparkles' | 'insights' | 'help' | 'alert' | 'sort' | 'sort-asc' | 'sort-desc'
+export type IconName = 'home' | 'guide' | 'submissions' | 'upload' | 'ledgers' | 'baseline' | 'gap' | 'aggregates' | 'scenarios' | 'settings' | 'users' | 'validation' | 'search' | 'check' | 'close' | 'download' | 'send' | 'monitor' | 'sun' | 'moon' | 'chevron-left' | 'chevron-right' | 'bell' | 'sparkles' | 'insights' | 'help' | 'alert' | 'sort' | 'sort-asc' | 'sort-desc' | 'refresh'
 
 // 24 격자, 선 굵기 1.7. 글자 옆에서 뜻을 거드는 용도라 장식 없이 한 가지 굵기만 쓴다.
 const SHAPES: Record<IconName, ReactNode> = {
@@ -34,6 +34,7 @@ const SHAPES: Record<IconName, ReactNode> = {
   sort: <path d="m8 9 4-4 4 4M16 15l-4 4-4-4" />,
   'sort-asc': <path d="m8 14 4-4 4 4" />,
   'sort-desc': <path d="m8 10 4 4 4-4" />,
+  refresh: <path d="M20 11a8 8 0 1 0 2 5.3M20 4v7h-7" />,
 }
 
 /** 선 아이콘. 항상 글자 옆에서 뜻을 거드는 용도라 낭독기에서는 숨긴다. */
