@@ -81,7 +81,8 @@ class PickOrgTest(unittest.TestCase):
         # 모든 세트가 generate_synthetic_opex를 import하므로, S01 전용 scenario_set은 main() 안에서만 가져온다.
         code = f"import sys; sys.path.insert(0, {str(AI_DATA)!r}); import generate_synthetic_opex; print('scenario_set' in sys.modules)"
 
-        result = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True)
+        # -I는 사용자 site-packages를 꺼서 `pip install --user openpyxl` 환경에서 하위 프로세스가 openpyxl을 못 찾는다
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
 
         self.assertEqual(result.stdout.strip(), "False")
 
