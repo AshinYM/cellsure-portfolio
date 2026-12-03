@@ -27,7 +27,9 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 import logging
 import re
 
@@ -320,33 +322,107 @@ def _assemble_report(
     )
 
 
-def _audit_target_docs(
-    target_docs: Sequence[ExplanationDoc],
+def _validate_workers(
+    max_workers: int,
+    worker_llm_factory: Callable[[], LLMClient] | None,
+    worker_defect_llm_factory: Callable[[], LLMClient] | None,
     *,
-    monthly_pnl: Sequence[MonthlyPnl],
-    explanations: Sequence[ExplanationDoc],
-    llm_client: LLMClient,
-    year_month: str,
-    include_unapproved: bool,
-    unapproved_reason: UnapprovedReason,
-    embeddings: dict[str, list[float]],
     enable_logic_defects: bool,
     defect_llm_client: LLMClient | None,
-    defect_model: str | None,
+) -> None:
+    if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
+        raise ValueError(f"max_workers는 1 이상의 정수여야 합니다: {max_workers!r}")
+    if max_workers == 1:
+        return
+    if worker_llm_factory is None:
+        raise ValueError("max_workers > 1이면 건별 독립 LLMClient를 만드는 worker_llm_factory가 필요합니다.")
+    if enable_logic_defects and defect_llm_client is not None and worker_defect_llm_factory is None:
+        raise ValueError("결함 판정 클라이언트를 쓰는 병렬 실행은 worker_defect_llm_factory가 필요합니다(클라이언트 공유 금지).")
+
+
+@dataclass(frozen=True)
+class _AuditContext:
+    """건마다 같은, 읽기 전용 검증 설정(스레드 간 공유해도 안전하다)."""
+
+    monthly_pnl: Sequence[MonthlyPnl]
+    explanations: Sequence[ExplanationDoc]
+    year_month: str
+    include_unapproved: bool
+    unapproved_reason: UnapprovedReason
+    embeddings: dict[str, list[float]]
+    enable_logic_defects: bool
+    defect_model: str | None
+
+
+def _audit_one(
+    doc: ExplanationDoc, ctx: _AuditContext, llm_client: LLMClient, defect_llm_client: LLMClient | None,
+) -> ExplanationAuditItem:
+    report = build_report_r_prime(
+        org_id=doc.metadata.org_id, account_code=doc.metadata.account_code, year_month=ctx.year_month,
+        doc_id=doc.doc_id, monthly_pnl=ctx.monthly_pnl, llm_client=llm_client, explanations=ctx.explanations,
+        include_unapproved=ctx.include_unapproved, unapproved_reason=ctx.unapproved_reason,
+        query_embedding=ctx.embeddings.get(doc.doc_id), history_embeddings=ctx.embeddings or None,
+        enable_logic_defects=ctx.enable_logic_defects, defect_llm_client=defect_llm_client,
+        defect_model=ctx.defect_model,
+    )
+    return ExplanationAuditItem(source_text=doc.text, report=report)
+
+
+def _audit_serial(
+    target_docs: Sequence[ExplanationDoc], ctx: _AuditContext, llm_client: LLMClient, defect_llm_client: LLMClient | None,
 ) -> list[ExplanationAuditItem]:
-    history_embeddings = embeddings or None
-    items: list[ExplanationAuditItem] = []
-    for doc in target_docs:
-        report = build_report_r_prime(
-            org_id=doc.metadata.org_id, account_code=doc.metadata.account_code, year_month=year_month,
-            doc_id=doc.doc_id, monthly_pnl=monthly_pnl, llm_client=llm_client, explanations=explanations,
-            include_unapproved=include_unapproved, unapproved_reason=unapproved_reason,
-            query_embedding=embeddings.get(doc.doc_id), history_embeddings=history_embeddings,
-            enable_logic_defects=enable_logic_defects, defect_llm_client=defect_llm_client,
-            defect_model=defect_model,
-        )
-        items.append(ExplanationAuditItem(source_text=doc.text, report=report))
-    return items
+    return [_audit_one(doc, ctx, llm_client, defect_llm_client) for doc in target_docs]
+
+
+def _audit_parallel(
+    target_docs: Sequence[ExplanationDoc],
+    ctx: _AuditContext,
+    *,
+    max_workers: int,
+    worker_llm_factory: Callable[[], LLMClient],
+    worker_defect_llm_factory: Callable[[], LLMClient] | None,
+) -> list[ExplanationAuditItem]:
+    """소명마다 독립 LLMClient를 만들어 병렬로 검증한다. 결과 순서는 입력(직렬)과 같고, 첫 예외는 그대로 전파한다."""
+
+    def task(doc: ExplanationDoc) -> ExplanationAuditItem:
+        defect = worker_defect_llm_factory() if worker_defect_llm_factory is not None else None
+        return _audit_one(doc, ctx, worker_llm_factory(), defect)
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(target_docs))) as pool:
+        futures = [pool.submit(task, doc) for doc in target_docs]
+        try:
+            return [future.result() for future in futures]
+        except BaseException:
+            for pending in futures:
+                pending.cancel()  # 아직 시작하지 않은 건은 취소한다(진행 중인 건은 끝나길 기다린다)
+            raise
+
+
+def _run_audits(
+    target_docs: Sequence[ExplanationDoc],
+    to_embed: Sequence[ExplanationDoc],
+    llm_client: LLMClient,
+    *,
+    ctx_args: Mapping[str, object],
+    confirm_over_threshold: bool,
+    defect_llm_client: LLMClient | None,
+    max_workers: int,
+    worker_llm_factory: Callable[[], LLMClient] | None,
+    worker_defect_llm_factory: Callable[[], LLMClient] | None,
+) -> list[ExplanationAuditItem]:
+    """호출 수 선점검과 임베딩(둘 다 메인 스레드 1회)을 마친 뒤 직렬 또는 병렬로 소명을 검증한다."""
+    _check_call_budget(
+        len(target_docs), 1 if to_embed else 0, llm_client,
+        enable_logic_defects=bool(ctx_args["enable_logic_defects"]), defect_llm_client=defect_llm_client,
+        confirm_over_threshold=confirm_over_threshold,
+    )
+    ctx = _AuditContext(embeddings=_embed_docs(to_embed, llm_client), **ctx_args)  # type: ignore[arg-type]
+    if max_workers == 1 or worker_llm_factory is None:
+        return _audit_serial(target_docs, ctx, llm_client, defect_llm_client)
+    return _audit_parallel(
+        target_docs, ctx, max_workers=max_workers, worker_llm_factory=worker_llm_factory,
+        worker_defect_llm_factory=worker_defect_llm_factory,
+    )
 
 
 def build_explanation_audits(
@@ -364,17 +440,20 @@ def build_explanation_audits(
     defect_model: str | None = None,
     confirm_over_threshold: bool = False,
     excluded_counts: Mapping[str, int] | None = None,
+    max_workers: int = 1,
+    worker_llm_factory: Callable[[], LLMClient] | None = None,
+    worker_defect_llm_factory: Callable[[], LLMClient] | None = None,
 ) -> ExplanationAuditReport:
-    """회차(월)의 손익표와 소명 목록으로 소명 1건당 검증 결과 R'를 일괄 생성한다.
-
-    정렬·예산 선점검·임베딩 폴백·승인/권한 정책·전파 예외 등 자세한 계약은 모듈 독스트링을 따른다.
-    """
+    """소명 1건당 검증 결과 R'를 일괄 생성한다(계약은 모듈 독스트링). `max_workers > 1`이면 소명마다 `worker_*_factory()`로
+    만든 독립 클라이언트로 병렬 검증하고, 기본 1은 공유 클라이언트로 직렬 실행한다."""
     allowed_statuses = _validate_options(
         year_month=year_month, include_unapproved=include_unapproved, unapproved_reason=unapproved_reason,
         exclude_rejected=exclude_rejected, use_embeddings=use_embeddings,
         enable_logic_defects=enable_logic_defects, defect_model=defect_model,
         confirm_over_threshold=confirm_over_threshold,
     )
+    _validate_workers(max_workers, worker_llm_factory, worker_defect_llm_factory,
+                      enable_logic_defects=enable_logic_defects, defect_llm_client=defect_llm_client)
     normalized_excluded = _normalize_excluded_counts(excluded_counts)
     included_statuses = tuple(status for status in ApprovalStatus if status in allowed_statuses)
     cells = _month_cells(monthly_pnl, year_month)
@@ -383,16 +462,13 @@ def build_explanation_audits(
         return _assemble_report([], year_month=year_month, included_statuses=included_statuses, excluded_counts=normalized_excluded)
 
     to_embed = _plan_embedding_docs(target_docs, explanations, year_month=year_month) if use_embeddings else []
-    _check_call_budget(
-        len(target_docs), 1 if to_embed else 0, llm_client,
-        enable_logic_defects=enable_logic_defects, defect_llm_client=defect_llm_client,
-        confirm_over_threshold=confirm_over_threshold,
-    )
-    audited_items = _audit_target_docs(
-        target_docs, monthly_pnl=monthly_pnl, explanations=explanations, llm_client=llm_client,
-        year_month=year_month, include_unapproved=include_unapproved, unapproved_reason=unapproved_reason,
-        embeddings=_embed_docs(to_embed, llm_client), enable_logic_defects=enable_logic_defects,
-        defect_llm_client=defect_llm_client, defect_model=defect_model,
+    ctx_args = {"monthly_pnl": monthly_pnl, "explanations": explanations, "year_month": year_month,
+                "include_unapproved": include_unapproved, "unapproved_reason": unapproved_reason,
+                "enable_logic_defects": enable_logic_defects, "defect_model": defect_model}
+    audited_items = _run_audits(
+        target_docs, to_embed, llm_client, ctx_args=ctx_args, confirm_over_threshold=confirm_over_threshold,
+        defect_llm_client=defect_llm_client, max_workers=max_workers, worker_llm_factory=worker_llm_factory,
+        worker_defect_llm_factory=worker_defect_llm_factory,
     )
     return _assemble_report(audited_items, year_month=year_month, included_statuses=included_statuses, excluded_counts=normalized_excluded)
 
