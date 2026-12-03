@@ -1,0 +1,100 @@
+/* 공통 카드(대시보드 개편 12/3): 검색 카드, 숫자 카드 줄, 차트 카드, 표 카드. 모두 흰 바탕·12px 모서리·옅은 그림자. */
+.filter-card, .board-card { padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
+.filter-card { display: flex; flex-wrap: wrap; align-items: end; gap: var(--spacing-4) var(--spacing-6); margin-bottom: var(--spacing-5); }
+.filter-card label { display: grid; gap: var(--spacing-2); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
+.filter-card select, .filter-card input { min-width: 220px; height: var(--size-element-lg); }
+
+.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--spacing-4); margin: 0 0 var(--spacing-5); padding: 0; list-style: none; }
+.stat-card { position: relative; min-height: 148px; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); overflow: hidden; container-type: inline-size; transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard); }
+.stat-card > .stat-card-link, .stat-card > :first-child:not(a) { }
+.stat-card-link { position: absolute; inset: 0; color: inherit; text-decoration: none; border-radius: inherit; }
+.stat-card-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.stat-card:has(.stat-card-link):hover { transform: translateY(-2px); box-shadow: var(--shadow-med); }
+.stat-card-label, .stat-card-value, .stat-card-note { position: relative; display: block; padding-inline: var(--spacing-5); }
+.stat-card-label { padding-top: var(--spacing-5); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); color: var(--cellsure-color-text-emphasis); }
+.stat-card-value { margin-top: var(--spacing-2); color: var(--color-text-accent); font-size: clamp(var(--cellsure-font-size-3xl), 20cqi, 40px); font-weight: var(--font-weight-bold); line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat-card-value small { margin-left: var(--spacing-1); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); letter-spacing: 0; color: var(--color-text-secondary); }
+.stat-card-note { margin-top: var(--spacing-1-5); padding-right: 72px; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.stat-card-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.55; }
+.stat-card[data-tone='gap'] .stat-card-value { color: var(--cellsure-color-text-gap); }
+.stat-card[data-emphasis='true'] { border-color: transparent; background: var(--color-accent); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--color-accent) 80%, transparent); }
+.stat-card[data-emphasis='true'] :is(.stat-card-label, .stat-card-value, .stat-card-value small, .stat-card-note, .stat-card-icon) { color: var(--color-on-accent); }
+.stat-card[data-emphasis='true'] .stat-card-icon { opacity: 0.8; }
+
+.board-card { margin-bottom: var(--spacing-5); }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-3); margin-bottom: var(--spacing-4); }
+.card-head h2 { display: flex; align-items: center; gap: var(--spacing-2); font-size: var(--cellsure-font-size-xl); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
+.board-card .card-head h2::before { content: ''; width: 6px; height: 22px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
+.card-caption { margin-top: var(--spacing-1); font-size: var(--cellsure-font-size-base); color: var(--color-text-secondary); }
+.card-head-end { display: flex; align-items: center; gap: var(--spacing-2); }
+.card-more { display: inline-flex; align-items: center; height: 26px; padding: 0 var(--spacing-2-5, 10px); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-inner); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; }
+.card-more:hover { border-color: var(--color-border-emphasized); color: var(--color-text-primary); }
+.chart-card-legend { justify-content: flex-end; margin-top: var(--spacing-3); }
+
+/* 기존 요약 지표 띠(.stats)를 숫자 카드 줄로(2단계, 12/3). 강조(brand)는 채운 녹색 카드, 갭은 주황 숫자. */
+.stats { gap: var(--spacing-4); border: 0; border-radius: 0; background: none; overflow: visible; }
+.stats .stat { position: relative; min-height: 132px; padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
+.stats .stat-label { font-size: var(--cellsure-font-size-base); color: var(--cellsure-color-text-emphasis); }
+.stats .stat-value { color: var(--color-text-accent); font-size: clamp(var(--cellsure-font-size-2xl), 14cqi, 36px); }
+.stats .stat-note { padding-right: 52px; }
+.stat-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.5; pointer-events: none; }
+.stats .stat[data-tone='gap'] .stat-value { color: var(--cellsure-color-text-gap); }
+.stats .stat[data-tone='brand'] { border-color: transparent; background: var(--color-accent); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--color-accent) 80%, transparent); }
+.stats .stat[data-tone='brand'] :is(.stat-label, .stat-value, .stat-value span, .stat-note, .stat-icon) { color: var(--color-on-accent); }
+.stats .stat[data-tone='brand'] .stat-icon { opacity: 0.8; }
+.finance-overview .stats .stat { padding: var(--spacing-5); gap: var(--spacing-1-5); }
+
+/* 업무 홈 섹션과 제출 검토 타일 */
+.home-section { padding: var(--spacing-5); border-radius: var(--radius-container); box-shadow: var(--cellsure-shadow-card); }
+.home-section-head h2 { display: flex; align-items: center; gap: var(--spacing-2); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
+.home-section-head h2::before { content: ''; flex: none; width: 6px; height: 20px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
+.submission-links { gap: var(--spacing-4); }
+.submission-links a { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: start; min-height: 118px; padding: var(--spacing-4) var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); color: var(--cellsure-color-text-emphasis); font-weight: var(--font-weight-semibold); text-decoration: none; transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard); }
+.submission-links a > span:first-child { grid-column: 1; grid-row: 1; }
+.submission-links a > svg { grid-column: 2; grid-row: 1; color: var(--color-text-secondary); }
+.submission-links strong { grid-column: 1; grid-row: 2; align-self: end; font-size: 32px; font-weight: var(--font-weight-bold); line-height: 1.1; letter-spacing: -0.03em; }
+.submission-links .submission-link-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.5; }
+.submission-links a:hover { transform: translateY(-2px); background: var(--color-background-card); box-shadow: var(--shadow-med); }
+.submission-links a[data-hot] { border-color: transparent; background: var(--color-accent); color: var(--color-on-accent); }
+.submission-links a[data-hot] :is(strong, svg, .submission-link-icon) { color: var(--color-on-accent); opacity: 1; }
+.submission-links a[data-hot]:hover { background: var(--color-accent); }
+
+/* 제출 현황의 좁히기 도구를 검색 카드로 */
+.filters.filter-card { align-items: end; gap: var(--spacing-3) var(--spacing-4); padding: var(--spacing-4) var(--spacing-5); }
+.filters.filter-card label { font-size: var(--cellsure-font-size-sm); }
+.filters.filter-card select, .filters.filter-card input { min-width: 0; }
+.submission-table { box-shadow: var(--cellsure-shadow-card); }
+
+/* 업무 홈 검색 카드: 이름은 위, 고르는 칸은 아래로 맞춘다 */
+.filter-card .amount-period { display: grid; gap: var(--spacing-2); margin: 0; }
+.filter-card .amount-period label { display: grid; gap: var(--spacing-2); font-size: var(--cellsure-font-size-base); color: var(--color-text-primary); }
+.filter-card .month-controls { display: flex; align-items: center; gap: var(--spacing-1-5); }
+.filter-card .month-controls select { min-width: 180px; }
+.filter-card > label.amount-period { display: grid; }
+
+/* 톤온톤(12/3): 연두 바탕 위 흰 카드. 테두리·표 머리·아이콘·상태 탭을 같은 녹색 계열로 옅게 맞춘다 */
+:is(.filter-card, .board-card, .stat-card, .stats .stat, .home-section, .submission-links a, .table-wrap, .panel) { border-color: color-mix(in srgb, var(--color-accent) 16%, var(--color-border)); }
+.data thead th { background: color-mix(in srgb, var(--color-accent) 7%, var(--color-background-card)); color: var(--cellsure-color-text-emphasis); }
+:is(.stat-icon, .stat-card-icon, .submission-links .submission-link-icon) { color: var(--color-text-accent); opacity: 0.45; }
+.filter-card .seg { background: var(--color-accent-muted); }
+.filter-card .seg button[aria-pressed='true'] { color: var(--color-text-accent); }
+
+/* 조직별 진행(업무 홈): 이름 | 단계 막대(눈금 5개, 4칸) | 상태 글자 */
+.org-progress { --org-progress-name: 120px; --org-progress-label: 200px; display: grid; gap: var(--spacing-2); }
+.org-progress-scale { display: flex; justify-content: space-between; margin: 0 var(--org-progress-label) 0 var(--org-progress-name); padding: 0 0 var(--spacing-1); list-style: none; font-size: var(--cellsure-text-chart-size); color: var(--color-text-secondary); border-bottom: var(--border-width) dashed var(--color-border); }
+.org-progress-scale li { flex: 0 0 auto; transform: translateX(-50%); }
+.org-progress-scale li:first-child { transform: none; }
+.org-progress-scale li:last-child { transform: none; }
+.org-progress-list { display: grid; gap: var(--spacing-3); margin: 0; padding: 0; list-style: none; }
+.org-progress-list li { display: grid; grid-template-columns: var(--org-progress-name) minmax(0, 1fr) var(--org-progress-label); align-items: center; gap: 0; }
+.org-progress-name { padding-right: var(--spacing-3); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.org-progress-track { position: relative; height: 14px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-accent) 8%, var(--color-neutral)); overflow: hidden; }
+.org-progress-track i { display: block; height: 100%; min-width: 6px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); transition: width 400ms var(--ease-entrance); }
+.org-progress-list li[data-tone='approved'] i { background: var(--color-accent); }
+.org-progress-list li[data-tone='rejected'] i { background: var(--cellsure-color-gap); }
+.org-progress-list li[data-tone='muted'] i { background: var(--color-border-emphasized); }
+.org-progress-label { padding-left: var(--spacing-3); font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.org-progress-list li[data-tone='rejected'] .org-progress-label { color: var(--cellsure-color-text-gap); font-weight: var(--font-weight-semibold); }
+.org-progress-list li[data-tone='approved'] .org-progress-label { color: var(--color-text-accent); font-weight: var(--font-weight-semibold); }
+.stack-legend i[data-tone='muted'] { background: var(--color-border-emphasized); }
+@media (max-width: 700px) { .org-progress { --org-progress-name: 72px; --org-progress-label: 112px; } }

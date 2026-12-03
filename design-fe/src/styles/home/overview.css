@@ -4,7 +4,9 @@
 .planning-period { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-6); }
 .planning-review-link { display: inline-flex; align-items: center; min-height: var(--cellsure-size-touch); font-weight: var(--cellsure-font-weight-emphasis); }
 .planning-home .amount-period { margin: 0; }
-.finance-review { min-width: 0; }
+/* 제출 검토 카드와 조직별 진행 카드 사이도 다른 카드와 같은 간격으로 */
+.finance-review { display: grid; gap: var(--spacing-4); min-width: 0; }
+.finance-review > .home-section, .finance-review > .board-card { margin: 0; }
 .finance-overview { min-width: 0; }
 .finance-overview .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .finance-overview .stat { gap: var(--spacing-1); padding: 14px var(--spacing-4); }
