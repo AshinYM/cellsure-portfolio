@@ -45,15 +45,3 @@
 .page-trail-home { display: inline-flex; color: var(--color-text-secondary); }
 .page-trail-home:hover { color: var(--color-text-accent); }
 .page-head { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--spacing-5); }
-
-/* 바탕 격자(12/3): 연두 바탕에 흰 선, 넓은 칸(200 × 56). 카드는 흰 바탕이라 격자는 카드 사이에만 보인다 */
-.astryx-app-shell .astryx-layout-content {
-  --cellsure-board-line: light-dark(#ffffffd9, #ffffff0f);
-  background-color: var(--cellsure-color-background-canvas);
-  background-image:
-    linear-gradient(to right, var(--cellsure-board-line) 2px, transparent 2px),
-    linear-gradient(to bottom, var(--cellsure-board-line) 2px, transparent 2px);
-  background-size: 200px 56px;
-  background-attachment: local;
-}
-.astryx-layout-content .main { background: transparent; }
