@@ -110,6 +110,8 @@ export type GridProps = {
   showIdleStatus?: boolean
 }
 
+export const BLANK_ZERO_WORDS = '빈칸을 0으로 계산'
+
 function markWords(marks: CellMarks): string {
   return [marks.planGap && '계획 대비 갭', marks.estimateGap && '추정 변경 갭', marks.needsReview && '확인 필요', marks.reasonLinked && '소명 연결', marks.highlighted && '고른 소명의 셀']
     .filter(Boolean)
@@ -118,7 +120,7 @@ function markWords(marks: CellMarks): string {
 
 function cellClass(cell: GridCellView, marks: CellMarks, isCursor: boolean, inRange = false): string | undefined {
   const names = [
-    cell.numeric && 'num', cell.autoFilled && 'auto', marks.planGap && 'plan', marks.estimateGap && 'est', marks.needsReview && 'check',
+    cell.numeric && 'num', cell.blankZero && 'blank-zero', cell.autoFilled && 'auto', marks.planGap && 'plan', marks.estimateGap && 'est', marks.needsReview && 'check',
     marks.reasonLinked && 'linked', marks.memo && 'memo', marks.highlighted && 'hl', isCursor && 'cursor', inRange && 'in-range',
   ].filter(Boolean)
   return names.length > 0 ? names.join(' ') : undefined
@@ -288,7 +290,7 @@ function GridCell({ cell, marks, state: { isSelected, isCursor, isTabStop, inRan
       className={className}
       style={frozenLeft == null ? undefined : { left: frozenLeft }}
       aria-selected={isSelected}
-      aria-label={cell.rowLabel ? cell.text : `${cell.address} ${cell.text ? spokenAmount(cell.text) : '빈 칸'}${words ? ', ' + words : ''}`}
+      aria-label={cell.rowLabel ? cell.text : `${cell.address} ${cell.text ? spokenAmount(cell.text) : '빈 칸'}${cell.blankZero ? `, ${BLANK_ZERO_WORDS}` : ''}${words ? ', ' + words : ''}`}
       aria-describedby={describedBy}
       tabIndex={isTabStop ? 0 : -1}
       onMouseDown={(event) => onMouseDown(event, cell.address)}
@@ -730,6 +732,10 @@ export function Legend({ items }: { items: LegendItem[] }) {
       <li>
         <span className="legend-chip xl-auto" aria-hidden="true">코드</span>
         <span>자동 채운 칸</span>
+      </li>
+      <li>
+        <span className="legend-chip xl-blank-zero" aria-hidden="true">0</span>
+        <span>{BLANK_ZERO_WORDS}</span>
       </li>
       <li>칸에서 메모 보기</li>
     </ul>
