@@ -505,3 +505,53 @@
 - 해결방법 제안: `account_amounts[].amount`를 쓰지 않고 승인 상태별 계획 대비 갭만 쓴다
 - 실제 해결방법: 제안대로 승인 상태별 갭 조회만 남기고 `amount` 읽기를 지웠다. 계획 대비 갭이 없는 계정의 소명은 추측하지 않고 제외한다(Fail-Closed)
 - 검증 결과: 신규 시험(승인본 `amount` -3,000 → 계획 대비 20,000, `amount` null → 120,000)과 승인 집계에 없는 계정은 `amount`가 있어도 제외하는 시험, 신규 2건을 수정 전 코드에서 실패 확인 후 통과. 변이 시험: 승인 상태와 상관없이 `amount`를 먼저 읽으면 6건, 계획 대비 갭이 없을 때 `amount`로 채우면 3건 실패. 분석 `tests` 1,770 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관)
+
+## 2026-12-02 · AI/Data1 · 원인 카드 제목 숫자 필터가 5G·B2B 같은 도메인 용어까지 막아 말줄임으로 대체됨
+- 관련 ID: CELL-227, PR #692 리뷰 후속
+- 발생 현상: 월간 원인 카드 제목 선택이 짧은 제목에 숫자 문자가 하나라도 있으면 버렸다. `5G 기지국 전력비 증가`·`B2B 솔루션 수주 확대`·`B2C 프로모션 확대`·`3G 망 유지보수 감소` 같은 정상 제목이 모두 탈락해 긴 원인 문장 말줄임(`계절적 요인과 폭염 장기화로…`)으로 바뀌었다
+- 대상: `ai-data/analysis/reason_tagger_cluster.py`(`_select_cause_title`, `TITLED_TAGGING_SYSTEM_PROMPT`)
+- 목적: 카드 제목에 DB 수치·기간(금액·비율·날짜 등)이 드러나지 않게 하면서 짧은 명사구 제목을 쓴다
+- 원래 의도한 결과: 5G·B2B 같은 도메인 용어는 제목에 그대로 쓰고, 금액·비율·날짜·분기·수량이 든 제목만 원인 문장 말줄임으로 대체한다
+- 해결방법 제안: 원인은 `any(ch.isdigit() ...)`가 도메인 용어의 숫자와 DB 수치의 숫자를 구분하지 못한 것이다. 금액·날짜 패턴을 골라 막는 방식은 `+5`·`100` 같은 독립 숫자를 놓치므로, 영문과 붙은 한 자리 숫자만 도메인 용어로 빼고 남은 숫자를 모두 막는 방식을 택한다. `1Q`·`4H`는 분기·반기 표기라 용어에서 뺀다. 프롬프트의 `숫자` 안내는 코드 정책에 맞춘다
+- 실제 해결방법: 제안대로 `_DOMAIN_TOKEN` 정규식과 `_has_data_numeral()`을 추가하고 `_select_cause_title`이 쓰게 했다. `short_title` 안내는 `금액·비율·날짜 등 수치`로 바꿨다. `TAGGING_SYSTEM_PROMPT`(P1 사전등록 해시)와 `ContextVar` 전달 방식은 그대로 뒀다. 한 자리 숫자와 영문이 붙은 `5GHz`·`5Gbps` 표기는 허용되는 한계가 남아 있다
+- 검증 결과: 허용 신규 5건(5G·B2B·B2C·3G·4G)을 수정 전 코드에서 실패 확인(말줄임으로 대체됨) 후 통과. 차단 11건(조직명·비율·금액·날짜·분기·수량)은 수정 전후 모두 통과. 경계값 26건(허용 9, 차단 17) 직접 확인. `test_monthly_causes.py` 26 passed. 분석 `tests` 1,814 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 수정 전 `343cd2b`에서도 동일 실패). 실제 LLM은 호출하지 않았다(모의 응답)
+
+## 2026-12-03 · AI/Data3 · QnA 답의 출처가 빠지거나 업로드 파일까지 이어지지 않음
+- 관련 ID: CELL-191, FE 출처 보강 요청
+- 발생 현상: ① 소명 인용 없이 원장 수치만으로 답하면 `reply_text`에 "출처"가 통째로 빠졌다. 출처 목록은 소명 인용(`answer.citations`)만 담고, 답에 쓴 수치(Fact)의 출처는 `AnswerPayload`에 없었다. ② 출처 줄에 조직·연월·계정·원문만 찍혀 FE가 업로드 파일을 찾을 수 없었다. 근거 문서 ID(`reason-{gap_reason_id}-{계정}`)는 `CitationItem.doc_id`에 있었지만 출력하지 않았다
+- 대상: `ai-data/analysis/qna/schemas.py`(`DataSourceItem`, `AnswerPayload.data_sources`), `ai-data/analysis/qna/verifier.py`(`_build_data_sources`, `verify_and_render_answer`, `build_fact_only_fallback`), `ai-data/analysis/qna/service.py`(`_format_citation_line`, `_format_data_source_line`, `_render_answer`)
+- 목적: 답에 쓴 숫자에도 출처가 붙고, 소명 인용 출처는 FE가 업로드 파일까지 찾아갈 수 있게 한다
+- 원래 의도한 결과: 출처 목록에 소명 인용 `[REF-nn] … · 근거 ID <doc_id>`와 원장 수치 `[DATA-nn] 조직 · 연월 · 계정(코드)`(미승인·반려는 라벨)가 함께 나온다
+- 해결방법 제안: (가) 출처 줄 끝에 근거 ID를 붙이고 FE가 `gap_reason_id` → 소명의 `document_version_id` → 원본 파일명으로 찾는다. (나) `ExplanationMeta`에 `document_version_id`를 추가한다. 운영 A2A 경로는 벡터 DB 없이 `be_inputs`가 만든 `reason-…` 소명만 쓰므로 (가)로 충분하고, 공용 계약(`contracts.py`)을 바꾸는 (나)는 하지 않는다
+- 실제 해결방법: (가)를 적용했다. 숫자 출처는 `AnswerPayload`에 기본값이 빈 값인 `data_sources`를 추가하고, 검증기가 답에 실제로 쓴 Fact(fallback은 허용된 Fact 전부)의 출처를 조직·계정·연월·승인 상태별 1건으로 모아 채운다. 기존 `version_id`(검증기 `LEDGER_MISMATCH`용)는 바꾸지 않았다
+- 검증 결과: 신규 시험 3건(인용 없이 숫자만 답해도 `[DATA-nn]` 출처, 모든 REF 줄 끝 근거 ID, 답에 쓴 Fact만·fallback은 전부)을 수정 전 코드에서 실패 확인 후 통과. 분석 `tests` 1,821 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). a2a `test_qna_bridge.py`는 같은 이유로 이 환경에서 실행하지 못했다. 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 출처에 [DATA-nn] 줄이 붙으면 기존 FE가 REF 출처까지 못 읽음
+- 관련 ID: CELL-191, #715 담당 A 리뷰
+- 발생 현상: `reply_text` 출처 목록이 `[REF-nn]` 줄 뒤에 `[DATA-nn]` 줄을 붙였다. FE 각주 파서(`design-fe/src/domain/footnotes.ts`)는 끝 줄부터 위로 읽다가 모르는 표기에서 멈추는데 `DATA` 표기를 모르므로, 분석 쪽이 먼저 배포되면 `[DATA-nn]`뿐 아니라 그 위 `[REF-nn]` 출처 칩까지 모두 본문 글자로 나온다
+- 대상: `ai-data/analysis/qna/service.py`(`_render_answer`)
+- 목적: FE가 `DATA` 표기를 반영하기 전에 분석 쪽이 먼저 배포돼도 기존 REF 출처가 그대로 보이게 한다
+- 원래 의도한 결과: FE 반영 순서와 상관없이 REF 출처 칩은 유지되고, `DATA` 표기를 읽는 FE에서는 두 출처가 모두 보인다
+- 해결방법 제안: ① FE를 먼저 배포하도록 순서를 맞춘다 ② 분석 쪽에서 `[DATA-nn]` 줄을 위, `[REF-nn]` 줄을 맨 끝에 둔다. ②는 배포 순서에 기대지 않고 분석 폴더 안에서 끝나므로 ②를 택한다
+- 실제 해결방법: `_render_answer`의 출처 줄 순서를 DATA → REF로 바꿨다. 줄 형식은 그대로다
+- 검증 결과: 시험 1건(REF·DATA가 함께 있으면 REF 줄이 맨 끝)을 수정 전 코드에서 실패 확인 후 통과. `origin/frontend`의 `footnotes.ts` 로직을 그대로 node로 돌려 이전 순서는 읽은 출처 0건, 새 순서는 `REF-01` 1건임을 확인했다. 분석 `tests` 1,822 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 긴 QnA 답이 AX 8,000자 상한에서 잘려 출처 줄이 깨질 수 있음
+- 관련 ID: CELL-191, #715 Infra 리뷰
+- 발생 현상: AX는 답을 8,000자에서 자른다(a2a `run_executors.MAX_REPLY_CHARS`). 원장 수치만 답하는 경우(fallback)는 수치 1개마다 본문 1줄, 조직·계정·월마다 `[DATA-nn]` 1줄을 만들고 줄 수 상한이 없어, 계정이 약 50개를 넘으면 뒤가 잘린다. 출처 목록은 `[REF-nn]`이 맨 끝이라 소명 출처부터 잘리고, 마지막 줄이 깨진 채 남는다
+- 대상: `ai-data/analysis/qna/service.py`(`_render_answer`, `_join_answer`, `_trim_tail`, `_data_block`, `_cut_at_line`)
+- 목적: 답이 길어도 AX에서 잘리지 않게 분석 쪽에서 먼저 줄이고, 소명 출처(REF)와 마지막 줄을 지킨다
+- 원래 의도한 결과: 상한 안의 답은 그대로 두고, 넘으면 DATA 앞 10줄 + `[DATA-11] 외 원장 수치 M건`, 그래도 넘으면 본문 뒤 줄을 `외 수치 K건은 답 길이 제한으로 생략` 한 줄로 줄인다. REF 줄은 끝까지 남긴다
+- 해결방법 제안: ① `[DATA]` 줄 수 상한만 둔다 ② 전체 답 길이를 보고 DATA → 본문 → DATA → REF 순으로 줄인다. fallback은 본문 줄이 DATA 줄보다 많고 길어 ①만으로는 잘림이 남으므로 ②를 택한다(Infra·AI/Data 구두 합의)
+- 실제 해결방법: `REPLY_CHAR_BUDGET = 7,500`(8,000에서 "※ 점검" 문구 여유)과 `DATA_LINES_WHEN_LONG = 10`을 두고 ②를 구현했다. 안내 줄도 `[DATA-nn]`·`[REF-nn]` 꼴이라 FE 각주 파서가 출처로 읽는다. 마지막으로 요약만으로 넘치면 줄 단위로 끊는다. 줄 형식과 상한 안 답은 바뀌지 않는다
+- 검증 결과: 시험 4건(긴 fallback은 상한 안·REF 3줄 모두 맨 끝, DATA만 길면 본문 유지, 상한 안이면 줄이지 않음, 요약만 넘치면 줄 단위로 끊음) 중 3건을 수정 전 코드에서 실패 확인 후 통과(상한 안 시험은 회귀 방지용). 본문 360줄·DATA 120줄·REF 3줄 답을 `origin/frontend` `footnotes.ts` 로직으로 읽어 현재 FE는 REF 3건, DATA 표기를 더한 FE는 DATA 11건·REF 3건을 읽음을 확인했다. 분석 `tests` 1,826 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 길이 상한 안내 줄 형식이 FE 파서 합의와 다름
+- 관련 ID: CELL-191, #715 FE·담당 A 리뷰
+- 발생 현상: `f6d1bda`는 생략 안내 줄을 `[DATA-11] 외 원장 수치 M건`·`[REF-nn] 외 소명 출처 M건`으로 냈다. FE는 누를 출처가 없는 안내를 칩이 아닌 글자로 보이려고 `[DATA] 외 M건` 고정 형식을 요청했고, REF 안내 줄은 본문에 남은 같은 번호 `[REF-nn]` 표기를 엉뚱한 안내 줄에 연결할 수 있었다
+- 대상: `ai-data/analysis/qna/service.py`(`_data_block`, `_render_answer`, `_cut_at_line`)
+- 목적: 생략 안내를 FE 합의 형식으로 내고, 본문의 `[REF-nn]` 표기가 항상 출처 목록에 있게 한다
+- 원래 의도한 결과: DATA 생략은 남긴 마지막 `[DATA-nn]` 바로 다음 `[DATA] 외 M건` 한 줄, REF 줄은 줄이지 않음, "출처" 제목과 줄 구성은 그대로
+- 해결방법 제안: REF 대신 요약을 줄 단위로 줄인다. 출처 줄만으로 상한을 넘는 극단 경우에만 전체를 줄 단위로 끊는다
+- 실제 해결방법: 제안대로 바꿨다. 상한은 `REPLY_CHAR_BUDGET = 7,500`을 유지한다(AX가 답 뒤에 "※ 점검" 문구를 붙인 뒤 8,000자에서 자르므로)
+- 검증 결과: 바뀐 시험 3건(긴 fallback의 `[DATA] 외 110건` 위치·REF 3줄 유지, DATA만 길 때 `[DATA] 외 290건`, 요약만 넘칠 때 REF 줄 유지)을 수정 전 코드에서 실패 확인 후 통과. 긴 답(7,491자)을 `origin/frontend` `footnotes.ts` 로직으로 읽어 REF 3건 유지 확인. 분석 `tests` 1,826 passed, 2 failed(`test_annual_insights` 2건, `starlette` 미설치, 무관). 실제 LLM은 호출하지 않았다

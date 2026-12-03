@@ -3,17 +3,19 @@ name: Campus database registration
 # CELL-142·149: be/cellsure/db/seed/campus_registration.sql on the campus RDS.
 # Organization key/name files stay on the self-hosted runner (~/cellsure-local-keys) and are never logged.
 # `check` is read-only. `apply` re-checks, backs up to the team S3 bucket (pg_dump -Fc, pg_restore --list),
-# then applies the seed in one transaction. Runs on the campus runner only, so no GitHub-hosted minutes.
+# then applies the seed in one transaction. `reset` does the same backup, then clears ledgers, cycles and all
+# upload-derived rows inside the seed's transaction so 2026-01..12 come back as NOT_OPENED (12/3 cycle guardrails).
+# Runs on the campus runner only, so no GitHub-hosted minutes.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: check (read-only) or apply
+        description: check (read-only), apply, or reset (clears 2026 cycles and uploads, then re-registers)
         type: choice
-        options: [check, apply]
+        options: [check, apply, reset]
         default: check
       confirm:
-        description: For apply, type apply-campus-registration
+        description: For apply type apply-campus-registration; for reset type reset-campus-cycles-2026
         type: string
         default: ''
 

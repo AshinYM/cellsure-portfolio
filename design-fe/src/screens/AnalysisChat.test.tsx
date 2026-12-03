@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
+import { citedReason } from '../api/mock/agent'
+import { CYCLE_ID } from '../api/mock/seed'
 import { renderApp } from '../test/app'
 
 afterEach(() => {
@@ -94,9 +96,11 @@ test('답에 각주가 있으면 본문 아래 출처 목록으로 나누어 보
   await act(() => vi.advanceTimersByTimeAsync(4300))
 
   const sources = await screen.findByRole('region', { name: '출처' })
-  expect(within(sources).getAllByRole('listitem')).toHaveLength(2)
-  expect(within(sources).getByText(/ORG-A · 지급수수료/)).toBeTruthy()
+  expect(within(sources).getAllByRole('listitem')).toHaveLength(4)
+  expect(within(sources).getAllByText(/ORG-A · 2026-04 · 지급수수료/).length).toBeGreaterThan(0)
   expect(within(sources).getByText('REF-02')).toBeTruthy()
+  expect(within(sources).getByText('DATA-01')).toBeTruthy()
+  expect(within(sources).getByText('원장 출처 외 3건')).toBeTruthy()
   expect(screen.getByText(/지급수수료는 12억원입니다/)).toBeTruthy()
   expect(screen.queryByText(/근거 각주 원문 목록/)).toBeNull()
 })
@@ -161,7 +165,7 @@ test('Agent 화면의 조회 근거 패널은 늘 열려 있고 출처 칩을 �
 
   const drawer = screen.getByRole('complementary', { name: '출처 근거 미리보기' })
   expect(within(drawer).getByText(/출처 \[REF-01\]/)).toBeTruthy()
-  expect(within(drawer).getAllByText(/ORG-A · 지급수수료/).length).toBeGreaterThan(0)
+  expect(within(drawer).getAllByText(/ORG-A · 2026-04 · 지급수수료/).length).toBeGreaterThan(0)
 })
 
 test('입력 칸에서 Enter를 누르면 보내고 Shift+Enter는 보내지 않는다', async () => {
@@ -230,4 +234,39 @@ test('미승인본을 표시하고 버전 순번만 있으면 원장 ID로 사�
   fireEvent.click(screen.getByRole('button', { name: '출처 2 근거 보기' }))
   expect(evidence().getByText('승인본 기준')).toBeTruthy()
   expect(evidence().getByRole('link').getAttribute('href')).toBe('/versions/72/gaps')
+})
+
+test('답의 마크다운 굵게는 굵은 글씨로 보이고 출처 표기는 그대로 단추가 된다', async () => {
+  const server = renderApp('/agent?view=chat', 'u-p1')
+  const run = await api.createAgentRun({ agent_run_kind: 'ASK', message: '굵게 표기 확인' })
+  server.db.agentRuns = server.db.agentRuns.map((item) => item.agent_run_id === run.agent_run_id
+    ? { ...item, agent_run_status: 'SUCCEEDED' as const, agent_run_reply_text: '지급수수료는 **12억원**입니다 [REF-01].\n\n- **[REF-01]** 2026-11 · ORG-A · 지급수수료' }
+    : item)
+  cleanup()
+  renderApp('/agent?view=chat', 'u-p1', server)
+
+  const amount = await screen.findByText('12억원')
+  expect(amount.tagName).toBe('STRONG')
+  expect(amount.closest('.agent-chat-text')?.textContent).not.toContain('**')
+  expect(screen.getByRole('button', { name: '출처 REF-01 근거 보기' })).toBeTruthy()
+})
+
+test('출처의 근거 ID로 업로드한 실제 파일명을 한 번만 보이고, 근거 ID 글자는 숨긴다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const server = renderApp('/agent?view=chat', 'u-p1')
+  const reason = citedReason(server.db, CYCLE_ID)!
+  const version = server.db.versions.find((v) => v.document_version_id === reason.document_version_id)!
+  const fileName = server.db.files.find((f) => f.file_asset_id === version.file_asset_id)!.file_asset_original_name
+  fireEvent.change(await askBox(), { target: { value: '출처를 붙여 답해 줘' } })
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
+  await screen.findByText(/답을 만드는 중/)
+  await act(() => vi.advanceTimersByTimeAsync(4300))
+
+  const sources = await screen.findByRole('region', { name: '출처' })
+  expect(await within(sources).findAllByText(fileName)).toHaveLength(1)
+  expect(sources.textContent).not.toContain('근거 ID')
+  fireEvent.click(screen.getByRole('button', { name: '출처 REF-01 근거 보기' }))
+  const panel = screen.getByRole('complementary', { name: '출처 근거 미리보기' })
+  expect(await within(panel).findByText(fileName)).toBeTruthy()
+  expect(panel.textContent).not.toContain('근거 ID')
 })

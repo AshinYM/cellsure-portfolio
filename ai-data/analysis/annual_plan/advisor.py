@@ -144,7 +144,7 @@ def _load_from_vector_store(
             meta = record["metadata"]
             if doc_id not in doc_by_id:
                 raw_tags = meta.get("raw_tags") or [meta["primary_tag"]]
-                # ponytail: vector_store가 approval_status를 저장하기 전(4.6.2)까지 없는 값은 미승인으로 본다(Fail-Closed)
+                # vector_store가 approval_status를 저장하기 전(4.6.2)까지 없는 값은 미승인으로 본다(Fail-Closed)
                 approval_raw = meta.get("approval_status", ApprovalStatus.UNAPPROVED.value)
                 doc_by_id[doc_id] = ExplanationDoc(
                     doc_id=doc_id,

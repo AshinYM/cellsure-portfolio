@@ -193,3 +193,72 @@
 .pp-milestone-who { padding: 3px 9px; border-radius: var(--radius-full); background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); font-size: var(--cellsure-font-size-sm); }
 .pp-milestone[data-tone='rejected'] .pp-milestone-who { background: var(--cellsure-color-background-gap); color: var(--cellsure-color-text-gap); }
 .pp-scroll .pp-hitl-card { margin-top: var(--spacing-4); }
+
+/* Agent 답의 마크다운(제목·굵게·목록·표): 서식만 입히고 숫자는 그대로 둔다 */
+.md-body { display: grid; gap: 8px; min-width: 0; }
+.md-body > * { margin: 0; }
+.md-paragraph { white-space: pre-wrap; overflow-wrap: anywhere; }
+.md-heading { margin-top: 4px; color: var(--color-text-primary); }
+.md-body strong { color: var(--color-text-primary); font-weight: 700; }
+.md-list { display: grid; gap: 3px; padding-inline-start: 1.3em; }
+.md-list li { overflow-wrap: anywhere; }
+.md-table-frame { overflow-x: auto; }
+.md-table { width: 100%; border-collapse: collapse; font-size: var(--cellsure-font-size-base); font-variant-numeric: tabular-nums; white-space: normal; }
+.md-table :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: start; vertical-align: top; }
+.md-table thead th { border-top: 1px solid var(--color-border-emphasized); background: var(--cellsure-color-background-subtle); color: var(--cellsure-color-text-emphasis); font-size: var(--cellsure-font-size-sm); }
+.md-table [data-numeric] { text-align: end; white-space: nowrap; }
+.agent-report-lead.md-body { gap: 10px; }
+.agent-report-evidence .md-body + .md-body { margin-top: 4px; }
+@media print {
+  .md-table :is(th, td) { padding: 1.5mm; font-size: 9pt; }
+  .md-table tr { break-inside: avoid; }
+}
+
+/* 보고서는 인쇄물과 같게 다크 모드에서도 흰 종이로 보인다.
+ * 운영 빌드(lightningcss)는 light-dark()를 :root에서 계산한 변수로 바꾸므로 color-scheme만으로는 부족하다.
+ * tokens.css의 밝은 쪽 값을 그대로 다시 지정한다(reportLight.test.ts가 두 파일이 어긋나지 않는지 확인한다) */
+.agent-report-document {
+  color-scheme: light;
+  --cellsure-color-background-canvas: #f5f7f5;
+  --cellsure-color-background-sidebar: #eef1ee;
+  --cellsure-color-background-subtle: #f4f6f4;
+  --color-neutral: #e8ece8;
+  --color-background-card: #ffffff;
+  --color-border: #e1e5e1;
+  --color-border-emphasized: #cdd3ce;
+  --color-text-primary: #161b18;
+  --cellsure-color-shell-text: #000000;
+  --cellsure-color-text-emphasis: #3a433d;
+  --color-text-secondary: #525c56;
+  --color-accent: #3a744c;
+  --color-text-accent: #2c5d3b;
+  --color-on-accent: #ffffff;
+  --color-accent-muted: #dceadd;
+  --cellsure-color-on-accent-muted: #234a30;
+  --cellsure-color-gap: #d97656;
+  --cellsure-color-text-gap: #a3482b;
+  --cellsure-color-background-gap: #fcefe9;
+  --cellsure-color-gap-hatch: #d976563d;
+  --shadow-low: 0 1px 0 rgb(22 27 24 / 0.04);
+  --cellsure-shadow-selected: 0 1px 2px rgb(22 27 24 / 0.06);
+  --cellsure-shadow-card: 0 1px 2px rgb(22 27 24 / 0.05), 0 4px 16px -8px rgb(22 27 24 / 0.1);
+  --shadow-med: 0 8px 24px rgb(22 27 24 / 0.12);
+  --shadow-high: 0 20px 60px rgb(22 27 24 / 0.18);
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+}
+
+/* 출처 파일명(근거 ID → 소명 → 문서 버전 → 업로드 원본 파일명)과 원장 출처 생략 안내 */
+.agent-source-files { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0 0 6px; font-size: var(--cellsure-font-size-sm); }
+.agent-source-files > span { color: var(--color-text-secondary); }
+.agent-source-files > b { color: var(--color-text-primary); font-weight: 650; overflow-wrap: anywhere; }
+.agent-source-more { margin: 6px 0 0; font-size: var(--cellsure-font-size-sm); }
+.agent-evidence-doc .agent-evidence-file { margin: 2px 0 4px; color: var(--color-text-primary); font-size: var(--cellsure-font-size-base); font-weight: 650; overflow-wrap: anywhere; }
+.agent-report-files, .agent-report-more { margin: 4px 0; }
+.agent-report-more { color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
+.agent-report-files b { color: var(--color-text-primary); font-weight: 650; }
+
+/* 문서 목차로 이동한 구역: 잠깐 강조해 위치를 알린다(문서가 짧아 스크롤이 없어도 보이게) */
+.agent-report-document [tabindex="-1"]:focus { outline: none; }
+.agent-report-document [data-jumped] { border-radius: 4px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent); background: color-mix(in srgb, var(--color-accent-muted) 45%, transparent); transition: background .3s, box-shadow .3s; }
+@media (prefers-reduced-motion: reduce) { .agent-report-document [data-jumped] { transition: none; } }
