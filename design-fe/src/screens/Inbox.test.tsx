@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { INBOX_PROMPTED_KEY } from '../app/InboxPrompt'
+import { INBOX_SEEN_IDS_KEY } from '../app/InboxPrompt'
 import { renderApp, versionId } from '../test/app'
 
 test('조직 담당자가 받은 알림을 열면 조직 방의 알림이 메신저처럼 보이고 읽음 처리된다', async () => {
@@ -61,7 +61,7 @@ test('로그인 알림 모달에서 받은 알림의 소명 화면으로 바로 
 
   await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(`/versions/${versionId(server, 'led-a', 3)}/gaps`))
   expect(screen.queryByRole('dialog', { name: /읽지 않은 알림/ })).toBeNull()
-  expect(sessionStorage.getItem(INBOX_PROMPTED_KEY)).toBe('1')
+  expect(JSON.parse(sessionStorage.getItem(INBOX_SEEN_IDS_KEY) ?? '{}')).toEqual({ 'u-a1': [expect.any(String)] })
 })
 
 test('왼쪽 메뉴에 미읽음 배지가 있는 받은 알림 링크가 있다', async () => {
@@ -79,7 +79,7 @@ test('로그인하면 안 읽은 알림을 모달로 보이고 알림함 열기�
   fireEvent.click(within(dialog).getByRole('button', { name: '알림함 열기' }))
 
   await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/inbox?org=org-a'))
-  expect(sessionStorage.getItem(INBOX_PROMPTED_KEY)).toBe('1')
+  expect(JSON.parse(sessionStorage.getItem(INBOX_SEEN_IDS_KEY) ?? '{}')).toEqual({ 'u-a1': [expect.any(String)] })
 })
 
 test('모달은 한 번 닫으면 같은 세션에서 다시 뜨지 않는다', async () => {
@@ -89,7 +89,7 @@ test('모달은 한 번 닫으면 같은 세션에서 다시 뜨지 않는다', 
   fireEvent.click(within(dialog).getByRole('button', { name: '나중에' }))
 
   await waitFor(() => expect(screen.queryByRole('dialog', { name: /읽지 않은 알림/ })).toBeNull())
-  expect(sessionStorage.getItem(INBOX_PROMPTED_KEY)).toBe('1')
+  expect(JSON.parse(sessionStorage.getItem(INBOX_SEEN_IDS_KEY) ?? '{}')).toEqual({ 'u-a1': [expect.any(String)] })
 })
 
 test('안 읽은 알림이 없으면 모달이 뜨지 않는다', async () => {
