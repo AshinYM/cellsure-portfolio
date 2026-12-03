@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -180,6 +181,56 @@ class RunJobTest(unittest.TestCase):
         with patch.dict(registration.os.environ, env, clear=True), patch.object(registration, 'checked') as command:
             self.assertEqual(registration.main(), 1)
         command.assert_not_called()
+
+
+class ResetTest(unittest.TestCase):
+    """reset: 2026 회차·업로드 데이터를 지우고 같은 트랜잭션에서 등록 SQL로 1~12월 미개시 회차를 다시 넣는다."""
+
+    def test_reset_runs_inside_the_seed_transaction_right_after_begin(self):
+        seed = '-- 머리말\nBEGIN;\nINSERT INTO x VALUES (1);\nDO $$\nBEGIN\n  NULL;\nEND $$;\nCOMMIT;\n'
+        combined = registration.reset_seed(seed, 'TRUNCATE y;\n')
+        self.assertEqual(combined.count('BEGIN;'), 1)
+        self.assertLess(combined.index('BEGIN;'), combined.index('TRUNCATE y;'))
+        self.assertLess(combined.index('TRUNCATE y;'), combined.index('INSERT INTO x'))
+
+    def test_reset_refuses_a_seed_without_exactly_one_top_level_begin(self):
+        for seed in ('INSERT INTO x VALUES (1);\n', 'BEGIN;\nCOMMIT;\nBEGIN;\nCOMMIT;\n'):
+            with self.subTest(seed), self.assertRaises(ValueError):
+                registration.reset_seed(seed, 'TRUNCATE y;\n')
+
+    def test_reset_sql_has_no_own_transaction_or_cascade(self):
+        reset = registration.RESET.read_text(encoding='utf-8')
+        code = '\n'.join(line.split('--', 1)[0] for line in reset.splitlines()).upper()
+        for word in ('BEGIN', 'COMMIT', 'ROLLBACK', 'CASCADE', 'DROP'):
+            self.assertNotIn(word, code)
+        registration.reset_seed(registration.SEED.read_text(encoding='utf-8'), reset)
+
+    def test_reset_clears_every_table_except_the_kept_reference_tables(self):
+        migrations = registration.ROOT / 'be/cellsure/src/main/resources/db/migration'
+        tables = set()
+        for path in migrations.glob('V*.sql'):
+            tables |= set(re.findall(r'CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(\w+)', path.read_text(encoding='utf-8'), re.I))
+        reset = registration.RESET.read_text(encoding='utf-8')
+        truncate = re.search(r'TRUNCATE\s+(.*?);', reset, re.S)[1]
+        cleared = {name.strip() for name in truncate.split(',') if name.strip()}
+        self.assertEqual(cleared | registration.RESET_KEEPS, tables)
+        self.assertFalse(cleared & registration.RESET_KEEPS)
+
+    def test_reset_job_backs_up_first_like_apply(self):
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-reset-1-1', 'reset', KEYS, {}, '1-1', 'SELECT 1;',
+                                        ('{}', '{}', '{}'))
+        pod = job['spec']['template']['spec']
+        self.assertEqual([item['name'] for item in pod['initContainers']], ['dump', 'upload'])
+        self.assertEqual([item['name'] for item in pod['containers']], ['apply'])
+
+    def test_main_refuses_reset_without_its_own_confirmation(self):
+        for confirm in ('', registration.CONFIRMATION):
+            env = {'GITHUB_REPOSITORY': registration.REPOSITORY, 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+                   'GITHUB_REF': 'refs/heads/main', 'REGISTRATION_MODE': 'reset', 'REGISTRATION_CONFIRM': confirm}
+            with self.subTest(confirm), patch.dict(registration.os.environ, env, clear=True), \
+                    patch.object(registration, 'checked') as command:
+                self.assertEqual(registration.main(), 1)
+            command.assert_not_called()
 
 
 if __name__ == '__main__':
