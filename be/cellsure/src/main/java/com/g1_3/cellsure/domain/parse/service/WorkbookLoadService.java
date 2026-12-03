@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Collections;
 import java.util.SortedSet;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
@@ -123,6 +125,15 @@ public class WorkbookLoadService {
         /** 이 파일을 받을 수 있는 원장 연도(계획 블록이 있는 해). 못 읽었거나 첨부2·3이면 비어 있다. */
         public SortedSet<Integer> ledgerYears() {
             return ledgerYears == null ? Collections.emptySortedSet() : ledgerYears;
+        }
+
+        /** 줄의 사업부코드로 찾은 조직 id → 사업부코드. 앱에 없는 코드의 줄과 첨부2·3은 빠진다. */
+        public SortedMap<Long, String> organizations() {
+            TreeMap<Long, String> organizations = rows.stream().filter(row -> row.organizationId() != null)
+                    .collect(Collectors.toMap(NormalizedRows.Row::organizationId,
+                            row -> row.dimensions().getOrDefault(NormalizedRows.DIVISION_CODE, ""), (a, b) -> a,
+                            TreeMap::new));
+            return Collections.unmodifiableSortedMap(organizations);
         }
     }
 

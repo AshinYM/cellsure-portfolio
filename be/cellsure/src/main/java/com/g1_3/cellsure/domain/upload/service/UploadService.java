@@ -136,6 +136,7 @@ public class UploadService {
         Prepared prepared = workbookLoadService.prepare(templateRevisionId, command.actualThroughMonth(),
                 command.file());
         cycleMonthGuard.requireLedgerYear(attribution.fullReviewYear(), prepared);
+        cycleMonthGuard.requireLedgerOrganization(attribution.fullReviewLedger(), prepared);
         cycleMonthGuard.require(attribution.cycleMonth(), command.actualThroughMonth(), prepared);
         String hash = sha256(command.file());
         try {
@@ -194,7 +195,7 @@ public class UploadService {
         YearMonth cycleMonth = cycleTargetId == null ? null
                 : checkCycleTarget(cycleTargetId, command.ledgerId(), ledger.planningYear());
         if (!FULL_REVIEW.equals(ledger.workflowScope())) {
-            return new Attribution(Optional.empty(), OptionalInt.empty());
+            return new Attribution(Optional.empty(), OptionalInt.empty(), Optional.empty());
         }
         if (cycleTargetId == null && ledger.planApproved()) {
             throw invalid("계획 기준선이 이미 승인된 원장입니다. 월별 회신은 회차 제출 대상을 지정해 올립니다.");
@@ -202,11 +203,12 @@ public class UploadService {
         if (cycleTargetId != null && !ledger.planApproved()) {
             throw invalid("계획 기준선이 승인되기 전에는 월별 회신을 받지 않습니다. 원장의 첫 파일은 회차 없이 올려 승인합니다.");
         }
-        return new Attribution(Optional.ofNullable(cycleMonth), OptionalInt.of(ledger.planningYear()));
+        return new Attribution(Optional.ofNullable(cycleMonth), OptionalInt.of(ledger.planningYear()), Optional.of(ledger));
     }
 
-    /** 월별 회신의 회차 월과, 첨부1(전체 검토) 원장이면 그 원장 연도. */
-    private record Attribution(Optional<YearMonth> cycleMonth, OptionalInt fullReviewYear) {
+    /** 월별 회신의 회차 월과, 첨부1(전체 검토) 원장이면 그 원장 연도·원장. */
+    private record Attribution(Optional<YearMonth> cycleMonth, OptionalInt fullReviewYear,
+            Optional<LedgerAttribution> fullReviewLedger) {
     }
 
     /** 확인한 제출 대상의 회차 월을 돌려준다. */
