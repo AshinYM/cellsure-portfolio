@@ -580,3 +580,13 @@
 - 해결방법 제안: 허용 범위는 D-05 미결이라 FE·BE 공통 추천안(0 초과)으로 맞춘다.
 - 실제 해결방법: 음수 검사를 0 이하 검사로 바꾸고 안내문을 하나로 통일했다. 0.005(0.5%)처럼 작은 양수는 받는다.
 - 검증 결과: 단위 시험 매개변수 7건(금액 0·증감률 0·0.0·둘 다 0·음수 2건 → 400, 저장 없음)과 0.005 저장 1건 추가. 변경 전 실패(0은 저장됨, 음수는 옛 안내문) → 변경 후 통과. 로컬 `./gradlew test` 830건 중 5건 실패, 11건 제외. 실패 5건은 앞 기록과 같은 기존 실패다. Docker가 없어 `build_backend.py --with-test-postgres`는 실행하지 못했다.
+
+## 2026-12-04 · BE · 설정 변경 이력에 갭 기준·Ping 저장 기록이 보이지 않음
+- 관련 ID: UI-15 (D) 변경 이력, API-NT-02, FR-M3-04, D-04(감사 코드 미확정), 서버 QA #9, FE 요청(ea5c044)
+- 발생 현상: 설정 화면 변경 이력에 사용자 배정 기록(`USER_ASSIGNMENT_UPDATED`)만 보였다. 갭 기준·Ping·리마인드를 저장한 기록(`GAP_POLICY_REVISED`, `PING_SETTINGS_UPDATED`)은 DB에는 남지만 API-NT-02 `audit_events`에 담기지 않아, 저장한 설정이 바뀌었는지 화면에서 확인할 수 없었다.
+- 대상: `PingSettingsService.view`, `AuditEventRepository.findByActionInOrderByIdAsc`(신규), `GapPolicyService.AUDIT_REVISED`(public)
+- 목적: 설정 화면 변경 이력에 설정자·시각과 함께 세 종류 기록을 모두 보인다.
+- 원래 의도한 결과: `audit_events`에 지금의 배정 기록과 함께 갭 기준 개정·Ping 설정 저장 기록을 회차와 관계없이 전부 담는다. 응답 형식(`AuditEventResponse`)은 그대로이고 정렬은 FE가 한다.
+- 해결방법 제안: FE 요청대로 종류 목록 조회를 추가해 배정 기록과 합친다.
+- 실제 해결방법: 제안대로 구현했다. 배정 기록은 지금처럼 배정 사용자가 없으면 비고, 설정 기록은 사용자와 관계없이 읽는다. Ping 저장은 Ping 규칙 개정이라 `GAP_POLICY_REVISED`와 `PING_SETTINGS_UPDATED`가 함께 남아 화면에 두 줄로 보인다(기존 저장 동작 그대로).
+- 검증 결과: 단위 2건(배정 1·설정 2 → 3건, 배정 사용자 없어도 설정 기록), 통합 1건(실제 DB에서 `PLANNING_YEAR_OPENED`는 빼고 두 종류만 id 순). 단위 시험은 변경 전 실패 → 변경 후 통과. 로컬 `./gradlew test` 836건 중 5건 실패, 11건 제외. 실패 5건은 앞 기록과 같은 기존 실패다. Docker가 없어 `build_backend.py --with-test-postgres`는 실행하지 못했다.

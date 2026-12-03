@@ -11,4 +11,6 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, Long> {
 
     List<AuditEvent> findByActionAndTargetTypeAndTargetKeyInOrderByIdAsc(String action, String targetType,
             Collection<String> targetKeys);
+
+    List<AuditEvent> findByActionInOrderByIdAsc(Collection<String> actions);
 }
