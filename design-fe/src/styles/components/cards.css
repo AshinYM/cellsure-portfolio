@@ -24,7 +24,7 @@
 .board-card { margin-bottom: var(--spacing-5); }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-3); margin-bottom: var(--spacing-4); }
 .card-head h2 { display: flex; align-items: center; gap: var(--spacing-2); font-size: var(--cellsure-font-size-xl); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
-.table-card .card-head h2::before { content: ''; width: 6px; height: 22px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
+.board-card .card-head h2::before { content: ''; width: 6px; height: 22px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
 .card-caption { margin-top: var(--spacing-1); font-size: var(--cellsure-font-size-base); color: var(--color-text-secondary); }
 .card-head-end { display: flex; align-items: center; gap: var(--spacing-2); }
 .card-more { display: inline-flex; align-items: center; height: 26px; padding: 0 var(--spacing-2-5, 10px); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-inner); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; }
@@ -78,3 +78,23 @@
 :is(.stat-icon, .stat-card-icon, .submission-links .submission-link-icon) { color: var(--color-text-accent); opacity: 0.45; }
 .filter-card .seg { background: var(--color-accent-muted); }
 .filter-card .seg button[aria-pressed='true'] { color: var(--color-text-accent); }
+
+/* 조직별 진행(업무 홈): 이름 | 단계 막대(눈금 5개, 4칸) | 상태 글자 */
+.org-progress { --org-progress-name: 120px; --org-progress-label: 200px; display: grid; gap: var(--spacing-2); }
+.org-progress-scale { display: flex; justify-content: space-between; margin: 0 var(--org-progress-label) 0 var(--org-progress-name); padding: 0 0 var(--spacing-1); list-style: none; font-size: var(--cellsure-text-chart-size); color: var(--color-text-secondary); border-bottom: var(--border-width) dashed var(--color-border); }
+.org-progress-scale li { flex: 0 0 auto; transform: translateX(-50%); }
+.org-progress-scale li:first-child { transform: none; }
+.org-progress-scale li:last-child { transform: none; }
+.org-progress-list { display: grid; gap: var(--spacing-3); margin: 0; padding: 0; list-style: none; }
+.org-progress-list li { display: grid; grid-template-columns: var(--org-progress-name) minmax(0, 1fr) var(--org-progress-label); align-items: center; gap: 0; }
+.org-progress-name { padding-right: var(--spacing-3); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.org-progress-track { position: relative; height: 14px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-accent) 8%, var(--color-neutral)); overflow: hidden; }
+.org-progress-track i { display: block; height: 100%; min-width: 6px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); transition: width 400ms var(--ease-entrance); }
+.org-progress-list li[data-tone='approved'] i { background: var(--color-accent); }
+.org-progress-list li[data-tone='rejected'] i { background: var(--cellsure-color-gap); }
+.org-progress-list li[data-tone='muted'] i { background: var(--color-border-emphasized); }
+.org-progress-label { padding-left: var(--spacing-3); font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.org-progress-list li[data-tone='rejected'] .org-progress-label { color: var(--cellsure-color-text-gap); font-weight: var(--font-weight-semibold); }
+.org-progress-list li[data-tone='approved'] .org-progress-label { color: var(--color-text-accent); font-weight: var(--font-weight-semibold); }
+.stack-legend i[data-tone='muted'] { background: var(--color-border-emphasized); }
+@media (max-width: 700px) { .org-progress { --org-progress-name: 72px; --org-progress-label: 112px; } }
