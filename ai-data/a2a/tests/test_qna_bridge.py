@@ -251,6 +251,49 @@ class VerifyPendingTest(unittest.TestCase):
         self.assertNotIn("build", analysis.calls)
 
 
+class VectorSearchTest(unittest.TestCase):
+    """RAG 3단계(12/4): AX_VECTOR_SEARCH=on이고 BE 유사 검색을 쓸 수 있으면 분석 QnA vector_store에 붙인다."""
+
+    VEC = {**ON, "OPENAI_API_KEY": "agent-key", "OPENAI_BASE_URL": "http://gateway/v1", "AX_VECTOR_SEARCH": "on"}
+
+    def answer_with(self, run, env, post_error=None):
+        apis = []
+
+        class SearchApi(FakeApi):
+            def post(self, path, body):
+                self.paths.append(("POST", path))
+                if post_error:
+                    raise post_error
+                return []
+
+        def factory(user):
+            apis.append(SearchApi(user))
+            return apis[-1]
+
+        analysis = FakeAnalysis()
+        asyncio.run(qb.try_answer(run, [], api_factory=factory, loader=analysis, env=env))
+        return analysis.calls["run"][1], apis[0]
+
+    def test_켜져_있고_BE가_답하면_벡터_검색을_넘긴다(self):
+        kw, api = self.answer_with(ask(), self.VEC)
+        self.assertIsNotNone(kw.get("vector_store"))
+        self.assertIn(("POST", "/search-documents/search"), api.paths)
+        self.assertEqual(kw["llm_client"].kw["embedding_model"], "ax-embedding")   # 질문 임베딩도 같은 Gateway 별칭
+
+    def test_꺼져_있으면_BE_검색을_부르지_않는다(self):
+        kw, api = self.answer_with(ask(), {**self.VEC, "AX_VECTOR_SEARCH": "off"})
+        self.assertIsNone(kw.get("vector_store"))
+        self.assertNotIn(("POST", "/search-documents/search"), api.paths)
+
+    def test_BE가_503이면_키워드_검색으로(self):
+        kw, _ = self.answer_with(ask(), self.VEC, post_error=qb.ApiError(503, "VECTOR_SEARCH_UNAVAILABLE", ""))
+        self.assertIsNone(kw.get("vector_store"))
+
+    def test_미승인_소명을_여는_검증_질문은_벡터_검색을_쓰지_않는다(self):
+        kw, _ = self.answer_with(ask(document_version_id="2196"), self.VEC)
+        self.assertIsNone(kw.get("vector_store"))
+
+
 class CycleRuleTest(unittest.TestCase):
 
     def test_열린_회차가_없으면_가장_늦은_회차(self):

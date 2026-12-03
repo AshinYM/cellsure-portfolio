@@ -18,10 +18,11 @@ import sys
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import llm, netconf, obs
-from .cellsure_api import CellSureApi
+from . import llm, netconf, obs, search_index, vector_search
+from .cellsure_api import ApiError, CellSureApi
 
 FLAG = "AX_ANALYSIS_QNA"
+VECTOR_FLAG = "AX_VECTOR_SEARCH"   # RAG 3단계(12/4): 소명 검색을 BE 유사 검색(pgvector)으로
 ANALYSIS_PATH = "AX_ANALYSIS_PATH"
 DEFAULT_ANALYSIS_DIR = Path(__file__).resolve().parents[2] / "analysis"   # ai-data/analysis
 REPORT_HEADER = "[CellSure 리포트 초안]"   # design-fe/src/screens/agent/report.ts와 같다
@@ -159,7 +160,18 @@ def gateway_llm(llm_client_module, max_tokens, env=os.environ):
     proxy = netconf.httpx_kwargs(env)
     client = openai.OpenAI(**({"base_url": url} if url else {}), api_key=env.get("OPENAI_API_KEY"), max_retries=0,
                            **({"http_client": openai.DefaultHttpxClient(**proxy)} if proxy else {}))
-    return llm_client_module.LLMClient(llm_model=llm.model_name(env), openai_client=client, max_tokens=max_tokens)
+    # 질문 임베딩(분석 Tier-2 검색)도 같은 Gateway 별칭으로. 색인 작업(search_index)과 같은 모델이어야 비교가 맞다
+    return llm_client_module.LLMClient(llm_model=llm.model_name(env), openai_client=client, max_tokens=max_tokens,
+                                       embedding_model=search_index.embedding_model(env))
+
+
+def vector_store_for(api, opened_unapproved, env=os.environ):
+    """BE 유사 검색 어댑터 또는 None(지금 키워드 검색). 플래그가 꺼졌거나, 미승인 소명을 여는 검증 질문이거나
+    (BE 검색은 승인본만), BE가 쓸 수 없다고 하면(pgvector 없음 503 등) None."""
+    if env.get(VECTOR_FLAG, "").strip().lower() not in ("1", "on", "true") or opened_unapproved:
+        return None
+    version = search_index.embedding_version(env)
+    return vector_search.BeVectorStore(api, version) if vector_search.available(api, version) else None
 
 
 def _log(event, **fields):
@@ -194,9 +206,13 @@ async def try_answer(run, history, *, api_factory=CellSureApi, loader=load_analy
     # 안내는 요청(verify)이 아니라 분석이 실제로 미승인 소명을 열었을 때만. 소명이 없거나 계획 대비 갭과 맞지 않거나
     # 권한 밖이면 분석은 verify=True여도 승인본만 쓴다(include_unapproved=False).
     opened = getattr(ctx, "include_unapproved", False) is True
+    store = await asyncio.to_thread(vector_store_for, api, opened, env)
+    if store is not None:
+        kwargs = {**kwargs, "vector_store": store}
     client = gateway_llm(llm_client_module, service.QNA_DEFAULT_MAX_TOKENS, env)
     result = await asyncio.to_thread(service.run_qna_request, ctx, llm_client=client, **kwargs)
     _log("analysis_qna_done", response_type=str(result.response.response_type.value), steps=result.steps_used,
+         vector_search=store is not None,
          fallback=result.used_fallback, llm_error=bool(result.llm_error), verify_unapproved=verify, unapproved_opened=opened)
     reply = service.render_reply_text(result.response)
     return {"reply_text": f"{UNAPPROVED_NOTICE}\n\n{reply}" if opened else reply, "agent_proposal_ids": []}
