@@ -304,6 +304,30 @@ class CycleGuardrailIntegrationTest {
                 Long.class, february)).containsExactly(ledger, otherLedger);
     }
 
+    /** 기준 개정은 다음 회차부터 적용한다(FN-GP-02, API-GP-03). 미리 만든 회차는 열릴 때 최신 개정을 건다. */
+    @Test
+    void 미개시_회차를_열면_그때의_최신_갭_기준을_건다() {
+        long february = cycle(2, NOT_OPENED);
+        long revised = newerPolicy();
+
+        closeJanuary();
+
+        assertThat(policyOf(february)).isEqualTo(revised);
+        assertThat(policyOf(january)).isEqualTo(policy);
+    }
+
+    @Test
+    void 미개시_1월을_열면_그때의_최신_갭_기준을_건다() {
+        jdbc.update("update collection_cycles set collection_cycle_status = 'NOT_OPENED' where collection_cycle_id = ?",
+                january);
+        long revised = newerPolicy();
+
+        approve(upload(null, ledger("IT-GUARDRAIL-ORG-C"), 1, 1000));
+
+        assertThat(status(january)).isEqualTo("OPEN");
+        assertThat(policyOf(january)).isEqualTo(revised);
+    }
+
     @Test
     void 모든_원장의_계획_기준선이_승인되면_미개시_1월_회차를_연다() {
         jdbc.update("update collection_cycles set collection_cycle_status = 'NOT_OPENED' where collection_cycle_id = ?",
@@ -460,6 +484,20 @@ class CycleGuardrailIntegrationTest {
 
     private long cycle(int month) {
         return cycle(month, "OPEN");
+    }
+
+    private long newerPolicy() {
+        return jdbc.queryForObject("""
+                insert into gap_policies (gap_policy_revision_no, gap_policy_rate_threshold, gap_policy_threshold_operator,
+                    gap_policy_exception_rules, gap_policy_ping_rules, app_user_id)
+                select max(gap_policy_revision_no) + 1, 0.05, 'OR', '{}'::jsonb, '{}'::jsonb, ?
+                from gap_policies returning gap_policy_id
+                """, Long.class, planner);
+    }
+
+    private long policyOf(long cycleId) {
+        return jdbc.queryForObject("select gap_policy_id from collection_cycles where collection_cycle_id = ?",
+                Long.class, cycleId);
     }
 
     private long cycle(int month, String status) {
