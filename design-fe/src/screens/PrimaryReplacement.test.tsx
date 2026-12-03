@@ -70,11 +70,20 @@ test('기존 정이 여러 명이면 임의로 선택하지 않고 교체를 막
   expect(within(dialog).queryByRole('button', { name: '책임 정 교체' })).toBeNull()
 })
 
-test('자기 조직의 기존 정에게는 교체 버튼을 표시하지 않는다', async () => {
+test('기존 정 본인 모달에서 후보를 선택해 정·부를 맞바꾼다', async () => {
   renderApp('/users')
   fireEvent.click(await screen.findByRole('button', { name: '담당자A1' }))
   const dialog = await screen.findByRole('dialog', { name: '담당자A1 권한 지정' })
-  expect(within(dialog).queryByRole('button', { name: '책임 정 교체' })).toBeNull()
+  const candidates = within(dialog).getByRole<HTMLSelectElement>('combobox', { name: '새 책임 정 후보' })
+  expect(within(candidates).queryByRole('option', { name: '담당자B1' })).toBeNull()
+  expect(within(candidates).queryByRole('option', { name: '신규 사용자1' })).toBeNull()
+  expect(within(candidates).getByRole('option', { name: '경영기획 담당자2' })).toBeTruthy()
+  fireEvent.change(candidates, { target: { value: 'u-a2' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: '책임 정 교체' }))
+  const replacement = await screen.findByRole('dialog', { name: '책임 정 교체' })
+  fireEvent.click(await within(replacement).findByRole('radio', { name: '책임 부로 유지' }))
+  fireEvent.click(within(replacement).getByRole('button', { name: '책임 정 교체 확정' }))
+  expect(await screen.findByText('ORG-A의 책임 정을 담당자A2님으로 교체했습니다.')).toBeTruthy()
 })
 
 test('교체를 취소하면 저장하지 않고 이전 모달로 돌아간다', async () => {
@@ -154,7 +163,7 @@ test('통신 오류 뒤 이미 반영된 배정이면 조회 결과를 보여주
     expect(writes).toHaveBeenCalledTimes(1)
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
     await screen.findByRole('dialog', { name: '담당자A2 권한 지정' })
-    await waitFor(() => expect(within(screen.getByRole('dialog', { name: '담당자A2 권한 지정' })).queryByRole('button', { name: '책임 정 교체' })).toBeNull())
+    await waitFor(() => expect(within(screen.getByRole('dialog', { name: '담당자A2 권한 지정' })).getByRole<HTMLButtonElement>('button', { name: '책임 정 교체' }).disabled).toBe(true))
   } finally { writes.mockRestore() }
 })
 
