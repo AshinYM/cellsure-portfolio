@@ -6,7 +6,8 @@
 
 - 조직 요금제가 Free이고 사용 한도(spending limit)가 0원이다. 12월 무료 사용량 2,000분을 12/4에 모두 써서 **GitHub 호스트 러너(`ubuntu-24.04`)의 작업이 시작되지 않는다.**
 - PR·`main`에서 `Backend Java 21 Gradle`, `Frontend React Vite`, `Infrastructure checks`, `Mobile`, `Secret Security Scan`이 "실패"로 보이지만, **코드 실패가 아니라 작업이 시작되지 않은 것**이다. 작업 화면에 "recent account payments have failed or your spending limit needs to be increased"가 보인다.
-- 캠퍼스 셀프호스팅 러너를 쓰는 워크플로(`campus-deploy.yml`, `ax-publish.yml`, `analysis-publish.yml`, `campus-db-*.yml`)는 정상 동작한다. 그래서 **`main`에 병합하면 테스트 없이 캠퍼스에 배포된다.** 아래 로컬 검증이 그 공백을 메운다.
+- 캠퍼스 셀프호스팅 러너를 쓰는 워크플로(`campus-deploy.yml`, `ax-publish.yml`, `analysis-publish.yml`, `campus-db-*.yml`)는 정상 동작한다. `campus-deploy.yml`은 배포 전에 BE 테스트(`build_backend.py --with-test-postgres`)와 FE `test:ci`·빌드를 돌리고, 실패하면 배포하지 않는다.
+- 다만 그 검사는 **`main`에 병합된 뒤에야** 돈다. 실패하면 캠퍼스는 이전 버전으로 남지만 `main`에는 깨진 코드가 들어간 상태가 된다. PR 단계의 검사(모바일·인프라·Secret Scan 포함)는 아래 로컬 검증으로 대신한다.
 - 막혀 있는 동안 push·PR은 Actions 분을 쓰지 않는다. AGENTS.md 4장의 사용량 고지는 이 기간에는 "Actions 중단 중"으로 한 줄 적으면 된다.
 
 ## 2. 커밋·푸시 전에 할 일
@@ -47,7 +48,7 @@ PR 본문 "검증 결과"에 다음을 적는다. 실행하지 않은 검증은 
 | --- | --- |
 | 개인 작업 → 파트·트랙 브랜치 | 작성자의 로컬 검증 결과(4장)가 PR에 있다. 검토자는 결과의 커밋 SHA가 PR head와 같은지 본다 |
 | `main → 파트` 동기화 | 충돌이 없고 `main`에 이미 검증된 변경만 들어오면 결과 생략 가능 |
-| 파트 → `main`, 인프라·공통 → `main` | 최종 병합 담당자(AGENTS.md 9장)가 결과를 확인하고, BE·FE 변경이면 필요할 때 직접 다시 돌린다. **병합하면 곧바로 캠퍼스에 배포된다** |
+| 파트 → `main`, 인프라·공통 → `main` | 최종 병합 담당자(AGENTS.md 9장)가 결과를 확인하고, BE·FE 변경이면 필요할 때 직접 다시 돌린다. 병합 뒤 `campus-deploy.yml`이 BE·FE 테스트를 한 번 더 돌리므로 그 결과도 확인한다 |
 
 GitHub의 "실패" 표시만으로 병합을 막지 않는다. 대신 로컬 검증 결과가 없으면 병합하지 않는다.
 
