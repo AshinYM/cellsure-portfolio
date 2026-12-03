@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -48,6 +49,8 @@ import com.g1_3.cellsure.domain.upload.dto.UploadResponse;
 import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository;
 import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository.LedgerAttribution;
 import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository.TargetAttribution;
+import com.g1_3.cellsure.domain.upload.service.ConfirmedValueGuard;
+import com.g1_3.cellsure.domain.upload.service.CycleMonthGuard;
 import com.g1_3.cellsure.domain.upload.service.UploadService;
 import com.g1_3.cellsure.domain.version.dto.NewDocumentVersion;
 import com.g1_3.cellsure.domain.version.dto.ParseRunResponse;
@@ -83,6 +86,8 @@ class UploadServiceTest {
     static final OffsetDateTime NOW = OffsetDateTime.now(CLOCK);
 
     @Mock CycleLockGuard cycleLockGuard;
+    @Mock ConfirmedValueGuard confirmedValueGuard;
+    @Mock CycleMonthGuard cycleMonthGuard;
     @Mock VersionAccessService versionAccessService;
     @Mock UploadQueryRepository uploadQueryRepository;
     @Mock FileStorage fileStorage;
@@ -104,7 +109,8 @@ class UploadServiceTest {
         xlsx = write(uploads, XLSX);
         service = new UploadService(versionAccessService, uploadQueryRepository, fileStorage, fileAssetRepository,
                 documentVersionService, documentVersionRepository, workbookLoadService, parsedDataQueryRepository,
-                gapCalculationService, auditEventRepository, new TransactionTemplate(transactionManager), CLOCK, cycleLockGuard);
+                gapCalculationService, auditEventRepository, new TransactionTemplate(transactionManager), CLOCK, cycleLockGuard,
+                confirmedValueGuard, cycleMonthGuard);
         version = DocumentVersion.create(LEDGER_ID, 900L, CYCLE_TARGET_ID, 2, 22L, 501L, "3월 회신", 3,
                 WorkflowStatus.PENDING_REVIEW, ACTOR, NOW);
         ReflectionTestUtils.setField(version, "id", VERSION_ID);
@@ -114,7 +120,7 @@ class UploadServiceTest {
         lenient().when(uploadQueryRepository.findLedgerAttribution(LEDGER_ID))
                 .thenReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, true, "FULL_REVIEW")));
         lenient().when(uploadQueryRepository.findTargetAttribution(CYCLE_TARGET_ID))
-                .thenReturn(Optional.of(new TargetAttribution(LEDGER_ID, YEAR, true)));
+                .thenReturn(Optional.of(new TargetAttribution(LEDGER_ID, YEAR, "OPEN", LocalDate.of(YEAR, 9, 1))));
         lenient().when(fileAssetRepository.save(any())).thenAnswer(invocation -> {
             FileAsset asset = invocation.getArgument(0);
             ReflectionTestUtils.setField(asset, "id", 900L);
@@ -237,7 +243,7 @@ class UploadServiceTest {
     @Test
     void 회차_제출_대상이_다른_원장의_것이면_거부한다() {
         given(uploadQueryRepository.findTargetAttribution(CYCLE_TARGET_ID))
-                .willReturn(Optional.of(new TargetAttribution(99L, YEAR, true)));
+                .willReturn(Optional.of(new TargetAttribution(99L, YEAR, "OPEN", LocalDate.of(YEAR, 9, 1))));
 
         assertRejected(command("a.xlsx", xlsx, null, CYCLE_TARGET_ID), ErrorCode.INVALID_REQUEST);
         verify(fileStorage, never()).store(any(), any());
