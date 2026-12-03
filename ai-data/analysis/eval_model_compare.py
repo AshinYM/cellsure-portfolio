@@ -8,6 +8,7 @@
 - 비교는 개발셋에서만 한다. 개발셋은 P1 프롬프트를 `gpt-4o`로 다듬을 때 본 세트라 4o에 유리할 수 있다(한계).
 - `--holdout`: 12/2 결정 조합(`gpt-5.4-mini` + 임베딩 켬)을 새 확인 세트(`p1_eval_holdout_v2`)에서 1회만 돌린다.
   사전 고정(`HOLDOUT_REGISTRATION`)과 지금 코드·환경·세트 해시가 다르거나 결과 파일이 이미 있으면 호출 전에 멈춘다.
+  결과는 공식 경로(`HOLDOUT_OUTPUT_PATH`)에만 쓰고(`--output` 거절), API 오류로 채점 전에 멈춘 실행은 쓰지 않는다.
 - Gateway 경로가 아니다(합성 데이터, OpenAI 직접 호출). Gateway가 하는 `max_tokens` → `max_completion_tokens`
   변환은 여기서도 똑같이 하고, 가명화는 하지 않는다.
 - `gpt-5.4-mini`는 공용 래퍼 단가표에 없어 래퍼의 비용 상한이 0으로 추정된다. 그래서 실행 단위마다 호출 상한을 걸고,
@@ -23,6 +24,7 @@ import hashlib
 import json
 import math
 import os
+import subprocess
 import time
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -75,7 +77,12 @@ HOLDOUT_REGISTRATION: dict[str, Any] = {
     "distance_threshold": 0.45,
     "mean_center": False,
     "pass_criteria": "공통 F1 >= 0.90, 오탐(FP) == 0, 오병합 == 0",
-    "failure_policy": "불합격이면 운영 임베딩 스위치를 켜지 않고, 이 세트는 소진된 것으로 본다",
+    "failure_policy": (
+        "불합격이면 운영 임베딩 스위치를 켜지 않고, 이 세트는 소진된 것으로 본다. 불합격 원인은 태깅 실패"
+        "(정답 그룹 문서의 태그 오류, primary_tag_misses)인지 묶기 실패(태그는 맞는데 오탐·오병합, "
+        "common_groups_doc_ids)인지 구분해 결과 PR에 적는다"
+    ),
+    "error_policy": "API 오류로 채점 전에 멈춘 실행은 결과 파일을 쓰지 않으며 소진으로 보지 않는다(원인 확인 후 재실행)",
     "files_sha256": {
         "monthly_pnl.json": "6cf5b033b0bee3ce2a416abc5dd23ab431369dd557158c4662de76c7af982044",
         "explanations.json": "f2f669f30854500755ac5404159dafb879662398ecfb5ddbe20075ca79a438c9",
@@ -220,6 +227,16 @@ def check_holdout_registration(output: Path) -> None:
     verify_eval_dir_hashes(HOLDOUT_DIR, HOLDOUT_REGISTRATION["files_sha256"])
 
 
+def _git_state() -> dict[str, Any]:
+    """결과를 만든 코드 위치: 커밋 SHA와 `ai-data/analysis` 미커밋 변경 여부."""
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=Path(__file__).resolve().parent, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+
+    return {"commit": git("rev-parse", "HEAD"), "analysis_dirty": bool(git("status", "--porcelain", "--", "."))}
+
+
 def dry_run_plan(doc_count: int, models: Sequence[str], repeat: int, use_embeddings: bool = False) -> dict[str, Any]:
     per_run = expected_calls_per_run(doc_count, use_embeddings)
     total = per_run * len(models) * repeat
@@ -297,10 +314,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     eval_dir, models, use_embeddings = EVAL_DIR, args.models or list(MODELS), args.with_embeddings
     output = args.output or (EMBEDDINGS_OUTPUT_PATH if use_embeddings else OUTPUT_PATH)
     if args.holdout:
-        if args.models not in (None, [HOLDOUT_REGISTRATION["model"]]) or args.repeat != 1:
-            parser.error(f"--holdout은 사전 고정 모델 {HOLDOUT_REGISTRATION['model']}로 1회만 돌립니다")
+        if args.models not in (None, [HOLDOUT_REGISTRATION["model"]]) or args.repeat != 1 or args.output:
+            parser.error(f"--holdout은 사전 고정 모델 {HOLDOUT_REGISTRATION['model']}로 1회만, 공식 경로에만 기록합니다")
         eval_dir, models, use_embeddings = HOLDOUT_DIR, [HOLDOUT_REGISTRATION["model"]], True
-        output = args.output or HOLDOUT_OUTPUT_PATH
+        output = HOLDOUT_OUTPUT_PATH
         check_holdout_registration(output)
 
     _, docs, _ = load_eval_dataset(eval_dir)
@@ -312,9 +329,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if plan["requires_confirmation"] and not args.confirm_over_threshold:
         parser.error(f"총 {plan['expected_calls_total']}회는 {DRY_RUN_CONFIRM_THRESHOLD}회를 넘어 --confirm-over-threshold가 필요합니다")
 
+    git_state = _git_state() if args.holdout else None   # 호출 전에 읽어 git 오류로 결과를 잃지 않는다
     report = execute(models, args.repeat, _openai_client(), eval_dir, use_embeddings=use_embeddings)
     if args.holdout:
-        report["pre_registration"] = HOLDOUT_REGISTRATION
+        if any("error" in run for run in report["runs"]):
+            print("\n".join(_summary_line(run) for run in report["runs"]))
+            print("API 오류로 채점 전에 멈춰 기록하지 않았습니다(세트 소진 아님). 원인을 확인하고 다시 실행하세요.")
+            return 1
+        report = {**report, "pre_registration": HOLDOUT_REGISTRATION, "git": git_state}
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for run in report["runs"]:
         print(_summary_line(run))

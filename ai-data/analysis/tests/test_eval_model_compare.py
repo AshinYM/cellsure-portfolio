@@ -166,17 +166,43 @@ def test_확인_세트_드라이런은_고정_조합만_3회_계획하고_다른
         compare.main(["--holdout", "--models", "gpt-4o"])
 
 
-def test_확인_세트_실행은_사전_고정을_함께_남기고_두_번째_실행을_막는다(monkeypatch, tmp_path) -> None:
+def test_확인_세트_실행은_공식_경로에_사전_고정과_커밋을_남기고_두_번째_실행을_막는다(monkeypatch, tmp_path) -> None:
     fake = _holdout_fake()
     monkeypatch.setattr(compare, "_openai_client", lambda: fake)
     output = tmp_path / "holdout.json"
+    monkeypatch.setattr(compare, "HOLDOUT_OUTPUT_PATH", output)
 
-    assert compare.main(["--holdout", "--execute", "--output", str(output)]) == 0
+    assert compare.main(["--holdout", "--execute"]) == 0
     report = json.loads(output.read_text(encoding="utf-8"))
 
     assert report["eval_dir"] == "p1_eval_holdout_v2"
     assert report["pre_registration"] == compare.HOLDOUT_REGISTRATION
+    assert len(report["git"]["commit"]) == 40 and isinstance(report["git"]["analysis_dirty"], bool)
     assert [run["model"] for run in report["runs"]] == ["gpt-5.4-mini"]
     assert report["runs"][0]["score"]["passed"]
     with pytest.raises(ValueError, match="이미"):
-        compare.main(["--holdout", "--execute", "--output", str(output)])
+        compare.main(["--holdout", "--execute"])
+
+
+def test_확인_세트는_다른_결과_경로를_받지_않아_1회_고정을_우회할_수_없다(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(compare, "_openai_client", lambda: (_ for _ in ()).throw(AssertionError("API 호출")))
+    monkeypatch.setattr(compare, "HOLDOUT_OUTPUT_PATH", tmp_path / "holdout.json")
+    compare.HOLDOUT_OUTPUT_PATH.write_text("{}", encoding="utf-8")
+
+    with pytest.raises(SystemExit):
+        compare.main(["--holdout", "--execute", "--output", str(tmp_path / "other.json")])
+
+    assert not (tmp_path / "other.json").exists()
+
+
+def test_확인_세트는_API_오류로_채점_전에_멈추면_기록하지_않아_세트를_소진하지_않는다(monkeypatch, tmp_path) -> None:
+    error = TimeoutError("일시 오류")
+    _, docs, expected = load_eval_dataset(compare.HOLDOUT_DIR)
+    monkeypatch.setattr(compare, "_openai_client", lambda: _FakeOpenAI(expected, fail_with=error))
+    output = tmp_path / "holdout.json"
+    monkeypatch.setattr(compare, "HOLDOUT_OUTPUT_PATH", output)
+
+    assert compare.main(["--holdout", "--execute"]) == 1
+
+    assert not output.exists()
+    compare.check_holdout_registration(output)   # 다시 실행할 수 있다
