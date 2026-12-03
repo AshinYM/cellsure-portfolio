@@ -49,6 +49,7 @@ export function AnnualChart({ item }: { item: AnnualCase }) {
       {band && <polygon className="annual-band" points={band} />}
       {item.baseline && <polyline className="annual-baseline" points={item.baseline.map((value, index) => `${x(12 + index)},${y(value)}`).join(' ')} />}
       {segments(item.actual, 0, y).map(points => <polyline key={points} className="annual-actual" points={points} />)}
+      {segments(item.submitted, 12, y).map(points => <polyline key={points} className="annual-plan-line" points={points} />)}
       {item.actual.map((value, index) => value === null ? null : (
         <circle key={item.actualMonths[index]} className="annual-actual-point" cx={x(index)} cy={y(value)} r="3.5">
           <title>{`${formatMonthLong(item.actualMonths[index])} 확정 실적 ${thousands(value, false)}`}</title>
@@ -57,11 +58,10 @@ export function AnnualChart({ item }: { item: AnnualCase }) {
       {item.submitted.map((value, index) => {
         if (value === null) return null
         const outside = Boolean(item.low && item.high && (value < item.low[index] || value > item.high[index]))
-        const cx = x(12 + index)
         return (
-          <rect key={index} className={outside ? 'annual-submitted outside' : 'annual-submitted'} x={cx - 5} y={y(value) - 5} width="10" height="10" transform={`rotate(45 ${cx} ${y(value)})`}>
+          <circle key={index} className={outside ? 'annual-submitted outside' : 'annual-submitted'} cx={x(12 + index)} cy={y(value)} r={outside ? '4.5' : '3.5'}>
             <title>{`${item.planYear}년 ${index + 1}월 제출 계획 ${thousands(value, false)}${outside ? ' · 참고 범위 밖' : ''}`}</title>
-          </rect>
+          </circle>
         )
       })}
       {LABELED.map(index => <text key={index} x={x(index)} y={H - 16} textAnchor="middle">{label(index)}</text>)}
