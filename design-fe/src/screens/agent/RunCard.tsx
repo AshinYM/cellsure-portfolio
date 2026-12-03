@@ -23,6 +23,12 @@ export function hasUnbackedProposalClaim(run: AgentRun): boolean {
 }
 
 /** 끝나지 않은 실행을 2초마다 읽어 갱신한다. 새로 고침으로 돌아와도 이어서 따라간다. */
+/** 실행이 제안을 만들고 끝났음을 알린다. 머리 줄 "확인할 제안" 수가 처음 한 번만 읽혀 새로 고침해야 바뀌었다(QA A-7, 12/4). */
+export const PROPOSALS_CHANGED = 'cellsure:agent-proposals-changed'
+function announceProposalsChanged() {
+  window.dispatchEvent(new Event(PROPOSALS_CHANGED))
+}
+
 export function useRunPolling(initial: AgentRun): { run: AgentRun; pollError: string | null } {
   const [run, setRun] = useState(initial)
   const [pollError, setPollError] = useState<string | null>(null)
@@ -38,6 +44,7 @@ export function useRunPolling(initial: AgentRun): { run: AgentRun; pollError: st
         setPollError(null)
         setRun(next)
         if (!isRunDone(next.agent_run_status)) schedule()
+        else if (next.agent_proposal_ids.length > 0) announceProposalsChanged()
       } catch (error) {
         if (cancelled) return
         setPollError(errorMessage(error))
