@@ -124,10 +124,10 @@ class PreviousMonthBaselineIntegrationTest {
     void 직전_달_마감본의_추정과_동일한_대상월의_추정_및_실적을_비교한다() {
         long august = approval(approve(upload(augustTarget, 8, 1000, 2000)));
         close(augustCycle, "8월 마감");
-        approve(upload(septemberTarget, 9, 1100, 2200));
+        // 승인된 제출 대상은 철회해야 다시 올릴 수 있다(12/3 PM). 철회하면 현재 승인본이 8월로 돌아가 9월 실적도 고칠 수 있다.
+        revoke(approve(upload(septemberTarget, 9, 1100, 2200)));
 
-        // 시험 회차는 2099년이라 2026년 칸은 모두 회차 월 전 달이다. 승인된 9월 실적(1100)을 바꾸면 막히므로 그대로 둔다.
-        UploadResponse correction = upload(septemberTarget, 9, 1100, 2250);
+        UploadResponse correction = upload(septemberTarget, 9, 1130, 2250);
 
         assertThat(baselineOf(correction)).isEqualTo(august);
         assertThat(jdbc.queryForList("""
@@ -138,7 +138,7 @@ class PreviousMonthBaselineIntegrationTest {
                 join cell_values v on v.cell_value_id = g.current_cell_value_id
                 where c.current_parse_run_id = ? and c.gap_comparison_comparison_kind = 'PREVIOUS_VS_CURRENT'
                 """, String.class, correction.parseRun().parseRunId()))
-                .containsExactlyInAnyOrder("ESTIMATE→ACTUAL:100", "ESTIMATE→ESTIMATE:250");
+                .containsExactlyInAnyOrder("ESTIMATE→ACTUAL:130", "ESTIMATE→ESTIMATE:250");
     }
 
     /**
@@ -167,6 +167,37 @@ class PreviousMonthBaselineIntegrationTest {
     void 경계_월이_승인본과_같거나_뒤면_경계_월_경고가_없다() {
         assertThat(issues(upload(augustTarget, 9, AMOUNT, AMOUNT))).isEmpty();
         assertThat(issues(upload(augustTarget, 10, AMOUNT, AMOUNT))).isEmpty();
+    }
+
+    /** 12/3 PM: 승인된 제출 대상은 회차가 열려 있어도 승인을 철회하기 전에는 새 파일을 받지 않는다. */
+    @Test
+    void 승인된_제출_대상에는_승인을_철회하기_전까지_다시_올릴_수_없다() {
+        approve(upload(septemberTarget));
+
+        assertThatThrownBy(() -> upload(septemberTarget)).isInstanceOfSatisfying(BusinessException.class, e -> {
+            assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(e.getMessage()).isEqualTo("이미 승인된 제출 대상입니다. 고칠 내용이 있으면 승인을 철회한 뒤 다시 올리세요.");
+        });
+    }
+
+    @Test
+    void 승인을_철회한_제출_대상에는_다시_올릴_수_있고_철회된_버전은_대체된다() {
+        ReviewDecisionResponse september = approve(upload(septemberTarget));
+        revoke(september);
+
+        UploadResponse resubmitted = upload(septemberTarget);
+
+        assertThat(jdbc.queryForObject("""
+                select document_version_workflow_status from document_versions where document_version_id = ?
+                """, String.class, september.version().documentVersionId())).isEqualTo("SUPERSEDED");
+        assertThat(resubmitted.version().cycleTargetId()).isEqualTo(septemberTarget);
+    }
+
+    @Test
+    void 다른_제출_대상의_승인은_새_업로드를_막지_않는다() {
+        approve(upload(augustTarget));
+
+        assertThat(upload(septemberTarget).version().cycleTargetId()).isEqualTo(septemberTarget);
     }
 
     @Test
