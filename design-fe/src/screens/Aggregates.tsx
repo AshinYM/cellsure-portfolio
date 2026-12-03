@@ -8,7 +8,6 @@ import { useCurrentCycle, useSession } from '../app/session'
 import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
-import { Progress, Stat, Stats } from '../components/viz'
 import { formatAmount, formatDateTime, formatMonth, formatMonthLong } from '../domain/format'
 import { AggregateComposition } from './AggregateComposition'
 import { AggregateTable, MonthlyAmounts, MonthlyDetail, PeriodSummary, monthsThrough, periodLine, usedNote, type PeriodLabel } from './AggregateTable'
@@ -16,30 +15,14 @@ import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts,
 
 type Loaded = { aggregate: AggregateView; adjustments: Adjustment[]; consolidated: ConsolidatedAggregate; submissions: Submission[] }
 
-/** 원장 반영 현황과 Contingency 등록 월을 확인한다. */
-function Overview({ data }: { data: Loaded }) {
-  const { aggregate, submissions, adjustments } = data
-  const total = aggregate.used_versions.length
-  const used = aggregate.used_versions.filter((u) => u.version)
-  const stale = used.filter((u) => usedNote(u, submissions).startsWith('새 제출')).length
-  const items = adjustments[0]?.items ?? []
-  const staleNote = used.length === 0
-    ? '아직 승인된 원장이 없습니다.'
-    : stale > 0
-      ? '새 제출이 아직 승인되지 않아 이전 숫자로 집계했습니다.'
-      : used.length < total
-        ? `반영된 원장 ${used.length}건은 최신 승인본을 사용합니다.`
-        : '모든 원장이 최신 승인본으로 집계됐습니다.'
+function AggregateCoverage({ aggregate, submissions }: Pick<Loaded, 'aggregate' | 'submissions'>) {
+  const used = aggregate.used_versions.filter(({ version }) => version != null)
+  const stale = used.filter((entry) => usedNote(entry, submissions).startsWith('새 제출')).length
   return (
-    <div className="aggregates-overview">
-      <Stats>
-        <Stat icon="ledgers" label="집계에 반영된 원장" value={used.length} unit={`/ ${total}건`} note="승인된 버전이 있는 원장만 합계에 들어갑니다.">
-          <Progress ratio={total > 0 ? used.length / total : 0} />
-        </Stat>
-        <Stat icon="alert" label="직전 승인값을 쓰는 원장" value={stale} unit="건" tone={stale > 0 ? 'gap' : undefined} note={staleNote} />
-        <Stat icon="aggregates" label="Contingency" value={items.length} unit="개 달" note={items.length > 0 ? items.map((item) => `${formatMonth(item.adjustment_item_period_month)} ${formatAmount(item.adjustment_item_amount)}`).join(' · ') : '넣은 조정이 없습니다.'} />
-      </Stats>
-    </div>
+    <p className="page-summary">
+      <b>집계 반영 원장 {used.length}/{aggregate.used_versions.length}건</b>
+      {stale > 0 && <> · 새 제출 승인 전 {stale}건은 직전 승인값 반영</>}
+    </p>
   )
 }
 
@@ -226,7 +209,7 @@ function AggregateBody({ data, cycle, reload }: { data: Loaded; cycle: Cycle; re
         </label>}
         <span className="aggregate-period-caption muted">{year}년 · 1~{endMonth}월</span>
       </FilterCard>
-      <Overview data={data} />
+      <AggregateCoverage aggregate={data.aggregate} submissions={data.submissions} />
       <AggregateTable aggregate={data.aggregate} submissions={data.submissions} account={account} months={months} period={period}
         composition={data.aggregate.organization_values?.length && chartMonths.length ? (
           <section className="aggregate-composition-detail">

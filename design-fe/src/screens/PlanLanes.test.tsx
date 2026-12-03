@@ -61,7 +61,7 @@ test('전사 집계는 승인 조직이 1곳뿐일 때 구성 막대를 접고 1
     await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
 
     expect(screen.getByText(/선택 원장 승인본.*Contingency 제외/)).toBeTruthy()
-    expect(screen.getByText(/반영된 원장 1건은 최신 승인본/)).toBeTruthy()
+    expect(screen.getByText(/집계 반영 원장 1\/4건/)).toBeTruthy()
     expect(screen.queryByText(/모든 원장이 최신 승인본으로 집계됐습니다/)).toBeNull()
     expect(screen.getByText(/등록된 조정이 없습니다/)).toBeTruthy()
     const detail = screen.getByRole('button', { name: '전사 월별 상세' })

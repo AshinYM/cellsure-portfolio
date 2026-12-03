@@ -3,7 +3,8 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
 import type { Cell, DataRow, Difference, Lineage } from '../api/schema'
 import { useAsync } from '../app/hooks'
-import { Async, Banner, Delta, Empty, Page, SortHeader, Status, type SortDirection } from '../components/ui'
+import { FilterCard } from '../components/cards'
+import { Async, Delta, Empty, Page, SortHeader, Status, type SortDirection } from '../components/ui'
 import { label } from '../domain/codes'
 import { formatAmount, formatDelta, formatMonth } from '../domain/format'
 
@@ -145,11 +146,11 @@ function CompareView({ lineage }: { lineage: Lineage }) {
   const pick = (side: 'left' | 'right', id: string) => setParams({ left, right, [side]: id })
   return (
     <>
-      <div className="filters">
+      <FilterCard label="비교할 버전" className="filters">
         {(['left', 'right'] as const).map((side) => {
           const selected = versionOf(side === 'left' ? left : right)
           return (
-            <span key={side} className="row-actions" style={{ alignItems: 'end' }}>
+            <span key={side} className="row-actions">
               <label>{side === 'left' ? '버전 A' : '버전 B'}
                 <select value={side === 'left' ? left : right} onChange={(event) => pick(side, event.target.value)}>
                   <option value="">버전을 고르세요</option>
@@ -164,8 +165,8 @@ function CompareView({ lineage }: { lineage: Lineage }) {
             </span>
           )
         })}
-      </div>
-      <Banner tone="info">이 비교는 자동 Ping과 갭 계산의 비교 기준을 바꾸지 않습니다.</Banner>
+      </FilterCard>
+      <p className="page-summary">이 비교는 자동 Ping과 갭 계산의 비교 기준을 바꾸지 않습니다.</p>
       {!ready ? (
         <Empty title={left !== '' && left === right ? '서로 다른 두 버전을 고르세요' : '비교할 두 버전을 고르세요'} />
       ) : (

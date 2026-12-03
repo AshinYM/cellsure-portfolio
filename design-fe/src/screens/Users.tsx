@@ -115,11 +115,10 @@ export function Users() {
           ]
           return (
             <>
-              <p className="lede" style={{ marginBottom: 12 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'}</p>
               <FilterCard label="사용자 조건" className="filters">
                 <div className="seg" role="group" aria-label="역할 필터">
                   {filterOptions.map((opt) => (
-                    <button key={opt.code} type="button" aria-pressed={roleFilter === opt.code} onClick={() => setRoleFilter(opt.code)}>
+                    <button key={opt.code} type="button" aria-pressed={roleFilter === opt.code} data-mine={opt.code === ROLE.NONE && opt.count > 0 ? '' : undefined} onClick={() => setRoleFilter(opt.code)}>
                       {opt.text}<span className="count">{opt.count}</span>
                     </button>
                   ))}

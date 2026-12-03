@@ -140,7 +140,6 @@ export function AggregateTable({ aggregate, submissions, account, months, period
   ]
   return (
     <>
-      <OrganizationTotals aggregate={aggregate} account={account} months={months} period={period} />
       <TableCard title={`전사 ${period}`} caption="단위: 천원" className="aggregate-period">
         <PeriodSummary label={`전사 ${period}`} months={months} lines={lines} />
         <p className="hint muted">금액이 있는 월만 합산했습니다. 월별 상세의 ‘—’는 해당 값이 없음을 뜻합니다.</p>
@@ -149,6 +148,7 @@ export function AggregateTable({ aggregate, submissions, account, months, period
           {composition}
         </MonthlyDetail>
       </TableCard>
+      <OrganizationTotals aggregate={aggregate} account={account} months={months} period={period} />
       <TableCard title={`원장별 ${period}`} caption="단위: 천원" className="aggregate-ledgers">
         {!aggregate.organization_values && <p className="hint muted">원장별 금액 상세는 제공되지 않습니다.</p>}
         {aggregate.used_versions.length > 0 ? <LedgerTotals aggregate={aggregate} submissions={submissions} account={account} months={months} period={period} metrics={metrics} /> : <p className="muted">집계 대상 원장이 없습니다.</p>}

@@ -214,7 +214,7 @@ function ReminderFields({ afterDays, beforeDays, after, before, onAfter, onBefor
 export function Settings() {
   const cycle = useCurrentCycle()
   return (
-    <Page title="설정">
+    <Page title="설정" context={cycle && <b>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</b>}>
       {cycle ? <CycleSettings key={cycle.collection_cycle_id} cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}
     </Page>
   )

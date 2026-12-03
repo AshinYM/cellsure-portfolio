@@ -1,8 +1,8 @@
-/* 공통 카드(대시보드 개편 12/3): 검색 카드, 숫자 카드 줄, 차트 카드, 표 카드. 모두 흰 바탕·12px 모서리·옅은 그림자. */
-.filter-card, .board-card { padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
-.filter-card { display: flex; flex-wrap: wrap; align-items: end; gap: var(--spacing-4) var(--spacing-6); margin-bottom: var(--spacing-5); }
-.filter-card label { display: grid; gap: var(--spacing-2); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
-.filter-card select, .filter-card input { min-width: 220px; height: var(--size-element-lg); }
+/* 조회 조건과 본문 카드의 간격을 공통 토큰으로 맞춘다. */
+.board-card { padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
+.filter-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-4); padding: var(--spacing-3) var(--spacing-4); margin-bottom: var(--spacing-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); }
+.filter-card label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); min-inline-size: 0; max-inline-size: 100%; font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
+.filter-card :is(select, input) { min-inline-size: 0; max-inline-size: 100%; min-block-size: var(--size-element-md); }
 
 .stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--spacing-4); margin: 0 0 var(--spacing-5); padding: 0; list-style: none; }
 .stat-card { position: relative; min-height: 148px; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); overflow: hidden; container-type: inline-size; transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard); }
@@ -22,10 +22,10 @@
 .stat-card[data-emphasis='true'] .stat-card-icon { opacity: 0.8; }
 
 .board-card { margin-bottom: var(--spacing-5); }
-.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-3); margin-bottom: var(--spacing-4); }
+.card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--spacing-3); margin-bottom: var(--spacing-4); }
 .card-head h2 { display: flex; align-items: center; gap: var(--spacing-2); font-size: var(--cellsure-font-size-xl); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
 .board-card .card-head h2::before { content: ''; width: 6px; height: 22px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
-.card-caption { margin-top: var(--spacing-1); font-size: var(--cellsure-font-size-base); color: var(--color-text-secondary); }
+.card-caption { margin-top: var(--spacing-1); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
 .card-head-end { display: flex; align-items: center; gap: var(--spacing-2); }
 .card-more { display: inline-flex; align-items: center; height: 26px; padding: 0 var(--spacing-2-5, 10px); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-inner); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; }
 .card-more:hover { border-color: var(--color-border-emphasized); color: var(--color-text-primary); }
@@ -33,10 +33,10 @@
 
 /* 기존 요약 지표 띠(.stats)를 숫자 카드 줄로(2단계, 12/3). 강조(brand)는 채운 녹색 카드, 갭은 주황 숫자. */
 .stats { gap: var(--spacing-4); border: 0; border-radius: 0; background: none; overflow: visible; }
-.stats .stat { position: relative; min-height: 132px; padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
+.stats .stat { position: relative; padding: var(--spacing-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
 .stats .stat-label { font-size: var(--cellsure-font-size-base); color: var(--cellsure-color-text-emphasis); }
 .stats .stat-value { color: var(--color-text-accent); font-size: clamp(var(--cellsure-font-size-2xl), 14cqi, 36px); }
-.stats .stat-note { padding-right: 52px; }
+.stats .stat:has(.stat-icon) .stat-note { padding-inline-end: var(--spacing-12); }
 .stat-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.5; pointer-events: none; }
 .stats .stat[data-tone='gap'] .stat-value { color: var(--cellsure-color-text-gap); }
 .stats .stat[data-tone='brand'] { border-color: transparent; background: var(--cellsure-color-band); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--cellsure-color-band) 80%, transparent); }
@@ -50,9 +50,7 @@
 .home-section-head h2::before { content: ''; flex: none; width: 6px; height: 20px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
 
 /* 제출 현황의 좁히기 도구를 검색 카드로 */
-.filters.filter-card { align-items: end; gap: var(--spacing-3) var(--spacing-4); padding: var(--spacing-4) var(--spacing-5); }
-.filters.filter-card label { font-size: var(--cellsure-font-size-sm); }
-.filters.filter-card select, .filters.filter-card input { min-width: 0; }
+.filters.filter-card .grow { margin-inline-start: 0; }
 .submission-table { box-shadow: var(--cellsure-shadow-card); }
 
 /* 업무 홈 검색 카드: 이름은 위, 고르는 칸은 아래로 맞춘다 */

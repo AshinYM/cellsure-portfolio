@@ -7,7 +7,6 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Dialog, Empty, Guide, Page, useAction, useToast } from '../components/ui'
-import { StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { CYCLE_STATUS, label, WORKFLOW } from '../domain/codes'
 import { formatDate, formatMonthLong } from '../domain/format'
 import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
@@ -121,8 +120,8 @@ type FilterProps = { rows: Row[]; filter: Filter; onChange: (next: Filter) => vo
 function StatusTabs({ rows, filter, onChange, isPlanning }: FilterProps) {
   const mine = rows.filter((row) => needsMe(row, isPlanning)).length
   const tabs = [
-    { key: '', text: '전체', count: rows.length },
     { key: MINE, text: '내 차례', count: mine },
+    { key: '', text: '전체', count: rows.length },
     ...STATUS_TABS.map(({ key, text }) => ({ key, text, count: rows.filter((row) => statusView(row).key === key).length })).filter((tab) => tab.count > 0),
   ]
   return (
@@ -277,7 +276,6 @@ export function Submissions() {
                 <Banner tone="info">일부 제출의 갭 비교 상태를 확인하지 못했습니다. 새로 고쳐 다시 확인해 주세요.</Banner>
               )}
               {isPlanning && cycle.collection_cycle_status === CYCLE_STATUS.OPEN && <CycleClosing cycle={cycle} rows={rows} onClosed={() => { state.reload(); session.reload() }} />}
-              <Summary rows={rows} isPlanning={isPlanning} />
               <Filters rows={rows} filter={filter} onChange={setFilter} isPlanning={isPlanning} />
               {filter.status === MINE && !rows.some((row) => needsMe(row, isPlanning)) ? (
                 <Guide
@@ -357,39 +355,6 @@ function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; on
       {action.error && <><p className="form-error" role="alert">{action.error}</p><button type="button" className="btn" onClick={onClosed}>최신 현황 확인</button></>}
     </Dialog>}
   </div>
-}
-
-const STACK_TONE: Record<string, Segment['tone']> = { '승인': 'approved', [QUEUE_FILTER]: 'pending', [REASON_FILTER]: 'muted', '반려': 'rejected' }
-
-/** 요약 지표: 내 조치 대상(내 차례)과 전체 업무 단계. 전 조직 소명 연결 셀 집계는 두지 않는다(UI-09). */
-function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
-  const mine = rows.filter((row) => needsMe(row, isPlanning)).length
-  const submitted = rows.filter((row) => row.latest).length
-  const approved = rows.filter((row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED).length
-  const actionNote = isPlanning
-    ? (mine > 0 ? '지금 경영기획이 승인·반려할 검토 큐 대상입니다.' : '지금 경영기획이 승인·반려할 검토 큐 대상이 없습니다.')
-    : (mine > 0 ? '업로드·소명 작성·반려 보완 등 내가 조치할 대상입니다.' : '지금 우리 조직이 조치할 제출이 없습니다.')
-  const segments = STATUS_TABS.map(({ key, text }) => ({
-    label: text,
-    value: rows.filter((row) => statusView(row).key === key).length,
-    tone: STACK_TONE[key] ?? 'muted',
-  }))
-  return (
-    <div className="submission-summary">
-      <Stats>
-        <Stat icon="check" label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={actionNote} />
-        <Stat
-          icon="submissions"
-          label="전체 업무 단계"
-          value={`${submitted}/${rows.length}`}
-          unit="건 제출"
-          note={`전체 ${rows.length}건 중 파일 제출 ${submitted}건 · 승인 완료 ${approved}건`}
-        >
-          <StackBar label="전체 업무 단계" segments={segments} />
-        </Stat>
-      </Stats>
-    </div>
-  )
 }
 
 function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning: boolean; onPing: (row: Row) => void }) {
