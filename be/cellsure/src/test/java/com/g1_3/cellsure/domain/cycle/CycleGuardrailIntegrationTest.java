@@ -151,6 +151,27 @@ class CycleGuardrailIntegrationTest {
                 newLedger)).isZero();
     }
 
+    @Test
+    void 다음_해_계획_블록이_있는_앞_해_파일은_다음_해_원장의_기준선으로_받는다() {
+        // F9 시연: 2098 파일('99 계획 초안 포함)을 2099 원장에 기준선으로 올린다
+        long newLedger = ledger("IT-GUARDRAIL-ORG-D");
+        byte[] bytes = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2098, 9))
+                .block(TestWorkbook.OPEX, 4, 5, "Q", "'98년 계획", "연간 계획")
+                .block(TestWorkbook.OPEX, 4, 5, "AE", "'98년 실적", "연간 추정")
+                .block(TestWorkbook.OPEX, 4, 5, "AS", "'99년 계획", "연간 계획").opexLabels()
+                .set(TestWorkbook.OPEX, "F6", "T01").set(TestWorkbook.OPEX, "J6", "B100")
+                .set(TestWorkbook.OPEX, "AT6", 1000)
+                .block(TestWorkbook.SALES, 3, 4, "H", "'98년 실적", "연간 추정")
+                .set(TestWorkbook.SALES, "A5", "사업부가").set(TestWorkbook.SALES, "B5", "제품매출")
+                .set(TestWorkbook.SALES, "I5", 500)
+                .bytes();
+
+        UploadResponse response = uploadService.upload(uploader, new UploadCommand("it-guardrail.xlsx",
+                write(uploads, bytes), newLedger, template, "", null, null));
+
+        assertThat(response.version().documentVersionId()).isNotNull();
+    }
+
     // ---- BE-4: 마감 검증과 다음 달 회차 ----
 
     @Test
