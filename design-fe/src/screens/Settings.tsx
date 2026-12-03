@@ -91,6 +91,20 @@ function pingReminderDays(policy: GapPolicy) {
 }
 
 /** 수신자와 리마인드는 API-NT-03의 한 요청으로 저장한다. */
+/** 담당자가 있는데 아무도 Ping을 받지 않는 조직 수. 그런 조직이 있으면 저장하지 않는다(QA #11, UI-15 12/4 변경). */
+function silentOrganizationCount(memberships: PingSettings['memberships'], receive: ReadonlyMap<string, boolean>) {
+  const receives = new Map<string, boolean>()
+  for (const member of memberships) {
+    if (!member.organization_member_active) continue
+    receives.set(member.organization_id, (receives.get(member.organization_id) ?? false) || (receive.get(member.organization_member_id) ?? false))
+  }
+  return [...receives.values()].filter((received) => !received).length
+}
+
+const silentMessage = (view: SettingsView, count: number) => view === 'recipients'
+  ? `수신자 없음으로 표시된 조직 ${count}곳은 아무도 소명 요청 알림(Ping)을 받지 못합니다. 조직마다 한 명 이상 체크해야 저장할 수 있습니다.`
+  : `수신자가 없는 조직이 ${count}곳 있어 저장할 수 없습니다. 조직별 수신자 탭에서 조직마다 한 명 이상 체크하세요.`
+
 function PingForm({ settings, policy, view, editor }: { settings: PingSettings; policy: GapPolicy; view: SettingsView; editor: SettingsEditor }) {
   const { afterDays, beforeDays } = pingReminderDays(policy)
   const initialAfter = daysToInput(afterDays)
@@ -106,7 +120,8 @@ function PingForm({ settings, policy, view, editor }: { settings: PingSettings; 
     .map((m) => m.organization_id))
   const reminderChanged = after !== initialAfter || before !== initialBefore
   const dirty = reminderChanged || changedOrganizations.size > 0
-  const invalid = 'error' in parsedAfter || 'error' in parsedBefore
+  const silent = silentOrganizationCount(settings.memberships, receive)
+  const invalid = 'error' in parsedAfter || 'error' in parsedBefore || silent > 0
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -144,7 +159,8 @@ function PingForm({ settings, policy, view, editor }: { settings: PingSettings; 
           ) : (
             <ReminderFields afterDays={afterDays} beforeDays={beforeDays} after={after} before={before} onAfter={setAfter} onBefore={setBefore} />
           )}
-          {view === 'recipients' && invalid && <p className="form-error" role="alert">갭 기준·리마인드 탭에서 리마인드 일수를 확인하세요.</p>}
+          {silent > 0 && <p className="form-error" role="alert">{silentMessage(view, silent)}</p>}
+          {view === 'recipients' && silent === 0 && invalid && <p className="form-error" role="alert">갭 기준·리마인드 탭에서 리마인드 일수를 확인하세요.</p>}
           <div className={view === 'recipients' ? 'settings-actions settings-recipient-actions' : 'settings-actions'}>
             <span className="muted" role="status">
               {changedOrganizations.size > 0 && `변경한 조직 ${changedOrganizations.size}곳`}

@@ -723,8 +723,8 @@ test('조직별 수신자는 미배정과 수신 꺼짐을 구분하고 조직 �
   const orgB = table.getByRole('rowheader', { name: /^ORG-B/ }).closest('tr')!
   expect(within(orgB).getByText('수신자 없음')).toBeTruthy()
   expect(within(orgB).getAllByRole('checkbox', { checked: false })).toHaveLength(2)
-  expect(screen.getByText(/수동 Ping도 거절됩니다/)).toBeTruthy()
-  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.getByText(/조직마다 한 명 이상 체크해야 저장할 수 있습니다/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(true)
 
   fireEvent.click(screen.getByRole('button', { name: /수신자 없음/ }))
   expect(table.queryByRole('rowheader', { name: /^ORG-A/ })).toBeNull()

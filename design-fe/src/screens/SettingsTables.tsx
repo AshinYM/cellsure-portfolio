@@ -56,6 +56,7 @@ function RecipientDirectory({ organizations, memberships, receive, onChange }: R
     return { organization, members, hasRecipient: members.some((member) => receive.get(member.organization_member_id)) }
   })
   const emptyCount = rows.filter((row) => !row.hasRecipient).length
+  const unassignedCount = rows.filter((row) => row.members.length === 0).length
   const keyword = search.trim().toLocaleLowerCase('ko')
   const filtered = rows.filter(({ organization, hasRecipient }) =>
     organization.organization_name.toLocaleLowerCase('ko').includes(keyword) && (!onlyEmpty || !hasRecipient),
@@ -112,7 +113,7 @@ function RecipientDirectory({ organizations, memberships, receive, onChange }: R
         </div>
       )}
       <TablePagination page={page} total={filtered.length} onPage={setPage} />
-      {emptyCount > 0 && <Banner>수신자가 없는 조직에는 자동 Ping과 리마인드가 발송되지 않으며 수동 Ping도 거절됩니다.</Banner>}
+      {unassignedCount > 0 && <Banner>담당자가 지정되지 않은 조직 {unassignedCount}곳은 알림을 받을 사람이 없습니다. 사용자 관리에서 책임 정을 지정하세요.</Banner>}
     </>
   )
 }
