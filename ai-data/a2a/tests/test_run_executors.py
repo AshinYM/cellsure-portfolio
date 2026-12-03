@@ -45,9 +45,10 @@ async def in_scope(message, last_turn=None):
 
 
 def run_with(fake, run, history=(), api=NoReasonsApi, classifier=in_scope):
-    """주제 가드의 LLM 분류기는 기본으로 '업무 질문'이라고 답하는 가짜를 쓴다(시험에서 실제 모델을 부르지 않는다)."""
+    """주제 가드는 켠 상태로, LLM 분류기는 기본으로 '업무 질문'이라고 답하는 가짜를 쓴다(시험에서 실제 모델을 부르지 않는다)."""
+    guard_on = {topic_guard.FLAG: "on", topic_guard.LLM_FLAG: "on"}
     with mock.patch.object(rx.engine, "run", fake), mock.patch.object(mcp_server, "CellSureApi", api), \
-            mock.patch.object(topic_guard, "llm_classify", classifier):
+            mock.patch.object(topic_guard, "llm_classify", classifier), mock.patch.dict("os.environ", guard_on):
         return asyncio.run(rx.execute(run, history))
 
 
