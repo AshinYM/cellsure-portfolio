@@ -60,3 +60,12 @@ test('조직 담당자에게는 계획연도 개설 단추가 보이지 않는�
   await screen.findByRole('rowheader', { name: 'ORG-A' })
   expect(screen.queryByRole('button', { name: '계획연도 개설' })).toBeNull()
 })
+
+test('제출 현황의 좁히기 도구는 검색 카드 하나로 묶인다', async () => {
+  renderApp('/submissions', 'u-p1')
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  const search = screen.getByRole('search', { name: '제출 대상 좁히기' })
+  expect(within(search).getByLabelText('조직')).toBeTruthy()
+  expect(within(search).getByLabelText('검색')).toBeTruthy()
+  expect(within(search).getByRole('group', { name: '상태로 좁히기' })).toBeTruthy()
+})
