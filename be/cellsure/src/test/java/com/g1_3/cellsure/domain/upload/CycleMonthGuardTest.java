@@ -1,15 +1,19 @@
 package com.g1_3.cellsure.domain.upload;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.YearMonth;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
 
+import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository.LedgerAttribution;
 import com.g1_3.cellsure.domain.upload.service.CycleMonthGuard;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
@@ -76,10 +80,30 @@ class CycleMonthGuardTest {
 
     private static void assertBlocked(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String issueType) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class, e -> {
-            org.assertj.core.api.Assertions.assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
-            org.assertj.core.api.Assertions.assertThat(e.getDetails()).singleElement()
+            assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
+            assertThat(e.getDetails()).singleElement()
                     .isInstanceOfSatisfying(ErrorDetail.UploadBlock.class,
-                            d -> org.assertj.core.api.Assertions.assertThat(d.issueType()).isEqualTo(issueType));
+                            d -> assertThat(d.issueType()).isEqualTo(issueType));
         });
+    }
+
+    private static final LedgerAttribution MARKETING = new LedgerAttribution(1L, 2026, true, "FULL_REVIEW", 13L, "F13",
+            "마케팅본부");
+
+    @Test
+    void 파일_줄의_조직에_원장_조직이_없으면_막는다() {
+        assertThatThrownBy(() -> CycleMonthGuard.requireLedgerOrganization(MARKETING, new TreeMap<>(Map.of(10L, "F10"))))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
+                    assertThat(e.getMessage()).contains("마케팅본부(F13)", "F10");
+                });
+    }
+
+    @Test
+    void 원장_조직이_섞여_있거나_앱에_없는_코드만_있으면_받는다() {
+        assertThatCode(() -> CycleMonthGuard.requireLedgerOrganization(MARKETING,
+                new TreeMap<>(Map.of(10L, "F10", 13L, "F13")))).doesNotThrowAnyException();
+        assertThatCode(() -> CycleMonthGuard.requireLedgerOrganization(MARKETING, new TreeMap<>()))
+                .doesNotThrowAnyException();
     }
 }

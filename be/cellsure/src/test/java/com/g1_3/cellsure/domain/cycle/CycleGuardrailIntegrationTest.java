@@ -134,6 +134,26 @@ class CycleGuardrailIntegrationTest {
 
     // ---- 원장 연도 = 파일 원장 연도(12/3 연도 전환) ----
 
+    /** 서버 QA(12/3): 마케팅본부 원장에 이동통신 파일이 올라갔다. 파일 줄의 조직 중 고른 원장의 조직이 없으면 막는다. */
+    @Test
+    void 파일의_사업부코드가_모두_다른_조직이면_적재하지_않는다() {
+        long fileOrganizationLedger = ledger("D1");
+        long wrongLedger = ledger("IT-GUARDRAIL-ORG-C");
+
+        assertThatThrownBy(() -> upload(null, wrongLedger, 1, 1000))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
+                    assertThat(e.getDetails()).singleElement().isInstanceOfSatisfying(ErrorDetail.UploadBlock.class,
+                            d -> {
+                                assertThat(d.issueType()).isEqualTo("ORGANIZATION_MISMATCH");
+                                assertThat(d.message()).contains("IT-GUARDRAIL-ORG-C", "D1");
+                            });
+                });
+        assertThat(jdbc.queryForObject("select count(*) from document_versions where ledger_id = ?", Integer.class,
+                wrongLedger)).isZero();
+        assertThat(upload(null, fileOrganizationLedger, 1, 1000).version().documentVersionId()).isNotNull();
+    }
+
     @Test
     void 원장_연도와_다른_해의_파일은_기준선으로도_적재하지_않는다() {
         long newLedger = ledger("IT-GUARDRAIL-ORG-C");
