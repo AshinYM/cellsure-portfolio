@@ -63,6 +63,72 @@
         where collection_cycle_id = #{id} and collection_cycle_status = 'CLOSED'
     </update>
 
+    <select id="hasLaterClosed" resultType="_boolean">
+        select exists (
+            select 1 from collection_cycles c
+            join collection_cycles l on l.collection_cycle_planning_year = c.collection_cycle_planning_year
+                                    and l.collection_cycle_collection_month &gt; c.collection_cycle_collection_month
+            where c.collection_cycle_id = #{id} and l.collection_cycle_status = 'CLOSED'
+        )
+    </select>
+
+    <!-- 마감 기한: 다음 달 회차 월 + 1개월 + 9일 18:00 KST(campus_registration.sql과 같은 식). -->
+    <select id="insertNextCycle" resultType="long" flushCache="true" useCache="false">
+        insert into collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
+                                       collection_cycle_due_at, collection_cycle_status, collection_cycle_updated_at)
+        select c.collection_cycle_planning_year,
+               (c.collection_cycle_collection_month + interval '1 month')::date,
+               (select gap_policy_id from gap_policies order by gap_policy_revision_no desc limit 1),
+               (c.collection_cycle_collection_month + interval '2 month' + interval '9 days' + interval '18 hours')
+                   at time zone 'Asia/Seoul',
+               'OPEN', #{now}
+        from collection_cycles c
+        where c.collection_cycle_id = #{id}
+          and extract(month from c.collection_cycle_collection_month) &lt; 12
+        on conflict (collection_cycle_planning_year, collection_cycle_collection_month) do update
+            set collection_cycle_status = 'OPEN', collection_cycle_updated_at = excluded.collection_cycle_updated_at,
+                collection_cycle_row_version = collection_cycles.collection_cycle_row_version + 1
+            where collection_cycles.collection_cycle_status = 'NOT_OPENED'
+        returning collection_cycle_id
+    </select>
+
+    <!-- 미개시 1월만 잠근다. 이미 열린 1월은 잠그지 않아 철회(회차→원장 순 잠금)와 엇갈리지 않는다. -->
+    <select id="lockFirstMonthIfNotOpened" resultType="long" flushCache="true" useCache="false">
+        select collection_cycle_id from collection_cycles
+        where collection_cycle_planning_year = #{year}
+          and collection_cycle_collection_month = make_date(#{year}, 1, 1)
+          and collection_cycle_status = 'NOT_OPENED'
+        for update
+    </select>
+
+    <!-- 1월은 그해 첨부1 원장의 계획 기준선(plan_review_event_id)이 모두 승인된 뒤에 연다(12/3 결정).
+         잠금 뒤 새 문장으로 확인해야 먼저 커밋된 다른 기준선 승인이 보인다(READ COMMITTED). -->
+    <select id="openFirstMonth" resultType="long" flushCache="true" useCache="false">
+        update collection_cycles
+        set collection_cycle_status = 'OPEN', collection_cycle_updated_at = #{now},
+            collection_cycle_row_version = collection_cycle_row_version + 1
+        where collection_cycle_planning_year = #{year}
+          and collection_cycle_collection_month = make_date(#{year}, 1, 1)
+          and collection_cycle_status = 'NOT_OPENED'
+          and not exists (
+              select 1 from ledgers l
+              join templates t on t.template_id = l.template_id and t.template_workflow_scope = 'FULL_REVIEW'
+              where l.ledger_planning_year = #{year} and l.plan_review_event_id is null
+          )
+        returning collection_cycle_id
+    </select>
+
+    <insert id="insertTargetsForYearLedgers">
+        insert into cycle_targets (collection_cycle_id, ledger_id)
+        select c.collection_cycle_id, l.ledger_id
+        from collection_cycles c
+        join ledgers l on l.ledger_planning_year = c.collection_cycle_planning_year
+        join templates t on t.template_id = l.template_id and t.template_workflow_scope = 'FULL_REVIEW'
+        where c.collection_cycle_id = #{id}
+        order by l.ledger_id
+        on conflict (collection_cycle_id, ledger_id) do nothing
+    </insert>
+
     <insert id="insertAudit">
         insert into audit_events (app_user_id, audit_event_action, audit_event_target_type, audit_event_target_key,
                                   audit_event_redacted_detail, audit_event_occurred_at)

@@ -8,7 +8,7 @@ export interface Cite { ref: string; month: string; quote: string; status?: stri
 
 export interface AnnualCase {
   id: string
-  /** 탐지 패턴 이름(계정 고르기 버튼 위 작은 글씨) */
+  /** 선택한 조직·계정의 탐지 패턴 이름 */
   label: string
   org: string
   account: string

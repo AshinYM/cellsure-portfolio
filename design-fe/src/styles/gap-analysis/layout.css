@@ -1,5 +1,5 @@
 /* 갭 분석: 1152px에서도 선택한 갭의 상세를 목록 옆에 둔다(G1-H01). */
-.gap-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 30%); gap: 16px; align-items: start; }
+.gap-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 30%); gap: var(--spacing-4); align-items: start; }
 .gap-layout > .gaps-wrap { min-width: 0; container-type: inline-size; }
 .gap-layout > .detail { min-width: 0; position: sticky; top: 16px; }
 /* Astryx 표는 스크롤 래퍼 안에 table을 두므로 직계 자식(>)으로는 걸리지 않는다. */

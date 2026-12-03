@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-12-03 (12/3 PM 워크플로 가드레일: API-UP-03 회차 월 일치·확정값 변동 422·승인 대상 재업로드 409·앞선 달 열림 409, API-RV-02 앞선 달 열림 409, API-RV-04 정정 경로, API-SY-05 마감 조건·다음 달 회차 자동 생성, API-SY-06 재개 조건, API-AUTH-05 중복 지정 차단, API-AUTH-10 책임 정 교체 신설. D-14·D-15·D-18 해소) · 2026-11-30 (API-AUTH-08 로그아웃 추가, PM 요청; API-AUTH-01 return_to 및 API-AUTH-02 복귀 Location 반영, CELL-217·PR #500) · 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값, PingPong 실사용 계약 4건 PM 승인 반영: API-SY-05·06 회차 마감·재개와 마감 회차 쓰기 409 CYCLE_CLOSED, API-AX-02~05 정·부 2인 확정·scope, API-AX-07~11 Agent 실행 요청 대기열, AGENT_PROPOSAL 알림·NotificationDelivery 필드, 부록 7.8·YAML) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
+| 수정일 | 2026-12-03 (12/3 가드레일 후속: Cycle 상태 `NOT_OPENED`(미개시) 추가, 미개시 회차 쓰기 409 `CYCLE_NOT_OPENED`, 1월은 기준선 전체 승인 시·다음 달은 앞 달 마감 시 오픈, 앞선 달 검사를 조직별 보류로 변경, 수동 재개 가장 최근 마감 회차만 확정. PR #727) · 2026-12-03 (12/3 PM 워크플로 가드레일: API-UP-03 회차 월 일치·확정값 변동 422·승인 대상 재업로드 409·앞선 달 열림 409, API-RV-02 앞선 달 열림 409, API-RV-04 정정 경로, API-SY-05 마감 조건·다음 달 회차 자동 생성, API-SY-06 재개 조건, API-AUTH-05 중복 지정 차단, API-AUTH-10 책임 정 교체 신설. D-14·D-15·D-18 해소) · 2026-11-30 (API-AUTH-08 로그아웃 추가, PM 요청; API-AUTH-01 return_to 및 API-AUTH-02 복귀 Location 반영, CELL-217·PR #500) · 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값, PingPong 실사용 계약 4건 PM 승인 반영: API-SY-05·06 회차 마감·재개와 마감 회차 쓰기 409 CYCLE_CLOSED, API-AX-02~05 정·부 2인 확정·scope, API-AX-07~11 Agent 실행 요청 대기열, AGENT_PROPOSAL 알림·NotificationDelivery 필드, 부록 7.8·YAML) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
 | 범위 | MVP-1·MVP-2와 고도화 Agent·알림 연동. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.2, 11/27) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.4, 11/27) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -61,7 +61,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | FORBIDDEN | 403 | 역할·조직·원본 파일 권한 없음 |
 | SELF_REVIEW_FORBIDDEN | 403 | 승인·반려 요청자가 해당 버전 업로더와 같음(11/9). 다른 경영기획 담당자가 처리 |
 | NOT_FOUND | 404 | 허용 범위 내 대상 없음 |
-| CONFLICT | 409 | row_version 충돌·확정된 상태 조건 충돌. 마감된 회차의 쓰기는 message "마감된 회차입니다", `error.details[0].reason=CYCLE_CLOSED`(API-SY-05) |
+| CONFLICT | 409 | row_version 충돌·확정된 상태 조건 충돌. 마감된 회차의 쓰기는 message "마감된 회차입니다", `error.details[0].reason=CYCLE_CLOSED`(API-SY-05). 미개시 회차의 쓰기는 message "아직 열리지 않은 회차입니다", `error.details[0].reason=CYCLE_NOT_OPENED`(12/3, PR #727) |
 | REASON_INCOMPLETE | 409 | 검토 요청에 포함된 소명으로 설명되지 않은 기준 초과 갭이 있음. `error.details[]`에 누락된 `gap_cell_id`를 반환(API-RS-04) |
 | UNREADABLE_FILE | 422 | 손상·확장자 불일치로 수락 불가 |
 | UPLOAD_BLOCKED | 422 | 첨부1 파일 검증에서 차단 오류 발견. `error.details`에 위치별 사유를 반환(API-UP-03, FN-UP-05) |
@@ -758,14 +758,14 @@ OAuth state와 반환 경로를 검증한다(CELL-133·217, PR #500).
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `parse_run` | ParseRun | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT이며 error.details[0].reason은 CYCLE_CLOSED다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
+첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT이며 error.details[0].reason은 CYCLE_CLOSED다. 미개시 회차는 409 CONFLICT이며 reason은 CYCLE_NOT_OPENED다(12/3). 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
 워크플로 가드레일(12/3 PM). 첨부1 월별 회신(`cycle_target_id` 지정)에 아래를 적용한다. 회차 없는 기준선 업로드와 첨부2·3에는 적용하지 않는다.
 
 - 회차 월 = 파일 실적 경계 월(D-18): 답안지 머리글에서 읽은 실적 마지막 월과 지정한 `document_version_actual_through_month`가 모두 회차 월(연·월)과 같아야 한다. 다르거나 머리글을 읽지 못하면 원본 저장·적재 전에 422 `UPLOAD_BLOCKED`(`error.details[].issue_type`은 `BOUNDARY_MISMATCH` 또는 `BOUNDARY_UNKNOWN`, `sheet`는 답안지 시트)다(PR #721).
 - 확정값 보호(D-15, FR-M2-18): 현재 반영 승인본과 비교해 확정 계획은 모든 달, 마감 실적(전년 실적 포함)은 회차 월보다 앞선 달의 값이 다르거나 추정으로 바뀌면 422 `UPLOAD_BLOCKED`(`CONFIRMED_VALUE_CHANGED`, 최대 100건)이며 파일·버전을 남기지 않는다(PR #716). 회차 월 이후 달의 변동은 갭 계산 때 확인 필요(`CONFIRMED_VALUE_CHANGED`·`BOUNDARY_MISMATCH`)로 남긴다(PR #714).
 - 기승인 보호: 같은 제출 대상에 승인된 버전이 있으면 409 `CONFLICT`("이미 승인된 제출 대상입니다…"). 승인을 철회하면 다시 올릴 수 있고 철회된 버전은 대체된다(PR #717).
-- 회차 순서(D-14): 같은 계획 연도에 앞선 달 회차가 열려 있으면 409 `CONFLICT`("앞선 YYYY-MM 회차가 아직 마감되지 않았습니다. 먼저 마감해 주세요.")(PR #721).
+- 회차 순서(D-14): 같은 계획 연도의 앞선 달 회차가 열려 있고 그 달에서 이 원장의 제출이 승인되지 않았으면 409 `CONFLICT`("앞선 YYYY-MM 회차에서 이 조직 제출이 아직 승인되지 않았습니다. 그 달을 먼저 승인해 주세요.")다. 지난 달을 철회한 조직만 보류되고 다른 조직은 이번 달에 올릴 수 있다(PR #721, #727에서 전원 보류 → 조직별 보류).
 
 상태 변화: 확장자·손상 검사와 파일 해석 후 원본을 보관하고 적재한다. 기본 BE 설정에서 파일과 전체 multipart 요청의 한도는 각각 20 MiB다. BE에서 한도를 초과하면 400 `INVALID_REQUEST`를 반환한다(CELL-148·166). file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 직전 달 마감 회차의 최종 유효 승인 사건을 분리 저장한다. 해당 사건이 없으면 비교 기준은 null이며, 기준은 업로드 이후 불변이다. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리, 1.4). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에 적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
@@ -2126,7 +2126,7 @@ UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, SELF_REVIEW_FORBIDDEN(11/9, 요청자=업로더), NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-검토 큐에 있는 검토 대기 버전만 승인한다. 갭 비교 후 기준 초과 갭 0건인 월별 파일과 회차 없는 연초 기준선은 소명·검토 요청 없이 승인할 수 있다. 소명 전, 갭 계산 전, 반려 상태를 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다. 같은 계획 연도에 앞선 달 회차가 열려 있으면(예: 지난 달 승인을 철회해 다시 연 동안) 409 `CONFLICT`로 승인을 보류한다(12/3 PM, D-14, PR #721).
+검토 큐에 있는 검토 대기 버전만 승인한다. 갭 비교 후 기준 초과 갭 0건인 월별 파일과 회차 없는 연초 기준선은 소명·검토 요청 없이 승인할 수 있다. 소명 전, 갭 계산 전, 반려 상태를 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다. 같은 계획 연도의 앞선 달 회차에서 이 원장의 제출이 승인되지 않았으면(예: 지난 달 승인을 철회해 다시 연 조직) 409 `CONFLICT`("앞선 YYYY-MM 회차에서 이 조직 제출이 아직 승인되지 않았습니다. 그 달을 먼저 승인해 주세요.")로 승인을 보류한다. 다른 조직은 보류되지 않는다(12/3 PM, D-14, PR #721·#727). 미개시 회차에 귀속된 버전의 승인·반려는 409 `CONFLICT`(`CYCLE_NOT_OPENED`)다. 회차 없는 계획 기준선을 승인해 그해 첨부1 원장의 기준선이 모두 승인되면 같은 트랜잭션에서 미개시 1월 회차를 열고(제출 대상 생성, 감사 기록 `CYCLE_OPENED`) 동시에 승인해도 한 번만 연다(PR #727).
 
 예시 JSON(합성):
 
@@ -3152,7 +3152,7 @@ Q-T4·Q-C10 닫힘(11/9): 전사 총액을 월별로 둠(계정별 아님), 경�
 }
 ```
 
-조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 준비하고 처음에는 2026-09만 연다(CELL-137). 재실행은 기존 회차 상태를 보존한다. 회차 생성은 TBD(D-14)다. 경영기획은 API-SY-05·06으로 회차를 마감하거나 다시 연다. 닫힌 회차에는 업로드할 수 없고 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).
+조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 모두 미개시(`NOT_OPENED`)로 준비한다(CELL-137, 12/3 PR #727. 이전에는 2026-09만 열었다). 재실행은 기존 회차 상태를 보존한다. 1월 회차는 그해 첨부1 원장의 계획 기준선이 모두 승인되면(API-RV-02), 다음 달 회차는 앞 달을 마감하면(API-SY-05) 자동으로 열린다. 그 밖의 회차 생성은 TBD(D-14)다. 경영기획은 API-SY-05·06으로 회차를 마감하거나 다시 연다. 닫힌 회차와 미개시 회차에는 업로드할 수 없고 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).
 
 ### API-SY-02 제출 대상·소명 요청·반영본·알림 현황
 
@@ -3657,7 +3657,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `collection_cycle_collection_month` | string | 예 | 수집 월 · API는 YYYY-MM, ERD date와 변환 | collection_cycles.collection_cycle_collection_month |
 | `gap_policy_id` | string | 예 | 고정 적용 정책 / gap_policies PK · bigint를 정밀도 손실 없이 문자열 전송 | collection_cycles.gap_policy_id |
 | `collection_cycle_due_at` | string/null | 예 | 소명 제출 마감 / NULL · ISO 8601 시간대 포함 | collection_cycles.collection_cycle_due_at |
-| `collection_cycle_status` | string | 예 | OPEN 또는 CLOSED(V4 CHECK). CLOSED면 쓰기가 막힌다(API-SY-05) | collection_cycles.collection_cycle_status |
+| `collection_cycle_status` | string | 예 | NOT_OPENED(아직 열지 않은 달)·OPEN·CLOSED(V7 CHECK, 12/3). CLOSED면 쓰기가 막히고(API-SY-05) NOT_OPENED면 쓰기·마감·재개가 막힌다 | collection_cycles.collection_cycle_status |
 | `collection_cycle_closed_at` | string/null | 예 | 마감 시각. CLOSED일 때만 있다(V4 제약) · ISO 8601 시간대 포함 | collection_cycles.collection_cycle_closed_at |
 | `closed_by_app_user_id` | string/null | 예 | 마감한 경영기획. 시드·예전 데이터로 마감된 회차는 null일 수 있다 · bigint를 정밀도 손실 없이 문자열 전송 | collection_cycles.closed_by_app_user_id |
 | `collection_cycle_updated_at` | string | 예 | 최종 수정 시각 · ISO 8601 시간대 포함 | collection_cycles.collection_cycle_updated_at |
@@ -4645,15 +4645,15 @@ PingPong Agent를 12/4 캠퍼스 EKS에 실사용 수준으로 배포하기 위�
 
 | API ID | 메서드 | 경로 | 하는 일 | 인증 |
 | --- | --- | --- | --- | --- |
-| API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감. 본문 `collection_cycle_row_version`·`reason`(1~500자). 이미 마감·row_version 불일치 409. 12/3: 승인되지 않은 제출 대상이 있거나 앞선 달 회차가 열려 있으면 409. 마감하면 같은 트랜잭션에서 다음 달 회차(OPEN, 최신 갭 기준, 다음 달 10일 18:00 KST 마감)와 그해 첨부1 원장 제출 대상을 만들고 `CYCLE_OPENED`를 감사에 남긴다. 12월이거나 다음 달 회차가 이미 있으면 만들지 않는다 | 경영기획 사람 로그인만. 서비스 키 403 |
-| API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개. 마감 시각·마감자를 비움. 12/3: 같은 연도 뒤 달에 마감 회차가 있으면 409(가장 최근 마감 회차만 수동 재개, 지난 달은 API-RV-04 철회로 연다) | 같음 |
+| API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감. 본문 `collection_cycle_row_version`·`reason`(1~500자). 이미 마감·row_version 불일치 409. 12/3: 미개시 회차, 승인되지 않은 제출 대상이 있거나 앞선 달 회차가 열려 있으면 409. 마감하면 같은 트랜잭션에서 다음 달 회차가 미개시면 OPEN으로 바꾸고, 없으면 만든다(최신 갭 기준, 다음 달 10일 18:00 KST 마감). 그해 첨부1 원장 제출 대상을 만들고 `CYCLE_OPENED`를 감사에 남긴다. 12월이거나 다음 달이 이미 열렸거나 마감됐으면 건드리지 않는다 | 경영기획 사람 로그인만. 서비스 키 403 |
+| API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개. 마감 시각·마감자를 비움. 12/3: 마감 회차가 아니면(열림·미개시) 409 "마감된 회차만 다시 열 수 있습니다.", 같은 연도 뒤 달에 마감 회차가 있으면 409(가장 최근 마감 회차만 수동 재개, PM 확정. 지난 달은 API-RV-04 철회로 연다) | 같음 |
 | API-AX-07 | POST | `/agent-runs` | 실행 요청 만들기(201, PENDING) | 사람 로그인만 |
 | API-AX-08 | GET | `/agent-runs?status=&cursor=&page_size=` | 내 요청 목록(최신 순) | 사람 로그인만 |
 | API-AX-09 | GET | `/agent-runs/{agent_run_id}` | 상태·결과(FE 2초 간격). 남의 것은 404 | 요청자 본인만 |
 | API-AX-10 | GET | `/agent-runs/queue?limit=` | PENDING과 잠근 지 5분 넘은 RUNNING을 RUNNING으로 잠그며 가져감(SKIP LOCKED, 시도 +1) | 실행 전용 서비스 키만(X-On-Behalf-Of 없음) |
 | API-AX-11 | POST | `/agent-runs/{agent_run_id}/result` | 큐의 attempt_count와 SUCCEEDED·FAILED 결과 기록. RUNNING이 아니거나 시도 번호가 다르면 409 | 같음 |
 
-- **마감 회차 쓰기 차단**: 업로드(그 회차 제출 대상), 소명 작성·수정·정리본, 검토 요청, 승인·반려(그 회차 제출 대상에 귀속된 버전), 조정 저장, 갭 기준 개정, Ping 설정 변경, Ping 수동 발송은 409 CONFLICT, message "마감된 회차입니다", `error.details[0].reason="CYCLE_CLOSED"`. 업로드의 닫힌 회차는 400에서 409로 바뀌었다(CELL-143 대체). 읽기(조회·집계·내보내기)는 그대로다. 리마인드는 마감 회차를 건너뛴다. API-RV-04의 현재 승인 철회가 수락되면 예외로 같은 트랜잭션에서 회차를 재개한다(12/2 PM, PR #667).
+- **마감 회차 쓰기 차단**: 업로드(그 회차 제출 대상), 소명 작성·수정·정리본, 검토 요청, 승인·반려(그 회차 제출 대상에 귀속된 버전), 조정 저장, 갭 기준 개정, Ping 설정 변경, Ping 수동 발송은 409 CONFLICT, message "마감된 회차입니다", `error.details[0].reason="CYCLE_CLOSED"`. 업로드의 닫힌 회차는 400에서 409로 바뀌었다(CELL-143 대체). 읽기(조회·집계·내보내기)는 그대로다. 리마인드는 마감 회차를 건너뛴다. API-RV-04의 현재 승인 철회가 수락되면 예외로 같은 트랜잭션에서 회차를 재개한다(12/2 PM, PR #667). 미개시 회차(`NOT_OPENED`)도 같은 쓰기를 409 CONFLICT, message "아직 열리지 않은 회차입니다", `error.details[0].reason="CYCLE_NOT_OPENED"`로 막는다(12/3, PR #727).
 - **집계 확정 재검증**: 제안 확정 시 회차 행을 잠그고 차단 원장을 다시 확인한다. 차단 원장이 있으면 제안은 FAILED(`result.error=CONFLICT`)가 되며 회차는 열린 채로 남는다.
 - **마감 기록**: `collection_cycle_closed_at`·`closed_by_app_user_id`(Cycle). 감사 기록 `CYCLE_CLOSED`·`CYCLE_REOPENED`(target `COLLECTION_CYCLE`), 상세(`audit_event_redacted_detail.reason`)에 사유.
 - **실행 요청 종류**: `DRAFT_REASON`·`REVISE_REASON`(버전 필수, 그 조직 활성 PRIMARY·BACKUP), `REVIEW_REASONS`(버전 필수, 경영기획), `REVIEW_AGGREGATE`(회차 필수, 경영기획), `ASK`(대상 선택). 마감 회차 대상이면 ASK를 빼고 409. `parent_agent_run_id`는 같은 요청자의 이전 실행만(아니면 404).

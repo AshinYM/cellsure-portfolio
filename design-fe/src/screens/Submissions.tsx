@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
+import type { Cycle } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Dialog, Empty, Guide, Page, useAction, useToast } from '../components/ui'
 import { StackBar, Stat, Stats, type Segment } from '../components/viz'
-import { label, WORKFLOW } from '../domain/codes'
+import { CYCLE_STATUS, label, WORKFLOW } from '../domain/codes'
 import { formatDate, formatMonthLong } from '../domain/format'
 import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
 import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
@@ -269,6 +270,7 @@ export function Submissions() {
               {rows.some((row) => row.comparisonUnavailable) && (
                 <Banner tone="info">일부 제출의 갭 비교 상태를 확인하지 못했습니다. 새로 고쳐 다시 확인해 주세요.</Banner>
               )}
+              {isPlanning && cycle.collection_cycle_status === CYCLE_STATUS.OPEN && <CycleClosing cycle={cycle} rows={rows} onClosed={() => { state.reload(); session.reload() }} />}
               <Summary rows={rows} isPlanning={isPlanning} />
               <Filters rows={rows} filter={filter} onChange={setFilter} isPlanning={isPlanning} />
               {filter.status === MINE && !rows.some((row) => needsMe(row, isPlanning)) ? (
@@ -297,6 +299,40 @@ export function Submissions() {
       )}
     </Page>
   )
+}
+
+/** API-SY-05. 필터 전 전체 제출을 확인하고 성공 후 세션 회차도 다시 읽는다. */
+function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; onClosed: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const action = useAction()
+  const pending = useRef(false)
+  const notify = useToast()
+  const ready = rows.length > 0 && rows.every((row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED)
+  const close = () => { if (!pending.current) setOpen(false) }
+  const confirm = () => {
+    if (!ready || !reason.trim() || pending.current) return
+    pending.current = true
+    void action.run(async () => {
+      try {
+        await api.closeCycle(cycle.collection_cycle_id, { collection_cycle_row_version: cycle.collection_cycle_row_version, reason: reason.trim() })
+        notify('회차를 마감했습니다.')
+        setOpen(false)
+        onClosed()
+      } finally { pending.current = false }
+    })
+  }
+  return <div className="row-actions">
+    <button type="button" className="btn" disabled={!ready} onClick={() => { action.clear(); setReason(''); setOpen(true) }}>회차 마감</button>
+    {!ready && <span className="hint">모든 제출 대상의 승인이 완료되면 회차를 마감할 수 있습니다.</span>}
+    {open && <Dialog title="회차를 마감할까요?" onClose={close} closeDisabled={action.busy} actions={
+      <button type="button" className="btn primary" disabled={action.busy || !ready || !reason.trim() || reason.length > 500 || !!action.error} onClick={confirm}>{action.busy ? '마감하는 중…' : '마감 확정'}</button>
+    }>
+      <p>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차를 마감합니다. 12월 이전이면 다음 달 회차가 열립니다.</p>
+      <label>마감 사유<textarea value={reason} maxLength={500} disabled={action.busy} onChange={(event) => setReason(event.target.value)} /></label>
+      {action.error && <><p className="form-error" role="alert">{action.error}</p><button type="button" className="btn" onClick={onClosed}>최신 현황 확인</button></>}
+    </Dialog>}
+  </div>
 }
 
 const STACK_TONE: Record<string, Segment['tone']> = { '승인': 'approved', [QUEUE_FILTER]: 'pending', [REASON_FILTER]: 'muted', '반려': 'rejected' }
