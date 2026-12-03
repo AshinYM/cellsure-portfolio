@@ -6,8 +6,6 @@ import { Dialog } from '../components/ui'
 import { formatDateTime } from '../domain/format'
 import { useSession } from './session'
 
-/** 이 세션에서 모달을 이미 보였는지. 테스트 기본 비활성 플래그와 호환을 유지한다. */
-export const INBOX_PROMPTED_KEY = 'cellsure.inbox.prompted'
 /** 사용자별로 모달에서 이미 알린 알림 ID 목록. 같은 알림은 중복해서 띄우지 않는다. */
 export const INBOX_SEEN_IDS_KEY = 'cellsure.inbox.seen_ids'
 /** 모달에 보이는 최대 건수. 나머지는 알림함에서 본다 */
@@ -23,14 +21,6 @@ function readSeenMap(): SeenMap | null {
     return parsed && typeof parsed === 'object' ? (parsed as SeenMap) : {}
   } catch {
     return {}
-  }
-}
-
-function isGloballySuppressed(): boolean {
-  try {
-    return sessionStorage.getItem(INBOX_PROMPTED_KEY) === '1' && sessionStorage.getItem(INBOX_SEEN_IDS_KEY) === null
-  } catch {
-    return false
   }
 }
 
@@ -50,7 +40,6 @@ function markSeen(userId: string, items: InboxItem[]): void {
     const current = readSeenMap() ?? {}
     const nextIds = [...new Set([...(current[userId] ?? []), ...items.map((item) => item.notification_id)])]
     sessionStorage.setItem(INBOX_SEEN_IDS_KEY, JSON.stringify({ ...current, [userId]: nextIds }))
-    sessionStorage.setItem(INBOX_PROMPTED_KEY, '1')
   } catch {
     // 저장이 막힌 브라우저에서는 새로 고칠 때 다시 뜰 수 있다.
   }
@@ -63,7 +52,6 @@ export function InboxPrompt() {
   const [unread, setUnread] = useState<InboxItem[]>([])
   const navigate = useNavigate()
   useEffect(() => {
-    if (isGloballySuppressed()) return
     let alive = true
     api.inbox({ unreadOnly: true }).then(
       (items) => {
