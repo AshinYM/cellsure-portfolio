@@ -15,7 +15,7 @@ import { Icon, ICON_COMPONENTS, type IconName } from '../components/Icon'
 import { label } from '../domain/codes'
 import { useTheme, type Theme } from './hooks'
 import { InboxPrompt } from './InboxPrompt'
-import { NAV, navGroupOf, type NavGroup } from './nav'
+import { NAV, type NavGroup } from './nav'
 import { hasOnboarded, ONBOARDED_KEY, Welcome } from '../screens/Welcome'
 import { LogoutButton, useSession } from './session'
 
@@ -88,14 +88,14 @@ function Navigation({ groups, pathname, unreadCount, footer }: { groups: NavGrou
   )
 }
 
-/** 상단 띠의 화면 묶음 탭. 역할이 볼 수 있는 묶음만, 누르면 그 묶음의 첫 화면으로 간다. */
-function GroupTabs({ groups, pathname }: { groups: NavGroup[]; pathname: string }) {
-  const current = navGroupOf(pathname)
+/** 상단 띠의 관리 메뉴(설정·사용자 관리). 사이드바에는 두지 않는다. */
+function BandMenu({ items, pathname }: { items: NavGroup['items']; pathname: string }) {
+  if (items.length === 0) return null
   return (
-    <nav className="group-tabs" aria-label="화면 묶음">
-      {groups.map((navGroup) => (
-        <Link key={navGroup.title} to={navGroup.items[0].to} className="group-tab" aria-current={navGroup.title === current?.title ? 'true' : undefined}>
-          {navGroup.title}
+    <nav className="band-menu" aria-label="관리 메뉴">
+      {items.map((item) => (
+        <Link key={item.to} to={item.to} className="band-link" aria-current={isCurrent(pathname, item.to) ? 'page' : undefined}>
+          <Icon name={item.icon} size={15} />{item.name}
         </Link>
       ))}
     </nav>
@@ -142,7 +142,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const unreadCount = useUnreadInboxCount(pathname)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   useEffect(() => setMobileNavOpen(false), [pathname])
-  const groups = NAV.filter((navGroup) => isPlanning || !navGroup.planningOnly)
+  const visible = NAV.filter((navGroup) => isPlanning || !navGroup.planningOnly)
+  const groups = visible.filter((navGroup) => !navGroup.band)
+  const bandItems = visible.filter((navGroup) => navGroup.band).flatMap((navGroup) => navGroup.items)
   const navigate = useNavigate()
   const [showGuide, setShowGuide] = useState(() => !hasOnboarded())
   function closeGuide() {
@@ -158,9 +160,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const topNav = (
     <TopNav
       label="상단 바"
-      centerContent={<GroupTabs groups={groups} pathname={pathname} />}
       endContent={
         <div className="bar-end">
+          <BandMenu items={bandItems} pathname={pathname} />
           <button type="button" className="btn quiet guide-trigger" onClick={(event) => { event.currentTarget.focus(); setShowGuide(true) }}><Icon name="guide" size={16} />사용 안내</button>
           <ThemeSwitch theme={theme} setTheme={setTheme} />
         </div>

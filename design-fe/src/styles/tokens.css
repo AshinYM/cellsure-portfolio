@@ -57,10 +57,8 @@
   --cellsure-color-background-sidebar: light-dark(#eef1ee, #0f1311);
   /* 상단 띠(대시보드 개편 12/3): 로그인 화면의 진한 녹색과 같은 계열 */
   --cellsure-color-band: light-dark(#1f4d38, #12291f);
-  --cellsure-color-band-line: light-dark(#ffffff0d, #ffffff08);
   --cellsure-color-band-tab: light-dark(#ffffff, #1d3a2c);
   --cellsure-color-band-tab-text: light-dark(#2c5d3b, #b6ddc1);
-  --cellsure-color-band-tab-current: light-dark(#3a8a57, #3f8f5c);
   --cellsure-color-background-subtle: light-dark(#f4f6f4, #1b211e);
   --cellsure-font-size-sm: 12px;
   --cellsure-font-size-base: 14px;
