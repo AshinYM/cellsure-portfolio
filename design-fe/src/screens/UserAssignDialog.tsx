@@ -1,31 +1,42 @@
 import { useState } from 'react'
 import { api } from '../api/endpoints'
-import type { Identity, Organization, User } from '../api/schema'
+import type { Identity, Organization, RoleAssignment, User } from '../api/schema'
 import { useSession } from '../app/session'
 import { Dialog, useAction, useToast } from '../components/ui'
 import { label, RESPONSIBILITY, ROLE } from '../domain/codes'
-
-type Draft = { organizationId: string; responsibility: string; active: boolean; rowVersion?: number }
+import { organizationAssignees } from '../domain/userAssignments'
+import type { PrimaryReplacementResult } from '../api/userAssignments'
+import { PrimaryReplacementDialog } from './PrimaryReplacementDialog'
 
 const ROLES = [
   { value: ROLE.PLANNING, hint: '전체 조직의 자료를 봅니다.' },
   { value: ROLE.ORG, hint: '담당 조직의 자료만 봅니다.' },
 ]
-const PLANNER_NOTE = '경영기획 정·부는 표시용이며 저장되지 않습니다(동결 뒤 저장 지원)'
-/** 12/1 PM 결정: 정은 조직마다 필수이고 바꿀 때까지 이어 맡는다. 부는 권한을 더 주는 자리라 필수가 아니다(서버가 정 0명 변경을 409로 막는다). */
-const RESPONSIBILITY_RULE = '정은 조직마다 꼭 한 명 이상 있어야 합니다. 바꿀 때는 새 정을 먼저 지정한 뒤 기존 정을 해제합니다. 부는 없어도 됩니다.'
+const RESPONSIBILITY_RULE = '조직마다 책임 정·부는 각각 한 명까지 지정합니다. 정은 필수이며 부는 비워 둘 수 있습니다.'
 const RESPONSIBILITY_SHORT: Record<string, string> = { [RESPONSIBILITY.PRIMARY]: '정', [RESPONSIBILITY.BACKUP]: '부' }
 
-const draftsOf = (identity: Identity): Draft[] => identity.memberships.map((m) => ({
-  organizationId: m.organization_id, responsibility: m.organization_member_responsibility, active: m.organization_member_active, rowVersion: m.organization_member_row_version,
-}))
+function slotOwners(users: Identity[], organizationId: string, targetId: string): Map<string, string> {
+  const owners = new Map<string, string>()
+  for (const responsibility of Object.values(RESPONSIBILITY)) {
+    const names = organizationAssignees(users, organizationId, responsibility)
+      .filter(({ user }) => user.app_user_id !== targetId).map(({ user }) => user.app_user_display_name)
+    if (names.length) owners.set(responsibility, names.join(', '))
+  }
+  return owners
+}
 
-/** 담당 조직 선택 해제. 해제한 배정은 지우지 않고 비활성으로 보낸다(API-AUTH-05). */
-function toggleOrg(drafts: Draft[], organizationId: string): Draft[] {
-  const found = drafts.find((d) => d.organizationId === organizationId)
-  if (!found) return [...drafts, { organizationId, responsibility: RESPONSIBILITY.PRIMARY, active: true }]
-  if (found.active && found.rowVersion == null) return drafts.filter((d) => d !== found)
-  return drafts.map((d) => (d === found ? { ...d, active: !d.active } : d))
+/** 기존 배정은 명시적으로 해제하고, 유지되는 배정은 전송하지 않는다(API-AUTH-05). */
+function assignmentChanges(identity: Identity, organizationId: string, responsibility: string): RoleAssignment[] {
+  const changes: RoleAssignment[] = identity.memberships.filter((m) => m.organization_member_active && m.organization_id !== organizationId).map((m) => ({
+    organization_id: m.organization_id, organization_member_responsibility: m.organization_member_responsibility,
+    organization_member_active: false, organization_member_row_version: m.organization_member_row_version,
+  }))
+  const existing = identity.memberships.find((m) => m.organization_id === organizationId)
+  if (organizationId && responsibility && (!existing?.organization_member_active || existing.organization_member_responsibility !== responsibility)) {
+    changes.push({ organization_id: organizationId, organization_member_responsibility: responsibility,
+      organization_member_active: true, organization_member_row_version: existing?.organization_member_row_version })
+  }
+  return changes
 }
 
 function RoleChoices({ role, onChange }: { role: string; onChange: (role: string) => void }) {
@@ -41,47 +52,44 @@ function RoleChoices({ role, onChange }: { role: string; onChange: (role: string
   )
 }
 
-function ResponsibilityChoices({ name, group, value, onChange }: {
-  name: string; group: string; value: string; onChange: (responsibility: string) => void
+function ResponsibilityChoices({ organization, owners, value, onChange }: {
+  organization: Organization; owners: Map<string, string>; value: string; onChange: (responsibility: string) => void
 }) {
   return (
-    <div className="assign-responsibility" role="radiogroup" aria-label={group}>
-      {Object.values(RESPONSIBILITY).map((option) => (
-        <label key={option} className="assign-cell">
-          <input type="radio" name={name} aria-label={RESPONSIBILITY_SHORT[option]} checked={value === option} onChange={() => onChange(option)} />
-          <span>{RESPONSIBILITY_SHORT[option]}</span>
-        </label>
-      ))}
+    <div className="assign-grid cols-2" role="radiogroup" aria-label={`${organization.organization_name} 책임 구분`}>
+      {Object.values(RESPONSIBILITY).map((option) => {
+        const occupied = owners.has(option)
+        return (
+          <label key={option} className="assign-cell">
+            <input type="radio" name="responsibility" aria-label={RESPONSIBILITY_SHORT[option]} aria-describedby={`assign-slot-${option}`} checked={value === option && !occupied} disabled={occupied} onChange={() => onChange(option)} />
+            <span><b>{label(option)}</b><small id={`assign-slot-${option}`}>{occupied ? `${owners.get(option)} 지정됨` : '지정 가능'}</small></span>
+          </label>
+        )
+      })}
     </div>
   )
 }
 
-function OrganizationChoices({ organizations, drafts, isPlanner, onToggle, onPatch }: {
-  organizations: Organization[]; drafts: Draft[]; isPlanner: boolean
-  onToggle: (organizationId: string) => void; onPatch: (organizationId: string, responsibility: string) => void
+function OrganizationChoices({ organizations, selectedId, onChange }: {
+  organizations: Organization[]; selectedId: string | null; onChange: (organizationId: string) => void
 }) {
   return (
-    <>
-      <p className="hint">기존 담당 조직의 선택을 해제하면 저장할 때 담당에서 빠집니다.</p>
-      <div className="assign-grid" role="group" aria-label="담당 조직">
-        {organizations.map((org) => {
-          const draft = drafts.find((item) => item.organizationId === org.organization_id)
-          return (
-            <div key={org.organization_id} className="assign-org-row">
-              <label className="assign-cell">
-                <input type="checkbox" checked={draft?.active ?? false} onChange={() => onToggle(org.organization_id)} />
-                <b>{org.organization_name}</b>
-              </label>
-              {!isPlanner && draft?.active && (
-                <ResponsibilityChoices name={`resp-${org.organization_id}`} group={`${org.organization_name} 책임 구분`}
-                  value={draft.responsibility} onChange={(value) => onPatch(org.organization_id, value)} />
-              )}
-            </div>
-          )
-        })}
+    <section>
+      <h3 className="assign-heading">담당 조직</h3>
+      <p className="hint">{selectedId === null ? '기존 배정이 여러 개입니다. 유지할 조직 하나를 고르거나 모두 해제하세요.' : '담당 조직은 한 곳만 지정할 수 있습니다.'}</p>
+      <div className="assign-grid" role="radiogroup" aria-label="담당 조직">
+        {organizations.map((org) => (
+          <label key={org.organization_id} className="assign-cell">
+            <input type="radio" name="organization" checked={selectedId === org.organization_id} onChange={() => onChange(org.organization_id)} />
+            <b>{org.organization_name}</b>
+          </label>
+        ))}
+        <label className="assign-cell">
+          <input type="radio" name="organization" aria-label="미지정" aria-describedby="assign-no-org" checked={selectedId === ''} onChange={() => onChange('')} />
+          <span><b>미지정</b><small id="assign-no-org">기존 담당 조직을 해제합니다.</small></span>
+        </label>
       </div>
-      {!isPlanner && <p className="hint">{RESPONSIBILITY_RULE}</p>}
-    </>
+    </section>
   )
 }
 
@@ -113,67 +121,81 @@ function UserDeletion({ user, onDeleted }: { user: User; onDeleted: () => void }
 }
 
 /** 사용자 권한 지정(UI-02, API-AUTH-05). 역할과 담당 조직 변경을 한 요청으로 저장한다. */
-export function UserAssignDialog({ identity, reload, onClose, onDeleted }: { identity: Identity; reload: () => void; onClose: () => void; onDeleted: () => void }) {
+export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, onReplaced }: {
+  identity: Identity; users: Identity[]; reload: () => void; onClose: () => void; onDeleted: () => void
+  onReplaced: (result: PrimaryReplacementResult) => void
+}) {
   const { user } = identity
   const session = useSession()
+  const active = identity.memberships.filter((m) => m.organization_member_active)
+  const initialOrg = active.length > 1 ? null : active[0]?.organization_id ?? ''
   const [role, setRole] = useState<string>(user.app_user_role)
-  const [drafts, setDrafts] = useState<Draft[]>(() => draftsOf(identity))
-  const [plannerResponsibility, setPlannerResponsibility] = useState<string>(RESPONSIBILITY.PRIMARY)
+  const [memberOrg, setMemberOrg] = useState(initialOrg)
+  const [plannerOrg, setPlannerOrg] = useState(initialOrg)
+  const [responsibility, setResponsibility] = useState(initialOrg ? active[0].organization_member_responsibility : '')
+  const [latestUsers, setLatestUsers] = useState<Identity[] | null>(null)
+  const [replacing, setReplacing] = useState(false)
   const save = useAction()
   const notify = useToast()
-
   const isPlanner = role === ROLE.PLANNING
   const organizations = isPlanner ? identity.organizations : session.organizations
-  const savedDrafts = draftsOf(identity)
-  const savedByOrganization = new Map(savedDrafts.map((d) => [d.organizationId, d]))
-  // 경영기획 역할에서는 기존 배정의 해제만 편집한다. 조직 담당자 단계에서 고른 신규 조직이나 정·부는 적용하지 않는다.
-  const roleDrafts = isPlanner ? savedDrafts.filter((d) => d.active).map((saved) => ({
-    ...saved,
-    active: drafts.some((d) => d.organizationId === saved.organizationId && d.active),
-  })) : drafts
-  const changes = roleDrafts.filter((d) => {
-    const saved = savedByOrganization.get(d.organizationId)
-    return !saved || saved.active !== d.active || saved.responsibility !== d.responsibility
-  })
-
-  const roleChosen = ROLES.some((option) => option.value === role)
-
-  const submit = () => void save.run(async () => {
-    await api.assignUser(user.app_user_id, {
-      app_user_role: role, app_user_row_version: user.app_user_row_version,
-      memberships: changes.map((d) => ({ organization_id: d.organizationId, organization_member_responsibility: d.responsibility, organization_member_active: d.active, organization_member_row_version: d.rowVersion })),
+  const organizationId = isPlanner ? plannerOrg : memberOrg
+  const org = organizations.find((o) => o.organization_id === organizationId)
+  const owners = role === ROLE.ORG && org ? slotOwners(latestUsers ?? users, org.organization_id, user.app_user_id) : new Map<string, string>()
+  const primaries = org ? organizationAssignees(latestUsers ?? users, org.organization_id, RESPONSIBILITY.PRIMARY) : []
+  const roleChosen = isPlanner || role === ROLE.ORG
+  const needsSlot = role === ROLE.ORG && Boolean(organizationId)
+  const canSave = roleChosen && organizationId !== null && (!needsSlot || (org && Object.hasOwn(RESPONSIBILITY_SHORT, responsibility) && !owners.has(responsibility)))
+  const selectOrganization = (id: string) => {
+    save.clear()
+    if (isPlanner) return setPlannerOrg(id)
+    setMemberOrg(id)
+    setResponsibility(active.find((m) => m.organization_id === id)?.organization_member_responsibility ?? '')
+  }
+  const submit = () => {
+    if (!canSave || organizationId === null || save.busy) return
+    void save.run(async () => {
+      if (needsSlot) {
+        const fresh = await api.users()
+        const currentOwners = slotOwners(fresh, organizationId, user.app_user_id)
+        if (currentOwners.has(responsibility)) {
+          setLatestUsers(fresh)
+          throw new Error(`${label(responsibility)} 자리에 ${currentOwners.get(responsibility)}님이 이미 지정되어 있습니다.`)
+        }
+      }
+      await api.assignUser(user.app_user_id, { app_user_role: role, app_user_row_version: user.app_user_row_version,
+        memberships: assignmentChanges(identity, organizationId, isPlanner ? '' : responsibility) })
+      notify(`${user.app_user_display_name}의 역할과 담당 조직을 저장했습니다.`)
+      if (user.app_user_id !== session.identity.user.app_user_id || isPlanner) reload()
+      session.reload()
+      onClose()
     })
-    notify(`${user.app_user_display_name}의 역할과 담당 조직을 저장했습니다.`)
-    if (role === ROLE.PLANNING) notify(`경영기획 ${label(plannerResponsibility)}은 표시용이라 저장하지 않았습니다.`)
-    if (!(user.app_user_id === session.identity.user.app_user_id && role !== ROLE.PLANNING)) reload()
-    session.reload()
-    onClose()
-  })
-  const patchResponsibility = (organizationId: string, responsibility: string) => setDrafts((current) => current.map((d) => (d.organizationId === organizationId ? { ...d, responsibility } : d)))
-
-  const actions = <button type="button" className="btn primary" disabled={save.busy || !roleChosen} onClick={submit}>
+  }
+  const actions = <button type="button" className="btn primary" disabled={save.busy || !canSave} onClick={submit}>
     {save.busy ? '저장하는 중…' : '저장'}
   </button>
+
+  if (replacing && org) return <PrimaryReplacementDialog organization={org} targetId={user.app_user_id}
+    onCancel={() => { setReplacing(false); reload(); session.reload() }}
+    onSaved={(result) => { notify(`${org.organization_name}의 책임 정을 ${result.primary.user.app_user_display_name}님으로 교체했습니다.`); onReplaced(result); session.reload() }} />
 
   return (
     <Dialog title={`${user.app_user_display_name} 권한 지정`} onClose={onClose} actions={actions} className="assign-dialog">
       <fieldset className="assign-form" disabled={save.busy}>
         <section>
           <h3 className="assign-heading">역할</h3>
-          <RoleChoices role={role} onChange={setRole} />
+          <RoleChoices role={role} onChange={(value) => { setRole(value); save.clear() }} />
         </section>
-        {(role === ROLE.ORG || (isPlanner && organizations.length > 0)) && (
-          <section>
-            <h3 className="assign-heading">담당 조직</h3>
-            <OrganizationChoices organizations={organizations} drafts={roleDrafts} isPlanner={isPlanner}
-              onToggle={(organizationId) => setDrafts((current) => toggleOrg(current, organizationId))} onPatch={patchResponsibility} />
-          </section>
+        {roleChosen && organizations.length > 0 && (
+          <OrganizationChoices organizations={organizations} selectedId={organizationId} onChange={selectOrganization} />
         )}
-        {isPlanner && (
+        {needsSlot && org && (
           <section>
-            <h3 className="assign-heading">경영기획 정·부</h3>
-            <p className="hint">{PLANNER_NOTE}</p>
-            <ResponsibilityChoices name="planner-resp" group="경영기획 책임 구분" value={plannerResponsibility} onChange={setPlannerResponsibility} />
+            <h3 className="assign-heading">책임 구분</h3>
+            <p className="hint">{RESPONSIBILITY_RULE}</p>
+            <ResponsibilityChoices organization={org} owners={owners} value={responsibility} onChange={(value) => { setResponsibility(value); save.clear() }} />
+            {primaries.length > 1 ? <p className="form-error" role="alert">책임 정이 여러 명입니다. 기존 중복 배정을 먼저 정리해 주세요.</p>
+              : primaries.length === 1 && primaries[0].user.app_user_id !== user.app_user_id && <button type="button" className="btn" onClick={() => setReplacing(true)}>책임 정 교체</button>}
           </section>
         )}
       </fieldset>

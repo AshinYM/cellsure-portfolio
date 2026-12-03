@@ -7,15 +7,13 @@ dialog.assign-dialog .hint { margin: 0 0 10px; font-size: var(--fs-1); color: va
 dialog.assign-dialog .muted { margin: 10px 0 0; font-size: var(--fs-1); }
 .assign-grid { display: grid; gap: 1px; margin: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--line); max-height: min(46dvh, 360px); overflow-y: auto; }
 .assign-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.assign-org-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px; background: var(--card); }
-.assign-responsibility { display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; width: fit-content; }
-.assign-org-row .assign-responsibility { border: 0; border-radius: 0; }
-.assign-grid + .hint { margin: 8px 0 0; }
 .assign-cell { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; padding: 8px 12px; background: var(--card); color: var(--ink); font-size: var(--fs-2); cursor: pointer; min-width: 0; }
 .assign-cell span { display: grid; gap: 2px; min-width: 0; }
 .assign-cell small { color: var(--muted); font-size: var(--fs-1); }
 .assign-cell input { flex: none; margin: 0; accent-color: var(--brand); }
 .assign-cell:has(input:checked) { background: var(--sage); color: var(--sage-ink); }
+.assign-cell:has(input:disabled) { cursor: default; }
+.assign-cell:has(input:disabled) b { color: var(--muted); }
 .assign-cell:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: -2px; }
 .assign-grid.roles .assign-cell { min-height: 72px; align-items: flex-start; }
 dialog.assign-dialog .row-actions { margin-top: 12px; }
@@ -24,3 +22,7 @@ dialog.assign-dialog .row-actions { margin-top: 12px; }
   .assign-cell { min-height: 48px; padding: 8px 10px; }
 }
 dialog.assign-dialog .form-error { margin: 10px 0 0; }
+.replacement-summary { display: grid; gap: 12px; margin: 0; padding: 14px; background: var(--sage); border-radius: var(--r-md); }
+.replacement-summary > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; }
+.replacement-summary dt { color: var(--muted); }
+.replacement-summary dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }

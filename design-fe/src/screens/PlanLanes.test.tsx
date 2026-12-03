@@ -155,7 +155,7 @@ test('설정은 전사 설정임을 제목·부제로 밝히고 Ping 저장 단�
   expect(pingSave.disabled).toBe(false)
 })
 
-test('사용자 관리는 기본 선택, 검색·역할 필터, 활성 배지를 제공한다', async () => {
+test('사용자 관리는 검색과 역할 필터를 제공한다', async () => {
   renderApp('/users')
   await screen.findByRole('button', { name: '신규 사용자1' })
 

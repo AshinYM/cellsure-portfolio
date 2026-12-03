@@ -1340,3 +1340,36 @@ def test_unapproved_comparison_with_base_version_and_default_query_hides_unappro
     assert res_def.response.response_type is ResponseType.ANSWER
     assert all("F_A_DRAFT" not in p for p in default_prompts)
     assert res_def.response.answer is not None and ApprovalStatus.UNAPPROVED not in res_def.response.answer.included_statuses
+
+
+def test_reconcile_tool_error_returns_refusal_instead_of_fabricated_judgment() -> None:
+    """reconcile_explanation_and_classify가 TOOL_TIMEOUT_OR_ERROR로 실패하면 검증 불가 거절을 반환한다."""
+    def tier1_tool(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(status=ToolStatus.OK, facts=(_sample_fact(),))
+
+    def broken_reconcile(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(
+            status=ToolStatus.TOOL_TIMEOUT_OR_ERROR,
+            error_code="R_PRIME_EXECUTION_ERROR",
+            message="소명 정합성 검증 실행 중 오류가 발생했습니다.",
+        )
+
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data"),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify"),
+            AgentTurnDecision(action="FINAL_ANSWER", answer_draft=_valid_draft()),
+        ]
+    )
+    res = run_qna_orchestrator(
+        _base_ctx(),
+        llm,
+        {
+            "get_pnl_version_data": tier1_tool,
+            "reconcile_explanation_and_classify": broken_reconcile,
+        },
+    )
+    assert res.response.response_type is ResponseType.REFUSE
+    assert res.response.refusal is not None
+    assert res.response.refusal.refusal_code is RefusalCode.TOOL_TIMEOUT_OR_ERROR
+    assert "검증하지 못했습니다" in res.response.refusal.message
