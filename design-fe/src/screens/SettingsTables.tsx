@@ -5,7 +5,7 @@ import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { Async, Banner, Empty } from '../components/ui'
 import { RESPONSIBILITY } from '../domain/codes'
-import { formatDateTime } from '../domain/format'
+import { formatDateTime, formatMonthLong } from '../domain/format'
 
 const PAGE_SIZE = 10
 const ASSIGNMENT_UPDATED = 'USER_ASSIGNMENT_UPDATED'
@@ -130,42 +130,76 @@ function HistoryDateField({ label, value, min, max, onChange }: {
   )
 }
 
-export function AssignmentHistory({ events }: { events: AuditEvent[] }) {
+type HistoryKind = 'assignment' | 'gap' | 'ping'
+/** 설정 화면에서 바꾼 기록의 감사 코드(BE GapPolicyService·PingSettingsService·UserAssignmentService). 코드는 확정 enum이 아니다 TBD(D-04). */
+const HISTORY_KINDS: readonly { kind: HistoryKind; label: string; action: string; targetType: string }[] = [
+  { kind: 'gap', label: '갭 기준', action: 'GAP_POLICY_REVISED', targetType: 'GAP_POLICY' },
+  { kind: 'ping', label: 'Ping·리마인드', action: 'PING_SETTINGS_UPDATED', targetType: 'COLLECTION_CYCLE' },
+  { kind: 'assignment', label: '담당자 배정', action: ASSIGNMENT_UPDATED, targetType: 'APP_USER' },
+]
+const historyKind = (event: AuditEvent) =>
+  HISTORY_KINDS.find((item) => item.action === event.audit_event_action && item.targetType === event.audit_event_target_type)
+
+function useHistoryTarget() {
+  const { userName, cycles } = useSession()
+  return (kind: HistoryKind, key: string) => {
+    if (kind === 'gap') return '다음 회차부터'
+    if (kind === 'assignment') return userName(key)
+    const cycle = cycles.find((item) => item.collection_cycle_id === key)
+    return cycle ? `${formatMonthLong(cycle.collection_cycle_collection_month)} 회차` : '—'
+  }
+}
+
+/** 설정 변경 이력(UI-15 D): 갭 기준·Ping·리마인드·담당자 배정 기록을 한 표에 모은다(QA #9). */
+export function ChangeHistory({ events }: { events: AuditEvent[] }) {
   const { userName } = useSession()
+  const targetOf = useHistoryTarget()
+  const [kindFilter, setKindFilter] = useState<HistoryKind | 'all'>('all')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(0)
   const invalidRange = Boolean(from && to && from > to)
   const startsAt = from ? Date.parse(`${from}T00:00:00+09:00`) : -Infinity
   const endsBefore = to ? Date.parse(`${to}T00:00:00+09:00`) + 86_400_000 : Infinity
-  const records = events
-    .filter((event) => event.audit_event_action === ASSIGNMENT_UPDATED && event.audit_event_target_type === 'APP_USER')
-    .map((event) => ({ event, timestamp: Date.parse(event.audit_event_occurred_at) }))
-  const filtered = records.filter(({ timestamp }) => timestamp >= startsAt && timestamp < endsBefore).sort((a, b) => b.timestamp - a.timestamp)
+  const records = events.flatMap((event) => {
+    const kind = historyKind(event)
+    return kind ? [{ event, kind, timestamp: Date.parse(event.audit_event_occurred_at) }] : []
+  })
+  const filtered = records
+    .filter(({ kind, timestamp }) => (kindFilter === 'all' || kind.kind === kindFilter) && timestamp >= startsAt && timestamp < endsBefore)
+    .sort((a, b) => b.timestamp - a.timestamp)
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1))
+  const filterOptions = [{ kind: 'all' as const, label: '전체', count: records.length }, ...HISTORY_KINDS.map((item) => ({ kind: item.kind, label: item.label, count: records.filter((record) => record.kind.kind === item.kind).length }))]
 
   return (
     <section className="panel settings-section" aria-labelledby="settings-history-title">
-      <h2 id="settings-history-title">담당자 배정 이력</h2>
+      <h2 id="settings-history-title">변경 이력</h2>
       <div className="filters settings-table-toolbar">
+        <div className="seg" role="group" aria-label="종류 필터">
+          {filterOptions.map((option) => (
+            <button key={option.kind} type="button" aria-pressed={kindFilter === option.kind} onClick={() => { setKindFilter(option.kind); setPage(0) }}>
+              {option.label}<span className="count">{option.count}</span>
+            </button>
+          ))}
+        </div>
         <HistoryDateField label="시작일" value={from} max={to || undefined} onChange={(value) => { setFrom(value); setPage(0) }} />
         <HistoryDateField label="종료일" value={to} min={from || undefined} onChange={(value) => { setTo(value); setPage(0) }} />
         {(from || to) && <button type="button" className="btn" onClick={() => { setFrom(''); setTo(''); setPage(0) }}>기간 초기화</button>}
       </div>
       {invalidRange && <p className="form-error" role="alert">종료일은 시작일과 같거나 그 이후여야 합니다.</p>}
       {filtered.length === 0 ? (
-        <Empty title={records.length === 0 ? '아직 담당자 배정 이력이 없습니다.' : '선택한 기간에 담당자 배정 이력이 없습니다.'} />
+        <Empty title={records.length === 0 ? '아직 변경 이력이 없습니다.' : '선택한 조건에 맞는 변경 이력이 없습니다.'} />
       ) : (
         <div className="table-wrap">
-          <table className="data" aria-label="담당자 배정 이력">
-            <thead><tr><th scope="col" aria-sort="descending">일시</th><th scope="col">변경자</th><th scope="col">대상 담당자</th><th scope="col">변경 내용</th></tr></thead>
+          <table className="data" aria-label="변경 이력">
+            <thead><tr><th scope="col" aria-sort="descending">일시</th><th scope="col">종류</th><th scope="col">변경자</th><th scope="col">대상</th></tr></thead>
             <tbody>
-              {filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map(({ event, timestamp }) => (
+              {filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map(({ event, kind, timestamp }) => (
                 <tr key={event.audit_event_id}>
                   <td><time dateTime={event.audit_event_occurred_at}>{KOREA_YEAR.format(timestamp)}-{formatDateTime(event.audit_event_occurred_at)}</time></td>
+                  <td>{kind.label}</td>
                   <td>{userName(event.app_user_id)}</td>
-                  <td>{userName(event.audit_event_target_key)}</td>
-                  <td>담당자 배정 변경</td>
+                  <td>{targetOf(kind.kind, event.audit_event_target_key)}</td>
                 </tr>
               ))}
             </tbody>

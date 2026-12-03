@@ -10,6 +10,8 @@
 .settings-current dd { margin: 0; }
 .settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--spacing-1) var(--spacing-4); }
 .settings-fields .input-compact { width: 100%; }
+.settings-fields { align-items: start; }
+.settings-note { margin: var(--spacing-2) 0 0; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
 .settings-actions, .settings-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spacing-2); margin-top: var(--spacing-3); }
 .settings-actions > [role='status'] { font-size: var(--cellsure-font-size-sm); }
 .settings-recipient-actions { position: sticky; bottom: 0; z-index: 2; padding-block: var(--spacing-2); background: var(--color-background-card); }

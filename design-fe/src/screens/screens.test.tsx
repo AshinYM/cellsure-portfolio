@@ -208,13 +208,15 @@ test('계정 버튼의 접근성 이름에 화면에 보이는 담당 범위가 
   expect(await screen.findByRole('button', { name: /경영기획 · 전체 조직/ })).toBeTruthy()
 })
 
-test('검토 흐름이 없는 양식은 고를 원장이 없다고 알린다', async () => {
+test('파일 업로드는 검토 흐름이 있는 첨부1만 보이고 첨부2·3은 고를 수 없다', async () => {
   renderApp('/upload', 'u-a1')
 
-  fireEvent.click(await screen.findByLabelText('첨부2'))
-
-  expect(screen.getByText('이 양식으로 고를 수 있는 원장이 없습니다.')).toBeTruthy()
-  expect(screen.getByText(/인식 결과까지만 다룹니다/)).toBeTruthy()
+  await screen.findByLabelText('원장')
+  expect(screen.getByText('첨부1 매출·OpEx')).toBeTruthy()
+  expect(screen.queryByLabelText('첨부2')).toBeNull()
+  expect(screen.queryByLabelText('첨부3')).toBeNull()
+  expect(screen.queryByRole('radio', { name: /첨부/ })).toBeNull()
+  expect(screen.queryByText(/인식 결과까지만 다룹니다/)).toBeNull()
 })
 
 test.each(['/home', '/submissions', '/gap-analysis', '/aggregates', '/settings'])('회차가 없으면 %s는 회차별 조회를 보내지 않는다', async (path) => {
@@ -684,7 +686,7 @@ test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 �
   expect(screen.getByText(/하나라도 기준을 초과하면 갭/)).toBeTruthy()
 
   fireEvent.change(rate, { target: { value: '-3' } })
-  expect(screen.getByText('0 이상의 숫자로 적으세요.')).toBeTruthy()
+  expect(screen.getByText('0보다 큰 숫자로 적으세요.')).toBeTruthy()
   expect((screen.getByRole('button', { name: '갭 기준 저장' }) as HTMLButtonElement).disabled).toBe(true)
 
   fireEvent.change(rate, { target: { value: '10' } })
@@ -750,7 +752,7 @@ test('Ping 수신자와 리마인드 일수를 탭을 오가며 편집하고 함
   expect(screen.getByText(/저장하면 1시간 안에 열린 회차에 적용됩니다/)).toBeTruthy()
 })
 
-test('담당자 배정 이력은 최신순 10건씩 보여주고 한국 날짜로 필터링한다', async () => {
+test('변경 이력은 최신순 10건씩 보여주고 한국 날짜로 필터링한다', async () => {
   const server = installMockServer()
   const assignment = server.db.auditEvents[0]
   server.db.auditEvents = [
@@ -759,11 +761,10 @@ test('담당자 배정 이력은 최신순 10건씩 보여주고 한국 날짜�
       audit_event_id: `assignment-${day}`,
       audit_event_occurred_at: `2026-09-${String(day + 1).padStart(2, '0')}T15:00:00Z`,
     })),
-    { ...assignment, audit_event_id: 'ping', audit_event_action: 'PING_SETTINGS_UPDATED', audit_event_target_type: 'COLLECTION_CYCLE' },
   ]
   renderApp('/settings?view=history', 'u-p1', server)
 
-  const table = within(await screen.findByRole('table', { name: '담당자 배정 이력' }))
+  const table = within(await screen.findByRole('table', { name: '변경 이력' }))
   expect(table.getAllByRole('row')).toHaveLength(11)
   expect(table.getAllByRole('row')[1].textContent).toContain('2026-09-12 00:00')
   expect(table.getAllByRole('row')[1].textContent).toContain('담당자B1')

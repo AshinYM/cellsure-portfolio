@@ -126,10 +126,10 @@ test('설정 탭은 현재 화면만 표시하고 탭을 바꿔도 작성 중인
   const navigation = await screen.findByRole('navigation', { name: '설정' })
   const rules = within(navigation).getByRole('link', { name: '갭 기준·리마인드' })
   const recipients = within(navigation).getByRole('link', { name: '조직별 수신자' })
-  const history = within(navigation).getByRole('link', { name: '담당자 배정 이력' })
+  const history = within(navigation).getByRole('link', { name: '변경 이력' })
   expect(await screen.findByRole('region', { name: /^갭 기준/ })).toBeTruthy()
   expect(rules.getAttribute('aria-current')).toBe('page')
-  expect(screen.queryByRole('region', { name: '담당자 배정 이력' })).toBeNull()
+  expect(screen.queryByRole('region', { name: '변경 이력' })).toBeNull()
 
   const rate = screen.getByLabelText('다음 회차부터 — 증감률(%)')
   fireEvent.change(rate, { target: { value: '10' } })
@@ -140,7 +140,7 @@ test('설정 탭은 현재 화면만 표시하고 탭을 바꿔도 작성 중인
   expect(screen.queryByRole('region', { name: /^갭 기준/ })).toBeNull()
 
   fireEvent.click(history)
-  expect(await screen.findByRole('table', { name: '담당자 배정 이력' })).toBeTruthy()
+  expect(await screen.findByRole('table', { name: '변경 이력' })).toBeTruthy()
   expect(screen.queryByRole('checkbox', { name: /담당자B2 Ping 수신/ })).toBeNull()
 
   fireEvent.click(rules)
@@ -149,7 +149,7 @@ test('설정 탭은 현재 화면만 표시하고 탭을 바꿔도 작성 중인
   expect((await screen.findByRole('checkbox', { name: /담당자B2 Ping 수신/ }) as HTMLInputElement).checked).toBe(false)
 })
 
-test('설정은 메뉴 이름만 제목에 표시하고 빈 배정 이력을 안내한다', async () => {
+test('설정은 메뉴 이름만 제목에 표시하고 빈 변경 이력을 안내한다', async () => {
   const server = installMockServer()
   server.db.auditEvents = []
   renderApp('/settings?view=history', 'u-p1', server)
@@ -157,7 +157,7 @@ test('설정은 메뉴 이름만 제목에 표시하고 빈 배정 이력을 안
   const heading = await screen.findByRole('heading', { level: 1 })
   expect(heading.textContent).toBe('설정')
   expect(heading.closest('.page-head')?.textContent).toBe('설정')
-  expect(await screen.findByText('아직 담당자 배정 이력이 없습니다.')).toBeTruthy()
+  expect(await screen.findByText('아직 변경 이력이 없습니다.')).toBeTruthy()
 })
 
 test('사용자 관리는 검색과 역할 필터를 제공한다', async () => {

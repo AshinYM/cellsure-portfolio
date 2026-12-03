@@ -74,12 +74,15 @@ test('기존 정 본인 모달에서 후보를 선택해 정·부를 맞바꾼�
   renderApp('/users')
   fireEvent.click(await screen.findByRole('button', { name: '담당자A1' }))
   const dialog = await screen.findByRole('dialog', { name: '담당자A1 권한 지정' })
-  const candidates = within(dialog).getByRole<HTMLSelectElement>('combobox', { name: '새 책임 정 후보' })
+  const handover = within(dialog).getByRole('region', { name: '책임 정 넘기기' })
+  expect(handover.textContent).toContain('담당자A1님이 지금 ORG-A의 책임 정입니다.')
+  const candidates = within(handover).getByRole<HTMLSelectElement>('combobox', { name: '새 책임 정' })
+  expect(within(handover).getByRole<HTMLButtonElement>('button', { name: '넘기기' }).disabled).toBe(true)
   expect(within(candidates).queryByRole('option', { name: '담당자B1' })).toBeNull()
   expect(within(candidates).queryByRole('option', { name: '신규 사용자1' })).toBeNull()
   expect(within(candidates).getByRole('option', { name: '경영기획 담당자2' })).toBeTruthy()
   fireEvent.change(candidates, { target: { value: 'u-a2' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: '책임 정 교체' }))
+  fireEvent.click(within(handover).getByRole('button', { name: '넘기기' }))
   const replacement = await screen.findByRole('dialog', { name: '책임 정 교체' })
   fireEvent.click(await within(replacement).findByRole('radio', { name: '책임 부로 유지' }))
   fireEvent.click(within(replacement).getByRole('button', { name: '책임 정 교체 확정' }))
@@ -163,7 +166,7 @@ test('통신 오류 뒤 이미 반영된 배정이면 조회 결과를 보여주
     expect(writes).toHaveBeenCalledTimes(1)
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
     await screen.findByRole('dialog', { name: '담당자A2 권한 지정' })
-    await waitFor(() => expect(within(screen.getByRole('dialog', { name: '담당자A2 권한 지정' })).getByRole<HTMLButtonElement>('button', { name: '책임 정 교체' }).disabled).toBe(true))
+    await waitFor(() => expect(within(screen.getByRole('dialog', { name: '담당자A2 권한 지정' })).getByRole<HTMLButtonElement>('button', { name: '넘기기' }).disabled).toBe(true))
   } finally { writes.mockRestore() }
 })
 
@@ -210,4 +213,13 @@ test('최신 조회 실패 시 확정을 막고 다시 조회할 수 있다', as
     await within(dialog).findByRole('radio', { name: '담당 해제' })
     expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: '책임 정 교체 확정' }).disabled).toBe(false)
   } finally { read.mockRestore() }
+})
+
+test('책임 정이 아닌 담당자 모달은 지금 책임 정을 알려 주는 맡기기 묶음에서 교체를 시작한다', async () => {
+  renderApp('/users')
+  fireEvent.click(await screen.findByRole('button', { name: '담당자A2' }))
+  const dialog = await screen.findByRole('dialog', { name: '담당자A2 권한 지정' })
+  const takeover = within(dialog).getByRole('region', { name: '책임 정 맡기기' })
+  expect(takeover.textContent).toContain('지금 ORG-A의 책임 정은 담당자A1님입니다.')
+  expect(within(takeover).getByRole('button', { name: '책임 정 교체' })).toBeTruthy()
 })
