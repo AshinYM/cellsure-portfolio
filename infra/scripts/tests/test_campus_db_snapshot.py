@@ -143,17 +143,63 @@ class PauseTest(unittest.TestCase):
             return ''
         return calls, run
 
+    @staticmethod
+    def replica_changes(calls):
+        changes = []
+        for stage, args in calls:
+            if stage.startswith('Scale'):
+                payload = json.loads(args[args.index('-p') + 1])
+                changes.append((args[args.index('patch') + 1], payload['spec']['replicas']))
+        return changes
+
     def test_scales_down_in_order_and_restores_the_recorded_replicas_even_when_the_work_fails(self):
         calls, run = self.fake({'cellsure-backend': 2, 'cellsure-ax': 1})
         with patch.object(snapshot, 'checked', side_effect=run):
             with self.assertRaisesRegex(RuntimeError, 'boom'):
                 with snapshot.paused('g1-3', ['cellsure-backend', 'cellsure-ax']):
                     raise RuntimeError('boom')
-        scales = [args for stage, args in calls if stage.startswith('Scale')]
-        self.assertEqual([(a[-2], a[-1]) for a in scales], [
-            ('deploy/cellsure-backend', '--replicas=0'), ('deploy/cellsure-ax', '--replicas=0'),
-            ('deploy/cellsure-backend', '--replicas=2'), ('deploy/cellsure-ax', '--replicas=1'),
+        self.assertEqual(self.replica_changes(calls), [
+            ('deploy/cellsure-backend', 0), ('deploy/cellsure-ax', 0),
+            ('deploy/cellsure-backend', 2), ('deploy/cellsure-ax', 1),
         ])
+
+    def test_changes_replicas_with_a_deployment_patch_not_the_scale_subresource(self):
+        # The campus runner role may patch deployments (deploy_campus.py does) but scale was refused on 12/4.
+        calls, run = self.fake({'cellsure-ax': 1})
+        with patch.object(snapshot, 'checked', side_effect=run):
+            with snapshot.paused('g1-3', ['cellsure-ax']):
+                pass
+        changes = [args for stage, args in calls if stage.startswith('Scale')]
+        self.assertEqual(len(changes), 2)
+        for args in changes:
+            self.assertNotIn('scale', args)
+            self.assertEqual(args[args.index('patch') + 2], '--type=merge')
+
+    def test_a_failed_scale_down_reports_its_own_stage_and_leaves_replicas_as_they_were(self):
+        calls, run = self.fake({'cellsure-ax': 1}, fail_stage='Scale down')
+        entered = []
+        with patch.object(snapshot, 'checked', side_effect=run):
+            with self.assertRaisesRegex(RuntimeError, '^Scale down$'):
+                with snapshot.paused('g1-3', ['cellsure-ax']):
+                    entered.append(True)
+        self.assertEqual(entered, [])
+        self.assertEqual(self.replica_changes(calls)[-1], ('deploy/cellsure-ax', 1))
+
+    def test_when_bringing_back_also_fails_the_message_keeps_the_first_failure(self):
+        def run(*args, stage, **options):
+            if stage in ('Wait pods', 'Scale up'):
+                raise RuntimeError(f'{stage}: command failed.')
+            if stage == 'Read replicas':
+                return '1'
+            if stage == 'Read selector':
+                return json.dumps({'app': 'ax'})
+            return 'pod/ax-1' if stage == 'List pods' else ''
+        with patch.object(snapshot, 'checked', side_effect=run), patch.object(snapshot, 'POD_WAIT_ROUNDS', 1):
+            with self.assertRaises(RuntimeError) as caught:
+                with snapshot.paused('g1-3', ['cellsure-ax']):
+                    pass
+        self.assertIn('Could not bring back cellsure-ax', str(caught.exception))
+        self.assertIn('still running', str(caught.exception))
 
     def test_refuses_to_continue_while_pods_are_still_running(self):
         calls, run = self.fake({'cellsure-ax': 1})
@@ -166,8 +212,7 @@ class PauseTest(unittest.TestCase):
                 with snapshot.paused('g1-3', ['cellsure-ax']):
                     entered.append(True)
         self.assertEqual(entered, [])
-        self.assertIn(('deploy/cellsure-ax', '--replicas=1'),
-                      [(a[-2], a[-1]) for stage, a in calls if stage.startswith('Scale')])
+        self.assertIn(('deploy/cellsure-ax', 1), self.replica_changes(calls))
 
 
 class RunTest(unittest.TestCase):

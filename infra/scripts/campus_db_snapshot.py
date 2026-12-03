@@ -223,31 +223,42 @@ def _wait_pods_gone(namespace, deployment):
     raise RuntimeError(f'{deployment} pods are still running; nothing was changed.')
 
 
+def _set_replicas(namespace, deployment, replicas, stage):
+    # A Deployment patch, not `kubectl scale`: the campus runner role may patch deployments (deploy_campus.py
+    # does), but the scale subresource was refused on 12/4. Both only change spec.replicas.
+    _kubectl(namespace, 'patch', f'deploy/{deployment}', '--type=merge', '-p',
+             json.dumps({'spec': {'replicas': replicas}}), stage=stage)
+
+
 @contextmanager
 def paused(namespace, deployments):
     """Scale the deployments to zero in order, run the body, then always scale them back in the same order."""
-    recorded = []
+    recorded, failure = [], None
     try:
         for deployment in deployments:
             replicas = _kubectl(namespace, 'get', f'deploy/{deployment}', '-o', 'jsonpath={.spec.replicas}',
                                 stage='Read replicas')
             recorded.append((deployment, int(replicas or 0)))
-            _kubectl(namespace, 'scale', f'deploy/{deployment}', '--replicas=0', stage='Scale down')
+            _set_replicas(namespace, deployment, 0, 'Scale down')
         for deployment in deployments:
             _wait_pods_gone(namespace, deployment)
         yield
+    except Exception as error:
+        failure = error
+        raise
     finally:
         problems = []
         for deployment, replicas in recorded:
             try:
-                _kubectl(namespace, 'scale', f'deploy/{deployment}', f'--replicas={replicas}', stage='Scale up')
+                _set_replicas(namespace, deployment, replicas, 'Scale up')
                 if replicas:
                     _kubectl(namespace, 'rollout', 'status', f'deploy/{deployment}', '--timeout=110s',
                              stage='Rollout status')
             except RuntimeError:
                 problems.append(deployment)
         if problems:
-            raise RuntimeError(f'Could not bring back {", ".join(problems)}; scale it up by hand.')
+            cause = f' First failure: {failure}' if failure else ''
+            raise RuntimeError(f'Could not bring back {", ".join(problems)}; scale it up by hand.{cause}') from failure
 
 
 def evidence(pack, upload):
