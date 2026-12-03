@@ -23,7 +23,7 @@ import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
 
 /**
- * 소명 검색 문서(RAG 2단계 12/4, WBS 4.6.1, FR-M6-03). OpenAPI 반영은 PM 요청 중(가칭 경로).
+ * 소명 검색 문서(RAG 2단계 12/4, WBS 4.6.1, FR-M6-03). API-AX-15(적재 대상)·16(저장)·17(검색), API 명세 부록 7.11.
  * 적재 두 경로는 실행 전용 서비스 키만(SecurityConfig가 역할로, 여기서 한 번 더 확인한다).
  */
 @RestController
