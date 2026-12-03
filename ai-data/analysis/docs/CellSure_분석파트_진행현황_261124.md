@@ -87,3 +87,12 @@
 
 - BE 응답 변환(`qna/be_inputs.py`)과 AX 실행 브리지(`ai-data/a2a/cellsure_ax/qna_bridge.py`)가 `main`에 반영됐다. AX의 경영기획 일반 질의는 `AX_ANALYSIS_QNA`를 켜면 분석 QnA와 Gateway를 사용한다. 추적 배포 설정의 기본은 기존 ASK 경로다. 독립 분석 모듈의 기본 클라이언트와는 구분한다.
 - 기본 답변은 승인 데이터에서 조회하고 소명은 키워드로 검색한다. 경영기획 AX 브리지는 검토 대기 버전과 제출 격자도 준비한다(#674·677). 분석 입력 어댑터는 소명 검증을 명시한 호출에서만 미승인 소명을 답변 범위에 포함하며, 현행 일반 ASK 브리지는 해당 옵션을 지정하지 않는다(#669·680). 각주는 텍스트로 반환한다. 벡터 검색·지정 버전 비교·정확한 원천 링크와 실서버 검증은 후속이다(FR-M6-02~04·06·07, WBS 4.6.6).
+
+## 12/3 통합·시연 준비 기록
+
+- 통합: QnA 출처 보강·운영 모델 비교 기록 #715(`ai-analysis`)가 `ai-data → main` #730으로 `main`에 들어갔고, `ai-data → ai-analysis` #736·`ai-data → ai-a2a` #737로 동기화했다. 이후 분석 트랙 변경 #725·#746·#759는 `ai-analysis → ai-data` #767로 통합했다(`main` 통합은 다음 단계).
+- P1 확인 세트 v2: 세트와 1회 실행 고정을 #725로 넣고, 담당 A가 사전 고정 조합(`gpt-5.4-mini` + `text-embedding-3-large`, 거리 임계 0.45)으로 1회 실행(소진)한 결과를 #746에 기록했다. 실행 커밋 `d8ab998` 기준 공통 F1 `1.00`·오탐 0·오병합 0으로 합격했고, 같은 태깅을 태그만으로 묶으면 공통 F1 `0.63`·오탐 7건이었다.
+- F8 승인 소명 판본 조회 수정(#759): BE는 소명 판본(`review_reasons`)을 검토 요청(SUBMIT) 때만 저장하는데, F8은 마지막 승인(APPROVE) 사건의 판본을 찾아 실제 BE 데이터에서 승인 소명을 0건 읽었다. 마지막 APPROVE 직전의 마지막 SUBMIT 판본을 읽도록 고쳤다.
+- Gateway 임베딩: `/v1/embeddings` 추가(#749, `ai-a2a`) → `ai-a2a → ai-data` #750 → `ai-data → main` #752 → 소명 검증(`explanation-audit`) 임베딩 켜기와 `text-embedding-3-large` 단가 추가(#753, Infra)로 이어졌다. F6 좀비 이연(`ZOMBIE_TIMING`)·만성 일회성(`CHRONIC_ONE_OFF`)은 임베딩을 켜면 계산되지만, FE 배지 목록(`design-fe/src/screens/insights/auditModel.ts`의 `DEFECTS`)에 두 코드가 없어 시연에서는 제외한다(12/3 결정).
+- #768(Draft, 진행 중): 월간 변동 원인 전용 프롬프트에 소명에 적힌 상위 사업 사건으로 원인구를 시작하라는 지시를 붙였다. 끄는 스위치는 `CELLSURE_MONTHLY_CAUSE_EVENT_HINT=off`이고, 모델 비교 평가(`eval_model_compare.run_model`)는 지시를 끈다. 실제 LLM 군집 결과는 담당 A의 5회 실행 판정 대기다.
+- 시연 범위(12/3 결정): 6단계는 2026-10 회차만 보여 주고, F8 반복 원인 제언은 시연 데이터에 반복 원인이 0건이라 시연에서 제외한다.

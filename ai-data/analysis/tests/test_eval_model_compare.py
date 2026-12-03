@@ -1,6 +1,7 @@
 """운영 모델 비교 측정 스크립트 오프라인 테스트(실제 API 0회)."""
 from __future__ import annotations
 
+import hashlib
 import json
 from types import SimpleNamespace
 from typing import Any
@@ -10,6 +11,7 @@ import pytest
 import eval_model_compare as compare
 from contracts import ImpactNature, ReasonTag
 from eval_p1_models import load_eval_dataset
+from reason_tagger_cluster import ENV_MONTHLY_EVENT_HINT
 
 
 class _FakeOpenAI:
@@ -65,6 +67,18 @@ def test_운영과_같은_토큰_이름으로_보내고_지연_추론토큰_비�
     assert run["timing"]["max_reasoning_tokens"] == 7
     # 2회 × (1000 × 0.75 + 500 × 4.50) / 1M
     assert run["estimated_cost_usd"] == "0.006000"
+
+
+def test_모델_비교는_월간_상위_사건_지시와_무관하게_기록한_해시의_프롬프트를_쓴다(monkeypatch) -> None:
+    monkeypatch.delenv(ENV_MONTHLY_EVENT_HINT, raising=False)
+    docs, expected = _ordered_expected()
+    fake = _FakeOpenAI(expected)
+
+    compare.run_model("gpt-4o-mini", docs, expected, fake)
+
+    systems = {msg["content"] for kw in fake.kwargs for msg in kw["messages"] if msg["role"] == "system"}
+    assert systems == {compare.TITLED_TAGGING_SYSTEM_PROMPT}
+    assert compare._prompt_sha256() == hashlib.sha256(systems.pop().encode("utf-8")).hexdigest()
 
 
 def test_모델_실패는_본문_없이_종류만_기록하고_예외를_삼킨다() -> None:
