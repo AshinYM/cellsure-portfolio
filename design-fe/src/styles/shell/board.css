@@ -10,32 +10,32 @@
 
 /* 상단 띠: 사이드바에서 고른 메뉴와 같은 녹색 한 가지. 글자는 그 위의 대비색 */
 .astryx-app-shell .astryx-app-shell-header { background: var(--cellsure-color-band); }
-.astryx-app-shell .astryx-top-nav { color: var(--color-on-accent); }
+.astryx-app-shell .astryx-top-nav { color: var(--cellsure-color-on-band); }
 .astryx-top-nav .bar-end { gap: var(--spacing-3); }
-.astryx-top-nav .btn.quiet.guide-trigger { height: 30px; color: var(--color-on-accent); font-size: var(--cellsure-font-size-sm); }
-.astryx-top-nav .btn.quiet.guide-trigger:hover { background: color-mix(in srgb, var(--color-on-accent) 16%, transparent); }
-.astryx-top-nav .theme-switch { background: color-mix(in srgb, var(--color-on-accent) 12%, transparent); border-color: color-mix(in srgb, var(--color-on-accent) 24%, transparent); }
-.astryx-top-nav .theme-switch button { color: var(--color-on-accent); }
+.astryx-top-nav .btn.quiet.guide-trigger { height: 30px; color: var(--cellsure-color-on-band); font-size: var(--cellsure-font-size-sm); }
+.astryx-top-nav .btn.quiet.guide-trigger:hover { background: color-mix(in srgb, var(--cellsure-color-on-band) 16%, transparent); }
+.astryx-top-nav .theme-switch { background: color-mix(in srgb, var(--cellsure-color-on-band) 12%, transparent); border-color: color-mix(in srgb, var(--cellsure-color-on-band) 24%, transparent); }
+.astryx-top-nav .theme-switch button { color: var(--cellsure-color-on-band); }
 .astryx-top-nav .theme-switch button[aria-pressed='true'] { background: var(--color-background-card); color: var(--color-text-accent); }
 
-.band-menu { display: flex; gap: var(--spacing-1-5); padding-right: var(--spacing-3); border-right: var(--border-width) solid color-mix(in srgb, var(--color-on-accent) 24%, transparent); }
-.band-link { display: inline-flex; align-items: center; gap: var(--spacing-1-5); height: 30px; padding: 0 var(--spacing-3); border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-on-accent) 12%, transparent); color: var(--color-on-accent); font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); text-decoration: none; white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-standard); }
-.band-link:hover { background: color-mix(in srgb, var(--color-on-accent) 22%, transparent); }
+.band-menu { display: flex; gap: var(--spacing-1-5); padding-right: var(--spacing-3); border-right: var(--border-width) solid color-mix(in srgb, var(--cellsure-color-on-band) 24%, transparent); }
+.band-link { display: inline-flex; align-items: center; gap: var(--spacing-1-5); height: 30px; padding: 0 var(--spacing-3); border-radius: var(--radius-full); background: color-mix(in srgb, var(--cellsure-color-on-band) 12%, transparent); color: var(--cellsure-color-on-band); font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); text-decoration: none; white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-standard); }
+.band-link:hover { background: color-mix(in srgb, var(--cellsure-color-on-band) 22%, transparent); }
 .band-link[aria-current='page'] { background: var(--color-background-card); color: var(--color-text-accent); }
-.band-link:focus-visible { outline: 2px solid var(--color-on-accent); outline-offset: 2px; }
+.band-link:focus-visible { outline: 2px solid var(--cellsure-color-on-band); outline-offset: 2px; }
 
 /* 사이드바: 흰 카드, 고른 항목은 녹색으로 채운다 */
 .astryx-app-shell .astryx-app-shell-sidenav, .astryx-app-shell .astryx-side-nav { background: var(--color-background-card); }
 .astryx-app-shell .astryx-app-shell-sidenav { border-right: var(--border-width) solid var(--color-border); }
 .astryx-side-nav .astryx-side-nav-heading.shell-wordmark { font-size: var(--cellsure-font-size-2xl); }
 .astryx-side-nav .astryx-side-nav-item { border-radius: var(--radius-container); }
-.astryx-side-nav .astryx-side-nav-item[data-selected='selected'] { background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--font-weight-semibold); box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--color-accent) 60%, transparent); }
+.astryx-side-nav .astryx-side-nav-item[data-selected='selected'] { background: var(--cellsure-color-band); color: var(--cellsure-color-on-band); font-weight: var(--font-weight-semibold); box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--cellsure-color-band) 60%, transparent); }
 .astryx-side-nav .astryx-side-nav-item[data-selected='selected'] .astryx-icon { color: inherit; }
-.astryx-side-nav .astryx-side-nav-item[data-selected='selected'] .nav-badge { background: var(--color-on-accent); color: var(--color-text-accent); }
+.astryx-side-nav .astryx-side-nav-item[data-selected='selected'] .nav-badge { background: var(--cellsure-color-on-band); color: var(--cellsure-color-band); }
 
 /* 사이드바 아래 계정 메뉴. 메뉴는 단추 위로 연다. */
 .astryx-side-nav .userbtn { width: 100%; height: 48px; padding: 0 var(--spacing-2); border-color: var(--color-border); border-radius: var(--radius-container); background: var(--cellsure-color-background-subtle); }
-.astryx-side-nav .userbtn .avatar { width: 32px; height: 32px; background: var(--color-accent); color: var(--color-on-accent); }
+.astryx-side-nav .userbtn .avatar { width: 32px; height: 32px; background: var(--cellsure-color-band); color: var(--cellsure-color-on-band); }
 .menu.account-menu { inset: auto auto 76px 16px; }
 
 .page-head { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--spacing-5); }
@@ -47,5 +47,5 @@
 .astryx-top-nav .bar-end { width: 100%; min-width: 0; }
 .band-title { display: flex; align-items: center; min-width: 0; margin-right: auto; }
 .band-title .page-head { align-items: center; gap: var(--spacing-2); margin: 0; padding: 0; border: 0; }
-.band-title .page-icon { width: 22px; height: auto; color: var(--color-on-accent); opacity: 0.9; }
-.band-title .page-head h1 { color: var(--color-on-accent); font-size: var(--cellsure-font-size-xl); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.band-title .page-icon { width: 22px; height: auto; color: var(--cellsure-color-on-band); opacity: 0.9; }
+.band-title .page-head h1 { color: var(--cellsure-color-on-band); font-size: var(--cellsure-font-size-xl); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
