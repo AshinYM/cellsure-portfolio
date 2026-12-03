@@ -18,7 +18,6 @@ import { monthsThrough } from './AggregateTable'
 import { OrganizationTotals } from './OrganizationTotals'
 import { AnnualPl } from './AnnualPl'
 import { HomeOverview } from './HomeOverview'
-import { OrgProgress } from './OrgProgress'
 import { pendingBaselines, type PendingBaseline } from './pendingBaselines'
 import { loadSubmissionRows } from './submissionRows'
 
@@ -198,10 +197,7 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
       {scoped && <OrganizationTotals aggregate={scoped} account={account} months={monthsThrough(year, Number(monthNumber))} period="누계" />}
       <div className="finance-review">
         <Async state={submissions}>
-          {(rows) => rows.length > 0 || pending.length > 0 ? <>
-            <ReviewQueue rows={rows} baselines={pending} back={back} />
-            {rows.length > 0 && <OrgProgress rows={rows} caption={`${formatMonthLong(cycle.collection_cycle_collection_month)} 회차 · 업무 단계`} />}
-          </> : <NoTargets />}
+          {(rows) => rows.length > 0 || pending.length > 0 ? <ReviewQueue rows={rows} baselines={pending} back={back} /> : <NoTargets />}
         </Async>
         {baselines.error != null && <p className="muted" role="alert">연초 기준선 검토 대기를 불러오지 못했습니다. {errorMessage(baselines.error)}</p>}
         {submissions.data?.some((row) => row.comparisonUnavailable) && <p className="muted" role="alert">일부 제출의 갭 비교 결과는 제출 현황에서 다시 확인할 수 있습니다.</p>}

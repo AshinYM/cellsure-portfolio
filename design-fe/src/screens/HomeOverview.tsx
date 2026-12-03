@@ -13,11 +13,11 @@ function OverviewStats({ months, month }: { months: MonthlyAmount[]; month: stri
   const monthNumber = Number(month.slice(5))
   const coverage = (count: number) => `1월~${monthNumber}월 · 조회 ${count}/${monthNumber}개월`
   return <Stats>
-    <Stat icon="baseline" label="승인 추정" value={formatAmount(estimate)} unit={estimate == null ? undefined : '천원'} note={`${monthNumber}월 기준`} tone="brand" />
-    <Stat icon="gap" label="계획 대비 차이" value={formatDelta(difference)} unit={difference == null ? undefined : '천원'}
-      note={plan == null ? '계획 금액 없음' : `계획 ${formatAmount(plan)}천원`} tone={difference != null && difference !== '0' ? 'gap' : undefined} />
-    <Stat icon="scenarios" label="누적 계획" value={formatAmount(totals.plan.amount)} unit={totals.plan.amount == null ? undefined : '천원'} note={coverage(totals.plan.count)} />
-    <Stat icon="aggregates" label="누적 승인 추정" value={formatAmount(totals.estimate.amount)} unit={totals.estimate.amount == null ? undefined : '천원'} note={coverage(totals.estimate.count)} />
+    <Stat label="승인 추정" value={formatAmount(estimate)} note={`${monthNumber}월 기준`} tone="brand" />
+    <Stat label="계획 대비 차이" value={formatDelta(difference)}
+      note={plan == null ? '계획 금액 없음' : `계획 ${formatAmount(plan)}`} tone={difference != null && difference !== '0' ? 'gap' : undefined} />
+    <Stat label="누적 계획" value={formatAmount(totals.plan.amount)} note={coverage(totals.plan.count)} />
+    <Stat label="누적 승인 추정" value={formatAmount(totals.estimate.amount)} note={coverage(totals.estimate.count)} />
   </Stats>
 }
 

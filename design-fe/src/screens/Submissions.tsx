@@ -20,15 +20,15 @@ import { loadSubmissionRows } from './submissionRows'
 const isResubmittableRow = (row: Row) => isResubmittable(row.latest, row.submission.versions, row.submission.gaps)
 
 const MINE = 'mine'
-export const REASON_FILTER = 'reason'
-export const QUEUE_FILTER = 'queue'
-export const COMPARING_FILTER = 'comparing'
-export const COMPARISON_UNAVAILABLE = 'comparison-unavailable'
+const REASON_FILTER = 'reason'
+const QUEUE_FILTER = 'queue'
+const COMPARING_FILTER = 'comparing'
+const COMPARISON_UNAVAILABLE = 'comparison-unavailable'
 
 type StatusView = { key: string; label: string; tone: string; detail: string }
 
 /** '검토 대기'를 소명 필요(조직 차례)·검토 가능/요청됨(경영기획 차례)·갭 비교 전으로 분리한다(PL-01·ORG-02·R2a P0-3). */
-export function statusView(row: Row): StatusView {
+function statusView(row: Row): StatusView {
   if (!row.latest) return { key: '미제출', label: '미제출', tone: 'muted', detail: '파일을 기다리는 중 · 조직 차례' }
   if (row.comparisonUnavailable) {
     return { key: COMPARISON_UNAVAILABLE, label: '갭 비교 확인 필요', tone: 'muted', detail: '새로 고쳐 비교 상태를 확인해 주세요' }

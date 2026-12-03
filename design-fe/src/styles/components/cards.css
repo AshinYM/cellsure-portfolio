@@ -17,8 +17,8 @@
 .stat-card-note { margin-top: var(--spacing-1-5); padding-right: 72px; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
 .stat-card-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.55; }
 .stat-card[data-tone='gap'] .stat-card-value { color: var(--cellsure-color-text-gap); }
-.stat-card[data-emphasis='true'] { border-color: transparent; background: var(--color-accent); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--color-accent) 80%, transparent); }
-.stat-card[data-emphasis='true'] :is(.stat-card-label, .stat-card-value, .stat-card-value small, .stat-card-note, .stat-card-icon) { color: var(--color-on-accent); }
+.stat-card[data-emphasis='true'] { border-color: transparent; background: var(--cellsure-color-band); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--cellsure-color-band) 80%, transparent); }
+.stat-card[data-emphasis='true'] :is(.stat-card-label, .stat-card-value, .stat-card-value small, .stat-card-note, .stat-card-icon) { color: var(--cellsure-color-on-band); }
 .stat-card[data-emphasis='true'] .stat-card-icon { opacity: 0.8; }
 
 .board-card { margin-bottom: var(--spacing-5); }
@@ -39,8 +39,8 @@
 .stats .stat-note { padding-right: 52px; }
 .stat-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.5; pointer-events: none; }
 .stats .stat[data-tone='gap'] .stat-value { color: var(--cellsure-color-text-gap); }
-.stats .stat[data-tone='brand'] { border-color: transparent; background: var(--color-accent); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--color-accent) 80%, transparent); }
-.stats .stat[data-tone='brand'] :is(.stat-label, .stat-value, .stat-value span, .stat-note, .stat-icon) { color: var(--color-on-accent); }
+.stats .stat[data-tone='brand'] { border-color: transparent; background: var(--cellsure-color-band); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--cellsure-color-band) 80%, transparent); }
+.stats .stat[data-tone='brand'] :is(.stat-label, .stat-value, .stat-value span, .stat-note, .stat-icon) { color: var(--cellsure-color-on-band); }
 .stats .stat[data-tone='brand'] .stat-icon { opacity: 0.8; }
 .finance-overview .stats .stat { padding: var(--spacing-5); gap: var(--spacing-1-5); }
 
@@ -55,9 +55,9 @@
 .submission-links strong { grid-column: 1; grid-row: 2; align-self: end; font-size: 32px; font-weight: var(--font-weight-bold); line-height: 1.1; letter-spacing: -0.03em; }
 .submission-links .submission-link-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.5; }
 .submission-links a:hover { transform: translateY(-2px); background: var(--color-background-card); box-shadow: var(--shadow-med); }
-.submission-links a[data-hot] { border-color: transparent; background: var(--color-accent); color: var(--color-on-accent); }
-.submission-links a[data-hot] :is(strong, svg, .submission-link-icon) { color: var(--color-on-accent); opacity: 1; }
-.submission-links a[data-hot]:hover { background: var(--color-accent); }
+.submission-links a[data-hot] { border-color: transparent; background: var(--cellsure-color-band); color: var(--cellsure-color-on-band); }
+.submission-links a[data-hot] :is(strong, svg, .submission-link-icon) { color: var(--cellsure-color-on-band); opacity: 1; }
+.submission-links a[data-hot]:hover { background: var(--cellsure-color-band); }
 
 /* 제출 현황의 좁히기 도구를 검색 카드로 */
 .filters.filter-card { align-items: end; gap: var(--spacing-3) var(--spacing-4); padding: var(--spacing-4) var(--spacing-5); }
@@ -79,22 +79,3 @@
 .filter-card .seg { background: var(--color-accent-muted); }
 .filter-card .seg button[aria-pressed='true'] { color: var(--color-text-accent); }
 
-/* 조직별 진행(업무 홈): 이름 | 단계 막대(눈금 5개, 4칸) | 상태 글자 */
-.org-progress { --org-progress-name: 120px; --org-progress-label: 200px; display: grid; gap: var(--spacing-2); }
-.org-progress-scale { display: flex; justify-content: space-between; margin: 0 var(--org-progress-label) 0 var(--org-progress-name); padding: 0 0 var(--spacing-1); list-style: none; font-size: var(--cellsure-text-chart-size); color: var(--color-text-secondary); border-bottom: var(--border-width) dashed var(--color-border); }
-.org-progress-scale li { flex: 0 0 auto; transform: translateX(-50%); }
-.org-progress-scale li:first-child { transform: none; }
-.org-progress-scale li:last-child { transform: none; }
-.org-progress-list { display: grid; gap: var(--spacing-3); margin: 0; padding: 0; list-style: none; }
-.org-progress-list li { display: grid; grid-template-columns: var(--org-progress-name) minmax(0, 1fr) var(--org-progress-label); align-items: center; gap: 0; }
-.org-progress-name { padding-right: var(--spacing-3); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.org-progress-track { position: relative; height: 14px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-accent) 8%, var(--color-neutral)); overflow: hidden; }
-.org-progress-track i { display: block; height: 100%; min-width: 6px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); transition: width 400ms var(--ease-entrance); }
-.org-progress-list li[data-tone='approved'] i { background: var(--color-accent); }
-.org-progress-list li[data-tone='rejected'] i { background: var(--cellsure-color-gap); }
-.org-progress-list li[data-tone='muted'] i { background: var(--color-border-emphasized); }
-.org-progress-label { padding-left: var(--spacing-3); font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.org-progress-list li[data-tone='rejected'] .org-progress-label { color: var(--cellsure-color-text-gap); font-weight: var(--font-weight-semibold); }
-.org-progress-list li[data-tone='approved'] .org-progress-label { color: var(--color-text-accent); font-weight: var(--font-weight-semibold); }
-.stack-legend i[data-tone='muted'] { background: var(--color-border-emphasized); }
-@media (max-width: 700px) { .org-progress { --org-progress-name: 72px; --org-progress-label: 112px; } }
