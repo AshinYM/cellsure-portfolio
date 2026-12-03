@@ -4,7 +4,7 @@
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
 
 @media (max-width: 1080px) {
-  .split { grid-template-columns: 1fr; overflow-y: auto; }
+  .split { grid-template-columns: 1fr; grid-template-areas: "sheet" "legend" "inspector"; grid-template-rows: auto; overflow-y: auto; }
   .split > .inspector { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   .main.fill { height: auto; overflow: visible; }
   .grid-scroll { max-height: 60dvh; }

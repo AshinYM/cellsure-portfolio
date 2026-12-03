@@ -1,5 +1,5 @@
-/* Agent(UI-16): 1차 밑줄 탭 + 제안 목록 62 · 상세 38, 요청 기록 62 · 새 요청 38, 협업 현황 38 · 62, 분석 대화 65 · 35 */
-.agent-workspace { display: grid; gap: 16px; max-width: 1220px; }
+/* Agent(UI-16): 대화·제안, 협업 현황과 리포트 */
+.agent-workspace { display: grid; gap: 16px; }
 .agent-workspace > .underline-tabs { margin-bottom: 0; }
 /* 2차 필터 칩 바 */
 .agent-filterbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
@@ -30,8 +30,6 @@
 .agent-ask { padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface); white-space: pre-wrap; }
 .agent-reply { display: grid; gap: 8px; white-space: pre-wrap; }
 .agent-report-panel { display: grid; gap: 12px; min-width: 0; }
-.agent-report { white-space: normal; }
-.agent-report-heading { margin: 24px 0 8px; font-size: var(--fs-2); font-weight: 650; color: var(--ink-2); }
 .agent-report-list { display: grid; gap: 4px; list-style: none; padding: 0; }
 .agent-report-list button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); font-size: var(--fs-2); text-align: left; cursor: pointer; }
 .agent-report-list button[aria-pressed='true'] { background: var(--sage); font-weight: 650; }
@@ -49,12 +47,6 @@
 .agent-chat { display: grid; gap: 16px; min-width: 0; }
 .agent-prompt-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
 .agent-prompt-chips .agent-fchip { white-space: normal; text-align: left; padding: 6px 12px; line-height: 1.4; }
-.agent-chat-turn { display: grid; gap: 8px; }
-.agent-bubble { display: grid; gap: 6px; max-width: 92%; padding: 10px 14px; border-radius: 12px; }
-.agent-bubble header { display: flex; align-items: center; gap: 8px 12px; font-size: var(--fs-1); }
-.agent-bubble-who { font-weight: 650; }
-.agent-bubble-ask { justify-self: end; background: var(--surface-2); }
-.agent-bubble-reply { justify-self: start; border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow-card); }
 .agent-chat-text { white-space: pre-wrap; line-height: 1.6; }
 .agent-cite { margin-inline-start: 1px; font-size: var(--fs-1); font-weight: 650; color: var(--brand); }
 .agent-cite-btn { display: inline-flex; align-items: center; margin: 0 2px; padding: 0 6px; border: 1px solid color-mix(in srgb, var(--brand) 45%, transparent); border-radius: 4px; background: var(--sage); color: var(--sage-ink); font-family: var(--mono); font-size: 11px; font-weight: 700; line-height: 18px; vertical-align: 1px; cursor: pointer; }
@@ -62,40 +54,13 @@
 .agent-sources { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--fs-2); }
 .agent-sources h4 { font-size: var(--fs-1); font-weight: 650; color: var(--muted); }
 .agent-sources ul { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
-.agent-source-item { display: grid; grid-template-columns: minmax(52px, auto) 1fr; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--ink); font-size: var(--fs-2); text-align: left; cursor: pointer; }
-.agent-source-item:hover { background: var(--surface); }
-.agent-source-item[aria-pressed='true'] { border-color: var(--brand); background: var(--sage); color: var(--sage-ink); }
 .agent-cite-label { font-weight: 650; color: var(--muted); font-family: var(--mono); font-size: var(--fs-1); }
-.agent-source-item[aria-pressed='true'] .agent-cite-label { color: var(--sage-ink); }
-.agent-evidence-drawer { position: sticky; top: 16px; display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); box-shadow: var(--shadow-card); }
-.agent-evidence-drawer > .status { justify-self: start; }
-.agent-ev-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.agent-ev-head b { font-size: var(--fs-2); }
-.agent-ev-kv { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px 10px; margin: 0; font-size: var(--fs-1); }
-.agent-ev-kv dt { color: var(--muted); font-weight: 600; }
-.agent-ev-kv dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.agent-ev-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .agent-ev-note { margin: 0; font-size: var(--fs-1); }
 
-/* Agent 협업 현황: 목록 38 · 상세 62, 4단계 게이트 + 스윔레인 타임라인 + 인라인 확인 카드 */
-.agent-split.pp-split { grid-template-columns: minmax(332px, 38fr) minmax(0, 62fr); }
-.agent-split.pp-split .table-wrap table.data th,
-.agent-split.pp-split .table-wrap table.data td { padding: 8px 6px; font-size: var(--fs-1); }
-.agent-split.pp-split .table-wrap table.data .cell-btn button { white-space: normal; text-align: left; line-height: 1.35; }
+/* Agent 협업 현황의 검토 단계, 대화 내역, 확인할 제안 */
 .agent-detail section { display: grid; gap: 10px; }
 .agent-detail header.pp-detail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.pp-stages, .pp-proposals, .pp-timeline { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.pp-stages { grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); }
-.pp-stage { display: grid; align-content: start; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: var(--fs-1); }
-.pp-stage > .status { justify-self: start; }
-.pp-stage[data-state='done'] { border-color: color-mix(in srgb, var(--brand) 35%, var(--line)); background: color-mix(in srgb, var(--sage) 45%, var(--card)); }
-.pp-stage[data-state='now'] { border-color: var(--gap); background: var(--gap-soft); }
-.pp-stage[data-empty] { border-style: dashed; background: var(--card); }
-.pp-stage-head { display: flex; align-items: center; gap: 6px; }
-.pp-stage dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; margin: 0; }
-.pp-stage dt { color: var(--muted); }
-.pp-stage dd { margin: 0; }
-.pp-step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--line); font-size: var(--fs-1); font-weight: 700; flex: none; }
+.pp-proposals, .pp-timeline { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .pp-proposals li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-2); }
 .pp-msg { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: start; }
 .pp-av { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; font-size: var(--fs-1); font-weight: 700; flex: none; }
@@ -121,15 +86,120 @@
 .pp-audit-details .table-wrap { margin-top: 8px; }
 .pp-audit-empty { margin: 8px 0 0; }
 
-@media (max-width: 1160px) {
-  .agent-split.pp-split { grid-template-columns: 1fr; }
-}
 @media (max-width: 1080px) {
   .agent-split, .agent-rag-grid.has-drawer { grid-template-columns: 1fr; }
-  .agent-evidence-drawer { position: static; }
 }
 @media (max-width: 640px) {
   .agent-fsep { display: none; }
   .agent-workspace > .underline-tabs a { padding: 0 10px; font-size: var(--fs-1); }
-  .agent-bubble { max-width: 100%; }
+}
+
+/* UI-16 작업 공간: 대화와 상세, 조직별 협업 대화방, 인쇄 가능한 보고서. */
+.agent-proposal-selection { display: grid; gap: 12px; min-width: 0; }
+.agent-proposal-selection .table-wrap { overflow-x: auto; }
+
+.agent-split.pp-split { grid-template-columns: minmax(220px, 27fr) minmax(0, 73fr); }
+.pp-rooms { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); }
+.pp-rooms h3 { margin: 4px 8px 8px; font-size: var(--fs-2); }
+.pp-room { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 9px 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink); text-align: start; cursor: pointer; }
+.pp-room:hover { background: var(--surface); }
+.pp-room[aria-pressed='true'] { background: var(--sage); color: var(--sage-ink); }
+.pp-room > span.muted { grid-row: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pp-room time { grid-area: 1 / 2; font-size: var(--fs-1); }
+.pp-room .status { justify-self: end; grid-area: 2 / 2; }
+.pp-conversation { display: grid; gap: 8px; }
+.pp-thread-picker { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--fs-1); }
+.pp-timeline { padding: 12px; border-radius: var(--r-lg); background: var(--surface); }
+.pp-msg { width: fit-content; max-width: 90%; }
+.pp-msg .pp-bubble { background: var(--card); }
+.pp-msg[data-speaker='plan'] { grid-template-columns: minmax(0, 1fr) 32px; justify-self: end; }
+.pp-msg[data-speaker='plan'] .pp-av { grid-area: 1 / 2; }
+.pp-msg[data-speaker='plan'] .pp-bubble { grid-area: 1 / 1; background: var(--sage); }
+
+.agent-report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; margin-bottom: 12px; }
+.agent-report-document { max-width: 840px; margin-inline: auto; padding: clamp(16px, 3vw, 42px); border: 1px solid var(--line); background: var(--card); overflow-wrap: anywhere; }
+.agent-report-masthead { border-top: 4px solid var(--brand-strong); padding-top: 10px; margin-bottom: 20px; }
+.agent-report-masthead h3 { margin: 4px 0; font-size: var(--fs-5); }
+.agent-report-meta, .agent-report-source { color: var(--muted); font-size: var(--fs-1); }
+.agent-report-section-title { margin: 0 0 10px; padding: 8px 12px; background: var(--sage); color: var(--sage-ink); font-size: var(--fs-3); }
+.agent-report-lead { font-size: var(--fs-3); }
+.agent-report-evidence { display: grid; gap: 12px; margin-top: 20px; min-width: 0; }
+.agent-report-table-frame { overflow-x: auto; }
+.agent-report-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.agent-report-table caption { text-align: start; padding-bottom: 6px; }
+.agent-report-table caption span { float: right; color: var(--muted); font-size: var(--fs-1); }
+.agent-report-table :is(th, td) { padding: 7px 6px; vertical-align: top; text-align: start; border-bottom: 1px solid var(--line); }
+.agent-report-table thead { background: var(--surface); }
+.agent-report-table :is(th, td):not(:first-child) { text-align: end; }
+.agent-report-table td { white-space: nowrap; }
+.agent-report-sources { font-size: var(--fs-1); color: var(--muted); }
+.agent-report-sources ul { list-style: none; padding: 0; }
+.agent-report-forecast .insights-card { border: 0; box-shadow: none; }
+.agent-report-forecast .insights-card-head, .agent-report-forecast .insights-card-body { padding-inline: 0; }
+.agent-report-forecast .forecast-plot { min-width: 425px; }
+
+@media (max-width: 850px) {
+  .agent-split.pp-split { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .pp-msg { max-width: 100%; }
+  .agent-report-table :is(th, td) { font-size: var(--fs-1); }
+}
+
+@media print {
+  @page { size: A4 portrait; margin: 14mm 15mm; }
+  body:has(.agent-report-document), #root:has(.agent-report-document), #root :has(.agent-report-document) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: white !important;
+    box-shadow: none !important;
+    scrollbar-gutter: auto !important;
+  }
+  #root:has(.agent-report-document) :not(:has(.agent-report-document), .agent-report-document, .agent-report-document *) { display: none !important; }
+  .agent-report-document {
+    --sans: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif;
+    --ink: #202524;
+    --ink-2: #353e39;
+    --muted: #505b54;
+    --card: #fff;
+    --surface: #f3f5f3;
+    --surface-2: #e9edea;
+    --sage: #dceadd;
+    --sage-ink: #244732;
+    --brand: #3a744c;
+    --brand-strong: #24523a;
+    --line: #d6ddd7;
+    --line-strong: #a6b3aa;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--ink);
+    font: 10pt/1.45 var(--sans);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .agent-report-masthead h3 { font-size: 22pt; }
+  .agent-report-section-title { font-size: 13pt; }
+  .agent-report-lead { font-size: 11pt; }
+  .agent-report-evidence { display: block; }
+  .agent-report-evidence > * { margin-bottom: 3mm; }
+  .agent-report-document :is(h3, h4, caption) { break-after: avoid; }
+  .agent-report-document :is(tr, .agent-report-forecast) { break-inside: avoid; }
+  .agent-report-document p { orphans: 2; widows: 2; }
+  .agent-report-document :is(.agent-report-table-frame, .insights-scroll) { overflow: visible; }
+  .agent-report-document .forecast-plot { min-width: 0; }
+  .agent-report-table :is(th, td) { padding: 1.5mm; font-size: 9pt; }
+  .agent-report-table td { white-space: normal; overflow-wrap: anywhere; }
+  .agent-report-table thead { display: table-header-group; }
 }

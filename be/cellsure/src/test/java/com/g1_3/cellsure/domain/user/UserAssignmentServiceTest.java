@@ -117,7 +117,7 @@ class UserAssignmentServiceTest {
     void 없는_조직이면_NOT_FOUND() {
         givenActor(user(PLANNER_ID, UserRole.PLANNER, true, 1));
         givenTarget(user(TARGET_ID, UserRole.ORG_MEMBER, true, 3));
-        given(organizationRepository.findAllById(List.of(99L))).willReturn(List.of());
+        given(organizationRepository.findAllByIdForUpdate(any())).willReturn(List.of());
 
         assertError(request(UserRole.ORG_MEMBER, 3, List.of(
                 new MembershipAssignment(99L, MemberResponsibility.PRIMARY, true, null))), ErrorCode.NOT_FOUND);
@@ -127,7 +127,7 @@ class UserAssignmentServiceTest {
     void 역할을_바꾸고_새_배정을_추가하고_감사_기록을_남긴다() {
         givenActor(user(PLANNER_ID, UserRole.PLANNER, true, 1));
         AppUser target = givenTarget(user(TARGET_ID, UserRole.ORG_MEMBER, true, 3));
-        given(organizationRepository.findAllById(List.of(2L))).willReturn(List.of(organization(2L)));
+        given(organizationRepository.findAllByIdForUpdate(any())).willReturn(List.of(organization(2L)));
         given(organizationMemberRepository.findByAppUserIdOrderByIdAsc(TARGET_ID)).willReturn(List.of());
 
         service.assign(PLANNER_ID, TARGET_ID, request(UserRole.PLANNER, 3, List.of(
@@ -158,7 +158,7 @@ class UserAssignmentServiceTest {
         givenTarget(user(TARGET_ID, UserRole.ORG_MEMBER, true, 3));
         OrganizationMember org2 = membership(70L, 2L, TARGET_ID, MemberResponsibility.PRIMARY, true, 4);
         OrganizationMember org3 = membership(71L, 3L, TARGET_ID, MemberResponsibility.BACKUP, true, 1);
-        given(organizationRepository.findAllById(List.of(2L))).willReturn(List.of(organization(2L)));
+        given(organizationRepository.findAllByIdForUpdate(any())).willReturn(List.of(organization(2L)));
         given(organizationMemberRepository.findByAppUserIdOrderByIdAsc(TARGET_ID)).willReturn(List.of(org2, org3));
 
         service.assign(PLANNER_ID, TARGET_ID, request(UserRole.ORG_MEMBER, 3, List.of(
@@ -176,7 +176,7 @@ class UserAssignmentServiceTest {
     void 기존_배정의_row_version이_없거나_다르면_CONFLICT() {
         givenActor(user(PLANNER_ID, UserRole.PLANNER, true, 1));
         givenTarget(user(TARGET_ID, UserRole.ORG_MEMBER, true, 3));
-        given(organizationRepository.findAllById(List.of(2L))).willReturn(List.of(organization(2L)));
+        given(organizationRepository.findAllByIdForUpdate(any())).willReturn(List.of(organization(2L)));
         given(organizationMemberRepository.findByAppUserIdOrderByIdAsc(TARGET_ID))
                 .willReturn(List.of(membership(70L, 2L, TARGET_ID, MemberResponsibility.PRIMARY, true, 4)));
 

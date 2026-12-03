@@ -1,20 +1,19 @@
-/* 할 일 칸은 표를 가로로 밀어도 오른쪽에 붙어 있다 */
-table.data.actions-last tr:not(.note) > :last-child { position: sticky; right: 0; background: var(--card); box-shadow: -1px 0 0 var(--line); }
-table.data.actions-last thead tr > :last-child { background: var(--surface); }
-table.data.actions-last tbody tr:not(.note):hover > :last-child { background: var(--surface); }
-/* 표가 화면보다 훨씬 넓어지는 폭부터는 붙여 둔 할 일 칸이 진행·소명 칸을 가리므로 푼다. 카드 전환 시 ::before 라벨 기준점을 지키기 위해 relative를 유지한다(G1-H04) */
-@media (max-width: 1080px) {
-  table.data.actions-last tr:not(.note) > :last-child { position: relative; right: auto; box-shadow: none; }
+/* 제출 현황 머리글: 회차를 크게, 새로 고침 버튼을 눈에 띄게 둔다(UI-09). */
+.submission-cycle { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.submission-cycle b { font-size: var(--fs-4); font-weight: 700; color: var(--ink); letter-spacing: -0.02em; }
+.submission-cycle-due { font-size: var(--fs-2); font-weight: 500; color: var(--muted); }
+.submission-refresh { font-weight: 650; }
+.submission-summary .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 660px) {
+  .submission-summary .stats { grid-template-columns: 1fr; }
 }
-table.data td.wrap.muted { min-width: 120px; }
+/* 1152px 등 중간 폭에서도 우측 할 일 열이 최근 알림을 덮지 않도록 고정(sticky) 없이 줄바꿈을 허용한다(G2-M01). */
+table.data.submission-table td.wrap[data-label='책임 정·부'] { min-width: 108px; }
+.submission-table td[data-label='원장 · 최신 버전'],
+.submission-table td[data-label='최근 알림'] { white-space: normal; }
+.submission-table td[data-label='할 일'] .row-actions { flex-wrap: wrap; }
 /* 검토 가능(경영기획 차례) 단계는 세이지 톤으로 조직 차례(중립)와 구분한다(PL-01·ORG-02) */
 .submission-table .status[data-tone='queue'] { background: var(--sage); color: var(--sage-ink); }
 .submission-table .status[data-tone='queue']::before { background: currentColor; }
-.submission-ratio { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.submission-ratio .meter { margin-right: 0; }
 .submission-current-link { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 .submission-current-link:hover { color: var(--brand-strong); }
-@media (max-width: 1080px) {
-  .submission-table td.num { text-align: left; }
-  .submission-ratio { justify-content: flex-start; }
-}

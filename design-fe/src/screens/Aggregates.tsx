@@ -6,7 +6,7 @@ import { saveBlob } from '../app/download'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Empty, Field, Page, TermTooltip, useAction, useToast } from '../components/ui'
+import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { Progress, Stat, Stats } from '../components/viz'
 import { formatAmount, formatDateTime, formatMonth, formatMonthLong } from '../domain/format'
 import { AggregateComposition } from './AggregateComposition'
@@ -83,10 +83,9 @@ function Contingency({ adjustments, cycleId, planningYear, reload }: { adjustmen
   return (
     <div className="two-col wide-first contingency-layout">
       {rows.length === 0 ? (
-        <div className="panel">
-          <Empty title="등록된 Contingency 조정이 없습니다">
-            <p className="muted">입력 양식에서 월별 조정을 추가할 수 있습니다.</p>
-          </Empty>
+        <div className="panel contingency-empty">
+          <h3>조정 이력</h3>
+          <p className="muted">등록된 조정이 없습니다. 월과 조정 금액을 입력해 추가하세요.</p>
         </div>
       ) : (
         <div className="table-wrap" tabIndex={0} role="region" aria-label="Contingency 조정 이력">
@@ -235,8 +234,9 @@ function AggregateBody({ data, cycle, reload }: { data: Loaded; cycle: Cycle; re
         ) : undefined}
       />
       <Overview data={data} />
-      <section className="section">
-        <h2>Contingency <TermTooltip term="Contingency" /><small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>
+      <section className="section panel aggregate-adjustments">
+        <h2>Contingency</h2>
+        <p className="muted">전사 조정은 조직 승인 금액과 별도로 관리하며, 입력값은 승인 절차 없이 바로 반영됩니다.</p>
         <Contingency adjustments={data.adjustments} cycleId={cycle.collection_cycle_id} planningYear={year} reload={reload} />
       </section>
       <section className="section">

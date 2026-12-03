@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.g1_3.cellsure.domain.user.dto.DeletedUserResponse;
 import com.g1_3.cellsure.domain.user.dto.IdentityResponse;
 import com.g1_3.cellsure.domain.user.dto.OrganizationResponse;
+import com.g1_3.cellsure.domain.user.dto.PrimaryReplacementRequest;
+import com.g1_3.cellsure.domain.user.dto.PrimaryReplacementResponse;
 import com.g1_3.cellsure.domain.user.dto.UserAssignmentRequest;
 import com.g1_3.cellsure.domain.user.service.UserAssignmentService;
 import com.g1_3.cellsure.domain.user.service.UserDeletionService;
@@ -58,6 +60,13 @@ public class UserController {
     public ApiResponse<IdentityResponse> assign(@PathVariable Long appUserId,
             @RequestBody UserAssignmentRequest request, @CurrentUserId Long userId) {
         return ApiResponse.ok(userAssignmentService.assign(userId, appUserId, request));
+    }
+
+    /** 신규 책임 정 교체(12/3 계약 확정, API 번호는 PM 확정 예정)(경영기획 전용). 기존 정 해제와 새 정 지정을 한 번에 한다. */
+    @PutMapping("/organizations/{organizationId}/primary")
+    public ApiResponse<PrimaryReplacementResponse> replacePrimary(@PathVariable Long organizationId,
+            @RequestBody PrimaryReplacementRequest request, @CurrentUserId Long userId) {
+        return ApiResponse.ok(userAssignmentService.replacePrimary(userId, organizationId, request));
     }
 
     /** API-AUTH-07 역할 미지정 사용자 삭제(경영기획 전용) */

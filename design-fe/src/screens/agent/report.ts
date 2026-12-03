@@ -57,10 +57,6 @@ export function reportMeta(run: AgentRun): ReportMeta | null {
   return { kind, kindLabel: REPORT_KIND_LABEL[kind], target, title: `${REPORT_KIND_LABEL[kind]} · ${target}` }
 }
 
-export function reportFileName(meta: ReportMeta): string {
-  return `CellSure_리포트_${meta.target}_${meta.kindLabel.replaceAll('·', '_').replaceAll(' ', '')}.md`
-}
-
 const KST_FULL = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 /** 리포트에 적는 생성 시각(한국 시간, 연도 포함). 끝난 시각이 없으면 요청 시각. */
@@ -69,22 +65,4 @@ export function reportCreatedAt(run: AgentRun): string {
   if (Number.isNaN(at.getTime())) return run.agent_run_created_at
   const part = Object.fromEntries(KST_FULL.formatToParts(at).map((p) => [p.type, p.value]))
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`
-}
-
-/** 미리보기와 같은 내용을 Markdown으로 만든다. */
-export function reportMarkdown(run: AgentRun): string {
-  const meta = reportMeta(run)
-  const body = (run.agent_run_reply_text ?? '').trimEnd()
-  return [
-    `# ${meta?.title ?? '리포트'}`,
-    '',
-    `- 생성 시각: ${reportCreatedAt(run)}`,
-    `- 대상: ${meta?.target ?? '—'}`,
-    `- ${REPORT_DRAFT_MARK}. ${REPORT_NOTE}`,
-    '',
-    '---',
-    '',
-    body,
-    '',
-  ].join('\n')
 }

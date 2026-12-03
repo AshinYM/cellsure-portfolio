@@ -3,6 +3,8 @@
 .dropzone b { font-weight: 650; }
 .dropzone:hover, .dropzone[data-over], .dropzone[data-selected] { border-color: var(--brand); background: var(--sage); }
 .dropzone[data-selected] { border-style: solid; }
+.dropzone[data-disabled] { opacity: 0.65; cursor: not-allowed; border-color: var(--line); background: var(--surface); }
+.dropzone[data-disabled]:hover { border-color: var(--line); background: var(--surface); }
 .dropzone:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 .dropzone-message { display: grid; gap: 2px; overflow-wrap: anywhere; }
 .dropzone-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--card); color: var(--brand-strong); transform-origin: center bottom; transition: transform var(--motion-enter) var(--ease-release); }

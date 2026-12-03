@@ -8,6 +8,7 @@ import { aggregateDifferences, aggregateOf, dec, gapsOf, reasonView } from './en
 import { agentRoutes } from './agent'
 import { agentThreadRoutes } from './agentThreads'
 import { inboxRoutes } from './inbox'
+import { primaryReplacementRoutes } from './primaryReplacement'
 import { fail, isPlanning, MockError, myOrgIds, now, requirePlanning, type Ctx, type Route } from './context'
 import { createSeed } from './seed'
 import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
@@ -476,6 +477,7 @@ function consolidated(ctx: Ctx): S.ConsolidatedAggregate {
 
 const ID = '([^/]+)'
 const routes: Route[] = [
+  ...primaryReplacementRoutes,
   ['GET', /^\/me$/, ({ db, me }) => identity(db, me)],
   ['GET', /^\/users$/, (ctx) => (requirePlanning(ctx), ctx.db.users.map((u) => identity(ctx.db, u)))],
   ['PUT', new RegExp(`^/users/${ID}/assignment$`), assignUser],
