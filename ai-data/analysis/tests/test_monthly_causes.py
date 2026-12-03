@@ -11,7 +11,10 @@ from contracts import (
 from eval_p1_models import sha256_text
 from llm_client import LLMClient
 from monthly_causes import build_monthly_causes
-from reason_tagger_cluster import TAGGING_SYSTEM_PROMPT, cluster_reasons, profit_impact_of, tag_explanations
+from reason_tagger_cluster import (
+    ENV_MONTHLY_EVENT_HINT, MONTHLY_EVENT_HINT, TAGGING_SYSTEM_PROMPT, TITLED_TAGGING_SYSTEM_PROMPT, cluster_reasons,
+    profit_impact_of, tag_explanations,
+)
 
 ANALYSIS_DIR = Path(__file__).resolve().parents[1]
 
@@ -231,6 +234,28 @@ def test_기존_태깅_경로는_사전등록_프롬프트와_스키마를_그�
     assert sha256_text(TAGGING_SYSTEM_PROMPT) == registered["pre_registration"]["prompts_sha256"]["TAGGING_SYSTEM_PROMPT"]
     assert seen["system_prompt"] == TAGGING_SYSTEM_PROMPT
     assert "short_title" not in seen["fields"]
+
+
+@pytest.mark.parametrize("flag, expect_hint", [(None, True), ("off", False)])
+def test_월간_태깅은_상위_사업_사건_지시를_붙이고_환경변수로_끌_수_있다(monkeypatch, flag, expect_hint):
+    if flag is None:
+        monkeypatch.delenv(ENV_MONTHLY_EVENT_HINT, raising=False)
+    else:
+        monkeypatch.setenv(ENV_MONTHLY_EVENT_HINT, flag)
+    docs = explanations()[:2]
+    seen = {}
+
+    def tag_batch(prompt, model, system_prompt):
+        seen["system_prompt"] = system_prompt
+        return {"items": [{**_tagging(item["doc_id"]).model_dump(mode="json"), "short_title": "원인"}
+                          for item in json.loads(prompt)]}
+
+    build_monthly_causes(pnl(), docs, LLMClient(use_mock=True, mock_structured=tag_batch), year_month=YM,
+                         use_embeddings=False)
+
+    assert seen["system_prompt"].startswith(TITLED_TAGGING_SYSTEM_PROMPT)
+    assert (MONTHLY_EVENT_HINT in seen["system_prompt"]) is expect_hint
+    assert MONTHLY_EVENT_HINT not in TAGGING_SYSTEM_PROMPT
 
 
 def test_짧은_제목을_받지_않은_기존_군집은_원인_문장_전체를_제목으로_쓴다():
