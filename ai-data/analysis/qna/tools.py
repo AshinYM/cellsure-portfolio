@@ -43,6 +43,7 @@ from qna.tier2_tools import (
 )
 from qna.tool_common import (
     RPrimeBuilder,
+    ReasonSearcher,
     _ToolBundle,
     _ACCOUNT_CODES_MSG,
     _SHEET_TYPE_MSG,
@@ -425,6 +426,7 @@ def build_qna_tools(
     pnl_approval_statuses: Mapping[tuple[str, str, str], ApprovalStatus] | None = None,
     version_pnl_map: Mapping[str, Sequence[MonthlyPnl]] | None = None,
     version_approval_statuses: Mapping[str, ApprovalStatus] | None = None,
+    reason_searcher: ReasonSearcher | None = None,
 ) -> dict[str, ToolHandler]:
     """요청 단위 격리 ID 발급기를 포함한 QnA 5종 도구 핸들러 사전을 생성한다.
 
@@ -450,6 +452,7 @@ def build_qna_tools(
         version_pnl_map=v_map,
         version_approval_statuses=dict(version_approval_statuses or {}),
         account_names=account_names,
+        reason_searcher=reason_searcher,
     )
     return {
         "get_pnl_version_data": lambda args, ctx: _handle_get_pnl_version_data(bundle, args, ctx),
@@ -461,6 +464,7 @@ def build_qna_tools(
 
 
 __all__ = [
+    "ReasonSearcher",
     "RPrimeBuilder",
     "build_qna_tools",
     "mask_evidence_sentence",

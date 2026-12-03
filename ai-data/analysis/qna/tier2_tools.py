@@ -129,6 +129,36 @@ def _search_via_vector_store(
     return [_record_to_candidate(r) for r in records]
 
 
+def _search_via_reason_searcher(
+    bundle: _ToolBundle,
+    *,
+    query_text: str,
+    org_ids: tuple[str, ...],
+    year_month_from: str,
+    year_month_to: str,
+    account_codes: frozenset[str] | None,
+    top_k: int,
+) -> list[_SearchCandidate]:
+    """임베딩·검색기 일반 오류는 빈 목록(폴백 신호)으로 바꾸고 `LLMBudgetExceeded`는 전파한다."""
+    assert bundle.reason_searcher is not None and bundle.llm_client is not None
+    try:
+        query_embedding = bundle.llm_client.embed_texts([query_text])[0]
+        records = bundle.reason_searcher(
+            query_embedding=query_embedding,
+            org_ids=org_ids,
+            year_month_from=year_month_from,
+            year_month_to=year_month_to,
+            account_codes=account_codes,
+            top_k=top_k,
+        )
+        return [_record_to_candidate(r) for r in records]
+    except LLMBudgetExceeded:
+        raise
+    except Exception as exc:
+        logger.warning("reason_searcher failed: %s", type(exc).__name__)
+        return []
+
+
 def _record_to_candidate(record: Mapping[str, Any]) -> _SearchCandidate:
     meta = record["metadata"]
     raw_status = meta.get("approval_status", ApprovalStatus.UNAPPROVED.value)
@@ -193,6 +223,55 @@ def _search_arg_error(
     return None
 
 
+def _gather_safe_candidates(
+    bundle: _ToolBundle,
+    *,
+    query_text: str,
+    ym_from: str,
+    ym_to: str,
+    account_codes: frozenset[str] | None,
+    top_k: int,
+    ctx: QnARequestContext,
+    decision: AuthDecision,
+) -> list[_SearchCandidate]:
+    """검색 경로를 고르고 모든 경로에 사후 심층 방어 필터를 적용한다."""
+    start_ym, end_ym = to_yyyymm_int(ym_from), to_yyyymm_int(ym_to)
+
+    def _safe(cands: Sequence[_SearchCandidate]) -> list[_SearchCandidate]:
+        return [
+            c for c in cands
+            if c.org_id in decision.org_ids
+            and is_record_permitted(c.org_id, c.approval_status, ctx)
+            and start_ym <= to_yyyymm_int(c.year_month) <= end_ym
+            and (account_codes is None or c.account_code in account_codes)
+        ]
+
+    def _memory() -> list[_SearchCandidate]:
+        return _safe(_search_in_memory(
+            bundle, query_text=query_text, org_ids=decision.org_ids,
+            start_ym=start_ym, end_ym=end_ym, account_codes=account_codes, top_k=top_k, ctx=ctx,
+        ))
+
+    if bundle.reason_searcher is not None and not ctx.include_unapproved and bundle.llm_client is not None:
+        raw = _search_via_reason_searcher(
+            bundle, query_text=query_text, org_ids=decision.org_ids,
+            year_month_from=ym_from, year_month_to=ym_to, account_codes=account_codes, top_k=top_k,
+        )
+        found = _safe(raw)
+        if found:
+            return found
+        # 검색기 오류·원본 0건·사후 필터 후 0건은 모두 인메모리 단어 검색으로 폴백한다(건수만 기록).
+        logger.info("reason_searcher 결과 없음(원본 %d건, 필터 통과 0건): 인메모리 검색으로 폴백", len(raw))
+        return _memory()
+    if bundle.vector_store is not None:
+        return _safe(_search_via_vector_store(
+            bundle, query_text=query_text, org_ids=decision.org_ids,
+            year_month_from=ym_from, year_month_to=ym_to, account_codes=account_codes,
+            top_k=top_k, ctx=ctx, decision=decision,
+        ))
+    return _memory()
+
+
 def _handle_search_explanations_and_issues(
     bundle: _ToolBundle,
     args: dict[str, Any],
@@ -209,33 +288,17 @@ def _handle_search_explanations_and_issues(
     arg_err = _search_arg_error(query_text, ym_from, ym_to, acc_ok=acc_ok, top_k=top_k)
     if arg_err is not None:
         return arg_err
-    start_ym, end_ym = to_yyyymm_int(ym_from), to_yyyymm_int(ym_to)
-
     try:
-        if bundle.vector_store is not None:
-            candidates = _search_via_vector_store(
-                bundle, query_text=query_text, org_ids=decision.org_ids,
-                year_month_from=ym_from, year_month_to=ym_to, account_codes=account_codes,
-                top_k=top_k, ctx=ctx, decision=decision,
-            )
-        else:
-            candidates = _search_in_memory(
-                bundle, query_text=query_text, org_ids=decision.org_ids,
-                start_ym=start_ym, end_ym=end_ym, account_codes=account_codes, top_k=top_k, ctx=ctx,
-            )
+        safe_candidates = _gather_safe_candidates(
+            bundle, query_text=query_text, ym_from=ym_from, ym_to=ym_to,
+            account_codes=account_codes, top_k=top_k, ctx=ctx, decision=decision,
+        )
     except LLMBudgetExceeded:
         raise
     except Exception as exc:
         logger.warning("search_explanations_and_issues failed: %s", type(exc).__name__)
         return ToolExecutionResult(status=ToolStatus.TOOL_TIMEOUT_OR_ERROR, error_code="SEARCH_EXECUTION_ERROR", message="소명 검색 중 오류가 발생했습니다.")
 
-    safe_candidates = [
-        c for c in candidates
-        if c.org_id in decision.org_ids
-        and is_record_permitted(c.org_id, c.approval_status, ctx)
-        and start_ym <= to_yyyymm_int(c.year_month) <= end_ym
-        and (account_codes is None or c.account_code in account_codes)
-    ]
     if not safe_candidates:
         return ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND, message="조건에 해당하는 소명 문서가 없습니다.")
     return _build_search_result(bundle, safe_candidates, ctx.base_version_id)
