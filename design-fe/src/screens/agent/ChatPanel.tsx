@@ -102,7 +102,7 @@ function useConversation(initial: AgentRun[]) {
   const [message, setMessage] = useState('')
   const [evidence, setEvidence] = useState<SelectedEvidence | null>(null)
   const select = (run: AgentRun, source: SourceNote, sources: SourceNote[]) =>
-    setEvidence({ runId: run.agent_run_id, askedAt: run.agent_run_created_at, sources, source })
+    setEvidence({ runId: run.agent_run_id, askedAt: run.agent_run_created_at, cycleId: run.collection_cycle_id ?? null, sources, source })
   const pick = (source: SourceNote) => setEvidence((current) => current && { ...current, source })
   const restart = () => { setRuns([]); setEvidence(null) }
   return {

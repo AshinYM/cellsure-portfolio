@@ -8,8 +8,9 @@ import { useCurrentCycle, useSession } from '../../app/session'
 import { Icon } from '../../components/Icon'
 import { Async, Dialog, Empty, Field, useAction } from '../../components/ui'
 import type { StatusTone } from '../../domain/codes'
-import { splitFootnotes } from '../../domain/footnotes'
+import { sourceDocId, splitFootnotes, withoutSourceId } from '../../domain/footnotes'
 import { RichText } from './RichText'
+import { useSourceFiles } from './sourceFile'
 import { formatDateTime, formatMonth, formatMonthLong } from '../../domain/format'
 import { AnnualFacts, MonthlyFacts } from './ReportFacts'
 import { RUN_POLL_MS, useRunPolling } from './RunCard'
@@ -102,7 +103,8 @@ function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
       ? { kind: 'MONTHLY' as const, data: await api.consolidated(cycleId) }
       : { kind: 'ANNUAL' as const, data: await api.annualInsights(cycleId) }
   }, [cycleId, meta.kind])
-  const { body, sources } = splitFootnotes(run.agent_run_reply_text ?? '')
+  const { body, sources, more } = splitFootnotes(run.agent_run_reply_text ?? '')
+  const files = useSourceFiles(cycleId, sources.map((source) => sourceDocId(source.text)).filter((id): id is string => id !== null))
   const [lead, ...details] = body.trim().split(/\n[\t ]*\n+/)
   return (
     <div className="agent-report-preview">
@@ -128,7 +130,10 @@ function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
           {Boolean(facts.error) && <p className="muted">원장 자료를 조회하지 못했습니다. 이 문서에는 저장된 초안과 출처만 표시됩니다.</p>}
           {!cycleId && <p className="muted">연결된 회차가 없는 초안입니다.</p>}
           {sources.length > 0 && <section className="agent-report-sources" id={SECTION_ID.sources} aria-label="답변 출처">
-            <h4>출처</h4><ul>{sources.map(({ label, text }) => <li key={label}>[{label}] {text}</li>)}</ul>
+            <h4>출처</h4>
+            {files.length > 0 && <p className="agent-report-files">출처 파일: {files.map((file, index) => <span key={file}>{index > 0 && ', '}<b>{file}</b></span>)}</p>}
+            <ul>{sources.map(({ label, text }) => <li key={label}>[{label}] {withoutSourceId(text)}</li>)}</ul>
+            {more && <p className="agent-report-more">원장 출처 {more}</p>}
           </section>}
         </section>}
       </article>
