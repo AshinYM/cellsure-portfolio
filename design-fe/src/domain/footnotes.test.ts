@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { bodySegments, splitFootnotes } from './footnotes'
+import { bodySegments, sourceDocId, splitFootnotes, withoutSourceId } from './footnotes'
 
 test('각주가 없으면 본문만 돌려준다', () => {
   expect(splitFootnotes('ORG-A 4월 계획은 조회 결과입니다.')).toEqual({ body: 'ORG-A 4월 계획은 조회 결과입니다.', sources: [] })
@@ -56,4 +56,36 @@ test('본문 표기는 각주가 있는 번호만 위 첨자 조각으로 나눈
   ])
   expect(bodySegments('표기 없음', sources)).toEqual([{ text: '표기 없음' }])
   expect(bodySegments('[REF-01]', [])).toEqual([{ text: '[REF-01]' }])
+})
+
+/** 분석 QnA(#715) 출처 형식: DATA 줄이 위, "[DATA] 외 M건", REF 줄이 맨 아래. 승인본은 라벨 없음. */
+const ANALYSIS_REPLY = [
+  '지급수수료가 늘었습니다 [REF-01].',
+  '',
+  '출처',
+  '[DATA-01] ORG-A · 2026-09 · 지급수수료(5100)',
+  '[DATA-02] [미승인] ORG-B · 2026-09 · 판촉비(5200)',
+  '[DATA] 외 12건',
+  '[REF-01] ORG-A · 2026-09 · 지급수수료(5100) — "수수료율이 올랐습니다." · 근거 ID reason-41-지급 수수료',
+].join('\n')
+
+test('분석 QnA의 DATA·REF 출처와 생략 줄을 읽는다', () => {
+  const parsed = splitFootnotes(ANALYSIS_REPLY)
+
+  expect(parsed.body).toBe('지급수수료가 늘었습니다 [REF-01].')
+  expect(parsed.sources.map((source) => source.label)).toEqual(['DATA-01', 'DATA-02', 'REF-01'])
+  expect(parsed.sources[1].text).toBe('[미승인] ORG-B · 2026-09 · 판촉비(5200)')
+  expect(parsed.more).toBe('외 12건')
+})
+
+test('생략 줄이 없으면 more를 두지 않는다', () => {
+  expect(splitFootnotes('본문\n\n출처\n[DATA-01] ORG-A · 2026-09 · 지급수수료(5100)').more).toBeUndefined()
+})
+
+test('출처 줄 끝의 근거 ID를 꺼내고, 화면 문구에서는 뗀다', () => {
+  const text = 'ORG-A · 2026-09 · 지급수수료(5100) — "수수료율이 올랐습니다." · 근거 ID reason-41-지급 수수료'
+  expect(sourceDocId(text)).toBe('reason-41-지급 수수료')
+  expect(withoutSourceId(text)).toBe('ORG-A · 2026-09 · 지급수수료(5100) — "수수료율이 올랐습니다."')
+  expect(sourceDocId('ORG-A · 2026-09 · 지급수수료(5100)')).toBeNull()
+  expect(withoutSourceId('ORG-A · 2026-09')).toBe('ORG-A · 2026-09')
 })
