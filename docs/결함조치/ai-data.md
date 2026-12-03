@@ -545,3 +545,13 @@
 - 해결방법 제안: ① `[DATA]` 줄 수 상한만 둔다 ② 전체 답 길이를 보고 DATA → 본문 → DATA → REF 순으로 줄인다. fallback은 본문 줄이 DATA 줄보다 많고 길어 ①만으로는 잘림이 남으므로 ②를 택한다(Infra·AI/Data 구두 합의)
 - 실제 해결방법: `REPLY_CHAR_BUDGET = 7,500`(8,000에서 "※ 점검" 문구 여유)과 `DATA_LINES_WHEN_LONG = 10`을 두고 ②를 구현했다. 안내 줄도 `[DATA-nn]`·`[REF-nn]` 꼴이라 FE 각주 파서가 출처로 읽는다. 마지막으로 요약만으로 넘치면 줄 단위로 끊는다. 줄 형식과 상한 안 답은 바뀌지 않는다
 - 검증 결과: 시험 4건(긴 fallback은 상한 안·REF 3줄 모두 맨 끝, DATA만 길면 본문 유지, 상한 안이면 줄이지 않음, 요약만 넘치면 줄 단위로 끊음) 중 3건을 수정 전 코드에서 실패 확인 후 통과(상한 안 시험은 회귀 방지용). 본문 360줄·DATA 120줄·REF 3줄 답을 `origin/frontend` `footnotes.ts` 로직으로 읽어 현재 FE는 REF 3건, DATA 표기를 더한 FE는 DATA 11건·REF 3건을 읽음을 확인했다. 분석 `tests` 1,826 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 길이 상한 안내 줄 형식이 FE 파서 합의와 다름
+- 관련 ID: CELL-191, #715 FE·담당 A 리뷰
+- 발생 현상: `f6d1bda`는 생략 안내 줄을 `[DATA-11] 외 원장 수치 M건`·`[REF-nn] 외 소명 출처 M건`으로 냈다. FE는 누를 출처가 없는 안내를 칩이 아닌 글자로 보이려고 `[DATA] 외 M건` 고정 형식을 요청했고, REF 안내 줄은 본문에 남은 같은 번호 `[REF-nn]` 표기를 엉뚱한 안내 줄에 연결할 수 있었다
+- 대상: `ai-data/analysis/qna/service.py`(`_data_block`, `_render_answer`, `_cut_at_line`)
+- 목적: 생략 안내를 FE 합의 형식으로 내고, 본문의 `[REF-nn]` 표기가 항상 출처 목록에 있게 한다
+- 원래 의도한 결과: DATA 생략은 남긴 마지막 `[DATA-nn]` 바로 다음 `[DATA] 외 M건` 한 줄, REF 줄은 줄이지 않음, "출처" 제목과 줄 구성은 그대로
+- 해결방법 제안: REF 대신 요약을 줄 단위로 줄인다. 출처 줄만으로 상한을 넘는 극단 경우에만 전체를 줄 단위로 끊는다
+- 실제 해결방법: 제안대로 바꿨다. 상한은 `REPLY_CHAR_BUDGET = 7,500`을 유지한다(AX가 답 뒤에 "※ 점검" 문구를 붙인 뒤 8,000자에서 자르므로)
+- 검증 결과: 바뀐 시험 3건(긴 fallback의 `[DATA] 외 110건` 위치·REF 3줄 유지, DATA만 길 때 `[DATA] 외 290건`, 요약만 넘칠 때 REF 줄 유지)을 수정 전 코드에서 실패 확인 후 통과. 긴 답(7,491자)을 `origin/frontend` `footnotes.ts` 로직으로 읽어 REF 3건 유지 확인. 분석 `tests` 1,826 passed, 2 failed(`test_annual_insights` 2건, `starlette` 미설치, 무관). 실제 LLM은 호출하지 않았다

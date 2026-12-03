@@ -383,16 +383,17 @@ def test_long_answer_keeps_reply_within_ax_limit_and_all_ref_lines() -> None:
     assert len(reply) <= qna.service.REPLY_CHAR_BUDGET
     assert reply.endswith("[REF-03] 1사업부 · 2026-09 · 판촉비(5200) — \"추석 프로모션 집행 확대\" · 근거 ID reason-3-판촉비")
     assert all(f"[REF-{i:02d}]" in reply for i in (1, 2, 3))
-    assert "[DATA-10] " in reply and "[DATA-11] 외 원장 수치 110건" in reply and "[DATA-12]" not in reply
+    assert "이동통신사업부 · 2026-09 · 계정009(5009)\n[DATA] 외 110건\n[REF-01] " in reply
+    assert "[DATA-11]" not in reply
     assert "답 길이 제한으로 생략했습니다" in reply
 
 
 def test_long_ledger_sources_are_capped_before_findings_are_cut() -> None:
-    """DATA 줄만 길면 앞 10줄 + '외 M건'으로 줄이고, 본문 줄은 그대로 둔다."""
+    """DATA 줄만 길면 앞 10줄 + `[DATA] 외 M건`(FE 안내 글자 형식)으로 줄이고, 본문 줄은 그대로 둔다."""
     reply = render_reply_text(_long_answer(findings=5, data=300))
 
     assert len(reply) <= qna.service.REPLY_CHAR_BUDGET
-    assert "[DATA-11] 외 원장 수치 290건" in reply
+    assert "\n[DATA] 외 290건\n" in reply
     assert "이동통신사업부 계정004(2026-09)" in reply
     assert "생략했습니다" not in reply
 
@@ -401,14 +402,16 @@ def test_short_answer_is_not_trimmed() -> None:
     """길이 제한 안이면 DATA 줄을 줄이지 않는다."""
     reply = render_reply_text(_long_answer(findings=3, data=12))
 
-    assert "[DATA-12] " in reply and "외 원장 수치" not in reply
+    assert "[DATA-12] " in reply and "[DATA] 외" not in reply
 
 
-def test_oversized_summary_is_cut_at_a_line_boundary() -> None:
-    """요약만으로 넘쳐도 상한 안에서 줄 단위로 끊어 마지막 줄이 깨지지 않는다."""
-    summary = "\n".join(f"{i:04d} " + "가" * 80 for i in range(200))
+def test_oversized_summary_is_cut_but_ref_lines_stay_whole() -> None:
+    """요약만으로 넘치면 요약을 줄 단위로 줄이고, "출처" 제목과 REF 줄은 그대로 둔다."""
+    summary = "\n".join(f"{i:04d} [REF-01] " + "가" * 80 for i in range(200))
 
-    reply = render_reply_text(_long_answer(summary=summary, refs=0))
+    reply = render_reply_text(_long_answer(summary=summary, refs=2))
 
     assert len(reply) <= qna.service.REPLY_CHAR_BUDGET
-    assert reply.split("\n")[-1].endswith("가" * 80)
+    assert "\n\n출처\n[REF-01] " in reply
+    assert reply.endswith("· 근거 ID reason-2-판촉비")
+    assert all(line.endswith("가" * 80) for line in reply.split("\n\n")[0].split("\n"))

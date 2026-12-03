@@ -79,22 +79,25 @@ def _trim_tail(lines: list[str], fits: Callable[[list[str]], bool], note: Callab
 
 
 def _data_block(lines: list[str], keep: int) -> list[str]:
-    """DATA 줄 앞 `keep`줄 + 나머지 건수 안내 줄. 안내 줄도 `[DATA-nn]` 꼴이라 FE 각주 파서가 함께 읽는다."""
+    """DATA 줄 앞 `keep`줄 + `[DATA] 외 M건`. 안내 줄 형식은 FE 각주 파서와 맞춘 고정 형식이다(#715 FE 합의)."""
     if keep >= len(lines):
         return lines
-    return [*lines[:keep], f"[DATA-{keep + 1:02d}] 외 원장 수치 {len(lines) - keep}건"]
+    return [*lines[:keep], f"[DATA] 외 {len(lines) - keep}건"]
 
 
-def _cut_at_line(text: str) -> str:
-    """상한 안에서 줄 단위로 끊어 마지막 줄이 깨지지 않게 한다."""
-    if len(text) <= REPLY_CHAR_BUDGET:
+def _cut_at_line(text: str, limit: int) -> str:
+    """`limit`자 안에서 줄 단위로 끊어 마지막 줄이 깨지지 않게 한다(줄바꿈이 없으면 글자 단위)."""
+    if len(text) <= limit:
         return text
-    head = text[:REPLY_CHAR_BUDGET]
+    head = text[: max(limit, 0)]
     return head[: head.rfind("\n")] if "\n" in head else head
 
 
 def _render_answer(answer: AnswerPayload) -> str:
-    """답을 렌더링하고, AX 답 길이 상한을 넘으면 DATA → 본문 → DATA → REF 순으로 뒤 줄을 줄인다."""
+    """답을 렌더링하고, AX 답 길이 상한을 넘으면 DATA → 본문 → DATA → 요약 순으로 줄인다.
+
+    REF 줄은 줄이지 않는다: 본문의 `[REF-nn]` 표기가 출처 목록에 없으면 FE가 글자로 둔다(#715 FE 합의).
+    """
     summary = _strip_clarify_header(answer.summary)
     findings = [f"- {finding.text.strip()}" for finding in answer.findings]
     data = [_format_data_source_line(i, s) for i, s in enumerate(answer.data_sources, start=1)]
@@ -113,11 +116,11 @@ def _render_answer(answer: AnswerPayload) -> str:
     while keep > 0 and not fits(findings, _data_block(data, keep), refs):
         keep -= 1
     data = _data_block(data, keep)
-    refs = _trim_tail(
-        refs, lambda r: fits(findings, data, r),
-        lambda kept, n: f"[REF-{kept + 1:02d}] 외 소명 출처 {n}건",
-    )
-    return _cut_at_line(_join_answer(summary, findings, data, refs))
+    if not fits(findings, data, refs):
+        rest = len(_join_answer("", findings, data, refs))
+        summary = _cut_at_line(summary, REPLY_CHAR_BUDGET - rest - len("\n\n"))
+    # 출처 줄만으로 넘치는 극단 경우에만 줄 단위로 끊는다(이때는 뒤쪽 REF가 빠질 수 있다)
+    return _cut_at_line(_join_answer(summary, findings, data, refs), REPLY_CHAR_BUDGET)
 
 
 def _render_clarification(clarification: ClarificationPayload) -> str:
