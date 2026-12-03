@@ -52,7 +52,6 @@ table.contingency-table td.wrap { min-width: 140px; }
 .contingency-table .contingency-author { white-space: nowrap; }
 .contingency-table .contingency-status { white-space: nowrap; }
 
-.aggregate-period-filters { align-items: end; }
 .aggregate-period-caption { align-self: center; font-size: var(--cellsure-font-size-base); }
 .aggregate-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--spacing-3); margin-bottom: var(--spacing-2); }
 .aggregate-section-head h2 { margin: 0; }
@@ -70,7 +69,6 @@ table.contingency-table td.wrap { min-width: 140px; }
 .aggregate-composition-detail h3 { margin: 0 0 var(--spacing-2); font-size: var(--cellsure-font-size-lg); }
 
 @media (max-width: 660px) {
-  .aggregates-overview .stats { grid-template-columns: 1fr; }
   .aggregate-actions { width: 100%; justify-content: flex-start; }
   .export-stack { align-items: flex-start; width: 100%; }
   .export-group { max-width: 100%; }

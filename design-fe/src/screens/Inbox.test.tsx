@@ -41,7 +41,7 @@ test('받은 알림이 없으면 빈 안내가 보인다', async () => {
 
 test('알림을 유형과 읽지 않은 상태로 좁히고 필터를 초기화할 수 있다', async () => {
   renderApp('/inbox', 'u-a1')
-  const filters = await screen.findByRole('group', { name: '알림 필터' })
+  const filters = await screen.findByRole('search', { name: '알림 필터' })
 
   fireEvent.click(within(filters).getByRole('button', { name: '안 읽음' }))
   expect(within(filters).getByRole('button', { name: '안 읽음' }).getAttribute('aria-pressed')).toBe('true')

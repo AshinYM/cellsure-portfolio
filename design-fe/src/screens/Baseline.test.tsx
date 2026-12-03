@@ -16,7 +16,7 @@ test('필터를 조직→원장→기준 순서로 배치하고, 조직 전환 �
   const baseline = vi.spyOn(api, 'baseline')
   try {
     renderApp('/baseline', 'u-p1', server)
-    expect(await screen.findByText(/적용 중인 기준 버전/)).toBeTruthy()
+    expect(await screen.findByText(/조회 기준 버전/)).toBeTruthy()
     expect(baseline.mock.calls).toEqual([['led-a', undefined]])
 
     const combos = screen.getAllByRole<HTMLSelectElement>('combobox')
@@ -38,7 +38,7 @@ test('조직 담당자는 접근 가능한 조직만 보고, event 쿼리 딥링
   const v1Approval = server.db.reviewEvents.find((e) => e.document_version_id === v1Id && e.review_event_action === REVIEW_ACTION.APPROVE)!
   renderApp(`/baseline?ledger=led-c&event=${v1Approval.review_event_id}`, 'u-c1', server)
 
-  const lede = await screen.findByText(/적용 중인 기준 버전/)
+  const lede = await screen.findByText(/조회 기준 버전/)
   expect(lede.textContent).toContain('v1')
   const orgSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: '조직' })
   expect([...orgSelect.options].map((option) => option.value)).toEqual(['org-c'])
@@ -54,9 +54,9 @@ test('승인자 이름을 모를 때는 빈 대시 없이 승인 시각만 표�
   cell.cell_value_raw_value = '3418200'
   renderApp('/baseline?ledger=led-a', 'u-a1', server)
 
-  const lede = await screen.findByText(/적용 중인 기준 버전/)
-  expect(lede.textContent).not.toContain('— 승인')
-  expect(lede.textContent).toMatch(/승인\.$/)
+  const context = (await screen.findByText(/조회 기준 버전/)).closest('p')!
+  expect(context.textContent).not.toContain('— 승인')
+  expect(context.textContent).toMatch(/\d{2}-\d{2} \d{2}:\d{2} 승인$/)
   expect(screen.getByRole('gridcell', { name: /^E1 / }).textContent).toBe('3,418,200')
 })
 
@@ -76,7 +76,7 @@ test('원본 엑셀 내려받기를 기준 선택/격자 영역에 두고 선택
   const server = installMockServer()
   renderApp('/baseline?ledger=led-a', 'u-p1', server)
 
-  await screen.findByText(/적용 중인 기준 버전/)
+  await screen.findByText(/조회 기준 버전/)
   const download = screen.getByRole('button', { name: '원본 엑셀 내려받기' })
   expect(download.className).toContain('primary')
   expect(download.closest('.page-head')).toBeNull()
@@ -167,13 +167,13 @@ test('같은 조직의 다른 원장 전환과 기준 버전 선택 변경이 UR
   ]
 
   renderApp('/baseline?ledger=led-c', 'u-p1', server)
-  expect((await screen.findByText(/적용 중인 기준 버전/)).textContent).toContain('v2')
+  expect((await screen.findByText(/조회 기준 버전/)).textContent).toContain('v2')
 
   const baselineSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: '기준' })
   expect([...baselineSelect.options].map((option) => option.textContent)).toEqual(['최신 승인본', 'v1', 'v2'])
   expect(baselineSelect.value).toBe('')
   fireEvent.change(baselineSelect, { target: { value: v1Approval.review_event_id } })
-  expect((await screen.findByText(/적용 중인 기준 버전/)).textContent).toContain('v1')
+  expect((await screen.findByText(/조회 기준 버전/)).textContent).toContain('v1')
   expect(screen.getByTestId('location').textContent).toContain(`event=${v1Approval.review_event_id}`)
 
   fireEvent.change(screen.getByRole('combobox', { name: '원장' }), { target: { value: 'led-c-2025' } })
