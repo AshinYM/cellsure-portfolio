@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-11-30 (API-AUTH-08 로그아웃 추가, PM 요청; API-AUTH-01 return_to 및 API-AUTH-02 복귀 Location 반영, CELL-217·PR #500) · 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값, PingPong 실사용 계약 4건 PM 승인 반영: API-SY-05·06 회차 마감·재개와 마감 회차 쓰기 409 CYCLE_CLOSED, API-AX-02~05 정·부 2인 확정·scope, API-AX-07~11 Agent 실행 요청 대기열, AGENT_PROPOSAL 알림·NotificationDelivery 필드, 부록 7.8·YAML) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
+| 수정일 | 2026-12-03 (12/3 PM 워크플로 가드레일: API-UP-03 회차 월 일치·확정값 변동 422·승인 대상 재업로드 409·앞선 달 열림 409, API-RV-02 앞선 달 열림 409, API-RV-04 정정 경로, API-SY-05 마감 조건·다음 달 회차 자동 생성, API-SY-06 재개 조건, API-AUTH-05 중복 지정 차단, API-AUTH-10 책임 정 교체 신설. D-14·D-15·D-18 해소) · 2026-11-30 (API-AUTH-08 로그아웃 추가, PM 요청; API-AUTH-01 return_to 및 API-AUTH-02 복귀 Location 반영, CELL-217·PR #500) · 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값, PingPong 실사용 계약 4건 PM 승인 반영: API-SY-05·06 회차 마감·재개와 마감 회차 쓰기 409 CYCLE_CLOSED, API-AX-02~05 정·부 2인 확정·scope, API-AX-07~11 Agent 실행 요청 대기열, AGENT_PROPOSAL 알림·NotificationDelivery 필드, 부록 7.8·YAML) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
 | 범위 | MVP-1·MVP-2와 고도화 Agent·알림 연동. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.2, 11/27) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.4, 11/27) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -97,6 +97,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-AUTH-06 | GET | `/organizations` | 허용 조직 목록 | FN-SY-01 | FR-M8-02, FR-M8-03 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-AUTH-07 | DELETE | `/users/{app_user_id}` | 역할 미지정 사용자 삭제 | FN-SY-01, FN-SY-04 | FR-M8-08, FR-M8-06 | MVP-1 | 경영기획 담당자만. 역할 미지정이고 참조 기록 없는 사용자만 | BE | 확정(11/25 PM); 전송 계약 초안 |
 | API-AUTH-08 | POST | `/auth/logout` | 로그아웃 | FN-SY-01 | FR-M8-01 | MVP-1 | 세션 없이도 호출 가능, CSRF 필수 | BE | 확정(11/30 PM 요청); 전송 계약 초안 |
+| API-AUTH-10 | PUT | `/organizations/{organization_id}/primary` | 책임 정 교체(기존 정 해제·부로 내림과 새 정 지정을 한 번에) | FN-SY-01, FN-SY-04 | FR-M8-02, FR-M8-06 | MVP-1 | 경영기획 담당자만 | BE | 확정(12/3 PM, PR #712·#713); 전송 계약 초안 |
 | API-UP-01 | GET | `/templates` | 양식 목록·MVP 처리 범위 | FN-UP-01, FN-UP-02 | FR-E1-02 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-02 | GET | `/templates/{template_id}/revisions/{template_revision_id}` | 적용 양식 설정 개정·코드표 조회 | FN-UP-02 | FR-M1-01, FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-13, FR-M2-14, FR-E1-01, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-UP-03 | POST | `/uploads` | XLSX 업로드·파싱·새 버전 적재 | FN-UP-01, FN-UP-04, FN-UP-05, FN-VE-01, FN-SY-03, FN-SY-04 | FR-M1-05, FR-M1-06, FR-M1-07, FR-M1-08, FR-M1-10, FR-M1-12, FR-M1-13, FR-M2-01, FR-M2-02, FR-M2-03, FR-M2-04, FR-M3-20, FR-M8-05, FR-M8-06, FR-E1-01, FR-E1-02, FR-E1-04 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE1(안) | 확정·일부 미결(기능); 전송 계약 초안 |
@@ -404,6 +405,8 @@ OAuth state와 반환 경로를 검증한다(CELL-133·217, PR #500).
 
 이미 인원이 부족한 경우 해당 인원을 유지하거나 늘리는 변경은 이 검사에서 허용한다. `error.message`에 어느 조직의 정 또는 부가 비는지, 또는 변경 후 활성 경영기획 인원수를 담는다.
 
+중복 지정 차단(12/3 PM, PR #712). 같은 조직의 활성 책임 정·부는 각각 1명, 조직 담당자 한 명의 활성 담당 조직은 1곳이다. 신규 배정·재활성화·조직 이동·역할 변경에 모두 적용하며, 어기면 409 `CONFLICT`이고 배정·감사 기록을 함께 되돌린다. 같은 자리에 동시에 저장하면 하나만 성공한다. 경영기획 역할의 배정은 정·부 자리로 세지 않는다. 대상자가 새로 만든 중복만 막으므로 다른 사용자 사이의 기존 중복은 관련 없는 저장을 막지 않는다. 정이 있는 조직의 정을 바꿀 때는 API-AUTH-10을 쓴다.
+
 예시 JSON(합성):
 
 ```json
@@ -429,6 +432,52 @@ OAuth state와 반환 경로를 검증한다(CELL-133·217, PR #500).
 ```
 
 최초 경영기획 지정은 CELL-133을 따른다. 책임 정·부 전송값은 PRIMARY·BACKUP이고, 조직 단위는 TBD(C-08), 실제 인원은 TBD(Q-C3)다.
+
+### API-AUTH-10 책임 정 교체
+
+- 목적: 조직의 활성 책임 정을 비우지 않고 바꾼다. 기존 정 해제(또는 부로 내림)와 새 정 지정을 한 트랜잭션으로 처리한다
+- FN·FR: FN-SY-01, FN-SY-04 / FR-M8-02, FR-M8-06
+- 단계: MVP-1
+- 권한·열람 범위: 경영기획 담당자만
+- 경로: `PUT /api/v1/organizations/{organization_id}/primary`
+- 담당(안): BE(`UserAssignmentService.replacePrimary`)
+- 결정 상태: 확정(12/3 PM·FE 합의, PR #712·#713) / 전송 계약 초안
+- UI: UI-02
+
+경로·쿼리 파라미터:
+
+| 필드 | 위치 | 타입 | 필수 | 설명·ERD 대응 |
+| --- | --- | --- | --- | --- |
+| `organization_id` | path | string | 예 | 정을 바꿀 조직 · organizations.organization_id |
+
+요청 본문 (`application/json`):
+
+| 필드 | 타입 | 필수 | 설명 | ERD 대응 |
+| --- | --- | --- | --- | --- |
+| `app_user_id` | string | 예 | 새 정. 활성 사용자여야 하며 역할은 조직 담당자가 된다 | app_users.app_user_id |
+| `app_user_row_version` | integer | 예 | 새 정 사용자의 row_version | app_users.app_user_row_version |
+| `current_primary_app_user_id` | string | 조건 | 화면이 본 기존 정. 활성 정이 없는 조직이면 생략 | organization_members.app_user_id |
+| `current_primary_organization_member_row_version` | integer | 조건 | 기존 정 배정의 row_version | organization_members.organization_member_row_version |
+| `current_primary_after` | string | 조건 | 기존 정 처리. `RELEASE`(배정 비활성, 이력 유지) 또는 `BACKUP`(같은 조직의 부로 내림) | organization_members.organization_member_responsibility·active |
+
+`current_primary_*` 세 값은 함께 보내거나 함께 생략한다.
+
+응답: HTTP 200. 공통 envelope의 data 필드:
+
+| 필드 | 타입 | 필수 | 설명 | ERD 대응 |
+| --- | --- | --- | --- | --- |
+| `primary` | Identity | 예 | 새 정의 배정 후 상태(새 row_version 포함) | 공통 스키마의 ERD 대응 참조 |
+| `previous_primary` | Identity \| null | 예 | 기존 정의 배정 후 상태. 기존 정이 없었으면 null | 공통 스키마의 ERD 대응 참조 |
+
+상태 변화: 기존 정의 organization_members 행을 비활성(RELEASE) 또는 BACKUP으로 바꾸고, 새 정의 배정 행을 재사용하거나 새로 만든다. 새 정의 app_users 역할은 조직 담당자가 된다. 두 사람 각각 audit_events를 남긴다. 저장 뒤 두 사람 모두 API-AUTH-05의 중복 지정 규칙을 다시 확인한다. 경영기획 행 → 사용자(id 순) → 조직(id 순)으로 잠근다.
+
+에러:
+
+- 400 `INVALID_REQUEST`: 필수값 누락, `current_primary_*` 일부만 보냄, 새 정 = 기존 정
+- 404 `NOT_FOUND`: 없는 조직·사용자
+- 409 `CONFLICT`(아무것도 저장하지 않음): 지금 활성 정이 `current_primary_app_user_id`와 다르거나 row_version이 다름, 활성 정이 있는데 `current_primary_*`를 생략함(덮어쓰기 불가), 새 정이 다른 조직의 활성 담당자, `BACKUP`으로 내릴 때 부 자리를 제삼자가 맡음(현재 부를 정으로 올리는 맞바꿈은 허용), 조직에 활성 정이 이미 여러 명(기존 중복을 먼저 정리), 새 정이 비활성, 경영기획을 조직 담당자로 바꿔 활성 경영기획이 2명 미만이 됨
+
+정이 0명이 되는 단독 해제는 API-AUTH-05에서 계속 막는다. 부는 비워 둘 수 있다.
 
 ### API-AUTH-07 역할 미지정 사용자 삭제
 
@@ -672,7 +721,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133·217, PR #500).
 }
 ```
 
-양식 설정 개정과 코드표의 읽기 전용 조회다. 캠퍼스의 첨부1·2·3 확정 양식 개정은 첫 경영기획 로그인 뒤 별도 등록 SQL로 준비한다(CELL-137·142·149). 작성·수정 화면과 API는 MVP 미지원(D-20)이다. 경계 월 충돌은 TBD(D-18)다.
+양식 설정 개정과 코드표의 읽기 전용 조회다. 캠퍼스의 첨부1·2·3 확정 양식 개정은 첫 경영기획 로그인 뒤 별도 등록 SQL로 준비한다(CELL-137·142·149). 작성·수정 화면과 API는 MVP 미지원(D-20)이다. 경계 월 충돌은 12/3 PM 확정: 월별 회신은 회차 월과 같아야 한다(D-18).
 
 ### API-UP-03 XLSX 업로드·파싱·새 버전 적재
 
@@ -699,7 +748,7 @@ OAuth state와 반환 경로를 검증한다(CELL-133·217, PR #500).
 | `ledger_id` | string | 예 | 선택 원장. 첨부1·2·3의 업로드·열람에 동일한 원장 접근 범위를 적용한다(D-20) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.ledger_id |
 | `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(C-06) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
 | `document_version_upload_comment` | string | 아니오 | 파일 전체 생성 사유 | document_versions.document_version_upload_comment |
-| `document_version_actual_through_month` | integer | 아니오 | 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 충돌 TBD(D-18) | document_versions.document_version_actual_through_month |
+| `document_version_actual_through_month` | integer | 아니오 | 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 월별 회신은 회차 월과 같아야 하며 다르면 422(D-18, 12/3) | document_versions.document_version_actual_through_month |
 | `cycle_target_id` | string | 아니오 | 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 제출 대상이 0건이거나 복수일 때의 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
 
 응답: HTTP 201. 공통 envelope의 data 필드:
@@ -710,6 +759,13 @@ OAuth state와 반환 경로를 검증한다(CELL-133·217, PR #500).
 | `parse_run` | ParseRun | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
 첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT이며 error.details[0].reason은 CYCLE_CLOSED다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
+
+워크플로 가드레일(12/3 PM). 첨부1 월별 회신(`cycle_target_id` 지정)에 아래를 적용한다. 회차 없는 기준선 업로드와 첨부2·3에는 적용하지 않는다.
+
+- 회차 월 = 파일 실적 경계 월(D-18): 답안지 머리글에서 읽은 실적 마지막 월과 지정한 `document_version_actual_through_month`가 모두 회차 월(연·월)과 같아야 한다. 다르거나 머리글을 읽지 못하면 원본 저장·적재 전에 422 `UPLOAD_BLOCKED`(`error.details[].issue_type`은 `BOUNDARY_MISMATCH` 또는 `BOUNDARY_UNKNOWN`, `sheet`는 답안지 시트)다(PR #721).
+- 확정값 보호(D-15, FR-M2-18): 현재 반영 승인본과 비교해 확정 계획은 모든 달, 마감 실적(전년 실적 포함)은 회차 월보다 앞선 달의 값이 다르거나 추정으로 바뀌면 422 `UPLOAD_BLOCKED`(`CONFIRMED_VALUE_CHANGED`, 최대 100건)이며 파일·버전을 남기지 않는다(PR #716). 회차 월 이후 달의 변동은 갭 계산 때 확인 필요(`CONFIRMED_VALUE_CHANGED`·`BOUNDARY_MISMATCH`)로 남긴다(PR #714).
+- 기승인 보호: 같은 제출 대상에 승인된 버전이 있으면 409 `CONFLICT`("이미 승인된 제출 대상입니다…"). 승인을 철회하면 다시 올릴 수 있고 철회된 버전은 대체된다(PR #717).
+- 회차 순서(D-14): 같은 계획 연도에 앞선 달 회차가 열려 있으면 409 `CONFLICT`("앞선 YYYY-MM 회차가 아직 마감되지 않았습니다. 먼저 마감해 주세요.")(PR #721).
 
 상태 변화: 확장자·손상 검사와 파일 해석 후 원본을 보관하고 적재한다. 기본 BE 설정에서 파일과 전체 multipart 요청의 한도는 각각 20 MiB다. BE에서 한도를 초과하면 400 `INVALID_REQUEST`를 반환한다(CELL-148·166). file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 직전 달 마감 회차의 최종 유효 승인 사건을 분리 저장한다. 해당 사건이 없으면 비교 기준은 null이며, 기준은 업로드 이후 불변이다. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리, 1.4). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에 적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
@@ -780,7 +836,7 @@ HTTP 201 예시 JSON(합성)
 }
 ```
 
-미결: 동시 처리는 원장 단위 잠금(1.4). 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 제출 대상이 0건이거나 복수일 때의 처리 TBD(D-14), 경계 월 충돌 TBD(D-18), .xlsb 변환 TBD(Q-I1).
+미결: 동시 처리는 원장 단위 잠금(1.4). 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 제출 대상이 0건이거나 복수일 때의 처리 TBD(D-14), .xlsb 변환 TBD(Q-I1).
 
 ### API-UP-04 처리 상태·인식률·확인 필요 목록
 
@@ -2070,7 +2126,7 @@ UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, SELF_REVIEW_FORBIDDEN(11/9, 요청자=업로더), NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
-검토 큐에 있는 검토 대기 버전만 승인한다. 갭 비교 후 기준 초과 갭 0건인 월별 파일과 회차 없는 연초 기준선은 소명·검토 요청 없이 승인할 수 있다. 소명 전, 갭 계산 전, 반려 상태를 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다.
+검토 큐에 있는 검토 대기 버전만 승인한다. 갭 비교 후 기준 초과 갭 0건인 월별 파일과 회차 없는 연초 기준선은 소명·검토 요청 없이 승인할 수 있다. 소명 전, 갭 계산 전, 반려 상태를 포함해 검토 큐 밖에서는 409 `CONFLICT`를 반환한다. 같은 계획 연도에 앞선 달 회차가 열려 있으면(예: 지난 달 승인을 철회해 다시 연 동안) 409 `CONFLICT`로 승인을 보류한다(12/3 PM, D-14, PR #721).
 
 예시 JSON(합성):
 
@@ -2256,7 +2312,7 @@ UI-10은 누락 갭 ID를 해당 버전의 격자 칸에 대응시켜 같은 칸
 | `version` | Version | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 | `ledger` | Ledger | 예 | 공통 스키마 참조 | 공통 스키마의 ERD 대응 참조 |
 
-상태 변화: review_events 철회 사건 추가, revoked_review_event_id로 대상 승인 참조. 현재 반영 중인 월별 승인만 철회할 수 있다. 버전 상태와 원장의 반영 승인 포인터를 승인 직전으로 되돌리고 철회 이력을 남긴다. 대상 회차가 마감 상태이면 같은 트랜잭션에서 회차를 다시 열고 재개 이력도 남긴다. 회차 재개 시 마감 시각·마감자를 비우고 CYCLE_REOPENED 감사를 남긴다. 자기 제출본, 계획 기준선, 현재 반영 승인이 아닌 옛 승인, 같은 원장에 검토 대기본이 있는 경우는 409 DECISION_REQUIRED다(D-20·D-14·D-03). 기존 고정 비교 기준과 저장 시나리오는 유지한다(12/2 PM, PR #667).
+상태 변화: review_events 철회 사건 추가, revoked_review_event_id로 대상 승인 참조. 현재 반영 중인 월별 승인만 철회할 수 있다. 버전 상태와 원장의 반영 승인 포인터를 승인 직전으로 되돌리고 철회 이력을 남긴다. 대상 회차가 마감 상태이면 같은 트랜잭션에서 회차를 다시 열고 재개 이력도 남긴다. 회차 재개 시 마감 시각·마감자를 비우고 CYCLE_REOPENED 감사를 남긴다. 자기 제출본, 계획 기준선, 현재 반영 승인이 아닌 옛 승인, 같은 원장에 검토 대기본이 있는 경우는 409 DECISION_REQUIRED다(D-20·D-14·D-03). 기존 고정 비교 기준과 저장 시나리오는 유지한다(12/2 PM, PR #667). 마감된 달의 숫자는 이 경로로만 고친다(D-15, 12/3 PM): 그 달 현재 승인 철회(회차 재개, 반영 포인터는 직전 승인으로) → 재개된 회차에 수정본 업로드·승인 → 다시 마감. 그동안 뒷달 회차의 업로드·승인·마감은 409로 보류된다.
 
 에러: 공통 INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNREADABLE_FILE, PROCESSING_FAILED, DECISION_REQUIRED, INTERNAL_ERROR (1.3, 파일 오류는 파일 처리에만 적용). 미결 정책의 실행 결과를 임의 생성하지 않는다.
 
@@ -3899,7 +3955,7 @@ ERD 논리 설계 대응. 업무 정책이 미결인 필드는 description의 TB
 | `ledger_id` | string | 예 | 선택 원장. 첨부1·2·3의 업로드·열람에 동일한 원장 접근 범위를 적용한다(D-20) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.ledger_id |
 | `template_id` | string | 예 | 선택 양식. 원장의 template_id와 같아야 함. 수동/자동 판별 TBD(C-06) · bigint를 정밀도 손실 없이 문자열 전송 | ledgers.template_id |
 | `document_version_upload_comment` | string | 아니오 | 파일 전체 생성 사유 | document_versions.document_version_upload_comment |
-| `document_version_actual_through_month` | integer | 아니오 | 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 충돌 TBD(D-18) | document_versions.document_version_actual_through_month |
+| `document_version_actual_through_month` | integer | 아니오 | 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 월별 회신은 회차 월과 같아야 하며 다르면 422(D-18, 12/3) | document_versions.document_version_actual_through_month |
 | `cycle_target_id` | string | 아니오 | 첨부1 기준선용 파일은 생략하고, 기준선 승인 후 월별 회신에는 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 첨부2·3은 지정한 경우에 원장·계획 연도·열린 회차를 확인한다. 제출 대상이 0건이거나 복수일 때의 처리는 TBD(D-14) · bigint를 정밀도 손실 없이 문자열 전송 | document_versions.cycle_target_id |
 
 ### UploadResult
@@ -4343,10 +4399,10 @@ TBD(Q-T8). `Submission` 응답은 갭 비교 여부를 제공하지 않는다. �
 | FN-AG-05 연결 합산(내부거래 소거 전) | API-AG-09 |
 | FN-AI-01 기준 승인본 숫자 질의·버전 비교 | 고도화; 7장 부록만, YAML 제외 |
 | FN-AI-02 소명·근거 글 검색과 요약 | 고도화; 7장 부록만, YAML 제외 |
-| FN-SY-01 로그인과 역할·조직 지정 | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-07, API-AUTH-08 |
+| FN-SY-01 로그인과 역할·조직 지정 | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-07, API-AUTH-08, API-AUTH-10 |
 | FN-SY-02 제출 현황·현재 반영본 확인 | API-SY-01, API-SY-02 |
 | FN-SY-03 원본 보관·근거 열람 | API-UP-03, API-UP-06, API-SY-03 |
-| FN-SY-04 검토·설정·처리 감사 이력 | API-AUTH-05, API-AUTH-07, API-UP-03, API-GP-03, API-RS-02, API-RS-03, API-RS-04, API-RV-01, API-RV-02, API-RV-03, API-RV-04, API-NT-02, API-NT-03, API-AG-03, API-AG-05, API-SY-04 |
+| FN-SY-04 검토·설정·처리 감사 이력 | API-AUTH-05, API-AUTH-07, API-AUTH-10, API-UP-03, API-GP-03, API-RS-02, API-RS-03, API-RS-04, API-RV-01, API-RV-02, API-RV-03, API-RV-04, API-NT-02, API-NT-03, API-AG-03, API-AG-05, API-SY-04 |
 | FN-SY-05 문서 관련 데이터 보호 | 모든 API 권한·암호화 경계 및 내부 구현 요구; 별도 보호 설정/복호화 API 없음 |
 | FN-QA-01 합성 데이터·정답표 준비 | 합성 데이터·정답표 준비는 개발 도구/수기 검증, 서비스 실행 API 근거 없음 |
 | FN-QA-02 평가 지표·실험 기록과 결과 제시 | API-QA-01 |
@@ -4357,9 +4413,9 @@ FN-UP-03은 폐기 번호. FN-UP-02의 작성·확인·저장은 사람이 설�
 
 | 테이블 | API / 처리 경계 |
 | --- | --- |
-| `organizations` | API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-VE-01 |
-| `app_users` | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-07 |
-| `organization_members` | API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-NT-01, API-NT-02, API-NT-03 |
+| `organizations` | API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-10, API-VE-01 |
+| `app_users` | API-AUTH-01, API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-07, API-AUTH-10 |
+| `organization_members` | API-AUTH-02, API-AUTH-03, API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-10, API-NT-01, API-NT-02, API-NT-03 |
 | `file_assets` | API-UP-03, API-VE-02, API-AG-08, API-SY-03 |
 | `templates` | API-UP-01, API-UP-02, API-VE-01 |
 | `template_revisions` | API-UP-02, API-UP-04, API-AG-08 |
@@ -4387,7 +4443,7 @@ FN-UP-03은 폐기 번호. FN-UP-02의 작성·확인·저장은 사람이 설�
 | `scenarios` | API-RV-04, API-AG-04, API-AG-05, API-AG-06, API-AG-07 |
 | `scenario_versions` | API-AG-05, API-AG-06, API-AG-07 |
 | `notifications` | API-RV-03, API-NT-01, API-SY-02 |
-| `audit_events` | API-AUTH-05, API-AUTH-07, API-UP-03, API-GP-03, API-RS-02, API-RS-03, API-RS-04, API-RV-01, API-RV-02, API-RV-03, API-RV-04, API-NT-02, API-NT-03, API-AG-03, API-AG-05, API-AG-08 |
+| `audit_events` | API-AUTH-05, API-AUTH-07, API-AUTH-10, API-UP-03, API-GP-03, API-RS-02, API-RS-03, API-RS-04, API-RV-01, API-RV-02, API-RV-03, API-RV-04, API-NT-02, API-NT-03, API-AG-03, API-AG-05, API-AG-08 |
 | `search_documents` | 고도화 검색 전용. MVP API 없음(7장) |
 
 ### 5.3 UI → API
@@ -4395,7 +4451,7 @@ FN-UP-03은 폐기 번호. FN-UP-02의 작성·확인·저장은 사람이 설�
 | UI | API / 단계 |
 | --- | --- |
 | UI-01 | API-AUTH-01, API-AUTH-02, API-AUTH-03 |
-| UI-02 | API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-07 |
+| UI-02 | API-AUTH-04, API-AUTH-05, API-AUTH-06, API-AUTH-07, API-AUTH-10 |
 | UI-03 | API-AUTH-06, API-UP-01, API-UP-03, API-UP-04, API-VE-01 |
 | UI-04 | API-UP-01, API-UP-02, API-UP-04, API-UP-05, API-UP-06, API-SY-03 |
 | UI-05 | API-AUTH-06, API-UP-04, API-VE-01, API-VE-02, API-VE-03, API-VE-04, API-RV-02, API-SY-03, API-SY-04 |
@@ -4444,7 +4500,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 | TBD(Q-C5) | 첨부1 .xlsx 원본 확보 | API-UP-*, API-AG-* | P M4-5; 질문사항 |
 | TBD(Q-I1) | .xlsb→.xlsx 변환 및 레이아웃/수식 보존 검증 | API-UP-*, API-AG-* | P M4-5; 질문사항 |
 | D-08 | 인식률 분모는 FR-M1-09로 확정. 정답 종류 구분은 잔여 미결 | API-UP-*, API-QA-* | P M1-7·M7; FN-UP-05/QA |
-| TBD(D-18) | 경계 월 읽기/지정 충돌·단위·기간/머리글·layout/규칙 JSON 구조 | API-UP-* | P M1; FN-UP-02/04; ERD |
+| TBD(D-18) | 단위·기간/머리글·layout/규칙 JSON 구조(경계 월 읽기/지정 충돌은 12/3 PM 확정: 월별 회신은 회차 월과 같아야 함) | API-UP-* | P M1; FN-UP-02/04; ERD |
 | TBD(D-19) | 코드표 원천·부모/자식·연간/월 중복 제외·집계 계정/손익 산식 | API-UP-*, API-AG-*, API-VE-* | P M1·M4; DR-03; C-09은 이 쟁점에 연결 |
 | TBD(D-11) | 최초 승인 전 비교와 승인본 없는 조직 집계 | API-VE-*, API-GP-*, API-AG-* | P 5장 1단계; FN-VE-02/AG-01 |
 | TBD(D-09) | 양식/코드표 변경 뒤 재현, 운영 재처리·이력 범위 미정. 운영 재처리 API 없음 | API-UP-*, API-AG-* | FN-UP-02·04/AG-03 |
@@ -4589,8 +4645,8 @@ PingPong Agent를 12/4 캠퍼스 EKS에 실사용 수준으로 배포하기 위�
 
 | API ID | 메서드 | 경로 | 하는 일 | 인증 |
 | --- | --- | --- | --- | --- |
-| API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감. 본문 `collection_cycle_row_version`·`reason`(1~500자). 이미 마감·row_version 불일치 409 | 경영기획 사람 로그인만. 서비스 키 403 |
-| API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개. 마감 시각·마감자를 비움 | 같음 |
+| API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감. 본문 `collection_cycle_row_version`·`reason`(1~500자). 이미 마감·row_version 불일치 409. 12/3: 승인되지 않은 제출 대상이 있거나 앞선 달 회차가 열려 있으면 409. 마감하면 같은 트랜잭션에서 다음 달 회차(OPEN, 최신 갭 기준, 다음 달 10일 18:00 KST 마감)와 그해 첨부1 원장 제출 대상을 만들고 `CYCLE_OPENED`를 감사에 남긴다. 12월이거나 다음 달 회차가 이미 있으면 만들지 않는다 | 경영기획 사람 로그인만. 서비스 키 403 |
+| API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개. 마감 시각·마감자를 비움. 12/3: 같은 연도 뒤 달에 마감 회차가 있으면 409(가장 최근 마감 회차만 수동 재개, 지난 달은 API-RV-04 철회로 연다) | 같음 |
 | API-AX-07 | POST | `/agent-runs` | 실행 요청 만들기(201, PENDING) | 사람 로그인만 |
 | API-AX-08 | GET | `/agent-runs?status=&cursor=&page_size=` | 내 요청 목록(최신 순) | 사람 로그인만 |
 | API-AX-09 | GET | `/agent-runs/{agent_run_id}` | 상태·결과(FE 2초 간격). 남의 것은 404 | 요청자 본인만 |
