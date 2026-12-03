@@ -6,7 +6,7 @@
 .planning-home .amount-period { margin: 0; }
 /* 제출 검토 카드와 조직별 진행 카드 사이도 다른 카드와 같은 간격으로 */
 .finance-review { display: grid; gap: var(--spacing-4); min-width: 0; }
-.finance-review > .home-section, .finance-review > .board-card { margin: 0; }
+.finance-review > .home-section, .finance-review > .board-card, .finance-home > .board-card { margin: 0; }
 .finance-overview { min-width: 0; }
 .finance-overview .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .finance-overview .stat { gap: var(--spacing-1); padding: 14px var(--spacing-4); }

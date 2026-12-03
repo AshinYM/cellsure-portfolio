@@ -50,13 +50,13 @@ export function StatCards({ label, items }: { label: string; items: StatCardItem
 /** 카드 머리: 제목 앞 색 막대, 보조 설명, 오른쪽 끝의 더 보기·작업. */
 function CardHead({ id, title, caption, end }: { id: string; title: string; caption?: ReactNode; end?: ReactNode }) {
   return (
-    <header className="card-head">
+    <div className="card-head">
       <div>
         <h2 id={id}>{title}</h2>
         {caption && <p className="card-caption">{caption}</p>}
       </div>
       {end && <div className="card-head-end">{end}</div>}
-    </header>
+    </div>
   )
 }
 
@@ -79,11 +79,11 @@ export function ChartCard({ title, caption, legend, actions, children }: { title
 }
 
 /** 표 카드: 제목과 더 보기 링크, 그 아래 표나 목록. */
-export function TableCard({ title, caption, moreTo, moreLabel, actions, children }: { title: string; caption?: ReactNode; moreTo?: string; moreLabel?: string; actions?: ReactNode; children: ReactNode }) {
+export function TableCard({ title, caption, moreTo, moreLabel, actions, className, children }: { title: string; caption?: ReactNode; moreTo?: string; moreLabel?: string; actions?: ReactNode; className?: string; children: ReactNode }) {
   const id = useId()
   const more = moreTo && <Link to={moreTo} className="card-more" aria-label={moreLabel ?? `${title} 더 보기`}>더 보기</Link>
   return (
-    <section className="board-card table-card" aria-labelledby={id}>
+    <section className={`board-card table-card${className ? ` ${className}` : ''}`} aria-labelledby={id}>
       <CardHead id={id} title={title} caption={caption} end={(actions || more) && <>{actions}{more}</>} />
       {children}
     </section>
