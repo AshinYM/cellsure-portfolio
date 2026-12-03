@@ -12,6 +12,7 @@ from qna.orchestrator import AgentTurnDecision
 from qna.schemas import (
     AnswerPayload,
     CitationItem,
+    DataSourceItem,
     ClarificationPayload,
     ClarificationSlot,
     FinalQnAResponse,
@@ -275,3 +276,49 @@ def test_render_reply_text_returns_fixed_fallback_when_rendered_text_is_empty() 
     assert refusal_reply.strip() != ""
     assert not refusal_reply.startswith(CLARIFY_HEADER)
     assert answer_reply == refusal_reply
+
+
+def test_render_reply_text_lists_ledger_sources_when_answer_has_no_citations() -> None:
+    """소명 인용 없이 숫자만 답해도 원장 수치 출처가 [DATA-nn] 줄로 붙는다(미승인은 라벨 표시)."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="2026년 9월 1사업부 판촉비는 2,000만 원 증가했습니다.",
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED, ApprovalStatus.UNAPPROVED),
+            findings=(),
+            citations=(),
+            data_sources=(
+                DataSourceItem(org_name="1사업부", account_code="5200", account_name="판촉비",
+                               year_month="2026-09", approval_status=ApprovalStatus.APPROVED),
+                DataSourceItem(org_name="1사업부", account_code="5300", account_name="물류비",
+                               year_month="2026-09", approval_status=ApprovalStatus.UNAPPROVED),
+            ),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert "출처\n[DATA-01] 1사업부 · 2026-09 · 판촉비(5200)\n[DATA-02] [미승인] 1사업부 · 2026-09 · 물류비(5300)" in reply
+
+
+def test_render_reply_text_appends_evidence_doc_id_to_every_citation_line() -> None:
+    """모든 REF 출처 줄 끝에 ` · 근거 ID <doc_id>`가 붙어 FE가 업로드 파일까지 찾아갈 수 있다."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="요약입니다.",
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=(),
+            citations=(
+                _sample_citation(ref_alias="REF-01", doc_id="reason-41-판촉비", excerpt="추석 프로모션 집행"),
+                _sample_citation(ref_alias="REF-02", doc_id="reason-42-물류비", account_name="물류비"),
+            ),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert '[REF-01] 1사업부 · 2026-09 · 판촉비(5200) — "추석 프로모션 집행" · 근거 ID reason-41-판촉비' in reply
+    assert "[REF-02] 1사업부 · 2026-09 · 물류비(5200) · 근거 ID reason-42-물류비" in reply

@@ -515,3 +515,13 @@
 - 해결방법 제안: 원인은 `any(ch.isdigit() ...)`가 도메인 용어의 숫자와 DB 수치의 숫자를 구분하지 못한 것이다. 금액·날짜 패턴을 골라 막는 방식은 `+5`·`100` 같은 독립 숫자를 놓치므로, 영문과 붙은 한 자리 숫자만 도메인 용어로 빼고 남은 숫자를 모두 막는 방식을 택한다. `1Q`·`4H`는 분기·반기 표기라 용어에서 뺀다. 프롬프트의 `숫자` 안내는 코드 정책에 맞춘다
 - 실제 해결방법: 제안대로 `_DOMAIN_TOKEN` 정규식과 `_has_data_numeral()`을 추가하고 `_select_cause_title`이 쓰게 했다. `short_title` 안내는 `금액·비율·날짜 등 수치`로 바꿨다. `TAGGING_SYSTEM_PROMPT`(P1 사전등록 해시)와 `ContextVar` 전달 방식은 그대로 뒀다. 한 자리 숫자와 영문이 붙은 `5GHz`·`5Gbps` 표기는 허용되는 한계가 남아 있다
 - 검증 결과: 허용 신규 5건(5G·B2B·B2C·3G·4G)을 수정 전 코드에서 실패 확인(말줄임으로 대체됨) 후 통과. 차단 11건(조직명·비율·금액·날짜·분기·수량)은 수정 전후 모두 통과. 경계값 26건(허용 9, 차단 17) 직접 확인. `test_monthly_causes.py` 26 passed. 분석 `tests` 1,814 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 수정 전 `343cd2b`에서도 동일 실패). 실제 LLM은 호출하지 않았다(모의 응답)
+
+## 2026-12-03 · AI/Data3 · QnA 답의 출처가 빠지거나 업로드 파일까지 이어지지 않음
+- 관련 ID: CELL-191, FE 출처 보강 요청
+- 발생 현상: ① 소명 인용 없이 원장 수치만으로 답하면 `reply_text`에 "출처"가 통째로 빠졌다. 출처 목록은 소명 인용(`answer.citations`)만 담고, 답에 쓴 수치(Fact)의 출처는 `AnswerPayload`에 없었다. ② 출처 줄에 조직·연월·계정·원문만 찍혀 FE가 업로드 파일을 찾을 수 없었다. 근거 문서 ID(`reason-{gap_reason_id}-{계정}`)는 `CitationItem.doc_id`에 있었지만 출력하지 않았다
+- 대상: `ai-data/analysis/qna/schemas.py`(`DataSourceItem`, `AnswerPayload.data_sources`), `ai-data/analysis/qna/verifier.py`(`_build_data_sources`, `verify_and_render_answer`, `build_fact_only_fallback`), `ai-data/analysis/qna/service.py`(`_format_citation_line`, `_format_data_source_line`, `_render_answer`)
+- 목적: 답에 쓴 숫자에도 출처가 붙고, 소명 인용 출처는 FE가 업로드 파일까지 찾아갈 수 있게 한다
+- 원래 의도한 결과: 출처 목록에 소명 인용 `[REF-nn] … · 근거 ID <doc_id>`와 원장 수치 `[DATA-nn] 조직 · 연월 · 계정(코드)`(미승인·반려는 라벨)가 함께 나온다
+- 해결방법 제안: (가) 출처 줄 끝에 근거 ID를 붙이고 FE가 `gap_reason_id` → 소명의 `document_version_id` → 원본 파일명으로 찾는다. (나) `ExplanationMeta`에 `document_version_id`를 추가한다. 운영 A2A 경로는 벡터 DB 없이 `be_inputs`가 만든 `reason-…` 소명만 쓰므로 (가)로 충분하고, 공용 계약(`contracts.py`)을 바꾸는 (나)는 하지 않는다
+- 실제 해결방법: (가)를 적용했다. 숫자 출처는 `AnswerPayload`에 기본값이 빈 값인 `data_sources`를 추가하고, 검증기가 답에 실제로 쓴 Fact(fallback은 허용된 Fact 전부)의 출처를 조직·계정·연월·승인 상태별 1건으로 모아 채운다. 기존 `version_id`(검증기 `LEDGER_MISMATCH`용)는 바꾸지 않았다
+- 검증 결과: 신규 시험 3건(인용 없이 숫자만 답해도 `[DATA-nn]` 출처, 모든 REF 줄 끝 근거 ID, 답에 쓴 Fact만·fallback은 전부)을 수정 전 코드에서 실패 확인 후 통과. 분석 `tests` 1,821 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). a2a `test_qna_bridge.py`는 같은 이유로 이 환경에서 실행하지 못했다. 실제 LLM은 호출하지 않았다

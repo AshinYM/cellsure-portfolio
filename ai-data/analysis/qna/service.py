@@ -9,9 +9,11 @@ from llm_client import LLMClient
 from qna.catalog import build_qna_catalog
 from qna.orchestrator import OrchestratorRunResult, run_qna_orchestrator
 from qna.schemas import (
+    APPROVAL_STATUS_LABELS,
     AnswerPayload,
     CitationItem,
     ClarificationPayload,
+    DataSourceItem,
     FinalQnAResponse,
     QnARequestContext,
     ResponseType,
@@ -35,7 +37,7 @@ def _strip_clarify_header(text: str) -> str:
 
 
 def _format_citation_line(citation: CitationItem) -> str:
-    """인용 항목 1건을 `[REF-01]` 출처 각주 한 줄로 포맷한다."""
+    """인용 항목 1건을 `[REF-01]` 출처 각주 한 줄로 포맷한다(FE가 파일을 찾도록 줄 끝에 근거 ID)."""
     prefix = f"[{citation.ref_alias}]"
     if citation.status_label:
         prefix = f"{prefix} {citation.status_label.strip()}"
@@ -43,8 +45,15 @@ def _format_citation_line(citation: CitationItem) -> str:
     line = f"{prefix} {meta}"
     excerpt = citation.excerpt.strip()
     if excerpt:
-        return f'{line} — "{excerpt}"'
-    return line
+        line = f'{line} — "{excerpt}"'
+    return f"{line} · 근거 ID {citation.doc_id}"
+
+
+def _format_data_source_line(index: int, source: DataSourceItem) -> str:
+    """원장 수치 출처 1건을 `[DATA-01]` 각주 한 줄로 포맷한다(승인본은 라벨 없음)."""
+    label = APPROVAL_STATUS_LABELS.get(source.approval_status)
+    prefix = f"[DATA-{index:02d}] {label}" if label else f"[DATA-{index:02d}]"
+    return f"{prefix} {source.org_name} · {source.year_month} · {source.account_name}({source.account_code})"
 
 
 def _render_answer(answer: AnswerPayload) -> str:
@@ -55,9 +64,12 @@ def _render_answer(answer: AnswerPayload) -> str:
     if answer.findings:
         finding_lines = [f"- {finding.text.strip()}" for finding in answer.findings]
         sections.append("\n".join(finding_lines))
-    if answer.citations:
-        citation_lines = ["출처", *(_format_citation_line(c) for c in answer.citations)]
-        sections.append("\n".join(citation_lines))
+    source_lines = [
+        *(_format_citation_line(c) for c in answer.citations),
+        *(_format_data_source_line(i, s) for i, s in enumerate(answer.data_sources, start=1)),
+    ]
+    if source_lines:
+        sections.append("\n".join(["출처", *source_lines]))
     return "\n\n".join(sections)
 
 
