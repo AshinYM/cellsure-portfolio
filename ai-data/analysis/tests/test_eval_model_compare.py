@@ -5,6 +5,8 @@ import json
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 import eval_model_compare as compare
 from contracts import ImpactNature, ReasonTag
 from eval_p1_models import load_eval_dataset
@@ -119,3 +121,88 @@ def test_임베딩_켬은_같은_태깅을_태그만으로도_묶어_두_점수�
     # 2회 × (1000 × 0.15 + 500 × 0.60) / 1M + 200 × 0.13 / 1M
     assert run["estimated_cost_usd"] == "0.000926"
     assert compare.dry_run_plan(20, compare.MODELS, 1, use_embeddings=True)["expected_calls_total"] == 9
+
+
+# ---------- P1 확인 세트 v2 (12/2 결정 조합 1회 확인) ----------
+def _holdout_fake() -> _FakeOpenAIWithEmbeddings:
+    _, docs, expected = load_eval_dataset(compare.HOLDOUT_DIR)
+    by_id = {row["doc_id"]: row for row in expected}
+    return _FakeOpenAIWithEmbeddings([by_id[doc.doc_id] for doc in docs])
+
+
+def test_확인_세트_사전_고정은_현재_코드_설정과_세트_해시가_같다(tmp_path) -> None:
+    manifest = (compare.HOLDOUT_DIR / "MANIFEST.sha256").read_text(encoding="utf-8").split()
+
+    compare.check_holdout_registration(tmp_path / "없는파일.json")
+
+    assert dict(zip(manifest[1::2], manifest[0::2])) == compare.HOLDOUT_REGISTRATION["files_sha256"]
+
+
+def test_확인_세트는_설정이_바뀌거나_이미_실행했으면_호출_전에_멈춘다(monkeypatch, tmp_path) -> None:
+    done = tmp_path / "done.json"
+    done.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="이미"):
+        compare.check_holdout_registration(done)
+
+    monkeypatch.setenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
+    with pytest.raises(ValueError, match="embedding_model"):
+        compare.check_holdout_registration(tmp_path / "new.json")
+
+    monkeypatch.delenv("OPENAI_EMBEDDING_MODEL")
+    monkeypatch.setattr(compare, "TITLED_TAGGING_SYSTEM_PROMPT", "바뀐 프롬프트")
+    with pytest.raises(ValueError, match="prompt_sha256"):
+        compare.check_holdout_registration(tmp_path / "new.json")
+
+
+def test_확인_세트_드라이런은_고정_조합만_3회_계획하고_다른_모델은_막는다(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(compare, "_openai_client", lambda: (_ for _ in ()).throw(AssertionError("API 호출")))
+
+    assert compare.main(["--holdout"]) == 0
+    plan = json.loads(capsys.readouterr().out.split("드라이런")[0])
+
+    assert plan["models"] == ["gpt-5.4-mini"] and plan["use_embeddings"]
+    assert plan["expected_calls_total"] == 3
+    with pytest.raises(SystemExit):
+        compare.main(["--holdout", "--models", "gpt-4o"])
+
+
+def test_확인_세트_실행은_공식_경로에_사전_고정과_커밋을_남기고_두_번째_실행을_막는다(monkeypatch, tmp_path) -> None:
+    fake = _holdout_fake()
+    monkeypatch.setattr(compare, "_openai_client", lambda: fake)
+    output = tmp_path / "holdout.json"
+    monkeypatch.setattr(compare, "HOLDOUT_OUTPUT_PATH", output)
+
+    assert compare.main(["--holdout", "--execute"]) == 0
+    report = json.loads(output.read_text(encoding="utf-8"))
+
+    assert report["eval_dir"] == "p1_eval_holdout_v2"
+    assert report["pre_registration"] == compare.HOLDOUT_REGISTRATION
+    assert len(report["git"]["commit"]) == 40 and isinstance(report["git"]["analysis_dirty"], bool)
+    assert [run["model"] for run in report["runs"]] == ["gpt-5.4-mini"]
+    assert report["runs"][0]["score"]["passed"]
+    with pytest.raises(ValueError, match="이미"):
+        compare.main(["--holdout", "--execute"])
+
+
+def test_확인_세트는_다른_결과_경로를_받지_않아_1회_고정을_우회할_수_없다(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(compare, "_openai_client", lambda: (_ for _ in ()).throw(AssertionError("API 호출")))
+    monkeypatch.setattr(compare, "HOLDOUT_OUTPUT_PATH", tmp_path / "holdout.json")
+    compare.HOLDOUT_OUTPUT_PATH.write_text("{}", encoding="utf-8")
+
+    with pytest.raises(SystemExit):
+        compare.main(["--holdout", "--execute", "--output", str(tmp_path / "other.json")])
+
+    assert not (tmp_path / "other.json").exists()
+
+
+def test_확인_세트는_API_오류로_채점_전에_멈추면_기록하지_않아_세트를_소진하지_않는다(monkeypatch, tmp_path) -> None:
+    error = TimeoutError("일시 오류")
+    _, docs, expected = load_eval_dataset(compare.HOLDOUT_DIR)
+    monkeypatch.setattr(compare, "_openai_client", lambda: _FakeOpenAI(expected, fail_with=error))
+    output = tmp_path / "holdout.json"
+    monkeypatch.setattr(compare, "HOLDOUT_OUTPUT_PATH", output)
+
+    assert compare.main(["--holdout", "--execute"]) == 1
+
+    assert not output.exists()
+    compare.check_holdout_registration(output)   # 다시 실행할 수 있다
