@@ -24,7 +24,7 @@ CI 워크플로와 같은 명령이다. 저장소 루트에서 실행한다.
 | FE | `design-fe/**` | `cd design-fe && npm ci && npm run test:ci && npm run build` | Node `design-fe/.node-version`(24.22.2) |
 | BE | `be/**` | `python3 infra/scripts/build_backend.py --with-test-postgres` (테스트 + bootJar + 이미지) <br> 빠르게 테스트만: `cd be/cellsure && ./gradlew test` (DB 접속 정보 필요, `be/README.md`) | Java 21, Docker |
 | 모바일 | `mobile/**` | `cd mobile && npm ci --no-audit --no-fund && npm run test:ci && npm run build` | Node 24.22.2 |
-| 인프라 | `infra/**` | `python3 -m compileall -q infra/dev infra/scripts && python3 -m unittest discover -s infra/scripts/tests && git diff --check` | Python 3 |
+| 인프라 | `infra/**` | `python3 -m compileall -q infra/dev infra/scripts && python3 -m unittest discover -s infra/scripts/tests && git diff --check` <br> PyYAML·kubectl이 없으면 AX·인사이트 매니페스트 테스트는 건너뛴다(skipped). 매니페스트를 고쳤으면 `python3 -m venv /tmp/ax && /tmp/ax/bin/pip install pyyaml==6.0.2` 뒤 `/tmp/ax/bin/python -m unittest discover -s infra/scripts/tests -p 'test_*manifest.py'` | Python 3, (매니페스트) kubectl |
 | AI/Data | `ai-data/**` | `python3 -m unittest discover -s ai-data/tests` (트랙별 테스트가 있으면 함께) | Python 3 |
 | 훅 | `.githooks/**` | `python3 -m unittest discover -s .githooks/tests` | Python 3 |
 | 문서만 | `docs/**`, `*.md` | 검증 생략 가능. OpenAPI를 고쳤으면 YAML 파싱만 확인 | - |
