@@ -85,7 +85,36 @@
         from collection_cycles c
         where c.collection_cycle_id = #{id}
           and extract(month from c.collection_cycle_collection_month) &lt; 12
-        on conflict (collection_cycle_planning_year, collection_cycle_collection_month) do nothing
+        on conflict (collection_cycle_planning_year, collection_cycle_collection_month) do update
+            set collection_cycle_status = 'OPEN', collection_cycle_updated_at = excluded.collection_cycle_updated_at,
+                collection_cycle_row_version = collection_cycles.collection_cycle_row_version + 1
+            where collection_cycles.collection_cycle_status = 'NOT_OPENED'
+        returning collection_cycle_id
+    </select>
+
+    <!-- 미개시 1월만 잠근다. 이미 열린 1월은 잠그지 않아 철회(회차→원장 순 잠금)와 엇갈리지 않는다. -->
+    <select id="lockFirstMonthIfNotOpened" resultType="long" flushCache="true" useCache="false">
+        select collection_cycle_id from collection_cycles
+        where collection_cycle_planning_year = #{year}
+          and collection_cycle_collection_month = make_date(#{year}, 1, 1)
+          and collection_cycle_status = 'NOT_OPENED'
+        for update
+    </select>
+
+    <!-- 1월은 그해 첨부1 원장의 계획 기준선(plan_review_event_id)이 모두 승인된 뒤에 연다(12/3 결정).
+         잠금 뒤 새 문장으로 확인해야 먼저 커밋된 다른 기준선 승인이 보인다(READ COMMITTED). -->
+    <select id="openFirstMonth" resultType="long" flushCache="true" useCache="false">
+        update collection_cycles
+        set collection_cycle_status = 'OPEN', collection_cycle_updated_at = #{now},
+            collection_cycle_row_version = collection_cycle_row_version + 1
+        where collection_cycle_planning_year = #{year}
+          and collection_cycle_collection_month = make_date(#{year}, 1, 1)
+          and collection_cycle_status = 'NOT_OPENED'
+          and not exists (
+              select 1 from ledgers l
+              join templates t on t.template_id = l.template_id and t.template_workflow_scope = 'FULL_REVIEW'
+              where l.ledger_planning_year = #{year} and l.plan_review_event_id is null
+          )
         returning collection_cycle_id
     </select>
 

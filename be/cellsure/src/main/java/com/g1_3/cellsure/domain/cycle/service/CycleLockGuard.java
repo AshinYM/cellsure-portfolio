@@ -26,6 +26,10 @@ public class CycleLockGuard {
     public static final String CLOSED = "CLOSED";
     public static final String CLOSED_MESSAGE = "마감된 회차입니다";
     public static final String CLOSED_REASON = "CYCLE_CLOSED";
+    public static final String OPEN = "OPEN";
+    public static final String NOT_OPENED = "NOT_OPENED";
+    public static final String NOT_OPENED_MESSAGE = "아직 열리지 않은 회차입니다";
+    public static final String NOT_OPENED_REASON = "CYCLE_NOT_OPENED";
 
     private final CycleLockRepository repository;
 
@@ -53,28 +57,35 @@ public class CycleLockGuard {
     }
 
     /**
-     * 월별 회차는 1월부터 한 달씩 진행한다(12/3 PM 가드레일 1·5). 같은 계획 연도에 앞선 달 회차가 열려 있으면
-     * (예: 지난 달 승인을 철회해 다시 연 동안) 뒷달 업로드·승인·마감을 보류한다. 앞선 회차 행을 공유 잠금해
-     * 앞선 달의 재개·마감과 엇갈리지 않는다. 회차가 없으면(기준선) 막지 않는다.
+     * 월별 회차는 1월부터 한 달씩 진행한다(12/3 PM 가드레일 1·5). 마감은 같은 계획 연도의 앞선 달 회차가 모두
+     * 마감된 뒤에만 한다. 앞선 회차 행을 공유 잠금해 앞선 달의 재개·마감과 엇갈리지 않는다.
      */
     public void requireEarlierClosed(long collectionCycleId) {
-        requireEarlierClosed(repository.lockEarlierCycles(collectionCycleId, null, null));
+        repository.lockEarlierCycles(collectionCycleId, null, null).stream()
+                .filter(c -> !CLOSED.equals(c.status())).findFirst().ifPresent(open -> {
+                    throw new BusinessException(ErrorCode.CONFLICT, "앞선 " + YearMonth.from(open.collectionMonth())
+                            + " 회차가 아직 마감되지 않았습니다. 먼저 마감해 주세요.");
+                });
     }
 
+    /**
+     * 업로드·승인은 앞선 달이 다시 열려 있어도 그 달 제출이 승인된 조직이면 이어간다(12/3 결정: 철회한 조직만 멈춤).
+     * 회차가 없으면(기준선) 막지 않는다.
+     */
     public void requireEarlierClosedForTarget(Long cycleTargetId) {
         if (cycleTargetId != null) {
-            requireEarlierClosed(repository.lockEarlierCycles(null, cycleTargetId, null));
+            requireEarlierApproved(repository.lockEarlierCycles(null, cycleTargetId, null));
         }
     }
 
     public void requireEarlierClosedForVersion(long documentVersionId) {
-        requireEarlierClosed(repository.lockEarlierCycles(null, null, documentVersionId));
+        requireEarlierApproved(repository.lockEarlierCycles(null, null, documentVersionId));
     }
 
-    private static void requireEarlierClosed(List<EarlierCycle> earlier) {
-        earlier.stream().filter(c -> !CLOSED.equals(c.status())).findFirst().ifPresent(open -> {
+    private static void requireEarlierApproved(List<EarlierCycle> earlier) {
+        earlier.stream().filter(c -> !CLOSED.equals(c.status()) && !c.ledgerApproved()).findFirst().ifPresent(open -> {
             throw new BusinessException(ErrorCode.CONFLICT, "앞선 " + YearMonth.from(open.collectionMonth())
-                    + " 회차가 아직 마감되지 않았습니다. 먼저 마감해 주세요.");
+                    + " 회차에서 이 조직 제출이 아직 승인되지 않았습니다. 그 달을 먼저 승인해 주세요.");
         });
     }
 
@@ -84,8 +95,17 @@ public class CycleLockGuard {
     }
 
     private static void requireOpen(Optional<String> status) {
-        if (status.filter(CLOSED::equals).isPresent()) {
+        status.ifPresent(CycleLockGuard::requireOpen);
+    }
+
+    /** 열린 회차만 쓰기를 받는다. 미개시는 마감과 다른 사유로 알린다. */
+    public static void requireOpen(String status) {
+        if (CLOSED.equals(status)) {
             throw closed();
+        }
+        if (!OPEN.equals(status)) {
+            throw new BusinessException(ErrorCode.CONFLICT, NOT_OPENED_MESSAGE,
+                    List.of(new ErrorDetail.CycleClosed(NOT_OPENED_REASON)));
         }
     }
 }

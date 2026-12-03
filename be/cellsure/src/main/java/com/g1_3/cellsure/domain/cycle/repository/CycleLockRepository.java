@@ -23,8 +23,11 @@ public interface CycleLockRepository {
 
     Optional<String> lockStatusByReason(@Param("gapReasonId") long gapReasonId);
 
-    /** 같은 계획 연도의 앞선 달 회차(월 순). 회차·제출 대상·버전 중 하나로 기준 회차를 찾는다. */
-    record EarlierCycle(LocalDate collectionMonth, String status) {
+    /**
+     * 같은 계획 연도의 앞선 달 회차(월 순). 회차·제출 대상·버전 중 하나로 기준 회차를 찾는다. ledgerApproved는
+     * 기준 원장의 그 달 제출이 승인됐거나 제출 대상이 없는지다(회차로 찾으면 원장이 없어 의미 없음).
+     */
+    record EarlierCycle(LocalDate collectionMonth, String status, boolean ledgerApproved) {
     }
 
     List<EarlierCycle> lockEarlierCycles(@Param("cycleId") Long collectionCycleId,

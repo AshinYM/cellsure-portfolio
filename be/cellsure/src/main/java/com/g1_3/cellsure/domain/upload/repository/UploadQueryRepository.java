@@ -21,7 +21,7 @@ public interface UploadQueryRepository {
     }
 
     /** 제출 대상이 속한 원장, 회차의 계획 연도·열림 여부·수집 월(1일). */
-    record TargetAttribution(Long ledgerId, int planningYear, boolean cycleOpen, LocalDate collectionMonth) {
+    record TargetAttribution(Long ledgerId, int planningYear, String cycleStatus, LocalDate collectionMonth) {
     }
 
     Optional<LedgerAttribution> findLedgerAttribution(@Param("id") Long ledgerId);

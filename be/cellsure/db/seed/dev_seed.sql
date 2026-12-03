@@ -23,13 +23,14 @@
 -- 이미 등록된 조직의 키와 이름은 명시한 값으로 바꾼다. 원장 이름이 '<옛 조직명> 첨부1 2026' 형식이면 함께 맞춘다.
 -- 이름을 생략하면 새 조직에만 '조직A'~'조직E'를 쓴다.
 --
--- 열린 회차는 open_month 하나다(기본 2026-09-01). FE는 열린 회차 가운데 가장 늦은 것을
--- 지금 회차로 보므로(D-14 전 잠정) 12개를 다 열면 빈 12월 회차가 보인다. 닫힌 회차의 제출 대상으로는
--- 업로드할 수 없다(400, CELL-143). S02를 다른 달로 올릴 때는 -v open_month=2026-02-01처럼 넘기고 다시 실행한다.
+-- 회차는 기본으로 1~12월 모두 미개시(NOT_OPENED)다(12/3 결정). 1월은 모든 첨부1 원장의 계획 기준선을 승인하면,
+-- 다음 달은 앞 달을 마감하면 앱이 연다. 미개시·마감 회차에는 업로드할 수 없다(409).
+-- 특정 달부터 시험하려면 -v open_month=2026-09-01처럼 넘긴다. 그 달은 OPEN, 앞 달은 CLOSED, 뒤 달은 미개시가 되고
+-- 이미 넣은 DB도 그 상태로 맞춘다. 넘기지 않고 다시 실행하면 있는 회차의 상태는 건드리지 않는다.
 
 \set ON_ERROR_STOP on
 \if :{?org_a} \else \set org_a ORG-A \endif
-\if :{?open_month} \else \set open_month 2026-09-01 \endif
+\if :{?open_month} \else \set open_month '' \endif
 \if :{?org_b} \else \set org_b ORG-B \endif
 \if :{?org_c} \else \set org_c ORG-C \endif
 \if :{?org_d} \else \set org_d ORG-D \endif
@@ -198,13 +199,15 @@ INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_
                                collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at)
 SELECT 2026, m::date, p.gap_policy_id,
        (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul',
-       CASE WHEN m::date = :'open_month'::date THEN 'OPEN' ELSE 'CLOSED' END,
-       CASE WHEN m::date = :'open_month'::date THEN NULL ELSE now() END
+       CASE WHEN m::date < NULLIF(:'open_month', '')::date THEN 'CLOSED' WHEN m::date = NULLIF(:'open_month', '')::date THEN 'OPEN' ELSE 'NOT_OPENED' END,
+       CASE WHEN m::date < NULLIF(:'open_month', '')::date THEN now() END
 FROM generate_series(TIMESTAMP '2026-01-01', TIMESTAMP '2026-12-01', INTERVAL '1 month') AS m
 JOIN gap_policies p ON p.gap_policy_revision_no = 1
 ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) DO NOTHING;
 
--- 이미 넣은 DB에 다른 open_month로 다시 실행하면 그 달만 연다.
+-- 이미 넣은 DB에 open_month를 넘겨 다시 실행하면 그 달을 기준으로 상태를 맞춘다.
+SELECT :'open_month' <> '' AS has_open_month \gset
+\if :has_open_month
 UPDATE collection_cycles c
 SET collection_cycle_status = s.status,
     collection_cycle_closed_at = CASE WHEN s.status = 'CLOSED' THEN now() END,
@@ -212,9 +215,10 @@ SET collection_cycle_status = s.status,
     collection_cycle_updated_at = now(),
     collection_cycle_row_version = c.collection_cycle_row_version + 1
 FROM (SELECT collection_cycle_id,
-             CASE WHEN collection_cycle_collection_month = :'open_month'::date THEN 'OPEN' ELSE 'CLOSED' END AS status
+             CASE WHEN collection_cycle_collection_month < NULLIF(:'open_month', '')::date THEN 'CLOSED' WHEN collection_cycle_collection_month = NULLIF(:'open_month', '')::date THEN 'OPEN' ELSE 'NOT_OPENED' END AS status
       FROM collection_cycles WHERE collection_cycle_planning_year = 2026) s
 WHERE c.collection_cycle_id = s.collection_cycle_id AND c.collection_cycle_status <> s.status;
+\endif
 
 INSERT INTO cycle_targets (collection_cycle_id, ledger_id)
 SELECT c.collection_cycle_id, l.ledger_id

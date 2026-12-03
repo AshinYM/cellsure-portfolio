@@ -213,11 +213,9 @@ public class UploadService {
         if (target.planningYear() != ledgerYear) {
             throw invalid("회차 제출 대상의 회차 연도가 원장의 계획 연도와 다릅니다.");
         }
-        // 마감 회차는 받지 않는다(PingPong 계약 B, 11/27 PM. 409 CYCLE_CLOSED). 마감일이 지나도 열린 회차는 지연 제출로 받는다.
-        // 여기서는 해석 전에 빨리 거르고, 마감과 엇갈린 경우는 트랜잭션 안의 CycleLockGuard가 막는다.
-        if (!target.cycleOpen()) {
-            throw CycleLockGuard.closed();
-        }
+        // 마감·미개시 회차는 받지 않는다(PingPong 계약 B, 11/27 PM. 409 CYCLE_CLOSED·CYCLE_NOT_OPENED). 마감일이 지나도
+        // 열린 회차는 지연 제출로 받는다. 여기서는 해석 전에 빨리 거르고, 엇갈린 경우는 트랜잭션 안의 CycleLockGuard가 막는다.
+        CycleLockGuard.requireOpen(target.cycleStatus());
         return YearMonth.from(target.collectionMonth());
     }
 

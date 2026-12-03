@@ -67,6 +67,9 @@ public class CycleCloseService {
         if (CycleLockGuard.CLOSED.equals(cycle.collectionCycleStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 마감된 회차입니다.");
         }
+        if (CycleLockGuard.NOT_OPENED.equals(cycle.collectionCycleStatus())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "아직 열리지 않은 회차입니다.");
+        }
         verify(requestedRowVersion, cycle);
         cycleLockGuard.requireEarlierClosed(collectionCycleId);
         if (repository.hasAggregateBlockers(collectionCycleId)) {
@@ -79,12 +82,25 @@ public class CycleCloseService {
         return lock(collectionCycleId);
     }
 
-    /** 다음 달 회차가 없을 때만 만든다. 갭 기준은 최신 개정, 마감은 그다음 달 10일 18:00(KST, 등록 SQL과 같음). */
+    /**
+     * 다음 달 회차가 미개시면 열고, 없으면 만든다(갭 기준은 최신 개정, 마감은 그다음 달 10일 18:00 KST, 등록 SQL과 같음).
+     * 이미 열렸거나 마감됐으면(철회로 다시 연 달을 재마감) 건드리지 않는다.
+     */
     private void openNextMonth(long actorId, long closedCycleId, OffsetDateTime now) {
-        repository.insertNextCycle(closedCycleId, now).ifPresent(next -> {
-            repository.insertTargetsForYearLedgers(next);
-            repository.insertAudit(actorId, AUDIT_OPENED, next, detail("이전 회차 마감"), now);
-        });
+        repository.insertNextCycle(closedCycleId, now).ifPresent(next -> opened(actorId, next, "이전 회차 마감", now));
+    }
+
+    /** 계획 기준선 승인 뒤 부른다. 그해 첨부1 원장의 기준선이 모두 승인됐으면 미개시 1월 회차를 연다(12/3 결정). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void openFirstMonthIfBaselinesApproved(long actorId, int planningYear, OffsetDateTime now) {
+        repository.lockFirstMonthIfNotOpened(planningYear)
+                .flatMap(locked -> repository.openFirstMonth(planningYear, now))
+                .ifPresent(january -> opened(actorId, january, "계획 기준선 승인", now));
+    }
+
+    private void opened(long actorId, long cycleId, String reason, OffsetDateTime now) {
+        repository.insertTargetsForYearLedgers(cycleId);
+        repository.insertAudit(actorId, AUDIT_OPENED, cycleId, detail(reason), now);
     }
 
     /** API-SY-06 */

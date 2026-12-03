@@ -36,23 +36,32 @@
     <!-- 앞선 달 회차를 모두 공유 잠금한다. 앞선 달의 재개(철회)와 뒷달 쓰기가 엇갈리지 않게 한다. -->
     <select id="lockEarlierCycles" flushCache="true" useCache="false"
             resultType="com.g1_3.cellsure.domain.cycle.repository.CycleLockRepository$EarlierCycle">
-        select e.collection_cycle_collection_month as collection_month, e.collection_cycle_status as status
-        from collection_cycles c
-        join collection_cycles e on e.collection_cycle_planning_year = c.collection_cycle_planning_year
-                                and e.collection_cycle_collection_month &lt; c.collection_cycle_collection_month
-        where c.collection_cycle_id = (
+        with base as (
             <choose>
-                <when test="cycleId != null">select #{cycleId}::bigint</when>
+                <when test="cycleId != null">select #{cycleId}::bigint as cycle_id, null::bigint as ledger_id</when>
                 <when test="cycleTargetId != null">
-                    select t.collection_cycle_id from cycle_targets t where t.cycle_target_id = #{cycleTargetId}
+                    select t.collection_cycle_id as cycle_id, t.ledger_id from cycle_targets t
+                    where t.cycle_target_id = #{cycleTargetId}
                 </when>
                 <otherwise>
-                    select t.collection_cycle_id from document_versions v
+                    select t.collection_cycle_id as cycle_id, t.ledger_id from document_versions v
                     join cycle_targets t on t.cycle_target_id = v.cycle_target_id
                     where v.document_version_id = #{documentVersionId}
                 </otherwise>
             </choose>
         )
+        select e.collection_cycle_collection_month as collection_month, e.collection_cycle_status as status,
+               not exists (
+                   select 1 from cycle_targets et
+                   where et.collection_cycle_id = e.collection_cycle_id and et.ledger_id = b.ledger_id
+                     and not exists (select 1 from document_versions ev
+                                     where ev.cycle_target_id = et.cycle_target_id
+                                       and ev.document_version_workflow_status = 'APPROVED')
+               ) as ledger_approved
+        from base b
+        join collection_cycles c on c.collection_cycle_id = b.cycle_id
+        join collection_cycles e on e.collection_cycle_planning_year = c.collection_cycle_planning_year
+                                and e.collection_cycle_collection_month &lt; c.collection_cycle_collection_month
         order by e.collection_cycle_collection_month
         for share of e
     </select>

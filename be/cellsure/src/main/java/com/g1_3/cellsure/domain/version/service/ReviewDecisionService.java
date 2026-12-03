@@ -89,7 +89,11 @@ public class ReviewDecisionService {
                 version.approve(parseRunId, ledger.getCurrentReviewEventId(), actorId, now));
         ledger.changeCurrentApproval(event.getId(), now);
         ledger.fixPlanApprovalIfAbsent(event.getId(), now);
-        return finish(AUDIT_APPROVED, event, version, ledger, actorId, now);
+        ReviewDecisionResponse response = finish(AUDIT_APPROVED, event, version, ledger, actorId, now);
+        if (version.getCycleTargetId() == null) {
+            cycleCloseService.openFirstMonthIfBaselinesApproved(actorId, ledger.getPlanningYear(), now);
+        }
+        return response;
     }
 
     /** 반려해도 원장의 현재 반영 승인은 그대로다. 조직 책임 정·부에게 반려 알림을 요청한다(FR-M3-13). */

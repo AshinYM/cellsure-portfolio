@@ -48,6 +48,7 @@ class CycleGuardrailIntegrationTest {
     static final int YEAR = 2099;
     static final String YY = "'99";
     static final String ANSWER_SHEET = "답안지_IFRS15後";
+    static final String NOT_OPENED = "NOT_OPENED";
 
     @TempDir
     Path uploads;
@@ -212,18 +213,71 @@ class CycleGuardrailIntegrationTest {
         long february = cycle(2);
         long februaryTarget = target(february, ledger);
 
-        assertConflict(() -> upload(februaryTarget, ledger, 2, 1000), "앞선 2099-01 회차가 아직 마감되지 않았습니다");
+        assertConflict(() -> upload(februaryTarget, ledger, 2, 1000), "앞선 2099-01 회차");
         assertThat(versionsOf(februaryTarget)).isZero();
     }
 
     @Test
-    void 앞선_달이_다시_열리면_뒷달_승인을_보류한다() {
+    void 지난_달을_다시_열면_그_조직만_다음_달_쓰기를_보류한다() {
         ReviewDecisionResponse januaryApproval = closeJanuary();
-        // 같은 원장에 검토 대기본이 있으면 철회를 받지 않으므로(D-03) 2월 대기본은 다른 원장에 둔다.
-        UploadResponse february = upload(target(cycleId(2), otherLedger), otherLedger, 2, 1000);
+        long february = cycleId(2);
         revoke(januaryApproval);
 
-        assertConflict(() -> approve(february), "앞선 2099-01 회차가 아직 마감되지 않았습니다");
+        approve(upload(target(february, otherLedger), otherLedger, 2, 1000));
+        assertConflict(() -> upload(target(february, ledger), ledger, 2, 1000), "앞선 2099-01 회차");
+        assertConflict(() -> close(february), "앞선 2099-01 회차가 아직 마감되지 않았습니다");
+    }
+
+    // ---- 미개시 회차(12/3 결정: 아직 안 연 달) ----
+
+    @Test
+    void 미개시_회차에는_업로드하지_않는다() {
+        long februaryTarget = target(cycle(2, NOT_OPENED), ledger);
+
+        assertThatThrownBy(() -> upload(februaryTarget, ledger, 2, 1000))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(e.getMessage()).contains("아직 열리지 않은 회차");
+                    assertThat(e.getDetails()).containsExactly(new ErrorDetail.CycleClosed("CYCLE_NOT_OPENED"));
+                });
+        assertThat(versionsOf(februaryTarget)).isZero();
+    }
+
+    @Test
+    void 미개시_회차는_마감하거나_재개하지_않는다() {
+        long february = cycle(2, NOT_OPENED);
+
+        assertConflict(() -> close(february), "아직 열리지 않은 회차");
+        assertConflict(() -> reopen(february), "마감된 회차만");
+        assertThat(status(february)).isEqualTo(NOT_OPENED);
+    }
+
+    @Test
+    void 마감하면_미개시인_다음_달_회차를_연다() {
+        long february = cycle(2, NOT_OPENED);
+
+        closeJanuary();
+
+        assertThat(cycleId(2)).isEqualTo(february);
+        assertThat(status(february)).isEqualTo("OPEN");
+        assertThat(jdbc.queryForList("select ledger_id from cycle_targets where collection_cycle_id = ? order by ledger_id",
+                Long.class, february)).containsExactly(ledger, otherLedger);
+    }
+
+    @Test
+    void 모든_원장의_계획_기준선이_승인되면_미개시_1월_회차를_연다() {
+        jdbc.update("update collection_cycles set collection_cycle_status = 'NOT_OPENED' where collection_cycle_id = ?",
+                january);
+        long thirdLedger = ledger("IT-GUARDRAIL-ORG-C");
+        long fourthLedger = ledger("IT-GUARDRAIL-ORG-D");
+
+        approve(upload(null, thirdLedger, 1, 1000));
+        assertThat(status(january)).isEqualTo(NOT_OPENED);
+
+        approve(upload(null, fourthLedger, 1, 1000));
+        assertThat(status(january)).isEqualTo("OPEN");
+        assertThat(jdbc.queryForList("select ledger_id from cycle_targets where collection_cycle_id = ? order by ledger_id",
+                Long.class, january)).containsExactly(ledger, otherLedger, thirdLedger, fourthLedger);
     }
 
     /** 작업지시 검증 5: 2월 수집 중 1월 정정 → 2월 보류 → 1월 재승인·재마감 → 2월 재개. */
@@ -358,11 +412,15 @@ class CycleGuardrailIntegrationTest {
     }
 
     private long cycle(int month) {
+        return cycle(month, "OPEN");
+    }
+
+    private long cycle(int month, String status) {
         return jdbc.queryForObject("""
                 insert into collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month,
                     gap_policy_id, collection_cycle_status)
-                values (?, ?, ?, 'OPEN') returning collection_cycle_id
-                """, Long.class, YEAR, LocalDate.of(YEAR, month, 1), policy);
+                values (?, ?, ?, ?) returning collection_cycle_id
+                """, Long.class, YEAR, LocalDate.of(YEAR, month, 1), policy, status);
     }
 
     /** 이미 있으면 그 제출 대상을 돌려준다(마감 때 자동으로 만든 대상 포함). */
