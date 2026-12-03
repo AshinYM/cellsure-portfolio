@@ -1,6 +1,7 @@
 // OpenAPI의 API ID 순서대로 둔다. 경로·필드는 docs/개발문서/05_API/cellsure-openapi.yaml이 기준이다.
 import type { AnnualInsightsData } from './annualInsights'
 import type { ExplanationAuditData } from './explanationAudits'
+import type { MonthlyCausesData } from './monthlyCauses'
 import { download, request, requestList } from './client'
 import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
 import { INBOX_UPDATED_EVENT, type InboxItem, type InboxReadResult } from './inbox'
@@ -67,6 +68,8 @@ export const api = {
   savePingSettings: (cycleId: string, input: PingSettingsInput) => request<S.PingSettings>('PUT', '/ping-settings', { json: input, query: { collection_cycle_id: cycleId } }),
   annualInsights: (cycleId: string) => get<AnnualInsightsData>('/annual-insights', { collection_cycle_id: cycleId }),
   explanationAudits: (cycleId: string) => get<ExplanationAuditData>('/explanation-audits', { collection_cycle_id: cycleId }),
+  /** API-GP-09. 회차 월의 영업이익 차이를 원인 → 조직 → 계정으로 나눈 분석 결과 */
+  monthlyCauses: (cycleId: string) => get<MonthlyCausesData>('/monthly-causes', { collection_cycle_id: cycleId }),
   aggregates: (cycleId: string) => get<AggregateView>('/aggregates', { collection_cycle_id: cycleId }),
   /** 최신 개정이 맨 앞이다. */
   adjustments: (cycleId: string) => list<S.Adjustment>('/adjustments', { collection_cycle_id: cycleId }).then((list) => ordered(list, (a) => -a.set.adjustment_set_revision_no)),

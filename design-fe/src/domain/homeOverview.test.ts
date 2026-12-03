@@ -13,15 +13,27 @@ const value = (period_month: string, value_type: string, approved_amount: string
 const orgValue = (ledger_id: string, period_month: string, value_type: 'PLAN' | 'ESTIMATE', approved_amount: string, account_key = A) =>
   ({ ledger_id, period_month, value_type, approved_amount, account_key })
 
-test('월별 막대는 선택 계정의 계획과 승인 추정만 쓰고 없는 값과 0을 구분한다', () => {
+test('월별 막대는 선택 계정의 계획과 승인 실적·추정만 쓰고 없는 값과 0을 구분한다', () => {
   const values = [value('2025-12', 'PLAN', '999'), value(P, 'PLAN', '100.20'), value(`${P}-01`, 'ESTIMATE', '-20'),
     value(M, 'ESTIMATE', '0'), value(M, 'PLAN', '999', B), value(M, 'ACTUAL', '888'), value('2026-04', 'PLAN', '50')]
 
   expect(monthlyAmounts(values, A, M)).toEqual([
     { month: P, plan: '100.20', estimate: '-20' },
-    { month: M, plan: null, estimate: '0' },
+    { month: M, plan: null, estimate: '888' },
     { month: '2026-03', plan: null, estimate: null },
     { month: '2026-04', plan: '50', estimate: null },
+  ])
+})
+
+test('월별 승인 값은 조직별 승인본의 실적과 추정을 더해 기준월에 실적만 있는 계정도 보여 준다', () => {
+  const values = [value(P, 'PLAN', '100'), value(P, 'ACTUAL', '95'), value(P, 'ESTIMATE', '90'),
+    value(M, 'PLAN', '100'), value(M, 'ACTUAL', '10500'), value('2026-03', 'ACTUAL', '40600'), value('2026-03', 'ESTIMATE', '-27650'), value('2026-04', 'ESTIMATE', '70')]
+
+  expect(monthlyAmounts(values, A, M)).toEqual([
+    { month: P, plan: '100', estimate: '185' },
+    { month: M, plan: '100', estimate: '10500' },
+    { month: '2026-03', plan: null, estimate: '12950' },
+    { month: '2026-04', plan: null, estimate: '70' },
   ])
 })
 

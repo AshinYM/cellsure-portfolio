@@ -137,7 +137,7 @@ export function WaterfallChart({ steps, label, labels }: { steps: Waterfall['ste
   </div>
 }
 
-const MONTH_SERIES = [{ key: 'plan', label: '계획', tone: 'neutral' }, { key: 'estimate', label: '승인 추정', tone: 'up' }] as const
+const MONTH_SERIES = [{ key: 'plan', label: '계획', tone: 'neutral' }, { key: 'estimate', label: '승인 실적·추정', tone: 'up' }] as const
 
 export function MonthlyAmountChart({ months, current, label }: { months: MonthlyAmount[]; current: string; label: string }) {
   const y = chartScale(months.flatMap(({ plan, estimate }) => [plan, estimate]).filter((value) => value != null))
@@ -156,7 +156,7 @@ export function MonthlyAmountChart({ months, current, label }: { months: Monthly
           </g>
         })}
       </svg>
-      <table className="home-chart-values" aria-label="월별 계획과 승인 추정 금액 (천원)">
+      <table className="home-chart-values" aria-label="월별 계획과 승인 실적·추정 금액 (천원)">
         <thead><tr><th scope="col">천원</th>{months.map(({ month }) => <th key={month} scope="col"
           aria-current={month === current || undefined}>{Number(month.slice(5, 7))}월</th>)}</tr></thead>
         <tbody>{MONTH_SERIES.map(({ key, label: series, tone }) => <tr key={key}>
