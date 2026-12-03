@@ -10,12 +10,10 @@ import { Async, Banner, Empty, Guide, Page, TermTooltip, useAction, useToast } f
 import { CYCLE_STATUS, WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 
-const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1)
 const ACCEPT = '.xlsx'
 // 서버 spring.servlet.multipart.max-file-size와 같은 20MB다.
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 const FILE_BLOCK_NOTICE = '값을 읽을 수 없거나 코드가 맞지 않는 칸이 있으면 파일이 올라가지 않고, 어느 시트·칸인지 알려 줍니다.'
-const DEFAULT_BOUNDARY_MONTH = 3
 const APPROVED_NOTICE = '이번 회차 승인이 완료된 원장입니다. 수정하려면 먼저 승인본에서 승인을 철회하세요.'
 
 type BlockDetail = { sheet: string | null; cell: string | null; message: string }
@@ -132,43 +130,13 @@ function UploadProgress({ monthly, filename }: { monthly: boolean; filename: str
   )
 }
 
-type Boundary = 'header' | 'manual'
-
-function boundaryRangeText(month: number): string {
-  return month < 12 ? `1~${month}월 실적 · ${month + 1}~12월 추정` : '1~12월 전체 실적'
-}
-
-/** 실적·추정 경계 월(첨부1만). 기본은 자동 판독(답안지 머리글), 필요하면 직접 지정한다(FR-M1-07). */
-function BoundaryField({ boundary, onBoundary, month, onMonth, disabled, expectedMonth }: {
-  expectedMonth?: string
-  boundary: Boundary
-  onBoundary: (next: Boundary) => void
-  month: number
-  onMonth: (next: number) => void
-  disabled: boolean
-}) {
+/** 실적·추정 경계 월(첨부1만)은 고르지 않고 답안지 머리글에서 읽는다(FR-M1-07, QA #14). 월별 회신은 회차 월과 같아야 한다(D-18). */
+function BoundaryNote({ expectedMonth }: { expectedMonth?: string }) {
   return (
-    <fieldset className="field upload-fieldset" disabled={disabled}>
-      <legend className="label">실적·추정 경계 월</legend>
-      <div className="choice">
-        <label><input type="radio" name="boundary" disabled={disabled} checked={boundary === 'header'} onChange={() => onBoundary('header')} />자동 판독 (답안지 머리글)</label>
-        <label><input type="radio" name="boundary" disabled={disabled} checked={boundary === 'manual'} onChange={() => onBoundary('manual')} />직접 지정</label>
-        {boundary === 'manual' && (
-          <select aria-label="실적 마감 월" disabled={disabled} value={month} onChange={(event) => onMonth(Number(event.target.value))}>
-            {MONTHS.map((m) => <option key={m} value={m}>{m}월까지 실적</option>)}
-          </select>
-        )}
-        {boundary === 'manual' && !disabled && <span className="tag boundary-preview">{boundaryRangeText(month)}</span>}
-      </div>
-      <span className="hint">
-        {disabled
-          ? '유효한 .xlsx 파일을 선택하면 설정할 수 있습니다. 확정 실적의 마지막 월과 그 다음 월부터의 추정을 가르는 기준입니다.'
-          : boundary === 'header'
-            ? '확정 실적의 마지막 월과 다음 월부터의 추정을 가르는 기준입니다. 자동 판독은 엑셀 답안지 머리글을 읽어 그대로 적용하며 별도 월을 지정하지 않습니다.'
-            : expectedMonth ? '답안지 머리글과 직접 지정한 월이 모두 제출 회차와 일치해야 합니다. 직접 지정으로 파일 경계월을 덮어쓸 수 없습니다.' : '지정한 월까지를 확정 실적, 다음 월부터 연말까지를 추정으로 구분합니다.'}
-        {expectedMonth && <span> 파일 경계월과 직접 지정한 월은 제출 회차 {expectedMonth}과 일치해야 하며, 다르거나 판독할 수 없으면 업로드가 차단됩니다.</span>}
-      </span>
-    </fieldset>
+    <p className="hint muted upload-boundary-note">
+      실적·추정 경계 월은 답안지 머리글에서 읽습니다. 그 달까지 확정 실적, 다음 달부터 추정으로 봅니다.
+      {expectedMonth && ` ${formatMonthLong(expectedMonth)} 회차 파일이어야 하며, 머리글 월이 다르거나 읽을 수 없으면 업로드가 차단됩니다.`}
+    </p>
   )
 }
 
@@ -212,7 +180,6 @@ interface UploadFormInput {
   ledgerId: string
   templateId: string
   comment: string
-  actualThroughMonth: number | null
   cycleTargetId: string | null
 }
 
@@ -222,7 +189,6 @@ function buildUploadForm(input: UploadFormInput): FormData {
   form.set('ledger_id', input.ledgerId)
   form.set('template_id', input.templateId)
   form.set('document_version_upload_comment', input.comment)
-  if (input.actualThroughMonth != null) form.set('document_version_actual_through_month', String(input.actualThroughMonth))
   if (input.cycleTargetId) form.set('cycle_target_id', input.cycleTargetId)
   return form
 }
@@ -277,8 +243,6 @@ function useUploadDraft(ledgers: Ledger[], requested: Ledger | undefined) {
   const [templateId, setTemplateId] = useState(preset?.template_id ?? templates[0]?.template_id ?? '')
   const [rawLedgerId, setLedgerId] = useState(preset?.ledger_id ?? '')
   const [file, setFile] = useState<File | null>(null)
-  const [boundary, setBoundary] = useState<Boundary>('header')
-  const [month, setMonth] = useState(DEFAULT_BOUNDARY_MONTH)
   const [comment, setComment] = useState('')
   const hasReviewFlow = templates.find((t) => t.template_id === templateId)?.template_workflow_scope === WORKFLOW_SCOPE.FULL
   const choices = ledgers.filter((l) => l.template_id === templateId)
@@ -288,13 +252,11 @@ function useUploadDraft(ledgers: Ledger[], requested: Ledger | undefined) {
   const monthly = hasReviewFlow && ledger?.plan_review_event_id != null
   const resetDownstream = () => {
     setFile(null)
-    setBoundary('header')
-    setMonth(DEFAULT_BOUNDARY_MONTH)
     setComment('')
   }
   return {
     templateId, setTemplateId, ledgerId, setLedgerId, file, setFile,
-    boundary, setBoundary, month, setMonth, comment, setComment, resetDownstream,
+    comment, setComment, resetDownstream,
     hasReviewFlow, choices, ledger, monthly,
   }
 }
@@ -334,7 +296,7 @@ interface UploadFieldsProps {
 
 /** 양식 다음의 입력 칸들. 고를 원장이 없으면 나머지 입력은 접는다. 양식→원장→파일 선행 단계가 채워질 때마다 다음 입력이 열린다. */
 function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReason, blockDetails, onLedgerChange, onFile, onClearFile, templateName, action }: UploadFieldsProps) {
-  const { templateId, choices, ledger, ledgerId, file, boundary, setBoundary, month, setMonth, comment, setComment, hasReviewFlow, monthly } = draft
+  const { templateId, choices, ledger, ledgerId, file, comment, setComment, hasReviewFlow, monthly } = draft
   const ledgerFieldId = useId()
   const commentFieldId = useId()
   const targetHeadId = useId()
@@ -342,7 +304,7 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
   if (choices.length === 0) return <p className="muted">이 양식으로 고를 수 있는 원장이 없습니다.</p>
   const ledgerReady = !!templateId && !!ledger
   const fileReady = ledgerReady && !!file && fileError == null
-  const extraState = [boundary === 'manual' ? `경계 월 ${month}월까지 실적` : '경계 월 자동 판독', comment.trim() ? '코멘트 있음' : '코멘트 없음'].join(' · ')
+  const extraState = comment.trim() ? '코멘트 있음' : '코멘트 없음'
   return <>
     <section className="upload-section" aria-labelledby={targetHeadId}>
       <div className="upload-section-head"><h2 id={targetHeadId}>제출 대상</h2>{templateName && <span className="muted">{templateName}</span>}</div>
@@ -362,11 +324,10 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
       <FileDrop file={file} invalid={fileError != null} disabled={!ledgerReady} onFile={onFile} />
       {file && ledgerReady && <FileRow file={file} onClear={onClearFile} />}
       {fileError && <Banner>{fileError}</Banner>}
+      {hasReviewFlow && <BoundaryNote expectedMonth={monthly ? uploadTarget.cycle?.collection_cycle_collection_month : undefined} />}
       <details className="upload-extra">
         <summary><span>추가 설정</span> <span className="muted">(선택)</span><span className="upload-extra-state muted">{fileReady ? extraState : '파일을 고른 뒤 설정할 수 있습니다'}</span></summary>
         <div className="upload-extra-body">
-    {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} disabled={!fileReady} expectedMonth={monthly ? uploadTarget.cycle?.collection_cycle_collection_month.slice(0, 7) : undefined} />}
-
     <div className="field">
       <div className="field-head"><label htmlFor={commentFieldId}>업로드 코멘트</label></div>
       <textarea
@@ -430,19 +391,16 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
   const preset = ledgers.find((l) => l.ledger_id === params.get('ledger'))
   const draft = useUploadDraft(ledgers, preset)
   const uploadTemplates = useUploadTemplates()
-  const { templateId, ledgerId, file, boundary, month, comment, hasReviewFlow, ledger, monthly } = draft
+  const { templateId, ledgerId, file, comment, hasReviewFlow, ledger, monthly } = draft
   const action = useAction()
   const [blockDetails, setBlockDetails] = useState<BlockDetail[]>([])
   const notify = useToast()
   const uploadTarget = useUploadTarget(ledger, preset, monthly)
   const { requestedTarget, submissions, target, cycle, approved } = uploadTarget
-  const expectedMonth = cycle ? Number(cycle.collection_cycle_collection_month.slice(5, 7)) : DEFAULT_BOUNDARY_MONTH
-  useEffect(() => { draft.setMonth(expectedMonth) }, [expectedMonth, ledgerId, draft.setMonth])
-  const boundaryMismatch = monthly && boundary === 'manual' && month !== expectedMonth
-  const blocked = monthly && (approved || cycle?.collection_cycle_status !== CYCLE_STATUS.OPEN || boundaryMismatch)
+  const blocked = monthly && (approved || cycle?.collection_cycle_status !== CYCLE_STATUS.OPEN)
   const fileError = fileErrorOf(file)
   const canSubmit = !blocked && !!file && !fileError && !!ledger && (monthly ? !!target && !submissions.loading && !submissions.error : !requestedTarget)
-  const disabledReason = approved && monthly ? null : boundaryMismatch ? '실적 마감 월을 제출 회차와 맞춰 주세요.' : canSubmit ? null : disabledReasonOf(ledger, file, fileError, monthly, uploadTarget)
+  const disabledReason = approved && monthly ? null : canSubmit ? null : disabledReasonOf(ledger, file, fileError, monthly, uploadTarget)
 
   const clearError = () => {
     action.clear()
@@ -475,7 +433,7 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
     if (!canSubmit || !file || action.busy) return
     setBlockDetails([])
     void action.run(async () => {
-      const form = buildUploadForm({ file, ledgerId, templateId, comment, actualThroughMonth: hasReviewFlow && boundary === 'manual' ? month : null, cycleTargetId: monthly && target ? target.cycle_target_id : null })
+      const form = buildUploadForm({ file, ledgerId, templateId, comment, cycleTargetId: monthly && target ? target.cycle_target_id : null })
       try {
         const result = await uploadFile(form)
         notify(`v${result.version.document_version_version_no}로 올렸습니다. ${result.parse_run.parse_run_candidate_cell_count}칸 가운데 ${result.parse_run.parse_run_recognized_cell_count}칸을 읽었습니다.`)
