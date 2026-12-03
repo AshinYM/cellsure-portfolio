@@ -2,10 +2,12 @@ import { Fragment } from 'react'
 import { Link } from 'react-router'
 import { isRunDone, type AgentRun } from '../../api/agent'
 import { Icon } from '../../components/Icon'
-import { bodySegments, splitFootnotes, type SourceNote } from '../../domain/footnotes'
+import { useCurrentCycle } from '../../app/session'
+import { bodySegments, sourceDocId, splitFootnotes, withoutSourceId, type SourceNote } from '../../domain/footnotes'
 import { formatDateTime } from '../../domain/format'
 import { RichText } from './RichText'
 import { RUN_POLL_MS, useRunPolling } from './RunCard'
+import { useSourceFiles } from './sourceFile'
 
 const EMPTY_REPLY = '답변이 비어 있습니다.'
 const FAILED_REPLY = 'Agent가 질문에 답하지 못했습니다. 잠시 뒤 다시 질문해 주세요.'
@@ -13,6 +15,8 @@ const FAILED_REPLY = 'Agent가 질문에 답하지 못했습니다. 잠시 뒤 �
 export interface SelectedEvidence {
   runId: string
   askedAt: string
+  /** 질문한 회차. 회차 없이 물으면 null이고, 그때는 AX처럼 현재 회차로 출처 파일을 찾는다 */
+  cycleId: string | null
   /** 같은 답의 출처 전체. 근거 패널 위쪽에서 출처를 바꿔 볼 때 쓴다 */
   sources: SourceNote[]
   source: SourceNote
@@ -37,9 +41,13 @@ function destinationOf(text: string, isPlanning: boolean) {
 
 function EvidenceBody({ evidence, isPlanning, onPick }: { evidence: SelectedEvidence; isPlanning: boolean; onPick: (source: SourceNote) => void }) {
   const { source, sources } = evidence
-  const badge = sourceBadge(source.text)
-  const parts = source.text.split(/\s+[·|]\s+/).filter(Boolean)
-  const destination = destinationOf(source.text, isPlanning)
+  const current = useCurrentCycle()
+  const docId = sourceDocId(source.text)
+  const [fileName] = useSourceFiles(evidence.cycleId ?? current?.collection_cycle_id ?? null, docId ? [docId] : [])
+  const shown = withoutSourceId(source.text)
+  const badge = sourceBadge(shown)
+  const parts = shown.split(/\s+[·|]\s+/).filter(Boolean)
+  const destination = destinationOf(shown, isPlanning)
   return (
     <div className="agent-side-body">
       {sources.length > 1 && (
@@ -50,10 +58,11 @@ function EvidenceBody({ evidence, isPlanning, onPick }: { evidence: SelectedEvid
       <div className="agent-evidence-doc">
         <span className="agent-avatar"><Icon name="ledgers" size={20} /></span>
         <h3>출처 [{source.label}]</h3>
+        {fileName && <p className="agent-evidence-file">{fileName}</p>}
         <p>질문 시각 <time dateTime={evidence.askedAt}>{formatDateTime(evidence.askedAt)}</time></p>
       </div>
       <span className="status" data-tone={badge.tone}>{badge.label}</span>
-      <p className="agent-evidence-quote">{source.text}</p>
+      <p className="agent-evidence-quote">{shown}</p>
       {parts.length > 1 && (
         <dl className="agent-evidence-parts">
           <dt>세부 항목</dt>
@@ -92,7 +101,10 @@ export function EvidencePanel({ evidence, isPlanning, onPick, onClose }: {
 }
 
 function ReplyBody({ run, selectedKey, onSelectSource }: { run: AgentRun; selectedKey: string | null; onSelectSource: (source: SourceNote, sources: SourceNote[]) => void }) {
-  const { body, sources } = splitFootnotes(run.agent_run_reply_text || EMPTY_REPLY)
+  const { body, sources, more } = splitFootnotes(run.agent_run_reply_text || EMPTY_REPLY)
+  const current = useCurrentCycle()
+  const docIds = sources.map((source) => sourceDocId(source.text)).filter((id): id is string => id !== null)
+  const files = useSourceFiles(run.collection_cycle_id ?? current?.collection_cycle_id ?? null, docIds)
   const byLabel = new Map(sources.map((s) => [s.label, s]))
   const pick = (source: SourceNote) => onSelectSource(source, sources)
   const active = (label: string) => selectedKey === `${run.agent_run_id}:${label}`
@@ -109,16 +121,18 @@ function ReplyBody({ run, selectedKey, onSelectSource }: { run: AgentRun; select
       })} />
       {sources.length > 0 && (
         <section className="agent-sources" aria-label="출처">
+          {files.length > 0 && <p className="agent-source-files"><span>출처 파일</span>{files.map((file) => <b key={file}>{file}</b>)}</p>}
           <ul>
             {sources.map((source) => (
               <li key={source.label}>
-                <button type="button" className="agent-source-chip" aria-pressed={active(source.label)} title={source.text} onClick={() => pick(source)}>
+                <button type="button" className="agent-source-chip" aria-pressed={active(source.label)} title={withoutSourceId(source.text)} onClick={() => pick(source)}>
                   <span className="agent-cite-label">{source.label}</span>
-                  <span className="agent-source-text">{source.text}</span>
+                  <span className="agent-source-text">{withoutSourceId(source.text)}</span>
                 </button>
               </li>
             ))}
           </ul>
+          {more && <p className="muted agent-source-more">원장 출처 {more}</p>}
         </section>
       )}
     </>

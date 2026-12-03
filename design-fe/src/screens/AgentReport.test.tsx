@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { installMockServer } from '../api/mock/server'
 import { MOCK_USER_KEY } from '../api/mock/shared'
+import { citedReason } from '../api/mock/agent'
 import { CYCLE_ID } from '../api/mock/seed'
 import { renderApp } from '../test/app'
 import { buildReportMessage } from './agent/report'
@@ -195,4 +196,36 @@ test('리포트 본문의 마크다운은 굵게·표로 그리고 기호를 그
   expect(preview.textContent).not.toContain('**')
   expect(within(preview).getByText('한 줄 요약').tagName).toBe('STRONG')
   expect(within(within(preview).getByRole('table', { name: '' })).getByRole('cell', { name: '1,200' })).toBeTruthy()
+})
+
+test('리포트 출처는 업로드한 실제 파일명을 한 번만 보이고 근거 ID 글자는 숨긴다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const server = renderApp('/agent?view=report')
+  const reason = citedReason(server.db, CYCLE_ID)!
+  const version = server.db.versions.find((v) => v.document_version_id === reason.document_version_id)!
+  const fileName = server.db.files.find((f) => f.file_asset_id === version.file_asset_id)!.file_asset_original_name
+  fireEvent.click(makeButton(await openComposer()))
+  await screen.findByText(/Agent가 작성하는 중입니다/)
+  await finish()
+
+  const sources = await screen.findByRole('region', { name: '답변 출처' })
+  expect(await within(sources).findAllByText(fileName)).toHaveLength(1)
+  expect(sources.textContent).not.toContain('근거 ID')
+  expect(within(sources).getByText('원장 출처 외 3건')).toBeTruthy()
+})
+
+test('문서 목차의 출처를 누르면 출처 구역으로 이동해 포커스와 강조를 준다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  renderApp('/agent?view=report')
+  fireEvent.click(makeButton(await openComposer()))
+  await screen.findByText(/Agent가 작성하는 중입니다/)
+  await finish()
+  const sources = await screen.findByRole('region', { name: '답변 출처' })
+
+  fireEvent.click(within(screen.getByRole('navigation', { name: '현재 문서 목차' })).getByRole('button', { name: '출처' }))
+
+  expect(document.activeElement).toBe(sources)
+  expect(sources.getAttribute('data-jumped')).toBe('true')
+  await act(() => vi.advanceTimersByTimeAsync(2000))
+  expect(sources.hasAttribute('data-jumped')).toBe(false)
 })

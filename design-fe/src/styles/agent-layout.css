@@ -216,3 +216,18 @@
 
 /* 보고서는 인쇄물과 같게 다크 모드에서도 흰 종이로 보인다(토큰이 light-dark()라 color-scheme만 고정하면 된다) */
 .agent-report-document { color-scheme: light; background: var(--card); color: var(--ink); }
+
+/* 출처 파일명(근거 ID → 소명 → 문서 버전 → 업로드 원본 파일명)과 원장 출처 생략 안내 */
+.agent-source-files { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0 0 6px; font-size: var(--fs-1); }
+.agent-source-files > span { color: var(--muted); }
+.agent-source-files > b { color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }
+.agent-source-more { margin: 6px 0 0; font-size: var(--fs-1); }
+.agent-evidence-doc .agent-evidence-file { margin: 2px 0 4px; color: var(--ink); font-size: var(--fs-2); font-weight: 650; overflow-wrap: anywhere; }
+.agent-report-files, .agent-report-more { margin: 4px 0; }
+.agent-report-more { color: var(--muted); font-size: var(--fs-1); }
+.agent-report-files b { color: var(--ink); font-weight: 650; }
+
+/* 문서 목차로 이동한 구역: 잠깐 강조해 위치를 알린다(문서가 짧아 스크롤이 없어도 보이게) */
+.agent-report-document [tabindex="-1"]:focus { outline: none; }
+.agent-report-document [data-jumped] { border-radius: 4px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent); background: color-mix(in srgb, var(--sage) 45%, transparent); transition: background .3s, box-shadow .3s; }
+@media (prefers-reduced-motion: reduce) { .agent-report-document [data-jumped] { transition: none; } }
