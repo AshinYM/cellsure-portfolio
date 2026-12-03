@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
@@ -42,6 +43,22 @@ TITLED_TAGGING_SYSTEM_PROMPT = (
     f"{TAGGING_SYSTEM_PROMPT}\n"
     f"short_title에는 카드 제목용 짧은 명사구({SHORT_TITLE_PROMPT_LEN}자 이내, 마침표·금액·비율·날짜 등 수치·조직명 제외)를 작성한다."
 )
+# 월간 입구에서 부서마다 계정 단위 결과만 원인구로 뽑혀 같은 사건이 흩어지는 것을 막는다(12/3 시연 데이터 실측).
+# 상수(모델 비교 사전등록 해시 대상)는 그대로 두고 호출 때만 붙인다. 해시태그를 근거로 쓰면 이연처럼
+# 성격 태그만 같은 다른 사건이 묶이므로 쓰지 않는다. 문제가 생기면 환경변수를 off로 두고 재시작하면 원래 프롬프트다.
+ENV_MONTHLY_EVENT_HINT = "CELLSURE_MONTHLY_CAUSE_EVENT_HINT"
+MONTHLY_EVENT_HINT = (
+    "소명에 여러 계정·부서에 걸친 상위 사업 사건(신제품 출시 경쟁, 경쟁사 공세, 규제 변경 등)이 명시돼 있으면 "
+    "normalized_cause는 그 사건 이름으로 시작하고 계정별 결과는 뒤에 쓰며, short_title에도 그 사건을 담는다. "
+    "해시태그(#…)는 원인 근거로 쓰지 않는다."
+)
+
+
+def _titled_prompt(env: Mapping[str, str] = os.environ) -> str:
+    if str(env.get(ENV_MONTHLY_EVENT_HINT, "")).strip().lower() in ("0", "off", "false"):
+        return TITLED_TAGGING_SYSTEM_PROMPT
+    return f"{TITLED_TAGGING_SYSTEM_PROMPT}\n{MONTHLY_EVENT_HINT}"
+
 
 DEFAULT_DISTANCE_THRESHOLD = 0.45
 DEFAULT_MEAN_CENTER = False
@@ -100,7 +117,7 @@ def _tag_batches(
         raise ValueError("입력에 중복 doc_id가 있습니다")
 
     batch_model, system_prompt = (
-        (_TitledTaggingBatch, TITLED_TAGGING_SYSTEM_PROMPT) if titled else (_TaggingBatch, TAGGING_SYSTEM_PROMPT)
+        (_TitledTaggingBatch, _titled_prompt()) if titled else (_TaggingBatch, TAGGING_SYSTEM_PROMPT)
     )
     taggings: list[TaggingResult] = []
     short_titles: dict[str, str] = {}
