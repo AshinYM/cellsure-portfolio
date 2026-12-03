@@ -23,6 +23,7 @@ import threading
 import time
 from typing import Any
 
+from analysis_result_cache import NullResultCache, ResultStore, cache_from_env, fingerprint
 from contracts import YEAR_MONTH_PATTERN, ApprovalStatus, ExplanationDoc
 from explanation_audit_inputs import (
     SHEET_TYPES,
@@ -205,20 +206,18 @@ class _ServiceConfig:
     slots: threading.BoundedSemaphore
     max_docs: int
     defect_model: str
+    cache: ResultStore
+    llm_model: str | None
 
 
-def _run_audit(
-    api: BeApiClient,
+def _compute_audit(
+    loaded: AuditInputs,
     *,
-    cycle_id: str,
     year_month: str,
+    target_count: int,
     config: _ServiceConfig,
 ) -> dict[str, Any]:
-    """BE에서 입력을 읽고, 절대 상한 검사 후 새 LLM 클라이언트로 검증해 JSON 응답 객체를 만든다."""
-    loaded = load_audit_inputs_with_stats(api, cycle_id=cycle_id, year_month=year_month)
-    target_count = _count_target_docs(loaded.explanations, year_month)
-    if target_count > config.max_docs:
-        raise _TooManyDocs(target_count, config.max_docs)
+    """로드한 입력으로 새 LLM 클라이언트를 만들어 소명을 검증하고 JSON 응답 객체를 만든다."""
     primary_calls, defect_calls = _call_budgets(target_count)
     report = build_explanation_audits(
         loaded.monthly_pnl,
@@ -245,21 +244,21 @@ def _causes_call_budget(target_count: int, *, use_embeddings: bool) -> int:
     return max(1, batches * 2 + embed_calls + LLM_CALL_MARGIN)
 
 
-def _run_monthly_causes(
-    api: BeApiClient,
-    *,
-    cycle_id: str,
-    year_month: str,
-    config: _ServiceConfig,
-) -> dict[str, Any]:
-    """당월 손익·소명을 읽고 상한 검사 후 월간 변동 원인 응답을 만든다."""
-    loaded = load_monthly_cause_inputs_with_stats(api, cycle_id=cycle_id, year_month=year_month)
-    target_count = sum(
-        1 for doc in loaded.explanations
+def _count_monthly_docs(explanations: Sequence[ExplanationDoc], year_month: str) -> int:
+    return sum(
+        1 for doc in explanations
         if doc.metadata.year_month == year_month and doc.metadata.approval_status is not ApprovalStatus.REJECTED
     )
-    if target_count > config.max_docs:
-        raise _TooManyDocs(target_count, config.max_docs)
+
+
+def _compute_monthly(
+    loaded: AuditInputs,
+    *,
+    year_month: str,
+    target_count: int,
+    config: _ServiceConfig,
+) -> dict[str, Any]:
+    """로드한 입력으로 월간 변동 원인 응답을 만든다."""
     budget = _causes_call_budget(target_count, use_embeddings=config.use_embeddings)
     report = build_monthly_causes(
         loaded.monthly_pnl,
@@ -275,32 +274,51 @@ def _run_monthly_causes(
 
 @dataclass(frozen=True)
 class _RouteSpec:
+    path: str
     label: str
     busy_code: str
     too_many_code: str
     unavailable_code: str
-    runner: Callable[..., dict[str, Any]]
+    loader: Callable[..., AuditInputs]
+    count_docs: Callable[[Sequence[ExplanationDoc], str], int]
+    compute: Callable[..., dict[str, Any]]
     count_field: Callable[[Mapping[str, Any]], tuple[str, int]]
 
 
 _POST_ROUTES: dict[str, _RouteSpec] = {
     AUDIT_PATH: _RouteSpec(
+        path=AUDIT_PATH,
         label="소명 검증",
         busy_code="EXPLANATION_AUDIT_BUSY",
         too_many_code="EXPLANATION_AUDIT_TOO_MANY_DOCS",
         unavailable_code="EXPLANATION_AUDIT_UNAVAILABLE",
-        runner=_run_audit,
+        loader=load_audit_inputs_with_stats,
+        count_docs=_count_target_docs,
+        compute=_compute_audit,
         count_field=lambda data: ("items", int(data["total_count"])),
     ),
     MONTHLY_CAUSES_PATH: _RouteSpec(
+        path=MONTHLY_CAUSES_PATH,
         label="월간 변동 원인",
         busy_code="MONTHLY_CAUSES_BUSY",
         too_many_code="MONTHLY_CAUSES_TOO_MANY_DOCS",
         unavailable_code="MONTHLY_CAUSES_UNAVAILABLE",
-        runner=_run_monthly_causes,
+        loader=load_monthly_cause_inputs_with_stats,
+        count_docs=_count_monthly_docs,
+        compute=_compute_monthly,
         count_field=lambda data: ("causes", len(data["causes"])),
     ),
 }
+
+
+def _cache_key(spec: _RouteSpec, year_month: str, loaded: AuditInputs, config: _ServiceConfig) -> str:
+    """입력 지문 키. 응답은 입력·모델·옵션의 함수이므로 사용자 ID는 넣지 않는다(입력은 요청자 권한으로 읽었다)."""
+    options = {
+        "use_embeddings": config.use_embeddings, "llm_model": config.llm_model, "defect_model": config.defect_model,
+        "include_unapproved": AUDIT_INCLUDE_UNAPPROVED, "exclude_rejected": AUDIT_EXCLUDE_REJECTED,
+        "logic_defects": AUDIT_ENABLE_LOGIC_DEFECTS,
+    }
+    return fingerprint(spec.path, year_month, loaded, options)
 
 
 class _AuditHandler(BaseHTTPRequestHandler):
@@ -361,16 +379,28 @@ class _AuditHandler(BaseHTTPRequestHandler):
         return self.rfile.read(size)
 
     def _execute(self, spec: _RouteSpec, user_id: str, cycle_id: str, year_month: str) -> dict[str, Any]:
-        api = self.config.api_factory(user_id)
+        config = self.config
+        api = config.api_factory(user_id)
         identity = api.get("/me")["user"]
         if identity.get("app_user_role") != "PLANNER" or not identity.get("app_user_active"):
             raise _Forbidden
-        if not self.config.slots.acquire(blocking=False):
+        loaded = spec.loader(api, cycle_id=cycle_id, year_month=year_month)
+        target_count = spec.count_docs(loaded.explanations, year_month)
+        if target_count > config.max_docs:
+            raise _TooManyDocs(target_count, config.max_docs)
+        key = _cache_key(spec, year_month, loaded, config)
+        cached = config.cache.get(key)
+        if cached is not None:
+            logger.info("%s 캐시 적중: cycle_id=%s year_month=%s", spec.label, cycle_id, year_month)
+            return json.loads(cached)
+        if not config.slots.acquire(blocking=False):
             raise _Busy
         try:
-            return spec.runner(api, cycle_id=cycle_id, year_month=year_month, config=self.config)
+            data = spec.compute(loaded, year_month=year_month, target_count=target_count, config=config)
+            config.cache.put(key, json.dumps(data, ensure_ascii=False).encode("utf-8"))
+            return data
         finally:
-            self.config.slots.release()
+            config.slots.release()
 
     def _respond_failure(self, spec: _RouteSpec, exc: Exception, cycle_id: str, year_month: str) -> None:
         if getattr(exc, "status", None) in (401, 403):  # BE가 위임한 사용자를 거부했다
@@ -405,6 +435,7 @@ def create_handler(
     max_concurrent: int | None = None,
     max_docs: int | None = None,
     defect_model: str | None = None,
+    cache: ResultStore | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     slot_env = os.environ if max_concurrent is None else {ENV_MAX_CONCURRENT: str(max_concurrent)}
     docs_env = os.environ if max_docs is None else {ENV_MAX_TARGET_DOCS: str(max_docs)}
@@ -416,6 +447,8 @@ def create_handler(
         slots=threading.BoundedSemaphore(max_concurrent_audits(slot_env)),
         max_docs=max_target_docs(docs_env),
         defect_model=resolve_defect_model(os.environ) if defect_model is None else defect_model,
+        cache=NullResultCache() if cache is None else cache,
+        llm_model=resolve_llm_model(os.environ),
     )
     return type("Handler", (_AuditHandler,), {"config": service_config})
 
@@ -430,6 +463,7 @@ def create_server(
     max_concurrent: int | None = None,
     max_docs: int | None = None,
     defect_model: str | None = None,
+    cache: ResultStore | None = None,
 ) -> ThreadingHTTPServer:
     resolved_address = bind_address(os.environ) if address is None else address
     handler = create_handler(
@@ -440,6 +474,7 @@ def create_server(
         max_concurrent=max_concurrent,
         max_docs=max_docs,
         defect_model=defect_model,
+        cache=cache,
     )
     return ThreadingHTTPServer(resolved_address, handler)
 
@@ -447,7 +482,7 @@ def create_server(
 def main() -> None:
     import cellsure_ax.cellsure_api  # noqa: F401 - 실행 의존성이 없으면 요청 때가 아니라 시작할 때 실패시킨다
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    with create_server() as server:
+    with create_server(cache=cache_from_env(os.environ)) as server:
         server.serve_forever()
 
 
