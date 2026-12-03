@@ -119,20 +119,28 @@ function PingForm({ settings, policy, view, editor }: { settings: PingSettings; 
     .filter((m) => receive.get(m.organization_member_id) !== m.organization_member_receive_ping)
     .map((m) => m.organization_id))
   const reminderChanged = after !== initialAfter || before !== initialBefore
-  const dirty = reminderChanged || changedOrganizations.size > 0
-  const silent = silentOrganizationCount(settings.memberships, receive)
-  const invalid = 'error' in parsedAfter || 'error' in parsedBefore || silent > 0
+  // 탭마다 따로 저장한다(QA #12). 다른 탭의 값은 서버에 저장된 값을 그대로 보낸다(API-NT-03은 둘 다 받는다).
+  const recipientsView = view === 'recipients'
+  const savedReceive = new Map(settings.memberships.map((m) => [m.organization_member_id, m.organization_member_receive_ping]))
+  const silent = silentOrganizationCount(settings.memberships, recipientsView ? receive : savedReceive)
+  const dirty = recipientsView ? changedOrganizations.size > 0 : reminderChanged
+  const reminderInvalid = !recipientsView && ('error' in parsedAfter || 'error' in parsedBefore)
+  const invalid = reminderInvalid || silent > 0
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (editor.saving || invalid || !dirty) return
-    const afterRule = daysToRule(parsedAfter.days)
-    const beforeRule = daysToRule(parsedBefore.days)
+    const days = recipientsView || !('days' in parsedAfter) || !('days' in parsedBefore)
+      ? { after: afterDays, before: beforeDays }
+      : { after: parsedAfter.days, before: parsedBefore.days }
+    const sentReceive = recipientsView ? receive : savedReceive
+    const afterRule = daysToRule(days.after)
+    const beforeRule = daysToRule(days.before)
     void editor.run(async () => {
       const saved = await api.savePingSettings(editor.cycleId, {
         recipients: settings.memberships.map((m) => ({
           organization_member_id: m.organization_member_id,
-          organization_member_receive_ping: receive.get(m.organization_member_id) ?? false,
+          organization_member_receive_ping: sentReceive.get(m.organization_member_id) ?? false,
           organization_member_row_version: m.organization_member_row_version,
         })),
         gap_policy_ping_rules: {
@@ -140,34 +148,34 @@ function PingForm({ settings, policy, view, editor }: { settings: PingSettings; 
           ...(beforeRule !== undefined && { remind_before_due_days: beforeRule }),
         },
       })
-      const days = pingReminderDays(saved.policy)
-      setAfter(daysToInput(days.afterDays))
-      setBefore(daysToInput(days.beforeDays))
-      setReceive(new Map(saved.memberships.map((m) => [m.organization_member_id, m.organization_member_receive_ping])))
-      notify('Ping 수신자와 리마인드를 저장했습니다.')
+      if (recipientsView) {
+        setReceive(new Map(saved.memberships.map((m) => [m.organization_member_id, m.organization_member_receive_ping])))
+      } else {
+        const savedDays = pingReminderDays(saved.policy)
+        setAfter(daysToInput(savedDays.afterDays))
+        setBefore(daysToInput(savedDays.beforeDays))
+      }
+      notify(recipientsView ? '수신자를 저장했습니다.' : '리마인드를 저장했습니다.')
       editor.reload()
     })
   }
 
   return (
     <section className="panel settings-section" aria-labelledby="settings-ping-title" hidden={view === 'history'}>
-      <h2 id="settings-ping-title">{view === 'recipients' ? '조직별 수신자' : '리마인드 일정'} <TermTooltip term="Ping" /></h2>
+      <h2 id="settings-ping-title">{recipientsView ? '조직별 수신자' : '리마인드 일정'} <TermTooltip term="Ping" /></h2>
       <form onSubmit={submit} noValidate>
         <fieldset className="settings-editor" disabled={editor.saving}>
-          {view === 'recipients' ? (
+          {recipientsView ? (
             <RecipientTable cycleId={editor.cycleId} memberships={settings.memberships} receive={receive} onChange={setReceive} />
           ) : (
             <ReminderFields afterDays={afterDays} beforeDays={beforeDays} after={after} before={before} onAfter={setAfter} onBefore={setBefore} />
           )}
           {silent > 0 && <p className="form-error" role="alert">{silentMessage(view, silent)}</p>}
-          {view === 'recipients' && silent === 0 && invalid && <p className="form-error" role="alert">갭 기준·리마인드 탭에서 리마인드 일수를 확인하세요.</p>}
-          <div className={view === 'recipients' ? 'settings-actions settings-recipient-actions' : 'settings-actions'}>
+          <div className={recipientsView ? 'settings-actions settings-recipient-actions' : 'settings-actions'}>
             <span className="muted" role="status">
-              {changedOrganizations.size > 0 && `변경한 조직 ${changedOrganizations.size}곳`}
-              {changedOrganizations.size > 0 && reminderChanged && ' · '}
-              {reminderChanged && '리마인드 변경'}
+              {recipientsView ? changedOrganizations.size > 0 && `변경한 조직 ${changedOrganizations.size}곳` : reminderChanged && '리마인드 변경'}
             </span>
-            <button type="submit" className={dirty && !invalid ? 'btn primary' : 'btn'} disabled={editor.saving || invalid || !dirty}>Ping 설정 저장</button>
+            <button type="submit" className={dirty && !invalid ? 'btn primary' : 'btn'} disabled={editor.saving || invalid || !dirty}>{recipientsView ? '수신자 저장' : '리마인드 저장'}</button>
           </div>
         </fieldset>
       </form>

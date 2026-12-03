@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { installMockServer } from '../api/mock/server'
 import { renderApp } from '../test/app'
 
-const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Ping 설정 저장' })
+const save = (name = '수신자 저장') => screen.getByRole<HTMLButtonElement>('button', { name })
 
 test('담당자가 있는 조직의 수신을 모두 끄면 쉬운 안내와 함께 저장을 막는다(QA #11)', async () => {
   renderApp('/settings?view=recipients')
@@ -29,7 +29,7 @@ test('리마인드 탭에서도 수신자 없는 조직이 있으면 저장을 �
 
   fireEvent.change(await screen.findByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '2' } })
   expect(screen.getByRole('alert').textContent).toContain('조직별 수신자 탭에서')
-  expect(save().disabled).toBe(true)
+  expect(save('리마인드 저장').disabled).toBe(true)
 })
 
 test('담당자가 없는 조직은 저장을 막지 않고 사용자 관리에서 지정하라고 안내한다', async () => {
