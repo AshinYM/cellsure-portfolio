@@ -64,9 +64,10 @@ def _render_answer(answer: AnswerPayload) -> str:
     if answer.findings:
         finding_lines = [f"- {finding.text.strip()}" for finding in answer.findings]
         sections.append("\n".join(finding_lines))
+    # REF 줄을 맨 끝에 둔다: FE 각주 파서가 끝에서 위로 읽다 모르는 줄([DATA-nn])에서 멈춰도 REF 출처는 남는다.
     source_lines = [
-        *(_format_citation_line(c) for c in answer.citations),
         *(_format_data_source_line(i, s) for i, s in enumerate(answer.data_sources, start=1)),
+        *(_format_citation_line(c) for c in answer.citations),
     ]
     if source_lines:
         sections.append("\n".join(["출처", *source_lines]))

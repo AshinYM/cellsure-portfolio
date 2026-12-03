@@ -322,3 +322,31 @@ def test_render_reply_text_appends_evidence_doc_id_to_every_citation_line() -> N
 
     assert '[REF-01] 1사업부 · 2026-09 · 판촉비(5200) — "추석 프로모션 집행" · 근거 ID reason-41-판촉비' in reply
     assert "[REF-02] 1사업부 · 2026-09 · 물류비(5200) · 근거 ID reason-42-물류비" in reply
+
+
+def test_render_reply_text_puts_ref_lines_last_so_older_fe_parser_keeps_them() -> None:
+    """REF·DATA가 함께 있으면 DATA 줄을 위, REF 줄을 맨 끝에 둔다.
+
+    FE 각주 파서는 끝 줄부터 위로 읽다 모르는 줄에서 멈추므로, DATA 표기를 모르는 FE에서도 REF 출처가 남는다.
+    """
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="요약입니다.",
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=(),
+            citations=(_sample_citation(ref_alias="REF-01", doc_id="reason-41-판촉비"),),
+            data_sources=(
+                DataSourceItem(org_name="1사업부", account_code="5200", account_name="판촉비",
+                               year_month="2026-09", approval_status=ApprovalStatus.APPROVED),
+            ),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert reply.endswith(
+        "출처\n[DATA-01] 1사업부 · 2026-09 · 판촉비(5200)\n"
+        "[REF-01] 1사업부 · 2026-09 · 판촉비(5200) · 근거 ID reason-41-판촉비"
+    )

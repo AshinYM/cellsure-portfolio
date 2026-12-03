@@ -525,3 +525,13 @@
 - 해결방법 제안: (가) 출처 줄 끝에 근거 ID를 붙이고 FE가 `gap_reason_id` → 소명의 `document_version_id` → 원본 파일명으로 찾는다. (나) `ExplanationMeta`에 `document_version_id`를 추가한다. 운영 A2A 경로는 벡터 DB 없이 `be_inputs`가 만든 `reason-…` 소명만 쓰므로 (가)로 충분하고, 공용 계약(`contracts.py`)을 바꾸는 (나)는 하지 않는다
 - 실제 해결방법: (가)를 적용했다. 숫자 출처는 `AnswerPayload`에 기본값이 빈 값인 `data_sources`를 추가하고, 검증기가 답에 실제로 쓴 Fact(fallback은 허용된 Fact 전부)의 출처를 조직·계정·연월·승인 상태별 1건으로 모아 채운다. 기존 `version_id`(검증기 `LEDGER_MISMATCH`용)는 바꾸지 않았다
 - 검증 결과: 신규 시험 3건(인용 없이 숫자만 답해도 `[DATA-nn]` 출처, 모든 REF 줄 끝 근거 ID, 답에 쓴 Fact만·fallback은 전부)을 수정 전 코드에서 실패 확인 후 통과. 분석 `tests` 1,821 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). a2a `test_qna_bridge.py`는 같은 이유로 이 환경에서 실행하지 못했다. 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 출처에 [DATA-nn] 줄이 붙으면 기존 FE가 REF 출처까지 못 읽음
+- 관련 ID: CELL-191, #715 담당 A 리뷰
+- 발생 현상: `reply_text` 출처 목록이 `[REF-nn]` 줄 뒤에 `[DATA-nn]` 줄을 붙였다. FE 각주 파서(`design-fe/src/domain/footnotes.ts`)는 끝 줄부터 위로 읽다가 모르는 표기에서 멈추는데 `DATA` 표기를 모르므로, 분석 쪽이 먼저 배포되면 `[DATA-nn]`뿐 아니라 그 위 `[REF-nn]` 출처 칩까지 모두 본문 글자로 나온다
+- 대상: `ai-data/analysis/qna/service.py`(`_render_answer`)
+- 목적: FE가 `DATA` 표기를 반영하기 전에 분석 쪽이 먼저 배포돼도 기존 REF 출처가 그대로 보이게 한다
+- 원래 의도한 결과: FE 반영 순서와 상관없이 REF 출처 칩은 유지되고, `DATA` 표기를 읽는 FE에서는 두 출처가 모두 보인다
+- 해결방법 제안: ① FE를 먼저 배포하도록 순서를 맞춘다 ② 분석 쪽에서 `[DATA-nn]` 줄을 위, `[REF-nn]` 줄을 맨 끝에 둔다. ②는 배포 순서에 기대지 않고 분석 폴더 안에서 끝나므로 ②를 택한다
+- 실제 해결방법: `_render_answer`의 출처 줄 순서를 DATA → REF로 바꿨다. 줄 형식은 그대로다
+- 검증 결과: 시험 1건(REF·DATA가 함께 있으면 REF 줄이 맨 끝)을 수정 전 코드에서 실패 확인 후 통과. `origin/frontend`의 `footnotes.ts` 로직을 그대로 node로 돌려 이전 순서는 읽은 출처 0건, 새 순서는 `REF-01` 1건임을 확인했다. 분석 `tests` 1,822 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다
