@@ -1,13 +1,13 @@
 /* 전사 설정(UI-15): 한 열에서 적용 기준, 수정, 이력을 읽는다. */
-.settings-stack { display: grid; gap: 16px; }
-.settings-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-stack { display: grid; gap: var(--spacing-4); }
+.settings-nav { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
 .settings-section { min-width: 0; scroll-margin-block-start: 16px; }
-.settings-section > h2 { margin: 0 0 16px; }
-.settings-subheading { margin: 12px 0 8px; font-size: var(--fs-2); }
-.settings-current { margin: 0 0 12px; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); }
-.settings-current dt { margin-bottom: 4px; color: var(--muted); font-size: var(--fs-1); }
+.settings-section > h2 { margin: 0 0 var(--spacing-4); }
+.settings-subheading { margin: var(--spacing-3) 0 var(--spacing-2); font-size: var(--cellsure-font-size-base); }
+.settings-current { margin: 0 0 var(--spacing-3); padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-neutral); }
+.settings-current dt { margin-bottom: var(--spacing-1); color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
 .settings-current dd { margin: 0; }
-.settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 4px 16px; }
+.settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--spacing-1) var(--spacing-4); }
 .settings-fields .input-compact { width: 100%; }
-.settings-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.settings-actions { display: flex; justify-content: flex-end; margin-top: var(--spacing-3); }
 .settings-history-row { display: contents; }

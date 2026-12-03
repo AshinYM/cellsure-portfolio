@@ -197,7 +197,9 @@ test('기준 버전과 격자 헤더 색 토큰은 라이트·다크 모드 모�
   const tokensCss = readFileSync(`${import.meta.dirname}/../styles/tokens.css`, 'utf8')
   const gridVar = (name: string) => gridCss.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))![1]
   const themePair = (name: string) => {
-    const match = tokensCss.match(new RegExp(`${name}:\\s*light-dark\\((#[0-9a-fA-F]{6}),\\s*(#[0-9a-fA-F]{6})\\)`))!
+    const raw = (token: string) => tokensCss.match(new RegExp(`${token}:\\s*([^;]+);`))![1]
+    const value = raw(name).replace(/var\((--[\w-]+)\)/g, (_, token: string) => raw(token))
+    const match = value.match(/light-dark\((#[0-9a-fA-F]{6}),\s*(#[0-9a-fA-F]{6})\)/)!
     return [match[1], match[2]] as const
   }
 
@@ -217,10 +219,10 @@ test('기준 버전과 격자 헤더 색 토큰은 라이트·다크 모드 모�
   expect(gridCss).toMatch(/\.grid \.muted\s*\{[^}]*color:\s*#525c56/)
 
   // 페이지·필터·카드 헤더 토큰: 라이트(0)·다크(1) 모드 모두 4.5:1 이상
-  const bg = themePair('--bg')
-  const card = themePair('--card')
-  const ink = themePair('--ink')
-  const muted = themePair('--muted')
+  const bg = themePair('--cellsure-color-background-canvas')
+  const card = themePair('--color-background-card')
+  const ink = themePair('--color-text-primary')
+  const muted = themePair('--color-text-secondary')
   for (const mode of [0, 1] as const) {
     expect(contrastRatio(ink[mode], bg[mode])).toBeGreaterThanOrEqual(4.5)
     expect(contrastRatio(muted[mode], bg[mode])).toBeGreaterThanOrEqual(4.5)

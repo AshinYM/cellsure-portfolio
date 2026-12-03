@@ -32,7 +32,7 @@ function lightValue(raw: string): string {
 }
 
 const themed = [...tokensCss.matchAll(/^\s*(--[a-z0-9-]+):\s*(.*light-dark\(.*);\s*$/gm)].map(([, name, value]) => [name, lightValue(value)] as const)
-const reportBlock = /\.agent-report-document\s*\{([^}]*--card[^}]*)\}/.exec(layoutCss)?.[1] ?? ''
+const reportBlock = /\.agent-report-document\s*\{([^}]*--color-background-card[^}]*)\}/.exec(layoutCss)?.[1] ?? ''
 
 test('다크 모드에서도 보고서는 모든 색 토큰을 밝은 값으로 다시 지정한다', () => {
   expect(themed.length).toBeGreaterThan(10)
@@ -43,8 +43,7 @@ test('다크 모드에서도 보고서는 모든 색 토큰을 밝은 값으로 
   expect(reportBlock).toMatch(/color-scheme:\s*light/)
 })
 
-test('보고서 안의 p·제목·small 글자색(Astryx 기본 규칙)도 밝은 종이에 맞는 우리 토큰을 쓴다', () => {
-  expect(reportBlock).toMatch(/--color-text-primary:\s*var\(--ink\);/)
-  expect(reportBlock).toMatch(/--color-text-secondary:\s*var\(--muted\);/)
-  expect(reportBlock).toMatch(/--color-border:\s*var\(--line\);/)
+test('문서 배경과 글자색은 흰 종이에 맞춘 토큰을 쓴다', () => {
+  expect(reportBlock).toMatch(/background:\s*var\(--color-background-card\);/)
+  expect(reportBlock).toMatch(/color:\s*var\(--color-text-primary\);/)
 })

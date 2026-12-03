@@ -1,3 +1,4 @@
+import { approveCycleTargets } from '../test/cycles'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from '../api/client'
@@ -269,7 +270,8 @@ test('실패한 요청은 이유를 알리고 부모 이력 없이 다시 요청
 })
 
 test('마감된 회차에 집계 검토를 요청하면 마감 안내가 나온다', async () => {
-  renderApp('/agent', 'u-p1')
+  const server = renderApp('/agent', 'u-p1')
+  approveCycleTargets(server.db)
   const cycle = (await api.cycles())[0]
   await api.closeCycle(cycle.collection_cycle_id, { collection_cycle_row_version: cycle.collection_cycle_row_version, reason: '시험' })
   const form = await openRunTab()

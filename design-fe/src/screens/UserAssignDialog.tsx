@@ -134,6 +134,7 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
   const [plannerOrg, setPlannerOrg] = useState(initialOrg)
   const [responsibility, setResponsibility] = useState(initialOrg ? active[0].organization_member_responsibility : '')
   const [latestUsers, setLatestUsers] = useState<Identity[] | null>(null)
+  const [replacementId, setReplacementId] = useState('')
   const [replacing, setReplacing] = useState(false)
   const save = useAction()
   const notify = useToast()
@@ -143,11 +144,17 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
   const org = organizations.find((o) => o.organization_id === organizationId)
   const owners = role === ROLE.ORG && org ? slotOwners(latestUsers ?? users, org.organization_id, user.app_user_id) : new Map<string, string>()
   const primaries = org ? organizationAssignees(latestUsers ?? users, org.organization_id, RESPONSIBILITY.PRIMARY) : []
+  const isCurrentPrimary = primaries.length === 1 && primaries[0].user.app_user_id === user.app_user_id
+  const candidates = (latestUsers ?? users).filter((candidate) => candidate.user.app_user_active
+    && candidate.user.app_user_id !== user.app_user_id
+    && (candidate.user.app_user_role === ROLE.ORG || candidate.user.app_user_role === ROLE.PLANNING)
+    && candidate.memberships.every((m) => !m.organization_member_active || (m.organization_id === organizationId && m.organization_member_responsibility === RESPONSIBILITY.BACKUP)))
   const roleChosen = isPlanner || role === ROLE.ORG
   const needsSlot = role === ROLE.ORG && Boolean(organizationId)
   const canSave = roleChosen && organizationId !== null && (!needsSlot || (org && Object.hasOwn(RESPONSIBILITY_SHORT, responsibility) && !owners.has(responsibility)))
   const selectOrganization = (id: string) => {
     save.clear()
+    setReplacementId('')
     if (isPlanner) return setPlannerOrg(id)
     setMemberOrg(id)
     setResponsibility(active.find((m) => m.organization_id === id)?.organization_member_responsibility ?? '')
@@ -175,7 +182,7 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
     {save.busy ? '저장하는 중…' : '저장'}
   </button>
 
-  if (replacing && org) return <PrimaryReplacementDialog organization={org} targetId={user.app_user_id}
+  if (replacing && org) return <PrimaryReplacementDialog organization={org} targetId={isCurrentPrimary ? replacementId : user.app_user_id}
     onCancel={() => { setReplacing(false); reload(); session.reload() }}
     onSaved={(result) => { notify(`${org.organization_name}의 책임 정을 ${result.primary.user.app_user_display_name}님으로 교체했습니다.`); onReplaced(result); session.reload() }} />
 
@@ -195,7 +202,15 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
             <p className="hint">{RESPONSIBILITY_RULE}</p>
             <ResponsibilityChoices organization={org} owners={owners} value={responsibility} onChange={(value) => { setResponsibility(value); save.clear() }} />
             {primaries.length > 1 ? <p className="form-error" role="alert">책임 정이 여러 명입니다. 기존 중복 배정을 먼저 정리해 주세요.</p>
-              : primaries.length === 1 && primaries[0].user.app_user_id !== user.app_user_id && <button type="button" className="btn" onClick={() => setReplacing(true)}>책임 정 교체</button>}
+              : isCurrentPrimary ? <>
+                <label>새 책임 정 후보
+                  <select value={replacementId} onChange={(event) => setReplacementId(event.target.value)}>
+                    <option value="">새 책임 정을 선택하세요</option>
+                    {candidates.map(({ user: candidate }) => <option key={candidate.app_user_id} value={candidate.app_user_id}>{candidate.app_user_display_name}</option>)}
+                  </select>
+                </label>
+                <button type="button" className="btn" disabled={!candidates.some(({ user: candidate }) => candidate.app_user_id === replacementId)} onClick={() => setReplacing(true)}>책임 정 교체</button>
+              </> : primaries.length === 1 && <button type="button" className="btn" onClick={() => setReplacing(true)}>책임 정 교체</button>}
           </section>
         )}
       </fieldset>

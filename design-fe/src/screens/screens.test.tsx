@@ -136,14 +136,14 @@ test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될
   expect(screen.getByText(/소명 전 포함/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], 'ORG_A_회신_2.xlsx')] } })
   fireEvent.click(screen.getByLabelText('직접 지정'))
-  select('실적 마감 월', '8')
+  select('실적 마감 월', '11')
   fireEvent.change(screen.getByLabelText('업로드 코멘트'), { target: { value: '재제출' } })
   fireEvent.click(screen.getByRole('button', { name: '업로드' }))
 
   expect(await screen.findByText(/인식률/)).toBeTruthy()
   const created = server.db.versions.at(-1)!
   expect(screen.getByTestId('location').textContent).toBe(`/versions/${created.document_version_id}/recognition`)
-  expect(created).toMatchObject({ document_version_version_no: 4, cycle_target_id: 'target-led-a', document_version_upload_comment: '재제출', document_version_actual_through_month: 8 })
+  expect(created).toMatchObject({ document_version_version_no: 4, cycle_target_id: 'target-led-a', document_version_upload_comment: '재제출', document_version_actual_through_month: 11 })
 })
 
 test.each(['memo.txt', '월별.xlsb'])('지원하지 않는 파일(%s)은 요청을 보내지 않고 이유를 보인다', async (name) => {
@@ -1170,7 +1170,7 @@ test('공통 상단 바는 경로와 회차 배지를 숨기고 전사 집계 �
   expect(topBar.textContent).not.toContain('2026년 11월 회차')
   expect(within(topBar).getByRole('button', { name: '사용 안내' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: '누계 기준월' })).toHaveProperty('value', '11')
-  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).parentElement!.textContent).toContain('승인 금액 합계')
+  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).closest('.page-head')!.textContent).toBe('전사 집계')
 })
 
 test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 있다', async () => {

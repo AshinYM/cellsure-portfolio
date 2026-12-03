@@ -71,7 +71,7 @@ test('계보 상세는 정보 위계와 간결한 기준 설명, 내려받기·�
 
   const detail = await screen.findByRole('region', { name: 'v3 상세' })
   expect(detail.textContent).toContain('재제출')
-  expect(detail.textContent).toContain('직전 승인 추정')
+  expect(detail.textContent).toContain('직전 달 마감 승인본(없으면 추정 비교 생략)')
   expect(detail.textContent).toContain('연초 승인 계획')
   // 중첩 괄호 장문 설명을 제거한다.
   expect(detail.textContent).not.toContain('연초 계획(연초 승인본, 계획 대비 갭 비교)')
