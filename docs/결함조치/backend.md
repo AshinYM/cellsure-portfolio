@@ -560,3 +560,13 @@
 - 해결방법 제안: 계획연도 개설(#754)이 1~12월을 미리 만들면서 그때 최신 개정을 걸고, 다음 달 열기는 `on conflict do update`에서 상태만 바꿔 기준이 고정됐다. 회차를 열 때 최신 개정으로 바꾼다. 개정을 회차에 거는 시점은 D-14 미결이라 문서 규칙(다음 회차부터)에 맞는 "열 때"를 추천안으로 쓴다.
 - 실제 해결방법: `insertNextCycle`의 충돌 갱신에 `gap_policy_id = excluded.gap_policy_id`(새 행과 같은 최신 개정 식)를 넣고, `openFirstMonth`에 최신 개정 연결을 넣었다. 두 문장 모두 미개시 행에만 적용된다. 이미 열린 캠퍼스 3월 회차는 코드로 바꾸지 않으며, QA를 이어가려면 PM 허락 뒤 DB에서 다시 걸고 3월 파일을 다시 올린다(갭은 업로드 때 한 번 계산해 저장한다).
 - 검증 결과: 통합 2건 추가(미개시 2월이 1월 마감으로 열리면 최신 개정, 1월 개정은 그대로 / 미개시 1월이 기준선 승인으로 열리면 최신 개정). 변경 전 실패(옛 개정 id)·변경 후 통과 확인. 로컬 `./gradlew test` 822건 중 5건 실패, 11건 제외. 실패 5건(`PlanningYearIntegrationTest` 3건, 미추적 `ReopenedCycleReuploadIntegrationTest` 2건)은 변경을 되돌려도 같게 실패해 이번 변경과 무관하다(로컬 공용 시험 DB의 실제 연도 데이터 추정). Docker가 없어 `build_backend.py --with-test-postgres`는 실행하지 못했다.
+
+## 2026-12-04 · BE · 다른 조직의 첨부1 파일이 원장에 그대로 올라감
+- 관련 ID: FR-M1-13, FR-M2-02, FN-UP-05(`ORGANIZATION_NOT_FOUND`), API-UP-03, C-08·Q-C12(혼합 조직 미결), 서버 QA(12/3)
+- 발생 현상: 캠퍼스 서버 3월 회차에서 마케팅본부(F13) 원장에 이동통신사업부(F10) 3월 파일이 경고 없이 올라갔다. 줄의 조직은 사업부코드대로 이동통신으로 적재돼, 마케팅본부 원장 안에 이동통신 자료가 쌓이고 계획 기준선과 비교 키가 맞지 않는다.
+- 대상: `CycleMonthGuard.requireLedgerOrganization`(신규), `WorkbookLoadService.Prepared.organizations`(신규), `UploadQueryRepository.findLedgerAttribution`(원장 조직 추가), `UploadService.acceptInTransaction`
+- 목적: 고른 원장과 다른 조직의 파일을 원본 저장·적재 전에 막는다.
+- 원래 의도한 결과: 첨부1 원장 업로드(기준선·월별 회신)에서 파일 줄의 사업부코드로 찾은 조직 중 원장 조직이 하나도 없으면 422 `UPLOAD_BLOCKED`(`ORGANIZATION_MISMATCH`)이고 버전·원본이 남지 않는다.
+- 해결방법 제안: 조직은 줄의 사업부코드로 정하므로(11/13 결정) 해석 결과의 조직 목록과 원장 조직을 대조한다. 혼합 조직 파일 규칙은 미결(C-08)이라 추천안대로 "모두 다른 조직이면 차단"만 넣는다.
+- 실제 해결방법: 제안대로 구현했다. 원장 조직이 하나라도 있으면(섞인 파일) 받고, 앱에 없는 코드만 있으면 기존대로 `ORGANIZATION_NOT_FOUND` 경고로 적재한다. 첨부2·3은 대조하지 않는다. 안내문은 "고른 원장은 마케팅본부(F13) 원장인데 파일의 사업부코드는 F10입니다…". OpenAPI의 `UPLOAD_BLOCKED` 유형 설명에 `ORGANIZATION_MISMATCH` 추가가 필요하다(PM 전달).
+- 검증 결과: 통합 1건(사업부코드 D1 파일을 다른 조직 원장에 올리면 422·버전 0건, D1 원장에는 받음), 단위 2건(원장 조직 없음 차단 / 섞인 파일·미등록 코드만 있으면 받음). 변경 전 통합 시험 실패(예외 없음) → 변경 후 통과. 로컬 `./gradlew test` 825건 중 5건 실패, 11건 제외. 실패 5건은 앞 기록과 같은 기존 실패다(변경 전에도 실패). Docker가 없어 `build_backend.py --with-test-postgres`는 실행하지 못했다.
