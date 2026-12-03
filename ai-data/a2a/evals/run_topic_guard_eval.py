@@ -60,7 +60,7 @@ async def main_async(args):
     cases = json.loads(CASES.read_text(encoding="utf-8"))["cases"]
     if args.only:
         cases = [c for c in cases if c["id"] in args.only.split(",")]
-    env = {topic_guard.FLAG: "on", topic_guard.LLM_FLAG: "off" if args.rules_only else "on"}
+    env = {topic_guard.LLM_FLAG: "off"} if args.rules_only else {}
     rows = []
     for _ in range(args.repeat):
         rows += [await run_case(case, env) for case in cases]

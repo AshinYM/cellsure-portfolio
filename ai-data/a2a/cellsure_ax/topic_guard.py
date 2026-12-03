@@ -14,8 +14,7 @@
 두 겹으로 막는다(run_executors.ASK_SCOPE_RULES).
 
 로그에는 질문 원문을 남기지 않는다(obs 규칙). 라벨과 단계만 남긴다.
-플래그: 기본은 꺼짐(다른 AX_* 플래그와 같다). AX_TOPIC_GUARD=on이면 가드를 켠다. 켠 상태에서 AX_TOPIC_GUARD_LLM=on이면
-분류기까지, 아니면 규칙만 쓴다(애매한 질문은 통과). 조회 지침의 업무 범위 규칙(ASK_SCOPE_RULES)은 플래그와 관계없이 들어간다.
+플래그: AX_TOPIC_GUARD=off면 가드 전체를 끈다(되돌리기용). AX_TOPIC_GUARD_LLM=off면 규칙만 쓴다(애매한 질문은 통과).
 """
 
 import os
@@ -75,7 +74,7 @@ class Verdict:
 
 
 def _on(env, name):
-    return env.get(name, "").strip().lower() in ("1", "on", "true")
+    return env.get(name, "on").strip().lower() not in ("0", "off", "false")
 
 
 def rule_label(message):
