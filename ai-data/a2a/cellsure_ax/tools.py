@@ -88,6 +88,29 @@ def get_gaps(api: CellSureApi, document_version_id: str):
 
 ITEM_NOTE = "같은 항목·기간을 기준만 달리해 비교한 갭 묶음. 원인·지속성·계획 영향은 묶음마다 하나로 쓰고, 금액은 갭마다 적는다"
 
+# 모델에게 보여 줄 갭 상한. 갭 1,032건 버전의 get_gaps가 61만 자(약 30만 토큰)라 외부 모델 입력 한도를 넘었다
+# (QA A-1, 12/4: 리포트 초안이 400 context_length_exceeded로 실패). 정상 회신은 갭 수십 건 안쪽이다.
+MAX_GAPS_SHOWN = 60
+
+
+def limit_gaps(result, limit=MAX_GAPS_SHOWN):
+    """get_gaps 결과가 크면 증감액이 큰 갭부터 limit건만 남기고 전체 건수·종류별 건수를 붙인다.
+    모델에게 보여 줄 때만 쓴다. 소명 제안 검사는 잘리지 않은 get_gaps를 쓴다."""
+    if not isinstance(result, dict) or len(result.get("gaps") or []) <= limit:
+        return result
+    gaps = result["gaps"]
+    shown = sorted(gaps, key=lambda g: abs(float(g.get("delta_thousand_krw") or 0)), reverse=True)[:limit]
+    by_comparison, by_sheet = {}, {}
+    for g in gaps:
+        by_comparison[g.get("comparison")] = by_comparison.get(g.get("comparison"), 0) + 1
+        by_sheet[g.get("sheet")] = by_sheet.get(g.get("sheet"), 0) + 1
+    return {**result, "gaps": shown, "items": _items(shown),
+            "total_gaps": len(gaps), "shown_gaps": len(shown),
+            "gaps_by_comparison": by_comparison, "gaps_by_sheet": by_sheet,
+            "truncated_note": f"갭이 {len(gaps)}건이라 증감액이 큰 {len(shown)}건만 보여 줍니다. "
+                              "전체 건수는 total_gaps·gaps_by_comparison·gaps_by_sheet를 쓰고, "
+                              "보이지 않은 갭의 금액을 지어내지 마세요."}
+
 
 def _items(gaps):
     """같은 행·기간 갭 묶음. 계획 대비와 직전 승인본 대비가 같은 칸이면 일은 하나다.
