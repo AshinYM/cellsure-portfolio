@@ -37,6 +37,8 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * - policy: 회차 정책. 리마인드 일수는 gap_policy_ping_rules에 있다
  * - audit_events: 그 배정 사용자들의 배정 변경 기록(Ping 수신 여부는 API-AUTH-05로 바뀐다)과
  *   갭 기준·Ping 설정 저장 기록(회차와 관계없이 전부, UI-15 (D) 변경 이력, QA #9)
+ * 저장(API-NT-03): 활성 담당자가 있는 조직은 저장 뒤 최소 1명이 Ping을 받아야 한다(QA #11, PM 허락. 11/30 PR #512의
+ * "수신 0명은 경고만"을 바꿈). 활성 담당자가 없는 조직(미지정)은 보지 않는다.
  */
 @Service
 public class PingSettingsService {
@@ -101,6 +103,7 @@ public class PingSettingsService {
         Map<Long, OrganizationMember> byId = members.stream()
                 .collect(Collectors.toMap(OrganizationMember::getId, Function.identity()));
 
+        requireRecipientPerOrganization(members, request.recipients());
         OffsetDateTime now = OffsetDateTime.now(clock);
         for (RecipientRequest recipient : request.recipients()) {
             OrganizationMember member = byId.get(recipient.organizationMemberId());
@@ -117,6 +120,20 @@ public class PingSettingsService {
         // 응답에 올라간 row_version을 내보내려고 먼저 반영한다.
         organizationMemberRepository.flush();
         return view(members, policy);
+    }
+
+    /** 요청의 수신 여부를 반영한 최종 상태로 본다. 바꾸기 전에 막아 담당자 행은 그대로 둔다. */
+    private static void requireRecipientPerOrganization(List<OrganizationMember> members,
+            List<RecipientRequest> recipients) {
+        Map<Long, Boolean> requested = recipients.stream().collect(Collectors.toMap(
+                RecipientRequest::organizationMemberId, RecipientRequest::organizationMemberReceivePing));
+        Map<Long, Boolean> receivesByOrganization = members.stream().filter(OrganizationMember::isActive)
+                .collect(Collectors.toMap(OrganizationMember::getOrganizationId,
+                        member -> requested.getOrDefault(member.getId(), member.isReceivePing()), Boolean::logicalOr));
+        if (receivesByOrganization.containsValue(false)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST,
+                    "Ping을 받을 사람이 없는 조직이 있습니다. 조직마다 한 명 이상 수신을 켜 주세요.");
+        }
     }
 
     private static void validateRecipients(List<RecipientRequest> recipients) {
