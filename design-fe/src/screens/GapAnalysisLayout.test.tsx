@@ -13,5 +13,7 @@ test('갭 분석은 조건·갭 목록·사유를 각각 카드로 묶는다', a
   expect(within(filters).getByLabelText('기준월')).toBeTruthy()
   const reasons = screen.getByRole('region', { name: '사유 모아 보기' })
   expect(within(reasons).getByRole('heading', { level: 2, name: '사유 모아 보기' })).toBeTruthy()
-  expect(document.querySelectorAll('.gap-overview .stat-icon svg')).toHaveLength(3)
+  const largest = screen.getByRole('group', { name: '가장 큰 차이' })
+  expect(largest.getAttribute('data-tone')).toBe('brand')
+  expect(largest.compareDocumentPosition(screen.getByRole('group', { name: '갭이 있는 칸' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })

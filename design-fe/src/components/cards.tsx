@@ -47,7 +47,7 @@ export function StatCards({ label, items }: { label: string; items: StatCardItem
   )
 }
 
-/** 카드 머리: 제목 앞 색 막대, 보조 설명, 오른쪽 끝의 더 보기·작업. */
+/** 카드 머리에는 제목, 필요한 설명과 작업을 둔다. */
 function CardHead({ id, title, caption, end }: { id: string; title: string; caption?: ReactNode; end?: ReactNode }) {
   return (
     <div className="card-head">

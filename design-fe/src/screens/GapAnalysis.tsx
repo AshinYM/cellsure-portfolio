@@ -8,7 +8,7 @@ import { useCurrentCycle, useSession } from '../app/session'
 import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Delta, Empty, Page, SortHeader, TermTooltip, type SortDirection } from '../components/ui'
-import { DeltaBar, Progress, Stat, Stats } from '../components/viz'
+import { DeltaBar, Stat, Stats } from '../components/viz'
 import { GAP_KIND, VALUE_TYPE } from '../domain/codes'
 import { accountPolarity, formatAmount, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, joinKept, keepTogether } from '../domain/format'
 import { reviewPath, sizeOf, toGaps, widest, type Back, type Comparison, type Gap } from '../domain/gapOverview'
@@ -39,11 +39,9 @@ function Overview({ gaps }: { gaps: Gap[] }) {
   return (
     <div className="gap-overview">
       <Stats>
-        <Stat icon="gap" label="갭이 있는 칸" value={gaps.length} unit="칸" note={`계획 대비 ${gaps.filter((g) => g.plan).length}칸 · 추정 변경 ${gaps.filter((g) => g.estimate).length}칸`} />
-        <Stat icon="alert" label="소명이 없는 칸" value={unexplained} unit="칸" tone={unexplained > 0 ? 'gap' : undefined} note={unexplained > 0 ? '조직이 아직 이유를 적지 않은 칸입니다.' : '모든 칸에 소명이 붙었습니다.'}>
-          <Progress ratio={gaps.length > 0 ? unexplained / gaps.length : 0} tone="gap" />
-        </Stat>
-        <Stat icon="insights" label="가장 큰 차이" value={formatDelta(comparison.delta)} unit={top.unit} note={`${joinKept([orgName(top.organizationId), `${top.account} ${formatMonth(top.periodStart)}`])} ${keepTogether(`(${kindOf(kind).name} ${formatDeltaRate(comparison.rate)})`)}`} />
+        <Stat tone="brand" label="가장 큰 차이" value={formatDelta(comparison.delta)} unit={top.unit} note={`${joinKept([orgName(top.organizationId), `${top.account} ${formatMonth(top.periodStart)}`])} ${keepTogether(`(${kindOf(kind).name} ${formatDeltaRate(comparison.rate)})`)}`} />
+        <Stat label="갭이 있는 칸" value={gaps.length} unit="칸" note={`계획 대비 ${gaps.filter((g) => g.plan).length}칸 · 추정 변경 ${gaps.filter((g) => g.estimate).length}칸`} />
+        <Stat label="소명이 없는 칸" value={unexplained} unit="칸" tone={unexplained > 0 ? 'gap' : undefined} />
       </Stats>
     </div>
   )
@@ -305,7 +303,7 @@ function Filters({ query, planningYear, onChange }: { query: Query; planningYear
 export function GapAnalysis() {
   const cycle = useCurrentCycle()
   return (
-    <Page title="갭 분석" purpose="기준을 초과한 조직·계정별 차이(계획 대비 · 추정 변경)와 소명 현황을 한곳에서 비교하고 검토합니다.">
+    <Page title="갭 분석" context={cycle && <b>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</b>}>
       {cycle ? <GapAnalysisWorkspace cycleId={cycle.collection_cycle_id} planningYear={cycle.collection_cycle_planning_year} /> : <Empty title="등록된 회차가 없습니다" />}
     </Page>
   )

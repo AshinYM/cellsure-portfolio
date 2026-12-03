@@ -137,10 +137,10 @@ function LineageView({ lineage }: { lineage: Lineage }) {
   const selectedIsResubmission = statusOf(selected.previous_document_version_id) === WORKFLOW.REJECTED
   return (
     <>
-      <p className="lede" style={{ marginBottom: 16 }}>
+      <p className="page-summary">
         {current
-          ? <>현재 반영 버전은 <b>{versionLabel(current)}</b>입니다. 전사 집계와 확정 계획·마감 실적 보호의 기준입니다.</>
-          : '아직 현재 반영된 승인 버전이 없습니다. 첫 승인이 완료되면 비교 기준으로 고정됩니다.'}{' '}
+          ? <>현재 반영 버전 <b>{versionLabel(current)}</b></>
+          : '현재 반영된 승인 버전이 없습니다.'}{' '}
         <TermTooltip term="계보" />
       </p>
       <div className="lineage">
