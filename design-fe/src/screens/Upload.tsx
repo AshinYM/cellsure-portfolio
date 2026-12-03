@@ -7,7 +7,7 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Guide, Page, TermTooltip, useAction, useToast } from '../components/ui'
-import { WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
+import { CYCLE_STATUS, WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 
 const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1)
@@ -16,6 +16,7 @@ const ACCEPT = '.xlsx'
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 const FILE_BLOCK_NOTICE = '값을 읽을 수 없거나 코드가 맞지 않는 칸이 있으면 파일이 올라가지 않고, 어느 시트·칸인지 알려 줍니다.'
 const DEFAULT_BOUNDARY_MONTH = 3
+const APPROVED_NOTICE = '이번 회차 승인이 완료된 원장입니다. 수정하려면 먼저 승인본에서 승인을 철회하세요.'
 
 type BlockDetail = { sheet: string | null; cell: string | null; message: string }
 
@@ -120,7 +121,8 @@ function boundaryRangeText(month: number): string {
 }
 
 /** 실적·추정 경계 월(첨부1만). 기본은 자동 판독(답안지 머리글), 필요하면 직접 지정한다(FR-M1-07). */
-function BoundaryField({ boundary, onBoundary, month, onMonth, disabled }: {
+function BoundaryField({ boundary, onBoundary, month, onMonth, disabled, expectedMonth }: {
+  expectedMonth?: string
   boundary: Boundary
   onBoundary: (next: Boundary) => void
   month: number
@@ -145,7 +147,8 @@ function BoundaryField({ boundary, onBoundary, month, onMonth, disabled }: {
           ? '유효한 .xlsx 파일을 선택하면 설정할 수 있습니다. 확정 실적의 마지막 월과 그 다음 월부터의 추정을 가르는 기준입니다.'
           : boundary === 'header'
             ? '확정 실적의 마지막 월과 다음 월부터의 추정을 가르는 기준입니다. 자동 판독은 엑셀 답안지 머리글을 읽어 그대로 적용하며 별도 월을 지정하지 않습니다.'
-            : '지정한 월까지를 확정 실적, 다음 월부터 연말까지를 추정으로 구분합니다. 답안지 머리글과 다르면 직접 지정한 월을 우선 적용하고 확인 필요 경고를 남깁니다.'}
+            : expectedMonth ? '답안지 머리글과 직접 지정한 월이 모두 제출 회차와 일치해야 합니다. 직접 지정으로 파일 경계월을 덮어쓸 수 없습니다.' : '지정한 월까지를 확정 실적, 다음 월부터 연말까지를 추정으로 구분합니다.'}
+        {expectedMonth && <span> 파일 경계월과 직접 지정한 월은 제출 회차 {expectedMonth}과 일치해야 하며, 다르거나 판독할 수 없으면 업로드가 차단됩니다.</span>}
       </span>
     </fieldset>
   )
@@ -166,20 +169,21 @@ function useUploadTarget(ledger: Ledger | undefined, preset: Ledger | undefined,
   const submissions = useAsync(() => (cycleId ? api.submissions(cycleId) : Promise.resolve([])), [cycleId])
   const targets = submissions.data?.filter(({ target }) => target.ledger_id === ledger?.ledger_id && target.collection_cycle_id === cycleId && (!requestedTarget || target.cycle_target_id === requestedTarget)) ?? []
   const target = targets.length === 1 ? targets[0].target : undefined
-  return { requestedTarget, cycle, submissions, targets, target }
+  const approved = targets.length === 1 && targets[0].versions.some((v) => v.document_version_workflow_status === WORKFLOW.APPROVED)
+  return { requestedTarget, cycle, submissions, targets, target, approved }
 }
 
 type UploadTarget = ReturnType<typeof useUploadTarget>
 
 /** 고른 원장이 어느 회차에 어떻게 제출되는지(또는 못 올리는 이유)를 알린다. */
 function TargetNotice({ monthly, hasReviewFlow, upload }: { monthly: boolean; hasReviewFlow: boolean; upload: UploadTarget }) {
-  const { requestedTarget, cycle, submissions, targets, target } = upload
+  const { requestedTarget, cycle, submissions, targets, target, approved } = upload
   if (!monthly) return requestedTarget ? <Banner tone="info">{TARGET_UNAVAILABLE}</Banner> : hasReviewFlow ? <p className="hint muted">연초 계획 기준선을 만들기 위한 파일입니다. 회차 없이 올립니다.</p> : null
   if (!cycle) return <Banner tone="info">{requestedTarget ? TARGET_UNAVAILABLE : '이 원장의 계획 연도에 조회할 수 있는 회차가 없어 월별 회신을 올릴 수 없습니다. 경영기획 담당자에게 회차와 제출 대상 등록을 확인하세요.'}</Banner>
   return (
     <Async state={submissions}>
       {() => target
-        ? <p className="hint muted">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차에 제출합니다.</p>
+        ? <>{approved && <Banner tone="info">{APPROVED_NOTICE}</Banner>}<p className="hint muted">{formatMonthLong(cycle.collection_cycle_collection_month)} 회차에 제출합니다.</p></>
         : <Banner tone="info">{requestedTarget || targets.length > 1 ? TARGET_UNAVAILABLE : `이 원장은 ${formatMonthLong(cycle.collection_cycle_collection_month)} 회차의 제출 대상에 등록되어 있지 않습니다. 경영기획 담당자에게 확인하세요.`}</Banner>}
     </Async>
   )
@@ -330,7 +334,7 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
     <FileDrop file={file} invalid={fileError != null} disabled={!ledgerReady} onFile={onFile} />
     {fileError && <Banner>{fileError}</Banner>}
 
-    {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} disabled={!fileReady} />}
+    {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} disabled={!fileReady} expectedMonth={monthly ? uploadTarget.cycle?.collection_cycle_collection_month.slice(0, 7) : undefined} />}
 
     <div className="field">
       <div className="field-head"><label htmlFor={commentFieldId}>업로드 코멘트</label><span className="field-badge optional">선택</span></div>
@@ -400,10 +404,14 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
   const [blockDetails, setBlockDetails] = useState<BlockDetail[]>([])
   const notify = useToast()
   const uploadTarget = useUploadTarget(ledger, preset, monthly)
-  const { requestedTarget, submissions, target } = uploadTarget
+  const { requestedTarget, submissions, target, cycle, approved } = uploadTarget
+  const expectedMonth = cycle ? Number(cycle.collection_cycle_collection_month.slice(5, 7)) : DEFAULT_BOUNDARY_MONTH
+  useEffect(() => { draft.setMonth(expectedMonth) }, [expectedMonth, ledgerId, draft.setMonth])
+  const boundaryMismatch = monthly && boundary === 'manual' && month !== expectedMonth
+  const blocked = monthly && (approved || cycle?.collection_cycle_status !== CYCLE_STATUS.OPEN || boundaryMismatch)
   const fileError = fileErrorOf(file)
-  const canSubmit = !!file && !fileError && !!ledger && (monthly ? !!target && !submissions.loading && !submissions.error : !requestedTarget)
-  const disabledReason = canSubmit ? null : disabledReasonOf(ledger, file, fileError, monthly, uploadTarget)
+  const canSubmit = !blocked && !!file && !fileError && !!ledger && (monthly ? !!target && !submissions.loading && !submissions.error : !requestedTarget)
+  const disabledReason = approved && monthly ? null : boundaryMismatch ? '실적 마감 월을 제출 회차와 맞춰 주세요.' : canSubmit ? null : disabledReasonOf(ledger, file, fileError, monthly, uploadTarget)
 
   const clearError = () => {
     action.clear()

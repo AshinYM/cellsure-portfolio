@@ -6,6 +6,7 @@ import type * as S from '../schema'
 import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
 import { aggregateDifferences, aggregateOf, dec, gapsOf, reasonView } from './engine'
 import { agentRoutes } from './agent'
+import { checkMonthlyUpload, requireCycleWritable } from './cycleGuards'
 import { agentThreadRoutes } from './agentThreads'
 import { inboxRoutes } from './inbox'
 import { primaryReplacementRoutes } from './primaryReplacement'
@@ -119,12 +120,12 @@ function upload(ctx: Ctx): S.UploadResult {
     if (ledger.plan_review_event_id != null && !cycleTargetId) fail(400, 'INVALID_REQUEST', '월별 회신은 회차 제출 대상을 지정해 올립니다.')
     if (ledger.plan_review_event_id == null && cycleTargetId) fail(400, 'INVALID_REQUEST', '계획 기준선이 승인되기 전에는 월별 회신을 받지 않습니다.')
   }
+  const month = checkMonthlyUpload(db, ledger, cycleTargetId, file, form!)
   const previous = latestVersion(db, ledger.ledger_id)
   const base = applySample(specsOf(db, (previous ?? db.versions[0]).document_version_id), file.name)
-  const month = Number(form?.get('document_version_actual_through_month'))
   const created = addVersion(db, {
     ledgerId: ledger.ledger_id, cycleTargetId, uploaderId: me.app_user_id, comment: String(form?.get('document_version_upload_comment') ?? ''), createdAt: now(), fileName: file.name,
-    sheets: base.sheets, issues: base.issues, actualThroughMonth: month >= 1 && month <= 12 ? month : null,
+    sheets: base.sheets, issues: base.issues, actualThroughMonth: month != null && month >= 1 && month <= 12 ? month : null,
   })
   return { version: created.version, parse_run: created.parseRun }
 }
@@ -328,7 +329,9 @@ function revoke(ctx: Ctx): S.ReviewResult {
   const version = checkDecision(ctx, WORKFLOW.APPROVED, false)
   const target = ctx.db.reviewEvents.find((e) => e.review_event_id === ctx.json.revoked_review_event_id && e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.APPROVE)
   if (!target) fail(400, 'INVALID_REQUEST', '철회할 승인 기록을 찾을 수 없습니다.')
-  // 승인 바로 이전 상태로 되돌린다(FN-RV-05). 후속 버전 영향은 TBD(D-03).
+  const cycleTarget = ctx.db.targets.find((t) => t.cycle_target_id === version.cycle_target_id)
+  ctx.db.cycles = ctx.db.cycles.map((c) => c.collection_cycle_id === cycleTarget?.collection_cycle_id && c.collection_cycle_status === 'CLOSED'
+    ? { ...c, collection_cycle_status: 'OPEN', collection_cycle_closed_at: null, closed_by_app_user_id: null, collection_cycle_row_version: c.collection_cycle_row_version + 1, collection_cycle_updated_at: now() } : c)
   return reviewResult(ctx.db, addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REVOKE, toStatus: target!.review_event_from_status || WORKFLOW.PENDING, actorId: ctx.me.app_user_id, at: now(), revokedEventId: target!.review_event_id }))
 }
 
@@ -542,6 +545,9 @@ const routes: Route[] = [
   ['POST', new RegExp(`^/reasons/${ID}/planning-revisions$`), savePlanningRevision, 201],
   ['POST', new RegExp(`^/versions/${ID}/approvals$`), (ctx) => {
     const version = checkDecision(ctx, WORKFLOW.PENDING, true)
+    const target = ctx.db.targets.find((t) => t.cycle_target_id === version.cycle_target_id)
+    const cycle = ctx.db.cycles.find((c) => c.collection_cycle_id === target?.collection_cycle_id)
+    if (cycle) requireCycleWritable(ctx.db, cycle)
     return reviewResult(ctx.db, addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.APPROVE, toStatus: WORKFLOW.APPROVED, actorId: ctx.me.app_user_id, at: now() }))
   }, 201],
   ['POST', new RegExp(`^/versions/${ID}/rejections$`), reject, 201],

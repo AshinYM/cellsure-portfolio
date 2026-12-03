@@ -100,7 +100,7 @@ test('실적·추정 경계 월은 확정 실적 마지막 월과 이후 추정 
   expect(screen.getByText(/자동 판독은 엑셀 답안지 머리글을 읽어/)).toBeTruthy()
 
   fireEvent.click(screen.getByLabelText('직접 지정'))
-  expect(screen.getByText(/직접 지정한 월을 우선 적용/)).toBeTruthy()
+  expect(screen.getByText(/직접 지정으로 파일 경계월을 덮어쓸 수 없습니다/)).toBeTruthy()
   fireEvent.change(screen.getByRole('combobox', { name: '실적 마감 월' }), { target: { value: '12' } })
   expect(screen.getByText(/1~12월 전체 실적/)).toBeTruthy()
 })
