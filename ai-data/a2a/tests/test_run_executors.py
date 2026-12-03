@@ -365,3 +365,37 @@ class RejectionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def status_api(status):
+    class Api(NoReasonsApi):
+        def get(self, path):
+            if path.endswith("/gaps"):
+                return {"version": {"document_version_workflow_status": status, "ledger_id": "1",
+                                    "previous_document_version_id": None}, "comparisons": [], "gaps": []}
+            return super().get(path)
+    return Api
+
+
+class NotPendingVersionTest(unittest.TestCase):
+    """QA A-3(12/4): 반려된 v7에 고쳐 쓰기를 4번 해도 '제안 미생성'만 나오고 이유(VERSION_NOT_PENDING)가 안 보였다."""
+
+    def test_반려_버전은_모델을_부르지_않고_다시_올리라고_알린다(self):
+        fake = FakeEngine("상태: 제안함")
+        for kind in ("DRAFT_REASON", "REVISE_REASON"):
+            with self.subTest(kind=kind), self.assertRaises(rx.RunRejected) as raised:
+                run_with(fake, req(kind, document_version_id="5001"), api=status_api("REJECTED"))
+            self.assertEqual(raised.exception.code, "VERSION_NOT_PENDING")
+            self.assertIn("다시 올린 뒤", raised.exception.message)
+        self.assertEqual(fake.calls, [])
+
+    def test_승인·대체_버전도_상태에_맞는_안내를_준다(self):
+        for status, words in (("APPROVED", "승인 철회"), ("SUPERSEDED", "최신 검토 대기")):
+            with self.subTest(status=status), self.assertRaises(rx.RunRejected) as raised:
+                run_with(FakeEngine(), req("REVISE_REASON", document_version_id="5001"), api=status_api(status))
+            self.assertIn(words, raised.exception.message)
+
+    def test_검토_대기_버전은_예전처럼_모델을_부른다(self):
+        fake = FakeEngine("상태: 제안함(pending_id=7)")
+        run_with(fake, req("DRAFT_REASON", document_version_id="5001"), api=status_api("PENDING_REVIEW"))
+        self.assertGreaterEqual(len(fake.calls), 1)
