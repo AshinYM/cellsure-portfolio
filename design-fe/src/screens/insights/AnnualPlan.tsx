@@ -7,20 +7,20 @@ import { Async, Empty, Field } from '../../components/ui'
 import { formatMonthLong } from '../../domain/format'
 import { AnnualChart } from './AnnualChart'
 import { demoCases, fromInsights, methodText, totals, type AnnualCase } from './annualModel'
-import { Panel, millions } from './ui'
+import { Panel, thousands } from './ui'
 import './annual.css'
 
 function Summary({ item }: { item: AnnualCase }) {
   const sum = totals(item)
-  const shown = (value: number | null) => value === null ? '—' : millions(value, false)
+  const shown = (value: number | null) => value === null ? '—' : thousands(value, false)
   return (
-    <Panel title={item.title} subtitle={`${item.org} · ${item.account}`} unit="백만원">
+    <Panel title={item.title} subtitle={`${item.org} · ${item.account}`} unit>
       <div className="insights-card-body">
         <dl className="annual-metrics">
           <div><dt>{item.planYear}년 제출 계획 합계</dt><dd>{shown(sum.plan)}</dd></div>
           <div><dt>기준선 합계</dt><dd>{shown(sum.baseline)}</dd></div>
           <div><dt>계획 − 기준선</dt><dd className={sum.diff === null ? undefined : sum.diff < 0 ? 'loss' : 'gain'}>
-            {sum.diff === null ? '—' : <>{millions(sum.diff)} <small>({sum.rate === null ? '—' : `${sum.rate > 0 ? '+' : sum.rate < 0 ? '−' : ''}${Math.abs(sum.rate).toFixed(1)}%`})</small></>}
+            {sum.diff === null ? '—' : <>{thousands(sum.diff)} <small>({sum.rate === null ? '—' : `${sum.rate > 0 ? '+' : sum.rate < 0 ? '−' : ''}${Math.abs(sum.rate).toFixed(1)}%`})</small></>}
           </dd></div>
         </dl>
         {item.flags.length > 0 && <div className="annual-flags">{item.flags.map(({ text, info }) => <span key={text} className={info ? 'annual-flag info' : 'annual-flag'}>{text}</span>)}</div>}
@@ -31,10 +31,17 @@ function Summary({ item }: { item: AnnualCase }) {
 }
 
 function Trend({ item }: { item: AnnualCase }) {
+  const historyLabel = `${formatMonthLong(item.actualMonths[0])} ~ ${formatMonthLong(item.actualMonths[11])}`
+  const rightSide = item.baseline ? '제출 계획을 기준선 및 참고 범위와 비교합니다.' : '제출 계획을 표시합니다.'
   return (
-    <Panel title={`${item.actualYear}년 실적과 ${item.planYear}년 제출 계획`} subtitle={`왼쪽은 ${item.actualYear}년 1~12월 실적, 오른쪽은 ${item.planYear}년 기준선과 제출 계획입니다.`} unit="백만원">
+    <Panel title={`과거 확정 실적과 ${item.planYear}년 제출 계획`} subtitle={`왼쪽은 ${historyLabel} 확정 실적입니다. 오른쪽은 ${rightSide}`} unit>
       <div className="insights-card-body">
-        <div className="annual-legend"><span><i />{item.actualYear}년 실적</span><span><i className="base" />기준선</span><span><i className="band" />참고 범위(80%)</span><span><i className="dia" />{item.planYear}년 제출 계획</span></div>
+        <div className="annual-legend">
+          <span><i />확정 실적</span>
+          {item.baseline && <span><i className="base" />기준선</span>}
+          {item.low && item.high && <span><i className="band" />참고 범위(80%)</span>}
+          <span><i className="dia" />{item.planYear}년 제출 계획</span>
+        </div>
         <div className="insights-scroll"><AnnualChart item={item} /></div>
         <div className="annual-note" role="note"><b>기준선 산출 방식:</b> {methodText(item)}</div>
       </div>
@@ -44,7 +51,7 @@ function Trend({ item }: { item: AnnualCase }) {
 
 function Evidence({ item }: { item: AnnualCase }) {
   return (
-    <Panel title="제안 근거" subtitle={`이 계정에 대해 ${item.actualYear}년에 제출된 소명 원문입니다.`}>
+    <Panel title="제안 근거" subtitle="이 조직과 계정의 제안에 인용된 소명 원문입니다.">
       <div className="insights-card-body">
         {item.cites.length ? <ul className="annual-cites">
           {item.cites.map(cite => (

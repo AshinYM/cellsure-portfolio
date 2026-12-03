@@ -33,6 +33,7 @@
 .annual-band { fill: var(--color-accent-muted); }
 .annual-baseline { fill: none; stroke: var(--cellsure-color-text-emphasis); stroke-width: 1.6; stroke-dasharray: 6 4; }
 .annual-actual { fill: none; stroke: var(--color-text-primary); stroke-width: 2.4; stroke-linejoin: round; }
+.annual-actual-point { fill: var(--color-text-primary); }
 .annual-submitted { fill: var(--color-background-card); stroke: var(--color-text-secondary); stroke-width: 1.3; }
 .annual-submitted.outside { fill: var(--cellsure-color-gap); stroke: var(--cellsure-color-text-gap); }
 .annual-note { margin-top: var(--spacing-3); padding: 10px var(--spacing-3); border-left: 3px solid var(--color-border-emphasized); background: var(--cellsure-color-background-subtle); color: var(--cellsure-color-text-emphasis); font-size: var(--cellsure-text-note-size); line-height: 1.6; }

@@ -1,5 +1,5 @@
-// 차년도 계획 제안 한 계정. 시안 합성 예시와 연간 인사이트 응답(FR-E4-01)을 같은 모양으로 바꾼다. 금액은 백만원이다.
-import type { AnnualInsightAccount, AnnualInsightsData } from '../../api/annualInsights'
+// 차년도 계획 제안 한 계정. 시안 합성 예시와 연간 인사이트 응답(FR-E4-01)을 같은 모양으로 바꾼다. 금액은 천원이다.
+import type { AnnualHistoryMonth, AnnualInsightAccount, AnnualInsightsData } from '../../api/annualInsights'
 
 export type BaselineModel = 'FALLBACK' | 'LINEAR' | 'SEASONAL'
 
@@ -13,9 +13,10 @@ export interface AnnualCase {
   org: string
   account: string
   title: string
-  actualYear: number
+  /** API의 실적 종료월까지 12개월, 시계열의 각 값과 같은 순서 */
+  actualMonths: string[]
   planYear: number
-  /** 실적 연도 1~12월, 미집계는 null */
+  /** 실제 연월별 확정 실적, 미집계는 null */
   actual: (number | null)[]
   /** 차년도 1~12월 제출 계획, 미제출은 null */
   submitted: (number | null)[]
@@ -49,11 +50,10 @@ const BASELINE_NOTE: Record<AnnualInsightAccount['baseline_status'], string> = {
 
 export function methodText(item: AnnualCase): string {
   if (!item.model) return item.baselineNote ?? '기준선을 계산하지 못했습니다.'
-  const year = item.actualYear
   const lead = {
-    LINEAR: `${year}년 12개월 실적에 뚜렷한 추세가 있어, 추세를 그대로 연장한 선형 기준선을 썼습니다. 계절 패턴은 확인할 이력(18개월 이상)이 없어 반영하지 않았습니다.`,
-    SEASONAL: `${year}년까지의 실적에서 추세와 계절 패턴을 함께 반영한 기준선입니다.`,
-    FALLBACK: `${year}년 실적에서 뚜렷한 추세나 계절 패턴이 확인되지 않아, 일반적인 상황을 가정하고 최근 6개월 실적의 중앙값으로 평활화한 기준선입니다. 계절 요인이 큰 계정은 평활화하지 않고 따로 표시합니다.`,
+    LINEAR: `최근 확정 실적에 뚜렷한 추세가 있어, 추세를 그대로 연장한 선형 기준선을 썼습니다. 계절 패턴은 확인할 이력(18개월 이상)이 없어 반영하지 않았습니다.`,
+    SEASONAL: `누적 확정 실적에서 추세와 계절 패턴을 함께 반영한 기준선입니다.`,
+    FALLBACK: `최근 확정 실적에서 뚜렷한 추세나 계절 패턴이 확인되지 않아, 일반적인 상황을 가정하고 최근 6개월 실적의 중앙값으로 평활화한 기준선입니다. 계절 요인이 큰 계정은 평활화하지 않고 따로 표시합니다.`,
   }[item.model]
   return `${lead} 참고 범위는 실적이 이 안에 들어올 가능성이 80%인 구간입니다.`
 }
@@ -107,18 +107,29 @@ const seeds: readonly DemoSeed[] = [
 ]
 
 function fromSeed({ base, half, ...seed }: DemoSeed): AnnualCase {
-  const baseline = Array.isArray(base) ? [...base] : Array<number>(12).fill(base)
+  const baseline = (Array.isArray(base) ? base : Array<number>(12).fill(base)).map(value => value * 1000)
+  const bandWidth = half * 1000
   return {
-    ...seed, actualYear: 2026, planYear: 2027, baselineNote: null,
-    baseline, low: baseline.map(value => value - half), high: baseline.map(value => value + half),
+    ...seed, actualMonths: lastTwelveMonths('2026-12'), planYear: 2027, baselineNote: null,
+    actual: seed.actual.map(value => value * 1000), submitted: seed.submitted.map(value => value * 1000),
+    baseline, low: baseline.map(value => value - bandWidth), high: baseline.map(value => value + bandWidth),
   }
 }
 
-export const demoCases: readonly AnnualCase[] = seeds.map(fromSeed)
-
 // ---- 원장 응답 ---------------------------------------------------------------------
-const millionsOf = (thousand: string | null | undefined) => thousand == null ? null : Number(thousand) / 1000
+const amountOf = (thousand: string | null | undefined) => thousand == null ? null : Number(thousand)
 const monthKey = (year: number, index: number) => `${year}-${String(index + 1).padStart(2, '0')}`
+
+function lastTwelveMonths(endMonth: string): string[] {
+  const [year, month] = endMonth.slice(0, 7).split('-').map(Number)
+  const firstMonth = year * 12 + month - 12
+  return Array.from({ length: 12 }, (_, index) => {
+    const slot = firstMonth + index
+    return monthKey(Math.floor(slot / 12), slot % 12)
+  })
+}
+
+export const demoCases: readonly AnnualCase[] = seeds.map(fromSeed)
 
 const MODEL: Record<string, BaselineModel> = {
   OLS_LINEAR_TREND: 'LINEAR', OLS_TREND_FOURIER: 'SEASONAL', FALLBACK_6M_MEDIAN_MAD: 'FALLBACK',
@@ -126,8 +137,8 @@ const MODEL: Record<string, BaselineModel> = {
 const modelOf = (type: string | undefined): BaselineModel | null =>
   !type ? null : MODEL[type] ?? (type.startsWith('FALLBACK') ? 'FALLBACK' : null)
 
-function counts(account: AnnualInsightAccount, low: number[] | null, high: number[] | null, submitted: (number | null)[]) {
-  const compared = account.history.slice(-12).filter(({ plan, actual }) => plan !== null && actual !== null)
+function counts(recent: readonly AnnualHistoryMonth[], low: number[] | null, high: number[] | null, submitted: (number | null)[]) {
+  const compared = recent.filter(({ plan, actual }) => plan !== null && actual !== null)
   const over = compared.filter(({ plan, actual }) => Number(actual) > Number(plan)).length
   const under = compared.filter(({ plan, actual }) => Number(actual) < Number(plan)).length
   const below = low ? submitted.filter((value, index) => value !== null && value < low[index]).length : 0
@@ -154,27 +165,26 @@ function titleOf(c: Counts) {
   return '차년도 계획 검토'
 }
 
-function adviceFallback(c: Counts, actualYear: number, planYear: number) {
+function adviceFallback(c: Counts, planYear: number) {
   const parts = [
-    ...(c.over >= HABIT ? [`${actualYear}년 ${c.compared}개월 중 ${c.over}개월 실적이 계획을 넘었습니다.`] : []),
-    ...(c.under >= HABIT ? [`${actualYear}년 ${c.compared}개월 중 ${c.under}개월 실적이 계획에 못 미쳤습니다.`] : []),
+    ...(c.over >= HABIT ? [`비교 가능한 최근 ${c.compared}개월 중 ${c.over}개월 실적이 계획을 넘었습니다.`] : []),
+    ...(c.under >= HABIT ? [`비교 가능한 최근 ${c.compared}개월 중 ${c.under}개월 실적이 계획에 못 미쳤습니다.`] : []),
     ...(c.below ? [`${planYear}년 제출 계획 중 ${c.below}개월이 참고 범위 아래입니다.`] : []),
     ...(c.above ? [`${planYear}년 제출 계획 중 ${c.above}개월이 참고 범위 위입니다.`] : []),
   ]
   return parts.length ? parts.join(' ') : '실적과 제출 계획에서 눈에 띄는 차이가 없습니다.'
 }
 
-function fromAccount(account: AnnualInsightAccount, data: AnnualInsightsData): AnnualCase {
-  const recent = account.history.slice(-12)
-  const actualYear = Number((recent.at(-1)?.month ?? `${data.plan_year - 1}`).slice(0, 4))
+function fromAccount(account: AnnualInsightAccount, data: AnnualInsightsData, actualMonths: string[], recent: AnnualHistoryMonth[]): AnnualCase {
+  const actualByMonth = new Map(recent.map(({ month, actual }) => [month.slice(0, 7), actual]))
   const planned = new Map(account.submitted.map(({ month, amount }) => [month, amount]))
   const basis = new Map(account.baseline?.months.map(month => [month.year_month, month]))
   const slots = Array.from({ length: 12 }, (_, index) => monthKey(data.plan_year, index))
-  const submitted = slots.map(month => millionsOf(planned.get(month)))
+  const submitted = slots.map(month => amountOf(planned.get(month)))
   const hasBaseline = account.baseline_status === 'READY' && slots.every(month => basis.has(month))
-  const pick = (key: 'baseline' | 'lo80' | 'hi80') => hasBaseline ? slots.map(month => Number(basis.get(month)?.[key]) / 1000) : null
+  const pick = (key: 'baseline' | 'lo80' | 'hi80') => hasBaseline ? slots.map(month => Number(basis.get(month)?.[key])) : null
   const [baseline, low, high] = [pick('baseline'), pick('lo80'), pick('hi80')]
-  const c = counts(account, low, high, submitted)
+  const c = counts(recent, low, high, submitted)
   const causes = data.analysis.recurring_causes.filter(({ org_id, account_code }) => org_id === account.org_id && account_code === account.account_code)
   const advice = data.analysis.advice_items.filter(({ group_key }) => causes.some(cause => cause.group_key === group_key))
   const citeIds = new Set(advice.flatMap(({ citation_ids }) => citation_ids))
@@ -183,22 +193,30 @@ function fromAccount(account: AnnualInsightAccount, data: AnnualInsightsData): A
     id: JSON.stringify([account.org_id, account.account_code]),
     label: causes[0]?.cause_summaries[0] ?? flags[0]?.text.split(' · ')[0] ?? '계획 검토',
     org: account.org_name, account: account.account_name, title: titleOf(c),
-    actualYear, planYear: data.plan_year,
-    actual: recent.map(({ actual }) => millionsOf(actual)),
+    actualMonths, planYear: data.plan_year,
+    actual: actualMonths.map(month => amountOf(actualByMonth.get(month))),
     submitted, baseline, low, high,
     model: hasBaseline ? modelOf(account.baseline?.model_type) : null,
     baselineNote: hasBaseline ? null : BASELINE_NOTE[account.baseline_status] || null,
     flags,
-    advice: advice.length ? advice.map(({ advice_text }) => advice_text).join(' ') : adviceFallback(c, actualYear, data.plan_year),
+    advice: advice.length ? advice.map(({ advice_text }) => advice_text).join(' ') : adviceFallback(c, data.plan_year),
     cites: data.analysis.citations.filter(({ ref_id }) => citeIds.has(ref_id))
       .map(({ ref_id, year_month, evidence_quote }) => ({ ref: ref_id, month: year_month, quote: evidence_quote })),
   }
 }
 
-const deviation = (account: AnnualInsightAccount) => account.history.slice(-12)
+const deviation = (recent: AnnualHistoryMonth[]) => recent
   .reduce((total, { plan, actual }) => plan === null || actual === null ? total : total + Math.abs(Number(actual) - Number(plan)), 0)
 
 /** 계획과 실적 차이의 절댓값 합계가 큰 계정부터 */
 export function fromInsights(data: AnnualInsightsData): AnnualCase[] {
-  return [...data.accounts].sort((a, b) => deviation(b) - deviation(a)).map(account => fromAccount(account, data))
+  const actualMonths = lastTwelveMonths(data.end_month)
+  const monthSet = new Set(actualMonths)
+  return data.accounts
+    .map(account => {
+      const recent = account.history.filter(({ month }) => monthSet.has(month.slice(0, 7)))
+      return { account, recent, deviation: deviation(recent) }
+    })
+    .sort((a, b) => b.deviation - a.deviation)
+    .map(({ account, recent }) => fromAccount(account, data, actualMonths, recent))
 }
