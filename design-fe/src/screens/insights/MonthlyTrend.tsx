@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { CURRENT, YEAR, type Metric } from './monthlyData'
 import {
-  ALL, isBad, kindsIn, metricLabel, monthLabel, num, percent, rateName, scopeLabel, series, signed, stats, tone,
+  ALL, isBad, kindsIn, metricLabel, monthLabel, num, percent, rateName, scopeLabel, series, signed, stats, tone, type Series,
 } from './monthlyModel'
 import { Panel } from './ui'
 
@@ -16,7 +16,10 @@ export function niceRange(low: number, high: number, ticks = 4) {
   return { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step, step }
 }
 
-function Plot({ metric, scope, month, onPick }: { metric: Metric; scope: string; month: number; onPick: (index: number) => void }) {
+/** 추이가 읽는 자료. 합성 스냅샷 대신 실데이터를 넘기면 그 값만 그린다. */
+export interface TrendSource { year: number; last: number; series: Partial<Record<Metric, Series>> }
+
+function Plot({ data, year, metric, month, onPick }: { data: Series; year: number; metric: Metric; month: number; onPick: (index: number) => void }) {
   const plotRef = useRef<HTMLDivElement>(null)
   const [{ width, height }, setSize] = useState({ width: 640, height: 240 })
   useEffect(() => {
@@ -30,7 +33,7 @@ function Plot({ metric, scope, month, onPick }: { metric: Metric; scope: string;
     observer.observe(plot)
     return () => observer.disconnect()
   }, [])
-  const { plans, actuals } = series(scope, metric)
+  const { plans, actuals } = data
   const values = [...plans, ...actuals]
   const { low, high, step } = niceRange(Math.min(...values) * 0.98, Math.max(...values) * 1.01)
   const left = width < 420 ? 70 : 88
@@ -63,7 +66,7 @@ function Plot({ metric, scope, month, onPick }: { metric: Metric; scope: string;
         {plans.map((plan, index) => <circle key={index} cx={x(index)} cy={y(plan)} r="3.5" className="monthly-plan-point" />)}
         {actuals.map((actual, index) => <circle key={index} cx={x(index)} cy={y(actual)} r={index === month ? 6 : 4} className={index === month ? 'monthly-actual-point on' : 'monthly-actual-point'} />)}
         {plans.map((_, index) => (
-          <g key={index} role="button" tabIndex={index === month ? 0 : -1} aria-pressed={index === month} aria-label={`${YEAR}년 ${monthLabel(index)} 보기`}
+          <g key={index} role="button" tabIndex={index === month ? 0 : -1} aria-pressed={index === month} aria-label={`${year}년 ${monthLabel(index)} 보기`}
             className="monthly-hit" onClick={() => onPick(index)} onKeyDown={event => keyDown(event, index)}>
             <rect x={x(index) - column / 2} y={TOP - 8} width={column} height={height - TOP} />
             <text x={x(index)} y={height - 8} textAnchor="middle" className={index === month ? 'month-on' : undefined}>{monthLabel(index)}</text>
@@ -74,12 +77,12 @@ function Plot({ metric, scope, month, onPick }: { metric: Metric; scope: string;
   )
 }
 
-function MonthDetail({ metric, scope, month }: { metric: Metric; scope: string; month: number }) {
-  const now = stats(series(scope, metric), month)
+function MonthDetail({ data, year, metric, month }: { data: Series; year: number; metric: Metric; month: number }) {
+  const now = stats(data, month)
   const rate = rateName(metric)
   return (
     <section className="monthly-detail monthly-trend-detail" aria-label="선택한 월 상세">
-      <h3>{YEAR}년 {monthLabel(month)}</h3>
+      <h3>{year}년 {monthLabel(month)}</h3>
       <dl className="monthly-row">
         <div><dt>계획</dt><dd>{num(now.plan)}</dd></div>
         <div><dt>실적</dt><dd>{num(now.actual)}</dd></div>
@@ -91,13 +94,16 @@ function MonthDetail({ metric, scope, month }: { metric: Metric; scope: string; 
   )
 }
 
-export function MonthlyTrend({ scope }: { scope: string }) {
-  const kinds = kindsIn(scope)
+export function MonthlyTrend({ scope, source }: { scope: string; source?: TrendSource }) {
+  const kinds = source ? METRICS.filter(item => source.series[item]) : kindsIn(scope)
+  const year = source?.year ?? YEAR
+  const last = source?.last ?? CURRENT
   const [chosen, setChosen] = useState<Metric>('op')
-  const [month, setMonth] = useState(CURRENT)
+  const [month, setMonth] = useState(last)
   const metric = kinds.includes(chosen) ? chosen : kinds.includes('op') ? 'op' : kinds[0]
+  const data = source ? source.series[metric] : series(scope, metric)
   const scopeName = scope === ALL ? '' : `${scopeLabel(scope)} `
-  const subtitle = `${YEAR}년 1~${CURRENT + 1}월 · 월을 선택하면 계획과 실적의 차이를 볼 수 있습니다.`
+  const subtitle = `${year}년 1~${last + 1}월 · 월을 선택하면 계획과 실적의 차이를 볼 수 있습니다.`
   return (
     <Panel title={`월별 ${scopeName}${metricLabel[metric]} 추이`} subtitle={subtitle} unit>
       <div className="insights-card-body">
@@ -112,8 +118,10 @@ export function MonthlyTrend({ scope }: { scope: string }) {
             <span><i className="plan" />계획</span><span><i />실적</span><span><i className="miss" />{metric === 'cost' ? '계획 초과' : '계획 미달'}</span>
           </div>
         </div>
-        <Plot metric={metric} scope={scope} month={month} onPick={setMonth} />
-        <MonthDetail metric={metric} scope={scope} month={month} />
+        {data && <>
+          <Plot data={data} year={year} metric={metric} month={month} onPick={setMonth} />
+          <MonthDetail data={data} year={year} metric={metric} month={month} />
+        </>}
       </div>
     </Panel>
   )

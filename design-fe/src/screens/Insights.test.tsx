@@ -4,6 +4,7 @@ import { api } from '../api/endpoints'
 import type { AnnualInsightsData } from '../api/annualInsights'
 import type { ExplanationAuditReport } from '../api/explanationAudits'
 import { renderApp } from '../test/app'
+import { monthlyCausesOctober } from '../test/monthlyCauses'
 
 afterEach(() => {
   cleanup()
@@ -15,12 +16,15 @@ async function showAnnualDemo() {
 }
 
 test('경영기획은 CellSure 주 메뉴에서 인사이트를 열고 상단에서 리포트를 바꾼다', async () => {
+  vi.spyOn(api, 'monthlyCauses').mockResolvedValue(monthlyCausesOctober)
   renderApp('/home')
   fireEvent.click(await screen.findByRole('link', { name: '인사이트' }))
   const menu = await screen.findByRole('navigation', { name: '인사이트 메뉴' })
   expect(within(menu).getByRole('link', { name: '전사 월간 리포트' }).getAttribute('aria-current')).toBe('page')
   expect(screen.getByTestId('location').textContent).toBe('/insights')
-  expect(screen.getByText('2026년 10월 마감')).toBeTruthy()
+  expect(await screen.findByText('2026년 10월 마감')).toBeTruthy()
+  expect(screen.getByText('원장 데이터')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '합성 예시 보기' }))
   expect(screen.getByText('합성 데이터')).toBeTruthy()
   const orgSelect = within(screen.getByRole('combobox', { name: '조직' }))
   expect(orgSelect.getAllByRole('option').map(option => option.textContent)).toEqual(['전사', '조직A', '조직B', '조직C', '조직D', '조직E'])
@@ -38,7 +42,7 @@ test('조직 담당자의 주 메뉴와 직접 주소에서 인사이트 전사 
 })
 
 test('월간 리포트는 당월·누계 핵심 숫자와 조직별 영향을 먼저 보여 준다', async () => {
-  renderApp('/insights')
+  renderApp('/insights?sample=1')
   expect(await screen.findByRole('heading', { name: '월간 실적 요약' })).toBeTruthy()
   const summary = within(screen.getByRole('region', { name: '월간 요약' }))
   const metrics = within(summary.getByLabelText('영업이익 계획 대비 실적'))
@@ -61,7 +65,7 @@ test('월간 리포트는 당월·누계 핵심 숫자와 조직별 영향을 �
 })
 
 test('조직을 바꾸면 요약, 추이, 원인 경로와 상세가 같은 조직을 보여 준다', async () => {
-  renderApp('/insights')
+  renderApp('/insights?sample=1')
   fireEvent.change(await screen.findByRole('combobox', { name: '조직' }), { target: { value: 'C' } })
   const metrics = within(screen.getByLabelText('영업비용 계획 대비 실적'))
   expect(metrics.getByText('10,950,000')).toBeTruthy()
@@ -94,7 +98,7 @@ test('조직을 바꾸면 요약, 추이, 원인 경로와 상세가 같은 조�
 })
 
 test('월별 추이에서 월을 고르면 그 달의 계획·실적·누계 달성률을 읽는다', async () => {
-  renderApp('/insights')
+  renderApp('/insights?sample=1')
   fireEvent.click(await screen.findByRole('button', { name: '2026년 5월 보기' }))
   const detail = within(screen.getByRole('region', { name: '선택한 월 상세' }))
   expect(detail.getByRole('heading', { name: '2026년 5월' })).toBeTruthy()
@@ -106,7 +110,7 @@ test('월별 추이에서 월을 고르면 그 달의 계획·실적·누계 달
 })
 
 test('조직·계정 줄을 고르면 연결된 소명 목록을 보여 준다', async () => {
-  renderApp('/insights')
+  renderApp('/insights?sample=1')
   fireEvent.click(await screen.findByRole('button', { name: '조직D 판매관리비' }))
   const detail = within(screen.getByRole('region', { name: '선택한 조직·계정 상세' }))
   expect(detail.getByRole('heading', { name: '조직D · 판매관리비' })).toBeTruthy()
@@ -114,7 +118,7 @@ test('조직·계정 줄을 고르면 연결된 소명 목록을 보여 준다',
 })
 
 test('원인 범위를 고르면 해당 원인만 남기고 원인의 근거 소명을 보여 준다', async () => {
-  renderApp('/insights')
+  renderApp('/insights?sample=1')
   fireEvent.click(await screen.findByRole('button', { name: '한 조직 원인' }))
   expect(screen.queryByRole('button', { name: '니켈·리튬 국제시세 상승 △1,040,000' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '외주 가공 단가 재계약 △200,000' }))

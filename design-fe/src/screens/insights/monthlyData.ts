@@ -57,6 +57,8 @@ export interface Cause {
   detail: string
   docs: string
   tag: string
+  /** 원인 상세에 태그와 함께 보이는 표식(예: 공통 원인, 시점차 이연) */
+  badges?: readonly string[]
 }
 
 export const causes: readonly Cause[] = [

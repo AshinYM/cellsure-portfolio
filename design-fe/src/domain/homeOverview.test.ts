@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Aggregate, AggregateValue } from '../api/schema'
-import { cumulativeAmounts, monthlyAmounts, waterfall } from './homeOverview'
+import { approvedMonthlyAmount, cumulativeAmounts, monthlyAmounts, waterfall } from './homeOverview'
 
 const A = '제품매출'
 const B = '판촉비'
@@ -23,6 +23,16 @@ test('월별 막대는 선택 계정의 계획·실적·승인 추정을 쓰고 
     { month: '2026-03', plan: null, actual: null, estimate: null },
     { month: '2026-04', plan: '50', actual: null, estimate: null },
   ])
+})
+
+test('월별 승인 값은 조직별 승인본의 실적과 추정을 더해 기준월에 실적만 있는 계정도 보여 준다', () => {
+  const values = [value(P, 'PLAN', '100'), value(P, 'ACTUAL', '95'), value(P, 'ESTIMATE', '90'),
+    value(M, 'PLAN', '100'), value(M, 'ACTUAL', '10500'), value('2026-03', 'ACTUAL', '40600'), value('2026-03', 'ESTIMATE', '-27650'), value('2026-04', 'ESTIMATE', '70')]
+
+  const totals = monthlyAmounts(values, A, M).map(({ month, actual, estimate }) =>
+    [month, approvedMonthlyAmount(actual, estimate)])
+
+  expect(totals).toEqual([[P, '185'], [M, '10500'], ['2026-03', '12950'], ['2026-04', '70']])
 })
 
 test('누적은 기준월까지만 십진수 정밀도로 더하고 값이 있는 월 수를 각각 센다', () => {

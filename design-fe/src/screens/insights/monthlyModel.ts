@@ -156,7 +156,13 @@ export function profitDrivers() {
   return { plan: op.plans[CURRENT], actual: op.actuals[CURRENT], drivers }
 }
 
-export function causeTotals(shown: readonly Link[] = links) {
+/** 원인 경로가 읽는 자료. 합성 스냅샷과 월간 원인 응답이 같은 모양으로 들어온다. */
+export interface CauseRow { id: string; org: string; account: string; impact: number }
+export interface CauseSource { rows: readonly CauseRow[]; causes: readonly Cause[]; links: readonly Link[]; label: (org: string) => string }
+export const syntheticSource: CauseSource = { rows, causes, links, label: scopeLabel }
+
+export function causeTotals(shown: readonly Link[] = links, source: CauseSource = syntheticSource) {
+  const rowById = new Map(source.rows.map(row => [row.id, row]))
   const byCause: Record<string, number> = {}
   const byOrg: Record<string, number> = {}
   const byAccount: Record<string, number> = {}
@@ -172,5 +178,7 @@ export function causeTotals(shown: readonly Link[] = links) {
   return { byCause, byOrg, byAccount, byRow }
 }
 
-export const orgsOfCause = (causeId: string) =>
-  new Set(links.filter(({ cause }) => cause === causeId).map(({ row }) => rowById.get(row)?.org))
+export function orgsOfCause(causeId: string, source: CauseSource = syntheticSource) {
+  const rowById = new Map(source.rows.map(row => [row.id, row]))
+  return new Set(source.links.filter(({ cause }) => cause === causeId).map(({ row }) => rowById.get(row)?.org))
+}
