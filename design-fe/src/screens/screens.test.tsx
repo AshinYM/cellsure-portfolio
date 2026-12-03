@@ -135,8 +135,6 @@ test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될
   expect(await screen.findByText(/검토 대기 중인/)).toBeTruthy()
   expect(screen.getByText(/소명 전 포함/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], 'ORG_A_회신_2.xlsx')] } })
-  fireEvent.click(screen.getByLabelText('직접 지정'))
-  select('실적 마감 월', '11')
   fireEvent.change(screen.getByLabelText('업로드 코멘트'), { target: { value: '재제출' } })
   fireEvent.click(screen.getByRole('button', { name: '업로드' }))
 
@@ -723,33 +721,14 @@ test('조직별 수신자는 미배정과 수신 꺼짐을 구분하고 조직 �
   const orgB = table.getByRole('rowheader', { name: /^ORG-B/ }).closest('tr')!
   expect(within(orgB).getByText('수신자 없음')).toBeTruthy()
   expect(within(orgB).getAllByRole('checkbox', { checked: false })).toHaveLength(2)
-  expect(screen.getByText(/수동 Ping도 거절됩니다/)).toBeTruthy()
-  expect((screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.getByText(/조직마다 한 명 이상 체크해야 저장할 수 있습니다/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: '수신자 저장' }) as HTMLButtonElement).disabled).toBe(true)
 
   fireEvent.click(screen.getByRole('button', { name: /수신자 없음/ }))
   expect(table.queryByRole('rowheader', { name: /^ORG-A/ })).toBeNull()
   fireEvent.change(screen.getByRole('searchbox', { name: '조직 검색' }), { target: { value: 'org-b' } })
   expect(table.getAllByRole('rowheader')).toHaveLength(1)
   expect(table.getByRole('rowheader', { name: /^ORG-B/ })).toBeTruthy()
-})
-
-test('Ping 수신자와 리마인드 일수를 탭을 오가며 편집하고 함께 저장한다', async () => {
-  const server = renderApp('/settings')
-
-  fireEvent.change(await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '3' } })
-  fireEvent.click(screen.getByRole('link', { name: '조직별 수신자' }))
-  fireEvent.click(await screen.findByRole('checkbox', { name: /담당자B2 Ping 수신/ }))
-  expect(screen.getByText('변경한 조직 1곳 · 리마인드 변경')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
-
-  expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
-  expect(server.db.memberships.find((m) => m.app_user_id === 'u-b2')?.organization_member_receive_ping).toBe(false)
-  // 리마인드 일수는 새 정책 개정으로 저장되고 BE가 1시간 안에 열린 회차에 적용한다(CELL-204).
-  expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toMatchObject({ remind_after_days: 3, remind_before_due_days: 5 })
-  fireEvent.click(screen.getByRole('link', { name: '갭 기준·리마인드' }))
-  await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3'))
-  expect(screen.getByText(/현재 리마인드: Ping 뒤 3일 · 마감 5일 전/)).toBeTruthy()
-  expect(screen.getByText(/저장하면 1시간 안에 열린 회차에 적용됩니다/)).toBeTruthy()
 })
 
 test('변경 이력은 최신순 10건씩 보여주고 한국 날짜로 필터링한다', async () => {
@@ -782,9 +761,9 @@ test('리마인드 칸을 비우면 그 키를 보내지 않아 그 리마인드
   const server = renderApp('/settings')
 
   fireEvent.change(await screen.findByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
+  fireEvent.click(screen.getByRole('button', { name: '리마인드 저장' }))
 
-  expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
+  expect(await screen.findByText('리마인드를 저장했습니다.')).toBeTruthy()
   expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: 5 })
   await waitFor(() => expect(screen.getByText(/현재 리마인드: Ping 뒤 5일 · 마감 전 꺼짐/)).toBeTruthy())
 })
@@ -794,9 +773,9 @@ test('리마인드 일수는 쉼표로 여러 개를 저장하고 다시 불러�
 
   fireEvent.change(await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '7, 3' } })
   fireEvent.change(screen.getByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '5' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Ping 설정 저장' }))
+  fireEvent.click(screen.getByRole('button', { name: '리마인드 저장' }))
 
-  expect(await screen.findByText('Ping 수신자와 리마인드를 저장했습니다.')).toBeTruthy()
+  expect(await screen.findByText('리마인드를 저장했습니다.')).toBeTruthy()
   // 여러 개는 목록으로, 하나는 기존처럼 정수로 보낸다.
   expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: [3, 7], remind_before_due_days: 5 })
   await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3, 7'))
@@ -814,7 +793,7 @@ test('서버에 목록으로 저장된 리마인드 일수를 입력란과 현�
 test('리마인드 일수는 0~60 정수를 중복 없이 7개까지만 저장할 수 있다', async () => {
   renderApp('/settings')
   const input = await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)')
-  const save = screen.getByRole('button', { name: 'Ping 설정 저장' }) as HTMLButtonElement
+  const save = screen.getByRole('button', { name: '리마인드 저장' }) as HTMLButtonElement
   const saveEnabled = (value: string) => { fireEvent.change(input, { target: { value } }); return !save.disabled }
 
   expect(saveEnabled('1.5')).toBe(false)
