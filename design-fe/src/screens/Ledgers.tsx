@@ -6,6 +6,7 @@ import type { Ledger, Lineage, Version } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { Async, Empty, Page, Status, TermTooltip } from '../components/ui'
+import { FilterCard } from '../components/cards'
 import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
 import { formatDateTime } from '../domain/format'
@@ -183,7 +184,7 @@ export function Ledgers() {
       <Async state={ledgers}>
         {(list) => (list.length === 0 ? <Empty title="볼 수 있는 원장이 없습니다" /> : (
           <>
-            <div className="filters"><LedgerSelect ledgers={list} value={activeId ?? ''} onChange={(id) => navigate(`/ledgers/${id}`)} /></div>
+            <FilterCard label="원장 선택" className="filters"><LedgerSelect ledgers={list} value={activeId ?? ''} onChange={(id) => navigate(`/ledgers/${id}`)} /></FilterCard>
             <Async state={lineage}>{(data) => (data ? <LineageView key={data.ledger.ledger_id} lineage={data} /> : null)}</Async>
           </>
         ))}
