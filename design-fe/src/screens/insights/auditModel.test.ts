@@ -32,7 +32,7 @@ describe('소명 검증 대기열', () => {
     expect(fee?.coverage).toBe(150)
     expect(fee?.badges).toEqual(['소명 금액 초과'])
     expect(auditDifference(fee!)).toEqual({ label: '초과 소명 금액', value: '30,000' })
-    expect(fee?.questions[0]).toContain('[금액 초과] 소명 합계(−90,000 천원)가 실제 갭(−60,000 천원)을 30,000 천원 초과합니다.')
+    expect(fee?.questions[0]).toContain('[금액 초과] 소명 합계(△90,000 천원)가 실제 갭(△60,000 천원)을 30,000 천원 초과합니다.')
   })
 
   test('비용 계정 응답은 천원을 유지하고 부호를 손익 영향 기준으로 뒤집는다', () => {
@@ -78,8 +78,8 @@ describe('소명 검증 대기열', () => {
   })
 
   test('천원 표시는 콤마와 원 단위 정밀도를 유지한다', () => {
-    expect(thousands(-1240)).toBe('−1,240')
-    expect(thousands(-0.065, false)).toBe('−0.065')
+    expect(thousands(-1240)).toBe('△1,240')
+    expect(thousands(-0.065, false)).toBe('△0.065')
     expect(thousands(480)).toBe('+480')
     expect(thousands(30, false)).toBe('30')
   })

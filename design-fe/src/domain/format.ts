@@ -1,6 +1,7 @@
 // 금액은 서버가 준 십진 문자열을 그대로 다룬다. 부동소수점으로 바꾸지 않는다.
 
 const EMPTY = '—'
+export const NEGATIVE_SIGN = '△'
 const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/
 
 export const decimalAmount = (amount: string | null | undefined): string | null =>
@@ -35,26 +36,26 @@ function parts(value: string): { negative: boolean; body: string } | null {
   return { negative: sign === '-' && !isZero, body: group(integer) + (fraction ? '.' + fraction : '') }
 }
 
-/** 금액 표시. 음수는 회계 관례대로 (25)로 적는다. 숫자가 아니면 원문을 그대로 보인다. */
+/** 금액 표시. 음수는 △25로 적는다. 숫자가 아니면 원문을 그대로 보인다. */
 export function formatAmount(value: string | null | undefined): string {
   if (value == null || value === '') return EMPTY
   const parsed = parts(value)
   if (!parsed) return value
-  return parsed.negative ? `(${parsed.body})` : parsed.body
+  return parsed.negative ? NEGATIVE_SIGN + parsed.body : parsed.body
 }
 
-/** 차이 표시. 부호가 뜻이므로 항상 +/− 를 붙인다. */
+/** 차이 표시. 부호가 뜻이므로 항상 +/△ 를 붙인다. */
 export function formatDelta(value: string | null | undefined): string {
   if (value == null || value === '') return EMPTY
   const parsed = parts(value)
   if (!parsed) return value
   if (/^[0.,]+$/.test(parsed.body)) return '0'
-  return (parsed.negative ? '−' : '+') + parsed.body
+  return (parsed.negative ? NEGATIVE_SIGN : '+') + parsed.body
 }
 
 export function deltaTone(value: string | null | undefined): 'up' | 'down' | 'flat' {
   const text = formatDelta(value)
-  return text.startsWith('+') ? 'up' : text.startsWith('−') ? 'down' : 'flat'
+  return text.startsWith('+') ? 'up' : text.startsWith(NEGATIVE_SIGN) ? 'down' : 'flat'
 }
 
 export type DeltaPolarity = 'revenue' | 'cost' | 'neutral'
@@ -82,7 +83,9 @@ export function deltaSentiment(value: string | null | undefined, polarity: Delta
 /** 0~1 비율 문자열을 백분율로. "0.96" → "96.0%" */
 export function formatRate(ratio: string | null | undefined): string {
   if (ratio == null || ratio === '' || Number.isNaN(Number(ratio))) return EMPTY
-  const percent = (Number(ratio) * 100).toFixed(1)
+  const value = Number(ratio)
+  const percent = Math.abs(value * 100).toFixed(1)
+  if (value < 0 && percent !== '0.0') return `${NEGATIVE_SIGN}${percent}%`
   // 다 맞지 않았는데 반올림으로 100.0%가 되면 통과한 것처럼 읽힌다.
   return (percent === '100.0' && Number(ratio) < 1 ? '99.9' : percent) + '%'
 }
@@ -103,12 +106,13 @@ export const percentToRatio = (percent: string): string => shiftDecimal(percent,
 /** API의 비율을 화면의 백분율 숫자로. "0.05" → "5" */
 export const ratioToPercent = (ratio: string): string => shiftDecimal(ratio, 2)
 
-/** 증감률(0.3 = 30%)을 부호와 함께. "0.3" → "+30.0%", "-0.075" → "−7.5%" */
+/** 증감률(0.3 = 30%)을 부호와 함께. "0.3" → "+30.0%", "-0.075" → "△7.5%" */
 export function formatDeltaRate(ratio: string | null | undefined): string {
   if (ratio == null || ratio === '' || Number.isNaN(Number(ratio))) return EMPTY
   const percent = Number(ratio) * 100
-  const sign = percent > 0 ? '+' : percent < 0 ? '−' : ''
-  return `${sign}${Math.abs(percent).toFixed(1)}%`
+  const magnitude = Math.abs(percent).toFixed(1)
+  const sign = magnitude === '0.0' ? '' : percent < 0 ? NEGATIVE_SIGN : '+'
+  return `${sign}${magnitude}%`
 }
 
 /** "2026-04-01" → "2026-04" */
@@ -133,9 +137,9 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${part.month}-${part.day} ${part.hour}:${part.minute}`
 }
 
-/** 화면 낭독용 금액. 괄호 음수 "(25)"는 괄호를 읽지 않는 낭독기에서 양수로 들리므로 "음수 25"로 바꾼다. */
+/** 화면 낭독용 금액. △25는 낭독기에서 "음수 25"로 읽게 한다. */
 export function spokenAmount(text: string): string {
-  const match = /^\(([\d,.]+)\)$/.exec(text)
+  const match = /^△([\d,.]+)$/.exec(text)
   return match ? `음수 ${match[1]}` : text
 }
 

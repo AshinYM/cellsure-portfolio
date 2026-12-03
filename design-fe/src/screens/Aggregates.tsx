@@ -8,7 +8,7 @@ import { useCurrentCycle, useSession } from '../app/session'
 import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
-import { formatAmount, formatDateTime, formatMonth, formatMonthLong } from '../domain/format'
+import { formatAmount, formatDateTime, formatMonth, formatMonthLong, NEGATIVE_SIGN } from '../domain/format'
 import { AggregateComposition } from './AggregateComposition'
 import { AggregateTable, MonthlyAmounts, MonthlyDetail, PeriodSummary, monthsThrough, periodLine, usedNote, type PeriodLabel } from './AggregateTable'
 import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts, pick } from './aggregateShared'
@@ -51,13 +51,14 @@ function Contingency({ adjustments, cycleId, planningYear, reload }: { adjustmen
   const notify = useToast()
   const year = planningYear ?? new Date().getFullYear()
   const monthOptions = Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)
-  const valid = /^\d{4}-\d{2}$/.test(month) && /^-?\d+(\.\d+)?$/.test(amount) && reason.trim() !== ''
+  const decimal = amount.replace(/^△/, '-')
+  const valid = /^\d{4}-\d{2}$/.test(month) && /^-?\d+(\.\d+)?$/.test(decimal) && reason.trim() !== ''
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void save.run(async () => {
       // 새 개정이 이전 개정을 통째로 바꾸는지 합치는지 계약에 없다. 어느 쪽이어도 다른 달 값이 사라지지 않게 현재 항목 전체를 보낸다.
       const kept = (adjustments[0]?.items ?? []).filter((item) => item.adjustment_item_period_month !== month).map((item) => ({ adjustment_item_period_month: item.adjustment_item_period_month, adjustment_item_amount: item.adjustment_item_amount, adjustment_item_reason: item.adjustment_item_reason }))
-      await api.saveAdjustments(cycleId, { items: [...kept, { adjustment_item_period_month: month, adjustment_item_amount: amount, adjustment_item_reason: reason.trim() }] })
+      await api.saveAdjustments(cycleId, { items: [...kept, { adjustment_item_period_month: month, adjustment_item_amount: decimal, adjustment_item_reason: reason.trim() }] })
       setMonth(''); setAmount(''); setReason('')
       notify('Contingency를 반영했습니다. 위 집계에 바로 적용됩니다.')
       reload()
@@ -99,7 +100,7 @@ function Contingency({ adjustments, cycleId, planningYear, reload }: { adjustmen
           )}
         </Field>
         <Field label="금액(천원)" hint="전사 총액입니다. 줄이려면 음수, 없애려면 0을 넣습니다. 같은 달을 다시 넣으면 그 달 값이 바뀝니다.">
-          {(props) => <input {...props} type="text" inputMode="decimal" aria-label="금액(천원)" placeholder="예: -20000" required value={amount} onChange={(event) => setAmount(event.target.value)} />}
+          {(props) => <input {...props} type="text" inputMode="decimal" aria-label="금액(천원)" placeholder="예: △20000" required value={amount} onChange={(event) => setAmount(event.target.value.replace(/^[-−]/, NEGATIVE_SIGN))} />}
         </Field>
         <Field label="근거" error={save.error}>{(props) => <input {...props} type="text" aria-label="근거" placeholder="예: 연말 공동 마케팅비 조정" required value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
         <button type="submit" className="btn" disabled={save.busy || !valid}>{save.busy ? '반영하는 중…' : 'Contingency 추가'}</button>

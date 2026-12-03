@@ -16,7 +16,6 @@
 .amount-table td.amount-focus small { display: inline; }
 .amount-table .data td { height: var(--cellsure-size-touch); }
 .amount-table.variance-table a { display: grid; align-content: center; min-height: var(--cellsure-size-touch); padding-block: 4px; }
-.variance-table tr[data-largest] th[scope='row'] { box-shadow: inset 3px 0 var(--cellsure-color-gap); }
 .variance-table tr[data-largest] td:last-child { background-color: var(--cellsure-color-background-gap); }
 .variance-table tr[data-largest] td:last-child > :first-child { font-size: var(--cellsure-font-size-lg); font-weight: 750; }
 .gap-track { display: block; inline-size: 68px; block-size: 3px; margin: 5px 0 0 auto; background: var(--color-border); }

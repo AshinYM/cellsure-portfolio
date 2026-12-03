@@ -449,7 +449,7 @@ test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 �
   // 처음에는 가장 많은 조직이 쓰는 계정(외주용역비)이 골라져 있다.
   expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('외주용역비')
   expect(within(rowOf('조직 승인분 합계')).getByText('1,240')).toBeTruthy()
-  expect(within(rowOf('전사 조정')).getByText('(25)')).toBeTruthy()
+  expect(within(rowOf('전사 조정')).getByText('△25')).toBeTruthy()
   expect(within(rowOf('조정 후 전사 추정')).getByText('1,215')).toBeTruthy()
   expect(within(rowOf('ORG-A · 첨부1 · 2026')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
   expect(within(rowOf('ORG-D · 첨부1 · 2026')).getByText(/승인본 없음/)).toBeTruthy()
@@ -469,7 +469,7 @@ test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
 
   expect(await screen.findByText(/Contingency를 반영했습니다/)).toBeTruthy()
   await waitFor(() => expect(within(rowOf('조정 후 전사 추정')).getByText('1,200')).toBeTruthy())
-  expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy()
+  expect(within(rowOf('전사 조정')).getByText('△40')).toBeTruthy()
 })
 
 test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 그대로 남는다', async () => {
@@ -483,7 +483,7 @@ test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 �
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
   await screen.findByText(/Contingency를 반영했습니다/)
 
-  await waitFor(() => expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy())
+  await waitFor(() => expect(within(rowOf('전사 조정')).getByText('△40')).toBeTruthy())
   expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('광고선전비')
 })
 
@@ -594,7 +594,7 @@ test('시점이 다른 두 시나리오를 조직별 금액·승인분 합계·C
   const row = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!)
   expect(row('ORG-C').getAllByRole('cell').slice(0, 5).map((cell) => cell.textContent)).toEqual(['v1', 'v2', '300', '340', '+40'])
   expect(row('조직 승인분 합계').getByText('+40')).toBeTruthy()
-  expect(row('Contingency').getByText('−5')).toBeTruthy()
+  expect(row('Contingency').getByText('△5')).toBeTruthy()
   expect(row('조정 후 전사 추정').getByText('+35')).toBeTruthy()
 })
 
@@ -649,8 +649,8 @@ test('갭 목록에서 줄을 고르면 그 칸의 두 비교와 사유가 옆�
   const detail = screen.getByRole('region', { name: '선택한 갭' })
   expect(detail.textContent).toMatch(/계획\s?200/)
   expect(detail.textContent).toMatch(/직전 승인본\s?200/)
-  expect(detail.textContent).toContain('−15천원')
-  expect(detail.textContent).toContain('−7.5%')
+  expect(detail.textContent).toContain('△15천원')
+  expect(detail.textContent).toContain('△7.5%')
   expect(within(detail).getByText('이 칸에 연결된 소명이 없습니다.')).toBeTruthy()
 })
 

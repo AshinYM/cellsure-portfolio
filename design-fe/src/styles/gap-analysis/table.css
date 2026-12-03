@@ -16,7 +16,6 @@
 .gaps .gap-inline-bar .delta-bar { width: 64px; height: 6px; }
 .gaps td.gap-reason-cell, .gaps td.gap-reason-cell .tag { white-space: nowrap; }
 .gaps tr.picked > * { background: var(--color-accent-muted); }
-.gaps tr.picked > :first-child { box-shadow: inset 3px 0 0 var(--color-accent); }
 /* 상세 경로에서 화살표(→) 단독 줄바꿈과 숫자 겹침을 막는다 */
 .gap-layout .compare { grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-1) var(--spacing-3); }
 .gap-layout .compare dd.cmp-delta { justify-self: end; white-space: nowrap; }

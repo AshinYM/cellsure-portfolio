@@ -1,7 +1,7 @@
 .todo-deadline { margin: 10px 0 var(--spacing-3); padding: 10px var(--spacing-3); border: var(--border-width) solid color-mix(in srgb, var(--cellsure-color-gap) 35%, transparent); border-radius: var(--radius-element); background: var(--cellsure-color-background-gap); color: var(--color-text-primary); font-size: var(--cellsure-font-size-base); text-wrap: pretty; }
 .todo { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .todo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-0-5) var(--spacing-3); align-items: center; padding: var(--spacing-3) var(--spacing-2); border-top: var(--border-width) solid var(--color-border); }
-.todo li[data-mine] { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); background: var(--color-accent-muted); box-shadow: inset 3px 0 0 var(--color-accent); }
+.todo li[data-mine] { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); background: var(--color-accent-muted); }
 .todo b { font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-bold); }
 .todo span { grid-column: 1; font-size: var(--cellsure-font-size-base); color: var(--cellsure-color-text-emphasis); text-wrap: pretty; }
 .todo .warn { display: block; color: var(--cellsure-color-text-gap); font-weight: var(--font-weight-semibold); }

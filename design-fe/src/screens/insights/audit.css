@@ -63,7 +63,7 @@
   cursor: pointer;
 }
 .audit-queue-row:hover { background: var(--cellsure-color-background-subtle); }
-.audit-queue-row[aria-pressed='true'] { background: var(--color-accent-muted); box-shadow: inset 3px 0 var(--color-accent); }
+.audit-queue-row[aria-pressed='true'] { background: var(--color-accent-muted); }
 .audit-queue-row:focus-visible { outline-offset: -2px; }
 .audit-queue-subject, .audit-queue-amount { display: grid; gap: var(--spacing-0-5); }
 .audit-queue-subject span, .audit-queue-amount span { color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
