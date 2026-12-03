@@ -96,10 +96,17 @@ pg_restore --data-only --table=flyway_schema_history --file=/work/flyway.sql /wo
 saved=$(awk -F '\t' "$FLYWAY_AWK" /work/flyway.sql) || { echo 'schema_check_failed'; exit 1; }
 echo "schema|$current|$saved"
 [ -n "$current" ] && [ "$current" = "$saved" ] || { echo 'schema_changed'; exit 1; }
+pg_restore --list /work/target.dump > /work/full.list 2>/dev/null || { echo 'source_unreadable'; exit 1; }
+grep -vE "$RESTORE_SKIP" /work/full.list > /work/restore.list || { echo 'source_unreadable'; exit 1; }
+echo "skipped|$(grep -cE "$RESTORE_SKIP" /work/full.list || true)"
 PGOPTIONS="-c lock_timeout=30s" pg_restore --clean --if-exists --single-transaction --exit-on-error \
-  --no-owner --no-acl --dbname="$uri" /work/target.dump >/dev/null 2>&1 || { echo 'restore_failed'; exit 1; }
+  --no-owner --no-acl --use-list=/work/restore.list --dbname="$uri" /work/target.dump >/dev/null 2>&1 \
+  || { echo 'restore_failed'; exit 1; }
 echo 'restored-db'
 """
+# pg_restore --list entries left out of a restore: extensions (and their comments) belong to the RDS admin role, so
+# the app role cannot drop or comment them and the single-transaction restore would roll back (run 47180851487).
+RESTORE_SKIP = r'^[0-9]+; [0-9]+ [0-9]+ (EXTENSION -|COMMENT - EXTENSION) '
 RESTORE_AX = r"""
 rm -f /axvar/ax.db /axvar/ax.db-wal /axvar/ax.db-shm || { echo 'ax_restore_failed'; exit 1; }
 tar -xf /work/target-ax.tar -C /axvar 2>/dev/null || { echo 'ax_restore_failed'; exit 1; }
@@ -201,7 +208,8 @@ def restore_manifest(namespace, name, run_id, source_key):
     return _job(namespace, name, [
         *_pack_and_upload(run_id, PRE_RESTORE_LABEL),
         _container('download', AWS_CLI_IMAGE, DOWNLOAD, _s3_env((('SOURCE_KEY', source_key),))),
-        _container('restore-db', POSTGRES_IMAGE, RESTORE_DB, _database_env() + [{'name': 'FLYWAY_AWK', 'value': FLYWAY_AWK.replace('$', '$$')}]),
+        _container('restore-db', POSTGRES_IMAGE, RESTORE_DB, _database_env() + [{'name': 'FLYWAY_AWK', 'value': FLYWAY_AWK.replace('$', '$$')},
+         {'name': 'RESTORE_SKIP', 'value': RESTORE_SKIP.replace('$', '$$')}]),
     ], [_container('restore-ax', POSTGRES_IMAGE, RESTORE_AX, [{'name': 'HOME', 'value': '/work'}], _ax_mount(False))])
 
 
@@ -223,31 +231,42 @@ def _wait_pods_gone(namespace, deployment):
     raise RuntimeError(f'{deployment} pods are still running; nothing was changed.')
 
 
+def _set_replicas(namespace, deployment, replicas, stage):
+    # A Deployment patch, not `kubectl scale`: the campus runner role may patch deployments (deploy_campus.py
+    # does), but the scale subresource was refused on 12/4. Both only change spec.replicas.
+    _kubectl(namespace, 'patch', f'deploy/{deployment}', '--type=merge', '-p',
+             json.dumps({'spec': {'replicas': replicas}}), stage=stage)
+
+
 @contextmanager
 def paused(namespace, deployments):
     """Scale the deployments to zero in order, run the body, then always scale them back in the same order."""
-    recorded = []
+    recorded, failure = [], None
     try:
         for deployment in deployments:
             replicas = _kubectl(namespace, 'get', f'deploy/{deployment}', '-o', 'jsonpath={.spec.replicas}',
                                 stage='Read replicas')
             recorded.append((deployment, int(replicas or 0)))
-            _kubectl(namespace, 'scale', f'deploy/{deployment}', '--replicas=0', stage='Scale down')
+            _set_replicas(namespace, deployment, 0, 'Scale down')
         for deployment in deployments:
             _wait_pods_gone(namespace, deployment)
         yield
+    except Exception as error:
+        failure = error
+        raise
     finally:
         problems = []
         for deployment, replicas in recorded:
             try:
-                _kubectl(namespace, 'scale', f'deploy/{deployment}', f'--replicas={replicas}', stage='Scale up')
+                _set_replicas(namespace, deployment, replicas, 'Scale up')
                 if replicas:
                     _kubectl(namespace, 'rollout', 'status', f'deploy/{deployment}', '--timeout=110s',
                              stage='Rollout status')
             except RuntimeError:
                 problems.append(deployment)
         if problems:
-            raise RuntimeError(f'Could not bring back {", ".join(problems)}; scale it up by hand.')
+            cause = f' First failure: {failure}' if failure else ''
+            raise RuntimeError(f'Could not bring back {", ".join(problems)}; scale it up by hand.{cause}') from failure
 
 
 def evidence(pack, upload):

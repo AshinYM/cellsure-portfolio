@@ -1,6 +1,6 @@
 // fetch 자리에 끼우는 목 서버. OpenAPI 경로·봉투·오류 코드를 따른다. 파일을 실제로 읽거나 만들지는 않는다.
 import { GAP_KIND, REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, WORKFLOW_SCOPE } from '../../domain/codes'
-import { exceedingGaps, isResubmittable, REVIEW_STAGE, reviewStage } from '../../domain/reviewStage'
+import { exceedingGaps, isResubmittable, REVIEW_STAGE, reviewStage, revocationBlock } from '../../domain/reviewStage'
 import { API_BASE } from '../client'
 import type * as S from '../schema'
 import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
@@ -329,11 +329,14 @@ function reject(ctx: Ctx): S.ReviewResult {
 function revoke(ctx: Ctx): S.ReviewResult {
   const version = checkDecision(ctx, WORKFLOW.APPROVED, false)
   const target = ctx.db.reviewEvents.find((e) => e.review_event_id === ctx.json.revoked_review_event_id && e.document_version_id === version.document_version_id && e.review_event_action === REVIEW_ACTION.APPROVE)
-  if (!target) fail(400, 'INVALID_REQUEST', '철회할 승인 기록을 찾을 수 없습니다.')
+    ?? fail(400, 'INVALID_REQUEST', '철회할 승인 기록을 찾을 수 없습니다.')
+  if (ctx.db.reviewEvents.some((event) => event.revoked_review_event_id === target.review_event_id)) fail(409, 'CONFLICT', '이미 철회된 승인입니다.')
+  const blocked = revocationBlock(version, target.review_event_id, { ledger: ledgerOf(ctx, version.ledger_id), versions: ctx.db.versions }, ctx.me.app_user_id)
+  if (blocked) fail(409, 'DECISION_REQUIRED', blocked)
   const cycleTarget = ctx.db.targets.find((t) => t.cycle_target_id === version.cycle_target_id)
   ctx.db.cycles = ctx.db.cycles.map((c) => c.collection_cycle_id === cycleTarget?.collection_cycle_id && c.collection_cycle_status === 'CLOSED'
     ? { ...c, collection_cycle_status: 'OPEN', collection_cycle_closed_at: null, closed_by_app_user_id: null, collection_cycle_row_version: c.collection_cycle_row_version + 1, collection_cycle_updated_at: now() } : c)
-  return reviewResult(ctx.db, addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REVOKE, toStatus: target!.review_event_from_status || WORKFLOW.PENDING, actorId: ctx.me.app_user_id, at: now(), revokedEventId: target!.review_event_id }))
+  return reviewResult(ctx.db, addReviewEvent(ctx.db, { versionId: version.document_version_id, action: REVIEW_ACTION.REVOKE, toStatus: target.review_event_from_status || WORKFLOW.PENDING, actorId: ctx.me.app_user_id, at: now(), revokedEventId: target.review_event_id }))
 }
 
 function savePolicy(ctx: Ctx): S.GapPolicy {
