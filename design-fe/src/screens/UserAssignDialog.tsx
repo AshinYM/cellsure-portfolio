@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { api } from '../api/endpoints'
 import type { Identity, Organization, RoleAssignment, User } from '../api/schema'
 import { useSession } from '../app/session'
@@ -67,6 +67,19 @@ function ResponsibilityChoices({ organization, owners, value, onChange }: {
         )
       })}
     </div>
+  )
+}
+
+/** 역할 저장과 다른 동작인 책임 정 교체를 연한 테두리 묶음으로 따로 보여 준다. */
+function PrimaryHandoverBox({ title, note, action, children }: { title: string; note: string; action: ReactNode; children?: ReactNode }) {
+  const id = useId()
+  return (
+    <section className="primary-handover" aria-labelledby={id}>
+      <h4 id={id}>{title}</h4>
+      <p>{note}</p>
+      {children}
+      <div className="primary-handover-actions">{action}</div>
+    </section>
   )
 }
 
@@ -202,15 +215,22 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
             <p className="hint">{RESPONSIBILITY_RULE}</p>
             <ResponsibilityChoices organization={org} owners={owners} value={responsibility} onChange={(value) => { setResponsibility(value); save.clear() }} />
             {primaries.length > 1 ? <p className="form-error" role="alert">책임 정이 여러 명입니다. 기존 중복 배정을 먼저 정리해 주세요.</p>
-              : isCurrentPrimary ? <>
-                <label>새 책임 정 후보
-                  <select value={replacementId} onChange={(event) => setReplacementId(event.target.value)}>
-                    <option value="">새 책임 정을 선택하세요</option>
-                    {candidates.map(({ user: candidate }) => <option key={candidate.app_user_id} value={candidate.app_user_id}>{candidate.app_user_display_name}</option>)}
-                  </select>
-                </label>
-                <button type="button" className="btn" disabled={!candidates.some(({ user: candidate }) => candidate.app_user_id === replacementId)} onClick={() => setReplacing(true)}>책임 정 교체</button>
-              </> : primaries.length === 1 && <button type="button" className="btn" onClick={() => setReplacing(true)}>책임 정 교체</button>}
+              : isCurrentPrimary ? (
+                <PrimaryHandoverBox title="책임 정 넘기기"
+                  note={`${user.app_user_display_name}님이 지금 ${org.organization_name}의 책임 정입니다. 부로 남길지는 다음 창에서 고릅니다.`}
+                  action={<button type="button" className="btn" disabled={!candidates.some(({ user: candidate }) => candidate.app_user_id === replacementId)} onClick={() => setReplacing(true)}>넘기기</button>}>
+                  <label className="primary-handover-field">새 책임 정
+                    <select value={replacementId} onChange={(event) => setReplacementId(event.target.value)}>
+                      <option value="">선택하세요</option>
+                      {candidates.map(({ user: candidate }) => <option key={candidate.app_user_id} value={candidate.app_user_id}>{candidate.app_user_display_name}</option>)}
+                    </select>
+                  </label>
+                </PrimaryHandoverBox>
+              ) : primaries.length === 1 && (
+                <PrimaryHandoverBox title="책임 정 맡기기"
+                  note={`지금 ${org.organization_name}의 책임 정은 ${primaries[0].user.app_user_display_name}님입니다. ${user.app_user_display_name}님이 맡도록 바꿀 수 있습니다.`}
+                  action={<button type="button" className="btn" onClick={() => setReplacing(true)}>책임 정 교체</button>} />
+              )}
           </section>
         )}
       </fieldset>
