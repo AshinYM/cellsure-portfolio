@@ -6,6 +6,8 @@ export interface MentionedAmountItem {
   raw_text: string
   is_duplicate_or_subtotal: boolean
   normalized_krw_thousand: number | null
+  normalized_min_krw_thousand?: number | null
+  normalized_max_krw_thousand?: number | null
 }
 
 export interface ExplanationAuditReport {
@@ -25,6 +27,10 @@ export interface ExplanationAuditReport {
     /** 소명 합계 ÷ 원장 갭(십진 문자열). 갭이 0이면 null */
     coverage_rate: string | null
     status: ReconciliationStatus
+    is_range_match?: boolean
+    explained_min_krw_thousand?: number | null
+    explained_max_krw_thousand?: number | null
+    sign_direction_conflict?: boolean
   }
   audit: { claimed_nature: string }
   detected_defects: string[]
