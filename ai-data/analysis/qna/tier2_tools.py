@@ -253,12 +253,16 @@ def _gather_safe_candidates(
         ))
 
     if bundle.reason_searcher is not None and not ctx.include_unapproved and bundle.llm_client is not None:
-        found = _safe(_search_via_reason_searcher(
+        raw = _search_via_reason_searcher(
             bundle, query_text=query_text, org_ids=decision.org_ids,
             year_month_from=ym_from, year_month_to=ym_to, account_codes=account_codes, top_k=top_k,
-        ))
-        # 검색기 오류·원본 0건·사후 필터 후 0건은 모두 인메모리 단어 검색으로 폴백한다.
-        return found or _memory()
+        )
+        found = _safe(raw)
+        if found:
+            return found
+        # 검색기 오류·원본 0건·사후 필터 후 0건은 모두 인메모리 단어 검색으로 폴백한다(건수만 기록).
+        logger.info("reason_searcher 결과 없음(원본 %d건, 필터 통과 0건): 인메모리 검색으로 폴백", len(raw))
+        return _memory()
     if bundle.vector_store is not None:
         return _safe(_search_via_vector_store(
             bundle, query_text=query_text, org_ids=decision.org_ids,

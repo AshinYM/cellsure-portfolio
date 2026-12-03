@@ -51,6 +51,10 @@ class ReasonSearcher(Protocol):
 
     질문 임베딩과 정규화된 필터를 받아 `{"id", "document", "metadata": {"org_id", "org_name",
     "account_code", "year_month", "approval_status"}}` 레코드 목록을 돌려준다.
+
+    - `query_embedding`은 `llm_client` 기본 모델의 3,072차원 원본이다. 차원 자르기·정규화는 어댑터 몫이다.
+    - `top_k`는 보통 5다. 백엔드가 조직·계정 필터를 일부만 지원하면 어댑터가 최대 20건을 가져와 거른 뒤
+      `top_k`로 자른다(필터로 0건이 되면 호출부가 인메모리 검색으로 조용히 폴백하기 때문).
     """
 
     def __call__(
