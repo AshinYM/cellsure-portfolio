@@ -207,6 +207,13 @@ Ingress의 이전 설정 및 이미지 참조를 권한 있는 운영자가 확�
 3. `mode=apply`, `confirm=apply-campus-registration`으로 실행한다. 다시 점검한 뒤 같은 Job에서 `pg_dump -Fc` → `pg_restore --list` → 팀 S3 `db-backups/campus-registration-<run>.dump`(SSE) 업로드·크기 대조를 마쳐야 등록 SQL을 한 트랜잭션으로 적용한다. 실패하면 SQL 전체가 되돌아간다.
 4. 요약의 결과(조직 5, 파일 키 5, 원장 5, 회차 12, 제출 대상 60)를 확인하고, AI/Data에 적용 완료를 회신한 뒤 러너의 키·이름 파일을 지운다. Job은 끝난 뒤 5분 안에 TTL로 지워진다.
 
+**회차 정리(`mode=reset`, 12/3 회차 가드레일)**: 등록 SQL은 이미 있는 회차를 건드리지 않는다. 옛 시드(9월만 OPEN)나 시험 업로드를 지우고 1~12월을 미개시(`NOT_OPENED`)로 다시 시작할 때만 쓴다. 되돌리려면 S3 백업으로 복원해야 하므로 PM·BE와 범위를 정한 뒤 실행한다.
+
+1. V7(`NOT_OPENED`)이 적용됐는지 `campus-db-preflight`로 확인한다(Flyway `7`: ok).
+2. `mode=check`로 현재 개수를 남긴다. 조직 이름을 함께 바꾸면 러너의 `org-names.psql`을 먼저 고친다.
+3. `mode=reset`, `confirm=reset-campus-cycles-2026`으로 실행한다. apply와 같은 점검·백업·업로드 확인 뒤, 등록 SQL의 트랜잭션 안에서 `infra/scripts/sql/campus_cycle_reset.sql`이 원장·회차·제출 대상과 업로드에서 나온 모든 행(파싱·갭·소명·검토·조정·시나리오·알림·검색 문서·Agent 기록)을 비우고, 이어서 등록 SQL이 원장 5·회차 12(모두 미개시)·제출 대상 60을 다시 넣는다. 하나라도 실패하면 정리까지 모두 되돌아간다.
+4. 조직·계정·조직 배정·양식·코드표·갭 정책·감사 기록·모바일 세션은 남는다. S3 원본 객체는 지우지 않는다. 요약에서 원장 5, 회차 12, 제출 대상 60을 확인한다.
+
 ## 6. 롤백 리허설
 
 ```sh
