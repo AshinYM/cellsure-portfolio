@@ -198,6 +198,33 @@ class GatewayMaskingTest(unittest.TestCase):
         self.assertEqual(self.sent, [])
         self.assertEqual(json.loads(self.log.read_text())["error"], "mask_incomplete")
 
+    def embeddings(self, body):
+        async def forward_embeddings(upstream, payload):
+            self.sent.append((upstream.name, payload))
+            return 200, {"data": [{"embedding": [0.1]}], "usage": {"prompt_tokens": 3, "total_tokens": 3}}
+        g = gw.Gateway({"k": {"agent": "dept-agent", "rpm": 60}}, "REAL", EXTERNAL,
+                       forward_embeddings=forward_embeddings, masker=Pseudonymizer(TERMS))
+        return TestClient(gw.create_app(g)).post("/v1/embeddings", json=body, headers={"Authorization": "Bearer k"})
+
+    def test_실데이터_임베딩_입력은_가린_뒤_보내고_벡터는_그대로_돌려준다(self):
+        r = self.embeddings({"model": "ax-embedding", "input": "조직B 실적을 김가명이 소명"})
+        listed = self.embeddings({"model": "ax-embedding", "input": ["조직B 보수", "김가명 확인"]})
+
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.sent[0][1]["input"], "ORG_001 실적을 PERSON_001이 소명")
+        self.assertEqual(r.json()["data"], [{"embedding": [0.1]}])
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(self.sent[1][1]["input"], ["ORG_001 보수", "PERSON_001 확인"])
+        entry = json.loads(self.log.read_text().splitlines()[0])
+        self.assertEqual(entry["masked_terms"], 2)
+
+    def test_임베딩_요청에_가리지_못한_이름이_남으면_보내지_않는다(self):
+        r = self.embeddings({"model": "ax-embedding", "input": "설비 보수", "user": "조직B"})
+
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (500, "mask_incomplete"))
+        self.assertEqual(r.headers["x-should-retry"], "false")
+        self.assertEqual(self.sent, [])
+
     def test_가명_목록_없이_켜거나_가리지_않는_외부_허용은_시작하지_않는다(self):
         with mock.patch.dict(os.environ, {"AX_REAL_EXTERNAL": "masked",
                                           "AX_PSEUDONYM_TERMS": str(self.dir / "없음.json")}):
