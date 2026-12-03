@@ -231,16 +231,39 @@ function proposalFromRun(db: Db, run: AgentRun): S.AgentProposal | null {
   }
 }
 
-/** 질문에 "출처"가 있으면 분석 모듈(ai-data/analysis)처럼 [REF-nn] 표기와 근거 각주 목록이 붙은 답을 돌려준다(각주 표시 시험용). */
-const ASK_WITH_SOURCES = [
-  '지급수수료는 12억원입니다 [REF-01]. 광고선전비 집행은 당겨졌습니다 [REF-02].',
-  '',
-  '## 5. 근거 각주 원문 목록',
-  '- **[REF-01]** `doc-7` (2026-04, ORG-A · 지급수수료): 수수료율이 올랐습니다.',
-  '- **[REF-02]** `doc-9` (2026-04, ORG-A · 광고선전비): 집행 시점이 당겨졌습니다.',
-].join('\n')
+/** 회차에서 출처로 인용할 소명: 제출 대상의 최신 버전에 달린 첫 소명(경영기획 회차 소명 목록과 같은 기준). */
+export function citedReason(db: Db, cycleId: string): S.Reason | undefined {
+  const latest = new Set(db.targets.filter((t) => t.collection_cycle_id === cycleId)
+    .map((t) => db.versions.filter((v) => v.cycle_target_id === t.cycle_target_id).at(-1)?.document_version_id))
+  return db.reasons.find((r) => latest.has(r.document_version_id))
+}
 
-const replyFor = (run: AgentRun): string => (run.agent_run_kind === 'ASK' && run.agent_run_message?.includes('출처') ? ASK_WITH_SOURCES : REPLY[run.agent_run_kind])
+/**
+ * 질문에 "출처"가 있으면 분석 QnA(ai-data/analysis qna/service.py, #715)의 출처 형식으로 답한다(각주·파일명 표시 시험용).
+ * 원장 수치 [DATA-nn] 줄, 길이 상한 생략 줄 `[DATA] 외 M건`, 소명 인용 [REF-nn] 줄(끝에 근거 ID) 순이다. 승인본은 라벨이 없다.
+ */
+export function askWithSources(db: Db, cycleId: string): string {
+  const reason = citedReason(db, cycleId)
+  const docId = (account: string) => (reason ? ` · 근거 ID reason-${reason.gap_reason_id}-${account}` : '')
+  return [
+    '지급수수료는 12억원입니다 [REF-01]. 광고선전비 집행은 당겨졌습니다 [REF-02].',
+    '',
+    '출처',
+    '[DATA-01] ORG-A · 2026-04 · 지급수수료(5100)',
+    '[DATA-02] [미승인] ORG-A · 2026-04 · 광고선전비(5200)',
+    '[DATA] 외 3건',
+    `[REF-01] ORG-A · 2026-04 · 지급수수료(5100) — "수수료율이 올랐습니다."${docId('지급수수료')}`,
+    `[REF-02] ORG-A · 2026-04 · 광고선전비(5200) — "집행 시점이 당겨졌습니다."${docId('광고선전비')}`,
+  ].join('\n')
+}
+
+/** 회차 없이 물으면 AX처럼 열린 회차 중 가장 늦은 회차로 답한다. */
+const latestOpenCycleId = (db: Db): string => [...db.cycles].filter((c) => c.collection_cycle_status === CYCLE_STATUS.OPEN)
+  .sort((a, b) => a.collection_cycle_collection_month.localeCompare(b.collection_cycle_collection_month)).at(-1)?.collection_cycle_id ?? ''
+
+const replyFor = (db: Db, run: AgentRun): string => (run.agent_run_kind === 'ASK' && run.agent_run_message?.includes('출처')
+  ? askWithSources(db, run.collection_cycle_id ?? latestOpenCycleId(db))
+  : REPLY[run.agent_run_kind])
 
 /** 조회할 때마다 한 단계씩 진행한다: 대기 → 작성 중 → 끝. 메시지에 "실패"가 있으면 실패로 끝난다(오류 화면 시험용). */
 function advance(db: Db, run: AgentRun): AgentRun {
@@ -253,7 +276,7 @@ function advance(db: Db, run: AgentRun): AgentRun {
   } else {
     const proposal = proposalFromRun(db, run)
     if (proposal) db.agentProposals = [...db.agentProposals, proposal]
-    next = { ...run, agent_run_status: 'SUCCEEDED', agent_run_reply_text: replyFor(run), agent_proposal_ids: proposal ? [proposal.agent_proposal_id] : [], agent_run_finished_at: now() }
+    next = { ...run, agent_run_status: 'SUCCEEDED', agent_run_reply_text: replyFor(db, run), agent_proposal_ids: proposal ? [proposal.agent_proposal_id] : [], agent_run_finished_at: now() }
   }
   next = { ...next, agent_run_row_version: run.agent_run_row_version + 1 }
   db.agentRuns = db.agentRuns.map((r) => (r.agent_run_id === run.agent_run_id ? next : r))

@@ -22,6 +22,8 @@ import com.g1_3.cellsure.domain.user.controller.UserController;
 import com.g1_3.cellsure.domain.user.dto.IdentityResponse;
 import com.g1_3.cellsure.domain.user.dto.MembershipResponse;
 import com.g1_3.cellsure.domain.user.dto.OrganizationResponse;
+import com.g1_3.cellsure.domain.user.dto.PrimaryReplacementRequest;
+import com.g1_3.cellsure.domain.user.dto.PrimaryReplacementResponse;
 import com.g1_3.cellsure.domain.user.dto.UserAssignmentRequest;
 import com.g1_3.cellsure.domain.user.dto.UserAssignmentRequest.MembershipAssignment;
 import com.g1_3.cellsure.domain.user.dto.UserResponse;
@@ -116,6 +118,27 @@ class UserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.user.app_user_id").value("7"));
         verify(userAssignmentService).assign(1L, 7L, expected);
+    }
+
+    @Test
+    void 책임_정_교체_요청을_읽어_넘기고_두_사람을_돌려준다() throws Exception {
+        PrimaryReplacementRequest expected =
+                new PrimaryReplacementRequest(7L, 3, 5L, 2, PrimaryReplacementRequest.PreviousPrimaryAfter.BACKUP);
+        given(userAssignmentService.replacePrimary(1L, 2L, expected))
+                .willReturn(new PrimaryReplacementResponse(IDENTITY, null));
+
+        mockMvc.perform(put("/api/v1/organizations/2/primary").with(csrf())
+                        .header("X-User-Id", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"app_user_id":"7","app_user_row_version":3,"current_primary_app_user_id":"5",
+                                 "current_primary_organization_member_row_version":2,
+                                 "current_primary_after":"BACKUP"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.primary.user.app_user_id").value("7"))
+                .andExpect(jsonPath("$.data.previous_primary").isEmpty());
+        verify(userAssignmentService).replacePrimary(1L, 2L, expected);
     }
 
     @Test

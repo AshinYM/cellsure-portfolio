@@ -1,6 +1,6 @@
 -- 캠퍼스(공유 개발·시연) 환경 최초 등록(CELL-142, 세부 WBS 4.4). 로컬 개발 시드 dev_seed.sql과 별개다.
 -- 조직 5곳, 첨부1·2·3 확정 양식 개정, 조직별 첨부1 원장(2026), 첫 갭 기준(SYN-01, 합성 검증용),
--- 2026-01~12 회차(2026-09만 OPEN)와 제출 대상을 넣는다. 사용자 계정·역할 배정은 넣지 않는다.
+-- 2026-01~12 회차(모두 미개시 NOT_OPENED)와 제출 대상을 넣는다. 사용자 계정·역할 배정은 넣지 않는다.
 -- Flyway 경로 밖에 두어 앱이 자동으로 적용하지 않는다.
 --
 -- 실행(be/cellsure에서, 마이그레이션을 마친 DB):
@@ -137,14 +137,14 @@ JOIN templates t ON t.template_key = 'ATTACHMENT_1'
 ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 
 -- 회차 월 = 그 달까지 실적이 채워진 파일을 받는 회차. 마감은 다음 달 10일 18:00(KST).
--- 마감된 회차에는 마감 시각이 있어야 한다(V4 collection_cycles_closed_check). 등록 때 닫는 달은 등록 시각으로 둔다.
+-- 12/3 결정: 1월부터 시연한다. 모두 미개시로 넣고, 1월은 모든 원장의 계획 기준선 승인 때,
+-- 다음 달은 앞 달 마감 때 앱이 연다(미개시·마감 회차에는 업로드 불가). 이미 있는 회차는 건드리지 않는다.
 INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
                                collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at)
 SELECT 2026, m::date,
        (SELECT gap_policy_id FROM gap_policies ORDER BY gap_policy_revision_no DESC LIMIT 1),
        (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul',
-       CASE WHEN m::date = DATE '2026-09-01' THEN 'OPEN' ELSE 'CLOSED' END,
-       CASE WHEN m::date = DATE '2026-09-01' THEN NULL ELSE now() END
+       'NOT_OPENED', NULL
 FROM generate_series(TIMESTAMP '2026-01-01', TIMESTAMP '2026-12-01', INTERVAL '1 month') AS m
 ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) DO NOTHING;
 
@@ -208,4 +208,5 @@ UNION ALL SELECT 'ledgers(2026)', count(*) FROM ledgers WHERE ledger_planning_ye
 UNION ALL SELECT 'gap_policies', count(*) FROM gap_policies
 UNION ALL SELECT 'collection_cycles(2026)', count(*) FROM collection_cycles WHERE collection_cycle_planning_year = 2026
 UNION ALL SELECT 'collection_cycles(OPEN)', count(*) FROM collection_cycles WHERE collection_cycle_status = 'OPEN'
+UNION ALL SELECT 'collection_cycles(NOT_OPENED)', count(*) FROM collection_cycles WHERE collection_cycle_status = 'NOT_OPENED'
 UNION ALL SELECT 'cycle_targets', count(*) FROM cycle_targets;
