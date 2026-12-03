@@ -147,7 +147,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-SY-03 | GET | `/versions/{document_version_id}/source` | 권한 내 원본 파일 열람 | FN-SY-03 | FR-M8-05 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | Infra(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감(마감 회차 쓰기 차단) | - | - | 고도화 | 경영기획 사람 로그인만. 서비스 키 403 | BE | 11/27 PM 승인(PingPong 계약 B). 부록 7.8 |
 | API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개 | - | - | 고도화 | 같음 | BE | 11/27 PM 승인(PingPong 계약 B). 부록 7.8 |
-| API-SY-07 | POST | `/planning-years` | 계획연도 개설(원장·미개시 회차·제출 대상) | - | FR-M2-02 | 고도화 | 경영기획 사람 로그인만. 서비스 키 403 | BE | 12/3 PM(위임) 결정, Infra 제안. 부록 7.8 |
+| API-SY-07 | POST | `/planning-years` | 계획연도 개설(원장·미개시 회차·제출 대상) | FN-VE-01, FN-SY-04 | FR-M2-02 | 고도화 | 경영기획 사람 로그인만. 서비스 키 403 | BE | 제출 현황(UI-09). 12/3 PM(위임) 결정, Infra 제안. 부록 7.8 |
 | API-SY-04 | GET | `/versions/{document_version_id}/review-history` | 버전 판단 이력·당시 소명 참조 | FN-SY-04 | FR-M3-16, FR-M8-06 | MVP-1 | 조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20). | BE2(안) | 확정·일부 미결(기능); 전송 계약 초안 |
 | API-QA-01 | GET | `/validation-results` | 인식률과 평가 지표 조회 | FN-QA-02 | FR-M7-04, FR-M7-05, FR-M7-06 | MVP-1 (MLflow 기록은 MVP 통합 이후) | 경영기획만 열람(D-20, CELL-139). 로그인한 조직 담당자와 미지정 계정은 403(FORBIDDEN)으로 응답한다 | AI/Data 결과 관리 · BE 조회 | MVP 파일 조회·열람 범위 확정 |
 | API-AX-01 | POST | `/agent-proposals` | Agent 제안 생성 | - | FR-M6-05 | 고도화 | 서비스 대리 인증 | BE2 | CELL-200 시제품 |
@@ -4469,7 +4469,7 @@ FN-UP-03은 폐기 번호. FN-UP-02의 작성·확인·저장은 사람이 설�
 | UI-15 | API-AUTH-06, API-GP-02, API-GP-03, API-NT-02, API-NT-03, API-SY-01 |
 | UI-16 | API-AX-01~11(고도화, 부록 7.1·7.8) |
 | UI-17 | API-NT-06·07 |
-| UI-18 | API-GP-07, API-AX-07·09 (API-GP-08·09 실데이터 연결 대기) |
+| UI-18 | API-GP-07·08, API-AX-07·09 (API-GP-09 화면 연결 대기) |
 | API-NT-06 | GET `/api/v1/notifications/inbox`. 선택 `unread_only`(boolean, 기본 false) | HTTP 200. 발송 예정 시각이 도래한 알림을 예정 시각·ID 내림차순으로 반환한다. 페이지를 나누지 않으며 `meta.next_cursor`는 null이다. |
 | API-NT-07 | POST `/api/v1/notifications/inbox/read`. 본문 `organization_id`(필수 bigint 문자열) | HTTP 200. 해당 조직의 본인 미읽음 알림에 읽은 시각을 기록하고 `data.read_count`(integer)를 반환한다. 대상이 없거나 모두 읽었으면 0, 조직 ID가 없으면 400 INVALID_REQUEST다. |
 
@@ -4580,7 +4580,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 - 요청은 `GET /api/v1/explanation-audits?collection_cycle_id=<회차 ID>`(소명 검증 R′)와 `GET /api/v1/monthly-causes?collection_cycle_id=<회차 ID>`(변동 원인)이다. 세션 인증과 경영기획 역할(`PLANNER`)을 확인한다. 조회 전용이다.
 - BE는 계산하지 않는다. API-GP-07과 같이 분석 서비스 입구(`POST /explanation-audits`, `POST /monthly-causes`)에 `{"user_id", "cycle_id", "year_month"}`(모두 문자열, `year_month`는 회차 수집 월 `yyyy-MM`)를 보내고, 받은 JSON 객체를 그대로 `data`로 돌려준다. 응답 필드는 분석 쪽 계약(`explanation_audits.py`의 ExplanationAuditReport, `monthly_causes.py`의 MonthlyCauseReport)을 따른다. GP-08의 결과는 검증 월, 전체·결함·재분류 건수, 정합성 상태별 건수, 포함한 승인 상태, 제외 사유별 건수(`excluded_counts`), 검증 항목을 포함한다. 금액은 천원 정수다.
 - 분석 서비스는 요청 본문의 사용자 권한으로 기존 CellSure 조회 API를 다시 읽는다(연간 인사이트와 같은 서비스 키 방식).
-- GP-08의 별도 분석 HTTP 진입점은 `explanation_audit_service.py`에 구현됐다(#664·680·681). 기본은 로컬 8088이며, 추적 캠퍼스 설정에 GP-08·09 URL이 없고 UI-18은 해당 탭에서 합성 사례를 사용한다. GP-09 분석 HTTP 진입점과 두 탭의 실제 연결은 후속이다.
+- 분석 서비스(기본 포트 8088)의 `POST /explanation-audits`(#664·680·681)와 `POST /monthly-causes`(#741·742) 진입점은 `main`에 반영됐다. [캠퍼스 kustomization](../../../infra/k8s/product/production/kustomization.yaml)은 BE에 `CELLSURE_INSIGHTS_EXPLANATION_AUDIT_URL`과 `CELLSURE_INSIGHTS_MONTHLY_CAUSES_URL`을 설정한다. UI-18의 소명 검증 탭은 GP-08을 호출하고 합성 예시도 제공한다. 월간 리포트의 GP-09 화면 연결과 캠퍼스 배포본의 연결 확인은 후속이다.
 - 분석에서 LLM을 부르면 오래 걸릴 수 있다. BE 읽기 제한은 기본 90초(`CELLSURE_INSIGHTS_LLM_READ_TIMEOUT`)이고, 캠퍼스 인그레스의 기본 대기 시간(60초)도 함께 늘려야 끊기지 않는다.
 
 권한 오류는 `401 UNAUTHENTICATED` 또는 `403 FORBIDDEN`이다. 누락·형식 오류는 `400 INVALID_REQUEST`, 등록되지 않은 회차는 `404 NOT_FOUND`(분석 쪽 404도 404)다. 분석 서비스 주소가 설정되지 않았거나, 접속 실패·시간 초과·객체가 아닌 응답이면 각각 `503 EXPLANATION_AUDIT_UNAVAILABLE`, `503 MONTHLY_CAUSES_UNAVAILABLE`이다.
@@ -4649,7 +4649,7 @@ PingPong Agent를 12/4 캠퍼스 EKS에 실사용 수준으로 배포하기 위�
 | --- | --- | --- | --- | --- |
 | API-SY-05 | POST | `/cycles/{collection_cycle_id}/close` | 회차 마감. 본문 `collection_cycle_row_version`·`reason`(1~500자). 이미 마감·row_version 불일치 409. 12/3: 미개시 회차, 승인되지 않은 제출 대상이 있거나 앞선 달 회차가 열려 있으면 409. 마감하면 같은 트랜잭션에서 다음 달 회차가 미개시면 OPEN으로 바꾸고, 없으면 만든다(최신 갭 기준, 다음 달 10일 18:00 KST 마감). 그해 첨부1 원장 제출 대상을 만들고 `CYCLE_OPENED`를 감사에 남긴다. 12월이거나 다음 달이 이미 열렸거나 마감됐으면 건드리지 않는다 | 경영기획 사람 로그인만. 서비스 키 403 |
 | API-SY-06 | POST | `/cycles/{collection_cycle_id}/reopen` | 회차 재개. 마감 시각·마감자를 비움. 12/3: 마감 회차가 아니면(열림·미개시) 409 "마감된 회차만 다시 열 수 있습니다.", 같은 연도 뒤 달에 마감 회차가 있으면 409(가장 최근 마감 회차만 수동 재개, PM 확정. 지난 달은 API-RV-04 철회로 연다) | 같음 |
-| API-SY-07 | POST | `/planning-years` | 계획연도 개설. 본문 `planning_year`(2000~2100). 활성 TEAM 조직마다 첨부1 원장(`<조직명> 첨부1 <연도>`), 1~12월 미개시 회차(최신 갭 기준, 다음 달 10일 18:00 KST 마감), 마감되지 않은 회차 × 원장 제출 대상을 만든다. 이미 있는 것은 두고 빠진 것만 채운다(SQL로 넣은 연도 포함). 새로 만들 것이 없으면 409 "이미 개설된 계획연도입니다.", 갭 기준·첨부1 양식이 없으면 409. 응답 `planning_year`·`ledgers_created`·`cycles_created`·`cycle_targets_created`. 감사 `PLANNING_YEAR_OPENED`(target `PLANNING_YEAR`). 개설 뒤에는 1월 기준선 전체 승인 → 1월 오픈 → 마감 → 다음 달 규칙을 따른다 | 경영기획 사람 로그인만. 서비스 키 403 |
+| API-SY-07 | POST | `/planning-years` | 계획연도 개설. 본문 `planning_year`(2000~2100). 활성 TEAM 조직마다 첨부1 원장(`<조직명> 첨부1 <연도>`), 1~12월 미개시 회차(최신 갭 기준, 다음 달 10일 18:00 KST 마감), 마감되지 않은 회차 × 원장 제출 대상을 만든다. 이미 있는 것은 두고 빠진 것만 채운다(SQL로 넣은 연도 포함). 새로 만들 것이 없으면 409 "이미 개설된 계획연도입니다.", 갭 기준·첨부1 양식이 없으면 409. 응답 `planning_year`·`ledgers_created`·`cycles_created`·`cycle_targets_created`. 감사 `PLANNING_YEAR_OPENED`(target `PLANNING_YEAR`). 제출 현황(UI-09)에서 호출한다. 개설 뒤에는 해당 연도 첨부1 원장의 계획 기준선 전체 승인 → 1월 오픈 → 마감 → 다음 달 규칙을 따른다 | 경영기획 사람 로그인만. 서비스 키 403 |
 | API-AX-07 | POST | `/agent-runs` | 실행 요청 만들기(201, PENDING) | 사람 로그인만 |
 | API-AX-08 | GET | `/agent-runs?status=&cursor=&page_size=` | 내 요청 목록(최신 순) | 사람 로그인만 |
 | API-AX-09 | GET | `/agent-runs/{agent_run_id}` | 상태·결과(FE 2초 간격). 남의 것은 404 | 요청자 본인만 |
