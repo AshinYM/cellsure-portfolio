@@ -535,3 +535,13 @@
 - 해결방법 제안: ① FE를 먼저 배포하도록 순서를 맞춘다 ② 분석 쪽에서 `[DATA-nn]` 줄을 위, `[REF-nn]` 줄을 맨 끝에 둔다. ②는 배포 순서에 기대지 않고 분석 폴더 안에서 끝나므로 ②를 택한다
 - 실제 해결방법: `_render_answer`의 출처 줄 순서를 DATA → REF로 바꿨다. 줄 형식은 그대로다
 - 검증 결과: 시험 1건(REF·DATA가 함께 있으면 REF 줄이 맨 끝)을 수정 전 코드에서 실패 확인 후 통과. `origin/frontend`의 `footnotes.ts` 로직을 그대로 node로 돌려 이전 순서는 읽은 출처 0건, 새 순서는 `REF-01` 1건임을 확인했다. 분석 `tests` 1,822 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 긴 QnA 답이 AX 8,000자 상한에서 잘려 출처 줄이 깨질 수 있음
+- 관련 ID: CELL-191, #715 Infra 리뷰
+- 발생 현상: AX는 답을 8,000자에서 자른다(a2a `run_executors.MAX_REPLY_CHARS`). 원장 수치만 답하는 경우(fallback)는 수치 1개마다 본문 1줄, 조직·계정·월마다 `[DATA-nn]` 1줄을 만들고 줄 수 상한이 없어, 계정이 약 50개를 넘으면 뒤가 잘린다. 출처 목록은 `[REF-nn]`이 맨 끝이라 소명 출처부터 잘리고, 마지막 줄이 깨진 채 남는다
+- 대상: `ai-data/analysis/qna/service.py`(`_render_answer`, `_join_answer`, `_trim_tail`, `_data_block`, `_cut_at_line`)
+- 목적: 답이 길어도 AX에서 잘리지 않게 분석 쪽에서 먼저 줄이고, 소명 출처(REF)와 마지막 줄을 지킨다
+- 원래 의도한 결과: 상한 안의 답은 그대로 두고, 넘으면 DATA 앞 10줄 + `[DATA-11] 외 원장 수치 M건`, 그래도 넘으면 본문 뒤 줄을 `외 수치 K건은 답 길이 제한으로 생략` 한 줄로 줄인다. REF 줄은 끝까지 남긴다
+- 해결방법 제안: ① `[DATA]` 줄 수 상한만 둔다 ② 전체 답 길이를 보고 DATA → 본문 → DATA → REF 순으로 줄인다. fallback은 본문 줄이 DATA 줄보다 많고 길어 ①만으로는 잘림이 남으므로 ②를 택한다(Infra·AI/Data 구두 합의)
+- 실제 해결방법: `REPLY_CHAR_BUDGET = 7,500`(8,000에서 "※ 점검" 문구 여유)과 `DATA_LINES_WHEN_LONG = 10`을 두고 ②를 구현했다. 안내 줄도 `[DATA-nn]`·`[REF-nn]` 꼴이라 FE 각주 파서가 출처로 읽는다. 마지막으로 요약만으로 넘치면 줄 단위로 끊는다. 줄 형식과 상한 안 답은 바뀌지 않는다
+- 검증 결과: 시험 4건(긴 fallback은 상한 안·REF 3줄 모두 맨 끝, DATA만 길면 본문 유지, 상한 안이면 줄이지 않음, 요약만 넘치면 줄 단위로 끊음) 중 3건을 수정 전 코드에서 실패 확인 후 통과(상한 안 시험은 회귀 방지용). 본문 360줄·DATA 120줄·REF 3줄 답을 `origin/frontend` `footnotes.ts` 로직으로 읽어 현재 FE는 REF 3건, DATA 표기를 더한 FE는 DATA 11건·REF 3건을 읽음을 확인했다. 분석 `tests` 1,826 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다

@@ -350,3 +350,65 @@ def test_render_reply_text_puts_ref_lines_last_so_older_fe_parser_keeps_them() -
         "출처\n[DATA-01] 1사업부 · 2026-09 · 판촉비(5200)\n"
         "[REF-01] 1사업부 · 2026-09 · 판촉비(5200) · 근거 ID reason-41-판촉비"
     )
+
+
+def _long_answer(*, summary: str = "요약입니다.", findings: int = 0, data: int = 0, refs: int = 2) -> FinalQnAResponse:
+    return FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary=summary,
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=tuple(
+                FindingItem(category=FindingCategory.VARIANCE_DRIVER, text=f"이동통신사업부 계정{i:03d}(2026-09): +12.34억원", citation_ids=())
+                for i in range(findings)
+            ),
+            citations=tuple(
+                _sample_citation(ref_alias=f"REF-{i:02d}", doc_id=f"reason-{i}-판촉비", excerpt="추석 프로모션 집행 확대")
+                for i in range(1, refs + 1)
+            ),
+            data_sources=tuple(
+                DataSourceItem(org_name="이동통신사업부", account_code=f"{5000 + i}", account_name=f"계정{i:03d}",
+                               year_month="2026-09", approval_status=ApprovalStatus.APPROVED)
+                for i in range(data)
+            ),
+        ),
+    )
+
+
+def test_long_answer_keeps_reply_within_ax_limit_and_all_ref_lines() -> None:
+    """AX 8,000자 잘림 전에 답을 줄이되, REF 출처 줄은 모두 맨 끝에 온전히 남긴다."""
+    reply = render_reply_text(_long_answer(findings=360, data=120, refs=3))
+
+    assert len(reply) <= qna.service.REPLY_CHAR_BUDGET
+    assert reply.endswith("[REF-03] 1사업부 · 2026-09 · 판촉비(5200) — \"추석 프로모션 집행 확대\" · 근거 ID reason-3-판촉비")
+    assert all(f"[REF-{i:02d}]" in reply for i in (1, 2, 3))
+    assert "[DATA-10] " in reply and "[DATA-11] 외 원장 수치 110건" in reply and "[DATA-12]" not in reply
+    assert "답 길이 제한으로 생략했습니다" in reply
+
+
+def test_long_ledger_sources_are_capped_before_findings_are_cut() -> None:
+    """DATA 줄만 길면 앞 10줄 + '외 M건'으로 줄이고, 본문 줄은 그대로 둔다."""
+    reply = render_reply_text(_long_answer(findings=5, data=300))
+
+    assert len(reply) <= qna.service.REPLY_CHAR_BUDGET
+    assert "[DATA-11] 외 원장 수치 290건" in reply
+    assert "이동통신사업부 계정004(2026-09)" in reply
+    assert "생략했습니다" not in reply
+
+
+def test_short_answer_is_not_trimmed() -> None:
+    """길이 제한 안이면 DATA 줄을 줄이지 않는다."""
+    reply = render_reply_text(_long_answer(findings=3, data=12))
+
+    assert "[DATA-12] " in reply and "외 원장 수치" not in reply
+
+
+def test_oversized_summary_is_cut_at_a_line_boundary() -> None:
+    """요약만으로 넘쳐도 상한 안에서 줄 단위로 끊어 마지막 줄이 깨지지 않는다."""
+    summary = "\n".join(f"{i:04d} " + "가" * 80 for i in range(200))
+
+    reply = render_reply_text(_long_answer(summary=summary, refs=0))
+
+    assert len(reply) <= qna.service.REPLY_CHAR_BUDGET
+    assert reply.split("\n")[-1].endswith("가" * 80)
