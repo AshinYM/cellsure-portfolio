@@ -135,8 +135,6 @@ test('파일을 올리면 새 버전의 인식 결과로 넘어가고, 대체될
   expect(await screen.findByText(/검토 대기 중인/)).toBeTruthy()
   expect(screen.getByText(/소명 전 포함/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], 'ORG_A_회신_2.xlsx')] } })
-  fireEvent.click(screen.getByLabelText('직접 지정'))
-  select('실적 마감 월', '11')
   fireEvent.change(screen.getByLabelText('업로드 코멘트'), { target: { value: '재제출' } })
   fireEvent.click(screen.getByRole('button', { name: '업로드' }))
 
