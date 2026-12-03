@@ -78,6 +78,11 @@ public class SecurityConfig {
                         .hasRole(ServiceDelegationFilter.AGENT_RUN_ROLE)
                         .requestMatchers(HttpMethod.POST, ServiceDelegationFilter.AGENT_RUN_RESULT_PATH)
                         .hasRole(ServiceDelegationFilter.AGENT_RUN_ROLE)
+                        // 검색 문서 적재(RAG 12/4)도 실행 전용 서비스 키만. 사람 세션은 403
+                        .requestMatchers(HttpMethod.GET, ServiceDelegationFilter.SEARCH_INDEX_PENDING_PATH)
+                        .hasRole(ServiceDelegationFilter.AGENT_RUN_ROLE)
+                        .requestMatchers(HttpMethod.PUT, ServiceDelegationFilter.SEARCH_INDEX_SAVE_PATH)
+                        .hasRole(ServiceDelegationFilter.AGENT_RUN_ROLE)
                         // 확정 이벤트(CELL-200 Q4)는 서비스 키만. 사람은 자기 제안을 /agent-proposals로 본다.
                         .requestMatchers(ServiceDelegationFilter.EVENTS_PATH)
                         .hasRole(ServiceDelegationFilter.EVENTS_ROLE)
