@@ -45,3 +45,15 @@
 .page-trail-home { display: inline-flex; color: var(--color-text-secondary); }
 .page-trail-home:hover { color: var(--color-text-accent); }
 .page-head { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--spacing-5); }
+
+/* 엑셀 칸 무늬(12/3): 연두 바탕에 얇은 선, 넓은 칸(가로 120 × 세로 32, 엑셀 칸 비율). 카드는 흰 바탕이라 무늬는 카드 사이에만 보인다 */
+.astryx-app-shell .astryx-layout-content {
+  --cellsure-sheet-line: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  background-color: var(--cellsure-color-background-canvas);
+  background-image:
+    linear-gradient(to right, var(--cellsure-sheet-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--cellsure-sheet-line) 1px, transparent 1px);
+  background-size: 120px 32px;
+  background-attachment: local;
+}
+.astryx-layout-content .main { background: transparent; }
