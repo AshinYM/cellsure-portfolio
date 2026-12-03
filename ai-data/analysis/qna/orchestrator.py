@@ -414,13 +414,16 @@ def _record_duplicate_call(state: _OrchestratorState, tool_name: str) -> None:
 
 
 def _record_deferred_call(state: _OrchestratorState, tool_name: str) -> None:
-    # 안내 없이 상태만 남기면 모델이 같은 Tier-2를 반복해 최대 단계를 소진한다(12/4 소명 검색 끝단 확인)
+    # 안내 없이 상태만 남기면 모델이 같은 Tier-2를 반복해 최대 단계를 소진한다(12/4 소명 검색 시험에서 확인)
     state.deferred_count += 1
-    state.trace.append(json.dumps({
-        "status": ToolStatus.DEFERRED_DEPENDENCY.value, "tool": tool_name,
-        "message": f"수치 확정 전이라 실행하지 않았습니다. 먼저 Tier-1 도구({', '.join(sorted(TIER_1_TOOLS))})로 "
-        "조직·계정·연월 수치를 조회한 뒤 다시 호출하세요.",
-    }, ensure_ascii=False))
+    if state.saw_no_data:
+        message = "Tier-1 조회 결과 수치가 없어 실행하지 않았습니다. 같은 조회를 반복하지 말고 조건을 바꿔 다시 조회하거나 CLARIFY를 반환하세요."
+    else:
+        message = (f"수치 확정 전이라 실행하지 않았습니다. 먼저 Tier-1 도구({', '.join(sorted(TIER_1_TOOLS))})로 "
+                   "조직·연월 수치를 조회한 뒤 다시 호출하세요(계정은 선택).")
+    state.trace.append(json.dumps(
+        {"status": ToolStatus.DEFERRED_DEPENDENCY.value, "tool": tool_name, "message": message}, ensure_ascii=False,
+    ))
 
 
 def _record_tool_trace(state: _OrchestratorState, tool_name: str, res: ToolExecutionResult) -> None:

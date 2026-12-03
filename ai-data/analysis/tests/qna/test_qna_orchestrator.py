@@ -1163,6 +1163,30 @@ def test_invalid_arguments_message_in_trace_and_non_monetary_arg_summary() -> No
     assert res.tool_arg_summaries == ("get_pnl_version_data(org_ids=['ORG_01'],sheet_type='OPEX',year_month='202609')",)
 
 
+def test_deferred_after_tier1_no_data_does_not_ask_tier1_again() -> None:
+    """Tier-1이 수치 없음으로 끝난 뒤 막힌 Tier-2에는 'Tier-1 먼저' 대신 조건 변경·CLARIFY를 안내한다."""
+    prompts: list[str] = []
+
+    def _empty_tier1(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND)
+
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json='{"org_ids": ["ORG_01"], "year_month": "2026-09"}'),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues"),
+            AgentTurnDecision(
+                action="CLARIFY",
+                clarification=ClarificationPayload(missing_slots=(ClarificationSlot.YEAR_MONTH,), question="조회할 연월을 알려 주세요."),
+            ),
+        ],
+        captured_prompts=prompts,
+    )
+    res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": _empty_tier1, "search_explanations_and_issues": _empty_tier1})
+    trace = prompts[-1].split("[TRACE]")[1]
+    assert res.deferred_dependency_count == 1
+    assert "수치가 없어 실행하지 않았습니다" in trace and "먼저 Tier-1 도구(" not in trace
+
+
 def test_duplicate_tool_call_is_blocked_without_executing_handler() -> None:
     """정규화 후 같은 도구·같은 인자 재호출은 핸들러를 실행하지 않고 [TRACE]에 '중복 호출'을 남긴다."""
     calls = {"n": 0}
