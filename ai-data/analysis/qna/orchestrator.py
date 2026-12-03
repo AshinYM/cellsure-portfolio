@@ -1,4 +1,4 @@
-"""4.6.6(CELL-191) QnA 단일 Agent 오케스트레이터 & DEFERRED_DEPENDENCY 상태 머신 (`qna/orchestrator.py`, 담당 B).
+"""4.6.6(CELL-191) QnA 단일 Agent 오케스트레이터 & DEFERRED_DEPENDENCY 상태 머신 (`qna/orchestrator.py`).
 
 핵심 규칙(`AGENTS.md` 2·4장, `06_4.6.6_qna_orchestration_verifier.md` §1~§2):
 - 모든 LLM 호출은 공용 `LLMClient.call_structured` 단일 진입점으로만 나간다(하드 캡·비용 상한·Mock DI 준수).
@@ -76,7 +76,7 @@ _STATUS_SEVERITY: dict[ApprovalStatus, int] = {
     ApprovalStatus.REJECTED: 2,
 }
 
-# 담당 A(tools.py)와 합의한 도구별 인자 스펙(tool_args_json 키 가이드, 미승인 정책은 ctx 전용)
+# qna/tools.py와 합의한 도구별 인자 스펙(tool_args_json 키 가이드, 미승인 정책은 ctx 전용)
 TOOL_ARG_SPECS: dict[str, dict[str, object]] = {
     "analyze_trend_and_baseline": {
         "tier": "TIER_1",

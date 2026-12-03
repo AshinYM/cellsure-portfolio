@@ -1,4 +1,4 @@
-"""4.6.6(CELL-191) QnA 오케스트레이터용 비금액 대응표(카탈로그) 빌더 (`qna/catalog.py`, 담당 B).
+"""4.6.6(CELL-191) QnA 오케스트레이터용 비금액 대응표(카탈로그) 빌더 (`qna/catalog.py`).
 
 - 조직 ID↔이름(`org_names`)은 `ctx.allowed_org_ids`에 속한 권한 조직만 노출한다.
 - 계정 코드↔이름(`account_names`)은 `qna/tools.py`의 `account_names`와 동일한 기준(전체 손익 행 합집합)으로 생성한다.

@@ -1,4 +1,4 @@
-"""4.6.6(CELL-191) QnA 28문항 평가 하네스 결정론적 채점기 (`eval_qna_scorer.py`, 담당 B).
+"""4.6.6(CELL-191) QnA 28문항 평가 하네스 결정론적 채점기 (`eval_qna_scorer.py`).
 
 규칙(`AGENTS.md` 2~4장):
 - 금액은 천원(`int`), 비율·지표는 `Decimal`만 사용한다(`float` 계산 금지).
