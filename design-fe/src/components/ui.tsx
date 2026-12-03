@@ -10,7 +10,7 @@ import { accountPolarity, deltaSentiment, formatDelta, type DeltaPolarity } from
 
 interface PageProps {
   title: string
-  /** 화면 목적을 한 문장으로 적는다(C-05). */
+  /** 기존 호출 호환용. 화면 설명은 머리글에 표시하지 않는다. */
   purpose?: ReactNode
   /** 지금 보고 있는 대상(회차, 원장, 버전 상태 등) */
   context?: ReactNode
@@ -23,26 +23,29 @@ interface PageProps {
 // 처음 열 때는 포커스를 옮기지 않고, 화면을 옮겨 다닐 때만 제목으로 옮긴다.
 let hasNavigated = false
 
-/** 화면 틀. 머리글은 제목 → 목적 → 맥락 순으로 크기와 색이 내려간다(어느 묶음의 화면인지는 상단 바가 보인다). 화면이 바뀌면 제목으로 포커스를 옮겨 낭독기가 새 화면을 읽게 한다. */
-export function Page({ title, purpose, context, actions, fill, children }: PageProps) {
+/** 머리글은 아이콘·메뉴 이름만, 업무 맥락과 작업은 본문에 둔다. */
+export function Page({ title, context, actions, fill, children }: PageProps) {
   const heading = useRef<HTMLHeadingElement>(null)
-  const icon = navItemOf(useLocation().pathname)?.icon
+  const { pathname } = useLocation()
+  const nav = navItemOf(pathname)
+  const name = pathname === nav?.to ? nav.name : title
   useEffect(() => {
-    document.title = `${title} · CellSure`
+    document.title = `${name} · CellSure`
     if (hasNavigated) heading.current?.focus({ preventScroll: true })
     hasNavigated = true
-  }, [title])
+  }, [name])
   return (
     <div className={fill ? 'main fill' : 'main'}>
       <div className="page-head">
-        {icon && <span className="page-icon"><Icon name={icon} size={20} /></span>}
+        {nav && <span className="page-icon"><Icon name={nav.icon} size={20} /></span>}
         <div className="page-head-body">
-          <h1 ref={heading} tabIndex={-1}>{title}</h1>
-          {purpose && <p className="purpose">{purpose}</p>}
-          {context && <p className="context">{context}</p>}
+          <h1 ref={heading} tabIndex={-1}>{name}</h1>
         </div>
-        {actions && <div className="actions">{actions}</div>}
       </div>
+      {(context || actions) && <div className="page-toolbar">
+        {context && <p className="context">{context}</p>}
+        {actions && <div className="actions">{actions}</div>}
+      </div>}
       {children}
     </div>
   )

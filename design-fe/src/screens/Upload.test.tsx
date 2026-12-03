@@ -107,7 +107,7 @@ test('실적·추정 경계 월은 확정 실적 마지막 월과 이후 추정 
 
 test('업로드 스타일은 원장 라벨 폰트를 통일하고 원장 도움말 툴팁의 좌측 잘림을 방지한다', () => {
   const css = readFileSync(`${import.meta.dirname}/../styles/upload/layout.css`, 'utf8')
-  expect(css).toMatch(/\.field-head label,\s*\.field-head \.label\s*\{[^}]*font-size:\s*var\(--fs-1\);[^}]*font-weight:\s*600;/)
-  expect(css).toMatch(/\.upload-fieldset > legend\.label\s*\{[^}]*font-size:\s*var\(--fs-1\);[^}]*font-weight:\s*600;/)
+  expect(css).toMatch(/\.field-head label,\s*\.field-head \.label\s*\{[^}]*font-size:\s*var\(--cellsure-font-size-sm\);[^}]*font-weight:\s*var\(--font-weight-semibold\);/)
+  expect(css).toMatch(/\.upload-fieldset > legend\.label\s*\{[^}]*font-size:\s*var\(--cellsure-font-size-sm\);[^}]*font-weight:\s*var\(--font-weight-semibold\);/)
   expect(css).toMatch(/\.field-head \.term-bubble\s*\{[^}]*left:\s*0;[^}]*translate:\s*0 0;/)
 })

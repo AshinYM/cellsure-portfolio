@@ -67,11 +67,17 @@ function Review({ items }: { items: readonly AnnualCase[] }) {
   return (
     <>
       <div className="annual-cases" role="group" aria-label="검토할 계정">
-        {items.map(option => (
-          <button key={option.id} type="button" aria-pressed={option.id === item.id} onClick={() => setPicked(option.id)}>
-            <small>{option.label}</small>{' '}<b>{option.org} · {option.account}</b>
-          </button>
-        ))}
+        <Field label="조직">
+          {props => <select {...props} value={item.org} onChange={event => setPicked(items.find(option => option.org === event.target.value)?.id ?? item.id)}>
+            {[...new Set(items.map(option => option.org))].map(org => <option key={org} value={org}>{org}</option>)}
+          </select>}
+        </Field>
+        <Field label="계정">
+          {props => <select {...props} value={item.id} onChange={event => setPicked(event.target.value)}>
+            {items.filter(option => option.org === item.org).map(option => <option key={option.id} value={option.id}>{option.account}</option>)}
+          </select>}
+        </Field>
+        <small>{item.label}</small>
       </div>
       <Summary item={item} />
       <Trend item={item} />
