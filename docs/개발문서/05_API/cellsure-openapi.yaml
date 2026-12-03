@@ -9459,7 +9459,7 @@ components:
           x-erd: document_versions.document_version_upload_comment
         document_version_actual_through_month:
           type: integer
-          description: 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 월별 회신은 회차 월과 같아야 하며 다르면 422 UPLOAD_BLOCKED(D-18, 12/3)
+          description: 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 12/4부터 화면은 보내지 않는다(FR-M1-07, QA #14). 받으면 월별 회신은 회차 월과 같아야 하며 다르면 422 UPLOAD_BLOCKED(D-18, 12/3)
           x-erd: document_versions.document_version_actual_through_month
         cycle_target_id:
           type: string
