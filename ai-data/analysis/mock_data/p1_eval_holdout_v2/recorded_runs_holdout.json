@@ -1,0 +1,255 @@
+{
+  "created_at": "2026-12-03T07:19:12+00:00",
+  "eval_dir": "p1_eval_holdout_v2",
+  "plan": {
+    "input_count": 20,
+    "models": [
+      "gpt-5.4-mini"
+    ],
+    "repeat": 1,
+    "use_embeddings": true,
+    "expected_calls_per_run": 3,
+    "expected_calls_total": 3,
+    "requires_confirmation": false,
+    "max_tokens": 3000,
+    "prompt_sha256": "ae8e5e647110f38c4bf02e50a3147410a644e699f36cebafc735b8379944a7ee"
+  },
+  "path": "OpenAI 직접 호출(합성 세트), Gateway와 같은 max_completion_tokens 변환, 가명화 없음, 임베딩 text-embedding-3-large",
+  "runs": [
+    {
+      "model": "gpt-5.4-mini",
+      "use_embeddings": true,
+      "score": {
+        "passed": true,
+        "common_f1": 1.0,
+        "tp": 6,
+        "false_positives": 0,
+        "fn": 0,
+        "false_merges": 0,
+        "clustering_ari": 1.0,
+        "primary_tag_hits": 18,
+        "primary_tag_accuracy": 0.9,
+        "primary_tag_accuracy_g1_relaxed": 0.9,
+        "impact_nature_accuracy": 0.85,
+        "needs_followup_passed": true,
+        "needs_followup_detail": {
+          "true_hits": 2,
+          "true_total": 2,
+          "false_positives": 0
+        },
+        "diag_normalized_cause_leaks": 0,
+        "common_groups_doc_ids": [
+          [
+            "HL2_202611_ORG_DEV_OPEX_06",
+            "HL2_202611_ORG_SALES_OPEX_06",
+            "HL2_202611_ORG_SUP_OPEX_06"
+          ],
+          [
+            "HL2_202611_ORG_MKT_OPEX_01",
+            "HL2_202611_ORG_OPS_OPEX_01",
+            "HL2_202611_ORG_SALES_OPEX_02"
+          ]
+        ]
+      },
+      "score_tag_only_same_tags": {
+        "passed": false,
+        "common_f1": 0.6316,
+        "tp": 6,
+        "false_positives": 7,
+        "fn": 0,
+        "false_merges": 0,
+        "clustering_ari": 0.7673,
+        "primary_tag_hits": 18,
+        "primary_tag_accuracy": 0.9,
+        "primary_tag_accuracy_g1_relaxed": 0.9,
+        "impact_nature_accuracy": 0.85,
+        "needs_followup_passed": true,
+        "needs_followup_detail": {
+          "true_hits": 2,
+          "true_total": 2,
+          "false_positives": 0
+        },
+        "diag_normalized_cause_leaks": 0,
+        "common_groups_doc_ids": [
+          [
+            "HL2_202611_ORG_DEV_OPEX_03",
+            "HL2_202611_ORG_OPS_OPEX_03"
+          ],
+          [
+            "HL2_202611_ORG_DEV_OPEX_06",
+            "HL2_202611_ORG_SALES_OPEX_06",
+            "HL2_202611_ORG_SUP_OPEX_06"
+          ],
+          [
+            "HL2_202611_ORG_MKT_OPEX_01",
+            "HL2_202611_ORG_OPS_OPEX_01",
+            "HL2_202611_ORG_SALES_OPEX_02"
+          ],
+          [
+            "HL2_202611_ORG_MKT_OPEX_04",
+            "HL2_202611_ORG_SALES_OPEX_04"
+          ],
+          [
+            "HL2_202611_ORG_OPS_OPEX_07",
+            "HL2_202611_ORG_SALES_OPEX_07",
+            "HL2_202611_ORG_SUP_OPEX_03"
+          ]
+        ]
+      },
+      "primary_tag_misses": [
+        "HL2_202611_ORG_MKT_REV_01",
+        "HL2_202611_ORG_SUP_OPEX_03"
+      ],
+      "tags": {
+        "HL2_202611_ORG_DEV_OPEX_06": [
+          "OVERHEAD_ADMIN",
+          "RECURRING",
+          false
+        ],
+        "HL2_202611_ORG_SALES_OPEX_06": [
+          "OVERHEAD_ADMIN",
+          "RECURRING",
+          false
+        ],
+        "HL2_202611_ORG_SUP_OPEX_06": [
+          "OVERHEAD_ADMIN",
+          "RECURRING",
+          false
+        ],
+        "HL2_202611_ORG_MKT_OPEX_01": [
+          "PROMOTION_MKT",
+          "ONE_OFF",
+          false
+        ],
+        "HL2_202611_ORG_SALES_OPEX_02": [
+          "PROMOTION_MKT",
+          "TIMING",
+          false
+        ],
+        "HL2_202611_ORG_OPS_OPEX_01": [
+          "PROMOTION_MKT",
+          "ONE_OFF",
+          false
+        ],
+        "HL2_202611_ORG_OPS_OPEX_07": [
+          "ONE_OFF_ACCOUNTING",
+          "ONE_OFF",
+          false
+        ],
+        "HL2_202611_ORG_SALES_OPEX_07": [
+          "ONE_OFF_ACCOUNTING",
+          "ONE_OFF",
+          false
+        ],
+        "HL2_202611_ORG_SUP_OPEX_03": [
+          "ONE_OFF_ACCOUNTING",
+          "ONE_OFF",
+          false
+        ],
+        "HL2_202611_ORG_OPS_OPEX_03": [
+          "HEADCOUNT_LABOR",
+          "RECURRING",
+          false
+        ],
+        "HL2_202611_ORG_MKT_OPEX_04": [
+          "OUTSOURCING_FEE",
+          "ONE_OFF",
+          false
+        ],
+        "HL2_202611_ORG_SALES_OPEX_04": [
+          "OUTSOURCING_FEE",
+          "RECURRING",
+          false
+        ],
+        "HL2_202611_ORG_OPS_OPEX_06": [
+          "OTHER",
+          "UNKNOWN",
+          true
+        ],
+        "HL2_202611_ORG_MKT_REV_01": [
+          "SALES_PERFORMANCE",
+          "UNKNOWN",
+          true
+        ],
+        "HL2_202611_ORG_DEV_OPEX_05": [
+          "IT_INFRA_COST",
+          "RECURRING",
+          false
+        ],
+        "HL2_202611_ORG_DEV_OPEX_07": [
+          "PLAN_ASSUMPTION",
+          "UNKNOWN",
+          false
+        ],
+        "HL2_202611_ORG_DEV_OPEX_04": [
+          "TIMING_DEFER",
+          "TIMING",
+          false
+        ],
+        "HL2_202611_ORG_DEV_OPEX_03": [
+          "HEADCOUNT_LABOR",
+          "RECURRING",
+          false
+        ],
+        "HL2_202611_ORG_SALES_REV_01": [
+          "SALES_PERFORMANCE",
+          "RECURRING",
+          false
+        ],
+        "HL2_202611_ORG_OPS_REV_01": [
+          "SEASONAL_CALENDAR",
+          "RECURRING",
+          false
+        ]
+      },
+      "calls": [
+        {
+          "seconds": 6.37,
+          "prompt_tokens": 1830,
+          "completion_tokens": 1066,
+          "reasoning_tokens": 0,
+          "finish_reason": "stop"
+        },
+        {
+          "seconds": 6.25,
+          "prompt_tokens": 1817,
+          "completion_tokens": 1099,
+          "reasoning_tokens": 0,
+          "finish_reason": "stop"
+        }
+      ],
+      "embedding_tokens": 500,
+      "timing": {
+        "max_call_seconds": 6.37,
+        "run_seconds": 12.62,
+        "monthly_worst_case_seconds": 19.11,
+        "within_be_timeout": true,
+        "max_completion_tokens_used": 1099,
+        "max_reasoning_tokens": 0,
+        "truncated_calls": 0
+      },
+      "estimated_cost_usd": "0.012543"
+    }
+  ],
+  "pre_registration": {
+    "model": "gpt-5.4-mini",
+    "embedding_model": "text-embedding-3-large",
+    "max_tokens": 3000,
+    "prompt_sha256": "ae8e5e647110f38c4bf02e50a3147410a644e699f36cebafc735b8379944a7ee",
+    "distance_threshold": 0.45,
+    "mean_center": false,
+    "pass_criteria": "공통 F1 >= 0.90, 오탐(FP) == 0, 오병합 == 0",
+    "failure_policy": "불합격이면 운영 임베딩 스위치를 켜지 않고, 이 세트는 소진된 것으로 본다. 불합격 원인은 태깅 실패(정답 그룹 문서의 태그 오류, primary_tag_misses)인지 묶기 실패(태그는 맞는데 오탐·오병합, common_groups_doc_ids)인지 구분해 결과 PR에 적는다",
+    "error_policy": "API 오류로 채점 전에 멈춘 실행은 결과 파일을 쓰지 않으며 소진으로 보지 않는다(원인 확인 후 재실행)",
+    "files_sha256": {
+      "monthly_pnl.json": "6cf5b033b0bee3ce2a416abc5dd23ab431369dd557158c4662de76c7af982044",
+      "explanations.json": "f2f669f30854500755ac5404159dafb879662398ecfb5ddbe20075ca79a438c9",
+      "expected.json": "e6846a9b829dfb16a8f59d51dba1069bb352fb812cce22591b4b21270e0f7b2c",
+      "expected_groups.json": "195cee2c6b0c37aed29133abd4a4698b7b77c0205a59cfb9a663b68f782a9e68"
+    }
+  },
+  "git": {
+    "commit": "d8ab9981b49601d671ef2144f0be1789469c3e64",
+    "analysis_dirty": false
+  }
+}
