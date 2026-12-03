@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,7 +35,8 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * Ping 수신자·리마인드 설정·변경 이력 조회(API-NT-02, FR-M3-04).
  * - memberships: 회차 대상 원장 조직들의 배정(책임 정·부, Ping 수신 여부)
  * - policy: 회차 정책. 리마인드 일수는 gap_policy_ping_rules에 있다
- * - audit_events: 그 배정 사용자들의 배정 변경 기록(Ping 수신 여부는 API-AUTH-05로 바뀐다)
+ * - audit_events: 그 배정 사용자들의 배정 변경 기록(Ping 수신 여부는 API-AUTH-05로 바뀐다)과
+ *   갭 기준·Ping 설정 저장 기록(회차와 관계없이 전부, UI-15 (D) 변경 이력, QA #9)
  */
 @Service
 public class PingSettingsService {
@@ -45,6 +47,9 @@ public class PingSettingsService {
     /** 감사 사건 코드는 확정 enum 아님 TBD(D-04) */
     static final String AUDIT_PING_SETTINGS_UPDATED = "PING_SETTINGS_UPDATED";
     static final String AUDIT_CYCLE_TARGET_TYPE = "COLLECTION_CYCLE";
+    /** 설정 화면 변경 이력에 함께 보일 저장 기록. Ping 저장도 Ping 규칙 개정이라 GAP_POLICY_REVISED가 같이 남는다 */
+    static final List<String> SETTINGS_AUDIT_ACTIONS = List.of(GapPolicyService.AUDIT_REVISED,
+            AUDIT_PING_SETTINGS_UPDATED);
 
     private final UserQueryService userQueryService;
     private final GapContextQueryRepository gapContextQueryRepository;
@@ -137,10 +142,13 @@ public class PingSettingsService {
     private PingSettingsResponse view(List<OrganizationMember> members, GapPolicyResponse policy) {
         List<String> userKeys = members.stream().map(member -> String.valueOf(member.getAppUserId()))
                 .distinct().toList();
-        List<AuditEventResponse> audits = userKeys.isEmpty()
+        List<AuditEvent> assignments = userKeys.isEmpty()
                 ? List.of()
                 : auditEventRepository.findByActionAndTargetTypeAndTargetKeyInOrderByIdAsc(ASSIGNMENT_AUDIT_ACTION,
-                        ASSIGNMENT_AUDIT_TARGET_TYPE, userKeys).stream().map(AuditEventResponse::from).toList();
+                        ASSIGNMENT_AUDIT_TARGET_TYPE, userKeys);
+        List<AuditEventResponse> audits = Stream.concat(assignments.stream(),
+                        auditEventRepository.findByActionInOrderByIdAsc(SETTINGS_AUDIT_ACTIONS).stream())
+                .map(AuditEventResponse::from).toList();
         return new PingSettingsResponse(members.stream().map(MembershipResponse::from).toList(), policy, audits);
     }
 }

@@ -37,7 +37,7 @@ public class GapPolicyService {
 
     static final Set<String> OPERATORS = Set.of("AND", "OR");
     /** 감사 사건 코드는 확정 enum 아님 TBD(D-04) */
-    static final String AUDIT_REVISED = "GAP_POLICY_REVISED";
+    public static final String AUDIT_REVISED = "GAP_POLICY_REVISED";
     static final String AUDIT_TARGET_TYPE = "GAP_POLICY";
 
     private final UserQueryService userQueryService;
