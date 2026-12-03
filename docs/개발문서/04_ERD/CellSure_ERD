@@ -288,7 +288,7 @@ erDiagram
         date collection_cycle_collection_month "수집 월"
         bigint gap_policy_id FK "고정 적용 정책 / gap_policies PK"
         timestamptz collection_cycle_due_at "소명 제출 마감 / NULL"
-        string collection_cycle_status "OPEN 또는 CLOSED"
+        string collection_cycle_status "NOT_OPENED·OPEN·CLOSED"
         timestamptz collection_cycle_updated_at "최종 수정 시각"
         int collection_cycle_row_version "낙관적 잠금 버전. 수정마다 1 증가, 다르면 저장 거부"
     }
@@ -996,7 +996,7 @@ erDiagram
         date collection_cycle_collection_month "수집 월"
         bigint gap_policy_id FK "고정 적용 정책 / gap_policies PK"
         timestamptz collection_cycle_due_at "소명 제출 마감 / NULL"
-        string collection_cycle_status "OPEN 또는 CLOSED"
+        string collection_cycle_status "NOT_OPENED·OPEN·CLOSED"
         timestamptz collection_cycle_updated_at "최종 수정 시각"
         int collection_cycle_row_version "낙관적 잠금 버전. 수정마다 1 증가, 다르면 저장 거부"
     }
