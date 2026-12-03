@@ -26,6 +26,15 @@ public interface CycleCloseRepository {
 
     int reopen(@Param("id") long collectionCycleId, @Param("now") OffsetDateTime now);
 
+    /** 같은 계획 연도에 이 회차보다 뒤 달의 마감 회차가 있다. */
+    boolean hasLaterClosed(@Param("id") long collectionCycleId);
+
+    /** 다음 달 회차를 OPEN으로 만들고 id를 돌려준다. 12월이거나 이미 있으면 비어 있다. */
+    Optional<Long> insertNextCycle(@Param("id") long closedCycleId, @Param("now") OffsetDateTime now);
+
+    /** 회차의 계획 연도에 속한 첨부1(FULL_REVIEW) 원장 모두를 제출 대상으로 넣는다. */
+    int insertTargetsForYearLedgers(@Param("id") long collectionCycleId);
+
     /** 감사 상세(jsonb)는 JPA 엔티티에 매핑돼 있지 않아(D-18) 여기서 넣는다. 사유만 담는다. */
     void insertAudit(@Param("actorId") long actorId, @Param("action") String action, @Param("cycleId") long cycleId,
             @Param("detail") String detailJson, @Param("now") OffsetDateTime now);

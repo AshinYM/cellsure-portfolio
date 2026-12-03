@@ -1,5 +1,7 @@
 package com.g1_3.cellsure.domain.cycle.repository;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -20,4 +22,11 @@ public interface CycleLockRepository {
     Optional<String> lockStatusByVersion(@Param("documentVersionId") long documentVersionId);
 
     Optional<String> lockStatusByReason(@Param("gapReasonId") long gapReasonId);
+
+    /** 같은 계획 연도의 앞선 달 회차(월 순). 회차·제출 대상·버전 중 하나로 기준 회차를 찾는다. */
+    record EarlierCycle(LocalDate collectionMonth, String status) {
+    }
+
+    List<EarlierCycle> lockEarlierCycles(@Param("cycleId") Long collectionCycleId,
+            @Param("cycleTargetId") Long cycleTargetId, @Param("documentVersionId") Long documentVersionId);
 }

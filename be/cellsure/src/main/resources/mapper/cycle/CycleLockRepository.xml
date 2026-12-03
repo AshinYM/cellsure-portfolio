@@ -32,4 +32,28 @@
         where r.gap_reason_id = #{gapReasonId}
         for share of c
     </select>
+
+    <!-- 앞선 달 회차를 모두 공유 잠금한다. 앞선 달의 재개(철회)와 뒷달 쓰기가 엇갈리지 않게 한다. -->
+    <select id="lockEarlierCycles" flushCache="true" useCache="false"
+            resultType="com.g1_3.cellsure.domain.cycle.repository.CycleLockRepository$EarlierCycle">
+        select e.collection_cycle_collection_month as collection_month, e.collection_cycle_status as status
+        from collection_cycles c
+        join collection_cycles e on e.collection_cycle_planning_year = c.collection_cycle_planning_year
+                                and e.collection_cycle_collection_month &lt; c.collection_cycle_collection_month
+        where c.collection_cycle_id = (
+            <choose>
+                <when test="cycleId != null">select #{cycleId}::bigint</when>
+                <when test="cycleTargetId != null">
+                    select t.collection_cycle_id from cycle_targets t where t.cycle_target_id = #{cycleTargetId}
+                </when>
+                <otherwise>
+                    select t.collection_cycle_id from document_versions v
+                    join cycle_targets t on t.cycle_target_id = v.cycle_target_id
+                    where v.document_version_id = #{documentVersionId}
+                </otherwise>
+            </choose>
+        )
+        order by e.collection_cycle_collection_month
+        for share of e
+    </select>
 </mapper>

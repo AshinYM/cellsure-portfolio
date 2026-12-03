@@ -9,7 +9,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -79,6 +81,7 @@ public class UploadService {
     private final Clock clock;
     private final CycleLockGuard cycleLockGuard;
     private final ConfirmedValueGuard confirmedValueGuard;
+    private final CycleMonthGuard cycleMonthGuard;
 
     public UploadService(VersionAccessService versionAccessService, UploadQueryRepository uploadQueryRepository,
             FileStorage fileStorage, FileAssetRepository fileAssetRepository,
@@ -86,7 +89,7 @@ public class UploadService {
             WorkbookLoadService workbookLoadService, ParsedDataQueryRepository parsedDataQueryRepository,
             GapCalculationService gapCalculationService, AuditEventRepository auditEventRepository,
             TransactionTemplate transactionTemplate, Clock clock, CycleLockGuard cycleLockGuard,
-            ConfirmedValueGuard confirmedValueGuard) {
+            ConfirmedValueGuard confirmedValueGuard, CycleMonthGuard cycleMonthGuard) {
         this.versionAccessService = versionAccessService;
         this.uploadQueryRepository = uploadQueryRepository;
         this.fileStorage = fileStorage;
@@ -101,17 +104,18 @@ public class UploadService {
         this.clock = clock;
         this.cycleLockGuard = cycleLockGuard;
         this.confirmedValueGuard = confirmedValueGuard;
+        this.cycleMonthGuard = cycleMonthGuard;
     }
 
     public UploadResponse upload(long actorId, UploadCommand command) {
         long size = validate(command);
         versionAccessService.requireLedger(actorId, command.ledgerId());
-        checkAttribution(command);
+        Optional<YearMonth> cycleMonth = checkAttribution(command);
         Long templateRevisionId = uploadQueryRepository.findLatestConfirmedTemplateRevisionId(command.templateId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.DECISION_REQUIRED, "확인을 마친 양식 설정이 없습니다."));
 
         String storageKey = "ledgers/" + command.ledgerId() + "/" + UUID.randomUUID() + WorkbookFileCheck.EXTENSION;
-        Accepted accepted = acceptInTransaction(actorId, command, templateRevisionId, storageKey, size);
+        Accepted accepted = acceptInTransaction(actorId, command, templateRevisionId, storageKey, size, cycleMonth);
         calculateGaps(accepted.documentVersionId());
 
         DocumentVersion version = documentVersionRepository.findById(accepted.documentVersionId())
@@ -127,14 +131,16 @@ public class UploadService {
      * 형식 오류로 막힌 파일은 원본을 저장하기 전에 끝난다. 저장 뒤 트랜잭션이 실패하면 저장한 원본을 지운다.
      */
     private Accepted acceptInTransaction(long actorId, UploadCommand command, Long templateRevisionId,
-            String storageKey, long size) {
+            String storageKey, long size, Optional<YearMonth> cycleMonth) {
         Prepared prepared = workbookLoadService.prepare(templateRevisionId, command.actualThroughMonth(),
                 command.file());
+        cycleMonthGuard.require(cycleMonth, command.actualThroughMonth(), prepared);
         String hash = sha256(command.file());
         try {
             fileStorage.store(storageKey, command.file());
             return transactionTemplate.execute(status -> {
                 cycleLockGuard.requireOpenForTarget(command.cycleTargetId());
+                cycleLockGuard.requireEarlierClosedForTarget(command.cycleTargetId());
                 OffsetDateTime now = OffsetDateTime.now(clock);
                 FileAsset asset = fileAssetRepository.save(FileAsset.create(storageKey, command.originalName(), XLSX,
                         hash, size, DATA_ORIGIN, actorId, now));
@@ -176,18 +182,17 @@ public class UploadService {
      * 기준선 전에 받은 회신이 먼저 승인되면 계획 기준선이 되어 버리기 때문이다. 첨부2·3은 기준선이 없어 제출 대상만 확인한다.
      * shortcut: 원장 잠금 밖에서 읽어 기준선 승인과 동시에 들어온 업로드는 이전 상태로 판정된다. 동시 처리 규칙(D-12)이 정해지면 잠금 안으로 옮긴다.
      */
-    private void checkAttribution(UploadCommand command) {
+    private Optional<YearMonth> checkAttribution(UploadCommand command) {
         LedgerAttribution ledger = uploadQueryRepository.findLedgerAttribution(command.ledgerId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (!ledger.templateId().equals(command.templateId())) {
             throw invalid("선택한 양식이 원장의 양식과 다릅니다.");
         }
         Long cycleTargetId = command.cycleTargetId();
-        if (cycleTargetId != null) {
-            checkCycleTarget(cycleTargetId, command.ledgerId(), ledger.planningYear());
-        }
+        YearMonth cycleMonth = cycleTargetId == null ? null
+                : checkCycleTarget(cycleTargetId, command.ledgerId(), ledger.planningYear());
         if (!FULL_REVIEW.equals(ledger.workflowScope())) {
-            return;
+            return Optional.empty();
         }
         if (cycleTargetId == null && ledger.planApproved()) {
             throw invalid("계획 기준선이 이미 승인된 원장입니다. 월별 회신은 회차 제출 대상을 지정해 올립니다.");
@@ -195,9 +200,11 @@ public class UploadService {
         if (cycleTargetId != null && !ledger.planApproved()) {
             throw invalid("계획 기준선이 승인되기 전에는 월별 회신을 받지 않습니다. 원장의 첫 파일은 회차 없이 올려 승인합니다.");
         }
+        return Optional.ofNullable(cycleMonth);
     }
 
-    private void checkCycleTarget(Long cycleTargetId, Long ledgerId, int ledgerYear) {
+    /** 확인한 제출 대상의 회차 월을 돌려준다. */
+    private YearMonth checkCycleTarget(Long cycleTargetId, Long ledgerId, int ledgerYear) {
         TargetAttribution target = uploadQueryRepository.findTargetAttribution(cycleTargetId)
                 .orElseThrow(() -> invalid("회차 제출 대상을 찾을 수 없습니다."));
         if (!target.ledgerId().equals(ledgerId)) {
@@ -211,6 +218,7 @@ public class UploadService {
         if (!target.cycleOpen()) {
             throw CycleLockGuard.closed();
         }
+        return YearMonth.from(target.collectionMonth());
     }
 
     private static BusinessException invalid(String message) {

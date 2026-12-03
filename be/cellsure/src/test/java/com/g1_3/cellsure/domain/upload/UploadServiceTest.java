@@ -50,6 +50,7 @@ import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository;
 import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository.LedgerAttribution;
 import com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository.TargetAttribution;
 import com.g1_3.cellsure.domain.upload.service.ConfirmedValueGuard;
+import com.g1_3.cellsure.domain.upload.service.CycleMonthGuard;
 import com.g1_3.cellsure.domain.upload.service.UploadService;
 import com.g1_3.cellsure.domain.version.dto.NewDocumentVersion;
 import com.g1_3.cellsure.domain.version.dto.ParseRunResponse;
@@ -86,6 +87,7 @@ class UploadServiceTest {
 
     @Mock CycleLockGuard cycleLockGuard;
     @Mock ConfirmedValueGuard confirmedValueGuard;
+    @Mock CycleMonthGuard cycleMonthGuard;
     @Mock VersionAccessService versionAccessService;
     @Mock UploadQueryRepository uploadQueryRepository;
     @Mock FileStorage fileStorage;
@@ -108,7 +110,7 @@ class UploadServiceTest {
         service = new UploadService(versionAccessService, uploadQueryRepository, fileStorage, fileAssetRepository,
                 documentVersionService, documentVersionRepository, workbookLoadService, parsedDataQueryRepository,
                 gapCalculationService, auditEventRepository, new TransactionTemplate(transactionManager), CLOCK, cycleLockGuard,
-                confirmedValueGuard);
+                confirmedValueGuard, cycleMonthGuard);
         version = DocumentVersion.create(LEDGER_ID, 900L, CYCLE_TARGET_ID, 2, 22L, 501L, "3월 회신", 3,
                 WorkflowStatus.PENDING_REVIEW, ACTOR, NOW);
         ReflectionTestUtils.setField(version, "id", VERSION_ID);
