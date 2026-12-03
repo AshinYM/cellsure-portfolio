@@ -126,7 +126,7 @@ test('승인본의 계획·실적·추정은 한 계정에서 비교하고 전�
     const table = await screen.findByRole('table', { name: '선택 월 계정 상세' })
     expect(within(table).getAllByRole('rowheader', { name: '제품매출' })).toHaveLength(1)
     expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['100', '90', '110'])
-    expect(screen.getByText('전사 조정').parentElement?.textContent).toContain('(25)')
+    expect(screen.getByText('전사 조정').parentElement?.textContent).toContain('△25')
   } finally {
     response.mockRestore()
   }

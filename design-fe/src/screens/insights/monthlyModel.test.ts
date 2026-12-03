@@ -51,7 +51,7 @@ describe('전사 월간 리포트 계산', () => {
   test('영업이익 영향이 큰 계정부터 정렬하고 기여액 합계가 계획 대비 차이와 같다', () => {
     const { plan, actual, drivers } = profitDrivers()
     expect(drivers.map(([label, value]) => `${label} ${signed(value)}`)).toEqual([
-      '원재료비 −1,240,000', '외주가공비 −510,000', '제품매출 +480,000', '기타 영업비용 −380,000', '판매관리비 +230,000',
+      '원재료비 △1,240,000', '외주가공비 △510,000', '제품매출 +480,000', '기타 영업비용 △380,000', '판매관리비 +230,000',
     ])
     expect(plan + drivers.reduce((sum, [, impact]) => sum + impact, 0)).toBe(actual)
     expect(plan).toBe(8400)

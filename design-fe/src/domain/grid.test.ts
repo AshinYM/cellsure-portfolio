@@ -123,7 +123,7 @@ test('layout.labels의 순수 숫자 문자열은 천 단위 쉼표를 붙인 �
   expect(model.byAddress.get('B5')).toMatchObject({ text: '67740', numeric: false })
   expect(model.byAddress.get('C5')).toMatchObject({ text: '12000', numeric: false })
   expect(model.byAddress.get('D5')).toMatchObject({ text: '3,418,200', numeric: true, value: '3418200' })
-  expect(model.byAddress.get('E5')).toMatchObject({ text: '(12,500.5)', numeric: true, value: '-12500.5' })
+  expect(model.byAddress.get('E5')).toMatchObject({ text: '△12,500.5', numeric: true, value: '-12500.5' })
 })
 
 test('앞쪽 보조 메타 열을 찾아 접으면 핵심 식별 열과 금액 열만 남고 머리글 span이 맞는다', () => {

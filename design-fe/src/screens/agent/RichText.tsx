@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
+import { NEGATIVE_SIGN } from '../../domain/format'
 import { parseBlocks, parseInline, type Block } from '../../domain/markdown'
 
 type RenderText = (text: string) => ReactNode
@@ -8,9 +9,10 @@ const plain: RenderText = (text) => text
 function Inline({ text, renderText }: { text: string; renderText: RenderText }) {
   return (
     <>
-      {parseInline(text).map((part, index) => part.bold
-        ? <strong key={index}>{renderText(part.text)}</strong>
-        : <Fragment key={index}>{renderText(part.text)}</Fragment>)}
+      {parseInline(text).map((part, index) => {
+        const content = renderText(part.text.replace(/(?<![\p{L}\p{N}_.-])[-−](?=\d)/gu, NEGATIVE_SIGN))
+        return part.bold ? <strong key={index}>{content}</strong> : <Fragment key={index}>{content}</Fragment>
+      })}
     </>
   )
 }

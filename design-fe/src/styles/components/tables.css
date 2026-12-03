@@ -28,14 +28,13 @@ table.data tr.total > * { background: var(--cellsure-color-background-subtle); f
 table.data tr.grand > * { background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); font-weight: 750; font-size: var(--cellsure-font-size-lg); height: 46px; }
 table.data tr.note > td { height: auto; padding: var(--spacing-2) var(--spacing-3) var(--spacing-2); white-space: normal; background: var(--cellsure-color-background-gap); color: var(--cellsure-color-text-gap); font-size: var(--cellsure-font-size-sm); }
 table.data tr.note:hover > td { background: var(--cellsure-color-background-gap); }
-table.data tr.attention > :first-child { box-shadow: inset 3px 0 0 var(--color-accent); }
+table.data tr.attention > :first-child { font-weight: var(--cellsure-font-weight-emphasis); }
 table.data td.cell-btn, table.data th.cell-btn { padding: 0; }
 table.data th.cell-btn button { width: 100%; min-height: 39px; padding: 0 var(--spacing-3); border: 0; background: transparent; text-align: left; font-weight: var(--cellsure-font-weight-emphasis); cursor: pointer; }
 table.data th.cell-btn button:hover { color: var(--color-text-accent); }
-/* 고른 줄: 바탕색과 왼쪽 굵은 선으로 어느 줄의 상세인지 잇는다 */
+/* 고른 줄의 바탕색으로 상세와 연결한다. */
 table.data tr.picked > * { background: var(--color-accent-muted); }
 table.data tr.picked:hover > * { background: var(--color-accent-muted); }
-table.data tr.picked > :first-child { box-shadow: inset 3px 0 0 var(--color-accent); }
 table.data td.cell-btn button { width: 100%; height: 39px; padding: 0 var(--spacing-3); border: 0; background: transparent; text-align: right; font-variant-numeric: tabular-nums; cursor: pointer; }
 table.data td.cell-btn button:hover, table.data td.cell-btn button[aria-pressed='true'] { background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); font-weight: var(--cellsure-font-weight-emphasis); }
 /* 작은 체크박스도 칸 전체를 눌러 고를 수 있게 한다. */

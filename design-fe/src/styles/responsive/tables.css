@@ -16,7 +16,7 @@
   :is(.submission-table, .reason-table) td[data-label]::before { content: attr(data-label); position: absolute; left: 0; color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
   :is(.submission-table, .reason-table) td:last-child .btn { min-height: var(--cellsure-size-touch); }
   :is(.submission-table, .reason-table) tr.note { padding-block: 0; background: var(--cellsure-color-background-gap); }
-  :is(.submission-table, .reason-table) tr.attention { border-inline-start: 3px solid var(--color-accent); }
+  :is(.submission-table, .reason-table) tr.attention { background: var(--color-accent-muted); }
   table:is(.submission-table, .reason-table) tr.attention > :first-child { box-shadow: none; }
 }
 

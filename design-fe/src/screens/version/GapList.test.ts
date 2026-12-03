@@ -18,7 +18,7 @@ test('소명 금액 요약은 앞의 계정 몇 개만 온전한 금액으로 �
   const brief = amountBrief(view, 3)
 
   // Assert: 숫자를 중간에서 자르지 않는다
-  expect(brief).toBe([kept('BWA +54,552'), kept('Biz Data −41,828'), kept('Data통화료 +133,532'), kept('외 2개 계정')].join(' · '))
+  expect(brief).toBe([kept('BWA +54,552'), kept('Biz Data △41,828'), kept('Data통화료 +133,532'), kept('외 2개 계정')].join(' · '))
 })
 
 test('계정이 한도 이하면 전부 보인다', () => {

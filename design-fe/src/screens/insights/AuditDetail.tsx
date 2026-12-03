@@ -1,3 +1,4 @@
+import { NEGATIVE_SIGN } from '../../domain/format'
 import { useState } from 'react'
 import { auditDifference, STATUS_LABEL, thousands, type AuditRow } from './auditModel'
 import { Unit } from './ui'
@@ -16,7 +17,7 @@ function Amounts({ row }: { row: AuditRow }) {
         </div>
       </dl>
       {row.coverage !== null && row.coverage >= 0 && !row.range && !row.directionConflict && row.recon !== 'SIGN_MISMATCH' &&
-        <p className="audit-meta">원장 갭 대비 소명 금액 <strong>{row.coverage.toFixed(1)}%</strong></p>}
+        <p className="audit-meta">원장 갭 대비 소명 금액 <strong>{row.coverage.toFixed(1).replace(/^-/, NEGATIVE_SIGN)}%</strong></p>}
     </section>
   )
 }
