@@ -7,9 +7,12 @@ import { useCurrentCycle } from '../app/session'
 import { Async, Empty, Field, Page, TermTooltip, UnderlineTabs, useAction, useToast } from '../components/ui'
 import { formatAmount, formatMonthLong, percentToRatio, ratioToPercent } from '../domain/format'
 import { daysToInput, daysToRule, describeDays, MAX_REMINDER_COUNT, MAX_REMINDER_DAY, parseDays, ruleToDays } from '../domain/reminderDays'
-import { AssignmentHistory, RecipientTable } from './SettingsTables'
+import { ChangeHistory, RecipientTable } from './SettingsTables'
 
 const THRESHOLD = /^\d+(\.\d+)?$/
+/** 갭 기준 칸은 0보다 큰 숫자만 받는다(0이면 모든 변동이 갭이 된다, QA #7·D-05 FE 추천안). 빈칸은 그 기준을 쓰지 않는다는 뜻이다. */
+const thresholdError = (value: string) => value !== '' && !(THRESHOLD.test(value) && Number(value) > 0) ? '0보다 큰 숫자로 적으세요.' : null
+const GAP_RULE_NOTE = '증감률과 금액 중 하나라도 기준을 초과하면 갭으로 봅니다. 한 칸만 적으면 그 기준만 봅니다.'
 /** 증감률은 API에서 비율(0.05)로 오가고 화면에서는 %(5)로 읽고 쓴다. 금액 임계는 천원이다(화면 명세 0.2, AD-09). */
 const shownRate = (ratio: string | null) => (ratio == null ? '미설정' : `${ratioToPercent(ratio)}%`)
 const shownAmount = (amount: string | null) => (amount == null ? '미설정' : `${formatAmount(amount)}천원`)
@@ -19,7 +22,7 @@ const DAYS_HINT = `쉼표로 구분해 ${MAX_REMINDER_COUNT}개까지, 0~${MAX_R
 const VIEWS = [
   { key: 'rules', label: '갭 기준·리마인드', to: '/settings' },
   { key: 'recipients', label: '조직별 수신자', to: '?view=recipients' },
-  { key: 'history', label: '담당자 배정 이력', to: '?view=history' },
+  { key: 'history', label: '변경 이력', to: '?view=history' },
 ] as const
 type SettingsView = (typeof VIEWS)[number]['key']
 type SettingsEditor = { cycleId: string; reload: () => void; saving: boolean; run: ReturnType<typeof useAction>['run'] }
@@ -38,7 +41,7 @@ function GapPolicyForm({ view, editor }: { view: PolicyView; editor: SettingsEdi
   const notify = useToast()
   const dirty = rate !== initialRate || amount !== initialAmount
   // BE는 기준값을 하나 이상 요구한다. 둘 다 비면 저장하지 않는다.
-  const invalid = [rate, amount].some((value) => value !== '' && !THRESHOLD.test(value)) || (rate === '' && amount === '')
+  const invalid = [rate, amount].some((value) => thresholdError(value) !== null) || (rate === '' && amount === '')
   const ratePlaceholder = view.current_policy.gap_policy_rate_threshold != null ? `예: ${ratioToPercent(view.current_policy.gap_policy_rate_threshold)}` : '예: 5'
   const amountPlaceholder = view.current_policy.gap_policy_amount_threshold != null ? `예: ${view.current_policy.gap_policy_amount_threshold}` : '예: 20000'
   const submit = (event: FormEvent) => {
@@ -66,13 +69,14 @@ function GapPolicyForm({ view, editor }: { view: PolicyView; editor: SettingsEdi
         </dl>
         <h3 className="settings-subheading">다음 회차 기준</h3>
         <div className="settings-fields">
-          <Field label="다음 회차부터 — 증감률(%)" error={rate !== '' && !THRESHOLD.test(rate) ? '0 이상의 숫자로 적으세요.' : null}>
+          <Field label="다음 회차부터 — 증감률(%)" error={thresholdError(rate)}>
             {(props) => <input {...props} className="input-compact" type="text" inputMode="decimal" aria-label="다음 회차부터 — 증감률(%)" placeholder={ratePlaceholder} value={rate} onChange={(event) => setDraftRate(event.target.value === initialRate ? undefined : event.target.value)} />}
           </Field>
-          <Field label="다음 회차부터 — 금액(천원)" hint="증감률과 금액 중 하나라도 기준을 초과하면 갭으로 봅니다. 기준값이 0이면 금액 기준만 봅니다." error={amount !== '' && !THRESHOLD.test(amount) ? '0 이상의 숫자로 적으세요.' : null}>
+          <Field label="다음 회차부터 — 금액(천원)" error={thresholdError(amount)}>
             {(props) => <input {...props} className="input-compact" type="text" inputMode="decimal" aria-label="다음 회차부터 — 금액(천원)" placeholder={amountPlaceholder} value={amount} onChange={(event) => setDraftAmount(event.target.value === initialAmount ? undefined : event.target.value)} />}
           </Field>
         </div>
+        <p className="settings-note">{GAP_RULE_NOTE}</p>
         <div className="settings-actions">
           <button type="submit" className={dirty && !invalid ? 'btn primary' : 'btn'} disabled={editor.saving || invalid || !dirty}>갭 기준 저장</button>
         </div>
@@ -182,7 +186,7 @@ function ReminderFields({ afterDays, beforeDays, after, before, onAfter, onBefor
   )
 }
 
-/** 설정(UI-15): 갭 기준, Ping 수신자와 리마인드, 담당자 배정 이력. */
+/** 설정(UI-15): 갭 기준, Ping 수신자와 리마인드, 변경 이력. */
 export function Settings() {
   const cycle = useCurrentCycle()
   return (
@@ -216,7 +220,7 @@ function CycleSettings({ cycleId }: { cycleId: string }) {
                 <GapPolicyForm view={policy} editor={editor} />
               </section>
               <PingForm key={pingKey} settings={ping} policy={pingPolicy} view={view} editor={editor} />
-              {view === 'history' && <AssignmentHistory events={ping.audit_events} />}
+              {view === 'history' && <ChangeHistory events={ping.audit_events} />}
             </div>
           )
         }}
