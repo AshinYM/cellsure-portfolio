@@ -17,6 +17,7 @@ from contracts import (
 )
 from llm_client import LLMClient
 from reason_tagger_cluster import profit_impact_of, run_tagging_and_clustering
+from row_level_pnl import strip_row_code
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
 
@@ -122,20 +123,56 @@ def _month_docs(docs: Sequence[ExplanationDoc], cells: dict[tuple[str, str], Mon
     return kept
 
 
-def _cause_view(group: ClusterGroup, cells: dict[tuple[str, str], MonthlyPnl]) -> CauseView:
-    links = []
+def _merge_links(first: CauseLinkView, second: CauseLinkView) -> CauseLinkView:
+    return first.model_copy(update={
+        "profit_impact": first.profit_impact + second.profit_impact,
+        "plan_change": first.plan_change + second.plan_change,
+        "cell_base_amount": first.cell_base_amount + second.cell_base_amount,
+        "cell_curr_amount": first.cell_curr_amount + second.cell_curr_amount,
+        "doc_ids": tuple(dict.fromkeys(first.doc_ids + second.doc_ids)),
+    })
+
+
+def _cause_links(group: ClusterGroup, cells: dict[tuple[str, str], MonthlyPnl]) -> tuple[CauseLinkView, ...]:
+    """원인 묶음의 연결을 계정 단위로 돌려준다(같은 조직·계정의 행별 연결은 하나로 합친다)."""
+    merged: dict[tuple[str, str, SheetType], CauseLinkView] = {}
     for link in group.links:
         row = cells[(link.org_id, link.account_code)]
-        links.append(CauseLinkView(
-            org_id=link.org_id, org_name=row.org_name, account_code=link.account_code,
+        view = CauseLinkView(
+            org_id=link.org_id, org_name=row.org_name, account_code=strip_row_code(link.account_code),
             account_name=row.account_name, sheet_type=link.sheet_type, profit_impact=link.profit_impact,
             plan_change=profit_impact_of(link.sheet_type, link.profit_impact),
             cell_base_amount=row.base_amount, cell_curr_amount=row.curr_amount, doc_ids=link.doc_ids,
-        ))
+        )
+        key = (view.org_id, view.account_code, view.sheet_type)
+        merged[key] = _merge_links(merged[key], view) if key in merged else view
+    return tuple(merged.values())
+
+
+def _cause_view(group: ClusterGroup, cells: dict[tuple[str, str], MonthlyPnl]) -> CauseView:
     return CauseView(
         cause_id=group.cluster_id, name=group.title, profit_impact=group.profit_impact, scope=group.scope,
         summary=group.common_cause, primary_tag=group.primary_tag, impact_nature=group.impact_nature,
-        evidence_doc_ids=group.doc_ids, links=tuple(links),
+        evidence_doc_ids=group.doc_ids, links=_cause_links(group, cells),
+    )
+
+
+def _unexplained_cells(
+    cells: dict[tuple[str, str], MonthlyPnl], explained: set[tuple[str, str]],
+) -> tuple[UnexplainedCell, ...]:
+    """소명 없는 칸의 차이를 계정 단위로 합산한다(다중 행 계정의 행들은 하나로 나온다)."""
+    first: dict[tuple[str, str, SheetType], MonthlyPnl] = {}
+    impacts: dict[tuple[str, str, SheetType], int] = defaultdict(int)
+    for key, row in sorted(cells.items()):
+        if key in explained:
+            continue
+        account = (row.org_id, strip_row_code(row.account_code), row.sheet_type)
+        first.setdefault(account, row)
+        impacts[account] += profit_impact_of(row.sheet_type, row.gap_amount)
+    return tuple(
+        UnexplainedCell(org_id=key[0], org_name=first[key].org_name, account_code=key[1],
+                        account_name=first[key].account_name, sheet_type=key[2], profit_impact=impact)
+        for key, impact in impacts.items() if impact != 0
     )
 
 
@@ -162,12 +199,7 @@ def build_monthly_causes(
     _, groups = run_tagging_and_clustering(month_docs, llm_client, use_embeddings=use_embeddings)
     causes = tuple(sorted((_cause_view(group, cells) for group in groups), key=lambda c: -abs(c.profit_impact)))
     explained = {(doc.metadata.org_id, doc.metadata.account_code) for doc in month_docs}
-    unexplained = tuple(
-        UnexplainedCell(org_id=row.org_id, org_name=row.org_name, account_code=row.account_code,
-                        account_name=row.account_name, sheet_type=row.sheet_type,
-                        profit_impact=profit_impact_of(row.sheet_type, row.gap_amount))
-        for key, row in sorted(cells.items()) if key not in explained and row.gap_amount != 0
-    )
+    unexplained = _unexplained_cells(cells, explained)
     base = sum(profit_impact_of(row.sheet_type, row.base_amount) for row in cells.values())
     curr = sum(profit_impact_of(row.sheet_type, row.curr_amount) for row in cells.values())
     return MonthlyCauseReport(

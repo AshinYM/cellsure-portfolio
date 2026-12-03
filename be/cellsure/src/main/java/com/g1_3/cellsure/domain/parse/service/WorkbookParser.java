@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SortedSet;
 import java.util.function.Supplier;
 
 import org.apache.poi.ss.usermodel.Cell;
@@ -85,7 +86,9 @@ public class WorkbookParser {
                 .map(s -> new ParsedWorkbook.ReadSheet(s.layout().sheet(), workbook.getSheetIndex(s.sheet()),
                         SheetDisplays.read(s.sheet(), headerFirstRow(s.layout()), s.layout().firstDataRow())))
                 .toList();
-        return new ParsedWorkbook(boundary, header.orElse(null), readSheets, rows, warnings);
+        SortedSet<Integer> ledgerYears = PeriodColumns.ledgerYears(
+                sheets.stream().flatMap(s -> s.periods().stream()).toList());
+        return new ParsedWorkbook(boundary, header.orElse(null), ledgerYears, readSheets, rows, warnings);
     }
 
     /** 블록·월·열 이름 행 가운데 가장 위가 머리글의 시작이다. */

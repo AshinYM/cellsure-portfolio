@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.YearMonth;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -44,6 +46,32 @@ class CycleMonthGuardTest {
     @Test
     void 회차_없는_업로드는_보지_않는다() {
         assertThatCode(() -> new CycleMonthGuard().require(Optional.empty(), 3, null)).doesNotThrowAnyException();
+    }
+
+    // ---- 원장 연도의 계획 블록이 파일에 있어야 한다(기준선 포함) ----
+
+    @Test
+    void 원장_연도의_계획_블록이_있으면_통과한다() {
+        assertThatCode(() -> CycleMonthGuard.requireLedgerYear(2026, Set.of(2026, 2027))).doesNotThrowAnyException();
+        assertThatCode(() -> CycleMonthGuard.requireLedgerYear(2027, Set.of(2026, 2027))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 원장_연도의_계획_블록이_없으면_막는다() {
+        assertBlocked(() -> CycleMonthGuard.requireLedgerYear(2026, Set.of(2027, 2028)), "BOUNDARY_MISMATCH");
+        assertThatThrownBy(() -> CycleMonthGuard.requireLedgerYear(2026, Set.of(2027, 2028)))
+                .hasMessageContaining("2026").hasMessageContaining("2027, 2028");
+    }
+
+    @Test
+    void 연도_블록을_읽지_못하면_막는다() {
+        assertBlocked(() -> CycleMonthGuard.requireLedgerYear(2026, Set.of()), "BOUNDARY_UNKNOWN");
+    }
+
+    @Test
+    void 전체_검토_원장이_아니면_연도를_보지_않는다() {
+        assertThatCode(() -> new CycleMonthGuard().requireLedgerYear(OptionalInt.empty(), null))
+                .doesNotThrowAnyException();
     }
 
     private static void assertBlocked(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String issueType) {

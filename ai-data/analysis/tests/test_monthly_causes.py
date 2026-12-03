@@ -287,3 +287,89 @@ def test_이익_영향_부호는_매출은_그대로_비용은_반전한다(shee
 
     assert profit_impact_of(sheet_type, amount) == expected
     assert profit_impact_of(sheet_type, profit_impact_of(sheet_type, amount)) == amount  # 자기 역변환
+
+
+# ---------- 다중 행 계정: 행별 가상 코드(`#row:`)를 출력에서 한 계정으로 합친다 ----------
+
+ROW_SEP = "#row:"
+ROW_PLANS = {"a": (200_000, 250_000), "b": (100_000, 105_000), "c": (50_000, 40_000)}  # 천원: (계획, 실적)
+
+
+def _row_cell(tag, plan, actual):
+    gap = actual - plan
+    return MonthlyPnl(
+        fiscal_year=2026, month=10, year_month=YM, value_type="ACTUAL", org_id="ORG_MKT", org_name=ORGS["ORG_MKT"],
+        sheet_type="OPEX", account_code=f"OPEX_02{ROW_SEP}{tag}", account_name="마케팅비·판매수수료",
+        base_amount=plan, curr_amount=actual, gap_amount=gap, gap_rate=gap_rate_of(plan, gap),
+    )
+
+
+def _row_doc(tag, event):
+    plan, actual = ROW_PLANS[tag]
+    return ExplanationDoc(doc_id=f"EXP_ROW_{tag}", text=f"{event} 때문에 차이가 났습니다(행 {tag}).", metadata=ExplanationMeta(
+        org_id="ORG_MKT", org_name=ORGS["ORG_MKT"], account_code=f"OPEX_02{ROW_SEP}{tag}", sheet_type="OPEX",
+        year_month=YM, gap_amount=actual - plan, tags=[],
+    ))
+
+
+def _row_client(events):
+    tags = {"단말경쟁": ReasonTag.PROMOTION_MKT, "대리점수수료": ReasonTag.OUTSOURCING_FEE}
+    names = sorted(tags)
+
+    def tag_batch(prompt, model, system_prompt):
+        items = []
+        for item in json.loads(prompt):
+            event = next(e for e in events if e in item["text"])
+            items.append(TaggingResult(doc_id=item["doc_id"], evidence_quote="", normalized_cause=f"{event} 원인",
+                                       primary_tag=tags[event], impact_nature=ImpactNature.ONE_OFF, needs_followup=False))
+        return {"items": items}
+
+    def embed_batch(texts):
+        return [[1.0 if f"{event} 원인" in text else 0.0 for event in names] for text in texts]
+
+    return LLMClient(use_mock=True, mock_structured=tag_batch, mock_embedder=embed_batch)
+
+
+def _row_report(doc_events, plans=ROW_PLANS):
+    cells = [_row_cell(tag, *plan) for tag, plan in plans.items()]
+    docs = [_row_doc(tag, event) for tag, event in doc_events]
+    return build_monthly_causes(cells, docs, _row_client({event for _, event in doc_events}), year_month=YM)
+
+
+def test_같은_원인_묶음의_여러_행은_한_계정_연결로_합치고_가상_코드를_감춘다():
+    report = _row_report([("a", "단말경쟁"), ("c", "단말경쟁")])
+
+    assert len(report.causes) == 1
+    (link,) = report.causes[0].links
+    assert (link.account_code, link.profit_impact, link.plan_change) == ("OPEX_02", -40_000, 40_000)
+    assert (link.cell_base_amount, link.cell_curr_amount) == (250_000, 290_000)
+    assert link.doc_ids == ("EXP_ROW_a", "EXP_ROW_c")
+    assert [(a.id, a.profit_impact) for a in report.accounts] == [("OPEX_02", -40_000)]
+    assert ROW_SEP not in report.model_dump_json()
+
+
+def test_행별_소명이_다른_묶음이면_행_갭_그대로_귀속하고_균등_분배하지_않는다():
+    report = _row_report([("a", "단말경쟁"), ("c", "대리점수수료")])
+
+    assert sorted(c.profit_impact for c in report.causes) == [-50_000, 10_000]
+    assert sum(c.profit_impact for c in report.causes) + sum(u.profit_impact for u in report.unexplained) == (
+        report.operating_profit.profit_impact
+    )
+
+
+def test_일부_행만_소명이_있으면_나머지_행은_계정_하나의_소명_없음으로_합친다():
+    report = _row_report([("a", "단말경쟁")])
+
+    assert [c.profit_impact for c in report.causes] == [-50_000]
+    assert [(u.account_code, u.profit_impact) for u in report.unexplained] == [("OPEX_02", 5_000)]
+    assert report.operating_profit.profit_impact == -45_000
+
+
+@pytest.mark.parametrize("events", [[("a", "단말경쟁"), ("b", "단말경쟁")], [("a", "단말경쟁"), ("b", "대리점수수료")]])
+def test_행_갭이_서로_상쇄되어_계정_합계가_0이어도_합계_검증을_통과한다(events):
+    report = _row_report(events, plans={"a": (100_000, 200_000), "b": (100_000, 0)})
+
+    assert report.operating_profit.profit_impact == 0
+    assert sum(c.profit_impact for c in report.causes) == 0
+    assert report.unexplained == ()
+    assert ROW_SEP not in report.model_dump_json()
