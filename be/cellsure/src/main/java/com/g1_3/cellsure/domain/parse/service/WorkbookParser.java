@@ -85,7 +85,9 @@ public class WorkbookParser {
                 .map(s -> new ParsedWorkbook.ReadSheet(s.layout().sheet(), workbook.getSheetIndex(s.sheet()),
                         SheetDisplays.read(s.sheet(), headerFirstRow(s.layout()), s.layout().firstDataRow())))
                 .toList();
-        return new ParsedWorkbook(boundary, header.orElse(null), readSheets, rows, warnings);
+        Integer fileYear = PeriodColumns.fileYear(sheets.stream().flatMap(s -> s.periods().stream()).toList())
+                .orElse(null);
+        return new ParsedWorkbook(boundary, header.orElse(null), fileYear, readSheets, rows, warnings);
     }
 
     /** 블록·월·열 이름 행 가운데 가장 위가 머리글의 시작이다. */
