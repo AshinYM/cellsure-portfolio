@@ -9,6 +9,9 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ValidationError
 
+import explanation_audit_inputs
+import explanation_audits
+from audit import nature_auditor
 from contracts import (
     ApprovalStatus,
     AuditAlertCode,
@@ -154,6 +157,23 @@ def test_package_boundary_no_direct_reconcile_audit_openai_imports() -> None:
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
     assert not (imported & {"reconcile", "audit", "openai", "chromadb"})
+
+
+def test_반복_일회성_대조_상수는_F6_감사_상수와_같다() -> None:
+    # explanation_audits는 패키지 경계(audit/ import 금지) 때문에 값을 복제해 쓴다. 한쪽만 바뀌면 임베딩 대상이 어긋난다.
+    assert explanation_audits._CHRONIC_LOOKBACK_MONTHS == nature_auditor.CHRONIC_ONE_OFF_WINDOW_MONTHS
+    assert explanation_audits._CHRONIC_MIN_HISTORY_HITS == nature_auditor.CHRONIC_ONE_OFF_MIN_HISTORY_HITS
+    assert explanation_audits._ONE_OFF_TAG == nature_auditor.ONE_OFF_TAG
+
+
+def test_입력_로더의_이력_조회_개월은_F6_조회_창을_모두_덮는다() -> None:
+    windows = (
+        nature_auditor.CHRONIC_ONE_OFF_WINDOW_MONTHS,
+        nature_auditor.ZOMBIE_TIMING_WINDOW_MONTHS,
+        nature_auditor.PHANTOM_REVERSAL_WINDOW_MONTHS,
+    )
+
+    assert explanation_audit_inputs._HISTORY_LOOKBACK_MONTHS >= max(windows)
 
 
 # ---------- 2. 정상 회차 일괄 검증 ----------

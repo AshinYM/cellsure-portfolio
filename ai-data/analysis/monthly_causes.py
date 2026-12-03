@@ -16,7 +16,7 @@ from contracts import (
     YearMonth,
 )
 from llm_client import LLMClient
-from reason_tagger_cluster import run_tagging_and_clustering
+from reason_tagger_cluster import profit_impact_of, run_tagging_and_clustering
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
 
@@ -95,10 +95,6 @@ def _total(items: Iterable[BaseModel]) -> int:
     return sum(item.profit_impact for item in items)
 
 
-def _impact(sheet_type: SheetType, gap_amount: int) -> int:
-    return gap_amount if sheet_type is SheetType.REVENUE else -gap_amount
-
-
 def _month_cells(pnl: Sequence[MonthlyPnl], year_month: str) -> dict[tuple[str, str], MonthlyPnl]:
     cells: dict[tuple[str, str], MonthlyPnl] = {}
     for row in pnl:
@@ -133,7 +129,7 @@ def _cause_view(group: ClusterGroup, cells: dict[tuple[str, str], MonthlyPnl]) -
         links.append(CauseLinkView(
             org_id=link.org_id, org_name=row.org_name, account_code=link.account_code,
             account_name=row.account_name, sheet_type=link.sheet_type, profit_impact=link.profit_impact,
-            plan_change=_impact(link.sheet_type, link.profit_impact),
+            plan_change=profit_impact_of(link.sheet_type, link.profit_impact),
             cell_base_amount=row.base_amount, cell_curr_amount=row.curr_amount, doc_ids=link.doc_ids,
         ))
     return CauseView(
@@ -169,11 +165,11 @@ def build_monthly_causes(
     unexplained = tuple(
         UnexplainedCell(org_id=row.org_id, org_name=row.org_name, account_code=row.account_code,
                         account_name=row.account_name, sheet_type=row.sheet_type,
-                        profit_impact=_impact(row.sheet_type, row.gap_amount))
+                        profit_impact=profit_impact_of(row.sheet_type, row.gap_amount))
         for key, row in sorted(cells.items()) if key not in explained and row.gap_amount != 0
     )
-    base = sum(_impact(row.sheet_type, row.base_amount) for row in cells.values())
-    curr = sum(_impact(row.sheet_type, row.curr_amount) for row in cells.values())
+    base = sum(profit_impact_of(row.sheet_type, row.base_amount) for row in cells.values())
+    curr = sum(profit_impact_of(row.sheet_type, row.curr_amount) for row in cells.values())
     return MonthlyCauseReport(
         year_month=year_month,
         operating_profit=OperatingProfit(base_amount=base, curr_amount=curr, profit_impact=curr - base),

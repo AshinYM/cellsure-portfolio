@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 import contextvars
@@ -39,7 +40,7 @@ SHORT_TITLE_PROMPT_LEN = 15
 # P1 평가가 사전등록한 TAGGING_SYSTEM_PROMPT 해시를 지키려고 위 프롬프트는 건드리지 않고, 월간 입구만 이 프롬프트를 쓴다.
 TITLED_TAGGING_SYSTEM_PROMPT = (
     f"{TAGGING_SYSTEM_PROMPT}\n"
-    f"short_title에는 카드 제목용 짧은 명사구({SHORT_TITLE_PROMPT_LEN}자 이내, 마침표·숫자·조직명 제외)를 작성한다."
+    f"short_title에는 카드 제목용 짧은 명사구({SHORT_TITLE_PROMPT_LEN}자 이내, 마침표·금액·비율·날짜 등 수치·조직명 제외)를 작성한다."
 )
 
 DEFAULT_DISTANCE_THRESHOLD = 0.45
@@ -47,6 +48,10 @@ DEFAULT_MEAN_CENTER = False
 MIN_VECTOR_NORM = 1e-12
 MAX_COMMON_ORG_SHARE = Decimal("0.75")
 MAX_CAUSE_TITLE_LEN = SHORT_TITLE_PROMPT_LEN + 3  # 모델이 조금 넘겨 써도 자르지 않도록 3자 여유
+# 영문과 붙은 한 자리 숫자(5G·B2B)는 도메인 용어로 본다. 1Q·4H는 분기·반기 표기라 용어에서 뺀다.
+_DOMAIN_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9])(?!\d[QqHh](?![A-Za-z0-9]))(?:\d[A-Za-z]+|[A-Za-z]+(?:\d[A-Za-z]+)+)(?![A-Za-z0-9])", re.ASCII,
+)
 # 짧은 제목은 월간 입구(run_tagging_and_clustering)가 이 그릇을 열어 둘 때만 받는다. 요청마다 스레드별 컨텍스트라 섞이지 않는다.
 _SHORT_TITLES_SINK: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
     "_SHORT_TITLES_SINK", default=None,
@@ -189,9 +194,9 @@ def tag_vectors(taggings: Sequence[TaggingResult]) -> list[list[float]]:
     return [[1.0 if tag is tagging.primary_tag else 0.0 for tag in tags] for tagging in taggings]
 
 
-def _profit_impact(sheet_type: SheetType, gap_amount: int) -> int:
-    """실적−계획 갭을 이익 영향으로: 매출은 그대로, 비용은 부호 반전."""
-    return gap_amount if sheet_type is SheetType.REVENUE else -gap_amount
+def profit_impact_of(sheet_type: SheetType, amount: int) -> int:
+    """실적−계획 갭을 이익 영향으로: 매출은 그대로, 비용은 부호 반전. 자기 역변환이라 이익 영향 → 갭에도 쓴다."""
+    return amount if sheet_type is SheetType.REVENUE else -amount
 
 
 def _cluster_links(docs: Sequence[ExplanationDoc], grouped_indices: list[list[int]]) -> list[tuple[ClusterLink, ...]]:
@@ -221,7 +226,7 @@ def _cluster_links(docs: Sequence[ExplanationDoc], grouped_indices: list[list[in
             links.append(ClusterLink(
                 org_id=cell.org_id, org_name=meta.org_name, account_code=cell.account_code,
                 sheet_type=meta.sheet_type, year_month=cell.year_month,
-                profit_impact=_share(_profit_impact(meta.sheet_type, meta.gap_amount), len(ordered), ordered.index(position)),
+                profit_impact=_share(profit_impact_of(meta.sheet_type, meta.gap_amount), len(ordered), ordered.index(position)),
                 doc_ids=tuple(sorted(cells[cell])),
             ))
         result.append(tuple(links))
@@ -235,6 +240,11 @@ def _share(amount: int, count: int, order: int) -> int:
     return sign * (base + (1 if order < rest else 0))
 
 
+def _has_data_numeral(title: str) -> bool:
+    """5G·B2B 같은 도메인 용어를 빼고도 숫자가 남으면 금액·비율·날짜·분기·수량일 수 있어 True다."""
+    return any(ch.isdigit() for ch in _DOMAIN_TOKEN.sub("", title))
+
+
 def _select_cause_title(
     ranked: Sequence[tuple[ExplanationDoc, TaggingResult]], cause: str, short_titles: Mapping[str, str] | None,
 ) -> str:
@@ -246,10 +256,10 @@ def _select_cause_title(
         _shorten_cause_title(short_titles.get(doc.doc_id, "")) for doc, tagging in ranked
         if tagging.normalized_cause == cause
     ]
-    # 제목의 숫자는 DB 값이 아니고 조직명은 카드 맥락에서 중복이라 프롬프트 요구를 코드로도 확인한다.
+    # 제목의 금액·비율·날짜 같은 수치는 DB 값이 아니고 조직명은 카드 맥락에서 중복이라 프롬프트 요구를 코드로도 확인한다.
     usable = [
         title for title in candidates
-        if title and not any(ch.isdigit() for ch in title) and not any(name in title for name in org_names)
+        if title and not _has_data_numeral(title) and not any(name in title for name in org_names)
     ]
     return Counter(usable).most_common(1)[0][0] if usable else _shorten_cause_title(cause) or cause
 
