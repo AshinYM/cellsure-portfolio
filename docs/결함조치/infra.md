@@ -204,3 +204,13 @@
 - 해결방법 제안: run-worker 메모리를 올리고 시험으로 하한을 고정한다.
 - 실제 해결방법: run-worker requests 64Mi→128Mi, limits 128Mi→512Mi. AX 전체는 425m/928Mi, 1500m/2,112Mi로 팀 쿼터 안이다.
 - 검증 결과: 새 시험이 수정 전 실패(128 < 512), 수정 후 infra 시험 185건 통과. 캠퍼스 반영 후 확인은 PR 본문에 적는다.
+
+## 2026-12-04 · Infra · 캠퍼스 스냅숏 backup이 AX를 내리지 못하고 실패
+- 관련 ID: campus-db-registration 워크플로 `backup` 모드(#782), run 47177606537
+- 발생 현상: `backup`(label=test)이 2초 만에 "Could not bring back cellsure-ax; scale it up by hand."로 실패했다. AX는 1/1 그대로였고 재시작·scale 이벤트가 없었다. 처음 실패한 단계의 오류는 이 메시지에 덮여 로그에 남지 않았다.
+- 대상: infra/scripts/campus_db_snapshot.py, infra/scripts/tests/test_campus_db_snapshot.py
+- 목적: 시연 데이터 적재 직후 DB와 AX 저장소를 함께 백업하고, 리허설 전에 그 스냅숏으로 복원한다.
+- 원래 의도한 결과: AX(복원 때는 BE도)를 0개로 내렸다가 복사·복원 뒤 원래 개수로 다시 올린다.
+- 해결방법 제안: 캠퍼스 러너 계정은 배포에서 Deployment `patch`·`set image`·`apply`만 써 왔고 `deployments/scale` 하위 리소스 권한은 확인된 적이 없다. replicas를 Deployment patch로 바꾸고, 다시 올리기도 실패하면 처음 실패를 메시지에 함께 남긴다.
+- 실제 해결방법: `kubectl scale` 대신 `kubectl patch deploy/<이름> --type=merge -p '{"spec":{"replicas":N}}'`로 내리고 올린다. 몸체·내리기에서 난 오류를 기억해 "Could not bring back" 메시지에 `First failure:`로 붙인다. 내리기 단계에서 실패하면 원래 개수로 되돌린 뒤 그 단계 오류를 그대로 낸다.
+- 검증 결과: 시험 4건을 먼저 고치거나 추가해 실패(3 error·2 fail)를 확인한 뒤 구현, 스냅숏 시험 20건과 `verify_local.py` 인프라 검사 통과. 팀 kubeconfig로 같은 patch 명령의 서버 dry-run 통과(no change). 러너 계정의 실제 동작은 병합 뒤 backup 재실행으로 확인한다(scale 권한 부족이 원인이라는 것은 추정).
