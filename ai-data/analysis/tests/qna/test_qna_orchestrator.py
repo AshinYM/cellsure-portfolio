@@ -310,6 +310,8 @@ def test_deferred_dependency_enforces_tier1_before_tier2_and_masks_prompt() -> N
     assert res.response.response_type is ResponseType.ANSWER
     assert res.deferred_dependency_count == 1
     assert tier2_invocations["count"] == 1
+    assert "먼저 Tier-1 도구(" in prompts[1] and "get_pnl_version_data" in prompts[1].split("[TRACE]")[1]
+    assert "search_explanations_and_issues:DEFERRED_DEPENDENCY:0:0" in res.tool_outcomes
     assert received_args == [{"org_ids": ["ORG_01"], "year_month": "2026-09"}]
     assert res.response.answer is not None
     assert res.response.answer.citations[0].excerpt == RAW_SECRET_EXCERPT

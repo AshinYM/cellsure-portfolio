@@ -413,6 +413,16 @@ def _record_duplicate_call(state: _OrchestratorState, tool_name: str) -> None:
     }, ensure_ascii=False))
 
 
+def _record_deferred_call(state: _OrchestratorState, tool_name: str) -> None:
+    # 안내 없이 상태만 남기면 모델이 같은 Tier-2를 반복해 최대 단계를 소진한다(12/4 소명 검색 끝단 확인)
+    state.deferred_count += 1
+    state.trace.append(json.dumps({
+        "status": ToolStatus.DEFERRED_DEPENDENCY.value, "tool": tool_name,
+        "message": f"수치 확정 전이라 실행하지 않았습니다. 먼저 Tier-1 도구({', '.join(sorted(TIER_1_TOOLS))})로 "
+        "조직·계정·연월 수치를 조회한 뒤 다시 호출하세요.",
+    }, ensure_ascii=False))
+
+
 def _record_tool_trace(state: _OrchestratorState, tool_name: str, res: ToolExecutionResult) -> None:
     entry: dict[str, object] = {
         "status": res.status.value, "tool": tool_name, "facts": len(res.facts),
@@ -436,8 +446,7 @@ def _handle_tool_call(
         return None
     is_tier1 = tool_name in TIER_1_TOOLS
     if not is_tier1 and not state.numeric_locked:
-        state.deferred_count += 1
-        state.trace.append(json.dumps({"status": ToolStatus.DEFERRED_DEPENDENCY.value, "tool": tool_name}, ensure_ascii=False))
+        _record_deferred_call(state, tool_name)
         return None
     parsed_args = _parse_tool_args(decision.tool_args_json)
     if parsed_args is None:
