@@ -162,9 +162,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const topNav = (
     <TopNav
       label="상단 바"
-      startContent={<div className="band-title" ref={setTitleSlot} />}
       endContent={
         <div className="bar-end">
+          {/* 제목 자리는 좁은 화면에서도 띠에 남는 오른쪽 영역 맨 앞에 두고 왼쪽 끝으로 민다 */}
+          <div className="band-title" ref={setTitleSlot} />
           <BandMenu items={bandItems} pathname={pathname} />
           <button type="button" className="btn quiet guide-trigger" onClick={(event) => { event.currentTarget.focus(); setShowGuide(true) }}><Icon name="guide" size={16} />사용 안내</button>
           <ThemeSwitch theme={theme} setTheme={setTheme} />

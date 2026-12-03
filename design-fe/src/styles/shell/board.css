@@ -41,7 +41,11 @@
 .page-head { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--spacing-5); }
 
 /* 화면 아이콘·제목은 상단 띠 왼쪽에 둔다 */
-.band-title { display: flex; align-items: center; min-width: 0; }
+/* 띠 왼쪽 자리(비어 있음)는 접고, 제목을 담은 오른쪽 영역이 띠 전체를 쓴다 */
+.astryx-top-nav > :first-child:not(:has(*)) { flex: 0 0 0; min-width: 0; }
+.astryx-top-nav > :has(> .bar-end) { flex: 1 1 auto; min-width: 0; }
+.astryx-top-nav .bar-end { width: 100%; min-width: 0; }
+.band-title { display: flex; align-items: center; min-width: 0; margin-right: auto; }
 .band-title .page-head { align-items: center; gap: var(--spacing-2); margin: 0; padding: 0; border: 0; }
 .band-title .page-icon { width: 22px; height: auto; color: var(--color-on-accent); opacity: 0.9; }
 .band-title .page-head h1 { color: var(--color-on-accent); font-size: var(--cellsure-font-size-xl); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
