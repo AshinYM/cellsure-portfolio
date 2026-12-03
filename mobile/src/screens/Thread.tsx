@@ -268,13 +268,6 @@ export function Thread({ kind, id, wide = false }: { kind: 'version' | 'cycle'; 
         </div>
       )}
       <div className="content">
-        {toast && <div className="toast" role="status"><Icon name="check" size={16} />{toast}</div>}
-        {notice && (
-          <div className="notice notice-row" role="alert" style={{ margin: '12px 16px 0' }}>
-            <span>{notice}</span>
-            <button type="button" className="btn" style={{ minHeight: 34, padding: '0 10px' }} onClick={() => void detail.reload()}>새로 고침</button>
-          </div>
-        )}
         {detail.error && !data && (
           <div className="empty">
             <b>{detail.error}</b>
@@ -300,6 +293,18 @@ export function Thread({ kind, id, wide = false }: { kind: 'version' | 'cycle'; 
         </div>
       </div>
 
+      {/* 처리 결과는 누른 버튼(하단 바) 바로 위에 띄운다. 본문 맨 위에 두면 아래로 내린 상태에서 실패 안내가 안 보였다(QA A-8, 12/4) */}
+      {(toast || notice) && (
+        <div className="action-feedback">
+          {toast && <div className="toast" role="status"><Icon name="check" size={16} />{toast}</div>}
+          {notice && (
+            <div className="notice notice-row" role="alert">
+              <span>{notice}</span>
+              <button type="button" className="btn" style={{ minHeight: 34, padding: '0 10px' }} onClick={() => void detail.reload()}>새로 고침</button>
+            </div>
+          )}
+        </div>
+      )}
       <ThumbBar
         kind={kind}
         activeProposal={activeProposal}

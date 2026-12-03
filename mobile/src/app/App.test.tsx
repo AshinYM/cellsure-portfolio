@@ -131,6 +131,20 @@ describe('앱 흐름', () => {
     expect(await screen.findByText(/다른 담당자가 먼저 처리했어요/)).toBeTruthy()
   })
 
+  it('서버에 닿지 못하면 누른 버튼 바로 위에 이유를 띄운다', async () => {
+    // QA A-8(12/4): 연결이 끊긴 채 확정을 누르면 아무 안내가 안 보였다(본문 맨 위에 떠서 화면 밖)
+    store.set('cellsure.token', 'csm_saved')
+    window.location.hash = '#/threads/version/1499'
+    render(<App initial={{ apiBase: 'http://mac:8080/api/v1' }} />)
+    const thumbBar = await screen.findByRole('region', { name: '하단 주 행동 바' })
+    vi.mocked(fetch).mockImplementationOnce(async () => { throw new TypeError('Failed to fetch') })
+    fireEvent.click(within(thumbBar).getByRole('button', { name: '반려 확정' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(/CellSure 서버에 연결하지 못했습니다/)
+    const bar = screen.getByRole('region', { name: '하단 주 행동 바' })
+    expect(alert.closest('.action-feedback')?.nextElementSibling).toBe(bar)
+  })
+
   it('버리기는 한 번 더 묻는다', async () => {
     store.set('cellsure.token', 'csm_saved')
     window.location.hash = '#/threads/version/1499'
