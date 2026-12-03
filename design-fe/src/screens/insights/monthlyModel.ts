@@ -1,0 +1,187 @@
+// 전사 월간 리포트 계산. 화면은 이 결과만 그리고, 금액 계산을 따로 하지 않는다.
+import { CURRENT, causes, links, rows, type Cause, type Kind, type Metric, type Row } from './monthlyData'
+
+export const MINUS = '−'
+const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+const sign = (value: number) => value > 0 ? '+' : value < 0 ? MINUS : ''
+
+export const num = (value: number) => whole.format(Math.round(value))
+export const signed = (value: number) => sign(value) + num(Math.abs(value))
+export const percent = (value: number) => `${value.toFixed(1)}%`
+export const signedPercent = (value: number) => `${sign(value)}${Math.abs(value).toFixed(1)}%`
+export const monthLabel = (index: number) => `${index + 1}월`
+
+export const metricLabel: Record<Metric, string> = { rev: '매출', cost: '영업비용', op: '영업이익' }
+export const rateName = (metric: Metric) => metric === 'cost' ? '집행률' : '달성률'
+/** 이익에 불리한가: 비용은 실적이 계획을 넘을 때, 매출·영업이익은 못 미칠 때 */
+export const isBad = (metric: Metric, plan: number, actual: number) => metric === 'cost' ? actual > plan : actual < plan
+export const tone = (bad: boolean): 'loss' | 'gain' => bad ? 'loss' : 'gain'
+
+export const ALL = '전사'
+export const scopes: readonly string[] = [ALL, ...new Set(rows.map(({ org }) => org))]
+export const rowById = new Map(rows.map(row => [row.id, row]))
+export const causeById = new Map(causes.map(cause => [cause.id, cause]))
+
+export const rowsIn = (scope: string) => scope === ALL ? rows : rows.filter(({ org }) => org === scope)
+
+export function kindsIn(scope: string): Metric[] {
+  if (scope === ALL) return ['rev', 'cost', 'op']
+  return [...new Set(rowsIn(scope).map(({ kind }) => kind))]
+}
+
+export interface Series { plans: number[]; actuals: number[]; priors: number[] }
+
+function aggregate(scoped: readonly Row[], kind: Kind): Series {
+  const months = scoped[0]?.plans.map((_, index) => index) ?? []
+  const total = (key: 'plans' | 'actuals' | 'priors') =>
+    months.map(index => scoped.filter(row => row.kind === kind).reduce((sum, row) => sum + row[key][index], 0))
+  return { plans: total('plans'), actuals: total('actuals'), priors: total('priors') }
+}
+
+export function series(scope: string, metric: Metric): Series {
+  const scoped = rowsIn(scope)
+  if (metric !== 'op') return aggregate(scoped, metric)
+  const rev = aggregate(scoped, 'rev')
+  const cost = aggregate(scoped, 'cost')
+  const minus = (a: number[], b: number[]) => a.map((value, index) => value - b[index])
+  return { plans: minus(rev.plans, cost.plans), actuals: minus(rev.actuals, cost.actuals), priors: minus(rev.priors, cost.priors) }
+}
+
+const sumTo = (values: readonly number[], index: number) => values.slice(0, index + 1).reduce((sum, value) => sum + value, 0)
+
+export function stats({ plans, actuals, priors }: Series, index: number) {
+  const ytdPlan = sumTo(plans, index)
+  const ytdActual = sumTo(actuals, index)
+  const ytdPrior = sumTo(priors, index)
+  return {
+    plan: plans[index], actual: actuals[index], ytdPlan, ytdActual,
+    rate: actuals[index] / plans[index] * 100,
+    ytdRate: ytdActual / ytdPlan * 100,
+    yoy: (actuals[index] / priors[index] - 1) * 100,
+    ytdYoy: (ytdActual / ytdPrior - 1) * 100,
+  }
+}
+
+export const missCount = ({ plans, actuals }: Series, metric: Metric) =>
+  actuals.filter((actual, index) => isBad(metric, plans[index], actual)).length
+
+/** 분기 첫 달·마지막 달에만 직전 분기와 그 전 분기 실적을 비교한다(전사만). */
+export function priorQuarter(scope: string) {
+  const month = CURRENT + 1
+  if (scope !== ALL || (month % 3 !== 1 && month % 3 !== 0)) return null
+  return (['rev', 'cost', 'op'] as const).map(metric => {
+    const { actuals } = series(ALL, metric)
+    const last = actuals[6] + actuals[7] + actuals[8]
+    const before = actuals[3] + actuals[4] + actuals[5]
+    return { metric, actual: last, change: (last / before - 1) * 100 }
+  })
+}
+
+export function topCause(rowId: string): Cause | undefined {
+  const [first] = links.filter(({ row }) => row === rowId).sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
+  return first && causeById.get(first.cause)
+}
+
+const changeRate = (plan: number, actual: number) => (actual / plan - 1) * 100
+
+/** 설명 문장 조각. 금액 조각만 이익 유불리 색을 입힌다. */
+export type Segment = string | { text: string; tone: 'loss' | 'gain' }
+export const plainText = (segments: readonly Segment[]) => segments.map(part => typeof part === 'string' ? part : part.text).join('')
+
+function revenueLine(scoped: readonly Row[]): Segment[] {
+  const [row] = scoped.filter(({ kind }) => kind === 'rev').sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact))
+  const diff = row.actual - row.plan
+  const cause = topCause(row.id)
+  const verb = diff >= 0 ? '많았습니다' : '적었습니다'
+  return [
+    `${row.org} ${row.account}이 계획보다 `,
+    { text: `${signed(diff)}(${signedPercent(changeRate(row.plan, row.actual))})`, tone: tone(diff < 0) },
+    ` ${verb}${cause ? `. ${cause.label} 영향입니다.` : '.'}`,
+  ]
+}
+
+interface AccountTotal { account: string; plan: number; actual: number; impact: number; ids: string[] }
+
+function costAccounts(scoped: readonly Row[]): AccountTotal[] {
+  const totals = new Map<string, AccountTotal>()
+  for (const row of scoped.filter(({ kind }) => kind === 'cost')) {
+    const before = totals.get(row.account) ?? { account: row.account, plan: 0, actual: 0, impact: 0, ids: [] }
+    totals.set(row.account, {
+      ...before, plan: before.plan + row.plan, actual: before.actual + row.actual,
+      impact: before.impact + row.impact, ids: [...before.ids, row.id],
+    })
+  }
+  return [...totals.values()]
+}
+
+function costLine(scoped: readonly Row[], scope: string): Segment[] {
+  const accounts = costAccounts(scoped)
+  const [worst] = [...accounts].sort((a, b) => a.impact - b.impact)
+  const [best] = accounts.filter(({ impact }) => impact > 0).sort((a, b) => b.impact - a.impact)
+  const [topLink] = links.filter(({ row }) => worst.ids.includes(row)).sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
+  const cause = topLink && causeById.get(topLink.cause)
+  const lead: Segment[] = worst.impact < 0
+    ? [
+        `${worst.account}가 계획보다 `,
+        { text: `${signed(worst.actual - worst.plan)}(${signedPercent(changeRate(worst.plan, worst.actual))})`, tone: 'loss' },
+        ` 더 들었습니다${cause ? `. ${cause.label} 영향입니다` : ''}`,
+      ]
+    : ['모든 비용이 계획 안에서 집행됐습니다']
+  const bestCause = best && topCause(best.ids[0])
+  const saving: Segment[] = best && scope === ALL && bestCause
+    ? [`. ${best.account}는 `, { text: num(best.impact), tone: 'gain' }, ` 덜 썼지만 ${bestCause.tag}입니다`]
+    : []
+  return [...lead, ...saving, '.']
+}
+
+/** 설명 박스: 매출 1줄, 영업비용 1줄. 영업이익 문장은 두지 않는다. */
+export function summaryLines(scope: string): { label: string; text: Segment[] }[] {
+  const scoped = rowsIn(scope)
+  const kinds = kindsIn(scope)
+  return [
+    ...(kinds.includes('rev') ? [{ label: '매출', text: revenueLine(scoped) }] : []),
+    ...(kinds.includes('cost') ? [{ label: '영업비용', text: costLine(scoped, scope) }] : []),
+  ]
+}
+
+export interface BridgeStep { label: string; value: number; before: number; after: number }
+
+/** 계획 영업이익에서 계정별 영향을 더해 실적까지 잇는다. 순서: 매출 → 초과 비용(큰 순) → 절감 → 기타. */
+export function bridge(): { plan: number; actual: number; steps: BridgeStep[] } {
+  const op = series(ALL, 'op')
+  const plan = op.plans[CURRENT]
+  const byAccount = new Map<string, number>()
+  for (const row of rows) byAccount.set(row.account, (byAccount.get(row.account) ?? 0) + row.impact)
+  const revenue = [...new Set(rows.filter(({ kind }) => kind === 'rev').map(({ account }) => account))]
+  const OTHER = '기타 영업비용'
+  const costs = [...byAccount.keys()].filter(account => !revenue.includes(account) && account !== OTHER)
+  const value = (account: string) => byAccount.get(account) ?? 0
+  const order = [
+    ...revenue,
+    ...costs.filter(account => value(account) < 0).sort((a, b) => value(a) - value(b)),
+    ...costs.filter(account => value(account) >= 0),
+    ...(byAccount.has(OTHER) ? [OTHER] : []),
+  ]
+  let running = plan
+  const steps = order.map(label => {
+    const before = running
+    running += value(label)
+    return { label, value: value(label), before, after: running }
+  })
+  return { plan, actual: op.actuals[CURRENT], steps }
+}
+
+const totalBy = (key: (row: Row) => string) => {
+  const totals: Record<string, number> = {}
+  for (const row of rows) totals[key(row)] = (totals[key(row)] ?? 0) + row.impact
+  return totals
+}
+
+export function causeTotals() {
+  const byCause: Record<string, number> = {}
+  for (const { cause, value } of links) byCause[cause] = (byCause[cause] ?? 0) + value
+  return { byCause, byOrg: totalBy(({ org }) => org), byAccount: totalBy(({ account }) => account) }
+}
+
+export const orgsOfCause = (causeId: string) =>
+  new Set(links.filter(({ cause }) => cause === causeId).map(({ row }) => rowById.get(row)?.org))

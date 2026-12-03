@@ -38,7 +38,7 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
   }
   return (
     <form onSubmit={submit} noValidate>
-      <dl className="kv" style={{ marginBottom: 14 }}>
+      <dl className="settings-current">
         <dt>현재 회차</dt>
         <dd className="policy-current">
           <span>{formatMonthLong(view.current_cycle.collection_cycle_collection_month)}</span>
@@ -47,13 +47,18 @@ function GapPolicyForm({ view, cycleId, reload }: { view: PolicyView; cycleId: s
           <span className="muted">(읽기 전용)</span>
         </dd>
       </dl>
-      <Field label="다음 회차부터 — 증감률(%)" error={rate !== '' && !THRESHOLD.test(rate) ? '0 이상의 숫자로 적으세요.' : null}>
-        {(props) => <input {...props} className="input-compact" type="text" inputMode="decimal" aria-label="다음 회차부터 — 증감률(%)" placeholder={ratePlaceholder} value={rate} onChange={(event) => setRate(event.target.value)} />}
-      </Field>
-      <Field label="다음 회차부터 — 금액(천원)" hint="증감률과 금액 중 하나라도 기준을 초과하면 갭으로 봅니다. 기준값이 0이면 금액 기준만 봅니다." error={amount !== '' && !THRESHOLD.test(amount) ? '0 이상의 숫자로 적으세요.' : save.error}>
-        {(props) => <input {...props} className="input-compact" type="text" inputMode="decimal" aria-label="다음 회차부터 — 금액(천원)" placeholder={amountPlaceholder} value={amount} onChange={(event) => setAmount(event.target.value)} />}
-      </Field>
-      <button type="submit" className={dirty && !invalid ? 'btn primary' : 'btn'} disabled={save.busy || invalid || !dirty}>{save.busy ? '저장하는 중…' : '갭 기준 저장'}</button>
+      <h3 className="settings-subheading">다음 회차 기준</h3>
+      <div className="settings-fields">
+        <Field label="다음 회차부터 — 증감률(%)" error={rate !== '' && !THRESHOLD.test(rate) ? '0 이상의 숫자로 적으세요.' : null}>
+          {(props) => <input {...props} className="input-compact" type="text" inputMode="decimal" aria-label="다음 회차부터 — 증감률(%)" placeholder={ratePlaceholder} value={rate} onChange={(event) => setRate(event.target.value)} />}
+        </Field>
+        <Field label="다음 회차부터 — 금액(천원)" hint="증감률과 금액 중 하나라도 기준을 초과하면 갭으로 봅니다. 기준값이 0이면 금액 기준만 봅니다." error={amount !== '' && !THRESHOLD.test(amount) ? '0 이상의 숫자로 적으세요.' : save.error}>
+          {(props) => <input {...props} className="input-compact" type="text" inputMode="decimal" aria-label="다음 회차부터 — 금액(천원)" placeholder={amountPlaceholder} value={amount} onChange={(event) => setAmount(event.target.value)} />}
+        </Field>
+      </div>
+      <div className="settings-actions">
+        <button type="submit" className={dirty && !invalid ? 'btn primary' : 'btn'} disabled={save.busy || invalid || !dirty}>{save.busy ? '저장하는 중…' : '갭 기준 저장'}</button>
+      </div>
     </form>
   )
 }
@@ -64,22 +69,24 @@ type RecipientTableProps = { memberships: PingSettings['memberships']; receive: 
 function RecipientTable({ memberships, receive, onChange }: RecipientTableProps) {
   const { organizations, userName } = useSession()
   return (
-    <div className="table-wrap" style={{ marginBottom: 12 }}>
-      <table className="data">
-        <thead><tr><th>조직</th><th>담당자</th><th>책임</th><th>Ping 수신</th></tr></thead>
-        <tbody>
-          {organizations.flatMap((organization) => memberships.filter((m) => m.organization_id === organization.organization_id).map((member, index) => (
-            <tr key={member.organization_member_id}>
-              <th scope="row">{index === 0 ? organization.organization_name : ''}</th>
-              <td>{userName(member.app_user_id)}</td>
-              <td>{label(member.organization_member_responsibility)}</td>
-              <td className="cell-check"><label><input type="checkbox" aria-label={`${userName(member.app_user_id)} Ping 수신`} checked={receive.get(member.organization_member_id) ?? false} onChange={(event) => onChange(new Map(receive).set(member.organization_member_id, event.target.checked))} /></label></td>
-            </tr>
-          )))}
-        </tbody>
-      </table>
+    <>
+      <div className="table-wrap">
+        <table className="data" aria-label="조직별 Ping 수신자">
+          <thead><tr><th>조직</th><th>담당자</th><th>책임</th><th>Ping 수신</th></tr></thead>
+          <tbody>
+            {organizations.flatMap((organization) => memberships.filter((m) => m.organization_id === organization.organization_id).map((member, index) => (
+              <tr key={member.organization_member_id}>
+                <th scope="row">{index === 0 ? organization.organization_name : ''}</th>
+                <td>{userName(member.app_user_id)}</td>
+                <td>{label(member.organization_member_responsibility)}</td>
+                <td className="cell-check"><label><input type="checkbox" aria-label={`${userName(member.app_user_id)} Ping 수신`} checked={receive.get(member.organization_member_id) ?? false} onChange={(event) => onChange(new Map(receive).set(member.organization_member_id, event.target.checked))} /></label></td>
+              </tr>
+            )))}
+          </tbody>
+        </table>
+      </div>
       <NoRecipientWarning memberships={memberships} receive={receive} />
-    </div>
+    </>
   )
 }
 
@@ -135,14 +142,18 @@ function PingForm({ settings, planned, cycleId, reload }: { settings: PingSettin
   }
   return (
     <form onSubmit={submit} noValidate>
-      <p className="muted" style={{ marginBottom: 8 }}>현재 리마인드: {afterDays.length === 0 ? 'Ping 뒤 꺼짐' : `Ping 뒤 ${describeDays(afterDays)}`} · {beforeDays.length === 0 ? '마감 전 꺼짐' : `마감 ${describeDays(beforeDays)} 전`}. 저장하면 1시간 안에 열린 회차에 적용됩니다. 칸을 비우면 그 리마인드를 끕니다.</p>
-      <div className="filters">
+      <h3 className="settings-subheading">리마인드 일정</h3>
+      <p className="settings-current">현재 리마인드: {afterDays.length === 0 ? 'Ping 뒤 꺼짐' : `Ping 뒤 ${describeDays(afterDays)}`} · {beforeDays.length === 0 ? '마감 전 꺼짐' : `마감 ${describeDays(beforeDays)} 전`}. 저장하면 1시간 안에 열린 회차에 적용됩니다. 칸을 비우면 그 리마인드를 끕니다.</p>
+      <div className="settings-fields">
         <Field label="Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)" hint={DAYS_HINT} error={'error' in parsedAfter ? parsedAfter.error : null}>{(props) => <input {...props} className="input-compact" type="text" inputMode="numeric" aria-label="Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)" placeholder="예: 3, 7" value={after} onChange={(event) => setAfter(event.target.value)} />}</Field>
         <Field label="정산 마감 며칠 전 리마인드(일)" hint={DAYS_HINT} error={'error' in parsedBefore ? parsedBefore.error : null}>{(props) => <input {...props} className="input-compact" type="text" inputMode="numeric" aria-label="정산 마감 며칠 전 리마인드(일)" placeholder="예: 7, 3" value={before} onChange={(event) => setBefore(event.target.value)} />}</Field>
       </div>
+      <h3 className="settings-subheading">조직별 수신자</h3>
       <RecipientTable memberships={settings.memberships} receive={receive} onChange={setReceive} />
       {save.error && <p className="form-error" role="alert">{save.error}</p>}
-      <button type="submit" className={dirty && !invalid ? 'btn primary' : 'btn'} disabled={save.busy || invalid || !dirty}>{save.busy ? '저장하는 중…' : 'Ping 설정 저장'}</button>
+      <div className="settings-actions">
+        <button type="submit" className={dirty && !invalid ? 'btn primary' : 'btn'} disabled={save.busy || invalid || !dirty}>{save.busy ? '저장하는 중…' : 'Ping 설정 저장'}</button>
+      </div>
     </form>
   )
 }
@@ -162,35 +173,36 @@ function CycleSettings({ cycleId }: { cycleId: string }) {
   const state = useAsync(() => Promise.all([api.gapPolicies(cycleId), api.pingSettings(cycleId)]), [cycleId])
   return (
     <Async state={state}>
-        {([policy, ping]) => (
-          <>
-            <div className="two-col">
-              <section className="panel">
-                <h2>갭 기준 <TermTooltip term="갭" /></h2>
-                <GapPolicyForm key={policy.planned_policy?.gap_policy_id ?? 'none'} view={policy} cycleId={cycleId} reload={state.reload} />
-              </section>
-              <section className="panel">
-                <h2>Ping 수신자와 리마인드 <TermTooltip term="Ping" /></h2>
-                <PingForm key={`${policy.planned_policy?.gap_policy_id ?? 'none'}:${ping.memberships.map((m) => m.organization_member_row_version).join()}`} settings={ping} planned={policy.planned_policy} cycleId={cycleId} reload={state.reload} />
-              </section>
-            </div>
-            <section className="section">
-              <h2>변경 이력</h2>
-              {ping.audit_events.length === 0 ? (
-                <p className="muted">아직 변경 이력이 없습니다.</p>
-              ) : (
-                <dl className="kv">
-                  {ping.audit_events.map((event) => (
-                    <div key={event.audit_event_id} style={{ display: 'contents' }}>
-                      <dt>{formatDateTime(event.audit_event_occurred_at)}</dt>
-                      <dd>{event.audit_event_action} <span className="muted">· {userName(event.app_user_id)}</span></dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </section>
-          </>
-        )}
+      {([policy, ping]) => (
+        <div className="settings-stack">
+          <nav className="settings-nav" aria-label="설정 바로가기">
+            <a className="btn" href="#settings-gap">갭 기준</a>
+            <a className="btn" href="#settings-ping">Ping 수신자와 리마인드</a>
+            <a className="btn" href="#settings-history">변경 이력</a>
+          </nav>
+          <section className="panel settings-section" id="settings-gap" aria-labelledby="settings-gap-title" tabIndex={-1}>
+            <h2 id="settings-gap-title">갭 기준 <TermTooltip term="갭" /></h2>
+            <GapPolicyForm key={policy.planned_policy?.gap_policy_id ?? 'none'} view={policy} cycleId={cycleId} reload={state.reload} />
+          </section>
+          <section className="panel settings-section" id="settings-ping" aria-labelledby="settings-ping-title" tabIndex={-1}>
+            <h2 id="settings-ping-title">Ping 수신자와 리마인드 <TermTooltip term="Ping" /></h2>
+            <PingForm key={`${policy.planned_policy?.gap_policy_id ?? 'none'}:${ping.memberships.map((m) => m.organization_member_row_version).join()}`} settings={ping} planned={policy.planned_policy} cycleId={cycleId} reload={state.reload} />
+          </section>
+          <section className="panel settings-section" id="settings-history" aria-labelledby="settings-history-title" tabIndex={-1}>
+            <h2 id="settings-history-title">변경 이력</h2>
+            {ping.audit_events.length === 0 ? <p className="muted">아직 변경 이력이 없습니다.</p> : (
+              <dl className="kv">
+                {ping.audit_events.map((event) => (
+                  <div key={event.audit_event_id} className="settings-history-row">
+                    <dt>{formatDateTime(event.audit_event_occurred_at)}</dt>
+                    <dd>{event.audit_event_action === 'PING_SETTINGS_UPDATED' ? 'Ping 설정 변경' : event.audit_event_action} <span className="muted">· {userName(event.app_user_id)}</span></dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+        </div>
+      )}
     </Async>
   )
 }

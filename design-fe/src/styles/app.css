@@ -22,6 +22,7 @@
 @import './components/amount-table.css';
 @import './home/review-queue.css';
 @import './agent.css';
+@import './agent-layout.css';
 @import './responsive/compact.css';
 @import './home/todo.css';
 @import './components/actions.css';
@@ -35,6 +36,7 @@
 @import './responsive/tables.css';
 @import './grid/frozen.css';
 @import './validation.css';
+@import './settings.css';
 @import './home/annual-pl.css';
 @import './versions/baseline.css';
 @import './inbox.css';

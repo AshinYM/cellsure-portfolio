@@ -61,7 +61,10 @@ export function threadTitle(thread: AgentThread): string {
     return `${thread.collection_cycle_planning_year ?? ''}년 ${month ?? ''}월 회차 전사 집계`.replace(/\s+/g, ' ').trim()
   }
   const version = thread.document_version_version_no != null ? ` v${thread.document_version_version_no}` : ''
-  return [thread.organization_name, (thread.ledger_name ?? '') + version].filter(Boolean).join(' · ')
+  const ledger = (thread.ledger_name ?? '') + version
+  // 원장 이름이 조직 이름으로 시작하면(ORG-A · 첨부1 · 2026) 조직 이름을 두 번 쓰지 않는다.
+  const org = thread.organization_name && !thread.ledger_name?.startsWith(thread.organization_name) ? thread.organization_name : null
+  return [org, ledger].filter(Boolean).join(' · ')
 }
 
 /** "CellSure 부서 Agent · ORG-A" → "부서 Agent · ORG-A" */

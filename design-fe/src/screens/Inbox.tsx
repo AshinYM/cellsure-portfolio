@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
-import { INBOX_KIND_LABEL, inboxLink, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxKind, type InboxRoom } from '../api/inbox'
+import { INBOX_KIND_LABEL, INBOX_KIND_TONE, inboxLink, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxKind, type InboxRoom } from '../api/inbox'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { Async, Empty, Page } from '../components/ui'
 import { formatDateTime } from '../domain/format'
 
-const KIND_TONE: Record<InboxKind, string> = { PING: 'pending', REMINDER: 'muted', REJECTED: 'rejected' }
 const KINDS: InboxKind[] = ['PING', 'REMINDER', 'REJECTED']
 
 function RoomList({ rooms, selected, onSelect }: { rooms: InboxRoom[]; selected: string | null; onSelect: (organizationId: string) => void }) {
@@ -32,7 +31,7 @@ function Message({ item }: { item: InboxItem }) {
     <li className={item.notification_read_at ? 'inbox-msg' : 'inbox-msg unread'}>
       <div className="inbox-msg-head">
         <b>{inboxSender(item)}</b>
-        <span className="status" data-tone={KIND_TONE[item.notification_kind]}>{INBOX_KIND_LABEL[item.notification_kind]}</span>
+        <span className="status" data-tone={INBOX_KIND_TONE[item.notification_kind]}>{INBOX_KIND_LABEL[item.notification_kind]}</span>
         <time dateTime={item.notification_scheduled_at}>{formatDateTime(item.notification_scheduled_at)}</time>
       </div>
       <p className="inbox-bubble">{inboxMessage(item)}</p>

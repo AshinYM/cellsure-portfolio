@@ -1,10 +1,13 @@
 /* 작업 공간: 격자 62 · 상세 38(황금비). 상세의 단추가 한 화면에 들어오게 오른쪽을 넓혔다 */
-.split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 62fr) minmax(320px, 38fr); gap: 16px; }
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 62fr) minmax(320px, 38fr); grid-template-areas: "sheet inspector" "legend legend"; grid-template-rows: minmax(0, 1fr) auto; gap: 8px 16px; }
 .split > .pane { min-height: 0; display: flex; flex-direction: column; min-width: 0; }
 /* 짧은 시트에서 격자만 줄면 셀 해석 줄과 범례가 오른쪽으로 삐져나오므로, 왼쪽 판을 격자 너비에 맞춘다 */
-.split > .pane:first-child { width: fit-content; max-width: 100%; min-width: min(100%, 480px); }
-.split > .pane:first-child > .legend { width: 0; min-width: 100%; }
-.split > .inspector { overflow-y: auto; padding: 2px 0 16px 16px; border-left: 1px solid var(--line); font-size: var(--fs-2); }
+.split > .pane:first-child { grid-area: sheet; width: fit-content; max-width: 100%; min-width: min(100%, 480px); }
+.split > .legend { grid-area: legend; margin: 0; gap: 6px 10px; }
+@media (min-width: 1081px) {
+  .split.split-compact { grid-template-columns: minmax(0, 72fr) minmax(240px, 28fr); }
+}
+.split > .inspector { grid-area: inspector; overflow-y: auto; padding: 2px 0 16px 16px; border-left: 1px solid var(--line); font-size: var(--fs-2); }
 .inspector .section { margin-top: 20px; }
 .inspector .section:first-child { margin-top: 0; }
 .inspector .section > h2 { font-size: var(--fs-2); }

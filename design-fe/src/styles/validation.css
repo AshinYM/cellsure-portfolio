@@ -1,22 +1,30 @@
-/* 검증 결과(UI-08): 측정한 파일마다 카드 하나, 안은 측정 이력 */
+/* 검증 결과(UI-08): 조직·원장·버전 아래에 측정한 파일의 지표 이력을 둔다. */
 .validation-files { display: grid; gap: 16px; }
 .validation-files > * { min-width: 0; }
+.validation-group { display: grid; gap: 8px; min-width: 0; }
+.validation-group h2, .validation-group h3, .validation-group h4 { margin: 0; }
+.validation-group h3, .validation-group h4 { font-size: var(--fs-2); }
+.validation-group h4 { color: var(--muted); }
+.validation-file { container-type: inline-size; }
 .validation-file-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 8px; }
-.validation-file-head h2 { margin: 0; font-size: var(--fs-3); }
+.validation-file-head h5 { margin: 0; font-size: var(--fs-3); }
 .validation-file-head p { margin: 0; }
 /* 모든 검증 카드에서 세로 열선이 맞도록 고정 비율을 둔다(G-42) */
-table.validation-table { table-layout: fixed; min-width: 840px; }
+table.validation-table { table-layout: fixed; min-width: 760px; }
 table.validation-table col.col-metric { width: 15%; }
-table.validation-table col.col-ratio { width: 18%; }
+table.validation-table col.col-ratio { width: 15%; }
 table.validation-table col.col-num { width: 9%; }
 table.validation-table col.col-den { width: 9%; }
 table.validation-table col.col-status { width: 9%; }
-table.validation-table col.col-note { width: 27%; }
-table.validation-table col.col-at { width: 13%; }
+table.validation-table col.col-note { width: 29%; }
+table.validation-table col.col-at { width: 14%; }
+.validation-measured-at { white-space: nowrap; }
+.validation-ratio { display: flex; align-items: center; justify-content: flex-end; gap: 8px; white-space: nowrap; }
+.validation-ratio .meter { flex: 1 1 auto; max-width: 72px; margin-right: 0; }
 table.validation-table td.wrap { min-width: 0; overflow-wrap: anywhere; }
 .validation-scroll-hint { display: none; margin: 0 0 6px; font-size: var(--fs-1); }
 .validation-table-wrap { scrollbar-gutter: stable; }
-@media (max-width: 900px) {
+@container (width < 760px) {
   .validation-scroll-hint { display: block; }
   .validation-table-wrap { box-shadow: inset -14px 0 12px -12px rgba(22, 27, 24, 0.22); }
 }
