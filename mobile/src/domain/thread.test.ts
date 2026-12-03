@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { message, proposal, thread } from '../test/fixtures'
 import {
-  agentName, avatarOf, cardCopy, contentOf, decidedLine, groupThreads, hasPlaceholder, pendingTotal, proposerName,
-  routeForLink, shortTime, threadBadge, threadPath, threadTitle, timeline,
+  agentName, avatarOf, buildInboxItems, cardCopy, contentOf, decidedLine, filterInboxItems, findPlaceholders,
+  gapDeltaSummary, groupThreads, hasPlaceholder, messageKindLabel, parseGapCell, pendingTotal, proposerName,
+  routeForLink, shortTime, threadBadge, threadPath, threadProgressStep, threadTitle, timeline,
 } from './thread'
 
 describe('대화방 시간순', () => {
@@ -94,5 +95,102 @@ describe('푸시 링크 → 화면', () => {
     expect(routeForLink('/agent?proposal=41')).toEqual({ kind: 'proposal', id: '41' })
     expect(routeForLink('/aggregates')).toBeNull()
     expect(routeForLink(null)).toBeNull()
+  })
+})
+
+describe('영문 메시지 코드 한글화 · 진행 단계 · 빈칸 위치 · 갭 요약', () => {
+  it('영문 agent_message_kind와 알림 코드를 한글로 바꾼다', () => {
+    expect(messageKindLabel('REASON_SUBMITTED')).toBe('소명 제출')
+    expect(messageKindLabel('REASON_SUBMITTED_DONE')).toBe('검토 의견 완료')
+    expect(messageKindLabel('REASON_REJECTED')).toBe('반려 · 보완 요청')
+    expect(messageKindLabel('REASON_REJECTED_DONE')).toBe('보완 초안 완료')
+    expect(messageKindLabel('AGGREGATE_HOLD')).toBe('집계 보류 알림')
+    expect(messageKindLabel('PROPOSAL_CREATED')).toBe('확인 제안 생성')
+    expect(messageKindLabel('PING')).toBe('Ping 알림')
+    expect(messageKindLabel('REMINDER')).toBe('마감 리마인드')
+    expect(messageKindLabel('REJECTED')).toBe('반려 알림')
+    expect(messageKindLabel('UNKNOWN_CUSTOM_EVENT')).toBe('Agent 알림')
+  })
+
+  it('4단계 진행 상태를 계산한다', () => {
+    expect(threadProgressStep({ kind: 'version', workflowStatus: 'APPROVED', proposals: [], hasSubmitEvent: true, unexplainedCount: 0 }))
+      .toMatchObject({ step: 4, label: '4단계 · 최종 승인 완료', completed: true })
+    expect(threadProgressStep({ kind: 'version', workflowStatus: 'REJECTED', proposals: [], hasSubmitEvent: true, unexplainedCount: 2 }))
+      .toMatchObject({ step: 2, label: '2단계 · 반려 보완 필요' })
+    expect(threadProgressStep({ kind: 'version', workflowStatus: 'PENDING_REVIEW', proposals: [proposal()], hasSubmitEvent: true, unexplainedCount: 0 }))
+      .toMatchObject({ step: 3, label: '3단계 · 경영기획 검토' })
+    expect(threadProgressStep({ kind: 'version', workflowStatus: 'PENDING_REVIEW', proposals: [proposal({ agent_proposal_kind: 'SUBMIT_REASON' })], hasSubmitEvent: false, unexplainedCount: 2 }))
+      .toMatchObject({ step: 2, label: '2단계 · 내 소명 확정' })
+    expect(threadProgressStep({ kind: 'version', workflowStatus: 'PENDING_REVIEW', proposals: [], hasSubmitEvent: false, unexplainedCount: 3 }))
+      .toMatchObject({ step: 1, label: '1단계 · 소명 작성 필요' })
+    expect(threadProgressStep({ kind: 'cycle', workflowStatus: null, proposals: [proposal({ agent_proposal_kind: 'AGGREGATE_DECISION' })], hasSubmitEvent: false, unexplainedCount: 0 }))
+      .toMatchObject({ step: 3, label: '3단계 · 집계 판단 대기' })
+  })
+
+  it('초안 내 [확인 필요] 빈칸 위치를 찾는다', () => {
+    const tokens = findPlaceholders('9월 [계약처명 확인 필요] 반영 및 [금액] 증액')
+    expect(tokens).toEqual([
+      { token: '[계약처명 확인 필요]', start: 3, end: 15 },
+      { token: '[금액]', start: 21, end: 25 },
+    ])
+  })
+
+  it('갭 셀 match_key와 증감 금액을 읽는다', () => {
+    const parsed = parseGapCell({
+      gap_cell_id: '468',
+      gap_comparison_id: '3',
+      baseline_cell_value_id: '194',
+      current_cell_value_id: '4526',
+      gap_cell_match_key: 'OpEx_세부_IFRS15後|F1111|62310|99999G9411|2026-02-01|2026-02-28',
+      gap_cell_change_kind: 'CHANGED',
+      gap_cell_delta_value: '6242',
+      gap_cell_delta_rate: '0.0300',
+      gap_cell_exceeds_threshold: true,
+    })
+    expect(parsed.accountKey).toBe('62310')
+    expect(parsed.periodLabel).toBe('2026-02')
+    expect(parsed.deltaText).toBe('+6,242천원')
+    expect(parsed.rateText).toBe('+3.0%')
+    const revParsed = parseGapCell({
+      gap_cell_id: '469',
+      gap_comparison_id: '3',
+      baseline_cell_value_id: null,
+      current_cell_value_id: null,
+      gap_cell_match_key: '매출_세부_IFRS15後|사업부8|BWA|2300 BWA|BWA|2026-09-01|2026-09-30',
+      gap_cell_change_kind: 'CHANGED',
+      gap_cell_delta_value: '43873',
+      gap_cell_delta_rate: null,
+      gap_cell_exceeds_threshold: true,
+    })
+    expect(revParsed.accountKey).toBe('BWA')
+    expect(revParsed.periodLabel).toBe('2026-09')
+    expect(gapDeltaSummary([])).toBeNull()
+    expect(gapDeltaSummary([
+      { gap_cell_id: '1', gap_comparison_id: '1', baseline_cell_value_id: null, current_cell_value_id: null, gap_cell_match_key: 'a|b|c|d|2026-09', gap_cell_change_kind: 'CHANGED', gap_cell_delta_value: '-1200', gap_cell_delta_rate: null, gap_cell_exceeds_threshold: true },
+      { gap_cell_id: '2', gap_comparison_id: '1', baseline_cell_value_id: null, current_cell_value_id: null, gap_cell_match_key: 'a|b|c|d|2026-09', gap_cell_change_kind: 'CHANGED', gap_cell_delta_value: '6242', gap_cell_delta_rate: null, gap_cell_exceeds_threshold: true },
+    ])).toBe('차이 -1,200천원 ~ +6,242천원')
+  })
+
+  it('Agent 대화방과 제출·Ping·반려 알림을 합치고 퀵 필터로 거른다', () => {
+    const items = buildInboxItems({
+      threads: [thread({ document_version_id: '3', organization_name: '기업문화센터', pending_count: 1, last_text: '소명 초안을 작성했어요' })],
+      submissions: [{
+        target: { cycle_target_id: '33', collection_cycle_id: '9', ledger_id: '3', cycle_target_requested_at: '2026-12-01T05:34:26Z' },
+        ledger: { ledger_id: '3', organization_id: '3', template_id: '1', ledger_planning_year: 2026, plan_review_event_id: '1', current_review_event_id: null, ledger_name: '기업문화센터 첨부1 2026' },
+        versions: [{ document_version_id: '3', ledger_id: '3', document_version_version_no: 3, document_version_workflow_status: 'REJECTED', app_user_id: '5', document_version_created_at: '2026-12-01T16:26:12Z', document_version_updated_at: '2026-12-01T16:34:21Z', document_version_row_version: 10 }],
+        review_events: [{ review_event_id: '10', document_version_id: '3', parse_run_id: '3', review_event_action: 'REJECT', review_event_from_status: 'PENDING_REVIEW', review_event_to_status: 'REJECTED', review_event_review_comment: '소명 보완 필요', app_user_id: '1', review_event_acted_at: '2026-12-01T16:34:21Z' }],
+        reasons: [],
+        gaps: [{ gap_cell_id: '10', gap_comparison_id: '3', baseline_cell_value_id: null, current_cell_value_id: null, gap_cell_match_key: 'S|O|62310|K|2026-09-01|2026-09-30', gap_cell_change_kind: 'CHANGED', gap_cell_delta_value: '5000', gap_cell_delta_rate: '0.1', gap_cell_exceeds_threshold: true }],
+        notifications: [{ notification_id: '2', document_version_id: '3', notification_kind: 'PING', notification_status: 'PENDING', notification_scheduled_at: '2026-12-01T16:26:12Z' }],
+      }],
+      role: 'ORG_MEMBER',
+      dueAt: '2026-12-03T09:00:00Z',
+      now: new Date('2026-12-02T09:00:00Z'),
+    })
+    expect(items).toHaveLength(1)
+    expect(items[0].tags.map((t) => t.label)).toEqual(expect.arrayContaining(['반려 재요청', 'Ping']))
+    expect(filterInboxItems(items, 'ping')).toHaveLength(1)
+    expect(filterInboxItems(items, 'reason')).toHaveLength(1)
+    expect(filterInboxItems(items, 'review')).toHaveLength(0)
   })
 })
