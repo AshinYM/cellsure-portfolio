@@ -219,10 +219,15 @@ function uploadFile(form: FormData) {
   })
 }
 
+/** 업로드할 수 있는 양식. 첨부2·3(인식만 하는 양식)은 지금 쓰지 않아 검토 흐름이 있는 첨부1만 고른다(12/3). */
+function useUploadTemplates() {
+  return useSession().templates.filter((t) => t.template_workflow_scope === WORKFLOW_SCOPE.FULL)
+}
+
 interface TemplateFieldProps { templateId: string; hasReviewFlow: boolean; onChange: (templateId: string) => void }
 
 function TemplateField({ templateId, hasReviewFlow, onChange }: TemplateFieldProps) {
-  const { templates } = useSession()
+  const templates = useUploadTemplates()
   if (templates.length === 1) {
     return (
       <div className="field">
@@ -254,8 +259,10 @@ function PendingNotice({ ledgerId }: { ledgerId: string }) {
 }
 
 /** 폼에 입력한 값과, 그 값에서 정해지는 양식·원장·월별 여부. 고를 원장이 하나면 바로 선택한다. */
-function useUploadDraft(ledgers: Ledger[], preset: Ledger | undefined) {
-  const { templates } = useSession()
+function useUploadDraft(ledgers: Ledger[], requested: Ledger | undefined) {
+  const templates = useUploadTemplates()
+  // 주소로 첨부2·3 원장이 넘어와도 그 양식은 고르지 않는다.
+  const preset = requested && templates.some((t) => t.template_id === requested.template_id) ? requested : undefined
   const [templateId, setTemplateId] = useState(preset?.template_id ?? templates[0]?.template_id ?? '')
   const [rawLedgerId, setLedgerId] = useState(preset?.ledger_id ?? '')
   const [file, setFile] = useState<File | null>(null)
@@ -466,7 +473,8 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
 
 /** 파일 업로드(UI-03). 올리면 인식 결과로 넘어간다. */
 export function Upload() {
-  const { identity, isPlanning, templates } = useSession()
+  const { identity, isPlanning } = useSession()
+  const templates = useUploadTemplates()
   const hasOrganization = isPlanning || identity.memberships.some((membership) => membership.organization_member_active)
   return (
     <Page title="파일 업로드">

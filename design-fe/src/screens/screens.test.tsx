@@ -208,13 +208,15 @@ test('계정 버튼의 접근성 이름에 화면에 보이는 담당 범위가 
   expect(await screen.findByRole('button', { name: /경영기획 · 전체 조직/ })).toBeTruthy()
 })
 
-test('검토 흐름이 없는 양식은 고를 원장이 없다고 알린다', async () => {
+test('파일 업로드는 검토 흐름이 있는 첨부1만 보이고 첨부2·3은 고를 수 없다', async () => {
   renderApp('/upload', 'u-a1')
 
-  fireEvent.click(await screen.findByLabelText('첨부2'))
-
-  expect(screen.getByText('이 양식으로 고를 수 있는 원장이 없습니다.')).toBeTruthy()
-  expect(screen.getByText(/인식 결과까지만 다룹니다/)).toBeTruthy()
+  await screen.findByLabelText('원장')
+  expect(screen.getByText('첨부1 매출·OpEx')).toBeTruthy()
+  expect(screen.queryByLabelText('첨부2')).toBeNull()
+  expect(screen.queryByLabelText('첨부3')).toBeNull()
+  expect(screen.queryByRole('radio', { name: /첨부/ })).toBeNull()
+  expect(screen.queryByText(/인식 결과까지만 다룹니다/)).toBeNull()
 })
 
 test.each(['/home', '/submissions', '/gap-analysis', '/aggregates', '/settings'])('회차가 없으면 %s는 회차별 조회를 보내지 않는다', async (path) => {
