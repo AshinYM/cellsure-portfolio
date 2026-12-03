@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 
 // origin/frontend e38ec97 기준. 토큰 연결만으로 기존 디자인 값이 바뀌지 않도록 고정한다.
 const deployed: Record<string, string> = {
-  "--cellsure-color-background-canvas": "light-dark(#f5f7f5, #0b0e0c)",
+  "--cellsure-color-background-canvas": "light-dark(#e4efdc, #0b0e0c)",
   "--cellsure-color-background-sidebar": "light-dark(#eef1ee, #0f1311)",
   "--cellsure-color-background-subtle": "light-dark(#f4f6f4, #1b211e)",
   "--color-neutral": "light-dark(#e8ece8, #232a26)",

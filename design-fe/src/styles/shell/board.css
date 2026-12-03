@@ -8,21 +8,21 @@
   .astryx-layout .astryx-layout-content { grid-column: 2; grid-row: 2; min-height: 0; }
 }
 
-/* 상단 띠: 무늬 없는 진한 녹색. 오른쪽에 관리 메뉴·사용 안내·테마를 작게 둔다 */
+/* 상단 띠: 사이드바에서 고른 메뉴와 같은 녹색 한 가지. 글자는 그 위의 대비색 */
 .astryx-app-shell .astryx-app-shell-header { background: var(--cellsure-color-band); }
-.astryx-app-shell .astryx-top-nav { color: #f5f6ed; }
+.astryx-app-shell .astryx-top-nav { color: var(--color-on-accent); }
 .astryx-top-nav .bar-end { gap: var(--spacing-3); }
-.astryx-top-nav .btn.quiet.guide-trigger { height: 30px; color: #e3ebe5; font-size: var(--cellsure-font-size-sm); }
-.astryx-top-nav .btn.quiet.guide-trigger:hover { background: #ffffff1a; color: #ffffff; }
-.astryx-top-nav .theme-switch { background: #ffffff14; border-color: #ffffff26; }
-.astryx-top-nav .theme-switch button { color: #e3ebe5; }
-.astryx-top-nav .theme-switch button[aria-pressed='true'] { background: var(--cellsure-color-band-tab); color: var(--cellsure-color-band-tab-text); }
+.astryx-top-nav .btn.quiet.guide-trigger { height: 30px; color: var(--color-on-accent); font-size: var(--cellsure-font-size-sm); }
+.astryx-top-nav .btn.quiet.guide-trigger:hover { background: color-mix(in srgb, var(--color-on-accent) 16%, transparent); }
+.astryx-top-nav .theme-switch { background: color-mix(in srgb, var(--color-on-accent) 12%, transparent); border-color: color-mix(in srgb, var(--color-on-accent) 24%, transparent); }
+.astryx-top-nav .theme-switch button { color: var(--color-on-accent); }
+.astryx-top-nav .theme-switch button[aria-pressed='true'] { background: var(--color-background-card); color: var(--color-text-accent); }
 
-.band-menu { display: flex; gap: var(--spacing-1-5); padding-right: var(--spacing-3); border-right: var(--border-width) solid #ffffff26; }
-.band-link { display: inline-flex; align-items: center; gap: var(--spacing-1-5); height: 30px; padding: 0 var(--spacing-3); border-radius: var(--radius-full); background: #ffffff14; color: #e3ebe5; font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); text-decoration: none; white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard); }
-.band-link:hover { background: #ffffff26; color: #ffffff; }
-.band-link[aria-current='page'] { background: var(--cellsure-color-band-tab); color: var(--cellsure-color-band-tab-text); }
-.band-link:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.band-menu { display: flex; gap: var(--spacing-1-5); padding-right: var(--spacing-3); border-right: var(--border-width) solid color-mix(in srgb, var(--color-on-accent) 24%, transparent); }
+.band-link { display: inline-flex; align-items: center; gap: var(--spacing-1-5); height: 30px; padding: 0 var(--spacing-3); border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-on-accent) 12%, transparent); color: var(--color-on-accent); font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); text-decoration: none; white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-standard); }
+.band-link:hover { background: color-mix(in srgb, var(--color-on-accent) 22%, transparent); }
+.band-link[aria-current='page'] { background: var(--color-background-card); color: var(--color-text-accent); }
+.band-link:focus-visible { outline: 2px solid var(--color-on-accent); outline-offset: 2px; }
 
 /* 사이드바: 흰 카드, 고른 항목은 녹색으로 채운다 */
 .astryx-app-shell .astryx-app-shell-sidenav, .astryx-app-shell .astryx-side-nav { background: var(--color-background-card); }
