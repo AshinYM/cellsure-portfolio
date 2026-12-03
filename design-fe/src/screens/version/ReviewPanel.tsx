@@ -7,7 +7,7 @@ import { Dialog, Field, TermTooltip, useAction, useToast } from '../../component
 import { label, WORKFLOW } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
 import { splitRevisions, type GapEntry } from '../../domain/marks'
-import { GAPS_NOT_READY_TEXT, REASON_PENDING_LABEL, REVIEW_STAGE } from '../../domain/reviewStage'
+import { GAPS_NOT_READY_TEXT, REASON_PENDING_LABEL, REVIEW_STAGE, revocationBlock } from '../../domain/reviewStage'
 import { amountSummary, GapList, ReasonList } from './GapList'
 import { approvalEventOf, isResubmittableVersion, stageOf, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
 import type { Jump } from './types'
@@ -90,23 +90,25 @@ const DONE: Record<Decision, (organization: string, versionNo: number) => string
   revoke: () => '승인을 철회했습니다. 철회 기록이 남았습니다.',
 }
 
-type DecisionDialogProps = { decision: Decision; data: VersionData; organization: string; onClose: () => void; onDone: () => void }
+type DecisionDialogProps = { decision: Decision; data: VersionData; organization: string; revokeApprovalId: string | null; onClose: () => void; onDone: () => void }
 
 /** 판단 확인 상자. 무엇이 바뀌는지 먼저 보여 주고 확인받는다. */
-function DecisionDialog({ decision, data, organization, onClose, onDone }: DecisionDialogProps) {
+function DecisionDialog({ decision, data, organization, revokeApprovalId, onClose, onDone }: DecisionDialogProps) {
   const { recognition, lineage } = data
   const version = recognition.version
   const [comment, setComment] = useState('')
   const action = useAction()
   const notify = useToast()
-  const approval = approvalEventOf(lineage, version.document_version_id)
   const current = versionOfEvent(lineage, lineage.ledger.current_review_event_id)
 
   const confirm = () => action.run(async () => {
     const base = { parse_run_id: recognition.parse_run.parse_run_id, document_version_row_version: version.document_version_row_version }
     if (decision === 'approve') await api.approve(version.document_version_id, base)
     if (decision === 'reject') await api.reject(version.document_version_id, { ...base, review_event_review_comment: comment })
-    if (decision === 'revoke' && approval) await api.revoke(version.document_version_id, { revoked_review_event_id: approval.review_event_id, document_version_row_version: version.document_version_row_version })
+    if (decision === 'revoke') {
+      if (!revokeApprovalId) return
+      await api.revoke(version.document_version_id, { revoked_review_event_id: revokeApprovalId, document_version_row_version: version.document_version_row_version })
+    }
     notify(DONE[decision](organization, version.document_version_version_no))
     onDone()
   })
@@ -130,8 +132,8 @@ function DecisionDialog({ decision, data, organization, onClose, onDone }: Decis
     )
   }
   return (
-    <Dialog title="승인을 철회합니다" onClose={onClose} actions={<button type="button" className="btn danger" disabled={action.busy} onClick={confirm}>{action.busy ? '철회하는 중…' : '승인 철회'}</button>}>
-      <p>승인 바로 이전 상태로 되돌리고 철회 기록을 남깁니다. 저장해 둔 시나리오는 저장 시점의 스냅샷이라 바뀌지 않습니다.</p>
+    <Dialog title="승인을 철회합니다" onClose={onClose} actions={<button type="button" className="btn danger" disabled={action.busy || revokeApprovalId == null} onClick={confirm}>{action.busy ? '철회하는 중…' : '승인 철회'}</button>}>
+      <p>반영 상태가 승인 전으로 돌아갑니다. 마감된 회차는 다시 열립니다.</p>
       {error}
     </Dialog>
   )
@@ -158,6 +160,8 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
   const [decision, setDecision] = useState<Decision | null>(null)
   const status = version.document_version_workflow_status
   const isOwnUpload = version.app_user_id === identity.user.app_user_id
+  const approval = status === WORKFLOW.APPROVED ? approvalEventOf(lineage, version.document_version_id) : undefined
+  const revokeBlock = approval ? revocationBlock(version, approval.review_event_id, lineage, identity.user.app_user_id) : null
   const stage = stageOf(data)
   const selectedReason = reasons.find((r) => r.reason.gap_reason_id === highlightedReasonId)
   const finish = (done: Decision) => {
@@ -184,7 +188,8 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
         {stage === REVIEW_STAGE.GAPS_NOT_READY && <p className="muted">{GAPS_NOT_READY_TEXT}</p>}
         {stage === REVIEW_STAGE.REASON_PENDING && <p className="muted">{REASON_PENDING_LABEL}입니다. 조직이 기준 초과 갭에 소명을 모두 붙여 검토를 요청하면 승인·반려할 수 있습니다.</p>}
         {stage === REVIEW_STAGE.IN_QUEUE && <DecideButtons isOwnUpload={isOwnUpload} onDecide={setDecision} />}
-        {status === WORKFLOW.APPROVED && approvalEventOf(lineage, version.document_version_id) && <button type="button" className="btn" onClick={() => setDecision('revoke')}>승인 철회</button>}
+        {approval && <button type="button" className="btn" disabled={revokeBlock != null} onClick={() => setDecision('revoke')}>승인 철회</button>}
+        {revokeBlock && <p className="hint muted" style={{ marginTop: 6 }}>{revokeBlock}</p>}
         {status === WORKFLOW.REJECTED && <p className="muted">반려한 버전입니다. {isResubmittableVersion(data) ? '반려 · 조직 차례입니다. 조직이 소명을 보완해 검토를 재요청하거나 엑셀을 고쳐 새 버전을 올리면 다시 검토합니다.' : '소명할 갭이 없거나 최신 반려본이 아니어서, 조직이 엑셀을 고쳐 새 버전을 올려야 다시 검토합니다.'}</p>}
         {status === WORKFLOW.SUPERSEDED && <p className="muted">대체된 버전이라 판단할 수 없습니다.</p>}
       </section>
@@ -203,7 +208,7 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
           <div style={{ marginTop: 10 }}><History data={data} /></div>
         </details>
       </section>
-      {decision && <DecisionDialog key={decision} decision={decision} data={data} organization={orgName(lineage.ledger.organization_id)} onClose={() => setDecision(null)} onDone={() => finish(decision)} />}
+      {decision && <DecisionDialog key={decision} decision={decision} data={data} organization={orgName(lineage.ledger.organization_id)} revokeApprovalId={revokeBlock == null ? approval?.review_event_id ?? null : null} onClose={() => setDecision(null)} onDone={() => finish(decision)} />}
     </>
   )
 }
