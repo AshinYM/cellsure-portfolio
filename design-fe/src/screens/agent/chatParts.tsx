@@ -39,7 +39,7 @@ function destinationOf(text: string, isPlanning: boolean) {
   return isPlanning ? { to: '/gap-analysis', label: '갭 분석에서 확인하기' } : { to: '/baseline', label: '기준 버전에서 확인하기' }
 }
 
-function EvidenceBody({ evidence, isPlanning, onPick }: { evidence: SelectedEvidence; isPlanning: boolean; onPick: (source: SourceNote) => void }) {
+function EvidenceBody({ evidence, isPlanning, onPick, compact }: { evidence: SelectedEvidence; isPlanning: boolean; onPick: (source: SourceNote) => void; compact?: boolean }) {
   const { source, sources } = evidence
   const current = useCurrentCycle()
   const docId = sourceDocId(source.text)
@@ -48,6 +48,7 @@ function EvidenceBody({ evidence, isPlanning, onPick }: { evidence: SelectedEvid
   const badge = sourceBadge(shown)
   const parts = shown.split(/\s+[·|]\s+/).filter(Boolean)
   const destination = destinationOf(shown, isPlanning)
+  const title = source.label.startsWith('DATA') ? '원장 조회' : source.label.startsWith('REF') ? '소명 근거' : '조회 출처'
   return (
     <div className="agent-side-body">
       {sources.length > 1 && (
@@ -57,20 +58,20 @@ function EvidenceBody({ evidence, isPlanning, onPick }: { evidence: SelectedEvid
       )}
       <div className="agent-evidence-doc">
         <span className="agent-avatar"><Icon name="ledgers" size={20} /></span>
-        <h3>출처 [{source.label}]</h3>
+        <h3>{compact ? title : `출처 [${source.label}]`}</h3>
         {fileName && <p className="agent-evidence-file">{fileName}</p>}
         <p>질문 시각 <time dateTime={evidence.askedAt}>{formatDateTime(evidence.askedAt)}</time></p>
       </div>
       <span className="status" data-tone={badge.tone}>{badge.label}</span>
       <p className="agent-evidence-quote">{shown}</p>
-      {parts.length > 1 && (
+      {!compact && parts.length > 1 && (
         <dl className="agent-evidence-parts">
           <dt>세부 항목</dt>
           {parts.map((part, index) => <dd key={index}>{part}</dd>)}
         </dl>
       )}
       <Link className="btn agent-evidence-link" to={destination.to}>{destination.label}<Icon name="chevron-right" size={14} /></Link>
-      <p className="muted agent-ev-note">답변의 숫자는 DB 조회 결과만 사용하며, 원문 수치는 연결 화면에서 직접 확인할 수 있습니다.</p>
+      {!compact && <p className="muted agent-ev-note">답변의 숫자는 DB 조회 결과만 사용하며, 원문 수치는 연결 화면에서 직접 확인할 수 있습니다.</p>}
     </div>
   )
 }
@@ -78,11 +79,12 @@ function EvidenceBody({ evidence, isPlanning, onPick }: { evidence: SelectedEvid
 /**
  * 출처 근거 패널. Agent 화면에서는 늘 열려 있고(onClose 없음), 인사이트 분석 대화에서는 출처를 누를 때만 열고 닫는다.
  */
-export function EvidencePanel({ evidence, isPlanning, onPick, onClose }: {
+export function EvidencePanel({ evidence, isPlanning, onPick, onClose, compact }: {
   evidence: SelectedEvidence | null
   isPlanning: boolean
   onPick: (source: SourceNote) => void
   onClose?: () => void
+  compact?: boolean
 }) {
   return (
     <aside className="agent-side" aria-label="출처 근거 미리보기">
@@ -90,7 +92,7 @@ export function EvidencePanel({ evidence, isPlanning, onPick, onClose }: {
         <h2>조회 근거</h2>
         {onClose && <button type="button" className="btn quiet agent-icon-button" aria-label="근거 닫기" onClick={onClose}><Icon name="close" size={18} /></button>}
       </header>
-      {evidence ? <EvidenceBody evidence={evidence} isPlanning={isPlanning} onPick={onPick} /> : (
+      {evidence ? <EvidenceBody evidence={evidence} isPlanning={isPlanning} onPick={onPick} compact={compact} /> : (
         <div className="agent-side-body agent-side-empty">
           <span className="agent-avatar"><Icon name="ledgers" size={20} /></span>
           <p>답의 출처를 누르면 조회한 원장과 소명 근거가 여기에 열립니다.</p>
@@ -100,10 +102,10 @@ export function EvidencePanel({ evidence, isPlanning, onPick, onClose }: {
   )
 }
 
-function ReplyBody({ run, selectedKey, onSelectSource }: { run: AgentRun; selectedKey: string | null; onSelectSource: (source: SourceNote, sources: SourceNote[]) => void }) {
+function ReplyBody({ run, selectedKey, onSelectSource, compact }: { run: AgentRun; selectedKey: string | null; onSelectSource: (source: SourceNote, sources: SourceNote[]) => void; compact?: boolean }) {
   const { body, sources, more } = splitFootnotes(run.agent_run_reply_text || EMPTY_REPLY)
   const current = useCurrentCycle()
-  const docIds = sources.map((source) => sourceDocId(source.text)).filter((id): id is string => id !== null)
+  const docIds = compact ? [] : sources.map((source) => sourceDocId(source.text)).filter((id): id is string => id !== null)
   const files = useSourceFiles(run.collection_cycle_id ?? current?.collection_cycle_id ?? null, docIds)
   const byLabel = new Map(sources.map((s) => [s.label, s]))
   const pick = (source: SourceNote) => onSelectSource(source, sources)
@@ -119,7 +121,15 @@ function ReplyBody({ run, selectedKey, onSelectSource }: { run: AgentRun; select
           </button>
         ) : <sup key={index} className="agent-cite">{segment.cite}</sup>
       })} />
-      {sources.length > 0 && (
+      {compact && sources.length > 0 && (
+        <div className="insights-chat-sources">
+          <button type="button" className="btn quiet" aria-expanded={sources.some(({ label }) => active(label))} onClick={() => pick(sources[0])}>
+            <Icon name="ledgers" size={16} />조회 근거 {sources.length}건
+          </button>
+          {more && <span>원장 출처 {more}</span>}
+        </div>
+      )}
+      {!compact && sources.length > 0 && (
         <section className="agent-sources" aria-label="출처">
           {files.length > 0 && <p className="agent-source-files"><span>출처 파일</span>{files.map((file) => <b key={file}>{file}</b>)}</p>}
           <ul>
@@ -139,29 +149,31 @@ function ReplyBody({ run, selectedKey, onSelectSource }: { run: AgentRun; select
   )
 }
 
-function Reply({ run, pollError, selectedKey, onSelectSource }: {
+function Reply({ run, pollError, selectedKey, onSelectSource, compact }: {
   run: AgentRun
   pollError: string | null
   selectedKey: string | null
   onSelectSource: (source: SourceNote, sources: SourceNote[]) => void
+  compact?: boolean
 }) {
   if (!isRunDone(run.agent_run_status)) {
     return (
       <>
-        <p className="muted" role="status">답을 만드는 중입니다. {RUN_POLL_MS / 1000}초마다 확인합니다.</p>
+        <p className="muted" role="status">답을 만드는 중입니다.{!compact && ` ${RUN_POLL_MS / 1000}초마다 확인합니다.`}</p>
         {pollError && <p className="form-error" role="alert">상태를 읽지 못했습니다. 다시 시도합니다. {pollError}</p>}
       </>
     )
   }
   if (run.agent_run_status === 'FAILED') return <p className="form-error" role="alert">{run.agent_run_error_message || FAILED_REPLY}</p>
-  return <ReplyBody run={run} selectedKey={selectedKey} onSelectSource={onSelectSource} />
+  return <ReplyBody run={run} selectedKey={selectedKey} onSelectSource={onSelectSource} compact={compact} />
 }
 
 /** 질문과 답 한 쌍. 끝나지 않은 질문은 이어서 상태를 읽는다. */
-export function ChatTurn({ initial, selectedKey, onSelectSource }: {
+export function ChatTurn({ initial, selectedKey, onSelectSource, compact }: {
   initial: AgentRun
   selectedKey: string | null
   onSelectSource: (run: AgentRun, source: SourceNote, sources: SourceNote[]) => void
+  compact?: boolean
 }) {
   const { run, pollError } = useRunPolling(initial)
   return (
@@ -177,7 +189,7 @@ export function ChatTurn({ initial, selectedKey, onSelectSource }: {
         <span className="agent-avatar" aria-hidden="true"><Icon name="sparkles" size={17} /></span>
         <div className="agent-turn-main">
           <span className="agent-author">CellSure Agent</span>
-          <Reply run={run} pollError={pollError} selectedKey={selectedKey} onSelectSource={(source, sources) => onSelectSource(run, source, sources)} />
+          <Reply run={run} pollError={pollError} selectedKey={selectedKey} onSelectSource={(source, sources) => onSelectSource(run, source, sources)} compact={compact} />
         </div>
       </div>
     </article>
