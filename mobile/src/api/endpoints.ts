@@ -1,5 +1,8 @@
 import type { Client } from './client'
-import type { AgentProposal, AgentThread, AgentThreadDetail, Identity, MobileToken } from './types'
+import type {
+  AgentProposal, AgentRun, AgentThread, AgentThreadDetail, Cycle, GapView, Identity, MobileToken,
+  ReasonView, RecognitionView, ReviewHistory, Submission,
+} from './types'
 
 // API ID별 호출. 모바일이 쓰는 것만.
 
@@ -36,4 +39,55 @@ export const api = {
     c.request<AgentProposal>('POST', `/agent-proposals/${encodeURIComponent(p.agent_proposal_id)}/discard`, {
       agent_proposal_row_version: p.agent_proposal_row_version,
     }),
+
+  /** 회차·제출·알림(Ping/반려) */
+  cycles: (c: Client) => c.request<Cycle[]>('GET', '/cycles'),
+  submissions: (c: Client, cycleId: string) =>
+    c.request<Submission[]>('GET', '/submissions', undefined, { collection_cycle_id: cycleId }),
+
+  /** 버전 갭·소명·이력·승인·반려 */
+  gaps: (c: Client, versionId: string) =>
+    c.request<GapView>('GET', `/versions/${encodeURIComponent(versionId)}/gaps`),
+  recognition: (c: Client, versionId: string) =>
+    c.request<RecognitionView>('GET', `/versions/${encodeURIComponent(versionId)}/recognition`),
+  reasons: (c: Client, versionId: string) =>
+    c.request<ReasonView[]>('GET', `/versions/${encodeURIComponent(versionId)}/reasons`),
+  reviewHistory: (c: Client, versionId: string) =>
+    c.request<ReviewHistory>('GET', `/versions/${encodeURIComponent(versionId)}/review-history`),
+  saveReason: (c: Client, versionId: string, content: string, gapCellIds: string[]) =>
+    c.request<ReasonView>('POST', `/versions/${encodeURIComponent(versionId)}/reasons`, {
+      reason_revision_content: content,
+      gap_cell_ids: gapCellIds,
+    }),
+  reviseReason: (c: Client, reasonId: string, content: string, gapCellIds: string[]) =>
+    c.request<ReasonView>('POST', `/reasons/${encodeURIComponent(reasonId)}/revisions`, {
+      reason_revision_content: content,
+      gap_cell_ids: gapCellIds,
+    }),
+  requestReview: (c: Client, versionId: string, reasonRevisionIds: string[], rowVersion: number) =>
+    c.request<unknown>('POST', `/versions/${encodeURIComponent(versionId)}/review-requests`, {
+      reason_revision_ids: reasonRevisionIds,
+      document_version_row_version: rowVersion,
+    }),
+  approve: (c: Client, versionId: string, parseRunId: string, rowVersion: number) =>
+    c.request<unknown>('POST', `/versions/${encodeURIComponent(versionId)}/approvals`, {
+      parse_run_id: parseRunId,
+      document_version_row_version: rowVersion,
+    }),
+  reject: (c: Client, versionId: string, parseRunId: string, comment: string, rowVersion: number) =>
+    c.request<unknown>('POST', `/versions/${encodeURIComponent(versionId)}/rejections`, {
+      parse_run_id: parseRunId,
+      review_event_review_comment: comment,
+      document_version_row_version: rowVersion,
+    }),
+
+  /** Agent 초안 요청 (API-AX-07·09) */
+  createAgentRun: (c: Client, input: {
+    agent_run_kind: 'DRAFT_REASON' | 'REVISE_REASON' | 'REVIEW_REASONS' | 'REVIEW_AGGREGATE'
+    document_version_id?: string
+    collection_cycle_id?: string
+    message: string
+  }) => c.request<AgentRun>('POST', '/agent-runs', input),
+  agentRun: (c: Client, runId: string) =>
+    c.request<AgentRun>('GET', `/agent-runs/${encodeURIComponent(runId)}`),
 }

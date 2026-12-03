@@ -42,6 +42,8 @@ export interface GridCellView {
   text: string
   numeric: boolean
   autoFilled: boolean
+  /** 엑셀 빈칸을 0으로 계산한 칸(원본 값 없음). 원래 0을 적은 칸과 구분해 보인다(FR-M1-08, DR-05) */
+  blankZero?: boolean
   /** 숫자 칸의 원값(정규화 값). 상태 표시줄 합계에 쓴다. 숫자가 아니면 없다 */
   value?: string
   /** 행 이름 칸(표를 시트로 바꿀 때의 첫 열). 낭독기에는 행 머리글로 읽힌다 */
@@ -159,6 +161,7 @@ export function buildGridModel(grid: Grid, sheetId: string): GridModel {
         text: cell ? cellText(cell) : (numericLabel != null ? formatAmount(numericLabel) : (rawLabel ?? '')),
         numeric: cell != null || numericLabel != null,
         autoFilled: autoFilled.has(address),
+        blankZero: cell != null && cell.cell_value_raw_value == null && cell.cell_value_normalized_value != null,
         value: cell ? (cell.cell_value_normalized_value ?? undefined) : (numericLabel ?? undefined),
         cell,
         row: rowByNo.get(rowNo),

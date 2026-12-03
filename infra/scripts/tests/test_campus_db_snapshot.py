@@ -95,6 +95,29 @@ class RestoreJobTest(unittest.TestCase):
             self.assertIn(flag, restore)
         self.assertIn('lock_timeout', restore)
 
+    def test_restores_from_a_list_without_extensions_owned_by_rds(self):
+        # 12/4 run 47180851487: `DROP EXTENSION vector` was refused because rdsadmin owns it, so the whole restore
+        # rolled back. Extensions are managed by RDS, so they are left out of the restore list (and so not dropped).
+        restore = script(self.init['restore-db'])
+        self.assertIn('--use-list=/work/restore.list', restore)
+        self.assertLess(restore.index('/work/restore.list'), restore.index('pg_restore --clean'))
+        env = {item['name']: item.get('value') for item in self.init['restore-db']['env']}
+        self.assertEqual(env['RESTORE_SKIP'], snapshot.RESTORE_SKIP)
+
+    def test_the_restore_list_drops_only_extension_entries(self):
+        listing = (';\n; Archive created at 2026-12-03\n'
+                   '6; 2615 2200 SCHEMA - public g1_3\n'
+                   '2; 3079 27625 EXTENSION - vector \n'
+                   '5244; 0 0 COMMENT - EXTENSION vector \n'
+                   '231; 1259 27950 TABLE public adjustment_items g1_3\n'
+                   '5245; 0 0 COMMENT public TABLE adjustment_items g1_3\n'
+                   '5100; 0 27950 TABLE DATA public adjustment_items g1_3\n')
+        result = subprocess.run(['grep', '-vE', snapshot.RESTORE_SKIP], input=listing, text=True,
+                                capture_output=True, check=True)
+        self.assertNotIn('EXTENSION', result.stdout)
+        for kept in ('SCHEMA - public', 'TABLE public adjustment_items', 'COMMENT public TABLE', 'TABLE DATA'):
+            self.assertIn(kept, result.stdout)
+
     def test_stops_before_restoring_when_the_schema_changed_after_the_backup(self):
         restore = script(self.init['restore-db'])
         self.assertIn('flyway_schema_history', restore)
@@ -143,17 +166,63 @@ class PauseTest(unittest.TestCase):
             return ''
         return calls, run
 
+    @staticmethod
+    def replica_changes(calls):
+        changes = []
+        for stage, args in calls:
+            if stage.startswith('Scale'):
+                payload = json.loads(args[args.index('-p') + 1])
+                changes.append((args[args.index('patch') + 1], payload['spec']['replicas']))
+        return changes
+
     def test_scales_down_in_order_and_restores_the_recorded_replicas_even_when_the_work_fails(self):
         calls, run = self.fake({'cellsure-backend': 2, 'cellsure-ax': 1})
         with patch.object(snapshot, 'checked', side_effect=run):
             with self.assertRaisesRegex(RuntimeError, 'boom'):
                 with snapshot.paused('g1-3', ['cellsure-backend', 'cellsure-ax']):
                     raise RuntimeError('boom')
-        scales = [args for stage, args in calls if stage.startswith('Scale')]
-        self.assertEqual([(a[-2], a[-1]) for a in scales], [
-            ('deploy/cellsure-backend', '--replicas=0'), ('deploy/cellsure-ax', '--replicas=0'),
-            ('deploy/cellsure-backend', '--replicas=2'), ('deploy/cellsure-ax', '--replicas=1'),
+        self.assertEqual(self.replica_changes(calls), [
+            ('deploy/cellsure-backend', 0), ('deploy/cellsure-ax', 0),
+            ('deploy/cellsure-backend', 2), ('deploy/cellsure-ax', 1),
         ])
+
+    def test_changes_replicas_with_a_deployment_patch_not_the_scale_subresource(self):
+        # The campus runner role may patch deployments (deploy_campus.py does) but scale was refused on 12/4.
+        calls, run = self.fake({'cellsure-ax': 1})
+        with patch.object(snapshot, 'checked', side_effect=run):
+            with snapshot.paused('g1-3', ['cellsure-ax']):
+                pass
+        changes = [args for stage, args in calls if stage.startswith('Scale')]
+        self.assertEqual(len(changes), 2)
+        for args in changes:
+            self.assertNotIn('scale', args)
+            self.assertEqual(args[args.index('patch') + 2], '--type=merge')
+
+    def test_a_failed_scale_down_reports_its_own_stage_and_leaves_replicas_as_they_were(self):
+        calls, run = self.fake({'cellsure-ax': 1}, fail_stage='Scale down')
+        entered = []
+        with patch.object(snapshot, 'checked', side_effect=run):
+            with self.assertRaisesRegex(RuntimeError, '^Scale down$'):
+                with snapshot.paused('g1-3', ['cellsure-ax']):
+                    entered.append(True)
+        self.assertEqual(entered, [])
+        self.assertEqual(self.replica_changes(calls)[-1], ('deploy/cellsure-ax', 1))
+
+    def test_when_bringing_back_also_fails_the_message_keeps_the_first_failure(self):
+        def run(*args, stage, **options):
+            if stage in ('Wait pods', 'Scale up'):
+                raise RuntimeError(f'{stage}: command failed.')
+            if stage == 'Read replicas':
+                return '1'
+            if stage == 'Read selector':
+                return json.dumps({'app': 'ax'})
+            return 'pod/ax-1' if stage == 'List pods' else ''
+        with patch.object(snapshot, 'checked', side_effect=run), patch.object(snapshot, 'POD_WAIT_ROUNDS', 1):
+            with self.assertRaises(RuntimeError) as caught:
+                with snapshot.paused('g1-3', ['cellsure-ax']):
+                    pass
+        self.assertIn('Could not bring back cellsure-ax', str(caught.exception))
+        self.assertIn('still running', str(caught.exception))
 
     def test_refuses_to_continue_while_pods_are_still_running(self):
         calls, run = self.fake({'cellsure-ax': 1})
@@ -166,8 +235,7 @@ class PauseTest(unittest.TestCase):
                 with snapshot.paused('g1-3', ['cellsure-ax']):
                     entered.append(True)
         self.assertEqual(entered, [])
-        self.assertIn(('deploy/cellsure-ax', '--replicas=1'),
-                      [(a[-2], a[-1]) for stage, a in calls if stage.startswith('Scale')])
+        self.assertIn(('deploy/cellsure-ax', 1), self.replica_changes(calls))
 
 
 class RunTest(unittest.TestCase):

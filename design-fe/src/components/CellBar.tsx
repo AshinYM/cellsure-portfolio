@@ -26,7 +26,7 @@ export function CellBar({ cell, organization, sheetName, trace = [] }: Props) {
       <span>{reading.period} {label(reading.valueType)}</span>
       <span>정규 값 <b>{formatAmount(value.cell_value_normalized_value)}</b> {reading.unit}</span>
       {trace.map((item) => <span key={item.label}>{item.label}{item.value != null && <> <b>{formatAmount(item.value)}</b></>}</span>)}
-      <span>원본 “{value.cell_value_raw_value}” · {sheetName} {cell.address}</span>
+      <span>{value.cell_value_raw_value == null ? '원본 빈칸 → 0으로 계산' : `원본 “${value.cell_value_raw_value}”`} · {sheetName} {cell.address}</span>
     </span>
   )
 }

@@ -168,6 +168,6 @@ export function createSeed(): Db {
   }))
   // 음수 변환은 이 세트에 사례가 없어 비율이 없다. 상태와 설명으로 구분해 보인다.
   db.metrics = [...measured, { dataset_id: '합성 세트 S1', mlflow_run_id: null, metric_name: 'negative_conversion_accuracy', template_id: 'tpl-1', document_version_id: aV3, numerator: 0, denominator: 0, ratio: null, measured_at: at('10', '11:00'), status: 'no_case', note: '이 세트에는 음수 표기 칸이 없습니다.' }]
-  db.auditEvents = [{ audit_event_id: 'audit-1', app_user_id: 'u-p1', audit_event_action: '리마인드 일수 변경(예시)', audit_event_target_type: 'PING_SETTINGS', audit_event_target_key: CYCLE_ID, audit_event_redacted_detail: null, audit_event_occurred_at: at('07', '10:00') }]
+  db.auditEvents = [{ audit_event_id: 'audit-1', app_user_id: 'u-p1', audit_event_action: 'USER_ASSIGNMENT_UPDATED', audit_event_target_type: 'APP_USER', audit_event_target_key: 'u-b1', audit_event_redacted_detail: null, audit_event_occurred_at: at('07', '10:00') }]
   return db
 }

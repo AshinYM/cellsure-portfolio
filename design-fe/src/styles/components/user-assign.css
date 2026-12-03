@@ -26,3 +26,10 @@ dialog.assign-dialog .form-error { margin: 10px 0 0; }
 .replacement-summary > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: var(--spacing-3); }
 .replacement-summary dt { color: var(--color-text-secondary); }
 .replacement-summary dd { margin: 0; font-weight: var(--cellsure-font-weight-emphasis); overflow-wrap: anywhere; }
+/* 책임 정 넘기기·맡기기: 역할 저장과 다른 동작이라 연한 테두리 묶음으로 뗀다. */
+.primary-handover { display: grid; gap: var(--spacing-2); margin-top: var(--spacing-3); padding: var(--spacing-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--cellsure-color-background-subtle); }
+.primary-handover h4 { margin: 0; font-size: var(--cellsure-font-size-sm); font-weight: var(--cellsure-font-weight-emphasis); color: var(--color-text-primary); }
+.primary-handover p { margin: 0; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); text-wrap: pretty; }
+.primary-handover-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--spacing-3); margin: var(--spacing-1) 0 0; font-size: var(--cellsure-font-size-sm); font-weight: var(--cellsure-font-weight-emphasis); }
+.primary-handover-field select { width: 100%; min-width: 0; font-weight: var(--font-weight-regular, 400); }
+.primary-handover-actions { display: flex; justify-content: flex-end; }

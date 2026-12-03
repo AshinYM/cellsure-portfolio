@@ -340,7 +340,9 @@ test('이어 묻기의 이전 버전이 최신 목록에서 빠지면 대상을 
   server.db.agentRuns = server.db.agentRuns.map((run) => ({ ...run, agent_run_status: 'SUCCEEDED' as const, agent_run_reply_text: '첫 답' }))
   // 최신 제출 목록에서 부모 버전이 사라진 뒤 이력 탭을 다시 연다.
   const submissions = await api.submissions(cycle)
-  vi.spyOn(api, 'submissions').mockResolvedValue(submissions.map((s) => ({ ...s, versions: s.versions.filter((v) => v.document_version_id !== version) })))
+  // 남은 버전은 검토 대기로 둔다. 소명 요청은 검토 대기 버전만 고를 수 있다(QA A-3)
+  vi.spyOn(api, 'submissions').mockResolvedValue(submissions.map((s) => ({ ...s, versions: s.versions.filter((v) => v.document_version_id !== version)
+    .map((v) => ({ ...v, document_version_workflow_status: 'PENDING_REVIEW' as const })) })))
   cleanup()
   renderApp('/agent', 'u-a1', server)
   await openRunTab()
@@ -424,4 +426,37 @@ test('R3-06: 실제 제안 ID 없이 답에 제안함이라고 적힌 완료 실
   const card = await screen.findByRole('article', { name: '소명 초안 작성 요청' })
   expect(within(card).getByText('제안 미생성')).toBeTruthy()
   expect(within(card).getByRole('alert').textContent).toContain('실제 제안이 저장되지 않았습니다')
+})
+
+test('QA A-7: 요청이 제안을 만들고 끝나면 머리 줄 확인할 제안 수를 다시 읽는다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const proposals = vi.spyOn(api, 'agentProposals')
+  renderApp('/agent', 'u-a1')
+  const form = await openRunTab()
+  await within(form).findByRole('option', { name: /v3/ })
+  const before = proposals.mock.calls.filter(([scope, status]) => scope === 'team' && status === 'PENDING').length
+  fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '지급수수료 갭 초안을 써 줘' } })
+  fireEvent.click(within(form).getByRole('button', { name: '요청 보내기' }))
+  expect(await screen.findByText(/Agent가 작업하는 중입니다/)).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(2100))
+  expect(await screen.findByText('작성 중')).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(2100))
+  expect(await screen.findByText(/소명 초안을 만들었습니다/)).toBeTruthy()
+
+  await waitFor(() => expect(proposals.mock.calls.filter(([scope, status]) => scope === 'team' && status === 'PENDING').length).toBeGreaterThan(before))
+})
+
+test('QA A-3: 반려된 버전은 소명 초안·고쳐 쓰기 대상으로 고를 수 없고 다시 올리라고 안내한다', async () => {
+  const real = api.submissions.bind(api)
+  vi.spyOn(api, 'submissions').mockImplementation(async (cycleId) => (await real(cycleId)).map((s) => ({
+    ...s, versions: s.versions.map((v, i, all) => (i === all.length - 1 ? { ...v, document_version_workflow_status: 'REJECTED' } : v)),
+  })))
+  renderApp('/agent', 'u-a1')
+  const form = await openRunTab()
+
+  const option = await within(form).findByRole<HTMLOptionElement>('option', { name: /v3 \(반려\) · 소명 불가/ })
+  expect(option.disabled).toBe(true)
+  expect(within(form).getByText(/반려 사유를 반영한 파일을 다시 올린 뒤 요청하세요/)).toBeTruthy()
+  fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '고쳐 줘' } })
+  expect(within(form).getByRole<HTMLButtonElement>('button', { name: '요청 보내기' }).disabled).toBe(true)
 })

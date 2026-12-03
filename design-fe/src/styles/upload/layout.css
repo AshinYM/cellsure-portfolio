@@ -33,3 +33,33 @@
 .upload-block-list .mono { font-weight: var(--cellsure-font-weight-emphasis); }
 .upload-submit { margin-top: var(--spacing-1); }
 .upload-submit .hint { margin: 0; }
+
+/* 12/3 재배치: 제출 대상 → 회신 파일(+접힌 추가 설정) → 오른쪽 끝 업로드 단추 */
+.upload-layout > form.panel { display: grid; gap: var(--spacing-5); padding: var(--spacing-5); border-radius: var(--radius-container); box-shadow: var(--cellsure-shadow-card); }
+.upload-section { display: grid; gap: var(--spacing-3); min-width: 0; }
+.upload-section + .upload-section { padding-top: var(--spacing-5); border-top: var(--border-width) solid var(--color-border); }
+.upload-section-head { display: flex; align-items: baseline; gap: var(--spacing-2); }
+.upload-section-head h2 { display: flex; align-items: center; gap: var(--spacing-2); margin: 0; font-size: var(--cellsure-font-size-lg); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
+.upload-section-head h2::before { content: ''; flex: none; width: 5px; height: 18px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
+.upload-section-head .muted { font-size: var(--cellsure-font-size-sm); }
+.upload-section .field { margin: 0; }
+.upload-section > .hint, .upload-section .hint.muted { margin: 0; }
+.upload-file-row { display: flex; align-items: center; gap: var(--spacing-2); padding: var(--spacing-2) var(--spacing-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-inner); background: var(--color-accent-muted); }
+.upload-file-row svg { flex: none; color: var(--color-text-accent); }
+.upload-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-file-row .muted { font-size: var(--cellsure-font-size-sm); }
+.upload-file-row .btn { margin-left: auto; height: 28px; }
+.upload-extra { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-inner); }
+.upload-extra summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing-1) var(--spacing-1-5); padding: var(--spacing-2-5, 10px) var(--spacing-3); cursor: pointer; font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); }
+.upload-extra-state { margin-left: auto; font-weight: var(--font-weight-regular, 400); }
+.upload-extra-body { display: grid; gap: var(--spacing-3); padding: 0 var(--spacing-3) var(--spacing-3); }
+.upload-extra-body .upload-fieldset { margin: 0; }
+.upload-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--spacing-3); padding-top: var(--spacing-4); border-top: var(--border-width) solid var(--color-border); }
+.upload-actions .hint { margin: 0; }
+.upload-precautions li { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: var(--spacing-2); }
+.upload-precautions li::before { content: '✓'; color: var(--color-text-accent); font-weight: var(--font-weight-bold); }
+.upload-precautions li span b { font-size: inherit; }
+.upload-extra summary { list-style: none; }
+.upload-extra summary::-webkit-details-marker { display: none; }
+.upload-extra summary::before { content: '▸'; color: var(--color-text-secondary); transition: transform var(--duration-fast) var(--ease-standard); }
+.upload-extra[open] summary::before { transform: rotate(90deg); }
