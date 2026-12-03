@@ -61,6 +61,13 @@ DEFECT_LLM_TIMEOUT_SECONDS: int = 15
 DEFAULT_HOST: str = "127.0.0.1"
 DEFAULT_PORT: int = 8088
 DEFAULT_MAX_CONCURRENT: int = 2
+# 경로별 동시 실행 슬롯: 소명 검증은 한 번에 LLM 호출이 약 2N회라 Gateway rpm(120)을 아끼려고 1건만 돌린다.
+DEFAULT_AUDIT_SLOTS: int = 1
+DEFAULT_MONTHLY_SLOTS: int = 2
+DEFAULT_AUDIT_WORKERS: int = 4  # 소명 검증 한 건 안에서 소명을 병렬로 검증하는 작업자 수(서비스 기동 때만 적용)
+# 병렬 검증에서 소명 1건용 독립 클라이언트의 호출 상한(첫 호출 + 재시도 2 + 여유 1 / 결함 판정은 여유 없이)
+PER_DOC_PRIMARY_CALLS: int = 4
+PER_DOC_DEFECT_CALLS: int = 3
 # 운영 모델(ax-default)은 단가표 미등록으로 비용 상한이 0 추정될 수 있어 요청당 대상 소명 절대 상한을 둔다.
 DEFAULT_MAX_TARGET_DOCS: int = 30
 MAX_BODY_BYTES: int = 512
@@ -72,6 +79,9 @@ ENV_HOST: str = "CELLSURE_EXPLANATION_AUDIT_HOST"
 ENV_PORT: str = "CELLSURE_EXPLANATION_AUDIT_PORT"
 ENV_USE_EMBEDDINGS: str = "CELLSURE_EXPLANATION_AUDIT_USE_EMBEDDINGS"
 ENV_MAX_CONCURRENT: str = "CELLSURE_EXPLANATION_AUDIT_MAX_CONCURRENT"
+ENV_AUDIT_SLOTS: str = "CELLSURE_EXPLANATION_AUDIT_SLOTS_AUDIT"
+ENV_MONTHLY_SLOTS: str = "CELLSURE_EXPLANATION_AUDIT_SLOTS_MONTHLY"
+ENV_AUDIT_WORKERS: str = "CELLSURE_EXPLANATION_AUDIT_WORKERS"
 ENV_MAX_TARGET_DOCS: str = "CELLSURE_EXPLANATION_AUDIT_MAX_DOCS"
 ENV_DEFECT_MODEL: str = "CELLSURE_EXPLANATION_AUDIT_DEFECT_MODEL"
 
@@ -148,6 +158,33 @@ def max_concurrent_audits(env: Mapping[str, str]) -> int:
     return value
 
 
+def _positive_env(env: Mapping[str, str], name: str, default: int) -> int:
+    value = int(env.get(name) or default)
+    if value < 1:
+        raise ValueError(f"{name}는 1 이상이어야 합니다: {value}")
+    return value
+
+
+def _slot_count(env: Mapping[str, str], name: str, default: int) -> int:
+    """전용 env → 레거시 `ENV_MAX_CONCURRENT` → 기본값 순으로 슬롯 수를 정한다."""
+    return _positive_env(env, name, _positive_env(env, ENV_MAX_CONCURRENT, default))
+
+
+def audit_slot_count(env: Mapping[str, str]) -> int:
+    """`/explanation-audits` 동시 실행 수(기본 1)."""
+    return _slot_count(env, ENV_AUDIT_SLOTS, DEFAULT_AUDIT_SLOTS)
+
+
+def monthly_slot_count(env: Mapping[str, str]) -> int:
+    """`/monthly-causes` 동시 실행 수(기본 2)."""
+    return _slot_count(env, ENV_MONTHLY_SLOTS, DEFAULT_MONTHLY_SLOTS)
+
+
+def audit_workers(env: Mapping[str, str]) -> int:
+    """소명 검증 한 건 안의 병렬 작업자 수(기본 4, 1이면 직렬)."""
+    return _positive_env(env, ENV_AUDIT_WORKERS, DEFAULT_AUDIT_WORKERS)
+
+
 def max_target_docs(env: Mapping[str, str]) -> int:
     """요청 1건당 허용할 최대 대상 소명 수(기본 30). 1 이상이어야 한다."""
     value = int(env.get(ENV_MAX_TARGET_DOCS) or DEFAULT_MAX_TARGET_DOCS)
@@ -203,7 +240,9 @@ class _ServiceConfig:
     primary_factory: Callable[[int], LLMClient]
     defect_factory: Callable[[int], LLMClient]
     use_embeddings: bool
-    slots: threading.BoundedSemaphore
+    audit_slots: threading.BoundedSemaphore
+    monthly_slots: threading.BoundedSemaphore
+    audit_workers: int
     max_docs: int
     defect_model: str
     cache: ResultStore
@@ -219,6 +258,13 @@ def _compute_audit(
 ) -> dict[str, Any]:
     """로드한 입력으로 새 LLM 클라이언트를 만들어 소명을 검증하고 JSON 응답 객체를 만든다."""
     primary_calls, defect_calls = _call_budgets(target_count)
+    parallel: dict[str, Any] = {}
+    if config.audit_workers > 1:  # 소명마다 독립 LLMClient(공유 금지). 기본 1은 기존 직렬 그대로
+        parallel = {
+            "max_workers": config.audit_workers,
+            "worker_llm_factory": lambda: config.primary_factory(PER_DOC_PRIMARY_CALLS),
+            "worker_defect_llm_factory": lambda: config.defect_factory(PER_DOC_DEFECT_CALLS),
+        }
     report = build_explanation_audits(
         loaded.monthly_pnl,
         loaded.explanations,
@@ -233,6 +279,7 @@ def _compute_audit(
         defect_model=config.defect_model,
         confirm_over_threshold=AUDIT_CONFIRM_OVER_THRESHOLD,
         excluded_counts=loaded.excluded_counts,
+        **parallel,
     )
     return report.model_dump(mode="json")
 
@@ -275,6 +322,7 @@ def _compute_monthly(
 @dataclass(frozen=True)
 class _RouteSpec:
     path: str
+    slots_attr: str
     label: str
     busy_code: str
     too_many_code: str
@@ -288,6 +336,7 @@ class _RouteSpec:
 _POST_ROUTES: dict[str, _RouteSpec] = {
     AUDIT_PATH: _RouteSpec(
         path=AUDIT_PATH,
+        slots_attr="audit_slots",
         label="소명 검증",
         busy_code="EXPLANATION_AUDIT_BUSY",
         too_many_code="EXPLANATION_AUDIT_TOO_MANY_DOCS",
@@ -299,6 +348,7 @@ _POST_ROUTES: dict[str, _RouteSpec] = {
     ),
     MONTHLY_CAUSES_PATH: _RouteSpec(
         path=MONTHLY_CAUSES_PATH,
+        slots_attr="monthly_slots",
         label="월간 변동 원인",
         busy_code="MONTHLY_CAUSES_BUSY",
         too_many_code="MONTHLY_CAUSES_TOO_MANY_DOCS",
@@ -393,14 +443,15 @@ class _AuditHandler(BaseHTTPRequestHandler):
         if cached is not None:
             logger.info("%s 캐시 적중: cycle_id=%s year_month=%s", spec.label, cycle_id, year_month)
             return json.loads(cached)
-        if not config.slots.acquire(blocking=False):
+        slots: threading.BoundedSemaphore = getattr(config, spec.slots_attr)
+        if not slots.acquire(blocking=False):
             raise _Busy
         try:
             data = spec.compute(loaded, year_month=year_month, target_count=target_count, config=config)
             config.cache.put(key, json.dumps(data, ensure_ascii=False).encode("utf-8"))
             return data
         finally:
-            config.slots.release()
+            slots.release()
 
     def _respond_failure(self, spec: _RouteSpec, exc: Exception, cycle_id: str, year_month: str) -> None:
         if getattr(exc, "status", None) in (401, 403):  # BE가 위임한 사용자를 거부했다
@@ -436,6 +487,7 @@ def create_handler(
     max_docs: int | None = None,
     defect_model: str | None = None,
     cache: ResultStore | None = None,
+    audit_workers: int | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     slot_env = os.environ if max_concurrent is None else {ENV_MAX_CONCURRENT: str(max_concurrent)}
     docs_env = os.environ if max_docs is None else {ENV_MAX_TARGET_DOCS: str(max_docs)}
@@ -444,7 +496,9 @@ def create_handler(
         primary_factory=llm_client_factory or _default_llm_client_factory,
         defect_factory=defect_llm_client_factory or _default_defect_llm_client_factory,
         use_embeddings=parse_use_embeddings(os.environ) if use_embeddings is None else use_embeddings,
-        slots=threading.BoundedSemaphore(max_concurrent_audits(slot_env)),
+        audit_slots=threading.BoundedSemaphore(audit_slot_count(slot_env)),
+        monthly_slots=threading.BoundedSemaphore(monthly_slot_count(slot_env)),
+        audit_workers=1 if audit_workers is None else audit_workers,
         max_docs=max_target_docs(docs_env),
         defect_model=resolve_defect_model(os.environ) if defect_model is None else defect_model,
         cache=NullResultCache() if cache is None else cache,
@@ -464,6 +518,7 @@ def create_server(
     max_docs: int | None = None,
     defect_model: str | None = None,
     cache: ResultStore | None = None,
+    audit_workers: int | None = None,
 ) -> ThreadingHTTPServer:
     resolved_address = bind_address(os.environ) if address is None else address
     handler = create_handler(
@@ -475,6 +530,7 @@ def create_server(
         max_docs=max_docs,
         defect_model=defect_model,
         cache=cache,
+        audit_workers=audit_workers,
     )
     return ThreadingHTTPServer(resolved_address, handler)
 
@@ -482,7 +538,8 @@ def create_server(
 def main() -> None:
     import cellsure_ax.cellsure_api  # noqa: F401 - 실행 의존성이 없으면 요청 때가 아니라 시작할 때 실패시킨다
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    with create_server(cache=cache_from_env(os.environ)) as server:
+    workers = audit_workers(os.environ)
+    with create_server(cache=cache_from_env(os.environ), audit_workers=workers) as server:
         server.serve_forever()
 
 
