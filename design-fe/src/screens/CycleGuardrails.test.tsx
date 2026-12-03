@@ -31,15 +31,13 @@ test('기승인 제출 대상은 철회를 안내하고 파일을 골라도 업�
   expect((screen.getByRole('button', { name: '업로드' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test('월별 경계월 직접 지정은 회차 월로 시작하고 불일치하면 요청을 보내지 않는다', async () => {
+test('월별 회신은 경계월을 고르게 하지 않고 회차 월 파일이어야 한다고 안내한다', async () => {
   renderApp('/upload?ledger=led-a', 'u-a1')
   await screen.findByText(/회차에 제출합니다/)
   fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], '월별.xlsx')] } })
-  fireEvent.click(screen.getByLabelText('직접 지정'))
-  expect((screen.getByLabelText('실적 마감 월') as HTMLSelectElement).value).toBe('11')
-  fireEvent.change(screen.getByLabelText('실적 마감 월'), { target: { value: '3' } })
-  expect(await screen.findByText(/제출 회차 2026-11과 일치해야/)).toBeTruthy()
-  expect((screen.getByRole('button', { name: '업로드' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.queryByLabelText('직접 지정')).toBeNull()
+  expect(await screen.findByText(/2026년 11월 회차 파일이어야/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: '업로드' }) as HTMLButtonElement).disabled).toBe(false)
 })
 
 test('전체 승인 뒤 사유를 입력해 마감하면 다음 달 회차를 즉시 표시한다', async () => {
