@@ -38,13 +38,7 @@
 .agent-composer :is(select, textarea) { width: 100%; }
 .agent-blank { padding: 1px 5px; border: var(--border-width) dashed var(--cellsure-color-gap); border-radius: var(--cellsure-radius-small); background: var(--cellsure-color-background-gap); color: var(--cellsure-color-text-gap); font-weight: var(--font-weight-bold); }
 
-/* 분석 대화(RAG): 신뢰 보증 헤더 + 65:35 대화·근거 드로어 */
-.agent-chat-wrap { display: grid; gap: 14px; min-width: 0; }
-.agent-grounding { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2) var(--spacing-4); padding: 10px 14px; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--color-background-card); font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); }
-.agent-grounding-cycle { font-weight: var(--cellsure-font-weight-emphasis); color: var(--color-text-accent); white-space: nowrap; }
-.agent-rag-grid { display: grid; grid-template-columns: minmax(0, 760px); gap: var(--spacing-4); align-items: start; }
-.agent-rag-grid.has-drawer { grid-template-columns: minmax(0, 65fr) minmax(280px, 35fr); }
-.agent-chat { display: grid; gap: var(--spacing-4); min-width: 0; }
+/* 분석 대화의 본문·추천 질문·출처 */
 .agent-prompt-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--spacing-2); margin-top: var(--spacing-2); }
 .agent-prompt-chips .agent-fchip { white-space: normal; text-align: left; padding: var(--spacing-1-5) var(--spacing-3); line-height: 1.4; }
 .agent-chat-text { white-space: pre-wrap; line-height: 1.6; }
@@ -87,7 +81,7 @@
 .pp-audit-empty { margin: var(--spacing-2) 0 0; }
 
 @media (max-width: 1080px) {
-  .agent-split, .agent-rag-grid.has-drawer { grid-template-columns: 1fr; }
+  .agent-split { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .agent-fsep { display: none; }
