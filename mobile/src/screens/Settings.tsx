@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { pushAvailable } from '../app/native'
 import { usePush } from '../app/push'
 import { useSession } from '../app/session'
@@ -10,6 +11,7 @@ const ROLE: Record<string, string> = { PLANNER: '경영기획', ORG_MEMBER: '부
 /** M-07 설정 */
 export function Settings() {
   const session = useSession()
+  const navigate = useNavigate()
   const push = usePush()
   const [theme, setTheme] = useState<Theme>('system')
   const [api, setApi] = useState(session.apiBase)
@@ -76,7 +78,7 @@ export function Settings() {
         <div className="group">
           <div className="item muted"><span className="grow">앱 버전</span><span style={{ fontSize: 'var(--fs-2)' }}>0.1.0 (시연)</span></div>
           <button type="button" className="item" style={{ width: '100%', border: 0, background: 'none', color: 'var(--gap-ink)', fontWeight: 600, textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => void session.logout()}>로그아웃</button>
+            onClick={() => void session.logout().then(() => navigate('/threads', { replace: true }))}>로그아웃</button>
         </div>
       </div>
       <TabBar />

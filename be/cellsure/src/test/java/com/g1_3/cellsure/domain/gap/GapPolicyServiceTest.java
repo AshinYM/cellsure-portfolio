@@ -19,6 +19,8 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -129,6 +131,28 @@ class GapPolicyServiceTest {
         assertRejected(new PolicyRevisionRequest(null, null, "OR"), ErrorCode.INVALID_REQUEST);
         assertRejected(new PolicyRevisionRequest(new BigDecimal("-0.1"), null, "OR"), ErrorCode.INVALID_REQUEST);
         assertRejected(new PolicyRevisionRequest(new BigDecimal("0.1"), null, "XOR"), ErrorCode.INVALID_REQUEST);
+    }
+
+    /** QA #7: 금액 0이면 1천원만 바뀌어도 모두 갭이 된다(판정이 초과). 화면을 거치지 않는 호출도 0 이하는 막는다(D-05 추천안). */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {"null, 0", "0, null", "0.0, null", "null, 0.0", "0, 0", "-0.1, null",
+            "null, -1"})
+    void 기준값이_0_이하이면_잘못된_요청이고_안내문을_준다(BigDecimal rate, BigDecimal amount) {
+        assertThatThrownBy(() -> service.revise(PLANNER, CYCLE_ID, new PolicyRevisionRequest(rate, amount, "OR")))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST);
+                    assertThat(e.getMessage()).isEqualTo("갭 기준은 0보다 큰 값으로 적어 주세요.");
+                });
+        verify(gapPolicyRepository, never()).insert(any());
+    }
+
+    @Test
+    void 증감률은_0보다_크면_작아도_저장한다() {
+        service.revise(PLANNER, CYCLE_ID, new PolicyRevisionRequest(new BigDecimal("0.005"), null, "OR"));
+
+        ArgumentCaptor<NewGapPolicy> inserted = ArgumentCaptor.forClass(NewGapPolicy.class);
+        verify(gapPolicyRepository).insert(inserted.capture());
+        assertThat(inserted.getValue().rateThreshold()).isEqualByComparingTo("0.005");
     }
 
     @Test

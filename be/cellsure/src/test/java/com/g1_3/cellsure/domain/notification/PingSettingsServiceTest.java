@@ -30,6 +30,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
+import com.g1_3.cellsure.domain.audit.dto.AuditEventResponse;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
 import com.g1_3.cellsure.domain.gap.dto.GapPolicyResponse;
@@ -96,6 +97,38 @@ class PingSettingsServiceTest {
         verify(auditEventRepository).save(audit.capture());
         assertThat(audit.getValue().getAction()).isEqualTo("PING_SETTINGS_UPDATED");
         assertThat(audit.getValue().getTargetKey()).isEqualTo("4");
+    }
+
+    /** QA #9, UI-15 (D) 변경 이력: 배정 기록과 함께 갭 기준·Ping 설정 저장 기록을 회차와 관계없이 내려 준다. */
+    @Test
+    void 변경_이력에_배정_기록과_갭_기준_Ping_설정_저장_기록을_함께_담는다() {
+        given(auditEventRepository.findByActionAndTargetTypeAndTargetKeyInOrderByIdAsc("USER_ASSIGNMENT_UPDATED",
+                "APP_USER", List.of("7"))).willReturn(List.of(audit("USER_ASSIGNMENT_UPDATED", "APP_USER", "7")));
+        given(auditEventRepository.findByActionInOrderByIdAsc(List.of("GAP_POLICY_REVISED", "PING_SETTINGS_UPDATED")))
+                .willReturn(List.of(audit("GAP_POLICY_REVISED", "GAP_POLICY", "2"),
+                        audit("PING_SETTINGS_UPDATED", "COLLECTION_CYCLE", "3")));
+
+        PingSettingsResponse response = service.settings(CYCLE_ID, PLANNER);
+
+        assertThat(response.auditEvents()).extracting(AuditEventResponse::auditEventAction)
+                .containsExactlyInAnyOrder("USER_ASSIGNMENT_UPDATED", "GAP_POLICY_REVISED", "PING_SETTINGS_UPDATED");
+    }
+
+    @Test
+    void 배정_사용자가_없어도_설정_저장_기록은_내려_준다() {
+        given(pingQueryRepository.findCycleOrganizationIds(CYCLE_ID)).willReturn(List.of());
+        given(auditEventRepository.findByActionInOrderByIdAsc(List.of("GAP_POLICY_REVISED", "PING_SETTINGS_UPDATED")))
+                .willReturn(List.of(audit("GAP_POLICY_REVISED", "GAP_POLICY", "2")));
+
+        PingSettingsResponse response = service.settings(CYCLE_ID, PLANNER);
+
+        assertThat(response.auditEvents()).extracting(AuditEventResponse::auditEventAction)
+                .containsExactly("GAP_POLICY_REVISED");
+        verify(auditEventRepository, never()).findByActionAndTargetTypeAndTargetKeyInOrderByIdAsc(any(), any(), any());
+    }
+
+    private static AuditEvent audit(String action, String targetType, String targetKey) {
+        return AuditEvent.record(PLANNER, action, targetType, targetKey, AT);
     }
 
     @Test

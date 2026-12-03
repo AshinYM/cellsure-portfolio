@@ -134,6 +134,26 @@ class CycleGuardrailIntegrationTest {
 
     // ---- 원장 연도 = 파일 원장 연도(12/3 연도 전환) ----
 
+    /** 서버 QA(12/3): 마케팅본부 원장에 이동통신 파일이 올라갔다. 파일 줄의 조직 중 고른 원장의 조직이 없으면 막는다. */
+    @Test
+    void 파일의_사업부코드가_모두_다른_조직이면_적재하지_않는다() {
+        long fileOrganizationLedger = ledger("D1");
+        long wrongLedger = ledger("IT-GUARDRAIL-ORG-C");
+
+        assertThatThrownBy(() -> upload(null, wrongLedger, 1, 1000))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
+                    assertThat(e.getDetails()).singleElement().isInstanceOfSatisfying(ErrorDetail.UploadBlock.class,
+                            d -> {
+                                assertThat(d.issueType()).isEqualTo("ORGANIZATION_MISMATCH");
+                                assertThat(d.message()).contains("IT-GUARDRAIL-ORG-C", "D1");
+                            });
+                });
+        assertThat(jdbc.queryForObject("select count(*) from document_versions where ledger_id = ?", Integer.class,
+                wrongLedger)).isZero();
+        assertThat(upload(null, fileOrganizationLedger, 1, 1000).version().documentVersionId()).isNotNull();
+    }
+
     @Test
     void 원장_연도와_다른_해의_파일은_기준선으로도_적재하지_않는다() {
         long newLedger = ledger("IT-GUARDRAIL-ORG-C");
@@ -304,6 +324,30 @@ class CycleGuardrailIntegrationTest {
                 Long.class, february)).containsExactly(ledger, otherLedger);
     }
 
+    /** 기준 개정은 다음 회차부터 적용한다(FN-GP-02, API-GP-03). 미리 만든 회차는 열릴 때 최신 개정을 건다. */
+    @Test
+    void 미개시_회차를_열면_그때의_최신_갭_기준을_건다() {
+        long february = cycle(2, NOT_OPENED);
+        long revised = newerPolicy();
+
+        closeJanuary();
+
+        assertThat(policyOf(february)).isEqualTo(revised);
+        assertThat(policyOf(january)).isEqualTo(policy);
+    }
+
+    @Test
+    void 미개시_1월을_열면_그때의_최신_갭_기준을_건다() {
+        jdbc.update("update collection_cycles set collection_cycle_status = 'NOT_OPENED' where collection_cycle_id = ?",
+                january);
+        long revised = newerPolicy();
+
+        approve(upload(null, ledger("IT-GUARDRAIL-ORG-C"), 1, 1000));
+
+        assertThat(status(january)).isEqualTo("OPEN");
+        assertThat(policyOf(january)).isEqualTo(revised);
+    }
+
     @Test
     void 모든_원장의_계획_기준선이_승인되면_미개시_1월_회차를_연다() {
         jdbc.update("update collection_cycles set collection_cycle_status = 'NOT_OPENED' where collection_cycle_id = ?",
@@ -460,6 +504,20 @@ class CycleGuardrailIntegrationTest {
 
     private long cycle(int month) {
         return cycle(month, "OPEN");
+    }
+
+    private long newerPolicy() {
+        return jdbc.queryForObject("""
+                insert into gap_policies (gap_policy_revision_no, gap_policy_rate_threshold, gap_policy_threshold_operator,
+                    gap_policy_exception_rules, gap_policy_ping_rules, app_user_id)
+                select max(gap_policy_revision_no) + 1, 0.05, 'OR', '{}'::jsonb, '{}'::jsonb, ?
+                from gap_policies returning gap_policy_id
+                """, Long.class, planner);
+    }
+
+    private long policyOf(long cycleId) {
+        return jdbc.queryForObject("select gap_policy_id from collection_cycles where collection_cycle_id = ?",
+                Long.class, cycleId);
     }
 
     private long cycle(int month, String status) {

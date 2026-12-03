@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.Year;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,12 @@ import com.g1_3.cellsure.global.auth.CellsureOidcUser;
 @Transactional
 class PlanningYearIntegrationTest {
 
-    static final int YEAR = 2098;
+    /**
+     * 개설은 서버 시각 기준 올해·다음 해만 받으므로 실제 올해를 쓴다. 시계 빈을 바꾸면 Spring 컨텍스트가 하나 더 생겨 테스트 DB
+     * 연결 수를 넘기므로(12/3 확인), 경계값은 시계를 고정한 PlanningYearServiceTest가 본다. 테스트 DB는 매번 새로 띄우고
+     * 이 클래스는 트랜잭션을 되돌린다.
+     */
+    static final int YEAR = Year.now().getValue();
     static final String SERVICE_KEY = "test-service-key";
 
     @Autowired MockMvc mockMvc;
@@ -87,7 +93,7 @@ class PlanningYearIntegrationTest {
                 select ledger_name from ledgers where ledger_planning_year = ? and organization_id in (?, ?, ?, ?)
                 order by ledger_name
                 """, String.class, YEAR, orgA, orgB, inactive, company))
-                .containsExactly("IT-YEAR-A 첨부1 2098", "IT-YEAR-B 첨부1 2098");
+                .containsExactly("IT-YEAR-A 첨부1 " + YEAR, "IT-YEAR-B 첨부1 " + YEAR);
         assertThat(jdbc.queryForList("""
                 select l.template_id from ledgers l where l.ledger_planning_year = ? and l.organization_id = ?
                 """, Long.class, YEAR, orgA)).containsExactly(template);
@@ -160,12 +166,22 @@ class PlanningYearIntegrationTest {
     }
 
     @Test
-    void 연도가_없거나_범위를_벗어나면_400이다() throws Exception {
+    void 연도가_없거나_올해와_다음_해가_아니면_400이고_아무것도_만들지_않는다() throws Exception {
         mockMvc.perform(post("/api/v1/planning-years").with(loggedIn(planner)).with(csrf())
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isBadRequest());
-        open(planner, 1999).andExpect(status().isBadRequest());
-        open(planner, 2101).andExpect(status().isBadRequest());
+        open(planner, YEAR - 1).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message")
+                        .value("planning_year는 올해(" + YEAR + ")나 다음 해(" + (YEAR + 1) + ")만 개설할 수 있습니다."));
+        open(planner, YEAR + 2).andExpect(status().isBadRequest());
+        assertThat(count("select count(*) from collection_cycles where collection_cycle_planning_year in ("
+                + (YEAR - 1) + ", " + (YEAR + 2) + ")")).isZero();
+    }
+
+    @Test
+    void 다음_해도_개설할_수_있다() throws Exception {
+        open(planner, YEAR + 1).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.planning_year").value(YEAR + 1));
     }
 
     private ResultActions open(long actor, int year) throws Exception {

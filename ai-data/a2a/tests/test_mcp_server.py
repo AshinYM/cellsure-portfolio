@@ -145,6 +145,33 @@ class ReasonProposalGuardTest(unittest.TestCase):
     def test_다른_버전의_갭은_연결할_수_없다(self):
         self.assertEqual(self.check(gap_ids=("10", "99"))["error"], "UNKNOWN_GAP_CELL")
 
+    def plan_check(self, content):
+        fake = {"status": "PENDING_REVIEW", "gaps": [
+            {"gap_cell_id": "10", "comparison": "PLAN_VS_CURRENT", "comparison_meaning": "연초 계획 기준선 대비",
+             "account_code": "64910", "delta_thousand_krw": "47599"},
+            {"gap_cell_id": "11", "comparison": "PLAN_VS_CURRENT", "comparison_meaning": "연초 계획 기준선 대비",
+             "account_code": "VAS", "delta_thousand_krw": "-33415"}]}
+        with mock.patch.object(mcp_server.tools, "get_gaps", return_value=fake), \
+                mock.patch.object(mcp_server.tools, "get_reasons", return_value=[]):
+            return mcp_server._check_reason_proposal(object(), "7", ["10", "11"], content)
+
+    def test_이_버전에_없는_직전_승인본_대비_금액은_받지_않는다(self):
+        # QA A-2(12/4): 계획 대비 갭뿐인 v7 초안에 앞 버전의 '직전 승인본 대비 39,385천원'이 들어갔다
+        out = self.plan_check("판촉 캠페인으로 연초 계획 기준선 대비 47,599천원, 직전 승인본 대비 39,385천원 증가했습니다. "
+                              "VAS는 연초 계획 기준선 대비 33,415천원 감소했습니다.")
+        self.assertEqual(out["error"], "AMOUNT_NOT_IN_GAPS")
+        self.assertIn("직전 승인본 대비 39,385천원", out["message"])
+        self.assertIn("직전 승인본 대비 갭이 없으니", out["message"])
+        self.assertEqual([a["delta_thousand_krw"] for a in out["valid_amounts"]], ["47599", "-33415"])
+
+    def test_계획_대비_금액이_갭과_다르면_받지_않는다(self):
+        out = self.plan_check("연초 계획 기준선 대비 47,000천원 증가, VAS는 연초 계획 기준선 대비 33,415천원 감소했습니다.")
+        self.assertEqual(out["error"], "AMOUNT_NOT_IN_GAPS")
+
+    def test_갭과_같은_비교_금액과_비교_문구가_없는_금액은_통과한다(self):
+        self.assertIsNone(self.plan_check("연초 계획 기준선 대비 47,599천원 증가했습니다(연간 총액 1,200,000천원 유지). "
+                                          "VAS는 연초 계획 기준선 대비 -33,415천원 감소했습니다."))
+
     def test_직전_승인본_대비를_전월_대비라고_쓰면_받지_않는다(self):
         out = self.check(content="2월 비용이 전월 대비 22,949천원 감소했습니다.")
         self.assertEqual(out["error"], "WRONG_COMPARISON_WORDING")

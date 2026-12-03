@@ -100,3 +100,35 @@ class ToolsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LimitGapsTest(unittest.TestCase):
+    """QA A-1(12/4): 갭 1,032건 버전의 get_gaps가 61만 자라 리포트 초안이 외부 모델 입력 한도(400)를 넘었다."""
+
+    @staticmethod
+    def result(n):
+        gaps = [{"gap_cell_id": str(i), "comparison": "PLAN_VS_CURRENT" if i % 2 else "PREVIOUS_VS_CURRENT",
+                 "sheet": "OpEx" if i % 3 else "매출", "account_code": f"A{i}", "row_key": None,
+                 "period_start": "2026-02-01", "period_end": "2026-02-28", "organization_code": "T01",
+                 "delta_thousand_krw": str(i * (-1 if i % 4 else 1))} for i in range(1, n + 1)]
+        return {"document_version_id": "9", "status": "PENDING_REVIEW", "gaps": gaps, "items_note": "x", "items": []}
+
+    def test_상한_이하는_그대로_돌려준다(self):
+        from cellsure_ax.tools import limit_gaps
+        r = self.result(60)
+        self.assertIs(limit_gaps(r), r)
+
+    def test_많으면_증감액이_큰_갭만_남기고_전체_건수를_적는다(self):
+        from cellsure_ax.tools import MAX_GAPS_SHOWN, limit_gaps
+        out = limit_gaps(self.result(1032))
+        self.assertEqual((out["total_gaps"], out["shown_gaps"], len(out["gaps"])), (1032, MAX_GAPS_SHOWN, MAX_GAPS_SHOWN))
+        self.assertEqual(out["gaps"][0]["gap_cell_id"], "1032")   # |증감액| 가장 큰 것부터
+        self.assertEqual(sum(out["gaps_by_comparison"].values()), 1032)
+        self.assertEqual(sum(out["gaps_by_sheet"].values()), 1032)
+        self.assertEqual(sum(len(i["gaps"]) for i in out["items"]), MAX_GAPS_SHOWN)
+        self.assertIn("지어내지", out["truncated_note"])
+
+    def test_오류_응답은_건드리지_않는다(self):
+        from cellsure_ax.tools import limit_gaps
+        err = {"error": "NOT_FOUND", "message": "없음"}
+        self.assertIs(limit_gaps(err), err)
