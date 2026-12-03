@@ -1,0 +1,32 @@
+/* 공통 카드(대시보드 개편 12/3): 검색 카드, 숫자 카드 줄, 차트 카드, 표 카드. 모두 흰 바탕·12px 모서리·옅은 그림자. */
+.filter-card, .board-card { padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
+.filter-card { display: flex; flex-wrap: wrap; align-items: end; gap: var(--spacing-4) var(--spacing-6); margin-bottom: var(--spacing-5); }
+.filter-card label { display: grid; gap: var(--spacing-2); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
+.filter-card select, .filter-card input { min-width: 220px; height: var(--size-element-lg); }
+
+.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--spacing-4); margin: 0 0 var(--spacing-5); padding: 0; list-style: none; }
+.stat-card { position: relative; min-height: 148px; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); overflow: hidden; container-type: inline-size; transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard); }
+.stat-card > .stat-card-link, .stat-card > :first-child:not(a) { }
+.stat-card-link { position: absolute; inset: 0; color: inherit; text-decoration: none; border-radius: inherit; }
+.stat-card-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.stat-card:has(.stat-card-link):hover { transform: translateY(-2px); box-shadow: var(--shadow-med); }
+.stat-card-label, .stat-card-value, .stat-card-note { position: relative; display: block; padding-inline: var(--spacing-5); }
+.stat-card-label { padding-top: var(--spacing-5); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); color: var(--cellsure-color-text-emphasis); }
+.stat-card-value { margin-top: var(--spacing-2); color: var(--color-text-accent); font-size: clamp(var(--cellsure-font-size-3xl), 20cqi, 40px); font-weight: var(--font-weight-bold); line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat-card-value small { margin-left: var(--spacing-1); font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); letter-spacing: 0; color: var(--color-text-secondary); }
+.stat-card-note { margin-top: var(--spacing-1-5); padding-right: 72px; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.stat-card-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.55; }
+.stat-card[data-tone='gap'] .stat-card-value { color: var(--cellsure-color-text-gap); }
+.stat-card[data-emphasis='true'] { border-color: transparent; background: var(--color-accent); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--color-accent) 80%, transparent); }
+.stat-card[data-emphasis='true'] :is(.stat-card-label, .stat-card-value, .stat-card-value small, .stat-card-note, .stat-card-icon) { color: var(--color-on-accent); }
+.stat-card[data-emphasis='true'] .stat-card-icon { opacity: 0.8; }
+
+.board-card { margin-bottom: var(--spacing-5); }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-3); margin-bottom: var(--spacing-4); }
+.card-head h2 { display: flex; align-items: center; gap: var(--spacing-2); font-size: var(--cellsure-font-size-xl); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
+.table-card .card-head h2::before { content: ''; width: 6px; height: 22px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
+.card-caption { margin-top: var(--spacing-1); font-size: var(--cellsure-font-size-base); color: var(--color-text-secondary); }
+.card-head-end { display: flex; align-items: center; gap: var(--spacing-2); }
+.card-more { display: inline-flex; align-items: center; height: 26px; padding: 0 var(--spacing-2-5, 10px); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-inner); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; }
+.card-more:hover { border-color: var(--color-border-emphasized); color: var(--color-text-primary); }
+.chart-card-legend { justify-content: flex-end; margin-top: var(--spacing-3); }

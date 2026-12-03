@@ -2,7 +2,7 @@ import { Component, createContext, useCallback, useContext, useEffect, useId, us
 import { Link, useLocation } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
 import mascot from '../assets/mascot-mark.png'
-import { navItemOf } from '../app/nav'
+import { navGroupOf, navItemOf } from '../app/nav'
 import { Icon } from './Icon'
 import type { AsyncState } from '../app/hooks'
 import { workflowView } from '../domain/codes'
@@ -28,6 +28,7 @@ export function Page({ title, context, actions, fill, children }: PageProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const { pathname } = useLocation()
   const nav = navItemOf(pathname)
+  const group = navGroupOf(pathname)
   const name = pathname === nav?.to ? nav.name : title
   useEffect(() => {
     document.title = `${name} · CellSure`
@@ -36,6 +37,13 @@ export function Page({ title, context, actions, fill, children }: PageProps) {
   }, [name])
   return (
     <div className={fill ? 'main fill' : 'main'}>
+      {group && <nav className="page-trail" aria-label="현재 위치">
+        <ol>
+          <li><Link to="/home" className="page-trail-home"><Icon name="home" size={15} /><span className="sr-only">홈으로</span></Link></li>
+          <li>{group.title}</li>
+          <li aria-current="page">{name}</li>
+        </ol>
+      </nav>}
       <div className="page-head">
         {nav && <span className="page-icon"><Icon name={nav.icon} size={20} /></span>}
         <div className="page-head-body">

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import { NAV } from './nav'
@@ -78,4 +78,31 @@ test('받은 알림 방을 열어 읽음 처리가 끝나면 사이드 내비 �
 
   await screen.findByRole('list', { name: '알림 메시지' })
   await waitFor(() => expect(screen.queryByLabelText('안 읽은 알림 1건')).toBeNull())
+})
+
+test('상단 띠의 화면 묶음 탭은 역할이 볼 수 있는 묶음만 두고 지금 묶음을 표시한다', async () => {
+  renderApp('/submissions', 'u-p1')
+  await screen.findByRole('heading', { level: 1, name: '제출 현황' })
+  const tabs = screen.getByRole('navigation', { name: '화면 묶음' })
+  const links = within(tabs).getAllByRole('link')
+  expect(links.map((link) => link.textContent)).toEqual(['시작', '제출과 버전', '경영기획', '점검'])
+  expect(within(tabs).getByRole('link', { name: '제출과 버전' }).getAttribute('aria-current')).toBe('true')
+  // 묶음 탭은 그 묶음의 첫 화면으로 간다.
+  expect(within(tabs).getByRole('link', { name: '경영기획' }).getAttribute('href')).toBe('/gap-analysis')
+})
+
+test('조직 담당자의 화면 묶음 탭에는 경영기획·점검이 없다', async () => {
+  renderApp('/home', 'u-a1')
+  await screen.findByRole('heading', { level: 1, name: '업무 홈' })
+  const tabs = screen.getByRole('navigation', { name: '화면 묶음' })
+  expect(within(tabs).getAllByRole('link').map((link) => link.textContent)).toEqual(['시작', '제출과 버전'])
+  expect(within(tabs).getByRole('link', { name: '시작' }).getAttribute('aria-current')).toBe('true')
+})
+
+test('계정 메뉴는 사이드 내비 아래에 둔다', async () => {
+  renderApp('/home', 'u-p1')
+  await screen.findByRole('heading', { level: 1, name: '업무 홈' })
+  const side = screen.getByRole('navigation', { name: '주 메뉴' }).closest('.astryx-app-shell-sidenav') as HTMLElement
+  expect(within(side).getByRole('button', { name: /경영기획/ })).toBeTruthy()
+  expect(within(screen.getByRole('navigation', { name: '상단 바' })).queryByRole('button', { name: /경영기획/ })).toBeNull()
 })

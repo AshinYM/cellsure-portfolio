@@ -38,3 +38,8 @@ export const NAV: NavGroup[] = [
 export function navItemOf(pathname: string): NavItem | undefined {
   return NAV.flatMap((group) => group.items).find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))
 }
+
+/** 지금 주소가 속한 화면 묶음. 상단 띠의 묶음 탭과 머리글 위 현재 위치에 쓴다. */
+export function navGroupOf(pathname: string): NavGroup | undefined {
+  return NAV.find((group) => group.items.some((item) => pathname === item.to || pathname.startsWith(`${item.to}/`)))
+}
