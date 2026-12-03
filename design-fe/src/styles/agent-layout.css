@@ -214,8 +214,42 @@
   .md-table tr { break-inside: avoid; }
 }
 
-/* 보고서는 인쇄물과 같게 다크 모드에서도 흰 종이로 보인다(토큰이 light-dark()라 color-scheme만 고정하면 된다) */
-.agent-report-document { color-scheme: light; background: var(--card); color: var(--ink); }
+/* 보고서는 인쇄물과 같게 다크 모드에서도 흰 종이로 보인다.
+ * 운영 빌드(lightningcss)는 light-dark()를 :root에서 계산한 변수로 바꾸므로 color-scheme만으로는 부족하다.
+ * tokens.css의 밝은 쪽 값을 그대로 다시 지정한다(reportLight.test.ts가 두 파일이 어긋나지 않는지 확인한다) */
+.agent-report-document {
+  color-scheme: light;
+  --bg: #f5f7f5;
+  --side: #eef1ee;
+  --surface: #f4f6f4;
+  --surface-2: #e8ece8;
+  --card: #ffffff;
+  --line: #e1e5e1;
+  --line-strong: #cdd3ce;
+  --ink: #161b18;
+  --ink-2: #3a433d;
+  --muted: #525c56;
+  --brand: #3a744c;
+  --brand-strong: #2c5d3b;
+  --on-brand: #ffffff;
+  --sage: #dceadd;
+  --sage-ink: #234a30;
+  --gap: #d97656;
+  --gap-ink: #a3482b;
+  --gap-soft: #fcefe9;
+  --gap-hatch: #d976563d;
+  --shadow-xs: 0 1px 0 rgb(22 27 24 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(22 27 24 / 0.06);
+  --shadow-card: 0 1px 2px rgb(22 27 24 / 0.05), 0 4px 16px -8px rgb(22 27 24 / 0.1);
+  --shadow-md: 0 8px 24px rgb(22 27 24 / 0.12);
+  --shadow-xl: 0 20px 60px rgb(22 27 24 / 0.18);
+  /* Astryx 기본 규칙(:where(p, h1~h6, small), hr)이 쓰는 글자·선 토큰도 같은 이유로 다시 맞춘다 */
+  --color-text-primary: var(--ink);
+  --color-text-secondary: var(--muted);
+  --color-border: var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
 
 /* 출처 파일명(근거 ID → 소명 → 문서 버전 → 업로드 원본 파일명)과 원장 출처 생략 안내 */
 .agent-source-files { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0 0 6px; font-size: var(--fs-1); }
