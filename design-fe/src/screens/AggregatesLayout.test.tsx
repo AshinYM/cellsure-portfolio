@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { renderApp } from '../test/app'
 
-test('전사 집계는 조건 카드 → 숫자 카드 → 섹션 카드 순서로 쌓는다', async () => {
+test('전사 집계는 조회 조건 다음에 반영 원장과 전사 금액을 보여 준다', async () => {
   renderApp('/aggregates', 'u-p1')
   await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
 
@@ -14,9 +14,10 @@ test('전사 집계는 조건 카드 → 숫자 카드 → 섹션 카드 순서�
     expect(card.classList.contains('board-card')).toBe(true)
     expect(within(card).getByRole('heading', { level: 2, name: title })).toBeTruthy()
   }
-  // 숫자 카드가 첫 섹션 카드보다 먼저 온다.
-  const stats = document.querySelector('.aggregates-overview')!
-  const first = screen.getByRole('region', { name: '조직별 누계' })
-  expect(stats.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(stats.querySelectorAll('.stat-icon svg')).toHaveLength(3)
+  const coverage = screen.getByText('집계 반영 원장 3/4건')
+  const first = screen.getByRole('region', { name: '전사 누계' })
+  const organizations = screen.getByRole('region', { name: '조직별 누계' })
+  expect(filters.compareDocumentPosition(coverage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(coverage.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(first.compareDocumentPosition(organizations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })

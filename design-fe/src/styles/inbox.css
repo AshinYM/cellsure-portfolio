@@ -1,5 +1,4 @@
 /* 받은 알림함: 왼쪽 조직 방 목록, 오른쪽 메신저형 알림(읽기 전용). 안 읽은 알림은 굵은 왼쪽 선으로 표시한다. */
-.inbox-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); margin-bottom: 14px; }
 .inbox-split { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: var(--spacing-4); align-items: start; }
 .inbox-rooms { display: grid; gap: var(--spacing-1); margin: 0; padding: 0; list-style: none; }
 .inbox-rooms button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-0-5) var(--spacing-2); width: 100%; padding: 10px var(--spacing-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--color-background-card); color: var(--color-text-primary); text-align: left; font-size: var(--cellsure-font-size-base); cursor: pointer; }
