@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -93,6 +94,27 @@ class RestoreJobTest(unittest.TestCase):
         for flag in ('--clean', '--if-exists', '--single-transaction', '--exit-on-error', '--no-owner', '--no-acl'):
             self.assertIn(flag, restore)
         self.assertIn('lock_timeout', restore)
+
+    def test_stops_before_restoring_when_the_schema_changed_after_the_backup(self):
+        restore = script(self.init['restore-db'])
+        self.assertIn('flyway_schema_history', restore)
+        self.assertLess(restore.index('schema_changed'), restore.index('pg_restore --clean'))
+        self.assertIn('schema_changed', snapshot.FAILURES)
+        self.assertIn('reset', snapshot.FAILURES['schema_changed'])
+
+    def test_reads_the_latest_successful_flyway_version_from_the_dump(self):
+        copy = ('SET x = 1;\n'
+                'COPY public.flyway_schema_history (installed_rank, version, description, type, script, checksum, '
+                'installed_by, installed_on, execution_time, success) FROM stdin;\n'
+                '1\t1\tinit\tSQL\tV1__init.sql\t1\tu\t2026-11-01\t5\tt\n'
+                '2\t\\N\t<< Flyway Baseline >>\tBASELINE\tx\t\\N\tu\t2026-11-01\t0\tt\n'
+                '8\t7\tcycle\tSQL\tV7__cycle.sql\t3\tu\t2026-12-03\t9\tt\n'
+                '9\t8\tbroken\tSQL\tV8__broken.sql\t4\tu\t2026-12-03\t9\tf\n'
+                '\\.\n'
+                'COPY public.other (a) FROM stdin;\n99\n\\.\n')
+        result = subprocess.run(['awk', '-F', '\t', snapshot.FLYWAY_AWK], input=copy, text=True,
+                                capture_output=True, check=True)
+        self.assertEqual(result.stdout.strip(), '7')
 
     def test_ax_restore_replaces_only_the_ax_store_files(self):
         # The archive members are checked in restore-db, before the database is touched.

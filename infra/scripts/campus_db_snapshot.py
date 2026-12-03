@@ -63,6 +63,22 @@ aws s3 cp "s3://$S3_BUCKET/$SOURCE_KEY" /work/target.dump --only-show-errors >/d
 aws s3 cp "s3://$S3_BUCKET/$ax_key" /work/target-ax.tar --only-show-errors >/dev/null 2>&1 || { echo 'source_missing'; exit 1; }
 echo "source|$(wc -c < /work/target.dump | tr -d ' ')|$(wc -c < /work/target-ax.tar | tr -d ' ')"
 """
+# From `pg_restore --data-only --table=flyway_schema_history` output, print the version of the latest successful
+# migration (highest installed_rank with success = t, baseline rows without a version skipped). Column positions are
+# read from the COPY header so a different column order still works.
+FLYWAY_AWK = r"""
+/^COPY .*flyway_schema_history \(/ {
+  header = $0; sub(/^[^(]*\(/, "", header); sub(/\).*$/, "", header)
+  n = split(header, names, /, */)
+  for (i = 1; i <= n; i++) column[names[i]] = i
+  inside = 1; next
+}
+inside && $0 == "\\." { inside = 0; next }
+inside && $column["success"] == "t" && $column["version"] != "\\N" && $column["installed_rank"] + 0 > rank {
+  rank = $column["installed_rank"] + 0; version = $column["version"]
+}
+END { print version }
+"""
 RESTORE_DB = r"""
 case "$RDS_JDBC_URL" in
   jdbc:postgresql://*) uri=${RDS_JDBC_URL#jdbc:} ;;
@@ -72,6 +88,14 @@ pg_restore --list /work/target.dump >/dev/null 2>&1 || { echo 'source_unreadable
 tar -tf /work/target-ax.tar > /work/ax-members 2>/dev/null || { echo 'source_unreadable'; exit 1; }
 grep -qx 'ax.db' /work/ax-members && ! grep -vxE 'ax\.db(-wal|-shm)?' /work/ax-members >/dev/null \
   || { echo 'source_unreadable'; exit 1; }
+current=$(PGOPTIONS="-c default_transaction_read_only=on" psql -X -qAt --dbname="$uri" -c \
+  "SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1" \
+  2>/dev/null) || { echo 'schema_check_failed'; exit 1; }
+pg_restore --data-only --table=flyway_schema_history --file=/work/flyway.sql /work/target.dump 2>/dev/null \
+  || { echo 'schema_check_failed'; exit 1; }
+saved=$(awk -F '\t' "$FLYWAY_AWK" /work/flyway.sql) || { echo 'schema_check_failed'; exit 1; }
+echo "schema|$current|$saved"
+[ -n "$current" ] && [ "$current" = "$saved" ] || { echo 'schema_changed'; exit 1; }
 PGOPTIONS="-c lock_timeout=30s" pg_restore --clean --if-exists --single-transaction --exit-on-error \
   --no-owner --no-acl --dbname="$uri" /work/target.dump >/dev/null 2>&1 || { echo 'restore_failed'; exit 1; }
 echo 'restored-db'
@@ -93,6 +117,9 @@ FAILURES = {
     'upload_size_mismatch': 'S3 backup size differs from the local file; nothing was changed.',
     'source_missing': 'The snapshot or its AX archive is not in S3; nothing was changed.',
     'source_unreadable': 'The snapshot or its AX archive is unreadable; nothing was changed.',
+    'schema_check_failed': 'Could not compare the Flyway versions of the database and the snapshot; nothing was restored.',
+    'schema_changed': 'The schema changed after this snapshot (Flyway versions differ); nothing was restored. '
+                      'Use reset and reload the demo data instead.',
     'restore_failed': 'pg_restore failed and was rolled back (single transaction); AX was not touched.',
     'ax_restore_failed': 'Database was restored but the AX store was not; restore the AX archive before using AX.',
 }
@@ -174,7 +201,7 @@ def restore_manifest(namespace, name, run_id, source_key):
     return _job(namespace, name, [
         *_pack_and_upload(run_id, PRE_RESTORE_LABEL),
         _container('download', AWS_CLI_IMAGE, DOWNLOAD, _s3_env((('SOURCE_KEY', source_key),))),
-        _container('restore-db', POSTGRES_IMAGE, RESTORE_DB, _database_env()),
+        _container('restore-db', POSTGRES_IMAGE, RESTORE_DB, _database_env() + [{'name': 'FLYWAY_AWK', 'value': FLYWAY_AWK.replace('$', '$$')}]),
     ], [_container('restore-ax', POSTGRES_IMAGE, RESTORE_AX, [{'name': 'HOME', 'value': '/work'}], _ax_mount(False))])
 
 

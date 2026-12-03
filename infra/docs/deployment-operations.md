@@ -218,8 +218,8 @@ Ingress의 이전 설정 및 이미지 참조를 권한 있는 운영자가 확�
 
 1. 백업: `mode=backup`, `confirm=backup-campus-snapshot`, `label=<짧은 이름>`(예: `demo-start`, 영문 소문자·숫자·하이픈 32자 이하). AX를 0개로 내려 Pod가 사라진 뒤, 일회성 Job(AX와 같은 사용자 10001)이 `pg_dump -Fc`(읽기 전용)와 `pg_restore --list` 확인, AX 볼륨의 `ax.db`(있으면 `-wal`·`-shm`)를 tar로 묶어 S3 `db-backups/campus-snapshot-<label>-<run>.dump`·`.ax.tar`(SSE)에 올리고 크기를 대조한다. 성공·실패와 관계없이 AX를 원래 개수로 다시 올린다. 요약의 S3 키를 복원 때 쓴다.
 2. 복원: `mode=restore`, `confirm=restore-campus-snapshot`, `snapshot_key=<1번 요약의 .dump 키>`. 백엔드와 AX를 차례로 0개로 내리고, 현재 상태를 `campus-snapshot-pre-restore-<run>`으로 먼저 백업한다. 그다음 대상 덤프와 AX 묶음을 받아 읽을 수 있는지(묶음에는 `ax.db*`만 있는지) 확인하고, `pg_restore --clean --if-exists --single-transaction --exit-on-error`(잠금 대기 30초)로 DB를 되돌린 뒤 `ax.db*`만 바꾼다. 끝나면 백엔드·AX를 원래 개수로 올리고 롤아웃을 기다린다.
-3. DB 복원이 실패하면 한 트랜잭션이라 그대로 남고 AX도 건드리지 않는다. AX 묶음 풀기만 실패하면 요약에 그렇게 나오므로 AX를 쓰기 전에 다시 복원한다.
-4. 복원은 `audit.db`(감사 기록)·`gateway.jsonl`(LLM 호출 기록)·`departments.json`·가명 목록을 건드리지 않는다. 같은 캠퍼스에서 뜬 스냅숏이면 조직·계정·원장 id가 같으므로 부서 등록부를 다시 만들 필요가 없다. 원장 id가 바뀌는 `reset` 뒤에만 다시 만든다.
+3. 복원 전에 현재 DB와 스냅숏의 Flyway 최신 버전을 비교해 다르면(백업 뒤 BE 배포로 마이그레이션이 추가됨) 아무것도 바꾸지 않고 멈춘다. 이때는 `reset` 후 다시 적재한다. DB 복원이 실패하면 한 트랜잭션이라 그대로 남고 AX도 건드리지 않는다. AX 묶음 풀기만 실패하면 요약에 그렇게 나오므로 AX를 쓰기 전에 다시 복원한다.
+4. 복원은 `audit.db`(감사 기록)·`gateway.jsonl`(LLM 호출 기록)·`departments.json`·가명 목록을 건드리지 않는다. 가장 최근 `reset` 이후에 뜬 스냅숏이면 조직·계정·원장 id가 같으므로 부서 등록부를 다시 만들 필요가 없다. `reset` 전에 뜬 스냅숏을 복원하거나 `reset`을 새로 하면 원장 id가 바뀌므로 다시 만든다.
 5. 복원 중에는 화면이 백엔드 오류를 보이므로 시작 전에 팀에 공지한다. 리허설 중 올린 파일의 S3 원본 객체는 DB 참조만 사라진 채 남는다.
 
 ## 6. 롤백 리허설
