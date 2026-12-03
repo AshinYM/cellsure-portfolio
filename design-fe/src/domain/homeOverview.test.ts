@@ -13,15 +13,15 @@ const value = (period_month: string, value_type: string, approved_amount: string
 const orgValue = (ledger_id: string, period_month: string, value_type: 'PLAN' | 'ESTIMATE', approved_amount: string, account_key = A) =>
   ({ ledger_id, period_month, value_type, approved_amount, account_key })
 
-test('월별 막대는 선택 계정의 계획과 승인 추정만 쓰고 없는 값과 0을 구분한다', () => {
+test('월별 막대는 선택 계정의 계획·실적·승인 추정을 쓰고 없는 값과 0을 구분한다', () => {
   const values = [value('2025-12', 'PLAN', '999'), value(P, 'PLAN', '100.20'), value(`${P}-01`, 'ESTIMATE', '-20'),
     value(M, 'ESTIMATE', '0'), value(M, 'PLAN', '999', B), value(M, 'ACTUAL', '888'), value('2026-04', 'PLAN', '50')]
 
   expect(monthlyAmounts(values, A, M)).toEqual([
-    { month: P, plan: '100.20', estimate: '-20' },
-    { month: M, plan: null, estimate: '0' },
-    { month: '2026-03', plan: null, estimate: null },
-    { month: '2026-04', plan: '50', estimate: null },
+    { month: P, plan: '100.20', actual: null, estimate: '-20' },
+    { month: M, plan: null, actual: '888', estimate: '0' },
+    { month: '2026-03', plan: null, actual: null, estimate: null },
+    { month: '2026-04', plan: '50', actual: null, estimate: null },
   ])
 })
 
@@ -29,8 +29,8 @@ test('누적은 기준월까지만 십진수 정밀도로 더하고 값이 있�
   const values = [value(P, 'PLAN', '9007199254740992.01'), value(M, 'PLAN', '0.02'), value('2026-03', 'PLAN', '8'), value(M, 'ESTIMATE', '0')]
   const months = monthlyAmounts(values, A, M)
 
-  expect(cumulativeAmounts(months, M)).toEqual({ plan: { amount: '9007199254740992.03', count: 2 }, estimate: { amount: '0', count: 1 } })
-  expect(cumulativeAmounts(months, P).estimate).toEqual({ amount: null, count: 0 })
+  expect(cumulativeAmounts(months, M)).toEqual({ plan: { amount: '9007199254740992.03', count: 2 }, outlook: { amount: '0', count: 1 } })
+  expect(cumulativeAmounts(months, P).outlook).toEqual({ amount: null, count: 0 })
 })
 
 const organizations = new Map([['a', 'org-a'], ['b', 'org-b'], ['c', 'org-a']])
@@ -72,4 +72,12 @@ test('워터폴은 1월이면 작년 12월을 쓰고 조직 값이 빠지거나 
   expect(waterfall(values, [start, end, orgValue('b', P, 'ESTIMATE', '0')], organizations, A, P)).toBeNull()
   expect(waterfall(values, [start, { ...end, approved_amount: '4' }], organizations, A, P)).toBeNull()
   expect(waterfall(values, [start, end], new Map(), A, P)).toBeNull()
+})
+
+test('누적은 실적 전용 월과 실적·추정 혼합 월을 합해 월 수를 한 번씩 센다', () => {
+  const values = [value(P, 'ACTUAL', '90'), value(M, 'ACTUAL', '0.05'), value(M, 'ESTIMATE', '110.15')]
+  const months = monthlyAmounts(values, A, M)
+
+  expect(months[0]).toMatchObject({ actual: '90', estimate: null })
+  expect(cumulativeAmounts(months, M)).toMatchObject({ outlook: { amount: '200.2', count: 2 } })
 })

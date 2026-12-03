@@ -11,7 +11,7 @@ import { StackBar, Stat, Stats, type Segment } from '../components/viz'
 import { CYCLE_STATUS, label, WORKFLOW } from '../domain/codes'
 import { formatDate, formatMonthLong } from '../domain/format'
 import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
-import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
+import { canCloseCycle, isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
 import { pendingBaselines } from './pendingBaselines'
 import { PlanningYearOpening } from './PlanningYearOpening'
 import { loadSubmissionRows } from './submissionRows'
@@ -173,12 +173,12 @@ function BaselineNotice() {
   const baselines = state.data ?? []
   if (baselines.length === 0) return null
   return (
-    <Banner tone="info">
+    <div id="baseline-review"><Banner tone="info">
       회차 없는 연초 기준선 {baselines.length}건이 {QUEUE_LABEL}에 있습니다.{' '}
       {baselines.map(({ ledger, version }) => (
         <Link key={version.document_version_id} to={`/versions/${version.document_version_id}/gaps`} aria-label={`${orgName(ledger.organization_id)} 연초 기준선 검토하기`}>{ledger.ledger_name} v{version.document_version_version_no}</Link>
       ))}
-    </Banner>
+    </Banner></div>
   )
 }
 
@@ -232,7 +232,7 @@ export function Submissions() {
   const { isPlanning } = session
   const [params] = useSearchParams()
   // 업무 홈·받은 알림에서 "미제출"이나 "소명 필요(reason)"처럼 좁힌 채로 들어올 수 있다.
-  const [filter, setFilter] = useState(() => ({ ...NO_FILTER, status: params.get('status') ?? '' }))
+  const [filter, setFilter] = useState(() => ({ ...NO_FILTER, status: params.get('status') ?? '', organizationId: params.get('org') ?? '' }))
   const [pingTarget, setPingTarget] = useState<Row | null>(null)
   const ping = useAction()
   const notify = useToast()
@@ -331,7 +331,8 @@ function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; on
   const pending = useRef(false)
   const notify = useToast()
   const notice = closingNotice(cycle.collection_cycle_collection_month)
-  const ready = rows.length > 0 && rows.every((row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED)
+  const { cycles } = useSession()
+  const ready = canCloseCycle(cycle, cycles, rows)
   const close = () => { if (!pending.current) setOpen(false) }
   const confirm = () => {
     if (!ready || !reason.trim() || pending.current) return
@@ -345,9 +346,9 @@ function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; on
       } finally { pending.current = false }
     })
   }
-  return <div className="row-actions">
+  return <div className="row-actions" id="cycle-closing">
     <button type="button" className="btn" disabled={!ready} onClick={() => { action.clear(); setReason(''); setOpen(true) }}>회차 마감</button>
-    {!ready && <span className="hint">모든 제출 대상의 승인이 완료되면 회차를 마감할 수 있습니다.</span>}
+    {!ready && <span className="hint">모든 제출 대상이 승인되고 앞선 회차가 마감되면 이 회차를 마감할 수 있습니다.</span>}
     {open && <Dialog title="회차를 마감할까요?" onClose={close} closeDisabled={action.busy} actions={
       <button type="button" className="btn primary" disabled={action.busy || !ready || !reason.trim() || reason.length > 500 || !!action.error} onClick={confirm}>{action.busy ? '마감하는 중…' : '마감 확정'}</button>
     }>

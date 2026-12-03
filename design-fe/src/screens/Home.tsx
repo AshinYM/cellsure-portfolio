@@ -1,6 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Cycle, Grid, Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
@@ -12,29 +11,29 @@ import { CYCLE_STATUS, GAP_KIND, label, WORKFLOW } from '../domain/codes'
 import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
 import { isResubmittable, RESUBMIT_TEXT } from '../domain/reviewStage'
-import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
+import { canCloseCycle, isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
 import { AccountSelect, accountsOf, ApprovedAmounts, defaultAccount, monthsOf, scopeAggregate } from './aggregateShared'
 import { monthsThrough } from './AggregateTable'
 import { OrganizationTotals } from './OrganizationTotals'
 import { AnnualPl } from './AnnualPl'
-import { HomeOverview } from './HomeOverview'
-import { pendingBaselines, type PendingBaseline } from './pendingBaselines'
+import { approvalCoverage, MonthlyOverview, OverviewStats, OrganizationBridge } from './HomeOverview'
+import { monthlyAmounts } from '../domain/homeOverview'
+import { pendingBaselines } from './pendingBaselines'
 import { loadSubmissionRows } from './submissionRows'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
 const PLAN_GAP_LIMIT = 5
-const REVIEW_PREVIEW_LIMIT = 3
 const MONTH_IN_KOREA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' })
 const currentMonth = () => `${MONTH_IN_KOREA.format(new Date())}-01`
 const isApproved = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED
 
-function useAmountMonth(months: string[], preferred: string, initial = '') {
-  const [selected, setSelected] = useState(initial)
+function useAmountMonth(months: string[], preferred: string) {
+  const [selected, setSelected] = useState('')
   const current = months.find((month) => formatMonth(month) === formatMonth(preferred))
   const chosen = selected && months.find((month) => formatMonth(month) === formatMonth(selected))
   const defaultMonth = current ?? months.at(-1) ?? ''
   const month = chosen || defaultMonth
-  return { month, defaultMonth, setSelected }
+  return { month, setSelected }
 }
 
 function AmountMonth({ months, month, onChange }: { months: string[]; month: string; onChange: (month: string) => void }) {
@@ -93,50 +92,41 @@ function TopGaps({ gaps, submissions, month, back, organizationId }: { gaps: Gap
   )
 }
 
-function ReviewQueue({ rows, baselines, back }: { rows: Row[]; baselines: PendingBaseline[]; back: Back }) {
-  const { orgName } = useSession()
-  const waiting = rows.filter((row) => needsMe(row, true))
-  const reasonPending = rows.filter(isReasonPending).length
-  const unsubmitted = rows.filter((row) => !row.latest).length
-  const count = waiting.length + baselines.length
-  const preview = [
-    ...waiting.flatMap((row) => row.latest ? [{
-      version: row.latest,
-      ledger: row.submission.ledger.ledger_name,
-      label: `${row.organization} 검토하기`,
-      detail: row.requested ? `소명 ${row.linkedCells}/${row.gapCells}칸` : '기준 초과 갭 없음',
-    }] : []),
-    ...baselines.map(({ ledger, version }) => ({ version, ledger: ledger.ledger_name, label: `${orgName(ledger.organization_id)} 연초 기준선 검토하기`, detail: '연초 기준선' })),
-  ].slice(0, REVIEW_PREVIEW_LIMIT)
-  return (
-    <section className="home-section home-review-card" aria-labelledby="home-review">
-      <header className="home-section-head">
-        <div>
-          <h2 id="home-review">제출 검토</h2>
-          <p>경영기획 차례와 조직 소명·미제출 현황을 바로 확인합니다.</p>
-        </div>
-        {count > 0
-          ? <Link to="/submissions?status=mine" className="btn tonal">검토 큐 {count}건 보기</Link>
-          : <Link to="/submissions" className="btn">전체 제출 현황</Link>}
-      </header>
-      <nav className="submission-links" aria-label="제출 상태">
-        <Link to="/submissions?status=mine" data-hot={count > 0 ? '' : undefined}><span>검토 큐</span>{' '}<strong>{count}건</strong><Icon name="chevron-right" size={16} /><span className="submission-link-icon"><Icon name="check" size={36} /></span></Link>
-        <Link to="/submissions?status=reason"><span>소명 필요 · 조직 차례</span>{' '}<strong>{reasonPending}건</strong><Icon name="chevron-right" size={16} /><span className="submission-link-icon"><Icon name="help" size={36} /></span></Link>
-        <Link to="/submissions?status=미제출"><span>미제출</span>{' '}<strong>{unsubmitted}건</strong><Icon name="chevron-right" size={16} /><span className="submission-link-icon"><Icon name="alert" size={36} /></span></Link>
-      </nav>
-      {preview.length > 0 && <ul className="review-queue">{preview.map(({ version, ledger, label, detail }) => (
-        <li key={version.document_version_id}>
-          <Link to={`/versions/${version.document_version_id}/gaps`} state={{ back }} aria-label={label}>
-            <span><b>{ledger}</b><small>v{version.document_version_version_no} · {detail}</small></span>
-            <span className="review-queue-action">검토하기 <Icon name="chevron-right" size={16} /></span>
-          </Link>
-        </li>
-      ))}</ul>}
-    </section>
-  )
+const DATE_IN_KOREA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' })
+const MS_PER_DAY = 86_400_000
+
+function Deadline({ cycle }: { cycle: Cycle }) {
+  if (!cycle.collection_cycle_due_at) return null
+  const deadline = new Date(cycle.collection_cycle_due_at)
+  const date = DATE_IN_KOREA.format(deadline)
+  const days = (Date.parse(date) - Date.parse(DATE_IN_KOREA.format(new Date()))) / MS_PER_DAY
+  return <> · 파일 회신 마감 {date}
+    {cycle.collection_cycle_status === CYCLE_STATUS.OPEN && (deadline.getTime() < Date.now()
+      ? <> <strong className="warn">마감 지남</strong></>
+      : <> ({days === 0 ? 'D-day' : `D-${days}`})</>)}</>
 }
 
-function usePlanningAmounts(id: string, gaps: Gap[]) {
+function PlanningCycleLine({ cycle, rows }: { cycle: Cycle; rows?: Row[] }) {
+  const { cycles } = useSession()
+  const baselines = useAsync(pendingBaselines, [])
+  return <div className="planning-period" role="region" aria-label="회차 및 제출 현황">
+    <span><b>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</b><Deadline cycle={cycle} /></span>
+    {rows && (rows.length ? <nav aria-label="제출 상태">
+      <Link to="/submissions?status=미제출">미제출 {rows.filter(({ latest }) => !latest).length}</Link>
+      {' · '}<Link to="/submissions?status=mine">검토 대기 {rows.filter((row) => needsMe(row, true)).length}</Link>
+    </nav> : <span>이 회차의 제출 대상이 없습니다</span>)}
+    <Link className="btn" to="/submissions">제출 현황</Link>
+    {!!baselines.data?.length && <Link to="/submissions#baseline-review">연초 기준선 검토 대기 {baselines.data.length}</Link>}
+    {baselines.error != null && <span role="alert">연초 기준선 검토 대기를 불러오지 못했습니다.</span>}
+    {rows && canCloseCycle(cycle, cycles, rows) && <>
+      <span>{Number(formatMonth(cycle.collection_cycle_collection_month).slice(5))}월 회차를 마감할 수 있어요.</span>
+      <Link className="btn tonal" to="/submissions#cycle-closing">회차 마감</Link>
+    </>}
+  </div>
+}
+
+function usePlanningAmounts(cycle: Cycle, gaps: Gap[]) {
+  const id = cycle.collection_cycle_id
   const [params, setParams] = useSearchParams()
   const aggregate = useAsync(() => api.aggregates(id), [id])
   const [selected, setSelectedAccount] = useState('')
@@ -152,19 +142,25 @@ function usePlanningAmounts(id: string, gaps: Gap[]) {
     else next.delete('org')
     return next
   }, { replace: true })
-  const preferred = currentMonth()
+  const preferred = `${formatMonth(cycle.collection_cycle_collection_month)}-01`
   const months = monthsOf([
     { period_month: preferred },
     ...(aggregate.data?.values ?? []).map(({ period_month }) => ({ period_month: `${formatMonth(period_month)}-01` })),
     ...gaps.flatMap(({ periodStart }) => periodStart ? [{ period_month: `${formatMonth(periodStart)}-01` }] : []),
   ])
-  const { month, defaultMonth, setSelected } = useAmountMonth(months, preferred, params.get('month') ?? '')
-  const [year, monthNumber] = formatMonth(month).split('-')
+  const month = months.find((value) => formatMonth(value) === params.get('month')) ?? preferred
+  const setSelected = (value: string) => setParams((previous) => {
+    const next = new URLSearchParams(previous)
+    if (value === preferred) next.delete('month')
+    else next.set('month', formatMonth(value))
+    return next
+  }, { replace: true })
+  const [year] = formatMonth(month).split('-')
   const query = new URLSearchParams()
-  if (month !== defaultMonth) query.set('month', formatMonth(month))
+  if (month !== preferred) query.set('month', formatMonth(month))
   if (organizationId) query.set('org', organizationId)
   const back = query.size ? { ...BACK, to: `/home?${query}` } : BACK
-  return { aggregate, scoped, organizations, organizationId, account, accounts, setSelectedAccount, setOrganization, month, months, setSelected, year, monthNumber, back }
+  return { aggregate, scoped, organizations, organizationId, account, accounts, setSelectedAccount, setOrganization, month, months, setSelected, year, back }
 }
 
 function PlanningHome({ cycle }: { cycle: Cycle }) {
@@ -175,12 +171,14 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
     return toGaps(overview, reasons).filter((gap) => gap.plan && gap.periodKind === 'MONTH' && gap.valueKind === 'AMOUNT')
   }, [id])
   const submissions = useAsync(() => loadSubmissionRows(id, session), [id])
-  const baselines = useAsync(pendingBaselines, [])
-  const pending = baselines.data ?? []
   const { aggregate, scoped, organizations, organizationId, account, accounts, setSelectedAccount, setOrganization,
-    month, months, setSelected, year, monthNumber, back } = usePlanningAmounts(id, gaps.data ?? [])
+    month, months, setSelected, year, back } = usePlanningAmounts(cycle, gaps.data ?? [])
+  const amounts = monthlyAmounts(scoped?.values ?? [], account, month)
+  const coverage = approvalCoverage(submissions.data, organizationId, scoped?.used_versions)
   return (
     <div className="finance-home planning-home">
+      <PlanningCycleLine cycle={cycle} rows={submissions.data} />
+      {submissions.error != null && <p role="alert">회차 제출 현황을 불러오지 못했습니다.</p>}
       <FilterCard label="조회 조건">
         <AmountMonth months={months} month={month} onChange={setSelected} />
         {organizations.length > 0 && <label className="amount-period">조회 조직
@@ -192,23 +190,22 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
         {!!accounts.length && <div className="amount-period"><AccountSelect accounts={accounts} value={account} onChange={setSelectedAccount} /></div>}
       </FilterCard>
       <div className="finance-overview">
-        <Async state={aggregate}>{(data) => <HomeOverview aggregate={scoped ?? data} account={account} month={month} />}</Async>
+        <Async state={aggregate}>{() => account
+          ? <OverviewStats months={amounts} month={formatMonth(month)} coverage={formatMonth(month) === formatMonth(cycle.collection_cycle_collection_month) ? coverage : undefined} />
+          : <p className="amount-note">조회된 계정별 승인 금액이 없습니다.</p>}</Async>
       </div>
-      {scoped && <OrganizationTotals aggregate={scoped} account={account} months={monthsThrough(year, Number(monthNumber))} period="누계" />}
-      <div className="finance-review">
-        <Async state={submissions}>
-          {(rows) => rows.length > 0 || pending.length > 0 ? <ReviewQueue rows={rows} baselines={pending} back={back} /> : <NoTargets />}
-        </Async>
-        {baselines.error != null && <p className="muted" role="alert">연초 기준선 검토 대기를 불러오지 못했습니다. {errorMessage(baselines.error)}</p>}
-        {submissions.data?.some((row) => row.comparisonUnavailable) && <p className="muted" role="alert">일부 제출의 갭 비교 결과는 제출 현황에서 다시 확인할 수 있습니다.</p>}
-      </div>
-      {!organizationId && <AnnualPl cycleId={id} year={cycle.collection_cycle_planning_year} />}
       <div className="finance-analysis">
-        {scoped && <ApprovedAmounts values={scoped.values} month={month} title="선택 월 계정 상세" />}
         <Async state={gaps}>{(data) => <TopGaps gaps={data.filter((gap) => formatMonth(gap.periodStart) === formatMonth(month)
           && (!organizationId || gap.organizationId === organizationId))} submissions={submissions.data?.map(({ submission }) => submission) ?? []}
           month={month} back={back} organizationId={organizationId} />}</Async>
+        {scoped && account && <MonthlyOverview amounts={amounts} account={account} month={month}
+          cycleMonth={formatMonth(cycle.collection_cycle_collection_month)} coverage={coverage} />}
       </div>
+      {scoped && <OrganizationTotals aggregate={scoped} account={account} months={monthsThrough(year, Number(formatMonth(month).slice(5)))} period="누계"
+        showCycleStatus cycleRows={organizationId ? submissions.data?.filter((row) => row.submission.ledger.organization_id === organizationId) : submissions.data} />}
+      {scoped && account && <OrganizationBridge aggregate={scoped} account={account} month={month} />}
+      {!organizationId && <AnnualPl cycleId={id} year={cycle.collection_cycle_planning_year} />}
+      {scoped && <ApprovedAmounts values={scoped.values} month={month} title="선택 월 계정 상세" />}
     </div>
   )
 }
@@ -370,7 +367,7 @@ export function Home() {
   const { isPlanning } = useSession()
   const context = cycle && <>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차{cycle.collection_cycle_due_at && <> · 파일 회신 마감 {formatDate(cycle.collection_cycle_due_at)}</>}</>
   return (
-    <Page title="업무 홈" purpose={isPlanning ? '검토할 제출과 미제출 건을 확인합니다.' : '이번 회차에 내가 할 일을 확인합니다.'} context={context}>
+    <Page title="업무 홈" purpose={isPlanning ? '검토할 제출과 미제출 건을 확인합니다.' : '이번 회차에 내가 할 일을 확인합니다.'} context={isPlanning ? undefined : context}>
       {cycle
         ? isPlanning ? <PlanningHome key={cycle.collection_cycle_id} cycle={cycle} /> : <OrganizationHome cycle={cycle} />
         : <Empty title="등록된 회차가 없습니다" />}

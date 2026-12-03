@@ -16,7 +16,7 @@ function PlStat({ label, line, costLike = false }: { label: string; line: PlLine
       {' · '}{keepTogether(`계획 ${formatAmount(line.plan)}`)}
     </>
   ) : '계획과 견줄 값 없음'
-  // 단위는 카드 머리글(전사 연결 · 실적 + 남은 달 추정 · 천원)에 1회만 적고 큰 숫자는 잘림 없이 표시한다(Neon G-04·05).
+  // 단위는 카드 머리글(전사 연결 · 실적 + 남은 달 승인 추정 · 천원)에 1회만 적고 큰 숫자는 잘림 없이 표시한다(Neon G-04·05).
   return <Stat label={label} value={formatAmount(line.outlook)} note={note} />
 }
 
@@ -28,7 +28,7 @@ export function AnnualPl({ cycleId, year }: { cycleId: string; year: number }) {
   const bridge = pl ? plBridge(pl) : null
   return (
     <section className="home-section annual-pl" aria-label={title}>
-      <header className="home-section-head"><div><h2>{title}</h2><p>전사 연결 · 실적 + 남은 달 추정 · 천원</p></div></header>
+      <header className="home-section-head"><div><h2>{title}</h2><p>전사 연결 · 실적 + 남은 달 승인 추정 · 천원</p></div></header>
       {state.error != null && <p className="amount-note" role="alert">연간 손익을 불러오지 못했습니다. 아래 계정별 금액은 그대로 볼 수 있습니다.</p>}
       {pl && (
         <div className="annual-pl-body">

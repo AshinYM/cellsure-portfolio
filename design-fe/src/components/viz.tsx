@@ -1,7 +1,7 @@
 import { Icon, type IconName } from './Icon'
 import type { ReactNode } from 'react'
 import { deltaSentiment, formatAmount, formatDelta, spokenAmount, type DeltaPolarity } from '../domain/format'
-import type { MonthlyAmount, Waterfall } from '../domain/homeOverview'
+import { approvedMonthlyAmount, type MonthlyAmount, type Waterfall } from '../domain/homeOverview'
 
 /** 화면 맨 위 요약 지표 띠. 지표는 그 화면에서 판단에 쓰는 것만 두고, 숫자마다 무엇의 몇인지 설명을 붙인다. */
 export function Stats({ children }: { children: ReactNode }) {
@@ -68,19 +68,18 @@ const PLOT_HEIGHT = 144
 const PLOT_INSET = 8
 const BRIDGE_SLOT = 104
 const BRIDGE_BAR = 44
-const MONTH_SLOT = 64
+const MONTH_SLOT = 80
 const MONTH_BAR = 16
 
 // 금액 표에는 십진 문자열을 쓰고 픽셀 좌표에만 부동소수점을 사용한다.
-function chartScale(values: string[]) {
-  const amounts = values.map(Number)
+function chartScale(amounts: number[]) {
   const min = Math.min(0, ...amounts)
   const max = Math.max(0, ...amounts)
-  return (value: string) => PLOT_INSET + (max - Number(value)) / (max - min || 1) * (PLOT_HEIGHT - 2 * PLOT_INSET)
+  return (value: number) => PLOT_INSET + (max - value) / (max - min || 1) * (PLOT_HEIGHT - 2 * PLOT_INSET)
 }
 
-function ChartBar({ x, from, to, width, tone }: { x: number; from: number; to: number; width: number; tone: string }) {
-  return <rect className="chart-bar" data-tone={tone} x={x} y={Math.min(from, to)} width={width} height={Math.max(2, Math.abs(to - from))} />
+function ChartBar({ x, from, to, width, tone, title }: { x: number; from: number; to: number; width: number; tone: string; title?: string }) {
+  return <rect className="chart-bar" data-tone={tone} x={x} y={Math.min(from, to)} width={width} height={Math.max(2, Math.abs(to - from))}>{title && <title>{title}</title>}</rect>
 }
 
 /** 증감이 합계에 비해 작으면 0부터 그린 막대에서 보이지 않는다. 브리지 축 아래를 얼마나 남길지(증감 폭 대비, 합계 대비) */
@@ -109,61 +108,80 @@ function bridgeScale(steps: Waterfall['steps']) {
   return { y, floor: floor > 0 ? String(floor) : null }
 }
 
-export function WaterfallChart({ steps, label, labels }: { steps: Waterfall['steps']; label: string; labels: string[] }) {
+export function WaterfallChart({ steps, label, labels, compact }: { steps: Waterfall['steps']; label: string; labels: string[]; compact?: boolean }) {
   const { y, floor } = bridgeScale(steps)
   const width = steps.length * BRIDGE_SLOT
   const left = (index: number) => index * BRIDGE_SLOT + (BRIDGE_SLOT - BRIDGE_BAR) / 2
+  const amountLabel = (index: number) => steps[index].organizationId ? formatDelta(steps[index].amount) : formatAmount(steps[index].amount)
   return <div className="home-chart-scroll" tabIndex={0} role="region" aria-label="조직별 증감 차트">
-    <div style={{ minInlineSize: width }}>
+    <div style={compact ? undefined : { minInlineSize: width }}>
       <svg className="home-chart" role="img" aria-label={label} viewBox={`0 0 ${width} ${PLOT_HEIGHT}`} preserveAspectRatio="none">
         {floor == null && <line className="chart-axis" x1={0} x2={width} y1={y('0')} y2={y('0')} />}
         {steps.map(({ organizationId, amount, from, to }, index) => {
           const tone = !organizationId || amount === '0' ? 'neutral' : amount.startsWith('-') ? 'down' : 'up'
           return <g key={organizationId ?? index}>
             {index > 0 && <line className="chart-connector" x1={left(index - 1) + BRIDGE_BAR} x2={left(index)} y1={y(steps[index - 1].to)} y2={y(steps[index - 1].to)} />}
-            <ChartBar x={left(index)} from={y(from)} to={y(to)} width={BRIDGE_BAR} tone={tone} />
+            <ChartBar x={left(index)} from={y(from)} to={y(to)} width={BRIDGE_BAR} tone={tone} title={compact ? `${labels[index]} · ${amountLabel(index)}천원` : undefined} />
           </g>
         })}
       </svg>
       {floor != null && <p className="hint muted chart-note">세로축은 {formatAmount(floor)}천원부터 시작합니다(증감이 보이도록 아래를 생략).</p>}
-      <table className="home-chart-values" aria-label="워터폴 금액 (천원)">
+      {compact ? <ul className="bridge-labels" aria-label="증감 금액">
+        {labels.map((name, index) => <li key={index}>
+          <span tabIndex={0} aria-label={`${name} ${spokenAmount(amountLabel(index))}천원`}>{name}<small aria-hidden="true">{amountLabel(index)}</small></span>
+        </li>)}
+      </ul> : <table className="home-chart-values" aria-label="워터폴 금액 (천원)">
         <thead><tr>{steps.map(({ organizationId }, index) => <th key={organizationId ?? index} scope="col">{labels[index]}</th>)}</tr></thead>
         <tbody><tr>{steps.map(({ organizationId, amount }, index) => {
           const text = organizationId ? formatDelta(amount) : formatAmount(amount)
           return <td key={organizationId ?? index} aria-label={spokenAmount(text)}>{text}</td>
         })}</tr></tbody>
-      </table>
+      </table>}
     </div>
   </div>
 }
 
-const MONTH_SERIES = [{ key: 'plan', label: '계획', tone: 'neutral' }, { key: 'estimate', label: '승인 추정', tone: 'up' }] as const
+const MONTH_SERIES = [{ key: 'plan', label: '계획', tone: 'neutral' }, { key: 'actual', label: '실적', tone: 'actual' }, { key: 'estimate', label: '승인 추정', tone: 'up' }] as const
+
+function monthlyBars(row: MonthlyAmount) {
+  const parts = MONTH_SERIES.flatMap(({ key, tone }) => row[key] == null ? [] : [{ key, tone, amount: Number(row[key]) }])
+  const actual = Number(row.actual ?? 0)
+  return parts.map((part) => {
+    const from = part.key === 'estimate' && Math.sign(part.amount) === Math.sign(actual) ? actual : 0
+    return { ...part, from, to: from + part.amount }
+  })
+}
 
 export function MonthlyAmountChart({ months, current, label }: { months: MonthlyAmount[]; current: string; label: string }) {
-  const y = chartScale(months.flatMap(({ plan, estimate }) => [plan, estimate]).filter((value) => value != null))
+  const bars = months.map(monthlyBars)
+  const y = chartScale(bars.flatMap((series) => series.map(({ to }) => to)))
   const width = (months.length + 1) * MONTH_SLOT
   return <div className="home-chart-scroll" tabIndex={0} role="region" aria-label="월별 금액 차트">
     <div style={{ minInlineSize: width }}>
       <svg className="home-chart" role="img" aria-label={label} viewBox={`0 0 ${width} ${PLOT_HEIGHT}`} preserveAspectRatio="none">
-        <line className="chart-axis" x1={MONTH_SLOT} x2={width} y1={y('0')} y2={y('0')} />
+        <line className="chart-axis" x1={MONTH_SLOT} x2={width} y1={y(0)} y2={y(0)} />
         {months.map((row, index) => {
           const x = (index + 1) * MONTH_SLOT
           const isCurrent = row.month === current
           return <g key={row.month} data-current={isCurrent || undefined}>
             {isCurrent && <rect className="chart-current" x={x} width={MONTH_SLOT} height={PLOT_HEIGHT} />}
-            {MONTH_SERIES.map(({ key, tone }, series) => row[key] != null && <ChartBar key={key}
-              x={x + 12 + series * 24} from={y('0')} to={y(row[key])} width={MONTH_BAR} tone={tone} />)}
+            {bars[index].map(({ key, tone, from, to }) => <ChartBar key={key}
+              x={x + (key === 'plan' ? 18 : 44)} from={y(from)} to={y(to)} width={MONTH_BAR} tone={tone} />)}
           </g>
         })}
       </svg>
-      <table className="home-chart-values" aria-label="월별 계획과 승인 추정 금액 (천원)">
+      <table className="home-chart-values" aria-label="월별 계획·실적·승인 추정 금액 (천원)">
         <thead><tr><th scope="col">천원</th>{months.map(({ month }) => <th key={month} scope="col"
           aria-current={month === current || undefined}>{Number(month.slice(5, 7))}월</th>)}</tr></thead>
         <tbody>{MONTH_SERIES.map(({ key, label: series, tone }) => <tr key={key}>
           <th scope="row"><i className="chart-key" data-tone={tone} aria-hidden="true" />{series}</th>
           {months.map((row) => <td key={row.month} data-current={row.month === current || undefined}
             aria-label={spokenAmount(formatAmount(row[key]))}>{formatAmount(row[key])}</td>)}
-        </tr>)}</tbody>
+        </tr>)}
+        <tr><th scope="row">실적 + 추정</th>{months.map(({ month, actual, estimate }) => {
+          const total = formatAmount(approvedMonthlyAmount(actual, estimate))
+          return <td key={month} data-current={month === current || undefined} aria-label={spokenAmount(total)}>{total}</td>
+        })}</tr></tbody>
       </table>
     </div>
   </div>

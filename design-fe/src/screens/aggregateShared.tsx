@@ -3,13 +3,14 @@ import { Link } from 'react-router'
 import type { AggregateView } from '../api/endpoints'
 import type { AggregateValue } from '../api/schema'
 import { VALUE_TYPE } from '../domain/codes'
-import { decimalAmount, formatAmount, formatMonth, sumAmounts } from '../domain/format'
+import { approvedMonthlyAmount } from '../domain/homeOverview'
+import { amountDifference, decimalAmount, formatAmount, formatMonth, sumAmounts } from '../domain/format'
 
 const UNMAPPED_ACCOUNT = '(조회 실패)'
 const AMOUNT_COLUMNS = [
   { code: VALUE_TYPE.PLAN, label: '계획' },
   { code: VALUE_TYPE.ACTUAL, label: '실적' },
-  { code: VALUE_TYPE.ESTIMATE, label: '추정' },
+  { code: VALUE_TYPE.ESTIMATE, label: '승인 추정' },
 ]
 
 /**
@@ -77,20 +78,38 @@ export function adjustmentOf(values: AggregateValue[], month: string) {
   return values.find((value) => value.account_key == null && formatMonth(value.period_month) === formatMonth(month))?.adjustment_amount
 }
 
+const TOP_ACCOUNT_LIMIT = 5
+
+function largestAccountGaps(amounts: AggregateValue[], month: string) {
+  const gaps = accountsOf(amounts).flatMap((account) => {
+    const amount = (type: string) => decimalAmount(pick(amounts, account, month, type)?.approved_amount)
+    const actual = amount(VALUE_TYPE.ACTUAL)
+    const gap = amountDifference(approvedMonthlyAmount(actual, amount(VALUE_TYPE.ESTIMATE)), amount(VALUE_TYPE.PLAN))
+    return gap == null || account === UNMAPPED_ACCOUNT ? [] : [{ account, magnitude: gap.replace(/^-/, '') }]
+  })
+  return gaps.sort((a, b) => {
+    const difference = amountDifference(b.magnitude, a.magnitude)
+    if (difference === '0') return 0
+    return difference?.startsWith('-') ? -1 : 1
+  })
+    .slice(0, TOP_ACCOUNT_LIMIT).map(({ account }) => account)
+}
+
 export function ApprovedAmounts({ values, month, title }: { values: AggregateValue[]; month: string; title: string }) {
   const headingId = useId()
   const amounts = values.filter((value) => formatMonth(value.period_month) === formatMonth(month))
-  const accounts = accountsOf(amounts).toSorted((a, b) => Number(a === UNMAPPED_ACCOUNT) - Number(b === UNMAPPED_ACCOUNT))
-  const columns = AMOUNT_COLUMNS.filter(({ code }) => code === VALUE_TYPE.ESTIMATE || amounts.some((value) => value.value_type === code && value.approved_amount != null))
+  const accounts = largestAccountGaps(amounts, month)
+  const columns = AMOUNT_COLUMNS.filter(({ code }) => amounts.some(({ value_type, approved_amount }) =>
+    approved_amount != null && (value_type === code || (value_type === undefined && code === VALUE_TYPE.ESTIMATE))))
   const adjustment = adjustmentOf(amounts, month)
   const approved = (account: string, type: string) => formatAmount(pick(amounts, account, month, type)?.approved_amount)
   return (
     <section className="home-section" aria-labelledby={headingId}>
       <header className="home-section-head">
-        <div><h2 id={headingId}>{title}</h2><p>승인본 기준 · 천원</p></div>
+        <div><h2 id={headingId}>{title}</h2><p>계획 대비 차이 금액 상위 {TOP_ACCOUNT_LIMIT}개 · 천원</p></div>
         <Link className="btn" to="/aggregates">전사 집계 열기</Link>
       </header>
-      {accounts.length === 0 ? <p className="amount-note">선택한 월의 승인 금액이 없습니다.</p> : (
+      {accounts.length === 0 ? <p className="amount-note">선택한 월에 계획과 비교할 승인 금액이 없습니다.</p> : (
         <div className="table-wrap amount-table" tabIndex={0} role="region" aria-label="계정별 추정 금액">
           <table className="data" aria-labelledby={headingId}>
             <thead><tr><th scope="col">계정</th>{columns.map(({ code, label }) => (
