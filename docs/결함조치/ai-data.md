@@ -585,3 +585,13 @@
 - 해결방법 제안: ① 막힌 호출 기록에 안내 문구를 붙인다(중복 호출 기록 `_record_duplicate_call`과 같은 방식) ② 오케스트레이터가 Tier-1을 대신 부른다(QNA-28 A안). ①은 정적 접두사(지침·도구 스키마)를 바꾸지 않아 Prompt Cache에 영향이 없고 변경이 작으므로 ①을 먼저 택하고, live에서도 반복되면 ②로 간다
 - 실제 해결방법: 막힌 Tier-2 기록에 `message`를 붙였다. 기본 안내는 "먼저 Tier-1 도구(`TIER_1_TOOLS` 목록)로 조직·연월 수치를 조회한 뒤 다시 호출(계정은 선택)"이다. Tier-1이 이미 수치 없음으로 끝났으면(`saw_no_data`) "Tier-1 먼저"를 다시 안내하지 않고 "조건을 바꿔 다시 조회하거나 CLARIFY 반환"을 안내한다(이전 평가 기록 QNA-10·15에서 실패한 Tier-1을 반복한 순서). `tool_outcomes` 형식과 `eval_qna_scorer.py`가 읽는 `status`·`tool` 키는 그대로다
 - 검증 결과: 시험 2건(기존 DEFERRED 시험에 안내 문구·Tier-1 도구 이름·`tool_outcomes` 형식 단언 추가, 새 시험 `test_deferred_after_tier1_no_data_does_not_ask_tier1_again`)을 수정 전 코드에서 실패 확인 후 통과. 최신 `ai-analysis`(#839 포함)에 합친 상태에서 분석 `tests` 1,878 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다. 안내 문구만으로 모델이 Tier-1부터 부르는지는 QnA live 실행에서 확인이 필요하다
+
+## 2026-12-04 · AI/Data3 · Tier-1 사실이 모두 걸러지면 막힌 소명 검색이 "Tier-1 먼저"를 안내해 최대 단계를 소진함
+- 관련 ID: CELL-191, PR #840 담당 A 리뷰
+- 발생 현상: Tier-1이 OK로 사실을 돌려줬지만 권한·미승인(`_is_permitted`)이나 Half-ULP 검사로 모두 빠지면 `added_facts == 0`인데 `result.facts`는 비어 있지 않아 `numeric_locked`도 `saw_no_data`도 켜지지 않았다. 이어서 막힌 Tier-2에 "먼저 Tier-1 도구로 조회" 안내가 나가고, 모델이 같은 Tier-1을 다시 부르면 중복 호출로 막혀 최대 단계까지 갔다(미승인 버전만 있는 조직·연월에서 생길 수 있음)
+- 대상: `ai-data/analysis/qna/orchestrator.py`(`_merge_tool_output`)
+- 목적: 쓸 수 있는 수치가 하나도 없는 Tier-1 결과를 수치 없음으로 보고, 막힌 Tier-2에 조건 변경·CLARIFY를 안내한다
+- 원래 의도한 결과: 사실이 모두 걸러진 Tier-1 뒤 막힌 Tier-2에는 "조건을 바꿔 다시 조회하거나 CLARIFY 반환" 안내가 나가고, 최대 단계에 닿으면 "최대 탐색 단계 초과" 대신 NO_DATA_FOUND로 거절한다
+- 해결방법 제안: Tier-1 결과에서 `numeric_locked`를 켜지 않은 경우(`added_facts == 0`)는 모두 `saw_no_data`로 본다. 이미 원장에 있던 사실이라 0건인 경우는 그 전에 `numeric_locked`가 켜져 있어 영향이 없다(담당 A 제안)
+- 실제 해결방법: 제안대로 `elif not result.facts:`를 `else:`로 바꿨다. 권한 밖 데이터가 있다는 사실은 안내·거절 문구에 드러나지 않는다
+- 검증 결과: 새 시험을 수치 없음·사실 전부 걸러짐 두 경우로 나누고, 막힌 Tier-2 핸들러가 실행되지 않았는지(호출 0회) 단언을 추가했다. 사실 전부 걸러짐 경우는 수정 전 코드에서 실패 확인 후 통과. 최신 `ai-analysis`에 합친 상태에서 분석 `tests` 1,879 passed, 2 failed(`test_annual_insights` 2건, `starlette` 미설치, 무관). 실제 LLM은 호출하지 않았다

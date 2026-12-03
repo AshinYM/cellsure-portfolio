@@ -1163,11 +1163,29 @@ def test_invalid_arguments_message_in_trace_and_non_monetary_arg_summary() -> No
     assert res.tool_arg_summaries == ("get_pnl_version_data(org_ids=['ORG_01'],sheet_type='OPEX',year_month='202609')",)
 
 
-def test_deferred_after_tier1_no_data_does_not_ask_tier1_again() -> None:
-    """Tier-1이 수치 없음으로 끝난 뒤 막힌 Tier-2에는 'Tier-1 먼저' 대신 조건 변경·CLARIFY를 안내한다."""
-    prompts: list[str] = []
+_UNAPPROVED_ONLY_FACT = _sample_fact().model_copy(
+    update={"provenance": _sample_fact().provenance.model_copy(update={"approval_status": ApprovalStatus.UNAPPROVED})}
+)
 
-    def _empty_tier1(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+
+@pytest.mark.parametrize(
+    "tier1_result",
+    [
+        ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND),
+        ToolExecutionResult(status=ToolStatus.OK, facts=(_UNAPPROVED_ONLY_FACT,)),  # 사실이 모두 승인 필터로 빠짐
+    ],
+    ids=["no_data", "all_facts_filtered"],
+)
+def test_deferred_after_tier1_no_data_does_not_ask_tier1_again(tier1_result: ToolExecutionResult) -> None:
+    """Tier-1이 수치 없음(또는 사실 전부 걸러짐)으로 끝난 뒤 막힌 Tier-2에는 'Tier-1 먼저' 대신 조건 변경·CLARIFY를 안내한다."""
+    prompts: list[str] = []
+    tier2_calls = {"n": 0}
+
+    def _tier1(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return tier1_result
+
+    def _tier2(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        tier2_calls["n"] += 1
         return ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND)
 
     llm = _scripted_llm(
@@ -1181,9 +1199,10 @@ def test_deferred_after_tier1_no_data_does_not_ask_tier1_again() -> None:
         ],
         captured_prompts=prompts,
     )
-    res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": _empty_tier1, "search_explanations_and_issues": _empty_tier1})
+    res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": _tier1, "search_explanations_and_issues": _tier2})
     trace = prompts[-1].split("[TRACE]")[1]
     assert res.deferred_dependency_count == 1
+    assert tier2_calls["n"] == 0
     assert "수치가 없어 실행하지 않았습니다" in trace and "먼저 Tier-1 도구(" not in trace
 
 

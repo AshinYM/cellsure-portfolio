@@ -389,7 +389,7 @@ def _merge_tool_output(
     if is_tier1:
         if added_facts > 0:
             state.numeric_locked = True
-        elif not result.facts:
+        else:  # 권한·미승인·Half-ULP로 모두 걸러진 경우도 수치 없음으로 본다
             state.saw_no_data = True
 
 
