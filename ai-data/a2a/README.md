@@ -74,6 +74,7 @@ I01 통합검증 세트(팀 내부 전용, Git 금지)를 레포 밖에 받아 �
 
 # 5단계: AI Gateway를 띄우고(터미널 3) Agent는 Gateway 키만 들고 실행
 # AX_MODEL_PRICES_USD는 사용할 모델의 입력·출력 백만 토큰당 계약 단가로 설정
+# 임베딩(/v1/embeddings, 모델 ax-embedding)을 쓰면 임베딩 모델 단가도 넣는다. 예: '{"gpt-5.4-mini": [..], "text-embedding-3-large": [0.13, 0]}'
 AX_DATA_CLASS=SYNTHETIC AX_GATEWAY_KEYS='{"<Agent 키>": {"agent": "dept-agent", "rpm": 30}}' \
   .venv/bin/python -m cellsure_ax.gateway                            # http://127.0.0.1:8780, OPENAI_API_KEY는 Gateway에만
 OPENAI_BASE_URL=http://127.0.0.1:8780/v1 OPENAI_API_KEY=<Agent 키> AX_MODEL=ax-default \
