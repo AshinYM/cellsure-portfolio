@@ -6,8 +6,8 @@ import { Icon, type IconName } from './Icon'
  * 색은 CellSure 토큰만 쓰고, 강조 카드는 한 줄에 하나만 둔다. */
 
 /** 조회 조건(회차·조직·연도 선택 등)을 한 줄로 묶은 흰 카드. */
-export function FilterCard({ label, children }: { label: string; children: ReactNode }) {
-  return <div role="search" className="filter-card" aria-label={label}>{children}</div>
+export function FilterCard({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return <div role="search" className={`filter-card${className ? ` ${className}` : ''}`} aria-label={label}>{children}</div>
 }
 
 export interface StatCardItem {

@@ -5,6 +5,7 @@ import type { Adjustment, ConsolidatedAggregate, Cycle, Submission } from '../ap
 import { saveBlob } from '../app/download'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
+import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
 import { Progress, Stat, Stats } from '../components/viz'
@@ -32,11 +33,11 @@ function Overview({ data }: { data: Loaded }) {
   return (
     <div className="aggregates-overview">
       <Stats>
-        <Stat label="집계에 반영된 원장" value={used.length} unit={`/ ${total}건`} note="승인된 버전이 있는 원장만 합계에 들어갑니다.">
+        <Stat icon="ledgers" label="집계에 반영된 원장" value={used.length} unit={`/ ${total}건`} note="승인된 버전이 있는 원장만 합계에 들어갑니다.">
           <Progress ratio={total > 0 ? used.length / total : 0} />
         </Stat>
-        <Stat label="직전 승인값을 쓰는 원장" value={stale} unit="건" tone={stale > 0 ? 'gap' : undefined} note={staleNote} />
-        <Stat label="Contingency" value={items.length} unit="개 달" note={items.length > 0 ? items.map((item) => `${formatMonth(item.adjustment_item_period_month)} ${formatAmount(item.adjustment_item_amount)}`).join(' · ') : '넣은 조정이 없습니다.'} />
+        <Stat icon="alert" label="직전 승인값을 쓰는 원장" value={stale} unit="건" tone={stale > 0 ? 'gap' : undefined} note={staleNote} />
+        <Stat icon="aggregates" label="Contingency" value={items.length} unit="개 달" note={items.length > 0 ? items.map((item) => `${formatMonth(item.adjustment_item_period_month)} ${formatAmount(item.adjustment_item_amount)}`).join(' · ') : '넣은 조정이 없습니다.'} />
       </Stats>
     </div>
   )
@@ -212,7 +213,7 @@ function AggregateBody({ data, cycle, reload }: { data: Loaded; cycle: Cycle; re
   const chartMonths = monthsWithAmounts(data.aggregate.values, account).filter((value) => months.includes(formatMonth(value)))
   return (
     <>
-      <div className="filters aggregate-period-filters">
+      <FilterCard label="집계 조건" className="aggregate-period-filters">
         {accounts.length > 0 && <AccountSelect accounts={accounts} value={account} onChange={setAccount} />}
         <div className="seg" role="group" aria-label="집계 기간">
           <button type="button" aria-pressed={period === '누계'} onClick={() => setPeriod('누계')}>누계</button>
@@ -224,7 +225,8 @@ function AggregateBody({ data, cycle, reload }: { data: Loaded; cycle: Cycle; re
           </select>
         </label>}
         <span className="aggregate-period-caption muted">{year}년 · 1~{endMonth}월</span>
-      </div>
+      </FilterCard>
+      <Overview data={data} />
       <AggregateTable aggregate={data.aggregate} submissions={data.submissions} account={account} months={months} period={period}
         composition={data.aggregate.organization_values?.length && chartMonths.length ? (
           <section className="aggregate-composition-detail">
@@ -233,16 +235,12 @@ function AggregateBody({ data, cycle, reload }: { data: Loaded; cycle: Cycle; re
           </section>
         ) : undefined}
       />
-      <Overview data={data} />
-      <section className="section panel aggregate-adjustments">
-        <h2>Contingency</h2>
-        <p className="muted">전사 조정은 조직 승인 금액과 별도로 관리하며, 입력값은 승인 절차 없이 바로 반영됩니다.</p>
+      <TableCard title="Contingency" className="aggregate-adjustments" caption="전사 조정은 조직 승인 금액과 별도로 관리하며, 입력값은 승인 절차 없이 바로 반영됩니다.">
         <Contingency adjustments={data.adjustments} cycleId={cycle.collection_cycle_id} planningYear={year} reload={reload} />
-      </section>
-      <section className="section">
-        <h2>연결 합산</h2>
+      </TableCard>
+      <TableCard title="연결 합산" className="aggregate-consolidated">
         <Consolidated consolidated={data.consolidated} account={account} planningYear={year} endMonth={endMonth} period={period} />
-      </section>
+      </TableCard>
     </>
   )
 }
