@@ -31,6 +31,5 @@ table.validation-table td.wrap { min-width: 0; overflow-wrap: anywhere; }
 
 /* 카드형(12/3): 조직 묶음 하나가 카드 하나. 안쪽 측정 파일은 테두리만 둔 가벼운 칸으로 둔다. */
 .validation-files > .validation-group { gap: var(--spacing-3); padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
-.validation-files > .validation-group > h2 { display: flex; align-items: center; gap: var(--spacing-2); font-size: var(--cellsure-font-size-xl); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
-.validation-files > .validation-group > h2::before { content: ''; flex: none; width: 6px; height: 22px; border-radius: var(--cellsure-radius-mark); background: color-mix(in srgb, var(--color-accent) 55%, var(--color-background-card)); }
+.validation-files > .validation-group > h2 { font-size: var(--cellsure-font-size-xl); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
 .validation-group .validation-file { box-shadow: none; background: var(--color-background-card); }

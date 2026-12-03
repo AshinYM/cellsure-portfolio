@@ -33,3 +33,9 @@ test('본문 글자는 넘겨받은 그리기 함수로 그려 출처 표기를 
 
   expect(screen.getByRole('button', { name: '[REF-01]' })).toBeTruthy()
 })
+
+test('답변의 음수는 세모로 표시하고 날짜와 출처 번호는 보존한다', () => {
+  const text = '2026-04-01 [REF-01] 대비 **-25천원** 및 −7.5%'
+  const { container } = render(<RichText text={text} />)
+  expect(container.textContent).toBe('2026-04-01 [REF-01] 대비 △25천원 및 △7.5%')
+})

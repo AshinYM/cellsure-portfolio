@@ -126,7 +126,7 @@ test('승인본의 계획·실적·추정은 한 계정에서 비교하고 전�
     const table = await screen.findByRole('table', { name: '선택 월 계정 상세' })
     expect(within(table).getAllByRole('rowheader', { name: '제품매출' })).toHaveLength(1)
     expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['100', '90', '110'])
-    expect(screen.getByText('전사 조정').parentElement?.textContent).toContain('(25)')
+    expect(screen.getByText('전사 조정').parentElement?.textContent).toContain('△25')
   } finally {
     response.mockRestore()
   }
@@ -157,7 +157,7 @@ test('오버뷰는 선택한 계정의 기준월과 누적 지표, 조직별 브
     const bridge = screen.getByRole('table', { name: '워터폴 금액 (천원)' })
     expect(within(bridge).getByRole('columnheader', { name: 'ORG-A' })).toBeTruthy()
     expect(within(bridge).getByRole('cell', { name: '+30' })).toBeTruthy()
-    const bars = screen.getByRole('table', { name: '월별 계획과 승인 추정 금액 (천원)' })
+    const bars = screen.getByRole('table', { name: '월별 계획과 승인 실적·추정 금액 (천원)' })
     expect(within(bars).getByRole('columnheader', { name: '5월', current: true })).toBeTruthy()
 
     fireEvent.change(screen.getByRole('combobox', { name: '금액 기준월' }), { target: { value: '2026-04-01' } })
@@ -165,7 +165,7 @@ test('오버뷰는 선택한 계정의 기준월과 누적 지표, 조직별 브
     expect(within(screen.getByRole('group', { name: '누적 승인 추정' })).getByText('110')).toBeTruthy()
     fireEvent.change(account, { target: { value: '판촉비' } })
     expect(screen.getByText('조직별로 비교할 수 있는 승인 금액이 없습니다.')).toBeTruthy()
-    expect(screen.getByRole('img', { name: /판촉비.*월별 계획과 승인 추정/ })).toBeTruthy()
+    expect(screen.getByRole('img', { name: /판촉비.*월별 계획과 승인 실적·추정/ })).toBeTruthy()
     expect(within(bars).queryByRole('cell', { name: '230' })).toBeNull()
   } finally {
     response.mockRestore()

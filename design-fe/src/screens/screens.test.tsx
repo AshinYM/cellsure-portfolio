@@ -35,8 +35,8 @@ test('경영기획은 전체 조직의 제출 현황과 반려 사유를 본다'
 test('조직 담당자는 자기 조직 줄과 자기 할 일만 본다', async () => {
   renderApp('/submissions', 'u-a1')
 
-  expect(within(await screen.findByRole('group', { name: '내 차례' })).getByText('1')).toBeTruthy()
-  expect(screen.getByText('업로드·소명 작성·반려 보완 등 내가 조치할 대상입니다.')).toBeTruthy()
+  await screen.findByRole('rowheader', { name: 'ORG-A' })
+  expect(screen.queryByRole('group', { name: '내 차례' })).toBeNull()
   expect(screen.queryByRole('rowheader', { name: 'ORG-B' })).toBeNull()
   expect(screen.getByRole('link', { name: '소명 작성' })).toBeTruthy()
   expect(screen.queryByRole('group', { name: '상태로 좁히기' })).toBeNull()
@@ -402,7 +402,7 @@ test('버전이 없는 원장은 업로드로 안내한다', async () => {
 test('기준 버전 조회는 승인본만 보이고, 승인본이 없으면 없다고 알린다', async () => {
   renderApp('/baseline?ledger=led-a')
 
-  expect(await screen.findByText(/적용 중인 기준 버전은/)).toBeTruthy()
+  expect(await screen.findByText(/조회 기준 버전/)).toBeTruthy()
   expect(screen.getByRole('gridcell', { name: /^E1 / }).textContent).toBe('100')
 
   select('조직', 'org-d')
@@ -449,7 +449,7 @@ test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 �
   // 처음에는 가장 많은 조직이 쓰는 계정(외주용역비)이 골라져 있다.
   expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('외주용역비')
   expect(within(rowOf('조직 승인분 합계')).getByText('1,240')).toBeTruthy()
-  expect(within(rowOf('전사 조정')).getByText('(25)')).toBeTruthy()
+  expect(within(rowOf('전사 조정')).getByText('△25')).toBeTruthy()
   expect(within(rowOf('조정 후 전사 추정')).getByText('1,215')).toBeTruthy()
   expect(within(rowOf('ORG-A · 첨부1 · 2026')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
   expect(within(rowOf('ORG-D · 첨부1 · 2026')).getByText(/승인본 없음/)).toBeTruthy()
@@ -469,7 +469,7 @@ test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
 
   expect(await screen.findByText(/Contingency를 반영했습니다/)).toBeTruthy()
   await waitFor(() => expect(within(rowOf('조정 후 전사 추정')).getByText('1,200')).toBeTruthy())
-  expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy()
+  expect(within(rowOf('전사 조정')).getByText('△40')).toBeTruthy()
 })
 
 test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 그대로 남는다', async () => {
@@ -483,7 +483,7 @@ test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 �
   fireEvent.click(screen.getByRole('button', { name: 'Contingency 추가' }))
   await screen.findByText(/Contingency를 반영했습니다/)
 
-  await waitFor(() => expect(within(rowOf('전사 조정')).getByText('(40)')).toBeTruthy())
+  await waitFor(() => expect(within(rowOf('전사 조정')).getByText('△40')).toBeTruthy())
   expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('광고선전비')
 })
 
@@ -594,7 +594,7 @@ test('시점이 다른 두 시나리오를 조직별 금액·승인분 합계·C
   const row = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!)
   expect(row('ORG-C').getAllByRole('cell').slice(0, 5).map((cell) => cell.textContent)).toEqual(['v1', 'v2', '300', '340', '+40'])
   expect(row('조직 승인분 합계').getByText('+40')).toBeTruthy()
-  expect(row('Contingency').getByText('−5')).toBeTruthy()
+  expect(row('Contingency').getByText('△5')).toBeTruthy()
   expect(row('조정 후 전사 추정').getByText('+35')).toBeTruthy()
 })
 
@@ -649,8 +649,8 @@ test('갭 목록에서 줄을 고르면 그 칸의 두 비교와 사유가 옆�
   const detail = screen.getByRole('region', { name: '선택한 갭' })
   expect(detail.textContent).toMatch(/계획\s?200/)
   expect(detail.textContent).toMatch(/직전 승인본\s?200/)
-  expect(detail.textContent).toContain('−15천원')
-  expect(detail.textContent).toContain('−7.5%')
+  expect(detail.textContent).toContain('△15천원')
+  expect(detail.textContent).toContain('△7.5%')
   expect(within(detail).getByText('이 칸에 연결된 소명이 없습니다.')).toBeTruthy()
 })
 
@@ -779,7 +779,7 @@ test('리마인드 일수는 쉼표로 여러 개를 저장하고 다시 불러�
   // 여러 개는 목록으로, 하나는 기존처럼 정수로 보낸다.
   expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: [3, 7], remind_before_due_days: 5 })
   await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3, 7'))
-  expect(screen.getByText(/현재 리마인드: Ping 뒤 3일·7일 · 마감 5일 전/)).toBeTruthy()
+  expect(await screen.findByText(/현재 리마인드: Ping 뒤 3일·7일 · 마감 5일 전/)).toBeTruthy()
 })
 
 test('서버에 목록으로 저장된 리마인드 일수를 입력란과 현재 값에 보인다', async () => {
@@ -1201,8 +1201,11 @@ test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 
   server.db.targets = [...server.db.targets].reverse()
   renderApp('/submissions', 'u-p1', server)
 
-  expect(within(await screen.findByRole('group', { name: '내 차례' })).getByText('1')).toBeTruthy()
-  expect(screen.getByRole('img', { name: '전체 업무 단계: 검토 가능 1, 반려 1, 승인 1, 미제출 1' })).toBeTruthy()
+  const filters = await screen.findByRole('group', { name: '상태로 좁히기' })
+  expect(within(filters).getByRole('button', { name: '내 차례 1' })).toBeTruthy()
+  for (const name of ['검토 가능 1', '반려 1', '승인 1', '미제출 1']) {
+    expect(within(filters).getByRole('button', { name })).toBeTruthy()
+  }
   expect(screen.queryByRole('group', { name: '소명 연결' })).toBeNull()
   expect(within(rowOf('ORG-A')).getByText('검토 요청됨 · 경영기획 차례')).toBeTruthy()
   expect(screen.getAllByRole('rowheader')[0].textContent).toBe('ORG-A')
@@ -1233,7 +1236,10 @@ test('전사 집계는 월마다 어느 조직이 얼마를 차지하는지 구�
   fireEvent.click(detail)
 
   expect(screen.getByRole('img', { name: '2026-04 조직별 구성: ORG-A 100, ORG-B 200, ORG-C 340' })).toBeTruthy()
-  expect(within(screen.getByRole('group', { name: '집계에 반영된 원장' })).getByText('3')).toBeTruthy()
+  expect(screen.getByText(/집계 반영 원장 3\/4건/)).toBeTruthy()
+  const company = screen.getByRole('heading', { name: '전사 누계' })
+  const orgs = screen.getByRole('heading', { name: '조직별 누계' })
+  expect(company.compareDocumentPosition(orgs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('제출 현황은 소명 전과 검토 큐(요청됨·기준 초과 갭 0건)에 따라 표시와 동작, Ping 노출을 나눈다', async () => {

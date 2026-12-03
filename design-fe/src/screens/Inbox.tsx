@@ -4,6 +4,7 @@ import { api } from '../api/endpoints'
 import { INBOX_KIND_LABEL, INBOX_KIND_TONE, inboxLink, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxKind, type InboxRoom } from '../api/inbox'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
+import { FilterCard } from '../components/cards'
 import { Async, Empty, Page } from '../components/ui'
 import { formatDateTime } from '../domain/format'
 
@@ -71,8 +72,8 @@ function InboxFilters({ kind, unreadOnly, onKind, onUnread }: {
   onUnread: (next: boolean) => void
 }) {
   return (
-    <div className="inbox-filters" role="group" aria-label="알림 필터">
-      <div className="seg">
+    <FilterCard label="알림 필터">
+      <div className="seg" role="group" aria-label="알림 종류와 읽음 상태">
         <button type="button" aria-pressed={kind === '' && !unreadOnly} onClick={() => { onKind(''); onUnread(false) }}>전체</button>
         <button type="button" aria-pressed={unreadOnly} onClick={() => onUnread(!unreadOnly)}>안 읽음</button>
         {KINDS.map((value) => (
@@ -81,7 +82,7 @@ function InboxFilters({ kind, unreadOnly, onKind, onUnread }: {
           </button>
         ))}
       </div>
-    </div>
+    </FilterCard>
   )
 }
 

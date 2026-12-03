@@ -22,7 +22,14 @@ function FactsTable({ title, headings, rows }: { title: string; headings: readon
   )
 }
 
-export function MonthlyFacts({ data, target }: { data: ConsolidatedAggregate; target: string }) {
+/** 분석 월의 영업이익(월간 원인 operating_profit, 천원). 없으면 그 달 실적은 미집계로 둔다. */
+export interface TargetProfit { plan: number; actual: number }
+
+/**
+ * 기준월 이전 달은 연결 합산 PLAN/ACTUAL, 기준월은 월간 원인 영업이익을 쓴다.
+ * 진행 중인 기준월은 조직마다 승인본 시점이 달라 연결 합산의 ACTUAL·ESTIMATE가 갈라지므로 쓰지 않는다.
+ */
+export function MonthlyFacts({ data, target, current }: { data: ConsolidatedAggregate; target: string; current?: TargetProfit | null }) {
   const targetMonth = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(target)
   if (!targetMonth) return null
   const end = Date.UTC(Number(targetMonth[1]), Number(targetMonth[2]) - 1, 1)
@@ -33,11 +40,13 @@ export function MonthlyFacts({ data, target }: { data: ConsolidatedAggregate; ta
   for (const row of data.values) {
     const month = row.period_month.slice(0, 7)
     if (row.account_key !== PL_ACCOUNT.PROFIT || month < firstMonth || month > target) continue
+    if (month === target && row.value_type === VALUE_TYPE.ACTUAL) continue
     if (row.value_type !== VALUE_TYPE.PLAN && row.value_type !== VALUE_TYPE.ACTUAL) continue
     const values = amounts.get(month) ?? { plan: null, actual: null }
     values[row.value_type === VALUE_TYPE.PLAN ? 'plan' : 'actual'] = decimalAmount(row.consolidated_amount)
     amounts.set(month, values)
   }
+  if (current) amounts.set(target, { plan: String(current.plan), actual: String(current.actual) })
   const rows = [...amounts].sort(([a], [b]) => a.localeCompare(b)).map(([month, { plan, actual }]) => ({
     id: month, name: formatMonthLong(month), values: [formatAmount(plan), actual == null ? '미집계' : formatAmount(actual), formatDelta(amountDifference(actual, plan))],
   }))
@@ -45,7 +54,7 @@ export function MonthlyFacts({ data, target }: { data: ConsolidatedAggregate; ta
   return (
     <>
       <FactsTable title="월별 영업이익 계획과 실적" headings={['기준월', '계획', '실적', '계획 대비']} rows={rows} />
-      <p className="agent-report-source">자료 · 연결 합산의 영업이익 계정 중 기준월까지 최근 12개월 범위에 있는 값</p>
+      <p className="agent-report-source">자료 · 연결 합산의 영업이익 계정 중 기준월까지 최근 12개월 범위에 있는 값. 기준월은 월간 원인 분석의 영업이익</p>
     </>
   )
 }

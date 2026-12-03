@@ -6,6 +6,7 @@ import { MOCK_USER_KEY } from '../api/mock/shared'
 import { citedReason } from '../api/mock/agent'
 import { CYCLE_ID } from '../api/mock/seed'
 import { renderApp } from '../test/app'
+import { monthlyCausesOctober } from '../test/monthlyCauses'
 import { buildReportMessage } from './agent/report'
 
 afterEach(() => {
@@ -78,10 +79,13 @@ test('PDF 저장은 원장 자료까지 표시한 동일한 문서를 인쇄 창
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const print = vi.spyOn(window, 'print').mockImplementation(() => undefined)
   vi.spyOn(api, 'consolidated').mockResolvedValue({ used_versions: [], intercompany_elimination_applied: false, values: [
-    { period_month: '2026-11-01', account_key: '영업이익', value_type: 'PLAN', consolidated_amount: '1000.5', separate_amount: null, subsidiary_amount: null },
-    { period_month: '2026-11-01', account_key: '영업이익', value_type: 'ACTUAL', consolidated_amount: '920.2', separate_amount: null, subsidiary_amount: null },
+    { period_month: '2026-10-01', account_key: '영업이익', value_type: 'PLAN', consolidated_amount: '1000.5', separate_amount: null, subsidiary_amount: null },
+    { period_month: '2026-10-01', account_key: '영업이익', value_type: 'ACTUAL', consolidated_amount: '920.2', separate_amount: null, subsidiary_amount: null },
+    { period_month: '2026-11-01', account_key: '영업이익', value_type: 'PLAN', consolidated_amount: '1100', separate_amount: null, subsidiary_amount: null },
+    { period_month: '2026-11-01', account_key: '영업이익', value_type: 'ACTUAL', consolidated_amount: '40600', separate_amount: null, subsidiary_amount: null },
     { period_month: '2026-12-01', account_key: '영업이익', value_type: 'ESTIMATE', consolidated_amount: '900', separate_amount: null, subsidiary_amount: null },
   ] })
+  vi.spyOn(api, 'monthlyCauses').mockResolvedValue({ ...monthlyCausesOctober, year_month: '2026-11', operating_profit: { base_amount: 1100, curr_amount: 1050, profit_impact: -50 } })
   renderApp('/agent?view=report')
   fireEvent.click(makeButton(await openComposer()))
   await screen.findByText(/Agent가 작성하는 중입니다/)
@@ -89,7 +93,11 @@ test('PDF 저장은 원장 자료까지 표시한 동일한 문서를 인쇄 창
 
   const table = await screen.findByRole('table', { name: /월별 영업이익 계획과 실적/ })
   expect(within(table).getByText('1,000.5')).toBeTruthy()
-  expect(within(table).getByText('−80.3')).toBeTruthy()
+  expect(within(table).getByText('△80.3')).toBeTruthy()
+  const target = within(within(table).getByRole('row', { name: /2026년 11월/ }))
+  expect(target.getByText('1,050')).toBeTruthy()
+  expect(target.getByText('△50')).toBeTruthy()
+  expect(within(table).queryByText('40,600')).toBeNull()
   expect(within(table).queryByText('2026년 12월')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'PDF 저장' }))
 
@@ -178,7 +186,7 @@ test('연간 리포트는 차년도 계획 조회값을 차트 클릭 없이 월
   expect(annual).toHaveBeenCalledWith(CYCLE_ID)
   expect(within(doc).getByRole('img', { name: /조직 A 원재료비 월별 추세/ })).toBeTruthy()
   expect(within(doc).queryByRole('button', { name: /2027년 1월 제출 계획/ })).toBeNull()
-  expect(within(table).getByText('−20.3')).toBeTruthy()
+  expect(within(table).getByText('△20.3')).toBeTruthy()
   expect(within(table).getByText('하회')).toBeTruthy()
   expect(within(doc).getByText(/검토 중인 제출본이 포함/)).toBeTruthy()
 })

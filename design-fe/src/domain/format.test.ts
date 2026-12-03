@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { accountPolarity, deltaSentiment, deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, percentToRatio, ratioToPercent, spokenAmount, joinKept, keepTogether } from './format'
 
-test('음수 금액을 괄호로 적는다', () => {
-  expect(formatAmount('-25')).toBe('(25)')
+test('음수 금액을 세모로 적는다', () => {
+  expect(formatAmount('-25')).toBe('△25')
 })
 
 test('천 단위 구분 기호를 넣고 소수부는 그대로 둔다', () => {
@@ -22,7 +22,7 @@ test('음의 영은 괄호 없이 0으로 적는다', () => {
 
 test('차이는 부호를 항상 붙이고 0은 부호 없이 적는다', () => {
   expect(formatDelta('20')).toBe('+20')
-  expect(formatDelta('-5')).toBe('−5')
+  expect(formatDelta('-5')).toBe('△5')
   expect(formatDelta('0')).toBe('0')
   expect(formatDelta(null)).toBe('—')
   expect(formatDelta('n/a')).toBe('n/a')
@@ -35,6 +35,7 @@ test('차이의 방향을 알려 준다', () => {
 })
 
 test('비율을 소수 첫째 자리 백분율로 적는다', () => {
+  expect(formatRate('-0.075')).toBe('△7.5%')
   expect(formatRate('0.96')).toBe('96.0%')
   expect(formatRate('0.9375')).toBe('93.8%')
   expect(formatRate(null)).toBe('—')
@@ -65,15 +66,15 @@ test('1에 못 미치는 비율은 반올림해도 100.0%로 적지 않는다', 
   expect(formatRate('0.57')).toBe('57.0%')
 })
 
-test('괄호로 적은 음수는 읽을 때 음수라고 말한다', () => {
-  expect(spokenAmount('(25)')).toBe('음수 25')
+test('세모로 적은 음수는 읽을 때 음수라고 말한다', () => {
+  expect(spokenAmount('△25')).toBe('음수 25')
   expect(spokenAmount('1,200')).toBe('1,200')
   expect(spokenAmount('(조회 실패)')).toBe('(조회 실패)')
 })
 
 test('증감률은 부호를 붙여 백분율로 적는다', () => {
   expect(formatDeltaRate('0.3')).toBe('+30.0%')
-  expect(formatDeltaRate('-0.075')).toBe('−7.5%')
+  expect(formatDeltaRate('-0.075')).toBe('△7.5%')
   expect(formatDeltaRate('0')).toBe('0.0%')
   expect(formatDeltaRate(null)).toBe('—')
 })

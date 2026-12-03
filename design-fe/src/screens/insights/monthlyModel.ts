@@ -1,14 +1,14 @@
 // 전사 월간 리포트 계산. 화면은 이 결과만 그리고, 금액 계산을 따로 하지 않는다.
 import { CURRENT, causes, links, rows, type Cause, type Kind, type Link, type Metric, type Row } from './monthlyData'
 
-export const MINUS = '−'
+import { NEGATIVE_SIGN } from '../../domain/format'
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
-const sign = (value: number) => value > 0 ? '+' : value < 0 ? MINUS : ''
+const sign = (value: number) => value > 0 ? '+' : value < 0 ? NEGATIVE_SIGN : ''
 
 /** 합성 스냅샷의 백만원을 화면 단위인 천원으로 표시한다. */
-export const num = (value: number) => whole.format(value * 1000)
+export const num = (value: number) => (value < 0 ? NEGATIVE_SIGN : '') + whole.format(Math.abs(value * 1000))
 export const signed = (value: number) => sign(value) + num(Math.abs(value))
-export const percent = (value: number) => `${value.toFixed(1)}%`
+export const percent = (value: number) => `${value < 0 ? NEGATIVE_SIGN : ''}${Math.abs(value).toFixed(1)}%`
 export const signedPercent = (value: number) => `${sign(value)}${Math.abs(value).toFixed(1)}%`
 export const monthLabel = (index: number) => `${index + 1}월`
 
@@ -156,7 +156,13 @@ export function profitDrivers() {
   return { plan: op.plans[CURRENT], actual: op.actuals[CURRENT], drivers }
 }
 
-export function causeTotals(shown: readonly Link[] = links) {
+/** 원인 경로가 읽는 자료. 합성 스냅샷과 월간 원인 응답이 같은 모양으로 들어온다. */
+export interface CauseRow { id: string; org: string; account: string; impact: number }
+export interface CauseSource { rows: readonly CauseRow[]; causes: readonly Cause[]; links: readonly Link[]; label: (org: string) => string }
+export const syntheticSource: CauseSource = { rows, causes, links, label: scopeLabel }
+
+export function causeTotals(shown: readonly Link[] = links, source: CauseSource = syntheticSource) {
+  const rowById = new Map(source.rows.map(row => [row.id, row]))
   const byCause: Record<string, number> = {}
   const byOrg: Record<string, number> = {}
   const byAccount: Record<string, number> = {}
@@ -172,5 +178,7 @@ export function causeTotals(shown: readonly Link[] = links) {
   return { byCause, byOrg, byAccount, byRow }
 }
 
-export const orgsOfCause = (causeId: string) =>
-  new Set(links.filter(({ cause }) => cause === causeId).map(({ row }) => rowById.get(row)?.org))
+export function orgsOfCause(causeId: string, source: CauseSource = syntheticSource) {
+  const rowById = new Map(source.rows.map(row => [row.id, row]))
+  return new Set(source.links.filter(({ cause }) => cause === causeId).map(({ row }) => rowById.get(row)?.org))
+}

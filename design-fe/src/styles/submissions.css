@@ -1,12 +1,8 @@
-/* 제출 현황 머리글: 회차를 크게, 새로 고침 버튼을 눈에 띄게 둔다(UI-09). */
+/* 제출 현황 머리글: 회차와 마감일을 같은 줄에 둔다(UI-09). */
 .submission-cycle { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing-1-5) var(--spacing-3); }
-.submission-cycle b { font-size: var(--cellsure-font-size-xl); font-weight: var(--font-weight-bold); color: var(--color-text-primary); letter-spacing: -0.02em; }
-.submission-cycle-due { font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-medium); color: var(--color-text-secondary); }
+.submission-cycle b { font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.submission-cycle-due { font-weight: var(--font-weight-normal); color: var(--color-text-secondary); }
 .submission-refresh { font-weight: var(--cellsure-font-weight-emphasis); }
-.submission-summary .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 660px) {
-  .submission-summary .stats { grid-template-columns: 1fr; }
-}
 /* 1152px 등 중간 폭에서도 우측 할 일 열이 최근 알림을 덮지 않도록 고정(sticky) 없이 줄바꿈을 허용한다(G2-M01). */
 table.data.submission-table td.wrap[data-label='책임 정·부'] { min-width: 108px; }
 .submission-table td[data-label='원장 · 최신 버전'],

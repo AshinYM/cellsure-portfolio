@@ -34,6 +34,15 @@ test('업무 홈에서 보지 않은 알림이 눈에 띄는 모달로 유형·�
   expect(within(dialog).getByRole('link', { name: '갭·소명 열기' })).toBeTruthy()
 })
 
+test('이전 화면에서 남긴 알림 팝업 기록 때문에 새 Ping을 숨기지 않는다', async () => {
+  sessionStorage.setItem('cellsure.inbox.prompted', '1')
+  vi.spyOn(api, 'inbox').mockResolvedValue([makeItem({ notification_id: 'n-new-ping' })])
+  renderApp('/home', 'u-a1', undefined, false, true)
+
+  const dialog = await screen.findByRole('dialog', { name: '읽지 않은 알림 1건' })
+  expect(within(dialog).getByText('Ping')).toBeTruthy()
+})
+
 test('동일 알림은 업무 홈에 다시 들어와도 중복 모달을 띄우지 않고, 새 알림만 다시 알린다', async () => {
   const first = makeItem({ notification_id: 'n-same-1' })
   const second = makeItem({ notification_id: 'n-new-2', notification_kind: 'REJECTED', review_event_review_comment: '근거 보완' })

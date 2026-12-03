@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react'
-import { formatAmount, formatDelta } from '../../domain/format'
+import { formatAmount, formatDelta, NEGATIVE_SIGN } from '../../domain/format'
 
 export const amount = (value: number | null) => formatAmount(value?.toString())
 export const delta = (value: number) => formatDelta(String(value))
 const thousandFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 })
-/** 천원 표시. 천 단위 콤마, 원 단위까지. signed면 +/− 부호를 붙인다. */
+/** 천원 표시. 천 단위 콤마, 원 단위까지. signed면 +/△ 부호를 붙인다. */
 export function thousands(value: number, signed = true): string {
   const text = thousandFormat.format(Math.abs(value))
   if (text === '0') return text
-  return (value < 0 ? '−' : signed ? '+' : '') + text
+  return (value < 0 ? NEGATIVE_SIGN : signed ? '+' : '') + text
 }
 export const amountTone = (value: number) => value < 0 ? 'insights-loss' : value > 0 ? 'insights-gain' : ''
 

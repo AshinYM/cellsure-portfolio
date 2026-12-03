@@ -26,7 +26,7 @@
   .users-table, .users-table tbody { display: block; }
   .users-table tbody tr { display: grid; padding: 10px 14px; border-bottom: var(--border-width) solid var(--color-border); }
   .users-table tbody tr:last-child { border-bottom: 0; }
-  .users-table tbody tr.picked { background: var(--color-accent-muted); border-inline-start: 3px solid var(--color-accent); }
+  .users-table tbody tr.picked { background: var(--color-accent-muted); }
   table.data.users-table tbody tr.picked > :first-child { box-shadow: none; }
   table.data.users-table tbody :is(th, td) { height: auto; min-width: 0; padding: var(--spacing-1) 0; border: 0; white-space: normal; background: transparent; }
   table.data.users-table th.cell-btn button.user-pick-btn { padding: var(--spacing-1) 0; min-height: var(--cellsure-size-touch); font-size: var(--cellsure-font-size-lg); }

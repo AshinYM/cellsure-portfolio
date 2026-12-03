@@ -5,8 +5,8 @@ import type { AggregateValue, Scenario, ScenarioDifference, ScenarioView, UsedVe
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Async, Delta, Empty, Field, Page, useAction, useToast } from '../components/ui'
-import { TableCard } from '../components/cards'
-import { amountDifference, decimalAmount, formatAmount, formatDateTime, formatMonth, sumAmounts } from '../domain/format'
+import { FilterCard, TableCard } from '../components/cards'
+import { amountDifference, decimalAmount, formatAmount, formatDateTime, formatMonth, formatMonthLong, sumAmounts } from '../domain/format'
 import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsWithAmounts, orgEstimate, pick } from './aggregateShared'
 
 const PARTS = [
@@ -213,6 +213,7 @@ export function Scenarios() {
     <Page
       title="시나리오"
       purpose="전사 집계 스냅샷을 시점별로 저장하고, 두 스냅샷의 조직별 승인 금액과 Contingency 차이를 비교합니다."
+      context={cycle && <b>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차</b>}
       actions={cycle && <Link className="btn" to="/aggregates">전사 집계 열기</Link>}
     >
       {cycle ? <ScenarioWorkspace key={cycle.collection_cycle_id} cycleId={cycle.collection_cycle_id} /> : <Empty title="등록된 회차가 없습니다" />}
@@ -272,11 +273,11 @@ function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
         const templateId = current.used_versions[0]?.ledger.template_id ?? templates[0]?.template_id ?? ''
         return (
           <>
-            <div className="filters">
-              <AccountSelect accounts={accounts} value={account} onChange={setAccount} label="비교할 계정" />
-              <p className="hint muted" style={{ marginLeft: 'auto' }}>금액 단위는 천원입니다.</p>
-            </div>
             <SaveCurrent current={current} cycleId={cycleId} templateId={templateId} reload={state.reload} />
+            <FilterCard label="시나리오 조회 조건">
+              <AccountSelect accounts={accounts} value={account} onChange={setAccount} label="비교할 계정" />
+              <p className="muted">금액 단위는 천원입니다.</p>
+            </FilterCard>
             <TableCard title="저장된 시나리오" caption={scenarios.length > 0 ? `${scenarios.length}개 저장됨` : undefined}>
               <ScenarioList scenarios={scenarios} picked={picked} onToggle={toggle} />
               {scenarios.length === 1 && <p className="hint muted" style={{ marginTop: 8 }}>비교하려면 스냅샷을 하나 더 저장해 두 개를 고르세요. 하나만 고르면 저장 시점의 금액을 봅니다.</p>}
@@ -290,7 +291,7 @@ function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
             </section>}
             <section className="section">
               <details className="fold" open={picked.length === 0}>
-                <summary>현재 상태 미리보기 · 지금 저장할 전사 집계 기준 금액입니다</summary>
+                <summary>현재 집계 미리보기</summary>
                 <div style={{ marginTop: 12 }}>
                   <ScenarioTable left={{ name: '현재', aggregate: current }} account={account} />
                 </div>

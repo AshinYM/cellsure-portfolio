@@ -12,7 +12,7 @@ import { sourceDocId, splitFootnotes, withoutSourceId } from '../../domain/footn
 import { RichText } from './RichText'
 import { useSourceFiles } from './sourceFile'
 import { formatDateTime, formatMonth, formatMonthLong } from '../../domain/format'
-import { AnnualFacts, MonthlyFacts } from './ReportFacts'
+import { AnnualFacts, MonthlyFacts, type TargetProfit } from './ReportFacts'
 import { RUN_POLL_MS, useRunPolling } from './RunCard'
 import {
   buildReportMessage, REPORT_DRAFT_MARK, REPORT_KIND_LABEL, REPORT_NOTE,
@@ -95,12 +95,22 @@ async function printReport(title: string) {
   window.print()
 }
 
+/** 기준월 영업이익(월간 원인). 분석 서버가 응답하지 않으면 기준월 실적은 미집계로 둔다. */
+async function monthlyProfit(cycleId: string): Promise<TargetProfit | null> {
+  try {
+    const { operating_profit: profit } = await api.monthlyCauses(cycleId)
+    return { plan: profit.base_amount, actual: profit.curr_amount }
+  } catch {
+    return null
+  }
+}
+
 function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
   const cycleId = run.collection_cycle_id
   const facts = useAsync(async () => {
     if (!cycleId) return null
     return meta.kind === 'MONTHLY'
-      ? { kind: 'MONTHLY' as const, data: await api.consolidated(cycleId) }
+      ? { kind: 'MONTHLY' as const, data: await api.consolidated(cycleId), current: await monthlyProfit(cycleId) }
       : { kind: 'ANNUAL' as const, data: await api.annualInsights(cycleId) }
   }, [cycleId, meta.kind])
   const { body, sources, more } = splitFootnotes(run.agent_run_reply_text ?? '')
@@ -125,7 +135,7 @@ function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
           <h4 className="agent-report-section-title">세부 분석과 근거</h4>
           {details.map((paragraph, index) => <RichText key={index} text={paragraph} />)}
           {facts.data && <p className="agent-report-source">아래 원장 자료는 이 문서를 열 때 조회한 값입니다.</p>}
-          {facts.data?.kind === 'MONTHLY' && <MonthlyFacts data={facts.data.data} target={meta.target} />}
+          {facts.data?.kind === 'MONTHLY' && <MonthlyFacts data={facts.data.data} target={meta.target} current={facts.data.current} />}
           {facts.data?.kind === 'ANNUAL' && <AnnualFacts data={facts.data.data} />}
           {Boolean(facts.error) && <p className="muted">원장 자료를 조회하지 못했습니다. 이 문서에는 저장된 초안과 출처만 표시됩니다.</p>}
           {!cycleId && <p className="muted">연결된 회차가 없는 초안입니다.</p>}

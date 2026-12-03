@@ -32,7 +32,7 @@ export function HomeOverview({ aggregate, account, month }: { aggregate: Aggrega
   const bridge = waterfall(values, organization_values, organizations, account, basis)
   const start = bridge?.basis === 'plan' ? '계획 합계' : '직전월 승인 추정'
   const bridgeTitle = bridge ? `${start} → 기준월 승인 추정` : '조직별 증감'
-  const seriesTitle = '월별 계획과 승인 추정'
+  const seriesTitle = '월별 계획과 승인 실적·추정'
   return <>
     <OverviewStats months={amounts} month={basis} />
     <div className="home-charts">
@@ -46,7 +46,7 @@ export function HomeOverview({ aggregate, account, month }: { aggregate: Aggrega
         <header className="home-section-head"><div><h2>{seriesTitle}</h2><p>{basis.slice(0, 4)}년 · 기준월 {Number(basis.slice(5))}월</p></div></header>
         {amounts.some(({ plan, estimate }) => plan != null || estimate != null)
           ? <MonthlyAmountChart months={amounts} current={basis} label={`${account} ${seriesTitle}`} />
-          : <p className="amount-note">선택한 계정의 월별 계획과 승인 추정이 없습니다.</p>}
+          : <p className="amount-note">선택한 계정의 월별 계획과 승인 실적·추정이 없습니다.</p>}
       </section>
     </div>
   </>

@@ -197,7 +197,7 @@ export function Validation() {
   return (
     <Page
       title="검증 결과"
-      purpose="합성 데이터 정답표와 비교한 엑셀 인식 품질 지표입니다. 실제 제출본의 인식 결과는 제출 현황에서 확인할 수 있습니다."
+      context="합성 데이터 인식 품질 측정 기록"
       actions={<Link className="btn" to="/submissions">제출본 인식 결과 보기</Link>}
     >
       <Async state={state}>

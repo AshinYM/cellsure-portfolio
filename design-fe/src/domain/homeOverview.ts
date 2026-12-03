@@ -13,15 +13,20 @@ function amountAt(values: AggregateValue[], month: string, type: string): Amount
     && (row.value_type === type || (row.value_type === undefined && type === VALUE_TYPE.ESTIMATE)))?.approved_amount)
 }
 
+/**
+ * 월별 계획과 승인 실적·추정. 집계는 조직마다 승인된 최신 버전 하나만 쓰므로 한 조직의 한 달 값은
+ * ACTUAL과 ESTIMATE 중 한쪽에만 있다. 그래서 두 값을 더해 지난달은 실적, 남은 달은 추정, 기준월은 조직별 승인본 그대로가 된다.
+ */
 export function monthlyAmounts(values: AggregateValue[], account: string, selectedMonth: string): MonthlyAmount[] {
   const basis = formatMonth(selectedMonth)
   const year = basis.slice(0, 4)
-  const rows = values.filter((row) => row.account_key === account && row.period_month.startsWith(`${year}-`)
-    && row.value_type !== VALUE_TYPE.ACTUAL)
+  const all = values.filter((row) => row.account_key === account && row.period_month.startsWith(`${year}-`))
+  const rows = all.filter((row) => row.value_type !== VALUE_TYPE.ACTUAL)
   const lastMonth = Math.max(Number(basis.slice(5, 7)), ...rows.map((row) => Number(row.period_month.slice(5, 7))))
   return Array.from({ length: lastMonth }, (_, index) => {
     const month = `${year}-${String(index + 1).padStart(2, '0')}`
-    return { month, plan: amountAt(rows, month, VALUE_TYPE.PLAN), estimate: amountAt(rows, month, VALUE_TYPE.ESTIMATE) }
+    const approved = [amountAt(all, month, VALUE_TYPE.ACTUAL), amountAt(rows, month, VALUE_TYPE.ESTIMATE)].filter((amount) => amount != null)
+    return { month, plan: amountAt(rows, month, VALUE_TYPE.PLAN), estimate: approved.length ? sumAmounts(approved) : null }
   })
 }
 

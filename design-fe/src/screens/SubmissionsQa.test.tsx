@@ -14,7 +14,7 @@ afterEach(() => {
 
 const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!
 
-test('제출 현황은 부제를 없애고 회차를 크게 표시하며 새로 고침 버튼과 2단 요약을 분명하게 보여 준다(UI-09)', async () => {
+test('제출 현황의 상태 건수는 목록 위 필터에 모으고 회차와 새로 고침을 함께 둔다(UI-09)', async () => {
   renderApp('/submissions', 'u-p1')
 
   await screen.findByRole('rowheader', { name: 'ORG-A' })
@@ -30,10 +30,10 @@ test('제출 현황은 부제를 없애고 회차를 크게 표시하며 새로 
   expect(screen.queryByRole('columnheader', { name: /소명 연결/ })).toBeNull()
   expect(within(rowOf('ORG-A')).queryByText(/미소명 \d+칸/)).toBeNull()
 
-  // 내 차례(내 조치 대상)와 전체 업무 단계 문구가 분명하다
-  expect(screen.getByRole('group', { name: '내 차례' }).textContent).toMatch(/검토 큐|승인·반려/)
-  expect(screen.getByRole('group', { name: '전체 업무 단계' }).textContent).toMatch(/제출|승인/)
-  expect(screen.getByRole('img', { name: /전체 업무 단계:/ })).toBeTruthy()
+  const filters = screen.getByRole('group', { name: '상태로 좁히기' })
+  expect(within(filters).getByRole('button', { name: '내 차례 0' })).toBeTruthy()
+  expect(within(filters).getByRole('button', { name: '미제출 1' })).toBeTruthy()
+  expect(screen.queryByRole('img', { name: /전체 업무 단계:/ })).toBeNull()
 })
 
 test('제출 현황 최근 알림은 AGENT_PROPOSAL 등 enum을 받은 알림 한글 표기와 맞춘다(UI-09)', async () => {

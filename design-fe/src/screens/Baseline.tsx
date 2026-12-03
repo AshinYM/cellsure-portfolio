@@ -122,8 +122,8 @@ function BaselineGrid({ loaded }: { loaded: NonNullable<Loaded> }) {
   const approvedBy = approver && approver !== '—' ? ` ${approver}` : ''
   return (
     <div className="pane baseline-sheet" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <p className="lede" style={{ marginBottom: 12 }}>
-        적용 중인 기준 버전<TermTooltip term="기준 버전" />은 <b>v{view.version.document_version_version_no}</b>입니다. {formatDateTime(view.review_event.review_event_acted_at)}{approvedBy} 승인.
+      <p className="page-summary">
+        <b>조회 기준 버전<TermTooltip term="기준 버전" /> v{view.version.document_version_version_no}</b> · {formatDateTime(view.review_event.review_event_acted_at)}{approvedBy} 승인
       </p>
       <VersionSummary grid={grid} sheetId={sheetId} year={view.ledger.ledger_planning_year} />
       <BaselineReasonSummary
@@ -223,7 +223,7 @@ export function Baseline() {
               <label>기준
                 <select value={eventId} onChange={(event) => changeEvent(event.target.value)}>
                   <option value="">최신 승인본</option>
-                  {approvals.data?.[0].map((e) => <option key={e.review_event_id} value={e.review_event_id}>v{versionNo(e.document_version_id)} · {formatDateTime(e.review_event_acted_at)} 승인</option>)}
+                  {approvals.data?.[0].map((e) => <option key={e.review_event_id} value={e.review_event_id}>v{versionNo(e.document_version_id)}</option>)}
                 </select>
               </label>
               {loadedVersion && (
