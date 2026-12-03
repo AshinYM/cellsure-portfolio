@@ -1,0 +1,54 @@
+/* 모바일의 제출과 소명은 한 건씩 세로로 읽고 처리한다. */
+@media (max-width: 700px) {
+  .composition { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-1-5); padding: 14px; }
+  .composition > div + div > dt { margin-top: var(--spacing-2); padding-top: 10px; border-top: var(--border-width) solid var(--color-border); }
+  .composition .sum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--spacing-1) var(--spacing-2); }
+  .composition .sum b { margin-left: auto; }
+}
+@media (max-width: 1080px) {
+  :is(.submission-table, .reason-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :is(.submission-table, .reason-table), :is(.submission-table, .reason-table) tbody { display: block; }
+  :is(.submission-table, .reason-table) tr { display: grid; padding: var(--spacing-3) var(--spacing-4); border-bottom: var(--border-width) solid var(--color-border); }
+  :is(.submission-table, .reason-table) tr:last-child { border-bottom: 0; }
+  table:is(.submission-table, .reason-table) tbody :is(th, td) { height: auto; min-width: 0; padding: var(--spacing-1) 0; border: 0; white-space: normal; }
+  table:is(.submission-table, .reason-table) th[scope='row'] { font-size: var(--cellsure-font-size-lg); }
+  table:is(.submission-table, .reason-table) td[data-label] { display: block; padding-left: 96px; position: relative; }
+  :is(.submission-table, .reason-table) td[data-label]::before { content: attr(data-label); position: absolute; left: 0; color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
+  :is(.submission-table, .reason-table) td:last-child .btn { min-height: var(--cellsure-size-touch); }
+  :is(.submission-table, .reason-table) tr.note { padding-block: 0; background: var(--cellsure-color-background-gap); }
+  :is(.submission-table, .reason-table) tr.attention { border-inline-start: 3px solid var(--color-accent); }
+  table:is(.submission-table, .reason-table) tr.attention > :first-child { box-shadow: none; }
+}
+
+@media (min-width: 701px) and (max-width: 1080px) {
+  .submission-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--spacing-4); }
+  .submission-table :is(th, td:last-child) { grid-column: 1 / -1; }
+}
+
+@media (max-width: 700px) {
+  .reason-table td[data-label] { overflow-wrap: anywhere; }
+  .prime-amount-table :is(th, td):is(:first-child, .num) { padding-inline: 8px; }
+  .prime-amount-table th:first-child { white-space: normal; }
+}
+
+@container (width < 720px) {
+  .gaps-wrap .gaps { min-width: 0; }
+  .gaps colgroup, .gaps .gap-bar-cell, .gap-bar-key { display: none; }
+  .gaps thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .gaps, .gaps tbody { display: block; }
+  .gaps tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: var(--border-width) solid var(--color-border); }
+  .gaps tbody tr.picked { background: var(--color-accent-muted); }
+  .gaps tbody tr:last-child { border-bottom: 0; }
+  /* Astryx measures the hidden column headers. The compact rows use grid tracks instead. */
+  .gaps tbody :is(th, td) { width: auto !important; max-width: none !important; }
+  .gaps tbody th { grid-column: 1 / -1; }
+  .gaps tbody th button { min-height: var(--cellsure-size-touch); white-space: normal; }
+  .gaps tbody td[data-label] { min-width: 0; padding: var(--spacing-1-5) var(--spacing-3); border: 0; text-align: start; white-space: normal; }
+  .gaps tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: var(--spacing-0-5); color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
+  /* 칸 수가 홀수면 마지막 칸이 반쪽만 차므로 카드 폭 전체로 늘린다. 보조 숫자는 값 아래 왼쪽에 맞춘다. */
+  .gaps tbody td:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .gaps tbody td small { justify-content: flex-start; }
+}
+
+.gaps .gap-organization-row th { padding: var(--spacing-2) var(--spacing-3); background: var(--color-neutral); color: var(--color-text-primary); }
+.gap-organization-row small { margin-inline-start: 8px; color: var(--color-text-secondary); }

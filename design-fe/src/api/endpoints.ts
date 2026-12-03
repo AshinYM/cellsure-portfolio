@@ -1,8 +1,11 @@
 // OpenAPI의 API ID 순서대로 둔다. 경로·필드는 docs/개발문서/05_API/cellsure-openapi.yaml이 기준이다.
+import type { AnnualInsightsData } from './annualInsights'
+import type { ExplanationAuditData } from './explanationAudits'
 import { download, request, requestList } from './client'
 import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
-import type { InboxItem, InboxReadResult } from './inbox'
+import { INBOX_UPDATED_EVENT, type InboxItem, type InboxReadResult } from './inbox'
 import type * as S from './schema'
+import { replacePrimary } from './userAssignments'
 
 /** API-AG-01. organization_values는 OpenAPI 선택 필드다(BE가 안 주면 합계 줄만 보인다). 생성 타입을 그대로 쓴다. */
 export type AggregateView = S.Aggregate
@@ -33,6 +36,7 @@ export const api = {
   logout: () => request<null>('POST', '/auth/logout'),
   users: () => list<S.Identity>('/users'),
   assignUser: (userId: string, input: S.UserAssignmentInput) => request<S.Identity>('PUT', `/users/${id(userId)}/assignment`, { json: input }),
+  replacePrimary,
   deleteUser: (userId: string) => request<{ app_user_id: string }>('DELETE', `/users/${id(userId)}`),
   organizations: () => list<S.Organization>('/organizations'),
   templates: () => get<S.Template[]>('/templates'),
@@ -61,6 +65,8 @@ export const api = {
   ping: (input: S.PingInput) => post<S.Notification[]>('/pings', input),
   pingSettings: (cycleId: string) => get<S.PingSettings>('/ping-settings', { collection_cycle_id: cycleId }),
   savePingSettings: (cycleId: string, input: PingSettingsInput) => request<S.PingSettings>('PUT', '/ping-settings', { json: input, query: { collection_cycle_id: cycleId } }),
+  annualInsights: (cycleId: string) => get<AnnualInsightsData>('/annual-insights', { collection_cycle_id: cycleId }),
+  explanationAudits: (cycleId: string) => get<ExplanationAuditData>('/explanation-audits', { collection_cycle_id: cycleId }),
   aggregates: (cycleId: string) => get<AggregateView>('/aggregates', { collection_cycle_id: cycleId }),
   /** 최신 개정이 맨 앞이다. */
   adjustments: (cycleId: string) => list<S.Adjustment>('/adjustments', { collection_cycle_id: cycleId }).then((list) => ordered(list, (a) => -a.set.adjustment_set_revision_no)),
@@ -78,6 +84,8 @@ export const api = {
   /** API-SY-05·06(BE 계약 초안 3.2). 경영기획만. 마감 회차에는 쓰기가 막힌다. */
   closeCycle: (cycleId: string, input: CycleCloseInput) => post<CycleWithClosing>(`/cycles/${id(cycleId)}/close`, input),
   reopenCycle: (cycleId: string, input: CycleCloseInput) => post<CycleWithClosing>(`/cycles/${id(cycleId)}/reopen`, input),
+  /** API-SY-07. 경영기획만. 활성 조직별 첨부1 원장·1~12월 미개시 회차·제출 대상 중 빠진 것만 만든다. 만들 것이 없으면 409. */
+  openPlanningYear: (input: S.PlanningYearOpenRequest) => post<S.PlanningYearResult>('/planning-years', input),
   /** API-AX-02. scope=team은 계약 초안 3.1(OpenAPI에 아직 없음). 최신 제안이 맨 앞이다. */
   agentProposals: (scope: ProposalScope = 'mine', status?: ProposalStatus) => list<S.AgentProposal>('/agent-proposals', { scope, status }).then((items) => ordered(items, (p) => -time(p.agent_proposal_created_at))),
   agentProposal: (proposalId: string) => get<S.AgentProposal>(`/agent-proposals/${id(proposalId)}`),
@@ -94,6 +102,10 @@ export const api = {
   /** 받은 알림함(BE 계약 초안, OpenAPI 반영 전). 최신순. unreadOnly면 안 읽은 것만. */
   inbox: ({ unreadOnly = false }: { unreadOnly?: boolean } = {}) => list<InboxItem>('/notifications/inbox', { unread_only: unreadOnly ? 'true' : undefined }),
   /** 그 조직 방의 내 알림을 모두 읽음으로. */
-  markInboxRead: (organizationId: string) => post<InboxReadResult>('/notifications/inbox/read', { organization_id: organizationId }),
+  markInboxRead: async (organizationId: string) => {
+    const result = await post<InboxReadResult>('/notifications/inbox/read', { organization_id: organizationId })
+    window.dispatchEvent(new Event(INBOX_UPDATED_EVENT))
+    return result
+  },
   validationResults: () => list<S.Metric>('/validation-results'),
 }

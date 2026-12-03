@@ -1,0 +1,83 @@
+# The backend forwards GET /api/v1/annual-insights here; this service reads CellSure APIs back on behalf of the
+# same user with its own service key (`annual-insights`, registered in cellsure-service-keys). It calls no LLM and
+# keeps no state. The key VALUE is never in Git: the Secret `cellsure-annual-insights` is created out of band.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cellsure-annual-insights
+  namespace: g1-3
+  labels:
+    app.kubernetes.io/name: cellsure-annual-insights
+    app.kubernetes.io/part-of: cellsure
+spec:
+  replicas: 0
+  revisionHistoryLimit: 3
+  # Recreate: one Pod at a time, so a rollout never needs quota for two copies.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cellsure-annual-insights
+  template:
+    metadata:
+      labels:
+        app: cellsure-annual-insights
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: annual-insights
+          image: cellsure-analysis:release-required
+          env:
+            - name: CELLSURE_API
+              value: http://cellsure-backend:8080/api/v1
+            - name: CELLSURE_ANNUAL_ANALYSIS_HOST
+              value: 0.0.0.0
+            - name: CELLSURE_ANNUAL_ANALYSIS_PORT
+              value: "8087"
+            - name: CELLSURE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cellsure-annual-insights
+                  key: CELLSURE_SERVICE_KEY
+          ports:
+            - name: http
+              containerPort: 8087
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              cpu: 200m
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          # The service answers only POST /annual-insights, so probes check the port.
+          readinessProbe:
+            tcpSocket:
+              port: 8087
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            tcpSocket:
+              port: 8087
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 2
+          volumeMounts:
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: temporary
+          emptyDir:
+            sizeLimit: 128Mi

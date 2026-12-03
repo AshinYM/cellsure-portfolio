@@ -1,5 +1,6 @@
+import { Icon, type IconName } from './Icon'
 import type { ReactNode } from 'react'
-import { formatAmount, formatDelta, spokenAmount } from '../domain/format'
+import { deltaSentiment, formatAmount, formatDelta, spokenAmount, type DeltaPolarity } from '../domain/format'
 import type { MonthlyAmount, Waterfall } from '../domain/homeOverview'
 
 /** 화면 맨 위 요약 지표 띠. 지표는 그 화면에서 판단에 쓰는 것만 두고, 숫자마다 무엇의 몇인지 설명을 붙인다. */
@@ -15,17 +16,20 @@ type StatProps = {
   note?: ReactNode
   /** brand: 내가 할 일이 있음 · gap: 살펴봐야 함 */
   tone?: 'brand' | 'gap'
+  /** 오른쪽 아래의 선 아이콘(장식, 낭독기에 읽히지 않음) */
+  icon?: IconName
   /** 숫자를 거드는 작은 그림(막대 등) */
   children?: ReactNode
 }
 
-export function Stat({ label, value, unit, note, tone, children }: StatProps) {
+export function Stat({ label, value, unit, note, tone, icon, children }: StatProps) {
   return (
     <div className="stat" role="group" aria-label={label} data-tone={tone}>
       <p className="stat-label">{label}</p>
       <p className="stat-value">{value}{unit && <span>{unit}</span>}</p>
       {children}
       {note && <p className="stat-note">{note}</p>}
+      {icon && <span className="stat-icon"><Icon name={icon} size={36} /></span>}
     </div>
   )
 }
@@ -53,10 +57,11 @@ export function Progress({ ratio, tone }: { ratio: number; tone?: 'gap' }) {
   return <span className="progress" data-tone={tone} aria-hidden="true"><i style={{ width: `${Math.min(1, Math.max(0, ratio)) * 100}%` }} /></span>
 }
 
-/** 증감 막대: 가운데를 0으로 두고 늘면 오른쪽(테라코타), 줄면 왼쪽(그린). 목록에서 차이의 크기를 한눈에 견주게 한다. */
-export function DeltaBar({ value, max }: { value: number; max: number }) {
+/** 증감 막대: 가운데를 0으로 두고 방향과 계정 성격(수익↑ 좋음, 비용↑ 나쁨)으로 색을 구분한다. */
+export function DeltaBar({ value, max, polarity = 'neutral' }: { value: number; max: number; polarity?: DeltaPolarity }) {
   const width = max > 0 ? (Math.abs(value) / max) * 50 : 0
-  return <span className="delta-bar" aria-hidden="true"><i data-dir={value < 0 ? 'down' : 'up'} style={{ width: `${width}%` }} /></span>
+  const sentiment = deltaSentiment(String(value), polarity)
+  return <span className="delta-bar" aria-hidden="true"><i data-dir={value < 0 ? 'down' : 'up'} data-sentiment={sentiment} style={{ width: `${width}%` }} /></span>
 }
 
 const PLOT_HEIGHT = 144

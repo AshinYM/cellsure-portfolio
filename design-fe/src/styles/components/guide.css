@@ -1,0 +1,8 @@
+/* 마스코트의 한마디: 업무 홈, 처리 중, 빈 목록처럼 안내가 필요한 자리에만 쓴다. 숫자를 읽는 표 안에는 넣지 않는다 */
+.guide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--spacing-2) var(--spacing-4); align-items: center; padding: var(--spacing-4) var(--spacing-4); margin-bottom: var(--spacing-4); border: var(--border-width) solid color-mix(in srgb, var(--color-accent) 22%, transparent); border-radius: var(--radius-container); background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); font-size: var(--cellsure-font-size-base); }
+.guide > img { width: 64px; height: auto; animation: nod 600ms var(--ease-standard) 120ms both; }
+.guide-say { display: grid; gap: var(--spacing-0-5); text-wrap: pretty; }
+.guide-say b, .guide-lead { font-weight: var(--font-weight-bold); color: light-dark(#16301f, #e4f3e8); }
+.guide-lead { font-size: var(--cellsure-font-size-lg); letter-spacing: -0.015em; }
+.guide .muted { color: inherit; opacity: 0.75; font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-medium); }
+@keyframes nod { from { opacity: 0; transform: translateY(6px) rotate(-6deg); } 60% { transform: translateY(0) rotate(3deg); } }

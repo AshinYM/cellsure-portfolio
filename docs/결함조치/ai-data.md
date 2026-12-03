@@ -335,3 +335,243 @@
 - 해결방법 제안: 직전 승인본의 실적 경계로 값 불변을 검사하고, 승인본 대비 갭의 기준을 직전 추정으로 제한한다. 시연에서 직전 월을 승인본으로 사용해 대조한다.
 - 실제 해결방법: 정답표와 변경 목록을 만드는 경로에서 마감 실적·계획 변경을 검증한다. 갭 정답표의 승인본 대비 행은 직전 추정이 바뀐 셀로 제한했다.
 - 검증 결과: TDD에서 과거 실적 변경 허용과 승인본 대비 오분류를 재현했다. 수정 후 `python3 -m unittest discover -s ai-data/tests` 182건 통과. 합성 순수 계산에서 8→9월과 9→10월의 마감 실적 승인본 대비 갭 0건, 변경 목록 143행 중 마감 월 변경 0행. XLSX 생성과 시연 환경 연결은 실행하지 않았다.
+
+## 2026-12-02 · AI/Data2 · 집계 확정의 회차 마감 안내
+- 관련 ID: R3-02, CELL-187, FR-M6-05, API-AX-01·04, API-SY-05
+- 발생 현상: 집계 확정 제안의 도구 응답이 담당자 확인 결과를 결정 기록으로만 안내했다.
+- 대상: `ai-data/a2a/cellsure_ax/mcp_server.py`
+- 목적: 담당자가 제안 확인의 영향을 알고 결정하도록 한다.
+- 원래 의도한 결과: 확정은 회차 마감 시도를, 보류는 결정 기록과 부서 알림을 안내한다.
+- 해결방법 제안: BE 제안 실행기가 수행하는 작업에 맞춰 응답 문구를 조정한다.
+- 실제 해결방법: 확정·보류의 후속 동작을 MCP 결과에 각각 표시했다.
+- 검증 결과: 단위 시험과 고정 응답 평가 A01·A03에서 안내 및 제안 선택을 확인했다.
+
+## 2026-12-02 · AI/Data2 · 버전 변경 시 이전 대화 누락 안내
+- 관련 ID: R3-03, CELL-187, API-AX-07·10·11, UI-16
+- 발생 현상: 다른 버전에서 실행한 요청을 부모로 연결하면 큐 이력이 비어 `HISTORY_UNAVAILABLE`로 실패했다.
+- 대상: `ai-data/a2a/cellsure_ax/agent_runs.py`
+- 목적: 새 버전에서 필요한 근거를 다시 제공해 보완 초안을 요청할 수 있게 한다.
+- 원래 의도한 결과: 누락된 맥락을 안내하고 사용자에게 현재 대상에서 새 요청을 만드는 방법을 알려준다.
+- 해결방법 제안: BE 요청 생성 시 다른 대상의 부모를 검사한다. 재업로드 이력 승계 범위는 BE·PM이 정한다.
+- 실제 해결방법: AX 이력 오류에 현재 버전에서 필요한 사실을 다시 적고 부모 없이 요청하는 절차를 안내했다.
+- 검증 결과: 8084에서 부모가 연결된 실행의 안내와 부모 없는 보완 실행의 제안 생성·최종 승인을 확인했다.
+
+## 2026-12-02 · AI/Data2 · 소명 후속 Task 완료 추적과 재시도
+- 관련 ID: R3-04, CELL-187·200, FR-M6-05·09, API-AX-06·12
+- 발생 현상: A2A 수락을 완료로 기록해 검토 Task가 실패했을 때 같은 확정 이벤트를 수동으로 다시 보내야 했다.
+- 대상: `ai-data/a2a/cellsure_ax/proposal_events.py`, `planner_agent.py`
+- 목적: 실패한 검토를 복구하고 중복 제안 위험을 줄인다.
+- 원래 의도한 결과: 수락 후 같은 Task를 조회해 완료를 확인하고, 제안 호출이 없었음이 확인된 실패는 재시도한다.
+- 해결방법 제안: 받은 Task ID를 저장해 상태를 확인하고, 재전송 가능한 실패와 결과 확인이 필요한 실패를 구분한다.
+- 실제 해결방법: 소명 제출·반려 Task의 수락과 완료를 구분했다. 미호출 실패는 기존 백오프를 적용하고, 조회 장애에는 같은 Task를 다시 조회하며, 결과가 불확실한 실패는 dead-letter에 기록한다.
+- 검증 결과: 회귀 시험과 8084에서 첫 검토 Task 실패, 백오프 대기, 재전송 뒤 제안 한 건 생성과 후속 반려·승인을 확인했다.
+
+## 2026-12-02 · AI/Data2 · 기존 소명과 새 제안의 갭 검증 정합
+- 관련 ID: R3-05, CELL-187·200, FR-M3-03·06, API-RS-01·02·04, API-AX-01·04
+- 발생 현상: 기존 소명을 포함해 갭이 모두 설명됐다고 판단했지만 BE의 Agent 확정은 새 소명 개정 한 건을 제출해 누락이 생긴다. 전체 갭을 새 제안으로 다시 연결하면 기존 소명과 중복돼 `DECISION_REQUIRED`로 실패했다.
+- 대상: `ai-data/a2a/cellsure_ax/mcp_server.py`
+- 목적: 확정할 수 없는 제안을 담당자에게 보내기 전에 걸러낸다.
+- 원래 의도한 결과: 제출에 필요한 기준 초과 갭을 검증하고 기존 소명과 연결 충돌이 있으면 가능한 검토 요청 경로를 알린다.
+- 해결방법 제안: 여러 소명 개정을 Agent 제안으로 원자적으로 제출하는 계약을 BE·PM과 조율한다.
+- 실제 해결방법: 현재 단일 개정 계약을 적용해 누락과 중복 연결을 각각 차단하고, 담당자가 기존·추가 소명을 함께 검토 요청하도록 안내했다.
+- 검증 결과: 8084 합성 버전 12에서 누락은 `REASON_INCOMPLETE`, 중복은 `REASON_GAPS_ALREADY_LINKED`로 차단됐다. 새 소명만 필요한 버전의 사람 확정·승인도 확인했다.
+
+## 2026-12-02 · AI/Data2 · 소명 초안 미생성 표시와 제한 재시도
+- 관련 ID: R3-06, CELL-187·217, FR-M6-05·09, API-AX-11, UI-16
+- 발생 현상: 제안 ID가 빈 실행에서도 모델이 쓴 `제안함(pending_id=없음)`이 그대로 표시됐다.
+- 대상: `ai-data/a2a/cellsure_ax/run_executors.py`, `guardrails.py`
+- 목적: 담당자가 확인할 제안의 존재와 다음 행동을 정확히 알도록 한다.
+- 원래 의도한 결과: 저장된 제안 ID로 상태를 표시하고, 첫 응답이 도구를 부르지 않으면 조건에 따라 한 번 더 확인한다.
+- 해결방법 제안: 도구 실행 기록으로 제안 상태를 정하고 쓰기 결과가 불확실한 경우 추가 호출을 피한다.
+- 실제 해결방법: 완결 응답에 제안 호출이 없고 정보 요청·기존 제안 안내도 없는 초안은 한 차례 재시도한다. 제안 ID가 없으면 정보 필요 또는 제안 미생성을 표시한다.
+- 검증 결과: 8084에서 항상 제안 없는 실행 14의 미생성 안내와 첫 응답에 제안이 없던 실행 15의 재시도 성공을 확인했다.
+
+## 2026-12-02 · AI/Data2 · 소명 검토의 숫자 버전 식별자 적용
+- 관련 ID: R3-07, CELL-187, FR-M6-05·09, API-AX-06·07·11
+- 발생 현상: 모델이 조회·제안 도구에 `R3` 또는 `version 8`을 전달해 경영기획 검토가 실패했다.
+- 대상: `ai-data/a2a/cellsure_ax/{planner_agent,run_executors,mcp_server,step03_mcp_agent,sdk_agent}.py`
+- 목적: 검토 요청으로 지정된 버전만 조회하고 그 버전에 제안한다.
+- 원래 의도한 결과: 문서 도구는 숫자 문자열을 받고, 단일 버전 검토의 대상은 이벤트 또는 실행 요청에서 결정된다.
+- 해결방법 제안: MCP 도구 스키마와 실제 도구 호출을 보완한다.
+- 실제 해결방법: 숫자 문자열 스키마를 적용하고, 검토의 버전 조회·제안 인자에는 검증한 대상 ID를 넣는다.
+- 검증 결과: 8084 모의 모델이 각각 `R3` 및 `version 8`을 반환해도 실제 버전에 검토 제안이 생성됐다. SDK의 로컬·HTTP 어댑터는 단위 시험으로 확인했다.
+
+## 2026-12-02 · AI/Data2 · 소명 제안 본문 길이 검증
+- 관련 ID: R3-08, CELL-187, FR-M3-11, API-RS-02, API-AX-01·04
+- 발생 현상: 긴 본문이 확인 대기에 저장될 수 있지만 담당자가 확정하면 BE의 2,000자 제한에 걸린다.
+- 대상: `ai-data/a2a/cellsure_ax/mcp_server.py`, `run_executors.py`
+- 목적: 본문 수정 또는 여러 소명 작성이 필요한 상태를 제안 전에 알린다.
+- 원래 의도한 결과: 2,000자까지 허용하고, 더 긴 본문은 제안하지 않는다.
+- 해결방법 제안: 도구 입구의 제한을 BE와 맞추고, 단일 본문에 담을 수 없는 갭은 여러 소명으로 작성하도록 안내한다.
+- 실제 해결방법: 유니코드 코드 포인트로 길이를 검사하고 모델과 담당자에게 입력 한도를 안내했다.
+- 검증 결과: 회귀 시험에서 2,000자 허용·2,001자 차단을 검증했다. 8084의 MCP에서도 2,001자 제안 차단을 확인했다.
+
+## 2026-12-02 · AI/Data2 · 같은 버전의 반려 알림 중계 중복 판정
+- 관련 ID: R2b-07, CELL-205, FR-M3-13, API-NT-04·05, UI-09
+- 발생 현상: 같은 버전에서 반려 알림 행이 각각 만들어져도 수신자·종류·제목·링크가 같으면 MCP가 두 번째 사건을 중복으로 처리했다.
+- 대상: `ai-data/a2a/cellsure_ax/{notify_relay,notify_mcp,dept_agent}.py`
+- 목적: 각 반려 사건의 알림을 전달하고 같은 알림 행의 재발송은 방지한다.
+- 원래 의도한 결과: 수신자·버전이 같아도 다른 사건은 각각 발송한다. 같은 행을 재시도하면 중복 처리한다.
+- 해결방법 제안: 알림 행마다 전달되는 API-NT-04의 `notification_id`로 중계 중복을 판정한다. 두 번째 반려의 알림 행 생성은 BE가 담당한다.
+- 실제 해결방법: 도구 인자와 링크를 유지하고, 반려 중계의 MCP 요청 메타데이터에서 알림 행 ID를 사용한다. 반려 이외의 알림은 기존 중복 키를 사용한다.
+- 검증 결과: 단위 시험에서 같은 버전의 두 반려 행과 한 행의 재시도를 구분했다. 모의 발송 대기열과 8084 사용자 조회·실제 HTTP MCP·로그 발송기를 연결해 `QUEUED`, `QUEUED`, `DUPLICATE`와 로그 2건을 확인했다.
+
+## 2026-12-02 · AI/Data3 · AX 이미지에서 소명 검증 도구 chromadb import 오류
+- 관련 ID: CELL-191, PR #618 후속(Infra 보고)
+- 발생 현상: chromadb를 넣지 않은 AX 이미지에서 QnA 소명 검증 질문이 매번 `R_PRIME_EXECUTION_ERROR`("소명 정합성 검증 실행 중 오류가 발생했습니다")로 끝남. `qna/tool_common.py` `_default_r_prime_builder` → `report_r_prime_builder.py` → `audit/nature_auditor.py`·`vector_store.py` 맨 위 `import chromadb`에서 `ModuleNotFoundError`가 나고 `qna/tier2_tools.py`가 이를 잡아 오류 응답으로 바꿈. `annual_plan/advisor.py`도 같은 이유로 import 불가
+- 대상: `ai-data/analysis/vector_store.py`(`ReasonVectorStore.__init__`), `ai-data/analysis/tests/test_report_r_prime_builder.py`
+- 목적: 벡터 저장소 없이(`vector_store=None`) 소명 검증 R'와 연간 인사이트를 실행
+- 원래 의도한 결과: chromadb가 없어도 `report_r_prime_builder`·`audit`·`annual_plan.advisor`·`qna.tier2_tools`를 불러올 수 있고, 저장소를 실제로 만들 때만 chromadb가 필요함
+- 해결방법 제안: Infra 제안은 `report_r_prime_builder.py`의 import 위치 이동. 그러나 R'는 `vector_store`의 승인 상태 상수·함수를 저장소 유무와 관계없이 쓰고, `audit/nature_auditor.py`도 `vector_store`를 맨 위에서 불러와 그 파일만 고쳐서는 해결되지 않음. chromadb를 실제로 쓰는 곳은 `ReasonVectorStore.__init__` 하나뿐이라 그 안으로 import를 옮기는 안을 택함
+- 실제 해결방법: `vector_store.py` 맨 위 `import chromadb`·`from chromadb.config import Settings`를 `ReasonVectorStore.__init__` 안으로 옮김. chromadb를 막은 하위 프로세스에서 네 모듈을 import하는 회귀 시험 1건 추가. requirements·Infra 파일 변경 없음
+- 검증 결과: 추가 시험은 수정 전 코드로 되돌리면 `ModuleNotFoundError`로 실패하고 수정 후 통과(변이 시험). chromadb를 막고 `tests/test_report_r_prime_builder.py`·`tests/qna`를 돌리면 351건 통과, 13건 실패(모두 Chroma 저장소를 직접 만드는 시험). 전체 `tests`는 1,605 passed. AX 이미지 빌드·실행은 하지 않음
+
+## 2026-12-02 · AI/Data1 · BE 시드 SQL 선택 조직명 열 추가 후 `test_org_keys.py` 정규식 불일치
+- 관련 ID: CELL-140, CELL-109
+- 발생 현상: `origin/ai-data` 기준 `ai-data/tests` 실행 시 `test_org_keys.SeedPlaceholderTest` 2건(`campus_registration.sql`, `dev_seed.sql`)이 실패함. BE가 두 시드 SQL의 `VALUES` 행에 선택 조직명 열(`NULLIF(:'org_a_name', '')`)을 4번째 열로 추가하고 `dev_seed.sql`도 `('ORG-A', :'org_a', '조직A', ...)` 4열 형식으로 통일했으나, `CAMPUS_TRIPLE`·`DEV_PAIR` 정규식이 기존 3열 형식만 매칭해 빈 목록 `[]`을 반환함. `origin/main`의 같은 테스트도 옛 정규식이라 같은 수정이 필요함
+- 대상: `ai-data/tests/test_org_keys.py`(`SEED_ROW`, 구 `CAMPUS_TRIPLE`·`DEV_PAIR`)
+- 목적: BE 시드 SQL의 자리표시(`ORG-A~E`)·psql 변수(`org_a~e`)·기본 조직명(`조직A~E`)·선택 조직명 변수(`org_a_name~org_e_name`) 4열 순서 일치 점검이 누락이나 약화 없이 동작하도록 복구
+- 원래 의도한 결과: 두 SQL 파일에서 5개 조직(`조직A~E`)의 4열이 같은 순서로 추출되고, 어긋난 순서·4번째 열 변수 불일치·임의 문자열은 걸러짐
+- 해결방법 제안: 두 SQL이 같은 4열 형식이므로 단일 정규식 `SEED_ROW`로 통일해 4번째 열 `NULLIF(:'(org_[a-e])_name', '')`까지 명시 검증하고, 어긋난 순서·불일치·쓰레기 문자열 거절 단위 테스트를 추가
+- 실제 해결방법: 제안대로 `SEED_ROW` 단일 정규식으로 통일하고 4열 순서 검증 및 거절 단위 테스트 1건을 추가함. BE SQL 파일은 수정하지 않음
+- 검증 결과: `/opt/homebrew/bin/python3.11 -m unittest discover -s ai-data/tests` **228건 전체 통과**(0.101s, `SeedPlaceholderTest` 3건 포함)
+
+## 2026-12-02 · AI/Data3 · 원인 묶음 금액이 조직·계정 합계와 맞지 않음
+- 관련 ID: 인사이트 "변동 원인과 영향 조직" 화면 피드백(12/2)
+- 발생 현상: 원인 묶음 금액을 `abs(gap_amount)`로 더해 매출 증가와 비용 증가가 상쇄되지 않았고, 비용 증가가 + 로 나와 이익 영향과 부호가 반대였음. 묶음 결과에 조직·계정별 금액이 없어 화면이 원인→조직→계정 금액을 그릴 수 없었고, 원인 합계·조직 합계·영업이익 차이가 서로 맞지 않았음
+- 대상: `ai-data/analysis/reason_tagger_cluster.py`(`_summarize_group`·`cluster_reasons`·`run_tagging_and_clustering`), `ai-data/analysis/contracts.py`(`ClusterGroup`)
+- 목적: 원인 묶음별 이익 영향과 조직·계정 연결 금액을 합계가 맞게 내보내고, 임베딩 API가 없을 때도 묶을 수 있게 함
+- 원래 의도한 결과: 이익 영향(매출=실적−계획, 비용=계획−실적)으로 부호를 살려 합산하고, 원인 합계 = 조직 합계 = 계정 합계 = 소명된 칸 차이 합계가 됨
+- 해결방법 제안: 기존 `total_abs_gap`(리포트 R)은 유지하고, 기본값 있는 `profit_impact`·`links` 필드를 추가해 별도로 계산. 칸 갭은 칸당 1회만 세고 여러 묶음이 같은 칸을 쓰면 균등 분배(나머지는 첫 묶음)
+- 실제 해결방법: `ClusterLink` 계약과 `ClusterGroup.profit_impact`·`links`(기본값) 추가, `_cluster_links`로 연결 금액 계산. `run_tagging_and_clustering(use_embeddings=False)`이면 `primary_tag` 원-핫 벡터로 군집(임베딩·Chroma 호출 없음)
+- 검증 결과: 신규 `tests/test_cluster_links.py` 5건 RED 확인 후 통과. requirements.txt로 만든 가상환경에서 `python -m pytest tests -q` → 1610 passed. 합성 통신사 소명 11건 수동 실행에서 묶음 합계가 영업이익 차이와 일치했으나, 태그 원-핫 군집은 다른 원인을 같은 태그로 합치는 한계를 확인함
+
+## 2026-12-02 · Infra · 연간 인사이트 시트 유형 부분 일치와 가드 시험 누락
+- 관련 ID: FR-E4-01, CELL-208, PR #604
+- 발생 현상: 시트 이름의 부분 일치로 "매출원가"가 REVENUE로, "판매비와관리비"·"인건비"는 유형 없음으로 판정돼 F8에서 표시 없이 빠졌다. 승인 리비전·버전 상태·연속 이력 가드를 깨도 기존 시험 4건이 모두 통과했다.
+- 대상: ai-data/analysis/annual_plan/insights.py, ai-data/analysis/tests/test_annual_insights.py
+- 목적: 매출·비용 판정을 양식 기준으로 고정하고, 빠진 계정과 가드 동작을 확인할 수 있게 한다.
+- 원래 의도한 결과: 첨부1 데이터 시트만 매핑하고, 매핑하지 못한 계정은 사유와 함께 응답한다. 각 가드가 깨지면 시험이 실패한다.
+- 해결방법 제안: BE 유형 값을 쓰되 없으면 시트 이름 정확 일치로 매핑하고, 미매핑 계정은 사유로 돌려준다.
+- 실제 해결방법: BE에 매출·비용 유형 값이 없어 첨부1 양식의 시트 이름 정확 일치로 매핑하고 `excluded_accounts`(`SHEET_UNMAPPED`)를 추가했다. 승인 뒤 수정 리비전, 2회 승인, 빠진 달, 5개월 이력, 반려본 SUBMIT, 연도 밖·금액 없는 집계 행 시험을 추가했다.
+- 검증 결과: 가드 9곳을 하나씩 깨면 각각 해당 시험이 실패함을 확인했다. 분석 시험 1,615건(회귀 1,604 + 연간 인사이트 11) 통과.
+
+## 2026-12-02 · AI/Data3 · 검토 대기 소명이 이전 승인본 갭과 비교됨
+- 관련 ID: CELL-191, PR #669 리뷰(Infra)
+- 발생 현상: 경영기획 요청에서 검토 대기(`UNAPPROVED`) 소명을 소명 검증 도구에 넘기면, `report_r_prime_builder.py`가 갭 금액을 소명이 아니라 승인본으로만 만든 `MonthlyPnl`에서 다시 찾았다. 이전 버전이 승인돼 있으면 새 소명(47,599천원)을 이전 승인본 갭(20,000천원)과 비교해 오류 없이 틀린 판정이 나왔고, 첫 제출이라 승인 행이 없으면 `LookupError`로 도구가 실패했다. `pending_versions` 항목에 상태 값이 비어 있어도 검토 대기로 받았다
+- 대상: `ai-data/analysis/report_r_prime_builder.py`(`build_report_r_prime`·`_assemble_report_r_prime`), `ai-data/analysis/qna/be_inputs.py`(`_extract_pending_version_orgs`)
+- 목적: 검토 대기 소명을 그 소명이 제출한 갭과 비교하고, 상태를 알 수 없는 버전은 받지 않는다
+- 원래 의도한 결과: 승인본 소명은 기존대로 승인본 갭과 비교하고, 승인본이 아닌 소명은 소명 자체 갭(BE `account_amounts`)과 비교한다. 승인 행이 없어도 도구가 실패하지 않는다
+- 해결방법 제안: 대상 소명을 먼저 찾은 뒤 승인 상태에 따라 비교 기준 갭을 고른다. 상태 값이 `PENDING_REVIEW`가 아니면(빈 값 포함) 제외한다
+- 실제 해결방법: `_target_gap_basis`를 추가해 `APPROVED`는 `MonthlyPnl` 갭·계정명·시트를, 그 밖은 `metadata.gap_amount`·`sheet_type`과 승인 행의 계정명(없으면 계정 코드)을 쓴다. `_extract_pending_version_orgs`는 `PENDING_REVIEW`만 받는다
+- 검증 결과: 신규 시험 5건(승인 행 있음·없음 2건, 상태 빈 값·None·REJECTED 3건)을 수정 전 코드에서 실패(빈 값·None·갭 불일치·LookupError) 확인 후 통과. 분석 `tests` 1,640 passed, 2 failed(`test_annual_insights` 2건, 로컬 가상환경에 `starlette` 미설치로 인한 `ModuleNotFoundError`, 이번 변경과 무관)
+
+## 2026-12-02 · AI/Data2 · 소명 검증 입력 로더의 동일 계정 하위 행 갭 덮어쓰기 및 미매핑 중복 누출
+- 관련 ID: CELL-227, PR #664
+- 발생 현상: `explanation_audit_inputs.py`에서 같은 달 같은 `(조직, 계정)`에 하위 행 갭이 2건 이상 있을 때 마지막 행 갭이 앞 행 갭을 덮어썼고, 1차 수정에서 시트 매핑 뒤에 중복을 세어 한 행의 시트가 미매핑이면 남은 한 행이 단독 통과하는 문제가 있었음
+- 대상: `ai-data/analysis/explanation_audit_inputs.py`(`_resolve_gaps`, 모듈 독스트링), `ai-data/analysis/tests/test_explanation_audit_service.py`
+- 목적: 같은 `(조직, 계정)`에 하위 행 갭이 2건 이상이면 시트 매핑 여부와 무관하게 모두 `DUPLICATE_ACCOUNT_GAP`으로 제외해 잘못된 대상 갭 대조를 차단
+- 원래 의도한 결과: 중복 하위 행 갭은 덮어쓰지 않고 모두 제외되며, 비중복 행만 시트 매핑·검증 대상이 됨
+- 해결방법 제안: `_resolve_gaps`에서 `(org_id, code)` 중복 집계를 시트 매핑 앞으로 옮기고, 당월(하위 행)과 과거월(계정 합계) 단위 혼재 한계를 모듈 독스트링에 명시
+- 실제 해결방법: 제안대로 `_resolve_gaps` 순서를 변경하고 당월·이력·`account_amounts` 폴백·미매핑 혼재 중복 제외 회귀 테스트 4건을 TDD(RED 확인 → GREEN) 및 변형 시험으로 검증함
+- 검증 결과: `test_explanation_audits.py`·`test_explanation_audit_service.py` 117건 통과. `origin/ai-analysis` 동기화 후 `.venv`(`chromadb` 포함, `starlette` 미설치) 전체 실행 시 1,748 passed, 2 failed(기존 `test_annual_insights.py`의 `starlette` 의존 2건)
+
+## 2026-12-02 · AI/Data2 · 소명 검증 HTTP 입구의 결함 판정 모델 고정(`gpt-4o-mini`)으로 인한 AI Gateway 거절 위험
+- 관련 ID: CELL-227, PR #664
+- 발생 현상: `explanation_audit_service.py`가 `build_explanation_audits`에 `defect_model`을 넘기지 않아 `reconcile/defect_detector.py` 기본값(`gpt-4o-mini`)이 사용되고, 운영 AI Gateway(`gateway.py`)는 별칭(`AX_MODEL=ax-default`) 외 모델을 `400 model_not_allowed`로 거절해 결함 판정이 실패할 수 있었음
+- 대상: `ai-data/analysis/explanation_audit_service.py`(`resolve_llm_model`·`resolve_defect_model`·`_run_audit`), `ai-data/analysis/tests/test_explanation_audit_service.py`
+- 목적: 운영 AI Gateway(`AX_MODEL`) 및 전용 환경변수 설정에 맞춰 주·결함 판정 모델명을 명시 전달해 400 거절을 방지
+- 원래 의도한 결과: `CELLSURE_EXPLANATION_AUDIT_DEFECT_MODEL` → `OPENAI_LLM_MODEL` → `AX_MODEL` → 기본 모델 순으로 결함 판정 모델이 결정되어 `defect_llm_client.call_structured`까지 전달됨
+- 해결방법 제안: `resolve_llm_model`·`resolve_defect_model` 헬퍼를 추가하고 `_run_audit`에서 `defect_model`을 명시 주입
+- 실제 해결방법: 제안대로 환경변수 우선순위 해석 헬퍼를 추가하고 `_default_llm_client_factory`·`_default_defect_llm_client_factory`·`_run_audit`에 연결함. TDD(RED → GREEN)로 모델명 전달 단위 테스트 2건을 추가
+- 검증 결과: 신규 모델 해석·전달 테스트 2건 포함 `test_explanation_audit_service.py` 84건 통과. 합성 소명 3건 실호출(6회, `gpt-4o-mini`, `use_embeddings=False`) 11.98초 완료. 실제 AX 운영 Gateway 연동은 이번 범위에서 미실행
+
+## 2026-12-02 · AI/Data3 · 검토 대기 소명 입력이 실제 BE 응답과 맞지 않음
+- 관련 ID: CELL-191, PR #669 리뷰(AI/Data2)
+- 발생 현상: 실제 BE 응답 형식으로 보면 검토 대기 소명 검증이 동작하지 않았다. ① 상태를 BE에 없는 필드(`document_version_submission_status`)에서 읽어 실제 버전이 모두 제외됐다. ② 소명 금액을 `account_amounts[].amount`(직전 승인본 대비 차액)에서 읽어 첫 제출본은 빠지고, 값이 있어도 계획 대비 갭이 아니었다. ③ 첫 제출이면 승인본 손익이 없어 Tier-1 조회가 비고 소명 검증 도구가 `DEFERRED_DEPENDENCY`로 막혔다. ④ `doc_id` 없이 부르면 정렬 순서 때문에 이전 승인본 소명이 골라졌다. ⑤ 미승인 소명이 1건만 있어도 일반 질문까지 미승인 검색이 열렸다. 권한 밖 조직의 검토 대기 버전도 받았다
+- 대상: `ai-data/analysis/qna/be_inputs.py`(`_extract_pending_version_orgs`·`_plan_gap_cell`·`_build_pending_plan_pnl`·`_version_maps`·`build_qna_request`), `ai-data/analysis/report_r_prime_builder.py`(`_find_target_in_memory`·`_find_target_in_vector_store`)
+- 목적: 실제 BE 응답으로 검토 대기 소명을 계획 대비 갭과 대사하고, 미승인 소명은 소명 검증 요청에만 연다
+- 원래 의도한 결과: 경영기획의 소명 검증 요청에서 검토 대기 소명이 그 제출본의 계획 대비 갭과 비교되고, 첫 제출이어도 검증까지 이어진다. 일반 질문은 승인본만 쓴다
+- 해결방법 제안: 상태는 `GET /submissions`의 `document_version_workflow_status`에서, 갭은 `GET /gap-analysis?comparison_basis=PLAN`에서 읽고(`explanation_audit_inputs.py`와 같은 규칙), 검토 대기 손익은 별도 미승인 버전으로 둔다. 미승인 열람은 호출자가 명시할 때만 켠다
+- 실제 해결방법: 입력 키를 `submissions`(`/submissions` 응답 그대로)·`gap_analysis_plan`(`/gap-analysis` PLAN 응답)으로 바꾸고, 권한 범위 조직의 `PENDING_REVIEW` 버전만 받는다. 당월·월 단위·금액·PLAN 대비 갭만 읽고, 같은 조직·계정 갭이 2건 이상이거나 차이값이 맞지 않으면 뺀다. 검토 대기 손익은 `cycle-…-pending` 미승인 버전으로 `version_pnl_map`에 넣고, 검토 대기 소명 금액은 이 갭을 쓴다. `build_qna_request(..., verify_unapproved_explanations=True)`일 때만 검토 대기 입력을 읽는다. 대상 소명은 승인본보다 미승인을 먼저 고른다
+- 검증 결과: 실제 오케스트레이터 경로 시험(미승인 버전 Tier-1 조회 → `doc_id` 없는 소명 검증 → 실제 R' 빌더)에서 지연 0건, 검토 대기 소명 선택, 대상 갭 47,600천원, `MATCHED` 확인. 수정 7곳을 하나씩 되돌리면 각각 시험이 실패함을 확인했다. 최신 `ai-analysis`(#664·#670 포함) 병합 후 분석 `tests` 1,768 passed, 2 failed(`test_annual_insights` 2건, 로컬 가상환경 `starlette` 미설치, 이번 변경과 무관)
+
+## 2026-12-02 · AI/Data3 · 승인본 소명 금액이 직전 승인본 대비 차액으로 들어감
+- 관련 ID: CELL-191, PR #669 리뷰 후속(AI/Data2)
+- 발생 현상: QnA 입력 변환(`be_inputs.py`)이 승인본 소명의 갭 금액을 BE `account_amounts[].amount`에서 먼저 읽었다. 이 값은 직전 승인본 대비 차액(`PREVIOUS_VS_CURRENT`)이라, 계획 대비 갭이 20,000천원인 계정이 -3,000천원으로 들어가는 등 부호·크기가 달랐다. 검토 대기 소명은 #669에서 계획 대비 갭으로 바꿨으나 승인본은 그대로여서 두 축이 섞였다
+- 대상: `ai-data/analysis/qna/be_inputs.py`(`_build_single_reason_doc`)
+- 목적: 승인본·검토 대기 소명 모두 같은 계획 대비 갭으로 대사·검색·F6 부호 대조를 하게 한다
+- 원래 의도한 결과: 승인본 소명 금액은 승인 집계(`/aggregates`)의 계획 대비 갭, 검토 대기 소명은 `/gap-analysis` 계획 대비 갭을 쓴다
+- 해결방법 제안: `account_amounts[].amount`를 쓰지 않고 승인 상태별 계획 대비 갭만 쓴다
+- 실제 해결방법: 제안대로 승인 상태별 갭 조회만 남기고 `amount` 읽기를 지웠다. 계획 대비 갭이 없는 계정의 소명은 추측하지 않고 제외한다(Fail-Closed)
+- 검증 결과: 신규 시험(승인본 `amount` -3,000 → 계획 대비 20,000, `amount` null → 120,000)과 승인 집계에 없는 계정은 `amount`가 있어도 제외하는 시험, 신규 2건을 수정 전 코드에서 실패 확인 후 통과. 변이 시험: 승인 상태와 상관없이 `amount`를 먼저 읽으면 6건, 계획 대비 갭이 없을 때 `amount`로 채우면 3건 실패. 분석 `tests` 1,770 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관)
+
+## 2026-12-02 · AI/Data1 · 원인 카드 제목 숫자 필터가 5G·B2B 같은 도메인 용어까지 막아 말줄임으로 대체됨
+- 관련 ID: CELL-227, PR #692 리뷰 후속
+- 발생 현상: 월간 원인 카드 제목 선택이 짧은 제목에 숫자 문자가 하나라도 있으면 버렸다. `5G 기지국 전력비 증가`·`B2B 솔루션 수주 확대`·`B2C 프로모션 확대`·`3G 망 유지보수 감소` 같은 정상 제목이 모두 탈락해 긴 원인 문장 말줄임(`계절적 요인과 폭염 장기화로…`)으로 바뀌었다
+- 대상: `ai-data/analysis/reason_tagger_cluster.py`(`_select_cause_title`, `TITLED_TAGGING_SYSTEM_PROMPT`)
+- 목적: 카드 제목에 DB 수치·기간(금액·비율·날짜 등)이 드러나지 않게 하면서 짧은 명사구 제목을 쓴다
+- 원래 의도한 결과: 5G·B2B 같은 도메인 용어는 제목에 그대로 쓰고, 금액·비율·날짜·분기·수량이 든 제목만 원인 문장 말줄임으로 대체한다
+- 해결방법 제안: 원인은 `any(ch.isdigit() ...)`가 도메인 용어의 숫자와 DB 수치의 숫자를 구분하지 못한 것이다. 금액·날짜 패턴을 골라 막는 방식은 `+5`·`100` 같은 독립 숫자를 놓치므로, 영문과 붙은 한 자리 숫자만 도메인 용어로 빼고 남은 숫자를 모두 막는 방식을 택한다. `1Q`·`4H`는 분기·반기 표기라 용어에서 뺀다. 프롬프트의 `숫자` 안내는 코드 정책에 맞춘다
+- 실제 해결방법: 제안대로 `_DOMAIN_TOKEN` 정규식과 `_has_data_numeral()`을 추가하고 `_select_cause_title`이 쓰게 했다. `short_title` 안내는 `금액·비율·날짜 등 수치`로 바꿨다. `TAGGING_SYSTEM_PROMPT`(P1 사전등록 해시)와 `ContextVar` 전달 방식은 그대로 뒀다. 한 자리 숫자와 영문이 붙은 `5GHz`·`5Gbps` 표기는 허용되는 한계가 남아 있다
+- 검증 결과: 허용 신규 5건(5G·B2B·B2C·3G·4G)을 수정 전 코드에서 실패 확인(말줄임으로 대체됨) 후 통과. 차단 11건(조직명·비율·금액·날짜·분기·수량)은 수정 전후 모두 통과. 경계값 26건(허용 9, 차단 17) 직접 확인. `test_monthly_causes.py` 26 passed. 분석 `tests` 1,814 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 수정 전 `343cd2b`에서도 동일 실패). 실제 LLM은 호출하지 않았다(모의 응답)
+
+## 2026-12-03 · AI/Data3 · QnA 답의 출처가 빠지거나 업로드 파일까지 이어지지 않음
+- 관련 ID: CELL-191, FE 출처 보강 요청
+- 발생 현상: ① 소명 인용 없이 원장 수치만으로 답하면 `reply_text`에 "출처"가 통째로 빠졌다. 출처 목록은 소명 인용(`answer.citations`)만 담고, 답에 쓴 수치(Fact)의 출처는 `AnswerPayload`에 없었다. ② 출처 줄에 조직·연월·계정·원문만 찍혀 FE가 업로드 파일을 찾을 수 없었다. 근거 문서 ID(`reason-{gap_reason_id}-{계정}`)는 `CitationItem.doc_id`에 있었지만 출력하지 않았다
+- 대상: `ai-data/analysis/qna/schemas.py`(`DataSourceItem`, `AnswerPayload.data_sources`), `ai-data/analysis/qna/verifier.py`(`_build_data_sources`, `verify_and_render_answer`, `build_fact_only_fallback`), `ai-data/analysis/qna/service.py`(`_format_citation_line`, `_format_data_source_line`, `_render_answer`)
+- 목적: 답에 쓴 숫자에도 출처가 붙고, 소명 인용 출처는 FE가 업로드 파일까지 찾아갈 수 있게 한다
+- 원래 의도한 결과: 출처 목록에 소명 인용 `[REF-nn] … · 근거 ID <doc_id>`와 원장 수치 `[DATA-nn] 조직 · 연월 · 계정(코드)`(미승인·반려는 라벨)가 함께 나온다
+- 해결방법 제안: (가) 출처 줄 끝에 근거 ID를 붙이고 FE가 `gap_reason_id` → 소명의 `document_version_id` → 원본 파일명으로 찾는다. (나) `ExplanationMeta`에 `document_version_id`를 추가한다. 운영 A2A 경로는 벡터 DB 없이 `be_inputs`가 만든 `reason-…` 소명만 쓰므로 (가)로 충분하고, 공용 계약(`contracts.py`)을 바꾸는 (나)는 하지 않는다
+- 실제 해결방법: (가)를 적용했다. 숫자 출처는 `AnswerPayload`에 기본값이 빈 값인 `data_sources`를 추가하고, 검증기가 답에 실제로 쓴 Fact(fallback은 허용된 Fact 전부)의 출처를 조직·계정·연월·승인 상태별 1건으로 모아 채운다. 기존 `version_id`(검증기 `LEDGER_MISMATCH`용)는 바꾸지 않았다
+- 검증 결과: 신규 시험 3건(인용 없이 숫자만 답해도 `[DATA-nn]` 출처, 모든 REF 줄 끝 근거 ID, 답에 쓴 Fact만·fallback은 전부)을 수정 전 코드에서 실패 확인 후 통과. 분석 `tests` 1,821 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). a2a `test_qna_bridge.py`는 같은 이유로 이 환경에서 실행하지 못했다. 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 출처에 [DATA-nn] 줄이 붙으면 기존 FE가 REF 출처까지 못 읽음
+- 관련 ID: CELL-191, #715 담당 A 리뷰
+- 발생 현상: `reply_text` 출처 목록이 `[REF-nn]` 줄 뒤에 `[DATA-nn]` 줄을 붙였다. FE 각주 파서(`design-fe/src/domain/footnotes.ts`)는 끝 줄부터 위로 읽다가 모르는 표기에서 멈추는데 `DATA` 표기를 모르므로, 분석 쪽이 먼저 배포되면 `[DATA-nn]`뿐 아니라 그 위 `[REF-nn]` 출처 칩까지 모두 본문 글자로 나온다
+- 대상: `ai-data/analysis/qna/service.py`(`_render_answer`)
+- 목적: FE가 `DATA` 표기를 반영하기 전에 분석 쪽이 먼저 배포돼도 기존 REF 출처가 그대로 보이게 한다
+- 원래 의도한 결과: FE 반영 순서와 상관없이 REF 출처 칩은 유지되고, `DATA` 표기를 읽는 FE에서는 두 출처가 모두 보인다
+- 해결방법 제안: ① FE를 먼저 배포하도록 순서를 맞춘다 ② 분석 쪽에서 `[DATA-nn]` 줄을 위, `[REF-nn]` 줄을 맨 끝에 둔다. ②는 배포 순서에 기대지 않고 분석 폴더 안에서 끝나므로 ②를 택한다
+- 실제 해결방법: `_render_answer`의 출처 줄 순서를 DATA → REF로 바꿨다. 줄 형식은 그대로다
+- 검증 결과: 시험 1건(REF·DATA가 함께 있으면 REF 줄이 맨 끝)을 수정 전 코드에서 실패 확인 후 통과. `origin/frontend`의 `footnotes.ts` 로직을 그대로 node로 돌려 이전 순서는 읽은 출처 0건, 새 순서는 `REF-01` 1건임을 확인했다. 분석 `tests` 1,822 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 긴 QnA 답이 AX 8,000자 상한에서 잘려 출처 줄이 깨질 수 있음
+- 관련 ID: CELL-191, #715 Infra 리뷰
+- 발생 현상: AX는 답을 8,000자에서 자른다(a2a `run_executors.MAX_REPLY_CHARS`). 원장 수치만 답하는 경우(fallback)는 수치 1개마다 본문 1줄, 조직·계정·월마다 `[DATA-nn]` 1줄을 만들고 줄 수 상한이 없어, 계정이 약 50개를 넘으면 뒤가 잘린다. 출처 목록은 `[REF-nn]`이 맨 끝이라 소명 출처부터 잘리고, 마지막 줄이 깨진 채 남는다
+- 대상: `ai-data/analysis/qna/service.py`(`_render_answer`, `_join_answer`, `_trim_tail`, `_data_block`, `_cut_at_line`)
+- 목적: 답이 길어도 AX에서 잘리지 않게 분석 쪽에서 먼저 줄이고, 소명 출처(REF)와 마지막 줄을 지킨다
+- 원래 의도한 결과: 상한 안의 답은 그대로 두고, 넘으면 DATA 앞 10줄 + `[DATA-11] 외 원장 수치 M건`, 그래도 넘으면 본문 뒤 줄을 `외 수치 K건은 답 길이 제한으로 생략` 한 줄로 줄인다. REF 줄은 끝까지 남긴다
+- 해결방법 제안: ① `[DATA]` 줄 수 상한만 둔다 ② 전체 답 길이를 보고 DATA → 본문 → DATA → REF 순으로 줄인다. fallback은 본문 줄이 DATA 줄보다 많고 길어 ①만으로는 잘림이 남으므로 ②를 택한다(Infra·AI/Data 구두 합의)
+- 실제 해결방법: `REPLY_CHAR_BUDGET = 7,500`(8,000에서 "※ 점검" 문구 여유)과 `DATA_LINES_WHEN_LONG = 10`을 두고 ②를 구현했다. 안내 줄도 `[DATA-nn]`·`[REF-nn]` 꼴이라 FE 각주 파서가 출처로 읽는다. 마지막으로 요약만으로 넘치면 줄 단위로 끊는다. 줄 형식과 상한 안 답은 바뀌지 않는다
+- 검증 결과: 시험 4건(긴 fallback은 상한 안·REF 3줄 모두 맨 끝, DATA만 길면 본문 유지, 상한 안이면 줄이지 않음, 요약만 넘치면 줄 단위로 끊음) 중 3건을 수정 전 코드에서 실패 확인 후 통과(상한 안 시험은 회귀 방지용). 본문 360줄·DATA 120줄·REF 3줄 답을 `origin/frontend` `footnotes.ts` 로직으로 읽어 현재 FE는 REF 3건, DATA 표기를 더한 FE는 DATA 11건·REF 3건을 읽음을 확인했다. 분석 `tests` 1,826 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 길이 상한 안내 줄 형식이 FE 파서 합의와 다름
+- 관련 ID: CELL-191, #715 FE·담당 A 리뷰
+- 발생 현상: `f6d1bda`는 생략 안내 줄을 `[DATA-11] 외 원장 수치 M건`·`[REF-nn] 외 소명 출처 M건`으로 냈다. FE는 누를 출처가 없는 안내를 칩이 아닌 글자로 보이려고 `[DATA] 외 M건` 고정 형식을 요청했고, REF 안내 줄은 본문에 남은 같은 번호 `[REF-nn]` 표기를 엉뚱한 안내 줄에 연결할 수 있었다
+- 대상: `ai-data/analysis/qna/service.py`(`_data_block`, `_render_answer`, `_cut_at_line`)
+- 목적: 생략 안내를 FE 합의 형식으로 내고, 본문의 `[REF-nn]` 표기가 항상 출처 목록에 있게 한다
+- 원래 의도한 결과: DATA 생략은 남긴 마지막 `[DATA-nn]` 바로 다음 `[DATA] 외 M건` 한 줄, REF 줄은 줄이지 않음, "출처" 제목과 줄 구성은 그대로
+- 해결방법 제안: REF 대신 요약을 줄 단위로 줄인다. 출처 줄만으로 상한을 넘는 극단 경우에만 전체를 줄 단위로 끊는다
+- 실제 해결방법: 제안대로 바꿨다. 상한은 `REPLY_CHAR_BUDGET = 7,500`을 유지한다(AX가 답 뒤에 "※ 점검" 문구를 붙인 뒤 8,000자에서 자르므로)
+- 검증 결과: 바뀐 시험 3건(긴 fallback의 `[DATA] 외 110건` 위치·REF 3줄 유지, DATA만 길 때 `[DATA] 외 290건`, 요약만 넘칠 때 REF 줄 유지)을 수정 전 코드에서 실패 확인 후 통과. 긴 답(7,491자)을 `origin/frontend` `footnotes.ts` 로직으로 읽어 REF 3건 유지 확인. 분석 `tests` 1,826 passed, 2 failed(`test_annual_insights` 2건, `starlette` 미설치, 무관). 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 연간 인사이트(F8)가 실제 BE 데이터에서 승인 소명을 하나도 읽지 못함
+- 관련 ID: CELL-191, F8 `annual_plan/`
+- 발생 현상: F8은 승인 당시 소명 판본만 쓰려고 `/versions/{id}/review-history`에서 마지막 승인(APPROVE) 사건에 붙은 판본을 찾는다. BE는 판본 기록(`review_reasons`)을 검토 요청(SUBMIT) 때만 저장해(`ReviewRequestService`) 승인 사건에 붙은 판본은 항상 0건이고, F8 진단(`analysis`)에 소명이 하나도 들어가지 않는다. 시험의 가짜 데이터는 승인 사건에 판본이 붙은 형태라 드러나지 않았다
+- 대상: `ai-data/analysis/annual_plan/insights.py`(`_approval_revisions`), `tests/test_annual_insights.py`
+- 목적: 실제 BE 검토 이력에서 승인된 소명 판본을 읽는다
+- 원래 의도한 결과: 승인된 버전마다 승인 당시 판본의 소명이 F8에 들어간다
+- 해결방법 제안: ① BE가 승인 때도 판본을 저장 ② F8이 마지막 승인 바로 전 검토 요청의 판본을 읽음. 승인은 직전 요청 판본을 승인하는 것이고 분석 폴더 안에서 끝나므로 ②를 택한다
+- 실제 해결방법: `_approval_revisions`가 마지막 APPROVE 이전의 마지막 SUBMIT 사건 판본을 읽게 바꿨다(BE 이력은 id 오름차순, `ReviewHistoryService`). 시험 가짜 데이터를 판본이 SUBMIT에만 붙는 실제 BE 모양으로 고쳤다
+- 검증 결과: `test_annual_insights.py` 수정 전 코드 6 failed → 수정 후 13 passed, 2 failed(`starlette` 미설치, 무관). 분석 `tests` 1,860 passed, 3 failed(`starlette` 2건, `test_eval_model_compare` 1건은 확인 세트 결과가 이미 있어 1회 실행 차단, 모두 이번 변경과 무관). 캠퍼스 실데이터로는 실행하지 않았다. 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 월간 변동 원인에서 같은 사건의 소명이 부서별로 흩어져 공통 원인으로 묶이지 않음
+- 관련 ID: CELL-227, 월간 변동 원인 `/monthly-causes`(`reason_tagger_cluster.py`)
+- 발생 현상: 시연 데이터(2026-10) 소명 13건을 실제 LLM으로 2회 돌렸을 때 13건이 모두 단독 원인(LOCAL_ISSUE)으로 나왔다. 이동통신 2건과 마케팅 1건이 모두 "신규 단말 출시 경쟁"을 적었지만 LLM이 원인구(`normalized_cause`)를 계정 단위 결과("5G 고가 요금제 가입자 증가", "기기변경 고객 지원금 확대", "대리점 유통망 장려금 추가 집행")로만 뽑았고, 군집은 원인구만 임베딩하므로 서로 멀어졌다
+- 대상: `ai-data/analysis/reason_tagger_cluster.py` 월간 입구 태깅 프롬프트
+- 목적: 소명에 적힌 상위 사업 사건이 원인구에 남게 해 부서를 가로지르는 공통 원인을 묶는다
+- 원래 의도한 결과: 서로 다른 계정·부서의 소명이라도 같은 사건이면 ENTERPRISE_COMMON 한 묶음이 된다
+- 해결방법 제안: ① 시연 소명 문장을 사건이 직접 원인이 되도록 고침 ② 월간 입구 프롬프트에 상위 사건 지시 추가 ③ 해시태그로 묶음. ③은 이연처럼 성격 태그만 같은 다른 사건(`#집행이연` 3건)을 한데 묶어 버려 뺐다. 소명 원문의 표현 차이를 살리려고 ②를 택했다
+- 실제 해결방법: 월간 입구에서만 쓰는 프롬프트 끝에 "여러 계정·부서에 걸친 상위 사업 사건이 명시돼 있으면 `normalized_cause`·`short_title`을 그 사건으로 시작하고, 해시태그는 원인 근거로 쓰지 않는다"를 호출 때 붙인다(`_titled_prompt`). P1 사전등록 프롬프트(`TAGGING_SYSTEM_PROMPT`)와 모델 비교 해시 대상 상수(`TITLED_TAGGING_SYSTEM_PROMPT`)는 그대로다. 환경변수 `CELLSURE_MONTHLY_CAUSE_EVENT_HINT=off`면 원래 프롬프트로 돌아간다(재빌드 없이 재시작만). 모델 비교 평가(`eval_model_compare.run_model`)는 기록하는 `prompt_sha256`과 같은 프롬프트를 쓰도록 `event_hint=False`로 지시를 끈다(담당 A 리뷰 반영)
+- 검증 결과: 지시 부착·`off` 해제·P1 경로 미포함 시험 2건, 모델 비교 평가가 기록 해시의 프롬프트를 쓰는 시험 1건(수정 전 실패 확인) 추가. 분석 `tests` 1,863 passed, 3 failed(`test_annual_insights` 2건 `starlette` 미설치, `test_eval_model_compare` 1건 확인 세트 1회 실행 고정, 모두 무관). 실제 LLM 군집 결과는 아직 확인하지 않았다(시연 데이터로 3~5회 실행 확인 필요)

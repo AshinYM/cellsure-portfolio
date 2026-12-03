@@ -3,23 +3,40 @@ import { formatAmount, formatDelta } from '../../domain/format'
 
 export const amount = (value: number | null) => formatAmount(value?.toString())
 export const delta = (value: number) => formatDelta(String(value))
+const thousandFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 })
+/** 천원 표시. 천 단위 콤마, 원 단위까지. signed면 +/− 부호를 붙인다. */
+export function thousands(value: number, signed = true): string {
+  const text = thousandFormat.format(Math.abs(value))
+  if (text === '0') return text
+  return (value < 0 ? '−' : signed ? '+' : '') + text
+}
 export const amountTone = (value: number) => value < 0 ? 'insights-loss' : value > 0 ? 'insights-gain' : ''
 
-export function Unit() {
-  return <span className="insights-unit">단위: 천원</span>
+export function Unit({ label = '천원' }: { label?: string }) {
+  return <span className="insights-unit">단위: {label}</span>
+}
+
+export function ImpactBar({ impact, maximum }: { impact: number; maximum: number }) {
+  const width = `${maximum ? Math.abs(impact) / maximum * 100 : 0}%`
+  return (
+    <div className="monthly-impact" aria-hidden="true">
+      <div className={impact < 0 ? 'neg' : 'pos'} style={{ width }} />
+    </div>
+  )
 }
 
 export function Panel({ title, subtitle, unit, children }: {
   title: string
-  subtitle?: string
-  unit?: boolean
+  subtitle?: ReactNode
+  /** true면 천원, 문자열이면 그 단위를 표시한다. */
+  unit?: boolean | string
   children: ReactNode
 }) {
   return (
     <section className="insights-card" aria-label={title}>
       <header className="insights-card-head">
         <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
-        {unit && <Unit />}
+        {unit && <Unit label={typeof unit === 'string' ? unit : undefined} />}
       </header>
       {children}
     </section>

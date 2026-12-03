@@ -211,6 +211,20 @@ class TaggingResult(BaseModel):
         return self
 
 
+class ClusterLink(BaseModel):
+    """원인 묶음 → 조직·계정 연결 1건. profit_impact는 이익 영향(매출=실적−계획, 비용=계획−실적, 천원)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    org_id: NonEmpty
+    org_name: NonEmpty
+    account_code: NonEmpty
+    sheet_type: SheetType
+    year_month: YearMonth
+    profit_impact: StrictInt
+    doc_ids: tuple[NonEmpty, ...] = Field(min_length=1)
+
+
 class ClusterGroup(BaseModel):
     """임베딩 클러스터링 + 조직 확산 게이트 결과 1그룹."""
 
@@ -228,9 +242,16 @@ class ClusterGroup(BaseModel):
     cell_keys: tuple[CellKey, ...]
     total_abs_gap: StrictInt
     max_org_gap_share: Decimal
+    profit_impact: StrictInt = 0
+    links: tuple[ClusterLink, ...] = ()
 
     @model_validator(mode="after")
     def _check_cluster_bounds(self) -> "ClusterGroup":
+        if self.links and self.profit_impact != sum(link.profit_impact for link in self.links):
+            raise ValueError("profit_impact는 links의 이익 영향 합계와 같아야 합니다")
+        link_cells = [(link.org_id, link.account_code, link.year_month) for link in self.links]
+        if len(set(link_cells)) != len(link_cells):
+            raise ValueError("links에 같은 조직·계정·월 칸이 중복되었습니다")
         if self.total_abs_gap < 0:
             raise ValueError("total_abs_gap은 0 이상이어야 합니다")
         if not (Decimal("0") <= self.max_org_gap_share <= Decimal("1")):

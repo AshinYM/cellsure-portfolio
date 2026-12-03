@@ -11,8 +11,8 @@ export const VALUE_TYPE = { PLAN: 'PLAN', ACTUAL: 'ACTUAL', ESTIMATE: 'ESTIMATE'
 export const WORKFLOW_SCOPE = { FULL: 'FULL_REVIEW', PARSE_ONLY: 'PARSE_ONLY' } as const
 export const CYCLE_STATUS = { OPEN: 'OPEN', CLOSED: 'CLOSED' } as const
 export const RESPONSIBILITY = { PRIMARY: 'PRIMARY', BACKUP: 'BACKUP' } as const
-/** BE NotificationKind. 반려 알림은 REJECTED 하나다. */
-export const NOTIFICATION_KIND = { PING: 'PING', REMINDER: 'REMINDER', REJECTED: 'REJECTED' } as const
+/** BE NotificationKind. 반려 알림은 REJECTED, Agent 제안은 AGENT_PROPOSAL이다. */
+export const NOTIFICATION_KIND = { PING: 'PING', REMINDER: 'REMINDER', REJECTED: 'REJECTED', AGENT_PROPOSAL: 'AGENT_PROPOSAL' } as const
 
 export type StatusTone = 'approved' | 'pending' | 'rejected' | 'muted'
 
@@ -49,11 +49,12 @@ const LABELS: Record<string, string> = {
   PING: 'Ping',
   REMINDER: '리마인드',
   [NOTIFICATION_KIND.REJECTED]: '반려 알림',
+  [NOTIFICATION_KIND.AGENT_PROPOSAL]: 'Agent 제안',
   SENT: '발송',
   FAILED: '발송 실패',
   PENDING: '발송 예정',
   SENDING: '발송 중',
-  // BE ParseWarningCode 15종(parse_issue_issue_type). 화면에는 어디가 문제인지 분류만 적고 문구는 detail.message에 맡긴다.
+  // BE ParseWarningCode 16종(parse_issue_issue_type). 화면에는 어디가 문제인지 분류만 적고 문구는 detail.message에 맡긴다.
   SHEET_MISSING: '파일',
   HEADER_UNREADABLE: '칸',
   OUTSIDE_INPUT_CELL: '칸',
@@ -69,6 +70,7 @@ const LABELS: Record<string, string> = {
   ORGANIZATION_NOT_FOUND: '조직',
   DUPLICATE_ROW_KEY: '줄',
   CONFIRMED_VALUE_CHANGED: '변동',
+  SCALE_OUTLIER: '값',
   read_accuracy: '판독 정확도',
   negative_conversion_accuracy: '음수 변환 정확도',
   blank_to_zero_accuracy: '공란 변환 정확도',

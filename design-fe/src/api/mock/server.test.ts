@@ -137,7 +137,7 @@ test('갭 분석은 회차 제출 대상에 연결된 버전만 보이고 다른
   server.db.cycles = [...server.db.cycles, otherCycle]
   server.db.targets = [...server.db.targets, { cycle_target_id: 'target-led-a-12', collection_cycle_id: otherCycle.collection_cycle_id, ledger_id: 'led-a', cycle_target_requested_at: '2026-12-01T08:30:00Z' }]
   as('u-a1')
-  await api.upload(uploadForm('led-a', xlsx(), 'target-led-a-12'))
+  addVersion(server.db, { ...specsOf(server.db, versionOf('led-a', 3).document_version_id), ledgerId: 'led-a', cycleTargetId: 'target-led-a-12', uploaderId: 'u-a1', comment: '', fileName: '합성.xlsx', createdAt: '2026-12-01T09:00:00+09:00' })
 
   as('u-p1')
   const view = await api.gapAnalysis({ collection_cycle_id: CYCLE_ID })
@@ -150,7 +150,7 @@ test('소명 목록도 회차 제출 대상에 연결된 버전의 소명만 보
   server.db.cycles = [...server.db.cycles, otherCycle]
   server.db.targets = [...server.db.targets, { cycle_target_id: 'target-led-a-12', collection_cycle_id: otherCycle.collection_cycle_id, ledger_id: 'led-a', cycle_target_requested_at: '2026-12-01T08:30:00Z' }]
   as('u-a1')
-  const { version } = await api.upload(uploadForm('led-a', xlsx(), 'target-led-a-12'))
+  const { version } = addVersion(server.db, { ...specsOf(server.db, versionOf('led-a', 3).document_version_id), ledgerId: 'led-a', cycleTargetId: 'target-led-a-12', uploaderId: 'u-a1', comment: '', fileName: '합성.xlsx', createdAt: '2026-12-01T09:00:00+09:00' })
   const { gaps } = await api.gaps(version.document_version_id)
   await api.saveReason(version.document_version_id, { reason_revision_content: '다음 회차 근거', gap_cell_ids: exceedingGaps(gaps).map((g) => g.gap_cell_id) })
 

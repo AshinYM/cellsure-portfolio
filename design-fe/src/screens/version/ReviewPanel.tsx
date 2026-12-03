@@ -3,7 +3,7 @@ import { api } from '../../api/endpoints'
 import type { ReasonView } from '../../api/schema'
 import { useSession } from '../../app/session'
 import { Icon } from '../../components/Icon'
-import { Dialog, Field, useAction, useToast } from '../../components/ui'
+import { Dialog, Field, TermTooltip, useAction, useToast } from '../../components/ui'
 import { label, WORKFLOW } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
 import { splitRevisions, type GapEntry } from '../../domain/marks'
@@ -152,7 +152,7 @@ function DecideButtons({ isOwnUpload, onDecide }: { isOwnUpload: boolean; onDeci
 
 /** 검토·승인(UI-11)의 오른쪽. 승인·반려·철회는 파일 전체 단위다. */
 export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHighlight, reload }: Props) {
-  const { identity, orgName } = useSession()
+  const { identity, orgName, reload: reloadSession } = useSession()
   const { recognition, lineage, reasons } = data
   const version = recognition.version
   const [decision, setDecision] = useState<Decision | null>(null)
@@ -160,23 +160,26 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
   const isOwnUpload = version.app_user_id === identity.user.app_user_id
   const stage = stageOf(data)
   const selectedReason = reasons.find((r) => r.reason.gap_reason_id === highlightedReasonId)
-  const finish = () => {
+  const finish = (done: Decision) => {
     setDecision(null)
     reload()
+    if (done === 'revoke') reloadSession()
   }
+  const explainedCount = entries.filter((e) => e.reasonIds.length > 0).length
+  const turnText = stage === REVIEW_STAGE.IN_QUEUE
+    ? '검토 요청 완료 · 경영기획 차례'
+    : stage === REVIEW_STAGE.REASON_PENDING
+      ? '검토 요청 전 · 조직 차례'
+      : stage === REVIEW_STAGE.GAPS_NOT_READY
+        ? '갭 계산 대기'
+        : null
   return (
     <>
-      <section className="section">
-        <h2>소명<small>누르면 연결된 셀이 강조됩니다</small></h2>
-        <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
-        {selectedReason && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} editable={stage === REVIEW_STAGE.IN_QUEUE} blocked={isOwnUpload ? OWN_UPLOAD_PLANNING_TEXT : null} /></div>}
-      </section>
-      <section className="section">
-        <h2>갭 셀</h2>
-        <GapList entries={entries} onPick={(entry) => onJump(entry.sheetId, entry.address)} />
-      </section>
-      <section className="section">
-        <h2>판단<small>파일 전체 단위</small></h2>
+      <section className="section inspector-sticky" aria-label="판단">
+        <div className="sticky-head">
+          <h2>판단<small>파일 전체 단위</small></h2>
+          {turnText && <span className={stage === REVIEW_STAGE.IN_QUEUE ? 'sticky-status ok' : 'sticky-status warn'}>조직 소명 {explainedCount}/{entries.length} · {turnText}</span>}
+        </div>
         {/* 승인·반려는 검토 큐에 있는 버전만 한다. 소명 전이면 서버도 409로 거부한다. */}
         {stage === REVIEW_STAGE.GAPS_NOT_READY && <p className="muted">{GAPS_NOT_READY_TEXT}</p>}
         {stage === REVIEW_STAGE.REASON_PENDING && <p className="muted">{REASON_PENDING_LABEL}입니다. 조직이 기준 초과 갭에 소명을 모두 붙여 검토를 요청하면 승인·반려할 수 있습니다.</p>}
@@ -186,10 +189,21 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
         {status === WORKFLOW.SUPERSEDED && <p className="muted">대체된 버전이라 판단할 수 없습니다.</p>}
       </section>
       <section className="section">
-        <h2>이 원장의 판단 이력</h2>
-        <History data={data} />
+        <h2>소명 <TermTooltip term="소명" /><small>누르면 연결된 셀이 강조됩니다</small></h2>
+        <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
+        {selectedReason && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} editable={stage === REVIEW_STAGE.IN_QUEUE} blocked={isOwnUpload ? OWN_UPLOAD_PLANNING_TEXT : null} /></div>}
       </section>
-      {decision && <DecisionDialog key={decision} decision={decision} data={data} organization={orgName(lineage.ledger.organization_id)} onClose={() => setDecision(null)} onDone={finish} />}
+      <section className="section">
+        <h2>갭 셀 <TermTooltip term="갭" /><small>누르면 격자에서 그 칸으로 갑니다</small></h2>
+        <GapList filterable entries={entries} onPick={(entry) => onJump(entry.sheetId, entry.address)} />
+      </section>
+      <section className="section">
+        <details className="history-details">
+          <summary>이 원장의 판단 이력</summary>
+          <div style={{ marginTop: 10 }}><History data={data} /></div>
+        </details>
+      </section>
+      {decision && <DecisionDialog key={decision} decision={decision} data={data} organization={orgName(lineage.ledger.organization_id)} onClose={() => setDecision(null)} onDone={() => finish(decision)} />}
     </>
   )
 }

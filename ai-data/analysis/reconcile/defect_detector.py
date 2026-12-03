@@ -180,7 +180,7 @@ def detect_logic_defects_detail(
         return None
 
     user_prompt = _build_user_prompt(scanned, account_name)
-    target_model = model or DEFAULT_DEFECT_MODEL
+    target_model = model or getattr(llm_client, "llm_model", None) or DEFAULT_DEFECT_MODEL
     return llm_client.call_structured(
         user_prompt,
         DefectJudgment,

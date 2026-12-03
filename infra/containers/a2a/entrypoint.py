@@ -23,7 +23,12 @@ SERVICES = {
     'run-worker': ('cellsure_ax.agent_runs', []),
     # One-shot (Kubernetes Job): builds var/pseudonym_terms.json, which the gateway needs before it starts.
     'pseudonym-build': ('cellsure_ax.pseudonym', None),
+    # CELL-227 analysis server (8088, /explanation-audits and /monthly-causes). A flat module in ai-data/analysis.
+    'explanation-audit': ('explanation_audit_service', []),
 }
+# Services whose module lives in ai-data/analysis (flat imports) and that also import cellsure_ax from /app.
+ANALYSIS_SERVICES = {'explanation-audit'}
+APP_ROOT = '/app'
 # Services that idle (healthy, doing nothing) until the named setting is "true", e.g. while the IdP is undecided.
 OPTIONAL = {'mcp-intranet': 'AX_MCP_INTRANET_ENABLED'}
 LOOPBACK_NO_PROXY = ('127.0.0.1', 'localhost', '::1')
@@ -66,7 +71,17 @@ def build_command(service, env):
     module, args = SERVICES[service]
     if args is None:
         args = (intranet_args if service == 'mcp-intranet' else pseudonym_args)(env)
-    return ['-m', module, *args], {**env, **network_env(env)}
+    return ['-m', module, *args], {**env, **network_env(env), **analysis_env(service, env)}
+
+
+def analysis_env(service, env):
+    """Put ai-data/analysis (AX_ANALYSIS_PATH, set by the image) and /app (cellsure_ax) on the import path."""
+    if service not in ANALYSIS_SERVICES:
+        return {}
+    path = env.get('AX_ANALYSIS_PATH')
+    if not path:
+        raise SystemExit(f'{service} requires AX_ANALYSIS_PATH (the image sets /app/analysis).')
+    return {'PYTHONPATH': f'{path}:{APP_ROOT}'}
 
 
 def idle():

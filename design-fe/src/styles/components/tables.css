@@ -1,0 +1,51 @@
+/* 표: 얇은 선 한 겹. 줄 높이 40px로 한 화면에 많이 보이게 한다 */
+.table-wrap { overflow: auto; border: var(--border-width) solid var(--color-border); border-radius: var(--cellsure-radius-panel); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
+table.data { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--cellsure-font-size-base); }
+table.data th, table.data td { padding: var(--spacing-1) var(--spacing-3); height: 40px; border-bottom: var(--border-width) solid var(--color-border); text-align: left; vertical-align: middle; white-space: nowrap; }
+table.data thead th { position: sticky; top: 0; z-index: 1; height: var(--size-element-md); background: var(--cellsure-color-background-subtle); color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); letter-spacing: 0.01em; }
+table.data tbody tr:last-child > * { border-bottom: 0; }
+table.data tbody tr:hover > * { background: var(--cellsure-color-background-subtle); }
+table.data td.strong, table.data th[scope='row'] { font-weight: var(--cellsure-font-weight-emphasis); color: var(--color-text-primary); }
+table.data td.wrap { white-space: normal; min-width: 200px; }
+table.data .num { text-align: right; }
+table.data a:not(.btn) { display: inline-block; padding-block: 4px; line-height: 1.3; }
+table.data th.sort-col { padding: 0; }
+.sort-btn { display: inline-flex; align-items: center; gap: var(--spacing-1); width: 100%; height: var(--size-element-md); padding: 0 var(--spacing-3); border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+.sort-btn.right { justify-content: flex-end; }
+.sort-btn:hover { color: var(--color-text-primary); }
+.sort-btn svg { flex: none; opacity: 0.65; }
+th[aria-sort='ascending'] .sort-btn, th[aria-sort='descending'] .sort-btn { color: var(--color-text-primary); }
+th[aria-sort='ascending'] .sort-btn svg, th[aria-sort='descending'] .sort-btn svg { opacity: 1; color: var(--color-text-accent); }
+table.data .btn { min-height: var(--size-element-sm); padding: 0 var(--spacing-2); font-size: var(--cellsure-font-size-sm); }
+table.data .row-actions { flex-wrap: nowrap; }
+table.data small { display: block; font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-normal); color: var(--color-text-secondary); }
+/* 합계 줄은 표가 길어져도 아래에 붙어 있다. */
+.table-wrap.tall { max-height: 62dvh; }
+table.data tfoot { position: sticky; bottom: 0; z-index: 1; }
+table.data tfoot th, table.data tfoot td { background: var(--color-background-card); }
+table.data tfoot tr:last-child > * { border-bottom: 0; }
+table.data tr.total > * { background: var(--cellsure-color-background-subtle); font-weight: var(--cellsure-font-weight-emphasis); border-top: var(--border-width) solid var(--color-border-emphasized); }
+table.data tr.grand > * { background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); font-weight: 750; font-size: var(--cellsure-font-size-lg); height: 46px; }
+table.data tr.note > td { height: auto; padding: var(--spacing-2) var(--spacing-3) var(--spacing-2); white-space: normal; background: var(--cellsure-color-background-gap); color: var(--cellsure-color-text-gap); font-size: var(--cellsure-font-size-sm); }
+table.data tr.note:hover > td { background: var(--cellsure-color-background-gap); }
+table.data tr.attention > :first-child { box-shadow: inset 3px 0 0 var(--color-accent); }
+table.data td.cell-btn, table.data th.cell-btn { padding: 0; }
+table.data th.cell-btn button { width: 100%; min-height: 39px; padding: 0 var(--spacing-3); border: 0; background: transparent; text-align: left; font-weight: var(--cellsure-font-weight-emphasis); cursor: pointer; }
+table.data th.cell-btn button:hover { color: var(--color-text-accent); }
+/* 고른 줄: 바탕색과 왼쪽 굵은 선으로 어느 줄의 상세인지 잇는다 */
+table.data tr.picked > * { background: var(--color-accent-muted); }
+table.data tr.picked:hover > * { background: var(--color-accent-muted); }
+table.data tr.picked > :first-child { box-shadow: inset 3px 0 0 var(--color-accent); }
+table.data td.cell-btn button { width: 100%; height: 39px; padding: 0 var(--spacing-3); border: 0; background: transparent; text-align: right; font-variant-numeric: tabular-nums; cursor: pointer; }
+table.data td.cell-btn button:hover, table.data td.cell-btn button[aria-pressed='true'] { background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); font-weight: var(--cellsure-font-weight-emphasis); }
+/* 작은 체크박스도 칸 전체를 눌러 고를 수 있게 한다. */
+table.data td.cell-check { padding: 0; }
+table.data td.cell-check label { display: grid; place-items: center start; min-width: 44px; height: 39px; padding: 0 var(--spacing-3); cursor: pointer; }
+table.data td.cell-check input { margin: 0; }
+.delta-up { color: var(--cellsure-color-text-gap); font-weight: var(--font-weight-semibold); }
+.delta-down { color: var(--color-text-accent); font-weight: var(--font-weight-semibold); }
+.delta-good { color: var(--color-text-accent); font-weight: var(--font-weight-semibold); }
+.delta-bad { color: var(--cellsure-color-text-gap); font-weight: var(--font-weight-semibold); }
+.delta-neutral { color: var(--color-text-primary); font-weight: var(--font-weight-semibold); }
+.tag.ok { background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); }
+.tag.warn { background: var(--cellsure-color-background-gap); color: var(--cellsure-color-text-gap); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cellsure-color-gap) 40%, transparent); }

@@ -165,6 +165,14 @@ class Session:
         body["messages"] = [self._message(m, self.mask) for m in body.get("messages", [])]
         return body
 
+    # ---- Embeddings 요청 ---------------------------------------------------
+    def mask_embeddings_request(self, body):
+        """input(문자열 또는 문자열 목록)만 가린다. 응답은 숫자 벡터라 되돌릴 것이 없다."""
+        body = copy.deepcopy(body)
+        value = body.get("input")
+        body["input"] = [self.mask(v) for v in value] if isinstance(value, list) else self.mask(value)
+        return body
+
     def unmask_response(self, response):
         response = copy.deepcopy(response)
         for choice in response.get("choices") or []:

@@ -1,4 +1,5 @@
 import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
 import mascot from '../assets/mascot-mark.png'
@@ -6,11 +7,11 @@ import { navItemOf } from '../app/nav'
 import { Icon } from './Icon'
 import type { AsyncState } from '../app/hooks'
 import { workflowView } from '../domain/codes'
-import { deltaTone, formatDelta } from '../domain/format'
+import { accountPolarity, deltaSentiment, formatDelta, type DeltaPolarity } from '../domain/format'
 
 interface PageProps {
   title: string
-  /** 화면 목적을 설명할 필요가 있을 때 한 문장으로 적는다 */
+  /** 기존 호출 호환용. 화면 설명은 머리글에 표시하지 않는다. */
   purpose?: ReactNode
   /** 지금 보고 있는 대상(회차, 원장, 버전 상태 등) */
   context?: ReactNode
@@ -20,29 +21,39 @@ interface PageProps {
   children: ReactNode
 }
 
+/** 공통 틀이 상단 띠에 마련한 제목 자리. 있으면 화면 아이콘·제목을 그 자리에 그린다(12/3 디자인 개편). */
+export const PageTitleSlot = createContext<HTMLElement | null>(null)
+
 // 처음 열 때는 포커스를 옮기지 않고, 화면을 옮겨 다닐 때만 제목으로 옮긴다.
 let hasNavigated = false
 
-/** 화면 틀. 머리글은 제목 → 목적 → 맥락 순으로 크기와 색이 내려간다(어느 묶음의 화면인지는 상단 바가 보인다). 화면이 바뀌면 제목으로 포커스를 옮겨 낭독기가 새 화면을 읽게 한다. */
-export function Page({ title, purpose, context, actions, fill, children }: PageProps) {
+/** 머리글은 아이콘·메뉴 이름만, 업무 맥락과 작업은 본문에 둔다. */
+export function Page({ title, context, actions, fill, children }: PageProps) {
   const heading = useRef<HTMLHeadingElement>(null)
-  const icon = navItemOf(useLocation().pathname)?.icon
+  const { pathname } = useLocation()
+  const nav = navItemOf(pathname)
+  const name = pathname === nav?.to ? nav.name : title
+  const titleSlot = useContext(PageTitleSlot)
   useEffect(() => {
-    document.title = `${title} · CellSure`
+    document.title = `${name} · CellSure`
     if (hasNavigated) heading.current?.focus({ preventScroll: true })
     hasNavigated = true
-  }, [title])
+  }, [name])
+  const head = (
+    <div className="page-head">
+      {nav && <span className="page-icon"><Icon name={nav.icon} size={20} /></span>}
+      <div className="page-head-body">
+        <h1 ref={heading} tabIndex={-1}>{name}</h1>
+      </div>
+    </div>
+  )
   return (
     <div className={fill ? 'main fill' : 'main'}>
-      <div className="page-head">
-        {icon && <span className="page-icon"><Icon name={icon} size={20} /></span>}
-        <div>
-          <h1 ref={heading} tabIndex={-1}>{title}</h1>
-          {purpose && <p className="purpose">{purpose}</p>}
-          {context && <p className="context">{context}</p>}
-        </div>
+      {titleSlot ? createPortal(head, titleSlot) : head}
+      {(context || actions) && <div className="page-toolbar">
+        {context && <p className="context">{context}</p>}
         {actions && <div className="actions">{actions}</div>}
-      </div>
+      </div>}
       {children}
     </div>
   )
@@ -53,21 +64,172 @@ export function Status({ status, hasVersion = true }: { status: string | null | 
   return <span className="status" data-tone={view.tone}>{view.label}</span>
 }
 
-export function Delta({ value }: { value: string | null | undefined }) {
-  return <span className={`delta-${deltaTone(value)}`}>{formatDelta(value)}</span>
+/** 재무 증감. 계정 성격(수익↑ 좋음, 비용↑ 나쁨)이나 계정명을 주면 의미색을, 미지정이면 중립색을 쓴다(C-07). */
+export function Delta({ value, polarity, account }: { value: string | null | undefined; polarity?: DeltaPolarity; account?: string | null }) {
+  const resolved = polarity ?? (account ? accountPolarity(account) : 'neutral')
+  const sentiment = deltaSentiment(value, resolved)
+  return <span className={`delta-${sentiment}`}>{formatDelta(value)}</span>
 }
 
 export function Banner({ tone = 'warn', children }: { tone?: 'warn' | 'info'; children: ReactNode }) {
-  return <div className={tone === 'info' ? 'banner info' : 'banner'} role={tone === 'warn' ? 'alert' : 'note'}>{children}</div>
+  return (
+    <div className={tone === 'info' ? 'banner info' : 'banner'} role={tone === 'warn' ? 'alert' : 'note'}>
+      {tone === 'warn' && <span className="banner-icon"><Icon name="alert" size={16} /></span>}
+      <div className="banner-body">{children}</div>
+    </div>
+  )
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+interface EmptyProps {
+  title: string
+  /** 왜 비어 있는지 한 문장으로 설명한다 */
+  description?: ReactNode
+  /** 다음 행동(버튼 또는 링크) */
+  action?: ReactNode
+  /** 패널 안 등 좁은 영역에 쓸 때 여백을 줄인다 */
+  compact?: boolean
+  children?: ReactNode
+}
+
+/** 빈 상태 공용 패턴(DS-07): 원인 설명과 다음 행동 CTA를 일관된 구조로 제공한다. */
+export function Empty({ title, description, action, compact, children }: EmptyProps) {
   return (
-    <div className="state">
+    <div className={compact ? 'state compact' : 'state'}>
       <img src={mascot} alt="" width="72" height="47" />
       <h2>{title}</h2>
+      {description && <p className="state-desc">{description}</p>}
       {children}
+      {action && <div className="state-action">{action}</div>}
     </div>
+  )
+}
+
+/** CellSure 핵심 업무 용어 설명 사전. 툴팁과 사용 안내에서 같은 정의를 쓴다. */
+export const TERM_DEFINITIONS = {
+  갭: '설정한 기준을 넘게 달라진 칸입니다. 연초 계획과 견주면 계획 대비 갭, 직전 승인본과 견주면 추정 변경 갭입니다.',
+  소명: '조직 담당자가 기준 초과 갭 칸을 묶어 적는 변동 이유입니다. 경영기획은 원문을 보존하고 정리본을 따로 남깁니다.',
+  Ping: '소명이 늦을 때 경영기획이 조직 책임 정·부에게 보내는 소명 요청 알림입니다.',
+  원장: '조직 + 양식 + 경영계획 연도로 정해지는 한 묶음입니다. 회신 파일은 이 원장에 버전으로 쌓입니다.',
+  계보: '한 원장에 올라온 버전들이 어떤 직전 버전과 비교 기준에서 이어졌는지 보여 주는 이력입니다.',
+  '기준 버전': '가장 최근에 승인되어 전사 집계와 다음 업로드 비교의 기준이 되는 확정 버전입니다.',
+  Contingency: '조직 추정과 별도로 경영기획이 관리하는 전사 조정 금액입니다. 승인 절차 없이 전사 집계에 바로 반영됩니다.',
+} as const
+
+export type TermKey = keyof typeof TERM_DEFINITIONS
+
+interface TermTooltipProps {
+  term: TermKey | (string & {})
+  /** 사전 정의 대신 화면 맥락에 맞는 설명을 쓸 때 지정한다 */
+  description?: string
+  /** 트리거 옆에 용어 글자를 함께 표시할지 */
+  showLabel?: boolean
+}
+
+/** 업무 용어 설명 툴팁. 마우스 호버·포커스·클릭으로 열고 Escape나 바깥 클릭으로 닫는다. */
+export function TermTooltip({ term, description, showLabel = false }: TermTooltipProps) {
+  const [open, setOpen] = useState(false)
+  const tipId = useId()
+  const wrapRef = useRef<HTMLSpanElement>(null)
+  const text = description ?? TERM_DEFINITIONS[term as TermKey] ?? ''
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [open])
+
+  if (!text) return showLabel ? <span>{term}</span> : null
+
+  return (
+    <span
+      ref={wrapRef}
+      className="term-tip"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      {showLabel && <span className="term-label">{term}</span>}
+      <button
+        type="button"
+        className="term-trigger"
+        aria-label={`${term} 설명 보기`}
+        aria-expanded={open}
+        aria-describedby={open ? tipId : undefined}
+        onClick={() => setOpen(true)}
+        onFocus={() => setOpen(true)}
+        onBlur={(event) => { if (!wrapRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false) }}
+        onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}
+      >
+        <Icon name="help" size={14} />
+      </button>
+      {open && (
+        <span id={tipId} role="tooltip" className="term-bubble">
+          <b>{term}</b>
+          <span>{text}</span>
+        </span>
+      )}
+    </span>
+  )
+}
+
+export interface UnderlineTabItem {
+  key: string
+  label: string
+  active: boolean
+  count?: number
+  to?: string
+  onClick?: () => void
+}
+
+/** 1차 하위 뷰 전환용 밑줄형 탭(C-04). 세그먼트(.seg)는 2차 필터에만 쓰고 1차 탭은 이 컴포넌트로 통일한다. */
+export function UnderlineTabs({ label, items }: { label: string; items: readonly UnderlineTabItem[] }) {
+  const isNav = items.every((item) => item.to != null)
+  if (isNav) {
+    return (
+      <nav className="underline-tabs" aria-label={label}>
+        {items.map((item) => (
+          <Link key={item.key} to={item.to!} aria-current={item.active ? 'page' : undefined}>
+            <span>{item.label}</span>
+            {item.count != null && <span className="tab-count">{item.count}</span>}
+          </Link>
+        ))}
+      </nav>
+    )
+  }
+  return (
+    <div className="underline-tabs" role="tablist" aria-label={label}>
+      {items.map((item) =>
+        item.to != null ? (
+          <Link key={item.key} to={item.to} aria-current={item.active ? 'page' : undefined}>
+            <span>{item.label}</span>
+            {item.count != null && <span className="tab-count">{item.count}</span>}
+          </Link>
+        ) : (
+          <button key={item.key} type="button" role="tab" aria-selected={item.active} onClick={item.onClick}>
+            <span>{item.label}</span>
+            {item.count != null && <span className="tab-count">{item.count}</span>}
+          </button>
+        ),
+      )}
+    </div>
+  )
+}
+
+export type SortDirection = 'asc' | 'desc' | null
+
+/** 표 열 정렬 헤더(C-09). aria-sort와 오름/내림차순 아이콘을 일관되게 제공한다. */
+export function SortHeader({ label, direction, onToggle, align = 'left' }: { label: string; direction: SortDirection; onToggle: () => void; align?: 'left' | 'right' }) {
+  const ariaSort = direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none'
+  const icon = direction === 'asc' ? 'sort-asc' : direction === 'desc' ? 'sort-desc' : 'sort'
+  return (
+    <th scope="col" className={align === 'right' ? 'num sort-col' : 'sort-col'} aria-sort={ariaSort}>
+      <button type="button" className={align === 'right' ? 'sort-btn right' : 'sort-btn'} onClick={onToggle}>
+        <span>{label}</span>
+        <Icon name={icon} size={14} />
+      </button>
+    </th>
   )
 }
 
@@ -174,13 +336,14 @@ interface DialogProps {
   actions?: ReactNode
   className?: string
   cancelLabel?: string | null
+  closeDisabled?: boolean
 }
 
 /**
  * 화면 안 확인 상자. 브라우저 confirm 대신 쓴다. 포커스 가두기와 Esc는 <dialog>가 맡는다.
  * close 이벤트는 늦게 도착한다. 개발 모드(StrictMode)는 효과를 한 번 더 돌려 "닫았다가 다시 연" 뒤에 첫 닫힘 신호가 오므로, 지금 열려 있으면 무시한다.
  */
-export function Dialog({ title, onClose, children, actions, className, cancelLabel = '취소' }: DialogProps) {
+export function Dialog({ title, onClose, children, actions, className, cancelLabel = '취소', closeDisabled = false }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   useEffect(() => {
@@ -205,11 +368,16 @@ export function Dialog({ title, onClose, children, actions, className, cancelLab
     }
   }, [])
   return (
-    <dialog ref={ref} className={className ? `dialog ${className}` : "dialog"} aria-labelledby={titleId} onClose={(event) => { if (!event.currentTarget.open) onClose() }} onCancel={onClose}>
-      <h2 id={titleId}>{title}</h2>
+    <dialog ref={ref} className={className ? `dialog ${className}` : 'dialog'} aria-labelledby={titleId} onClose={(event) => { if (!event.currentTarget.open && !closeDisabled) onClose() }} onCancel={(event) => { if (closeDisabled) event.preventDefault(); else onClose() }}>
+      <div className="dialog-head">
+        <h2 id={titleId}>{title}</h2>
+        <button type="button" className="dialog-close" aria-label={`${title} 닫기`} disabled={closeDisabled} onClick={onClose}>
+          <Icon name="close" size={16} />
+        </button>
+      </div>
       {children}
       <div className="dialog-actions">
-        {cancelLabel != null && <button type="button" className="btn quiet" onClick={onClose}>{cancelLabel}</button>}
+        {cancelLabel != null && <button type="button" className="btn quiet" disabled={closeDisabled} onClick={onClose}>{cancelLabel}</button>}
         {actions}
       </div>
     </dialog>
@@ -218,20 +386,51 @@ export function Dialog({ title, onClose, children, actions, className, cancelLab
 
 const ToastContext = createContext<(message: string) => void>(() => {})
 const TOAST_MS = 4000
+const TOAST_MAX = 3
+
+type ToastItem = { id: number; message: string }
+
+function ToastRow({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) => void }) {
+  const [paused, setPaused] = useState(false)
+  useEffect(() => {
+    if (paused) return
+    const timer = setTimeout(() => onDismiss(item.id), TOAST_MS)
+    return () => clearTimeout(timer)
+  }, [item.id, onDismiss, paused])
+  return (
+    <div
+      className="toast"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
+      <span className="toast-icon"><Icon name="check" size={16} /></span>
+      <span className="toast-text">{item.message}</span>
+      <button type="button" className="toast-close" aria-label="알림 닫기" onClick={() => onDismiss(item.id)}>
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+  )
+}
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [message, setMessage] = useState<string | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const notify = useCallback((next: string) => {
-    clearTimeout(timer.current)
-    setMessage(next)
-    timer.current = setTimeout(() => setMessage(null), TOAST_MS)
+  const [items, setItems] = useState<ToastItem[]>([])
+  const seq = useRef(0)
+  const dismiss = useCallback((id: number) => {
+    setItems((prev) => prev.filter((item) => item.id !== id))
   }, [])
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const notify = useCallback((next: string) => {
+    seq.current += 1
+    const id = seq.current
+    setItems((prev) => [...prev, { id, message: next }].slice(-TOAST_MAX))
+  }, [])
   return (
     <ToastContext.Provider value={notify}>
       {children}
-      <div role="status" aria-live="polite" aria-atomic="true">{message && <div className="toast" key={message}><span className="toast-icon"><Icon name="check" size={16} /></span><span>{message}</span></div>}</div>
+      <div className="toast-stack" role="status" aria-live="polite" aria-atomic="false">
+        {items.map((item) => <ToastRow key={item.id} item={item} onDismiss={dismiss} />)}
+      </div>
     </ToastContext.Provider>
   )
 }

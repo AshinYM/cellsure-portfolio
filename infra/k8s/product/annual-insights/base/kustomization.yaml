@@ -1,0 +1,9 @@
+# Annual insights analysis service (FR-E4-01) review base: disabled (replicas 0) with a placeholder image.
+# Not part of ../../first-release or ../../production: deploy_campus.py publishes FE/BE only (see ../README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: g1-3
+resources:
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml

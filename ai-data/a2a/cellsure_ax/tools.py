@@ -9,7 +9,15 @@
 - 금액 단위는 천원. 숫자는 BE가 준 값 그대로 넘기고 모델이 계산하지 않게 한다.
 """
 
+import re
+
 from .cellsure_api import ApiError, CellSureApi
+
+DOCUMENT_VERSION_ID_PATTERN = r"^[0-9]+$"
+
+
+def is_document_version_id(value):
+    return re.fullmatch(DOCUMENT_VERSION_ID_PATTERN, str(value)) is not None
 
 # 모델이 영어 코드를 추측해 해석하지 않도록 뜻을 같이 넘긴다(2장 시험에서 PREVIOUS_VS_CURRENT를 "전월 대비"로 오해함).
 COMPARISON_MEANING = {
@@ -17,11 +25,19 @@ COMPARISON_MEANING = {
     "PLAN_VS_CURRENT": "연초 계획 기준선 대비",
 }
 
-MATCH_KEY_FIELDS = ("sheet", "organization_code", "account_code", "row_key", "period_start", "period_end")
-
-
 def _match_key(key):
-    return dict(zip(MATCH_KEY_FIELDS, key.split("|")))
+    """BE 키는 '행 의미 키|기간 시작|기간 끝'이고 행 의미 키의 칸 수는 시트마다 다르다(GapEngine.matchKey).
+    OpEx는 시트|조직|계정|행 4칸, 매출은 시트|사업부|대분류|중분류|세부 5칸이다. 앞에서부터 6칸으로 자르면
+    매출 갭의 기간이 '세부 항목명|기간 시작'으로 밀려 Agent가 기간을 잘못 읽었다(CELL-187 한 바퀴)."""
+    parts = (key or "").split("|")
+    if len(parts) < 3:
+        return {"sheet": key}
+    head = parts[:-2]
+    return {"sheet": head[0],
+            "organization_code": head[1] if len(head) > 1 else None,
+            "account_code": head[2] if len(head) > 2 else None,
+            "row_key": "|".join(head[3:]) or None,
+            "period_start": parts[-2], "period_end": parts[-1]}
 
 
 def list_open_submissions(api: CellSureApi):
@@ -50,21 +66,41 @@ def get_gaps(api: CellSureApi, document_version_id: str):
     """한 버전에서 임계를 넘은 갭(소명 대상). 임계를 넘지 않은 비교 칸은 뺀다."""
     data = api.get(f"/versions/{document_version_id}/gaps")
     kinds = {c["gap_comparison_id"]: c["gap_comparison_comparison_kind"] for c in data["comparisons"]}
+    gaps = [{
+        "gap_cell_id": g["gap_cell_id"],
+        "comparison": kinds.get(g["gap_comparison_id"]),
+        "comparison_meaning": COMPARISON_MEANING.get(kinds.get(g["gap_comparison_id"])),
+        **_match_key(g["gap_cell_match_key"]),
+        "change_kind": g["gap_cell_change_kind"],
+        "delta_thousand_krw": g["gap_cell_delta_value"],
+        # 원시 비율(-0.0599…)을 그대로 주면 모델이 자릿수를 길게 옮긴다. 표시용 %로 바꿔 준다.
+        "delta_rate_percent": None if g["gap_cell_delta_rate"] is None
+        else round(float(g["gap_cell_delta_rate"]) * 100, 2),
+    } for g in data["gaps"] if g["gap_cell_exceeds_threshold"]]
     return {
         "document_version_id": document_version_id,
         "status": data["version"]["document_version_workflow_status"],
-        "gaps": [{
-            "gap_cell_id": g["gap_cell_id"],
-            "comparison": kinds.get(g["gap_comparison_id"]),
-            "comparison_meaning": COMPARISON_MEANING.get(kinds.get(g["gap_comparison_id"])),
-            **_match_key(g["gap_cell_match_key"]),
-            "change_kind": g["gap_cell_change_kind"],
-            "delta_thousand_krw": g["gap_cell_delta_value"],
-            # 원시 비율(-0.0599…)을 그대로 주면 모델이 자릿수를 길게 옮긴다. 표시용 %로 바꿔 준다.
-            "delta_rate_percent": None if g["gap_cell_delta_rate"] is None
-            else round(float(g["gap_cell_delta_rate"]) * 100, 2),
-        } for g in data["gaps"] if g["gap_cell_exceeds_threshold"]],
+        "gaps": gaps,
+        "items_note": ITEM_NOTE,
+        "items": _items(gaps),
     }
+
+
+ITEM_NOTE = "같은 항목·기간을 기준만 달리해 비교한 갭 묶음. 원인·지속성·계획 영향은 묶음마다 하나로 쓰고, 금액은 갭마다 적는다"
+
+
+def _items(gaps):
+    """같은 행·기간 갭 묶음. 계획 대비와 직전 승인본 대비가 같은 칸이면 일은 하나다.
+    CELL-187 한 바퀴: 갭 9건(항목 5개)에 담당자가 항목별 사실 5개를 주자, Agent가 '나머지 갭의 사실이 없다'며 거듭 되물었다."""
+    items = {}
+    for g in gaps:
+        key = (g.get("sheet"), g.get("organization_code"), g.get("account_code"), g.get("row_key"),
+               g.get("period_start"), g.get("period_end"))
+        item = items.setdefault(key, {"sheet": key[0], "account_code": key[2], "row_key": key[3],
+                                      "period_start": key[4], "period_end": key[5], "gaps": []})
+        item["gaps"].append({"gap_cell_id": g["gap_cell_id"], "comparison": g["comparison"],
+                             "delta_thousand_krw": g["delta_thousand_krw"]})
+    return list(items.values())
 
 
 def get_reasons(api: CellSureApi, document_version_id: str):
@@ -79,6 +115,51 @@ def get_reasons(api: CellSureApi, document_version_id: str):
             "gap_cell_ids": [link.get("gap_cell_id") for link in r["links"]],
         })
     return reasons
+
+
+def _versions_before(api: CellSureApi, document_version_id: str, limit: int = 20):
+    """같은 원장 계보에서 이 버전 앞 버전 ID(가까운 것부터)."""
+    version = api.get(f"/versions/{document_version_id}/gaps")["version"]
+    lineage = api.get(f"/ledgers/{version['ledger_id']}/lineage")["versions"]
+    previous = {str(v["document_version_id"]): v.get("previous_document_version_id") for v in lineage}
+    found, current = [], version.get("previous_document_version_id")
+    while current and len(found) < limit:
+        found.append(str(current))
+        current = previous.get(str(current))
+    return found
+
+
+def earlier_reasons(api: CellSureApi, document_version_id: str, max_versions: int = 3):
+    """같은 원장 계보에서 이 버전 앞 버전들의 소명(가까운 것부터, 소명이 있는 버전만 max_versions개까지).
+    재업로드한 버전에는 아직 소명이 없고 반려된 직전 버전에 있다. 화면 보완은 그 소명을 맥락·근거 원문으로 쓴다(QA-3, 12/2)."""
+    found = []
+    for current in _versions_before(api, document_version_id):
+        reasons = get_reasons(api, current)
+        if reasons:
+            rejects = [e["comment"] for e in get_review_history(api, current) if e["action"] == "REJECT" and e.get("comment")]
+            # 반려 사유를 같이 준다. 반려된 그 근거를 반려본 문장으로 되풀이하지 않게(12/2 평가 U07)
+            found.append({"document_version_id": current, "reasons": reasons, "reject_comment": rejects[-1] if rejects else None})
+            if len(found) >= max_versions:
+                break
+    return found
+
+
+def confirmed_basis(api: CellSureApi, document_version_id: str):
+    """계보상 가장 가까운 앞 버전에서 담당자가 확정한 소명 제출 제안의 근거(basis)와 그 버전 ID.
+    확정본(final_payload)이 있으면 그것을, 없으면 원안을 쓴다. 없으면 (None, [])."""
+    before = _versions_before(api, document_version_id)
+    if not before:
+        return None, []
+    confirmed = [p for p in api.get("/agent-proposals?status=CONFIRMED")
+                 if p.get("agent_proposal_kind") == "SUBMIT_REASON" and p.get("document_version_id") is not None]
+    for version in before:
+        mine = [p for p in confirmed if str(p["document_version_id"]) == version]
+        if mine:
+            latest = max(mine, key=lambda p: int(p["agent_proposal_id"]))
+            payload = latest.get("agent_proposal_final_payload") or latest.get("agent_proposal_payload") or {}
+            basis = [b for b in payload.get("basis") or [] if b.get("account") and b.get("quote")]
+            return version, basis
+    return None, []
 
 
 def get_review_history(api: CellSureApi, document_version_id: str):

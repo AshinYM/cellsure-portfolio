@@ -1,0 +1,23 @@
+.panel { padding: var(--spacing-4); border: var(--border-width) solid var(--color-border); border-radius: var(--cellsure-radius-panel); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
+.panel h2 { margin-bottom: var(--spacing-3); font-size: var(--cellsure-font-size-lg); font-weight: var(--cellsure-font-weight-emphasis); letter-spacing: -0.015em; }
+.panel .row-actions { margin-top: var(--spacing-4); }
+/* 고른 항목의 상세: 화면을 내려도 따라온다. 상자 안에 상자를 넣지 않고 구분선과 간격으로 나눈다 */
+.detail { position: sticky; top: calc(var(--cellsure-shell-header-height) + 16px); padding: 0; overflow: hidden; }
+.detail > header { padding: var(--spacing-4); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-background-card); }
+.detail > header p:first-child { display: flex; justify-content: space-between; margin-bottom: var(--spacing-2); font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-text-secondary); }
+.detail h2 { margin-bottom: var(--spacing-0-5); }
+.detail > div { padding: var(--spacing-4) var(--spacing-4); border-bottom: var(--border-width) solid var(--color-border); }
+.detail > div:last-child { border-bottom: 0; }
+.detail h3 { margin-bottom: var(--spacing-2); font-size: var(--cellsure-font-size-sm); font-weight: var(--cellsure-font-weight-emphasis); color: var(--color-text-secondary); }
+.figure { font-size: var(--cellsure-font-size-4xl); font-weight: 750; line-height: 1.15; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.figure .unit { margin-left: 3px; font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); letter-spacing: 0; color: var(--color-text-secondary); }
+.figure .rate { margin-left: var(--spacing-2); font-size: var(--cellsure-font-size-lg); font-weight: var(--cellsure-font-weight-emphasis); letter-spacing: 0; color: var(--cellsure-color-text-emphasis); }
+.figure + p { margin-top: var(--spacing-0-5); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.compare { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: var(--spacing-2) var(--spacing-4); align-items: baseline; margin: 0; font-size: var(--cellsure-font-size-base); }
+.compare dt { font-weight: var(--font-weight-semibold); color: var(--cellsure-color-text-emphasis); }
+.compare dd { margin: 0; font-variant-numeric: tabular-nums; }
+.compare dd.path { color: var(--color-text-secondary); }
+.compare dd.path b { color: var(--color-text-primary); font-weight: var(--cellsure-font-weight-emphasis); }
+/* 좁아져 줄이 바뀌어도 "이번 제출"과 그 숫자는 떨어지지 않는다 */
+.compare dd.path > span { white-space: nowrap; }
+.detail blockquote { margin: 0 0 var(--spacing-2); padding-left: var(--spacing-3); border-left: 2px solid var(--color-accent); }

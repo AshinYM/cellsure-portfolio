@@ -1,0 +1,22 @@
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+body { margin: 0; background: var(--cellsure-color-background-canvas); color: var(--color-text-primary); font: var(--cellsure-font-size-base)/1.5 var(--font-family-body); letter-spacing: -0.006em; word-break: keep-all; }
+h1, h2, h3, p { margin: 0; }
+h1, h2 { text-wrap: balance; }
+a { color: var(--color-text-accent); text-decoration: none; }
+/* 강조색의 원본은 tokens.css에 둔다. 기존 이름으로 역참조하면 호환 별칭과 순환한다. */
+[data-astryx-theme], [data-astryx-media] {
+  --color-icon-accent: var(--color-accent);
+}
+/* 내비 링크는 위 a 규칙을 받지 않고, 지금 화면만 세이지로 표시한다 */
+.astryx-side-nav-item { color: var(--cellsure-color-text-emphasis); }
+.astryx-side-nav-item[aria-current='page'] { background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); }
+.astryx-mobile-nav:not([open]) { visibility: hidden; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+.mono { font-family: var(--font-family-code); font-size: 0.92em; }
+.muted { color: var(--color-text-secondary); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

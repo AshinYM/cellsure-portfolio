@@ -1,57 +1,45 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, type AggregateView } from '../api/endpoints'
-import type { Adjustment, ConsolidatedAggregate, Submission } from '../api/schema'
+import type { Adjustment, ConsolidatedAggregate, Cycle, Submission } from '../api/schema'
 import { saveBlob } from '../app/download'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
+import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
-import { Progress, StackBar, Stat, Stats } from '../components/viz'
-import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
-import { AggregateSheet, usedNote } from './AggregateSheet'
-import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts, orgEstimate, pick } from './aggregateShared'
+import { Progress, Stat, Stats } from '../components/viz'
+import { formatAmount, formatDateTime, formatMonth, formatMonthLong } from '../domain/format'
+import { AggregateComposition } from './AggregateComposition'
+import { AggregateTable, MonthlyAmounts, MonthlyDetail, PeriodSummary, monthsThrough, periodLine, usedNote, type PeriodLabel } from './AggregateTable'
+import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts, pick } from './aggregateShared'
 
 type Loaded = { aggregate: AggregateView; adjustments: Adjustment[]; consolidated: ConsolidatedAggregate; submissions: Submission[] }
 
-/** 요약 지표: 몇 조직이 집계에 들어갔고, 그중 몇 곳이 새 제출 대신 직전 승인값을 쓰는지, 지금 Contingency가 얼마인지. */
+/** 원장 반영 현황과 Contingency 등록 월을 확인한다. */
 function Overview({ data }: { data: Loaded }) {
   const { aggregate, submissions, adjustments } = data
+  const total = aggregate.used_versions.length
   const used = aggregate.used_versions.filter((u) => u.version)
   const stale = used.filter((u) => usedNote(u, submissions).startsWith('새 제출')).length
   const items = adjustments[0]?.items ?? []
+  const staleNote = used.length === 0
+    ? '아직 승인된 원장이 없습니다.'
+    : stale > 0
+      ? '새 제출이 아직 승인되지 않아 이전 숫자로 집계했습니다.'
+      : used.length < total
+        ? `반영된 원장 ${used.length}건은 최신 승인본을 사용합니다.`
+        : '모든 원장이 최신 승인본으로 집계됐습니다.'
   return (
-    <Stats>
-      <Stat label="집계에 반영된 조직" value={used.length} unit={`/ ${aggregate.used_versions.length}곳`} note="승인된 버전이 있는 조직만 합계에 들어갑니다.">
-        <Progress ratio={aggregate.used_versions.length > 0 ? used.length / aggregate.used_versions.length : 0} />
-      </Stat>
-      <Stat label="직전 승인값을 쓰는 조직" value={stale} unit="곳" tone={stale > 0 ? 'gap' : undefined} note={stale > 0 ? '새 제출이 아직 승인되지 않아 이전 숫자로 집계했습니다.' : '모든 조직이 최신 승인본으로 집계됐습니다.'} />
-      <Stat label="Contingency" value={items.length} unit="개 달" note={items.length > 0 ? items.map((item) => `${formatMonth(item.adjustment_item_period_month)} ${formatAmount(item.adjustment_item_amount)}`).join(' · ') : '넣은 조정이 없습니다.'} />
-    </Stats>
-  )
-}
-
-/** 월별 구성: 그 달의 승인분을 어느 조직이 얼마씩 차지하는지. 조직이 많으면 막대가 잘게 나뉘므로 표가 기준이고 그림은 거든다. */
-function Composition({ data, account }: { data: Loaded; account: string }) {
-  const { orgName } = useSession()
-  const { aggregate } = data
-  const shares = (month: string) => aggregate.used_versions.flatMap((used) => {
-    const value = orgEstimate(aggregate, used.ledger.ledger_id, month, account)
-    return value != null ? [{ label: orgName(used.ledger.organization_id), value: Number(value), tone: 'share' as const }] : []
-  })
-  return (
-    <dl className="composition">
-      {monthsWithAmounts(aggregate.values, account).map((month) => {
-        const value = pick(aggregate.values, account, month)
-        return (
-          <div key={month} style={{ display: 'contents' }}>
-            <dt>{formatMonth(month)}</dt>
-            <dd><StackBar label={`${formatMonth(month)} 조직별 구성`} segments={shares(month)} /></dd>
-            <dd className="sum">승인분 {formatAmount(value?.approved_amount)} · 조정 {formatAmount(value?.adjustment_amount)}<b>{formatAmount(value?.total_amount)}</b></dd>
-          </div>
-        )
-      })}
-    </dl>
+    <div className="aggregates-overview">
+      <Stats>
+        <Stat icon="ledgers" label="집계에 반영된 원장" value={used.length} unit={`/ ${total}건`} note="승인된 버전이 있는 원장만 합계에 들어갑니다.">
+          <Progress ratio={total > 0 ? used.length / total : 0} />
+        </Stat>
+        <Stat icon="alert" label="직전 승인값을 쓰는 원장" value={stale} unit="건" tone={stale > 0 ? 'gap' : undefined} note={staleNote} />
+        <Stat icon="aggregates" label="Contingency" value={items.length} unit="개 달" note={items.length > 0 ? items.map((item) => `${formatMonth(item.adjustment_item_period_month)} ${formatAmount(item.adjustment_item_amount)}`).join(' · ') : '넣은 조정이 없습니다.'} />
+      </Stats>
+    </div>
   )
 }
 
@@ -71,13 +59,15 @@ function contingencyRows(adjustments: Adjustment[]): Array<{ item: AdjustmentIte
   }))
 }
 
-function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment[]; cycleId: string; reload: () => void }) {
+function Contingency({ adjustments, cycleId, planningYear, reload }: { adjustments: Adjustment[]; cycleId: string; planningYear?: number; reload: () => void }) {
   const { userName } = useSession()
   const [month, setMonth] = useState('')
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
   const save = useAction()
   const notify = useToast()
+  const year = planningYear ?? new Date().getFullYear()
+  const monthOptions = Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)
   const valid = /^\d{4}-\d{2}$/.test(month) && /^-?\d+(\.\d+)?$/.test(amount) && reason.trim() !== ''
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -90,73 +80,104 @@ function Contingency({ adjustments, cycleId, reload }: { adjustments: Adjustment
       reload()
     })
   }
+  const rows = contingencyRows(adjustments)
   return (
-    <div className="two-col wide-first">
-      <div className="table-wrap">
-        <table className="data" aria-label="Contingency 항목">
-          <thead><tr><th>월</th><th className="num">금액(천원)</th><th>근거</th><th>입력</th><th /></tr></thead>
-          <tbody>
-            {contingencyRows(adjustments).map(({ item, origin, isCurrent }) => (
-              <tr key={item.adjustment_item_id}>
-                <th scope="row">{formatMonth(item.adjustment_item_period_month)}</th>
-                <td className="num">{formatAmount(item.adjustment_item_amount)}</td>
-                <td className="wrap">{item.adjustment_item_reason}</td>
-                <td>{userName(origin.app_user_id)} · {formatDateTime(origin.adjustment_set_created_at)}</td>
-                <td>{isCurrent ? <span className="tag">현재</span> : <span className="muted">이력</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <div className="two-col wide-first contingency-layout">
+      {rows.length === 0 ? (
+        <div className="panel contingency-empty">
+          <h3>조정 이력</h3>
+          <p className="muted">등록된 조정이 없습니다. 월과 조정 금액을 입력해 추가하세요.</p>
+        </div>
+      ) : (
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="Contingency 조정 이력">
+          <table className="data contingency-table" aria-label="Contingency 항목">
+            <thead><tr><th>월</th><th className="num">금액(천원)</th><th>근거</th><th>입력</th><th>상태</th></tr></thead>
+            <tbody>
+              {rows.map(({ item, origin, isCurrent }) => (
+                <tr key={item.adjustment_item_id}>
+                  <th scope="row">{formatMonth(item.adjustment_item_period_month)}</th>
+                  <td className="num">{formatAmount(item.adjustment_item_amount)}</td>
+                  <td className="wrap">{item.adjustment_item_reason}</td>
+                  <td className="contingency-author"><span>{userName(origin.app_user_id)}</span><small>{formatDateTime(origin.adjustment_set_created_at)}</small></td>
+                  <td className="contingency-status">{isCurrent ? <span className="tag ok">현재</span> : <span className="muted">이력</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <form className="panel" onSubmit={submit} noValidate>
-        <Field label="월">{(props) => <input {...props} type="month" required value={month} onChange={(event) => setMonth(event.target.value)} />}</Field>
-        <Field label="금액(천원)" hint="전사 총액입니다. 줄이려면 음수, 없애려면 0을 넣습니다. 같은 달을 다시 넣으면 그 달 값이 바뀝니다.">
-          {(props) => <input {...props} type="text" inputMode="decimal" required value={amount} onChange={(event) => setAmount(event.target.value)} />}
+        <Field label="월">
+          {(props) => (
+            <select {...props} aria-label="월" required value={month} onChange={(event) => setMonth(event.target.value)}>
+              <option value="">월을 고르세요</option>
+              {monthOptions.map((m) => <option key={m} value={m}>{formatMonthLong(m)}</option>)}
+            </select>
+          )}
         </Field>
-        <Field label="근거" error={save.error}>{(props) => <input {...props} type="text" required value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
+        <Field label="금액(천원)" hint="전사 총액입니다. 줄이려면 음수, 없애려면 0을 넣습니다. 같은 달을 다시 넣으면 그 달 값이 바뀝니다.">
+          {(props) => <input {...props} type="text" inputMode="decimal" aria-label="금액(천원)" placeholder="예: -20000" required value={amount} onChange={(event) => setAmount(event.target.value)} />}
+        </Field>
+        <Field label="근거" error={save.error}>{(props) => <input {...props} type="text" aria-label="근거" placeholder="예: 연말 공동 마케팅비 조정" required value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
         <button type="submit" className="btn" disabled={save.busy || !valid}>{save.busy ? '반영하는 중…' : 'Contingency 추가'}</button>
       </form>
     </div>
   )
 }
 
-/** 연결 합산은 BE가 별도 연결 계정 키로 준다. 전사 집계 계정과 키가 같으면 그 계정으로 시작하고, 아니면 연결 계정에서 고른다. */
-function Consolidated({ consolidated, account: aggregateAccount }: { consolidated: ConsolidatedAggregate; account: string }) {
+/** 연결 계정과 전사 집계 계정의 키는 다를 수 있다. */
+function Consolidated({ consolidated, account: aggregateAccount, planningYear, endMonth, period }: {
+  consolidated: ConsolidatedAggregate; account: string; planningYear: number; endMonth: number; period: PeriodLabel
+}) {
   const accounts = accountsOf(consolidated.values)
   const [chosen, setChosen] = useState('')
   const account = [chosen, aggregateAccount].find((key) => accounts.includes(key)) ?? accounts[0] ?? ''
-  const months = monthsOf(consolidated.values)
-  const row = (title: string, key: 'separate_amount' | 'subsidiary_amount' | 'consolidated_amount', className?: string) => (
-    <tr className={className}><th scope="row">{title}</th>{months.map((m) => <td key={m} className="num">{formatAmount(pick(consolidated.values, account, m)?.[key])}</td>)}</tr>
-  )
+  const values = consolidated.values.filter((value) => value.account_key === account)
+  const years = [...new Set(monthsOf(values).map((month) => month.slice(0, 4)))].sort()
+  const defaultYear = years.includes(String(planningYear)) ? String(planningYear) : (years.at(-1) ?? String(planningYear))
+  const [selectedYear, setSelectedYear] = useState('')
+  const activeYear = selectedYear === 'ALL' && years.length > 1 ? 'ALL' : years.includes(selectedYear) ? selectedYear : defaultYear
+  const months = (activeYear === 'ALL' ? years : [activeYear]).flatMap((year) => monthsThrough(year, endMonth))
+  const lines = [
+    periodLine('별도 (조직 승인분 합계)', months, (month) => pick(values, account, month)?.separate_amount),
+    periodLine('자회사 합산 (첨부2)', months, (month) => pick(values, account, month)?.subsidiary_amount),
+    periodLine('연결 합산 (내부거래 소거 전)', months, (month) => pick(values, account, month)?.consolidated_amount),
+  ]
   return (
     <>
-      {accounts.length > 0 && <div className="filters"><AccountSelect label="연결 계정" accounts={accounts} value={account} onChange={setChosen} /></div>}
-      <Banner tone="info"><span><b>내부거래 소거 전</b> — 소거 자료가 없어 별도 합계에 자회사(첨부2) 값을 그대로 더했습니다. Contingency는 넣지 않았습니다.</span></Banner>
-      <div className="table-wrap">
-        <table className="data">
-          <thead><tr><th>구분</th>{months.map((m) => <th key={m} className="num">{formatMonth(m)}</th>)}</tr></thead>
-          <tbody>
-            {row('별도 (조직 승인분 합계)', 'separate_amount')}
-            {row('자회사 합산 (첨부2)', 'subsidiary_amount')}
-            {row('연결 합산 (내부거래 소거 전)', 'consolidated_amount', 'total')}
-          </tbody>
-        </table>
+      <div className="filters">
+        {accounts.length > 0 && <AccountSelect label="연결 계정" accounts={accounts} value={account} onChange={setChosen} />}
+        {years.length > 1 && (
+          <label>연결 조회 연도
+            <select value={activeYear} onChange={(event) => setSelectedYear(event.target.value)}>
+              {years.map((year) => <option key={year} value={year}>{year}년</option>)}
+              <option value="ALL">전체 연도</option>
+            </select>
+          </label>
+        )}
       </div>
+      <Banner tone="info"><span><b>내부거래 소거 전</b> · 승인 추정 기준의 별도 합계와 자회사(첨부2) 합계입니다. Contingency는 제외됩니다.</span></Banner>
+      {values.length > 0 ? (
+        <>
+          <p className="aggregate-period-caption muted">{activeYear === 'ALL' ? `${years[0]}~${years.at(-1)}년` : `${activeYear}년`} · 1~{endMonth}월 · 단위: 천원</p>
+          <PeriodSummary label={`연결 합산 ${period}`} months={months} lines={lines} />
+          <MonthlyDetail label="연결 월별 상세"><MonthlyAmounts label="연결 월별 금액" months={months} lines={lines} showYear={activeYear === 'ALL'} /></MonthlyDetail>
+        </>
+      ) : <p className="muted">연결 합산 금액이 없습니다.</p>}
     </>
   )
 }
 
-/** 전사 집계·Contingency·내보내기(UI-13). 주인공은 아래 세 줄 합계다. */
+/** 전사 집계·Contingency·내보내기(UI-13). */
 export function Aggregates() {
   const cycle = useCurrentCycle()
-  if (cycle) return <AggregateWorkspace cycleId={cycle.collection_cycle_id} />
+  if (cycle) return <AggregateWorkspace key={cycle.collection_cycle_id} cycle={cycle} />
   return <Page {...AGGREGATE_PAGE}><Empty title="등록된 회차가 없습니다" /></Page>
 }
 
 const AGGREGATE_PAGE = {
   title: '전사 집계',
-  purpose: '승인 금액 합계와 월별 전사 조정을 확인합니다.',
+  purpose: '승인 금액 합계를 누계로 보고, 원장별 근거와 월별 상세를 확인합니다.',
 }
 
 /** 내보낼 수 있는 승인본. BE는 D-07이 정해질 때까지 한 번에 승인 사건 하나만 받는다(ExportService). */
@@ -174,9 +195,13 @@ function useAggregateExport(aggregate: AggregateView | undefined) {
   return { choices, exportId, setChosenExport, exporting, exportXlsx }
 }
 
-/** 집계 본문. 계정을 바꿔 보는 상태를 여기서 쥔다. */
-function AggregateBody({ data, cycleId, reload }: { data: Loaded; cycleId: string; reload: () => void }) {
+function AggregateBody({ data, cycle, reload }: { data: Loaded; cycle: Cycle; reload: () => void }) {
   const [params, setParams] = useSearchParams()
+  const [period, setPeriod] = useState<PeriodLabel>('누계')
+  const [month, setMonth] = useState(Number(formatMonth(cycle.collection_cycle_collection_month).slice(5, 7)) || 12)
+  const year = cycle.collection_cycle_planning_year
+  const endMonth = period === '연간 합계' ? 12 : month
+  const months = monthsThrough(year, endMonth)
   const chosenAccount = params.get('account') ?? ''
   const accounts = accountsOf(data.aggregate.values)
   const account = accounts.includes(chosenAccount) ? chosenAccount : defaultAccount(data.aggregate)
@@ -185,28 +210,43 @@ function AggregateBody({ data, cycleId, reload }: { data: Loaded; cycleId: strin
     next.set('account', value)
     return next
   }, { replace: true })
+  const chartMonths = monthsWithAmounts(data.aggregate.values, account).filter((value) => months.includes(formatMonth(value)))
   return (
     <>
+      <FilterCard label="집계 조건" className="aggregate-period-filters">
+        {accounts.length > 0 && <AccountSelect accounts={accounts} value={account} onChange={setAccount} />}
+        <div className="seg" role="group" aria-label="집계 기간">
+          <button type="button" aria-pressed={period === '누계'} onClick={() => setPeriod('누계')}>누계</button>
+          <button type="button" aria-pressed={period === '연간 합계'} onClick={() => setPeriod('연간 합계')}>연간 합계</button>
+        </div>
+        {period === '누계' && <label>누계 기준월
+          <select value={month} onChange={(event) => setMonth(Number(event.target.value))}>
+            {monthsThrough(year, 12).map((date, index) => <option key={date} value={index + 1}>{formatMonthLong(date)}</option>)}
+          </select>
+        </label>}
+        <span className="aggregate-period-caption muted">{year}년 · 1~{endMonth}월</span>
+      </FilterCard>
       <Overview data={data} />
-      <div className="filters"><AccountSelect accounts={accounts} value={account} onChange={setAccount} /></div>
-      {data.aggregate.organization_values?.length ? <Composition data={data} account={account} /> : null}
-      <div style={{ height: 12 }} />
-      <AggregateSheet aggregate={data.aggregate} submissions={data.submissions} account={account} />
-      <p className="hint muted" style={{ marginTop: 6 }}>금액 단위는 천원입니다. 내보내기는 고른 조직의 승인본 하나를 원래 양식의 입력 칸에만 채웁니다. Contingency는 넣지 않습니다.</p>
-      <section className="section">
-        <h2>Contingency<small>조직 추정과 따로 관리하고, 승인 없이 집계에 바로 반영됩니다</small></h2>
-        <Contingency adjustments={data.adjustments} cycleId={cycleId} reload={reload} />
-      </section>
-      <section className="section">
-        <h2>연결 합산</h2>
-        <Consolidated consolidated={data.consolidated} account={account} />
-      </section>
+      <AggregateTable aggregate={data.aggregate} submissions={data.submissions} account={account} months={months} period={period}
+        composition={data.aggregate.organization_values?.length && chartMonths.length ? (
+          <section className="aggregate-composition-detail">
+            <h3>월별 조직 구성</h3>
+            <AggregateComposition aggregate={data.aggregate} account={account} months={chartMonths} />
+          </section>
+        ) : undefined}
+      />
+      <TableCard title="Contingency" className="aggregate-adjustments" caption="전사 조정은 조직 승인 금액과 별도로 관리하며, 입력값은 승인 절차 없이 바로 반영됩니다.">
+        <Contingency adjustments={data.adjustments} cycleId={cycle.collection_cycle_id} planningYear={year} reload={reload} />
+      </TableCard>
+      <TableCard title="연결 합산" className="aggregate-consolidated">
+        <Consolidated consolidated={data.consolidated} account={account} planningYear={year} endMonth={endMonth} period={period} />
+      </TableCard>
     </>
   )
 }
 
-function AggregateWorkspace({ cycleId }: { cycleId: string }) {
-  const { orgName } = useSession()
+function AggregateWorkspace({ cycle }: { cycle: Cycle }) {
+  const cycleId = cycle.collection_cycle_id
   const state = useAsync<Loaded>(async () => {
     const [aggregate, adjustments, consolidated, submissions] = await Promise.all([api.aggregates(cycleId), api.adjustments(cycleId), api.consolidated(cycleId), api.submissions(cycleId)])
     return { aggregate, adjustments, consolidated, submissions }
@@ -215,16 +255,21 @@ function AggregateWorkspace({ cycleId }: { cycleId: string }) {
   return (
     <Page
       {...AGGREGATE_PAGE}
-      actions={state.data && <>
+      actions={state.data && <div className="aggregate-actions">
         <Link className="btn" to="/scenarios">이 집계를 시나리오로 저장</Link>
-        <select aria-label="내보낼 승인본" value={exportId} onChange={(event) => setChosenExport(event.target.value)} disabled={choices.length === 0}>
-          {choices.map((c) => <option key={c.eventId} value={c.eventId}>{orgName(c.ledger.organization_id)} · v{c.versionNo}</option>)}
-        </select>
-        <button type="button" className="btn primary" disabled={exporting.busy || !exportId} onClick={exportXlsx}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
-      </>}
+        <div className="export-stack">
+          <div className="export-group" role="group" aria-label="원장 승인본 엑셀 내보내기">
+            <select aria-label="내보낼 승인본" value={exportId} onChange={(event) => setChosenExport(event.target.value)} disabled={choices.length === 0}>
+              {choices.map((c) => <option key={c.eventId} value={c.eventId}>{c.ledger.ledger_name} · v{c.versionNo}</option>)}
+            </select>
+            <button type="button" className="btn primary" disabled={exporting.busy || !exportId} onClick={exportXlsx}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
+          </div>
+          <span className="export-scope">선택 원장 승인본 1건(Contingency 제외)</span>
+        </div>
+      </div>}
     >
       {exporting.error && <Banner><span><b>내보내지 못했습니다.</b> {exporting.error}</span></Banner>}
-      <Async state={state}>{(data) => <AggregateBody data={data} cycleId={cycleId} reload={state.reload} />}</Async>
+      <Async state={state}>{(data) => <AggregateBody data={data} cycle={cycle} reload={state.reload} />}</Async>
     </Page>
   )
 }

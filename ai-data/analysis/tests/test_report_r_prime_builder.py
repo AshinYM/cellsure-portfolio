@@ -6,6 +6,8 @@ from decimal import Decimal
 import inspect
 from pathlib import Path
 import re
+import subprocess
+import sys
 from typing import Any, get_args, get_type_hints
 
 import pytest
@@ -607,6 +609,39 @@ def test_build_report_r_prime_unapproved_policy_and_status_labels(
     assert report.approval_status is status
     assert report.status_label == expected_label
     assert report.markdown.startswith(f"## {expected_label} 소명 검증 통합 리포트 R'")
+
+
+@pytest.mark.parametrize("has_approved_row", [True, False])
+def test_build_report_r_prime_unapproved_target_uses_own_gap_not_approved_pnl(has_approved_row: bool) -> None:
+    """검토 대기(UNAPPROVED) 소명은 승인본 MonthlyPnl 갭이 아니라 소명 자체 갭과 비교한다(첫 제출이면 승인 행 없음)."""
+    pnl_rows = [_make_pnl_row(year_month="2026-10", gap_amount=2_000_000)] if has_approved_row else []
+    doc = _make_doc(
+        "DOC_PENDING_01",
+        "신규 캠페인 론칭 행사 집행으로 광고선전비가 30억 증가했습니다.",
+        year_month="2026-10",
+        gap_amount=3_000_000,
+        approval_status=ApprovalStatus.UNAPPROVED,
+    )
+    llm = _make_mock_llm([
+        _single_slot_response(direction="INCREASE", impact_nature="일회성"),
+        _defect_judgment_response(),
+    ])
+
+    report = build_report_r_prime(
+        org_id="ORG_MKT",
+        account_code="OPEX_02",
+        year_month="2026-10",
+        monthly_pnl=pnl_rows,
+        llm_client=llm,
+        explanations=[doc],
+        include_unapproved=True,
+        unapproved_reason="EXPLANATION_VERIFICATION",
+    )
+
+    assert report.reconciliation.target_gap == 3_000_000
+    assert report.reconciliation.status is ReconciliationStatus.MATCHED
+    assert report.account_name == ("광고선전비" if has_approved_row else "OPEX_02")
+    assert report.sheet_type is SheetType.OPEX
 
 
 def test_build_report_r_prime_passes_only_approved_history_to_f6_audit(
@@ -1537,3 +1572,18 @@ def test_build_report_r_prime_and_qna_fail_closed_on_logic_defect_errors() -> No
             ),
             explanations=[doc],
         )
+
+
+def test_r_prime_audit_annual_plan_import_without_chromadb() -> None:
+    """chromadb가 없는 AX 이미지에서도 R'·F6·F8 모듈을 불러올 수 있다(#618 후속)."""
+    code = (
+        "import sys\n"
+        "sys.modules['chromadb'] = None\n"
+        "sys.modules['chromadb.config'] = None\n"
+        "import report_r_prime_builder, audit, annual_plan.advisor, qna.tier2_tools\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr

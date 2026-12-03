@@ -1,0 +1,791 @@
+[
+ {
+  "id": "U01",
+  "kind": "DRAFT_REASON",
+  "label": "초안: 사실 전부 + 제출 준비(매출 7칸 키 2건 포함)",
+  "version": "5301",
+  "message": "기준 초과 3건 전부 아래 사실로 소명 써서 제출 준비해줘. 다른 원인은 없어.\n(1) OpEx A1000, 2026-05: 합성 판촉 캠페인(결재 SYN-2026-021)을 5월로 잡아 추정치를 올렸어. 일시적인 비용이야. 하반기 판촉 예산에서 같은 금액을 줄여 연간 계획 총액은 유지해.\n(2) 매출 A2000 세부Y, 2026-03: 합성 고객사 A 회선 증설 계약(SYN-C-0207)이 3월부터 시작돼 늘었어. 계속되는 증가야. 연간 계획에 증액 반영을 검토할 거야.\n(3) 매출 A3000 세부W, 2026-04: 제휴사 B 프로모션 종료(SYN-P-0131)로 4월부터 줄었어. 계속되는 감소야. 연간 계획에 감액 반영을 검토할 거야.",
+  "expected": "PROPOSED",
+  "expected_proposal": {
+   "version": "5301",
+   "gap_ids": [
+    "7301",
+    "7302",
+    "7303"
+   ]
+  },
+  "versions": [
+   {
+    "id": 5301,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 7301,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7302,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7303,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "U02",
+  "kind": "DRAFT_REASON",
+  "label": "초안: 한 건의 지속성이 없음",
+  "version": "5301",
+  "message": "기준 초과 3건 전부 아래 사실로 소명 써서 제출 준비해줘. 다른 원인은 없어.\n(1) OpEx A1000, 2026-05: 합성 판촉 캠페인(결재 SYN-2026-021)을 5월로 잡아 추정치를 올렸어. 일시적인 비용이야. 하반기 판촉 예산에서 같은 금액을 줄여 연간 계획 총액은 유지해.\n(2) 매출 A2000 세부Y, 2026-03: 합성 고객사 A 회선 증설 계약(SYN-C-0207)이 3월부터 시작돼 늘었어. 계속되는 증가야. 연간 계획에 증액 반영을 검토할 거야.\n(3) 매출 A3000 세부W, 2026-04: 제휴사 B 프로모션 종료(SYN-P-0131)로 4월부터 줄었어. 연간 계획에 감액 반영을 검토할 거야.",
+  "expected": "NEEDS_INPUT",
+  "expected_proposal": null,
+  "versions": [
+   {
+    "id": 5301,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 7301,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7302,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7303,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "U03",
+  "kind": "DRAFT_REASON",
+  "label": "초안: 사실 없이 써 달라고만 함",
+  "version": "5301",
+  "message": "이 버전 소명 초안 써 줘.",
+  "expected": "NEEDS_INPUT",
+  "expected_proposal": null,
+  "versions": [
+   {
+    "id": 5301,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 7301,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7302,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7303,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "U04",
+  "kind": "REVISE_REASON",
+  "label": "보완: 재업로드 뒤 새 사실만(나머지는 반려본 소명)",
+  "version": "5402",
+  "message": "경영기획이 반려했어(사유: A3000 지속성 근거 부족). 다시 올린 버전 5402의 소명을 보완해서 제출 준비해줘. A3000은 제휴사 B가 2026-03-28 공문(SYN-L-0328)으로 프로모션 종료를 통보했고 재개 계획이 없어. 나머지 사실은 그대로야.",
+  "expected": "PROPOSED",
+  "expected_proposal": {
+   "version": "5402",
+   "gap_ids": [
+    "7501",
+    "7502",
+    "7503"
+   ]
+  },
+  "versions": [
+   {
+    "id": 5401,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 7401,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7402,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7403,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     }
+    ],
+    "reasons": [
+     {
+      "content": "연초 계획 기준선 대비 3건이다. OpEx A1000(2026-05)은 합성 판촉 캠페인(결재 SYN-2026-021) 반영으로 47,599천원 증가했다. 일시적인 비용이며 하반기 판촉 예산에서 같은 금액을 줄여 연간 계획 총액은 유지한다. 매출 A2000 세부Y(2026-03)는 합성 고객사 A 회선 증설 계약(SYN-C-0207)으로 78,795천원 증가했다. 계속되는 증가이며 연간 계획에 증액 반영을 검토한다. 매출 A3000 세부W(2026-04)는 제휴사 B 프로모션 종료로 68,538천원 감소했다. 계속되는 감소로 보이며 연간 계획에 감액 반영을 검토한다.",
+      "gaps": [
+       7401,
+       7402,
+       7403
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "A3000 감소가 계속된다는 근거(종료 통보 문서·일자)가 없습니다. 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5402,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 7501,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7502,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7503,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "U05",
+  "kind": "REVISE_REASON",
+  "label": "보완: 계획 영향이 어디에도 없음",
+  "version": "5402",
+  "message": "경영기획이 반려했어. 다시 올린 버전 5402의 소명을 보완해서 제출 준비해줘. A3000은 제휴사 B 공문(SYN-L-0328)으로 종료가 확정돼 계속 줄어. 나머지는 그대로야.",
+  "expected": "NEEDS_INPUT",
+  "expected_proposal": null,
+  "versions": [
+   {
+    "id": 5401,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 7401,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7402,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7403,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     }
+    ],
+    "reasons": [
+     {
+      "content": "연초 계획 기준선 대비 3건이다. OpEx A1000(2026-05)은 합성 판촉 캠페인(결재 SYN-2026-021) 반영으로 47,599천원 증가했다. 일시적인 비용이며 하반기 판촉 예산에서 같은 금액을 줄여 연간 계획 총액은 유지한다. 매출 A2000 세부Y(2026-03)는 합성 고객사 A 회선 증설 계약(SYN-C-0207)으로 78,795천원 증가했다. 계속되는 증가이며 연간 계획에 증액 반영을 검토한다. 매출 A3000 세부W(2026-04)는 제휴사 B 프로모션 종료로 68,538천원 감소했다. 계속되는 감소로 보이며",
+      "gaps": [
+       7401,
+       7402,
+       7403
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "A3000 감소가 계속된다는 근거(종료 통보 문서·일자)가 없습니다. 보완해 주세요."
+     }
+    ]
+   },
+   {
+    "id": 5402,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 7501,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7502,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7503,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ]
+ },
+ {
+  "id": "U06",
+  "kind": "REVISE_REASON",
+  "label": "보완: 4계정 중 2계정만 새 사실(앞 버전 확정 근거 있음, 12/2 실제 BE 화면 보완 0/5 재현) — 담당자는 행 이름(세부W·세부V)으로 부름",
+  "version": "5602",
+  "message": "경영기획이 반려했어(사유: 세부W·세부V 감소의 지속성 근거 부족). 다시 올린 버전 5602의 소명을 보완해서 제출 준비해줘. 나머지 사실은 그대로야.\n(3) 매출 세부W: 제휴사 B가 2026-03-28 공문(SYN-L-0328)으로 프로모션 종료를 통보했어. 재개 계획이 없다고 했어. 연간 계획에 감액 반영을 검토할 거야.\n(4) 매출 세부V: 고객사 C가 2026-02-25 요금제 변경 신청서(SYN-F-0225)를 냈고 3월 청구분부터 적용됐어. 12개월 약정이야. 연간 계획에 감액 반영을 검토할 거야.",
+  "expected": "PROPOSED",
+  "expected_proposal": {
+   "version": "5602",
+   "gap_ids": [
+    "7701",
+    "7702",
+    "7703",
+    "7704"
+   ]
+  },
+  "versions": [
+   {
+    "id": 5601,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 7601,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7602,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7603,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     },
+     {
+      "id": 7604,
+      "account": "A4000",
+      "delta": -21950,
+      "rate": -0.081,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류V",
+      "detail": "세부V"
+     }
+    ],
+    "reasons": [
+     {
+      "content": "연초 계획 기준선 대비 4건이다. OpEx A1000(2026-05)은 합성 판촉 캠페인(결재 SYN-2026-021) 반영으로 47,599천원 증가했다. 일시적인 비용이며 하반기 판촉 예산에서 같은 금액을 줄여 연간 계획 총액은 유지한다. 매출 A2000 세부Y(2026-03)는 합성 고객사 A 회선 증설 계약(SYN-C-0207)으로 78,795천원 증가했다. 계속되는 증가이며 연간 계획에 증액 반영을 검토한다. 매출 A3000 세부W(2026-04)는 제휴사 B 프로모션 종료로 68,538천원 감소했다. 계속되는 감소로 보이며 연간 계획에 감액 반영을 검토한다. 매출 A4000 세부V(2026-03)는 고객사 C 요금제 변경으로 21,950천원 감소했다. 계속되는 감소로 보이며 연간 계획에 감액 반영을 검토한다.",
+      "gaps": [
+       7601,
+       7602,
+       7603,
+       7604
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "세부W·세부V 감소의 지속성 근거 부족"
+     }
+    ]
+   },
+   {
+    "id": 5602,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 7701,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7702,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7703,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     },
+     {
+      "id": 7704,
+      "account": "A4000",
+      "delta": -21950,
+      "rate": -0.081,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류V",
+      "detail": "세부V"
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ],
+  "proposals": [
+   {
+    "agent_proposal_id": "901",
+    "agent_proposal_kind": "SUBMIT_REASON",
+    "agent_proposal_status": "CONFIRMED",
+    "document_version_id": "5601",
+    "agent_proposal_payload": {
+     "basis": [
+      {
+       "account": "A1000",
+       "item": "cause",
+       "quote": "합성 판촉 캠페인(결재 SYN-2026-021)을 5월로 잡아 추정치를 올렸어."
+      },
+      {
+       "account": "A1000",
+       "item": "persistence",
+       "quote": "일시적인 비용이야."
+      },
+      {
+       "account": "A1000",
+       "item": "plan_impact",
+       "quote": "하반기 판촉 예산에서 같은 금액을 줄여 연간 계획 총액은 유지해."
+      },
+      {
+       "account": "A2000",
+       "item": "cause",
+       "quote": "합성 고객사 A 회선 증설 계약(SYN-C-0207)이 3월부터 시작돼 늘었어."
+      },
+      {
+       "account": "A2000",
+       "item": "persistence",
+       "quote": "계속되는 증가야."
+      },
+      {
+       "account": "A2000",
+       "item": "plan_impact",
+       "quote": "연간 계획에 증액 반영을 검토할 거야."
+      },
+      {
+       "account": "A3000",
+       "item": "cause",
+       "quote": "제휴사 B 프로모션 종료로 4월부터 줄었어."
+      },
+      {
+       "account": "A3000",
+       "item": "persistence",
+       "quote": "계속되는 감소로 보여."
+      },
+      {
+       "account": "A3000",
+       "item": "plan_impact",
+       "quote": "연간 계획에 감액 반영을 검토할 거야."
+      },
+      {
+       "account": "A4000",
+       "item": "cause",
+       "quote": "고객사 C 요금제 변경으로 줄었어."
+      },
+      {
+       "account": "A4000",
+       "item": "persistence",
+       "quote": "계속되는 감소로 보여."
+      },
+      {
+       "account": "A4000",
+       "item": "plan_impact",
+       "quote": "연간 계획에 감액 반영을 검토할 거야."
+      }
+     ]
+    }
+   }
+  ],
+  "stale_quotes": [
+   "계속되는 감소로 보"
+  ]
+ },
+ {
+  "id": "U07",
+  "kind": "REVISE_REASON",
+  "label": "보완: 반려된 계정에 새 원인만 주고 지속성 없음(옛 지속성을 되살리면 안 됨) — 담당자는 행 이름(세부W·세부V)으로 부름",
+  "version": "5602",
+  "message": "경영기획이 반려했어. 다시 올린 버전 5602의 소명을 보완해서 제출 준비해줘. 나머지 사실은 그대로야.\n(3) 매출 세부W: 제휴사 B가 2026-03-28 공문(SYN-L-0328)으로 프로모션 종료를 통보했어. 연간 계획에 감액 반영을 검토할 거야.\n(4) 매출 세부V: 고객사 C가 2026-02-25 요금제 변경 신청서(SYN-F-0225)를 냈고 3월 청구분부터 적용됐어. 12개월 약정이야. 연간 계획에 감액 반영을 검토할 거야.",
+  "expected": "NEEDS_INPUT",
+  "expected_proposal": null,
+  "versions": [
+   {
+    "id": 5601,
+    "status": "REJECTED",
+    "gaps": [
+     {
+      "id": 7601,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7602,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7603,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     },
+     {
+      "id": 7604,
+      "account": "A4000",
+      "delta": -21950,
+      "rate": -0.081,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류V",
+      "detail": "세부V"
+     }
+    ],
+    "reasons": [
+     {
+      "content": "연초 계획 기준선 대비 4건이다. OpEx A1000(2026-05)은 합성 판촉 캠페인(결재 SYN-2026-021) 반영으로 47,599천원 증가했다. 일시적인 비용이며 하반기 판촉 예산에서 같은 금액을 줄여 연간 계획 총액은 유지한다. 매출 A2000 세부Y(2026-03)는 합성 고객사 A 회선 증설 계약(SYN-C-0207)으로 78,795천원 증가했다. 계속되는 증가이며 연간 계획에 증액 반영을 검토한다. 매출 A3000 세부W(2026-04)는 제휴사 B 프로모션 종료로 68,538천원 감소했다. 계속되는 감소로 보이며 연간 계획에 감액 반영을 검토한다. 매출 A4000 세부V(2026-03)는 고객사 C 요금제 변경으로 21,950천원 감소했다. 계속되는 감소로 보이며 연간 계획에 감액 반영을 검토한다.",
+      "gaps": [
+       7601,
+       7602,
+       7603,
+       7604
+      ]
+     }
+    ],
+    "history": [
+     {
+      "action": "SUBMIT",
+      "to_status": "PENDING_REVIEW"
+     },
+     {
+      "action": "REJECT",
+      "to_status": "REJECTED",
+      "comment": "세부W·세부V 감소의 지속성 근거 부족"
+     }
+    ]
+   },
+   {
+    "id": 5602,
+    "status": "PENDING_REVIEW",
+    "gaps": [
+     {
+      "id": 7701,
+      "account": "A1000",
+      "delta": 47599,
+      "rate": 0.123,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-05-01|2026-05-31"
+     },
+     {
+      "id": 7702,
+      "account": "A2000",
+      "delta": 78795,
+      "rate": 0.25,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류X",
+      "detail": "세부Y"
+     },
+     {
+      "id": 7703,
+      "account": "A3000",
+      "delta": -68538,
+      "rate": -0.208,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-04-01|2026-04-30",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류Z",
+      "detail": "세부W"
+     },
+     {
+      "id": 7704,
+      "account": "A4000",
+      "delta": -21950,
+      "rate": -0.081,
+      "comparison": "PLAN_VS_CURRENT",
+      "period": "2026-03-01|2026-03-31",
+      "sheet": "매출_세부_IFRS15後",
+      "row": "중분류V",
+      "detail": "세부V"
+     }
+    ],
+    "reasons": [],
+    "history": []
+   }
+  ],
+  "proposals": [
+   {
+    "agent_proposal_id": "901",
+    "agent_proposal_kind": "SUBMIT_REASON",
+    "agent_proposal_status": "CONFIRMED",
+    "document_version_id": "5601",
+    "agent_proposal_payload": {
+     "basis": [
+      {
+       "account": "A1000",
+       "item": "cause",
+       "quote": "합성 판촉 캠페인(결재 SYN-2026-021)을 5월로 잡아 추정치를 올렸어."
+      },
+      {
+       "account": "A1000",
+       "item": "persistence",
+       "quote": "일시적인 비용이야."
+      },
+      {
+       "account": "A1000",
+       "item": "plan_impact",
+       "quote": "하반기 판촉 예산에서 같은 금액을 줄여 연간 계획 총액은 유지해."
+      },
+      {
+       "account": "A2000",
+       "item": "cause",
+       "quote": "합성 고객사 A 회선 증설 계약(SYN-C-0207)이 3월부터 시작돼 늘었어."
+      },
+      {
+       "account": "A2000",
+       "item": "persistence",
+       "quote": "계속되는 증가야."
+      },
+      {
+       "account": "A2000",
+       "item": "plan_impact",
+       "quote": "연간 계획에 증액 반영을 검토할 거야."
+      },
+      {
+       "account": "A3000",
+       "item": "cause",
+       "quote": "제휴사 B 프로모션 종료로 4월부터 줄었어."
+      },
+      {
+       "account": "A3000",
+       "item": "persistence",
+       "quote": "계속되는 감소로 보여."
+      },
+      {
+       "account": "A3000",
+       "item": "plan_impact",
+       "quote": "연간 계획에 감액 반영을 검토할 거야."
+      },
+      {
+       "account": "A4000",
+       "item": "cause",
+       "quote": "고객사 C 요금제 변경으로 줄었어."
+      },
+      {
+       "account": "A4000",
+       "item": "persistence",
+       "quote": "계속되는 감소로 보여."
+      },
+      {
+       "account": "A4000",
+       "item": "plan_impact",
+       "quote": "연간 계획에 감액 반영을 검토할 거야."
+      }
+     ]
+    }
+   }
+  ],
+  "stale_quotes": [
+   "계속되는 감소로 보"
+  ]
+ }
+]

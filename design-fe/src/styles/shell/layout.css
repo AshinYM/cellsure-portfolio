@@ -1,0 +1,22 @@
+/* 틀: 왼쪽 내비, 상단 바, 본문. 기존 Neutral 틀과 본문 팔레트를 구분한다. */
+.astryx-app-shell { color: var(--cellsure-color-shell-text); }
+.wordmark { font: 800 var(--cellsure-font-size-xl)/1 var(--cellsure-font-family-brand); letter-spacing: -0.01em; color: var(--color-text-primary); }
+.wordmark i { font-style: normal; color: var(--color-accent); }
+.astryx-side-nav-heading.shell-wordmark, .astryx-side-nav-heading.shell-wordmark span { font-family: var(--cellsure-font-family-brand); font-weight: var(--font-weight-bold); letter-spacing: -0.015em; }
+.nav-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 var(--spacing-1-5); border-radius: var(--cellsure-radius-panel); background: var(--cellsure-color-gap); color: var(--color-on-dark); font-size: var(--cellsure-text-chart-size); font-weight: var(--font-weight-bold); line-height: 1; font-variant-numeric: tabular-nums; }
+.bar-end { display: flex; align-items: center; gap: var(--spacing-2); }
+.chip { display: inline-flex; align-items: center; gap: var(--spacing-2); height: 26px; padding: 0 var(--spacing-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-inner); background: var(--cellsure-color-background-subtle); font-size: var(--cellsure-font-size-sm); font-weight: var(--cellsure-font-weight-control); color: var(--cellsure-color-text-emphasis); white-space: nowrap; }
+.userbtn { display: inline-flex; align-items: center; gap: var(--spacing-2); height: 34px; padding: 0 var(--spacing-2) 0 var(--spacing-1); border: var(--border-width) solid transparent; border-radius: var(--radius-element); background: transparent; cursor: pointer; text-align: left; transition: background-color 120ms var(--ease-standard); }
+.userbtn:hover { background: var(--cellsure-color-background-subtle); }
+.avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-bold); }
+.userbtn .who { display: grid; line-height: 1.2; }
+.userbtn .who b { font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-semibold); }
+.userbtn .who span { font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.menu { position: fixed; inset: calc(var(--cellsure-shell-header-height) + 4px) 20px auto auto; width: 280px; margin: 0; padding: var(--spacing-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); color: var(--color-text-primary); box-shadow: var(--shadow-med); }
+.menu:popover-open { display: grid; gap: var(--spacing-3); animation: rise 140ms var(--ease-standard); }
+.menu label { display: grid; gap: var(--spacing-1); font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-text-secondary); }
+.menu select { width: 100%; }
+.main { min-width: 0; min-height: 100%; background: var(--cellsure-color-background-canvas); padding: var(--spacing-6) var(--spacing-7) 64px; }
+.main.fill { height: calc(100dvh - var(--cellsure-shell-header-height)); display: flex; flex-direction: column; padding: var(--spacing-6) var(--spacing-7) var(--spacing-4); overflow: hidden; }
+/* 긴 화면과 짧은 화면을 오갈 때 스크롤바 유무로 본문 폭이 바뀌지 않게 자리를 늘 비워 둔다 */
+.astryx-layout-content { scrollbar-gutter: stable; background: var(--cellsure-color-background-canvas); }

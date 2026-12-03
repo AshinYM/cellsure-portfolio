@@ -6,6 +6,7 @@ import type * as S from '../schema'
 import { addReviewEvent, type Db } from './db'
 import { fail, isPlanning, now, requirePlanning, type Ctx, type Route } from './context'
 import { gapsOf } from './engine'
+import { hasUnapprovedTargets, openNextCycle, requireCycleWritable, requireLatestClosedForReopen } from './cycleGuards'
 
 const ID = '([^/]+)'
 const MESSAGE_MAX = 2000
@@ -65,6 +66,10 @@ function setCycleStatus(db: Db, cycle: CycleWithClosing, me: S.User, closing: bo
   }
   db.cycles = db.cycles.map((c) => (c.collection_cycle_id === cycle.collection_cycle_id ? next : c))
   auditCycle(db, me, closing ? 'CYCLE_CLOSED' : 'CYCLE_REOPENED', cycle.collection_cycle_id)
+  if (closing) {
+    const opened = openNextCycle(db, cycle)
+    if (opened) auditCycle(db, me, 'CYCLE_OPENED', opened.collection_cycle_id)
+  }
   return next
 }
 
@@ -76,6 +81,12 @@ function changeCycle(ctx: Ctx, closing: boolean): CycleWithClosing {
   if (ctx.json.collection_cycle_row_version !== cycle.collection_cycle_row_version) fail(409, 'CONFLICT', '다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 확인하세요.')
   const isClosed = cycle.collection_cycle_status === CYCLE_STATUS.CLOSED
   if (closing === isClosed) fail(409, 'CONFLICT', closing ? CYCLE_CLOSED : '이미 열려 있는 회차입니다.', undefined, closing ? 'CYCLE_CLOSED' : undefined)
+  if (closing) {
+    requireCycleWritable(ctx.db, cycle)
+    if (hasUnapprovedTargets(ctx.db, cycle.collection_cycle_id)) fail(409, 'CONFLICT', '미제출·미승인 대상이 있어 마감할 수 없습니다.')
+  } else {
+    requireLatestClosedForReopen(ctx.db, cycle)
+  }
   return setCycleStatus(ctx.db, cycle, ctx.me, closing)
 }
 
@@ -90,6 +101,10 @@ function executeReview(db: Db, me: S.User, proposal: S.AgentProposal, content: s
   if (cycleOfVersion(db, version.document_version_id)?.collection_cycle_status === CYCLE_STATUS.CLOSED) return failed('CYCLE_CLOSED', CYCLE_CLOSED)
   if (version.app_user_id === me.app_user_id) return failed('SELF_REVIEW_FORBIDDEN', '올린 사람은 승인·반려할 수 없습니다. 다른 경영기획 담당자가 처리합니다.')
   if (version.document_version_workflow_status !== WORKFLOW.PENDING) return failed('CONFLICT', '검토 대기 상태의 버전만 승인·반려할 수 있습니다.')
+  try {
+    const cycle = cycleOfVersion(db, version.document_version_id)
+    if (cycle) requireCycleWritable(db, cycle)
+  } catch (error) { return failed('CONFLICT', (error as Error).message) }
   const approve = proposal.agent_proposal_payload.decision !== 'REJECT'
   addReviewEvent(db, {
     versionId: version.document_version_id, action: approve ? REVIEW_ACTION.APPROVE : REVIEW_ACTION.REJECT, toStatus: approve ? WORKFLOW.APPROVED : WORKFLOW.REJECTED,
@@ -98,23 +113,13 @@ function executeReview(db: Db, me: S.User, proposal: S.AgentProposal, content: s
   return { status: 'CONFIRMED', result: { document_version_workflow_status: approve ? WORKFLOW.APPROVED : WORKFLOW.REJECTED } }
 }
 
-function hasAggregateBlockers(db: Db, cycleId: string): boolean {
-  return db.targets.filter((target) => target.collection_cycle_id === cycleId).some((target) => {
-    const versions = db.versions
-      .filter((version) => version.cycle_target_id === target.cycle_target_id && version.document_version_workflow_status !== WORKFLOW.SUPERSEDED)
-      .toSorted((left, right) => right.document_version_version_no - left.document_version_version_no)
-    const latest = versions[0]?.document_version_workflow_status
-    return latest !== WORKFLOW.APPROVED
-      && !(latest === WORKFLOW.REJECTED && versions.some((version) => version.document_version_workflow_status === WORKFLOW.APPROVED))
-  })
-}
-
 function executeAggregate(db: Db, me: S.User, proposal: S.AgentProposal): Execution {
   if (proposal.agent_proposal_payload.decision !== 'CONFIRM') return { status: 'CONFIRMED', result: { recorded_only: true } }
   const cycle = db.cycles.find((c) => c.collection_cycle_id === proposal.collection_cycle_id)
   if (!cycle) return failed('NOT_FOUND', '회차를 찾을 수 없습니다.')
   if (cycle.collection_cycle_status === CYCLE_STATUS.CLOSED) return failed('CONFLICT', CYCLE_CLOSED)
-  if (hasAggregateBlockers(db, cycle.collection_cycle_id)) return failed('CONFLICT', '확정을 막는 제출 대상이 있습니다. 현재 제출 상태를 확인해 주세요.')
+  try { requireCycleWritable(db, cycle) } catch (error) { return failed('CONFLICT', (error as Error).message) }
+  if (hasUnapprovedTargets(db, cycle.collection_cycle_id)) return failed('CONFLICT', '확정을 막는 제출 대상이 있습니다. 현재 제출 상태를 확인해 주세요.')
   setCycleStatus(db, cycle, me, true)
   return { status: 'CONFIRMED', result: { collection_cycle_id: cycle.collection_cycle_id, collection_cycle_status: CYCLE_STATUS.CLOSED } }
 }
@@ -216,7 +221,7 @@ function proposalFromRun(db: Db, run: AgentRun): S.AgentProposal | null {
   const payload: Record<string, unknown> =
     kind === 'SUBMIT_REASON' ? { document_version_id: run.document_version_id, content: '(목) 요청하신 내용을 반영한 소명 초안입니다.', gap_cell_ids: version ? gapsOf(db, version).gaps.slice(0, 2).map((g) => g.gap_cell_id) : [] }
     : kind === 'REVIEW_DECISION' ? { document_version_id: run.document_version_id, decision: 'APPROVE', content: '(목) 소명이 금액과 방향에 맞아 승인을 제안합니다.', criteria: { amount_match: { met: true, evidence: ['(목) 갭 금액과 소명 금액 일치'] }, all_gaps_linked: false } }
-    : run.collection_cycle_id && hasAggregateBlockers(db, run.collection_cycle_id)
+    : run.collection_cycle_id && hasUnapprovedTargets(db, run.collection_cycle_id)
       ? { collection_cycle_id: run.collection_cycle_id, decision: 'HOLD', content: '(목) 확정을 막는 제출이 있어 보류를 제안합니다.' }
       : { collection_cycle_id: run.collection_cycle_id, decision: 'CONFIRM', content: '(목) 승인 대기 제출이 없어 집계 확정을 제안합니다.' }
   return {
@@ -226,16 +231,39 @@ function proposalFromRun(db: Db, run: AgentRun): S.AgentProposal | null {
   }
 }
 
-/** 질문에 "출처"가 있으면 분석 모듈(ai-data/analysis)처럼 [REF-nn] 표기와 근거 각주 목록이 붙은 답을 돌려준다(각주 표시 시험용). */
-const ASK_WITH_SOURCES = [
-  '지급수수료는 12억원입니다 [REF-01]. 광고선전비 집행은 당겨졌습니다 [REF-02].',
-  '',
-  '## 5. 근거 각주 원문 목록',
-  '- **[REF-01]** `doc-7` (2026-04, ORG-A · 지급수수료): 수수료율이 올랐습니다.',
-  '- **[REF-02]** `doc-9` (2026-04, ORG-A · 광고선전비): 집행 시점이 당겨졌습니다.',
-].join('\n')
+/** 회차에서 출처로 인용할 소명: 제출 대상의 최신 버전에 달린 첫 소명(경영기획 회차 소명 목록과 같은 기준). */
+export function citedReason(db: Db, cycleId: string): S.Reason | undefined {
+  const latest = new Set(db.targets.filter((t) => t.collection_cycle_id === cycleId)
+    .map((t) => db.versions.filter((v) => v.cycle_target_id === t.cycle_target_id).at(-1)?.document_version_id))
+  return db.reasons.find((r) => latest.has(r.document_version_id))
+}
 
-const replyFor = (run: AgentRun): string => (run.agent_run_kind === 'ASK' && run.agent_run_message?.includes('출처') ? ASK_WITH_SOURCES : REPLY[run.agent_run_kind])
+/**
+ * 질문에 "출처"가 있으면 분석 QnA(ai-data/analysis qna/service.py, #715)의 출처 형식으로 답한다(각주·파일명 표시 시험용).
+ * 원장 수치 [DATA-nn] 줄, 길이 상한 생략 줄 `[DATA] 외 M건`, 소명 인용 [REF-nn] 줄(끝에 근거 ID) 순이다. 승인본은 라벨이 없다.
+ */
+export function askWithSources(db: Db, cycleId: string): string {
+  const reason = citedReason(db, cycleId)
+  const docId = (account: string) => (reason ? ` · 근거 ID reason-${reason.gap_reason_id}-${account}` : '')
+  return [
+    '지급수수료는 12억원입니다 [REF-01]. 광고선전비 집행은 당겨졌습니다 [REF-02].',
+    '',
+    '출처',
+    '[DATA-01] ORG-A · 2026-04 · 지급수수료(5100)',
+    '[DATA-02] [미승인] ORG-A · 2026-04 · 광고선전비(5200)',
+    '[DATA] 외 3건',
+    `[REF-01] ORG-A · 2026-04 · 지급수수료(5100) — "수수료율이 올랐습니다."${docId('지급수수료')}`,
+    `[REF-02] ORG-A · 2026-04 · 광고선전비(5200) — "집행 시점이 당겨졌습니다."${docId('광고선전비')}`,
+  ].join('\n')
+}
+
+/** 회차 없이 물으면 AX처럼 열린 회차 중 가장 늦은 회차로 답한다. */
+const latestOpenCycleId = (db: Db): string => [...db.cycles].filter((c) => c.collection_cycle_status === CYCLE_STATUS.OPEN)
+  .sort((a, b) => a.collection_cycle_collection_month.localeCompare(b.collection_cycle_collection_month)).at(-1)?.collection_cycle_id ?? ''
+
+const replyFor = (db: Db, run: AgentRun): string => (run.agent_run_kind === 'ASK' && run.agent_run_message?.includes('출처')
+  ? askWithSources(db, run.collection_cycle_id ?? latestOpenCycleId(db))
+  : REPLY[run.agent_run_kind])
 
 /** 조회할 때마다 한 단계씩 진행한다: 대기 → 작성 중 → 끝. 메시지에 "실패"가 있으면 실패로 끝난다(오류 화면 시험용). */
 function advance(db: Db, run: AgentRun): AgentRun {
@@ -248,7 +276,7 @@ function advance(db: Db, run: AgentRun): AgentRun {
   } else {
     const proposal = proposalFromRun(db, run)
     if (proposal) db.agentProposals = [...db.agentProposals, proposal]
-    next = { ...run, agent_run_status: 'SUCCEEDED', agent_run_reply_text: replyFor(run), agent_proposal_ids: proposal ? [proposal.agent_proposal_id] : [], agent_run_finished_at: now() }
+    next = { ...run, agent_run_status: 'SUCCEEDED', agent_run_reply_text: replyFor(db, run), agent_proposal_ids: proposal ? [proposal.agent_proposal_id] : [], agent_run_finished_at: now() }
   }
   next = { ...next, agent_run_row_version: run.agent_run_row_version + 1 }
   db.agentRuns = db.agentRuns.map((r) => (r.agent_run_id === run.agent_run_id ? next : r))
