@@ -752,7 +752,7 @@ test('Ping 수신자와 리마인드 일수를 탭을 오가며 편집하고 함
   expect(screen.getByText(/저장하면 1시간 안에 열린 회차에 적용됩니다/)).toBeTruthy()
 })
 
-test('담당자 배정 이력은 최신순 10건씩 보여주고 한국 날짜로 필터링한다', async () => {
+test('변경 이력은 최신순 10건씩 보여주고 한국 날짜로 필터링한다', async () => {
   const server = installMockServer()
   const assignment = server.db.auditEvents[0]
   server.db.auditEvents = [
@@ -761,11 +761,10 @@ test('담당자 배정 이력은 최신순 10건씩 보여주고 한국 날짜�
       audit_event_id: `assignment-${day}`,
       audit_event_occurred_at: `2026-09-${String(day + 1).padStart(2, '0')}T15:00:00Z`,
     })),
-    { ...assignment, audit_event_id: 'ping', audit_event_action: 'PING_SETTINGS_UPDATED', audit_event_target_type: 'COLLECTION_CYCLE' },
   ]
   renderApp('/settings?view=history', 'u-p1', server)
 
-  const table = within(await screen.findByRole('table', { name: '담당자 배정 이력' }))
+  const table = within(await screen.findByRole('table', { name: '변경 이력' }))
   expect(table.getAllByRole('row')).toHaveLength(11)
   expect(table.getAllByRole('row')[1].textContent).toContain('2026-09-12 00:00')
   expect(table.getAllByRole('row')[1].textContent).toContain('담당자B1')

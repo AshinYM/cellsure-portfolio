@@ -7,7 +7,7 @@ import { useCurrentCycle } from '../app/session'
 import { Async, Empty, Field, Page, TermTooltip, UnderlineTabs, useAction, useToast } from '../components/ui'
 import { formatAmount, formatMonthLong, percentToRatio, ratioToPercent } from '../domain/format'
 import { daysToInput, daysToRule, describeDays, MAX_REMINDER_COUNT, MAX_REMINDER_DAY, parseDays, ruleToDays } from '../domain/reminderDays'
-import { AssignmentHistory, RecipientTable } from './SettingsTables'
+import { ChangeHistory, RecipientTable } from './SettingsTables'
 
 const THRESHOLD = /^\d+(\.\d+)?$/
 /** 갭 기준 칸은 0보다 큰 숫자만 받는다(0이면 모든 변동이 갭이 된다, QA #7·D-05 FE 추천안). 빈칸은 그 기준을 쓰지 않는다는 뜻이다. */
@@ -22,7 +22,7 @@ const DAYS_HINT = `쉼표로 구분해 ${MAX_REMINDER_COUNT}개까지, 0~${MAX_R
 const VIEWS = [
   { key: 'rules', label: '갭 기준·리마인드', to: '/settings' },
   { key: 'recipients', label: '조직별 수신자', to: '?view=recipients' },
-  { key: 'history', label: '담당자 배정 이력', to: '?view=history' },
+  { key: 'history', label: '변경 이력', to: '?view=history' },
 ] as const
 type SettingsView = (typeof VIEWS)[number]['key']
 type SettingsEditor = { cycleId: string; reload: () => void; saving: boolean; run: ReturnType<typeof useAction>['run'] }
@@ -186,7 +186,7 @@ function ReminderFields({ afterDays, beforeDays, after, before, onAfter, onBefor
   )
 }
 
-/** 설정(UI-15): 갭 기준, Ping 수신자와 리마인드, 담당자 배정 이력. */
+/** 설정(UI-15): 갭 기준, Ping 수신자와 리마인드, 변경 이력. */
 export function Settings() {
   const cycle = useCurrentCycle()
   return (
@@ -220,7 +220,7 @@ function CycleSettings({ cycleId }: { cycleId: string }) {
                 <GapPolicyForm view={policy} editor={editor} />
               </section>
               <PingForm key={pingKey} settings={ping} policy={pingPolicy} view={view} editor={editor} />
-              {view === 'history' && <AssignmentHistory events={ping.audit_events} />}
+              {view === 'history' && <ChangeHistory events={ping.audit_events} />}
             </div>
           )
         }}
