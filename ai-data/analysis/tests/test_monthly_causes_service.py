@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 from contextlib import contextmanager
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -21,6 +22,7 @@ from explanation_audit_service import (
     MonthMismatch,
     create_server,
     load_audit_inputs,
+    load_audit_inputs_with_stats,
     load_monthly_cause_inputs_with_stats,
 )
 from llm_client import LLMClient
@@ -399,12 +401,185 @@ def test_응답에_영업이익이_어떤_입력으로_계산됐는지_범위를
     }
 
 
+# ---------- 2-2. 다중 행 계정의 행별 복원(월간 경로 전용) ----------
+
+MKT_ROWS = {"MKT|단말": (11, 200000, 250000), "MKT|대리점": (12, 100000, 105000), "MKT|기타": (13, 50000, 40000)}
+GAP_ROW_KEYS = ("MKT|단말", "MKT|기타")  # 대리점 행은 임계 이하라 갭 목록에 없다
+
+
+def _row_hash(business_key: str) -> str:
+    return hashlib.sha1(business_key.encode("utf-8")).hexdigest()[:8]
+
+
+def _amount_cells(row_id: int, plan: int, actual: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "cell_value_id": row_id * 10 + offset, "data_row_id": row_id, "cell_value_period_kind": "MONTH",
+            "cell_value_value_kind": "AMOUNT", "cell_value_period_start": f"{YM}-01",
+            "cell_value_value_type": value_type, "cell_value_normalized_value": str(amount),
+        }
+        for offset, (value_type, amount) in enumerate((("PLAN", plan), ("ACTUAL", actual)))
+    ]
+
+
+def _mkt_row(row_id: int, key: str | None, role: str = "DETAIL") -> dict[str, Any]:
+    row = {
+        "data_row_id": row_id, "parse_run_id": 310, "version_sheet_id": 2, "organization_id": 100,
+        "data_row_account_key": "마케팅비", "data_row_account_path": "마케팅비", "data_row_row_role": role,
+    }
+    return row if key is None else {**row, "data_row_business_key": key}
+
+
+def _row_level_routes() -> dict[str, Any]:
+    """마케팅비가 하위 행 셋(단말·대리점·기타)이고 갭 목록에는 단말·기타만 있다. 소계 행도 격자에 있다."""
+    routes = _base_routes()
+    grid_rows = [_mkt_row(row_id, key) for key, (row_id, _, _) in MKT_ROWS.items()]
+    grid_rows.append(_mkt_row(19, "MKT|소계", "SUBTOTAL"))
+    grid_cells = [cell for _, (row_id, plan, actual) in MKT_ROWS.items() for cell in _amount_cells(row_id, plan, actual)]
+    grid_cells += _amount_cells(19, 350000, 395000)
+    routes["/parse-runs/310/grid"] = {
+        "sheets": [{"version_sheet_id": 2, "version_sheet_sheet_name": OPEX_SHEET}], "rows": grid_rows, "cells": grid_cells,
+    }
+    gap_key = f"/gap-analysis?collection_cycle_id=10&period_month={YM}&comparison_basis=PLAN"
+    gap_rows = [_mkt_row(MKT_ROWS[key][0], key) for key in GAP_ROW_KEYS]
+    gap_cells = [c for key in GAP_ROW_KEYS for c in _amount_cells(MKT_ROWS[key][0], *MKT_ROWS[key][1:])]
+    gaps = [
+        {
+            "gap_cell_id": 700 + MKT_ROWS[key][0], "baseline_cell_value_id": MKT_ROWS[key][0] * 10,
+            "current_cell_value_id": MKT_ROWS[key][0] * 10 + 1, "gap_cell_delta_value": str(MKT_ROWS[key][2] - MKT_ROWS[key][1]),
+        }
+        for key in GAP_ROW_KEYS
+    ]
+    routes[gap_key] = {"rows": gap_rows, "cells": gap_cells, "gaps": gaps}
+    reasons = routes[f"/gap-analysis/reasons?collection_cycle_id=10&period_month={YM}"]
+    reasons[0]["links"] = [{"gap_cell_id": 700 + MKT_ROWS[key][0], "reason_revision_id": 901} for key in GAP_ROW_KEYS]
+    return routes
+
+
+def _marketing_cells(loaded: Any) -> list[Any]:
+    return [row for row in loaded.monthly_pnl if row.account_code.startswith("마케팅비")]
+
+
+def test_다중_행_계정은_임계_이하_행까지_격자에서_행별로_복원하고_소계_행은_뺀다() -> None:
+    loaded = load_monthly_cause_inputs_with_stats(_FakeBeApi(_row_level_routes()), cycle_id="10", year_month=YM)
+
+    cells = _marketing_cells(loaded)
+    assert {row.account_code: row.gap_amount for row in cells} == {
+        f"마케팅비#row:{_row_hash(key)}": MKT_ROWS[key][2] - MKT_ROWS[key][1] for key in MKT_ROWS
+    }
+    assert sum(row.base_amount for row in cells) == 350000 and sum(row.curr_amount for row in cells) == 395000
+    assert loaded.excluded_counts == {}
+    assert loaded.cell_sources == {"approved_cells": 2, "gap_only_cells": 1, "overridden_cells": 0}
+
+
+def test_같은_소명이_여러_행에_연결되면_행마다_다른_doc_id와_행_갭을_가진다() -> None:
+    loaded = load_monthly_cause_inputs_with_stats(_FakeBeApi(_row_level_routes()), cycle_id="10", year_month=YM)
+
+    docs = {doc.doc_id: doc for doc in loaded.explanations}
+    expected = {f"reason-101-마케팅비-{YM}-r{_row_hash(key)}" for key in GAP_ROW_KEYS}
+    assert set(docs) == expected
+    assert sorted(doc.metadata.gap_amount for doc in docs.values()) == [-10000, 50000]
+    assert all(doc.metadata.account_code.startswith("마케팅비#row:") for doc in docs.values())
+
+
+def _drop_business_key(routes: dict[str, Any]) -> None:
+    routes["/parse-runs/310/grid"]["rows"][1].pop("data_row_business_key")
+
+
+def _poison_amount(routes: dict[str, Any]) -> None:
+    routes["/parse-runs/310/grid"]["cells"][3]["cell_value_normalized_value"] = "1.5"
+
+
+def _drop_plan_cell(routes: dict[str, Any]) -> None:
+    routes["/parse-runs/310/grid"]["cells"].pop(2)
+
+
+@pytest.mark.parametrize(
+    ("break_grid", "code"),
+    [(_drop_business_key, "ROW_KEY_MISSING"), (_poison_amount, "NON_INTEGER_AMOUNT"), (_drop_plan_cell, "ROW_AMOUNT_MISSING")],
+)
+def test_행_금액을_다_얻지_못하면_행_분해를_포기하고_기존_규칙을_따른다(break_grid: Any, code: str) -> None:
+    routes = _row_level_routes()
+    break_grid(routes)
+
+    loaded = load_monthly_cause_inputs_with_stats(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    assert _marketing_cells(loaded) == []  # 승인 집계에 없던 계정이라 합계를 만들 수 없다
+    assert loaded.explanations == []
+    assert loaded.excluded_counts == {code: 1, "DUPLICATE_ACCOUNT_GAP": 2, "REASON_WITHOUT_GAP": 1}
+
+
+def test_미승인_다중_행_계정의_계정명은_행_경로로_유지한다() -> None:
+    routes = _row_level_routes()
+    for row in routes["/parse-runs/310/grid"]["rows"]:
+        row["data_row_account_path"] = "판매비 > 마케팅비"
+
+    loaded = load_monthly_cause_inputs_with_stats(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    assert {row.account_name for row in _marketing_cells(loaded)} == {"판매비 > 마케팅비"}
+
+
+def test_같은_계정에_행_키가_중복되면_행_분해를_포기하고_기존_규칙을_따른다() -> None:
+    routes = _row_level_routes()
+    routes["/parse-runs/310/grid"]["rows"][1]["data_row_business_key"] = "MKT|단말"
+
+    loaded = load_monthly_cause_inputs_with_stats(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    assert _marketing_cells(loaded) == []
+    assert loaded.excluded_counts == {"AMBIGUOUS_ROW_MAPPING": 1, "DUPLICATE_ACCOUNT_GAP": 2, "REASON_WITHOUT_GAP": 1}
+
+
+def test_연결_없이_계정_금액만_있는_소명은_다중_행_계정이면_모호해서_제외한다() -> None:
+    routes = _row_level_routes()
+    view = routes[f"/gap-analysis/reasons?collection_cycle_id=10&period_month={YM}"][0]
+    view["links"] = []
+    view["account_amounts"] = [{"data_row_account_key": "마케팅비"}]
+
+    loaded = load_monthly_cause_inputs_with_stats(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    assert loaded.explanations == []
+    assert loaded.excluded_counts == {"AMBIGUOUS_ROW_MAPPING": 1}
+
+
+def test_소명_검증_입력은_다중_행_계정을_그대로_중복_제외한다() -> None:
+    routes = _row_level_routes()
+    routes["/submissions?collection_cycle_id=9"] = []  # 직전 월 이력: 승인본 없음
+
+    loaded = load_audit_inputs_with_stats(_FakeBeApi(routes), cycle_id="10", year_month=YM)
+
+    assert loaded.excluded_counts == {"DUPLICATE_ACCOUNT_GAP": 2, "REASON_WITHOUT_GAP": 1}
+    assert all("#row:" not in row.account_code for row in loaded.monthly_pnl)
+    assert all("#row:" not in doc.metadata.account_code for doc in loaded.explanations)
+
+
+def test_단일_행_계정의_doc_id와_계정_코드는_기존과_같다() -> None:
+    loaded = load_monthly_cause_inputs_with_stats(_FakeBeApi(_base_routes()), cycle_id="10", year_month=YM)
+
+    assert [(doc.doc_id, doc.metadata.account_code) for doc in loaded.explanations] == [(f"reason-101-마케팅비-{YM}", "마케팅비")]
+
+
+def test_다중_행_응답은_가상_코드를_싣지_않고_원인_합과_소명_없음이_영업이익_차이와_같다() -> None:
+    with _serving(routes=_row_level_routes()) as base_url:
+        status, data, _ = _post_json(f"{base_url}{MONTHLY_CAUSES_PATH}", REQUEST)
+
+    assert status == 200
+    assert "#row:" not in json.dumps(data, ensure_ascii=False)
+    explained = sum(cause["profit_impact"] for cause in data["causes"])
+    assert explained + sum(u["profit_impact"] for u in data["unexplained"]) == data["operating_profit"]["profit_impact"]
+    marketing = [u["profit_impact"] for u in data["unexplained"] if u["account_code"] == "마케팅비"]
+    assert marketing == [-5000]  # 대리점 행 하나만 소명이 없다(행마다 나뉘지 않고 계정 하나로 나온다)
+    assert data["input_coverage"] == {"approved_cells": 2, "gap_only_cells": 1, "overridden_cells": 0, "excluded_counts": {}}
+
+
 # ---------- 3. 경계·함수 길이 가드 ----------
 
 
 @pytest.mark.parametrize(
     "module_file",
-    ["explanation_audit_service.py", "explanation_audit_inputs.py", "monthly_causes.py", "reason_tagger_cluster.py"],
+    [
+        "explanation_audit_service.py", "explanation_audit_inputs.py", "monthly_causes.py", "reason_tagger_cluster.py",
+        "row_level_pnl.py",
+    ],
 )
 def test_no_forbidden_imports_and_function_length_within_50_lines(module_file: str) -> None:
     tree = ast.parse((ANALYSIS_DIR / module_file).read_text(encoding="utf-8"))
@@ -415,6 +590,7 @@ def test_no_forbidden_imports_and_function_length_within_50_lines(module_file: s
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
     assert not (imported & {"reconcile", "audit", "openai", "chromadb"})
+    assert len((ANALYSIS_DIR / module_file).read_text(encoding="utf-8").splitlines()) < 800
     too_long = [
         (node.name, (node.end_lineno or node.lineno) - node.lineno + 1)
         for node in ast.walk(tree)
