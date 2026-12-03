@@ -226,3 +226,8 @@
 .agent-report-files, .agent-report-more { margin: 4px 0; }
 .agent-report-more { color: var(--muted); font-size: var(--fs-1); }
 .agent-report-files b { color: var(--ink); font-weight: 650; }
+
+/* 문서 목차로 이동한 구역: 잠깐 강조해 위치를 알린다(문서가 짧아 스크롤이 없어도 보이게) */
+.agent-report-document [tabindex="-1"]:focus { outline: none; }
+.agent-report-document [data-jumped] { border-radius: 4px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent); background: color-mix(in srgb, var(--sage) 45%, transparent); transition: background .3s, box-shadow .3s; }
+@media (prefers-reduced-motion: reduce) { .agent-report-document [data-jumped] { transition: none; } }

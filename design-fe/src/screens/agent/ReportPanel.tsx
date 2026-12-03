@@ -117,11 +117,11 @@ function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
           <p className="agent-report-meta"><span>{meta.kind === 'MONTHLY' ? '대상 회차' : '대상 연도'} {meta.target} · 생성 {reportCreatedAt(run)}</span><span>{REPORT_DRAFT_MARK}</span></p>
           <h3>{meta.title}</h3>
         </header>
-        <section id={SECTION_ID.summary}>
+        <section id={SECTION_ID.summary} tabIndex={-1}>
           <h4 className="agent-report-section-title">{summaryTitle(meta.kind)}</h4>
           {lead ? <RichText className="agent-report-lead" text={lead} /> : <p className="agent-report-lead">내용이 비어 있습니다.</p>}
         </section>
-        {(details.length > 0 || sources.length > 0 || facts.data || facts.error || !cycleId) && <section className="agent-report-evidence" id={SECTION_ID.evidence}>
+        {(details.length > 0 || sources.length > 0 || facts.data || facts.error || !cycleId) && <section className="agent-report-evidence" id={SECTION_ID.evidence} tabIndex={-1}>
           <h4 className="agent-report-section-title">세부 분석과 근거</h4>
           {details.map((paragraph, index) => <RichText key={index} text={paragraph} />)}
           {facts.data && <p className="agent-report-source">아래 원장 자료는 이 문서를 열 때 조회한 값입니다.</p>}
@@ -129,7 +129,7 @@ function ReportDocument({ run, meta }: { run: AgentRun; meta: ReportMeta }) {
           {facts.data?.kind === 'ANNUAL' && <AnnualFacts data={facts.data.data} />}
           {Boolean(facts.error) && <p className="muted">원장 자료를 조회하지 못했습니다. 이 문서에는 저장된 초안과 출처만 표시됩니다.</p>}
           {!cycleId && <p className="muted">연결된 회차가 없는 초안입니다.</p>}
-          {sources.length > 0 && <section className="agent-report-sources" id={SECTION_ID.sources} aria-label="답변 출처">
+          {sources.length > 0 && <section className="agent-report-sources" id={SECTION_ID.sources} tabIndex={-1} aria-label="답변 출처">
             <h4>출처</h4>
             {files.length > 0 && <p className="agent-report-files">출처 파일: {files.map((file, index) => <span key={file}>{index > 0 && ', '}<b>{file}</b></span>)}</p>}
             <ul>{sources.map(({ label, text }) => <li key={label}>[{label}] {withoutSourceId(text)}</li>)}</ul>
@@ -158,12 +158,24 @@ function PastReports({ reports, selectedId, onSelect }: { reports: AgentRun[]; s
   )
 }
 
+/** 목차에서 고른 구역 강조 시간. 문서가 짧아 스크롤이 움직이지 않아도 어디로 갔는지 보이게 한다. */
+const JUMP_HIGHLIGHT_MS = 1600
+
+function jumpTo(id: string) {
+  const target = document.getElementById(id)
+  if (!target) return
+  target.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  target.focus({ preventScroll: true })
+  target.setAttribute('data-jumped', 'true')
+  window.setTimeout(() => target.removeAttribute('data-jumped'), JUMP_HIGHLIGHT_MS)
+}
+
 function Outline({ kind }: { kind: ReportKind }) {
   const items = [[SECTION_ID.summary, summaryTitle(kind)], [SECTION_ID.evidence, '세부 분석과 근거'], [SECTION_ID.sources, '출처']] as const
   return (
     <nav className="agent-report-outline" aria-label="현재 문서 목차">
       <h3>문서 목차</h3>
-      {items.map(([id, label]) => <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })}>{label}</button>)}
+      {items.map(([id, label]) => <button key={id} type="button" onClick={() => jumpTo(id)}>{label}</button>)}
     </nav>
   )
 }

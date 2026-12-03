@@ -213,3 +213,19 @@ test('리포트 출처는 업로드한 실제 파일명을 한 번만 보이고 
   expect(sources.textContent).not.toContain('근거 ID')
   expect(within(sources).getByText('원장 출처 외 3건')).toBeTruthy()
 })
+
+test('문서 목차의 출처를 누르면 출처 구역으로 이동해 포커스와 강조를 준다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  renderApp('/agent?view=report')
+  fireEvent.click(makeButton(await openComposer()))
+  await screen.findByText(/Agent가 작성하는 중입니다/)
+  await finish()
+  const sources = await screen.findByRole('region', { name: '답변 출처' })
+
+  fireEvent.click(within(screen.getByRole('navigation', { name: '현재 문서 목차' })).getByRole('button', { name: '출처' }))
+
+  expect(document.activeElement).toBe(sources)
+  expect(sources.getAttribute('data-jumped')).toBe('true')
+  await act(() => vi.advanceTimersByTimeAsync(2000))
+  expect(sources.hasAttribute('data-jumped')).toBe(false)
+})
