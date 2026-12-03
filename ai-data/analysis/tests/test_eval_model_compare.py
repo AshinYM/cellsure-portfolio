@@ -168,8 +168,9 @@ def test_확인_세트는_설정이_바뀌거나_이미_실행했으면_호출_�
         compare.check_holdout_registration(tmp_path / "new.json")
 
 
-def test_확인_세트_드라이런은_고정_조합만_3회_계획하고_다른_모델은_막는다(monkeypatch, capsys) -> None:
+def test_확인_세트_드라이런은_고정_조합만_3회_계획하고_다른_모델은_막는다(monkeypatch, capsys, tmp_path) -> None:
     monkeypatch.setattr(compare, "_openai_client", lambda: (_ for _ in ()).throw(AssertionError("API 호출")))
+    monkeypatch.setattr(compare, "HOLDOUT_OUTPUT_PATH", tmp_path / "holdout.json")   # 커밋된 실제 결과와 분리
 
     assert compare.main(["--holdout"]) == 0
     plan = json.loads(capsys.readouterr().out.split("드라이런")[0])
