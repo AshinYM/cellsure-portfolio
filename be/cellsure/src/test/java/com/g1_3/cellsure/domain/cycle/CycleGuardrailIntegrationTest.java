@@ -132,6 +132,25 @@ class CycleGuardrailIntegrationTest {
         assertThat(upload(januaryTarget, ledger, 1, 1000, 1).version().documentVersionId()).isNotNull();
     }
 
+    // ---- 원장 연도 = 파일 원장 연도(12/3 연도 전환) ----
+
+    @Test
+    void 원장_연도와_다른_해의_파일은_기준선으로도_적재하지_않는다() {
+        long newLedger = ledger("IT-GUARDRAIL-ORG-C");
+
+        assertThatThrownBy(() -> upload(null, newLedger, 1, 1000, null, "'98"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
+                    assertThat(e.getDetails()).singleElement().isInstanceOfSatisfying(ErrorDetail.UploadBlock.class,
+                            d -> {
+                                assertThat(d.issueType()).isEqualTo("BOUNDARY_MISMATCH");
+                                assertThat(d.message()).contains("2099", "2098");
+                            });
+                });
+        assertThat(jdbc.queryForObject("select count(*) from document_versions where ledger_id = ?", Integer.class,
+                newLedger)).isZero();
+    }
+
     // ---- BE-4: 마감 검증과 다음 달 회차 ----
 
     @Test
@@ -331,17 +350,24 @@ class CycleGuardrailIntegrationTest {
     /** headerMonth가 null이면 답안지 머리글을 쓰지 않는다. throughMonth는 제출 때 지정하는 해당월. */
     private UploadResponse upload(Long cycleTargetId, long ledgerId, Integer headerMonth, int amount,
             Integer throughMonth) {
+        return upload(cycleTargetId, ledgerId, headerMonth, amount, throughMonth, YY);
+    }
+
+    /** yy는 블록 머리글의 연도("'99"). 답안지 머리글도 같은 해로 쓴다. */
+    private UploadResponse upload(Long cycleTargetId, long ledgerId, Integer headerMonth, int amount,
+            Integer throughMonth, String yy) {
+        int year = 2000 + Integer.parseInt(yy.substring(1));
         TestWorkbook workbook = TestWorkbook.withCodeSheets();
         if (headerMonth != null) {
-            workbook.answerBoundary(YearMonth.of(YEAR, headerMonth));
+            workbook.answerBoundary(YearMonth.of(year, headerMonth));
         }
         byte[] bytes = workbook
-                .block(TestWorkbook.OPEX, 4, 5, "Q", YY + "년 계획", "연간 계획")
-                .block(TestWorkbook.OPEX, 4, 5, "AS", YY + "년 실적", "연간 추정").opexLabels()
+                .block(TestWorkbook.OPEX, 4, 5, "Q", yy + "년 계획", "연간 계획")
+                .block(TestWorkbook.OPEX, 4, 5, "AS", yy + "년 실적", "연간 추정").opexLabels()
                 .set(TestWorkbook.OPEX, "AA6", 900)
                 .set(TestWorkbook.OPEX, "F6", "T01").set(TestWorkbook.OPEX, "J6", "B100")
                 .set(TestWorkbook.OPEX, "AT6", amount)
-                .block(TestWorkbook.SALES, 3, 4, "H", YY + "년 실적", "연간 추정")
+                .block(TestWorkbook.SALES, 3, 4, "H", yy + "년 실적", "연간 추정")
                 .set(TestWorkbook.SALES, "A5", "사업부가").set(TestWorkbook.SALES, "B5", "제품매출")
                 .set(TestWorkbook.SALES, "I5", 500)
                 .bytes();
