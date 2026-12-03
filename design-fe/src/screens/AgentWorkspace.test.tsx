@@ -276,6 +276,7 @@ test('마감된 회차에 집계 검토를 요청하면 마감 안내가 나온�
   await api.closeCycle(cycle.collection_cycle_id, { collection_cycle_row_version: cycle.collection_cycle_row_version, reason: '시험' })
   const form = await openRunTab()
   fireEvent.change(within(form).getByRole('combobox', { name: '요청 종류' }), { target: { value: 'REVIEW_AGGREGATE' } })
+  fireEvent.change(within(form).getByRole('combobox', { name: '회차' }), { target: { value: cycle.collection_cycle_id } })
   fireEvent.change(within(form).getByRole('textbox', { name: /요청 내용/ }), { target: { value: '집계 검토' } })
 
   fireEvent.click(within(form).getByRole('button', { name: '요청 보내기' }))

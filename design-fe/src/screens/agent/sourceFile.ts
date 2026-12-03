@@ -8,7 +8,7 @@ import type * as S from '../../api/schema'
  * 같은 회차·버전은 화면 전체에서 한 번만 부른다. 찾지 못하면 null(출처 문구만 보인다). S3 키는 쓰지 않는다.
  */
 const reasonCache = new Map<string, Promise<readonly S.Reason[]>>()
-const fileCache = new Map<string, Promise<string | null>>()
+let fileCache = new Map<string, Promise<string | null>>()
 
 function cycleReasons(cycleId: string): Promise<readonly S.Reason[]> {
   const known = reasonCache.get(cycleId)
@@ -22,8 +22,8 @@ function cycleReasons(cycleId: string): Promise<readonly S.Reason[]> {
   return pending
 }
 
-function versionFileName(versionId: string): Promise<string | null> {
-  const known = fileCache.get(versionId)
+function versionFileName(versionId: string, cache: typeof fileCache): Promise<string | null> {
+  const known = cache.get(versionId)
   if (known) return known
   const pending = (async () => {
     const { version } = await api.recognition(versionId)
@@ -33,7 +33,7 @@ function versionFileName(versionId: string): Promise<string | null> {
     console.warn('출처 파일명을 찾지 못했습니다.', versionId, error)
     return null
   })
-  fileCache.set(versionId, pending)
+  cache.set(versionId, pending)
   return pending
 }
 
@@ -44,14 +44,15 @@ function reasonOf(reasons: readonly S.Reason[], docId: string): S.Reason | undef
 }
 
 export async function sourceFileName(cycleId: string, docId: string): Promise<string | null> {
+  const files = fileCache
   const reason = reasonOf(await cycleReasons(cycleId), docId)
-  return reason ? versionFileName(reason.document_version_id) : null
+  return reason ? versionFileName(reason.document_version_id, files) : null
 }
 
-/** 시험마다 목 서버가 새로 뜨므로 캐시를 비운다. */
+/** 이전 접근 범위의 조회가 끝나도 새 캐시에 방금 조회한 이름을 넣지 않는다. */
 export function clearSourceFileCache(): void {
   reasonCache.clear()
-  fileCache.clear()
+  fileCache = new Map()
 }
 
 /** 근거 ID들이 가리키는 업로드 파일명. 같은 파일은 한 번만, 처음 나온 순서대로 돌려준다. */

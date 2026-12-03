@@ -223,7 +223,7 @@ export function Baseline() {
               <label>기준
                 <select value={eventId} onChange={(event) => changeEvent(event.target.value)}>
                   <option value="">최신 승인본</option>
-                  {approvals.data?.[0].map((e) => <option key={e.review_event_id} value={e.review_event_id}>v{versionNo(e.document_version_id)} · {formatDateTime(e.review_event_acted_at)} 승인</option>)}
+                  {approvals.data?.[0].map((e) => <option key={e.review_event_id} value={e.review_event_id}>v{versionNo(e.document_version_id)}</option>)}
                 </select>
               </label>
               {loadedVersion && (

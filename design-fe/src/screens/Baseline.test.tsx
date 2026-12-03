@@ -169,7 +169,10 @@ test('같은 조직의 다른 원장 전환과 기준 버전 선택 변경이 UR
   renderApp('/baseline?ledger=led-c', 'u-p1', server)
   expect((await screen.findByText(/조회 기준 버전/)).textContent).toContain('v2')
 
-  fireEvent.change(screen.getByRole('combobox', { name: '기준' }), { target: { value: v1Approval.review_event_id } })
+  const baselineSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: '기준' })
+  expect([...baselineSelect.options].map((option) => option.textContent)).toEqual(['최신 승인본', 'v1', 'v2'])
+  expect(baselineSelect.value).toBe('')
+  fireEvent.change(baselineSelect, { target: { value: v1Approval.review_event_id } })
   expect((await screen.findByText(/조회 기준 버전/)).textContent).toContain('v1')
   expect(screen.getByTestId('location').textContent).toContain(`event=${v1Approval.review_event_id}`)
 

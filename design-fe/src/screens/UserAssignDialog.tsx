@@ -183,11 +183,11 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
           throw new Error(`${label(responsibility)} 자리에 ${currentOwners.get(responsibility)}님이 이미 지정되어 있습니다.`)
         }
       }
-      await api.assignUser(user.app_user_id, { app_user_role: role, app_user_row_version: user.app_user_row_version,
+      const saved = await api.assignUser(user.app_user_id, { app_user_role: role, app_user_row_version: user.app_user_row_version,
         memberships: assignmentChanges(identity, organizationId, isPlanner ? '' : responsibility) })
       notify(`${user.app_user_display_name}의 역할과 담당 조직을 저장했습니다.`)
       if (user.app_user_id !== session.identity.user.app_user_id || isPlanner) reload()
-      session.reload()
+      session.assignmentSaved(saved)
       onClose()
     })
   }
