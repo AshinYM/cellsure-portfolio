@@ -11,6 +11,7 @@ import { agentThreadRoutes } from './agentThreads'
 import { inboxRoutes } from './inbox'
 import { primaryReplacementRoutes } from './primaryReplacement'
 import { fail, isPlanning, MockError, myOrgIds, now, requirePlanning, type Ctx, type Route } from './context'
+import { planningYearRoutes } from './planningYears'
 import { createSeed } from './seed'
 import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
 
@@ -575,6 +576,7 @@ const routes: Route[] = [
   ...agentRoutes,
   ...agentThreadRoutes,
   ...inboxRoutes,
+  ...planningYearRoutes,
   ['GET', /^\/submissions$/, submissions],
   ['GET', new RegExp(`^/versions/${ID}/source$`), (ctx) => (versionOf(ctx, ctx.params[0]), fail(404, 'NOT_FOUND', '목 서버에는 원본 파일이 없습니다.'))],
   ['GET', /^\/validation-results$/, (ctx) => (requirePlanning(ctx), ctx.db.metrics)],

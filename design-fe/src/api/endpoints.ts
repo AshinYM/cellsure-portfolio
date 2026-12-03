@@ -84,6 +84,8 @@ export const api = {
   /** API-SY-05·06(BE 계약 초안 3.2). 경영기획만. 마감 회차에는 쓰기가 막힌다. */
   closeCycle: (cycleId: string, input: CycleCloseInput) => post<CycleWithClosing>(`/cycles/${id(cycleId)}/close`, input),
   reopenCycle: (cycleId: string, input: CycleCloseInput) => post<CycleWithClosing>(`/cycles/${id(cycleId)}/reopen`, input),
+  /** API-SY-07. 경영기획만. 활성 조직별 첨부1 원장·1~12월 미개시 회차·제출 대상 중 빠진 것만 만든다. 만들 것이 없으면 409. */
+  openPlanningYear: (input: S.PlanningYearOpenRequest) => post<S.PlanningYearResult>('/planning-years', input),
   /** API-AX-02. scope=team은 계약 초안 3.1(OpenAPI에 아직 없음). 최신 제안이 맨 앞이다. */
   agentProposals: (scope: ProposalScope = 'mine', status?: ProposalStatus) => list<S.AgentProposal>('/agent-proposals', { scope, status }).then((items) => ordered(items, (p) => -time(p.agent_proposal_created_at))),
   agentProposal: (proposalId: string) => get<S.AgentProposal>(`/agent-proposals/${id(proposalId)}`),

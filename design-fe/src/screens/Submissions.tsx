@@ -13,6 +13,7 @@ import { formatDate, formatMonthLong } from '../domain/format'
 import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
 import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
 import { pendingBaselines } from './pendingBaselines'
+import { PlanningYearOpening } from './PlanningYearOpening'
 import { loadSubmissionRows } from './submissionRows'
 
 /** 최신 반려본에 기준 초과 갭이 있어 소명을 보완해 같은 버전으로 재요청할 수 있는 줄(FN-RS-02·FN-RV-03). 제출 대상의 마지막 버전이 최신이다. */
@@ -254,10 +255,15 @@ export function Submissions() {
           {cycle.collection_cycle_due_at && <span className="submission-cycle-due">파일 회신 마감 {formatDate(cycle.collection_cycle_due_at)}</span>}
         </span>
       )}
-      actions={cycle && (
-        <button type="button" className="btn tonal submission-refresh" onClick={state.reload}>
-          <Icon name="refresh" size={15} />제출 현황 새로 고침
-        </button>
+      actions={(cycle || isPlanning) && (
+        <>
+          {isPlanning && <PlanningYearOpening />}
+          {cycle && (
+            <button type="button" className="btn tonal submission-refresh" onClick={state.reload}>
+              <Icon name="refresh" size={15} />제출 현황 새로 고침
+            </button>
+          )}
+        </>
       )}
     >
       {cycle && isPlanning && <BaselineNotice />}
