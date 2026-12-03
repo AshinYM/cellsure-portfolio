@@ -1,9 +1,11 @@
 // OpenAPI의 API ID 순서대로 둔다. 경로·필드는 docs/개발문서/05_API/cellsure-openapi.yaml이 기준이다.
 import type { AnnualInsightsData } from './annualInsights'
+import type { ExplanationAuditData } from './explanationAudits'
 import { download, request, requestList } from './client'
 import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
 import { INBOX_UPDATED_EVENT, type InboxItem, type InboxReadResult } from './inbox'
 import type * as S from './schema'
+import { replacePrimary } from './userAssignments'
 
 /** API-AG-01. organization_values는 OpenAPI 선택 필드다(BE가 안 주면 합계 줄만 보인다). 생성 타입을 그대로 쓴다. */
 export type AggregateView = S.Aggregate
@@ -34,6 +36,7 @@ export const api = {
   logout: () => request<null>('POST', '/auth/logout'),
   users: () => list<S.Identity>('/users'),
   assignUser: (userId: string, input: S.UserAssignmentInput) => request<S.Identity>('PUT', `/users/${id(userId)}/assignment`, { json: input }),
+  replacePrimary,
   deleteUser: (userId: string) => request<{ app_user_id: string }>('DELETE', `/users/${id(userId)}`),
   organizations: () => list<S.Organization>('/organizations'),
   templates: () => get<S.Template[]>('/templates'),
@@ -63,6 +66,7 @@ export const api = {
   pingSettings: (cycleId: string) => get<S.PingSettings>('/ping-settings', { collection_cycle_id: cycleId }),
   savePingSettings: (cycleId: string, input: PingSettingsInput) => request<S.PingSettings>('PUT', '/ping-settings', { json: input, query: { collection_cycle_id: cycleId } }),
   annualInsights: (cycleId: string) => get<AnnualInsightsData>('/annual-insights', { collection_cycle_id: cycleId }),
+  explanationAudits: (cycleId: string) => get<ExplanationAuditData>('/explanation-audits', { collection_cycle_id: cycleId }),
   aggregates: (cycleId: string) => get<AggregateView>('/aggregates', { collection_cycle_id: cycleId }),
   /** 최신 개정이 맨 앞이다. */
   adjustments: (cycleId: string) => list<S.Adjustment>('/adjustments', { collection_cycle_id: cycleId }).then((list) => ordered(list, (a) => -a.set.adjustment_set_revision_no)),

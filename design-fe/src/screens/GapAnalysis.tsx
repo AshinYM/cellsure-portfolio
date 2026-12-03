@@ -93,6 +93,12 @@ function GapTable({ gaps, selectedId, onSelect, kind }: { gaps: Gap[]; selectedI
   const max = Math.max(...gaps.map(sizeOf))
   const kinds = kind ? [kind] : [GAP_KIND.PLAN, GAP_KIND.ESTIMATE]
   const ordered = sortGaps(gaps, sort)
+  const groups = new Map<Gap['organizationId'], Gap[]>()
+  for (const gap of ordered) {
+    const organization = groups.get(gap.organizationId)
+    if (organization) organization.push(gap)
+    else groups.set(gap.organizationId, [gap])
+  }
   const dirOf = (key: GapSortKey): SortDirection => (sort?.key === key ? sort.dir : null)
   return (
     <div className="gaps-wrap">
@@ -106,35 +112,49 @@ function GapTable({ gaps, selectedId, onSelect, kind }: { gaps: Gap[]; selectedI
         </colgroup>
         <TableHeader>
           <TableRow>
-            <SortHeader label="계정 · 조직" direction={dirOf('account')} onToggle={() => setSort((s) => nextSort(s, 'account'))} />
+            <SortHeader label="계정 · 칸" direction={dirOf('account')} onToggle={() => setSort((s) => nextSort(s, 'account'))} />
             <SortHeader label="기간" direction={dirOf('period')} onToggle={() => setSort((s) => nextSort(s, 'period'))} />
             <SortHeader label={`이번 제출${unitHeader}`} align="right" direction={dirOf('current')} onToggle={() => setSort((s) => nextSort(s, 'current'))} />
             {kinds.map((k) => <TableHeaderCell key={k} className="num">{kindOf(k).name}</TableHeaderCell>)}
             <TableHeaderCell>소명</TableHeaderCell>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {ordered.map((gap) => (
-            <TableRow key={gap.id} className={gap.id === selectedId ? 'picked' : undefined}>
-              <TableHeaderCell scope="row" className="cell-btn">
-                <button type="button" aria-pressed={gap.id === selectedId} aria-label={`${orgName(gap.organizationId)} · ${gap.account} ${formatMonth(gap.periodStart)}`} onClick={() => onSelect(gap.id)}>
-                  <span className="gap-row-org" data-addr={gap.address}>{orgName(gap.organizationId)}<span className="sr-only"> · </span></span>
-                  <span className="gap-row-acct">{gap.account}</span>
-                </button>
-              </TableHeaderCell>
-              <TableCell data-label="기간">{formatMonth(gap.periodStart)}</TableCell>
-              <TableCell className="num strong" data-label="이번 제출">
-                <span>{gap.removed ? <span className="muted">없어진 줄</span> : formatAmount(gap.current)}</span>
-                <span className="gap-inline-bar"><DeltaBar value={Number(widest(gap)[1].delta ?? 0)} max={max} polarity={accountPolarity(gap.account)} /></span>
-              </TableCell>
-              {kinds.map((k) => <ComparisonCell key={k} kind={k} comparison={k === GAP_KIND.PLAN ? gap.plan : gap.estimate} account={gap.account} />)}
-              <TableCell className="gap-reason-cell" data-label="소명">{gap.reasons.length > 0 ? <span className="tag ok">소명 있음</span> : <span className="tag warn">소명 없음</span>}</TableCell>
+        {[...groups.entries()].map(([id, entries]) => (
+          <TableBody key={id} aria-label={id ? orgName(id) : '조직 미연결'}>
+            <TableRow className="gap-organization-row">
+              <th scope="rowgroup" colSpan={kinds.length + 4}>{id ? orgName(id) : '조직 미연결'} <small>{entries.length}칸</small></th>
             </TableRow>
-          ))}
-        </TableBody>
+            {entries.map((gap) => (
+              <GapDataRow key={gap.id} gap={gap} kinds={kinds} selectedId={selectedId} max={max} onSelect={onSelect} />
+            ))}
+          </TableBody>
+        ))}
       </Table>
-      <p className="hint muted" style={{ marginTop: 6 }}>차이가 큰 칸부터 · 금액 단위 {units.join(', ') || '—'}<span className="gap-bar-key"> · 막대 중앙이 0</span></p>
+      <p className="hint muted" style={{ marginTop: 6 }}>조직별 갭 · 금액 단위 {units.join(', ') || '—'}<span className="gap-bar-key"> · 막대 중앙이 0</span></p>
     </div>
+  )
+}
+
+function GapDataRow({ gap, kinds, selectedId, max, onSelect }: {
+  gap: Gap; kinds: string[]; selectedId: string; max: number; onSelect: (id: string) => void
+}) {
+  const { orgName } = useSession()
+  return (
+    <TableRow className={gap.id === selectedId ? 'picked' : undefined}>
+      <TableHeaderCell scope="row" className="cell-btn">
+        <button type="button" aria-pressed={gap.id === selectedId} aria-label={`${orgName(gap.organizationId)} · ${gap.account} ${formatMonth(gap.periodStart)}`} onClick={() => onSelect(gap.id)}>
+          <span className="gap-row-acct">{gap.account}</span>
+          <span className="gap-row-org">{gap.address}</span>
+        </button>
+      </TableHeaderCell>
+      <TableCell data-label="기간">{formatMonth(gap.periodStart)}</TableCell>
+      <TableCell className="num strong" data-label="이번 제출">
+        <span>{gap.removed ? <span className="muted">없어진 줄</span> : formatAmount(gap.current)}</span>
+        <span className="gap-inline-bar"><DeltaBar value={Number(widest(gap)[1].delta ?? 0)} max={max} polarity={accountPolarity(gap.account)} /></span>
+      </TableCell>
+      {kinds.map((k) => <ComparisonCell key={k} kind={k} comparison={k === GAP_KIND.PLAN ? gap.plan : gap.estimate} account={gap.account} />)}
+      <TableCell className="gap-reason-cell" data-label="소명">{gap.reasons.length > 0 ? <span className="tag ok">소명 있음</span> : <span className="tag warn">소명 없음</span>}</TableCell>
+    </TableRow>
   )
 }
 

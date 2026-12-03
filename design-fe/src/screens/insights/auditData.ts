@@ -1,54 +1,47 @@
-type History = { month: string; gap: number; similarity: string; source: string }
+// 소명 검증 시안(12/2)의 합성 예시. 금액은 백만원이고 부호는 손익 영향 기준이다(비용 초과 = −).
+import type { ApprovalStatus } from '../../api/explanationAudits'
 
-interface AuditExample {
+export interface DemoAudit {
   id: string
-  label: string
-  subject: string
-  target: number
-  unexplained: number
-  coverage: number
-  claim: string
-  finding: string
-  reported: string
-  amounts: readonly { label: string; value: number }[]
-  history: readonly History[]
-  questions: readonly string[]
+  org: string
+  account: string
+  status: ApprovalStatus
+  gap: number
+  nature: string
+  text: string
+  items: readonly { raw: string; value: number }[]
   defects: readonly string[]
 }
 
-export const auditExamples: readonly AuditExample[] = [
+export const demoAudits: readonly DemoAudit[] = [
   {
-    id: 'under', label: '과소 소명 · 반복 일회성', subject: '생산1본부 · 수선유지비', target: -260000,
-    unexplained: -100000, coverage: 61.5, claim: '일회성', finding: '구조적·경상',
-    reported: '2라인 컨베이어 감속기 긴급 교체와 안전 점검 보수 자재비가 집행되었습니다. 당월에 한정된 설비 보수이며 다음 달부터 정상화될 예정이라고 제출했습니다.',
-    amounts: [{ label: '감속기 교체', value: 110000 }, { label: '보수 자재비', value: 50000 }],
-    history: [
-      { month: '2026-03', gap: -180000, similarity: '0.89', source: '노후 감속기 부품을 교체했습니다. (DOC-031)' },
-      { month: '2026-06', gap: -210000, similarity: '0.86', source: '컨베이어 구동부를 긴급 보수했습니다. (DOC-064)' },
-      { month: '2026-08', gap: -190000, similarity: '0.91', source: '설비 보수 자재를 일회성으로 집행했습니다. (DOC-088)' },
-      { month: '2026-10', gap: -260000, similarity: '당월', source: '감속기 교체를 일회성으로 제출했습니다.' },
-    ],
-    defects: ['미소명 잔액 −100,000', '같은 설비 보수를 반복해서 일회성으로 제출했습니다.'],
-    questions: ['미소명 잔액(−100,000)에 해당하는 품목과 비용을 확인해 주세요.', '경상 유지보수나 설비 교체로 전환할 계획이 있는지 회신해 주세요.'],
+    id: 'mkt', org: '마케팅팀', account: '광고선전비', status: 'UNAPPROVED', gap: -140, nature: '시점차·이연',
+    text: '하반기 브랜드 캠페인 대행사 선급 정산을 앞당겨 집행했습니다. 집행분은 이후 월 비용에서 조정될 예정입니다.',
+    items: [], defects: ['MISSING_RECOVERY_MONTH'],
   },
   {
-    id: 'unapproved', label: '논리 결함 · 미승인', subject: '마케팅팀 · 광고선전비', target: -140000,
-    unexplained: -140000, coverage: 0, claim: '시점차·이연', finding: '미해소 이월 반복',
-    reported: '하반기 브랜드 캠페인의 대행사 선급 정산을 앞당겨 비용이 늘었다고 소명했습니다. 회수 예정월은 기재하지 않았습니다.',
-    amounts: [],
-    history: [
-      { month: '2026-04', gap: -90000, similarity: '0.84', source: '캠페인 선급 정산의 하반기 회수를 제시했습니다. (DOC-042)' },
-      { month: '2026-07', gap: -120000, similarity: '0.88', source: '대행사 정산을 조기 집행했으며 상계를 제시했습니다. (DOC-071)' },
-      { month: '2026-10', gap: -140000, similarity: '당월', source: '회수 예정월 없이 시점차 소명을 제출했습니다.' },
-    ],
-    defects: ['정량 근거가 빠져 있습니다.', '이전 이연 건의 회수 실적과 이번 회수 예정월이 필요합니다.'],
-    questions: ['광고선전비 차이(−140,000)의 대행사별 정산 금액을 기재해 주세요.', '정확한 회수 예정월과 지난 4월·7월 이연 건의 회수 실적을 회신해 주세요.'],
+    id: 'repair', org: '생산1본부', account: '수선유지비', status: 'UNAPPROVED', gap: -260, nature: '일회성',
+    text: '2라인 컨베이어 감속기 긴급 교체(1.1억원)와 안전 점검 보수 자재비(5천만원)가 집행되었습니다. 당월에 한정된 설비 보수이며 다음 달부터 정상화될 예정입니다.',
+    items: [{ raw: '2라인 컨베이어 감속기 긴급 교체(1.1억원)', value: -110 }, { raw: '안전 점검 보수 자재비(5천만원)', value: -50 }], defects: [],
   },
   {
-    id: 'matched', label: '정상 일치', subject: '영업본부 · 제품매출', target: 480000,
-    unexplained: 0, coverage: 100, claim: '구조적·경상', finding: '일치',
-    reported: '유럽향 신규 OEM 거래처에 조기 선적했고 북미 시장 판매 단가가 올랐습니다.',
-    amounts: [{ label: '조기 선적', value: 340000 }, { label: '판매 단가 인상', value: 140000 }],
-    history: [], defects: [], questions: [],
+    id: 'fee', org: '경영지원본부', account: '지급수수료', status: 'REJECTED', gap: -60, nature: '일회성',
+    text: '법무 자문 수수료 5천만원과 회계 감사 추가 보수 4천만원이 발생했습니다.',
+    items: [{ raw: '법무 자문 수수료 5천만원', value: -50 }, { raw: '회계 감사 추가 보수 4천만원', value: -40 }], defects: [],
+  },
+  {
+    id: 'outsrc', org: '생산2본부', account: '외주가공비', status: 'UNAPPROVED', gap: -510, nature: '판단불가',
+    text: '대외 여건 변화 등 기타 내부 이슈로 외주가공비가 5.1억원 늘었습니다.',
+    items: [{ raw: '외주가공비가 5.1억원 늘었습니다', value: -510 }], defects: ['원인불명_추상표현'],
+  },
+  {
+    id: 'promo', org: '영업2팀', account: '판매촉진비', status: 'UNAPPROVED', gap: -45, nature: '판단불가',
+    text: '판매촉진비가 계획 대비 4,500만원 증가했습니다.',
+    items: [{ raw: '판매촉진비가 계획 대비 4,500만원 증가', value: -45 }], defects: ['동어반복_단순재진술'],
+  },
+  {
+    id: 'sales', org: '영업본부', account: '제품매출', status: 'APPROVED', gap: 480, nature: '구조적·경상',
+    text: '유럽향 신규 OEM 거래처에 조기 선적했고(3.4억원) 북미 시장 판매 단가가 올랐습니다(1.4억원).',
+    items: [{ raw: '유럽향 신규 OEM 거래처에 조기 선적했고(3.4억원)', value: 340 }, { raw: '북미 시장 판매 단가가 올랐습니다(1.4억원)', value: 140 }], defects: [],
   },
 ]

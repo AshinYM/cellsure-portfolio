@@ -5,6 +5,7 @@ import { api } from '../../api/endpoints'
 import { Banner } from '../../components/ui'
 import type { StatusTone } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
+import { RichText } from './RichText'
 
 /** 실행 요청은 AX가 대기열에서 가져가 처리한다. 끝날 때까지 이 간격으로 상태를 다시 읽는다(BE 계약 초안 3.3). */
 export const RUN_POLL_MS = 2000
@@ -87,7 +88,7 @@ export function RunCard({ initial, canFollowUp, onFollowUp, onOpenProposal }: Pr
               <span>확정할 제안은 아직 만들어지지 않았습니다. 필요한 정보를 보충해 ‘이어 묻기’로 다시 요청해 주세요.</span>
             </Banner>
           ) : null}
-          <p>{run.agent_run_reply_text || '답변이 비어 있습니다.'}</p>
+          {run.agent_run_reply_text ? <RichText text={run.agent_run_reply_text} /> : <p>답변이 비어 있습니다.</p>}
           {run.agent_proposal_ids.length > 0 && (
             <div className="row-actions">
               {run.agent_proposal_ids.map((id, index) => (

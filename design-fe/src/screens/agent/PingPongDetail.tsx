@@ -7,41 +7,13 @@ import { useSession } from '../../app/session'
 import { Async } from '../../components/ui'
 import { formatDateTime } from '../../domain/format'
 import {
-  agentName, agentRoleOf, auditRows, deciderRole, messageKindLabel, splitBlankTokens, stageDecision, stagesOf,
-  summarize, threadTitle, THREAD_KIND_LABEL, timelineEntries, type StageView, type ThreadRef, type TimelineEntry,
+  agentName, agentRoleOf, auditRows, deciderRole, messageKindLabel, splitBlankTokens,
+  summarize, threadTitle, THREAD_KIND_LABEL, timelineEntries, type ThreadRef, type TimelineEntry,
 } from './pingpongModel'
 
-const NO_RECORD = '기록 없음'
-const BEFORE_DECISION = '확인 전'
 const TIMELINE_SUMMARY_MAX = 240
 const AUDIT_TEXT_MAX = 80
 const AVATAR_TEXT = { dept: '부', plan: '기', agent: 'A' } as const
-
-function StageItem({ stage, index, nameOf }: { stage: StageView; index: number; nameOf: (proposal: AgentProposal) => string }) {
-  const { proposal } = stage
-  const decided = proposal !== null && proposal.agent_proposal_status !== 'PENDING'
-  const decision = proposal ? stageDecision(proposal) : null
-  const name = proposal ? nameOf(proposal) : ''
-  const who = !decided ? BEFORE_DECISION : proposal.decided_by_app_user_id ? [deciderRole(proposal), name].filter(Boolean).join(' · ') : NO_RECORD
-  const at = !decided ? BEFORE_DECISION : proposal.agent_proposal_decided_at ? formatDateTime(proposal.agent_proposal_decided_at) : NO_RECORD
-  const state = !proposal ? 'empty' : proposal.agent_proposal_status === 'PENDING' ? 'now' : 'done'
-  return (
-    <li className="pp-stage" aria-label={stage.label} data-state={state} data-empty={proposal ? undefined : 'true'}>
-      <div className="pp-stage-head">
-        <span className="pp-step" aria-hidden="true">{index + 1}</span>
-        <b>{stage.label}</b>
-      </div>
-      {decision ? <span className="status" data-tone={decision.tone}>{decision.label}</span> : <span className="muted">{NO_RECORD}</span>}
-      {proposal && (
-        <dl>
-          <dt>확정자</dt><dd>{who}</dd>
-          <dt>시각</dt><dd>{at}</dd>
-        </dl>
-      )}
-      {stage.count > 1 && <span className="muted">{stage.count}건 중 최근</span>}
-    </li>
-  )
-}
 
 function HighlightedText({ text }: { text: string }) {
   return (
@@ -93,7 +65,8 @@ function Timeline({ entries }: { entries: readonly TimelineEntry[] }) {
       {entries.map((entry) => {
         if (entry.kind === 'milestone') {
           return (
-            <li key={entry.key} className="pp-milestone" data-tone={entry.tone}>
+            <li key={entry.key} className="pp-milestone" data-tone={entry.tone} data-actor={entry.key.startsWith('d-') ? 'human' : 'agent'}>
+              {entry.key.startsWith('d-') && <b className="pp-milestone-who">사람 확인</b>}
               <span>{entry.text}</span>
               <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
             </li>
@@ -103,7 +76,7 @@ function Timeline({ entries }: { entries: readonly TimelineEntry[] }) {
         const text = message.agent_message_text
         const role = agentRoleOf(message.agent_message_from_agent)
         return (
-          <li key={entry.key} className="pp-msg">
+          <li key={entry.key} className="pp-msg" data-speaker={role}>
             <span className={`pp-av pp-av-${role}`} aria-hidden="true">{AVATAR_TEXT[role]}</span>
             <div className="pp-bubble">
               <div className="pp-route">
@@ -179,6 +152,7 @@ function DetailBody({ detail }: { detail: AgentThreadDetail }) {
   const nameOf = (proposal: AgentProposal) => { const name = userName(proposal.decided_by_app_user_id); return name === '—' ? '' : name }
   const entries = timelineEntries(detail, nameOf)
   const pendingProposals = detail.proposals.filter((proposal) => proposal.agent_proposal_status === 'PENDING')
+  const pendingRoles = [...new Set(pendingProposals.map(deciderRole))]
   const versionLink = detail.thread.thread_kind === 'VERSION' && detail.thread.document_version_id
     ? `/versions/${encodeURIComponent(detail.thread.document_version_id)}/gaps`
     : null
@@ -187,23 +161,21 @@ function DetailBody({ detail }: { detail: AgentThreadDetail }) {
       <header className="pp-detail-head">
         <div>
           <h3>{threadTitle(detail.thread)}</h3>
-          <span className="muted">{THREAD_KIND_LABEL[detail.thread.thread_kind]} 협업 대화방 · 읽기 전용 기록</span>
+          <span className="muted">{THREAD_KIND_LABEL[detail.thread.thread_kind]} 협업 대화방{pendingRoles.length > 0 && ` · ${pendingRoles.join(', ')} 확인 대기`}</span>
         </div>
         {versionLink && <Link className="btn" to={versionLink}>버전 작업공간 열기 →</Link>}
       </header>
-      <section aria-labelledby="pp-stages-title">
-        <h4 id="pp-stages-title">사람 확인 4단계</h4>
-        <ol className="pp-stages" aria-label="사람 확인 4단계">
-          {stagesOf(detail.proposals).map((stage, index) => <StageItem key={stage.key} stage={stage} index={index} nameOf={nameOf} />)}
-        </ol>
-        <p className="muted">내가 확정할 수 있는 제안만 보입니다. 보이지 않는 단계는 기록 없음으로 표시됩니다.</p>
-        <Proposals proposals={detail.proposals} />
-      </section>
       <section aria-labelledby="pp-timeline-title">
         <h4 id="pp-timeline-title">협업 타임라인</h4>
         <Timeline entries={entries} />
         {pendingProposals.map((proposal) => <PendingProposalCard key={proposal.agent_proposal_id} proposal={proposal} />)}
       </section>
+      {detail.proposals.length > 0 && (
+        <section aria-labelledby="pp-proposals-title">
+          <h4 id="pp-proposals-title">이 대화방의 제안</h4>
+          <Proposals proposals={detail.proposals} />
+        </section>
+      )}
       <section aria-labelledby="pp-audit-title">
         <h4 id="pp-audit-title" className="sr-only">감사 기록</h4>
         <AuditTable detail={detail} nameOf={nameOf} />

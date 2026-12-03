@@ -5,12 +5,13 @@ from pathlib import Path
 import pytest
 
 from contracts import (
-    ApprovalStatus, ExplanationDoc, ExplanationMeta, ImpactNature, MonthlyPnl, ReasonTag, TaggingResult, gap_rate_of,
+    ApprovalStatus, ExplanationDoc, ExplanationMeta, ImpactNature, MonthlyPnl, ReasonTag, SheetType, TaggingResult,
+    gap_rate_of,
 )
 from eval_p1_models import sha256_text
 from llm_client import LLMClient
 from monthly_causes import build_monthly_causes
-from reason_tagger_cluster import TAGGING_SYSTEM_PROMPT, cluster_reasons, tag_explanations
+from reason_tagger_cluster import TAGGING_SYSTEM_PROMPT, cluster_reasons, profit_impact_of, tag_explanations
 
 ANALYSIS_DIR = Path(__file__).resolve().parents[1]
 
@@ -240,14 +241,30 @@ def test_짧은_제목을_받지_않은_기존_군집은_원인_문장_전체를
     assert group.title == LONG_CAUSE
 
 
-@pytest.mark.parametrize("bad_title", ["마케팅본부 프로모션 확대", "프로모션 10% 확대"])
-def test_짧은_제목에_숫자나_조직명이_있으면_쓰지_않고_원인_문장을_줄여_쓴다(bad_title):
+@pytest.mark.parametrize("bad_title", [
+    "마케팅본부 프로모션 확대",  # 조직명
+    "프로모션 10% 확대", "전력비 5억원 증가", "단가 1,200원 상승",  # 비율·금액
+    "2026년 단말 보조금", "3월 판촉비 증가", "1분기 수주 확대",  # 날짜·분기
+    "5G 가입자 10% 증가", "10G 회선 증설", "1Q 수주 확대", "5G 단말 100대 판매",  # 도메인 용어가 있어도 수치가 남으면 막는다
+])
+def test_짧은_제목에_수치나_조직명이_있으면_쓰지_않고_원인_문장을_줄여_쓴다(bad_title):
     docs = explanations()[:1]  # EXP_01: 마케팅본부 소명
 
     group, = cluster_reasons(docs, [_tagging(docs[0].doc_id)], [[1.0, 0.0]], short_titles={docs[0].doc_id: bad_title})
 
     assert group.title != bad_title
     assert group.title.endswith("…") and len(group.title) <= 18
+
+
+@pytest.mark.parametrize("domain_title", [
+    "5G 기지국 전력비 증가", "B2B 솔루션 수주 확대", "B2C 프로모션 확대", "3G 망 유지보수 감소", "4G 가입자 이탈",
+])
+def test_짧은_제목의_5G_B2B_같은_도메인_용어는_숫자여도_그대로_쓴다(domain_title):
+    docs = explanations()[:1]  # EXP_01: 마케팅본부 소명
+
+    group, = cluster_reasons(docs, [_tagging(docs[0].doc_id)], [[1.0, 0.0]], short_titles={docs[0].doc_id: domain_title})
+
+    assert group.title == domain_title
 
 
 def test_제목은_요약에_뽑힌_원인을_쓴_소명의_짧은_제목에서_고른다():
@@ -261,3 +278,98 @@ def test_제목은_요약에_뽑힌_원인을_쓴_소명의_짧은_제목에서_
 
     assert group.common_cause == "전력비 인상 원인"
     assert group.title == "전력비 상승"
+
+
+@pytest.mark.parametrize("sheet_type", [SheetType.REVENUE, SheetType.OPEX])
+@pytest.mark.parametrize("amount", [-1_500, 0, 7, 20_000])
+def test_이익_영향_부호는_매출은_그대로_비용은_반전한다(sheet_type, amount):
+    expected = amount if sheet_type is SheetType.REVENUE else -amount
+
+    assert profit_impact_of(sheet_type, amount) == expected
+    assert profit_impact_of(sheet_type, profit_impact_of(sheet_type, amount)) == amount  # 자기 역변환
+
+
+# ---------- 다중 행 계정: 행별 가상 코드(`#row:`)를 출력에서 한 계정으로 합친다 ----------
+
+ROW_SEP = "#row:"
+ROW_PLANS = {"a": (200_000, 250_000), "b": (100_000, 105_000), "c": (50_000, 40_000)}  # 천원: (계획, 실적)
+
+
+def _row_cell(tag, plan, actual):
+    gap = actual - plan
+    return MonthlyPnl(
+        fiscal_year=2026, month=10, year_month=YM, value_type="ACTUAL", org_id="ORG_MKT", org_name=ORGS["ORG_MKT"],
+        sheet_type="OPEX", account_code=f"OPEX_02{ROW_SEP}{tag}", account_name="마케팅비·판매수수료",
+        base_amount=plan, curr_amount=actual, gap_amount=gap, gap_rate=gap_rate_of(plan, gap),
+    )
+
+
+def _row_doc(tag, event):
+    plan, actual = ROW_PLANS[tag]
+    return ExplanationDoc(doc_id=f"EXP_ROW_{tag}", text=f"{event} 때문에 차이가 났습니다(행 {tag}).", metadata=ExplanationMeta(
+        org_id="ORG_MKT", org_name=ORGS["ORG_MKT"], account_code=f"OPEX_02{ROW_SEP}{tag}", sheet_type="OPEX",
+        year_month=YM, gap_amount=actual - plan, tags=[],
+    ))
+
+
+def _row_client(events):
+    tags = {"단말경쟁": ReasonTag.PROMOTION_MKT, "대리점수수료": ReasonTag.OUTSOURCING_FEE}
+    names = sorted(tags)
+
+    def tag_batch(prompt, model, system_prompt):
+        items = []
+        for item in json.loads(prompt):
+            event = next(e for e in events if e in item["text"])
+            items.append(TaggingResult(doc_id=item["doc_id"], evidence_quote="", normalized_cause=f"{event} 원인",
+                                       primary_tag=tags[event], impact_nature=ImpactNature.ONE_OFF, needs_followup=False))
+        return {"items": items}
+
+    def embed_batch(texts):
+        return [[1.0 if f"{event} 원인" in text else 0.0 for event in names] for text in texts]
+
+    return LLMClient(use_mock=True, mock_structured=tag_batch, mock_embedder=embed_batch)
+
+
+def _row_report(doc_events, plans=ROW_PLANS):
+    cells = [_row_cell(tag, *plan) for tag, plan in plans.items()]
+    docs = [_row_doc(tag, event) for tag, event in doc_events]
+    return build_monthly_causes(cells, docs, _row_client({event for _, event in doc_events}), year_month=YM)
+
+
+def test_같은_원인_묶음의_여러_행은_한_계정_연결로_합치고_가상_코드를_감춘다():
+    report = _row_report([("a", "단말경쟁"), ("c", "단말경쟁")])
+
+    assert len(report.causes) == 1
+    (link,) = report.causes[0].links
+    assert (link.account_code, link.profit_impact, link.plan_change) == ("OPEX_02", -40_000, 40_000)
+    assert (link.cell_base_amount, link.cell_curr_amount) == (250_000, 290_000)
+    assert link.doc_ids == ("EXP_ROW_a", "EXP_ROW_c")
+    assert [(a.id, a.profit_impact) for a in report.accounts] == [("OPEX_02", -40_000)]
+    assert ROW_SEP not in report.model_dump_json()
+
+
+def test_행별_소명이_다른_묶음이면_행_갭_그대로_귀속하고_균등_분배하지_않는다():
+    report = _row_report([("a", "단말경쟁"), ("c", "대리점수수료")])
+
+    assert sorted(c.profit_impact for c in report.causes) == [-50_000, 10_000]
+    assert sum(c.profit_impact for c in report.causes) + sum(u.profit_impact for u in report.unexplained) == (
+        report.operating_profit.profit_impact
+    )
+
+
+def test_일부_행만_소명이_있으면_나머지_행은_계정_하나의_소명_없음으로_합친다():
+    report = _row_report([("a", "단말경쟁")])
+
+    assert [c.profit_impact for c in report.causes] == [-50_000]
+    assert [(u.account_code, u.profit_impact) for u in report.unexplained] == [("OPEX_02", 5_000)]
+    assert report.operating_profit.profit_impact == -45_000
+
+
+@pytest.mark.parametrize("events", [[("a", "단말경쟁"), ("b", "단말경쟁")], [("a", "단말경쟁"), ("b", "대리점수수료")]])
+def test_행_갭이_서로_상쇄되어_계정_합계가_0이어도_합계_검증을_통과한다(events):
+    report = _row_report(events, plans={"a": (100_000, 200_000), "b": (100_000, 0)})
+
+    assert report.operating_profit.profit_impact == 0
+    assert sum(c.profit_impact for c in report.causes) == 0
+    assert report.unexplained == ()
+    assert ROW_SEP not in report.model_dump_json()

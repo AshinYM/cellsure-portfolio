@@ -1,144 +1,124 @@
 import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { api } from '../../api/endpoints'
+import { useAsync } from '../../app/hooks'
+import { useCurrentCycle, useSession } from '../../app/session'
+import { Async, Empty, Field } from '../../components/ui'
 import { formatMonthLong } from '../../domain/format'
-import { annualPeriod, annualReviews, type AnnualReview } from './annualData'
-import { AnnualForecast, demoForecast } from './AnnualForecast'
-import { LiveAnnualPlan } from './LiveAnnualPlan'
-import { Metrics, Panel, amount, delta } from './ui'
-import './annualPlan.css'
+import { AnnualChart } from './AnnualChart'
+import { demoCases, fromInsights, methodText, totals, type AnnualCase } from './annualModel'
+import { Panel, millions } from './ui'
+import './annual.css'
 
-function Normalization({ review }: {
-  review: AnnualReview
-}) {
-  const { sample, historicalActual } = review
-  const { oneOff, timing, workdays } = sample.adjustments
-  const normalized = historicalActual + oneOff + timing
-  const next = normalized + workdays
-  const bars = [
-    { label: '명목 실적', start: 0, end: historicalActual, value: amount(historicalActual) },
-    { label: '일회성', start: historicalActual, end: historicalActual + oneOff, value: delta(oneOff) },
-    { label: '시점차', start: historicalActual + oneOff, end: normalized, value: delta(timing) },
-    { label: '정상화 실적', start: 0, end: normalized, value: amount(normalized) },
-    { label: '영업일 보정', start: normalized, end: next, value: delta(workdays) },
-    { label: '보정 실적', start: 0, end: next, value: amount(next) },
-  ]
-  const y = (n: number) => 151 - n / historicalActual * 103
+function Summary({ item }: { item: AnnualCase }) {
+  const sum = totals(item)
+  const shown = (value: number | null) => value === null ? '—' : millions(value, false)
   return (
-    <Panel title="정상화 경상 실적 산출 과정" unit>
-      <div className="insights-card-body insights-scroll" role="region" aria-label="정상화 실적 산출 그래프" tabIndex={0}>
-        <svg className="insights-plot insights-waterfall" viewBox="0 0 820 184" role="group" aria-label="경상 실적 보정 단계와 금액">
-          <line x1="15" y1="151" x2="805" y2="151" className="insights-gridline" />
-          {bars.map(({ label, start, end, value }, i) => {
-            const x = 83 + i * 130
-            const top = y(Math.max(start, end))
-            return (
-              <g key={label} role="group" aria-label={`${label} ${value}`}>
-                <rect x={x - 29} y={top} width="58" height={Math.max(2, Math.abs(y(start) - y(end)))} rx="3" className={start ? 'insights-waterfall-adjust' : 'insights-waterfall-total'} />
-                <text x={x} y={top - 9} className="num" textAnchor="middle">{value}</text>
-                <text x={x} y="173" textAnchor="middle">{label}</text>
-              </g>
-            )
-          })}
-        </svg>
-      </div>
-    </Panel>
-  )
-}
-
-function ReviewQueue({ review, onSelect }: {
-  review: AnnualReview
-  onSelect: (review: AnnualReview) => void
-}) {
-  return (
-    <Panel title="차년도 계획 검토 우선순위" subtitle="월별 제출액과 기준선 차이의 절댓값 합계가 큰 순서입니다." unit>
-      <div className="insights-scroll annual-review-scroll" role="region" aria-label="조직·계정별 검토 목록" tabIndex={0}>
-        <table className="annual-review-table">
-          <thead>
-            <tr>
-              <th scope="col">조직 · 계정</th>
-              <th scope="col">기준선</th>
-              <th scope="col">제출 계획</th>
-              <th scope="col">연간 차이</th>
-              <th scope="col">참고 범위 이탈</th>
-              <th scope="col">검토 내용</th>
-            </tr>
-          </thead>
-          <tbody>
-            {annualReviews.map((item) => (
-              <tr key={item.sample.id} className={item === review ? 'is-selected' : undefined}>
-                <th scope="row">
-                  <button type="button" className="annual-review-select" aria-pressed={item === review} onClick={() => onSelect(item)}>
-                    {item.sample.org} · {item.sample.account}
-                  </button>
-                </th>
-                <td className="num">{amount(item.baseline)}</td>
-                <td className="num">{amount(item.submitted)}</td>
-                <td className="num">{delta(item.planDifference)}</td>
-                <td>하회 {item.belowRange}개월 · 상회 {item.aboveRange}개월</td>
-                <td>{item.sample.action}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
-  )
-}
-
-function Recommendation({ review }: { review: AnnualReview }) {
-  const { sample, historicalActual, historicalPlan, historicalDifference, historicalOverMonths } = review
-  const period = `${formatMonthLong(annualPeriod.actualStart)} ~ ${formatMonthLong(annualPeriod.actualEnd)}`
-  return (
-    <Panel title="계획 반영 제안" subtitle={`${sample.org} · ${sample.account} | 검토 기간 ${period}`} unit>
-      <div className="insights-card-body annual-recommendation">
-        <Metrics items={[
-          { label: '최근 12개월 계획', value: amount(historicalPlan) },
-          { label: '최근 12개월 실적', value: amount(historicalActual) },
-          { label: '계획 대비', value: delta(historicalDifference) },
-          { label: '계획 초과 집행', value: `${historicalOverMonths} / ${sample.past.length}개월` },
-        ]} />
-        <dl className="annual-review-notes">
-          <div><dt>반복·집중 원인</dt><dd>{sample.cause}</dd></div>
-          <div><dt>차년도 반영 항목</dt><dd>{sample.advice}</dd></div>
+    <Panel title={item.title} subtitle={`${item.org} · ${item.account}`} unit="백만원">
+      <div className="insights-card-body">
+        <dl className="annual-metrics">
+          <div><dt>{item.planYear}년 제출 계획 합계</dt><dd>{shown(sum.plan)}</dd></div>
+          <div><dt>기준선 합계</dt><dd>{shown(sum.baseline)}</dd></div>
+          <div><dt>계획 − 기준선</dt><dd className={sum.diff === null ? undefined : sum.diff < 0 ? 'loss' : 'gain'}>
+            {sum.diff === null ? '—' : <>{millions(sum.diff)} <small>({sum.rate === null ? '—' : `${sum.rate > 0 ? '+' : sum.rate < 0 ? '−' : ''}${Math.abs(sum.rate).toFixed(1)}%`})</small></>}
+          </dd></div>
         </dl>
-        <details className="insights-source">
-          <summary>소명 근거 {sample.evidence.length}건</summary>
-          <ul className="insights-list">
-            {sample.evidence.map((source) => (
-              <li key={source.id}>{formatMonthLong(source.month)} · {source.id} · {source.detail}</li>
-            ))}
-          </ul>
-        </details>
+        {item.flags.length > 0 && <div className="annual-flags">{item.flags.map(({ text, info }) => <span key={text} className={info ? 'annual-flag info' : 'annual-flag'}>{text}</span>)}</div>}
+        <p className="annual-advice">{item.advice}</p>
       </div>
     </Panel>
   )
 }
 
-function AnnualDemo() {
-  const [review, setReview] = useState(annualReviews[0])
+function Trend({ item }: { item: AnnualCase }) {
+  return (
+    <Panel title={`${item.actualYear}년 실적과 ${item.planYear}년 제출 계획`} subtitle={`왼쪽은 ${item.actualYear}년 1~12월 실적, 오른쪽은 ${item.planYear}년 기준선과 제출 계획입니다.`} unit="백만원">
+      <div className="insights-card-body">
+        <div className="annual-legend"><span><i />{item.actualYear}년 실적</span><span><i className="base" />기준선</span><span><i className="band" />참고 범위(80%)</span><span><i className="dia" />{item.planYear}년 제출 계획</span></div>
+        <div className="insights-scroll"><AnnualChart item={item} /></div>
+        <div className="annual-note" role="note"><b>기준선 산출 방식:</b> {methodText(item)}</div>
+      </div>
+    </Panel>
+  )
+}
+
+function Evidence({ item }: { item: AnnualCase }) {
+  return (
+    <Panel title="제안 근거" subtitle={`이 계정에 대해 ${item.actualYear}년에 제출된 소명 원문입니다.`}>
+      <div className="insights-card-body">
+        {item.cites.length ? <ul className="annual-cites">
+          {item.cites.map(cite => (
+            <li key={cite.ref}>
+              <span className="annual-ref">{cite.ref}</span>
+              <span className="annual-quote">{cite.quote}{cite.status && <span className="annual-status">{cite.status}</span>}</span>
+              <span className="annual-month">{cite.month} · {item.org} · {item.account}</span>
+            </li>
+          ))}
+        </ul> : <p className="annual-empty">이 계정에 연결된 소명 근거가 없습니다.</p>}
+      </div>
+    </Panel>
+  )
+}
+
+function Review({ items }: { items: readonly AnnualCase[] }) {
+  const [picked, setPicked] = useState(items[0]?.id)
+  const item = items.find(({ id }) => id === picked) ?? items[0]
+  if (!item) return <Empty title="조회 가능한 실적과 제출 계획이 없습니다">이 회차 기준으로 승인된 실적 또는 차년도 계획 제출이 들어오면 표시합니다.</Empty>
   return (
     <>
-      <ReviewQueue review={review} onSelect={setReview} />
-      <Recommendation review={review} />
-      <AnnualForecast key={review.sample.id} data={demoForecast(review.sample)} />
-      <details className="annual-normalization">
-        <summary>경상 실적 보정과 월별 배분 참고</summary>
-        <Normalization review={review} />
-        <p>월별 배분을 검토할 때 차년도 영업일수와 설·추석 시점의 차이를 함께 확인하세요.</p>
-      </details>
+      <div className="annual-cases" role="group" aria-label="검토할 계정">
+        {items.map(option => (
+          <button key={option.id} type="button" aria-pressed={option.id === item.id} onClick={() => setPicked(option.id)}>
+            <small>{option.label}</small>{' '}<b>{option.org} · {option.account}</b>
+          </button>
+        ))}
+      </div>
+      <Summary item={item} />
+      <Trend item={item} />
+      <Evidence item={item} />
     </>
   )
 }
 
+function LiveReview() {
+  const { cycles } = useSession()
+  const defaultCycle = useCurrentCycle()
+  const [params, setParams] = useSearchParams()
+  const cycle = cycles.find(item => item.collection_cycle_id === params.get('cycle_id')) ?? defaultCycle
+  const cycleId = cycle?.collection_cycle_id
+  const state = useAsync(() => cycleId ? api.annualInsights(cycleId) : Promise.resolve(null), [cycleId])
+  if (!cycle) return <Empty title="조회할 회차가 없습니다" />
+  const choose = (value: string) => setParams(previous => {
+    const next = new URLSearchParams(previous)
+    next.set('cycle_id', value)
+    return next
+  })
+  return (
+    <>
+      <div className="annual-cycle">
+        <Field label="실적 종료 회차">
+          {props => <select {...props} value={cycleId} onChange={event => choose(event.target.value)}>
+            {cycles.map(item => <option key={item.collection_cycle_id} value={item.collection_cycle_id}>{formatMonthLong(item.collection_cycle_collection_month)}</option>)}
+          </select>}
+        </Field>
+      </div>
+      <Async state={state}>{data => data && <Review key={cycleId} items={fromInsights(data)} />}</Async>
+    </>
+  )
+}
 
 export function AnnualPlan() {
   const [demo, setDemo] = useState(false)
   return (
-    <>
+    <div className="annual">
       <div className="insights-view-head">
-        <span className="chip">{demo ? '합성 데이터 · 2027년 제출 계획 예시' : '원장 데이터'}</span>
-        <button type="button" className="btn" onClick={() => setDemo(!demo)}>{demo ? '원장 데이터 보기' : '합성 예시 보기'}</button>
+        <span className="chip">{demo ? '합성 데이터 · 2026년 12월 마감 · 2027년 계획 검토' : '원장 데이터'}</span>
+        <div className="annual-head-tools">
+          <button type="button" className="btn" onClick={() => setDemo(!demo)}>{demo ? '원장 데이터 보기' : '합성 예시 보기'}</button>
+          <Link to="/agent?view=report&kind=annual" className="btn">리포트 초안 열기</Link>
+        </div>
       </div>
-      {demo ? <AnnualDemo /> : <LiveAnnualPlan />}
-    </>
+      {demo ? <Review items={demoCases} /> : <LiveReview />}
+    </div>
   )
 }

@@ -12,6 +12,7 @@ from qna.orchestrator import AgentTurnDecision
 from qna.schemas import (
     AnswerPayload,
     CitationItem,
+    DataSourceItem,
     ClarificationPayload,
     ClarificationSlot,
     FinalQnAResponse,
@@ -275,3 +276,142 @@ def test_render_reply_text_returns_fixed_fallback_when_rendered_text_is_empty() 
     assert refusal_reply.strip() != ""
     assert not refusal_reply.startswith(CLARIFY_HEADER)
     assert answer_reply == refusal_reply
+
+
+def test_render_reply_text_lists_ledger_sources_when_answer_has_no_citations() -> None:
+    """소명 인용 없이 숫자만 답해도 원장 수치 출처가 [DATA-nn] 줄로 붙는다(미승인은 라벨 표시)."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="2026년 9월 1사업부 판촉비는 2,000만 원 증가했습니다.",
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED, ApprovalStatus.UNAPPROVED),
+            findings=(),
+            citations=(),
+            data_sources=(
+                DataSourceItem(org_name="1사업부", account_code="5200", account_name="판촉비",
+                               year_month="2026-09", approval_status=ApprovalStatus.APPROVED),
+                DataSourceItem(org_name="1사업부", account_code="5300", account_name="물류비",
+                               year_month="2026-09", approval_status=ApprovalStatus.UNAPPROVED),
+            ),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert "출처\n[DATA-01] 1사업부 · 2026-09 · 판촉비(5200)\n[DATA-02] [미승인] 1사업부 · 2026-09 · 물류비(5300)" in reply
+
+
+def test_render_reply_text_appends_evidence_doc_id_to_every_citation_line() -> None:
+    """모든 REF 출처 줄 끝에 ` · 근거 ID <doc_id>`가 붙어 FE가 업로드 파일까지 찾아갈 수 있다."""
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="요약입니다.",
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=(),
+            citations=(
+                _sample_citation(ref_alias="REF-01", doc_id="reason-41-판촉비", excerpt="추석 프로모션 집행"),
+                _sample_citation(ref_alias="REF-02", doc_id="reason-42-물류비", account_name="물류비"),
+            ),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert '[REF-01] 1사업부 · 2026-09 · 판촉비(5200) — "추석 프로모션 집행" · 근거 ID reason-41-판촉비' in reply
+    assert "[REF-02] 1사업부 · 2026-09 · 물류비(5200) · 근거 ID reason-42-물류비" in reply
+
+
+def test_render_reply_text_puts_ref_lines_last_so_older_fe_parser_keeps_them() -> None:
+    """REF·DATA가 함께 있으면 DATA 줄을 위, REF 줄을 맨 끝에 둔다.
+
+    FE 각주 파서는 끝 줄부터 위로 읽다 모르는 줄에서 멈추므로, DATA 표기를 모르는 FE에서도 REF 출처가 남는다.
+    """
+    resp = FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary="요약입니다.",
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=(),
+            citations=(_sample_citation(ref_alias="REF-01", doc_id="reason-41-판촉비"),),
+            data_sources=(
+                DataSourceItem(org_name="1사업부", account_code="5200", account_name="판촉비",
+                               year_month="2026-09", approval_status=ApprovalStatus.APPROVED),
+            ),
+        ),
+    )
+
+    reply = render_reply_text(resp)
+
+    assert reply.endswith(
+        "출처\n[DATA-01] 1사업부 · 2026-09 · 판촉비(5200)\n"
+        "[REF-01] 1사업부 · 2026-09 · 판촉비(5200) · 근거 ID reason-41-판촉비"
+    )
+
+
+def _long_answer(*, summary: str = "요약입니다.", findings: int = 0, data: int = 0, refs: int = 2) -> FinalQnAResponse:
+    return FinalQnAResponse(
+        response_type=ResponseType.ANSWER,
+        answer=AnswerPayload(
+            summary=summary,
+            base_version_id="v2.1",
+            included_statuses=(ApprovalStatus.APPROVED,),
+            findings=tuple(
+                FindingItem(category=FindingCategory.VARIANCE_DRIVER, text=f"이동통신사업부 계정{i:03d}(2026-09): +12.34억원", citation_ids=())
+                for i in range(findings)
+            ),
+            citations=tuple(
+                _sample_citation(ref_alias=f"REF-{i:02d}", doc_id=f"reason-{i}-판촉비", excerpt="추석 프로모션 집행 확대")
+                for i in range(1, refs + 1)
+            ),
+            data_sources=tuple(
+                DataSourceItem(org_name="이동통신사업부", account_code=f"{5000 + i}", account_name=f"계정{i:03d}",
+                               year_month="2026-09", approval_status=ApprovalStatus.APPROVED)
+                for i in range(data)
+            ),
+        ),
+    )
+
+
+def test_long_answer_keeps_reply_within_ax_limit_and_all_ref_lines() -> None:
+    """AX 8,000자 잘림 전에 답을 줄이되, REF 출처 줄은 모두 맨 끝에 온전히 남긴다."""
+    reply = render_reply_text(_long_answer(findings=360, data=120, refs=3))
+
+    assert len(reply) <= qna.service.REPLY_CHAR_BUDGET
+    assert reply.endswith("[REF-03] 1사업부 · 2026-09 · 판촉비(5200) — \"추석 프로모션 집행 확대\" · 근거 ID reason-3-판촉비")
+    assert all(f"[REF-{i:02d}]" in reply for i in (1, 2, 3))
+    assert "이동통신사업부 · 2026-09 · 계정009(5009)\n[DATA] 외 110건\n[REF-01] " in reply
+    assert "[DATA-11]" not in reply
+    assert "답 길이 제한으로 생략했습니다" in reply
+
+
+def test_long_ledger_sources_are_capped_before_findings_are_cut() -> None:
+    """DATA 줄만 길면 앞 10줄 + `[DATA] 외 M건`(FE 안내 글자 형식)으로 줄이고, 본문 줄은 그대로 둔다."""
+    reply = render_reply_text(_long_answer(findings=5, data=300))
+
+    assert len(reply) <= qna.service.REPLY_CHAR_BUDGET
+    assert "\n[DATA] 외 290건\n" in reply
+    assert "이동통신사업부 계정004(2026-09)" in reply
+    assert "생략했습니다" not in reply
+
+
+def test_short_answer_is_not_trimmed() -> None:
+    """길이 제한 안이면 DATA 줄을 줄이지 않는다."""
+    reply = render_reply_text(_long_answer(findings=3, data=12))
+
+    assert "[DATA-12] " in reply and "[DATA] 외" not in reply
+
+
+def test_oversized_summary_is_cut_but_ref_lines_stay_whole() -> None:
+    """요약만으로 넘치면 요약을 줄 단위로 줄이고, "출처" 제목과 REF 줄은 그대로 둔다."""
+    summary = "\n".join(f"{i:04d} [REF-01] " + "가" * 80 for i in range(200))
+
+    reply = render_reply_text(_long_answer(summary=summary, refs=2))
+
+    assert len(reply) <= qna.service.REPLY_CHAR_BUDGET
+    assert "\n\n출처\n[REF-01] " in reply
+    assert reply.endswith("· 근거 ID reason-2-판촉비")
+    assert all(line.endswith("가" * 80) for line in reply.split("\n\n")[0].split("\n"))

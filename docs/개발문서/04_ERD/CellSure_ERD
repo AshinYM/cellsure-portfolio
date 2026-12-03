@@ -5,7 +5,7 @@
 [ERD 그림 PNG](CellSure_ERD_image.png) · [SVG](CellSure_ERD_image.svg) · [README](CellSure_ERD_README) · [생성도구](생성도구/)
 
 
-11/30 통합 기준의 Flyway V1~V5에는 총 **38개 업무 테이블**이 있다. 아래 초기 논리 설계와 그림은 32개 테이블을 설명한다. 현행 컬럼·제약은 [BE Flyway 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/)을 따른다.
+12/2 통합 기준의 Flyway V1~V6에는 총 **38개 업무 테이블**이 있다. 아래 초기 논리 설계와 그림은 32개 테이블을 설명한다. 현행 컬럼·제약은 [BE Flyway 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/)을 따른다.
 
 ## 11/16 판정 정책 정렬 (수정요청 AD-01~16·GD-26)
 
@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | 11/17 PM 결정: MLflow 기록은 MVP 통합 이후 | MVP는 결과 파일로 기록. 테이블·컬럼·관계·제약 변경 없음 | FR-M7-04·05, IF-06. 평가 측정 유지 |
 | 직전 업로드 계보 추가 | `document_versions.previous_document_version_id` | FR-M2-04·05 / FN-VE-01 확정. 반려 여부와 무관하게 같은 원장의 바로 앞 업로드를 연결 |
-| 비교 기준 고정 | 기존 `comparison_baseline_review_event_id`의 의미를 업로드 시 최신 승인 사건으로 명확화 | FR-M2-04·08 확정. 이후 승인·철회·새 업로드가 기존 기준을 바꾸지 않음 |
+| 비교 기준 고정 | 기존 `comparison_baseline_review_event_id`의 의미를 직전 달 마감 회차 최종 유효 승인 사건으로 명확화(PR #667) | FR-M2-04·08 확정. 이후 승인·철회·새 업로드가 기존 기준을 바꾸지 않음 |
 | 계획 기준선 재현 | `plan_baseline_review_event_id` 추가 | 연초 첫 계획 승인은 FR-M2-07 확정. 버전에 기준 승인 사건까지 보존하는 방식은 설계 선택 |
 | 대체됨 이력 | `superseded_by_document_version_id`, `review_events`의 대체 사건 | FR-M3-17·20 확정. 대기본을 큐에서 빼되 파일·소명·갭은 보존. `SUPERSEDE` 등 영문 코드는 설계안 |
 | 양식별 MVP 경계 | `templates.template_workflow_scope`와 선택형 업무 상태 | 첨부1 `FULL_REVIEW`, 첨부2·3 `PARSE_ONLY`는 설계 코드. FR-E1-01·02·04에 따라 모두 정규화·적재하되 첨부2·3은 승인·집계·Ping·Agent·출력을 생성하지 않음 |
@@ -66,13 +66,13 @@
 
 ### 비교·소명·승인
 
-- 연초 계획 기준선과 직전 업로드·직전 승인 기준은 서로 다르다. 계획100·승인140·신규150이면 계획 대비 +50, 추정 변경 +10을 **각각** 보존하며 둘을 한 금액으로 더하지 않는다.
+- 연초 계획 기준선과 직전 업로드·직전 달 마감 승인 기준은 서로 다르다. 계획100·승인140·신규150이면 계획 대비 +50, 추정 변경 +10을 **각각** 보존하며 둘을 한 금액으로 더하지 않는다.
 - 버전 간 동일 항목의 의미 키는 원본 행 번호/셀 주소와 구분한다. 행 키·중복 처리 및 나머지 예외는 미결이다. 초과(>)·기준값 0 증감액은 확정, 절대 분모·OR·줄/합계 독립 판정·연간 제외는 팀결정이다. 남은 범위는 위 정책 표를 따른다. 예시 값을 기본 설정으로 넣지 않는다.
 - `cell_contributions`은 요약 셀의 세부 출처다. 요약·소계·세부·연간·월을 중복 합산하지 않으며 비율·주당값은 단순 합산하지 않는다. 정밀 수치는 Decimal 기준이다.
 - 소명과 소명 정리본은 `reason_revisions`의 ORIGINAL/PLANNING으로 분리한다. 선택 갭 집합은 `reason_gaps`으로 연결하고 금액은 별도 입력받지 않는다. 같은 원본 칸의 소명·Ping은 중복 요청하지 않고 추정 변경분 금액은 승인본 대비만 집계한다(AD-07). 그 밖의 소명 묶음·요약금액 의미는 D-06·17 잔여 미결이다.
 - `document_version_workflow_status`는 첨부1에서 검토 대기·승인·반려·대체됨을 구분하되 전체 상태 코드·전이를 CHECK enum으로 확정하지 않는다. 첨부2·3에는 NULL을 허용한다. 미제출은 `cycle_targets`별 현황이며 파일 상태가 아니다.
 - 승인 사건·현재 반영 포인터 갱신은 한 트랜잭션으로 처리하는 설계안이다. 새 업로드만으로 현재 반영본을 바꾸지 않는다. 승인 전 조직은 직전 승인값을 유지한다. 검토 요청·재요청에는 기준 초과 갭의 소명이 모두 필요하다(M3-13). 필수 미확정 승인 차단·추가 미반영 경고는 **미채택 제안**이다.
-- 철회 시 `REVOKE`를 추가하고 대상 APPROVE의 `review_event_from_status`로 복귀한다. 승인 사건을 삭제하지 않는다. 현재 승인 포인터·과거 시나리오·후속 제출·검색의 파급은 D-03·21 결정 전 자동 정책으로 확정하지 않는다.
+- 철회 시 `REVOKE`를 추가하고 대상 APPROVE의 `review_event_from_status`로 복귀한다. 승인 사건을 삭제하지 않는다. 허용된 현재 승인 철회는 원장 포인터를 승인 직전으로 돌리고, 마감 회차라면 같은 트랜잭션에서 재개한다. 과거 시나리오는 유지하며 옛 승인·후속 제출·검색 영향은 D-03·21에 남긴다.
 - `review_reasons`에 승인 당시 소명 개정을 고정하는 방식은 보존을 위한 설계 제안이다(R-04). Q-C13 확정(11/24)으로 최신 반려본의 재요청 시 같은 버전의 직전 SUBMIT에 쓴 미수정 소명 개정을 재사용할 수 있다. 새 버전으로의 소명 자동 승계는 TBD(R-05)다.
 
 ### 집계·알림·검색·보안
@@ -195,7 +195,7 @@ erDiagram
         bigint file_asset_id FK "불변 원본 파일 / file_assets PK"
         bigint cycle_target_id FK "월 회차 제출 대상 / cycle_targets PK / NULL"
         int document_version_version_no "원장 내 버전 번호"
-        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 최신 승인 사건 이후 불변 / review_events PK / NULL"
+        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 직전 달 마감 회차 최종 유효 승인 사건 이후 불변 / review_events PK / NULL"
         string document_version_upload_comment "파일 전체 생성 사유"
         int document_version_actual_through_month "마감 실적 경계 월 / NULL"
         string document_version_workflow_status "첨부1 검토대기 승인 반려 대체됨 구분 / 세부코드 미결 / NULL"
@@ -549,7 +549,7 @@ erDiagram
         bigint ledger_id FK "소속 원장 / ledgers PK"
         bigint file_asset_id FK "불변 원본 파일 / file_assets PK"
         bigint cycle_target_id FK "월 회차 제출 대상 / cycle_targets PK / NULL"
-        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 최신 승인 사건 이후 불변 / review_events PK / NULL"
+        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 직전 달 마감 회차 최종 유효 승인 사건 이후 불변 / review_events PK / NULL"
         bigint app_user_id FK "작성자 / app_users PK"
         bigint previous_document_version_id FK "같은 원장의 바로 앞 업로드 버전 / document_versions PK / NULL"
         bigint superseded_by_document_version_id FK "대기본을 대체한 신규 버전 / document_versions PK / NULL"
@@ -806,7 +806,7 @@ erDiagram
         bigint file_asset_id FK "불변 원본 파일 / file_assets PK"
         bigint cycle_target_id FK "월 회차 제출 대상 / cycle_targets PK / NULL"
         int document_version_version_no "원장 내 버전 번호"
-        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 최신 승인 사건 이후 불변 / review_events PK / NULL"
+        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 직전 달 마감 회차 최종 유효 승인 사건 이후 불변 / review_events PK / NULL"
         string document_version_upload_comment "파일 전체 생성 사유"
         int document_version_actual_through_month "마감 실적 경계 월 / NULL"
         string document_version_workflow_status "첨부1 검토대기 승인 반려 대체됨 구분 / 세부코드 미결 / NULL"
@@ -871,7 +871,7 @@ erDiagram
         bigint file_asset_id FK "불변 원본 파일 / file_assets PK"
         bigint cycle_target_id FK "월 회차 제출 대상 / cycle_targets PK / NULL"
         int document_version_version_no "원장 내 버전 번호"
-        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 최신 승인 사건 이후 불변 / review_events PK / NULL"
+        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 직전 달 마감 회차 최종 유효 승인 사건 이후 불변 / review_events PK / NULL"
         string document_version_upload_comment "파일 전체 생성 사유"
         int document_version_actual_through_month "마감 실적 경계 월 / NULL"
         string document_version_workflow_status "첨부1 검토대기 승인 반려 대체됨 구분 / 세부코드 미결 / NULL"
@@ -1052,7 +1052,7 @@ erDiagram
         bigint file_asset_id FK "불변 원본 파일 / file_assets PK"
         bigint cycle_target_id FK "월 회차 제출 대상 / cycle_targets PK / NULL"
         int document_version_version_no "원장 내 버전 번호"
-        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 최신 승인 사건 이후 불변 / review_events PK / NULL"
+        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 직전 달 마감 회차 최종 유효 승인 사건 이후 불변 / review_events PK / NULL"
         string document_version_upload_comment "파일 전체 생성 사유"
         int document_version_actual_through_month "마감 실적 경계 월 / NULL"
         string document_version_workflow_status "첨부1 검토대기 승인 반려 대체됨 구분 / 세부코드 미결 / NULL"
@@ -1218,7 +1218,7 @@ erDiagram
         bigint file_asset_id FK "불변 원본 파일 / file_assets PK"
         bigint cycle_target_id FK "월 회차 제출 대상 / cycle_targets PK / NULL"
         int document_version_version_no "원장 내 버전 번호"
-        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 최신 승인 사건 이후 불변 / review_events PK / NULL"
+        bigint comparison_baseline_review_event_id FK "업로드 시 고정한 직전 달 마감 회차 최종 유효 승인 사건 이후 불변 / review_events PK / NULL"
         string document_version_upload_comment "파일 전체 생성 사유"
         int document_version_actual_through_month "마감 실적 경계 월 / NULL"
         string document_version_workflow_status "첨부1 검토대기 승인 반려 대체됨 구분 / 세부코드 미결 / NULL"
@@ -1402,3 +1402,8 @@ erDiagram
 ```
 
 `agent_messages`는 문서 버전·회차 중 하나에만 연결된다. 메시지 종류는 대문자·숫자·밑줄 1~64자, 본문은 1~4000자다. 제안이 지정되면 같은 방의 제안인지 서비스가 검사한다. 로그인 코드·앱 토큰은 해시만 보관하며 세션 폐기 시 기기 등록을 삭제한다.
+
+
+## Flyway V6 · 받은 알림 읽음 상태
+
+웹 받은 알림함(UI-17, API-NT-06·07)을 위해 `notifications.notification_read_at`(timestamptz, NULL 허용)과 조직 담당자 수신분의 수신자·예정 시각 조회용 부분 인덱스를 추가한다. NULL은 미읽음이다. 업무 테이블 수는 38개다. 물리 구조는 [V6 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/V6__notification_read_at.sql)을 따른다.

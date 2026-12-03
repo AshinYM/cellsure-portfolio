@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { AgentRun } from '../../api/agent'
-import { buildReportMessage, REPORT_HEADER, reportFileName, reportMarkdown, reportMeta } from './report'
+import { buildReportMessage, REPORT_HEADER, reportCreatedAt, reportMeta } from './report'
 
 const run = (overrides: Partial<AgentRun> = {}): AgentRun => ({
   agent_run_id: 'agent-run-1', agent_run_kind: 'ASK', agent_run_status: 'SUCCEEDED', requester_app_user_id: 'u-p1',
@@ -30,18 +30,6 @@ test('머리표가 있는 질문 실행만 리포트로 읽고 종류·대상을
   expect(reportMeta(run({ agent_run_message: `${REPORT_HEADER} 모르는 종류 | 2026-09` }))).toBeNull()
 })
 
-test('파일명은 대상과 종류에서 공백·가운뎃점을 정리해 만든다', () => {
-  expect(reportFileName(reportMeta(run())!)).toBe('CellSure_리포트_2026-09_월간실적요약.md')
-  expect(reportFileName(reportMeta(run({ agent_run_message: buildReportMessage('ANNUAL', '2026년') }))!)).toBe('CellSure_리포트_2026년_연간갭분석_내년계획제안.md')
-})
-
-test('내려받는 문서는 제목·생성 시각·초안 표시·본문 순서의 Markdown이다', () => {
-  const markdown = reportMarkdown(run())
-
-  expect(markdown.startsWith('# 월간 실적 요약 · 2026-09\n')).toBe(true)
-  expect(markdown).toContain('- 생성 시각: 2026-10-02 10:00')
-  expect(markdown).toContain('- 대상: 2026-09')
-  expect(markdown).toContain('AI 초안 · 사람이 검토 후 확정')
-  expect(markdown.indexOf('AI 초안')).toBeLessThan(markdown.indexOf('9월 실적은'))
-  expect(markdown.endsWith('[^1]: 출처 DB\n')).toBe(true)
+test('완료 시각을 보고서의 한국 시각으로 보여 준다', () => {
+  expect(reportCreatedAt(run())).toBe('2026-10-02 10:00')
 })

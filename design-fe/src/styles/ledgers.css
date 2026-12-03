@@ -16,6 +16,15 @@
 .timeline .comment.muted { color: var(--muted); }
 .timeline .meta { font-size: var(--fs-1); color: var(--muted); }
 .source-file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.version-detail { display: grid; gap: 14px; }
+.version-detail-head { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.version-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.version-detail-title h2 { margin: 0; font-size: var(--fs-4); font-weight: 700; }
+.version-detail-comment { font-size: var(--fs-2); color: var(--ink-2); }
+.version-detail-group { gap: 6px 16px; }
+.version-detail-notice { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface); }
+.version-detail-actions { margin-top: 2px; }
+.version-detail-compare { margin: 2px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .compare-chooser { align-items: end; }
 .compare-filters .compare-check { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--card); color: var(--ink); font-size: var(--fs-2); font-weight: 550; cursor: pointer; }
 .compare-filters .compare-check input { margin: 0; }

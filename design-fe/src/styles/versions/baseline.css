@@ -1,7 +1,20 @@
-/* 기준 버전 상단 요약(UI-06): 네 지표를 한 줄로, 태블릿·모바일은 2열·필터 전체 폭 */
-.version-summary .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* 기준 버전 상단 요약·소명 요약·필터(UI-06): 네 지표를 한 줄로, 내려받기는 기준 선택 줄 우측 */
+.version-summary .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
+.baseline-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.baseline-reasons { flex: none; display: grid; gap: 6px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: var(--fs-1); }
+.baseline-reasons-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.baseline-reasons-head h2 { margin: 0; font-size: var(--fs-2); font-weight: 650; color: var(--ink); }
+.baseline-reasons-link { margin-left: auto; font-size: var(--fs-1); font-weight: 600; }
+.baseline-reason-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: 96px; overflow-y: auto; }
+.baseline-reason-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--ink-2); }
+.baseline-reason-text { flex: 1 1 240px; min-width: 0; color: var(--ink); font-size: var(--fs-2); }
+.baseline-reason-meta { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 900px) { .version-summary .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 660px) {
   .baseline-filters { display: grid; grid-template-columns: 1fr; }
   .baseline-filters label, .baseline-filters select { width: 100%; min-width: 0; }
+  .baseline-actions { margin-left: 0; }
 }
+
+.baseline-sheet .grid { --xl-head: color-mix(in srgb, var(--xl-green) 10%, var(--xl-sheet)); --xl-head-ink: var(--xl-green-ink); }
+.baseline-sheet .grid thead tr:not(:first-child) th { background: var(--xl-head); color: var(--xl-head-ink); }

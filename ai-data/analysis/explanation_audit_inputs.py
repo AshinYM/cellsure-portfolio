@@ -25,7 +25,6 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
 import logging
 import re
 from typing import Any, Protocol
@@ -40,14 +39,21 @@ from contracts import (
     gap_rate_of,
 )
 from gap_ranker_contrib import shift_month
+from row_level_pnl import (  # noqa: F401 - 기존 이름 유지(다른 모듈·테스트가 이 모듈에서 가져온다)
+    ROW_CODE_SEP,
+    SHEET_TYPES,
+    _apply_row_level_pnl,
+    _clean_key,
+    _grid_row_amounts,
+    _month_prefix,
+    _parse_krw_thousand_int,
+    _row_code,
+    _row_hash,
+    _row_level_accounts,
+    _sheet_types_of_grid,
+)
 
 logger = logging.getLogger(__name__)
-
-
-SHEET_TYPES: dict[str, SheetType] = {
-    "OpEx_세부_IFRS15後": SheetType.OPEX,
-    "매출_세부_IFRS15後": SheetType.REVENUE,
-}
 
 
 _HASH_TAG_RE = re.compile(r"#[0-9A-Za-z가-힣_]+")
@@ -87,23 +93,6 @@ def map_be_approval_status(raw_status: Any) -> ApprovalStatus:
     if normalized == "REJECTED":
         return ApprovalStatus.REJECTED
     return ApprovalStatus.UNAPPROVED
-
-
-def _month_prefix(value: Any) -> str:
-    if not isinstance(value, str):
-        return ""
-    return value.strip()[:7]
-
-
-def _parse_krw_thousand_int(raw: Any) -> int:
-    """천원 Decimal 문자열을 임의 반올림 없이 정수로 변환한다."""
-    try:
-        dec = Decimal(str(raw).strip())
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError("유효한 금액 문자열이 아닙니다.") from exc
-    if not dec.is_finite() or dec != dec.to_integral_value():
-        raise ValueError("금액은 천원 정수여야 합니다.")
-    return int(dec)
 
 
 def _extract_tags(text: str) -> list[str]:
@@ -255,6 +244,7 @@ class _GapCell:
     value_type: ValueType
     base: int
     curr: int
+    row_key: str | None = None  # data_row_business_key(월간 변동 원인의 행별 복원용)
 
     @property
     def gap(self) -> int:
@@ -297,6 +287,7 @@ def _build_gap_cell(
         org_id=str(row["organization_id"]), code=code, label=str(row.get("data_row_account_path") or code),
         parse_run_id=_optional_id(row.get("parse_run_id")), version_sheet_id=_optional_id(row.get("version_sheet_id")),
         value_type=ValueType(current["cell_value_value_type"]), base=base, curr=curr,
+        row_key=_clean_key(row.get("data_row_business_key")),
     )
 
 
@@ -324,9 +315,7 @@ def _sheet_types_by_sheet_id(api: BeApiClient, parse_run_ids: Iterable[str]) -> 
     """최신 제출본 파싱 실행의 시트별 유형(시트명 정확 일치 매핑)."""
     result: dict[str, SheetType | None] = {}
     for run_id in sorted(set(parse_run_ids)):
-        for sheet in api.get(f"/parse-runs/{run_id}/grid").get("sheets", ()):
-            name = sheet.get("version_sheet_sheet_name")
-            result[str(sheet["version_sheet_id"])] = SHEET_TYPES.get(name) if isinstance(name, str) else None
+        result.update(_sheet_types_of_grid(api.get(f"/parse-runs/{run_id}/grid")))
     return result
 
 
@@ -335,13 +324,23 @@ def _resolve_gaps(
     sheet_by_id: Mapping[str, SheetType | None],
     accounts: Mapping[tuple[str, str], tuple[str, SheetType]],
     skipped: Counter[str],
+    row_keys: Mapping[tuple[str, str], frozenset[str]] | None = None,
 ) -> dict[str, tuple[_GapCell, SheetType]]:
-    """같은 (조직, 계정) 하위 행 갭이 2건 이상이면 시트 매핑 전에 먼저 중복 제외하고, 남은 갭의 시트 유형을 정한다."""
+    """같은 (조직, 계정) 하위 행 갭이 2건 이상이면 시트 매핑 전에 먼저 중복 제외하고, 남은 갭의 시트 유형을 정한다.
+
+    `row_keys`(월간 변동 원인만): 행별로 복원한 (조직, 계정)의 알려진 행 키. 그 계정의 갭은 중복 제외 없이 두되,
+    행 키가 없거나 격자에 없는 갭만 `ROW_KEY_MISSING`으로 뺀다. 없으면(기본) 기존 동작 그대로다.
+    """
     account_counts = Counter((gap.org_id, gap.code) for gap in gaps.values())
     duplicated = {key for key, count in account_counts.items() if count > 1}
     resolved: dict[str, tuple[_GapCell, SheetType]] = {}
     for gap_id, gap in gaps.items():
-        if (gap.org_id, gap.code) in duplicated:
+        known_rows = (row_keys or {}).get((gap.org_id, gap.code))
+        if known_rows is not None:
+            if gap.row_key not in known_rows:
+                skipped["ROW_KEY_MISSING"] += 1
+                continue
+        elif (gap.org_id, gap.code) in duplicated:
             skipped["DUPLICATE_ACCOUNT_GAP"] += 1
             continue
         sheet = sheet_by_id.get(gap.version_sheet_id or "") or (accounts.get((gap.org_id, gap.code)) or (None, None))[1]
@@ -359,6 +358,46 @@ def _pnl_from_gap(gap: _GapCell, sheet: SheetType, month: str, org_names: Mappin
         account_code=gap.code, account_name=gap.label, base_amount=gap.base, curr_amount=gap.curr,
         gap_amount=gap.gap, gap_rate=gap_rate_of(gap.base, gap.gap),
     )
+
+
+def _overlay_audit_month(
+    api: BeApiClient,
+    gaps: Mapping[str, _GapCell],
+    pnl_by_key: dict[tuple[str, str, str], MonthlyPnl],
+    accounts: Mapping[tuple[str, str], tuple[str, SheetType]],
+    multi_row: frozenset[tuple[str, str]],
+    month: str,
+    org_names: Mapping[str, str],
+    skipped: Counter[str],
+) -> tuple[dict[str, int], dict[str, tuple[_GapCell, SheetType]], frozenset[tuple[str, str]]]:
+    """소명 검증: 기존처럼 같은 계정의 하위 행 갭은 중복 제외하고 최신 갭으로 승인값을 덮어쓴다."""
+    sheet_by_id = _sheet_types_by_sheet_id(api, {gap.parse_run_id for gap in gaps.values() if gap.parse_run_id is not None})
+    resolved = _resolve_gaps(gaps, sheet_by_id, accounts, skipped)
+    sources = _overlay_gap_pnl(pnl_by_key, resolved, month, org_names, skipped, multi_row_accounts=multi_row)
+    return sources, resolved, frozenset()
+
+
+def _overlay_row_level_month(
+    api: BeApiClient,
+    gaps: Mapping[str, _GapCell],
+    pnl_by_key: dict[tuple[str, str, str], MonthlyPnl],
+    accounts: Mapping[tuple[str, str], tuple[str, SheetType]],
+    multi_row: frozenset[tuple[str, str]],
+    month: str,
+    org_names: Mapping[str, str],
+    skipped: Counter[str],
+) -> tuple[dict[str, int], dict[str, tuple[_GapCell, SheetType]], frozenset[tuple[str, str]]]:
+    """월간 변동 원인: 최신 제출본 격자를 한 번씩만 읽어 시트 유형과 행별 금액을 함께 얻고 다중 행 계정을 행별로 푼다."""
+    grids = {run_id: api.get(f"/parse-runs/{run_id}/grid") for run_id in sorted({g.parse_run_id for g in gaps.values() if g.parse_run_id})}
+    sheet_by_id = {sid: sheet for grid in grids.values() for sid, sheet in _sheet_types_of_grid(grid).items()}
+    run_rows = {run_id: _grid_row_amounts(grid, month) for run_id, grid in grids.items()}
+    row_accounts = _row_level_accounts(gaps, run_rows, multi_row, skipped)
+    known = {key: frozenset(row.business_key for row in rows) for key, rows in row_accounts.items()}
+    resolved = _resolve_gaps(gaps, sheet_by_id, accounts, skipped, row_keys=known)
+    plain = {gap_id: pair for gap_id, pair in resolved.items() if (pair[0].org_id, pair[0].code) not in known}
+    sources = _overlay_gap_pnl(pnl_by_key, plain, month, org_names, skipped, multi_row_accounts=multi_row)
+    _apply_row_level_pnl(pnl_by_key, row_accounts, accounts, month, org_names, sources)
+    return sources, resolved, frozenset(known)
 
 
 def _version_org_and_status(api: BeApiClient, cycle_id: str) -> dict[str, tuple[str, ApprovalStatus]]:
@@ -394,23 +433,62 @@ def _reason_targets(
     revision_id: str,
     org_id: str,
     resolved: Mapping[str, tuple[_GapCell, SheetType]],
+    *,
+    row_level: bool = False,
+    multi_row_accounts: frozenset[tuple[str, str]] = frozenset(),
+    skipped: Counter[str] | None = None,
 ) -> list[tuple[_GapCell, SheetType]]:
-    """소명이 연결된 갭을 찾는다. 연결(links)이 없으면 account_amounts의 계정으로 같은 조직의 갭을 찾는다."""
-    targets: dict[tuple[str, str], tuple[_GapCell, SheetType]] = {}
+    """소명이 연결된 갭을 찾는다. 연결(links)이 없으면 account_amounts의 계정으로 같은 조직의 갭을 찾는다.
+
+    `row_level`(월간 변동 원인): 연결된 하위 행 갭을 행 키별로 모두 둔다. 연결이 없는 폴백에서 행별로 복원한
+    다중 행 계정(`multi_row_accounts`)은 어느 행인지 알 수 없어 `AMBIGUOUS_ROW_MAPPING`으로 뺀다.
+    """
+    targets: dict[tuple[str, str, str | None], tuple[_GapCell, SheetType]] = {}
     for link in view.get("links", ()):
         if revision_id and str(link.get("reason_revision_id", "")) != revision_id:
             continue
         found = resolved.get(str(link.get("gap_cell_id")))
         if found is not None:
-            targets[(found[0].org_id, found[0].code)] = found
+            targets[(found[0].org_id, found[0].code, found[0].row_key if row_level else None)] = found
     if targets:
         return list(targets.values())
     by_account = {(gap.org_id, gap.code): (gap, sheet) for gap, sheet in resolved.values()}
     for item in view.get("account_amounts", ()):
-        found = by_account.get((org_id, str(item.get("data_row_account_key"))))
+        account = (org_id, str(item.get("data_row_account_key")))
+        if row_level and account in multi_row_accounts:
+            if skipped is not None:
+                skipped["AMBIGUOUS_ROW_MAPPING"] += 1
+            continue
+        found = by_account.get(account)
         if found is not None:
-            targets[(found[0].org_id, found[0].code)] = found
+            targets[(found[0].org_id, found[0].code, None)] = found
     return list(targets.values())
+
+
+def _reason_doc(
+    reason_id: str,
+    text: str,
+    tags: list[str],
+    target: tuple[_GapCell, SheetType],
+    *,
+    org_id: str,
+    month: str,
+    org_names: Mapping[str, str],
+    approval_status: ApprovalStatus,
+    row_coded: frozenset[tuple[str, str]],
+) -> ExplanationDoc:
+    gap, sheet = target
+    coded = gap.row_key is not None and (gap.org_id, gap.code) in row_coded
+    doc_id = f"reason-{reason_id}-{gap.code}-{month}" + (f"-r{_row_hash(gap.row_key)}" if coded and gap.row_key else "")
+    return ExplanationDoc(
+        doc_id=doc_id,
+        text=text,
+        metadata=ExplanationMeta(
+            org_id=org_id, org_name=org_names.get(org_id, org_id),
+            account_code=_row_code(gap.code, gap.row_key) if coded and gap.row_key else gap.code,
+            sheet_type=sheet, year_month=month, gap_amount=gap.gap, tags=tags, approval_status=approval_status,
+        ),
+    )
 
 
 def _docs_from_reasons(
@@ -422,6 +500,8 @@ def _docs_from_reasons(
     org_names: Mapping[str, str],
     approved_only: bool,
     skipped: Counter[str],
+    row_level: bool = False,
+    row_coded: frozenset[tuple[str, str]] = frozenset(),
 ) -> list[ExplanationDoc]:
     docs: dict[str, ExplanationDoc] = {}
     for view in reasons:
@@ -441,25 +521,24 @@ def _docs_from_reasons(
             skipped["REASON_WITHOUT_SUBMITTED_TEXT"] += 1
             continue
         text = str(revision["reason_revision_content"]).strip()
-        targets = _reason_targets(view, str(revision.get("reason_revision_id", "")), org_id, resolved)
+        ambiguous_before = skipped["AMBIGUOUS_ROW_MAPPING"]
+        targets = _reason_targets(
+            view, str(revision.get("reason_revision_id", "")), org_id, resolved,
+            row_level=row_level, multi_row_accounts=row_coded, skipped=skipped,
+        )
         if not targets:
-            skipped["REASON_WITHOUT_GAP"] += 1
+            if skipped["AMBIGUOUS_ROW_MAPPING"] == ambiguous_before:  # 모호해서 뺀 소명은 이미 센 것이다
+                skipped["REASON_WITHOUT_GAP"] += 1
             continue
-        tags = _extract_tags(text)
-        for gap, sheet in targets:
-            if gap.org_id != org_id:
+        for target in targets:
+            if target[0].org_id != org_id:
                 skipped["ORG_MISMATCH"] += 1
                 continue
-            doc_id = f"reason-{reason_id}-{gap.code}-{month}"
-            docs[doc_id] = ExplanationDoc(
-                doc_id=doc_id,
-                text=text,
-                metadata=ExplanationMeta(
-                    org_id=org_id, org_name=org_names.get(org_id, org_id), account_code=gap.code,
-                    sheet_type=sheet, year_month=month, gap_amount=gap.gap, tags=tags,
-                    approval_status=approval_status,
-                ),
+            doc = _reason_doc(
+                reason_id, text, _extract_tags(text), target, org_id=org_id, month=month, org_names=org_names,
+                approval_status=approval_status, row_coded=row_coded,
             )
+            docs[doc.doc_id] = doc
     return list(docs.values())
 
 
@@ -571,17 +650,15 @@ def _load_inputs(
 
     # 대상 월: 승인 전 제출본도 포함하는 최신 제출본의 갭이 정합성 기준이다(승인 집계의 해당 월 값을 덮어쓴다).
     target_gaps = _gap_cells(api, cycle_id, year_month, skipped)
-    sheet_by_id = _sheet_types_by_sheet_id(
-        api, {gap.parse_run_id for gap in target_gaps.values() if gap.parse_run_id is not None},
-    )
-    resolved = _resolve_gaps(target_gaps, sheet_by_id, accounts, skipped)
-    cell_sources = _overlay_gap_pnl(
-        pnl_by_key, resolved, year_month, org_names, skipped, multi_row_accounts=multi_row,
+    overlay = _overlay_audit_month if include_history else _overlay_row_level_month
+    cell_sources, resolved, row_coded = overlay(
+        api, target_gaps, pnl_by_key, accounts, multi_row, year_month, org_names, skipped,
     )
     explanations = _docs_from_reasons(
         api.get(f"/gap-analysis/reasons?collection_cycle_id={cycle_id}&period_month={year_month}"),
         version_map=_version_org_and_status(api, cycle_id), resolved=resolved, month=year_month,
         org_names=org_names, approved_only=False, skipped=skipped,
+        row_level=not include_history, row_coded=row_coded,
     )
     if include_history:
         explanations.extend(_load_history_docs(
