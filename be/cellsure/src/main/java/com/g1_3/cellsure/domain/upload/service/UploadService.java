@@ -12,6 +12,7 @@ import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -110,12 +111,12 @@ public class UploadService {
     public UploadResponse upload(long actorId, UploadCommand command) {
         long size = validate(command);
         versionAccessService.requireLedger(actorId, command.ledgerId());
-        Optional<YearMonth> cycleMonth = checkAttribution(command);
+        Attribution attribution = checkAttribution(command);
         Long templateRevisionId = uploadQueryRepository.findLatestConfirmedTemplateRevisionId(command.templateId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.DECISION_REQUIRED, "확인을 마친 양식 설정이 없습니다."));
 
         String storageKey = "ledgers/" + command.ledgerId() + "/" + UUID.randomUUID() + WorkbookFileCheck.EXTENSION;
-        Accepted accepted = acceptInTransaction(actorId, command, templateRevisionId, storageKey, size, cycleMonth);
+        Accepted accepted = acceptInTransaction(actorId, command, templateRevisionId, storageKey, size, attribution);
         calculateGaps(accepted.documentVersionId());
 
         DocumentVersion version = documentVersionRepository.findById(accepted.documentVersionId())
@@ -131,10 +132,11 @@ public class UploadService {
      * 형식 오류로 막힌 파일은 원본을 저장하기 전에 끝난다. 저장 뒤 트랜잭션이 실패하면 저장한 원본을 지운다.
      */
     private Accepted acceptInTransaction(long actorId, UploadCommand command, Long templateRevisionId,
-            String storageKey, long size, Optional<YearMonth> cycleMonth) {
+            String storageKey, long size, Attribution attribution) {
         Prepared prepared = workbookLoadService.prepare(templateRevisionId, command.actualThroughMonth(),
                 command.file());
-        cycleMonthGuard.require(cycleMonth, command.actualThroughMonth(), prepared);
+        cycleMonthGuard.requireLedgerYear(attribution.fullReviewYear(), prepared);
+        cycleMonthGuard.require(attribution.cycleMonth(), command.actualThroughMonth(), prepared);
         String hash = sha256(command.file());
         try {
             fileStorage.store(storageKey, command.file());
@@ -182,7 +184,7 @@ public class UploadService {
      * 기준선 전에 받은 회신이 먼저 승인되면 계획 기준선이 되어 버리기 때문이다. 첨부2·3은 기준선이 없어 제출 대상만 확인한다.
      * shortcut: 원장 잠금 밖에서 읽어 기준선 승인과 동시에 들어온 업로드는 이전 상태로 판정된다. 동시 처리 규칙(D-12)이 정해지면 잠금 안으로 옮긴다.
      */
-    private Optional<YearMonth> checkAttribution(UploadCommand command) {
+    private Attribution checkAttribution(UploadCommand command) {
         LedgerAttribution ledger = uploadQueryRepository.findLedgerAttribution(command.ledgerId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (!ledger.templateId().equals(command.templateId())) {
@@ -192,7 +194,7 @@ public class UploadService {
         YearMonth cycleMonth = cycleTargetId == null ? null
                 : checkCycleTarget(cycleTargetId, command.ledgerId(), ledger.planningYear());
         if (!FULL_REVIEW.equals(ledger.workflowScope())) {
-            return Optional.empty();
+            return new Attribution(Optional.empty(), OptionalInt.empty());
         }
         if (cycleTargetId == null && ledger.planApproved()) {
             throw invalid("계획 기준선이 이미 승인된 원장입니다. 월별 회신은 회차 제출 대상을 지정해 올립니다.");
@@ -200,7 +202,11 @@ public class UploadService {
         if (cycleTargetId != null && !ledger.planApproved()) {
             throw invalid("계획 기준선이 승인되기 전에는 월별 회신을 받지 않습니다. 원장의 첫 파일은 회차 없이 올려 승인합니다.");
         }
-        return Optional.ofNullable(cycleMonth);
+        return new Attribution(Optional.ofNullable(cycleMonth), OptionalInt.of(ledger.planningYear()));
+    }
+
+    /** 월별 회신의 회차 월과, 첨부1(전체 검토) 원장이면 그 원장 연도. */
+    private record Attribution(Optional<YearMonth> cycleMonth, OptionalInt fullReviewYear) {
     }
 
     /** 확인한 제출 대상의 회차 월을 돌려준다. */
