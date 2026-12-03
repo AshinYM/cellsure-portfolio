@@ -555,3 +555,13 @@
 - 해결방법 제안: REF 대신 요약을 줄 단위로 줄인다. 출처 줄만으로 상한을 넘는 극단 경우에만 전체를 줄 단위로 끊는다
 - 실제 해결방법: 제안대로 바꿨다. 상한은 `REPLY_CHAR_BUDGET = 7,500`을 유지한다(AX가 답 뒤에 "※ 점검" 문구를 붙인 뒤 8,000자에서 자르므로)
 - 검증 결과: 바뀐 시험 3건(긴 fallback의 `[DATA] 외 110건` 위치·REF 3줄 유지, DATA만 길 때 `[DATA] 외 290건`, 요약만 넘칠 때 REF 줄 유지)을 수정 전 코드에서 실패 확인 후 통과. 긴 답(7,491자)을 `origin/frontend` `footnotes.ts` 로직으로 읽어 REF 3건 유지 확인. 분석 `tests` 1,826 passed, 2 failed(`test_annual_insights` 2건, `starlette` 미설치, 무관). 실제 LLM은 호출하지 않았다
+
+## 2026-12-03 · AI/Data3 · 연간 인사이트(F8)가 실제 BE 데이터에서 승인 소명을 하나도 읽지 못함
+- 관련 ID: CELL-191, F8 `annual_plan/`
+- 발생 현상: F8은 승인 당시 소명 판본만 쓰려고 `/versions/{id}/review-history`에서 마지막 승인(APPROVE) 사건에 붙은 판본을 찾는다. BE는 판본 기록(`review_reasons`)을 검토 요청(SUBMIT) 때만 저장해(`ReviewRequestService`) 승인 사건에 붙은 판본은 항상 0건이고, F8 진단(`analysis`)에 소명이 하나도 들어가지 않는다. 시험의 가짜 데이터는 승인 사건에 판본이 붙은 형태라 드러나지 않았다
+- 대상: `ai-data/analysis/annual_plan/insights.py`(`_approval_revisions`), `tests/test_annual_insights.py`
+- 목적: 실제 BE 검토 이력에서 승인된 소명 판본을 읽는다
+- 원래 의도한 결과: 승인된 버전마다 승인 당시 판본의 소명이 F8에 들어간다
+- 해결방법 제안: ① BE가 승인 때도 판본을 저장 ② F8이 마지막 승인 바로 전 검토 요청의 판본을 읽음. 승인은 직전 요청 판본을 승인하는 것이고 분석 폴더 안에서 끝나므로 ②를 택한다
+- 실제 해결방법: `_approval_revisions`가 마지막 APPROVE 이전의 마지막 SUBMIT 사건 판본을 읽게 바꿨다(BE 이력은 id 오름차순, `ReviewHistoryService`). 시험 가짜 데이터를 판본이 SUBMIT에만 붙는 실제 BE 모양으로 고쳤다
+- 검증 결과: `test_annual_insights.py` 수정 전 코드 6 failed → 수정 후 13 passed, 2 failed(`starlette` 미설치, 무관). 분석 `tests` 1,860 passed, 3 failed(`starlette` 2건, `test_eval_model_compare` 1건은 확인 세트 결과가 이미 있어 1회 실행 차단, 모두 이번 변경과 무관). 캠퍼스 실데이터로는 실행하지 않았다. 실제 LLM은 호출하지 않았다

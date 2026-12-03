@@ -68,8 +68,10 @@ class Source:
                     "review_events": [{"document_version_id": "3", "review_event_action": "SUBMIT", "parse_run_id": "3"}]}
         if path == "/versions/1/review-history":
             return {
-                "events": [{"review_event_id": "9", "review_event_action": "APPROVE"}],
-                "reasons": [{"review_event_id": "9", "gap_reason_id": month, "original_reason_revision_id": month} for month in ("11", "12")],
+                # 실제 BE처럼 판본은 검토 요청(SUBMIT)에만 붙고 승인(APPROVE)에는 없다
+                "events": [{"review_event_id": "8", "review_event_action": "SUBMIT"},
+                           {"review_event_id": "9", "review_event_action": "APPROVE"}],
+                "reasons": [{"review_event_id": "8", "gap_reason_id": month, "original_reason_revision_id": month} for month in ("11", "12")],
             }
         if path.startswith("/gap-analysis?"):
             month = path.split("period_month=")[1].split("&")[0]
@@ -179,8 +181,9 @@ def test_latest_of_two_approvals_selects_the_reason_revision():
         def get(self, path):
             result = super().get(path)
             if path == "/versions/1/review-history":
-                result["events"].insert(0, {"review_event_id": "8", "review_event_action": "APPROVE"})
-                result["reasons"] += [{"review_event_id": "8", "gap_reason_id": month, "original_reason_revision_id": f"old{month}"}
+                result["events"][:0] = [{"review_event_id": "6", "review_event_action": "SUBMIT"},
+                                        {"review_event_id": "7", "review_event_action": "APPROVE"}]
+                result["reasons"] += [{"review_event_id": "6", "gap_reason_id": month, "original_reason_revision_id": f"old{month}"}
                                       for month in ("11", "12")]
             if path.startswith("/gap-analysis/reasons?"):
                 for view in result:
