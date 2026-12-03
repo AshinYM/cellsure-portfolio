@@ -5,7 +5,7 @@
 [ERD 그림 PNG](CellSure_ERD_image.png) · [SVG](CellSure_ERD_image.svg) · [README](CellSure_ERD_README) · [생성도구](생성도구/)
 
 
-12/2 통합 기준의 Flyway V1~V6에는 총 **38개 업무 테이블**이 있다. 아래 초기 논리 설계와 그림은 32개 테이블을 설명한다. 현행 컬럼·제약은 [BE Flyway 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/)을 따른다.
+12/4 기준 Flyway V1~V8에는 총 **39개 업무 테이블**이 있다(V8 `search_document_vectors`). 아래 초기 논리 설계와 그림은 32개 테이블을 설명한다. 현행 컬럼·제약은 [BE Flyway 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/)을 따른다.
 
 ## 11/16 판정 정책 정렬 (수정요청 AD-01~16·GD-26)
 
@@ -288,7 +288,7 @@ erDiagram
         date collection_cycle_collection_month "수집 월"
         bigint gap_policy_id FK "고정 적용 정책 / gap_policies PK"
         timestamptz collection_cycle_due_at "소명 제출 마감 / NULL"
-        string collection_cycle_status "OPEN 또는 CLOSED"
+        string collection_cycle_status "NOT_OPENED·OPEN·CLOSED"
         timestamptz collection_cycle_updated_at "최종 수정 시각"
         int collection_cycle_row_version "낙관적 잠금 버전. 수정마다 1 증가, 다르면 저장 거부"
     }
@@ -996,7 +996,7 @@ erDiagram
         date collection_cycle_collection_month "수집 월"
         bigint gap_policy_id FK "고정 적용 정책 / gap_policies PK"
         timestamptz collection_cycle_due_at "소명 제출 마감 / NULL"
-        string collection_cycle_status "OPEN 또는 CLOSED"
+        string collection_cycle_status "NOT_OPENED·OPEN·CLOSED"
         timestamptz collection_cycle_updated_at "최종 수정 시각"
         int collection_cycle_row_version "낙관적 잠금 버전. 수정마다 1 증가, 다르면 저장 거부"
     }
@@ -1345,7 +1345,7 @@ erDiagram
 | `scenario_versions` | 시나리오 저장 시점의 조직별 승인본(자동 기록) | FR-M4-03·04; FN-AG-03 |
 | `notifications` | Ping·리마인드·반려 발송 | FR-M3-01~04·13; FR-M8-04; FN-NT-01·02 |
 | `audit_events` | 업로드·설정·접근 감사 | FR-M3-16; FR-M8-06; NFR-09 |
-| `search_documents` | 근거 검색 인덱스(고도화) | FR-M6-03~06·10; FN-AI-02; D-21 미결 |
+| `search_documents` | 근거 검색 인덱스(고도화). 12/4부터 승인본 원문(ORIGINAL)을 적재(API-AX-15·16) | FR-M6-03~06·10; FN-AI-02; D-21 미결(현행 구현은 V8 절) |
 | `agent_proposals` | Flyway V3. 소유자와 확정자, 제안 원안·최종안·처리 결과, 결정 시각 보관 | CELL-200, FR-M6-05, API-AX-01~06 |
 
 ## CELL-216 · Flyway V5 확장
@@ -1407,3 +1407,30 @@ erDiagram
 ## Flyway V6 · 받은 알림 읽음 상태
 
 웹 받은 알림함(UI-17, API-NT-06·07)을 위해 `notifications.notification_read_at`(timestamptz, NULL 허용)과 조직 담당자 수신분의 수신자·예정 시각 조회용 부분 인덱스를 추가한다. NULL은 미읽음이다. 업무 테이블 수는 38개다. 물리 구조는 [V6 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/V6__notification_read_at.sql)을 따른다.
+
+
+## Flyway V8 · 검색 문서 벡터 (12/4)
+
+소명 검색 RAG(WBS 4.6.1, FR-M6-03, API-AX-15~17)를 위해 기존 `search_documents`의 문서 키에 벡터를 붙이는 표를 추가한다. 업무 테이블 수는 39개다. 물리 구조는 [V8 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/V8__search_document_vectors.sql)을 따른다(PR #829).
+
+```mermaid
+erDiagram
+    search_documents {
+        bigint search_document_id PK
+        bigint reason_revision_id FK
+        bigint approval_review_event_id FK
+        text search_document_source_kind
+        text search_document_vector_document_key UK
+        text search_document_embedding_version
+        text search_document_index_status
+    }
+    search_document_vectors {
+        text search_document_vector_document_key PK
+        real_array search_document_vector
+        timestamptz search_document_vector_updated_at
+    }
+    search_documents ||--o| search_document_vectors : search_document_vector_document_key
+```
+
+- 벡터는 `real[]`(그림에서 `real_array`)이다. pgvector가 없는 DB에서도 V8이 적용되고, 검색할 때만 `vector`로 바꿔 코사인 거리(`<=>`)를 계산한다.
+- **적재 범위(D-21 현행 구현, 12/4)**: 승인(APPROVED)된 버전의 최신 제출 원문(ORIGINAL) 개정만 `search_documents`(source_kind ORIGINAL, index_status READY, `approval_review_event_id` = 그 버전의 마지막 APPROVE 사건)에 적재한다. 문서 키는 `ORIGINAL:{reason_revision_id}:{embedding_version}`이다. 승인 철회·더 새 제출 원문 개정은 검색할 때 제외한다. PLANNING·REJECTION·BASIS는 아직 적재하지 않으며, 갱신 방식 전체(D-21)는 미결로 둔다.

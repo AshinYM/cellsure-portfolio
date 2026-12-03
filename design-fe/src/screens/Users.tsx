@@ -4,6 +4,7 @@ import type { Identity } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { Async, Empty, Page, SortHeader, type SortDirection } from '../components/ui'
+import { FilterCard, TableCard } from '../components/cards'
 import { label, ROLE } from '../domain/codes'
 import { UserAssignDialog } from './UserAssignDialog'
 import type { PrimaryReplacementResult } from '../api/userAssignments'
@@ -115,7 +116,7 @@ export function Users() {
           return (
             <>
               <p className="lede" style={{ marginBottom: 12 }}>{waiting > 0 ? <><b>역할 지정을 기다리는 계정 {waiting}명</b>이 있습니다.</> : '역할 지정을 기다리는 계정이 없습니다.'}</p>
-              <div className="filters">
+              <FilterCard label="사용자 조건" className="filters">
                 <div className="seg" role="group" aria-label="역할 필터">
                   {filterOptions.map((opt) => (
                     <button key={opt.code} type="button" aria-pressed={roleFilter === opt.code} onClick={() => setRoleFilter(opt.code)}>
@@ -126,8 +127,10 @@ export function Users() {
                 <label className="grow">검색
                   <input type="search" aria-label="사용자 검색" placeholder="이름 또는 이메일 검색" value={search} onChange={(event) => setSearch(event.target.value)} />
                 </label>
-              </div>
-              <UserTable users={filtered} selectedId={selectedId} onSelect={setSelectedId} />
+              </FilterCard>
+              <TableCard title="사용자 목록" caption={`${filtered.length}명`}>
+                <UserTable users={filtered} selectedId={selectedId} onSelect={setSelectedId} />
+              </TableCard>
               {selected && <UserAssignDialog key={`${selectedId}-${selected.user.app_user_row_version}`} identity={selected} users={users} reload={state.reload} onClose={closeDialog} onDeleted={onDeleted}
                 onReplaced={(result) => { setReplaced(result); closeDialog(); state.reload() }} />}
             </>

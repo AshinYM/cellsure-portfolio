@@ -9,6 +9,7 @@ import { CellBar } from '../components/CellBar'
 import { Grid } from '../components/Grid'
 import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { Banner, Async, Delta, Empty, Page, TermTooltip } from '../components/ui'
+import { FilterCard } from '../components/cards'
 import { Stat, Stats } from '../components/viz'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
 import { buildGridModel } from '../domain/grid'
@@ -216,7 +217,7 @@ export function Baseline() {
       <Async state={ledgers}>
         {(loadedLedgers) => (loadedLedgers.length === 0 ? <Empty title="볼 수 있는 원장이 없습니다" /> : (
           <>
-            <div className="filters baseline-filters">
+            <FilterCard label="기준 버전 조건" className="filters baseline-filters">
               <OrganizationSelect organizations={accessibleOrgs} value={orgId} onChange={changeOrg} />
               <LedgerSelect ledgers={orgLedgers} value={ledgerId} onChange={changeLedger} />
               <label>기준
@@ -235,7 +236,7 @@ export function Baseline() {
                   />
                 </div>
               )}
-            </div>
+            </FilterCard>
             {approvals.error != null && <Banner><span><b>승인 이력을 불러오지 못했습니다.</b> 최신 승인본만 고를 수 있습니다.</span></Banner>}
             <Async state={baseline}>
               {(loaded) => (loaded ? <BaselineGrid key={loaded.view.parse_run.parse_run_id} loaded={loaded} /> : (

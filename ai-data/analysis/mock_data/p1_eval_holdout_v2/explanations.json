@@ -1,0 +1,318 @@
+[
+  {
+    "doc_id": "HL2_202611_ORG_DEV_OPEX_06",
+    "text": "판교 연구동 임대차 계약을 갱신하면서 월 임차료가 올라 0.9억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 90000,
+      "tags": [
+        "#임차료",
+        "#재계약"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_SALES_OPEX_06",
+    "text": "지역 영업소 건물들의 임대료가 재계약 때 인상되어 0.6억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 60000,
+      "tags": [
+        "#영업소",
+        "#임대료"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_SUP_OPEX_06",
+    "text": "본사 건물 임대료와 관리비 인상에 합의해 11월부터 0.75억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SUP",
+      "org_name": "경영지원본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 75000,
+      "tags": [
+        "#본사임대",
+        "#관리비"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_MKT_OPEX_01",
+    "text": "블랙프라이데이 할인 행사의 경품·판촉물 비용을 집행해 2.2억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 220000,
+      "tags": [
+        "#블랙프라이데이",
+        "#경품"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_SALES_OPEX_02",
+    "text": "블랙프라이데이 기간에 온라인 배너 광고를 몰아서 집행해 0.8억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_02",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 80000,
+      "tags": [
+        "#블랙프라이데이",
+        "#온라인광고"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_OPS_OPEX_01",
+    "text": "블랙프라이데이 행사 매장 진열물 설치와 사은품 배송 지원에 0.5억이 들었습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_01",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 50000,
+      "tags": [
+        "#연말행사",
+        "#사은품"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_OPS_OPEX_07",
+    "text": "물류창고 단말기 재고를 실사해 진부화 재고 평가손실 3.2억을 일시 반영했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_07",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 320000,
+      "tags": [
+        "#재고평가손실",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_SALES_OPEX_07",
+    "text": "매장 전시용 단말기 재고에 대한 평가손실 0.9억을 이번 달에 한 번 계상했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_07",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 90000,
+      "tags": [
+        "#재고실사",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_SUP_OPEX_03",
+    "text": "근속 포상 대상자가 많아 포상금 0.3억을 11월에 한 번 지급했습니다.",
+    "metadata": {
+      "org_id": "ORG_SUP",
+      "org_name": "경영지원본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 30000,
+      "tags": [
+        "#근속포상",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_OPS_OPEX_03",
+    "text": "물류센터 단기 계약직 20명의 계약이 끝나 인건비가 0.5억 감소했습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": -50000,
+      "tags": [
+        "#계약만료",
+        "#인건비"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_MKT_OPEX_04",
+    "text": "고객 만족도 조사를 외부 조사기관에 맡겨 조사 용역비 0.4억이 한 번 발생했습니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "OPEX_04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 40000,
+      "tags": [
+        "#고객조사",
+        "#일회성"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_SALES_OPEX_04",
+    "text": "매장 보안·경비 용역 업체를 추가로 계약해 월 경비 용역비가 0.3억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "OPEX_04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 30000,
+      "tags": [
+        "#경비용역",
+        "#매장"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_OPS_OPEX_06",
+    "text": "여러 요인으로 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "OPEX_06",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 20000,
+      "tags": []
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_MKT_REV_01",
+    "text": "시장 상황 때문입니다.",
+    "metadata": {
+      "org_id": "ORG_MKT",
+      "org_name": "마케팅본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-11",
+      "gap_amount": -60000,
+      "tags": [
+        "#시장"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_DEV_OPEX_05",
+    "text": "신규 서비스 검증용 클라우드 스토리지를 증설해 월 이용료가 0.7억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_05",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 70000,
+      "tags": [
+        "#스토리지",
+        "#증설"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_DEV_OPEX_07",
+    "text": "연초 계획에서 원·달러 환율을 1,300원으로 잡았는데 실제 환율이 높아 해외 기술지원 대금이 0.3억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_07",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 30000,
+      "tags": [
+        "#환율",
+        "#계획차이"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_DEV_OPEX_04",
+    "text": "외주 개발 프로젝트의 중간 검수가 12월로 미뤄져 이번 달 지급할 중도금 0.6억이 다음 달로 넘어갔습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_04",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": -60000,
+      "tags": [
+        "#검수지연",
+        "#중도금"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_DEV_OPEX_03",
+    "text": "개발 직군에 직무급 체계를 도입해 기본급이 올라 인건비가 0.4억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_DEV",
+      "org_name": "개발본부",
+      "account_code": "OPEX_03",
+      "sheet_type": "OPEX",
+      "year_month": "2026-11",
+      "gap_amount": 40000,
+      "tags": [
+        "#직무급",
+        "#인건비"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_SALES_REV_01",
+    "text": "알뜰폰 사업자에게 제공하는 망 도매 물량이 늘어 매출이 2.5억 증가했습니다.",
+    "metadata": {
+      "org_id": "ORG_SALES",
+      "org_name": "영업본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-11",
+      "gap_amount": 250000,
+      "tags": [
+        "#도매",
+        "#알뜰폰"
+      ]
+    }
+  },
+  {
+    "doc_id": "HL2_202611_ORG_OPS_REV_01",
+    "text": "수능이 끝난 뒤 학생 요금제 가입이 몰리는 계절 수요로 매출이 0.9억 늘었습니다.",
+    "metadata": {
+      "org_id": "ORG_OPS",
+      "org_name": "운영본부",
+      "account_code": "REV_01",
+      "sheet_type": "REVENUE",
+      "year_month": "2026-11",
+      "gap_amount": 90000,
+      "tags": [
+        "#수능",
+        "#계절수요"
+      ]
+    }
+  }
+]

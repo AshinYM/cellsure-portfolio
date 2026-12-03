@@ -25,6 +25,8 @@ public interface DocumentVersionRepository extends JpaRepository<DocumentVersion
 
     List<DocumentVersion> findByLedgerIdAndWorkflowStatus(Long ledgerId, WorkflowStatus workflowStatus);
 
+    boolean existsByCycleTargetIdAndWorkflowStatus(Long cycleTargetId, WorkflowStatus workflowStatus);
+
     /** 원장 잠금 전에 엔티티를 영속성 컨텍스트에 올리지 않으려고 원장 ID만 읽는다. */
     @Query("select v.ledgerId from DocumentVersion v where v.id = :id")
     Optional<Long> findLedgerIdById(@Param("id") Long id);

@@ -45,7 +45,7 @@ public final class TestWorkbook {
     public TestWorkbook answerBoundary(YearMonth boundary) {
         for (int month = 1; month <= 12; month++) {
             String column = CellReference.convertNumToColString(CellReference.convertColStringToIndex("I") + month);
-            set(ANSWER, column + "5", "2026년");
+            set(ANSWER, column + "5", boundary.getYear() + "년");
             set(ANSWER, column + "6", month <= boundary.getMonthValue() ? "실적" : "추정");
             set(ANSWER, column + "8", month + "월");
         }

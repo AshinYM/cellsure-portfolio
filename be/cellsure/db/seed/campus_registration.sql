@@ -1,6 +1,6 @@
 -- 캠퍼스(공유 개발·시연) 환경 최초 등록(CELL-142, 세부 WBS 4.4). 로컬 개발 시드 dev_seed.sql과 별개다.
--- 조직 5곳, 첨부1·2·3 확정 양식 개정, 조직별 첨부1 원장(2026), 첫 갭 기준(SYN-01, 합성 검증용),
--- 2026-01~12 회차(2026-09만 OPEN)와 제출 대상을 넣는다. 사용자 계정·역할 배정은 넣지 않는다.
+-- 조직 5곳, 첨부1·2·3 확정 양식 개정, 조직별 첨부1 원장(계획 연도 year, 기본 2026), 첫 갭 기준(SYN-01, 합성 검증용),
+-- year-01~12 회차(모두 미개시 NOT_OPENED)와 제출 대상을 넣는다. 사용자 계정·역할 배정은 넣지 않는다.
 -- Flyway 경로 밖에 두어 앱이 자동으로 적용하지 않는다.
 --
 -- 실행(be/cellsure에서, 마이그레이션을 마친 DB):
@@ -10,19 +10,21 @@
 --     -v layout2="$(cat src/main/resources/template-layouts/attachment2.json)" \
 --     -v layout3="$(cat src/main/resources/template-layouts/attachment3.json)" \
 --     -f db/seed/.env.org-keys.psql -f db/seed/.env.org-names.psql -f db/seed/campus_registration.sql
+--   다음 연도(예: 2027) 원장·회차·제출 대상은 같은 명령에 -v year=2027을 더한다. 이미 등록한 다른 연도는 건드리지 않는다.
 --
 -- - 양식 개정 작성·확인자와 갭 기준 설정자는 planner_email의 활성 경영기획 계정이다. 없거나 둘 이상이면 전체가 실패한다
 -- - 조직 키는 git에서 빠지는 db/seed/.env.org-keys.psql(.gitignore의 .env.*)에 \set org_a <코드> ~ \set org_e <코드>로 둔다.
 --   파일 없이 실행하면 자리표시 ORG-A~ORG-E를 쓰고, 나중에 키와 함께 다시 실행하면 자리표시 키를 그 키로 바꾼다
 -- - 조직 이름은 선택 변수 org_a_name~org_e_name으로 받으며 git에서 빠지는 db/seed/.env.org-names.psql(.gitignore의 .env.*)에서 읽는다.
 --   이름을 생략하면 새 조직에만 '조직A'~'조직E'를 쓴다. 이름을 지정하면 기존 조직과
---   '<옛 조직명> 첨부1 2026' 형식의 원장 이름도 새 이름으로 맞춘다.
+--   '<옛 조직명> 첨부1 <year>' 형식의 원장 이름도 새 이름으로 맞춘다.
 -- - 다시 실행해도 결과가 같다. 기존 고유 제약(조직 키, 양식 키, 양식 개정 번호, 원장, 회차 연월, 제출 대상)으로 건너뛴다
 -- - 회차 상태는 새로 만들 때만 정한다. 이미 있는 회차는 열고 닫지 않는다(dev_seed.sql과 다르다)
 -- - 갭 기준이 하나라도 있으면 새로 넣지 않는다. 회차는 그때의 최신 갭 기준 개정에 건다
 -- - 끝에서 등록 결과를 확인하고, 하나라도 빠졌으면 전체를 되돌린다(ON_ERROR_STOP, 한 트랜잭션)
 
 \set ON_ERROR_STOP on
+\if :{?year} \else \set year 2026 \endif
 \if :{?org_a} \else \set org_a ORG-A \endif
 \if :{?org_b} \else \set org_b ORG-B \endif
 \if :{?org_c} \else \set org_c ORG-C \endif
@@ -77,18 +79,18 @@ FROM campus_orgs m
 WHERE o.organization_key = m.placeholder AND m.org_key <> m.placeholder
   AND NOT EXISTS (SELECT 1 FROM organizations k WHERE k.organization_key = m.org_key);
 
--- 조직 이름을 바꾸기 전에 '<옛 조직명> 첨부1 2026' 형식의 원장 이름을 새 조직 이름으로 맞춘다.
+-- 조직 이름을 바꾸기 전에 '<옛 조직명> 첨부1 <year>' 형식의 원장 이름을 새 조직 이름으로 맞춘다.
 UPDATE ledgers l
-SET ledger_name = m.org_name || ' 첨부1 2026', ledger_updated_at = now(),
+SET ledger_name = m.org_name || ' 첨부1 ' || :year, ledger_updated_at = now(),
     ledger_row_version = l.ledger_row_version + 1
 FROM campus_orgs m
 JOIN organizations o ON o.organization_key = m.org_key
 JOIN templates t ON t.template_key = 'ATTACHMENT_1'
 WHERE l.organization_id = o.organization_id
   AND l.template_id = t.template_id
-  AND l.ledger_planning_year = 2026
+  AND l.ledger_planning_year = :year
   AND o.organization_name <> m.org_name
-  AND l.ledger_name = o.organization_name || ' 첨부1 2026';
+  AND l.ledger_name = o.organization_name || ' 첨부1 ' || :year;
 
 UPDATE organizations o
 SET organization_name = m.org_name, organization_updated_at = now(),
@@ -130,22 +132,22 @@ FROM campus_planner p
 WHERE NOT EXISTS (SELECT 1 FROM gap_policies);
 
 INSERT INTO ledgers (organization_id, template_id, ledger_planning_year, ledger_name)
-SELECT o.organization_id, t.template_id, 2026, o.organization_name || ' 첨부1 2026'
+SELECT o.organization_id, t.template_id, :year, o.organization_name || ' 첨부1 ' || :year
 FROM campus_orgs m
 JOIN organizations o ON o.organization_key = m.org_key
 JOIN templates t ON t.template_key = 'ATTACHMENT_1'
 ON CONFLICT (organization_id, template_id, ledger_planning_year) DO NOTHING;
 
 -- 회차 월 = 그 달까지 실적이 채워진 파일을 받는 회차. 마감은 다음 달 10일 18:00(KST).
--- 마감된 회차에는 마감 시각이 있어야 한다(V4 collection_cycles_closed_check). 등록 때 닫는 달은 등록 시각으로 둔다.
+-- 12/3 결정: 1월부터 시연한다. 모두 미개시로 넣고, 1월은 모든 원장의 계획 기준선 승인 때,
+-- 다음 달은 앞 달 마감 때 앱이 연다(미개시·마감 회차에는 업로드 불가). 이미 있는 회차는 건드리지 않는다.
 INSERT INTO collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
                                collection_cycle_due_at, collection_cycle_status, collection_cycle_closed_at)
-SELECT 2026, m::date,
+SELECT :year, m::date,
        (SELECT gap_policy_id FROM gap_policies ORDER BY gap_policy_revision_no DESC LIMIT 1),
        (m + INTERVAL '1 month' + INTERVAL '9 days' + INTERVAL '18 hours') AT TIME ZONE 'Asia/Seoul',
-       CASE WHEN m::date = DATE '2026-09-01' THEN 'OPEN' ELSE 'CLOSED' END,
-       CASE WHEN m::date = DATE '2026-09-01' THEN NULL ELSE now() END
-FROM generate_series(TIMESTAMP '2026-01-01', TIMESTAMP '2026-12-01', INTERVAL '1 month') AS m
+       'NOT_OPENED', NULL
+FROM generate_series(make_date(:year, 1, 1)::timestamp, make_date(:year, 12, 1)::timestamp, INTERVAL '1 month') AS m
 ON CONFLICT (collection_cycle_planning_year, collection_cycle_collection_month) DO NOTHING;
 
 INSERT INTO cycle_targets (collection_cycle_id, ledger_id)
@@ -155,14 +157,16 @@ CROSS JOIN campus_orgs m
 JOIN organizations o ON o.organization_key = m.org_key
 JOIN templates t ON t.template_key = 'ATTACHMENT_1'
 JOIN ledgers l ON l.organization_id = o.organization_id AND l.template_id = t.template_id
-              AND l.ledger_planning_year = 2026
-WHERE c.collection_cycle_planning_year = 2026
+              AND l.ledger_planning_year = :year
+WHERE c.collection_cycle_planning_year = :year
 ON CONFLICT (collection_cycle_id, ledger_id) DO NOTHING;
 
--- 등록 결과 확인. 하나라도 빠졌으면 전체를 되돌린다.
+-- 등록 결과 확인. 하나라도 빠졌으면 전체를 되돌린다. psql 변수는 $$ 안에서 바뀌지 않아 트랜잭션 설정으로 넘긴다.
+SELECT set_config('cellsure.registration_year', :'year', true);
 DO $$
 DECLARE
     missing text[] := ARRAY[]::text[];
+    y integer := current_setting('cellsure.registration_year')::integer;
 BEGIN
     IF (SELECT count(*) FROM campus_orgs m JOIN organizations o ON o.organization_key = m.org_key) <> 5 THEN
         missing := array_append(missing, '조직 5곳');
@@ -176,14 +180,14 @@ BEGIN
         JOIN organizations o ON o.organization_key = m.org_key
         JOIN templates t ON t.template_key = 'ATTACHMENT_1'
         JOIN ledgers l ON l.organization_id = o.organization_id AND l.template_id = t.template_id
-                      AND l.ledger_planning_year = 2026) <> 5 THEN
-        missing := array_append(missing, '첨부1 원장 5개(2026)');
+                      AND l.ledger_planning_year = y) <> 5 THEN
+        missing := array_append(missing, '첨부1 원장 5개(' || y || ')');
     END IF;
     IF NOT EXISTS (SELECT 1 FROM gap_policies) THEN
         missing := array_append(missing, '갭 기준');
     END IF;
-    IF (SELECT count(*) FROM collection_cycles WHERE collection_cycle_planning_year = 2026) <> 12 THEN
-        missing := array_append(missing, '2026 회차 12개');
+    IF (SELECT count(*) FROM collection_cycles WHERE collection_cycle_planning_year = y) <> 12 THEN
+        missing := array_append(missing, y || ' 회차 12개');
     END IF;
     IF (SELECT count(*) FROM cycle_targets ct
         JOIN collection_cycles c ON c.collection_cycle_id = ct.collection_cycle_id
@@ -191,7 +195,7 @@ BEGIN
         JOIN organizations o ON o.organization_id = l.organization_id
         JOIN campus_orgs m ON m.org_key = o.organization_key
         JOIN templates t ON t.template_id = l.template_id AND t.template_key = 'ATTACHMENT_1'
-        WHERE c.collection_cycle_planning_year = 2026 AND l.ledger_planning_year = 2026) <> 60 THEN
+        WHERE c.collection_cycle_planning_year = y AND l.ledger_planning_year = y) <> 60 THEN
         missing := array_append(missing, '제출 대상 60개(회차 12 × 원장 5)');
     END IF;
     IF cardinality(missing) > 0 THEN
@@ -204,8 +208,9 @@ COMMIT;
 -- 등록 결과 요약
 SELECT 'organizations' AS 대상, count(*) AS 건수 FROM organizations
 UNION ALL SELECT 'template_revisions(CONFIRMED)', count(*) FROM template_revisions WHERE template_revision_status = 'CONFIRMED'
-UNION ALL SELECT 'ledgers(2026)', count(*) FROM ledgers WHERE ledger_planning_year = 2026
+UNION ALL SELECT 'ledgers(' || :year || ')', count(*) FROM ledgers WHERE ledger_planning_year = :year
 UNION ALL SELECT 'gap_policies', count(*) FROM gap_policies
-UNION ALL SELECT 'collection_cycles(2026)', count(*) FROM collection_cycles WHERE collection_cycle_planning_year = 2026
+UNION ALL SELECT 'collection_cycles(' || :year || ')', count(*) FROM collection_cycles WHERE collection_cycle_planning_year = :year
 UNION ALL SELECT 'collection_cycles(OPEN)', count(*) FROM collection_cycles WHERE collection_cycle_status = 'OPEN'
+UNION ALL SELECT 'collection_cycles(NOT_OPENED)', count(*) FROM collection_cycles WHERE collection_cycle_status = 'NOT_OPENED'
 UNION ALL SELECT 'cycle_targets', count(*) FROM cycle_targets;

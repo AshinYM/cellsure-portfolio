@@ -71,7 +71,8 @@ class AxManifestTests(unittest.TestCase):
         for key in ['AX_PLANNER_USER_ID', 'AX_MCP_LOOKUP_USER_ID', 'AX_NOTIFY_LOOKUP_USER_ID', 'AX_BOOTSTRAP_USER_ID']:
             self.assertEqual('1', config[key], key)
         prices = json.loads(config['AX_MODEL_PRICES_USD'])
-        self.assertEqual({config['AX_MODEL_EXTERNAL']: [0.75, 4.50]}, prices)
+        # 임베딩(text-embedding-3-large)은 입력 단가만 있다. 없으면 Gateway가 /v1/embeddings를 503으로 막는다
+        self.assertEqual({config['AX_MODEL_EXTERNAL']: [0.75, 4.50], 'text-embedding-3-large': [0.13, 0.0]}, prices)
         base = by_kind(self.docs, 'ConfigMap')[0]['data']
         self.assertEqual('{}', base['AX_MODEL_PRICES_USD'])
         self.assertEqual('', base['AX_PLANNER_USER_ID'])
@@ -193,8 +194,9 @@ class AxManifestTests(unittest.TestCase):
         self.assertEqual(str(ANALYSIS_PORT), env['CELLSURE_EXPLANATION_AUDIT_PORT'])
         self.assertEqual('ax-default', env['AX_MODEL'])
         self.assertEqual('3000', env['LLM_MAX_TOKENS'])
-        # Gateway에 /v1/embeddings 경로가 없어 임베딩은 끈다(비우면 끔)
-        self.assertFalse(env.get('CELLSURE_EXPLANATION_AUDIT_USE_EMBEDDINGS'))
+        # Gateway /v1/embeddings(#752)로 임베딩을 켠다. P1 확인 세트 v2 통과 조합(#746)
+        self.assertEqual('true', env['CELLSURE_EXPLANATION_AUDIT_USE_EMBEDDINGS'])
+        self.assertEqual('text-embedding-3-large', env['OPENAI_EMBEDDING_MODEL'])
         self.assertEqual([{'name': f'p{ANALYSIS_PORT}', 'containerPort': ANALYSIS_PORT}], container['ports'])
         # 공용 ConfigMap에 두면 run-worker의 분석 QnA 한도까지 바뀐다
         config = by_kind(self.docs, 'ConfigMap')[0]['data']

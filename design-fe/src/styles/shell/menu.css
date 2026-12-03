@@ -1,4 +1,4 @@
 /* 상단 바의 테마 단추 */
 .theme-switch button { width: 28px; padding: 0; justify-content: center; }
-.menu-who { display: grid; gap: 2px; font-size: var(--fs-1); color: var(--muted); }
-.menu-who b { font-size: var(--fs-2); color: var(--ink); }
+.menu-who { display: grid; gap: var(--spacing-0-5); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.menu-who b { font-size: var(--cellsure-font-size-base); color: var(--color-text-primary); }
