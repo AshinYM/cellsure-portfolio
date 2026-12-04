@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '../../api/endpoints'
 import type { MonthlyCausesData } from '../../api/monthlyCauses'
@@ -77,7 +76,7 @@ function CauseReport({ data }: { data: MonthlyCausesData }) {
 }
 
 /** 실제 회차의 승인 집계(API-AG-09)와 월간 원인(API-GP-09)을 독립적으로 표시한다. */
-export function MonthlyLive({ actions }: { actions: ReactNode }) {
+export function MonthlyLive() {
   const { cycles } = useSession()
   const defaultCycle = useCurrentCycle()
   const [params, setParams] = useSearchParams()
@@ -104,7 +103,6 @@ export function MonthlyLive({ actions }: { actions: ReactNode }) {
               {cycles.map(item => <option key={item.collection_cycle_id} value={item.collection_cycle_id}>{formatMonthLong(item.collection_cycle_collection_month)}</option>)}
             </select>}
           </Field>}
-          {actions}
         </div>
       </div>
       {cycle && yearMonth ? <>

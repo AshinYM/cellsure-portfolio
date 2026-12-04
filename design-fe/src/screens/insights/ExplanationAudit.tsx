@@ -108,15 +108,9 @@ function LiveAudit() {
 }
 
 export function ExplanationAudit() {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const demo = params.get('sample') === '1'
   const currentCycle = useCurrentCycle()
-  const changeSource = () => setParams(previous => {
-    const next = new URLSearchParams(previous)
-    if (demo) next.delete('sample')
-    else next.set('sample', '1')
-    return next
-  })
   const activeCycle = params.get('cycle_id') ?? currentCycle?.collection_cycle_id
   return (
     <div className="audit">
@@ -128,7 +122,6 @@ export function ExplanationAudit() {
         <div className="audit-head-tools">
           {!demo && currentCycle && activeCycle === currentCycle.collection_cycle_id &&
             <Link to="/gap-analysis" className="btn">현재 회차 갭 분석</Link>}
-          <button type="button" className="btn" onClick={changeSource}>{demo ? '원장 데이터 보기' : '합성 예시 보기'}</button>
         </div>
       </div>
       {demo ? <AuditView rows={demoRows} /> : <LiveAudit />}
