@@ -225,8 +225,25 @@ function PingButton({ row, onPing }: { row: Row; onPing: (row: Row) => void }) {
 }
 
 /** 제출 현황(UI-09). 조직별 제출을 한 표로 보고, 내가 처리할 줄을 먼저 눈에 띄게 한다. */
+/** 지난 회차 승인을 철회하면 두 회차가 함께 열린다. 그때만 주소의 cycle로 열린 회차를 골라 본다. */
+function useSubmissionCycle() {
+  const current = useCurrentCycle()
+  const { cycles } = useSession()
+  const [params, setParams] = useSearchParams()
+  const open = cycles
+    .filter((item) => item.collection_cycle_status === CYCLE_STATUS.OPEN && item.collection_cycle_planning_year === current?.collection_cycle_planning_year)
+    .toSorted((a, b) => a.collection_cycle_collection_month.localeCompare(b.collection_cycle_collection_month))
+  const cycle = open.find((item) => item.collection_cycle_id === params.get('cycle')) ?? current
+  const choose = (cycleId: string) => setParams((previous) => {
+    const next = new URLSearchParams(previous)
+    next.set('cycle', cycleId)
+    return next
+  })
+  return { cycle, open: open.length > 1 ? open : [], choose }
+}
+
 export function Submissions() {
-  const cycle = useCurrentCycle()
+  const { cycle, open, choose } = useSubmissionCycle()
   const session = useSession()
   const { isPlanning } = session
   const [params] = useSearchParams()
@@ -256,6 +273,14 @@ export function Submissions() {
       )}
       actions={(cycle || isPlanning) && (
         <>
+          {open.length > 0 && cycle && (
+            <label className="submission-cycle-pick">
+              <span>조회 회차</span>
+              <select value={cycle.collection_cycle_id} onChange={(event) => choose(event.target.value)}>
+                {open.map((item) => <option key={item.collection_cycle_id} value={item.collection_cycle_id}>{formatMonthLong(item.collection_cycle_collection_month)}</option>)}
+              </select>
+            </label>
+          )}
           {isPlanning && <PlanningYearOpening />}
           {cycle && (
             <button type="button" className="btn tonal submission-refresh" onClick={state.reload}>
