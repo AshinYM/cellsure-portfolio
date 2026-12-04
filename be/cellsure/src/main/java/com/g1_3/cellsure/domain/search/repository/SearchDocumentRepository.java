@@ -32,7 +32,8 @@ public interface SearchDocumentRepository {
 
     List<SimilarRow> findSimilar(@Param("vector") String vectorLiteral, @Param("version") String embeddingVersion,
             @Param("from") LocalDate fromMonth, @Param("to") LocalDate toMonth,
-            @Param("organizationId") Long organizationId, @Param("limit") int limit);
+            @Param("organizationIds") List<Long> organizationIds, @Param("accountKeys") List<String> accountKeys,
+            @Param("limit") int limit);
 
     record SimilarRow(Long searchDocumentId, Long gapReasonId, Long collectionCycleId, String collectionMonth,
             Long organizationId, String organizationName, Double score) {

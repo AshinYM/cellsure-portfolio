@@ -5,6 +5,7 @@ import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -101,11 +102,49 @@ public class SearchDocumentService {
         }
         LocalDate from = monthStart(request.periodFrom());
         LocalDate to = monthStart(request.periodTo());
+        List<Long> organizationIds = organizationFilter(request.organizationId(), request.organizationIds());
+        List<String> accountKeys = accountFilter(request.accountKeys());
         if (!repository.vectorAvailable()) {
             throw new BusinessException(ErrorCode.VECTOR_SEARCH_UNAVAILABLE);
         }
-        List<SimilarRow> rows = repository.findSimilar(vector, version, from, to, request.organizationId(), limit);
+        List<SimilarRow> rows = repository.findSimilar(vector, version, from, to, organizationIds, accountKeys, limit);
         return withViews(rows);
+    }
+
+    /**
+     * 조직 필터. 단건과 목록을 합쳐 중복을 없앤다. 둘 다 없으면 null(필터 없음).
+     * 목록을 줬는데 비어 있으면 단건이 함께 있어도 400으로 거절한다(Fail-Closed). 거를 조직이 없다는 뜻을
+     * 조용히 무시해 단건만 적용하거나 전체 조직을 열지 않는다. 거르지 않으려면 필드를 빼야 한다.
+     */
+    public static List<Long> organizationFilter(Long single, List<Long> many) {
+        if (many != null && many.stream().anyMatch(Objects::isNull)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "organization_ids에 빈 값이 있습니다.");
+        }
+        if (many != null && many.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST,
+                    "organization_ids가 비어 있습니다. 조직을 거르지 않으려면 필드를 빼 주세요.");
+        }
+        if (single == null && many == null) {
+            return null;
+        }
+        return java.util.stream.Stream.concat(java.util.stream.Stream.ofNullable(single),
+                many == null ? java.util.stream.Stream.<Long>empty() : many.stream()).distinct().toList();
+    }
+
+    /** 계정 필터. 없으면 null(필터 없음). 빈 목록·빈 키는 모두 닫히지 않게 400으로 거절한다(Fail-Closed). */
+    public static List<String> accountFilter(List<String> keys) {
+        if (keys == null) {
+            return null;
+        }
+        if (keys.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST,
+                    "account_keys가 비어 있습니다. 계정을 거르지 않으려면 필드를 빼 주세요.");
+        }
+        List<String> trimmed = keys.stream().map(k -> k == null ? "" : k.trim()).toList();
+        if (trimmed.stream().anyMatch(String::isEmpty)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "account_keys에 빈 값이 있습니다.");
+        }
+        return trimmed.stream().distinct().toList();
     }
 
     /** 순위는 rows 그대로 두고, 소명 모양(ReasonView)은 소명 모아 보기와 같은 조립기로 만든다 */
@@ -138,13 +177,19 @@ public class SearchDocumentService {
         if (embedding == null || embedding.size() != DIMENSIONS) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "임베딩은 " + DIMENSIONS + "차원이어야 합니다.");
         }
+        boolean allZero = true;
         StringBuilder out = new StringBuilder(DIMENSIONS * 10).append('{');
         for (int i = 0; i < embedding.size(); i++) {
             Float value = embedding.get(i);
             if (value == null || value.isNaN() || value.isInfinite()) {
                 throw new BusinessException(ErrorCode.INVALID_REQUEST, "임베딩 값은 유한한 숫자여야 합니다.");
             }
+            allZero &= value == 0f;
             out.append(i == 0 ? "" : ",").append(value);
+        }
+        if (allZero) {
+            // 영벡터는 pgvector 코사인 거리가 NaN이 되어 순위가 무의미하다
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "임베딩은 모두 0일 수 없습니다.");
         }
         return out.append('}').toString();
     }

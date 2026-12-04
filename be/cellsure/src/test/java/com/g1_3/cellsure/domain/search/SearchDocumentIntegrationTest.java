@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -45,6 +46,8 @@ class SearchDocumentIntegrationTest {
     long planner;
     long member;
     long ledger;
+    long template;
+    long policy;
     long september;
     long october;
 
@@ -52,11 +55,11 @@ class SearchDocumentIntegrationTest {
     void setUp() {
         planner = user("it-search-planner", "PLANNER");
         member = user("it-search-member", "ORG_MEMBER");
-        long template = jdbc.queryForObject("""
+        template = jdbc.queryForObject("""
                 insert into templates (template_key, template_name, template_subject_kind, template_workflow_scope)
                 values ('IT-SEARCH', '첨부1', 'TEAM', 'FULL_REVIEW') returning template_id
                 """, Long.class);
-        long policy = jdbc.queryForObject("""
+        policy = jdbc.queryForObject("""
                 insert into gap_policies (gap_policy_revision_no, gap_policy_threshold_operator,
                     gap_policy_exception_rules, gap_policy_ping_rules, app_user_id)
                 select coalesce(max(gap_policy_revision_no), 0) + 1, 'OR', '{}'::jsonb, '{}'::jsonb, ?
@@ -182,17 +185,131 @@ class SearchDocumentIntegrationTest {
         assertThat(found).extracting(r -> r.reason().reason().gapReasonId()).containsExactly(hire);
     }
 
+    @Test
+    void 빈_본문_소명은_적재하지_않고_이전_개정으로_대신하지도_않는다() {
+        long reason = reason(september, true, "추석 상여금 지급");
+        revise(reason, 2, "   ", true);          // 최신 제출 개정이 공백뿐
+        long other = reason(october, true, "   ");
+        long tabsOnly = reason(october, true, "\t\n");
+        long crlfOnly = reason(september, true, " \r\n\t ");
+
+        assertThat(mine(service.pending(MODEL, 100))).isEmpty();
+        assertThat(ourReasons()).contains(reason, other, tabsOnly, crlfOnly);
+    }
+
+    @Test
+    void 조직_계정_필터가_잘못되면_pgvector_확인_전에_400이다() {
+        assertInvalid(filtered(null, Arrays.asList(1L, null), null));      // null 원소
+        assertInvalid(filtered(null, List.of(), null));                    // 빈 배열: 전체 조직이 열리면 안 된다
+        assertInvalid(filtered(7L, List.of(), null));                      // 단건이 함께 있어도 빈 배열은 무시하지 않고 거절
+        assertInvalid(filtered(null, null, List.of()));                    // 빈 계정 배열
+        assertInvalid(filtered(null, null, Arrays.asList("A", null)));     // null 원소
+        assertInvalid(filtered(null, null, List.of("A", "  ")));           // 공백뿐인 키
+    }
+
+    @Test
+    void 조직_필터_정규화는_단건과_목록을_합쳐_중복을_없앤다() {
+        assertThat(SearchDocumentService.organizationFilter(null, null)).isNull();
+        assertThat(SearchDocumentService.organizationFilter(7L, null)).containsExactly(7L);
+        assertThat(SearchDocumentService.organizationFilter(7L, List.of(7L, 8L))).containsExactly(7L, 8L);
+        assertThatThrownBy(() -> SearchDocumentService.organizationFilter(7L, List.of()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
+        assertThat(SearchDocumentService.accountFilter(null)).isNull();
+        assertThat(SearchDocumentService.accountFilter(List.of(" 4100 ", "4100", "5200"))).containsExactly("4100", "5200");
+    }
+
+    @Test
+    void 영벡터로는_검색하거나_저장할_수_없다() {
+        assertInvalid(new SimilarReasonRequest(Collections.nCopies(SearchDocumentService.DIMENSIONS, 0f), MODEL,
+                null, null, null, 20, null, null));
+        reason(september, true, "신규 인력 입사");
+        PendingSearchDocument p = mine(service.pending(MODEL, 100)).getFirst();
+        assertThatThrownBy(() -> service.save(List.of(new SearchDocumentWrite(p.reasonRevisionId(), MODEL,
+                p.contentSha256(), Collections.nCopies(SearchDocumentService.DIMENSIONS, 0f)))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
+    }
+
+    @Test
+    void 조직_필터는_더_비슷한_다른_조직_소명이_있어도_limit_전에_걸러_대상_조직을_돌려준다() {
+        assumeTrue(enableVector(), "pgvector가 없는 DB에서는 건너뛴다");
+        long orgA = organizationOf(ledger);
+        long ledgerB = newLedger("IT-SEARCH-B", "검색B");
+        long orgB = organizationOf(ledgerB);
+        long inA = indexed(reason(september, ledger, true, "추석 상여금 지급"), 0);   // 질문(axis 0)과 가장 비슷
+        long inB = indexed(reason(october, ledgerB, true, "신규 인력 입사"), 1);
+
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, List.of(orgB), null, 1))))).containsExactly(inB);
+        assertThat(ids(mineFound(service.similar(planner, filtered(orgB, null, null, 1))))).containsExactly(inB);  // 기존 단건 호환
+        assertThat(ids(mineFound(service.similar(planner, filtered(orgB, List.of(orgB), null, 1))))).containsExactly(inB);
+        assertThat(ids(mineFound(service.similar(planner, filtered(orgA, List.of(orgB), null)))))
+                .containsExactly(inA, inB);                                                                    // 합침, 비슷한 순
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, null, null, 1))))).containsExactly(inA); // 필터 없으면 거르지 않는다
+    }
+
+    @Test
+    void 계정_필터는_더_비슷한_다른_계정_소명이_있어도_limit_전에_걸러_당월_키_없으면_기준_키로_찾는다() {
+        assumeTrue(enableVector(), "pgvector가 없는 DB에서는 건너뛴다");
+        long other = indexed(reason(september, true, "다른 계정 소명"), 0);          // 질문과 가장 비슷
+        long unlinked = indexed(reason(september, true, "갭 셀에 묶이지 않은 소명"), 0);
+        long current = indexed(reason(september, true, "당월 셀 계정 소명"), 1);
+        long baselineOnly = indexed(reason(october, true, "삭제된 행(기준 셀만) 소명"), 2);
+        linkAccount(other, "7000", "7000");
+        linkAccount(current, "4100", "9999");       // 당월 키가 우선, 기준 키(9999)는 쓰이지 않는다
+        linkAccount(baselineOnly, null, "5200");    // 당월 셀이 없으면 기준 셀 키
+
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, null, List.of("4100"), 1))))).containsExactly(current);
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, null, List.of("5200"), 1))))).containsExactly(baselineOnly);
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, null, List.of("9999")))))).isEmpty();
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, null, List.of("4100", "5200"))))))
+                .containsExactly(current, baselineOnly);
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, null, null)))))
+                .containsExactlyInAnyOrder(other, unlinked, current, baselineOnly);
+    }
+
+    @Test
+    void 소명이_여러_계정에_묶여도_계정_필터에_둘_다_맞으면_한_건만_돌려준다() {
+        assumeTrue(enableVector(), "pgvector가 없는 DB에서는 건너뛴다");
+        long multi = indexed(reason(september, true, "두 계정에 걸친 소명"), 0);
+        long single = indexed(reason(october, true, "한 계정 소명"), 1);
+        linkAccount(multi, "4100", "4100");
+        linkAccount(multi, "5200", "5200");
+        linkAccount(single, "4100", "4100");
+
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, null, List.of("4100", "5200"))))))
+                .containsExactly(multi, single);                       // multi는 두 번 나오지 않는다
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, null, List.of("5200")))))).containsExactly(multi);
+    }
+
     // ---- 준비 ----
 
     private SimilarReasonRequest request(List<Float> embedding, String month) {
-        return new SimilarReasonRequest(embedding, MODEL, month, month, null, 20);
+        return new SimilarReasonRequest(embedding, MODEL, month, month, null, 20, null, null);
+    }
+
+    private SimilarReasonRequest filtered(Long organizationId, List<Long> organizationIds, List<String> accountKeys) {
+        return filtered(organizationId, organizationIds, accountKeys, 20);
+    }
+
+    /** 질문 벡터는 항상 axis 0. 필터는 순위·limit 전에 걸려야 하므로 limit을 좁혀 검증한다 */
+    private SimilarReasonRequest filtered(Long organizationId, List<Long> organizationIds, List<String> accountKeys,
+            int limit) {
+        return new SimilarReasonRequest(vector(0), MODEL, null, null, organizationId, limit, organizationIds, accountKeys);
+    }
+
+    private void assertInvalid(SimilarReasonRequest request) {
+        assertThatThrownBy(() -> service.similar(planner, request))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
     }
 
     private List<Long> ourReasons() {
         return jdbc.queryForList("""
                 select r.gap_reason_id from gap_reasons r join document_versions v using (document_version_id)
-                where v.ledger_id = ?
-                """, Long.class, ledger);
+                join ledgers l on l.ledger_id = v.ledger_id join organizations o on o.organization_id = l.organization_id
+                where o.organization_key like 'IT-SEARCH%'
+                """, Long.class);
     }
 
     /** 이 시험이 만든 소명만(같은 DB에 다른 시험·개발 데이터가 있을 수 있다) */
@@ -204,6 +321,81 @@ class SearchDocumentIntegrationTest {
     private List<SimilarReasonResponse> mineFound(List<SimilarReasonResponse> all) {
         List<Long> ours = ourReasons();
         return all.stream().filter(r -> ours.contains(r.reason().reason().gapReasonId())).toList();
+    }
+
+    private List<Long> ids(List<SimilarReasonResponse> found) {
+        return found.stream().map(r -> r.reason().reason().gapReasonId()).toList();
+    }
+
+    private long organizationOf(long ledgerId) {
+        return jdbc.queryForObject("select organization_id from ledgers where ledger_id = ?", Long.class, ledgerId);
+    }
+
+    private long newLedger(String key, String name) {
+        long organization = jdbc.queryForObject("""
+                insert into organizations (organization_key, organization_kind, organization_name)
+                values (?, 'TEAM', ?) returning organization_id
+                """, Long.class, key, name);
+        return jdbc.queryForObject("""
+                insert into ledgers (organization_id, template_id, ledger_planning_year, ledger_name)
+                values (?, ?, ?, 'IT') returning ledger_id
+                """, Long.class, organization, template, YEAR);
+    }
+
+    /** 소명(의 최신 개정)을 갭 셀 하나에 묶는다. 당월·기준 셀의 계정 키는 null이면 그 셀이 없는 것으로 둔다 */
+    private void linkAccount(long reason, String currentKey, String baselineKey) {
+        long version = jdbc.queryForObject("select document_version_id from gap_reasons where gap_reason_id = ?",
+                Long.class, reason);
+        long revision = jdbc.queryForObject("""
+                select reason_revision_id from reason_revisions where gap_reason_id = ? order by reason_revision_revision_no desc limit 1
+                """, Long.class, reason);
+        long target = jdbc.queryForObject("select cycle_target_id from document_versions where document_version_id = ?",
+                Long.class, version);
+        long templateRevision = jdbc.queryForObject("""
+                insert into template_revisions (template_id, template_revision_revision_no, template_revision_mapping_rules,
+                    template_revision_status, template_revision_gap_error_rules, created_by_app_user_id)
+                select ?, coalesce(max(template_revision_revision_no), 0) + 1, '{}'::jsonb, 'DRAFT', '{}'::jsonb, ?
+                from template_revisions where template_id = ? returning template_revision_id
+                """, Long.class, template, planner, template);
+        long currentRun = parseRun(version, templateRevision);
+        long baselineRun = parseRun(version, templateRevision);
+        Long currentCell = currentKey == null ? null : cell(currentRun, currentKey);
+        Long baselineCell = baselineKey == null ? null : cell(baselineRun, baselineKey);
+        long comparison = jdbc.queryForObject("""
+                insert into gap_comparisons (cycle_target_id, current_parse_run_id, baseline_parse_run_id,
+                    gap_comparison_comparison_kind, gap_comparison_engine_version)
+                values (?, ?, ?, 'PLAN_VS_CURRENT', 'it') returning gap_comparison_id
+                """, Long.class, target, currentRun, baselineRun);
+        long gapCell = jdbc.queryForObject("""
+                insert into gap_cells (gap_comparison_id, baseline_cell_value_id, current_cell_value_id, gap_cell_match_key,
+                    gap_cell_change_kind, gap_cell_exceeds_threshold)
+                values (?, ?, ?, 'k', 'CHANGED', true) returning gap_cell_id
+                """, Long.class, comparison, baselineCell, currentCell);
+        jdbc.update("insert into reason_gaps (reason_revision_id, gap_cell_id) values (?, ?)", revision, gapCell);
+    }
+
+    private long parseRun(long version, long templateRevision) {
+        return jdbc.queryForObject("""
+                insert into parse_runs (document_version_id, template_revision_id, parse_run_parser_version, parse_run_status)
+                values (?, ?, 'it', 'SUCCEEDED') returning parse_run_id
+                """, Long.class, version, templateRevision);
+    }
+
+    private long cell(long run, String accountKey) {
+        long sheet = jdbc.queryForObject("""
+                insert into version_sheets (parse_run_id, version_sheet_sheet_name, version_sheet_sheet_order,
+                    version_sheet_sheet_role, version_sheet_layout_snapshot)
+                values (?, 's', 1, 'DETAIL', '{}'::jsonb) returning version_sheet_id
+                """, Long.class, run);
+        long row = jdbc.queryForObject("""
+                insert into data_rows (parse_run_id, version_sheet_id, data_row_source_row, data_row_account_key,
+                    data_row_row_role, data_row_dimensions)
+                values (?, ?, 1, ?, 'DETAIL', '{}'::jsonb) returning data_row_id
+                """, Long.class, run, sheet, accountKey);
+        return jdbc.queryForObject("""
+                insert into cell_values (parse_run_id, data_row_id, cell_value_source_cell, cell_value_recognition_status)
+                values (?, ?, 'A1', 'RECOGNIZED') returning cell_value_id
+                """, Long.class, run, row);
     }
 
     private long indexed(long reason, int axis) {
@@ -223,6 +415,10 @@ class SearchDocumentIntegrationTest {
 
     /** 회차마다 제출 대상·버전 하나, 그 버전에 소명 하나(원문 개정 1, 제출됨). approved면 승인 사건도 둔다 */
     private long reason(long cycle, boolean approved, String content) {
+        return reason(cycle, ledger, approved, content);
+    }
+
+    private long reason(long cycle, long ledger, boolean approved, String content) {
         long target = jdbc.query("select cycle_target_id from cycle_targets where collection_cycle_id = ? and ledger_id = ?",
                 (rs, i) -> rs.getLong(1), cycle, ledger).stream().findFirst().orElseGet(() -> jdbc.queryForObject(
                 "insert into cycle_targets (collection_cycle_id, ledger_id) values (?, ?) returning cycle_target_id",

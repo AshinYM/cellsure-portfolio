@@ -22,6 +22,9 @@
             join gap_reasons r on r.gap_reason_id = l.gap_reason_id
             join document_versions v on v.document_version_id = r.document_version_id
             where v.document_version_workflow_status = 'APPROVED'
+              -- 빈 본문은 임베딩 API가 배치 전체를 400으로 거절해 색인이 멈춘다. latest에서 거르면 이전 개정이 대신 색인되므로 여기서 거른다.
+              -- btrim은 스페이스만 지우므로 탭·줄바꿈뿐인 본문은 공백 문자 정규식으로 거른다
+              and l.reason_revision_content !~ '^[[:space:]]*$'
         )
     </sql>
 
@@ -97,7 +100,24 @@
                 and newer.reason_revision_revision_no &gt; rv.reason_revision_revision_no)
           <if test="from != null">and cc.collection_cycle_collection_month &gt;= #{from}</if>
           <if test="to != null">and cc.collection_cycle_collection_month &lt;= #{to}</if>
-          <if test="organizationId != null">and l.organization_id = #{organizationId}</if>
+          <if test="organizationIds != null and !organizationIds.isEmpty()">
+              and l.organization_id in
+              <foreach collection="organizationIds" item="orgId" open="(" separator="," close=")">#{orgId}</foreach>
+          </if>
+          <!-- 계정은 소명이 묶인 갭 셀의 키다. 조인 경로·키 선택은 ReasonCellQueryRepository.xml과 같다(당월 셀, 없으면 기준 셀) -->
+          <if test="accountKeys != null and !accountKeys.isEmpty()">
+              and exists (
+                  select 1
+                  from reason_gaps rg
+                  join gap_cells g on g.gap_cell_id = rg.gap_cell_id
+                  left join cell_values cur_v on cur_v.cell_value_id = g.current_cell_value_id
+                  left join data_rows cur_r on cur_r.data_row_id = cur_v.data_row_id
+                  left join cell_values base_v on base_v.cell_value_id = g.baseline_cell_value_id
+                  left join data_rows base_r on base_r.data_row_id = base_v.data_row_id
+                  where rg.reason_revision_id = rv.reason_revision_id
+                    and coalesce(cur_r.data_row_account_key, base_r.data_row_account_key) in
+                    <foreach collection="accountKeys" item="key" open="(" separator="," close=")">#{key}</foreach>)
+          </if>
         order by x.search_document_vector::vector &lt;=&gt; cast(cast(#{vector} as real[]) as vector), sd.search_document_id
         limit #{limit}
     </select>
