@@ -10,7 +10,6 @@ export function thousands(value: number, signed = true): string {
   if (text === '0') return text
   return (value < 0 ? NEGATIVE_SIGN : signed ? '+' : '') + text
 }
-export const amountTone = (value: number) => value < 0 ? 'insights-loss' : value > 0 ? 'insights-gain' : ''
 
 export function Unit({ label = '천원' }: { label?: string }) {
   return <span className="insights-unit">단위: {label}</span>
