@@ -135,6 +135,28 @@ class RoutingTest(unittest.TestCase):
         self.assertIsNone(out)
         self.assertEqual(api.paths, ["/me"])   # /aggregates(경영기획 전용)를 부르지 않는다
 
+    def test_회차_제출현황_질문은_BE도_부르지_않고_기존_경로로(self):
+        # 분석 QnA는 원장 수치·소명 전용이라 조직·연월을 되묻는다. 기존 ASK에는 제출 현황·회차 검토 도구가 있다
+        for message in ("지금 몇회차야", "지금 회차 미제출 조직 알려줘", "미제출 조직과 검토 대기 현황을 요약해 주세요",
+                        "이번 제출 현황 보여줘", "현재 회차 상태 어때?", "검토 큐에 뭐 있어?"):
+            out, api, _ = answer(ask(message))
+            self.assertIsNone(out, message)
+            self.assertIsNone(api, message)
+
+    def test_사용법_메타_질문은_기존_경로로(self):
+        for message in ("정확한 조회를 위해 대상 조직을 지정해 달라는 추가 요구는 왜 자꾸 나오는거지?",
+                        "이거 어떻게 써?", "여기서 뭘 물어볼 수 있어?", "사용법 알려줘"):
+            out, api, _ = answer(ask(message))
+            self.assertIsNone(out, message)
+            self.assertIsNone(api, message)
+
+    def test_분석_질문은_검토_대기가_들어가도_QnA로(self):
+        # 시연 5단계: '검토 대기' 단독은 미승인 소명 검증(분석 QnA) 키워드라 운영 질문으로 보지 않는다
+        for message in ("마케팅본부 검토 대기 소명 검증해줘", "2월 조직B 매출 갭 원인은?", "2월 조직C 비용이 왜 자꾸 늘어?",
+                        "2026-02 조직C 조사분석비 갭은 얼마이고, 사무실 옮기는 일정과 관련된 사유가 있어?"):
+            out, _, _ = answer(ask(message))
+            self.assertIsNotNone(out, message)
+
     def test_분석_코드가_없으면_기존_경로로(self):
         def missing(env):
             raise ModuleNotFoundError("qna")
