@@ -64,8 +64,6 @@ export function inboxRooms(items: readonly InboxItem[]): InboxRoom[] {
   return rooms.toSorted((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || time(b.last_at) - time(a.last_at))
 }
 
-export const inboxUnread = (items: readonly InboxItem[]): InboxItem[] => items.filter(isUnread)
-
 function versionName(item: InboxItem): string {
   if (!item.ledger_name) return '제출한 버전'
   return item.document_version_version_no == null ? item.ledger_name : `${item.ledger_name} v${item.document_version_version_no}`
