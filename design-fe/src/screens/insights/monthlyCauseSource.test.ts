@@ -1,18 +1,18 @@
 import { expect, test } from 'vitest'
 import type { MonthlyCausesData } from '../../api/monthlyCauses'
 import { monthlyCausesOctober } from '../../test/monthlyCauses'
-import { cellGaps, profitBridge } from './monthlyCauseSource'
+import { cellGaps, OTHER_STEP, profitBridge } from './monthlyCauseSource'
 
 test('영업이익 변동 요인은 영향이 큰 계정 4개와 나머지 기타로 계획에서 실적까지 닫힌다', () => {
   const bridge = profitBridge(monthlyCausesOctober)
   expect(bridge.plan).toBe(8550000)
   expect(bridge.actual).toBe(6550000)
   expect(bridge.steps).toEqual([
-    { label: '판매촉진비', impact: -3200000 },
-    { label: 'Data기본료', impact: 2800000 },
-    { label: '고객기변지원금', impact: -2200000 },
-    { label: 'Biz Data', impact: 2000000 },
-    { label: '기타', impact: -1400000 },
+    { id: '판매촉진비', label: '판매촉진비', impact: -3200000 },
+    { id: 'Data기본료', label: 'Data기본료', impact: 2800000 },
+    { id: '고객기변지원금', label: '고객기변지원금', impact: -2200000 },
+    { id: 'Biz Data', label: 'Biz Data', impact: 2000000 },
+    { id: OTHER_STEP, label: '기타', impact: -1400000 },
   ])
   expect(bridge.plan + bridge.steps.reduce((sum, step) => sum + step.impact, 0)).toBe(bridge.actual)
 })
@@ -23,7 +23,7 @@ test('계정이 적으면 모두 보이고 소명 없는 차이만 기타로 넣
     operating_profit: { base_amount: 1000, curr_amount: 750, profit_impact: -250 },
     accounts: [{ id: 'a', name: '광고비', profit_impact: -300 }, { id: 'b', name: '매출', profit_impact: 0 }],
   }
-  expect(profitBridge(data).steps).toEqual([{ label: '광고비', impact: -300 }, { label: '기타', impact: 50 }])
+  expect(profitBridge(data).steps).toEqual([{ id: 'a', label: '광고비', impact: -300 }, { id: OTHER_STEP, label: '기타', impact: 50 }])
 })
 
 test('조직·계정 차이는 같은 칸을 한 번만 쓰고 원인별 몫을 더하며 소명 없는 칸도 포함한다', () => {
@@ -42,8 +42,8 @@ test('조직·계정 차이는 같은 칸을 한 번만 쓰고 원인별 몫을 
   }
   const { rows, other } = cellGaps(data)
   expect(rows).toEqual([
-    { org: '마케팅본부', account: '판매촉진비', actual: 7200000, impact: -3200000, rate: -80 },
-    { org: '이동통신사업부', account: '음성기본료', actual: null, impact: 150000, rate: null },
+    { org: '마케팅본부', account: '판매촉진비', actual: 7200000, impact: -3200000, rate: -80, step: '판매촉진비' },
+    { org: '이동통신사업부', account: '음성기본료', actual: null, impact: 150000, rate: null, step: OTHER_STEP },
   ])
   expect(other).toEqual({ count: 1, impact: -10000 })
 })
@@ -60,7 +60,8 @@ test('금액이 작아도 상대 갭이 3% 이상이면 중요 항목으로 남�
 test('원장 응답의 칸은 모두 중요성 기준을 넘고 합계가 영업이익 차이와 같다', () => {
   const { rows, other } = cellGaps(monthlyCausesOctober)
   expect(rows).toHaveLength(10)
-  expect(rows[0]).toEqual({ org: '마케팅본부', account: '판매촉진비', actual: 7200000, impact: -3200000, rate: -80 })
+  expect(rows[0]).toEqual({ org: '마케팅본부', account: '판매촉진비', actual: 7200000, impact: -3200000, rate: -80, step: '판매촉진비' })
+  expect(rows.map(row => row.step)).toEqual(['판매촉진비', 'Data기본료', '고객기변지원금', 'Biz Data', OTHER_STEP, OTHER_STEP, OTHER_STEP, OTHER_STEP, OTHER_STEP, OTHER_STEP])
   expect(other).toEqual({ count: 2, impact: 0 })
   expect(rows.reduce((sum, row) => sum + row.impact, 0) + other!.impact).toBe(monthlyCausesOctober.operating_profit.profit_impact)
 })

@@ -67,17 +67,20 @@ export const BRIDGE_FACTORS = 5
 /** 중요성 기준: 영업이익 영향 1.0억(천원) 이상 또는 상대 갭 ±3% 이상 */
 export const MATERIAL_AMOUNT = 100_000
 export const MATERIAL_RATE = 3
+/** 워터폴 '기타' 막대의 id(계정 코드와 겹치지 않게 둔다) */
+export const OTHER_STEP = '__other__'
 
 /** 계획 영업이익에서 계정별 영향을 차례로 더해 실적에 닫히는 워터폴(천원). 소명 없는 차이는 '기타'에 넣는다. */
 export function profitBridge({ operating_profit: profit, accounts }: MonthlyCausesData) {
   const ranked = byImpact(accounts.filter(account => account.profit_impact !== 0))
   const shown = ranked.slice(0, ranked.length > BRIDGE_FACTORS ? BRIDGE_FACTORS - 1 : BRIDGE_FACTORS)
-  const steps = shown.map(account => ({ label: account.name, impact: account.profit_impact }))
+  const steps = shown.map(account => ({ id: account.id, label: account.name, impact: account.profit_impact }))
   const rest = profit.profit_impact - steps.reduce((sum, step) => sum + step.impact, 0)
-  return { plan: profit.base_amount, actual: profit.curr_amount, steps: rest ? [...steps, { label: '기타', impact: rest }] : steps }
+  return { plan: profit.base_amount, actual: profit.curr_amount, steps: rest ? [...steps, { id: OTHER_STEP, label: '기타', impact: rest }] : steps }
 }
 
-export interface CellGap { org: string; account: string; actual: number | null; impact: number; rate: number | null }
+/** step: 이 칸의 영향이 들어간 워터폴 막대 id. 소명 없는 칸과 따로 그리지 않은 계정은 '기타'다. */
+export interface CellGap { org: string; account: string; actual: number | null; impact: number; rate: number | null; step: string }
 
 /** 조직·계정 칸별 손익 차이(천원). 원인마다 나뉜 몫을 더하고, 칸 금액은 처음 나온 연결을 쓴다. 소명 없는 칸은 금액이 없어 실적·상대 갭이 비어 있다. */
 export function cellGaps(data: MonthlyCausesData) {
@@ -89,8 +92,12 @@ export function cellGaps(data: MonthlyCausesData) {
   }
   for (const link of data.causes.flatMap(cause => cause.links)) add(link, link.cell_base_amount, link.cell_curr_amount)
   for (const cell of data.unexplained) add(cell, null, null)
+  const shown = new Set(profitBridge(data).steps.map(step => step.id))
   const all: CellGap[] = [...cells.values()]
-    .map(({ cell, base, actual, impact }) => ({ org: cell.org_name, account: cell.account_name ?? cell.account_code, actual, impact, rate: base ? impact * 100 / Math.abs(base) : null }))
+    .map(({ cell, base, actual, impact }) => ({
+      org: cell.org_name, account: cell.account_name ?? cell.account_code, actual, impact, rate: base ? impact * 100 / Math.abs(base) : null,
+      step: base !== null && shown.has(cell.account_code) ? cell.account_code : OTHER_STEP,
+    }))
     .toSorted((a, b) => Math.abs(b.impact) - Math.abs(a.impact))
   const material = (cell: CellGap) => Math.abs(cell.impact) >= MATERIAL_AMOUNT || Math.abs(cell.rate ?? 0) >= MATERIAL_RATE
   const minor = all.filter(cell => !material(cell))

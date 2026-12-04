@@ -244,3 +244,21 @@ test('조직·계정별 손익 차이는 칸마다 실적과 갭을 보이고 �
   expect(rowValues(table, '기타 2개 조직·계정 (중요성 미만 합계)')).toEqual(['—', '0', '—'])
   expect(screen.getByText(/중요성 기준\(영향 100,000 또는 ±3% 이상\) 항목 강조/)).toBeTruthy()
 })
+
+test('조직·계정 줄에 마우스를 올리면 그 칸이 들어간 워터폴 막대만 진하게 두고 나머지 요인 막대는 흐리게 한다', async () => {
+  showLive()
+  const table = await screen.findByRole('table', { name: '조직·계정별 손익 차이' })
+  const plot = screen.getByRole('group', { name: '계획에서 실적까지 영업이익 변동' })
+  const highlighted = () => [...plot.querySelectorAll('.monthly-bridge-step.on')].map(step => step.querySelector('text:last-of-type')?.textContent)
+  const row = (label: string) => within(table).getByRole('rowheader', { name: label }).closest('tr')!
+  expect(plot.classList.contains('has-active')).toBe(false)
+  fireEvent.mouseEnter(row('이동통신사업부 · Data기본료'))
+  expect(plot.classList.contains('has-active')).toBe(true)
+  expect(highlighted()).toEqual(['Data기본료'])
+  fireEvent.mouseEnter(row('기업사업부 · 회선임대'))
+  expect(highlighted()).toEqual(['기타'])
+  fireEvent.focus(row('기타 2개 조직·계정 (중요성 미만 합계)'))
+  expect(highlighted()).toEqual(['기타'])
+  fireEvent.mouseLeave(row('기타 2개 조직·계정 (중요성 미만 합계)'))
+  expect(plot.classList.contains('has-active')).toBe(false)
+})
