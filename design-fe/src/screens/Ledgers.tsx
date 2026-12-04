@@ -5,7 +5,7 @@ import { api } from '../api/endpoints'
 import type { Ledger, Lineage, Version } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
-import { Async, Empty, Page, Status, TermTooltip } from '../components/ui'
+import { Async, Empty, Page, Status } from '../components/ui'
 import { FilterCard } from '../components/cards'
 import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
@@ -140,8 +140,7 @@ function LineageView({ lineage }: { lineage: Lineage }) {
       <p className="page-summary">
         {current
           ? <>현재 반영 버전 <b>{versionLabel(current)}</b></>
-          : '현재 반영된 승인 버전이 없습니다.'}{' '}
-        <TermTooltip term="계보" />
+          : '현재 반영된 승인 버전이 없습니다.'}
       </p>
       <div className="lineage">
         <ol className="timeline" aria-label="버전 계보(최신순)">

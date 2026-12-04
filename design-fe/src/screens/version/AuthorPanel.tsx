@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../../api/endpoints'
 import type { ReasonView } from '../../api/schema'
-import { Banner, Delta, Field, TermTooltip, useAction, useToast } from '../../components/ui'
+import { Banner, Delta, Field, useAction, useToast } from '../../components/ui'
 import { REVIEW_ACTION } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
 import { selectionKey, splitRevisions, type GapEntry } from '../../domain/marks'
@@ -247,12 +247,12 @@ export function AuthorPanel({ data, entries, sheetId, select, highlight, onJump,
       <StageNotice data={data} />
       {editable && <Composer key={editing?.view.reason.gap_reason_id ?? 'new'} versionId={version.document_version_id} candidates={entries.filter((e) => e.removed || e.sheetId === sheetId)} selection={selection} onSelect={onSelect} editing={editing} onEndEdit={() => setEditingAt(null)} reload={reload} />}
       <section className="section">
-        <h2>소명 목록 <TermTooltip term="소명" /><small>누르면 연결된 셀이 강조됩니다</small></h2>
+        <h2>소명 목록 <small>누르면 연결된 셀이 강조됩니다</small></h2>
         <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
         {highlighted && !editing && <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => startEdit(highlighted)}>고른 소명 수정</button>}
       </section>
       <section className="section">
-        <h2>갭 셀 <TermTooltip term="갭" /><small>누르면 격자에서 그 칸으로 갑니다</small></h2>
+        <h2>갭 셀 <small>누르면 격자에서 그 칸으로 갑니다</small></h2>
         <GapList filterable entries={entries} isSelected={(entry) => (entry.removed || entry.sheetId === sheetId) && selection.has(selectionKey(entry))} canPickRemoved={editable} onPick={pick} />
       </section>
     </>

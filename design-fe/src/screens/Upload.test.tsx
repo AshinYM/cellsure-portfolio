@@ -40,7 +40,7 @@ test('업로드 화면은 중복 부제와 원장 하단 중복 설명을 제거
   const guide = await screen.findByRole('complementary', { name: '올리기 전 확인' })
   expect(screen.queryByText(/회신 파일을 올리면/)).toBeNull()
   expect(screen.queryByText(/원장은 조직 \+ 양식 \+ 경영계획 연도입니다/)).toBeNull()
-  expect(screen.getByRole('button', { name: '원장 설명 보기' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '원장 설명 보기' })).toBeNull()
   expect(within(guide).getByRole('heading', { name: '올리기 전 확인' })).toBeTruthy()
   expect(within(guide).getByText(/새 버전으로 올립니다/)).toBeTruthy()
   expect(within(guide).getByText(/\.xlsx · 최대 20MB/)).toBeTruthy()
@@ -100,9 +100,8 @@ test('실적·추정 경계 월은 고르지 않고 답안지 머리글에서 �
   formSet.mockRestore()
 })
 
-test('업로드 스타일은 원장 라벨 폰트를 통일하고 원장 도움말 툴팁의 좌측 잘림을 방지한다', () => {
+test('업로드 스타일은 원장 라벨 폰트를 통일한다', () => {
   const css = readFileSync(`${import.meta.dirname}/../styles/upload/layout.css`, 'utf8')
   expect(css).toMatch(/\.field-head label,\s*\.field-head \.label\s*\{[^}]*font-size:\s*var\(--cellsure-font-size-sm\);[^}]*font-weight:\s*var\(--font-weight-semibold\);/)
   expect(css).toMatch(/\.upload-fieldset > legend\.label\s*\{[^}]*font-size:\s*var\(--cellsure-font-size-sm\);[^}]*font-weight:\s*var\(--font-weight-semibold\);/)
-  expect(css).toMatch(/\.field-head \.term-bubble\s*\{[^}]*left:\s*0;[^}]*translate:\s*0 0;/)
 })
