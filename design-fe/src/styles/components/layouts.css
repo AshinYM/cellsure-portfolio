@@ -13,17 +13,9 @@
 }
 .scenario-save-context > span { color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
 
-/* 설정 화면 숫자 입력 폭 제한(G-37) 및 현재 회차 요약 줄바꿈 정렬 */
-.input-compact { width: 100%; max-width: 220px; }
-.policy-current { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing-0-5) var(--spacing-1-5); }
-.policy-current > span { white-space: nowrap; }
-
-/* 사용자 관리: 표시명 클릭 어포던스·세로선 정렬(G-38) */
-.users-table th.cell-btn button.user-pick-btn { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); width: 100%; min-height: 40px; padding: 0 var(--spacing-3); border: 0; background: transparent; color: var(--color-text-primary); font-weight: var(--cellsure-font-weight-emphasis); text-align: left; cursor: pointer; }
-.users-table th.cell-btn button.user-pick-btn::after { content: '→'; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); opacity: 0.65; flex: none; }
-.users-table th.cell-btn button.user-pick-btn:hover { color: var(--color-text-accent); }
-.users-table th.cell-btn button.user-pick-btn:hover::after,
-.users-table th.cell-btn button.user-pick-btn[aria-pressed='true']::after { color: var(--color-text-accent); opacity: 1; }
+/* 사용자 이름을 누르면 역할 지정이 열린다. */
+.users-table th.cell-btn button.user-pick-btn { width: 100%; min-height: 40px; padding: 0 var(--spacing-3); border: 0; background: transparent; color: var(--color-text-accent); font-weight: var(--cellsure-font-weight-emphasis); text-align: start; cursor: pointer; }
+.users-table th.cell-btn button.user-pick-btn:is(:hover, :focus-visible) { text-decoration: underline; }
 
 /* 사용자 관리 모바일 카드 전환(G-39) */
 @media (max-width: 700px) {

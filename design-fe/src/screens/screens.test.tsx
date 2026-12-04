@@ -706,8 +706,6 @@ test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 
 test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 값은 막는다', async () => {
   const server = renderApp('/settings')
   const rate = await screen.findByLabelText('다음 회차부터 — 증감률(%)')
-  // 결합 방식은 기획서 M2-6·M2-7(AD-05·08)
-  expect(screen.getByText(/하나라도 기준을 초과하면 갭/)).toBeTruthy()
 
   fireEvent.change(rate, { target: { value: '-3' } })
   expect(screen.getByText('0보다 큰 숫자로 적으세요.')).toBeTruthy()
@@ -727,7 +725,9 @@ test('설정은 저장된 비율 기준을 %로, 금액 기준을 천원 단위�
   server.db.policies[0] = { ...server.db.policies[0], gap_policy_rate_threshold: '0.05', gap_policy_amount_threshold: '20000' }
   renderApp('/settings', 'u-p1', server)
 
-  expect(await screen.findByText(/증감률 5% · 금액 20,000천원/)).toBeTruthy()
+  const current = within(await screen.findByRole('table', { name: '현재 갭 기준' }))
+  expect(current.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(['현재 회차', '증감률 기준', '금액 기준(천원)'])
+  expect(current.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['2026년 11월', '5%', '20,000'])
   expect(screen.getByLabelText('다음 회차부터 — 금액(천원)')).toBeTruthy()
 })
 
@@ -827,39 +827,47 @@ test('변경 이력 기간은 한 줄 그룹으로 시작일 ~ 종료일을 보�
 test('리마인드 칸을 비우면 그 키를 보내지 않아 그 리마인드를 끈다', async () => {
   const server = renderApp('/settings')
 
-  fireEvent.change(await screen.findByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '' } })
+  fireEvent.change(await screen.findByLabelText('정산 마감 전(일)'), { target: { value: '' } })
   fireEvent.click(screen.getByRole('button', { name: '리마인드 저장' }))
 
   expect(await screen.findByText('리마인드를 저장했습니다.')).toBeTruthy()
   expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: 5 })
-  await waitFor(() => expect(screen.getByText(/현재 리마인드: Ping 뒤 5일 · 마감 전 꺼짐/)).toBeTruthy())
+  await waitFor(() => {
+    const schedule = within(screen.getByRole('table', { name: '현재 리마인드 일정' }))
+    expect(schedule.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['2026년 11월', '5일', '꺼짐'])
+  })
 })
 
 test('리마인드 일수는 쉼표로 여러 개를 저장하고 다시 불러와 보인다(CELL-206)', async () => {
   const server = renderApp('/settings')
 
-  fireEvent.change(await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '7, 3' } })
-  fireEvent.change(screen.getByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '5' } })
+  fireEvent.change(await screen.findByLabelText('Ping 이후(일)'), { target: { value: '7, 3' } })
+  fireEvent.change(screen.getByLabelText('정산 마감 전(일)'), { target: { value: '5' } })
   fireEvent.click(screen.getByRole('button', { name: '리마인드 저장' }))
 
   expect(await screen.findByText('리마인드를 저장했습니다.')).toBeTruthy()
   // 여러 개는 목록으로, 하나는 기존처럼 정수로 보낸다.
   expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: [3, 7], remind_before_due_days: 5 })
-  await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3, 7'))
-  expect(await screen.findByText(/현재 리마인드: Ping 뒤 3일·7일 · 마감 5일 전/)).toBeTruthy()
+  await waitFor(() => expect((screen.getByLabelText('Ping 이후(일)') as HTMLInputElement).value).toBe('3, 7'))
+  await waitFor(() => {
+    const schedule = within(screen.getByRole('table', { name: '현재 리마인드 일정' }))
+    expect(schedule.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['2026년 11월', '3일·7일', '5일'])
+  })
 })
 
 test('서버에 목록으로 저장된 리마인드 일수를 입력란과 현재 값에 보인다', async () => {
   const server = renderApp('/settings')
   server.db.policies = server.db.policies.map((p) => ({ ...p, gap_policy_ping_rules: { remind_after_days: [2, 4], remind_before_due_days: [1, 3, 10] } }))
 
-  expect(await screen.findByText(/현재 리마인드: Ping 뒤 2일·4일 · 마감 1일·3일·10일 전/)).toBeTruthy()
-  expect((screen.getByLabelText('정산 마감 며칠 전 리마인드(일)') as HTMLInputElement).value).toBe('1, 3, 10')
+  const schedule = within(await screen.findByRole('table', { name: '현재 리마인드 일정' }))
+  expect(schedule.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(['현재 회차', 'Ping 이후', '정산 마감 전'])
+  expect(schedule.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['2026년 11월', '2일·4일', '1일·3일·10일'])
+  expect((screen.getByLabelText('정산 마감 전(일)') as HTMLInputElement).value).toBe('1, 3, 10')
 })
 
 test('리마인드 일수는 0~60 정수를 중복 없이 7개까지만 저장할 수 있다', async () => {
   renderApp('/settings')
-  const input = await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)')
+  const input = await screen.findByLabelText('Ping 이후(일)')
   const save = screen.getByRole('button', { name: '리마인드 저장' }) as HTMLButtonElement
   const saveEnabled = (value: string) => { fireEvent.change(input, { target: { value } }); return !save.disabled }
 

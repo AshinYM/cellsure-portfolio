@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
 import type { GapPolicy, PingSettings, PolicyView } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle } from '../app/session'
-import { Async, Empty, Field, Page, UnderlineTabs, useAction, useToast } from '../components/ui'
+import { Async, Dialog, Empty, Field, Page, UnderlineTabs, useAction, useToast } from '../components/ui'
 import { formatAmount, formatMonthLong, percentToRatio, ratioToPercent } from '../domain/format'
 import { daysToInput, daysToRule, describeDays, MAX_REMINDER_COUNT, MAX_REMINDER_DAY, parseDays, ruleToDays } from '../domain/reminderDays'
 import { ChangeHistory, RecipientTable } from './SettingsTables'
@@ -15,7 +15,7 @@ const thresholdError = (value: string) => value !== '' && !(THRESHOLD.test(value
 const GAP_RULE_NOTE = '증감률과 금액 중 하나라도 기준을 초과하면 갭으로 봅니다. 한 칸만 적으면 그 기준만 봅니다.'
 /** 증감률은 API에서 비율(0.05)로 오가고 화면에서는 %(5)로 읽고 쓴다. 금액 임계는 천원이다(화면 명세 0.2, AD-09). */
 const shownRate = (ratio: string | null) => (ratio == null ? '미설정' : `${ratioToPercent(ratio)}%`)
-const shownAmount = (amount: string | null) => (amount == null ? '미설정' : `${formatAmount(amount)}천원`)
+const shownAmount = (amount: string | null) => (amount == null ? '미설정' : formatAmount(amount))
 
 const DAYS_HINT = `쉼표로 구분해 ${MAX_REMINDER_COUNT}개까지, 0~${MAX_REMINDER_DAY}일. 일수마다 한 번씩 보냅니다.`
 
@@ -29,6 +29,32 @@ type SettingsEditor = { cycleId: string; reload: () => void; saving: boolean; ru
 
 const policyRateInput = (policy: GapPolicy | null) => policy?.gap_policy_rate_threshold == null ? '' : ratioToPercent(policy.gap_policy_rate_threshold)
 const policyAmountInput = (policy: GapPolicy | null) => policy?.gap_policy_amount_threshold ?? ''
+
+function CurrentSettings({ title, month, values }: {
+  title: string; month: string; values: { label: string; value: string }[]
+}) {
+  return (
+    <div className="table-wrap settings-current">
+      <table className="data">
+        <caption>{title}</caption>
+        <tbody>
+          <tr><th scope="row">현재 회차</th><td>{formatMonthLong(month)}</td></tr>
+          {values.map(({ label, value }) => <tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function SettingsHelp({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" className="btn" aria-label={title} aria-haspopup="dialog" onClick={() => setOpen(true)}>입력 안내</button>
+      {open && <Dialog title={title} cancelLabel="닫기" onClose={() => setOpen(false)}>{children}</Dialog>}
+    </>
+  )
+}
 
 /** 갭 기준. 바꾸면 다음 회차부터 적용하고, 현재 회차 기준은 읽기 전용이다(P M2-6). 기준값은 비워서 시작한다. */
 function GapPolicyForm({ view, editor }: { view: PolicyView; editor: SettingsEditor }) {
@@ -58,25 +84,21 @@ function GapPolicyForm({ view, editor }: { view: PolicyView; editor: SettingsEdi
   return (
     <form onSubmit={submit} noValidate>
       <fieldset className="settings-editor" disabled={editor.saving}>
-        <dl className="settings-current">
-          <dt>현재 회차</dt>
-          <dd className="policy-current">
-            <span>{formatMonthLong(view.current_cycle.collection_cycle_collection_month)}</span>
-            <span className="muted" aria-hidden="true">·</span>
-            <span>증감률 {shownRate(view.current_policy.gap_policy_rate_threshold)} · 금액 {shownAmount(view.current_policy.gap_policy_amount_threshold)}</span>
-            <span className="muted">(읽기 전용)</span>
-          </dd>
-        </dl>
+        <CurrentSettings title="현재 갭 기준" month={view.current_cycle.collection_cycle_collection_month} values={[
+          { label: '증감률 기준', value: shownRate(view.current_policy.gap_policy_rate_threshold) },
+          { label: '금액 기준(천원)', value: shownAmount(view.current_policy.gap_policy_amount_threshold) },
+        ]} />
         <h3 className="settings-subheading">다음 회차 기준</h3>
         <div className="settings-fields">
-          <Field label="다음 회차부터 — 증감률(%)" error={thresholdError(rate)}>
-            {(props) => <input {...props} className="input-compact" type="text" inputMode="decimal" aria-label="다음 회차부터 — 증감률(%)" placeholder={ratePlaceholder} value={rate} onChange={(event) => setDraftRate(event.target.value === initialRate ? undefined : event.target.value)} />}
+          <Field label="증감률(%)" error={thresholdError(rate)}>
+            {(props) => <input {...props} type="text" inputMode="decimal" aria-label="다음 회차부터 — 증감률(%)"
+              placeholder={ratePlaceholder} value={rate} onChange={(event) => setDraftRate(event.target.value === initialRate ? undefined : event.target.value)} />}
           </Field>
-          <Field label="다음 회차부터 — 금액(천원)" error={thresholdError(amount)}>
-            {(props) => <input {...props} className="input-compact" type="text" inputMode="decimal" aria-label="다음 회차부터 — 금액(천원)" placeholder={amountPlaceholder} value={amount} onChange={(event) => setDraftAmount(event.target.value === initialAmount ? undefined : event.target.value)} />}
+          <Field label="금액(천원)" error={thresholdError(amount)}>
+            {(props) => <input {...props} type="text" inputMode="decimal" aria-label="다음 회차부터 — 금액(천원)"
+              placeholder={amountPlaceholder} value={amount} onChange={(event) => setDraftAmount(event.target.value === initialAmount ? undefined : event.target.value)} />}
           </Field>
         </div>
-        <p className="settings-note">{GAP_RULE_NOTE}</p>
         <div className="settings-actions">
           <button type="submit" className={dirty && !invalid ? 'btn primary' : 'btn'} disabled={editor.saving || invalid || !dirty}>갭 기준 저장</button>
         </div>
@@ -105,7 +127,7 @@ const silentMessage = (view: SettingsView, count: number) => view === 'recipient
   ? `수신자 없음으로 표시된 조직 ${count}곳은 아무도 소명 요청 알림(Ping)을 받지 못합니다. 조직마다 한 명 이상 체크해야 저장할 수 있습니다.`
   : `수신자가 없는 조직이 ${count}곳 있어 저장할 수 없습니다. 조직별 수신자 탭에서 조직마다 한 명 이상 체크하세요.`
 
-function PingForm({ settings, policy, view, editor }: { settings: PingSettings; policy: GapPolicy; view: SettingsView; editor: SettingsEditor }) {
+function PingForm({ settings, policy, month, view, editor }: { settings: PingSettings; policy: GapPolicy; month: string; view: SettingsView; editor: SettingsEditor }) {
   const { afterDays, beforeDays } = pingReminderDays(policy)
   const initialAfter = daysToInput(afterDays)
   const initialBefore = daysToInput(beforeDays)
@@ -162,13 +184,20 @@ function PingForm({ settings, policy, view, editor }: { settings: PingSettings; 
 
   return (
     <section className="panel settings-section" aria-labelledby="settings-ping-title" hidden={view === 'history'}>
-      <h2 id="settings-ping-title">{recipientsView ? '조직별 수신자' : '리마인드 일정'}</h2>
+      <div className="settings-section-head">
+        <h2 id="settings-ping-title">{recipientsView ? '조직별 수신자' : '리마인드 일정'}</h2>
+        {view === 'rules' && <SettingsHelp title="리마인드 일정 입력 안내">
+          <p>Ping 이후 소명이 없을 때와 정산 마감 전에 알림을 보냅니다.</p>
+          <p>{DAYS_HINT} 칸을 비우면 해당 리마인드가 꺼집니다.</p>
+          <p>저장 후 1시간 안에 열린 회차에 적용됩니다.</p>
+        </SettingsHelp>}
+      </div>
       <form onSubmit={submit} noValidate>
         <fieldset className="settings-editor" disabled={editor.saving}>
           {recipientsView ? (
             <RecipientTable cycleId={editor.cycleId} memberships={settings.memberships} receive={receive} onChange={setReceive} />
           ) : (
-            <ReminderFields afterDays={afterDays} beforeDays={beforeDays} after={after} before={before} onAfter={setAfter} onBefore={setBefore} />
+            <ReminderFields month={month} afterDays={afterDays} beforeDays={beforeDays} after={after} before={before} onAfter={setAfter} onBefore={setBefore} />
           )}
           {silent > 0 && <p className="form-error" role="alert">{silentMessage(view, silent)}</p>}
           <div className={recipientsView ? 'settings-actions settings-recipient-actions' : 'settings-actions'}>
@@ -183,25 +212,28 @@ function PingForm({ settings, policy, view, editor }: { settings: PingSettings; 
   )
 }
 
-function ReminderFields({ afterDays, beforeDays, after, before, onAfter, onBefore }: {
-  afterDays: number[]; beforeDays: number[]; after: string; before: string
+function ReminderFields({ month, afterDays, beforeDays, after, before, onAfter, onBefore }: {
+  month: string; afterDays: number[]; beforeDays: number[]; after: string; before: string
   onAfter: (value: string) => void; onBefore: (value: string) => void
 }) {
   const fields = [
-    { label: 'Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)', value: after, onChange: onAfter, placeholder: '예: 3, 7' },
-    { label: '정산 마감 며칠 전 리마인드(일)', value: before, onChange: onBefore, placeholder: '예: 7, 3' },
+    { label: 'Ping 이후(일)', value: after, onChange: onAfter },
+    { label: '정산 마감 전(일)', value: before, onChange: onBefore },
   ]
   return (
     <>
-      <p className="settings-current">
-        현재 리마인드: {afterDays.length === 0 ? 'Ping 뒤 꺼짐' : `Ping 뒤 ${describeDays(afterDays)}`} · {beforeDays.length === 0 ? '마감 전 꺼짐' : `마감 ${describeDays(beforeDays)} 전`}. 저장하면 1시간 안에 열린 회차에 적용됩니다. 칸을 비우면 그 리마인드를 끕니다.
-      </p>
+      <CurrentSettings title="현재 리마인드 일정" month={month} values={[
+        { label: 'Ping 이후', value: afterDays.length ? describeDays(afterDays) : '꺼짐' },
+        { label: '정산 마감 전', value: beforeDays.length ? describeDays(beforeDays) : '꺼짐' },
+      ]} />
+      <h3 className="settings-subheading">리마인드 일수 변경</h3>
       <div className="settings-fields">
-        {fields.map(({ label, value, onChange, placeholder }) => {
+        {fields.map(({ label, value, onChange }) => {
           const parsed = parseDays(value)
           return (
-            <Field key={label} label={label} hint={DAYS_HINT} error={'error' in parsed ? parsed.error : null}>
-              {(props) => <input {...props} className="input-compact" type="text" inputMode="numeric" aria-label={label} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />}
+            <Field key={label} label={label} error={'error' in parsed ? parsed.error : null}>
+              {(props) => <input {...props} type="text" inputMode="numeric"
+                placeholder="예: 3, 7" value={value} onChange={(event) => onChange(event.target.value)} />}
             </Field>
           )
         })}
@@ -238,12 +270,15 @@ function CycleSettings({ cycleId }: { cycleId: string }) {
           const days = pingReminderDays(pingPolicy)
           const pingKey = JSON.stringify([days, ping.memberships.map((m) => [m.organization_member_id, m.organization_member_row_version])])
           return (
-            <div className="settings-stack">
+            <div className={view === 'rules' ? 'settings-stack settings-rules' : 'settings-stack'}>
               <section className="panel settings-section" aria-labelledby="settings-gap-title" hidden={view !== 'rules'}>
-                <h2 id="settings-gap-title">갭 기준</h2>
+                <div className="settings-section-head">
+                  <h2 id="settings-gap-title">갭 기준</h2>
+                  <SettingsHelp title="갭 기준 입력 안내"><p>{GAP_RULE_NOTE}</p></SettingsHelp>
+                </div>
                 <GapPolicyForm view={policy} editor={editor} />
               </section>
-              <PingForm key={pingKey} settings={ping} policy={pingPolicy} view={view} editor={editor} />
+              <PingForm key={pingKey} settings={ping} policy={pingPolicy} month={policy.current_cycle.collection_cycle_collection_month} view={view} editor={editor} />
               {view === 'history' && <ChangeHistory events={ping.audit_events} />}
             </div>
           )

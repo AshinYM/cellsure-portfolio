@@ -1,17 +1,53 @@
 /* 전사 설정(UI-15) */
 .settings-stack { display: grid; gap: var(--spacing-4); }
-.settings-section { min-width: 0; }
+.settings-rules {
+  --settings-label-width: 42%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: stretch;
+  max-inline-size: 64rem;
+}
+.settings-section { min-width: 0; container: settings-form / inline-size; }
 .settings-section[hidden] { display: none; }
-.settings-section > h2 { margin: 0 0 var(--spacing-4); }
-.settings-subheading { margin: var(--spacing-3) 0 var(--spacing-2); font-size: var(--cellsure-font-size-base); }
+.settings-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--spacing-2); margin-bottom: var(--spacing-4); }
+.settings-section-head h2 { margin: 0; font-size: var(--cellsure-font-size-2xl); font-weight: var(--font-weight-bold); }
+.settings-subheading { margin: var(--spacing-4) 0 var(--spacing-2); font-size: var(--cellsure-font-size-lg); }
 .settings-editor { min-width: 0; margin: 0; padding: 0; border: 0; }
-.settings-current { margin: 0 0 var(--spacing-3); padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-neutral); }
-.settings-current dt { margin-bottom: var(--spacing-1); color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
-.settings-current dd { margin: 0; }
-.settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--spacing-1) var(--spacing-4); }
-.settings-fields .input-compact { width: 100%; }
-.settings-fields { align-items: start; }
-.settings-note { margin: var(--spacing-2) 0 0; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.settings-current table { table-layout: fixed; }
+.settings-current caption {
+  padding: var(--spacing-2) var(--spacing-3);
+  border-block-end: var(--border-width) solid var(--color-border);
+  color: var(--color-text-accent);
+  font-weight: var(--font-weight-semibold);
+  text-align: start;
+}
+.settings-current .data :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+.settings-current .data th[scope='row'] {
+  inline-size: var(--settings-label-width);
+  background: var(--color-accent-muted);
+  color: var(--cellsure-color-on-accent-muted);
+}
+.settings-current .data tbody tr > td {
+  border-inline-start: var(--border-width) solid var(--color-border);
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.settings-fields { display: grid; gap: var(--spacing-2); }
+.settings-fields .field {
+  grid-template-columns: minmax(0, var(--settings-label-width)) minmax(0, 1fr);
+  align-items: center;
+  margin: 0;
+  gap: var(--spacing-1) 0;
+}
+.settings-fields label { padding-inline: var(--spacing-3); }
+.settings-fields input { width: 100%; min-width: 0; max-inline-size: 14rem; }
+.settings-fields .error { grid-column: 2; }
+@container settings-form (max-width: 360px) {
+  .settings-fields .field { grid-template-columns: minmax(0, 1fr); }
+  .settings-fields label { padding-inline: 0; }
+  .settings-fields input { max-inline-size: none; }
+  .settings-fields .error { grid-column: 1; }
+}
 .settings-actions, .settings-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spacing-2); margin-top: var(--spacing-3); }
 .settings-actions > [role='status'] { font-size: var(--cellsure-font-size-sm); }
 .settings-recipient-actions { position: sticky; bottom: 0; z-index: 2; padding-block: var(--spacing-2); background: var(--color-background-card); }
