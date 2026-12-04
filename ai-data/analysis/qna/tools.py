@@ -43,6 +43,7 @@ from qna.tier2_tools import (
 )
 from qna.tool_common import (
     RPrimeBuilder,
+    ReasonSearcher,
     _ToolBundle,
     _ACCOUNT_CODES_MSG,
     _SHEET_TYPE_MSG,
@@ -62,6 +63,7 @@ from qna.tool_common import (
     _parse_sheet_type,
     _parse_year_month,
     _positive_int_msg,
+    _resolve_default_version_status,
     _resolve_version_rows,
     _row_status,
     _unknown_account_error,
@@ -72,6 +74,38 @@ if TYPE_CHECKING:
     from vector_store import ReasonVectorStore
 
 _HUNDRED = Decimal("100")
+
+
+def _resolve_tier1_authorized_rows(
+    bundle: _ToolBundle,
+    req_version: str | None,
+    ctx: QnARequestContext,
+    org_ids: tuple[str, ...],
+    has_match: Any,
+) -> tuple[str, tuple[MonthlyPnl, ...], list[MonthlyPnl]]:
+    """Tier-1 버전 조회. 미승인 검증(include_unapproved=True)에서 version_id를 생략했고 승인본에 대상이 없으면
+    권한 필터를 유지한 채 등록된 UNAPPROVED 버전(예: -pending)으로 폴백한다."""
+    version_id, raw_rows, default_status = _resolve_version_rows(bundle, req_version, ctx)
+    permitted = filter_authorized_pnl(
+        raw_rows, ctx, org_ids=org_ids,
+        approval_status_by_row=bundle.pnl_approval_statuses, default_approval_status=default_status,
+    )
+    if has_match(permitted) or req_version is not None or not ctx.include_unapproved or bundle.version_pnl_map is None:
+        return version_id, raw_rows, permitted
+
+    for cand_vid, cand_rows in bundle.version_pnl_map.items():
+        if cand_vid == version_id:
+            continue
+        cand_status = _resolve_default_version_status(bundle, cand_vid, ctx)
+        if cand_status is not ApprovalStatus.UNAPPROVED:
+            continue
+        cand_permitted = filter_authorized_pnl(
+            cand_rows, ctx, org_ids=org_ids,
+            approval_status_by_row=bundle.pnl_approval_statuses, default_approval_status=cand_status,
+        )
+        if has_match(cand_permitted):
+            return cand_vid, cand_rows, cand_permitted
+    return version_id, raw_rows, permitted
 
 
 # =====================================================================
@@ -100,10 +134,16 @@ def _handle_get_pnl_version_data(
     if arg_err is not None:
         return arg_err
 
-    version_id, raw_rows, default_status = _resolve_version_rows(bundle, req_version, ctx)
-    permitted = filter_authorized_pnl(
-        raw_rows, ctx, org_ids=decision.org_ids,
-        approval_status_by_row=bundle.pnl_approval_statuses, default_approval_status=default_status,
+    def _match_pnl(rows: Sequence[MonthlyPnl]) -> bool:
+        return any(
+            r.year_month == year_month
+            and (account_codes is None or r.account_code in account_codes)
+            and (sheet_type is None or r.sheet_type is sheet_type)
+            for r in rows
+        )
+
+    version_id, _, permitted = _resolve_tier1_authorized_rows(
+        bundle, req_version, ctx, decision.org_ids, _match_pnl,
     )
     matched = sorted(
         (
@@ -177,10 +217,9 @@ def _handle_calc_top_n_variance(
     if arg_err is not None:
         return arg_err
 
-    version_id, raw_rows, default_status = _resolve_version_rows(bundle, req_version, ctx)
-    permitted = filter_authorized_pnl(
-        raw_rows, ctx, org_ids=decision.org_ids,
-        approval_status_by_row=bundle.pnl_approval_statuses, default_approval_status=default_status,
+    version_id, raw_rows, permitted = _resolve_tier1_authorized_rows(
+        bundle, req_version, ctx, decision.org_ids,
+        lambda rows: bool(top_n_gaps(rows, year_month, top_n, sheet_type=sheet_type)),
     )
     ranked = top_n_gaps(permitted, year_month, top_n, sheet_type=sheet_type)
     if not ranked:
@@ -304,10 +343,9 @@ def _handle_analyze_trend_and_baseline(
     if arg_err is not None:
         return arg_err
 
-    version_id, raw_rows, default_status = _resolve_version_rows(bundle, req_version, ctx)
-    permitted = filter_authorized_pnl(
-        raw_rows, ctx, org_ids=decision.org_ids,
-        approval_status_by_row=bundle.pnl_approval_statuses, default_approval_status=default_status,
+    version_id, _, permitted = _resolve_tier1_authorized_rows(
+        bundle, req_version, ctx, decision.org_ids,
+        lambda rows: any(r.year_month == year_month and (account_codes is None or r.account_code in account_codes) for r in rows),
     )
     scoped = [r for r in permitted if account_codes is None or r.account_code in account_codes]
     window_set = frozenset(shift_month(year_month, -i) for i in range(window_months))
@@ -425,6 +463,7 @@ def build_qna_tools(
     pnl_approval_statuses: Mapping[tuple[str, str, str], ApprovalStatus] | None = None,
     version_pnl_map: Mapping[str, Sequence[MonthlyPnl]] | None = None,
     version_approval_statuses: Mapping[str, ApprovalStatus] | None = None,
+    reason_searcher: ReasonSearcher | None = None,
 ) -> dict[str, ToolHandler]:
     """요청 단위 격리 ID 발급기를 포함한 QnA 5종 도구 핸들러 사전을 생성한다.
 
@@ -450,6 +489,7 @@ def build_qna_tools(
         version_pnl_map=v_map,
         version_approval_statuses=dict(version_approval_statuses or {}),
         account_names=account_names,
+        reason_searcher=reason_searcher,
     )
     return {
         "get_pnl_version_data": lambda args, ctx: _handle_get_pnl_version_data(bundle, args, ctx),
@@ -461,6 +501,7 @@ def build_qna_tools(
 
 
 __all__ = [
+    "ReasonSearcher",
     "RPrimeBuilder",
     "build_qna_tools",
     "mask_evidence_sentence",
