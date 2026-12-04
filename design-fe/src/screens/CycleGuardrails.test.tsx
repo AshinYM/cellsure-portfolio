@@ -153,3 +153,13 @@ test('제출 현황은 열린 회차가 둘이면 회차를 골라 볼 수 있�
   expect(await screen.findByText('2026년 12월 회차')).toBeTruthy()
   expect(screen.getByTestId('location').textContent).toBe('/submissions?cycle=cycle-2026-12')
 })
+
+test('회차 마감 버튼은 상단 받은 알림 옆에 있고 비활성 안내 문구는 없다', async () => {
+  renderApp('/submissions')
+  await screen.findByRole('rowheader', { name: 'ORG-D' })
+
+  const toolbar = document.querySelector('.page-toolbar .actions') as HTMLElement
+  const buttons = within(toolbar).getAllByRole('button').map((button) => button.textContent?.replace(/\d+$/, '').trim())
+  expect(buttons.slice(0, 2)).toEqual(['받은 알림', '회차 마감'])
+  expect(screen.queryByText(/모든 제출 대상이 승인되고/)).toBeNull()
+})

@@ -309,6 +309,9 @@ export function Submissions() {
       actions={(
         <>
           <InboxButton isOpen={inbox.isOpen} onOpen={inbox.open} />
+          {isPlanning && cycle?.collection_cycle_status === CYCLE_STATUS.OPEN && state.data && state.data.length > 0 && (
+            <CycleClosing cycle={cycle} rows={state.data} onClosed={() => { state.reload(); session.reload() }} />
+          )}
           {open.length > 0 && cycle && (
             <label className="submission-cycle-pick">
               <span>조회 회차</span>
@@ -337,7 +340,6 @@ export function Submissions() {
               {rows.some((row) => row.comparisonUnavailable) && (
                 <Banner tone="info">일부 제출의 갭 비교 상태를 확인하지 못했습니다. 새로 고쳐 다시 확인해 주세요.</Banner>
               )}
-              {isPlanning && cycle.collection_cycle_status === CYCLE_STATUS.OPEN && <CycleClosing cycle={cycle} rows={rows} onClosed={() => { state.reload(); session.reload() }} />}
               <Filters rows={rows} filter={filter} onChange={setFilter} isPlanning={isPlanning} />
               {filter.status === MINE && !rows.some((row) => needsMe(row, isPlanning)) ? (
                 <Guide
@@ -406,9 +408,9 @@ function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; on
       } finally { pending.current = false }
     })
   }
-  return <div className="row-actions" id="cycle-closing">
-    <button type="button" className="btn" disabled={!ready} onClick={() => { action.clear(); setReason(''); setOpen(true) }}>회차 마감</button>
-    {!ready && <span className="hint">모든 제출 대상이 승인되고 앞선 회차가 마감되면 이 회차를 마감할 수 있습니다.</span>}
+  // 상단 받은 알림 옆에 둔다. 조건을 채우지 못하면 버튼만 비활성으로 둔다(12/4 요청)
+  return <>
+    <button type="button" className="btn" id="cycle-closing" disabled={!ready} onClick={() => { action.clear(); setReason(''); setOpen(true) }}>회차 마감</button>
     {open && <Dialog title="회차를 마감할까요?" onClose={close} closeDisabled={action.busy} actions={
       <button type="button" className="btn primary" disabled={action.busy || !ready || !reason.trim() || reason.length > 500 || !!action.error} onClick={confirm}>{action.busy ? '마감하는 중…' : '마감 확정'}</button>
     }>
@@ -416,7 +418,7 @@ function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; on
       <label>마감 사유<textarea value={reason} maxLength={500} disabled={action.busy} onChange={(event) => setReason(event.target.value)} /></label>
       {action.error && <><p className="form-error" role="alert">{action.error}</p><button type="button" className="btn" onClick={onClosed}>최신 현황 확인</button></>}
     </Dialog>}
-  </div>
+  </>
 }
 
 function SubmissionTable({ rows, isPlanning, onPing }: { rows: Row[]; isPlanning: boolean; onPing: (row: Row) => void }) {
