@@ -373,3 +373,11 @@ test('원장 조회가 비면 별도 합성 보기를 열기 전까지 예시 �
   expect(screen.queryByText('합성 예시')).toBeNull()
   expect(screen.queryByRole('button', { name: '구매실 · 원재료비' })).toBeNull()
 })
+
+test('차년도 계획 상세 그래프는 넓은 화면에서 높이 420px을 넘지 않아 viewBox가 1.3배 넘게 늘어나지 않는다', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(`${import.meta.dirname}/insights/annual.css`, 'utf8')
+  const plot = /\.annual-plot\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  expect(plot).toMatch(/max-height:\s*420px/)
+  expect(plot).toMatch(/min-width:\s*640px/)
+})
