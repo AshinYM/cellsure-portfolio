@@ -140,7 +140,7 @@ public class SearchDocumentService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST,
                     "account_keys가 비어 있습니다. 계정을 거르지 않으려면 필드를 빼 주세요.");
         }
-        List<String> trimmed = keys.stream().map(k -> k == null ? "" : k.trim()).toList();
+        List<String> trimmed = keys.stream().map(k -> k == null ? "" : k.strip()).toList();
         if (trimmed.stream().anyMatch(String::isEmpty)) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "account_keys에 빈 값이 있습니다.");
         }

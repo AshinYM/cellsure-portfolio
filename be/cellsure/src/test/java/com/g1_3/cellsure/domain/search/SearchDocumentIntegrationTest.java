@@ -205,6 +205,7 @@ class SearchDocumentIntegrationTest {
         assertInvalid(filtered(null, null, List.of()));                    // 빈 계정 배열
         assertInvalid(filtered(null, null, Arrays.asList("A", null)));     // null 원소
         assertInvalid(filtered(null, null, List.of("A", "  ")));           // 공백뿐인 키
+        assertInvalid(filtered(null, null, List.of("A", "\u3000")));       // 전각 공백뿐인 키(isBlank와 같은 기준)
     }
 
     @Test
@@ -217,6 +218,7 @@ class SearchDocumentIntegrationTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
         assertThat(SearchDocumentService.accountFilter(null)).isNull();
         assertThat(SearchDocumentService.accountFilter(List.of(" 4100 ", "4100", "5200"))).containsExactly("4100", "5200");
+        assertThat(SearchDocumentService.accountFilter(List.of("\u30004100\u3000"))).containsExactly("4100");   // 전각 공백도 자른다
     }
 
     @Test
@@ -266,6 +268,28 @@ class SearchDocumentIntegrationTest {
                 .containsExactly(current, baselineOnly);
         assertThat(ids(mineFound(service.similar(planner, filtered(null, null, null)))))
                 .containsExactlyInAnyOrder(other, unlinked, current, baselineOnly);
+    }
+
+    @Test
+    void 조직과_계정_필터를_함께_주면_둘_다_맞는_소명만_돌려준다() {
+        assumeTrue(enableVector(), "pgvector가 없는 DB에서는 건너뛴다");
+        long orgA = organizationOf(ledger);
+        long ledgerB = newLedger("IT-SEARCH-B", "검색B");
+        long orgB = organizationOf(ledgerB);
+        long aWith4100 = indexed(reason(september, ledger, true, "A조직 4100 소명"), 0);
+        long aWith5200 = indexed(reason(september, ledger, true, "A조직 5200 소명"), 0);   // 조직은 맞고 계정이 다름
+        long bWith4100 = indexed(reason(october, ledgerB, true, "B조직 4100 소명"), 0);    // 계정은 맞고 조직이 다름
+        linkAccount(aWith4100, "4100", "4100");
+        linkAccount(aWith5200, "5200", "5200");
+        linkAccount(bWith4100, "4100", "4100");
+
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, List.of(orgA), List.of("4100"), 1)))))
+                .containsExactly(aWith4100);
+        assertThat(ids(mineFound(service.similar(planner, filtered(orgB, null, List.of("4100"), 1)))))
+                .containsExactly(bWith4100);
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, List.of(orgA, orgB), List.of("4100")))))).
+                containsExactly(aWith4100, bWith4100);
+        assertThat(ids(mineFound(service.similar(planner, filtered(null, List.of(orgB), List.of("5200")))))).isEmpty();
     }
 
     @Test
