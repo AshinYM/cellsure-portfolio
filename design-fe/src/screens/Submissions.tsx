@@ -116,14 +116,17 @@ function matches(row: Row, filter: Filter, isPlanning: boolean): boolean {
 
 type FilterProps = { rows: Row[]; filter: Filter; onChange: (next: Filter) => void; isPlanning: boolean }
 
-/** 상태별 건수가 붙은 구분 단추. 지금 상황의 요약이면서 필터다. "내 차례"가 맨 앞에 온다. */
 function StatusTabs({ rows, filter, onChange, isPlanning }: FilterProps) {
-  const mine = rows.filter((row) => needsMe(row, isPlanning)).length
-  const tabs = [
-    { key: MINE, text: '내 차례', count: mine },
-    { key: '', text: '전체', count: rows.length },
-    ...STATUS_TABS.map(({ key, text }) => ({ key, text, count: rows.filter((row) => statusView(row).key === key).length })).filter((tab) => tab.count > 0),
-  ]
+  const mine = { key: MINE, text: isPlanning ? '검토' : '내 차례', count: rows.filter((row) => needsMe(row, isPlanning)).length }
+  const all = { key: '', text: '전체', count: rows.length }
+  const statusTab = (key: string, text: string) => ({ key, text, count: rows.filter((row) => statusView(row).key === key).length })
+  const statuses = STATUS_TABS
+    .filter(({ key }) => !isPlanning || ![QUEUE_FILTER, '반려', '미제출'].includes(key))
+    .map(({ key, text }) => statusTab(key, text))
+    .filter(({ key, count }) => count > 0 || key === filter.status)
+  const tabs = isPlanning
+    ? [all, mine, statusTab('반려', '반려'), statusTab('미제출', '미제출'), ...statuses]
+    : [mine, all, ...statuses]
   return (
     <div className="seg" role="group" aria-label="상태로 좁히기">
       {tabs.map((tab) => (
@@ -248,7 +251,10 @@ export function Submissions() {
   const { isPlanning } = session
   const [params] = useSearchParams()
   // 업무 홈·받은 알림에서 "미제출"이나 "소명 필요(reason)"처럼 좁힌 채로 들어올 수 있다.
-  const [filter, setFilter] = useState(() => ({ ...NO_FILTER, status: params.get('status') ?? '', organizationId: params.get('org') ?? '' }))
+  const [requestedFilter, setFilter] = useState(() => ({ ...NO_FILTER, status: params.get('status') ?? '', organizationId: params.get('org') ?? '' }))
+  const filter = isPlanning && requestedFilter.status === QUEUE_FILTER
+    ? { ...requestedFilter, status: MINE }
+    : requestedFilter
   const [pingTarget, setPingTarget] = useState<Row | null>(null)
   const ping = useAction()
   const notify = useToast()

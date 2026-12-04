@@ -1195,27 +1195,32 @@ test('공통 상단 바는 경로와 회차 배지를 숨기고 전사 집계 �
   expect(screen.getByRole('heading', { level: 1, name: '전사 집계' }).closest('.page-head')!.textContent).toBe('전사 집계')
 })
 
-test('제출 현황은 누구 차례인지 적고, 내 차례만 골라 볼 수 있다', async () => {
+test('경영기획 제출 현황의 검토와 반려 필터는 상태가 바뀌어도 유지된다', async () => {
   const server = installMockServer()
   addReviewEvent(server.db, { versionId: versionId(server, 'led-a', 3), action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: 'u-a1', at: '2026-11-08T12:00:00+09:00' })
+  const rejected = server.db.versions.findLast((version) => version.ledger_id === 'led-b')!
+  addReviewEvent(server.db, { versionId: rejected.document_version_id, action: REVIEW_ACTION.APPROVE, toStatus: WORKFLOW.APPROVED, actorId: 'u-p1', at: '2026-11-08T12:01:00+09:00' })
   server.db.targets = [...server.db.targets].reverse()
   renderApp('/submissions', 'u-p1', server)
 
   const filters = await screen.findByRole('group', { name: '상태로 좁히기' })
-  expect(within(filters).getByRole('button', { name: '내 차례 1' })).toBeTruthy()
-  for (const name of ['검토 가능 1', '반려 1', '승인 1', '미제출 1']) {
-    expect(within(filters).getByRole('button', { name })).toBeTruthy()
-  }
+  expect(within(filters).getAllByRole('button').slice(0, 4).map((button) => button.textContent))
+    .toEqual(['전체 4', '검토 1', '반려 0', '미제출 1'])
+  expect(within(filters).queryByRole('button', { name: /내 차례|검토 가능/ })).toBeNull()
   expect(screen.queryByRole('group', { name: '소명 연결' })).toBeNull()
   expect(within(rowOf('ORG-A')).getByText('검토 요청됨 · 경영기획 차례')).toBeTruthy()
   expect(screen.getAllByRole('rowheader')[0].textContent).toBe('ORG-A')
   // 표 안의 내 차례 단추는 옅은 채움이다. 진한 채움은 화면의 주 동작 하나에만 쓴다.
   expect(within(rowOf('ORG-A')).getByRole('link', { name: '검토하기' }).className).toContain('tonal')
-  // ORG-B v2는 기준 초과 갭이 있는 최신 반려본이라 소명 보완 재요청도 할 수 있다(UI-09 "반려 · 조직 차례").
-  expect(within(rowOf('ORG-B')).getByText('반려 · 조직 차례')).toBeTruthy()
-
-  fireEvent.click(screen.getByRole('button', { name: '내 차례 1' }))
+  fireEvent.click(screen.getByRole('button', { name: '검토 1' }))
   expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])
+
+  addReviewEvent(server.db, { versionId: versionId(server, 'led-a', 3), action: REVIEW_ACTION.REJECT, toStatus: WORKFLOW.REJECTED, actorId: 'u-p1', at: '2026-11-08T13:00:00+09:00', comment: '시험 반려' })
+  fireEvent.click(screen.getByRole('button', { name: '제출 현황 새로 고침' }))
+  expect(await screen.findByRole('button', { name: '검토 0', pressed: true })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '반려 1' }))
+  expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])
+  expect(within(rowOf('ORG-A')).getByText('반려 · 조직 차례')).toBeTruthy()
 })
 
 test('화면 찾기를 제거하고 상단의 사용 안내 단추에서 모달을 다시 연다', async () => {
