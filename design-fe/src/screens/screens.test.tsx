@@ -603,13 +603,39 @@ test('현재 상태를 시나리오로 저장하고, 같은 이름은 거절한�
   await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
   expect(screen.getByText(/금액 단위는 천원입니다/)).toBeTruthy()
 
-  fireEvent.change(screen.getByLabelText('시나리오 이름'), { target: { value: 'S3 지금' } })
-  fireEvent.click(screen.getByRole('button', { name: '현재 상태 저장' }))
+  const open = () => fireEvent.click(screen.getByRole('button', { name: '시나리오 저장' }))
+  open()
+  const dialog = within(screen.getByRole('dialog', { name: '시나리오 저장' }))
+  expect(dialog.getByText('2026년 11월 회차')).toBeTruthy()
+  const save = dialog.getByRole<HTMLButtonElement>('button', { name: '현재 상태 저장' })
+  expect(save.disabled).toBe(true)
+  fireEvent.change(dialog.getByRole('textbox', { name: '시나리오 이름' }), { target: { value: ' S3 지금 ' } })
+  fireEvent.click(save)
   expect(await screen.findByRole('rowheader', { name: 'S3 지금' })).toBeTruthy()
+  expect(await screen.findByRole('table', { name: 'S3 지금 조직별 금액' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'S3 지금 비교에 넣기' }).checked).toBe(true)
+  expect(screen.queryByRole('dialog')).toBeNull()
 
-  fireEvent.change(screen.getByLabelText('시나리오 이름'), { target: { value: 'S3 지금' } })
-  fireEvent.click(screen.getByRole('button', { name: '현재 상태 저장' }))
+  open()
+  const again = within(screen.getByRole('dialog', { name: '시나리오 저장' }))
+  fireEvent.change(again.getByRole('textbox', { name: '시나리오 이름' }), { target: { value: 'S3 지금' } })
+  fireEvent.click(again.getByRole('button', { name: '현재 상태 저장' }))
   expect(await screen.findByText('같은 이름이 있습니다.')).toBeTruthy()
+  expect(again.getByRole<HTMLInputElement>('textbox', { name: '시나리오 이름' }).value).toBe('S3 지금')
+})
+
+test('전사 집계에서 모달로 저장하면 새 시나리오의 금액을 바로 보여준다', async () => {
+  renderApp('/aggregates')
+  const open = await screen.findByRole('button', { name: '이 집계를 시나리오로 저장' })
+  fireEvent.click(open)
+  const dialog = within(screen.getByRole('dialog', { name: '시나리오 저장' }))
+  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' })).toBeTruthy()
+  fireEvent.change(dialog.getByRole('textbox', { name: '시나리오 이름' }), { target: { value: '11월 마감 전' } })
+  fireEvent.click(dialog.getByRole('button', { name: '현재 상태 저장' }))
+
+  const list = await screen.findByRole('region', { name: '저장된 시나리오' })
+  expect(within(list).getByRole<HTMLInputElement>('checkbox', { name: '11월 마감 전 비교에 넣기' }).checked).toBe(true)
+  expect(await screen.findByRole('table', { name: '11월 마감 전 조직별 금액' })).toBeTruthy()
 })
 
 test('갭 분석은 조직 안에서 같은 칸의 두 비교를 한 줄로 묶고 가장 큰 칸을 먼저 펼쳐 둔다', async () => {
@@ -668,7 +694,7 @@ test('갭 분석은 비교 종류로 좁히고, 미정 조회용 비교 드롭�
 })
 
 test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 함께 적는다', async () => {
-  renderApp('/gap-analysis')
+  renderApp('/gap-analysis?view=reasons')
 
   const reasons = await screen.findByRole('table', { name: '사유 모아 보기' })
   const row = within(reasons).getByText('수수료율 변경(예시)').closest('tr')!
