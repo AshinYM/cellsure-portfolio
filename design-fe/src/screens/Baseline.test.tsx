@@ -84,7 +84,7 @@ test('원본 엑셀 내려받기를 기준 선택/격자 영역에 두고 선택
 
   const outlookCard = screen.getByRole('group', { name: '연간 전망(실적+추정)' })
   expect(outlookCard.getAttribute('data-tone')).toBeNull()
-  expect(screen.getByRole('button', { name: '기준 버전 설명 보기' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '기준 버전 설명 보기' })).toBeNull()
 
   // 선택 전 상태 표시줄에 '준비' 문구가 없다.
   const statusBar = screen.getByRole('status', { name: '상태 표시줄' })

@@ -4,7 +4,7 @@ import { api } from '../api/endpoints'
 import type { GapPolicy, PingSettings, PolicyView } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle } from '../app/session'
-import { Async, Empty, Field, Page, TermTooltip, UnderlineTabs, useAction, useToast } from '../components/ui'
+import { Async, Empty, Field, Page, UnderlineTabs, useAction, useToast } from '../components/ui'
 import { formatAmount, formatMonthLong, percentToRatio, ratioToPercent } from '../domain/format'
 import { daysToInput, daysToRule, describeDays, MAX_REMINDER_COUNT, MAX_REMINDER_DAY, parseDays, ruleToDays } from '../domain/reminderDays'
 import { ChangeHistory, RecipientTable } from './SettingsTables'
@@ -162,7 +162,7 @@ function PingForm({ settings, policy, view, editor }: { settings: PingSettings; 
 
   return (
     <section className="panel settings-section" aria-labelledby="settings-ping-title" hidden={view === 'history'}>
-      <h2 id="settings-ping-title">{recipientsView ? '조직별 수신자' : '리마인드 일정'} <TermTooltip term="Ping" /></h2>
+      <h2 id="settings-ping-title">{recipientsView ? '조직별 수신자' : '리마인드 일정'}</h2>
       <form onSubmit={submit} noValidate>
         <fieldset className="settings-editor" disabled={editor.saving}>
           {recipientsView ? (
@@ -240,7 +240,7 @@ function CycleSettings({ cycleId }: { cycleId: string }) {
           return (
             <div className="settings-stack">
               <section className="panel settings-section" aria-labelledby="settings-gap-title" hidden={view !== 'rules'}>
-                <h2 id="settings-gap-title">갭 기준 <TermTooltip term="갭" /></h2>
+                <h2 id="settings-gap-title">갭 기준</h2>
                 <GapPolicyForm view={policy} editor={editor} />
               </section>
               <PingForm key={pingKey} settings={ping} policy={pingPolicy} view={view} editor={editor} />

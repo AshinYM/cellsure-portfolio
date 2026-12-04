@@ -1,4 +1,4 @@
-import { Component, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
@@ -101,98 +101,6 @@ export function Empty({ title, description, action, compact, children }: EmptyPr
       {children}
       {action && <div className="state-action">{action}</div>}
     </div>
-  )
-}
-
-/** CellSure 핵심 업무 용어 설명 사전. 툴팁과 사용 안내에서 같은 정의를 쓴다. */
-export const TERM_DEFINITIONS = {
-  갭: '설정한 기준을 넘게 달라진 칸입니다. 연초 계획과 견주면 계획 대비 갭, 직전 승인본과 견주면 추정 변경 갭입니다.',
-  소명: '조직 담당자가 기준 초과 갭 칸을 묶어 적는 변동 이유입니다. 경영기획은 원문을 보존하고 정리본을 따로 남깁니다.',
-  Ping: '소명이 늦을 때 경영기획이 조직 책임 정·부에게 보내는 소명 요청 알림입니다.',
-  원장: '조직 + 양식 + 경영계획 연도로 정해지는 한 묶음입니다. 회신 파일은 이 원장에 버전으로 쌓입니다.',
-  계보: '한 원장에 올라온 버전들이 어떤 직전 버전과 비교 기준에서 이어졌는지 보여 주는 이력입니다.',
-  '기준 버전': '가장 최근에 승인되어 전사 집계와 다음 업로드 비교의 기준이 되는 확정 버전입니다.',
-  Contingency: '조직 추정과 별도로 경영기획이 관리하는 전사 조정 금액입니다. 승인 절차 없이 전사 집계에 바로 반영됩니다.',
-} as const
-
-export type TermKey = keyof typeof TERM_DEFINITIONS
-
-interface TermTooltipProps {
-  term: TermKey | (string & {})
-  /** 사전 정의 대신 화면 맥락에 맞는 설명을 쓸 때 지정한다 */
-  description?: string
-  /** 트리거 옆에 용어 글자를 함께 표시할지 */
-  showLabel?: boolean
-}
-
-/** 업무 용어 설명 툴팁. 마우스 호버·포커스·클릭으로 열고 Escape나 바깥 클릭으로 닫는다. */
-/** 말풍선이 본문 영역(.main) 왼쪽이나 화면 오른쪽 밖으로 나간 만큼 되돌릴 거리(px)와, 위로 잘려 아래로 펼칠지. */
-function bubblePlacement(bubble: HTMLElement): { shift: number; below: boolean } {
-  const box = bubble.getBoundingClientRect()
-  const main = bubble.closest('.main')?.getBoundingClientRect()
-  const minLeft = (main?.left ?? 0) + BUBBLE_GUTTER
-  const maxRight = window.innerWidth - BUBBLE_GUTTER
-  const below = box.top < Math.max(0, main?.top ?? 0) + BUBBLE_GUTTER
-  if (box.left < minLeft) return { shift: minLeft - box.left, below }
-  if (box.right > maxRight) return { shift: maxRight - box.right, below }
-  return { shift: 0, below }
-}
-const BUBBLE_GUTTER = 8
-
-export function TermTooltip({ term, description, showLabel = false }: TermTooltipProps) {
-  const [open, setOpen] = useState(false)
-  const [placement, setPlacement] = useState({ shift: 0, below: false })
-  const tipId = useId()
-  const wrapRef = useRef<HTMLSpanElement>(null)
-  const bubbleRef = useRef<HTMLSpanElement>(null)
-
-  // 가운데 정렬한 말풍선이 사이드바 밑이나 화면 밖으로 잘리지 않게 연 직후 위치를 맞춘다(QA #13).
-  useLayoutEffect(() => {
-    if (!open || !bubbleRef.current) return
-    setPlacement(bubblePlacement(bubbleRef.current))
-    return () => setPlacement({ shift: 0, below: false })
-  }, [open])
-  const text = description ?? TERM_DEFINITIONS[term as TermKey] ?? ''
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open])
-
-  if (!text) return showLabel ? <span>{term}</span> : null
-
-  return (
-    <span
-      ref={wrapRef}
-      className="term-tip"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-    >
-      {showLabel && <span className="term-label">{term}</span>}
-      <button
-        type="button"
-        className="term-trigger"
-        aria-label={`${term} 설명 보기`}
-        aria-expanded={open}
-        aria-describedby={open ? tipId : undefined}
-        onClick={() => setOpen(true)}
-        onFocus={() => setOpen(true)}
-        onBlur={(event) => { if (!wrapRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false) }}
-        onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}
-      >
-        <Icon name="help" size={14} />
-      </button>
-      {open && (
-        <span id={tipId} ref={bubbleRef} role="tooltip" className={placement.below ? 'term-bubble term-bubble-below' : 'term-bubble'} style={placement.shift ? { marginLeft: placement.shift } : undefined}>
-          <b>{term}</b>
-          <span>{text}</span>
-        </span>
-      )}
-    </span>
   )
 }
 
