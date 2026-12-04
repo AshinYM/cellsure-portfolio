@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatAmount, formatDelta } from '../../domain/format'
+import { deltaTone, formatAmount, formatDelta } from '../../domain/format'
 import { CURRENT, YEAR, type Metric } from './monthlyData'
 import {
   isBad, kindsIn, metricLabel, monthLabel, priorQuarter, rateName, reportMetrics,
@@ -39,6 +39,9 @@ function SummaryMetrics({ row, period }: { row: SummaryRow; period: Period }) {
   )
 }
 
+/** 증감 열은 좋고 나쁨이 아니라 부호로 색을 정한다: △(음수)는 빨강, 양수는 초록. */
+const signTone = { up: 'gain', down: 'loss', flat: '' } as const
+
 function KeyNumbers({ rows, period }: { rows: SummaryRow[]; period: Period }) {
   return (
     <div className="insights-scroll">
@@ -51,7 +54,7 @@ function KeyNumbers({ rows, period }: { rows: SummaryRow[]; period: Period }) {
               <tr key={row.metric}>
                 <th scope="row">{metricLabel[row.metric]}</th>
                 <td>{formatAmount(plan)}</td><td>{formatAmount(actual)}</td>
-                <td className={shade}>{formatDelta(diff)}</td>
+                <td className={signTone[deltaTone(diff)]}>{formatDelta(diff)}</td>
                 <td className={`rate ${shade}`}>{showRate(rate)}</td>
               </tr>
             )
