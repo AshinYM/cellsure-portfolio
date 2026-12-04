@@ -194,7 +194,7 @@ def test_render_reply_text_clarify_caps_suggested_options() -> None:
     capped = _render(accounts)
     assert "- 계정5(5005)" in capped
     assert "계정6" not in capped and "계정7" not in capped
-    assert capped.endswith("\n외 2개 선택지는 생략했습니다.")
+    assert capped.endswith("\n외 2개 선택지는 생략했습니다. 직접 입력해 주세요.")
 
     exact = _render(accounts[:5])
     assert "- 계정5(5005)" in exact

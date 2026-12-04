@@ -133,7 +133,7 @@ def _render_clarification(clarification: ClarificationPayload) -> str:
         lines.append("")
         lines.extend(f"- {option.strip()}" for option in options[:CLARIFY_OPTION_LIMIT])
         if len(options) > CLARIFY_OPTION_LIMIT:
-            lines.append(f"외 {len(options) - CLARIFY_OPTION_LIMIT}개 선택지는 생략했습니다.")
+            lines.append(f"외 {len(options) - CLARIFY_OPTION_LIMIT}개 선택지는 생략했습니다. 직접 입력해 주세요.")
     return "\n".join(lines)
 
 
