@@ -668,7 +668,7 @@ test('갭 분석은 비교 종류로 좁히고, 미정 조회용 비교 드롭�
 })
 
 test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 함께 적는다', async () => {
-  renderApp('/gap-analysis')
+  renderApp('/gap-analysis?view=reasons')
 
   const reasons = await screen.findByRole('table', { name: '사유 모아 보기' })
   const row = within(reasons).getByText('수수료율 변경(예시)').closest('tr')!

@@ -268,17 +268,18 @@ test('갭 분석은 실적 갭을 실적으로 표시하고, 기준월 드롭다
   const detail = screen.getByRole('region', { name: '선택한 갭' })
   expect(detail.textContent).toContain('실적')
   expect(detail.textContent).not.toMatch(/2026년 \d+월 추정/)
-  // 사유 모아 보기에서 연결 갭이 4건 이상이면 3건만 보이고 더 보기 단추로 펼친다(G1-M01).
-  const reasonTable = screen.getByRole('table', { name: '사유 모아 보기' })
-  const moreBtn = within(reasonTable).getByRole('button', { name: /외 \d+건 더 보기/ })
-  fireEvent.click(moreBtn)
-  expect(within(reasonTable).getByRole('button', { name: '접기' })).toBeTruthy()
   // 공용 SortHeader·TermTooltip 연결(G1-M06).
   const periodHeader = within(table).getByRole('columnheader', { name: '기간' })
   expect(periodHeader.getAttribute('aria-sort')).toBe('none')
   fireEvent.click(within(periodHeader).getByRole('button', { name: '기간' }))
   expect(periodHeader.getAttribute('aria-sort')).toBe('ascending')
   expect(screen.getByRole('button', { name: '소명 설명 보기' })).toBeTruthy()
+  // 사유 모아 보기 탭(12/4 분리)에서 연결 갭이 4건 이상이면 3건만 보이고 더 보기 단추로 펼친다(G1-M01).
+  fireEvent.click(screen.getByRole('tab', { name: /사유 모아 보기/ }))
+  const reasonTable = await screen.findByRole('table', { name: '사유 모아 보기' })
+  const moreBtn = within(reasonTable).getByRole('button', { name: /외 \d+건 더 보기/ })
+  fireEvent.click(moreBtn)
+  expect(within(reasonTable).getByRole('button', { name: '접기' })).toBeTruthy()
 })
 
 test('전사 집계는 Contingency 관리와 연결 합산의 월 상세·연도 선택을 제공한다', async () => {
