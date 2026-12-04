@@ -46,6 +46,7 @@ from qna.schemas import (
 from report_r_builder import FORBIDDEN_TERMS, RAW_NUMBER, SAFE_NON_NUMERIC_WORDS
 
 APPROVAL_LABEL_WINDOW_CHARS = 120
+_HINT_INTERNAL_CODE_RE = re.compile(r"\s*\[[^\]]*\]")
 _HALF = Decimal("0.5")
 _HUNDRED = Decimal(100)
 _BP_SCALE = Decimal("0.01")
@@ -494,10 +495,11 @@ def _check_body_status_labels(
 ) -> list[VerificationViolation]:
     combined = " ".join([summary, *(f.text for f in findings)])
     violations: list[VerificationViolation] = []
-    for status in statuses:
-        label = APPROVAL_STATUS_LABELS.get(status)
-        if label and label not in combined:
+    for status, label in APPROVAL_STATUS_LABELS.items():
+        if status in statuses and label not in combined:
             violations.append(_violation(VerificationErrorCode.POLICY, "included_statuses", f"{status.value} 자료가 포함되었으나 본문에 {label} 라벨이 없습니다"))
+        elif status not in statuses and label in combined:
+            violations.append(_violation(VerificationErrorCode.POLICY, "included_statuses", f"{status.value} 자료가 없는데 본문에 {label} 라벨이 있습니다"))
     return violations
 
 
@@ -565,7 +567,10 @@ def _build_fallback_finding(
     prov = fact.provenance
     prefix = APPROVAL_STATUS_LABELS.get(prov.approval_status)
     label_part = f"{prefix} " if prefix else ""
-    text = f"{label_part}{prov.org_name} {prov.account_name}({prov.year_month}): {fact.slot.formatted}"
+    # semantic_hint는 LLM용 설명이라 [추천비교기준:…]·[OK/…] 같은 내부 코드가 섞일 수 있어 화면에는 지운다
+    metric = _HINT_INTERNAL_CODE_RE.sub("", fact.slot.semantic_hint).strip()
+    year_month_part = "" if prov.year_month in metric else f"({prov.year_month})"
+    text = f"{label_part}{metric}{year_month_part}: {fact.slot.formatted}"
     matched_doc = doc_ids_by_key.get((prov.org_id, prov.account_code, prov.year_month))
     cite_ids = (matched_doc,) if matched_doc else ()
     return FindingItem(category=FindingCategory.VARIANCE_DRIVER, text=text, citation_ids=cite_ids)
