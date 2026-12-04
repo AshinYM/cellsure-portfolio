@@ -13,6 +13,7 @@ import com.g1_3.cellsure.domain.version.service.LedgerLocks;
 import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
 import com.g1_3.cellsure.domain.reason.entity.ReasonRevision;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
@@ -67,6 +68,7 @@ public class ReviewRequestService {
     private final Clock clock;
     private final CycleLockGuard cycleLockGuard;
     private final LedgerLocks ledgerLocks;
+    private final NotificationService notificationService;
 
     public ReviewRequestService(DocumentVersionRepository documentVersionRepository,
             LedgerRepository ledgerRepository, ReviewEventRepository reviewEventRepository,
@@ -74,7 +76,7 @@ public class ReviewRequestService {
             UserQueryService userQueryService, OrganizationMemberRepository organizationMemberRepository,
             AuditEventRepository auditEventRepository, ReviewStages reviewStages,
             SubmittedRevisions submittedRevisions, Clock clock, CycleLockGuard cycleLockGuard,
-            LedgerLocks ledgerLocks) {
+            LedgerLocks ledgerLocks, NotificationService notificationService) {
         this.documentVersionRepository = documentVersionRepository;
         this.ledgerRepository = ledgerRepository;
         this.reviewEventRepository = reviewEventRepository;
@@ -88,6 +90,7 @@ public class ReviewRequestService {
         this.clock = clock;
         this.cycleLockGuard = cycleLockGuard;
         this.ledgerLocks = ledgerLocks;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -124,6 +127,8 @@ public class ReviewRequestService {
                 .toList());
         auditEventRepository.save(AuditEvent.record(actorId, AUDIT_REVIEW_REQUESTED, AUDIT_TARGET_TYPE,
                 String.valueOf(version.getId()), now));
+        // 검토 큐에 들어왔음을 경영기획에게 알린다(12/4). 실제 전달은 AX 알림 중계가 한다
+        notificationService.requestReviewRequested(version.getId(), event.getId(), actorId, now);
         // 응답에 올라간 row_version을 내보내려고 먼저 반영한다.
         documentVersionRepository.flush();
         return new ReviewDecisionResponse(ReviewEventResponse.from(event), DocumentVersionResponse.from(version),

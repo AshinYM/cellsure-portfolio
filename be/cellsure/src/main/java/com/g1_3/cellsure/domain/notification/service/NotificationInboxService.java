@@ -36,10 +36,12 @@ public class NotificationInboxService {
 
     @Transactional
     public InboxDtos.ReadResult readRoom(long appUserId, InboxDtos.ReadRequest request) {
-        if (request == null || request.organizationId() == null) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST, "organization_id가 필요합니다.");
+        boolean companyWide = request != null && Boolean.TRUE.equals(request.companyWide());
+        if (request == null || (request.organizationId() == null) == !companyWide) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "organization_id와 company_wide 중 하나만 보내 주세요.");
         }
-        return new InboxDtos.ReadResult(
-                repository.markRoomRead(appUserId, request.organizationId(), OffsetDateTime.now(clock)));
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        return new InboxDtos.ReadResult(companyWide ? repository.markCompanyRoomRead(appUserId, now)
+                : repository.markRoomRead(appUserId, request.organizationId(), now));
     }
 }
