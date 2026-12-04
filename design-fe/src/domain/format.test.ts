@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { accountPolarity, deltaSentiment, deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, percentToRatio, ratioToPercent, spokenAmount, joinKept, keepTogether } from './format'
+import { accountPolarity, deltaSentiment, deltaTone, formatAmount, formatDate, formatDateTime, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, formatRate, percentToRatio, ratioToPercent, spokenAmount, joinKept, keepTogether, ledgerTitle } from './format'
 
 test('음수 금액을 세모로 적는다', () => {
   expect(formatAmount('-25')).toBe('△25')
@@ -132,4 +132,10 @@ test('증감의 호악을 계정 성격에 맞게 판정한다(수익 증가=좋
   expect(deltaSentiment('100', 'neutral')).toBe('neutral')
   expect(deltaSentiment('-100', 'neutral')).toBe('neutral')
   expect(deltaSentiment('0', 'revenue')).toBe('neutral')
+})
+
+test('원장 제목은 조직 · 양식 · 연도로 끊고, 모양이 다르면 이름을 그대로 쓴다', () => {
+  expect(ledgerTitle({ ledger_name: '조직A 첨부1 2026', ledger_planning_year: 2026 }, '조직A')).toBe('조직A · 첨부1 · 2026년')
+  expect(ledgerTitle({ ledger_name: '따로 지은 이름', ledger_planning_year: 2026 }, '조직A')).toBe('따로 지은 이름')
+  expect(ledgerTitle({ ledger_name: '조직A 2026', ledger_planning_year: 2026 }, '조직A')).toBe('조직A 2026')
 })

@@ -47,10 +47,10 @@
 .home-section { padding: var(--spacing-5); border-radius: var(--radius-container); box-shadow: var(--cellsure-shadow-card); }
 .home-section-head h2 { font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
 .submission-links { gap: var(--spacing-4); }
-.submission-links a { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: start; min-height: 118px; padding: var(--spacing-4) var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); color: var(--cellsure-color-text-emphasis); font-weight: var(--font-weight-semibold); text-decoration: none; transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard); }
+.submission-links a { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: start; row-gap: var(--spacing-2); min-height: 0; padding: var(--spacing-4) var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); color: var(--cellsure-color-text-emphasis); font-weight: var(--font-weight-semibold); text-decoration: none; transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard); }
 .submission-links a > span:first-child { grid-column: 1; grid-row: 1; }
 .submission-links a > svg { grid-column: 2; grid-row: 1; color: var(--color-text-secondary); }
-.submission-links strong { grid-column: 1; grid-row: 2; align-self: end; font-size: 32px; font-weight: var(--font-weight-bold); line-height: 1.1; letter-spacing: -0.03em; }
+.submission-links strong { grid-column: 1; grid-row: 2; align-self: start; font-size: 32px; font-weight: var(--font-weight-bold); line-height: 1.1; letter-spacing: -0.03em; }
 .submission-links .submission-link-icon { position: absolute; right: var(--spacing-5); bottom: var(--spacing-4); color: var(--color-text-secondary); opacity: 0.5; }
 .submission-links a:hover { transform: translateY(-2px); background: var(--color-background-card); box-shadow: var(--shadow-med); }
 .submission-links a[data-hot] { border-color: transparent; background: var(--cellsure-color-band); color: var(--cellsure-color-on-band); }
