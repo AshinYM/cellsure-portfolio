@@ -211,14 +211,12 @@ test('소명 검증 합성 예시는 별도로 열고, 체크를 모두 풀면 �
   expect(await screen.findByText('복사할 질문을 하나 이상 고르세요.')).toBeTruthy()
 })
 
-test('대화형 QnA는 기존 Agent 질문 API를 사용한다', async () => {
-  const create = vi.spyOn(api, 'createAgentRun')
+test('인사이트 탭에 분석 대화가 없고 기존 QnA 주소는 월간 리포트로 열린다', async () => {
   renderApp('/insights?view=qna')
-  const question = await screen.findByRole('textbox', { name: '질문' })
-  fireEvent.change(question, { target: { value: '4월 지급수수료 계획 대비 갭은?' } })
-  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
-  expect(create).toHaveBeenCalledWith({ agent_run_kind: 'ASK', message: '4월 지급수수료 계획 대비 갭은?' })
-  expect(screen.queryByText('합성 데이터 · 2026년 10월')).toBeNull()
+  const menu = within(await screen.findByRole('navigation', { name: '인사이트 메뉴' }))
+  expect(menu.getAllByRole('link').map((link) => link.textContent)).toEqual(['전사 월간 리포트', '소명 검증', '차년도 계획 제안'])
+  expect(menu.getByRole('link', { name: '전사 월간 리포트', current: 'page' })).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: /질문/ })).toBeNull()
 })
 
 test('차년도 합성 예시는 검토 목록에서 계정을 선택하면 비교와 근거를 함께 바꾼다', async () => {
