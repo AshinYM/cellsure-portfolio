@@ -9,44 +9,11 @@ import { Async, Empty, Field } from '../../components/ui'
 import { formatMonthLong } from '../../domain/format'
 import { Causes } from './Causes'
 import { ALL, signed, tone } from './monthlyModel'
-import { byImpact, causeSource, causeSummaryLines, cellLabel, coverageText, deferredCauses, fromThousand, liveFilters, monthTitle, trendSource } from './monthlyCauseSource'
+import { causeSource, causeSummaryLines, cellLabel, deferredCauses, fromThousand, liveFilters, monthTitle, trendSource } from './monthlyCauseSource'
+import { MonthlyBridge } from './MonthlyBridge'
 import { MonthlySummary } from './MonthlySummary'
 import { MonthlyTrend } from './MonthlyTrend'
-import { ImpactBar, Panel, Unit } from './ui'
-
-function OrgOverview({ data }: { data: MonthlyCausesData }) {
-  const ranked = byImpact(data.orgs)
-  const maximum = fromThousand(Math.abs(ranked[0]?.profit_impact ?? 0))
-  return (
-    <section className="insights-card monthly-impact-overview" aria-labelledby="monthly-impact-heading">
-      <header className="insights-card-head">
-        <div>
-          <h2 id="monthly-impact-heading">조직별 영업이익 영향</h2>
-          <p>{monthTitle(data.year_month)} 계획 대비 · 월간 원인 분석 기준</p>
-          <p>미승인 최신 제출본 갭 포함 가능 · {coverageText(data)}</p>
-        </div>
-        <Unit />
-      </header>
-      <div className="insights-card-body">
-        <div className="monthly-impact-directions" aria-hidden="true"><span>이익 감소</span><span>이익 증가</span></div>
-        <ul className="monthly-impact-list">
-          {ranked.map(org => {
-            const impact = fromThousand(org.profit_impact)
-            return (
-              <li key={org.id}>
-                <div><span>{org.name}</span><strong className={tone(impact < 0)}>{signed(impact)}</strong></div>
-                <ImpactBar impact={impact} maximum={maximum} />
-              </li>
-            )
-          })}
-        </ul>
-        <nav className="monthly-impact-links" aria-label="영업이익 영향 상세">
-          <a href="#monthly-cause-map">원인 경로 보기</a>
-        </nav>
-      </div>
-    </section>
-  )
-}
+import { Panel } from './ui'
 
 function Deferred({ data }: { data: MonthlyCausesData }) {
   const deferred = deferredCauses(data)
@@ -99,7 +66,7 @@ function ApprovedReport({ aggregate, yearMonth, data }: { aggregate: Consolidate
 function CauseReport({ data }: { data: MonthlyCausesData }) {
   return (
     <>
-      <OrgOverview data={data} />
+      <MonthlyBridge data={data} />
       <div id="monthly-cause-map" className="monthly-anchor" tabIndex={-1}>
         <Causes scope={ALL} source={causeSource(data)} filters={liveFilters(data)} />
       </div>

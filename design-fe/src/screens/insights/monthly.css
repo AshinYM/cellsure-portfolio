@@ -191,3 +191,22 @@
   .monthly-kpi :is(th, td) { padding: var(--spacing-2) var(--spacing-1-5); }
   .monthly-kpi td { font-size: var(--cellsure-font-size-lg); }
 }
+.monthly-bridge-pair > .insights-card { flex: 1 1 420px; }
+.monthly-bridge-plot { min-width: 480px; }
+.monthly-bridge-bar.plan { fill: var(--color-background-card); stroke: var(--color-text-primary); stroke-width: 1.5; }
+.monthly-bridge-bar.actual { fill: var(--color-text-primary); }
+.monthly-bridge-bar.pos { fill: var(--color-data-categorical-green); }
+.monthly-bridge-bar.neg { fill: var(--cellsure-color-gap); }
+.monthly-bridge-link { stroke: var(--color-border-emphasized); stroke-dasharray: 3 3; }
+.monthly-bridge-total { fill: none; stroke-width: 1.5; }
+.monthly-bridge-total.loss { stroke: var(--cellsure-color-gap); }
+.monthly-bridge-total.gain { stroke: var(--color-data-categorical-green); }
+.monthly-plot text.label-total { fill: var(--color-text-primary); font-weight: var(--font-weight-bold); }
+.monthly-gap-table { min-width: 460px; table-layout: auto; }
+.monthly-gap-table tbody tr { cursor: default; }
+.monthly-gap-table b { font-weight: var(--font-weight-bold); }
+.monthly-bridge-step { transition: opacity .15s; }
+.monthly-bridge-plot.has-active .monthly-bridge-step:not(.on) { opacity: .3; }
+.monthly-bridge-plot .monthly-bridge-step.on text:last-of-type { fill: var(--color-text-primary); font-weight: var(--font-weight-bold); }
+.monthly-gap-table tbody tr:focus-visible { outline: 2px solid var(--color-data-categorical-green); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .monthly-bridge-step { transition: none; } }
