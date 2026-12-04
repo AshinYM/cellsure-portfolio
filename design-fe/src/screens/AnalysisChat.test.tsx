@@ -120,15 +120,63 @@ test('실패한 질문은 이유를 알린다', async () => {
 
 test('내 이전 질문은 대화 순서대로 보이고 다른 종류의 요청은 빠진다', async () => {
   renderApp('/agent?view=chat', 'u-p1')
-  await api.createAgentRun({ agent_run_kind: 'ASK', message: '첫 질문' })
+  const first = await api.createAgentRun({ agent_run_kind: 'ASK', message: '첫 질문' })
   await api.createAgentRun({ agent_run_kind: 'REVIEW_AGGREGATE', message: '집계 검토 요청', collection_cycle_id: (await api.cycles())[0].collection_cycle_id })
-  await api.createAgentRun({ agent_run_kind: 'ASK', message: '둘째 질문' })
+  await api.createAgentRun({ agent_run_kind: 'ASK', message: '둘째 질문', parent_agent_run_id: first.agent_run_id })
   cleanup()
   renderApp('/agent?view=chat', 'u-p1')
 
   const turns = await screen.findAllByRole('article')
   expect(turns.map((turn) => within(turn).getByText(/질문$/).textContent)).toEqual(['첫 질문', '둘째 질문'])
   expect(screen.queryByText('집계 검토 요청')).toBeNull()
+})
+
+test('다시 들어오면 가장 최근 대화만 이어진 순서로 보인다', async () => {
+  renderApp('/agent?view=chat', 'u-p1')
+  await api.createAgentRun({ agent_run_kind: 'ASK', message: '지난 대화 질문' })
+  const start = await api.createAgentRun({ agent_run_kind: 'ASK', message: '최근 대화 첫 질문' })
+  await api.createAgentRun({ agent_run_kind: 'ASK', message: '최근 대화 이어 묻기', parent_agent_run_id: start.agent_run_id })
+  cleanup()
+  renderApp('/agent?view=chat', 'u-p1')
+
+  const turns = await screen.findAllByRole('article')
+  expect(turns.map((turn) => within(turn).getByText(/(질문|묻기)$/).textContent)).toEqual(['최근 대화 첫 질문', '최근 대화 이어 묻기'])
+  expect(screen.queryByText('지난 대화 질문')).toBeNull()
+})
+
+test('새 대화를 누르면 새로고침해도 이전 대화가 다시 보이지 않고 첫 질문은 이어 묻지 않는다', async () => {
+  renderApp('/agent?view=chat', 'u-p1')
+  await api.createAgentRun({ agent_run_kind: 'ASK', message: '어제 한 질문' })
+  cleanup()
+  renderApp('/agent?view=chat', 'u-p1')
+  expect(await screen.findByText('어제 한 질문')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '새 대화' }))
+  cleanup()
+  renderApp('/agent?view=chat', 'u-p1')
+
+  expect(await screen.findByText('아직 한 질문이 없습니다')).toBeTruthy()
+  expect(screen.queryByText('어제 한 질문')).toBeNull()
+  const create = vi.spyOn(api, 'createAgentRun')
+  fireEvent.change(await askBox(), { target: { value: '새 대화 첫 질문' } })
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
+  await waitFor(() => expect(create).toHaveBeenCalledWith({ agent_run_kind: 'ASK', message: '새 대화 첫 질문' }))
+})
+
+test('새 대화는 사용자마다 따로 기억한다', async () => {
+  renderApp('/agent?view=chat', 'u-p1')
+  await api.createAgentRun({ agent_run_kind: 'ASK', message: '경영기획 질문' })
+  cleanup()
+  renderApp('/agent?view=chat', 'u-p1')
+  await screen.findByText('경영기획 질문')
+  fireEvent.click(screen.getByRole('button', { name: '새 대화' }))
+  cleanup()
+
+  renderApp('/agent?view=chat', 'u-a1')
+  await api.createAgentRun({ agent_run_kind: 'ASK', message: '조직 담당자 질문' })
+  cleanup()
+  renderApp('/agent?view=chat', 'u-a1')
+  expect(await screen.findByText('조직 담당자 질문')).toBeTruthy()
 })
 
 test('2000자를 넘는 질문은 보낼 수 없다', async () => {
