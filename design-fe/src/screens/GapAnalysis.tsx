@@ -5,6 +5,7 @@ import { api } from '../api/endpoints'
 import type { ReasonView, Submission } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
+import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Delta, Empty, Page, SortHeader, TermTooltip, type SortDirection } from '../components/ui'
 import { DeltaBar, Progress, Stat, Stats } from '../components/viz'
@@ -38,11 +39,11 @@ function Overview({ gaps }: { gaps: Gap[] }) {
   return (
     <div className="gap-overview">
       <Stats>
-        <Stat label="갭이 있는 칸" value={gaps.length} unit="칸" note={`계획 대비 ${gaps.filter((g) => g.plan).length}칸 · 추정 변경 ${gaps.filter((g) => g.estimate).length}칸`} />
-        <Stat label="소명이 없는 칸" value={unexplained} unit="칸" tone={unexplained > 0 ? 'gap' : undefined} note={unexplained > 0 ? '조직이 아직 이유를 적지 않은 칸입니다.' : '모든 칸에 소명이 붙었습니다.'}>
+        <Stat icon="gap" label="갭이 있는 칸" value={gaps.length} unit="칸" note={`계획 대비 ${gaps.filter((g) => g.plan).length}칸 · 추정 변경 ${gaps.filter((g) => g.estimate).length}칸`} />
+        <Stat icon="alert" label="소명이 없는 칸" value={unexplained} unit="칸" tone={unexplained > 0 ? 'gap' : undefined} note={unexplained > 0 ? '조직이 아직 이유를 적지 않은 칸입니다.' : '모든 칸에 소명이 붙었습니다.'}>
           <Progress ratio={gaps.length > 0 ? unexplained / gaps.length : 0} tone="gap" />
         </Stat>
-        <Stat label="가장 큰 차이" value={formatDelta(comparison.delta)} unit={top.unit} note={`${joinKept([orgName(top.organizationId), `${top.account} ${formatMonth(top.periodStart)}`])} ${keepTogether(`(${kindOf(kind).name} ${formatDeltaRate(comparison.rate)})`)}`} />
+        <Stat icon="insights" label="가장 큰 차이" value={formatDelta(comparison.delta)} unit={top.unit} note={`${joinKept([orgName(top.organizationId), `${top.account} ${formatMonth(top.periodStart)}`])} ${keepTogether(`(${kindOf(kind).name} ${formatDeltaRate(comparison.rate)})`)}`} />
       </Stats>
     </div>
   )
@@ -101,6 +102,7 @@ function GapTable({ gaps, selectedId, onSelect, kind }: { gaps: Gap[]; selectedI
   }
   const dirOf = (key: GapSortKey): SortDirection => (sort?.key === key ? sort.dir : null)
   return (
+    <TableCard title="갭 목록" className="gap-list-card" caption={<>조직별 갭 · 금액 단위 {units.join(', ') || '—'}<span className="gap-bar-key"> · 막대 중앙이 0</span></>}>
     <div className="gaps-wrap">
       <Table aria-label="갭 목록" className="gaps" density="compact" hasHover>
         <colgroup>
@@ -130,8 +132,8 @@ function GapTable({ gaps, selectedId, onSelect, kind }: { gaps: Gap[]; selectedI
           </TableBody>
         ))}
       </Table>
-      <p className="hint muted" style={{ marginTop: 6 }}>조직별 갭 · 금액 단위 {units.join(', ') || '—'}<span className="gap-bar-key"> · 막대 중앙이 0</span></p>
     </div>
+    </TableCard>
   )
 }
 
@@ -275,7 +277,7 @@ function Filters({ query, planningYear, onChange }: { query: Query; planningYear
   const { organizations } = useSession()
   const months = yearMonthOptions(planningYear, query.month)
   return (
-    <div className="filters">
+    <FilterCard label="갭 조건">
       <div className="seg" role="group" aria-label="비교 종류">
         {[['', '전체'], [GAP_KIND.PLAN, KINDS[GAP_KIND.PLAN].name], [GAP_KIND.ESTIMATE, KINDS[GAP_KIND.ESTIMATE].name]].map(([code, text]) => (
           <button key={code} type="button" aria-pressed={query.kind === code} onClick={() => onChange({ ...query, kind: code })}>{text}</button>
@@ -295,7 +297,7 @@ function Filters({ query, planningYear, onChange }: { query: Query; planningYear
       </label>
       {query.month && <button type="button" className="btn" onClick={() => onChange({ ...query, month: '' })}>전체 기간</button>}
       {query.basis !== '' && <button type="button" className="btn" onClick={() => onChange({ ...query, basis: '' })}>기본 비교로 돌아가기</button>}
-    </div>
+    </FilterCard>
   )
 }
 
@@ -360,10 +362,9 @@ function GapAnalysisWorkspace({ cycleId, planningYear }: { cycleId: string; plan
                       </div>
                     </>
                   )}
-                  <section className="section">
-                    <h2>사유 모아 보기</h2>
+                  <TableCard title="사유 모아 보기" caption="조직 소명과 경영기획 정리본을 버전별로 모았습니다.">
                     <Reasons reasons={notes} gaps={gaps} submissions={entries} month={query.month} />
-                  </section>
+                  </TableCard>
                 </>
               )
             }}

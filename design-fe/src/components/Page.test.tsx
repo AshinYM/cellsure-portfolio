@@ -22,3 +22,9 @@ test.each(NAV.flatMap(group => group.items))('$name 머리글에는 아이콘과
   fireEvent.click(button)
   expect(action).toHaveBeenCalledTimes(1)
 })
+
+test('본문 위에 현재 위치 줄을 따로 두지 않는다(제목은 상단 띠)', () => {
+  render(<MemoryRouter initialEntries={['/submissions']}><Page title="제출 현황"><p>본문</p></Page></MemoryRouter>)
+  expect(screen.queryByRole('navigation', { name: '현재 위치' })).toBeNull()
+  expect(screen.getByRole('heading', { level: 1, name: '제출 현황' })).toBeTruthy()
+})

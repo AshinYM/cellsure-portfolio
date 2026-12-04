@@ -1,11 +1,12 @@
 // 전사 월간 리포트 계산. 화면은 이 결과만 그리고, 금액 계산을 따로 하지 않는다.
-import { CURRENT, causes, links, rows, type Cause, type Kind, type Metric, type Row } from './monthlyData'
+import { CURRENT, causes, links, rows, type Cause, type Kind, type Link, type Metric, type Row } from './monthlyData'
 
 export const MINUS = '−'
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const sign = (value: number) => value > 0 ? '+' : value < 0 ? MINUS : ''
 
-export const num = (value: number) => whole.format(Math.round(value))
+/** 합성 스냅샷의 백만원을 화면 단위인 천원으로 표시한다. */
+export const num = (value: number) => whole.format(value * 1000)
 export const signed = (value: number) => sign(value) + num(Math.abs(value))
 export const percent = (value: number) => `${value.toFixed(1)}%`
 export const signedPercent = (value: number) => `${sign(value)}${Math.abs(value).toFixed(1)}%`
@@ -18,7 +19,9 @@ export const isBad = (metric: Metric, plan: number, actual: number) => metric ==
 export const tone = (bad: boolean): 'loss' | 'gain' => bad ? 'loss' : 'gain'
 
 export const ALL = '전사'
-export const scopes: readonly string[] = [ALL, ...new Set(rows.map(({ org }) => org))]
+const demoOrganizations = [...new Set(rows.map(({ org }) => org))].sort()
+export const scopes: readonly string[] = [ALL, ...demoOrganizations]
+export const scopeLabel = (scope: string) => scope === ALL ? ALL : `조직${scope}`
 export const rowById = new Map(rows.map(row => [row.id, row]))
 export const causeById = new Map(causes.map(cause => [cause.id, cause]))
 
@@ -94,7 +97,7 @@ function revenueLine(scoped: readonly Row[]): Segment[] {
   const cause = topCause(row.id)
   const verb = diff >= 0 ? '많았습니다' : '적었습니다'
   return [
-    `${row.org} ${row.account}이 계획보다 `,
+    `${scopeLabel(row.org)} ${row.account}이 계획보다 `,
     { text: `${signed(diff)}(${signedPercent(changeRate(row.plan, row.actual))})`, tone: tone(diff < 0) },
     ` ${verb}${cause ? `. ${cause.label} 영향입니다.` : '.'}`,
   ]
@@ -144,43 +147,29 @@ export function summaryLines(scope: string): { label: string; text: Segment[] }[
   ]
 }
 
-export interface BridgeStep { label: string; value: number; before: number; after: number }
-
-/** 계획 영업이익에서 계정별 영향을 더해 실적까지 잇는다. 순서: 매출 → 초과 비용(큰 순) → 절감 → 기타. */
-export function bridge(): { plan: number; actual: number; steps: BridgeStep[] } {
+/** 전사 영업이익의 계획 대비 차이를 계정별 기여액으로 나눈다. */
+export function profitDrivers() {
   const op = series(ALL, 'op')
-  const plan = op.plans[CURRENT]
   const byAccount = new Map<string, number>()
   for (const row of rows) byAccount.set(row.account, (byAccount.get(row.account) ?? 0) + row.impact)
-  const revenue = [...new Set(rows.filter(({ kind }) => kind === 'rev').map(({ account }) => account))]
-  const OTHER = '기타 영업비용'
-  const costs = [...byAccount.keys()].filter(account => !revenue.includes(account) && account !== OTHER)
-  const value = (account: string) => byAccount.get(account) ?? 0
-  const order = [
-    ...revenue,
-    ...costs.filter(account => value(account) < 0).sort((a, b) => value(a) - value(b)),
-    ...costs.filter(account => value(account) >= 0),
-    ...(byAccount.has(OTHER) ? [OTHER] : []),
-  ]
-  let running = plan
-  const steps = order.map(label => {
-    const before = running
-    running += value(label)
-    return { label, value: value(label), before, after: running }
-  })
-  return { plan, actual: op.actuals[CURRENT], steps }
+  const drivers = [...byAccount].sort(([, a], [, b]) => Math.abs(b) - Math.abs(a))
+  return { plan: op.plans[CURRENT], actual: op.actuals[CURRENT], drivers }
 }
 
-const totalBy = (key: (row: Row) => string) => {
-  const totals: Record<string, number> = {}
-  for (const row of rows) totals[key(row)] = (totals[key(row)] ?? 0) + row.impact
-  return totals
-}
-
-export function causeTotals() {
+export function causeTotals(shown: readonly Link[] = links) {
   const byCause: Record<string, number> = {}
-  for (const { cause, value } of links) byCause[cause] = (byCause[cause] ?? 0) + value
-  return { byCause, byOrg: totalBy(({ org }) => org), byAccount: totalBy(({ account }) => account) }
+  const byOrg: Record<string, number> = {}
+  const byAccount: Record<string, number> = {}
+  const byRow: Record<string, number> = {}
+  for (const { cause, row: rowId, value } of shown) {
+    const row = rowById.get(rowId)
+    if (!row) continue
+    byCause[cause] = (byCause[cause] ?? 0) + value
+    byOrg[row.org] = (byOrg[row.org] ?? 0) + value
+    byAccount[row.account] = (byAccount[row.account] ?? 0) + value
+    byRow[rowId] = (byRow[rowId] ?? 0) + value
+  }
+  return { byCause, byOrg, byAccount, byRow }
 }
 
 export const orgsOfCause = (causeId: string) =>

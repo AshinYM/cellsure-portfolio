@@ -4,7 +4,9 @@
 .planning-period { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-6); }
 .planning-review-link { display: inline-flex; align-items: center; min-height: var(--cellsure-size-touch); font-weight: var(--cellsure-font-weight-emphasis); }
 .planning-home .amount-period { margin: 0; }
-.finance-review { min-width: 0; }
+/* 제출 검토 카드와 조직별 진행 카드 사이도 다른 카드와 같은 간격으로 */
+.finance-review { display: grid; gap: var(--spacing-4); min-width: 0; }
+.finance-review > .home-section, .finance-review > .board-card, .finance-home > .board-card { margin: 0; }
 .finance-overview { min-width: 0; }
 .finance-overview .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .finance-overview .stat { gap: var(--spacing-1); padding: 14px var(--spacing-4); }
@@ -39,3 +41,12 @@
 .home-section h2 { font-size: var(--cellsure-font-size-xl); }
 .home-section-head p, .amount-note { font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
 .home-section-head p { margin-top: var(--spacing-1); }
+
+/* 시안(12/3): 업무 홈 조회 조건은 예전처럼 '라벨 [선택]'을 한 줄로 작게. 카드 모양만 유지한다. */
+.planning-home > .filter-card { margin: 0; align-items: center; gap: var(--spacing-2) var(--spacing-6); padding: var(--spacing-3) var(--spacing-5); }
+.planning-home > .filter-card .amount-period,
+.planning-home > .filter-card .amount-period label,
+.planning-home > .filter-card > label.amount-period { display: inline-flex; align-items: center; gap: var(--spacing-2-5, 10px); font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); }
+.planning-home > .filter-card select { min-width: 0; width: auto; height: var(--size-element-md, 32px); }
+.planning-home > .filter-card .month-controls select { min-width: 0; }
+.planning-home > .filter-card .month-controls .btn { width: 32px; height: 32px; padding: 0; }

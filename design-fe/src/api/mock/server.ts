@@ -11,6 +11,7 @@ import { agentThreadRoutes } from './agentThreads'
 import { inboxRoutes } from './inbox'
 import { primaryReplacementRoutes } from './primaryReplacement'
 import { fail, isPlanning, MockError, myOrgIds, now, requirePlanning, type Ctx, type Route } from './context'
+import { planningYearRoutes } from './planningYears'
 import { createSeed } from './seed'
 import { MOCK_DB_KEY, MOCK_USER_KEY } from './shared'
 
@@ -181,7 +182,7 @@ function assignUser(ctx: Ctx): S.Identity {
   checkMinimumStaffing(db, nextUsers, nextMemberships)
   db.users = nextUsers
   db.memberships = nextMemberships
-  audit(db, ctx.me, '역할·담당 조직 지정', user.app_user_id, 'APP_USER')
+  audit(db, ctx.me, 'USER_ASSIGNMENT_UPDATED', user.app_user_id, 'APP_USER')
   return identity(db, db.users.find((u) => u.app_user_id === user.app_user_id)!)
 }
 
@@ -346,7 +347,7 @@ function savePolicy(ctx: Ctx): S.GapPolicy {
   const planned: S.GapPolicy = { ...policy, gap_policy_id: nextId(db, 'policy'), gap_policy_revision_no: db.policies.length + 1, gap_policy_rate_threshold: rate, gap_policy_amount_threshold: amount, gap_policy_threshold_operator: String(json.gap_policy_threshold_operator ?? policy.gap_policy_threshold_operator), app_user_id: me.app_user_id, gap_policy_created_at: now() }
   db.policies = [...db.policies, planned]
   db.plannedPolicyId = planned.gap_policy_id
-  audit(db, me, '갭 기준 변경(다음 회차부터)', planned.gap_policy_id)
+  audit(db, me, 'GAP_POLICY_REVISED', planned.gap_policy_id, 'GAP_POLICY')
   return planned
 }
 
@@ -371,7 +372,7 @@ function savePingSettings(ctx: Ctx): S.PingSettings {
   const revised: S.GapPolicy = { ...base, gap_policy_id: nextId(db, 'policy'), gap_policy_revision_no: db.policies.length + 1, gap_policy_ping_rules: (json.gap_policy_ping_rules ?? {}) as Record<string, unknown>, app_user_id: me.app_user_id, gap_policy_created_at: now() }
   db.policies = [...db.policies, revised]
   db.plannedPolicyId = revised.gap_policy_id
-  audit(db, me, 'Ping 수신자·리마인드 변경', String(cycleId))
+  audit(db, me, 'PING_SETTINGS_UPDATED', String(cycleId), 'COLLECTION_CYCLE')
   return { ...pingSettings(db, cycleId), policy: revised }
 }
 
@@ -575,6 +576,7 @@ const routes: Route[] = [
   ...agentRoutes,
   ...agentThreadRoutes,
   ...inboxRoutes,
+  ...planningYearRoutes,
   ['GET', /^\/submissions$/, submissions],
   ['GET', new RegExp(`^/versions/${ID}/source$`), (ctx) => (versionOf(ctx, ctx.params[0]), fail(404, 'NOT_FOUND', '목 서버에는 원본 파일이 없습니다.'))],
   ['GET', /^\/validation-results$/, (ctx) => (requirePlanning(ctx), ctx.db.metrics)],

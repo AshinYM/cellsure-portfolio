@@ -40,3 +40,6 @@
 @import './home/annual-pl.css';
 @import './versions/baseline.css';
 @import './inbox.css';
+/* 대시보드 개편(12/3): 공통 틀·카드. 앞의 기본값을 덮으므로 맨 뒤에 둔다. */
+@import './shell/board.css';
+@import './components/cards.css';

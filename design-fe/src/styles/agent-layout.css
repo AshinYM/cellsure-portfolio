@@ -83,10 +83,6 @@
 .agent-proposal-selection { display: grid; gap: var(--spacing-3); min-width: 0; }
 .agent-proposal-selection .table-wrap { overflow-x: auto; }
 
-/* 인사이트 분석 대화(근거는 열고 닫는다) */
-.agent-rag-grid .agent-side { position: sticky; top: 16px; border: var(--border-width) solid var(--color-border-emphasized); border-radius: var(--cellsure-radius-panel); background: var(--color-background-card); }
-.agent-rag-grid .agent-turn { width: 100%; }
-
 /* 리포트: 왼쪽 목록·목차, 오른쪽 문서 */
 .agent-report-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .agent-report-workspace { display: grid; flex: 1; grid-template-columns: minmax(200px, 22%) minmax(0, 1fr); min-height: 0; }
@@ -219,8 +215,10 @@
  * tokens.css의 밝은 쪽 값을 그대로 다시 지정한다(reportLight.test.ts가 두 파일이 어긋나지 않는지 확인한다) */
 .agent-report-document {
   color-scheme: light;
-  --cellsure-color-background-canvas: #f5f7f5;
+  --cellsure-color-background-canvas: #e4efdc;
   --cellsure-color-background-sidebar: #eef1ee;
+  --cellsure-color-band: #3a744c;
+  --cellsure-color-on-band: #ffffff;
   --cellsure-color-background-subtle: #f4f6f4;
   --color-neutral: #e8ece8;
   --color-background-card: #ffffff;

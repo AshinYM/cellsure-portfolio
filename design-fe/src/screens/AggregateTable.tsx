@@ -5,6 +5,7 @@ import type { Submission } from '../api/schema'
 import { VALUE_TYPE } from '../domain/codes'
 import { decimalAmount, formatAmount, formatDateTime, formatMonth, sumAmounts } from '../domain/format'
 import { adjustmentOf, pick } from './aggregateShared'
+import { TableCard } from '../components/cards'
 import { OrganizationTotals } from './OrganizationTotals'
 
 type Used = AggregateView['used_versions'][number]
@@ -89,7 +90,7 @@ function LedgerTotals({ aggregate, submissions, account, months, period, metrics
     else byLedger.set(value.ledger_id, [value])
   }
   return (
-    <div className="table-wrap aggregate-ledger-table" tabIndex={0} role="region" aria-label={`원장별 ${period}`}>
+    <div className="table-wrap aggregate-ledger-table" tabIndex={0} role="region" aria-label={`원장별 ${period} 표`}>
       <table className="data" aria-label={`원장별 ${period}`}>
         <thead><tr><th scope="col">원장</th><th scope="col">반영 근거</th>{metrics.map(({ type, label }) => <th key={type} scope="col" className="num">{label}</th>)}<th scope="col">상세</th></tr></thead>
         <tbody>{aggregate.used_versions.map((used) => {
@@ -140,26 +141,18 @@ export function AggregateTable({ aggregate, submissions, account, months, period
   return (
     <>
       <OrganizationTotals aggregate={aggregate} account={account} months={months} period={period} />
-      <section className="section aggregate-period">
-        <div className="aggregate-section-head">
-          <h2>전사 {period}</h2>
-          <span className="muted">단위: 천원</span>
-        </div>
+      <TableCard title={`전사 ${period}`} caption="단위: 천원" className="aggregate-period">
         <PeriodSummary label={`전사 ${period}`} months={months} lines={lines} />
         <p className="hint muted">금액이 있는 월만 합산했습니다. 월별 상세의 ‘—’는 해당 값이 없음을 뜻합니다.</p>
         <MonthlyDetail label="전사 월별 상세">
           <MonthlyAmounts label="전사 월별 금액" months={months} lines={lines} />
           {composition}
         </MonthlyDetail>
-      </section>
-      <section className="section">
-        <div className="aggregate-section-head">
-          <h2>원장별 {period}</h2>
-          <span className="muted">단위: 천원</span>
-        </div>
+      </TableCard>
+      <TableCard title={`원장별 ${period}`} caption="단위: 천원" className="aggregate-ledgers">
         {!aggregate.organization_values && <p className="hint muted">원장별 금액 상세는 제공되지 않습니다.</p>}
         {aggregate.used_versions.length > 0 ? <LedgerTotals aggregate={aggregate} submissions={submissions} account={account} months={months} period={period} metrics={metrics} /> : <p className="muted">집계 대상 원장이 없습니다.</p>}
-      </section>
+      </TableCard>
     </>
   )
 }

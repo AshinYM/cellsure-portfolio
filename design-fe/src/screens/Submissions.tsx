@@ -13,6 +13,7 @@ import { formatDate, formatMonthLong } from '../domain/format'
 import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
 import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
 import { pendingBaselines } from './pendingBaselines'
+import { PlanningYearOpening } from './PlanningYearOpening'
 import { loadSubmissionRows } from './submissionRows'
 
 /** 최신 반려본에 기준 초과 갭이 있어 소명을 보완해 같은 버전으로 재요청할 수 있는 줄(FN-RS-02·FN-RV-03). 제출 대상의 마지막 버전이 최신이다. */
@@ -141,7 +142,7 @@ function Filters({ rows, filter, onChange, isPlanning }: FilterProps) {
   if (!isPlanning && rows.length <= 1) return null
   const set = (key: keyof Filter) => (event: { target: { value: string } }) => onChange({ ...filter, [key]: event.target.value })
   return (
-    <div className="filters">
+    <div className="filters filter-card" role="search" aria-label="제출 대상 좁히기">
       <StatusTabs rows={rows} filter={filter} onChange={onChange} isPlanning={isPlanning} />
       {isPlanning && (
         <label className="grow">조직
@@ -254,10 +255,15 @@ export function Submissions() {
           {cycle.collection_cycle_due_at && <span className="submission-cycle-due">파일 회신 마감 {formatDate(cycle.collection_cycle_due_at)}</span>}
         </span>
       )}
-      actions={cycle && (
-        <button type="button" className="btn tonal submission-refresh" onClick={state.reload}>
-          <Icon name="refresh" size={15} />제출 현황 새로 고침
-        </button>
+      actions={(cycle || isPlanning) && (
+        <>
+          {isPlanning && <PlanningYearOpening />}
+          {cycle && (
+            <button type="button" className="btn tonal submission-refresh" onClick={state.reload}>
+              <Icon name="refresh" size={15} />제출 현황 새로 고침
+            </button>
+          )}
+        </>
       )}
     >
       {cycle && isPlanning && <BaselineNotice />}
@@ -301,6 +307,22 @@ export function Submissions() {
   )
 }
 
+/** 회차 마감 안내. 1~11월은 다음 달 회차가 열리고(BE CycleCloseService), 12월은 그해 마지막 회차다. */
+export function closingNotice(month: string): { dialog: string; done: string } {
+  const year = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  if (m >= 12) {
+    return {
+      dialog: `${year}년 12월 회차를 마감합니다. 마지막 회차라 다음 회차는 열리지 않습니다. ${year + 1}년은 계획연도 개설 뒤 계획 기준선이 모두 승인되면 1월 회차가 열립니다.`,
+      done: `12월 회차를 마감했습니다. ${year}년 회차가 모두 끝났습니다.`,
+    }
+  }
+  return {
+    dialog: `${year}년 ${m}월 회차를 마감하고 ${year}년 ${m + 1}월 회차를 엽니다. ${m + 1}월 제출 대상이 만들어지고 각 조직이 ${m + 1}월 회신을 올릴 수 있습니다.`,
+    done: `${m}월 회차를 마감했습니다. ${m + 1}월 회차가 열렸습니다.`,
+  }
+}
+
 /** API-SY-05. 필터 전 전체 제출을 확인하고 성공 후 세션 회차도 다시 읽는다. */
 function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; onClosed: () => void }) {
   const [open, setOpen] = useState(false)
@@ -308,6 +330,7 @@ function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; on
   const action = useAction()
   const pending = useRef(false)
   const notify = useToast()
+  const notice = closingNotice(cycle.collection_cycle_collection_month)
   const ready = rows.length > 0 && rows.every((row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED)
   const close = () => { if (!pending.current) setOpen(false) }
   const confirm = () => {
@@ -316,7 +339,7 @@ function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; on
     void action.run(async () => {
       try {
         await api.closeCycle(cycle.collection_cycle_id, { collection_cycle_row_version: cycle.collection_cycle_row_version, reason: reason.trim() })
-        notify('회차를 마감했습니다.')
+        notify(notice.done)
         setOpen(false)
         onClosed()
       } finally { pending.current = false }
@@ -328,7 +351,7 @@ function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; on
     {open && <Dialog title="회차를 마감할까요?" onClose={close} closeDisabled={action.busy} actions={
       <button type="button" className="btn primary" disabled={action.busy || !ready || !reason.trim() || reason.length > 500 || !!action.error} onClick={confirm}>{action.busy ? '마감하는 중…' : '마감 확정'}</button>
     }>
-      <p>{formatMonthLong(cycle.collection_cycle_collection_month)} 회차를 마감합니다. 12월 이전이면 다음 달 회차가 열립니다.</p>
+      <p>{notice.dialog}</p>
       <label>마감 사유<textarea value={reason} maxLength={500} disabled={action.busy} onChange={(event) => setReason(event.target.value)} /></label>
       {action.error && <><p className="form-error" role="alert">{action.error}</p><button type="button" className="btn" onClick={onClosed}>최신 현황 확인</button></>}
     </Dialog>}
@@ -353,8 +376,9 @@ function Summary({ rows, isPlanning }: { rows: Row[]; isPlanning: boolean }) {
   return (
     <div className="submission-summary">
       <Stats>
-        <Stat label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={actionNote} />
+        <Stat icon="check" label="내 차례" value={mine} unit="건" tone={mine > 0 ? 'brand' : undefined} note={actionNote} />
         <Stat
+          icon="submissions"
           label="전체 업무 단계"
           value={`${submitted}/${rows.length}`}
           unit="건 제출"

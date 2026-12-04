@@ -5,6 +5,7 @@ import type { AggregateValue, Scenario, ScenarioDifference, ScenarioView, UsedVe
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Async, Delta, Empty, Field, Page, useAction, useToast } from '../components/ui'
+import { TableCard } from '../components/cards'
 import { amountDifference, decimalAmount, formatAmount, formatDateTime, formatMonth, sumAmounts } from '../domain/format'
 import { AccountSelect, accountsOf, adjustmentOf, defaultAccount, monthsWithAmounts, orgEstimate, pick } from './aggregateShared'
 
@@ -276,12 +277,11 @@ function ScenarioWorkspace({ cycleId }: { cycleId: string }) {
               <p className="hint muted" style={{ marginLeft: 'auto' }}>금액 단위는 천원입니다.</p>
             </div>
             <SaveCurrent current={current} cycleId={cycleId} templateId={templateId} reload={state.reload} />
-            <section className="section">
-              <h2>저장된 시나리오{scenarios.length > 0 ? <small>{scenarios.length}개 저장됨</small> : null}</h2>
+            <TableCard title="저장된 시나리오" caption={scenarios.length > 0 ? `${scenarios.length}개 저장됨` : undefined}>
               <ScenarioList scenarios={scenarios} picked={picked} onToggle={toggle} />
               {scenarios.length === 1 && <p className="hint muted" style={{ marginTop: 8 }}>비교하려면 스냅샷을 하나 더 저장해 두 개를 고르세요. 하나만 고르면 저장 시점의 금액을 봅니다.</p>}
               {scenarios.length >= 2 && picked.length < 2 && <p className="hint muted" style={{ marginTop: 8 }}>하나를 고르면 저장 금액을 보고, 두 개를 고르면 차이를 비교합니다.</p>}
-            </section>
+            </TableCard>
             {picked.length > 0 && <section className="section">
               <h2>{picked.length === 2 ? '비교' : '저장 시점의 조직별 금액'}</h2>
               <Async state={selection}>{(result) => result && ('left' in result

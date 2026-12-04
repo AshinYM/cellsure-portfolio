@@ -10,12 +10,10 @@ import { Async, Banner, Empty, Guide, Page, TermTooltip, useAction, useToast } f
 import { CYCLE_STATUS, WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 
-const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1)
 const ACCEPT = '.xlsx'
 // 서버 spring.servlet.multipart.max-file-size와 같은 20MB다.
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 const FILE_BLOCK_NOTICE = '값을 읽을 수 없거나 코드가 맞지 않는 칸이 있으면 파일이 올라가지 않고, 어느 시트·칸인지 알려 줍니다.'
-const DEFAULT_BOUNDARY_MONTH = 3
 const APPROVED_NOTICE = '이번 회차 승인이 완료된 원장입니다. 수정하려면 먼저 승인본에서 승인을 철회하세요.'
 
 type BlockDetail = { sheet: string | null; cell: string | null; message: string }
@@ -60,7 +58,6 @@ function FileDrop({ file, invalid, disabled, onFile }: {
   const activeOver = !disabled && isOver
   return (
     <div className="field">
-      <div className="field-head"><span className="label">파일</span><span className="field-badge required" aria-hidden="true">필수</span></div>
       <label
         className="dropzone"
         data-disabled={disabled || undefined}
@@ -93,6 +90,25 @@ function FileDrop({ file, invalid, disabled, onFile }: {
   )
 }
 
+/** 1,024 단위로 B·KB·MB를 붙인다. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+/** 고른 파일 한 줄: 이름·크기·지우기(드라이브식). 지우면 아래 추가 설정도 함께 비운다. */
+function FileRow({ file, onClear }: { file: File; onClear: () => void }) {
+  return (
+    <div className="upload-file-row" role="group" aria-label="고른 파일">
+      <Icon name="ledgers" size={18} />
+      <b className="upload-file-name">{file.name}</b>
+      <span className="muted">{formatBytes(file.size)}</span>
+      <button type="button" className="btn quiet" aria-label="파일 지우기" onClick={onClear}><Icon name="close" size={14} />지우기</button>
+    </div>
+  )
+}
+
 /** 올리는 동안 서버가 하는 일의 순서. 단계별 진행률은 꾸며 내지 않는다. */
 const SERVER_STEPS: Array<{ title: string; reviewOnly?: boolean }> = [
   { title: '형식 확인' },
@@ -114,43 +130,13 @@ function UploadProgress({ monthly, filename }: { monthly: boolean; filename: str
   )
 }
 
-type Boundary = 'header' | 'manual'
-
-function boundaryRangeText(month: number): string {
-  return month < 12 ? `1~${month}월 실적 · ${month + 1}~12월 추정` : '1~12월 전체 실적'
-}
-
-/** 실적·추정 경계 월(첨부1만). 기본은 자동 판독(답안지 머리글), 필요하면 직접 지정한다(FR-M1-07). */
-function BoundaryField({ boundary, onBoundary, month, onMonth, disabled, expectedMonth }: {
-  expectedMonth?: string
-  boundary: Boundary
-  onBoundary: (next: Boundary) => void
-  month: number
-  onMonth: (next: number) => void
-  disabled: boolean
-}) {
+/** 실적·추정 경계 월(첨부1만)은 고르지 않고 답안지 머리글에서 읽는다(FR-M1-07, QA #14). 월별 회신은 회차 월과 같아야 한다(D-18). */
+function BoundaryNote({ expectedMonth }: { expectedMonth?: string }) {
   return (
-    <fieldset className="field upload-fieldset" disabled={disabled}>
-      <legend className="label">실적·추정 경계 월 <span className="field-badge optional" aria-hidden="true">선택</span></legend>
-      <div className="choice">
-        <label><input type="radio" name="boundary" disabled={disabled} checked={boundary === 'header'} onChange={() => onBoundary('header')} />자동 판독 (답안지 머리글)</label>
-        <label><input type="radio" name="boundary" disabled={disabled} checked={boundary === 'manual'} onChange={() => onBoundary('manual')} />직접 지정</label>
-        {boundary === 'manual' && (
-          <select aria-label="실적 마감 월" disabled={disabled} value={month} onChange={(event) => onMonth(Number(event.target.value))}>
-            {MONTHS.map((m) => <option key={m} value={m}>{m}월까지 실적</option>)}
-          </select>
-        )}
-        {boundary === 'manual' && !disabled && <span className="tag boundary-preview">{boundaryRangeText(month)}</span>}
-      </div>
-      <span className="hint">
-        {disabled
-          ? '유효한 .xlsx 파일을 선택하면 설정할 수 있습니다. 확정 실적의 마지막 월과 그 다음 월부터의 추정을 가르는 기준입니다.'
-          : boundary === 'header'
-            ? '확정 실적의 마지막 월과 다음 월부터의 추정을 가르는 기준입니다. 자동 판독은 엑셀 답안지 머리글을 읽어 그대로 적용하며 별도 월을 지정하지 않습니다.'
-            : expectedMonth ? '답안지 머리글과 직접 지정한 월이 모두 제출 회차와 일치해야 합니다. 직접 지정으로 파일 경계월을 덮어쓸 수 없습니다.' : '지정한 월까지를 확정 실적, 다음 월부터 연말까지를 추정으로 구분합니다.'}
-        {expectedMonth && <span> 파일 경계월과 직접 지정한 월은 제출 회차 {expectedMonth}과 일치해야 하며, 다르거나 판독할 수 없으면 업로드가 차단됩니다.</span>}
-      </span>
-    </fieldset>
+    <p className="hint muted upload-boundary-note">
+      실적·추정 경계 월은 답안지 머리글에서 읽습니다. 그 달까지 확정 실적, 다음 달부터 추정으로 봅니다.
+      {expectedMonth && ` ${formatMonthLong(expectedMonth)} 회차 파일이어야 하며, 머리글 월이 다르거나 읽을 수 없으면 업로드가 차단됩니다.`}
+    </p>
   )
 }
 
@@ -194,7 +180,6 @@ interface UploadFormInput {
   ledgerId: string
   templateId: string
   comment: string
-  actualThroughMonth: number | null
   cycleTargetId: string | null
 }
 
@@ -204,7 +189,6 @@ function buildUploadForm(input: UploadFormInput): FormData {
   form.set('ledger_id', input.ledgerId)
   form.set('template_id', input.templateId)
   form.set('document_version_upload_comment', input.comment)
-  if (input.actualThroughMonth != null) form.set('document_version_actual_through_month', String(input.actualThroughMonth))
   if (input.cycleTargetId) form.set('cycle_target_id', input.cycleTargetId)
   return form
 }
@@ -219,19 +203,17 @@ function uploadFile(form: FormData) {
   })
 }
 
+/** 업로드할 수 있는 양식. 첨부2·3(인식만 하는 양식)은 지금 쓰지 않아 검토 흐름이 있는 첨부1만 고른다(12/3). */
+function useUploadTemplates() {
+  return useSession().templates.filter((t) => t.template_workflow_scope === WORKFLOW_SCOPE.FULL)
+}
+
 interface TemplateFieldProps { templateId: string; hasReviewFlow: boolean; onChange: (templateId: string) => void }
 
 function TemplateField({ templateId, hasReviewFlow, onChange }: TemplateFieldProps) {
-  const { templates } = useSession()
-  if (templates.length === 1) {
-    return (
-      <div className="field">
-        <span className="label">양식</span>
-        <div className="template-single"><span className="tag">{templates[0].template_name}</span></div>
-        {!hasReviewFlow && <span className="hint">이 양식은 인식 결과까지만 다룹니다. 갭·소명·검토 흐름이 없습니다.</span>}
-      </div>
-    )
-  }
+  const templates = useUploadTemplates()
+  // 양식이 하나(첨부1)면 따로 고를 줄을 두지 않고 제출 대상 설명에 이름만 적는다.
+  if (templates.length <= 1) return null
   return (
     <fieldset className="field upload-fieldset">
       <legend className="label">양식</legend>
@@ -254,13 +236,13 @@ function PendingNotice({ ledgerId }: { ledgerId: string }) {
 }
 
 /** 폼에 입력한 값과, 그 값에서 정해지는 양식·원장·월별 여부. 고를 원장이 하나면 바로 선택한다. */
-function useUploadDraft(ledgers: Ledger[], preset: Ledger | undefined) {
-  const { templates } = useSession()
+function useUploadDraft(ledgers: Ledger[], requested: Ledger | undefined) {
+  const templates = useUploadTemplates()
+  // 주소로 첨부2·3 원장이 넘어와도 그 양식은 고르지 않는다.
+  const preset = requested && templates.some((t) => t.template_id === requested.template_id) ? requested : undefined
   const [templateId, setTemplateId] = useState(preset?.template_id ?? templates[0]?.template_id ?? '')
   const [rawLedgerId, setLedgerId] = useState(preset?.ledger_id ?? '')
   const [file, setFile] = useState<File | null>(null)
-  const [boundary, setBoundary] = useState<Boundary>('header')
-  const [month, setMonth] = useState(DEFAULT_BOUNDARY_MONTH)
   const [comment, setComment] = useState('')
   const hasReviewFlow = templates.find((t) => t.template_id === templateId)?.template_workflow_scope === WORKFLOW_SCOPE.FULL
   const choices = ledgers.filter((l) => l.template_id === templateId)
@@ -270,13 +252,11 @@ function useUploadDraft(ledgers: Ledger[], preset: Ledger | undefined) {
   const monthly = hasReviewFlow && ledger?.plan_review_event_id != null
   const resetDownstream = () => {
     setFile(null)
-    setBoundary('header')
-    setMonth(DEFAULT_BOUNDARY_MONTH)
     setComment('')
   }
   return {
     templateId, setTemplateId, ledgerId, setLedgerId, file, setFile,
-    boundary, setBoundary, month, setMonth, comment, setComment, resetDownstream,
+    comment, setComment, resetDownstream,
     hasReviewFlow, choices, ledger, monthly,
   }
 }
@@ -309,35 +289,47 @@ interface UploadFieldsProps {
   blockDetails: readonly BlockDetail[]
   onLedgerChange: (ledgerId: string) => void
   onFile: (file: File) => void
+  onClearFile: () => void
+  templateName: string
   action: ReturnType<typeof useAction>
 }
 
 /** 양식 다음의 입력 칸들. 고를 원장이 없으면 나머지 입력은 접는다. 양식→원장→파일 선행 단계가 채워질 때마다 다음 입력이 열린다. */
-function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReason, blockDetails, onLedgerChange, onFile, action }: UploadFieldsProps) {
-  const { templateId, choices, ledger, ledgerId, file, boundary, setBoundary, month, setMonth, comment, setComment, hasReviewFlow, monthly } = draft
+function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReason, blockDetails, onLedgerChange, onFile, onClearFile, templateName, action }: UploadFieldsProps) {
+  const { templateId, choices, ledger, ledgerId, file, comment, setComment, hasReviewFlow, monthly } = draft
   const ledgerFieldId = useId()
   const commentFieldId = useId()
+  const targetHeadId = useId()
+  const fileHeadId = useId()
   if (choices.length === 0) return <p className="muted">이 양식으로 고를 수 있는 원장이 없습니다.</p>
   const ledgerReady = !!templateId && !!ledger
   const fileReady = ledgerReady && !!file && fileError == null
+  const extraState = comment.trim() ? '코멘트 있음' : '코멘트 없음'
   return <>
+    <section className="upload-section" aria-labelledby={targetHeadId}>
+      <div className="upload-section-head"><h2 id={targetHeadId}>제출 대상</h2>{templateName && <span className="muted">{templateName}</span>}</div>
+      <div className="field">
+        <div className="field-head"><label htmlFor={ledgerFieldId}>원장</label><TermTooltip term="원장" /></div>
+        <select id={ledgerFieldId} disabled={!templateId} required value={ledgerId} onChange={(event) => onLedgerChange(event.target.value)}>
+          <option value="">원장을 고르세요</option>
+          {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
+        </select>
+      </div>
+      {ledger && <TargetNotice monthly={monthly} hasReviewFlow={hasReviewFlow} upload={uploadTarget} />}
+      <PendingNotice ledgerId={ledgerId} />
+    </section>
+
+    <section className="upload-section" aria-labelledby={fileHeadId}>
+      <div className="upload-section-head"><h2 id={fileHeadId}>올릴 파일</h2></div>
+      <FileDrop file={file} invalid={fileError != null} disabled={!ledgerReady} onFile={onFile} />
+      {file && ledgerReady && <FileRow file={file} onClear={onClearFile} />}
+      {fileError && <Banner>{fileError}</Banner>}
+      {hasReviewFlow && <BoundaryNote expectedMonth={monthly ? uploadTarget.cycle?.collection_cycle_collection_month : undefined} />}
+      <details className="upload-extra">
+        <summary><span>추가 설정</span> <span className="muted">(선택)</span><span className="upload-extra-state muted">{fileReady ? extraState : '파일을 고른 뒤 설정할 수 있습니다'}</span></summary>
+        <div className="upload-extra-body">
     <div className="field">
-      <div className="field-head"><label htmlFor={ledgerFieldId}>원장</label><TermTooltip term="원장" /><span className="field-badge required">필수</span></div>
-      <select id={ledgerFieldId} disabled={!templateId} required value={ledgerId} onChange={(event) => onLedgerChange(event.target.value)}>
-        <option value="">원장을 고르세요</option>
-        {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
-      </select>
-    </div>
-
-    {ledger && <TargetNotice monthly={monthly} hasReviewFlow={hasReviewFlow} upload={uploadTarget} />}
-
-    <FileDrop file={file} invalid={fileError != null} disabled={!ledgerReady} onFile={onFile} />
-    {fileError && <Banner>{fileError}</Banner>}
-
-    {hasReviewFlow && <BoundaryField boundary={boundary} onBoundary={setBoundary} month={month} onMonth={setMonth} disabled={!fileReady} expectedMonth={monthly ? uploadTarget.cycle?.collection_cycle_collection_month.slice(0, 7) : undefined} />}
-
-    <div className="field">
-      <div className="field-head"><label htmlFor={commentFieldId}>업로드 코멘트</label><span className="field-badge optional">선택</span></div>
+      <div className="field-head"><label htmlFor={commentFieldId}>업로드 코멘트</label></div>
       <textarea
         id={commentFieldId}
         aria-describedby={`${commentFieldId}-hint`}
@@ -348,8 +340,10 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
       />
       <span className="hint" id={`${commentFieldId}-hint`}>이 버전을 만든 이유입니다. 계보에 그대로 보입니다.</span>
     </div>
+        </div>
+      </details>
+    </section>
 
-    <PendingNotice ledgerId={ledgerId} />
     {action.error && (
       <Banner>
         <div className="upload-block-error">
@@ -370,25 +364,22 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
         </div>
       </Banner>
     )}
-    <div className="row-actions upload-submit">
-      <button type="submit" className="btn primary" disabled={action.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
+    <div className="upload-actions">
       {!action.busy && disabledReason && <span className="hint muted">{disabledReason}</span>}
+      <button type="submit" className="btn primary" disabled={action.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
     </div>
   </>
 }
 
-/** 우측 38% 안내 패널: 제출 작업 시 확인할 유의사항만 중복 없이 정리한다. */
-function UploadGuidePanel({ hasReviewFlow }: { hasReviewFlow: boolean }) {
+/** 우측 안내: 올리기 전 확인할 것 세 줄. */
+function UploadGuidePanel() {
   return (
-    <aside className="panel upload-guide" aria-label="제출 작업 유의사항">
-      <h2>제출 작업 유의사항</h2>
+    <aside className="panel upload-guide" aria-label="올리기 전 확인">
+      <h2>올리기 전 확인</h2>
       <ul className="upload-precautions">
-        <li><b>제출 순서</b><span>양식 → 원장 → 파일 순으로 선택합니다. 양식이나 원장을 바꾸면 앞서 선택한 파일과 입력 내용은 초기화됩니다.</span></li>
-        <li><b>수정·재업로드</b><span>금액을 고칠 때는 웹에서 직접 편집하지 않고 원본 엑셀을 수정해 새 버전으로 다시 올립니다.</span></li>
-        <li><b>파일 형식·차단</b><span><b>.xlsx</b> 형식 · 최대 <b>20MB</b>만 받으며, 읽을 수 없는 값이나 형식 오류가 있으면 시트·칸 위치와 사유를 알리고 업로드를 차단합니다.</span></li>
-        {hasReviewFlow && (
-          <li><b>검토 대기 대체</b><span>같은 원장에 새 파일을 올리면 이전 검토 대기 버전은 <b>대체됨</b>으로 바뀌어 이력으로만 남습니다.</span></li>
-        )}
+        <li><span><b>.xlsx · 최대 20MB</b>만 받습니다. 읽을 수 없는 칸이 있으면 시트·칸 위치를 알려 주고 막습니다.</span></li>
+        <li><span>금액은 웹에서 고치지 않습니다. <b>원본 엑셀</b>을 고쳐 새 버전으로 올립니다.</span></li>
+        <li><span>검토 대기 버전이 있으면 새 파일을 올리는 순간 이전 버전은 <b>대체됨</b>이 됩니다.</span></li>
       </ul>
     </aside>
   )
@@ -399,19 +390,17 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
   const navigate = useNavigate()
   const preset = ledgers.find((l) => l.ledger_id === params.get('ledger'))
   const draft = useUploadDraft(ledgers, preset)
-  const { templateId, ledgerId, file, boundary, month, comment, hasReviewFlow, ledger, monthly } = draft
+  const uploadTemplates = useUploadTemplates()
+  const { templateId, ledgerId, file, comment, hasReviewFlow, ledger, monthly } = draft
   const action = useAction()
   const [blockDetails, setBlockDetails] = useState<BlockDetail[]>([])
   const notify = useToast()
   const uploadTarget = useUploadTarget(ledger, preset, monthly)
   const { requestedTarget, submissions, target, cycle, approved } = uploadTarget
-  const expectedMonth = cycle ? Number(cycle.collection_cycle_collection_month.slice(5, 7)) : DEFAULT_BOUNDARY_MONTH
-  useEffect(() => { draft.setMonth(expectedMonth) }, [expectedMonth, ledgerId, draft.setMonth])
-  const boundaryMismatch = monthly && boundary === 'manual' && month !== expectedMonth
-  const blocked = monthly && (approved || cycle?.collection_cycle_status !== CYCLE_STATUS.OPEN || boundaryMismatch)
+  const blocked = monthly && (approved || cycle?.collection_cycle_status !== CYCLE_STATUS.OPEN)
   const fileError = fileErrorOf(file)
   const canSubmit = !blocked && !!file && !fileError && !!ledger && (monthly ? !!target && !submissions.loading && !submissions.error : !requestedTarget)
-  const disabledReason = approved && monthly ? null : boundaryMismatch ? '실적 마감 월을 제출 회차와 맞춰 주세요.' : canSubmit ? null : disabledReasonOf(ledger, file, fileError, monthly, uploadTarget)
+  const disabledReason = approved && monthly ? null : canSubmit ? null : disabledReasonOf(ledger, file, fileError, monthly, uploadTarget)
 
   const clearError = () => {
     action.clear()
@@ -434,12 +423,17 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
     draft.setFile(next)
     clearError()
   }
+  const clearFile = () => {
+    draft.resetDownstream()
+    clearError()
+  }
+  const templateName = uploadTemplates.find((t) => t.template_id === templateId)?.template_name ?? ''
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!canSubmit || !file || action.busy) return
     setBlockDetails([])
     void action.run(async () => {
-      const form = buildUploadForm({ file, ledgerId, templateId, comment, actualThroughMonth: hasReviewFlow && boundary === 'manual' ? month : null, cycleTargetId: monthly && target ? target.cycle_target_id : null })
+      const form = buildUploadForm({ file, ledgerId, templateId, comment, cycleTargetId: monthly && target ? target.cycle_target_id : null })
       try {
         const result = await uploadFile(form)
         notify(`v${result.version.document_version_version_no}로 올렸습니다. ${result.parse_run.parse_run_candidate_cell_count}칸 가운데 ${result.parse_run.parse_run_recognized_cell_count}칸을 읽었습니다.`)
@@ -457,16 +451,17 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
       {action.busy && <div><UploadProgress monthly={monthly} filename={file?.name ?? ''} /></div>}
       <form className="panel" onSubmit={submit} noValidate hidden={action.busy}>
         <TemplateField templateId={templateId} hasReviewFlow={hasReviewFlow} onChange={changeTemplate} />
-        <UploadFields draft={draft} uploadTarget={uploadTarget} fileError={fileError} canSubmit={canSubmit} disabledReason={disabledReason} blockDetails={blockDetails} onLedgerChange={changeLedger} onFile={selectFile} action={action} />
+        <UploadFields draft={draft} uploadTarget={uploadTarget} fileError={fileError} canSubmit={canSubmit} disabledReason={disabledReason} blockDetails={blockDetails} onLedgerChange={changeLedger} onFile={selectFile} onClearFile={clearFile} templateName={templateName} action={action} />
       </form>
-      <UploadGuidePanel hasReviewFlow={hasReviewFlow} />
+      <UploadGuidePanel />
     </div>
   )
 }
 
 /** 파일 업로드(UI-03). 올리면 인식 결과로 넘어간다. */
 export function Upload() {
-  const { identity, isPlanning, templates } = useSession()
+  const { identity, isPlanning } = useSession()
+  const templates = useUploadTemplates()
   const hasOrganization = isPlanning || identity.memberships.some((membership) => membership.organization_member_active)
   return (
     <Page title="파일 업로드">

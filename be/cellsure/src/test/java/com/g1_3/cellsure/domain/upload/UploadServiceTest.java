@@ -118,7 +118,7 @@ class UploadServiceTest {
                 .thenReturn(Optional.of(TEMPLATE_REVISION_ID));
         // 기본은 계획 기준선이 승인된 첨부1 원장과 그 원장·연도의 제출 대상(월별 회신)
         lenient().when(uploadQueryRepository.findLedgerAttribution(LEDGER_ID))
-                .thenReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, true, "FULL_REVIEW")));
+                .thenReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, true, "FULL_REVIEW", 1L, "F00", "조직")));
         lenient().when(uploadQueryRepository.findTargetAttribution(CYCLE_TARGET_ID))
                 .thenReturn(Optional.of(new TargetAttribution(LEDGER_ID, YEAR, "OPEN", LocalDate.of(YEAR, 9, 1))));
         lenient().when(fileAssetRepository.save(any())).thenAnswer(invocation -> {
@@ -252,11 +252,11 @@ class UploadServiceTest {
     @Test
     void 기준선_전_첨부1_원장은_회차_없이_받고_첨부2_3은_기준선_없이도_제출_대상으로_받는다() {
         given(uploadQueryRepository.findLedgerAttribution(LEDGER_ID))
-                .willReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, false, "FULL_REVIEW")));
+                .willReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, false, "FULL_REVIEW", 1L, "F00", "조직")));
         service.upload(ACTOR, command("a.xlsx", xlsx, null, null));
 
         given(uploadQueryRepository.findLedgerAttribution(LEDGER_ID))
-                .willReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, false, "PARSE_ONLY")));
+                .willReturn(Optional.of(new LedgerAttribution(TEMPLATE_ID, YEAR, false, "PARSE_ONLY", 1L, "F00", "조직")));
         service.upload(ACTOR, command("a.xlsx", xlsx, null, CYCLE_TARGET_ID));
 
         verify(fileStorage, times(2)).store(any(), eq(xlsx));

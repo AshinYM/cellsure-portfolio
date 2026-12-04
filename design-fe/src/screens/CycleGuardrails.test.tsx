@@ -31,15 +31,13 @@ test('기승인 제출 대상은 철회를 안내하고 파일을 골라도 업�
   expect((screen.getByRole('button', { name: '업로드' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test('월별 경계월 직접 지정은 회차 월로 시작하고 불일치하면 요청을 보내지 않는다', async () => {
+test('월별 회신은 경계월을 고르게 하지 않고 회차 월 파일이어야 한다고 안내한다', async () => {
   renderApp('/upload?ledger=led-a', 'u-a1')
   await screen.findByText(/회차에 제출합니다/)
   fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], '월별.xlsx')] } })
-  fireEvent.click(screen.getByLabelText('직접 지정'))
-  expect((screen.getByLabelText('실적 마감 월') as HTMLSelectElement).value).toBe('11')
-  fireEvent.change(screen.getByLabelText('실적 마감 월'), { target: { value: '3' } })
-  expect(await screen.findByText(/제출 회차 2026-11과 일치해야/)).toBeTruthy()
-  expect((screen.getByRole('button', { name: '업로드' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.queryByLabelText('직접 지정')).toBeNull()
+  expect(await screen.findByText(/2026년 11월 회차 파일이어야/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: '업로드' }) as HTMLButtonElement).disabled).toBe(false)
 })
 
 test('전체 승인 뒤 사유를 입력해 마감하면 다음 달 회차를 즉시 표시한다', async () => {
@@ -48,13 +46,32 @@ test('전체 승인 뒤 사유를 입력해 마감하면 다음 달 회차를 �
   renderApp('/submissions', 'u-p1', server)
   fireEvent.click(await screen.findByRole('button', { name: '회차 마감' }))
   const dialog = await screen.findByRole('dialog', { name: '회차를 마감할까요?' })
+  // 어느 달이 열리는지 확인 창에서 미리 알린다.
+  expect(dialog.textContent).toContain('2026년 11월 회차를 마감하고 2026년 12월 회차를 엽니다.')
   const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: '마감 확정' })
   expect(confirm.disabled).toBe(true)
   fireEvent.change(within(dialog).getByRole('textbox', { name: '마감 사유' }), { target: { value: '전 조직 승인 확인' } })
   fireEvent.click(confirm)
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(await screen.findByText('11월 회차를 마감했습니다. 12월 회차가 열렸습니다.')).toBeTruthy()
   expect(await screen.findByText('2026년 12월 회차')).toBeTruthy()
   expect(server.db.cycles.find((c) => c.collection_cycle_collection_month === '2026-11-01')?.collection_cycle_status).toBe('CLOSED')
+})
+
+test('12월 회차 마감은 다음 회차가 없다고 알리고 연도 종료를 안내한다', async () => {
+  const server = installMockServer()
+  approveCycleTargets(server.db)
+  server.db.cycles = server.db.cycles.map((c) => c.collection_cycle_collection_month === '2026-11-01' ? { ...c, collection_cycle_collection_month: '2026-12-01' } : c)
+  const close = vi.spyOn(api, 'closeCycle').mockResolvedValue({} as Awaited<ReturnType<typeof api.closeCycle>>)
+  try {
+    renderApp('/submissions', 'u-p1', server)
+    fireEvent.click(await screen.findByRole('button', { name: '회차 마감' }))
+    const dialog = await screen.findByRole('dialog', { name: '회차를 마감할까요?' })
+    expect(dialog.textContent).toContain('2026년 12월 회차를 마감합니다. 마지막 회차라 다음 회차는 열리지 않습니다.')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '마감 사유' }), { target: { value: '연말 마감' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '마감 확정' }))
+    expect(await screen.findByText('12월 회차를 마감했습니다. 2026년 회차가 모두 끝났습니다.')).toBeTruthy()
+  } finally { close.mockRestore() }
 })
 
 test('미승인 대상이 남으면 마감 버튼을 비활성화한다', async () => {

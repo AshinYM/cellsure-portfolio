@@ -547,6 +547,11 @@ spec:
             # 월간 태깅 1회가 2,000의 약 62%(완료 1,145토큰). gpt-5.4-mini 실호출에서 추론 토큰 0, 12/2 AI/Data 확정
             - name: LLM_MAX_TOKENS
               value: "3000"
+            # Gateway /v1/embeddings(#752)로 소명 유사도에 임베딩을 쓴다. P1 확인 세트 v2 통과 조합(#746)
+            - name: CELLSURE_EXPLANATION_AUDIT_USE_EMBEDDINGS
+              value: "true"
+            - name: OPENAI_EMBEDDING_MODEL
+              value: "text-embedding-3-large"
             - name: OPENAI_API_KEY
               valueFrom:
                 secretKeyRef:

@@ -5,17 +5,28 @@ name: Campus database registration
 # `check` is read-only. `apply` re-checks, backs up to the team S3 bucket (pg_dump -Fc, pg_restore --list),
 # then applies the seed in one transaction. `reset` does the same backup, then clears ledgers, cycles and all
 # upload-derived rows inside the seed's transaction so 2026-01..12 come back as NOT_OPENED (12/3 cycle guardrails).
+# `backup` stops AX, saves the database (pg_dump) and AX's ax.db to S3 as campus-snapshot-<label>-<run>, starts AX again.
+# `restore` stops backend and AX, backs up the current state (label pre-restore), restores the given snapshot with
+# pg_restore --clean --if-exists --single-transaction plus ax.db only, then starts both again (12/4 demo rehearsal).
 # Runs on the campus runner only, so no GitHub-hosted minutes.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: check (read-only), apply, or reset (clears 2026 cycles and uploads, then re-registers)
+        description: check (read-only), apply, reset (clears 2026 cycles and uploads, then re-registers), backup or restore (DB + AX snapshot)
         type: choice
-        options: [check, apply, reset]
+        options: [check, apply, reset, backup, restore]
         default: check
       confirm:
-        description: For apply type apply-campus-registration; for reset type reset-campus-cycles-2026
+        description: apply-campus-registration / reset-campus-cycles-2026 / backup-campus-snapshot / restore-campus-snapshot
+        type: string
+        default: ''
+      label:
+        description: For backup, a short lowercase name such as demo-start (letters, digits, hyphens)
+        type: string
+        default: ''
+      snapshot_key:
+        description: For restore, the S3 key from a backup summary, db-backups/campus-snapshot-<label>-<run>.dump
         type: string
         default: ''
 
@@ -28,7 +39,7 @@ jobs:
   registration:
     if: github.repository == 'SKALA4-YS/CELLSURE' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, macos, arm64, cellsure-campus]
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
       id-token: write
@@ -47,10 +58,12 @@ jobs:
           aws-region: ap-northeast-2
           mask-aws-account-id: true
           unset-current-credentials: true
-      - name: Check or apply campus registration
+      - name: Check, apply, reset, back up or restore the campus database
         env:
           CAMPUS_DEPLOY_CONFIG: ${{ vars.CAMPUS_DEPLOY_CONFIG }}
           REGISTRATION_MODE: ${{ inputs.mode }}
           REGISTRATION_CONFIRM: ${{ inputs.confirm }}
+          SNAPSHOT_LABEL: ${{ inputs.label }}
+          SNAPSHOT_KEY: ${{ inputs.snapshot_key }}
           AWS_PAGER: ''
         run: python3 infra/scripts/campus_db_registration.py

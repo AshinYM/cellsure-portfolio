@@ -1,4 +1,5 @@
-import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Component, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
 import mascot from '../assets/mascot-mark.png'
@@ -20,6 +21,9 @@ interface PageProps {
   children: ReactNode
 }
 
+/** 공통 틀이 상단 띠에 마련한 제목 자리. 있으면 화면 아이콘·제목을 그 자리에 그린다(12/3 디자인 개편). */
+export const PageTitleSlot = createContext<HTMLElement | null>(null)
+
 // 처음 열 때는 포커스를 옮기지 않고, 화면을 옮겨 다닐 때만 제목으로 옮긴다.
 let hasNavigated = false
 
@@ -29,19 +33,23 @@ export function Page({ title, context, actions, fill, children }: PageProps) {
   const { pathname } = useLocation()
   const nav = navItemOf(pathname)
   const name = pathname === nav?.to ? nav.name : title
+  const titleSlot = useContext(PageTitleSlot)
   useEffect(() => {
     document.title = `${name} · CellSure`
     if (hasNavigated) heading.current?.focus({ preventScroll: true })
     hasNavigated = true
   }, [name])
+  const head = (
+    <div className="page-head">
+      {nav && <span className="page-icon"><Icon name={nav.icon} size={20} /></span>}
+      <div className="page-head-body">
+        <h1 ref={heading} tabIndex={-1}>{name}</h1>
+      </div>
+    </div>
+  )
   return (
     <div className={fill ? 'main fill' : 'main'}>
-      <div className="page-head">
-        {nav && <span className="page-icon"><Icon name={nav.icon} size={20} /></span>}
-        <div className="page-head-body">
-          <h1 ref={heading} tabIndex={-1}>{name}</h1>
-        </div>
-      </div>
+      {titleSlot ? createPortal(head, titleSlot) : head}
       {(context || actions) && <div className="page-toolbar">
         {context && <p className="context">{context}</p>}
         {actions && <div className="actions">{actions}</div>}
@@ -118,10 +126,32 @@ interface TermTooltipProps {
 }
 
 /** 업무 용어 설명 툴팁. 마우스 호버·포커스·클릭으로 열고 Escape나 바깥 클릭으로 닫는다. */
+/** 말풍선이 본문 영역(.main) 왼쪽이나 화면 오른쪽 밖으로 나간 만큼 되돌릴 거리(px)와, 위로 잘려 아래로 펼칠지. */
+function bubblePlacement(bubble: HTMLElement): { shift: number; below: boolean } {
+  const box = bubble.getBoundingClientRect()
+  const main = bubble.closest('.main')?.getBoundingClientRect()
+  const minLeft = (main?.left ?? 0) + BUBBLE_GUTTER
+  const maxRight = window.innerWidth - BUBBLE_GUTTER
+  const below = box.top < Math.max(0, main?.top ?? 0) + BUBBLE_GUTTER
+  if (box.left < minLeft) return { shift: minLeft - box.left, below }
+  if (box.right > maxRight) return { shift: maxRight - box.right, below }
+  return { shift: 0, below }
+}
+const BUBBLE_GUTTER = 8
+
 export function TermTooltip({ term, description, showLabel = false }: TermTooltipProps) {
   const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState({ shift: 0, below: false })
   const tipId = useId()
   const wrapRef = useRef<HTMLSpanElement>(null)
+  const bubbleRef = useRef<HTMLSpanElement>(null)
+
+  // 가운데 정렬한 말풍선이 사이드바 밑이나 화면 밖으로 잘리지 않게 연 직후 위치를 맞춘다(QA #13).
+  useLayoutEffect(() => {
+    if (!open || !bubbleRef.current) return
+    setPlacement(bubblePlacement(bubbleRef.current))
+    return () => setPlacement({ shift: 0, below: false })
+  }, [open])
   const text = description ?? TERM_DEFINITIONS[term as TermKey] ?? ''
 
   useEffect(() => {
@@ -157,7 +187,7 @@ export function TermTooltip({ term, description, showLabel = false }: TermToolti
         <Icon name="help" size={14} />
       </button>
       {open && (
-        <span id={tipId} role="tooltip" className="term-bubble">
+        <span id={tipId} ref={bubbleRef} role="tooltip" className={placement.below ? 'term-bubble term-bubble-below' : 'term-bubble'} style={placement.shift ? { marginLeft: placement.shift } : undefined}>
           <b>{term}</b>
           <span>{text}</span>
         </span>
