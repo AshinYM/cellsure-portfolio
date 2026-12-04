@@ -65,10 +65,6 @@ test('월간 요약은 승인 집계의 헤드라인과 세 지표의 당월·�
   expect(rowValues(table, '매출')).toEqual(['380,910,000', '384,460,000', '+3,550,000', '100.9%'])
   expect(rowValues(table, '영업비용')).toEqual(['300,000,000', '301,000,000', '+1,000,000', '100.3%'])
   expect(rowValues(table, '영업이익')).toEqual(['80,910,000', '83,460,000', '+2,550,000', '103.2%'])
-  const overview = within(screen.getByRole('region', { name: '조직별 영업이익 영향' }))
-  expect(overview.getAllByRole('listitem').map(row => row.textContent)).toEqual([
-    '마케팅본부△6,400,000', '기업사업부+3,400,000', '이동통신사업부+1,000,000',
-  ])
 })
 
 test('회색 요약은 매출과 비용의 연결별 영업이익 영향을 따로 합산해 각각 최대 원인을 고른다', async () => {
@@ -124,7 +120,7 @@ test('소명이 없는 칸과 분석에 쓴 칸 수를 함께 보여 준다', as
   expect(missing.getAllByRole('listitem').map(row => row.textContent)).toEqual([
     '이동통신사업부 · 음성기본료+10,000', '기업사업부 · 폰빌/인증△10,000',
   ])
-  const overview = within(screen.getByRole('region', { name: '조직별 영업이익 영향' }))
+  const overview = within(screen.getByRole('region', { name: '영업이익 변동 요인' }))
   expect(overview.getByText(/승인 칸 32 · 덮어쓴 칸 4 기준/)).toBeTruthy()
   expect(within(screen.getByRole('region', { name: '월간 요약' })).queryByText(/덮어쓴 칸/)).toBeNull()
 })
@@ -208,4 +204,28 @@ test('원인별 영향 경로의 금액 라벨은 노드 뒤에 그려 박스에
   const labels = flow.querySelectorAll('.monthly-link-label')
   expect(labels.length).toBeGreaterThan(0)
   expect(nodes[nodes.length - 1].compareDocumentPosition(labels[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('영업이익 변동 요인은 계획에서 계정별 증감을 거쳐 실적으로 닫히고 막대마다 금액을 적는다', async () => {
+  showLive()
+  const card = within(await screen.findByRole('region', { name: '영업이익 변동 요인' }))
+  const plot = card.getByRole('group', { name: '계획에서 실적까지 영업이익 변동' })
+  expect([...plot.querySelectorAll('text')].map(text => text.textContent)).toEqual([
+    '총 순차이 △2,000,000 (△23.4%)',
+    '8,550,000', '계획', '△3,200,000', '판매촉진비', '+2,800,000', 'Data기본료', '△2,200,000', '고객기변지원금',
+    '+2,000,000', 'Biz Data', '△1,400,000', '기타', '6,550,000', '실적',
+  ])
+  expect(plot.querySelectorAll('.monthly-bridge-link')).toHaveLength(6)
+  expect(card.getByRole('link', { name: '원인 경로 보기' }).getAttribute('href')).toBe('#monthly-cause-map')
+  expect(screen.queryByRole('button', { name: /영업일수 보정/ })).toBeNull()
+})
+
+test('조직·계정별 손익 차이는 칸마다 실적과 갭을 보이고 중요성 미만 칸은 기타 한 줄로 묶는다', async () => {
+  showLive()
+  const table = await screen.findByRole('table', { name: '조직·계정별 손익 차이' })
+  expect(rowValues(table, '마케팅본부 · 판매촉진비')).toEqual(['7,200,000', '△3,200,000', '△80.0%'])
+  expect(rowValues(table, '기업사업부 · 솔루션판매용역비')).toEqual(['2,100,000', '+900,000', '+30.0%'])
+  expect(within(table).getAllByRole('rowheader')).toHaveLength(11)
+  expect(rowValues(table, '기타 2개 조직·계정 (중요성 미만 합계)')).toEqual(['—', '0', '—'])
+  expect(screen.getByText(/중요성 기준\(영향 100,000 또는 ±3% 이상\) 항목 강조/)).toBeTruthy()
 })
