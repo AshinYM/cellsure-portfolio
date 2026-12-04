@@ -1,4 +1,4 @@
-"""4.6.6(CELL-191) QnA Placeholder 치환 · 사후 검증기 · Fact-only Fallback (`qna/verifier.py`, 담당 B).
+"""4.6.6(CELL-191) QnA Placeholder 치환 · 사후 검증기 · Fact-only Fallback (`qna/verifier.py`).
 
 주요 검증 범위:
 - LLM 초안(`QnAAnswerDraft`)의 `⟨F_xxxx⟩` 자리표시자를 `FactLedger` 원장 값으로 치환

@@ -1,4 +1,4 @@
-"""4.6.6(CELL-191) QnA 28문항 7대 스트라텀 평가 하네스 실행기 & CLI (담당 B).
+"""4.6.6(CELL-191) QnA 28문항 7대 스트라텀 평가 하네스 실행기 & CLI.
 
 핵심 규칙(`AGENTS.md` 2~4장, `06_4.6.6_qna_orchestration_verifier.md` §5):
 - 계층 A(기본 오프라인 모드)는 실 LLM API 호출 0회(`env -u OPENAI_API_KEY` 통과)로 동작한다.

@@ -12,6 +12,7 @@ from qna.be_inputs import (
     CLARIFY_HEADER,
     build_qna_request,
     build_user_query,
+    extract_requested_year_months,
     parse_krw_thousand_amount,
 )
 from qna.orchestrator import QUERY_YEAR_MONTH_RE, AgentTurnDecision
@@ -894,6 +895,78 @@ def test_pending_review_reason_verified_end_to_end_through_orchestrator(monkeypa
     assert report.reconciliation.status is ReconciliationStatus.MATCHED  # 2,960만원 + 1,800만원 = 47,600천원
 
 
+def test_pending_review_fallback_without_approved_rows_or_version_id_through_orchestrator(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """실제 오케스트레이터 경로: 승인본 행 0건 + version_id 생략 → -pending 자동 폴백으로 Tier-1 확정 → Tier-2 reconcile MATCHED."""
+    import json
+
+    import report_r_prime_builder
+    from contracts import ReconciliationStatus
+
+    reports: list[Any] = []
+    real_builder = report_r_prime_builder.build_report_r_prime
+
+    def _recording_builder(**call_kwargs: Any) -> Any:
+        reports.append(real_builder(**call_kwargs))
+        return reports[-1]
+
+    monkeypatch.setattr(report_r_prime_builder, "build_report_r_prime", _recording_builder)
+    payload = _pending_be_payload()
+    payload["aggregates"] = {
+        **payload["aggregates"],
+        "data": {**payload["aggregates"]["data"], "organization_values": []},
+    }
+    ctx, kwargs = _verify(payload)
+    assert kwargs["monthly_pnl"] == ()
+    assert "cycle-12-2026-09-pending" in kwargs["version_pnl_map"]
+
+    decisions = [
+        AgentTurnDecision(
+            action="CALL_TOOL",
+            tool_name="get_pnl_version_data",
+            tool_args_json=json.dumps({"org_ids": ["101"], "year_month": "2026-09", "account_codes": ["판촉비"]}),
+        ),
+        AgentTurnDecision(
+            action="CALL_TOOL",
+            tool_name="reconcile_explanation_and_classify",
+            tool_args_json=json.dumps({"org_id": "101", "account_code": "판촉비", "year_month": "2026-09"}),
+        ),
+        AgentTurnDecision(
+            action="CLARIFY",
+            clarification=ClarificationPayload(
+                missing_slots=(ClarificationSlot.ACCOUNT_CODE,), question="계속할까요?"
+            ),
+        ),
+    ]
+    slot_items = [
+        {"placeholder_id": f"DOC_01:AMT_0{i}", "structural_cue": f"DOC_01:AMT_0{i}", "direction": "INCREASE",
+         "is_duplicate_or_subtotal": False, "parent_placeholder_id": None, "impact_nature": "일회성",
+         "expected_reversal_month": None}
+        for i in (1, 2)
+    ]
+    other_responses = [
+        {"items": slot_items},
+        {"evidence_quote": "외부 추심 위탁", "is_tautology": False, "is_vague_cause": False, "reasoning": "구체적 원인"},
+    ]
+
+    def _handler(prompt: str, schema: Any, system_prompt: str | None) -> Any:
+        if schema is AgentTurnDecision:
+            return decisions.pop(0)
+        return schema.model_validate(other_responses.pop(0))
+
+    result = run_qna_request(ctx, **kwargs, llm_client=LLMClient(use_mock=True, mock_structured=_handler, max_calls=10))
+
+    assert result.deferred_dependency_count == 0
+    assert result.tool_calls[:2] == ("get_pnl_version_data", "reconcile_explanation_and_classify")
+    assert result.tool_outcomes[:2] == ("get_pnl_version_data:OK:4:1", "reconcile_explanation_and_classify:OK:4:1")
+    [report] = reports
+    assert report.doc_id == "reason-7002-판촉비"
+    assert report.approval_status is ApprovalStatus.UNAPPROVED
+    assert report.reconciliation.target_gap == 47_600
+    assert report.reconciliation.status is ReconciliationStatus.MATCHED
+
+
 def test_pending_reasons_closed_without_explicit_verification_request() -> None:
     """경영기획이라도 호출자가 소명 검증 요청으로 명시하지 않으면 일반 질문에 미승인 소명·손익을 열지 않는다."""
     ctx, kwargs = _verify(_pending_be_payload(), verify=False)
@@ -1042,3 +1115,67 @@ def test_target_version_that_is_not_pending_opens_nothing(target: Any) -> None:
     assert ctx.include_unapproved is False
     assert _pending_doc_ids(kwargs) == []
     assert list(kwargs["version_pnl_map"]) == [ctx.base_version_id]
+
+
+@pytest.mark.parametrize(
+    ("query", "cycle_ym", "expected"),
+    [
+        ("기업사업부 최근 매출 추세 알려줘", "2026-10", ("2026-10",)),
+        ("마케팅본부 검토 대기 소명 검증해줘", "2026-10", ("2026-10",)),
+        ("마케팅본부 9월 매출 알려줘", "2026-10", ("2026-09",)),
+        ("마케팅본부 26년 9월 매출 알려줘", "2026-10", ("2026-09",)),
+        ("'26년 9월 실적 알려줘", "2026-10", ("2026-09",)),
+        ("2026-10 기업사업부 매출", "2026-10", ("2026-10",)),
+        ("2026년 9월과 10월 비교", "2026-10", ("2026-09", "2026-10")),
+        ("지난달 매출 알려줘", "2026-10", ("2026-09",)),
+        ("전월 대비 변동", "2026-01", ("2025-12",)),
+        ("이번 달 영업이익 알려줘", "2026-10", ("2026-10",)),
+        ("작년 9월 매출 알려줘", "2026-10", ("2025-09",)),
+        ("전년 9월 실적", "2026-10", ("2025-09",)),
+        ("지난해 9월 판촉비", "2026-10", ("2025-09",)),
+        ("지난 해 9월 판촉비", "2026-10", ("2025-09",)),
+        ("작년 9월과 올해 9월 비교", "2026-10", ("2025-09", "2026-09")),
+        ("전년 동월 대비 9월 매출", "2026-10", ("2026-09",)),
+        ("전년 12월 매출 알려줘", "2026-01", ("2025-12",)),
+        ("올해 12월 추정 매출", "2026-01", ("2026-12",)),
+        ("재작년 9월 매출", "2026-10", ()),
+        ("내년 3월 계획", "2026-10", ()),
+        ("2026년 3분기 매출 알려줘", "2026-10", ()),
+        ("2026년 12억 판촉비", "2026-10", ()),
+        ("2026년 1사업부 매출", "2026-10", ()),
+        ("12월 매출 알려줘", "2026-01", ()),
+        ("1사업부 판촉비 원인은?", "2026-10", ()),
+    ],
+)
+def test_extract_requested_year_months_natural_language(
+    query: str, cycle_ym: str, expected: tuple[str, ...],
+) -> None:
+    """자연어 연월·상대 시점·현재 회차 표현을 YYYY-MM으로 정규화하고, 시간 단서가 없으면 빈 튜플을 반환한다."""
+    assert extract_requested_year_months(query, cycle_ym) == expected
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "2026년 3분기 매출 알려줘",
+        "2026년 12억 판촉비",
+        "2026년 1사업부 매출",
+    ],
+)
+def test_query_year_month_re_does_not_misparse_quarter_amount_or_org_number(query: str) -> None:
+    """오케스트레이터 preflight 정규식도 '2026년 3분기'·'2026년 12억'·'2026년 1사업부'를 연월로 오인식하지 않는다."""
+    assert QUERY_YEAR_MONTH_RE.search(query) is None
+
+
+def test_build_qna_request_populates_requested_year_months_for_demo_queries() -> None:
+    """시연 질문 3종(최근/검토 대기/9월)은 별도 YYYY-MM 없이도 requested_year_months가 채워진다."""
+    payload = _be_payload(include_data=True)
+    ctx_recent, _ = build_qna_request(payload, "1사업부 최근 매출 추세 알려줘", [], "user-1")
+    ctx_pending, _ = build_qna_request(payload, "1사업부 검토 대기 소명 검증해줘", [], "user-1")
+    ctx_month, _ = build_qna_request(payload, "1사업부 9월 매출 알려줘", [], "user-1")
+    ctx_ambiguous, _ = build_qna_request(payload, "1사업부 판촉비 원인은?", [], "user-1")
+
+    assert ctx_recent.requested_year_months == ("2026-09",)
+    assert ctx_pending.requested_year_months == ("2026-09",)
+    assert ctx_month.requested_year_months == ("2026-09",)
+    assert ctx_ambiguous.requested_year_months == ()

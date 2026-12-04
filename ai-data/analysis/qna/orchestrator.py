@@ -1,4 +1,4 @@
-"""4.6.6(CELL-191) QnA 단일 Agent 오케스트레이터 & DEFERRED_DEPENDENCY 상태 머신 (`qna/orchestrator.py`, 담당 B).
+"""4.6.6(CELL-191) QnA 단일 Agent 오케스트레이터 & DEFERRED_DEPENDENCY 상태 머신 (`qna/orchestrator.py`).
 
 핵심 규칙(`AGENTS.md` 2·4장, `06_4.6.6_qna_orchestration_verifier.md` §1~§2):
 - 모든 LLM 호출은 공용 `LLMClient.call_structured` 단일 진입점으로만 나간다(하드 캡·비용 상한·Mock DI 준수).
@@ -60,7 +60,9 @@ WRITE_INTENT_RE = re.compile(
     r"(?:해\s*(?:줘|주세요|주십시오|라)|하(?:세요|라|자))"
     r"|(?:덮어써|바꿔\s*줘|고쳐\s*줘|지워\s*줘)"
 )
-QUERY_YEAR_MONTH_RE = re.compile(r"(?:19|20)\d{2}[-./년]\s*(?:0?[1-9]|1[0-2])(?:월)?")
+QUERY_YEAR_MONTH_RE = re.compile(
+    r"(?<!\d)(?:19|20)\d{2}(?:년\s*(?:0?[1-9]|1[0-2])월|[-./]\s*(?:0?[1-9]|1[0-2])(?:월|(?![\d분기억만원천%])))"
+)
 MASKED_TOKEN_RE = re.compile(
     r"\[AMT_\d+\]|(?<!\d)\d+(?:"
     r"(?:건|명|개월|곳)(?:당|씩|간|째|이|은|을|의|에|도|만|과|으로)?"
@@ -76,7 +78,7 @@ _STATUS_SEVERITY: dict[ApprovalStatus, int] = {
     ApprovalStatus.REJECTED: 2,
 }
 
-# 담당 A(tools.py)와 합의한 도구별 인자 스펙(tool_args_json 키 가이드, 미승인 정책은 ctx 전용)
+# qna/tools.py와 합의한 도구별 인자 스펙(tool_args_json 키 가이드, 미승인 정책은 ctx 전용)
 TOOL_ARG_SPECS: dict[str, dict[str, object]] = {
     "analyze_trend_and_baseline": {
         "tier": "TIER_1",
@@ -125,7 +127,7 @@ ORCHESTRATOR_SYSTEM_PROMPT = """
 조회·분석 전용 FP&A QnA 단일 에이전트다.
 1. 도구 인자·대응표: `tool_args_json`은 JSON 객체 문자열로 전달한다. `org_ids`·`account_codes`는 문자열 배열(`list[str]`), `year_month`는 단일 문자열(`"YYYY-MM"`, 배열 금지), `sheet_type`은 `[CONTEXT]`의 `sheet_types` 값만 사용한다. 조직 ID·계정 코드·버전 ID는 `[CONTEXT]`의 대응표(`org_names`, `account_names`, `versions`)를 그대로 쓰고 추측하지 않는다(특정 계정이 없으면 `account_codes` 생략).
 2. 2단계 조회: 수치 확정(Tier-1) 전에 정성 RAG(Tier-2)를 호출하지 않는다. 원인·소명·반복 이슈 질문은 Tier-1 후 `search_explanations_and_issues`, 소명 정합성·대사·일회성/구조적 검증 질문은 Tier-1 후 `reconcile_explanation_and_classify`를 반드시 호출한다.
-3. 비승인·버전 비교: `include_unapproved=True`이면 버전 비교뿐 아니라 미승인·반려 조회·검증 시에도 동일 조직·계정·기간의 기준 버전(`version`)을 Tier-1에서 함께 조회한다(비교·대상 버전은 `version_id` 명시). 조회된 사실·근거에 `UNAPPROVED`가 있으면 `summary_template`에 `[미승인]`, `REJECTED`가 있으면 `[반려]`를 반드시 표기한다. `answer_draft.base_version_id`는 항상 `[CONTEXT]`의 `version`과 일치시킨다.
+3. 비승인·버전 비교: `include_unapproved=True`이면 버전 비교뿐 아니라 미승인·반려 조회·검증 시에도 동일 조직·계정·기간의 기준 버전(`version`)을 Tier-1에서 함께 조회한다(비교·대상 버전은 `version_id` 명시; `[CONTEXT]`의 `versions`에 `-pending` 등 미승인 버전이 있고 검토 대기 조직의 승인본이 없으면 해당 미승인 버전을 `version_id`로 지정해 Tier-1 조회한다). 조회된 사실·근거에 `UNAPPROVED`가 있으면 `summary_template`에 `[미승인]`, `REJECTED`가 있으면 `[반려]`를 반드시 표기한다. `answer_draft.base_version_id`는 항상 `[CONTEXT]`의 `version`과 일치시킨다.
 4. 수치·암산 방지 및 findings 규칙: 최종 답변 초안의 모든 수치는 `[FACTS]` 자리표시자(`⟨F_xxxx⟩`)만 쓰고 원문 숫자·비율·배수·추정 암산 수치를 절대 직접 쓰지 않는다. `[MASKED_EVIDENCE]`가 비어 있으면 `findings`는 빈 배열(`[]`)로 두고 `summary_template`만 쓴다. `findings`를 쓸 때는 각 항목을 `citations`에 실제로 넣은 `REF-nn`에 1개 이상 연결한다. 초안은 간결하게 작성한다(`evidence_notes` 1~2줄, 모든 Fact 나열 금지).
 5. 모호성 되묻기(`CLARIFY`, 도구 호출 0회) 슬롯 선택 기준:
    - 단순 비교('비교해줘'/'대비')인데 비교 기준(계획/전월/전년동월)이 없으면 `baseline_type`. 단, 비교 대상(조직 2개 이상·버전·기간)이 질문에 명시되면 `baseline_type`을 되묻지 않으며, 추세·흐름·권장 기준선 조회는 `analyze_trend_and_baseline`으로 바로 조회한다.
@@ -389,7 +391,7 @@ def _merge_tool_output(
     if is_tier1:
         if added_facts > 0:
             state.numeric_locked = True
-        elif not result.facts:
+        else:  # 권한·미승인·Half-ULP로 모두 걸러진 경우도 수치 없음으로 본다
             state.saw_no_data = True
 
 
@@ -411,6 +413,19 @@ def _record_duplicate_call(state: _OrchestratorState, tool_name: str) -> None:
         "status": "DUPLICATE_TOOL_CALL", "tool": tool_name, "facts": 0, "evidence": 0,
         "message": "중복 호출: 이미 동일한 도구·인자로 조회했습니다. 재호출하지 말고 확보된 결과로 답변하거나 CLARIFY를 반환하세요.",
     }, ensure_ascii=False))
+
+
+def _record_deferred_call(state: _OrchestratorState, tool_name: str) -> None:
+    # 안내 없이 상태만 남기면 모델이 같은 Tier-2를 반복해 최대 단계를 소진한다(12/4 소명 검색 시험에서 확인)
+    state.deferred_count += 1
+    if state.saw_no_data:
+        message = "Tier-1 조회 결과 수치가 없어 실행하지 않았습니다. 같은 조회를 반복하지 말고 조건을 바꿔 다시 조회하거나 CLARIFY를 반환하세요."
+    else:
+        message = (f"수치 확정 전이라 실행하지 않았습니다. 먼저 Tier-1 도구({', '.join(sorted(TIER_1_TOOLS))})로 "
+                   "조직·연월 수치를 조회한 뒤 다시 호출하세요(계정은 선택).")
+    state.trace.append(json.dumps(
+        {"status": ToolStatus.DEFERRED_DEPENDENCY.value, "tool": tool_name, "message": message}, ensure_ascii=False,
+    ))
 
 
 def _record_tool_trace(state: _OrchestratorState, tool_name: str, res: ToolExecutionResult) -> None:
@@ -436,8 +451,7 @@ def _handle_tool_call(
         return None
     is_tier1 = tool_name in TIER_1_TOOLS
     if not is_tier1 and not state.numeric_locked:
-        state.deferred_count += 1
-        state.trace.append(json.dumps({"status": ToolStatus.DEFERRED_DEPENDENCY.value, "tool": tool_name}, ensure_ascii=False))
+        _record_deferred_call(state, tool_name)
         return None
     parsed_args = _parse_tool_args(decision.tool_args_json)
     if parsed_args is None:
