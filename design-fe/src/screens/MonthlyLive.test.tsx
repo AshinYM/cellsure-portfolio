@@ -188,3 +188,22 @@ test('한 지표의 월 전체 실적이 빠지면 나머지 월을 표시하고
   fireEvent.click(summary.getByRole('button', { name: '누계' }))
   expect(rowValues(summary.getByRole('table', { name: '지표별 계획 대비 실적' }), '영업이익')[1]).toBe('—')
 })
+
+test('원인별 영향 경로는 같은 원인·조직을 선 하나로 합치고 제목은 짧게 둔다', async () => {
+  showLive()
+  const card = await screen.findByRole('region', { name: '원인별 영향 경로' })
+  expect(within(card).getByText(/무엇이 어느 조직의 어떤 계정을 움직였는지 영업이익 영향 기준으로 봅니다/)).toBeTruthy()
+
+  const flow = within(card).getByRole('group', { name: '원인 · 조직 · 계정 연결' })
+  const pairs = new Set(monthlyCausesOctober.causes.flatMap(cause => cause.links.map(link => `${cause.cause_id}|${link.org_id}`)))
+  expect(flow.querySelectorAll('path[data-edge="cause-org"]')).toHaveLength(pairs.size)
+})
+
+test('원인별 영향 경로의 금액 라벨은 노드 뒤에 그려 박스에 가려지지 않는다', async () => {
+  showLive()
+  const flow = await screen.findByRole('group', { name: '원인 · 조직 · 계정 연결' })
+  const nodes = flow.querySelectorAll('.monthly-node')
+  const labels = flow.querySelectorAll('.monthly-link-label')
+  expect(labels.length).toBeGreaterThan(0)
+  expect(nodes[nodes.length - 1].compareDocumentPosition(labels[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
