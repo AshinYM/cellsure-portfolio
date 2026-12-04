@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/endpoints'
-import { INBOX_KIND_TONE, inboxKindLabel, inboxLink, inboxLinkLabel, inboxMessage, inboxPath, inboxSender, type InboxItem } from '../api/inbox'
+import { COMPANY_ROOM_NAME, INBOX_KIND_TONE, inboxKindLabel, inboxLink, inboxLinkLabel, inboxMessage, inboxPath, inboxSender, type InboxItem } from '../api/inbox'
 import { Dialog } from '../components/ui'
 import { formatDateTime } from '../domain/format'
 import { useSession } from './session'
@@ -89,12 +89,12 @@ export function InboxPrompt() {
             <li key={item.notification_id} data-kind={item.notification_kind}>
               <div className="inbox-prompt-head">
                 <span className="status" data-tone={INBOX_KIND_TONE[item.notification_kind] ?? 'muted'}>{inboxKindLabel(item.notification_kind)}</span>
-                <b>{item.organization_name}</b>
+                <b>{item.organization_name ?? COMPANY_ROOM_NAME}</b>
                 <span className="inbox-prompt-sender">{inboxSender(item)}</span>
                 <time dateTime={item.notification_scheduled_at}>{formatDateTime(item.notification_scheduled_at)}</time>
               </div>
               <p>{inboxMessage(item)}</p>
-              {link && <Link className="btn tonal" to={link} onClick={close}>{inboxLinkLabel(isPlanning)}</Link>}
+              {link && <Link className="btn tonal" to={link} onClick={close}>{inboxLinkLabel(isPlanning, item.notification_kind)}</Link>}
             </li>
           )
         })}

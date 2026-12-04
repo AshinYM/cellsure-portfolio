@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { renderApp } from '../test/app'
 
@@ -23,12 +23,20 @@ test('갭 기준은 0보다 큰 숫자만 받고 0·음수·문자는 저장을 
   expect(save().disabled).toBe(false)
 })
 
-test('갭 판단 안내는 금액 칸이 아니라 두 칸 아래에 한 번만 둔다', async () => {
+test('갭 판단 안내는 모달에서 보고 닫아도 작성 중인 기준값이 남는다', async () => {
   renderApp('/settings')
-  const amount = await screen.findByLabelText('다음 회차부터 — 금액(천원)')
+  const amount = await screen.findByLabelText<HTMLInputElement>('다음 회차부터 — 금액(천원)')
+  fireEvent.change(amount, { target: { value: '20000' } })
 
-  const note = screen.getByText('증감률과 금액 중 하나라도 기준을 초과하면 갭으로 봅니다. 한 칸만 적으면 그 기준만 봅니다.')
-  expect(amount.closest('.field')!.contains(note)).toBe(false)
-  expect(note.closest('.settings-fields')).toBeNull()
-  expect(screen.queryByText(/기준값이 0이면/)).toBeNull()
+  const rule = /하나라도 기준을 초과하면 갭으로 봅니다/
+  expect(screen.queryByText(rule)).toBeNull()
+  const help = screen.getByRole('button', { name: '갭 기준 입력 안내' })
+  help.focus()
+  fireEvent.click(help)
+  const dialog = within(screen.getByRole('dialog', { name: '갭 기준 입력 안내' }))
+  expect(dialog.getByText(rule)).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button', { name: '닫기' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(amount.value).toBe('20000')
+  expect(document.activeElement).toBe(help)
 })

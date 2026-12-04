@@ -325,9 +325,9 @@ test('설정과 사용자 관리는 물음표 도움말 없이 공용 SortHeader
 
   renderApp('/users')
   await screen.findByRole('button', { name: '신규 사용자1' })
-  const nameHeader = screen.getByRole('columnheader', { name: '표시명' })
+  const nameHeader = screen.getByRole('columnheader', { name: '이름' })
   expect(nameHeader.getAttribute('aria-sort')).toBe('none')
-  fireEvent.click(within(nameHeader).getByRole('button', { name: '표시명' }))
+  fireEvent.click(within(nameHeader).getByRole('button', { name: '이름' }))
   expect(nameHeader.getAttribute('aria-sort')).toBe('ascending')
 })
 

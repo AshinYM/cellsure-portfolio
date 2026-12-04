@@ -4,7 +4,7 @@ import type { ExplanationAuditData } from './explanationAudits'
 import type { MonthlyCausesData } from './monthlyCauses'
 import { download, request, requestList } from './client'
 import type { AgentRun, AgentRunInput, CycleCloseInput, CycleWithClosing, ProposalConfirmInput, ProposalDiscardInput, ProposalScope, ProposalStatus } from './agent'
-import { INBOX_UPDATED_EVENT, type InboxItem, type InboxReadResult } from './inbox'
+import { COMPANY_ROOM, INBOX_UPDATED_EVENT, type InboxItem, type InboxReadResult } from './inbox'
 import type * as S from './schema'
 import { replacePrimary } from './userAssignments'
 
@@ -104,9 +104,10 @@ export const api = {
   agentThread: (kind: 'version' | 'cycle', threadId: string) => get<S.AgentThreadDetail>(`/agent-threads/${kind}/${id(threadId)}`),
   /** 받은 알림함(BE 계약 초안, OpenAPI 반영 전). 최신순. unreadOnly면 안 읽은 것만. */
   inbox: ({ unreadOnly = false }: { unreadOnly?: boolean } = {}) => list<InboxItem>('/notifications/inbox', { unread_only: unreadOnly ? 'true' : undefined }),
-  /** 그 조직 방의 내 알림을 모두 읽음으로. */
-  markInboxRead: async (organizationId: string) => {
-    const result = await post<InboxReadResult>('/notifications/inbox/read', { organization_id: organizationId })
+  /** 그 조직 방의 내 알림을 모두 읽음으로. 전사 방(COMPANY_ROOM)은 조직 없이 company_wide로 보낸다 */
+  markInboxRead: async (roomId: string) => {
+    const body = roomId === COMPANY_ROOM ? { company_wide: true } : { organization_id: roomId }
+    const result = await post<InboxReadResult>('/notifications/inbox/read', body)
     window.dispatchEvent(new Event(INBOX_UPDATED_EVENT))
     return result
   },

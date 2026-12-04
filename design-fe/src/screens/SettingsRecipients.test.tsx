@@ -27,7 +27,7 @@ test('리마인드 탭에서도 수신자 없는 조직이 있으면 저장을 �
   server.db.memberships = server.db.memberships.map((m) => m.organization_id === 'org-b' ? { ...m, organization_member_receive_ping: false } : m)
   renderApp('/settings', 'u-p1', server)
 
-  fireEvent.change(await screen.findByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '2' } })
+  fireEvent.change(await screen.findByLabelText('정산 마감 전(일)'), { target: { value: '2' } })
   expect(screen.getByRole('alert').textContent).toContain('조직별 수신자 탭에서')
   expect(save('리마인드 저장').disabled).toBe(true)
 })
