@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -121,17 +122,8 @@ public class UserAssignmentService {
         validate(request);
 
         List<AppUser> planners = appUserRepository.findByRoleForUpdate(UserRole.PLANNER);
-        Set<Long> userIds = new TreeSet<>();
-        userIds.add(request.appUserId());
-        if (request.currentPrimaryAppUserId() != null) {
-            userIds.add(request.currentPrimaryAppUserId());
-        }
-        Map<Long, AppUser> users = new HashMap<>();
-        for (Long userId : userIds) {
-            users.put(userId, appUserRepository.findByIdForUpdate(userId)
-                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
-        }
-        lockOrganizations(userIds, Set.of(organizationId));
+        Map<Long, AppUser> users = lockReplacementUsers(request);
+        lockOrganizations(users.keySet(), Set.of(organizationId));
         AppUser newPrimary = users.get(request.appUserId());
         RowVersions.verify(request.appUserRowVersion(), newPrimary.getRowVersion());
         if (!newPrimary.isActive()) {
@@ -167,6 +159,21 @@ public class UserAssignmentService {
         }
         return new PrimaryReplacementResponse(userQueryService.identityOf(newPrimary),
                 previous == null ? null : userQueryService.identityOf(previous));
+    }
+
+    /** 새 정과 기존 정을 ID 순서로 잠근다(교착을 피하려고 순서를 고정한다). */
+    private Map<Long, AppUser> lockReplacementUsers(PrimaryReplacementRequest request) {
+        Set<Long> userIds = new TreeSet<>();
+        userIds.add(request.appUserId());
+        if (request.currentPrimaryAppUserId() != null) {
+            userIds.add(request.currentPrimaryAppUserId());
+        }
+        Map<Long, AppUser> users = new LinkedHashMap<>();
+        for (Long userId : userIds) {
+            users.put(userId, appUserRepository.findByIdForUpdate(userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
+        }
+        return users;
     }
 
     /**

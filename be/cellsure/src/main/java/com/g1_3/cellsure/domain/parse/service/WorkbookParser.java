@@ -271,36 +271,44 @@ public class WorkbookParser {
 
     private static ParsedRow keyedRow(Row row, DataSheet layout, CodeBook codes, List<ParsedCell> cells,
             List<ParseWarning> warnings) {
-        int rowIndex = row.getRowNum();
         return switch (layout.rowKey()) {
-            case TEAM_BUDGET_CODE -> {
-                String teamCode = CellTexts.text(row, layout.teamCodeColumn());
-                String budgetCode = CellTexts.text(row, layout.budgetCodeColumn());
-                RowOrganization organization = teamCode == null ? NO_ORGANIZATION
-                        : codes.team(teamCode).orElseGet(() -> {
-                            warnings.add(unknownCode(layout, rowIndex, layout.teamCodeColumn(), "팀코드", teamCode,
-                                    codes.upperLevel(teamCode).orElse(null), codes.similarTeamCode(teamCode).orElse(null)));
-                            return new RowOrganization(null, null, null, null, teamCode, null);
-                        });
-                String account = budgetCode == null ? null : codes.account(budgetCode).orElseGet(() -> {
-                    warnings.add(unknownCode(layout, rowIndex, layout.budgetCodeColumn(), "예산코드", budgetCode,
-                            null, codes.similarBudgetCode(budgetCode).orElse(null)));
-                    return null;
-                });
-                yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, new RowAccount(budgetCode, account), cells,
-                        keyTexts(row, layout));
-            }
-            case ORGANIZATION_ACCOUNT_LABEL -> {
-                String divisionName = CellTexts.text(row, layout.organizationNameColumn());
-                String divisionCode = divisionName == null ? null : codes.divisionCode(divisionName).orElseGet(() -> {
-                    warnings.add(codeNotFound(layout, rowIndex, layout.organizationNameColumn(), "조직명"));
-                    return null;
-                });
-                RowOrganization organization = new RowOrganization(divisionCode, divisionName, null, null, null, null);
-                RowAccount account = new RowAccount(null, CellTexts.text(row, layout.accountColumn()));
-                yield new ParsedRow(layout.sheet(), rowIndex + 1, organization, account, cells, keyTexts(row, layout));
-            }
+            case TEAM_BUDGET_CODE -> teamBudgetRow(row, layout, codes, cells, warnings);
+            case ORGANIZATION_ACCOUNT_LABEL -> organizationAccountRow(row, layout, codes, cells, warnings);
         };
+    }
+
+    /** TEAM_BUDGET_CODE 시트: 팀코드·예산코드로 조직과 계정을 찾는다. 코드표에 없으면 원인 경고를 남기고 원문 코드만 둔다. */
+    private static ParsedRow teamBudgetRow(Row row, DataSheet layout, CodeBook codes, List<ParsedCell> cells,
+            List<ParseWarning> warnings) {
+        int rowIndex = row.getRowNum();
+        String teamCode = CellTexts.text(row, layout.teamCodeColumn());
+        String budgetCode = CellTexts.text(row, layout.budgetCodeColumn());
+        RowOrganization organization = teamCode == null ? NO_ORGANIZATION : codes.team(teamCode).orElseGet(() -> {
+            warnings.add(unknownCode(layout, rowIndex, layout.teamCodeColumn(), "팀코드", teamCode,
+                    codes.upperLevel(teamCode).orElse(null), codes.similarTeamCode(teamCode).orElse(null)));
+            return new RowOrganization(null, null, null, null, teamCode, null);
+        });
+        String account = budgetCode == null ? null : codes.account(budgetCode).orElseGet(() -> {
+            warnings.add(unknownCode(layout, rowIndex, layout.budgetCodeColumn(), "예산코드", budgetCode,
+                    null, codes.similarBudgetCode(budgetCode).orElse(null)));
+            return null;
+        });
+        return new ParsedRow(layout.sheet(), rowIndex + 1, organization, new RowAccount(budgetCode, account), cells,
+                keyTexts(row, layout));
+    }
+
+    /** ORGANIZATION_ACCOUNT_LABEL 시트: 조직명·계정명 글자로 줄을 식별한다. 조직명이 코드표에 없으면 경고만 남긴다. */
+    private static ParsedRow organizationAccountRow(Row row, DataSheet layout, CodeBook codes, List<ParsedCell> cells,
+            List<ParseWarning> warnings) {
+        int rowIndex = row.getRowNum();
+        String divisionName = CellTexts.text(row, layout.organizationNameColumn());
+        String divisionCode = divisionName == null ? null : codes.divisionCode(divisionName).orElseGet(() -> {
+            warnings.add(codeNotFound(layout, rowIndex, layout.organizationNameColumn(), "조직명"));
+            return null;
+        });
+        RowOrganization organization = new RowOrganization(divisionCode, divisionName, null, null, null, null);
+        RowAccount account = new RowAccount(null, CellTexts.text(row, layout.accountColumn()));
+        return new ParsedRow(layout.sheet(), rowIndex + 1, organization, account, cells, keyTexts(row, layout));
     }
 
     private static List<String> keyTexts(Row row, DataSheet layout) {
