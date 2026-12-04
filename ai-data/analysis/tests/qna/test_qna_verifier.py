@@ -698,3 +698,66 @@ def test_answer_data_sources_list_only_used_facts_once_per_org_account_month() -
     assert [(s.account_code, s.year_month) for s in result.rendered_answer.data_sources] == [("5200", "2026-09")]
     assert fb.answer is not None
     assert [s.account_code for s in fb.answer.data_sources] == ["5200", "5300"]
+
+
+# =====================================================================
+# QA 수정: 승인본 답의 불필요한 라벨 차단 · 폴백 지표명 표시
+# =====================================================================
+
+
+@pytest.mark.parametrize("stray_label", ["[미승인]", "[반려]"])
+def test_stray_status_label_on_approved_only_answer_is_blocked(stray_label: str) -> None:
+    """승인본만 쓴 답에 해당 없는 상태 라벨이 있으면 POLICY(included_statuses) 위반이다."""
+    ledger, store, draft = _make_fixture()
+    stray = draft.model_copy(update={"summary_template": f"{draft.summary_template} {stray_label} 표기는 해당 없음."})
+
+    res = verify_and_render_answer(stray, ledger, store, allowed_org_ids={"ORG_01"})
+
+    assert res.passed is False
+    assert any(v.code is VerificationErrorCode.POLICY and v.field == "included_statuses" and stray_label in v.detail for v in res.violations)
+
+
+def test_rejected_label_blocked_when_only_unapproved_is_included() -> None:
+    """미승인만 포함했는데 [반려]까지 표기하면 막고, [미승인]만 표기하면 통과한다."""
+    ledger, store, draft = _make_fixture()
+    unapp_ledger = FactLedger(
+        facts=(
+            _make_fact("F_0001", "+30.00억원", approval_status=ApprovalStatus.UNAPPROVED),
+            _make_fact("F_0002", "+15.0%", amount=None, rate=Decimal("0.1500"), unit="%", approval_status=ApprovalStatus.UNAPPROVED),
+        )
+    )
+    kwargs = {"allowed_org_ids": {"ORG_01"}, "include_unapproved": True, "include_unapproved_reason": "버전 비교"}
+    finding = draft.findings[0].model_copy(update={"template": f"[미승인] {draft.findings[0].template}"})
+    labeled = draft.model_copy(update={"summary_template": f"[미승인] {draft.summary_template}", "findings": (finding,)})
+    over_labeled = labeled.model_copy(update={"summary_template": f"[미승인] [반려] {draft.summary_template}"})
+
+    assert verify_and_render_answer(labeled, unapp_ledger, store, **kwargs).passed is True
+    res = verify_and_render_answer(over_labeled, unapp_ledger, store, **kwargs)
+    assert res.passed is False
+    assert any(v.field == "included_statuses" and "[반려]" in v.detail for v in res.violations)
+
+
+def test_fact_only_fallback_shows_metric_name_without_internal_codes() -> None:
+    """폴백 줄은 지표명을 보여 주되 내부 코드([...])는 숨기고, 연월은 한 번만 붙이며, 미승인 라벨은 유지한다."""
+    def fact(fact_id: str, hint: str, formatted: str, amount: int, status: ApprovalStatus = ApprovalStatus.APPROVED) -> LedgerFact:
+        base = _make_fact(fact_id, formatted, amount=amount, approval_status=status)
+        return base.model_copy(update={"slot": base.slot.model_copy(update={"semantic_hint": hint})})
+
+    ledger = FactLedger(
+        facts=(
+            fact("F_0001", "1사업부 2026-09 판촉비(5200) 실적 [추천비교기준:YOY/R03]", "+30.00억원", 3_000_000),
+            fact("F_0002", "1사업부 판촉비 대상 갭 [OK/ONE_OFF]", "+10.00억원", 1_000_000),
+            fact("F_0003", "1사업부 판촉비 계획", "+20.00억원", 2_000_000, ApprovalStatus.UNAPPROVED),
+        )
+    )
+
+    fb = build_fact_only_fallback(
+        ledger, EvidenceStore(documents=()), base_version_id="v2.1", allowed_org_ids={"ORG_01"}, include_unapproved=True,
+    )
+
+    assert fb.answer is not None
+    texts = [f.text for f in fb.answer.findings]
+    assert not any("[추천" in t or "[OK" in t or "ONE_OFF" in t for t in texts)
+    assert texts[0] == "1사업부 2026-09 판촉비(5200) 실적: +30.00억원"
+    assert texts[1] == "1사업부 판촉비 대상 갭(2026-09): +10.00억원"
+    assert texts[2] == "[미승인] 1사업부 판촉비 계획(2026-09): +20.00억원"

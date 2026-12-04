@@ -1,4 +1,4 @@
-"""4.6.6(CELL-191) QnA 운영 단일 진입 헬퍼 (`qna/service.py`, 담당 B)."""
+"""4.6.6(CELL-191) QnA 운영 단일 진입 헬퍼 (`qna/service.py`)."""
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
