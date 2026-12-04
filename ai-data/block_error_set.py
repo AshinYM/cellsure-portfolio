@@ -67,6 +67,11 @@ def _opex_row(line_idx):
     return 6 + line_idx
 
 
+def _spec(code, kind, sheet, cell, period, old_value, new_value, **extra):
+    return {"code": code, "kind": kind, "sheet": sheet, "cell": cell, "period": period,
+            **extra, "old_value": old_value, "new_value": new_value}
+
+
 def mutation_spec(code, base_vals, plan):
     """기반 파일(S02 조직A 2026-09)에 적용할 단일 오류 변형 명세를 반환한다."""
     row = _opex_row(TARGET_LINE)
@@ -74,52 +79,29 @@ def mutation_spec(code, base_vals, plan):
     annual_col = col_letter(gen.col_of("opex", TARGET_BLK, 0))
     old_month_val = base_vals["opex"][TARGET_LINE][TARGET_BLK][TARGET_MONTH]
     line_plan = plan["lines"][TARGET_LINE]
+    opex = gen.SH_OPEX
 
     if code == "E3":
-        return {
-            "code": code, "kind": "cell_override", "sheet": gen.SH_OPEX,
-            "cell": f"{month_col}{row}", "period": ms.base_month(TARGET_MONTH),
-            "old_value": old_month_val, "new_value": NON_NUMERIC_TEXT,
-        }
+        return _spec(code, "cell_override", opex, f"{month_col}{row}", ms.base_month(TARGET_MONTH),
+                     old_month_val, NON_NUMERIC_TEXT)
     if code == "E6":
-        return {
-            "code": code, "kind": "cell_override", "sheet": gen.SH_OPEX,
-            "cell": f"J{row}", "period": "",
-            "old_value": line_plan["budget"], "new_value": UNKNOWN_BUDGET_CODE,
-        }
+        return _spec(code, "cell_override", opex, f"J{row}", "", line_plan["budget"], UNKNOWN_BUDGET_CODE)
     if code == "E14":
-        return {
-            "code": code, "kind": "cell_override", "sheet": gen.SH_OPEX,
-            "cell": f"{annual_col}{row}", "period": "2026-연간",
-            "old_value": f"=SUM({col_letter(gen.col_of('opex', TARGET_BLK, 1))}{row}:{col_letter(gen.col_of('opex', TARGET_BLK, 12))}{row})",
-            "new_value": OVERWRITE_ANNUAL_VALUE,
-        }
+        first_col, last_col = col_letter(gen.col_of("opex", TARGET_BLK, 1)), col_letter(gen.col_of("opex", TARGET_BLK, 12))
+        return _spec(code, "cell_override", opex, f"{annual_col}{row}", "2026-연간",
+                     f"=SUM({first_col}{row}:{last_col}{row})", OVERWRITE_ANNUAL_VALUE)
     if code == "E20":
-        return {
-            "code": code, "kind": "delete_sheet", "sheet": gen.SH_REV,
-            "cell": "", "period": "",
-            "old_value": gen.SH_REV, "new_value": "(삭제)",
-        }
+        return _spec(code, "delete_sheet", gen.SH_REV, "", "", gen.SH_REV, "(삭제)")
     if code == "VALUE_UNDECIDED":
-        return {
-            "code": code, "kind": "cell_override", "sheet": gen.SH_OPEX,
-            "cell": f"{month_col}{row}", "period": ms.base_month(TARGET_MONTH),
-            "old_value": old_month_val, "new_value": UNDECIDED_TEXT,
-        }
+        return _spec(code, "cell_override", opex, f"{month_col}{row}", ms.base_month(TARGET_MONTH),
+                     old_month_val, UNDECIDED_TEXT)
     if code == "CODE_NA":
-        return {
-            "code": code, "kind": "cell_override", "sheet": gen.SH_OPEX,
-            "cell": f"H{row}", "period": "",
-            "old_value": line_plan["task"], "new_value": UNKNOWN_TASK_CODE,
-        }
+        return _spec(code, "cell_override", opex, f"H{row}", "", line_plan["task"], UNKNOWN_TASK_CODE)
     if code == "E11":
         dup_row = _opex_row(DUP_TARGET_LINE)
         dup_plan = plan["lines"][DUP_TARGET_LINE]
-        return {
-            "code": code, "kind": "duplicate_key", "sheet": gen.SH_OPEX,
-            "cell": f"F{dup_row}", "period": "",
-            "source_row": row, "target_row": dup_row, "cols": OPEX_KEY_COLS,
-            "old_value": f"{dup_plan['team']}|{dup_plan['budget']}|{dup_plan['task']}",
-            "new_value": f"{line_plan['team']}|{line_plan['budget']}|{line_plan['task']}",
-        }
+        return _spec(code, "duplicate_key", opex, f"F{dup_row}", "",
+                     f"{dup_plan['team']}|{dup_plan['budget']}|{dup_plan['task']}",
+                     f"{line_plan['team']}|{line_plan['budget']}|{line_plan['task']}",
+                     source_row=row, target_row=dup_row, cols=OPEX_KEY_COLS)
     raise ValueError(f"알 수 없는 오류 유형: {code}")
