@@ -202,6 +202,6 @@
 .monthly-bridge-total.loss { stroke: var(--cellsure-color-gap); }
 .monthly-bridge-total.gain { stroke: var(--color-data-categorical-green); }
 .monthly-plot text.label-total { fill: var(--color-text-primary); font-weight: var(--font-weight-bold); }
-.monthly-gap-table { min-width: 460px; }
+.monthly-gap-table { min-width: 460px; table-layout: auto; }
 .monthly-gap-table tbody tr { cursor: default; }
 .monthly-gap-table b { font-weight: var(--font-weight-bold); }
