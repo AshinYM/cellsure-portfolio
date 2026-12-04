@@ -9,7 +9,7 @@ import { Async, Empty, Page, Status } from '../components/ui'
 import { FilterCard } from '../components/cards'
 import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
-import { formatDateTime } from '../domain/format'
+import { formatDateTime, ledgerLabel } from '../domain/format'
 import { GAPS_NOT_READY_TEXT, QUEUE_LABEL, REASON_PENDING_LABEL, rejectionGuide, REVIEW_STAGE, reviewStage } from '../domain/reviewStage'
 import { approvalEventOf, versionLabel, versionOfEvent } from './version/useVersionData'
 
@@ -17,7 +17,7 @@ export function LedgerSelect({ ledgers, value, onChange }: { ledgers: Ledger[]; 
   return (
     <label>원장
       <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {ledgers.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
+        {ledgers.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{ledgerLabel(l.ledger_name)}</option>)}
       </select>
     </label>
   )
@@ -179,7 +179,7 @@ export function Ledgers() {
   const activeId = ledgerId ?? firstLedger?.ledger_id
   const lineage = useAsync(() => (activeId ? api.lineage(activeId) : Promise.resolve(null)), [activeId])
   return (
-    <Page title="원장·버전 계보" purpose="원장별 제출 이력과 현재 반영 중인 승인 버전을 확인합니다." actions={lineage.data && <Link className="btn" to={`/upload?ledger=${lineage.data.ledger.ledger_id}`}>새 버전 올리기</Link>}>
+    <Page fill title="원장·버전 계보" purpose="원장별 제출 이력과 현재 반영 중인 승인 버전을 확인합니다." actions={lineage.data && <Link className="btn" to={`/upload?ledger=${lineage.data.ledger.ledger_id}`}>새 버전 올리기</Link>}>
       <Async state={ledgers}>
         {(list) => (list.length === 0 ? <Empty title="볼 수 있는 원장이 없습니다" /> : (
           <>

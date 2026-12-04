@@ -1,5 +1,6 @@
 // 받은 알림함(받는 사람 쪽 Ping·리마인드·반려). 계약은 BE와 맞춘 초안이며 OpenAPI 반영 전이다(PM 결정 12/1: 조직별 방, 읽기 전용, 로그인 때 모달).
 // 경로: GET /notifications/inbox, POST /notifications/inbox/read. OpenAPI에 들어오면 schema.ts 생성 타입으로 바꾼다.
+import { ledgerLabel } from '../domain/format'
 
 export type InboxKind = 'PING' | 'REMINDER' | 'REJECTED'
 
@@ -66,7 +67,8 @@ export function inboxRooms(items: readonly InboxItem[]): InboxRoom[] {
 
 function versionName(item: InboxItem): string {
   if (!item.ledger_name) return '제출한 버전'
-  return item.document_version_version_no == null ? item.ledger_name : `${item.ledger_name} v${item.document_version_version_no}`
+  const name = ledgerLabel(item.ledger_name)
+  return item.document_version_version_no == null ? name : `${name} v${item.document_version_version_no}`
 }
 
 export function inboxMessage(item: InboxItem): string {

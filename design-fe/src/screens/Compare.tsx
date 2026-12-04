@@ -6,7 +6,7 @@ import { useAsync } from '../app/hooks'
 import { FilterCard } from '../components/cards'
 import { Async, Delta, Empty, Page, SortHeader, Status, type SortDirection } from '../components/ui'
 import { label } from '../domain/codes'
-import { formatAmount, formatDelta, formatMonth } from '../domain/format'
+import { formatAmount, formatDelta, formatMonth, ledgerLabel } from '../domain/format'
 
 type Comparison = { differences: Difference[]; rowById: Map<string, DataRow> }
 
@@ -183,7 +183,7 @@ export function Compare() {
   const { ledgerId = '' } = useParams()
   const lineage = useAsync(() => api.lineage(ledgerId), [ledgerId])
   return (
-    <Page title="두 버전 비교" purpose="같은 원장의 변경 금액을 항목·기간별로 봅니다." context={lineage.data?.ledger.ledger_name} actions={<Link className="btn" to={`/ledgers/${ledgerId}`}>원장·버전 계보로</Link>}>
+    <Page title="두 버전 비교" purpose="같은 원장의 변경 금액을 항목·기간별로 봅니다." context={lineage.data && ledgerLabel(lineage.data.ledger.ledger_name)} actions={<Link className="btn" to={`/ledgers/${ledgerId}`}>원장·버전 계보로</Link>}>
       <Async state={lineage}>{(data) => <CompareView lineage={data} />}</Async>
     </Page>
   )

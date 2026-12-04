@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fireEvent, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { addReviewEvent } from '../api/mock/db'
@@ -137,4 +138,30 @@ test('계보의 버전 상세는 인식 결과와 갭·소명을 상세 보기 �
   expect(detail.getAttribute('href')).toBe(`/versions/${id}/gaps`)
   expect(screen.queryByRole('link', { name: '인식 결과 열기' })).toBeNull()
   expect(screen.queryByRole('link', { name: /갭·소명 (검토하기|열기)/ })).toBeNull()
+})
+
+test('계보 트리는 화면 아래까지 늘리고 상세는 내용 높이만큼, 트리와 반려·재제출 안내는 넘치면 스크롤한다(12/4 FE 정리)', async () => {
+  renderApp('/ledgers', 'u-p1')
+  await screen.findByRole('list', { name: '버전 계보(최신순)' })
+  expect(document.querySelector('.main')?.classList.contains('fill')).toBe(true)
+
+  const css = readFileSync(`${import.meta.dirname}/../styles/ledgers.css`, 'utf8')
+  expect(css).toMatch(/\.main\.fill > \.lineage\s*\{[^}]*flex:\s*1;[^}]*min-height:\s*0;/)
+  expect(css).toMatch(/\.lineage > \.timeline\s*\{[^}]*overflow-y:\s*auto;/)
+  // 상세 칸은 내용 높이만큼(큰 화면에서 아래 공백 없음), 화면보다 길면 칸 안에서 스크롤
+  expect(css).toMatch(/\.lineage > \.version-detail\s*\{[^}]*align-self:\s*start;[^}]*max-height:\s*100%;[^}]*overflow-y:\s*auto;/)
+  // 반려 사유·재제출 안내는 최대 높이를 넘으면 그 안에서 스크롤
+  expect(css).toMatch(/\.lineage \.version-detail-notice\s*\{[^}]*max-height:\s*[^;]+;[^}]*overflow-y:\s*auto;/)
+  // 트리 칸도 오른쪽 상세처럼 흰 카드이고, 고른 버전은 강조색 배경으로 바뀐다
+  expect(css).toMatch(/\.lineage > \.timeline\s*\{[^}]*background:\s*var\(--color-background-card\);/)
+  expect(css).toMatch(/\.timeline button\[aria-pressed='true'\]\s*\{[^}]*background:\s*var\(--color-accent-muted\);/)
+  const responsive = readFileSync(`${import.meta.dirname}/../styles/responsive/layout.css`, 'utf8')
+  expect(responsive).toMatch(/\.lineage > \.timeline, \.lineage > \.version-detail\s*\{[^}]*overflow:\s*visible;/)
+})
+
+test('원장 선택에는 원장 이름이 조직_연도로 보인다', async () => {
+  renderApp('/ledgers', 'u-p1')
+  const select = await screen.findByRole('combobox', { name: '원장' })
+  expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toContain('ORG-A_2026')
+  expect(screen.queryByText(/첨부1/)).toBeNull()
 })

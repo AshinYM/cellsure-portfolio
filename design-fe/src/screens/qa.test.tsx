@@ -11,7 +11,7 @@ afterEach(() => vi.restoreAllMocks())
 
 test('Contingency 목록은 이어 온 달을 한 번만 보이고, 처음 넣은 사람과 때를 그대로 적는다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-05' } })
   fireEvent.change(screen.getByLabelText('금액(천원)'), { target: { value: '15' } })
@@ -31,7 +31,7 @@ test('Contingency 목록은 이어 온 달을 한 번만 보이고, 처음 넣�
 
 test('Contingency의 같은 달 값을 바꾸면 이전 값은 이력으로 남는다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
   // 저장 안내가 떠도 재조회가 끝나기 전에는 기존 표가 남는다.
   const adjustments = api.adjustments
@@ -143,7 +143,7 @@ test('업로드는 폼만 보인다(올린 뒤 안내 없음)', async () => {
   // 12/1 멘토 피드백: "올린 뒤에 일어나는 일" 안내는 두지 않는다.
   await screen.findByLabelText('원장')
   expect(screen.queryByRole('region', { name: '올린 뒤에 일어나는 일' })).toBeNull()
-  expect(within(screen.getByLabelText('원장')).getByRole('option', { name: 'ORG-A · 첨부1 · 2026' })).toBeTruthy()
+  expect(within(screen.getByLabelText('원장')).getByRole('option', { name: 'ORG-A_2026' })).toBeTruthy()
 })
 
 test('화면마다 채운 주 단추는 하나다: 소명이 남았으면 소명 저장, 전사 집계는 내보내기', async () => {

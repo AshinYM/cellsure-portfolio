@@ -182,7 +182,7 @@ test('조직 담당자는 소명 작성·고쳐 쓰기·질문만 고를 수 있
 
   const kind = within(form).getByRole<HTMLSelectElement>('combobox', { name: '요청 종류' })
   expect([...kind.options].map((o) => o.text)).toEqual(['소명 초안 작성', '소명 고쳐 쓰기'])
-  expect(await within(form).findByRole('option', { name: /ORG-A · 첨부1 · 2026 · v3 \(검토 대기\)/ })).toBeTruthy()
+  expect(await within(form).findByRole('option', { name: /ORG-A_2026 · v3 \(검토 대기\)/ })).toBeTruthy()
   expect(within(form).getByRole<HTMLButtonElement>('button', { name: '요청 보내기' }).disabled).toBe(true)
 })
 

@@ -52,7 +52,7 @@ test('전사 집계는 누계를 먼저 표시하고 원장별 월 상세와 승
   expect(screen.queryByRole('table', { name: '전사 월별 금액' })).toBeNull()
 
   const ledgers = within(screen.getByRole('table', { name: '원장별 누계' }))
-  const name = 'ORG-A · 첨부1 · 2026'
+  const name = 'ORG-A_2026'
   expect(ledgers.getByRole('link', { name }).getAttribute('href')).toBe('/ledgers/led-a')
   const row = within(ledgers.getByRole('rowheader', { name }).closest('tr')!)
   expect(row.getByText('200')).toBeTruthy()

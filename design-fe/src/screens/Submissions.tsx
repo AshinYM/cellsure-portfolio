@@ -10,7 +10,7 @@ import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Dialog, Empty, Guide, Page, useAction, useToast } from '../components/ui'
 import { CYCLE_STATUS, label, WORKFLOW } from '../domain/codes'
-import { formatDate, formatMonthLong } from '../domain/format'
+import { formatDate, formatMonthLong, ledgerLabel } from '../domain/format'
 import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/reviewStage'
 import { canCloseCycle, isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
 import { pendingBaselines } from './pendingBaselines'
@@ -108,7 +108,7 @@ const memberText = (members: OrgMember[]) => members.map((m) => `${label(m.respo
 
 function matches(row: Row, filter: Filter, isPlanning: boolean): boolean {
   const query = filter.query.trim().toLowerCase()
-  const haystack = [row.organization, row.submission.ledger.ledger_name, ...row.members.map((m) => m.name)].join(' ').toLowerCase()
+  const haystack = [row.organization, row.submission.ledger.ledger_name, ledgerLabel(row.submission.ledger.ledger_name), ...row.members.map((m) => m.name)].join(' ').toLowerCase()
   const statusMatch = !filter.status
     || (filter.status === MINE ? needsMe(row, isPlanning) : filter.status === '검토 대기' ? row.status === '검토 대기' : statusView(row).key === filter.status)
   return statusMatch
@@ -181,7 +181,7 @@ function BaselineNotice() {
     <div id="baseline-review"><Banner tone="info">
       회차 없는 연초 기준선 {baselines.length}건이 {QUEUE_LABEL}에 있습니다.{' '}
       {baselines.map(({ ledger, version }) => (
-        <Link key={version.document_version_id} to={`/versions/${version.document_version_id}/gaps`} aria-label={`${orgName(ledger.organization_id)} 연초 기준선 검토하기`}>{ledger.ledger_name} v{version.document_version_version_no}</Link>
+        <Link key={version.document_version_id} to={`/versions/${version.document_version_id}/gaps`} aria-label={`${orgName(ledger.organization_id)} 연초 기준선 검토하기`}>{ledgerLabel(ledger.ledger_name)} v{version.document_version_version_no}</Link>
       ))}
     </Banner></div>
   )
@@ -459,7 +459,7 @@ function Rows({ row, attention, showMembers, children }: { row: Row; attention: 
         <th scope="row">{row.organization}</th>
         {showMembers && <td className="muted wrap" data-label="책임 정·부">{memberText(row.members) || '—'}</td>}
         <td data-label="원장 · 최신 버전">
-          <Link to={`/ledgers/${submission.ledger.ledger_id}`}>{submission.ledger.ledger_name}</Link> {latest && <span className="tag">v{latest.document_version_version_no}</span>}
+          <Link to={`/ledgers/${submission.ledger.ledger_id}`}>{ledgerLabel(submission.ledger.ledger_name)}</Link> {latest && <span className="tag">v{latest.document_version_version_no}</span>}
           <small>
             {currentEventId != null ? (
               <Link className="submission-current-link" to={`/baseline?ledger=${encodeURIComponent(submission.ledger.ledger_id)}&event=${encodeURIComponent(currentEventId)}`}>
