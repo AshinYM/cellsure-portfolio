@@ -1,7 +1,7 @@
 // 전사 월간 리포트 계산. 화면은 이 결과만 그리고, 금액 계산을 따로 하지 않는다.
 import { CURRENT, causes, links, rows, type Cause, type Kind, type Link, type Metric, type Row } from './monthlyData'
 
-import { NEGATIVE_SIGN } from '../../domain/format'
+import { amountDifference, NEGATIVE_SIGN, sumAmounts } from '../../domain/format'
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const sign = (value: number) => value > 0 ? '+' : value < 0 ? NEGATIVE_SIGN : ''
 
@@ -33,6 +33,44 @@ export function kindsIn(scope: string): Metric[] {
 }
 
 export interface Series { plans: number[]; actuals: number[]; priors: number[] }
+/** 리포트의 승인 금액은 천원 단위 십진 문자열이며 빈 월은 null이다. */
+export type ReportSeries = Record<keyof Series, (string | null)[]>
+export const reportMetrics: readonly Metric[] = ['rev', 'cost', 'op']
+
+export function sampleReportSeries(scope: string, metric: Metric): ReportSeries {
+  const { plans, actuals, priors } = series(scope, metric)
+  const amounts = (values: number[]) => values.map(value => String(Math.round(value * 1000)))
+  return { plans: amounts(plans), actuals: amounts(actuals), priors: amounts(priors) }
+}
+
+export function sumComplete(amounts: readonly (string | null)[], count: number) {
+  const known = amounts.filter(amount => amount !== null)
+  return count > 0 && known.length === count ? sumAmounts(known) : null
+}
+
+export function reportRate(actual: string | null, base: string | null, change = false): number | null {
+  if (actual === null || base === null || Number(base) === 0) return null
+  const ratio = Number(actual) / Number(base)
+  const rate = (change ? ratio - 1 : ratio) * 100
+  return Number.isFinite(rate) ? rate : null
+}
+
+export function reportStats({ plans, actuals, priors }: ReportSeries, index: number) {
+  const plan = plans[index] ?? null
+  const actual = actuals[index] ?? null
+  const ytdPlan = sumComplete(plans.slice(0, index + 1), index + 1)
+  const ytdActual = sumComplete(actuals.slice(0, index + 1), index + 1)
+  const ytdPrior = sumComplete(priors.slice(0, index + 1), index + 1)
+  return {
+    plan, actual, ytdPlan, ytdActual,
+    diff: amountDifference(actual, plan), ytdDiff: amountDifference(ytdActual, ytdPlan),
+    rate: reportRate(actual, plan), ytdRate: reportRate(ytdActual, ytdPlan),
+    yoy: reportRate(actual, priors[index] ?? null, true), ytdYoy: reportRate(ytdActual, ytdPrior, true),
+  }
+}
+
+export const showRate = (value: number | null, change = false) =>
+  value === null || !Number.isFinite(value) ? '—' : change ? signedPercent(value) : percent(value)
 
 function aggregate(scoped: readonly Row[], kind: Kind): Series {
   const months = scoped[0]?.plans.map((_, index) => index) ?? []
@@ -68,16 +106,17 @@ export function stats({ plans, actuals, priors }: Series, index: number) {
 export const missCount = ({ plans, actuals }: Series, metric: Metric) =>
   actuals.filter((actual, index) => isBad(metric, plans[index], actual)).length
 
-/** 분기 첫 달·마지막 달에만 직전 분기와 그 전 분기 실적을 비교한다(전사만). */
-export function priorQuarter(scope: string) {
-  const month = CURRENT + 1
-  if (scope !== ALL || (month % 3 !== 1 && month % 3 !== 0)) return null
-  return (['rev', 'cost', 'op'] as const).map(metric => {
-    const { actuals } = series(ALL, metric)
-    const last = actuals[6] + actuals[7] + actuals[8]
-    const before = actuals[3] + actuals[4] + actuals[5]
-    return { metric, actual: last, change: (last / before - 1) * 100 }
+/** 분석월을 제외한 같은 해의 직전 두 완결 분기를 실적끼리 비교한다. */
+export function priorQuarter(scope: string, month: number, series: readonly { metric: Metric; series: ReportSeries }[]) {
+  const quarter = Math.floor(month / 3)
+  if (scope !== ALL || quarter < 2) return null
+  const start = (quarter - 1) * 3
+  const rows = series.map(({ metric, series: { actuals } }) => {
+    const actual = sumComplete(actuals.slice(start, quarter * 3), 3)
+    const before = sumComplete(actuals.slice(start - 3, start), 3)
+    return { metric, actual, before, change: reportRate(actual, before, true) }
   })
+  return rows.some(({ actual, before }) => actual !== null && before !== null) ? { quarter, rows } : null
 }
 
 export function topCause(rowId: string): Cause | undefined {

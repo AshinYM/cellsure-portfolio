@@ -8,33 +8,11 @@ import { useCurrentCycle, useSession } from '../../app/session'
 import { Async, Empty, Field } from '../../components/ui'
 import { formatMonthLong } from '../../domain/format'
 import { Causes } from './Causes'
-import { ALL, num, signed, tone } from './monthlyModel'
-import { byImpact, causeSource, cellLabel, coverageText, deferredCauses, fromThousand, liveFilters, monthTitle, trendSource } from './monthlyCauseSource'
+import { ALL, signed, tone } from './monthlyModel'
+import { byImpact, causeSource, causeSummaryLines, cellLabel, coverageText, deferredCauses, fromThousand, liveFilters, monthTitle, trendSource } from './monthlyCauseSource'
+import { MonthlySummary } from './MonthlySummary'
 import { MonthlyTrend } from './MonthlyTrend'
 import { ImpactBar, Panel, Unit } from './ui'
-
-function ProfitSummary({ data }: { data: MonthlyCausesData }) {
-  const { base_amount: plan, curr_amount: actual, profit_impact: impact } = data.operating_profit
-  return (
-    <section className="insights-card monthly-summary" aria-label="월간 요약">
-      <div className="insights-card-body">
-        <div className="monthly-summary-head">
-          <div>
-            <h2>월간 영업이익 요약</h2>
-            <p>전사 · 당월 · {monthTitle(data.year_month)}</p>
-          </div>
-          <div className="monthly-summary-tools"><Unit /></div>
-        </div>
-        <dl className="monthly-primary-metrics" aria-label="영업이익 계획 대비 실적">
-          <div><dt>영업이익 계획</dt><dd>{num(fromThousand(plan))}</dd></div>
-          <div className="monthly-primary-actual"><dt>영업이익 실적</dt><dd>{num(fromThousand(actual))}</dd></div>
-          <div><dt>계획 대비 증감</dt><dd className={tone(impact < 0)}>{signed(fromThousand(impact))}</dd></div>
-        </dl>
-        <p className="monthly-foot">{coverageText(data)}</p>
-      </div>
-    </section>
-  )
-}
 
 function OrgOverview({ data }: { data: MonthlyCausesData }) {
   const ranked = byImpact(data.orgs)
@@ -42,7 +20,11 @@ function OrgOverview({ data }: { data: MonthlyCausesData }) {
   return (
     <section className="insights-card monthly-impact-overview" aria-labelledby="monthly-impact-heading">
       <header className="insights-card-head">
-        <div><h2 id="monthly-impact-heading">조직별 영업이익 영향</h2><p>{monthTitle(data.year_month)} 계획 대비</p></div>
+        <div>
+          <h2 id="monthly-impact-heading">조직별 영업이익 영향</h2>
+          <p>{monthTitle(data.year_month)} 계획 대비 · 월간 원인 분석 기준</p>
+          <p>미승인 최신 제출본 갭 포함 가능 · {coverageText(data)}</p>
+        </div>
         <Unit />
       </header>
       <div className="insights-card-body">
@@ -104,23 +86,20 @@ function Unexplained({ data }: { data: MonthlyCausesData }) {
   )
 }
 
-function Trend({ data, aggregate }: { data: MonthlyCausesData; aggregate: ConsolidatedAggregate | null | undefined }) {
-  if (aggregate === undefined) return null
-  const source = aggregate && trendSource(aggregate, data)
-  if (!source?.series.op) {
-    return <Panel title="월별 영업이익 추이"><div className="insights-card-body"><p className="monthly-foot">승인된 집계 값이 모자라 추이를 그리지 않았습니다.</p></div></Panel>
-  }
-  return <MonthlyTrend scope={ALL} source={source} />
-}
-
-function Report({ data, aggregate }: { data: MonthlyCausesData; aggregate: ConsolidatedAggregate | null | undefined }) {
+function ApprovedReport({ aggregate, yearMonth, data }: { aggregate: ConsolidatedAggregate; yearMonth: string; data?: MonthlyCausesData | null }) {
+  const source = trendSource(aggregate, yearMonth)
   return (
     <>
-      <ProfitSummary data={data} />
-      <div className="monthly-overview">
-        <Trend data={data} aggregate={aggregate} />
-        <OrgOverview data={data} />
-      </div>
+      <MonthlySummary scope={ALL} source={source} notes={data ? causeSummaryLines(data) : []} />
+      <div className="monthly-overview"><MonthlyTrend scope={ALL} source={source} /></div>
+    </>
+  )
+}
+
+function CauseReport({ data }: { data: MonthlyCausesData }) {
+  return (
+    <>
+      <OrgOverview data={data} />
       <div id="monthly-cause-map" className="monthly-anchor" tabIndex={-1}>
         <Causes scope={ALL} source={causeSource(data)} filters={liveFilters(data)} />
       </div>
@@ -130,7 +109,7 @@ function Report({ data, aggregate }: { data: MonthlyCausesData; aggregate: Conso
   )
 }
 
-/** 실제 회차의 월간 원인(API-GP-09). 회차는 주소의 cycle_id, 없으면 진행 중이거나 최근 마감한 회차다. */
+/** 실제 회차의 승인 집계(API-AG-09)와 월간 원인(API-GP-09)을 독립적으로 표시한다. */
 export function MonthlyLive({ actions }: { actions: ReactNode }) {
   const { cycles } = useSession()
   const defaultCycle = useCurrentCycle()
@@ -138,7 +117,8 @@ export function MonthlyLive({ actions }: { actions: ReactNode }) {
   const cycle = cycles.find(item => item.collection_cycle_id === params.get('cycle_id')) ?? defaultCycle
   const cycleId = cycle?.collection_cycle_id
   const state = useAsync(() => cycleId ? api.monthlyCauses(cycleId) : Promise.resolve(null), [cycleId])
-  const totals = useAsync(() => cycleId ? api.consolidated(cycleId).catch(() => null) : Promise.resolve(null), [cycleId])
+  const totals = useAsync(() => cycleId ? api.consolidated(cycleId) : Promise.resolve(null), [cycleId])
+  const yearMonth = state.data?.year_month ?? cycle?.collection_cycle_collection_month.slice(0, 7)
   const choose = (value: string) => setParams(previous => {
     const next = new URLSearchParams(previous)
     next.set('cycle_id', value)
@@ -148,7 +128,7 @@ export function MonthlyLive({ actions }: { actions: ReactNode }) {
     <>
       <div className="monthly-head">
         <div className="monthly-context">
-          {state.data && <strong>{monthTitle(state.data.year_month)} 마감</strong>}
+          {yearMonth && <strong>{monthTitle(yearMonth)}{state.data || cycle?.collection_cycle_status === 'CLOSED' ? ' 마감' : ''}</strong>}
           <span className="chip">원장 데이터</span>
         </div>
         <div className="monthly-actions">
@@ -160,9 +140,10 @@ export function MonthlyLive({ actions }: { actions: ReactNode }) {
           {actions}
         </div>
       </div>
-      {cycle
-        ? <Async state={state}>{data => data && <Report key={cycleId} data={data} aggregate={totals.loading ? undefined : totals.data} />}</Async>
-        : <Empty title="조회할 회차가 없습니다" />}
+      {cycle && yearMonth ? <>
+        <Async state={totals}>{aggregate => aggregate && <ApprovedReport key={`${cycleId}:${yearMonth}`} aggregate={aggregate} yearMonth={yearMonth} data={state.data} />}</Async>
+        <Async state={state}>{data => data && <CauseReport key={cycleId} data={data} />}</Async>
+      </> : <Empty title="조회할 회차가 없습니다" />}
     </>
   )
 }
