@@ -905,16 +905,15 @@ test('인식 결과 머리는 원장·버전을 구분해 보이고 값마다 �
   for (const name of ['파일', '올린 사람', '올린 시각', '비교 기준', '현재 반영']) expect(within(context).getByText(name)).toBeTruthy()
 })
 
-test('인식 결과의 다음 이동은 위쪽 버튼에 모으고 아래 다음 단계 칸은 두지 않는다', async () => {
+test('인식 결과 위쪽에는 검토·승인 열기 버튼 없이 탭으로 이동하고 아래 다음 단계 칸도 두지 않는다', async () => {
   const server = installMockServer()
   const id = versionId(server, 'led-a', 3)
   renderApp(`/versions/${id}/recognition`, 'u-p1', server)
 
-  const next = await screen.findByRole('link', { name: '검토·승인 열기' })
-  expect(next.className).toContain('primary')
-  expect(next.getAttribute('href')).toBe(`/versions/${id}/gaps`)
-  const toolbar = next.closest('.page-toolbar') as HTMLElement
-  expect(within(toolbar).getByRole('link', { name: '원장·버전 계보' })).toBeTruthy()
+  const reviewTab = await screen.findByRole('link', { name: '검토·승인' })
+  expect(reviewTab.getAttribute('href')).toBe(`/versions/${id}/gaps`)
+  const toolbar = screen.getAllByRole('link', { name: '원장·버전 계보' }).map((link) => link.closest('.page-toolbar')).find(Boolean) as HTMLElement
+  expect(within(toolbar).queryByRole('link', { name: /열기$/ })).toBeNull()
   expect(screen.queryByRole('heading', { name: '다음 단계' })).toBeNull()
   expect(screen.queryByRole('link', { name: /으로$/ })).toBeNull()
 })
