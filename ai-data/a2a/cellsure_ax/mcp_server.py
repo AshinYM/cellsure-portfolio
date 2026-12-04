@@ -208,7 +208,7 @@ def _wrong_comparison_amounts(content, gaps):
     return wrong
 
 
-def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
+def _check_reason_text(content):
     if len(content) > MAX_REASON_CHARS:
         return {"error": "REASON_CONTENT_TOO_LONG",
                 "message": f"소명은 {MAX_REASON_CHARS}자까지 쓸 수 있습니다. 중복 표현을 줄여 다시 제안하세요. "
@@ -216,6 +216,24 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
     if "[확인 필요" in content:
         return {"error": "UNRESOLVED_PLACEHOLDER",
                 "message": "초안에 [확인 필요]가 남아 있어 제안할 수 없습니다. 담당자에게 먼저 물어보세요."}
+    return None
+
+
+def _amount_not_in_gaps_error(wrong, gaps, kinds):
+    has_previous = "PREVIOUS_VS_CURRENT" in kinds
+    return {"error": "AMOUNT_NOT_IN_GAPS",
+            "message": f"이 버전 갭에 없는 비교 금액입니다: {wrong}. 금액은 이번 get_gaps의 delta_thousand_krw만 쓰고 "
+                       "앞 버전 소명의 금액을 옮기지 마세요."
+                       + ("" if has_previous else " 이 버전에는 직전 승인본 대비 갭이 없으니 그 문구와 금액은 빼세요."),
+            "valid_amounts": [{"gap_cell_id": g["gap_cell_id"], "account_code": g.get("account_code"),
+                               "comparison_meaning": g.get("comparison_meaning"),
+                               "delta_thousand_krw": g.get("delta_thousand_krw")} for g in gaps]}
+
+
+def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
+    text_problem = _check_reason_text(content)
+    if text_problem:
+        return text_problem
     try:
         gaps = tools.get_gaps(api, document_version_id)
     except ApiError as e:
@@ -232,14 +250,7 @@ def _check_reason_proposal(api, document_version_id, gap_cell_ids, content):
                 "message": f"이 갭은 전월 대비가 아닙니다. 비교 기준을 {meanings}로 고쳐 쓰세요."}
     wrong = _wrong_comparison_amounts(content, gaps["gaps"])
     if wrong:
-        has_previous = "PREVIOUS_VS_CURRENT" in kinds
-        return {"error": "AMOUNT_NOT_IN_GAPS",
-                "message": f"이 버전 갭에 없는 비교 금액입니다: {wrong}. 금액은 이번 get_gaps의 delta_thousand_krw만 쓰고 "
-                           "앞 버전 소명의 금액을 옮기지 마세요."
-                           + ("" if has_previous else " 이 버전에는 직전 승인본 대비 갭이 없으니 그 문구와 금액은 빼세요."),
-                "valid_amounts": [{"gap_cell_id": g["gap_cell_id"], "account_code": g.get("account_code"),
-                                   "comparison_meaning": g.get("comparison_meaning"),
-                                   "delta_thousand_krw": g.get("delta_thousand_krw")} for g in gaps["gaps"]]}
+        return _amount_not_in_gaps_error(wrong, gaps["gaps"], kinds)
     included = set(map(str, gap_cell_ids))
     unknown = included - {g["gap_cell_id"] for g in gaps["gaps"]}
     if unknown:
@@ -332,6 +343,22 @@ _squash = squash
 CRITERION_CUES = {"persistence_stated": ITEM_CUES["persistence"], "plan_impact_stated": ITEM_CUES["plan_impact"]}
 
 
+def _check_approval_amounts(gaps, reasons):
+    # 10장 엔진 비교(5회 반복)에서 금액이 틀린 소명(32,000 ↔ 갭 22,949)을 승인한 일이 한 번 나왔다.
+    # 금액이 맞는지는 사실이므로 코드가 본다: 갭마다 증감액이 소명 본문에 그대로 있어야 승인할 수 있다.
+    missing = missing_gap_amounts(gaps, " ".join(r.get("content") or "" for r in reasons))
+    if missing:
+        return {"error": "AMOUNT_NOT_IN_REASON",
+                "message": f"소명 본문에 갭 증감액이 그대로 적혀 있지 않습니다: {missing}. 금액 정합 미충족이므로 승인할 수 없습니다. "
+                           "반려를 제안하고 맞는 금액을 쓰라고 안내하세요."}
+    wrong = wrong_gap_directions(gaps, " ".join(r.get("content") or "" for r in reasons))
+    if wrong:
+        return {"error": "AMOUNT_DIRECTION_MISMATCH",
+                "message": f"소명 본문의 증감 방향이 갭과 반대입니다: {wrong}. 금액 정합 미충족이므로 승인할 수 없습니다. "
+                           "반려를 제안하고 방향(증가/감소)을 바로 쓰라고 안내하세요."}
+    return None
+
+
 def _check_review_decision(api, document_version_id, decision, criteria: ReviewCriteria):
     """10장 가드레일: 기준 판단(LLM)과 결정이 어긋나면 받지 않는다.
     갭 연결은 코드가 직접 세고, 충족 근거는 소명 원문에 실제로 있는 구절인지 코드가 대조한다."""
@@ -344,18 +371,9 @@ def _check_review_decision(api, document_version_id, decision, criteria: ReviewC
     linked = {str(i) for r in reasons for i in r["gap_cell_ids"]}
     body = _squash(" ".join(r.get("content") or "" for r in reasons))
     if decision == "APPROVE":
-        # 10장 엔진 비교(5회 반복)에서 금액이 틀린 소명(32,000 ↔ 갭 22,949)을 승인한 일이 한 번 나왔다.
-        # 금액이 맞는지는 사실이므로 코드가 본다: 갭마다 증감액이 소명 본문에 그대로 있어야 승인할 수 있다.
-        missing = missing_gap_amounts(gaps, " ".join(r.get("content") or "" for r in reasons))
-        if missing:
-            return {"error": "AMOUNT_NOT_IN_REASON",
-                    "message": f"소명 본문에 갭 증감액이 그대로 적혀 있지 않습니다: {missing}. 금액 정합 미충족이므로 승인할 수 없습니다. "
-                               "반려를 제안하고 맞는 금액을 쓰라고 안내하세요."}
-        wrong = wrong_gap_directions(gaps, " ".join(r.get("content") or "" for r in reasons))
-        if wrong:
-            return {"error": "AMOUNT_DIRECTION_MISMATCH",
-                    "message": f"소명 본문의 증감 방향이 갭과 반대입니다: {wrong}. 금액 정합 미충족이므로 승인할 수 없습니다. "
-                               "반려를 제안하고 방향(증가/감소)을 바로 쓰라고 안내하세요."}
+        amount_problem = _check_approval_amounts(gaps, reasons)
+        if amount_problem:
+            return amount_problem
     # 인용 검사는 위험한 쪽(승인)에만 한다. 반려는 보수적 결정이라 막으면 오히려 안전한 결정을 방해한다
     # (10장 평가: 반려가 맞는데 충족 기준의 인용이 검사에 걸려 제안을 못 한 경우가 나왔다).
     for name, c in (criteria if decision == "APPROVE" else []):
