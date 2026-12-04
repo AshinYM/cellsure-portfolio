@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon'
 import { Async, Delta, Empty, Page, Status } from '../components/ui'
 import { FilterCard } from '../components/cards'
 import { CYCLE_STATUS, GAP_KIND, label, WORKFLOW } from '../domain/codes'
-import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
+import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong, ledgerLabel } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
 import { isResubmittable, RESUBMIT_TEXT } from '../domain/reviewStage'
 import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
@@ -321,11 +321,11 @@ function SubmittedAmounts({ rows, preferred }: { rows: Row[]; preferred: string 
   return (
     <section className="home-section">
       <header className="home-section-head">
-        <div><h2 id="home-submitted">이번 회차 제출 금액</h2>{version && <p>{row.submission.ledger.ledger_name} · v{version.document_version_version_no} <Status status={version.document_version_workflow_status} /></p>}</div>
+        <div><h2 id="home-submitted">이번 회차 제출 금액</h2>{version && <p>{ledgerLabel(row.submission.ledger.ledger_name)} · v{version.document_version_version_no} <Status status={version.document_version_workflow_status} /></p>}</div>
         {id && <Link className="btn" to={`/versions/${id}/recognition`} state={{ back: BACK }}>인식 결과 열기</Link>}
       </header>
       {submitted.length > 1 && <div className="amount-period"><label>제출 원장 <select value={row.submission.target.cycle_target_id} onChange={(event) => setSelected(event.target.value)}>
-        {submitted.map(({ submission }) => <option key={submission.target.cycle_target_id} value={submission.target.cycle_target_id}>{submission.ledger.ledger_name}</option>)}
+        {submitted.map(({ submission }) => <option key={submission.target.cycle_target_id} value={submission.target.cycle_target_id}>{ledgerLabel(submission.ledger.ledger_name)}</option>)}
       </select></label></div>}
       {version ? <Async state={state}>{(grid) => grid && <SubmittedTable key={id} grid={grid} preferred={preferred} />}</Async> : <p className="amount-note">이번 회차에 제출한 파일이 없습니다.</p>}
     </section>
@@ -348,7 +348,7 @@ function OrgHome({ rows, cycle }: { rows: Row[]; cycle: Cycle }) {
           {ordered.map((row) => {
             const key = row.submission.target.cycle_target_id
             if (closed) return <li key={key}>
-              <b>{row.submission.ledger.ledger_name}</b>
+              <b>{ledgerLabel(row.submission.ledger.ledger_name)}</b>
               <span>{row.status}</span>
               {row.latest && <Link className="btn" to={`/versions/${row.latest.document_version_id}/gaps`} state={{ back: BACK }}>갭·소명 보기</Link>}
             </li>
@@ -356,7 +356,7 @@ function OrgHome({ rows, cycle }: { rows: Row[]; cycle: Cycle }) {
             const mine = needsMe(row, false)
             return (
               <li key={key} data-mine={mine ? '' : undefined}>
-                <b>{row.submission.ledger.ledger_name}</b>
+                <b>{ledgerLabel(row.submission.ledger.ledger_name)}</b>
                 <span>{task.text}</span>
                 <Link className={row === first ? 'btn primary' : mine ? 'btn tonal' : 'btn'} to={task.to} state={{ back: BACK }}>{task.link}</Link>
               </li>

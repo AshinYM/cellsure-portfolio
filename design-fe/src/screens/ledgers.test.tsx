@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fireEvent, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { addReviewEvent } from '../api/mock/db'
@@ -137,4 +138,19 @@ test('계보의 버전 상세는 인식 결과와 갭·소명을 상세 보기 �
   expect(detail.getAttribute('href')).toBe(`/versions/${id}/gaps`)
   expect(screen.queryByRole('link', { name: '인식 결과 열기' })).toBeNull()
   expect(screen.queryByRole('link', { name: /갭·소명 (검토하기|열기)/ })).toBeNull()
+})
+
+test('계보 트리 칸은 옆 버전 상세 칸 높이에 맞추고 넘치면 스크롤한다(12/4 FE 정리)', () => {
+  const css = readFileSync(`${import.meta.dirname}/../styles/ledgers.css`, 'utf8')
+  expect(css).toMatch(/\.lineage\s*\{[^}]*align-items:\s*stretch;/)
+  expect(css).toMatch(/\.lineage > \.timeline\s*\{[^}]*height:\s*0;[^}]*min-height:\s*100%;[^}]*overflow-y:\s*auto;/)
+  const responsive = readFileSync(`${import.meta.dirname}/../styles/responsive/layout.css`, 'utf8')
+  expect(responsive).toMatch(/\.lineage > \.timeline\s*\{[^}]*height:\s*auto;/)
+})
+
+test('원장 선택에는 원장 이름이 조직_연도로 보인다', async () => {
+  renderApp('/ledgers', 'u-p1')
+  const select = await screen.findByRole('combobox', { name: '원장' })
+  expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toContain('ORG-A_2026')
+  expect(screen.queryByText(/첨부1/)).toBeNull()
 })

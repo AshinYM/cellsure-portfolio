@@ -7,7 +7,7 @@ import { Grid, Legend, type GridMultiSelect } from '../../components/Grid'
 import { SourceDownloadButton } from '../../components/SourceDownloadButton'
 import { Async, Banner, Page, Status } from '../../components/ui'
 import { GAP_KIND, WORKFLOW } from '../../domain/codes'
-import { formatDateTime, formatRate, ledgerTitle } from '../../domain/format'
+import { formatDateTime, formatRate, ledgerLabel } from '../../domain/format'
 import { buildGridModel } from '../../domain/grid'
 import { buildMarks, gapEntries, type GapEntry } from '../../domain/marks'
 import { AuthorPanel } from './AuthorPanel'
@@ -230,7 +230,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   return (
     <Page
       fill
-      title={`${ledgerTitle(lineage.ledger, orgName(lineage.ledger.organization_id))} · v${version.document_version_version_no}`}
+      title={`${ledgerLabel(lineage.ledger.ledger_name)} · v${version.document_version_version_no}`}
       purpose={purposeOf(tab, isPlanning)}
       context={<HeadContext data={data} />}
       actions={<VersionActions data={data} back={backOf(state)} tab={tab} />}
@@ -244,7 +244,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
           <Grid
             collapsibleMeta
             rangeSelect={false}
-            label={`${lineage.ledger.ledger_name} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
+            label={`${ledgerLabel(lineage.ledger.ledger_name)} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
             tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}
             cursor={{ active, onActive: setActive }} reveal={reveal}
             multiSelect={authoring ? gapSelection(entries, sheetId, selection, setSelection) : undefined}

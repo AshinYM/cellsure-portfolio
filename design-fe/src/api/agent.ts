@@ -1,6 +1,7 @@
 import { ApiError, errorMessage } from './client'
 import type * as S from './schema'
 import { workflowView, type StatusTone } from '../domain/codes'
+import { ledgerLabel } from '../domain/format'
 
 export type AgentProposal = S.AgentProposal
 export type ProposalKind = AgentProposal['agent_proposal_kind']
@@ -140,7 +141,8 @@ function reviewBasis(payload: Json): BasisLine[] {
 
 function aggregateBasis(payload: Json): BasisLine[] {
   return (Array.isArray(payload.blockers) ? payload.blockers : []).filter(isRecord).map((blocker) => {
-    const name = text(blocker.ledger_name)
+    const raw = text(blocker.ledger_name)
+    const name = raw && ledgerLabel(raw)
     const state = text(blocker.state)
     return { label: '확정을 막는 대상', text: name ? (state ? `${name} (${state})` : name) : '—' }
   })

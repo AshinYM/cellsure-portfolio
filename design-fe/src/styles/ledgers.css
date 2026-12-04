@@ -1,5 +1,7 @@
 /* 계보: 세로 시간순 */
-.lineage { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); gap: var(--spacing-6); align-items: start; }
+.lineage { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); gap: var(--spacing-6); align-items: stretch; }
+/* 트리 칸은 옆 버전 상세 칸 높이에 맞추고 넘치면 스크롤한다(12/4 FE 정리). 높이 0 + 최소 100%로 행 높이를 상세 칸이 정한다 */
+.lineage > .timeline { height: 0; min-height: 100%; overflow-y: auto; padding-right: var(--spacing-2); }
 .timeline { margin: 0; padding: 0; list-style: none; }
 .timeline li { position: relative; padding: 0 0 var(--spacing-2) var(--spacing-6); }
 .timeline li::before { content: ''; position: absolute; left: 6px; top: 20px; bottom: -6px; width: 1px; background: var(--color-border-emphasized); }

@@ -9,7 +9,7 @@ import { Async, Empty, Page, Status } from '../components/ui'
 import { FilterCard } from '../components/cards'
 import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
-import { formatDateTime } from '../domain/format'
+import { formatDateTime, ledgerLabel } from '../domain/format'
 import { GAPS_NOT_READY_TEXT, QUEUE_LABEL, REASON_PENDING_LABEL, rejectionGuide, REVIEW_STAGE, reviewStage } from '../domain/reviewStage'
 import { approvalEventOf, versionLabel, versionOfEvent } from './version/useVersionData'
 
@@ -17,7 +17,7 @@ export function LedgerSelect({ ledgers, value, onChange }: { ledgers: Ledger[]; 
   return (
     <label>원장
       <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {ledgers.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
+        {ledgers.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{ledgerLabel(l.ledger_name)}</option>)}
       </select>
     </label>
   )
