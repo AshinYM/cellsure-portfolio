@@ -108,16 +108,18 @@ public class AgentProposalService {
         String proposedBy = service + "/" + (ProposalPayloads.blank(request.agentProposalProposedBy()) ? "agent" : request.agentProposalProposedBy().strip());
         NewProposal row = new NewProposal(kind, ownerId, proposedBy, request.agentProposalSummary().strip(), versionId,
                 cycleId, p);
-        Long[] id = new Long[1];
-        Long documentVersionId = versionId;
-        tx.executeWithoutResult(s -> {
-            id[0] = proposals.insert(row);
-            // 확정할 사람 전원에게 알린다(PingPong 계약 D). 제안과 같은 트랜잭션이라 함께 남거나 함께 사라진다.
+        return get(ownerId, insertAndNotify(row, kind, versionId));
+    }
+
+    /** 확정할 사람 전원에게 알린다(PingPong 계약 D). 제안과 같은 트랜잭션이라 함께 남거나 함께 사라진다. */
+    private Long insertAndNotify(NewProposal row, String kind, Long documentVersionId) {
+        return tx.execute(s -> {
+            Long id = proposals.insert(row);
             List<ProposalRecipient> deciders = proposals.findDeciders(kind, documentVersionId).stream()
                     .map(d -> new ProposalRecipient(d.appUserId(), d.organizationMemberId())).toList();
-            notificationService.requestAgentProposal(id[0], documentVersionId, deciders, OffsetDateTime.now(clock));
+            notificationService.requestAgentProposal(id, documentVersionId, deciders, OffsetDateTime.now(clock));
+            return id;
         });
-        return get(ownerId, id[0]);
     }
 
     // ---- 조회 -------------------------------------------------------------------
