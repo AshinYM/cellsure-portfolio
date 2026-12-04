@@ -26,3 +26,12 @@ dialog.dialog.inbox-prompt-dialog { width: min(540px, calc(100vw - 32px)); borde
 .inbox-prompt p { margin: 0; color: var(--color-text-primary); text-wrap: pretty; }
 .inbox-prompt .btn { justify-self: start; }
 @media (max-width: 700px) { .inbox-split { grid-template-columns: 1fr; } }
+
+/* 제출 현황 안의 받은 알림 패널과 상단 버튼(사이드바 메뉴에서 옮김, 12/4) */
+.inbox-panel { display: grid; gap: var(--spacing-3); margin-bottom: var(--spacing-4); padding: var(--spacing-4) var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
+.inbox-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-3); }
+.inbox-panel-head h2 { margin: 0 0 var(--spacing-1); font-size: var(--cellsure-font-size-lg, 18px); }
+.inbox-panel-head p { margin: 0; }
+.submission-inbox { position: relative; display: inline-flex; align-items: center; gap: var(--spacing-1-5); }
+.submission-inbox[aria-pressed='true'] { border-color: var(--color-accent); color: var(--color-text-accent); }
+.submission-inbox .nav-badge { margin-inline-start: var(--spacing-1); }

@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
+import { INBOX_ORG_PARAM, INBOX_PARAM } from '../api/inbox'
 import type { Cycle } from '../api/schema'
 import { useAsync } from '../app/hooks'
+import { useUnreadInboxCount } from '../app/useUnreadInbox'
 import { useCurrentCycle, useSession, type OrgMember } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Dialog, Empty, Guide, Page, useAction, useToast } from '../components/ui'
@@ -13,6 +15,7 @@ import { isResubmittable, QUEUE_LABEL, REASON_PENDING_LABEL } from '../domain/re
 import { canCloseCycle, isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
 import { pendingBaselines } from './pendingBaselines'
 import { PlanningYearOpening } from './PlanningYearOpening'
+import { InboxPanel } from './Inbox'
 import { loadSubmissionRows } from './submissionRows'
 
 /** 최신 반려본에 기준 초과 갭이 있어 소명을 보완해 같은 버전으로 재요청할 수 있는 줄(FN-RS-02·FN-RV-03). 제출 대상의 마지막 버전이 최신이다. */
@@ -245,8 +248,34 @@ function useSubmissionCycle() {
   return { cycle, open: open.length > 1 ? open : [], choose }
 }
 
+/** 받은 알림 패널(주소의 inbox=1, 고른 조직 inbox_org). 여닫아도 cycle·status 등 다른 주소 값과 화면의 제출 필터는 건드리지 않는다. */
+function useInboxPanel() {
+  const [params, setParams] = useSearchParams()
+  const isOpen = params.get(INBOX_PARAM) === '1'
+  const update = useCallback((change: (next: URLSearchParams) => void, replace = false) => setParams((previous) => {
+    const next = new URLSearchParams(previous)
+    change(next)
+    return next
+  }, { replace }), [setParams])
+  const open = () => update((next) => next.set(INBOX_PARAM, '1'))
+  const close = () => update((next) => { next.delete(INBOX_PARAM); next.delete(INBOX_ORG_PARAM) })
+  const select = useCallback((organizationId: string) => update((next) => next.set(INBOX_ORG_PARAM, organizationId), true), [update])
+  return { isOpen, selectedOrg: params.get(INBOX_ORG_PARAM), open, close, select }
+}
+
+function InboxButton({ isOpen, onOpen }: { isOpen: boolean; onOpen: () => void }) {
+  const unread = useUnreadInboxCount()
+  return (
+    <button type="button" className="btn submission-inbox" aria-pressed={isOpen} onClick={onOpen}>
+      <Icon name="bell" size={15} />받은 알림
+      {unread > 0 && <span className="nav-badge" aria-label={`안 읽은 알림 ${unread}건`}>{unread > 99 ? '99+' : unread}</span>}
+    </button>
+  )
+}
+
 export function Submissions() {
   const { cycle, open, choose } = useSubmissionCycle()
+  const inbox = useInboxPanel()
   const session = useSession()
   const { isPlanning } = session
   const [params] = useSearchParams()
@@ -277,8 +306,9 @@ export function Submissions() {
           {cycle.collection_cycle_due_at && <span className="submission-cycle-due">파일 회신 마감 {formatDate(cycle.collection_cycle_due_at)}</span>}
         </span>
       )}
-      actions={(cycle || isPlanning) && (
+      actions={(
         <>
+          <InboxButton isOpen={inbox.isOpen} onOpen={inbox.open} />
           {open.length > 0 && cycle && (
             <label className="submission-cycle-pick">
               <span>조회 회차</span>
@@ -296,6 +326,7 @@ export function Submissions() {
         </>
       )}
     >
+      {inbox.isOpen && <InboxPanel selectedOrg={inbox.selectedOrg} onSelect={inbox.select} onClose={inbox.close} />}
       {cycle && isPlanning && <BaselineNotice />}
       {cycle ? <Async state={state}>
         {(rows) => {

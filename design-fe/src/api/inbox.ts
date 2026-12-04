@@ -83,3 +83,13 @@ export const inboxSender = (item: InboxItem): string => item.sender_display_name
 export const inboxLink = (item: InboxItem): string | null => (item.document_version_id ? `/versions/${encodeURIComponent(item.document_version_id)}/gaps` : null)
 
 export const inboxLinkLabel = (isPlanning = false): string => (isPlanning ? '갭·소명 검토 열기' : '갭·소명 열기')
+
+/** 받은 알림 패널을 여는 주소 값. 제출 현황의 org(조직 필터)와 겹치지 않게 inbox_org를 쓴다 */
+export const INBOX_PARAM = 'inbox'
+export const INBOX_ORG_PARAM = 'inbox_org'
+
+export function inboxPath(organizationId?: string | null): string {
+  const params = new URLSearchParams({ [INBOX_PARAM]: '1' })
+  if (organizationId) params.set(INBOX_ORG_PARAM, organizationId)
+  return `/submissions?${params}`
+}
