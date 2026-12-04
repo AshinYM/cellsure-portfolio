@@ -43,3 +43,14 @@ test('갭 목록 카드는 상세 카드 높이에 맞춰 줄고 표 안에서 �
   expect(layoutCss).toMatch(/\.gap-layout > \.gap-list-card\s*\{[^}]*contain:\s*size/)
   expect(layoutCss).toMatch(/\.gap-layout > \.gap-list-card \.gaps-wrap\s*\{[^}]*flex:\s*1/)
 })
+
+const settingsCss = readFileSync(`${import.meta.dirname}/settings.css`, 'utf8')
+
+test('변경 이력 날짜 칸은 다른 입력처럼 테두리와 높이를 갖는다', () => {
+  expect(settingsCss).toMatch(/\.settings-date input\s*\{[^}]*border:[^}]*min-height:\s*var\(--size-element-md\)/)
+})
+
+test('조직별 수신자 표는 안에서 스크롤하고 머리줄을 고정한다', () => {
+  expect(settingsCss).toMatch(/\.settings-recipient-wrap\s*\{[^}]*max-height:[^}]*overflow:\s*auto/)
+  expect(settingsCss).toMatch(/\.settings-recipient-wrap \.settings-recipient-table thead th\s*\{[^}]*position:\s*sticky[^}]*top:\s*0/)
+})

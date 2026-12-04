@@ -783,6 +783,47 @@ test('변경 이력은 최신순 10건씩 보여주고 한국 날짜로 필터�
   expect(table.getByText('2026-09-12 00:00')).toBeTruthy()
 })
 
+test('조직별 수신자는 조직이 10곳을 넘어도 페이지를 나누지 않고 한 표에서 스크롤로 모두 본다', async () => {
+  const server = installMockServer()
+  const extra = Array.from({ length: 11 }, (_, i) => ({ ...server.db.orgs[0], organization_id: `org-x${i}`, organization_name: `ORG-X${i}` }))
+  server.db.orgs.push(...extra)
+  const originalSubmissions = api.submissions
+  const submissions = vi.spyOn(api, 'submissions').mockImplementation(async (cycleId) => {
+    const base = await originalSubmissions(cycleId)
+    return [...base, ...extra.map((org) => ({ ...base[0], ledger: { ...base[0].ledger, organization_id: org.organization_id } }))]
+  })
+  try {
+    renderApp('/settings?view=recipients', 'u-p1', server)
+
+    const table = within(await screen.findByRole('table', { name: '조직별 Ping 수신자' }))
+    await waitFor(() => expect(table.getAllByRole('rowheader')).toHaveLength(15))
+    expect(screen.queryByRole('button', { name: '다음' })).toBeNull()
+  } finally {
+    submissions.mockRestore()
+  }
+})
+
+test('조직별 수신자 표는 스크롤 영역 안에 있다', async () => {
+  renderApp('/settings?view=recipients', 'u-p1')
+
+  const table = await screen.findByRole('table', { name: '조직별 Ping 수신자' })
+  expect(table.parentElement?.classList.contains('settings-recipient-wrap')).toBe(true)
+})
+
+test('변경 이력 기간은 한 줄 그룹으로 시작일 ~ 종료일을 보이고 빈 칸에는 각 이름을 적는다', async () => {
+  renderApp('/settings?view=history', 'u-p1')
+
+  const period = await screen.findByRole('group', { name: '기간' })
+  expect(within(period).getByLabelText('시작일')).toBeTruthy()
+  expect(within(period).getByLabelText('종료일')).toBeTruthy()
+  expect(period.textContent).toContain('~')
+  expect(within(period).getAllByText(/^(시작일|종료일)$/).map((node) => node.textContent)).toEqual(['시작일', '종료일'])
+  expect(screen.queryByText('날짜 선택')).toBeNull()
+
+  fireEvent.change(within(period).getByLabelText('시작일'), { target: { value: '2026-09-12' } })
+  expect(within(period).getByRole('button', { name: '기간 초기화' })).toBeTruthy()
+})
+
 test('리마인드 칸을 비우면 그 키를 보내지 않아 그 리마인드를 끈다', async () => {
   const server = renderApp('/settings')
 
