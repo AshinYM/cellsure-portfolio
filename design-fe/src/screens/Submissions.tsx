@@ -263,11 +263,13 @@ function useInboxPanel() {
   return { isOpen, selectedOrg: params.get(INBOX_ORG_PARAM), open, close, select }
 }
 
-function InboxButton({ isOpen, onOpen }: { isOpen: boolean; onOpen: () => void }) {
+/** 받은 알림 ON/OFF. 누를 때마다 패널을 열고 닫는다(12/4 FE 정리). */
+function InboxButton({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
   const unread = useUnreadInboxCount()
   return (
-    <button type="button" className="btn submission-inbox" aria-pressed={isOpen} onClick={onOpen}>
+    <button type="button" className="btn submission-inbox" aria-pressed={isOpen} onClick={onToggle}>
       <Icon name="bell" size={15} />받은 알림
+      <span className="submission-inbox-state" aria-hidden="true">{isOpen ? 'ON' : 'OFF'}</span>
       {unread > 0 && <span className="nav-badge" aria-label={`안 읽은 알림 ${unread}건`}>{unread > 99 ? '99+' : unread}</span>}
     </button>
   )
@@ -308,10 +310,7 @@ export function Submissions() {
       )}
       actions={(
         <>
-          <InboxButton isOpen={inbox.isOpen} onOpen={inbox.open} />
-          {isPlanning && cycle?.collection_cycle_status === CYCLE_STATUS.OPEN && state.data && state.data.length > 0 && (
-            <CycleClosing cycle={cycle} rows={state.data} onClosed={() => { state.reload(); session.reload() }} />
-          )}
+          <InboxButton isOpen={inbox.isOpen} onToggle={inbox.isOpen ? inbox.close : inbox.open} />
           {open.length > 0 && cycle && (
             <label className="submission-cycle-pick">
               <span>조회 회차</span>
@@ -320,7 +319,6 @@ export function Submissions() {
               </select>
             </label>
           )}
-          {isPlanning && <PlanningYearOpening />}
           {cycle && (
             <button type="button" className="btn tonal submission-refresh" onClick={state.reload}>
               <Icon name="refresh" size={15} />제출 현황 새로 고침
@@ -359,6 +357,15 @@ export function Submissions() {
           )
         }}
       </Async> : <Empty title={isPlanning ? '등록된 회차가 없습니다' : '조회할 수 있는 회차가 없습니다'} />}
+      {isPlanning && (
+        // 회차 운영 단추는 표 아래 오른쪽에 모은다(12/4 FE 정리: 상단에서 뺌)
+        <div className="submission-admin" role="group" aria-label="회차 관리">
+          <PlanningYearOpening />
+          {cycle?.collection_cycle_status === CYCLE_STATUS.OPEN && state.data && state.data.length > 0 && (
+            <CycleClosing cycle={cycle} rows={state.data} onClosed={() => { state.reload(); session.reload() }} />
+          )}
+        </div>
+      )}
       {pingTarget && (
         <Dialog title={`${pingTarget.organization}에 Ping을 보냅니다`} onClose={() => setPingTarget(null)} actions={<button type="button" className="btn primary" disabled={ping.busy} onClick={sendPing}>{ping.busy ? '보내는 중…' : 'Ping 보내기'}</button>}>
           <p>{pingTarget.organization} 책임 정·부 가운데 Ping 수신으로 설정된 사람에게 소명 요청 메일을 보냅니다.</p>
@@ -408,9 +415,9 @@ function CycleClosing({ cycle, rows, onClosed }: { cycle: Cycle; rows: Row[]; on
       } finally { pending.current = false }
     })
   }
-  // 상단 받은 알림 옆에 둔다. 조건을 채우지 못하면 버튼만 비활성으로 둔다(12/4 요청)
+  // 표 아래 회차 관리 영역에 둔다. 조건을 채우지 못하면 버튼만 비활성으로 둔다(12/4 요청)
   return <>
-    <button type="button" className="btn" id="cycle-closing" disabled={!ready} onClick={() => { action.clear(); setReason(''); setOpen(true) }}>회차 마감</button>
+    <button type="button" className="btn primary" id="cycle-closing" disabled={!ready} onClick={() => { action.clear(); setReason(''); setOpen(true) }}>회차 마감</button>
     {open && <Dialog title="회차를 마감할까요?" onClose={close} closeDisabled={action.busy} actions={
       <button type="button" className="btn primary" disabled={action.busy || !ready || !reason.trim() || reason.length > 500 || !!action.error} onClick={confirm}>{action.busy ? '마감하는 중…' : '마감 확정'}</button>
     }>

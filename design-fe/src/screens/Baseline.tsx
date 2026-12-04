@@ -8,7 +8,7 @@ import { useSession } from '../app/session'
 import { CellBar } from '../components/CellBar'
 import { Grid } from '../components/Grid'
 import { SourceDownloadButton } from '../components/SourceDownloadButton'
-import { Banner, Async, Delta, Empty, Page, TermTooltip } from '../components/ui'
+import { Banner, Async, Delta, Empty, Page } from '../components/ui'
 import { FilterCard } from '../components/cards'
 import { Stat, Stats } from '../components/viz'
 import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
@@ -123,7 +123,7 @@ function BaselineGrid({ loaded }: { loaded: NonNullable<Loaded> }) {
   return (
     <div className="pane baseline-sheet" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <p className="page-summary">
-        <b>조회 기준 버전<TermTooltip term="기준 버전" /> v{view.version.document_version_version_no}</b> · {formatDateTime(view.review_event.review_event_acted_at)}{approvedBy} 승인
+        <b>조회 기준 버전 v{view.version.document_version_version_no}</b> · {formatDateTime(view.review_event.review_event_acted_at)}{approvedBy} 승인
       </p>
       <VersionSummary grid={grid} sheetId={sheetId} year={view.ledger.ledger_planning_year} />
       <BaselineReasonSummary

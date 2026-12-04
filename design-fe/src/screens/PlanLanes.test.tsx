@@ -235,7 +235,7 @@ test('검증 결과는 버전 연결을 조회할 수 없어도 측정값을 보
   expect(within(files).getByRole('rowheader', { name: '인식률' })).toBeTruthy()
 })
 
-test('갭 분석은 실적 갭을 실적으로 표시하고, 기준월 드롭다운·열 정렬·소명 툴팁·사유 접기를 제공한다', async () => {
+test('갭 분석은 실적 갭을 실적으로 표시하고, 기준월 드롭다운·열 정렬·사유 접기를 제공한다', async () => {
   const server = installMockServer()
   const originalGap = api.gapAnalysis
   const originalReasons = api.gapAnalysisReasons
@@ -268,12 +268,12 @@ test('갭 분석은 실적 갭을 실적으로 표시하고, 기준월 드롭다
   const detail = screen.getByRole('region', { name: '선택한 갭' })
   expect(detail.textContent).toContain('실적')
   expect(detail.textContent).not.toMatch(/2026년 \d+월 추정/)
-  // 공용 SortHeader·TermTooltip 연결(G1-M06).
+  // 공용 SortHeader 연결(G1-M06). 물음표 도움말 버튼은 두지 않는다(12/4 FE 정리).
   const periodHeader = within(table).getByRole('columnheader', { name: '기간' })
   expect(periodHeader.getAttribute('aria-sort')).toBe('none')
   fireEvent.click(within(periodHeader).getByRole('button', { name: '기간' }))
   expect(periodHeader.getAttribute('aria-sort')).toBe('ascending')
-  expect(screen.getByRole('button', { name: '소명 설명 보기' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /설명 보기$/ })).toBeNull()
   // 사유 모아 보기 탭(12/4 분리)에서 연결 갭이 4건 이상이면 3건만 보이고 더 보기 단추로 펼친다(G1-M01).
   fireEvent.click(screen.getByRole('tab', { name: /사유 모아 보기/ }))
   const reasonTable = await screen.findByRole('table', { name: '사유 모아 보기' })
@@ -316,10 +316,10 @@ test('전사 집계는 Contingency 관리와 연결 합산의 월 상세·연도
   expect(december.getAllByText('100')).toHaveLength(2)
 })
 
-test('설정과 사용자 관리는 공용 TermTooltip과 SortHeader를 연결한다', async () => {
+test('설정과 사용자 관리는 물음표 도움말 없이 공용 SortHeader를 연결한다', async () => {
   renderApp('/settings')
-  expect(await screen.findByRole('button', { name: '갭 설명 보기' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Ping 설명 보기' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: /갭 기준/ })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /설명 보기$/ })).toBeNull()
 
   renderApp('/users')
   await screen.findByRole('button', { name: '신규 사용자1' })

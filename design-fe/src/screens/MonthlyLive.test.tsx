@@ -98,7 +98,9 @@ test('공통 원인만 고르면 여러 조직에 걸친 원인과 연결된 조
   showLive()
   fireEvent.click(await screen.findByRole('button', { name: '공통 원인' }))
   const flow = within(screen.getByRole('group', { name: '원인 · 조직 · 계정 연결' }))
-  expect(flow.getAllByRole('button').map(node => node.getAttribute('aria-label'))).toEqual(['단말 경쟁 판촉 △2,600,000'])
+  expect(flow.getAllByRole('button').map(node => node.getAttribute('aria-label'))).toEqual([
+    '단말 경쟁 판촉 △2,600,000', '이동통신사업부 +600,000', '마케팅본부 △3,200,000', 'Data기본료 +2,800,000', '고객기변지원금 △2,200,000', '판매촉진비 △3,200,000',
+  ])
   const detail = within(screen.getByRole('region', { name: '선택한 원인 상세' }))
   expect(detail.getByText('공통 원인')).toBeTruthy()
   expect(detail.getAllByRole('listitem').map(row => row.textContent)).toEqual([
@@ -111,7 +113,7 @@ test('시점차 이연 원인은 태그가 아니라 성격 값으로 따로 모
   showLive()
   const deferred = within(await screen.findByRole('region', { name: '시점차 이연 원인' }))
   expect(deferred.getAllByRole('listitem').map(row => row.textContent)).toEqual([
-    '검수 지연 이연기업사업부 · 솔루션판매용역비+900,000', '조기 개통 매출기업사업부 · 회선임대+500,000', '정산 이연이동통신사업부 · 고객유지수수료+400,000',
+    '검수 지연 이연 기업사업부 · 솔루션판매용역비+900,000', '조기 개통 매출 기업사업부 · 회선임대+500,000', '정산 이연 이동통신사업부 · 고객유지수수료+400,000',
   ])
   expect(deferred.getByText('+1,800,000')).toBeTruthy()
 })

@@ -126,6 +126,24 @@ test('원인 범위를 고르면 해당 원인만 남기고 원인의 근거 소
   expect(detail.getByText('근거 소명 DOC-123')).toBeTruthy()
 })
 
+test('원인 경로에서 조직·계정 카드를 고르면 연결된 원인을 보여 준다', async () => {
+  renderApp('/insights?sample=1')
+  const flow = within(await screen.findByRole('group', { name: '원인 · 조직 · 계정 연결' }))
+  fireEvent.click(flow.getByRole('button', { name: '조직C △850,000' }))
+  expect(flow.getByRole('button', { name: '조직C △850,000' }).getAttribute('aria-pressed')).toBe('true')
+  const org = within(screen.getByRole('region', { name: '선택한 조직 상세' }))
+  expect(org.getByRole('heading', { name: '조직C △850,000' })).toBeTruthy()
+  expect(org.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+    '니켈·리튬 국제시세 상승 · 원재료비△340,000', '유럽 OEM 물량 조기 수주 · 외주가공비△310,000', '외주 가공 단가 재계약 · 외주가공비△200,000',
+  ])
+  fireEvent.keyDown(flow.getByRole('button', { name: '원재료비 △1,240,000' }), { key: 'Enter' })
+  const account = within(screen.getByRole('region', { name: '선택한 계정 상세' }))
+  expect(account.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+    '니켈·리튬 국제시세 상승 · 조직B△700,000', '니켈·리튬 국제시세 상승 · 조직C△340,000', '1라인 수율 저하 · 조직B△200,000',
+  ])
+  expect(screen.queryByRole('region', { name: '선택한 원인 상세' })).toBeNull()
+})
+
 const auditReport = (docId: string, overrides: Partial<ExplanationAuditReport>): ExplanationAuditReport => ({
   doc_id: docId, org_id: 'org-a', org_name: '조직A', account_code: '5100', account_name: '수선유지비',
   sheet_type: 'OPEX', year_month: '2026-09', approval_status: 'UNAPPROVED', mentioned_items: [],
@@ -193,14 +211,12 @@ test('소명 검증 합성 예시는 별도로 열고, 체크를 모두 풀면 �
   expect(await screen.findByText('복사할 질문을 하나 이상 고르세요.')).toBeTruthy()
 })
 
-test('대화형 QnA는 기존 Agent 질문 API를 사용한다', async () => {
-  const create = vi.spyOn(api, 'createAgentRun')
+test('인사이트 탭에 분석 대화가 없고 기존 QnA 주소는 월간 리포트로 열린다', async () => {
   renderApp('/insights?view=qna')
-  const question = await screen.findByRole('textbox', { name: '질문' })
-  fireEvent.change(question, { target: { value: '4월 지급수수료 계획 대비 갭은?' } })
-  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
-  expect(create).toHaveBeenCalledWith({ agent_run_kind: 'ASK', message: '4월 지급수수료 계획 대비 갭은?' })
-  expect(screen.queryByText('합성 데이터 · 2026년 10월')).toBeNull()
+  const menu = within(await screen.findByRole('navigation', { name: '인사이트 메뉴' }))
+  expect(menu.getAllByRole('link').map((link) => link.textContent)).toEqual(['전사 월간 리포트', '소명 검증', '차년도 계획 제안'])
+  expect(menu.getByRole('link', { name: '전사 월간 리포트', current: 'page' })).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: /질문/ })).toBeNull()
 })
 
 test('차년도 합성 예시는 검토 목록에서 계정을 선택하면 비교와 근거를 함께 바꾼다', async () => {
