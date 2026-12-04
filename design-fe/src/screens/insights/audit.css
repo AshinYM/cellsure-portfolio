@@ -31,7 +31,7 @@
 }
 .audit-queue-controls { padding: var(--spacing-3) var(--spacing-3) var(--spacing-2); }
 .audit-queue-filters { display: flex; width: 100%; flex-wrap: wrap; }
-.audit-queue-filters button { flex: 1; min-block-size: var(--size-element-md); white-space: nowrap; }
+.audit-queue-filters button { flex: 1; justify-content: center; min-block-size: var(--size-element-md); white-space: nowrap; }
 .audit-queue-filters .count { margin-inline-start: var(--spacing-0-5); }
 .audit-queue-list {
   list-style: none;

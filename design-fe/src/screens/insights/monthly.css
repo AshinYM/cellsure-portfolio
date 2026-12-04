@@ -32,6 +32,9 @@
 
 .monthly-controls { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-3); flex-wrap: wrap; margin-top: var(--spacing-4); }
 .insights-card-body > .monthly-controls:first-child { margin-top: 0; }
+/* 요약 비교 오른쪽 카드 헤더가 아래로 밀리지 않게(QA 인사이트 #5) */
+.monthly-side-box > .monthly-controls:first-child { margin-top: 0; margin-bottom: var(--spacing-1); }
+.monthly-side-box .monthly-controls h3 { margin: 0; }
 .monthly-controls .seg button:disabled { color: var(--color-text-secondary); opacity: .5; cursor: not-allowed; }
 
 .monthly-kpi { width: 100%; margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -154,7 +157,9 @@
 .monthly-trend-detail .monthly-row dd { font-size: var(--cellsure-font-size-base); }
 .monthly-trend-detail .monthly-row .sep { padding-left: var(--spacing-3); }
 
-.monthly-flow { min-width: 760px; }
+.monthly-flow { min-width: 760px; max-width: 900px; }
+/* 원인 경로 금액 라벨: 카드 배경색 외곽선으로 선 위에서도 읽히게(노드 안 금액에는 적용 안 함, QA 인사이트 #2) */
+.monthly-flow .monthly-link-label { paint-order: stroke; stroke: var(--color-background-card); stroke-width: 3px; stroke-linejoin: round; }
 .monthly-node .box { fill: var(--cellsure-color-background-subtle); stroke: var(--color-border-emphasized); }
 .monthly-node.neg .accent { fill: var(--cellsure-color-text-gap); }
 .monthly-node.pos .accent { fill: var(--color-data-categorical-green); }
