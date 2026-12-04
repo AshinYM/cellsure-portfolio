@@ -8,8 +8,6 @@ import { TopNav } from '@astryxdesign/core/TopNav'
 import { neutralTheme } from '@astryxdesign/theme-neutral/built'
 import { useEffect, useId, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { api } from '../api/endpoints'
-import { INBOX_UPDATED_EVENT } from '../api/inbox'
 import mascotMark from '../assets/mascot-mark.png'
 import { Icon, ICON_COMPONENTS, type IconName } from '../components/Icon'
 import { PageTitleSlot } from '../components/ui'
@@ -28,29 +26,8 @@ function RouterLink({ href, ...rest }: Omit<ComponentProps<typeof Link>, 'to'> &
 /** 지금 주소가 이 항목의 화면(또는 그 하위 화면)인지. */
 const isCurrent = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`)
 
-function useUnreadInboxCount(pathname: string): number {
-  const [count, setCount] = useState(0)
-  useEffect(() => {
-    let latest = 0
-    const refresh = () => {
-      const request = ++latest
-      api.inbox({ unreadOnly: true }).then(
-        (items) => { if (request === latest) setCount(items.length) },
-        () => { if (request === latest) console.warn('안 읽은 알림 수를 조회하지 못했습니다.') },
-      )
-    }
-    refresh()
-    window.addEventListener(INBOX_UPDATED_EVENT, refresh)
-    return () => {
-      latest += 1
-      window.removeEventListener(INBOX_UPDATED_EVENT, refresh)
-    }
-  }, [pathname])
-  return count
-}
-
 /** 왼쪽 내비. 한 줄 설명은 낭독기에 링크 설명으로 읽힌다. */
-function Navigation({ groups, pathname, unreadCount, footer }: { groups: NavGroup[]; pathname: string; unreadCount: number; footer: ReactNode }) {
+function Navigation({ groups, pathname, footer }: { groups: NavGroup[]; pathname: string; footer: ReactNode }) {
   const id = useId()
   const items = groups.flatMap((navGroup) => navGroup.items)
   const aboutId = (to: string) => `${id}-${items.findIndex((item) => item.to === to)}`
@@ -71,11 +48,6 @@ function Navigation({ groups, pathname, unreadCount, footer }: { groups: NavGrou
                 icon={ICON_COMPONENTS[item.icon]}
                 isSelected={isCurrent(pathname, item.to)}
                 aria-describedby={aboutId(item.to)}
-                endContent={
-                  item.to === '/inbox' && unreadCount > 0
-                    ? <span className="nav-badge" aria-label={`안 읽은 알림 ${unreadCount}건`}>{unreadCount > 99 ? '99+' : unreadCount}</span>
-                    : undefined
-                }
               />
             ))}
           </SideNavSection>
@@ -140,7 +112,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const { identity, isPlanning, orgName } = useSession()
   const [theme, setTheme] = useTheme()
   const { pathname } = useLocation()
-  const unreadCount = useUnreadInboxCount(pathname)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   useEffect(() => setMobileNavOpen(false), [pathname])
   const visible = NAV.filter((navGroup) => isPlanning || !navGroup.planningOnly)
@@ -177,7 +148,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <InternationalizationProvider locale="ko-KR" messages={{ 'ko-KR': koKR }}>
       <LinkProvider component={RouterLink}>
         <AstryxTheme theme={neutralTheme} mode={theme}>
-          <AppShell topNav={topNav} mobileNav={{ breakpoint: 'lg', isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} unreadCount={unreadCount} footer={<UserMenu scope={scope} />} />}>
+          <AppShell topNav={topNav} mobileNav={{ breakpoint: 'lg', isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }} sideNav={<Navigation groups={groups} pathname={pathname} footer={<UserMenu scope={scope} />} />}>
             <PageTitleSlot.Provider value={titleSlot}>{children}</PageTitleSlot.Provider>
             {(showGuide || pathname === '/welcome') && <Welcome onClose={closeGuide} />}
             {!showGuide && pathname === '/home' && <InboxPrompt />}

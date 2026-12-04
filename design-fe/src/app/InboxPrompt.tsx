@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/endpoints'
-import { INBOX_KIND_TONE, inboxKindLabel, inboxLink, inboxLinkLabel, inboxMessage, inboxSender, type InboxItem } from '../api/inbox'
+import { INBOX_KIND_TONE, inboxKindLabel, inboxLink, inboxLinkLabel, inboxMessage, inboxPath, inboxSender, type InboxItem } from '../api/inbox'
 import { Dialog } from '../components/ui'
 import { formatDateTime } from '../domain/format'
 import { useSession } from './session'
@@ -71,7 +71,7 @@ export function InboxPrompt() {
   const open = () => {
     const organizationId = unread[0].organization_id
     close()
-    navigate(`/inbox?org=${encodeURIComponent(organizationId)}`)
+    navigate(inboxPath(organizationId))
   }
   return (
     <Dialog
