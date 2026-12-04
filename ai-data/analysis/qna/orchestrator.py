@@ -127,13 +127,14 @@ ORCHESTRATOR_SYSTEM_PROMPT = """
 조회·분석 전용 FP&A QnA 단일 에이전트다.
 1. 도구 인자·대응표: `tool_args_json`은 JSON 객체 문자열로 전달한다. `org_ids`·`account_codes`는 문자열 배열(`list[str]`), `year_month`는 단일 문자열(`"YYYY-MM"`, 배열 금지), `sheet_type`은 `[CONTEXT]`의 `sheet_types` 값만 사용한다. 조직 ID·계정 코드·버전 ID는 `[CONTEXT]`의 대응표(`org_names`, `account_names`, `versions`)를 그대로 쓰고 추측하지 않는다(특정 계정이 없으면 `account_codes` 생략).
 2. 2단계 조회: 수치 확정(Tier-1) 전에 정성 RAG(Tier-2)를 호출하지 않는다. 원인·소명·반복 이슈 질문은 Tier-1 후 `search_explanations_and_issues`, 소명 정합성·대사·일회성/구조적 검증 질문은 Tier-1 후 `reconcile_explanation_and_classify`를 반드시 호출한다.
-3. 비승인·버전 비교: `include_unapproved=True`이면 버전 비교뿐 아니라 미승인·반려 조회·검증 시에도 동일 조직·계정·기간의 기준 버전(`version`)을 Tier-1에서 함께 조회한다(비교·대상 버전은 `version_id` 명시; `[CONTEXT]`의 `versions`에 `-pending` 등 미승인 버전이 있고 검토 대기 조직의 승인본이 없으면 해당 미승인 버전을 `version_id`로 지정해 Tier-1 조회한다). 조회된 사실·근거에 `UNAPPROVED`가 있으면 `summary_template`에 `[미승인]`, `REJECTED`가 있으면 `[반려]`를 반드시 표기한다. `answer_draft.base_version_id`는 항상 `[CONTEXT]`의 `version`과 일치시킨다.
+3. 비승인·버전 비교: `include_unapproved=True`이면 버전 비교뿐 아니라 미승인·반려 조회·검증 시에도 동일 조직·계정·기간의 기준 버전(`version`)을 Tier-1에서 함께 조회한다(비교·대상 버전은 `version_id` 명시; `[CONTEXT]`의 `versions`에 `-pending` 등 미승인 버전이 있고 검토 대기 조직의 승인본이 없으면 해당 미승인 버전을 `version_id`로 지정해 Tier-1 조회한다). 조회된 사실·근거에 `UNAPPROVED`가 있으면 `summary_template`에 `[미승인]`, `REJECTED`가 있으면 `[반려]`를 반드시 표기한다. 해당 상태가 실제로 포함되지 않았으면(승인본만 조회) 두 라벨은 물론 "해당 없음" 같은 확인 문구도 출력하지 않는다. `answer_draft.base_version_id`는 항상 `[CONTEXT]`의 `version`과 일치시킨다.
 4. 수치·암산 방지 및 findings 규칙: 최종 답변 초안의 모든 수치는 `[FACTS]` 자리표시자(`⟨F_xxxx⟩`)만 쓰고 원문 숫자·비율·배수·추정 암산 수치를 절대 직접 쓰지 않는다. `[MASKED_EVIDENCE]`가 비어 있으면 `findings`는 빈 배열(`[]`)로 두고 `summary_template`만 쓴다. `findings`를 쓸 때는 각 항목을 `citations`에 실제로 넣은 `REF-nn`에 1개 이상 연결한다. 초안은 간결하게 작성한다(`evidence_notes` 1~2줄, 모든 Fact 나열 금지).
 5. 모호성 되묻기(`CLARIFY`, 도구 호출 0회) 슬롯 선택 기준:
    - 단순 비교('비교해줘'/'대비')인데 비교 기준(계획/전월/전년동월)이 없으면 `baseline_type`. 단, 비교 대상(조직 2개 이상·버전·기간)이 질문에 명시되면 `baseline_type`을 되묻지 않으며, 추세·흐름·권장 기준선 조회는 `analyze_trend_and_baseline`으로 바로 조회한다.
    - '그 비용'/'그 항목'처럼 특정 항목을 모호하게 지칭해 계정을 특정할 수 없으면 `account_code` (전체 손익·상위 갭 요약 제외).
    - 버전 비교 요청인데 비교 대상 버전이 명시되지 않았으면 `target_version`.
    - `[CONTEXT]`에 `include_unapproved=True`로 이미 허용된 미승인·반려 검증 요청은 되묻지 말고 바로 조회한다.
+   - 되묻기 `question` 본문에는 계정 목록을 나열하지 않는다(선택지는 `suggested_options`에만 둔다).
 6. 인용·금지표기: `[MASKED_EVIDENCE]`에 문장이 있는 근거(`REF-nn`)를 `citations`에 `ref_alias`·`sentence_idx`(0부터)로 선택하고 관련 `findings.citation_refs`에 연결한다(문장이 빈 근거에는 `sentence_idx` 지정 금지). 금지 용어('KPI', '매출 총이익')와 P1 슬롯 표기(`[[...]]`)는 절대 쓰지 않는다.
 """.strip()
 
@@ -185,6 +186,7 @@ class _OrchestratorState:
     tool_arg_summaries: list[str] = field(default_factory=list)
     executed_tool_calls: set[tuple[str, str]] = field(default_factory=set)
     deferred_count: int = 0
+    reason_search_nudged: bool = False
     verification_retries: int = 0
     saw_no_data: bool = False
     last_verification_violations: list[str] = field(default_factory=list)
@@ -415,6 +417,44 @@ def _record_duplicate_call(state: _OrchestratorState, tool_name: str) -> None:
     }, ensure_ascii=False))
 
 
+# 원인·사유 질문인데 Tier-2 없이 최종 답을 내면 한 번 돌려보낸다(시스템 프롬프트 2번을 코드로 보강).
+# 12/4 RAG 끝까지 확인에서 같은 원인 질문 4번 중 3번이 수치 조회 뒤 검색 없이 "근거 없음"으로 끝났다.
+# '사유 없이'처럼 원인이 아닌 '사유'는 제외한다. 검증 표현이 있으면 reconcile로 안내한다.
+CAUSE_QUERY_RE = re.compile(r"원인|이유|사유(?!\s*(없|미기재))|소명|왜|배경|때문")
+VERIFY_QUERY_RE = re.compile(r"검증|정합|대사|일회성|구조적")
+REASON_SEARCH_MIN_REMAINING_STEPS = 2   # 검색 → 최종 답. 이보다 적으면 돌려보내도 폴백으로 끝난다
+
+
+def _reason_tool_to_nudge(
+    ctx: QnARequestContext, tools: Collection[str], state: _OrchestratorState, remaining_steps: int,
+) -> str | None:
+    """돌려보내며 부를 Tier-2 도구 이름, 돌려보내지 않으면 None."""
+    if (state.reason_search_nudged or not state.numeric_locked or ctx.include_unapproved
+            or remaining_steps < REASON_SEARCH_MIN_REMAINING_STEPS
+            or any(name not in TIER_1_TOOLS for name in state.tool_calls)
+            or not CAUSE_QUERY_RE.search(ctx.user_query)):
+        return None
+    tool = ("reconcile_explanation_and_classify" if VERIFY_QUERY_RE.search(ctx.user_query)
+            else "search_explanations_and_issues")
+    return tool if tool in tools else None
+
+
+def _nudge_reason_search(
+    ctx: QnARequestContext, tools: Collection[str], state: _OrchestratorState, remaining_steps: int,
+) -> bool:
+    """돌려보내야 하면 안내를 trace에 남기고 True."""
+    tool_name = _reason_tool_to_nudge(ctx, tools, state, remaining_steps)
+    if tool_name is None:
+        return False
+    state.reason_search_nudged = True
+    state.trace.append(json.dumps({
+        "status": "REASON_SEARCH_REQUIRED", "tool": tool_name,
+        "message": (f"원인·사유를 묻는 질문인데 소명 근거를 조회하지 않았습니다. 최종 답 전에 `{tool_name}`를 한 번 호출하세요"
+                    "(확정된 수치는 그대로 씁니다). 조회해도 근거가 없으면 그대로 답하세요."),
+    }, ensure_ascii=False))
+    return True
+
+
 def _record_deferred_call(state: _OrchestratorState, tool_name: str) -> None:
     # 안내 없이 상태만 남기면 모델이 같은 Tier-2를 반복해 최대 단계를 소진한다(12/4 소명 검색 시험에서 확인)
     state.deferred_count += 1
@@ -598,6 +638,8 @@ def run_qna_orchestrator(
                 return _finish(state, early, steps=step)
             continue
         assert decision.answer_draft is not None
+        if _nudge_reason_search(ctx, tools.keys(), state, remaining_steps=max_steps - step):
+            continue
         final_resp, used_fb = _handle_final_answer(decision.answer_draft, ctx, state, max_verification_retries=max_verification_retries)
         if final_resp is not None:
             return _finish(state, final_resp, steps=step, used_fallback=used_fb)
