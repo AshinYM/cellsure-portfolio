@@ -35,3 +35,5 @@ dialog.dialog.inbox-prompt-dialog { width: min(540px, calc(100vw - 32px)); borde
 .submission-inbox { position: relative; display: inline-flex; align-items: center; gap: var(--spacing-1-5); }
 .submission-inbox[aria-pressed='true'] { border-color: var(--color-accent); color: var(--color-text-accent); }
 .submission-inbox .nav-badge { margin-inline-start: var(--spacing-1); }
+.submission-inbox-state { min-width: 30px; padding: 1px var(--spacing-1-5); border-radius: var(--radius-full); background: var(--color-neutral); color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-bold); text-align: center; }
+.submission-inbox[aria-pressed='true'] .submission-inbox-state { background: var(--color-accent); color: var(--color-on-accent); }
