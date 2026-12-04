@@ -600,3 +600,23 @@
 - 해결방법 제안: FE 요청대로 수신 여부 변경 뒤, 정책 개정 전에 검사한다.
 - 실제 해결방법: 같은 규칙이지만 수신 여부를 바꾸기 **전에** 요청 값을 겹쳐 최종 상태를 계산해 검사했다. 거부되면 담당자 행이 바뀌지 않고 롤백에 기대지 않는다. 비활성 배정은 수신 여부와 관계없이 세지 않는다.
 - 검증 결과: 단위 4건(정·부 모두 끔 → 400·수신 여부 그대로·정책 개정 없음, 정만 받음 → 저장, 활성 담당자 없는 조직 → 저장, 비활성 배정만 받음 → 400). 변경 전 거부 2건 실패 → 변경 후 통과. 로컬 `./gradlew test` 840건 중 5건 실패, 11건 제외. 실패 5건은 앞 기록과 같은 기존 실패다. Docker가 없어 `build_backend.py --with-test-postgres`는 실행하지 못했다.
+
+## 2026-12-04 · BE · Ping 저장 한 번에 변경 이력이 "갭 기준" 줄과 함께 두 줄 남음
+- 관련 ID: UI-15 (D) 변경 이력, API-NT-03, API-GP-03, 서버 QA #9 후속(#799), FE 요청
+- 발생 현상: #799 이후 설정 변경 이력에서 리마인드나 수신자를 한 번 저장할 때마다 "갭 기준" 줄과 "Ping·리마인드" 줄이 함께 보였다. Ping 저장이 Ping 규칙 개정(`revisePingRules` → `saveRevision`)에서 `GAP_POLICY_REVISED`를 남기고, `PingSettingsService`가 `PING_SETTINGS_UPDATED`를 또 남겼기 때문이다. 갭 기준을 바꾸지 않았는데 바꾼 것처럼 보였다.
+- 대상: `GapPolicyService.revise`·`saveRevision`, `PingSettingsService.SETTINGS_AUDIT_ACTIONS` 주석
+- 목적: 갭 기준 저장만 `GAP_POLICY_REVISED`, Ping 저장은 `PING_SETTINGS_UPDATED`만 남긴다.
+- 원래 의도한 결과: 저장 한 번에 변경 이력 한 줄.
+- 해결방법 제안: `saveRevision`에 감사 기록 여부 인자를 두거나, 감사 기록을 `revise`로 옮긴다(FE 요청).
+- 실제 해결방법: 감사 기록 저장을 `saveRevision`에서 `revise`(API-GP-03)로 옮겼다. 시각은 저장한 개정의 생성 시각을 쓴다. 이미 DB에 남은 중복 기록은 그대로 둔다.
+- 검증 결과: 단위 1건 추가(`revisePingRules` 후 감사 기록 없음, 변경 전 실패 → 변경 후 통과). 기존 시험으로 `revise` 후 `GAP_POLICY_REVISED` 1건, Ping 저장 후 `PING_SETTINGS_UPDATED` 1건을 함께 확인했다. 로컬 `./gradlew test` 841건 중 5건 실패, 11건 제외. 실패 5건은 앞 기록과 같은 기존 실패다. Docker가 없어 `build_backend.py --with-test-postgres`는 실행하지 못했다.
+
+## 2026-12-04 · BE · Ping 수신자 목록에 해제된 배정까지 보임
+- 관련 ID: UI-15, API-NT-02, FR-M3-04, 서버 QA #10
+- 발생 현상: 설정 화면 조직별 Ping 수신자에 지금 배정된 책임 정·부뿐 아니라 한 번이라도 배정됐다가 해제된 사람까지 모두 보였다. 사용자 관리에서 담당자를 바꿀 때마다 목록이 늘었다.
+- 대상: `PingSettingsService.view`(API-NT-02 조회와 API-NT-03 저장 응답)
+- 목적: 수신자 목록에는 현재 배정된 책임 정 1명·부 1명만 보인다(12/3 PM 정·부 각 1명).
+- 원래 의도한 결과: `memberships`는 회차 조직의 활성 배정만 담는다. 해제된 배정의 배정 변경 기록은 `audit_events`에 그대로 남는다.
+- 해결방법 제안: 회차 조직 배정 조회를 활성 배정만으로 바꾸거나, 응답을 만들 때 활성 배정만 거른다.
+- 실제 해결방법: 응답을 만들 때 활성 배정만 걸렀다. 조회는 그대로 두어 변경 이력 대상 사용자와 저장 검사(비활성 배정은 수신자 수에서 제외)는 바뀌지 않는다.
+- 검증 결과: 단위 1건(활성 2·해제 1 → 목록 2건, 변경 이력 조회는 3명) 변경 전 실패 → 변경 후 통과. `python3 infra/scripts/build_backend.py --with-test-postgres --tag cellsure-backend:local --platform linux/amd64`(macOS arm64, Java 21, Docker 격리 PostgreSQL) 840건 중 실패 0, 제외 11(합성 샘플 세트 필요), bootJar·이미지 빌드 성공. 서버 화면 확인은 배포 뒤 한다.

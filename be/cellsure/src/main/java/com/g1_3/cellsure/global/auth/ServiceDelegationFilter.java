@@ -37,6 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
  * - X-Service-Key: 등록된 서비스 키. 설정(cellsure.auth.service-keys)에는 SHA-256 해시만 둔다
  * - X-On-Behalf-Of: 대신할 app_user_id. 활성 사용자여야 하고, 권한은 그 사용자 기준 그대로다
  * - 읽기(GET)만 허용한다. 쓰기는 Agent 제안 만들기(POST /api/v1/agent-proposals, CELL-200) 하나뿐이다.
+ *   유사 소명 검색(POST /api/v1/search-documents/search, 12/4)은 질문 벡터를 본문에 싣는 읽기라 POST를 허용한다.
  *   AX의 확정(쓰기)은 사람이 자기 로그인으로 한다(AX 4장)
  * 키가 틀리면 다른 인증으로 넘어가지 않고 401이다. 키를 보냈다는 것은 서비스로 부르겠다는 뜻이기 때문이다.
  *
@@ -50,7 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 내용 없이 ID·종류·결과만 돌려준다. 사람 세션은 SecurityConfig가 역할로 막는다(403).
  *
  * 실행 전용 키(PingPong 계약 C, API-AX-10·11, 11/27 PM): cellsure.auth.agent-run-services에 적힌 이름의 키는
- * Agent 실행 요청 큐 읽기와 결과 기록 두 경로만 쓴다. 사용자를 대신하지 않는다. 다른 서비스 키는 이 두 경로를 쓸 수 없다(403).
+ * Agent 실행 요청 큐 읽기와 결과 기록, 검색 문서 적재(GET pending·PUT, RAG 12/4)만 쓴다. 사용자를 대신하지 않는다. 다른 서비스 키는 이 경로들을 쓸 수 없다(403).
  */
 class ServiceDelegationFilter extends OncePerRequestFilter {
 
@@ -69,6 +70,11 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
     static final String AGENT_RUN_QUEUE_PATH = "/api/v1/agent-runs/queue";
     static final String AGENT_RUN_RESULT_PATH = "/api/v1/agent-runs/*/result";
     private static final Pattern AGENT_RUN_RESULT_PATTERN = Pattern.compile("^/api/v1/agent-runs/[0-9]+/result$");
+    /** 검색 문서 적재(RAG 2단계 12/4, WBS 4.6.1). AX 색인 작업이 run-worker 안에서 실행 전용 키로 부른다. */
+    static final String SEARCH_INDEX_PENDING_PATH = "/api/v1/search-documents/pending";
+    static final String SEARCH_INDEX_SAVE_PATH = "/api/v1/search-documents";
+    /** 유사 소명 검색. 질문 벡터를 본문에 실어야 해 POST지만 읽기 전용이다(대리 키 + 사용자 대신). */
+    static final String SEARCH_PATH = "/api/v1/search-documents/search";
     /** Agent 실행기에게만 주는 권한. 큐·결과 경로는 이 권한만 들어온다(SecurityConfig). */
     static final String AGENT_RUN_ROLE = "AGENT_RUN_WORKER";
 
@@ -165,12 +171,15 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
     static boolean isAgentRunWorkerRequest(HttpServletRequest request) {
         String uri = request.getRequestURI();
         return (HttpMethod.GET.matches(request.getMethod()) && AGENT_RUN_QUEUE_PATH.equals(uri))
-                || (HttpMethod.POST.matches(request.getMethod()) && AGENT_RUN_RESULT_PATTERN.matcher(uri).matches());
+                || (HttpMethod.POST.matches(request.getMethod()) && AGENT_RUN_RESULT_PATTERN.matcher(uri).matches())
+                || (HttpMethod.GET.matches(request.getMethod()) && SEARCH_INDEX_PENDING_PATH.equals(uri))
+                || (HttpMethod.PUT.matches(request.getMethod()) && SEARCH_INDEX_SAVE_PATH.equals(uri));
     }
 
     /** 경로만 보고 실행기 경로인지(메서드 무관). 다른 키가 메서드를 바꿔 들어오는 것도 막는다. */
     static boolean isAgentRunWorkerPath(String uri) {
-        return AGENT_RUN_QUEUE_PATH.equals(uri) || AGENT_RUN_RESULT_PATTERN.matcher(uri).matches();
+        return AGENT_RUN_QUEUE_PATH.equals(uri) || AGENT_RUN_RESULT_PATTERN.matcher(uri).matches()
+                || SEARCH_INDEX_PENDING_PATH.equals(uri) || SEARCH_INDEX_SAVE_PATH.equals(uri);
     }
 
     /** 알림 중계 두 경로(메서드까지 맞아야 한다) */
@@ -232,7 +241,8 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
             return;
         }
         boolean proposal = HttpMethod.POST.matches(request.getMethod()) && PROPOSAL_PATH.equals(request.getRequestURI());
-        if (!HttpMethod.GET.matches(request.getMethod()) && !proposal) {
+        boolean search = HttpMethod.POST.matches(request.getMethod()) && SEARCH_PATH.equals(request.getRequestURI());
+        if (!HttpMethod.GET.matches(request.getMethod()) && !proposal && !search) {
             reject(response, ErrorCode.FORBIDDEN, "서비스 계정은 조회만 할 수 있습니다.");
             return;
         }
@@ -244,7 +254,7 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
         }
         long userId = user.get().getId();
         // 누가(서비스) 누구를(사용자) 대신해 무엇을 불렀는지. 쿼리 문자열·본문은 남기지 않는다.
-        log.info("서비스 대리 {}: service={} user={} {}", proposal ? "제안" : "조회", service.get(), userId,
+        log.info("서비스 대리 {}: service={} user={} {}", proposal ? "제안" : search ? "검색" : "조회", service.get(), userId,
                 request.getRequestURI());
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 new DelegatedUser(userId, service.get()), null, List.of()));

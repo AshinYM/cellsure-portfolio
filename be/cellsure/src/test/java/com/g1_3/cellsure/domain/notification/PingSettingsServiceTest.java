@@ -116,6 +116,20 @@ class PingSettingsServiceTest {
                 .containsExactlyInAnyOrder("USER_ASSIGNMENT_UPDATED", "GAP_POLICY_REVISED", "PING_SETTINGS_UPDATED");
     }
 
+    /** 서버 QA #10: 수신자 목록은 지금 배정된 책임 정·부만. 해제된 배정의 변경 이력은 그대로 남긴다. */
+    @Test
+    void 수신자_목록에는_해제된_배정을_빼고_변경_이력은_남긴다() {
+        OrganizationMember released = member(42L, 5L, MemberResponsibility.PRIMARY, false);
+        given(organizationMemberRepository.findByOrganizationIdInOrderByIdAsc(List.of(5L)))
+                .willReturn(List.of(primary, secondary, released));
+
+        PingSettingsResponse response = service.settings(CYCLE_ID, PLANNER);
+
+        assertThat(response.memberships()).extracting(m -> m.organizationMemberId()).containsExactly(40L, 41L);
+        verify(auditEventRepository).findByActionAndTargetTypeAndTargetKeyInOrderByIdAsc("USER_ASSIGNMENT_UPDATED",
+                "APP_USER", List.of("7", "141", "142"));
+    }
+
     @Test
     void 배정_사용자가_없어도_설정_저장_기록은_내려_준다() {
         given(pingQueryRepository.findCycleOrganizationIds(CYCLE_ID)).willReturn(List.of());

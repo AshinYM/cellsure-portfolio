@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 검색 문서 적재·유사 검색(RAG 2단계 12/4, WBS 4.6.1). 적재 대상은 승인된 버전(APPROVED)의 최신 제출 원문 소명이고,
+     승인 사건은 그 버전의 마지막 APPROVE다(ERD: ORIGINAL 검색 문서는 승인 사건 필수). -->
+<mapper namespace="com.g1_3.cellsure.domain.search.repository.SearchDocumentRepository">
+
+    <!-- 소명마다 최신 제출 원문 개정 + 승인된 버전의 마지막 승인 사건 -->
+    <sql id="indexable">
+        with latest as (
+            select distinct on (rv.gap_reason_id)
+                   rv.reason_revision_id, rv.gap_reason_id, rv.reason_revision_content
+            from reason_revisions rv
+            where rv.reason_revision_reason_kind = 'ORIGINAL' and rv.reason_revision_submitted_at is not null
+            order by rv.gap_reason_id, rv.reason_revision_revision_no desc
+        ), indexable as (
+            select l.reason_revision_id, l.gap_reason_id, l.reason_revision_content as content,
+                   encode(sha256(convert_to(l.reason_revision_content, 'UTF8')), 'hex') as content_sha256,
+                   (select e.review_event_id from review_events e
+                    where e.document_version_id = r.document_version_id and e.review_event_action = 'APPROVE'
+                    order by e.review_event_id desc limit 1) as approval_review_event_id
+            from latest l
+            join gap_reasons r on r.gap_reason_id = l.gap_reason_id
+            join document_versions v on v.document_version_id = r.document_version_id
+            where v.document_version_workflow_status = 'APPROVED'
+        )
+    </sql>
+
+    <select id="vectorAvailable" resultType="boolean">
+        select exists (select 1 from pg_extension where extname = 'vector')
+    </select>
+
+    <select id="findPending" resultType="com.g1_3.cellsure.domain.search.dto.PendingSearchDocument">
+        <include refid="indexable"/>
+        select i.reason_revision_id, i.gap_reason_id, i.approval_review_event_id, i.content, i.content_sha256
+        from indexable i
+        where i.approval_review_event_id is not null
+          and not exists (
+              select 1 from search_documents d
+              where d.reason_revision_id = i.reason_revision_id
+                and d.search_document_source_kind = 'ORIGINAL'
+                and d.search_document_embedding_version = #{version}
+                and d.search_document_index_status = 'READY'
+                and d.approval_review_event_id = i.approval_review_event_id)
+        order by i.reason_revision_id
+        limit #{limit}
+    </select>
+
+    <select id="findIndexable" resultType="com.g1_3.cellsure.domain.search.dto.PendingSearchDocument">
+        <include refid="indexable"/>
+        select i.reason_revision_id, i.gap_reason_id, i.approval_review_event_id, i.content, i.content_sha256
+        from indexable i
+        where i.reason_revision_id = #{reasonRevisionId} and i.approval_review_event_id is not null
+    </select>
+
+    <insert id="upsertDocument">
+        insert into search_documents (approval_review_event_id, reason_revision_id, search_document_source_kind,
+            search_document_vector_document_key, search_document_embedding_version, search_document_index_status)
+        values (#{approvalReviewEventId}, #{reasonRevisionId}, 'ORIGINAL', #{key}, #{version}, 'READY')
+        on conflict (search_document_vector_document_key) do update
+        set approval_review_event_id = excluded.approval_review_event_id,
+            search_document_index_status = 'READY',
+            search_document_updated_at = now(),
+            search_document_row_version = search_documents.search_document_row_version + 1
+    </insert>
+
+    <insert id="upsertVector">
+        insert into search_document_vectors (search_document_vector_document_key, search_document_vector)
+        values (#{key}, cast(#{vector} as real[]))
+        on conflict (search_document_vector_document_key) do update
+        set search_document_vector = excluded.search_document_vector,
+            search_document_vector_updated_at = now()
+    </insert>
+
+    <!-- pgvector가 있을 때만 부른다(::vector). 지금도 승인 상태이고 최신 제출 원문인 소명만 -->
+    <select id="findSimilar" resultType="com.g1_3.cellsure.domain.search.repository.SearchDocumentRepository$SimilarRow">
+        select sd.search_document_id, rv.gap_reason_id, cc.collection_cycle_id,
+               to_char(cc.collection_cycle_collection_month, 'YYYY-MM') as collection_month,
+               o.organization_id, o.organization_name,
+               1 - (x.search_document_vector::vector &lt;=&gt; cast(cast(#{vector} as real[]) as vector)) as score
+        from search_documents sd
+        join search_document_vectors x on x.search_document_vector_document_key = sd.search_document_vector_document_key
+        join reason_revisions rv on rv.reason_revision_id = sd.reason_revision_id
+        join gap_reasons r on r.gap_reason_id = rv.gap_reason_id
+        join document_versions v on v.document_version_id = r.document_version_id
+        join cycle_targets t on t.cycle_target_id = v.cycle_target_id
+        join collection_cycles cc on cc.collection_cycle_id = t.collection_cycle_id
+        join ledgers l on l.ledger_id = v.ledger_id
+        join organizations o on o.organization_id = l.organization_id
+        where sd.search_document_index_status = 'READY'
+          and sd.search_document_source_kind = 'ORIGINAL'
+          and sd.search_document_embedding_version = #{version}
+          and v.document_version_workflow_status = 'APPROVED'
+          and not exists (
+              select 1 from reason_revisions newer
+              where newer.gap_reason_id = rv.gap_reason_id and newer.reason_revision_reason_kind = 'ORIGINAL'
+                and newer.reason_revision_submitted_at is not null
+                and newer.reason_revision_revision_no &gt; rv.reason_revision_revision_no)
+          <if test="from != null">and cc.collection_cycle_collection_month &gt;= #{from}</if>
+          <if test="to != null">and cc.collection_cycle_collection_month &lt;= #{to}</if>
+          <if test="organizationId != null">and l.organization_id = #{organizationId}</if>
+        order by x.search_document_vector::vector &lt;=&gt; cast(cast(#{vector} as real[]) as vector), sd.search_document_id
+        limit #{limit}
+    </select>
+</mapper>

@@ -88,12 +88,18 @@ public class GapPolicyService {
         }
         requireCycle(collectionCycleId);
         GapPolicyResponse base = latest();
-        return saveRevision(actorId, request.gapPolicyRateThreshold(), request.gapPolicyAmountThreshold(),
-                operator == null ? base.gapPolicyThresholdOperator() : operator, base.gapPolicyExceptionRules(),
-                base.gapPolicyPingRules(), base);
+        GapPolicyResponse saved = saveRevision(actorId, request.gapPolicyRateThreshold(),
+                request.gapPolicyAmountThreshold(), operator == null ? base.gapPolicyThresholdOperator() : operator,
+                base.gapPolicyExceptionRules(), base.gapPolicyPingRules(), base);
+        auditEventRepository.save(AuditEvent.record(actorId, AUDIT_REVISED, AUDIT_TARGET_TYPE,
+                String.valueOf(saved.gapPolicyId()), saved.gapPolicyCreatedAt()));
+        return saved;
     }
 
-    /** Ping 설정 저장(API-NT-03)도 Ping 규칙만 바꾼 새 개정으로 남긴다. 기준값은 최신 개정을 잇는다. */
+    /**
+     * Ping 설정 저장(API-NT-03)도 Ping 규칙만 바꾼 새 개정으로 남긴다. 기준값은 최신 개정을 잇는다.
+     * 감사 기록은 PingSettingsService가 PING_SETTINGS_UPDATED로 남긴다(갭 기준 변경으로 보이지 않게, QA #9 후속).
+     */
     @Transactional
     public GapPolicyResponse revisePingRules(long actorId, JsonNode pingRules) {
         GapPolicyResponse base = latest();
@@ -111,8 +117,6 @@ public class GapPolicyService {
         } catch (DuplicateKeyException e) {
             throw new BusinessException(ErrorCode.CONFLICT, "다른 사용자가 먼저 기준을 바꿨습니다. 다시 불러와 주세요.");
         }
-        auditEventRepository.save(AuditEvent.record(actorId, AUDIT_REVISED, AUDIT_TARGET_TYPE, String.valueOf(id),
-                now));
         return gapPolicyRepository.findPolicy(id).orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR));
     }
 
