@@ -4,9 +4,7 @@ import asyncio
 import io
 import json
 import unittest
-from contextlib import redirect_stderr
 from unittest import mock
-from urllib.error import HTTPError
 
 from cellsure_ax import agent_runs, run_executors as rx
 from cellsure_ax.cellsure_api import ApiError

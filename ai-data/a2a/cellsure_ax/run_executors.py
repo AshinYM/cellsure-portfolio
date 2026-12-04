@@ -341,6 +341,13 @@ def _require_pending(user, version):
             status, f"이 버전은 {status} 상태라 소명을 받을 수 없습니다. 검토 대기 버전에서 요청해 주세요."))
 
 
+def _basis_missing_error(missing):
+    return {"error": "BASIS_MISSING",
+            "message": f"{missing}의 근거가 basis에 없습니다. 이번 요청에서 담당자가 말한 계정은 이어받지 않으니 "
+                       f"원인·지속성·계획 영향을 <근거_문장> 번호로 모두 넣으세요. 원문에 없으면 [확인 필요: {missing} …]로 "
+                       f"남기고 담당자에게 물으세요."}
+
+
 async def _draft(run, history, revise):
     kind = "REVISE_REASON" if revise else "DRAFT_REASON"
     version, user = _need(run, "document_version_id", kind), str(run["requester_app_user_id"])
@@ -379,10 +386,7 @@ async def _draft(run, history, revise):
         _fill_carried(args, carried)
         missing = _uncovered_account(args, confirmed_accounts, aliases)
         if missing:
-            return {"error": "BASIS_MISSING",
-                    "message": f"{missing}의 근거가 basis에 없습니다. 이번 요청에서 담당자가 말한 계정은 이어받지 않으니 "
-                               f"원인·지속성·계획 영향을 <근거_문장> 번호로 모두 넣으세요. 원문에 없으면 [확인 필요: {missing} …]로 "
-                               f"남기고 담당자에게 물으세요."}
+            return _basis_missing_error(missing)
         new_sources = said[:1 + len(history)]   # 이번 요청 + 이번 대화에서 담당자가 한 말
         rejected = _check_rejected_items(args, reject_comment, new_sources, confirmed_accounts,
                                          {b["account"] for b in carried}, aliases)

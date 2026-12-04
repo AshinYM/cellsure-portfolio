@@ -4,7 +4,6 @@ import unittest
 from unittest import mock
 
 from cellsure_ax import mcp_server, tools
-from cellsure_ax.cellsure_api import ApiError
 
 
 def v(vid, no, status):
