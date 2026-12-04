@@ -9,7 +9,7 @@ export const GROUP = { START: '시작', WORK: '제출과 버전', PLANNING: '경
 
 /** 왼쪽 내비. 한 줄 설명은 낭독기에 링크 설명으로 읽힌다. */
 export const NAV: NavGroup[] = [
-  { title: GROUP.START, items: [{ to: '/home', name: '업무 홈', about: '이번 회차의 금액과 검토할 제출', icon: 'home' }, { to: '/inbox', name: '받은 알림', about: 'Ping·리마인드·반려를 조직별 방으로', icon: 'bell' }] },
+  { title: GROUP.START, items: [{ to: '/home', name: '업무 홈', about: '이번 회차의 금액과 검토할 제출', icon: 'home' }] },
   {
     title: GROUP.WORK,
     items: [

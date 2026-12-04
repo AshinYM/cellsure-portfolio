@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
-import { INBOX_KIND_LABEL, INBOX_KIND_TONE, inboxLink, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxKind, type InboxRoom } from '../api/inbox'
+import { INBOX_KIND_LABEL, INBOX_KIND_TONE, inboxLink, inboxPath, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxKind, type InboxRoom } from '../api/inbox'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { FilterCard } from '../components/cards'
-import { Async, Empty, Page } from '../components/ui'
+import { Async, Empty } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { formatDateTime } from '../domain/format'
 
 const KINDS: InboxKind[] = ['PING', 'REMINDER', 'REJECTED']
@@ -83,26 +84,26 @@ function InboxFilters({ filter, onChange }: { filter: InboxFilter; onChange: (ne
   )
 }
 
-function InboxBody({ items }: { items: InboxItem[] }) {
+type Selection = { selectedOrg: string | null; onSelect: (organizationId: string) => void }
+
+function InboxBody({ items, selectedOrg, onSelect }: { items: InboxItem[] } & Selection) {
   const { isPlanning } = useSession()
-  const [params, setParams] = useSearchParams()
   const [filter, setFilter] = useState<InboxFilter>('all')
   const filtered = items.filter((item) => filter === 'all'
     || (filter === 'unread' ? item.notification_read_at === null : item.notification_kind === filter))
   const rooms = inboxRooms(filtered)
-  const selected = rooms.find((room) => room.organization_id === params.get('org')) ?? rooms[0]
+  const selected = rooms.find((room) => room.organization_id === selectedOrg) ?? rooms[0]
   useEffect(() => {
-    if (selected && params.get('org') !== selected.organization_id) setParams({ org: selected.organization_id }, { replace: true })
-  }, [selected, params, setParams])
+    if (selected && selectedOrg !== selected.organization_id) onSelect(selected.organization_id)
+  }, [selected, selectedOrg, onSelect])
   useMarkRead(selected)
 
   if (items.length === 0) {
     return isPlanning ? (
       <Empty
         title="받은 알림이 없습니다"
-        description="경영기획은 조직의 소명을 요청하거나 반려할 때 알림을 보냅니다. 보낸 요청과 소명 상태는 제출 현황에서 확인할 수 있습니다."
+        description="경영기획은 조직의 소명을 요청하거나 반려할 때 알림을 보냅니다. 보낸 요청과 소명 상태는 아래 제출 표의 최근 알림에서 볼 수 있습니다."
         action={<>
-          <Link className="btn primary" to="/submissions?status=reason">제출 현황에서 Ping 보내기</Link>
           <Link className="btn" to="/settings">Ping 설정 열기</Link>
         </>}
       />
@@ -110,7 +111,6 @@ function InboxBody({ items }: { items: InboxItem[] }) {
       <Empty
         title="받은 알림이 없습니다"
         description="책임 정·부로 지정된 조직에 Ping·리마인드·반려가 오면 조직별 방에 쌓입니다."
-        action={<Link className="btn" to="/submissions">제출 현황 보기</Link>}
       />
     )
   }
@@ -125,7 +125,7 @@ function InboxBody({ items }: { items: InboxItem[] }) {
         />
       ) : (
         <div className="inbox-split">
-          <RoomList rooms={rooms} selected={selected?.organization_id ?? null} onSelect={(org) => setParams({ org })} />
+          <RoomList rooms={rooms} selected={selected?.organization_id ?? null} onSelect={onSelect} />
           {selected && <Room room={selected} />}
         </div>
       )}
@@ -133,12 +133,28 @@ function InboxBody({ items }: { items: InboxItem[] }) {
   )
 }
 
-/** 받은 알림함. 조직별 방에 Ping·리마인드·반려를 시간순으로 쌓는다(읽기 전용, 12/1 PM 결정). 답은 갭·소명 화면에서 한다. */
-export function Inbox() {
+/**
+ * 받은 알림 패널(제출 현황 안). 조직별 방에 Ping·리마인드·반려를 시간순으로 쌓는다(읽기 전용, 12/1 PM 결정).
+ * 답은 알림의 작업 링크(갭·소명)에서 한다. 닫아도 제출 현황의 회차·필터는 그대로다.
+ */
+export function InboxPanel({ selectedOrg, onSelect, onClose }: Selection & { onClose: () => void }) {
   const state = useAsync(() => api.inbox(), [])
   return (
-    <Page title="받은 알림" purpose="내가 받은 Ping·리마인드·반려를 조직별로 모아 봅니다. 방을 열면 읽음으로 바뀝니다.">
-      <Async state={state}>{(items) => <InboxBody items={items} />}</Async>
-    </Page>
+    <section className="inbox-panel" aria-label="받은 알림">
+      <header className="inbox-panel-head">
+        <div>
+          <h2>받은 알림</h2>
+          <p className="muted">내가 받은 Ping·리마인드·반려를 조직별로 모아 봅니다. 방을 열면 읽음으로 바뀝니다.</p>
+        </div>
+        <button type="button" className="btn" aria-label="알림 닫기" onClick={onClose}><Icon name="close" size={15} />닫기</button>
+      </header>
+      <Async state={state}>{(items) => <InboxBody items={items} selectedOrg={selectedOrg} onSelect={onSelect} />}</Async>
+    </section>
   )
+}
+
+/** 예전 받은 알림 주소(/inbox?org=…)를 제출 현황 알림 패널로 잇는다. */
+export function InboxRedirect() {
+  const [params] = useSearchParams()
+  return <Navigate replace to={inboxPath(params.get('org'))} />
 }
