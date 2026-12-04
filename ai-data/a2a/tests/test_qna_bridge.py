@@ -135,6 +135,28 @@ class RoutingTest(unittest.TestCase):
         self.assertIsNone(out)
         self.assertEqual(api.paths, ["/me"])   # /aggregates(경영기획 전용)를 부르지 않는다
 
+    def test_회차_제출현황_질문은_BE도_부르지_않고_기존_경로로(self):
+        # 분석 QnA는 원장 수치·소명 전용이라 조직·연월을 되묻는다. 기존 ASK에는 제출 현황·회차 검토 도구가 있다
+        for message in ("지금 몇회차야", "지금 회차 미제출 조직 알려줘", "미제출 조직과 검토 대기 현황을 요약해 주세요",
+                        "이번 제출 현황 보여줘", "현재 회차 상태 어때?", "검토 큐에 뭐 있어?"):
+            out, api, _ = answer(ask(message))
+            self.assertIsNone(out, message)
+            self.assertIsNone(api, message)
+
+    def test_사용법_메타_질문은_기존_경로로(self):
+        for message in ("정확한 조회를 위해 대상 조직을 지정해 달라는 추가 요구는 왜 자꾸 나오는거지?",
+                        "이거 어떻게 써?", "여기서 뭘 물어볼 수 있어?", "사용법 알려줘"):
+            out, api, _ = answer(ask(message))
+            self.assertIsNone(out, message)
+            self.assertIsNone(api, message)
+
+    def test_분석_질문은_검토_대기가_들어가도_QnA로(self):
+        # 시연 5단계: '검토 대기' 단독은 미승인 소명 검증(분석 QnA) 키워드라 운영 질문으로 보지 않는다
+        for message in ("마케팅본부 검토 대기 소명 검증해줘", "2월 조직B 매출 갭 원인은?", "2월 조직C 비용이 왜 자꾸 늘어?",
+                        "2026-02 조직C 조사분석비 갭은 얼마이고, 사무실 옮기는 일정과 관련된 사유가 있어?"):
+            out, _, _ = answer(ask(message))
+            self.assertIsNotNone(out, message)
+
     def test_분석_코드가_없으면_기존_경로로(self):
         def missing(env):
             raise ModuleNotFoundError("qna")
@@ -249,6 +271,51 @@ class VerifyPendingTest(unittest.TestCase):
         out, _, analysis = answer(ask("미승인 소명 검증"), role="ORG_MEMBER", env=env)
         self.assertIsNone(out)
         self.assertNotIn("build", analysis.calls)
+
+
+class VectorSearchTest(unittest.TestCase):
+    """RAG 3단계(12/4): AX_VECTOR_SEARCH=on이면 분석 QnA의 reason_searcher에 BE 유사 검색을 붙인다(vector_store는 건드리지 않는다)."""
+
+    VEC = {**ON, "OPENAI_API_KEY": "agent-key", "OPENAI_BASE_URL": "http://gateway/v1", "AX_VECTOR_SEARCH": "on"}
+
+    def answer_with(self, run, env):
+        apis = []
+
+        class SearchApi(FakeApi):
+            def post(self, path, body):
+                self.paths.append(("POST", path))
+                return []
+
+        def factory(user):
+            apis.append(SearchApi(user))
+            return apis[-1]
+
+        analysis = FakeAnalysis()
+        asyncio.run(qb.try_answer(run, [], api_factory=factory, loader=analysis, env=env))
+        return analysis.calls["run"][1], apis[0]
+
+    def test_켜져_있으면_reason_searcher만_넘기고_사전_검색은_하지_않는다(self):
+        kw, api = self.answer_with(ask(), self.VEC)
+        self.assertTrue(callable(kw.get("reason_searcher")))
+        self.assertIsNone(kw.get("vector_store"))   # R′·F6 이력 경로는 그대로
+        self.assertNotIn(("POST", "/search-documents/search"), api.paths)
+        self.assertEqual(kw["llm_client"].kw["embedding_model"], "ax-embedding")   # 질문 임베딩도 같은 Gateway 별칭
+
+    def test_꺼져_있으면_둘_다_넘기지_않고_BE_검색도_없다(self):
+        kw, api = self.answer_with(ask(), {**self.VEC, "AX_VECTOR_SEARCH": "off"})
+        self.assertNotIn("reason_searcher", kw)
+        self.assertNotIn("vector_store", kw)
+        self.assertNotIn(("POST", "/search-documents/search"), api.paths)
+
+    def test_미승인_소명을_여는_검증_질문은_검색기를_넘기지_않는다(self):
+        kw, _ = self.answer_with(ask(document_version_id="2196"), self.VEC)
+        self.assertNotIn("reason_searcher", kw)
+        self.assertNotIn("vector_store", kw)
+
+    def test_검색기는_플래그와_승인본_전용일_때만_만든다(self):
+        self.assertIsNotNone(qb.reason_searcher_for(object(), False, self.VEC))
+        self.assertIsNone(qb.reason_searcher_for(object(), True, self.VEC))
+        self.assertIsNone(qb.reason_searcher_for(object(), False, {}))
 
 
 class CycleRuleTest(unittest.TestCase):

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { api } from '../api/endpoints'
 import type { Identity, Organization, RoleAssignment, User } from '../api/schema'
 import { useSession } from '../app/session'
@@ -70,6 +70,19 @@ function ResponsibilityChoices({ organization, owners, value, onChange }: {
   )
 }
 
+/** 역할 저장과 다른 동작인 책임 정 교체를 연한 테두리 묶음으로 따로 보여 준다. */
+function PrimaryHandoverBox({ title, note, action, children }: { title: string; note: string; action: ReactNode; children?: ReactNode }) {
+  const id = useId()
+  return (
+    <section className="primary-handover" aria-labelledby={id}>
+      <h4 id={id}>{title}</h4>
+      <p>{note}</p>
+      {children}
+      <div className="primary-handover-actions">{action}</div>
+    </section>
+  )
+}
+
 function OrganizationChoices({ organizations, selectedId, onChange }: {
   organizations: Organization[]; selectedId: string | null; onChange: (organizationId: string) => void
 }) {
@@ -134,6 +147,7 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
   const [plannerOrg, setPlannerOrg] = useState(initialOrg)
   const [responsibility, setResponsibility] = useState(initialOrg ? active[0].organization_member_responsibility : '')
   const [latestUsers, setLatestUsers] = useState<Identity[] | null>(null)
+  const [replacementId, setReplacementId] = useState('')
   const [replacing, setReplacing] = useState(false)
   const save = useAction()
   const notify = useToast()
@@ -143,11 +157,17 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
   const org = organizations.find((o) => o.organization_id === organizationId)
   const owners = role === ROLE.ORG && org ? slotOwners(latestUsers ?? users, org.organization_id, user.app_user_id) : new Map<string, string>()
   const primaries = org ? organizationAssignees(latestUsers ?? users, org.organization_id, RESPONSIBILITY.PRIMARY) : []
+  const isCurrentPrimary = primaries.length === 1 && primaries[0].user.app_user_id === user.app_user_id
+  const candidates = (latestUsers ?? users).filter((candidate) => candidate.user.app_user_active
+    && candidate.user.app_user_id !== user.app_user_id
+    && (candidate.user.app_user_role === ROLE.ORG || candidate.user.app_user_role === ROLE.PLANNING)
+    && candidate.memberships.every((m) => !m.organization_member_active || (m.organization_id === organizationId && m.organization_member_responsibility === RESPONSIBILITY.BACKUP)))
   const roleChosen = isPlanner || role === ROLE.ORG
   const needsSlot = role === ROLE.ORG && Boolean(organizationId)
   const canSave = roleChosen && organizationId !== null && (!needsSlot || (org && Object.hasOwn(RESPONSIBILITY_SHORT, responsibility) && !owners.has(responsibility)))
   const selectOrganization = (id: string) => {
     save.clear()
+    setReplacementId('')
     if (isPlanner) return setPlannerOrg(id)
     setMemberOrg(id)
     setResponsibility(active.find((m) => m.organization_id === id)?.organization_member_responsibility ?? '')
@@ -175,7 +195,7 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
     {save.busy ? '저장하는 중…' : '저장'}
   </button>
 
-  if (replacing && org) return <PrimaryReplacementDialog organization={org} targetId={user.app_user_id}
+  if (replacing && org) return <PrimaryReplacementDialog organization={org} targetId={isCurrentPrimary ? replacementId : user.app_user_id}
     onCancel={() => { setReplacing(false); reload(); session.reload() }}
     onSaved={(result) => { notify(`${org.organization_name}의 책임 정을 ${result.primary.user.app_user_display_name}님으로 교체했습니다.`); onReplaced(result); session.reload() }} />
 
@@ -195,7 +215,22 @@ export function UserAssignDialog({ identity, users, reload, onClose, onDeleted, 
             <p className="hint">{RESPONSIBILITY_RULE}</p>
             <ResponsibilityChoices organization={org} owners={owners} value={responsibility} onChange={(value) => { setResponsibility(value); save.clear() }} />
             {primaries.length > 1 ? <p className="form-error" role="alert">책임 정이 여러 명입니다. 기존 중복 배정을 먼저 정리해 주세요.</p>
-              : primaries.length === 1 && primaries[0].user.app_user_id !== user.app_user_id && <button type="button" className="btn" onClick={() => setReplacing(true)}>책임 정 교체</button>}
+              : isCurrentPrimary ? (
+                <PrimaryHandoverBox title="책임 정 넘기기"
+                  note={`${user.app_user_display_name}님이 지금 ${org.organization_name}의 책임 정입니다. 부로 남길지는 다음 창에서 고릅니다.`}
+                  action={<button type="button" className="btn" disabled={!candidates.some(({ user: candidate }) => candidate.app_user_id === replacementId)} onClick={() => setReplacing(true)}>넘기기</button>}>
+                  <label className="primary-handover-field">새 책임 정
+                    <select value={replacementId} onChange={(event) => setReplacementId(event.target.value)}>
+                      <option value="">선택하세요</option>
+                      {candidates.map(({ user: candidate }) => <option key={candidate.app_user_id} value={candidate.app_user_id}>{candidate.app_user_display_name}</option>)}
+                    </select>
+                  </label>
+                </PrimaryHandoverBox>
+              ) : primaries.length === 1 && (
+                <PrimaryHandoverBox title="책임 정 맡기기"
+                  note={`지금 ${org.organization_name}의 책임 정은 ${primaries[0].user.app_user_display_name}님입니다. ${user.app_user_display_name}님이 맡도록 바꿀 수 있습니다.`}
+                  action={<button type="button" className="btn" onClick={() => setReplacing(true)}>책임 정 교체</button>} />
+              )}
           </section>
         )}
       </fieldset>

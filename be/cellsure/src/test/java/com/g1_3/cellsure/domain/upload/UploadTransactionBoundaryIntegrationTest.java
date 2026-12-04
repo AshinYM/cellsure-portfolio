@@ -320,11 +320,11 @@ class UploadTransactionBoundaryIntegrationTest {
     }
 
     private static byte[] workbook() {
-        return TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
-                .block(TestWorkbook.OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
+        return TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2099, 9))
+                .block(TestWorkbook.OPEX, 4, 5, "AS", "'99년 실적", "연간 추정").opexLabels()
                 .set(TestWorkbook.OPEX, "F6", "T01").set(TestWorkbook.OPEX, "J6", "B100")
                 .set(TestWorkbook.OPEX, "BB6", 1000)
-                .block(TestWorkbook.SALES, 3, 4, "H", "'26년 실적", "연간 추정")
+                .block(TestWorkbook.SALES, 3, 4, "H", "'99년 실적", "연간 추정")
                 .set(TestWorkbook.SALES, "A5", "사업부가").set(TestWorkbook.SALES, "B5", "제품매출")
                 .set(TestWorkbook.SALES, "I5", 500)
                 .bytes();

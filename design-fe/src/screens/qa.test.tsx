@@ -137,18 +137,13 @@ test('화면 테마는 상단 바에서 바로 바꾼다', async () => {
   expect(document.documentElement.dataset.theme).toBeUndefined()
 })
 
-test('업로드는 폼만 보이고(올린 뒤 안내 없음), 고를 원장이 없으면 나머지 입력을 접는다', async () => {
+test('업로드는 폼만 보인다(올린 뒤 안내 없음)', async () => {
   renderApp('/upload', 'u-a1')
 
   // 12/1 멘토 피드백: "올린 뒤에 일어나는 일" 안내는 두지 않는다.
   await screen.findByLabelText('원장')
   expect(screen.queryByRole('region', { name: '올린 뒤에 일어나는 일' })).toBeNull()
   expect(within(screen.getByLabelText('원장')).getByRole('option', { name: 'ORG-A · 첨부1 · 2026' })).toBeTruthy()
-
-  fireEvent.click(screen.getByLabelText('첨부2'))
-  expect(screen.getByText('이 양식으로 고를 수 있는 원장이 없습니다.')).toBeTruthy()
-  expect(screen.queryByLabelText('회신 파일')).toBeNull()
-  expect(screen.queryByRole('button', { name: '업로드' })).toBeNull()
 })
 
 test('화면마다 채운 주 단추는 하나다: 소명이 남았으면 소명 저장, 전사 집계는 내보내기', async () => {

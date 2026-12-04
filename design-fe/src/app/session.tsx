@@ -155,9 +155,10 @@ export function useSession(): Session {
   return session
 }
 
-/** 지금 회차. 회차 선택·개폐 규칙은 TBD(D-14)라 열린 회차 가운데 가장 늦은 것을 쓰고, 열린 회차가 없으면 가장 늦은 회차를 쓴다. */
+/** 재개된 선행 월을 먼저 처리하고, 열린 회차가 없으면 가장 최근 마감 회차를 보인다. */
 export function useCurrentCycle(planningYear?: number): Cycle | undefined {
   const { cycles } = useSession()
   const candidates = planningYear === undefined ? cycles : cycles.filter((cycle) => cycle.collection_cycle_planning_year === planningYear)
-  return candidates.filter((c) => c.collection_cycle_status === CYCLE_STATUS.OPEN).at(-1) ?? candidates.at(-1)
+  const ordered = candidates.toSorted((a, b) => a.collection_cycle_collection_month.localeCompare(b.collection_cycle_collection_month))
+  return ordered.find((c) => c.collection_cycle_status === CYCLE_STATUS.OPEN) ?? ordered.filter((c) => c.collection_cycle_status === CYCLE_STATUS.CLOSED).at(-1)
 }

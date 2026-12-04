@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Check or apply the campus registration SQL with runner-local organization keys.
+"""Check, apply or reset the campus registration SQL with runner-local organization keys.
+`backup` and `restore` take or restore a database + AX store snapshot instead (campus_db_snapshot.py).
 
 The organization key and name files never enter Git or the workflow log. They are read on the
 self-hosted campus runner, passed to one-off Jobs and reported only as counts. `apply` first
 re-runs the read-only check, then a single Job dumps the database to the team S3 bucket,
 verifies the archive and only then runs be/cellsure/db/seed/campus_registration.sql.
+`reset` does the same, but first clears ledgers, cycles and every upload-derived row inside the seed's own
+transaction (infra/scripts/sql/campus_cycle_reset.sql), so the seed registers 2026-01..12 as NOT_OPENED again.
 """
 import json
 import os
@@ -13,18 +16,28 @@ import re
 import sys
 import tempfile
 
+import campus_db_snapshot as snapshot
 from campus_db_preflight import POSTGRES_IMAGE, checked
 from deploy_campus import COMMIT_PATTERN, REPOSITORY, load_config
 
 AWS_CLI_IMAGE = 'docker.io/amazon/aws-cli:2.27.50@sha256:48c3d4212e2f5b0e24bdc6af7708f9412ce65425a79575e0f78b8f8c0dcd70ab'
 ROOT = Path(__file__).resolve().parents[2]
 SEED = ROOT / 'be/cellsure/db/seed/campus_registration.sql'
+RESET = ROOT / 'infra/scripts/sql/campus_cycle_reset.sql'
+# reset이 남기는 표. 나머지 표는 모두 RESET의 TRUNCATE에 있어야 한다(시험이 마이그레이션과 대조한다).
+RESET_KEEPS = frozenset({
+    'organizations', 'app_users', 'organization_members', 'templates', 'template_revisions', 'reference_codes',
+    'gap_policies', 'audit_events', 'mobile_login_codes', 'mobile_sessions', 'mobile_devices',
+})
 LAYOUTS = ROOT / 'be/cellsure/src/main/resources/template-layouts'
 KEYS_FILE = 'S02_org-keys.psql'
 NAMES_FILE = 'org-names.psql'
 SLOTS = ('a', 'b', 'c', 'd', 'e')
 PLACEHOLDERS = tuple(f'ORG-{slot.upper()}' for slot in SLOTS)
 CONFIRMATION = 'apply-campus-registration'
+RESET_CONFIRMATION = 'reset-campus-cycles-2026'
+CONFIRMATIONS = {'apply': CONFIRMATION, 'reset': RESET_CONFIRMATION}
+SEED_BEGIN = re.compile(r'^BEGIN;\n', re.M)
 KEY_PATTERN = r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}'
 WAIT_ROUNDS = 5
 COUNTS = ('orgs', 'file_keys', 'placeholders', 'planner', 'ledgers', 'cycles', 'targets')
@@ -91,7 +104,7 @@ FAILURES = {
     'upload_failed': 'S3 backup upload failed; nothing was applied.',
     'upload_unverified': 'S3 backup could not be verified; nothing was applied.',
     'upload_size_mismatch': 'S3 backup size differs from the dump; nothing was applied.',
-    'apply_failed': 'Registration SQL failed and was rolled back (single transaction).',
+    'apply_failed': 'Registration SQL failed and was rolled back (single transaction, including any reset).',
 }
 
 
@@ -122,6 +135,14 @@ def load_inputs(directory):
         if any(not value for value in names.values()):
             raise ValueError(f'{NAMES_FILE} has an empty organization name.')
     return keys, names
+
+
+def reset_seed(seed, reset):
+    """Put the reset statements right after the seed's single top-level `BEGIN;` so both share one transaction."""
+    if len(SEED_BEGIN.findall(seed)) != 1:
+        raise ValueError('The registration SQL must open exactly one top-level transaction for reset.')
+    head, tail = SEED_BEGIN.split(seed)
+    return f'{head}BEGIN;\n{reset.rstrip()}\n{tail}'
 
 
 def container(name, image, script, env, resources=None):
@@ -168,7 +189,7 @@ def job_manifest(namespace, name, mode, keys, names=None, run_id='', seed_sql=''
     }
     if mode == 'check':
         pod['containers'] = [container('check', POSTGRES_IMAGE, CHECK, env)]
-    elif mode == 'apply':
+    elif mode in ('apply', 'reset'):
         names = names or {}
         apply_env = env + [
             {'name': 'SEED_SQL', 'value': literal(seed_sql)},
@@ -185,7 +206,7 @@ def job_manifest(namespace, name, mode, keys, names=None, run_id='', seed_sql=''
         ]
         pod['containers'] = [container('apply', POSTGRES_IMAGE, APPLY, apply_env)]
     else:
-        raise ValueError('mode must be check or apply.')
+        raise ValueError('mode must be check, apply or reset.')
     return {
         'apiVersion': 'batch/v1', 'kind': 'Job',
         'metadata': {'namespace': namespace, 'name': name},
@@ -233,8 +254,9 @@ def wait_complete(kubectl, name, rounds=WAIT_ROUNDS):
     raise RuntimeError('Job did not complete in time.')
 
 
-def run_job(namespace, manifest, containers):
+def run_job(namespace, manifest, containers, rounds=WAIT_ROUNDS, failures=None):
     name = manifest['metadata']['name']
+    failures = failures or FAILURES
 
     def kubectl(*args, **options):
         return checked('kubectl', '-n', namespace, *args, **options)
@@ -243,7 +265,7 @@ def run_job(namespace, manifest, containers):
     kubectl('create', '--dry-run=server', '-f', '-', input=payload, stage='Job admission dry run')
     kubectl('create', '-f', '-', input=payload, stage='Create Job')
     try:
-        wait_complete(kubectl, name)
+        wait_complete(kubectl, name, rounds)
     except RuntimeError:
         for part in containers:
             last = ''
@@ -252,8 +274,8 @@ def run_job(namespace, manifest, containers):
                 last = last[0] if last else ''
             except RuntimeError:
                 pass  # The container may not have started.
-            if last in FAILURES:
-                raise RuntimeError(FAILURES[last]) from None
+            if last in failures:
+                raise RuntimeError(failures[last]) from None
         raise RuntimeError('Job did not complete. Raw Job logs omitted.') from None
     return {part: kubectl('logs', f'job/{name}', '-c', part, stage=f'Read {part} result') for part in containers}
 
@@ -273,15 +295,22 @@ def main():
         ):
             raise RuntimeError('Campus registration requires a manual main run in the registered repository.')
         mode = os.environ.get('REGISTRATION_MODE', '')
-        if mode == 'apply' and os.environ.get('REGISTRATION_CONFIRM') != CONFIRMATION:
-            raise RuntimeError(f'apply requires the confirmation input `{CONFIRMATION}`.')
+        confirmations = {**CONFIRMATIONS, **snapshot.CONFIRMATIONS}
+        if mode in confirmations and os.environ.get('REGISTRATION_CONFIRM') != confirmations[mode]:
+            raise RuntimeError(f'{mode} requires the confirmation input `{confirmations[mode]}`.')
+        label, source_key = os.environ.get('SNAPSHOT_LABEL', ''), os.environ.get('SNAPSHOT_KEY', '')
+        if mode == 'backup':
+            snapshot.snapshot_key(label, '0-0')
+        elif mode == 'restore':
+            snapshot.require_restore_key(source_key)
         sha = os.environ['GITHUB_SHA']
         if not re.fullmatch(COMMIT_PATTERN, sha) or checked('git', 'rev-parse', 'HEAD', stage='Source revision') != sha:
             raise RuntimeError('Checkout SHA differs from the run SHA.')
         identity = '-'.join(os.environ[key] for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'))
         if not re.fullmatch(r'[0-9]{1,20}-[0-9]{1,6}', identity):
             raise RuntimeError('Invalid workflow run identity.')
-        keys, names = load_inputs(Path(os.environ.get('CELLSURE_LOCAL_KEYS_DIR') or Path.home() / 'cellsure-local-keys'))
+        if mode not in snapshot.CONFIRMATIONS:
+            keys, names = load_inputs(Path(os.environ.get('CELLSURE_LOCAL_KEYS_DIR') or Path.home() / 'cellsure-local-keys'))
         config = load_config(os.environ['CAMPUS_DEPLOY_CONFIG'])
         account = checked('aws', 'sts', 'get-caller-identity', '--query', 'Account', '--output', 'text',
                           '--region', config['region'], stage='AWS caller identity')
@@ -292,6 +321,14 @@ def main():
             os.environ['KUBECONFIG'] = str(Path(directory) / 'kubeconfig')
             checked('aws', 'eks', 'update-kubeconfig', '--name', config['eksCluster'], '--region', config['region'],
                     stage='Campus EKS context')
+            if mode in snapshot.CONFIRMATIONS:
+                def snapshot_job(namespace_, manifest, containers, rounds):
+                    return run_job(namespace_, manifest, containers, rounds, snapshot.FAILURES)
+                summary = snapshot.run(mode, namespace, identity, label, source_key, snapshot_job)
+                with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as handle:
+                    handle.write(summary)
+                print(summary)
+                return 0
             check = job_manifest(namespace, f'cellsure-db-reg-check-{identity}', 'check', keys)
             before = counts(run_job(namespace, check, ['check'])['check'])
             summary = report('Campus registration check (before)', before,
@@ -299,18 +336,21 @@ def main():
             blocker = apply_blocker(before)
             if blocker:
                 summary += f'\n**Apply blocked:** {blocker}\n'
-            if mode == 'apply' and not blocker:
+            if mode in CONFIRMATIONS and not blocker:
                 layouts = tuple((LAYOUTS / f'attachment{index}.json').read_text(encoding='utf-8') for index in (1, 2, 3))
-                apply = job_manifest(namespace, f'cellsure-db-reg-apply-{identity}', 'apply', keys, names,
-                                     identity, SEED.read_text(encoding='utf-8'), layouts)
+                seed = SEED.read_text(encoding='utf-8')
+                if mode == 'reset':
+                    seed = reset_seed(seed, RESET.read_text(encoding='utf-8'))
+                apply = job_manifest(namespace, f'cellsure-db-reg-{mode}-{identity}', mode, keys, names,
+                                     identity, seed, layouts)
                 logs = run_job(namespace, apply, ['dump', 'upload', 'apply'])
                 after = counts(logs['apply'])
-                summary += '\n' + report('Campus registration result (after)', after,
+                summary += '\n' + report(f'Campus registration {mode} result (after)', after,
                                          backup_evidence(logs['dump'], logs['upload']))
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as handle:
             handle.write(summary)
         print(summary)
-        if blocker and mode == 'apply':
+        if blocker and mode in CONFIRMATIONS:
             raise RuntimeError(blocker)
     except (KeyError, ValueError, RuntimeError, OSError) as error:
         detail = str(error) if type(error) in (RuntimeError, ValueError) else 'Configuration or local runtime could not be read.'

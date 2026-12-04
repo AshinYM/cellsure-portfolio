@@ -22,6 +22,7 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * - 이전 버전: 같은 원장에 바로 앞서 올라온 버전(반려본 포함)
  * - 비교 기준: 동일 원장의 직전 달 마감본(없으면 null). 같은 달 정정본은 비교 기준이 아니다.
  * 첨부1이면 새 버전은 검토 대기로 들어가고, 앞 검토 대기본은 대체됨으로 큐에서 빠진다(FR-M3-20, WBS 4.7.1).
+ * 승인된 제출 대상에는 승인을 철회하기 전까지 새 버전을 받지 않는다(12/3 PM). 철회하면 그 버전은 검토 대기로 돌아간다.
  */
 @Service
 public class DocumentVersionService {
@@ -50,6 +51,11 @@ public class DocumentVersionService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "선택한 양식이 원장의 양식과 다릅니다.");
         }
         boolean fullReview = FULL_REVIEW.equals(ledgerRepository.findTemplateWorkflowScope(ledger.getId()));
+        if (fullReview && request.cycleTargetId() != null && documentVersionRepository
+                .existsByCycleTargetIdAndWorkflowStatus(request.cycleTargetId(), WorkflowStatus.APPROVED)) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "이미 승인된 제출 대상입니다. 고칠 내용이 있으면 승인을 철회한 뒤 다시 올리세요.");
+        }
         OffsetDateTime now = OffsetDateTime.now(clock);
 
         // 원장 행을 잠근 뒤 읽으므로 같은 원장에 동시에 올라와도 번호와 이전 버전이 겹치지 않는다.

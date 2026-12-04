@@ -1,5 +1,6 @@
 package com.g1_3.cellsure.domain.upload.repository;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -16,11 +17,12 @@ public interface UploadQueryRepository {
     Optional<Long> findLatestConfirmedTemplateRevisionId(@Param("templateId") Long templateId);
 
     /** 회차 귀속 검사에 쓰는 원장 정보. 계획 기준선은 원장의 첫 승인으로 정해진다(Ledger.fixPlanApprovalIfAbsent). */
-    record LedgerAttribution(Long templateId, int planningYear, boolean planApproved, String workflowScope) {
+    record LedgerAttribution(Long templateId, int planningYear, boolean planApproved, String workflowScope,
+            Long organizationId, String organizationKey, String organizationName) {
     }
 
-    /** 제출 대상이 속한 원장, 회차의 계획 연도와 열림 여부. */
-    record TargetAttribution(Long ledgerId, int planningYear, boolean cycleOpen) {
+    /** 제출 대상이 속한 원장, 회차의 계획 연도·열림 여부·수집 월(1일). */
+    record TargetAttribution(Long ledgerId, int planningYear, String cycleStatus, LocalDate collectionMonth) {
     }
 
     Optional<LedgerAttribution> findLedgerAttribution(@Param("id") Long ledgerId);

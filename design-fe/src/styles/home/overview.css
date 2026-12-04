@@ -1,32 +1,34 @@
-.finance-home { display: grid; gap: 20px; min-width: 0; }
-.finance-analysis { display: grid; gap: 16px; min-width: 0; }
-.planning-home { row-gap: 16px; }
-.planning-period { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; }
-.planning-review-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
+.finance-home { display: grid; gap: var(--spacing-5); min-width: 0; }
+.finance-analysis { display: grid; gap: var(--spacing-4); min-width: 0; }
+.planning-home { row-gap: var(--spacing-4); }
+.planning-period { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-6); }
+.planning-review-link { display: inline-flex; align-items: center; min-height: var(--cellsure-size-touch); font-weight: var(--cellsure-font-weight-emphasis); }
 .planning-home .amount-period { margin: 0; }
-.finance-review { min-width: 0; }
+/* 제출 검토 카드와 조직별 진행 카드 사이도 다른 카드와 같은 간격으로 */
+.finance-review { display: grid; gap: var(--spacing-4); min-width: 0; }
+.finance-review > .home-section, .finance-review > .board-card, .finance-home > .board-card { margin: 0; }
 .finance-overview { min-width: 0; }
 .finance-overview .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.finance-overview .stat { gap: 4px; padding: 14px 16px; }
-.home-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.home-charts .home-section { padding: 16px; }
-.home-charts .home-section-head { margin-bottom: 12px; }
-.home-charts h2 { font-size: var(--fs-3); }
+.finance-overview .stat { gap: var(--spacing-1); padding: 14px var(--spacing-4); }
+.home-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-4); }
+.home-charts .home-section { padding: var(--spacing-4); }
+.home-charts .home-section-head { margin-bottom: var(--spacing-3); }
+.home-charts h2 { font-size: var(--cellsure-font-size-lg); }
 .home-chart-scroll { overflow-x: auto; }
 .home-chart { display: block; width: 100%; height: 144px; }
-.chart-axis, .chart-connector { stroke: var(--line-strong); vector-effect: non-scaling-stroke; }
-.chart-connector { stroke: var(--muted); stroke-dasharray: 4 4; }
-.chart-bar[data-tone='up'] { fill: var(--brand); }
-.chart-bar[data-tone='down'] { fill: var(--gap); }
-.chart-bar[data-tone='neutral'] { fill: var(--muted); }
-.chart-current { fill: var(--sage); }
-.home-chart-values { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--ink-2); font-size: var(--fs-1); }
-.home-chart-values :is(th, td) { padding: 4px; text-align: center; overflow-wrap: anywhere; }
-.home-chart-values thead { border-bottom: 1px solid var(--line); }
+.chart-axis, .chart-connector { stroke: var(--color-border-emphasized); vector-effect: non-scaling-stroke; }
+.chart-connector { stroke: var(--color-text-secondary); stroke-dasharray: 4 4; }
+.chart-bar[data-tone='up'] { fill: var(--color-accent); }
+.chart-bar[data-tone='down'] { fill: var(--cellsure-color-gap); }
+.chart-bar[data-tone='neutral'] { fill: var(--color-text-secondary); }
+.chart-current { fill: var(--color-accent-muted); }
+.home-chart-values { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--cellsure-color-text-emphasis); font-size: var(--cellsure-font-size-sm); }
+.home-chart-values :is(th, td) { padding: var(--spacing-1); text-align: center; overflow-wrap: anywhere; }
+.home-chart-values thead { border-bottom: var(--border-width) solid var(--color-border); }
 .home-chart-values td { font-variant-numeric: tabular-nums; }
-.home-chart-values :is([aria-current='true'], [data-current]) { background: var(--sage); color: var(--sage-ink); font-weight: 700; }
-.chart-key { display: inline-block; width: 8px; height: 8px; margin-inline-end: 4px; border-radius: 2px; background: var(--muted); }
-.chart-key[data-tone='up'] { background: var(--brand); }
+.home-chart-values :is([aria-current='true'], [data-current]) { background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); font-weight: var(--font-weight-bold); }
+.chart-key { display: inline-block; width: 8px; height: 8px; margin-inline-end: 4px; border-radius: var(--cellsure-radius-mark); background: var(--color-text-secondary); }
+.chart-key[data-tone='up'] { background: var(--color-accent); }
 @media (min-width: 1120px) {
   .planning-home { grid-template-columns: minmax(0, 1fr); }
   .finance-analysis { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
@@ -34,8 +36,17 @@
 @media (min-width: 1280px) { .home-charts { grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); } }
 @media (max-width: 900px) { .finance-overview .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .finance-overview .stats { grid-template-columns: 1fr; } }
-.home-section { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
-.home-section-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
-.home-section h2 { font-size: var(--fs-4); }
-.home-section-head p, .amount-note { font-size: var(--fs-1); color: var(--muted); }
-.home-section-head p { margin-top: 4px; }
+.home-section { min-width: 0; padding: var(--spacing-5); border: var(--border-width) solid var(--color-border); border-radius: var(--cellsure-radius-panel); background: var(--color-background-card); }
+.home-section-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--spacing-3); margin-bottom: 14px; }
+.home-section h2 { font-size: var(--cellsure-font-size-xl); }
+.home-section-head p, .amount-note { font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.home-section-head p { margin-top: var(--spacing-1); }
+
+/* 시안(12/3): 업무 홈 조회 조건은 예전처럼 '라벨 [선택]'을 한 줄로 작게. 카드 모양만 유지한다. */
+.planning-home > .filter-card { margin: 0; align-items: center; gap: var(--spacing-2) var(--spacing-6); padding: var(--spacing-3) var(--spacing-5); }
+.planning-home > .filter-card .amount-period,
+.planning-home > .filter-card .amount-period label,
+.planning-home > .filter-card > label.amount-period { display: inline-flex; align-items: center; gap: var(--spacing-2-5, 10px); font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); }
+.planning-home > .filter-card select { min-width: 0; width: auto; height: var(--size-element-md, 32px); }
+.planning-home > .filter-card .month-controls select { min-width: 0; }
+.planning-home > .filter-card .month-controls .btn { width: 32px; height: 32px; padding: 0; }

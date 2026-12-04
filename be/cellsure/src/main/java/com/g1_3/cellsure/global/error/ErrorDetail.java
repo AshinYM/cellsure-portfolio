@@ -6,7 +6,10 @@ package com.g1_3.cellsure.global.error;
  */
 public sealed interface ErrorDetail permits ErrorDetail.UploadBlock, ErrorDetail.MissingReason, ErrorDetail.CycleClosed {
 
-    /** 마감된 회차의 쓰기를 막은 이유(PingPong 계약 B, 11/27 PM). reason은 CYCLE_CLOSED다. */
+    /**
+     * 회차가 열려 있지 않아 쓰기를 막은 이유(PingPong 계약 B, 11/27 PM). reason은 마감이면 CYCLE_CLOSED,
+     * 미개시면 CYCLE_NOT_OPENED다(12/3 결정). 이름은 계약 B 당시 그대로 두었다.
+     */
     record CycleClosed(String reason) implements ErrorDetail {
     }
 

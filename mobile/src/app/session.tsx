@@ -7,7 +7,8 @@ import * as native from './native'
 // 앱 로그인 상태(CELL-216). 토큰은 기기 저장소(Capacitor Preferences)에 두고, BE에는 해시만 있다.
 // 로그인: 시스템 브라우저로 BE /auth/mobile/start → Google → cellsure://auth?code= → 코드를 앱 토큰으로.
 
-export const DEFAULT_API = import.meta.env.VITE_CELLSURE_API ?? 'http://10.0.2.2:8080/api/v1'
+export const DEFAULT_API = import.meta.env.VITE_CELLSURE_API
+  ?? (import.meta.env.DEV && !native.isNative() ? '/api/v1' : 'http://10.0.2.2:8080/api/v1')
 export const DEFAULT_WEB = import.meta.env.VITE_CELLSURE_WEB ?? 'http://10.0.2.2:5173'
 const KEYS = { token: 'cellsure.token', api: 'cellsure.api', web: 'cellsure.web' }
 

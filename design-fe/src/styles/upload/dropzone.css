@@ -1,18 +1,18 @@
-.dropzone { display: grid; place-items: center; gap: 8px; min-height: 112px; padding: 20px; border: 1.5px dashed var(--line-strong); border-radius: 10px; background: var(--surface); text-align: center; cursor: pointer; transition: border-color var(--motion-fast) var(--ease), background-color var(--motion-fast) var(--ease); }
+.dropzone { display: grid; place-items: center; gap: var(--spacing-2); min-height: 112px; padding: var(--spacing-5); border: 1.5px dashed var(--color-border-emphasized); border-radius: var(--cellsure-radius-panel); background: var(--cellsure-color-background-subtle); text-align: center; cursor: pointer; transition: border-color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard); }
 .dropzone > span { pointer-events: none; }
-.dropzone b { font-weight: 650; }
-.dropzone:hover, .dropzone[data-over], .dropzone[data-selected] { border-color: var(--brand); background: var(--sage); }
+.dropzone b { font-weight: var(--cellsure-font-weight-emphasis); }
+.dropzone:hover, .dropzone[data-over], .dropzone[data-selected] { border-color: var(--color-accent); background: var(--color-accent-muted); }
 .dropzone[data-selected] { border-style: solid; }
-.dropzone[data-disabled] { opacity: 0.65; cursor: not-allowed; border-color: var(--line); background: var(--surface); }
-.dropzone[data-disabled]:hover { border-color: var(--line); background: var(--surface); }
-.dropzone:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-.dropzone-message { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.dropzone-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--card); color: var(--brand-strong); transform-origin: center bottom; transition: transform var(--motion-enter) var(--ease-release); }
-.dropzone[data-over] .dropzone-mark { transform: translateY(-4px) scale(.96, 1.1); transition-timing-function: var(--ease-settle); }
-.dropzone[data-selected]:not([data-over]) .dropzone-mark svg { animation: settle-mark var(--motion-enter) var(--ease-settle); }
+.dropzone[data-disabled] { opacity: 0.65; cursor: not-allowed; border-color: var(--color-border); background: var(--cellsure-color-background-subtle); }
+.dropzone[data-disabled]:hover { border-color: var(--color-border); background: var(--cellsure-color-background-subtle); }
+.dropzone:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.dropzone-message { display: grid; gap: var(--spacing-0-5); overflow-wrap: anywhere; }
+.dropzone-mark { display: grid; place-items: center; width: 36px; height: var(--size-element-lg); border-radius: var(--radius-element); border: var(--border-width) solid var(--color-border); background: var(--color-background-card); color: var(--color-text-accent); transform-origin: center bottom; transition: transform var(--duration-medium) var(--ease-move); }
+.dropzone[data-over] .dropzone-mark { transform: translateY(-4px) scale(.96, 1.1); transition-timing-function: var(--ease-entrance); }
+.dropzone[data-selected]:not([data-over]) .dropzone-mark svg { animation: settle-mark var(--duration-medium) var(--ease-entrance); }
 @keyframes settle-mark {
   0% { transform: translate(-3px, 4px) rotate(-8deg) scale(.88); }
   65% { transform: translate(1px, -1px) rotate(3deg) scale(1.06); }
   100% { transform: none; }
 }
-.upload-filename { overflow-wrap: anywhere; font-weight: 600; }
+.upload-filename { overflow-wrap: anywhere; font-weight: var(--font-weight-semibold); }

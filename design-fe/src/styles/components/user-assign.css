@@ -1,28 +1,35 @@
 /* 사용자 권한 지정(UI-02) */
 dialog.assign-dialog { width: min(560px, calc(100vw - 32px)); }
-dialog.assign-dialog .dialog-head h2 { color: var(--sage-ink); background: var(--sage); padding: 6px 10px; border-radius: var(--r-md); }
+dialog.assign-dialog .dialog-head h2 { color: var(--cellsure-color-on-accent-muted); background: var(--color-accent-muted); padding: var(--spacing-1-5) 10px; border-radius: var(--radius-element); }
 .assign-form { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
-dialog.assign-dialog .assign-heading { margin: 0 0 10px; font-size: var(--fs-2); font-weight: 650; outline: none; }
-dialog.assign-dialog .hint { margin: 0 0 10px; font-size: var(--fs-1); color: var(--muted); }
-dialog.assign-dialog .muted { margin: 10px 0 0; font-size: var(--fs-1); }
-.assign-grid { display: grid; gap: 1px; margin: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--line); max-height: min(46dvh, 360px); overflow-y: auto; }
+dialog.assign-dialog .assign-heading { margin: 0 0 10px; font-size: var(--cellsure-font-size-base); font-weight: var(--cellsure-font-weight-emphasis); outline: none; }
+dialog.assign-dialog .hint { margin: 0 0 10px; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+dialog.assign-dialog .muted { margin: 10px 0 0; font-size: var(--cellsure-font-size-sm); }
+.assign-grid { display: grid; gap: 1px; margin: 0; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); overflow: hidden; background: var(--color-border); max-height: min(46dvh, 360px); overflow-y: auto; }
 .assign-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.assign-cell { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; padding: 8px 12px; background: var(--card); color: var(--ink); font-size: var(--fs-2); cursor: pointer; min-width: 0; }
-.assign-cell span { display: grid; gap: 2px; min-width: 0; }
-.assign-cell small { color: var(--muted); font-size: var(--fs-1); }
-.assign-cell input { flex: none; margin: 0; accent-color: var(--brand); }
-.assign-cell:has(input:checked) { background: var(--sage); color: var(--sage-ink); }
+.assign-cell { display: flex; align-items: center; gap: var(--spacing-2); min-height: 48px; margin: 0; padding: var(--spacing-2) var(--spacing-3); background: var(--color-background-card); color: var(--color-text-primary); font-size: var(--cellsure-font-size-base); cursor: pointer; min-width: 0; }
+.assign-cell span { display: grid; gap: var(--spacing-0-5); min-width: 0; }
+.assign-cell small { color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
+.assign-cell input { flex: none; margin: 0; accent-color: var(--color-accent); }
+.assign-cell:has(input:checked) { background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); }
 .assign-cell:has(input:disabled) { cursor: default; }
-.assign-cell:has(input:disabled) b { color: var(--muted); }
-.assign-cell:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: -2px; }
+.assign-cell:has(input:disabled) b { color: var(--color-text-secondary); }
+.assign-cell:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 .assign-grid.roles .assign-cell { min-height: 72px; align-items: flex-start; }
-dialog.assign-dialog .row-actions { margin-top: 12px; }
+dialog.assign-dialog .row-actions { margin-top: var(--spacing-3); }
 @media (max-width: 480px) {
   .assign-grid.roles { grid-template-columns: minmax(0, 1fr); }
-  .assign-cell { min-height: 48px; padding: 8px 10px; }
+  .assign-cell { min-height: 48px; padding: var(--spacing-2) 10px; }
 }
 dialog.assign-dialog .form-error { margin: 10px 0 0; }
-.replacement-summary { display: grid; gap: 12px; margin: 0; padding: 14px; background: var(--sage); border-radius: var(--r-md); }
-.replacement-summary > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; }
-.replacement-summary dt { color: var(--muted); }
-.replacement-summary dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.replacement-summary { display: grid; gap: var(--spacing-3); margin: 0; padding: 14px; background: var(--color-accent-muted); border-radius: var(--radius-element); }
+.replacement-summary > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: var(--spacing-3); }
+.replacement-summary dt { color: var(--color-text-secondary); }
+.replacement-summary dd { margin: 0; font-weight: var(--cellsure-font-weight-emphasis); overflow-wrap: anywhere; }
+/* 책임 정 넘기기·맡기기: 역할 저장과 다른 동작이라 연한 테두리 묶음으로 뗀다. */
+.primary-handover { display: grid; gap: var(--spacing-2); margin-top: var(--spacing-3); padding: var(--spacing-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--cellsure-color-background-subtle); }
+.primary-handover h4 { margin: 0; font-size: var(--cellsure-font-size-sm); font-weight: var(--cellsure-font-weight-emphasis); color: var(--color-text-primary); }
+.primary-handover p { margin: 0; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); text-wrap: pretty; }
+.primary-handover-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--spacing-3); margin: var(--spacing-1) 0 0; font-size: var(--cellsure-font-size-sm); font-weight: var(--cellsure-font-weight-emphasis); }
+.primary-handover-field select { width: 100%; min-width: 0; font-weight: var(--font-weight-regular, 400); }
+.primary-handover-actions { display: flex; justify-content: flex-end; }
