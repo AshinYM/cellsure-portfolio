@@ -310,6 +310,8 @@ def test_deferred_dependency_enforces_tier1_before_tier2_and_masks_prompt() -> N
     assert res.response.response_type is ResponseType.ANSWER
     assert res.deferred_dependency_count == 1
     assert tier2_invocations["count"] == 1
+    assert "먼저 Tier-1 도구(" in prompts[1] and "get_pnl_version_data" in prompts[1].split("[TRACE]")[1]
+    assert "search_explanations_and_issues:DEFERRED_DEPENDENCY:0:0" in res.tool_outcomes
     assert received_args == [{"org_ids": ["ORG_01"], "year_month": "2026-09"}]
     assert res.response.answer is not None
     assert res.response.answer.citations[0].excerpt == RAW_SECRET_EXCERPT
@@ -1159,6 +1161,49 @@ def test_invalid_arguments_message_in_trace_and_non_monetary_arg_summary() -> No
     res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": _invalid_arg_tool})
     assert "year_month는 YYYY-MM 형식이어야 합니다." in prompts[1]
     assert res.tool_arg_summaries == ("get_pnl_version_data(org_ids=['ORG_01'],sheet_type='OPEX',year_month='202609')",)
+
+
+_UNAPPROVED_ONLY_FACT = _sample_fact().model_copy(
+    update={"provenance": _sample_fact().provenance.model_copy(update={"approval_status": ApprovalStatus.UNAPPROVED})}
+)
+
+
+@pytest.mark.parametrize(
+    "tier1_result",
+    [
+        ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND),
+        ToolExecutionResult(status=ToolStatus.OK, facts=(_UNAPPROVED_ONLY_FACT,)),  # 사실이 모두 승인 필터로 빠짐
+    ],
+    ids=["no_data", "all_facts_filtered"],
+)
+def test_deferred_after_tier1_no_data_does_not_ask_tier1_again(tier1_result: ToolExecutionResult) -> None:
+    """Tier-1이 수치 없음(또는 사실 전부 걸러짐)으로 끝난 뒤 막힌 Tier-2에는 'Tier-1 먼저' 대신 조건 변경·CLARIFY를 안내한다."""
+    prompts: list[str] = []
+    tier2_calls = {"n": 0}
+
+    def _tier1(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        return tier1_result
+
+    def _tier2(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        tier2_calls["n"] += 1
+        return ToolExecutionResult(status=ToolStatus.NO_DATA_FOUND)
+
+    llm = _scripted_llm(
+        [
+            AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json='{"org_ids": ["ORG_01"], "year_month": "2026-09"}'),
+            AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues"),
+            AgentTurnDecision(
+                action="CLARIFY",
+                clarification=ClarificationPayload(missing_slots=(ClarificationSlot.YEAR_MONTH,), question="조회할 연월을 알려 주세요."),
+            ),
+        ],
+        captured_prompts=prompts,
+    )
+    res = run_qna_orchestrator(_base_ctx(), llm, {"get_pnl_version_data": _tier1, "search_explanations_and_issues": _tier2})
+    trace = prompts[-1].split("[TRACE]")[1]
+    assert res.deferred_dependency_count == 1
+    assert tier2_calls["n"] == 0
+    assert "수치가 없어 실행하지 않았습니다" in trace and "먼저 Tier-1 도구(" not in trace
 
 
 def test_duplicate_tool_call_is_blocked_without_executing_handler() -> None:
