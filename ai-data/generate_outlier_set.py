@@ -141,8 +141,8 @@ def verify_cell_reason(wb, sheet_name: str, cell_addr: str, expected_reason: str
 
 def verify_all(set_dir):
     set_dir = Path(set_dir)
-    manifest = list(csv.DictReader(open(set_dir / "manifest.csv", encoding="utf-8-sig")))
-    all_truth = list(csv.DictReader(open(set_dir / gms.CSV_NAME, encoding="utf-8-sig")))
+    manifest = gen.read_csv_rows(set_dir / "manifest.csv")
+    all_truth = gen.read_csv_rows(set_dir / gms.CSV_NAME)
     issue_by_file, gap_count_by_file = summarize_truth_rows(all_truth)
     bad = 0
     for row in manifest:
