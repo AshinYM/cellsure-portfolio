@@ -122,14 +122,6 @@ public class Notification {
         return id;
     }
 
-    public Long getRecipientAppUserId() {
-        return recipientAppUserId;
-    }
-
-    public Long getAgentProposalId() {
-        return agentProposalId;
-    }
-
     public Long getDocumentVersionId() {
         return documentVersionId;
     }
@@ -168,10 +160,6 @@ public class Notification {
 
     public OffsetDateTime getSentAt() {
         return sentAt;
-    }
-
-    public String getProviderMessageId() {
-        return providerMessageId;
     }
 
     public Long getGapComparisonId() {
