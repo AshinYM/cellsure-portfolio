@@ -31,7 +31,7 @@
   .prime-amount-table th:first-child { white-space: normal; }
 }
 
-@container (width < 720px) {
+@container (width < 600px) {
   .gaps-wrap .gaps { min-width: 0; }
   .gaps colgroup, .gaps .gap-bar-cell, .gap-bar-key { display: none; }
   .gaps thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -50,5 +50,6 @@
   .gaps tbody td small { justify-content: flex-start; }
 }
 
-.gaps .gap-organization-row th { padding: var(--spacing-2) var(--spacing-3); background: var(--color-neutral); color: var(--color-text-primary); }
-.gap-organization-row small { margin-inline-start: 8px; color: var(--color-text-secondary); }
+/* 상세 패널 옆 데스크톱 폭(약 718px)에서도 표로 보이도록 카드 전환은 560px 미만에서만(12/4). 조직 줄은 한 줄 왼쪽 정렬 */
+.gaps .gap-organization-row th { padding: var(--spacing-2) var(--spacing-3); background: var(--color-neutral); color: var(--color-text-primary); text-align: start; }
+.gaps .gap-organization-row small { display: inline; margin-inline-start: 8px; color: var(--color-text-secondary); }
