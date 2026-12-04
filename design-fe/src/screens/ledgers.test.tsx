@@ -144,6 +144,9 @@ test('계보 트리 칸은 옆 버전 상세 칸 높이에 맞추고 넘치면 �
   const css = readFileSync(`${import.meta.dirname}/../styles/ledgers.css`, 'utf8')
   expect(css).toMatch(/\.lineage\s*\{[^}]*align-items:\s*stretch;/)
   expect(css).toMatch(/\.lineage > \.timeline\s*\{[^}]*height:\s*0;[^}]*min-height:\s*100%;[^}]*overflow-y:\s*auto;/)
+  // 트리 칸도 오른쪽 상세처럼 흰 카드이고, 고른 버전은 강조색 배경으로 바뀐다
+  expect(css).toMatch(/\.lineage > \.timeline\s*\{[^}]*background:\s*var\(--color-background-card\);/)
+  expect(css).toMatch(/\.timeline button\[aria-pressed='true'\]\s*\{[^}]*background:\s*var\(--color-accent-muted\);/)
   const responsive = readFileSync(`${import.meta.dirname}/../styles/responsive/layout.css`, 'utf8')
   expect(responsive).toMatch(/\.lineage > \.timeline\s*\{[^}]*height:\s*auto;/)
 })
