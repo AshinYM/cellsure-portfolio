@@ -108,6 +108,8 @@ export type GridProps = {
   collapsibleMeta?: boolean
   /** 선택 전 상태 표시줄에 기본 문구('준비')를 보일지. 기본은 참이다 */
   showIdleStatus?: boolean
+  /** 끌기·Shift로 범위를 고르고 상태 표시줄에 평균·개수·합계를 보일지. 기본은 참. 버전 화면은 끈다(QA #36) */
+  rangeSelect?: boolean
 }
 
 export const BLANK_ZERO_WORDS = '빈칸을 0으로 계산'
@@ -368,13 +370,14 @@ type NavigationInput = {
   viewport: ReturnType<typeof useViewport>
   range: SheetRange
   onCopied: (count: number) => void
+  rangeSelect?: boolean
 }
 
 const JUMP_KEYS = new Set(['Home', 'End', 'PageUp', 'PageDown'])
 const isMod = (event: KeyboardEvent | MouseEvent) => event.ctrlKey || event.metaKey
 
 /** 엑셀처럼 칸을 옮긴다: 방향키·Home·End·PageUp·Down(Ctrl을 누르면 시트 끝), Shift로 범위 넓히기, Ctrl+A 전체, Ctrl+C 복사. */
-function useCellNavigation({ model, cursor, multi, viewport, range, onCopied }: NavigationInput) {
+function useCellNavigation({ model, cursor, multi, viewport, range, onCopied, rangeSelect = true }: NavigationInput) {
   const { active, onActive } = cursor
   const { scroller, scrollTop, scrollToCell, pageRows } = viewport
   const wantsFocus = useRef(false)
@@ -398,12 +401,12 @@ function useCellNavigation({ model, cursor, multi, viewport, range, onCopied }: 
   const selectAll = () => {
     const first = model.rows[0]?.cells[0]?.address
     const last = model.rows.at(-1)?.cells.at(-1)?.address
-    if (!first || !last || multi.enabled) return
+    if (!first || !last || multi.enabled || !rangeSelect) return
     range.setAnchor(first)
     moveTo(last, active)
   }
   const onMouseDown = (event: MouseEvent, address: string) => {
-    if (!multi.enabled) {
+    if (!multi.enabled && rangeSelect) {
       if (event.shiftKey && active) range.extendFrom(active)
       else range.beginDrag(address)
     }
@@ -412,7 +415,7 @@ function useCellNavigation({ model, cursor, multi, viewport, range, onCopied }: 
   }
   const onMouseEnter = (address: string) => {
     if (multi.enabled) return multi.dragOver(address)
-    if (range.isDragging()) onActive(address)
+    if (rangeSelect && range.isDragging()) onActive(address)
   }
   const onKeyDown = (event: KeyboardEvent, address: string) => {
     if (isMod(event) && (event.key === 'c' || event.key === 'C')) return copy()
@@ -423,7 +426,7 @@ function useCellNavigation({ model, cursor, multi, viewport, range, onCopied }: 
     if (event.key.startsWith('Arrow') || JUMP_KEYS.has(event.key)) {
       event.preventDefault()
       if (!multi.enabled) {
-        if (event.shiftKey) range.extendFrom(address)
+        if (event.shiftKey && rangeSelect) range.extendFrom(address)
         else range.collapse()
       }
       return moveTo(jumpTarget(model, address, event.key, { ctrl: isMod(event), pageRows }), address)
@@ -554,7 +557,7 @@ const COPIED_NOTICE_MS = 2500
  * CP-01 엑셀형 격자. 위에는 이름 상자·fx·수식 입력줄, 아래에는 시트 탭·상태 표시줄이 있다.
  * 읽기 전용이며 값 편집·붙여넣기·행 추가가 없다(GR-1). 고르기·옮기기·복사만 엑셀처럼 된다.
  */
-export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, formula, collapsibleMeta = false, showIdleStatus = true }: GridProps) {
+export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, formula, collapsibleMeta = false, showIdleStatus = true, rangeSelect = true }: GridProps) {
   const foldable = useMemo(() => (collapsibleMeta ? foldableMetaColumns(model) : []), [collapsibleMeta, model])
   const foldableSet = useMemo(() => new Set(foldable), [foldable])
   const [metaState, setMetaState] = useState<{ sheetId: string; collapsed: boolean }>({ sheetId: tabs.activeId, collapsed: true })
@@ -585,7 +588,7 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
   const { scroller, setScrollTop, range, scrollToCell } = viewport
   const [copied, setCopied] = useState<number | null>(null)
   const [memoAnchor, setMemoAnchor] = useState<{ address: string; pos: { left: number; top: number } } | null>(null)
-  const navigation = useCellNavigation({ model: displayModel, cursor, multi, viewport, range: selection, onCopied: setCopied })
+  const navigation = useCellNavigation({ model: displayModel, cursor, multi, viewport, range: selection, onCopied: setCopied, rangeSelect })
   const tableWidth = columns.reduce((width, column) => width + column, 0)
 
   useEffect(() => {
@@ -670,7 +673,7 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
             aria-pressed={metaCollapsed}
             onClick={() => setMetaState({ sheetId: tabs.activeId, collapsed: !metaCollapsed })}
           >
-            {metaCollapsed ? `메타 열 펼치기 (${foldableRange})` : `메타 열 접기 (${foldableRange})`}
+            {metaCollapsed ? `설명 열 펼치기 (${foldableRange})` : `설명 열 접기 (${foldableRange})`}
           </button>
         )}
       </div>
@@ -688,7 +691,7 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
       {memoAnchor && activeNote && <CellMemo id={noteId} note={activeNote} pos={memoAnchor.pos} />}
       <div className="grid-foot">
         <SheetTabs tabs={tabs} panelId={panelId} />
-        <StatusBar model={displayModel} cells={statusCells} copied={copied} showIdleStatus={showIdleStatus} />
+        {(rangeSelect || multi.enabled) && <StatusBar model={displayModel} cells={statusCells} copied={copied} showIdleStatus={showIdleStatus} />}
       </div>
     </div>
   )

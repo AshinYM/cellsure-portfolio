@@ -5,7 +5,7 @@ import { installMockServer } from '../api/mock/server'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
 import { renderApp, versionId } from '../test/app'
 
-const reviewLink = () => screen.findByRole('link', { name: '갭·소명 검토하기' })
+const reviewLink = () => screen.findByRole('link', { name: '상세 보기' })
 
 test('계보에서 소명 전 버전은 경영기획 검토 단추를 강조하지 않는다', async () => {
   const server = installMockServer()
@@ -126,4 +126,15 @@ test('두 버전 비교에서 차이 있는 행만 보기 필터와 차이 절�
   fireEvent.click(deltaHeader)
   expect(deltaHeader.closest('th')?.getAttribute('aria-sort')).toBe('descending')
   expect(table.querySelectorAll('tbody tr').length).toBeGreaterThan(0)
+})
+
+test('계보의 버전 상세는 인식 결과와 갭·소명을 상세 보기 하나로 연다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  renderApp('/ledgers/led-a', 'u-p1', server)
+
+  const detail = await reviewLink()
+  expect(detail.getAttribute('href')).toBe(`/versions/${id}/gaps`)
+  expect(screen.queryByRole('link', { name: '인식 결과 열기' })).toBeNull()
+  expect(screen.queryByRole('link', { name: /갭·소명 (검토하기|열기)/ })).toBeNull()
 })

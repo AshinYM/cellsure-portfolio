@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, useLocation, useParams, useSearchParams } from 'react-router'
 import type { AsyncState } from '../../app/hooks'
 import { useSession } from '../../app/session'
@@ -7,7 +7,7 @@ import { Grid, Legend, type GridMultiSelect } from '../../components/Grid'
 import { SourceDownloadButton } from '../../components/SourceDownloadButton'
 import { Async, Banner, Page, Status } from '../../components/ui'
 import { GAP_KIND, WORKFLOW } from '../../domain/codes'
-import { formatDateTime, formatRate } from '../../domain/format'
+import { formatDateTime, formatRate, ledgerTitle } from '../../domain/format'
 import { buildGridModel } from '../../domain/grid'
 import { buildMarks, gapEntries, type GapEntry } from '../../domain/marks'
 import { AuthorPanel } from './AuthorPanel'
@@ -56,16 +56,28 @@ function backOf(state: unknown): { to: string; label: string } | null {
   return typeof back?.to === 'string' && typeof back.label === 'string' && back.to.startsWith('/') && !back.to.startsWith('//') ? { to: back.to, label: back.label } : null
 }
 
+/** 이름표가 붙은 머리 값 하나. ‘ · ’로만 늘어놓으면 어디까지가 어떤 값인지 읽기 어렵다(QA #20). */
+function HeadItem({ name, children }: { name: string; children: ReactNode }) {
+  return <span className="head-item"><span className="head-item-name">{name}</span> {children}</span>
+}
+
 function HeadContext({ data }: { data: VersionData }) {
   const { userName } = useSession()
   const { recognition: { version }, lineage, gapView } = data
   const file = lineage.files.find((f) => f.file_asset_id === version.file_asset_id)
   return (
-    <>
-      {/* 덩어리(‘12-01 14:35 업로드’, ‘현재 반영 v2’)는 한 줄로 두고 ‘ · ’에서만 줄을 바꾼다 */}
-      <Status status={version.document_version_workflow_status} /> · {file?.file_asset_original_name} · <span className="keep">{userName(version.app_user_id)} {formatDateTime(version.document_version_created_at)} 업로드</span>
-      {gapView && <> · <span className="keep">비교 기준 <b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b>(업로드 때 고정)</span> · <span className="keep">현재 반영 <b>{versionLabel(versionOfEvent(lineage, lineage.ledger.current_review_event_id))}</b></span></>}
-    </>
+    <span className="head-context" role="group" aria-label="버전 정보">
+      <span className="head-line">
+        <Status status={version.document_version_workflow_status} />
+        <HeadItem name="파일">{file?.file_asset_original_name ?? '—'}</HeadItem>
+        <HeadItem name="올린 사람">{userName(version.app_user_id)}</HeadItem>
+        <HeadItem name="올린 시각">{formatDateTime(version.document_version_created_at)}</HeadItem>
+      </span>
+      {gapView && <span className="head-line">
+        <HeadItem name="비교 기준"><b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b> <span className="muted">(업로드 때 고정)</span></HeadItem>
+        <HeadItem name="현재 반영"><b>{versionLabel(versionOfEvent(lineage, lineage.ledger.current_review_event_id))}</b></HeadItem>
+      </span>}
+    </span>
   )
 }
 
@@ -130,13 +142,15 @@ function useGridCursor(grid: VersionData['grid']) {
   return { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump, hasRequestedCell: params.has('cell') }
 }
 
-/** 이 버전에서 갈 수 있는 곳: 들어온 화면, 원장 계보, 원본 파일. */
-function VersionActions({ data, back }: { data: VersionData; back: ReturnType<typeof backOf> }) {
-  const { recognition: { version }, lineage } = data
+/** 이 버전에서 갈 수 있는 곳: 다음 단계(주 버튼), 들어온 화면, 원장 계보, 원본 파일. 아래 ‘다음 단계’ 칸 대신 여기 모은다(QA #22). */
+function VersionActions({ data, back, tab }: { data: VersionData; back: ReturnType<typeof backOf>; tab: Tab }) {
+  const { isPlanning } = useSession()
+  const { recognition: { version }, lineage, gapView } = data
   const sourceFile = lineage.files.find((file) => file.file_asset_id === version.file_asset_id)
   return <>
+    {tab === 'recognition' && gapView != null && <Link className="btn primary" to={`/versions/${version.document_version_id}/gaps`}>{isPlanning ? '검토·승인 열기' : '갭·소명 열기'}</Link>}
     {back && <Link className="btn" to={back.to}>{back.label}</Link>}
-    <Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보로</Link>
+    <Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보</Link>
     <SourceDownloadButton versionId={version.document_version_id} fileName={sourceFile?.file_asset_original_name} />
   </>
 }
@@ -197,10 +211,10 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
   return (
     <Page
       fill
-      title={`${lineage.ledger.ledger_name} v${version.document_version_version_no}`}
+      title={`${ledgerTitle(lineage.ledger, orgName(lineage.ledger.organization_id))} · v${version.document_version_version_no}`}
       purpose={purposeOf(tab, isPlanning)}
       context={<HeadContext data={data} />}
-      actions={<VersionActions data={data} back={backOf(state)} />}
+      actions={<VersionActions data={data} back={backOf(state)} tab={tab} />}
     >
       <VersionTabs data={data} state={state} />
       <Lede data={data} tab={tab} entries={entries} />
@@ -210,6 +224,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
         <div className="pane">
           <Grid
             collapsibleMeta
+            rangeSelect={false}
             label={`${lineage.ledger.ledger_name} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
             tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}
             cursor={{ active, onActive: setActive }} reveal={reveal}
