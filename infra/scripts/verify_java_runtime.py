@@ -13,13 +13,7 @@ from build_backend import stage_validation_results
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def main():
-    tag = 'cellsure-java21-check:' + uuid.uuid4().hex[:12]
-    try:
-        with tempfile.TemporaryDirectory(prefix='cellsure-java21-') as temp:
-            context = Path(temp)
-            source = context / 'RuntimeProbe.java'
-            source.write_text('''import java.nio.file.Files;
+RUNTIME_PROBE_SOURCE = '''import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class RuntimeProbe {
@@ -34,7 +28,16 @@ public final class RuntimeProbe {
     System.out.println("JAVA21_NONROOT_OK");
   }
 }
-''')
+'''
+
+
+def main():
+    tag = 'cellsure-java21-check:' + uuid.uuid4().hex[:12]
+    try:
+        with tempfile.TemporaryDirectory(prefix='cellsure-java21-') as temp:
+            context = Path(temp)
+            source = context / 'RuntimeProbe.java'
+            source.write_text(RUNTIME_PROBE_SOURCE)
             subprocess.run(['javac', '--release', '21', str(source)], check=True)
             subprocess.run(['jar', '--create', '--file', str(context / 'app.jar'),
                             '--main-class', 'RuntimeProbe', '-C', str(context), 'RuntimeProbe.class'], check=True)

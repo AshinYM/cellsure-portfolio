@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+from typing import NamedTuple, Optional
 
 import campus_db_snapshot as snapshot
 from campus_db_preflight import POSTGRES_IMAGE, checked
@@ -179,32 +180,48 @@ def literal(value):
     return value.replace('$', '$$')
 
 
-def job_manifest(namespace, name, mode, keys, names=None, run_id='', seed_sql='', layouts=('', '', '')):
-    env = database_env(keys)
-    pod = {
+class ApplyInputs(NamedTuple):
+    """What the apply/reset Job needs beyond the database keys."""
+    names: Optional[dict] = None
+    run_id: str = ''
+    seed_sql: str = ''
+    layouts: tuple = ('', '', '')
+
+
+def pod_spec():
+    return {
         'restartPolicy': 'Never', 'automountServiceAccountToken': False,
         'securityContext': {'runAsNonRoot': True, 'runAsUser': 65534, 'runAsGroup': 65534,
                             'fsGroup': 65534, 'seccompProfile': {'type': 'RuntimeDefault'}},
         'volumes': [{'name': 'work', 'emptyDir': {'sizeLimit': '512Mi'}}],
     }
+
+
+def apply_pod_parts(env, inputs):
+    names = inputs.names or {}
+    apply_env = env + [
+        {'name': 'SEED_SQL', 'value': literal(inputs.seed_sql)},
+        *({'name': f'LAYOUT_{index}', 'value': literal(layout)} for index, layout in enumerate(inputs.layouts, 1)),
+        *({'name': f'ORG_{slot.upper()}_NAME', 'value': literal(names.get(slot, ''))} for slot in SLOTS),
+    ]
+    s3 = [{'name': variable, 'valueFrom': {'configMapKeyRef': {'name': 's3-config', 'key': variable}}}
+          for variable in ('S3_BUCKET', 'AWS_REGION')]
+    init_containers = [
+        container('dump', POSTGRES_IMAGE, DUMP, env),
+        container('upload', AWS_CLI_IMAGE, UPLOAD,
+                  s3 + [{'name': 'RUN_ID', 'value': inputs.run_id}, {'name': 'HOME', 'value': '/work'}]),
+    ]
+    return init_containers, [container('apply', POSTGRES_IMAGE, APPLY, apply_env)]
+
+
+def job_manifest(namespace, name, mode, keys, apply_inputs=None):
+    env = database_env(keys)
+    pod = pod_spec()
     if mode == 'check':
         pod['containers'] = [container('check', POSTGRES_IMAGE, CHECK, env)]
     elif mode in ('apply', 'reset'):
-        names = names or {}
-        apply_env = env + [
-            {'name': 'SEED_SQL', 'value': literal(seed_sql)},
-            *({'name': f'LAYOUT_{index}', 'value': literal(layout)} for index, layout in enumerate(layouts, 1)),
-            *({'name': f'ORG_{slot.upper()}_NAME', 'value': literal(names.get(slot, ''))} for slot in SLOTS),
-        ]
-        s3 = [{'name': variable, 'valueFrom': {'configMapKeyRef': {'name': 's3-config', 'key': variable}}}
-              for variable in ('S3_BUCKET', 'AWS_REGION')]
         pod['serviceAccountName'] = 's3-access'
-        pod['initContainers'] = [
-            container('dump', POSTGRES_IMAGE, DUMP, env),
-            container('upload', AWS_CLI_IMAGE, UPLOAD,
-                      s3 + [{'name': 'RUN_ID', 'value': run_id}, {'name': 'HOME', 'value': '/work'}]),
-        ]
-        pod['containers'] = [container('apply', POSTGRES_IMAGE, APPLY, apply_env)]
+        pod['initContainers'], pod['containers'] = apply_pod_parts(env, apply_inputs or ApplyInputs())
     else:
         raise ValueError('mode must be check, apply or reset.')
     return {
@@ -288,68 +305,93 @@ def backup_evidence(dump, upload):
     return [f'- Backup: S3 `{upload_match[1]}` ({dump_match[1]} bytes, SHA-256 `{dump_match[2]}`), pg_restore --list OK']
 
 
+def check_run_context():
+    """Validate the workflow event, inputs and checkout. Returns (mode, label, source_key, identity)."""
+    if tuple(os.environ.get(key) for key in ('GITHUB_REPOSITORY', 'GITHUB_EVENT_NAME', 'GITHUB_REF')) != (
+        REPOSITORY, 'workflow_dispatch', 'refs/heads/main',
+    ):
+        raise RuntimeError('Campus registration requires a manual main run in the registered repository.')
+    mode = os.environ.get('REGISTRATION_MODE', '')
+    confirmations = {**CONFIRMATIONS, **snapshot.CONFIRMATIONS}
+    if mode in confirmations and os.environ.get('REGISTRATION_CONFIRM') != confirmations[mode]:
+        raise RuntimeError(f'{mode} requires the confirmation input `{confirmations[mode]}`.')
+    label, source_key = os.environ.get('SNAPSHOT_LABEL', ''), os.environ.get('SNAPSHOT_KEY', '')
+    if mode == 'backup':
+        snapshot.snapshot_key(label, '0-0')
+    elif mode == 'restore':
+        snapshot.require_restore_key(source_key)
+    sha = os.environ['GITHUB_SHA']
+    if not re.fullmatch(COMMIT_PATTERN, sha) or checked('git', 'rev-parse', 'HEAD', stage='Source revision') != sha:
+        raise RuntimeError('Checkout SHA differs from the run SHA.')
+    identity = '-'.join(os.environ[key] for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'))
+    if not re.fullmatch(r'[0-9]{1,20}-[0-9]{1,6}', identity):
+        raise RuntimeError('Invalid workflow run identity.')
+    return mode, label, source_key, identity
+
+
+def verified_namespace(config):
+    account = checked('aws', 'sts', 'get-caller-identity', '--query', 'Account', '--output', 'text',
+                      '--region', config['region'], stage='AWS caller identity')
+    if account != config['awsAccountId']:
+        raise RuntimeError('AWS caller account differs from the campus configuration.')
+    return config['namespace']
+
+
+def write_summary(summary):
+    with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as handle:
+        handle.write(summary)
+    print(summary)
+
+
+def run_snapshot(mode, namespace, identity, label, source_key):
+    def snapshot_job(namespace_, manifest, containers, rounds):
+        return run_job(namespace_, manifest, containers, rounds, snapshot.FAILURES)
+    return snapshot.run(mode, namespace, identity, label, source_key, snapshot_job)
+
+
+def apply_registration(namespace, mode, identity, keys, names):
+    """Run the backup-then-apply Job and return the Markdown report of the counts afterwards."""
+    layouts = tuple((LAYOUTS / f'attachment{index}.json').read_text(encoding='utf-8') for index in (1, 2, 3))
+    seed = SEED.read_text(encoding='utf-8')
+    if mode == 'reset':
+        seed = reset_seed(seed, RESET.read_text(encoding='utf-8'))
+    apply = job_manifest(namespace, f'cellsure-db-reg-{mode}-{identity}', mode, keys,
+                         ApplyInputs(names, identity, seed, layouts))
+    logs = run_job(namespace, apply, ['dump', 'upload', 'apply'])
+    return report(f'Campus registration {mode} result (after)', counts(logs['apply']),
+                  backup_evidence(logs['dump'], logs['upload']))
+
+
+def run_registration(namespace, mode, identity, keys, names):
+    """Check the database, then apply when the mode asks for it. Returns (summary, blocker)."""
+    check = job_manifest(namespace, f'cellsure-db-reg-check-{identity}', 'check', keys)
+    before = counts(run_job(namespace, check, ['check'])['check'])
+    summary = report('Campus registration check (before)', before,
+                     [f'- Organization name file: {"used" if names else "not used"}'])
+    blocker = apply_blocker(before)
+    if blocker:
+        summary += f'\n**Apply blocked:** {blocker}\n'
+    if mode in CONFIRMATIONS and not blocker:
+        summary += '\n' + apply_registration(namespace, mode, identity, keys, names)
+    return summary, blocker
+
+
 def main():
     try:
-        if tuple(os.environ.get(key) for key in ('GITHUB_REPOSITORY', 'GITHUB_EVENT_NAME', 'GITHUB_REF')) != (
-            REPOSITORY, 'workflow_dispatch', 'refs/heads/main',
-        ):
-            raise RuntimeError('Campus registration requires a manual main run in the registered repository.')
-        mode = os.environ.get('REGISTRATION_MODE', '')
-        confirmations = {**CONFIRMATIONS, **snapshot.CONFIRMATIONS}
-        if mode in confirmations and os.environ.get('REGISTRATION_CONFIRM') != confirmations[mode]:
-            raise RuntimeError(f'{mode} requires the confirmation input `{confirmations[mode]}`.')
-        label, source_key = os.environ.get('SNAPSHOT_LABEL', ''), os.environ.get('SNAPSHOT_KEY', '')
-        if mode == 'backup':
-            snapshot.snapshot_key(label, '0-0')
-        elif mode == 'restore':
-            snapshot.require_restore_key(source_key)
-        sha = os.environ['GITHUB_SHA']
-        if not re.fullmatch(COMMIT_PATTERN, sha) or checked('git', 'rev-parse', 'HEAD', stage='Source revision') != sha:
-            raise RuntimeError('Checkout SHA differs from the run SHA.')
-        identity = '-'.join(os.environ[key] for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'))
-        if not re.fullmatch(r'[0-9]{1,20}-[0-9]{1,6}', identity):
-            raise RuntimeError('Invalid workflow run identity.')
+        mode, label, source_key, identity = check_run_context()
         if mode not in snapshot.CONFIRMATIONS:
             keys, names = load_inputs(Path(os.environ.get('CELLSURE_LOCAL_KEYS_DIR') or Path.home() / 'cellsure-local-keys'))
         config = load_config(os.environ['CAMPUS_DEPLOY_CONFIG'])
-        account = checked('aws', 'sts', 'get-caller-identity', '--query', 'Account', '--output', 'text',
-                          '--region', config['region'], stage='AWS caller identity')
-        if account != config['awsAccountId']:
-            raise RuntimeError('AWS caller account differs from the campus configuration.')
-        namespace = config['namespace']
+        namespace = verified_namespace(config)
         with tempfile.TemporaryDirectory(prefix='cellsure-db-registration-') as directory:
             os.environ['KUBECONFIG'] = str(Path(directory) / 'kubeconfig')
             checked('aws', 'eks', 'update-kubeconfig', '--name', config['eksCluster'], '--region', config['region'],
                     stage='Campus EKS context')
             if mode in snapshot.CONFIRMATIONS:
-                def snapshot_job(namespace_, manifest, containers, rounds):
-                    return run_job(namespace_, manifest, containers, rounds, snapshot.FAILURES)
-                summary = snapshot.run(mode, namespace, identity, label, source_key, snapshot_job)
-                with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as handle:
-                    handle.write(summary)
-                print(summary)
+                write_summary(run_snapshot(mode, namespace, identity, label, source_key))
                 return 0
-            check = job_manifest(namespace, f'cellsure-db-reg-check-{identity}', 'check', keys)
-            before = counts(run_job(namespace, check, ['check'])['check'])
-            summary = report('Campus registration check (before)', before,
-                             [f'- Organization name file: {"used" if names else "not used"}'])
-            blocker = apply_blocker(before)
-            if blocker:
-                summary += f'\n**Apply blocked:** {blocker}\n'
-            if mode in CONFIRMATIONS and not blocker:
-                layouts = tuple((LAYOUTS / f'attachment{index}.json').read_text(encoding='utf-8') for index in (1, 2, 3))
-                seed = SEED.read_text(encoding='utf-8')
-                if mode == 'reset':
-                    seed = reset_seed(seed, RESET.read_text(encoding='utf-8'))
-                apply = job_manifest(namespace, f'cellsure-db-reg-{mode}-{identity}', mode, keys, names,
-                                     identity, seed, layouts)
-                logs = run_job(namespace, apply, ['dump', 'upload', 'apply'])
-                after = counts(logs['apply'])
-                summary += '\n' + report(f'Campus registration {mode} result (after)', after,
-                                         backup_evidence(logs['dump'], logs['upload']))
-        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as handle:
-            handle.write(summary)
-        print(summary)
+            summary, blocker = run_registration(namespace, mode, identity, keys, names)
+        write_summary(summary)
         if blocker and mode in CONFIRMATIONS:
             raise RuntimeError(blocker)
     except (KeyError, ValueError, RuntimeError, OSError) as error:

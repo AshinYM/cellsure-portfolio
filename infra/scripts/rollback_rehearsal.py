@@ -37,10 +37,14 @@ def remove_owned(name, run_id, image):
     tool(['docker', 'rm', '--force', name])
 
 
+def stage_name(run_id, stage):
+    return f'cellsure-rehearsal-{run_id}-{stage}'
+
+
 def run_arguments(run_id, image, broken, network='cellsure-rollback-isolated', stage='baseline'):
     validate_image(image)
     command = ['docker', 'run', '--detach', '--platform', 'linux/amd64',
-               '--name', f'cellsure-rehearsal-{run_id}-{stage}',
+               '--name', stage_name(run_id, stage),
                '--label', 'cellsure.rehearsal=' + run_id, '--network', network,
                '--read-only', '--user', '101:101',
                '--tmpfs', '/tmp:rw,nosuid,noexec,size=64m', '--cap-drop', 'ALL',
@@ -76,6 +80,32 @@ def remove_network(name, run_id):
     tool(['docker', 'network', 'rm', name])
 
 
+def run_stage(run_id, network, stage, image, broken):
+    """Start one container and judge its health. Returns (index fingerprint, met the expected result)."""
+    tool(run_arguments(run_id, image, broken, network, stage))
+    name = stage_name(run_id, stage)
+    fingerprint = frontend_fingerprint(name)
+    status = inspect_container(name)['State']
+    if not broken:
+        return fingerprint, fingerprint is not None
+    return fingerprint, fingerprint is None and status.get('Status') == 'exited' and status.get('ExitCode') == 1
+
+
+def clean_up(containers, network, run_id):
+    """Remove what this rehearsal left behind. Returns whether everything was removed."""
+    complete = True
+    for name, image in containers.items():
+        try:
+            remove_owned(name, run_id, image)
+        except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+            complete = False
+    try:
+        remove_network(network, run_id)
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+        complete = False
+    return complete
+
+
 def rehearse(previous, candidate):
     previous, candidate = validate_image(previous), validate_image(candidate)
     for image in {previous, candidate}:
@@ -93,14 +123,10 @@ def rehearse(previous, candidate):
         for stage, image, broken in [('baseline', previous, False),
                                      ('candidate', candidate, False),
                                      ('fault', candidate, True), ('rollback', previous, False)]:
-            name = f'cellsure-rehearsal-{run_id}-{stage}'
+            name = stage_name(run_id, stage)
             containers[name] = image
             started = time.monotonic()
-            tool(run_arguments(run_id, image, broken, network, stage))
-            fingerprint = frontend_fingerprint(name)
-            status = inspect_container(name)['State']
-            good = (fingerprint is None and status.get('Status') == 'exited'
-                    and status.get('ExitCode') == 1) if broken else fingerprint is not None
+            fingerprint, good = run_stage(run_id, network, stage, image, broken)
             if stage == 'baseline':
                 baseline = fingerprint
             if stage == 'rollback':
@@ -116,17 +142,7 @@ def rehearse(previous, candidate):
     except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
         result = {**result, 'error': 'Rehearsal incomplete; inspect sanitized stage results.'}
     finally:
-        cleanup = True
-        for name, image in containers.items():
-            try:
-                remove_owned(name, run_id, image)
-            except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
-                cleanup = False
-        try:
-            remove_network(network, run_id)
-        except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
-            cleanup = False
-        result = {**result, 'stages': stages, 'cleanup_complete': cleanup,
+        result = {**result, 'stages': stages, 'cleanup_complete': clean_up(containers, network, run_id),
                   'temporary_resource_label': 'cellsure.rehearsal=' + run_id}
     return result
 

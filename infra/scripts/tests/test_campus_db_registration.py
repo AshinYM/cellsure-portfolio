@@ -92,8 +92,8 @@ class ManifestTest(unittest.TestCase):
         subprocess.run(['sh', '-n', '-c', script], check=True)
 
     def test_apply_job_backs_up_and_verifies_before_running_the_seed(self):
-        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS, {'a': '합성'},
-                                        '1-1', 'SELECT 1;', ('{}', '{}', '{}'))
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS,
+                                        registration.ApplyInputs({'a': '합성'}, '1-1', 'SELECT 1;', ('{}', '{}', '{}')))
         pod = job['spec']['template']['spec']
         self.assertEqual([item['name'] for item in pod['initContainers']], ['dump', 'upload'])
         self.assertEqual([item['name'] for item in pod['containers']], ['apply'])
@@ -114,8 +114,8 @@ class ManifestTest(unittest.TestCase):
     def test_apply_job_passes_seed_layouts_and_names_to_the_container_unchanged(self):
         seed = "DO $$ BEGIN RAISE NOTICE '$(PGUSER) $1'; END $$;"
         layouts = ('{"a": "$$"}', '{"b": "$(HOME)"}', '{}')
-        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS, {'a': '합성$(PGPASSWORD)$$'},
-                                        '1-1', seed, layouts)
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS,
+                                        registration.ApplyInputs({'a': '합성$(PGPASSWORD)$$'}, '1-1', seed, layouts))
         apply = job['spec']['template']['spec']['containers'][0]
         defined = {item['name'] for item in apply['env']}
         seen = {item['name']: kubernetes_expand(item['value'], defined) for item in apply['env'] if 'value' in item}
@@ -166,7 +166,8 @@ class RunJobTest(unittest.TestCase):
                 return 'noise\nupload_failed' if 'upload' in args else 'dump|1|' + 'a' * 64
             return ''
 
-        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS, {}, '1-1', '', ('', '', ''))
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-apply-1-1', 'apply', KEYS,
+                                        registration.ApplyInputs({}, '1-1', '', ('', '', '')))
         with patch.object(registration, 'checked', side_effect=fake) as command:
             with self.assertRaisesRegex(RuntimeError, 'nothing was applied'):
                 registration.run_job('g1-3', job, ['dump', 'upload', 'apply'])
@@ -217,8 +218,8 @@ class ResetTest(unittest.TestCase):
         self.assertFalse(cleared & registration.RESET_KEEPS)
 
     def test_reset_job_backs_up_first_like_apply(self):
-        job = registration.job_manifest('g1-3', 'cellsure-db-reg-reset-1-1', 'reset', KEYS, {}, '1-1', 'SELECT 1;',
-                                        ('{}', '{}', '{}'))
+        job = registration.job_manifest('g1-3', 'cellsure-db-reg-reset-1-1', 'reset', KEYS,
+                                        registration.ApplyInputs({}, '1-1', 'SELECT 1;', ('{}', '{}', '{}')))
         pod = job['spec']['template']['spec']
         self.assertEqual([item['name'] for item in pod['initContainers']], ['dump', 'upload'])
         self.assertEqual([item['name'] for item in pod['containers']], ['apply'])
