@@ -6,7 +6,7 @@ import type { Ledger } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Empty, Guide, Page, TermTooltip, useAction, useToast } from '../components/ui'
+import { Async, Banner, Empty, Guide, Page, useAction, useToast } from '../components/ui'
 import { CYCLE_STATUS, WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
 import { formatMonthLong } from '../domain/format'
 
@@ -327,7 +327,7 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
     <section className="upload-section" aria-labelledby={targetHeadId}>
       <div className="upload-section-head"><h2 id={targetHeadId}>제출 대상</h2>{templateName && <span className="muted">{templateName}</span>}</div>
       <div className="field">
-        <div className="field-head"><label htmlFor={ledgerFieldId}>원장</label><TermTooltip term="원장" /></div>
+        <div className="field-head"><label htmlFor={ledgerFieldId}>원장</label></div>
         <select id={ledgerFieldId} disabled={!templateId} required value={ledgerId} onChange={(event) => onLedgerChange(event.target.value)}>
           <option value="">원장을 고르세요</option>
           {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
