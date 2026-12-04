@@ -2,7 +2,6 @@
 
 import ast
 import asyncio
-import json
 import time
 import unittest
 from pathlib import Path

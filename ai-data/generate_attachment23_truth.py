@@ -28,6 +28,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
@@ -99,237 +100,262 @@ def make_row(**kwargs) -> dict:
 # -------------------------------------------------------------------
 # 첨부2 (1.연결PL, 2.상세PL)
 # -------------------------------------------------------------------
+# (시트, 연도 행, 구분 행, 월 행, 첫 데이터 행, 구간 열, 구간 접두, 기본 구간, 라벨 열들)
+ATTACHMENT2_SHEET_SPECS = [
+    ("1.연결PL", 2, 3, 4, 5, "A", None, None, ["C", "D"]),
+    ("2.상세PL", 2, 3, 5, 6, "A", "■", "별도", ["A", "B", "C", "D"]),
+]
+PERIOD_KINDS = ("실적", "계획", "추정")
+
+
+@dataclass(frozen=True)
+class _A2Row:
+    file_name: str
+    sheet: str
+    section: str | None
+    account_path: str
+    is_ratio: bool
+
+
+def _a2_periods(ws_v, y_row: int, k_row: int, m_row: int) -> list[tuple[int, str, str]]:
+    periods: list[tuple[int, str, str]] = []
+    cur_year: int | None = None
+    cur_kind: str | None = None
+    for col in range(1, ws_v.max_column + 1):
+        yt = ws_v.cell(y_row, col).value
+        kt = ws_v.cell(k_row, col).value
+        mt = ws_v.cell(m_row, col).value
+        if yt is not None and str(yt).strip() != "":
+            cur_year = parse_year(yt)
+        if kt is not None and str(kt).strip() != "":
+            kt_s = str(kt).strip()
+            cur_kind = kt_s if kt_s in PERIOD_KINDS else None
+        mo = parse_month(mt)
+        if mo is not None and cur_year is not None and cur_kind is not None:
+            periods.append((col, f"{cur_year}-{mo:02d}", cur_kind))
+    return periods
+
+
+def _a2_find_label(ws_v, r: int, line_col_idxs: list[int], ancestors: list[str | None]):
+    """행의 라벨(가장 왼쪽 값)을 찾고, 그 깊이 아래 조상을 비운 새 조상 목록과 함께 돌려준다."""
+    for depth, cidx in enumerate(line_col_idxs):
+        lv = ws_v.cell(r, cidx).value
+        if lv is not None and str(lv).strip() != "":
+            label = str(lv).strip()
+            return label, [*ancestors[:depth], label, *([None] * (len(ancestors) - depth - 1))]
+    return None, ancestors
+
+
+def _a2_number(ws_v, r: int, col: int):
+    """숫자 칸만 값을 돌려준다(빈 칸·오류 문자열·불리언·문자열은 None)."""
+    vv = ws_v.cell(r, col).value
+    if vv is None or (isinstance(vv, str) and (vv.strip() == "" or vv.strip().startswith("#"))):
+        return None
+    if isinstance(vv, bool) or not isinstance(vv, (int, float)):
+        return None
+    return vv
+
+
+def _a2_row_cells(ws_v, ws_f, r: int, periods: list[tuple[int, str, str]], rc: _A2Row) -> list[dict]:
+    rows: list[dict] = []
+    for col, period_str, kind_str in periods:
+        vv = _a2_number(ws_v, r, col)
+        if vv is None:
+            continue
+        vf = ws_f.cell(r, col).value
+        raw_dec = clean_decimal(vv)
+        if rc.is_ratio:
+            norm_str, unit_str, eok_str = fmt_decimal(raw_dec), "비율", ""
+        else:
+            norm_str, unit_str, eok_str = fmt_decimal(raw_dec * HUNDRED_MILLION_TO_THOUSAND), "억원", fmt_decimal(raw_dec)
+        rows.append(make_row(
+            버전="v1",
+            파일=rc.file_name,
+            시트=rc.sheet,
+            셀=f"{get_column_letter(col)}{r}",
+            사업부코드=rc.section or "",
+            계정=rc.account_path,
+            기간=period_str,
+            **{"값 유형": kind_str, "칸 종류": "수식" if is_formula(vf) else "입력"},
+            값=norm_str,
+            단위=unit_str,
+            **{"억원 환산": eok_str, "기대 상태": "정상"},
+        ))
+    return rows
+
+
+def _a2_sheet_rows(file_name: str, ws_v, ws_f, spec: tuple) -> list[dict]:
+    sname, y_row, k_row, m_row, first_row, sec_col, sec_prefix, def_sec, line_cols = spec
+    sec_col_idx = column_index_from_string(sec_col)
+    line_col_idxs = [column_index_from_string(c) for c in line_cols]
+    periods = _a2_periods(ws_v, y_row, k_row, m_row)
+
+    rows: list[dict] = []
+    section = def_sec
+    ancestors: list[str | None] = [None] * len(line_col_idxs)
+    for r in range(first_row, ws_v.max_row + 1):
+        sec_val = ws_v.cell(r, sec_col_idx).value
+        sec_text = str(sec_val).strip() if sec_val is not None and str(sec_val).strip() != "" else None
+        if sec_text is not None and (sec_prefix is None or sec_text.startswith(sec_prefix)):
+            section = sec_text if sec_prefix is None else sec_text[len(sec_prefix):].strip()
+            ancestors = [None] * len(line_col_idxs)
+            continue
+
+        label, ancestors = _a2_find_label(ws_v, r, line_col_idxs, ancestors)
+        path_parts = [a for a in ancestors if a]
+        account_path = ">".join(path_parts) if label else (">".join(path_parts + [f"행{r}"]) if path_parts else f"행{r}")
+        rc = _A2Row(file_name, sname, section, account_path, label in RATIO_LABELS)
+        rows.extend(_a2_row_cells(ws_v, ws_f, r, periods, rc))
+    return rows
+
+
 def extract_attachment2(xlsx_path: Path) -> list[dict]:
     file_name = unicodedata.normalize("NFC", xlsx_path.name)
     wb_v = openpyxl.load_workbook(xlsx_path, data_only=True)
     wb_f = openpyxl.load_workbook(xlsx_path, data_only=False)
     rows_out: list[dict] = []
-
-    sheet_specs = [
-        ("1.연결PL", 2, 3, 4, 5, "A", None, None, ["C", "D"]),
-        ("2.상세PL", 2, 3, 5, 6, "A", "■", "별도", ["A", "B", "C", "D"]),
-    ]
-
-    for sname, y_row, k_row, m_row, first_row, sec_col, sec_prefix, def_sec, line_cols in sheet_specs:
-        ws_v = wb_v[sname]
-        ws_f = wb_f[sname]
-        sec_col_idx = column_index_from_string(sec_col)
-        line_col_idxs = [column_index_from_string(c) for c in line_cols]
-
-        periods: list[tuple[int, str, str]] = []
-        cur_year: int | None = None
-        cur_kind: str | None = None
-        for col in range(1, ws_v.max_column + 1):
-            yt = ws_v.cell(y_row, col).value
-            kt = ws_v.cell(k_row, col).value
-            mt = ws_v.cell(m_row, col).value
-            if yt is not None and str(yt).strip() != "":
-                cur_year = parse_year(yt)
-            if kt is not None and str(kt).strip() != "":
-                kt_s = str(kt).strip()
-                cur_kind = kt_s if kt_s in ("실적", "계획", "추정") else None
-            mo = parse_month(mt)
-            if mo is not None and cur_year is not None and cur_kind is not None:
-                periods.append((col, f"{cur_year}-{mo:02d}", cur_kind))
-
-        section = def_sec
-        ancestors: list[str | None] = [None] * len(line_col_idxs)
-        for r in range(first_row, ws_v.max_row + 1):
-            sec_val = ws_v.cell(r, sec_col_idx).value
-            sec_text = str(sec_val).strip() if sec_val is not None and str(sec_val).strip() != "" else None
-            if sec_text is not None and (sec_prefix is None or sec_text.startswith(sec_prefix)):
-                section = sec_text if sec_prefix is None else sec_text[len(sec_prefix):].strip()
-                ancestors = [None] * len(line_col_idxs)
-                continue
-
-            label = None
-            for depth, cidx in enumerate(line_col_idxs):
-                lv = ws_v.cell(r, cidx).value
-                if lv is not None and str(lv).strip() != "":
-                    label = str(lv).strip()
-                    ancestors[depth] = label
-                    for j in range(depth + 1, len(ancestors)):
-                        ancestors[j] = None
-                    break
-
-            path_parts = [a for a in ancestors if a]
-            account_path = ">".join(path_parts) if label else (">".join(path_parts + [f"행{r}"]) if path_parts else f"행{r}")
-            is_ratio = label in RATIO_LABELS
-
-            for col, period_str, kind_str in periods:
-                vv = ws_v.cell(r, col).value
-                vf = ws_f.cell(r, col).value
-                if vv is None or (isinstance(vv, str) and (vv.strip() == "" or vv.strip().startswith("#"))):
-                    continue
-                if isinstance(vv, bool) or not isinstance(vv, (int, float)):
-                    continue
-
-                cell_ref = f"{get_column_letter(col)}{r}"
-                cell_kind = "수식" if is_formula(vf) else "입력"
-                raw_dec = clean_decimal(vv)
-                if is_ratio:
-                    norm_str = fmt_decimal(raw_dec)
-                    unit_str = "비율"
-                    eok_str = ""
-                else:
-                    norm_dec = raw_dec * HUNDRED_MILLION_TO_THOUSAND
-                    norm_str = fmt_decimal(norm_dec)
-                    unit_str = "억원"
-                    eok_str = fmt_decimal(raw_dec)
-
-                rows_out.append(make_row(
-                    버전="v1",
-                    파일=file_name,
-                    시트=sname,
-                    셀=cell_ref,
-                    사업부코드=section or "",
-                    계정=account_path,
-                    기간=period_str,
-                    **{"값 유형": kind_str, "칸 종류": cell_kind},
-                    값=norm_str,
-                    단위=unit_str,
-                    **{"억원 환산": eok_str, "기대 상태": "정상"},
-                ))
+    for spec in ATTACHMENT2_SHEET_SPECS:
+        rows_out.extend(_a2_sheet_rows(file_name, wb_v[spec[0]], wb_f[spec[0]], spec))
     return rows_out
 
 
 # -------------------------------------------------------------------
 # 첨부3 (투자사업 총괄표 , 이월사업 총괄표, 고정자산 취득계획)
 # -------------------------------------------------------------------
-def extract_attachment3(xlsx_path: Path) -> list[dict]:
-    file_name = unicodedata.normalize("NFC", xlsx_path.name)
-    wb_v = openpyxl.load_workbook(xlsx_path, data_only=True)
-    wb_f = openpyxl.load_workbook(xlsx_path, data_only=False)
-    rows_out: list[dict] = []
+# (시트, 제목 열, 제목 접두, 머리 행 수, 라벨 열, 합계 라벨, 금액 열들)
+ATTACHMENT3_PROJECT_SPECS = [
+    ("투자사업 총괄표", "B", "▣", 2, "I", "합계", {"AL"}),
+    ("이월사업 총괄표", "B", "▣", 1, "I", "합계", {"N", "O", "P", "Q", "R"}),
+]
+FIXED_ASSET_SHEET = "고정자산 취득계획"
+FIXED_ASSET_YEAR_ROW, FIXED_ASSET_MONTH_ROW = 9, 10
 
-    def find_sheet(target: str) -> str:
-        for n in wb_v.sheetnames:
-            if n.strip() == target.strip():
-                return n
-        raise KeyError(f"시트 없음: {target}")
 
-    project_specs = [
-        ("투자사업 총괄표", "B", "▣", 2, "I", "합계", {"AL"}),
-        ("이월사업 총괄표", "B", "▣", 1, "I", "합계", {"N", "O", "P", "Q", "R"}),
-    ]
-    for target_name, title_col, title_prefix, header_rows, label_col, total_label, amount_cols in project_specs:
-        sname = find_sheet(target_name)
-        ws_v = wb_v[sname]
-        ws_f = wb_f[sname]
-        t_idx = column_index_from_string(title_col)
-        l_idx = column_index_from_string(label_col)
-        amt_idxs = {column_index_from_string(c) for c in amount_cols}
+def _a3_find_sheet(wb_v, target: str) -> str:
+    for n in wb_v.sheetnames:
+        if n.strip() == target.strip():
+            return n
+    raise KeyError(f"시트 없음: {target}")
 
-        r = 1
-        block = None
-        periods: list[tuple[int, str]] = []
-        amts: list[tuple[int, str]] = []
 
-        while r <= ws_v.max_row:
-            tv = ws_v.cell(r, t_idx).value
-            title = str(tv).strip() if tv is not None and str(tv).strip() != "" else None
-            if title is not None and title.startswith(title_prefix):
-                main_r = r + 1
-                sub_r = r + 2 if header_rows > 1 else None
-                periods = []
-                amts = []
-                cur_year = None
-                for col in range(1, ws_v.max_column + 1):
-                    top_v = ws_v.cell(main_r, col).value
-                    bot_v = ws_v.cell(sub_r, col).value if sub_r else None
-                    top = re.sub(r"\s+", "", str(top_v)) if top_v is not None and str(top_v).strip() != "" else None
-                    bot = re.sub(r"\s+", "", str(bot_v)) if bot_v is not None and str(bot_v).strip() != "" else None
-                    if top is not None:
-                        cur_year = parse_year(top)
-                    mo = parse_month(bot)
-                    header = bot if bot is not None else top
-                    if col in amt_idxs:
-                        if header:
-                            amts.append((col, header))
-                    elif mo is not None and cur_year is not None:
-                        periods.append((col, f"{cur_year}-{mo:02d}"))
-                    elif bot in ("연간", "합계"):
-                        pass
-                    elif bot is None and top is not None and parse_year(top) is not None:
-                        periods.append((col, f"{parse_year(top)}연간"))
-                if periods or amts:
-                    block = title[len(title_prefix):].strip()
-                    r += header_rows + 1
-                else:
-                    block = None
-                    r += 1
-                continue
+def _a3_number(ws_v, ws_f, r: int, col: int):
+    """숫자 칸이면 (Decimal 값, 칸 종류)를, 아니면 None을 돌려준다."""
+    vv = ws_v.cell(r, col).value
+    if vv is None or isinstance(vv, bool) or not isinstance(vv, (int, float)):
+        return None
+    vf = ws_f.cell(r, col).value
+    return clean_decimal(vv), "수식" if is_formula(vf) else "입력"
 
-            if block is None:
-                r += 1
-                continue
 
-            is_total = (title == total_label)
-            lv = ws_v.cell(r, l_idx).value
-            label = total_label if is_total else (str(lv).strip() if lv is not None and str(lv).strip() != "" else f"행{r}")
+def _a3_cell_row(ctx: dict, col: int, r: int, cell: tuple[Decimal, str], **fields) -> dict:
+    raw_dec, cell_kind = cell
+    return make_row(
+        버전="v1",
+        **ctx,
+        셀=f"{get_column_letter(col)}{r}",
+        **{"칸 종류": cell_kind},
+        값=fmt_decimal(raw_dec * HUNDRED_MILLION_TO_THOUSAND),
+        단위="억원",
+        **{"억원 환산": fmt_decimal(raw_dec), "기대 상태": "정상"},
+        **fields,
+    )
 
-            for col, p_str in periods:
-                vv = ws_v.cell(r, col).value
-                vf = ws_f.cell(r, col).value
-                if vv is None or isinstance(vv, bool) or not isinstance(vv, (int, float)):
-                    continue
-                raw_dec = clean_decimal(vv)
-                norm_dec = raw_dec * HUNDRED_MILLION_TO_THOUSAND
-                rows_out.append(make_row(
-                    버전="v1",
-                    파일=file_name,
-                    시트=sname,
-                    셀=f"{get_column_letter(col)}{r}",
-                    사업부코드=block,
-                    계정=label,
-                    기간=p_str,
-                    **{"값 유형": "계획", "칸 종류": "수식" if is_formula(vf) else "입력"},
-                    값=fmt_decimal(norm_dec),
-                    단위="억원",
-                    **{"억원 환산": fmt_decimal(raw_dec), "기대 상태": "정상"},
-                ))
 
-            for col, hdr in amts:
-                vv = ws_v.cell(r, col).value
-                vf = ws_f.cell(r, col).value
-                if vv is None or isinstance(vv, bool) or not isinstance(vv, (int, float)):
-                    continue
-                raw_dec = clean_decimal(vv)
-                norm_dec = raw_dec * HUNDRED_MILLION_TO_THOUSAND
-                rows_out.append(make_row(
-                    버전="v1",
-                    파일=file_name,
-                    시트=sname,
-                    셀=f"{get_column_letter(col)}{r}",
-                    사업부코드=block,
-                    계정=label,
-                    기간="",
-                    **{"값 유형": "", "칸 종류": "수식" if is_formula(vf) else "입력"},
-                    값=fmt_decimal(norm_dec),
-                    단위="억원",
-                    **{"억원 환산": fmt_decimal(raw_dec), "기대 상태": "정상"},
-                    비고=hdr,
-                ))
+def _squash_ws(value) -> str | None:
+    return re.sub(r"\s+", "", str(value)) if value is not None and str(value).strip() != "" else None
 
-            if is_total:
+
+def _a3_header_columns(ws_v, main_r: int, sub_r: int | None, amt_idxs: set[int]):
+    """블록 머리 행에서 기간 열과 금액 열을 찾는다."""
+    periods: list[tuple[int, str]] = []
+    amts: list[tuple[int, str]] = []
+    cur_year = None
+    for col in range(1, ws_v.max_column + 1):
+        top = _squash_ws(ws_v.cell(main_r, col).value)
+        bot = _squash_ws(ws_v.cell(sub_r, col).value if sub_r else None)
+        if top is not None:
+            cur_year = parse_year(top)
+        mo = parse_month(bot)
+        header = bot if bot is not None else top
+        if col in amt_idxs:
+            if header:
+                amts.append((col, header))
+        elif mo is not None and cur_year is not None:
+            periods.append((col, f"{cur_year}-{mo:02d}"))
+        elif bot in ("연간", "합계"):
+            pass
+        elif bot is None and top is not None and parse_year(top) is not None:
+            periods.append((col, f"{parse_year(top)}연간"))
+    return periods, amts
+
+
+def _a3_project_row_cells(ws_v, ws_f, r: int, ctx: dict, periods, amts) -> list[dict]:
+    rows: list[dict] = []
+    for col, p_str in periods:
+        cell = _a3_number(ws_v, ws_f, r, col)
+        if cell is not None:
+            rows.append(_a3_cell_row(ctx, col, r, cell, 기간=p_str, **{"값 유형": "계획"}))
+    for col, hdr in amts:
+        cell = _a3_number(ws_v, ws_f, r, col)
+        if cell is not None:
+            rows.append(_a3_cell_row(ctx, col, r, cell, 기간="", **{"값 유형": ""}, 비고=hdr))
+    return rows
+
+
+def _a3_project_rows(file_name: str, sname: str, ws_v, ws_f, spec: tuple) -> list[dict]:
+    _, title_col, title_prefix, header_rows, label_col, total_label, amount_cols = spec
+    t_idx = column_index_from_string(title_col)
+    l_idx = column_index_from_string(label_col)
+    amt_idxs = {column_index_from_string(c) for c in amount_cols}
+
+    rows: list[dict] = []
+    r = 1
+    block = None
+    periods: list[tuple[int, str]] = []
+    amts: list[tuple[int, str]] = []
+    while r <= ws_v.max_row:
+        tv = ws_v.cell(r, t_idx).value
+        title = str(tv).strip() if tv is not None and str(tv).strip() != "" else None
+        if title is not None and title.startswith(title_prefix):
+            sub_r = r + 2 if header_rows > 1 else None
+            periods, amts = _a3_header_columns(ws_v, r + 1, sub_r, amt_idxs)
+            if periods or amts:
+                block = title[len(title_prefix):].strip()
+                r += header_rows + 1
+            else:
                 block = None
-            r += 1
+                r += 1
+            continue
 
-    sname = find_sheet("고정자산 취득계획")
-    ws_v = wb_v[sname]
-    ws_f = wb_f[sname]
-    y_row, m_row = 9, 10
+        if block is None:
+            r += 1
+            continue
+
+        is_total = (title == total_label)
+        lv = ws_v.cell(r, l_idx).value
+        label = total_label if is_total else (str(lv).strip() if lv is not None and str(lv).strip() != "" else f"행{r}")
+        ctx = {"파일": file_name, "시트": sname, "사업부코드": block, "계정": label}
+        rows.extend(_a3_project_row_cells(ws_v, ws_f, r, ctx, periods, amts))
+
+        if is_total:
+            block = None
+        r += 1
+    return rows
+
+
+def _a3_fixed_asset_rows(file_name: str, sname: str, ws_v, ws_f) -> list[dict]:
+    y_row, m_row = FIXED_ASSET_YEAR_ROW, FIXED_ASSET_MONTH_ROW
     cur_year = None
     asset_periods: list[tuple[int, str]] = []
     for col in range(1, ws_v.max_column + 1):
         yt = ws_v.cell(y_row, col).value
         if yt is not None and str(yt).strip() != "":
             cur_year = parse_year(yt)
-        mt = ws_v.cell(m_row, col).value
-        mo = parse_month(mt)
+        mo = parse_month(ws_v.cell(m_row, col).value)
         if mo is not None and cur_year is not None:
             asset_periods.append((col, f"{cur_year}-{mo:02d}"))
 
+    rows: list[dict] = []
     project = None
     asset_class = ""
     for r in range(m_row + 1, ws_v.max_row + 1):
@@ -342,31 +368,26 @@ def extract_attachment3(xlsx_path: Path) -> list[dict]:
             asset_class = str(cv).strip()
         if project is None:
             continue
-        is_block_total = (asset_class == "Total")
         ev = ws_v.cell(r, 5).value
-        label = "Total" if is_block_total else (str(ev).strip() if ev is not None and str(ev).strip() != "" else f"행{r}")
-
+        label = "Total" if asset_class == "Total" else (str(ev).strip() if ev is not None and str(ev).strip() != "" else f"행{r}")
+        ctx = {"파일": file_name, "시트": sname, "사업부코드": project, "계정": f"{asset_class}>{label}"}
         for col, p_str in asset_periods:
-            vv = ws_v.cell(r, col).value
-            vf = ws_f.cell(r, col).value
-            if vv is None or isinstance(vv, bool) or not isinstance(vv, (int, float)):
-                continue
-            raw_dec = clean_decimal(vv)
-            norm_dec = raw_dec * HUNDRED_MILLION_TO_THOUSAND
-            rows_out.append(make_row(
-                버전="v1",
-                파일=file_name,
-                시트=sname,
-                셀=f"{get_column_letter(col)}{r}",
-                사업부코드=project,
-                계정=f"{asset_class}>{label}",
-                기간=p_str,
-                **{"값 유형": "계획", "칸 종류": "수식" if is_formula(vf) else "입력"},
-                값=fmt_decimal(norm_dec),
-                단위="억원",
-                **{"억원 환산": fmt_decimal(raw_dec), "기대 상태": "정상"},
-            ))
+            cell = _a3_number(ws_v, ws_f, r, col)
+            if cell is not None:
+                rows.append(_a3_cell_row(ctx, col, r, cell, 기간=p_str, **{"값 유형": "계획"}))
+    return rows
 
+
+def extract_attachment3(xlsx_path: Path) -> list[dict]:
+    file_name = unicodedata.normalize("NFC", xlsx_path.name)
+    wb_v = openpyxl.load_workbook(xlsx_path, data_only=True)
+    wb_f = openpyxl.load_workbook(xlsx_path, data_only=False)
+    rows_out: list[dict] = []
+    for spec in ATTACHMENT3_PROJECT_SPECS:
+        sname = _a3_find_sheet(wb_v, spec[0])
+        rows_out.extend(_a3_project_rows(file_name, sname, wb_v[sname], wb_f[sname], spec))
+    sname = _a3_find_sheet(wb_v, FIXED_ASSET_SHEET)
+    rows_out.extend(_a3_fixed_asset_rows(file_name, sname, wb_v[sname], wb_f[sname]))
     return rows_out
 
 

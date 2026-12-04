@@ -253,7 +253,7 @@ def main(org_names=ms.ORGS):
 
 def verify_all(set_dir):
     set_dir = Path(set_dir)
-    manifest = list(csv.DictReader(open(set_dir / "manifest.csv", encoding="utf-8-sig")))
+    manifest = gen.read_csv_rows(set_dir / "manifest.csv")
     bad = 0
     for row in manifest:
         try:

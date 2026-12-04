@@ -86,21 +86,19 @@ def judge(prev, new, profile):
 
 def base_values(lines, plan_value, special):
     """1월 파일 값. plan_value(sheet, i, blk, m)는 천원 정수. special은 '25 실적의 음수·0·빈 칸 (SR-A6·A7)"""
-    vals = {}
-    for sheet in ("opex", "rev"):
-        vals[sheet] = []
-        for i, line in enumerate(lines[sheet]):
-            blk_vals = {}
-            for blk in BLOCKS:
-                d = {}
-                for m in MONTHS:
-                    if blk == "26AE":
-                        p = plan_value(sheet, i, "26P", m)
-                        d[m] = round(p * (1 + natural_deviation(line, i, m)))
-                    else:
-                        d[m] = plan_value(sheet, i, blk, m)
-                blk_vals[blk] = d
-            vals[sheet].append(blk_vals)
+    def month_value(sheet, i, line, blk, m):
+        if blk == "26AE":
+            p = plan_value(sheet, i, "26P", m)
+            return round(p * (1 + natural_deviation(line, i, m)))
+        return plan_value(sheet, i, blk, m)
+
+    vals = {
+        sheet: [
+            {blk: {m: month_value(sheet, i, line, blk, m) for m in MONTHS} for blk in BLOCKS}
+            for i, line in enumerate(lines[sheet])
+        ]
+        for sheet in ("opex", "rev")
+    }
     for (sheet, i, m), kind in special.items():
         v = vals[sheet][i]["25A"][m]
         vals[sheet][i]["25A"][m] = {"neg": -v, "zero": 0, "blank": None}[kind]
@@ -187,22 +185,21 @@ def gap_truth(step, prev_step, controls, lines, plan_value, profile):
         return []
     k = step["month"]
     out = []
-    for sheet in ("opex", "rev"):
-        for i in range(len(lines[sheet])):
-            for m in MONTHS:
-                cur = step["vals"][sheet][i]["26AE"][m]
-                prv = prev_step["vals"][sheet][i]["26AE"][m]
-                is_ctrl = (sheet, i, m) in controls
-                if m > prev_step["month"] and cur != prv:
-                    d, pct, gap, mism = judge(prv, cur, profile)
-                    if gap or is_ctrl:
-                        out.append(dict(sheet=sheet, i=i, m=m, pair="prev", gap_type="ACT_EST" if m <= k else "EST_EST",
-                                        compare="", base=prv, new=cur, d=d, pct=pct, gap=gap, mism=mism, control=is_ctrl))
-                pl = plan_value(sheet, i, "26P", m)
-                d, pct, gap, mism = judge(pl, cur, profile)
-                if gap or is_ctrl:
-                    out.append(dict(sheet=sheet, i=i, m=m, pair="plan", gap_type="PLAN", compare="ACT" if m <= k else "EST",
-                                    base=pl, new=cur, d=d, pct=pct, gap=gap, mism=mism, control=is_ctrl))
+    cells = [(sheet, i, m) for sheet in ("opex", "rev") for i in range(len(lines[sheet])) for m in MONTHS]
+    for sheet, i, m in cells:
+        cur = step["vals"][sheet][i]["26AE"][m]
+        prv = prev_step["vals"][sheet][i]["26AE"][m]
+        is_ctrl = (sheet, i, m) in controls
+        if m > prev_step["month"] and cur != prv:
+            d, pct, gap, mism = judge(prv, cur, profile)
+            if gap or is_ctrl:
+                out.append(dict(sheet=sheet, i=i, m=m, pair="prev", gap_type="ACT_EST" if m <= k else "EST_EST",
+                                compare="", base=prv, new=cur, d=d, pct=pct, gap=gap, mism=mism, control=is_ctrl))
+        pl = plan_value(sheet, i, "26P", m)
+        d, pct, gap, mism = judge(pl, cur, profile)
+        if gap or is_ctrl:
+            out.append(dict(sheet=sheet, i=i, m=m, pair="plan", gap_type="PLAN", compare="ACT" if m <= k else "EST",
+                            base=pl, new=cur, d=d, pct=pct, gap=gap, mism=mism, control=is_ctrl))
     return out
 
 

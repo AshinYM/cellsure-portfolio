@@ -1,6 +1,5 @@
 """F5: 감사 기록 추가 전용 저장과 외부 내보내기 훅. 실제 외부 연동은 없다(가짜 전송기·가짜 S3)."""
 
-import io
 import json
 import logging
 import sqlite3

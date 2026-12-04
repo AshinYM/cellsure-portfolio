@@ -191,6 +191,15 @@ class NoticeTest(unittest.TestCase):
             self.assertIn("조직Y", args["title"])
             self.assertIsNone(notify_mcp.check_notice(args["kind"], args["title"], args["message"], args["link_path"]))
 
+    def test_검토_요청_도착은_경영기획_직접_수신자에게_갭_검토_화면_링크로_보낸다(self):
+        review = {**item(kind="REVIEW_REQUESTED", org="조직Y"), "recipient": None, "recipient_app_user_id": "1361"}
+        args = notify_relay.notice_for(review)
+        self.assertEqual((args["recipient_user_id"], args["kind"]), ("1361", "REVIEW_REQUESTED"))
+        self.assertIn("조직Y", args["title"])
+        self.assertIn("검토", args["message"])
+        self.assertEqual(args["link_path"], "/versions/5101/gaps")
+        self.assertIsNone(notify_mcp.check_notice(args["kind"], args["title"], args["message"], args["link_path"]))
+
     def test_조직_이름이_없거나_길어도_보낼_수_있다(self):
         args = notify_relay.notice_for(item(org=None))
         self.assertIn("소속 조직", args["title"])

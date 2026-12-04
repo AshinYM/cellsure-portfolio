@@ -199,94 +199,118 @@ def _can_resend(task):
     )
 
 
-def follow_once(api, state, senders=None, limit=100, log=None, now=None, max_attempts=MAX_ATTEMPTS):
-    """한 주기. {"SENT", "NOTHING", "UNDELIVERABLE", "WAITING", "DEAD"} 건수.
-    WAITING은 전달 재시도 또는 Task 완료 확인을 기다리는 건수, DEAD는 dead-letter로 옮긴 건수."""
-    senders = senders or SENDERS
-    log = log or (lambda text: obs.log(SERVICE, "follow_up", message=text))
-    clock = now or (lambda: datetime.now(timezone.utc))
-    counts = {"SENT": 0, "NOTHING": 0, "UNDELIVERABLE": 0, "WAITING": 0, "DEAD": 0}
+class _FollowCycle:
+    """follow_once 한 주기의 상태(건수 집계·재시도 기록)와 건별 처리."""
 
-    def fail(event, name, label, error, *, permanent=False, tracked=None):
+    def __init__(self, state, senders, log, clock, max_attempts):
+        self.state = state
+        self.senders = senders
+        self.log = log
+        self.clock = clock
+        self.max_attempts = max_attempts
+        self.counts = {"SENT": 0, "NOTHING": 0, "UNDELIVERABLE": 0, "WAITING": 0, "DEAD": 0}
+
+    def fail(self, event, name, label, error, *, permanent=False, tracked=None):
+        state = self.state
         eid, reason = str(event["agent_proposal_id"]), _reason(error)
         attempts = state.db.attempt(f"proposal:{eid}", reason)
-        if permanent or attempts >= max_attempts:
+        if permanent or attempts >= self.max_attempts:
             state.db.dead_letter(SERVICE, f"proposal:{eid}", name, attempts, reason)
             state.db.clear_attempts(f"proposal:{eid}")
             state.retry.pop(eid, None)
             state.done(event)
-            counts["DEAD"] += 1
+            self.counts["DEAD"] += 1
             obs.log(SERVICE, "dead_letter", level="error", proposal=eid, kind=name, attempts=attempts, reason=reason)
-            log(f"{label} → {name}: {attempts}회 실패해 dead-letter로 옮김({reason})")
+            self.log(f"{label} → {name}: {attempts}회 실패해 dead-letter로 옮김({reason})")
             return
         wait = _backoff(attempts)
         state.retry[eid] = {**(tracked or {}), "event": event, "attempts": attempts, "reason": reason,
-                            "next_at": (clock() + wait).isoformat()}
+                            "next_at": (self.clock() + wait).isoformat()}
         state.advance(event)
-        counts["WAITING"] += 1
-        log(f"{label} → {name}: 실패({reason}). {int(wait.total_seconds() // 60)}분 뒤 다시 시도({attempts}/{max_attempts})")
+        self.counts["WAITING"] += 1
+        self.log(f"{label} → {name}: 실패({reason}). {int(wait.total_seconds() // 60)}분 뒤 다시 시도"
+                 f"({attempts}/{self.max_attempts})")
 
-    def finish(event):
+    def finish(self, event):
         eid = str(event["agent_proposal_id"])
-        state.retry.pop(eid, None)
-        state.db.clear_attempts(f"proposal:{eid}")
-        state.done(event)
+        self.state.retry.pop(eid, None)
+        self.state.db.clear_attempts(f"proposal:{eid}")
+        self.state.done(event)
 
-    def poll_task(event, name, label, tracked):
+    def poll_task(self, event, name, label, tracked):
         task_id = tracked["task_id"]
-        expired = clock() >= parse_time(tracked["deadline"])
+        expired = self.clock() >= parse_time(tracked["deadline"])
         try:
             task = a2a.get_task(tracked["agent_url"], task_id)
             status = task["status"]["state"]
         except Exception as error:
             reason = FollowUpUnavailable(f"Task {task_id[:8]} 조회 실패({type(error).__name__})")
-            return fail(event, name, label, reason, tracked=tracked, permanent=expired)
+            return self.fail(event, name, label, reason, tracked=tracked, permanent=expired)
         if status not in a2a.TERMINAL:
             if expired:
-                return fail(event, name, label, FollowUpUnavailable(f"Task {task_id[:8]} 완료 확인 시간 초과"),
-                            permanent=True)
-            counts["WAITING"] += 1
+                return self.fail(event, name, label, FollowUpUnavailable(f"Task {task_id[:8]} 완료 확인 시간 초과"),
+                                 permanent=True)
+            self.counts["WAITING"] += 1
             return
         if status != "completed":
-            return fail(event, name, label, FollowUpUnavailable(f"Task {task_id[:8]} {status}"),
-                        permanent=not _can_resend(task))
-        counts["SENT"] += 1
-        log(f"{label} → {name}: Task {task_id[:8]} 완료")
-        finish(event)
+            return self.fail(event, name, label, FollowUpUnavailable(f"Task {task_id[:8]} {status}"),
+                             permanent=not _can_resend(task))
+        self.counts["SENT"] += 1
+        self.log(f"{label} → {name}: Task {task_id[:8]} 완료")
+        self.finish(event)
 
-    def deliver(event):
+    def send(self, event, name, label):
+        """전달 한 번. 끝났으면 True, 재시도·추적으로 넘겼으면 False."""
+        try:
+            note = run_follow_up(name, event, self.senders)
+        except KeyError as e:   # KeyError도 LookupError지만 '보낼 곳 없음'이 아니라 이벤트·코드의 결함이다
+            self.fail(event, name, label, e)
+            return False
+        except LookupError as e:
+            self.counts["UNDELIVERABLE"] += 1
+            self.log(f"{label} → {name}: 보낼 곳 없음({e})")
+            return True
+        except Exception as e:   # FollowUpUnavailable 포함. 한 건의 실패가 뒤의 건을 막지 않는다
+            self.fail(event, name, label, e)
+            return False
+        if isinstance(note, dict):
+            self.state.track(event, note, self.clock())
+            self.counts["WAITING"] += 1
+            self.log(f"{label} → {name}: Task {note['id'][:8]} 수락, 완료 대기")
+            return False
+        self.counts["SENT"] += 1
+        self.log(f"{label} → {name}: {note}")
+        return True
+
+    def deliver(self, event):
         eid = str(event["agent_proposal_id"])
         name = follow_up_for(event)
         label = f"제안 {eid} {event['agent_proposal_kind']} {event['agent_proposal_status']}"
-        tracked = state.retry.get(eid)
+        tracked = self.state.retry.get(eid)
         if tracked and "task_id" in tracked:
-            return poll_task(event, name, label, tracked)
+            return self.poll_task(event, name, label, tracked)
         if name is None:
-            counts["NOTHING"] += 1
-        else:
-            try:
-                note = run_follow_up(name, event, senders)
-            except KeyError as e:   # KeyError도 LookupError지만 '보낼 곳 없음'이 아니라 이벤트·코드의 결함이다
-                return fail(event, name, label, e)
-            except LookupError as e:
-                counts["UNDELIVERABLE"] += 1
-                log(f"{label} → {name}: 보낼 곳 없음({e})")
-            except Exception as e:   # FollowUpUnavailable 포함. 한 건의 실패가 뒤의 건을 막지 않는다
-                return fail(event, name, label, e)
-            else:
-                if isinstance(note, dict):
-                    state.track(event, note, clock())
-                    counts["WAITING"] += 1
-                    log(f"{label} → {name}: Task {note['id'][:8]} 수락, 완료 대기")
-                    return
-                counts["SENT"] += 1
-                log(f"{label} → {name}: {note}")
-        finish(event)
+            self.counts["NOTHING"] += 1
+        elif not self.send(event, name, label):
+            return
+        self.finish(event)
+
+
+def follow_once(api, state, senders=None, limit=100, log=None, now=None, max_attempts=MAX_ATTEMPTS):
+    """한 주기. {"SENT", "NOTHING", "UNDELIVERABLE", "WAITING", "DEAD"} 건수.
+    WAITING은 전달 재시도 또는 Task 완료 확인을 기다리는 건수, DEAD는 dead-letter로 옮긴 건수."""
+    cycle = _FollowCycle(
+        state,
+        senders or SENDERS,
+        log or (lambda text: obs.log(SERVICE, "follow_up", message=text)),
+        now or (lambda: datetime.now(timezone.utc)),
+        max_attempts,
+    )
 
     for eid in sorted(state.retry):   # 먼저 밀린 것. 기다림이 끝난 것만
         item = state.retry[eid]
-        if parse_time(item["next_at"]) <= clock():
-            deliver(item["event"])
+        if parse_time(item["next_at"]) <= cycle.clock():
+            cycle.deliver(item["event"])
 
     after = state.cursor - OVERLAP if state.cursor else None
     while True:
@@ -294,13 +318,13 @@ def follow_once(api, state, senders=None, limit=100, log=None, now=None, max_att
         for event in events:
             eid = str(event["agent_proposal_id"])
             if eid not in state.seen and eid not in state.retry:
-                deliver(event)
+                cycle.deliver(event)
         if len(events) < limit:
             break
         after = parse_time(events[-1]["agent_proposal_decided_at"])   # 한 쪽이 가득 차면 다음 쪽(겹치지 않게)
     state.prune()
     state.save()
-    return counts
+    return cycle.counts
 
 
 def main():
