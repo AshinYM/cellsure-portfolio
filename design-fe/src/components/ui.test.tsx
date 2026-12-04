@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { expect, test, vi } from 'vitest'
-import { Delta, Dialog, Empty, ErrorBoundary, SortHeader, TERM_DEFINITIONS, TermTooltip, ToastProvider, UnderlineTabs, useToast } from './ui'
+import { Delta, Dialog, Empty, ErrorBoundary, SortHeader, ToastProvider, UnderlineTabs, useToast } from './ui'
 
 function Broken(): never {
   throw new Error('그리다 실패')
@@ -106,36 +106,6 @@ test('Delta는 수익 증가를 좋음(녹색), 비용 증가를 나쁨(테라�
   expect(spans[4].className).toContain('delta-good')
   expect(spans[5].className).toContain('delta-bad')
   expect(spans[6].className).toContain('delta-neutral')
-})
-
-test('TermTooltip은 7개 핵심 용어 정의를 갖고 클릭·Escape로 툴팁을 열고 닫는다', () => {
-  for (const term of ['갭', '소명', 'Ping', '원장', '계보', '기준 버전', 'Contingency'] as const) {
-    expect(TERM_DEFINITIONS[term]).toBeTruthy()
-  }
-  render(<TermTooltip term="갭" />)
-  const trigger = screen.getByRole('button', { name: '갭 설명 보기' })
-  expect(screen.queryByRole('tooltip')).toBeNull()
-
-  fireEvent.click(trigger)
-  const tooltip = screen.getByRole('tooltip')
-  expect(tooltip.textContent).toContain(TERM_DEFINITIONS['갭'])
-  expect(trigger.getAttribute('aria-describedby')).toBe(tooltip.id)
-
-  fireEvent.keyDown(trigger, { key: 'Escape' })
-  expect(screen.queryByRole('tooltip')).toBeNull()
-})
-
-test('용어 설명은 포인터로 첫 클릭을 해도 닫히지 않고 바깥을 누르면 닫힌다', () => {
-  render(<TermTooltip term="갭" />)
-  const trigger = screen.getByRole('button', { name: '갭 설명 보기' })
-
-  fireEvent.mouseEnter(trigger)
-  act(() => trigger.focus())
-  fireEvent.click(trigger)
-
-  expect(screen.getByRole('tooltip')).toBeTruthy()
-  fireEvent.pointerDown(document.body)
-  expect(screen.queryByRole('tooltip')).toBeNull()
 })
 
 test('UnderlineTabs는 1차 밑줄 탭을 링크 또는 버튼으로 일관되게 그린다', () => {

@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import type { AggregateView } from '../api/endpoints'
 import { useSession } from '../app/session'
 import { TableCard } from '../components/cards'
-import { Status, TermTooltip } from '../components/ui'
+import { Status } from '../components/ui'
 import { isInQueue, isReasonPending, type Row } from '../domain/submissions'
 import { VALUE_TYPE } from '../domain/codes'
 import { decimalAmount, formatAmount, formatMonth, formatMonthLong, sumAmounts } from '../domain/format'
@@ -24,9 +24,9 @@ function CycleStatus({ row }: { row: Row }) {
 }
 
 const HOME_COLUMNS = [
-  { type: VALUE_TYPE.PLAN, label: '누적 계획', description: '1월부터 기준월까지의 계획 합계' },
-  { type: VALUE_TYPE.ACTUAL, label: '누적 실적', description: '1월부터 기준월까지 조회된 실적 합계' },
-  { type: VALUE_TYPE.ESTIMATE, label: '누적 승인 추정', description: '1월부터 기준월까지 승인본에 포함된 추정분 합계' },
+  { type: VALUE_TYPE.PLAN, label: '누적 계획' },
+  { type: VALUE_TYPE.ACTUAL, label: '누적 실적' },
+  { type: VALUE_TYPE.ESTIMATE, label: '누적 승인 추정' },
 ] as const
 
 export function OrganizationTotals({ aggregate, account, months, period, showCycleStatus, cycleRows }: {
@@ -62,7 +62,7 @@ export function OrganizationTotals({ aggregate, account, months, period, showCyc
       {aggregate.organization_values == null && <p className="hint muted">이 집계에는 조직별 금액이 제공되지 않습니다.</p>}
       {organizations.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label={`${caption} 표`}>
         <table className="data" aria-label={caption}>
-          <thead><tr><th scope="col">조직</th>{columns.map((column) => <th key={column.type} scope="col" className="num">{'description' in column ? <TermTooltip term={column.label} description={column.description} showLabel /> : column.label}</th>)}{showCycleStatus && <><th scope="col">최근 실적 월</th><th scope="col">회차 상태</th></>}</tr></thead>
+          <thead><tr><th scope="col">조직</th>{columns.map((column) => <th key={column.type} scope="col" className="num">{column.label}</th>)}{showCycleStatus && <><th scope="col">최근 실적 월</th><th scope="col">회차 상태</th></>}</tr></thead>
           <tbody>{organizations.map((id) => <tr key={id}>
             <th scope="row">{orgName(id)}</th>
             {columns.map(({ type }) => {
