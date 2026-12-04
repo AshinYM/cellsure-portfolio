@@ -612,6 +612,7 @@ test('현재 상태를 시나리오로 저장하고, 같은 이름은 거절한�
   fireEvent.change(dialog.getByRole('textbox', { name: '시나리오 이름' }), { target: { value: ' S3 지금 ' } })
   fireEvent.click(save)
   expect(await screen.findByRole('rowheader', { name: 'S3 지금' })).toBeTruthy()
+  expect(await screen.findByRole('table', { name: 'S3 지금 조직별 금액' })).toBeTruthy()
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'S3 지금 비교에 넣기' }).checked).toBe(true)
   expect(screen.queryByRole('dialog')).toBeNull()
 
