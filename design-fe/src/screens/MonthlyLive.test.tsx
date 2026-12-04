@@ -10,22 +10,33 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** 1~10월 별도 금액(천원). 영업이익 = 매출액 △ 영업비용. 10월은 월간 원인 응답의 영업이익과 같다. */
-function consolidated(skip?: string): ConsolidatedAggregate {
-  const months = Array.from({ length: 10 }, (_, index) => `2026-${String(index + 1).padStart(2, '0')}-01`)
-  const values = months.flatMap((period, index) => {
-    const plan = index === 9 ? 8550000 : 8000000 + index * 10000
-    const actual = 7900000 + index * 10000
-    // 10월은 진행 중이라 조직마다 승인본 시점이 달라 ACTUAL과 ESTIMATE가 갈라진다(캠퍼스 응답과 같은 모양).
+/** 승인 별도 집계의 10월 값은 미승인 갭을 반영한 월간 원인 값과 의도적으로 다르다. */
+function consolidated(skip: string[] = []): ConsolidatedAggregate {
+  const months = Array.from({ length: 10 }, (_, index) => String(index + 1).padStart(2, '0'))
+  const values = months.flatMap((month, index) => {
+    const prior = [['매출액', 'ACTUAL', 36000000], ['영업비용', 'ACTUAL', 28000000]] as const
     const rows: [string, string, number][] = index === 9
-      ? [['영업이익', 'PLAN', plan], ['영업이익', 'ACTUAL', 40600000], ['영업이익', 'ESTIMATE', -27650000]]
-      : [['매출액', 'PLAN', plan + 30000000], ['영업비용', 'PLAN', 30000000], ['영업이익', 'PLAN', plan],
-        ['매출액', 'ACTUAL', actual + 30000000], ['영업비용', 'ACTUAL', 30000000], ['영업이익', 'ACTUAL', actual]]
-    return rows.filter(([account, type]) => `${account}|${type}|${period}` !== skip).map(([account_key, value_type, amount]) => ({
-      period_month: period, account_key, value_type, separate_amount: String(amount), subsidiary_amount: null, consolidated_amount: String(amount),
-    }))
+      ? [['매출액', 'PLAN', 38550000], ['영업비용', 'PLAN', 30000000],
+        ['매출액', 'ACTUAL', 23000000], ['영업비용', 'ACTUAL', 17000000],
+        ['매출액', 'ESTIMATE', 20000000], ['영업비용', 'ESTIMATE', 14000000]]
+      : [['매출액', 'PLAN', 38000000 + index * 10000], ['영업비용', 'PLAN', 30000000],
+        ['매출액', 'ACTUAL', 37900000 + index * 10000], ['영업비용', 'ACTUAL', 30000000],
+        ['매출액', 'ESTIMATE', 9000000]]
+    const monthlyValues = (year: number, amounts: readonly (readonly [string, string, number])[]) => {
+      const period = `${year}-${month}-01`
+      return amounts.filter(([account, type]) => !skip.includes(`${account}|${type}|${period}`)).map(([account_key, value_type, amount]) => ({
+        period_month: period, account_key, value_type, separate_amount: String(amount),
+        subsidiary_amount: '900000', consolidated_amount: String(amount + 900000),
+      }))
+    }
+    return [...monthlyValues(2025, prior), ...monthlyValues(2026, rows)]
   })
-  return { used_versions: [], values, intercompany_elimination_applied: null }
+  return { used_versions: [], values, intercompany_elimination_applied: false }
+}
+
+const rowValues = (container: HTMLElement, label: string) => {
+  const row = within(container).getByRole('rowheader', { name: label }).closest('tr')!
+  return within(row).getAllByRole('cell').map(cell => cell.textContent)
 }
 
 function showLive(totals = consolidated()) {
@@ -35,7 +46,7 @@ function showLive(totals = consolidated()) {
   return read
 }
 
-test('월간 리포트는 현재 회차의 월간 원인을 불러 영업이익 요약을 원장 데이터로 보여 준다', async () => {
+test('월간 요약은 승인 집계의 헤드라인과 세 지표의 당월·누계를 표시한다', async () => {
   const read = showLive()
   const summary = within(await screen.findByRole('region', { name: '월간 요약' }))
   expect(read).toHaveBeenCalledWith('cycle-2026-11')
@@ -43,14 +54,44 @@ test('월간 리포트는 현재 회차의 월간 원인을 불러 영업이익 
   expect(screen.getByText('원장 데이터')).toBeTruthy()
   expect(screen.queryByText('합성 데이터')).toBeNull()
   expect(screen.queryByRole('combobox', { name: '조직' })).toBeNull()
-  const metrics = within(summary.getByLabelText('영업이익 계획 대비 실적'))
-  expect(metrics.getByText('8,550,000')).toBeTruthy()
-  expect(metrics.getByText('6,550,000')).toBeTruthy()
-  expect(metrics.getByText('△2,000,000')).toBeTruthy()
+  expect(summary.getByRole('heading', { name: '10월 영업이익 12,000,000, 계획 대비 140.4% 달성' })).toBeTruthy()
+  expect(summary.getByText(/승인 집계 기준/)).toBeTruthy()
+  const table = summary.getByRole('table', { name: '지표별 계획 대비 실적' })
+  expect(rowValues(table, '매출')).toEqual(['38,550,000', '43,000,000', '+4,450,000', '111.5%'])
+  expect(rowValues(table, '영업비용')).toEqual(['30,000,000', '31,000,000', '+1,000,000', '103.3%'])
+  expect(rowValues(table, '영업이익')).toEqual(['8,550,000', '12,000,000', '+3,450,000', '140.4%'])
+  expect(summary.getByText(/영업비용의 집행률/)).toBeTruthy()
+  fireEvent.click(summary.getByRole('button', { name: '누계' }))
+  expect(rowValues(table, '매출')).toEqual(['380,910,000', '384,460,000', '+3,550,000', '100.9%'])
+  expect(rowValues(table, '영업비용')).toEqual(['300,000,000', '301,000,000', '+1,000,000', '100.3%'])
+  expect(rowValues(table, '영업이익')).toEqual(['80,910,000', '83,460,000', '+2,550,000', '103.2%'])
   const overview = within(screen.getByRole('region', { name: '조직별 영업이익 영향' }))
   expect(overview.getAllByRole('listitem').map(row => row.textContent)).toEqual([
     '마케팅본부△6,400,000', '기업사업부+3,400,000', '이동통신사업부+1,000,000',
   ])
+})
+
+test('회색 요약은 매출과 비용의 연결별 영업이익 영향을 따로 합산해 각각 최대 원인을 고른다', async () => {
+  showLive()
+  const notes = await screen.findByLabelText('월간 원인 요약')
+  expect(notes.textContent).toContain('매출단말 경쟁 판촉 · 영업이익 영향 +2,800,000')
+  expect(notes.textContent).toContain('영업비용단말 경쟁 판촉 · 영업이익 영향 △5,400,000')
+})
+
+test('전년 당월과 누계 및 올해 직전 두 완결 분기를 승인 실적으로 비교한다', async () => {
+  showLive()
+  const yoy = await screen.findByRole('region', { name: '전년 동기 대비' })
+  expect(rowValues(yoy, '영업이익')).toEqual(['+50.0%', '+4.3%'])
+  const quarter = screen.getByRole('region', { name: '직전 분기 대비' })
+  expect(within(quarter).getByRole('columnheader', { name: '3분기' })).toBeTruthy()
+  expect(within(quarter).getByRole('columnheader', { name: '2분기 대비' })).toBeTruthy()
+  expect(rowValues(quarter, '영업이익')).toEqual(['23,910,000', '+0.4%'])
+})
+
+test('전년 동기의 승인 실적이 빠지면 전년 비교 박스만 숨긴다', async () => {
+  showLive(consolidated(['영업비용|ACTUAL|2025-01-01']))
+  expect(await screen.findByRole('region', { name: '직전 분기 대비' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: '전년 동기 대비' })).toBeNull()
 })
 
 test('공통 원인만 고르면 여러 조직에 걸친 원인과 연결된 조직·계정을 보여 준다', async () => {
@@ -81,7 +122,9 @@ test('소명이 없는 칸과 분석에 쓴 칸 수를 함께 보여 준다', as
   expect(missing.getAllByRole('listitem').map(row => row.textContent)).toEqual([
     '이동통신사업부 · 음성기본료+10,000', '기업사업부 · 폰빌/인증△10,000',
   ])
-  expect(screen.getByText('승인 칸 32 · 덮어쓴 칸 4 기준')).toBeTruthy()
+  const overview = within(screen.getByRole('region', { name: '조직별 영업이익 영향' }))
+  expect(overview.getByText(/승인 칸 32 · 덮어쓴 칸 4 기준/)).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: '월간 요약' })).queryByText(/덮어쓴 칸/)).toBeNull()
 })
 
 test('합성 예시 보기를 누르면 기존 합성 리포트로 바꾸고 다시 원장 데이터로 돌아온다', async () => {
@@ -99,26 +142,49 @@ test('월간 원인을 불러오지 못하면 오류를 알리고 합성 예시�
   vi.spyOn(api, 'consolidated').mockResolvedValue(consolidated())
   renderApp('/insights')
   expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(await screen.findByRole('region', { name: '월간 요약' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '합성 예시 보기' })).toBeTruthy()
 })
 
-test('월별 영업이익 추이는 마감된 달은 승인 집계, 분석 월은 월간 원인 영업이익으로 그려 요약과 같다', async () => {
+test('세 추이 탭은 승인 집계로 전환하고 분석월에만 실적과 추정을 합한다', async () => {
   showLive()
   expect(await screen.findByRole('heading', { name: '월별 영업이익 추이' })).toBeTruthy()
   const detail = within(screen.getByRole('region', { name: '선택한 월 상세' }))
   expect(detail.getByRole('heading', { name: '2026년 10월' })).toBeTruthy()
   expect(detail.getByText('8,550,000')).toBeTruthy()
-  expect(detail.getByText('6,550,000')).toBeTruthy()
-  expect(screen.queryByText('40,600,000')).toBeNull()
-  expect(screen.getByRole('group', { name: '지표' }).querySelectorAll('button:not([disabled])')).toHaveLength(1)
+  expect(detail.getByText('12,000,000')).toBeTruthy()
+  expect(detail.queryByText('6,550,000')).toBeNull()
+  const buttons = within(screen.getByRole('group', { name: '지표' }))
+  expect(buttons.getAllByRole('button').every(button => !(button as HTMLButtonElement).disabled && !button.title)).toBe(true)
+  fireEvent.click(buttons.getByRole('button', { name: '매출' }))
+  expect(detail.getByText('43,000,000')).toBeTruthy()
+  fireEvent.click(buttons.getByRole('button', { name: '영업비용' }))
+  expect(detail.getByText('31,000,000')).toBeTruthy()
+  fireEvent.click(buttons.getByRole('button', { name: '영업이익' }))
   fireEvent.click(screen.getByRole('button', { name: '2026년 1월 보기' }))
   expect(detail.getByText('8,000,000')).toBeTruthy()
   expect(detail.getByText('7,900,000')).toBeTruthy()
   expect(screen.queryByRole('button', { name: '2026년 11월 보기' })).toBeNull()
 })
 
-test('집계 값이 빠진 달이 있으면 예시값으로 채우지 않고 추이를 그리지 않는다', async () => {
-  showLive(consolidated('영업이익|ACTUAL|2026-03-01'))
-  expect(await screen.findByText('승인된 집계 값이 모자라 추이를 그리지 않았습니다.')).toBeTruthy()
-  expect(screen.queryByRole('group', { name: '월별 계획과 실적 추이' })).toBeNull()
+test('당월 추정이 한쪽에만 있어도 월 전체 매출과 비용의 차이로 영업이익을 계산한다', async () => {
+  showLive(consolidated(['영업비용|ESTIMATE|2026-10-01']))
+  const summary = within(await screen.findByRole('region', { name: '월간 요약' }))
+  expect(rowValues(summary.getByRole('table', { name: '지표별 계획 대비 실적' }), '영업이익')[1]).toBe('26,000,000')
+  const detail = within(screen.getByRole('region', { name: '선택한 월 상세' }))
+  expect(detail.getByText('26,000,000')).toBeTruthy()
+})
+
+test('한 지표의 월 전체 실적이 빠지면 나머지 월을 표시하고 해당 월과 누계는 미집계로 남긴다', async () => {
+  showLive(consolidated(['영업비용|ACTUAL|2026-03-01']))
+  expect(await screen.findByRole('heading', { name: '월별 영업이익 추이' })).toBeTruthy()
+  const plot = screen.getByRole('group', { name: '월별 계획과 실적 추이' })
+  expect(plot.querySelectorAll('.monthly-actual-line')).toHaveLength(2)
+  expect(plot.querySelectorAll('.monthly-actual-point')).toHaveLength(9)
+  fireEvent.click(within(plot).getByRole('button', { name: '2026년 3월 보기' }))
+  const detail = within(screen.getByRole('region', { name: '선택한 월 상세' }))
+  expect(detail.getAllByText('—')).toHaveLength(4)
+  const summary = within(screen.getByRole('region', { name: '월간 요약' }))
+  fireEvent.click(summary.getByRole('button', { name: '누계' }))
+  expect(rowValues(summary.getByRole('table', { name: '지표별 계획 대비 실적' }), '영업이익')[1]).toBe('—')
 })

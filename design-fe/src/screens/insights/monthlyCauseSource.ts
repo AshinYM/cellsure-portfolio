@@ -1,8 +1,10 @@
 // 월간 원인 응답(API-GP-09, 천원)을 원인 경로 화면이 읽는 모양으로 바꾼다. 화면 계산 함수는 백만원을 받아 천원으로 표시한다.
-import type { MonthlyCause, MonthlyCauseCell, MonthlyCausesData } from '../../api/monthlyCauses'
+import type { MonthlyCause, MonthlyCauseCell, MonthlyCausesData, SheetType } from '../../api/monthlyCauses'
 import type { ConsolidatedAggregate } from '../../api/schema'
+import { PL_ACCOUNT } from '../../domain/annualPl'
+import { amountDifference, decimalAmount, sumAmounts } from '../../domain/format'
 import type { Cause, Link } from './monthlyData'
-import type { CauseRow, CauseSource } from './monthlyModel'
+import { signed, tone, type CauseRow, type CauseSource, type Segment } from './monthlyModel'
 import type { CauseFilter } from './Causes'
 import type { TrendSource } from './MonthlyTrend'
 
@@ -10,7 +12,6 @@ import type { TrendSource } from './MonthlyTrend'
 export const fromThousand = (value: number) => value / 1000
 
 export const DEFERRED = '시점차_이연'
-const PROFIT = '영업이익'
 const COMMON = 'ENTERPRISE_COMMON'
 
 export const cellLabel = (cell: MonthlyCauseCell) => `${cell.org_name} · ${cell.account_name ?? cell.account_code}`
@@ -68,26 +69,54 @@ export function coverageText({ input_coverage: coverage }: MonthlyCausesData) {
   return `${parts.join(' · ')} 기준`
 }
 
+export function causeSummaryLines(data: MonthlyCausesData): { label: string; text: Segment[] }[] {
+  const types: [SheetType, string][] = [['REVENUE', '매출'], ['OPEX', '영업비용']]
+  return types.flatMap(([type, label]) => {
+    const [first] = byImpact(data.causes.flatMap(cause => {
+      const matching = cause.links.filter(link => link.sheet_type === type)
+      return matching.length ? [{ cause, profit_impact: matching.reduce((sum, link) => sum + link.profit_impact, 0) }] : []
+    }))
+    return first ? [{
+      label,
+      text: [first.cause.name, ' · 영업이익 영향 ', { text: signed(fromThousand(first.profit_impact)), tone: tone(first.profit_impact < 0) },
+        ...(first.cause.summary && first.cause.summary !== first.cause.name ? [` · ${first.cause.summary}`] : [])],
+    }] : []
+  })
+}
+
 /** '2026-10' → '2026년 10월' */
 export function monthTitle(yearMonth: string) {
   const [year, month] = yearMonth.split('-')
   return `${year}년 ${Number(month)}월`
 }
 
-/**
- * 월별 영업이익 추이. 마감된 달(1월~분석 월 직전)은 연결 집계 별도 금액의 PLAN/ACTUAL,
- * 분석 월은 월간 원인의 operating_profit(base/curr)이다. 진행 중인 달은 조직마다 승인본 시점이 달라
- * 집계의 ACTUAL·ESTIMATE가 갈라지므로 섞지 않는다. 한 달이라도 비면 그리지 않는다.
- */
-export function trendSource(aggregate: ConsolidatedAggregate, data: MonthlyCausesData): TrendSource {
-  const [year, month] = data.year_month.split('-').map(Number)
-  const closed = Array.from({ length: month - 1 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)
-  const amount = (type: string, period: string) => {
-    const found = aggregate.values.find(value => value.account_key === PROFIT && value.value_type === type && value.period_month.slice(0, 7) === period)
-    return found?.separate_amount == null ? undefined : fromThousand(Number(found.separate_amount))
+/** 승인 집계의 별도 금액만 읽는다. ACTUAL·ESTIMATE가 갈리는 분석월에는 양쪽 버킷을 합산한 뒤 영업이익을 계산한다. */
+export function trendSource(aggregate: ConsolidatedAggregate, yearMonth: string): TrendSource {
+  const [year, month] = yearMonth.slice(0, 7).split('-').map(Number)
+  const periods = Array.from({ length: month }, (_, index) => String(index + 1).padStart(2, '0'))
+  const key = (account: string | null, type: string | null, period: string) => `${account}|${type}|${period.slice(0, 7)}`
+  const values = new Map(aggregate.values.map(row => {
+    const amount = decimalAmount(row.separate_amount)
+    return [key(row.account_key, row.value_type, row.period_month), amount === null ? null : sumAmounts([amount])] as const
+  }))
+  const seriesFor = (account: string) => {
+    const amount = (type: string, period: string) => values.get(key(account, type, period)) ?? null
+    return {
+      plans: periods.map(m => amount('PLAN', `${year}-${m}`)),
+      actuals: periods.map((m, index) => {
+        const period = `${year}-${m}`
+        const actual = amount('ACTUAL', period)
+        if (index + 1 !== month) return actual
+        const parts = [actual, amount('ESTIMATE', period)].filter(value => value !== null)
+        return parts.length ? sumAmounts(parts) : null
+      }),
+      priors: periods.map(m => amount('ACTUAL', `${year - 1}-${m}`)),
+    }
   }
-  const plans = [...closed.map(period => amount('PLAN', period)), fromThousand(data.operating_profit.base_amount)]
-  const actuals = [...closed.map(period => amount('ACTUAL', period)), fromThousand(data.operating_profit.curr_amount)]
-  const complete = [...plans, ...actuals].every(value => value !== undefined && !Number.isNaN(value))
-  return { year, last: month - 1, series: complete ? { op: { plans: plans as number[], actuals: actuals as number[], priors: [] } } : {} }
+  const rev = seriesFor(PL_ACCOUNT.REVENUE)
+  const cost = seriesFor(PL_ACCOUNT.COST)
+  const subtract = (revenue: (string | null)[], expense: (string | null)[]) =>
+    revenue.map((value, index) => amountDifference(value, expense[index]))
+  const op = { plans: subtract(rev.plans, cost.plans), actuals: subtract(rev.actuals, cost.actuals), priors: subtract(rev.priors, cost.priors) }
+  return { year, last: month - 1, series: { rev, cost, op } }
 }

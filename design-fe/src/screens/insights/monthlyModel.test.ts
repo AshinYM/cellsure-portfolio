@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { CURRENT, rows } from './monthlyData'
 import {
-  causeTotals, kindsIn, missCount, plainText, priorQuarter, profitDrivers, scopes, series, signed, stats, summaryLines,
+  ALL, causeTotals, kindsIn, missCount, plainText, priorQuarter, profitDrivers, reportMetrics, sampleReportSeries, scopes, series, signed, stats, summaryLines,
 } from './monthlyModel'
 
 describe('전사 월간 리포트 계산', () => {
@@ -29,15 +29,15 @@ describe('전사 월간 리포트 계산', () => {
   })
 
   test('10월은 분기 첫 달이라 3분기 실적과 2분기 대비 증감을 낸다', () => {
-    const quarter = priorQuarter('전사')
-    expect(quarter?.map(({ actual }) => actual)).toEqual([143878, 119344, 24534])
-    expect(quarter?.map(({ change }) => change.toFixed(1))).toEqual(['0.4', '1.3', '-3.5'])
+    const quarter = priorQuarter(ALL, CURRENT, reportMetrics.map(metric => ({ metric, series: sampleReportSeries(ALL, metric) })))
+    expect(quarter?.rows.map(({ actual }) => actual)).toEqual(['143878000', '119344000', '24534000'])
+    expect(quarter?.rows.map(({ change }) => change?.toFixed(1))).toEqual(['0.4', '1.3', '-3.5'])
   })
 
   test('비용만 있는 조직은 영업비용만 다루고 직전 분기 대비는 내지 않는다', () => {
     expect(scopes).toEqual(['전사', 'A', 'B', 'C', 'D', 'E'])
     expect(kindsIn('C')).toEqual(['cost'])
-    expect(priorQuarter('C')).toBeNull()
+    expect(priorQuarter('C', CURRENT, [{ metric: 'cost', series: sampleReportSeries('C', 'cost') }])).toBeNull()
   })
 
   test('요약 설명은 매출 1줄·영업비용 1줄로 가장 큰 차이 계정과 원인을 쓴다', () => {
