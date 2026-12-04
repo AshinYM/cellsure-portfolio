@@ -69,7 +69,8 @@ function ReviewTable({ rows, selectedId, onPick }: {
         <tbody>
           {rows.map(({ item, amounts, departures }) => (
             <tr key={item.id} data-selected={item.id === selectedId}>
-              <td>{item.org}</td>
+              <td><button type="button" className="annual-account" aria-label={`${item.org} 조직 · ${item.account}`} aria-pressed={item.id === selectedId}
+                aria-controls="annual-comparison annual-checks" onClick={() => onPick(item.id)}>{item.org}</button></td>
               <th scope="row"><button type="button" className="annual-account" aria-label={`${item.org} · ${item.account}`} aria-pressed={item.id === selectedId}
                 aria-controls="annual-comparison annual-checks" onClick={() => onPick(item.id)}>{item.account}</button></th>
               <td className="num">

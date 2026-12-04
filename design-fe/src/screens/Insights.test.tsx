@@ -247,6 +247,19 @@ test('차년도 합성 예시는 검토 목록에서 계정을 선택하면 비�
   expect(await screen.findByRole('combobox', { name: '리포트 종류' })).toHaveProperty('value', 'ANNUAL')
 })
 
+test('차년도 검토 목록은 조직 이름을 눌러도 같은 줄을 선택한다', async () => {
+  renderApp('/insights?view=annual')
+  await showAnnualDemo()
+  const list = within(screen.getByRole('table', { name: '차년도 계획 검토 목록' }))
+  const org = list.getByRole('button', { name: '생산1본부 조직 · 수선유지비' })
+  expect(org.getAttribute('aria-pressed')).toBe('false')
+
+  fireEvent.click(org)
+  expect(list.getByRole('button', { name: '생산1본부 조직 · 수선유지비' }).getAttribute('aria-pressed')).toBe('true')
+  expect(list.getByRole('button', { name: '생산1본부 · 수선유지비' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('region', { name: '생산1본부 · 수선유지비' })).toBeTruthy()
+})
+
 test('연간 원장 조회가 기본이고 반복 원인·제안·근거와 기준선 밖 제출 계획을 표시한다', async () => {
   const months = (year: number) => Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)
   const result: AnnualInsightsData = {
