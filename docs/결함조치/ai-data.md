@@ -575,3 +575,23 @@
 - 해결방법 제안: ① 시연 소명 문장을 사건이 직접 원인이 되도록 고침 ② 월간 입구 프롬프트에 상위 사건 지시 추가 ③ 해시태그로 묶음. ③은 이연처럼 성격 태그만 같은 다른 사건(`#집행이연` 3건)을 한데 묶어 버려 뺐다. 소명 원문의 표현 차이를 살리려고 ②를 택했다
 - 실제 해결방법: 월간 입구에서만 쓰는 프롬프트 끝에 "여러 계정·부서에 걸친 상위 사업 사건이 명시돼 있으면 `normalized_cause`·`short_title`을 그 사건으로 시작하고, 해시태그는 원인 근거로 쓰지 않는다"를 호출 때 붙인다(`_titled_prompt`). P1 사전등록 프롬프트(`TAGGING_SYSTEM_PROMPT`)와 모델 비교 해시 대상 상수(`TITLED_TAGGING_SYSTEM_PROMPT`)는 그대로다. 환경변수 `CELLSURE_MONTHLY_CAUSE_EVENT_HINT=off`면 원래 프롬프트로 돌아간다(재빌드 없이 재시작만). 모델 비교 평가(`eval_model_compare.run_model`)는 기록하는 `prompt_sha256`과 같은 프롬프트를 쓰도록 `event_hint=False`로 지시를 끈다(담당 A 리뷰 반영)
 - 검증 결과: 지시 부착·`off` 해제·P1 경로 미포함 시험 2건, 모델 비교 평가가 기록 해시의 프롬프트를 쓰는 시험 1건(수정 전 실패 확인) 추가. 분석 `tests` 1,863 passed, 3 failed(`test_annual_insights` 2건 `starlette` 미설치, `test_eval_model_compare` 1건 확인 세트 1회 실행 고정, 모두 무관). 실제 LLM 군집 결과는 아직 확인하지 않았다(시연 데이터로 3~5회 실행 확인 필요)
+
+## 2026-12-04 · AI/Data3 · 수치 확정 전 소명 검색 호출이 막힌 이유를 모델이 몰라 최대 단계를 소진함
+- 관련 ID: CELL-191, PR #840, 12/4 소명 검색 RAG 끝단 확인(BE2·AX 관찰 3-2)
+- 발생 현상: "소명을 찾아줘"처럼 수치 없이 소명만 찾는 질문에서 모델이 처음부터 Tier-2 `search_explanations_and_issues`를 불렀다. 오케스트레이터는 수치 확정 전이라 실행하지 않고 [TRACE]에 `DEFERRED_DEPENDENCY` 상태만 남겼다. 모델은 막힌 이유를 몰라 같은 호출을 반복했고, 6단계 뒤 "최대 탐색 단계를 초과하여 답변을 확정할 수 없습니다"로 끝났다
+- 대상: `ai-data/analysis/qna/orchestrator.py`(`_handle_tool_call`, 새 `_record_deferred_call`)
+- 목적: Tier-1으로 수치를 먼저 확정한 뒤에만 Tier-2를 실행하는 순서를 지키면서, 막힌 호출 뒤에 모델이 다음에 할 일을 알게 한다
+- 원래 의도한 결과: 막힌 Tier-2 다음 턴에 모델이 Tier-1(조직·연월)을 먼저 조회하고, Tier-1이 수치 없음으로 끝났으면 같은 조회를 반복하지 않고 조건을 바꾸거나 CLARIFY로 되묻는다
+- 해결방법 제안: ① 막힌 호출 기록에 안내 문구를 붙인다(중복 호출 기록 `_record_duplicate_call`과 같은 방식) ② 오케스트레이터가 Tier-1을 대신 부른다(QNA-28 A안). ①은 정적 접두사(지침·도구 스키마)를 바꾸지 않아 Prompt Cache에 영향이 없고 변경이 작으므로 ①을 먼저 택하고, live에서도 반복되면 ②로 간다
+- 실제 해결방법: 막힌 Tier-2 기록에 `message`를 붙였다. 기본 안내는 "먼저 Tier-1 도구(`TIER_1_TOOLS` 목록)로 조직·연월 수치를 조회한 뒤 다시 호출(계정은 선택)"이다. Tier-1이 이미 수치 없음으로 끝났으면(`saw_no_data`) "Tier-1 먼저"를 다시 안내하지 않고 "조건을 바꿔 다시 조회하거나 CLARIFY 반환"을 안내한다(이전 평가 기록 QNA-10·15에서 실패한 Tier-1을 반복한 순서). `tool_outcomes` 형식과 `eval_qna_scorer.py`가 읽는 `status`·`tool` 키는 그대로다
+- 검증 결과: 시험 2건(기존 DEFERRED 시험에 안내 문구·Tier-1 도구 이름·`tool_outcomes` 형식 단언 추가, 새 시험 `test_deferred_after_tier1_no_data_does_not_ask_tier1_again`)을 수정 전 코드에서 실패 확인 후 통과. 최신 `ai-analysis`(#839 포함)에 합친 상태에서 분석 `tests` 1,878 passed, 2 failed(`test_annual_insights` 2건, 로컬 분석 가상환경에 a2a 의존성 `starlette` 미설치, 이번 변경과 무관). 실제 LLM은 호출하지 않았다. 안내 문구만으로 모델이 Tier-1부터 부르는지는 QnA live 실행에서 확인이 필요하다
+
+## 2026-12-04 · AI/Data3 · Tier-1 사실이 모두 걸러지면 막힌 소명 검색이 "Tier-1 먼저"를 안내해 최대 단계를 소진함
+- 관련 ID: CELL-191, PR #840 담당 A 리뷰
+- 발생 현상: Tier-1이 OK로 사실을 돌려줬지만 권한·미승인(`_is_permitted`)이나 Half-ULP 검사로 모두 빠지면 `added_facts == 0`인데 `result.facts`는 비어 있지 않아 `numeric_locked`도 `saw_no_data`도 켜지지 않았다. 이어서 막힌 Tier-2에 "먼저 Tier-1 도구로 조회" 안내가 나가고, 모델이 같은 Tier-1을 다시 부르면 중복 호출로 막혀 최대 단계까지 갔다(미승인 버전만 있는 조직·연월에서 생길 수 있음)
+- 대상: `ai-data/analysis/qna/orchestrator.py`(`_merge_tool_output`)
+- 목적: 쓸 수 있는 수치가 하나도 없는 Tier-1 결과를 수치 없음으로 보고, 막힌 Tier-2에 조건 변경·CLARIFY를 안내한다
+- 원래 의도한 결과: 사실이 모두 걸러진 Tier-1 뒤 막힌 Tier-2에는 "조건을 바꿔 다시 조회하거나 CLARIFY 반환" 안내가 나가고, 최대 단계에 닿으면 "최대 탐색 단계 초과" 대신 NO_DATA_FOUND로 거절한다
+- 해결방법 제안: Tier-1 결과에서 `numeric_locked`를 켜지 않은 경우(`added_facts == 0`)는 모두 `saw_no_data`로 본다. 이미 원장에 있던 사실이라 0건인 경우는 그 전에 `numeric_locked`가 켜져 있어 영향이 없다(담당 A 제안)
+- 실제 해결방법: 제안대로 `elif not result.facts:`를 `else:`로 바꿨다. 권한 밖 데이터가 있다는 사실은 안내·거절 문구에 드러나지 않는다
+- 검증 결과: 새 시험을 수치 없음·사실 전부 걸러짐 두 경우로 나누고, 막힌 Tier-2 핸들러가 실행되지 않았는지(호출 0회) 단언을 추가했다. 사실 전부 걸러짐 경우는 수정 전 코드에서 실패 확인 후 통과. 최신 `ai-analysis`에 합친 상태에서 분석 `tests` 1,879 passed, 2 failed(`test_annual_insights` 2건, `starlette` 미설치, 무관). 실제 LLM은 호출하지 않았다
