@@ -11,13 +11,13 @@ afterEach(() => {
 })
 
 /** 승인 별도 집계의 10월 값은 미승인 갭을 반영한 월간 원인 값과 의도적으로 다르다. */
-function consolidated(skip: string[] = []): ConsolidatedAggregate {
+function consolidated(skip: string[] = [], octoberCostActual = 17000000): ConsolidatedAggregate {
   const months = Array.from({ length: 10 }, (_, index) => String(index + 1).padStart(2, '0'))
   const values = months.flatMap((month, index) => {
     const prior = [['매출액', 'ACTUAL', 36000000], ['영업비용', 'ACTUAL', 28000000]] as const
     const rows: [string, string, number][] = index === 9
       ? [['매출액', 'PLAN', 38550000], ['영업비용', 'PLAN', 30000000],
-        ['매출액', 'ACTUAL', 23000000], ['영업비용', 'ACTUAL', 17000000],
+        ['매출액', 'ACTUAL', 23000000], ['영업비용', 'ACTUAL', octoberCostActual],
         ['매출액', 'ESTIMATE', 20000000], ['영업비용', 'ESTIMATE', 14000000]]
       : [['매출액', 'PLAN', 38000000 + index * 10000], ['영업비용', 'PLAN', 30000000],
         ['매출액', 'ACTUAL', 37900000 + index * 10000], ['영업비용', 'ACTUAL', 30000000],
@@ -38,6 +38,9 @@ const rowValues = (container: HTMLElement, label: string) => {
   const row = within(container).getByRole('rowheader', { name: label }).closest('tr')!
   return within(row).getAllByRole('cell').map(cell => cell.textContent)
 }
+
+const cellOf = (container: HTMLElement, label: string, column: number) =>
+  within(within(container).getByRole('rowheader', { name: label }).closest('tr')!).getAllByRole('cell')[column]
 
 function showLive(totals = consolidated()) {
   const read = vi.spyOn(api, 'monthlyCauses').mockResolvedValue(monthlyCausesOctober)
@@ -167,6 +170,18 @@ test('세 추이 탭은 승인 집계로 전환하고 분석월에만 실적과 
   expect(detail.getByText('8,000,000')).toBeTruthy()
   expect(detail.getByText('7,900,000')).toBeTruthy()
   expect(screen.queryByRole('button', { name: '2026년 11월 보기' })).toBeNull()
+})
+
+test('월간 요약의 계획 대비 증감은 좋고 나쁨이 아니라 부호로 색을 정한다', async () => {
+  showLive()
+  const positive = within(await screen.findByRole('region', { name: '월간 요약' })).getByRole('table', { name: '지표별 계획 대비 실적' })
+  expect(cellOf(positive, '영업비용', 2).className).toBe('gain')
+  expect(cellOf(positive, '영업비용', 3).className).toContain('loss')
+  cleanup()
+  showLive(consolidated([], 9000000))
+  const negative = within(await screen.findByRole('region', { name: '월간 요약' })).getByRole('table', { name: '지표별 계획 대비 실적' })
+  expect(cellOf(negative, '영업비용', 2).textContent).toBe('△7,000,000')
+  expect(cellOf(negative, '영업비용', 2).className).toBe('loss')
 })
 
 test('당월 추정이 한쪽에만 있어도 월 전체 매출과 비용의 차이로 영업이익을 계산한다', async () => {
