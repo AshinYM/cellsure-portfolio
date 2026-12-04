@@ -1,14 +1,11 @@
-/* 업로드: 입력 62 · 유의사항 38 */
-.upload-layout { display: grid; grid-template-columns: minmax(0, 62fr) minmax(280px, 38fr); gap: var(--spacing-5); align-items: start; }
-.upload-guide { display: grid; gap: var(--spacing-3); }
-.upload-guide h2 { margin: 0; font-size: var(--cellsure-font-size-lg); }
-.upload-precautions { display: grid; gap: var(--spacing-3); margin: 0; padding: 0; list-style: none; }
-.upload-precautions li { display: grid; gap: var(--spacing-0-5); padding-top: 10px; border-top: var(--border-width) solid var(--color-border); font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); }
-.upload-precautions li:first-child { padding-top: 0; border-top: 0; }
+/* 업로드: 양식 하나만 화면 폭으로(12/4 FE 정리). 올리기 전 확인 세 줄은 업로드 단추 위에 가로로 둔다 */
+.upload-layout { display: grid; gap: var(--spacing-5); }
+.upload-precautions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-3); margin: 0; padding: 0; list-style: none; }
+.upload-precautions li { display: grid; gap: var(--spacing-0-5); font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); }
 .upload-precautions li b { font-size: var(--cellsure-font-size-base); font-weight: var(--cellsure-font-weight-emphasis); color: var(--color-text-primary); }
 .upload-precautions li span { line-height: 1.5; text-wrap: pretty; }
 @media (max-width: 960px) {
-  .upload-layout { grid-template-columns: 1fr; }
+  .upload-precautions { grid-template-columns: 1fr; }
 }
 @media (max-width: 660px) {
   .upload-layout .choice label { min-height: var(--size-element-lg); padding: var(--spacing-1-5) var(--spacing-1); }

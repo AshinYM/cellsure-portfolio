@@ -22,7 +22,6 @@ import { pendingBaselines } from './pendingBaselines'
 import { loadSubmissionRows } from './submissionRows'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
-const PLAN_GAP_LIMIT = 5
 const MONTH_IN_KOREA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' })
 const currentMonth = () => `${MONTH_IN_KOREA.format(new Date())}-01`
 const isApproved = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED
@@ -57,9 +56,8 @@ function AmountMonth({ months, month, onChange }: { months: string[]; month: str
 function TopGaps({ gaps, submissions, month, back, organizationId }: { gaps: Gap[]; submissions: Submission[]; month: string; back: Back; organizationId: string }) {
   const { orgName } = useSession()
   const analysis = `/gap-analysis?kind=${GAP_KIND.PLAN}&month=${formatMonth(month)}${organizationId ? `&org=${encodeURIComponent(organizationId)}` : ''}`
-  const topGaps = gaps.slice(0, PLAN_GAP_LIMIT)
-  const magnitudes = topGaps.map((gap) => gap.plan?.delta == null ? NaN : Math.abs(Number(gap.plan.delta)))
-  const sameUnit = new Set(topGaps.map((gap) => gap.unit)).size === 1
+  const magnitudes = gaps.map((gap) => gap.plan?.delta == null ? NaN : Math.abs(Number(gap.plan.delta)))
+  const sameUnit = new Set(gaps.map((gap) => gap.unit)).size === 1
   const largest = sameUnit ? Math.max(0, ...magnitudes.filter(Number.isFinite)) : 0
   return (
     <section className="home-section" aria-labelledby="home-variance">
@@ -71,7 +69,7 @@ function TopGaps({ gaps, submissions, month, back, organizationId }: { gaps: Gap
         <div className="table-wrap amount-table variance-table" tabIndex={0} role="region" aria-label="계획과 제출값 비교">
           <table className="data" aria-labelledby="home-variance">
             <thead><tr><th scope="col">계정 · 원본</th><th scope="col" className="num">계획</th><th scope="col" className="num">제출</th><th scope="col" className="num">차이</th></tr></thead>
-            <tbody>{topGaps.map((gap, index) => (
+            <tbody>{gaps.map((gap, index) => (
               <tr key={gap.id} data-largest={index === 0 || undefined}>
                 <th scope="row"><Link to={reviewPath(gap, submissions) ?? `${analysis}&gap=${encodeURIComponent(gap.id)}`} state={{ back }}>{gap.account}<small>{orgName(gap.organizationId)} · {formatMonth(gap.periodStart)} · {gap.address}</small></Link><small>소명 {gap.reasons.length ? '있음' : '없음'}</small></th>
                 <td className="num">{formatAmount(gap.plan?.baseline)}</td>
