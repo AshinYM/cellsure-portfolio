@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import { type Cause, type Link } from './monthlyData'
 import { ALL, causeTotals, orgsOfCause, signed, syntheticSource, tone, type CauseSource } from './monthlyModel'
+import { fitLabel } from './flowLabel'
 import { ChoiceGroup, Panel } from './ui'
 
 /** 원인 범위 선택지. keep이 true인 원인만 남긴다. */
@@ -12,8 +13,11 @@ const syntheticFilters: readonly CauseFilter[] = [
   { id: 'single', label: '한 조직 원인', keep: (cause, source) => orgsOfCause(cause.id, source).size === 1 },
 ]
 
-const NODE_W = 250, NODE_H = 46, GAP = 12, TOP = 34
-const COLUMNS = [10, 325, 640] as const
+// 열 간격 140px로 금액 라벨이 박스에 가리지 않게, 좌우 여백 10px 대칭(QA 인사이트 #2). 세로는 촘촘하게(#3)
+const NODE_W = 200, NODE_H = 40, GAP = 8, TOP = 26
+const COLUMNS = [10, 350, 690] as const
+const TITLE_X = 14
+const TITLE_ROOM = NODE_W - TITLE_X - 8
 const sum = (values: Record<string, number>) => Object.values(values).reduce((total, value) => total + value, 0)
 const maxOf = ({ links, rows }: CauseSource) => Math.max(...links.map(({ value }) => Math.abs(value)), ...rows.map(({ impact }) => Math.abs(impact)), 1)
 const rowAt = (index: number) => TOP + index * (NODE_H + GAP)
@@ -34,13 +38,27 @@ function Node({ x, index, title, value, on, onPick }: {
     <g className={className} transform={`translate(${x},${rowAt(index)})`} {...interactive}>
       <rect className="box" width={NODE_W} height={NODE_H} rx="6" />
       <rect className="accent" width="4" height={NODE_H} rx="2" />
-      <text className="title" x="14" y="19">{title}</text>
-      <text x="14" y="37" className={value < 0 ? 'label-loss' : 'label-gain'}>{signed(value)}</text>
+      <title>{title}</title>
+      <text className="title" x={TITLE_X} y="16">{fitLabel(title, TITLE_ROOM)}</text>
+      <text x={TITLE_X} y="33" className={value < 0 ? 'label-loss' : 'label-gain'}>{signed(value)}</text>
     </g>
   )
 }
 
 type CauseTotals = ReturnType<typeof causeTotals>
+
+/** 원인→조직 선은 (원인, 조직)마다 하나로 합친다. 같은 조직의 계정 여러 개가 같은 자리에 겹쳐 그려지지 않게(QA 인사이트 #1) */
+function causeOrgEdges(links: readonly Link[], rowById: ReadonlyMap<string, { org: string }>): { cause: string; org: string; value: number }[] {
+  const edges = new Map<string, { cause: string; org: string; value: number }>()
+  for (const link of links) {
+    const org = rowById.get(link.row)?.org
+    if (org === undefined) continue
+    const key = `${link.cause}|${org}`
+    const previous = edges.get(key)
+    edges.set(key, { cause: link.cause, org, value: (previous?.value ?? 0) + link.value })
+  }
+  return [...edges.values()]
+}
 
 function Flow({ source, shown, visibleLinks, totals, selected, onPick }: {
   source: CauseSource
@@ -62,31 +80,30 @@ function Flow({ source, shown, visibleLinks, totals, selected, onPick }: {
   const accountY = new Map(accounts.map((account, index) => [account, middle(index)]))
   const selectedTotals = causeTotals(visibleLinks.filter(({ cause }) => cause === selected), source)
   const selectedRowList = visibleRows.filter(({ id }) => Object.hasOwn(selectedTotals.byRow, id))
+  const rowEdges = visibleRows.map(row => {
+    const on = Object.hasOwn(selectedTotals.byRow, row.id)
+    return { row, on, value: on ? selectedTotals.byRow[row.id] : totals.byRow[row.id], y1: orgY.get(row.org) ?? 0, y2: accountY.get(row.account) ?? 0 }
+  })
   return (
     <svg className="monthly-plot monthly-flow" viewBox={`0 0 900 ${height}`} role="group" aria-label="원인 · 조직 · 계정 연결">
       <text x={COLUMNS[0] + 2} y="18" className="column-head">원인 (소명서)</text>
       <text x={COLUMNS[1] + 2} y="18" className="column-head">조직</text>
       <text x={COLUMNS[2] + 2} y="18" className="column-head">계정</text>
-      {visibleLinks.map(link => {
-        const from = causeY.get(link.cause)
-        const row = rowById.get(link.row)
-        if (from === undefined || !row) return null
-        return <path key={`${link.cause}-${link.row}`} className={`monthly-link ${link.value < 0 ? 'neg' : 'pos'}`} d={curve(COLUMNS[0] + NODE_W, from, COLUMNS[1], orgY.get(row.org) ?? 0)} strokeWidth={strokeOf(link.value)} strokeOpacity={link.cause === selected ? 0.85 : 0.14} />
+      {causeOrgEdges(visibleLinks, rowById).map(({ cause, org, value }) => {
+        const from = causeY.get(cause)
+        if (from === undefined) return null
+        return <path key={`${cause}-${org}`} data-edge="cause-org" className={`monthly-link ${value < 0 ? 'neg' : 'pos'}`} d={curve(COLUMNS[0] + NODE_W, from, COLUMNS[1], orgY.get(org) ?? 0)} strokeWidth={strokeOf(value)} strokeOpacity={cause === selected ? 0.85 : 0.14} />
       })}
-      {visibleRows.map(row => {
-        const on = Object.hasOwn(selectedTotals.byRow, row.id)
-        const value = on ? selectedTotals.byRow[row.id] : totals.byRow[row.id]
-        const [y1, y2] = [orgY.get(row.org) ?? 0, accountY.get(row.account) ?? 0]
-        return (
-          <g key={row.id}>
-            <path className={`monthly-link ${value < 0 ? 'neg' : 'pos'}`} d={curve(COLUMNS[1] + NODE_W, y1, COLUMNS[2], y2)} strokeWidth={strokeOf(value)} strokeOpacity={on ? 0.85 : 0.14} />
-            {on && <text x={(COLUMNS[1] + NODE_W + COLUMNS[2]) / 2} y={(y1 + y2) / 2 - 6} textAnchor="middle" className={value < 0 ? 'label-loss' : 'label-gain'}>{signed(value)}</text>}
-          </g>
-        )
-      })}
+      {rowEdges.map(({ row, on, value, y1, y2 }) => (
+        <path key={row.id} className={`monthly-link ${value < 0 ? 'neg' : 'pos'}`} d={curve(COLUMNS[1] + NODE_W, y1, COLUMNS[2], y2)} strokeWidth={strokeOf(value)} strokeOpacity={on ? 0.85 : 0.14} />
+      ))}
       {shown.map((cause, index) => <Node key={cause.id} x={COLUMNS[0]} index={index} title={cause.label} value={totals.byCause[cause.id] ?? 0} on={cause.id === selected} onPick={() => onPick(cause.id)} />)}
       {orgs.map((org, index) => <Node key={org} x={COLUMNS[1]} index={index} title={source.label(org)} value={totals.byOrg[org] ?? 0} on={selectedRowList.some(row => row.org === org)} />)}
       {accounts.map((account, index) => <Node key={account} x={COLUMNS[2]} index={index} title={account} value={totals.byAccount[account] ?? 0} on={selectedRowList.some(row => row.account === account)} />)}
+      {/* 금액 라벨은 노드 뒤에 그려 박스에 가리지 않게, 선 굵기만큼 띄운다(QA 인사이트 #2) */}
+      {rowEdges.filter(({ on }) => on).map(({ row, value, y1, y2 }) => (
+        <text key={`label-${row.id}`} x={(COLUMNS[1] + NODE_W + COLUMNS[2]) / 2} y={(y1 + y2) / 2 - strokeOf(value) / 2 - 4} textAnchor="middle" className={`monthly-link-label ${value < 0 ? 'label-loss' : 'label-gain'}`}>{signed(value)}</text>
+      ))}
     </svg>
   )
 }
@@ -127,9 +144,9 @@ export function Causes({ scope, source = syntheticSource, filters = syntheticFil
   const shown = source.causes.filter(({ id }) => Object.hasOwn(totals.byCause, id))
   const selected = shown.some(({ id }) => id === picked) ? picked : shown[0]?.id
   const scopeName = scope === ALL ? ALL : source.label(scope)
-  const subtitle = <>소명에 연결된 원인, 조직, 계정을 영업이익 영향 기준으로 봅니다. {selected && <span className="monthly-check">{scopeName} · 표시된 원인 합계 {signed(sum(totals.byCause))}</span>}</>
+  const subtitle = <>무엇이 어느 조직의 어떤 계정을 움직였는지 영업이익 영향 기준으로 봅니다. {selected && <span className="monthly-check">{scopeName} · 표시된 원인 합계 {signed(sum(totals.byCause))}</span>}</>
   return (
-    <Panel title="원인별 영향 경로 — 무엇이 어느 조직의 어떤 계정을 움직였나" subtitle={subtitle} unit={Boolean(selected)}>
+    <Panel title="원인별 영향 경로" subtitle={subtitle} unit={Boolean(selected)}>
       <div className="insights-card-body">
         <div className="monthly-controls">
           <ChoiceGroup label="원인 범위" options={filters} selected={filter} onChange={setFilter} />
