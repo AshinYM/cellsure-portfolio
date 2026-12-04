@@ -111,6 +111,63 @@ class SearchDocumentApiIntegrationTest {
                 .andExpect(jsonPath("$.error.message").value("서비스 계정은 조회만 할 수 있습니다."));
     }
 
+    @Test
+    void 임베딩_배열에_null이_있으면_500이_아니라_400_INVALID_REQUEST다() throws Exception {
+        long planner = user("it-sd-api-null-embedding", "PLANNER");
+        List<Object> embedding = new java.util.ArrayList<>(java.util.Collections.nCopies(1536, 0.1));
+        embedding.set(1, null);
+        String body = jsonMapper.writeValueAsString(Map.of("embedding", embedding, "embedding_version", VERSION));
+
+        mockMvc.perform(post("/api/v1/search-documents/search")
+                        .header("X-Service-Key", MCP_KEY).header("X-On-Behalf-Of", planner)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void 저장_요청의_documents에_null_원소가_있으면_400_INVALID_REQUEST다() throws Exception {
+        String body = "{\"documents\": [null]}";
+
+        mockMvc.perform(put("/api/v1/search-documents").header("X-Service-Key", RUN_KEY)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void organization_ids와_account_keys는_snake_case로_파싱되어_검색까지_간다() throws Exception {
+        long planner = user("it-sd-api-filter-ok", "PLANNER");
+        String body = jsonMapper.writeValueAsString(Map.of("embedding", zeros(), "embedding_version", VERSION,
+                "organization_id", 1, "organization_ids", List.of(1, 2), "account_keys", List.of(" 4100 ", "5200")));
+
+        int status = mockMvc.perform(post("/api/v1/search-documents/search")
+                        .header("X-Service-Key", MCP_KEY).header("X-On-Behalf-Of", planner)
+                        .contentType("application/json").content(body))
+                .andReturn().getResponse().getStatus();
+
+        // 필터 파싱·검증을 통과해 검색 단계까지 갔다: pgvector가 있으면 200, 없으면 503
+        assertThat(status).isIn(200, 503);
+    }
+
+    @Test
+    void 필터_필드가_snake_case로_들어오고_잘못된_필터는_400이다() throws Exception {
+        long planner = user("it-sd-api-filter-body", "PLANNER");
+        List<Float> vector = zeros();
+        String nullOrg = jsonMapper.writeValueAsString(Map.of("embedding", vector, "embedding_version", VERSION,
+                "organization_ids", java.util.Arrays.asList(1, null)));
+        String emptyAccount = jsonMapper.writeValueAsString(Map.of("embedding", vector, "embedding_version", VERSION,
+                "account_keys", List.of()));
+
+        for (String body : List.of(nullOrg, emptyAccount)) {
+            mockMvc.perform(post("/api/v1/search-documents/search")
+                            .header("X-Service-Key", MCP_KEY).header("X-On-Behalf-Of", planner)
+                            .contentType("application/json").content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        }
+    }
+
     private static List<Float> zeros() {
         List<Float> v = new java.util.ArrayList<>(java.util.Collections.nCopies(1536, 0f));
         v.set(0, 1f);
