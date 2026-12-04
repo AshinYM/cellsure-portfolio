@@ -126,6 +126,24 @@ test('원인 범위를 고르면 해당 원인만 남기고 원인의 근거 소
   expect(detail.getByText('근거 소명 DOC-123')).toBeTruthy()
 })
 
+test('원인 경로에서 조직·계정 카드를 고르면 연결된 원인을 보여 준다', async () => {
+  renderApp('/insights?sample=1')
+  const flow = within(await screen.findByRole('group', { name: '원인 · 조직 · 계정 연결' }))
+  fireEvent.click(flow.getByRole('button', { name: '조직C △850,000' }))
+  expect(flow.getByRole('button', { name: '조직C △850,000' }).getAttribute('aria-pressed')).toBe('true')
+  const org = within(screen.getByRole('region', { name: '선택한 조직 상세' }))
+  expect(org.getByRole('heading', { name: '조직C △850,000' })).toBeTruthy()
+  expect(org.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+    '니켈·리튬 국제시세 상승 · 원재료비△340,000', '유럽 OEM 물량 조기 수주 · 외주가공비△310,000', '외주 가공 단가 재계약 · 외주가공비△200,000',
+  ])
+  fireEvent.keyDown(flow.getByRole('button', { name: '원재료비 △1,240,000' }), { key: 'Enter' })
+  const account = within(screen.getByRole('region', { name: '선택한 계정 상세' }))
+  expect(account.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+    '니켈·리튬 국제시세 상승 · 조직B△700,000', '니켈·리튬 국제시세 상승 · 조직C△340,000', '1라인 수율 저하 · 조직B△200,000',
+  ])
+  expect(screen.queryByRole('region', { name: '선택한 원인 상세' })).toBeNull()
+})
+
 const auditReport = (docId: string, overrides: Partial<ExplanationAuditReport>): ExplanationAuditReport => ({
   doc_id: docId, org_id: 'org-a', org_name: '조직A', account_code: '5100', account_name: '수선유지비',
   sheet_type: 'OPEX', year_month: '2026-09', approval_status: 'UNAPPROVED', mentioned_items: [],

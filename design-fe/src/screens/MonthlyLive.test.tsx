@@ -98,7 +98,9 @@ test('공통 원인만 고르면 여러 조직에 걸친 원인과 연결된 조
   showLive()
   fireEvent.click(await screen.findByRole('button', { name: '공통 원인' }))
   const flow = within(screen.getByRole('group', { name: '원인 · 조직 · 계정 연결' }))
-  expect(flow.getAllByRole('button').map(node => node.getAttribute('aria-label'))).toEqual(['단말 경쟁 판촉 △2,600,000'])
+  expect(flow.getAllByRole('button').map(node => node.getAttribute('aria-label'))).toEqual([
+    '단말 경쟁 판촉 △2,600,000', '이동통신사업부 +600,000', '마케팅본부 △3,200,000', 'Data기본료 +2,800,000', '고객기변지원금 △2,200,000', '판매촉진비 △3,200,000',
+  ])
   const detail = within(screen.getByRole('region', { name: '선택한 원인 상세' }))
   expect(detail.getByText('공통 원인')).toBeTruthy()
   expect(detail.getAllByRole('listitem').map(row => row.textContent)).toEqual([
