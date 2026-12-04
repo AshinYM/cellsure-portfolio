@@ -37,6 +37,7 @@ jobs:
           python3 -m compileall -q infra/dev infra/scripts
           python3 -m unittest discover -s infra/scripts/tests -p test_campus_deploy.py
           python3 -m unittest discover -s infra/scripts/tests -p test_campus_db_registration.py
+          python3 -m unittest discover -s infra/scripts/tests -p test_campus_db_snapshot.py
           python3 -m unittest discover -s infra/scripts/tests -p test_build_analysis.py
           python3 -m unittest discover -s infra/scripts/tests -p test_team_quota.py
           git diff --check

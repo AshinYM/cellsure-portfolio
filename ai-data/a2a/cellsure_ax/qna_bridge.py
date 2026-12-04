@@ -14,14 +14,16 @@
 import asyncio
 import importlib
 import os
+import re
 import sys
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import llm, netconf, obs
-from .cellsure_api import CellSureApi
+from . import llm, netconf, obs, search_index, vector_search
+from .cellsure_api import ApiError, CellSureApi
 
 FLAG = "AX_ANALYSIS_QNA"
+VECTOR_FLAG = "AX_VECTOR_SEARCH"   # RAG 3단계(12/4): 분석 QnA 소명 검색을 BE 유사 검색(pgvector)으로
 ANALYSIS_PATH = "AX_ANALYSIS_PATH"
 DEFAULT_ANALYSIS_DIR = Path(__file__).resolve().parents[2] / "analysis"   # ai-data/analysis
 REPORT_HEADER = "[CellSure 리포트 초안]"   # design-fe/src/screens/agent/report.ts와 같다
@@ -39,6 +41,25 @@ def enabled(env=os.environ):
 
 def is_report(message):
     return message.lstrip().startswith(REPORT_HEADER)
+
+
+# 분석 QnA가 아니라 기존 ASK(list_open_submissions·get_cycle_review·사용법 지침)가 답할 질문(12/4 분석 요청 3번 안 A).
+# 분석 QnA는 원장 수치·추세·소명 분석 전용이라 회차·제출 현황 도구가 없고, 조직·연월이 없으면 되묻는다.
+# '검토 대기' 단독은 넣지 않는다: 미승인 소명 검증(VERIFY_KEYWORDS, 시연 5단계 ②)은 분석 QnA가 맡는다.
+WORKFLOW_QUERY = re.compile("|".join((
+    r"미제출", r"제출\s*현황", r"몇\s*회차", r"회차\s*상태", r"검토\s*대기\s*현황", r"검토\s*큐", r"집계\s*현황",
+)))
+# 사용법·되묻기 자체를 묻는 질문. '왜 자꾸 비용이 늘어?' 같은 분석 질문은 잡지 않게 되묻기 표현과 함께만 본다
+META_QUERY = re.compile("|".join((
+    r"사용법", r"어떻게\s*(써|쓰|사용)", r"(뭘|무엇을)\s*물어", r"질문할\s*수\s*있",
+    r"(물어|되묻|요구|지정해\s*달라).{0,15}왜", r"왜\s*자꾸.{0,15}(물어|되묻|요구)",
+)))
+
+
+def is_ask_query(message):
+    """기존 ASK 경로가 답할 운영·사용법 질문인가."""
+    text = (message or "").strip()
+    return bool(WORKFLOW_QUERY.search(text) or META_QUERY.search(text))
 
 
 def pick_cycle(cycles, requested_id=None):
@@ -159,7 +180,18 @@ def gateway_llm(llm_client_module, max_tokens, env=os.environ):
     proxy = netconf.httpx_kwargs(env)
     client = openai.OpenAI(**({"base_url": url} if url else {}), api_key=env.get("OPENAI_API_KEY"), max_retries=0,
                            **({"http_client": openai.DefaultHttpxClient(**proxy)} if proxy else {}))
-    return llm_client_module.LLMClient(llm_model=llm.model_name(env), openai_client=client, max_tokens=max_tokens)
+    # 질문 임베딩(분석 Tier-2 검색)도 같은 Gateway 별칭으로. 색인 작업(search_index)과 같은 모델이어야 비교가 맞다
+    return llm_client_module.LLMClient(llm_model=llm.model_name(env), openai_client=client, max_tokens=max_tokens,
+                                       embedding_model=search_index.embedding_model(env))
+
+
+def reason_searcher_for(api, opened_unapproved, env=os.environ):
+    """분석 QnA 소명 검색 함수(reason_searcher) 또는 None(지금 키워드 검색). 플래그가 꺼졌거나, 미승인 소명을 여는
+    검증 질문이면(BE 검색은 승인본만) None. 미리 BE를 찔러 보지 않는다: 503(pgvector 없음) 등은 질문 중 검색 때
+    분석이 받아 인메모리 검색으로 폴백한다. R′·F6 이력(vector_store)과는 따로 연결한다."""
+    if env.get(VECTOR_FLAG, "").strip().lower() not in ("1", "on", "true") or opened_unapproved:
+        return None
+    return vector_search.make_searcher(api, search_index.embedding_version(env))
 
 
 def _log(event, **fields):
@@ -168,7 +200,7 @@ def _log(event, **fields):
 
 async def try_answer(run, history, *, api_factory=CellSureApi, loader=load_analysis, env=os.environ):
     """분석 QnA가 맡을 질문이면 답을, 아니면 None(기존 ASK 경로로)."""
-    if not enabled(env) or is_report(run["message"]):
+    if not enabled(env) or is_report(run["message"]) or is_ask_query(run["message"]):
         return None
     user = str(run["requester_app_user_id"])
     api = api_factory(user)
@@ -194,9 +226,13 @@ async def try_answer(run, history, *, api_factory=CellSureApi, loader=load_analy
     # 안내는 요청(verify)이 아니라 분석이 실제로 미승인 소명을 열었을 때만. 소명이 없거나 계획 대비 갭과 맞지 않거나
     # 권한 밖이면 분석은 verify=True여도 승인본만 쓴다(include_unapproved=False).
     opened = getattr(ctx, "include_unapproved", False) is True
+    searcher = reason_searcher_for(api, opened, env)
+    if searcher is not None:
+        kwargs = {**kwargs, "reason_searcher": searcher}
     client = gateway_llm(llm_client_module, service.QNA_DEFAULT_MAX_TOKENS, env)
     result = await asyncio.to_thread(service.run_qna_request, ctx, llm_client=client, **kwargs)
     _log("analysis_qna_done", response_type=str(result.response.response_type.value), steps=result.steps_used,
+         vector_search=searcher is not None,
          fallback=result.used_fallback, llm_error=bool(result.llm_error), verify_unapproved=verify, unapproved_opened=opened)
     reply = service.render_reply_text(result.response)
     return {"reply_text": f"{UNAPPROVED_NOTICE}\n\n{reply}" if opened else reply, "agent_proposal_ids": []}

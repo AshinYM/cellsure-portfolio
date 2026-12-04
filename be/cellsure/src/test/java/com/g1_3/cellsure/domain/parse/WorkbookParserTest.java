@@ -482,6 +482,53 @@ class WorkbookParserTest {
         assertThat(warningsAt(result, ParseWarningCode.LOOKUP_PARTIAL_NA)).isEmpty();
     }
 
+    // ---- 파일이 받을 수 있는 원장 연도: 계획 블록이 있는 해 ----
+
+    @Test
+    void 실제_양식은_계획_블록이_있는_올해와_내년_원장에_들어갈_수_있다() {
+        // 올해 원장의 월별 파일이자, 내년 계획(F9) 초안을 담은 파일이다
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 실적")
+                .block(OPEX, 4, 5, "AE", "'26년 계획", "연간 계획")
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .block(OPEX, 4, 5, "BG", "'27년 계획", "연간 계획")
+                .block(OPEX, 4, 5, "BU", "'27년 추정", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AT6", 1)
+                .bytes();
+
+        assertThat(parse(file, null).ledgerYears()).containsExactly(2026, 2027);
+    }
+
+    @Test
+    void 계획_블록이_없으면_가장_늦은_실적_블록의_해만_받는다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'25년 실적", "연간 실적")
+                .block(OPEX, 4, 5, "AS", "'26년 실적", "연간 추정")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "AT6", 1)
+                .bytes();
+
+        assertThat(parse(file, null).ledgerYears()).containsExactly(2026);
+    }
+
+    @Test
+    void 계획_블록만_있으면_그_해를_받는다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .block(OPEX, 4, 5, "Q", "'27년 계획", "연간 계획")
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100").set(OPEX, "R6", 1)
+                .bytes();
+
+        assertThat(parse(file, null).ledgerYears()).containsExactly(2027);
+    }
+
+    @Test
+    void 연도_블록을_읽지_못하면_받을_원장_연도가_없다() {
+        byte[] file = TestWorkbook.withCodeSheets().answerBoundary(SEPTEMBER)
+                .set(OPEX, "F6", "T01").set(OPEX, "J6", "B100")
+                .bytes();
+
+        assertThat(parse(file, null).ledgerYears()).isEmpty();
+    }
+
     private ParsedWorkbook parse(byte[] file, Integer submittedThroughMonth) {
         return parser.parse(ATTACHMENT_1, new ByteArrayInputStream(file), submittedThroughMonth);
     }

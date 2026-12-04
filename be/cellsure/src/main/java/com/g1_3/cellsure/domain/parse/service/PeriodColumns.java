@@ -4,6 +4,9 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -88,6 +91,27 @@ final class PeriodColumns {
             }
         }
         return List.copyOf(groups);
+    }
+
+    /**
+     * 이 파일을 받을 수 있는 원장 연도. 첨부1은 전년 실적·올해 계획·올해 실적(추정)·내년 계획·내년 추정 블록을 함께 담아
+     * 올해 원장의 월별 파일이면서 내년 원장의 계획 초안(F9)이기도 하다. 그래서 계획 블록이 있는 해를 모두 받는다
+     * ('26년 계획 + '27년 계획 → 2026, 2027). 계획 블록이 없으면(시험용 축소 파일) 가장 늦은 실적 블록의 해만 받는다.
+     */
+    static SortedSet<Integer> ledgerYears(List<PeriodColumn> columns) {
+        TreeSet<Integer> planYears = new TreeSet<>();
+        TreeSet<Integer> actualYears = new TreeSet<>();
+        for (PeriodColumn column : columns) {
+            if (column.blockKind() == ValueType.PLAN) {
+                planYears.add(column.month().getYear());
+            } else if (column.blockKind() == ValueType.ACTUAL) {
+                actualYears.add(column.month().getYear());
+            }
+        }
+        if (!planYears.isEmpty() || actualYears.isEmpty()) {
+            return planYears;
+        }
+        return new TreeSet<>(Set.of(actualYears.last()));
     }
 
     /** 월 이름(1~12)을 읽는다. 월이 아니면 빈 값. 답안지 경계 해석도 같은 규칙을 쓴다. */

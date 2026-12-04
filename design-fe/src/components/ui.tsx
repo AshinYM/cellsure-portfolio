@@ -1,4 +1,5 @@
-import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Component, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
 import mascot from '../assets/mascot-mark.png'
@@ -10,7 +11,7 @@ import { accountPolarity, deltaSentiment, formatDelta, type DeltaPolarity } from
 
 interface PageProps {
   title: string
-  /** 화면 목적을 한 문장으로 적는다(C-05). */
+  /** 기존 호출 호환용. 화면 설명은 머리글에 표시하지 않는다. */
   purpose?: ReactNode
   /** 지금 보고 있는 대상(회차, 원장, 버전 상태 등) */
   context?: ReactNode
@@ -20,29 +21,39 @@ interface PageProps {
   children: ReactNode
 }
 
+/** 공통 틀이 상단 띠에 마련한 제목 자리. 있으면 화면 아이콘·제목을 그 자리에 그린다(12/3 디자인 개편). */
+export const PageTitleSlot = createContext<HTMLElement | null>(null)
+
 // 처음 열 때는 포커스를 옮기지 않고, 화면을 옮겨 다닐 때만 제목으로 옮긴다.
 let hasNavigated = false
 
-/** 화면 틀. 머리글은 제목 → 목적 → 맥락 순으로 크기와 색이 내려간다(어느 묶음의 화면인지는 상단 바가 보인다). 화면이 바뀌면 제목으로 포커스를 옮겨 낭독기가 새 화면을 읽게 한다. */
-export function Page({ title, purpose, context, actions, fill, children }: PageProps) {
+/** 머리글은 아이콘·메뉴 이름만, 업무 맥락과 작업은 본문에 둔다. */
+export function Page({ title, context, actions, fill, children }: PageProps) {
   const heading = useRef<HTMLHeadingElement>(null)
-  const icon = navItemOf(useLocation().pathname)?.icon
+  const { pathname } = useLocation()
+  const nav = navItemOf(pathname)
+  const name = pathname === nav?.to ? nav.name : title
+  const titleSlot = useContext(PageTitleSlot)
   useEffect(() => {
-    document.title = `${title} · CellSure`
+    document.title = `${name} · CellSure`
     if (hasNavigated) heading.current?.focus({ preventScroll: true })
     hasNavigated = true
-  }, [title])
+  }, [name])
+  const head = (
+    <div className="page-head">
+      {nav && <span className="page-icon"><Icon name={nav.icon} size={20} /></span>}
+      <div className="page-head-body">
+        <h1 ref={heading} tabIndex={-1}>{name}</h1>
+      </div>
+    </div>
+  )
   return (
     <div className={fill ? 'main fill' : 'main'}>
-      <div className="page-head">
-        {icon && <span className="page-icon"><Icon name={icon} size={20} /></span>}
-        <div className="page-head-body">
-          <h1 ref={heading} tabIndex={-1}>{title}</h1>
-          {purpose && <p className="purpose">{purpose}</p>}
-          {context && <p className="context">{context}</p>}
-        </div>
+      {titleSlot ? createPortal(head, titleSlot) : head}
+      {(context || actions) && <div className="page-toolbar">
+        {context && <p className="context">{context}</p>}
         {actions && <div className="actions">{actions}</div>}
-      </div>
+      </div>}
       {children}
     </div>
   )
@@ -115,10 +126,32 @@ interface TermTooltipProps {
 }
 
 /** 업무 용어 설명 툴팁. 마우스 호버·포커스·클릭으로 열고 Escape나 바깥 클릭으로 닫는다. */
+/** 말풍선이 본문 영역(.main) 왼쪽이나 화면 오른쪽 밖으로 나간 만큼 되돌릴 거리(px)와, 위로 잘려 아래로 펼칠지. */
+function bubblePlacement(bubble: HTMLElement): { shift: number; below: boolean } {
+  const box = bubble.getBoundingClientRect()
+  const main = bubble.closest('.main')?.getBoundingClientRect()
+  const minLeft = (main?.left ?? 0) + BUBBLE_GUTTER
+  const maxRight = window.innerWidth - BUBBLE_GUTTER
+  const below = box.top < Math.max(0, main?.top ?? 0) + BUBBLE_GUTTER
+  if (box.left < minLeft) return { shift: minLeft - box.left, below }
+  if (box.right > maxRight) return { shift: maxRight - box.right, below }
+  return { shift: 0, below }
+}
+const BUBBLE_GUTTER = 8
+
 export function TermTooltip({ term, description, showLabel = false }: TermTooltipProps) {
   const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState({ shift: 0, below: false })
   const tipId = useId()
   const wrapRef = useRef<HTMLSpanElement>(null)
+  const bubbleRef = useRef<HTMLSpanElement>(null)
+
+  // 가운데 정렬한 말풍선이 사이드바 밑이나 화면 밖으로 잘리지 않게 연 직후 위치를 맞춘다(QA #13).
+  useLayoutEffect(() => {
+    if (!open || !bubbleRef.current) return
+    setPlacement(bubblePlacement(bubbleRef.current))
+    return () => setPlacement({ shift: 0, below: false })
+  }, [open])
   const text = description ?? TERM_DEFINITIONS[term as TermKey] ?? ''
 
   useEffect(() => {
@@ -154,7 +187,7 @@ export function TermTooltip({ term, description, showLabel = false }: TermToolti
         <Icon name="help" size={14} />
       </button>
       {open && (
-        <span id={tipId} role="tooltip" className="term-bubble">
+        <span id={tipId} ref={bubbleRef} role="tooltip" className={placement.below ? 'term-bubble term-bubble-below' : 'term-bubble'} style={placement.shift ? { marginLeft: placement.shift } : undefined}>
           <b>{term}</b>
           <span>{text}</span>
         </span>

@@ -45,6 +45,30 @@ def _log(message):
     obs.log("run-worker", "worker", message=message)
 
 
+def _leaves(error):
+    if isinstance(error, BaseExceptionGroup):
+        for inner in error.exceptions:
+            yield from _leaves(inner)
+    else:
+        yield error
+
+
+def model_rejected(error):
+    """외부 모델이 요청 자체를 거절(400)했으면 그 코드. 다시 보내도 같으므로 재시도하지 않는다(QA A-1, 12/4:
+    리포트 초안이 context_length_exceeded로 5분 간격 재시도 끝에 10분 뒤 AGENT_UNAVAILABLE로 끝났다)."""
+    for leaf in _leaves(error):
+        if getattr(leaf, "status_code", None) == 400:
+            return getattr(leaf, "code", None) or "invalid_request"
+    return None
+
+
+MODEL_REJECTED = {
+    "context_length_exceeded": ("AGENT_INPUT_TOO_LARGE",
+                                "Agent가 읽을 자료가 너무 많아 답을 만들지 못했습니다. 조직·버전·계정을 좁혀 다시 요청해 주세요."),
+}
+MODEL_REJECTED_DEFAULT = ("AGENT_REQUEST_REJECTED", "Agent가 요청을 처리하지 못했습니다. 질문을 바꿔 다시 요청해 주세요.")
+
+
 class RunWorker:
     def __init__(self, api, execute, timeout=EXECUTION_TIMEOUT, log=_log):
         self.api, self.execute, self.timeout, self.log = api, execute, timeout, log
@@ -81,7 +105,10 @@ class RunWorker:
                 return _failure(error.code, "요청을 처리할 권한 또는 대상 정보를 확인해 주세요.")
             self.log(f"실행 API 일시 오류 {error.status}")
         except Exception as error:
-            self.log(f"실행 일시 오류 {type(error).__name__}")
+            rejected = model_rejected(error)
+            self.log(f"실행 일시 오류 {type(error).__name__}" + (f" (모델 거절 {rejected})" if rejected else ""))
+            if rejected and not writes:
+                return _failure(*MODEL_REJECTED.get(rejected, MODEL_REJECTED_DEFAULT))
         else:
             return {"status": "SUCCEEDED", "reply_text": output["reply_text"][:MAX_REPLY_CHARS],
                     "agent_proposal_ids": output["agent_proposal_ids"]}
@@ -146,5 +173,14 @@ async def poll(worker):
         await asyncio.sleep(POLL_SECONDS)
 
 
+async def main():
+    """실행 워커. AX_SEARCH_INDEX=on이면 검색 문서 색인 작업(RAG 12/4)도 같은 프로세스에서 돌린다."""
+    from . import search_index
+    tasks = [poll(build_worker())]
+    if search_index.enabled():
+        tasks.append(search_index.loop(search_index.build_indexer()))
+    await asyncio.gather(*tasks)
+
+
 if __name__ == "__main__":
-    asyncio.run(poll(build_worker()))
+    asyncio.run(main())

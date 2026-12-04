@@ -7,9 +7,12 @@ export const YEAR = 2026
 export const CURRENT = 9
 const SEASON = [0.93, 0.9, 0.98, 0.97, 1, 1.01, 0.99, 1, 1, 1] as const
 
+// S02 등록의 합성 조직 구분 A~E를 사용한다. 금액은 이 화면의 예시다.
+type DemoOrganization = 'A' | 'B' | 'C' | 'D' | 'E'
+
 interface RowSeed {
   id: string
-  org: string
+  org: DemoOrganization
   account: string
   kind: Kind
   plan: number
@@ -21,12 +24,12 @@ interface RowSeed {
 }
 
 const seeds: readonly RowSeed[] = [
-  { id: 'rev', org: '영업본부', account: '제품매출', kind: 'rev', plan: 47770, actual: 48250, deviation: [0.012, 0.02, 0.01, 0.015, -0.005, 0.01, 0.012, 0.004, 0.006], priorYear: 0.94 },
-  { id: 'm1', org: '생산1본부', account: '원재료비', kind: 'cost', plan: 8200, actual: 9100, deviation: [0.005, -0.01, 0, 0.02, 0.01, 0.015, 0.01, 0.025, 0.04], priorYear: 0.9 },
-  { id: 'm2', org: '생산2본부', account: '원재료비', kind: 'cost', plan: 4800, actual: 5140, deviation: [0, 0.005, -0.005, 0.01, 0.01, 0.01, 0, 0.015, 0.02], priorYear: 0.9 },
-  { id: 'os', org: '생산2본부', account: '외주가공비', kind: 'cost', plan: 5300, actual: 5810, deviation: [0.01, 0, 0.02, -0.01, 0, 0.02, 0.01, 0.02, 0.03], priorYear: 0.95 },
-  { id: 'sga', org: '경영지원본부', account: '판매관리비', kind: 'cost', plan: 6850, actual: 6620, deviation: [-0.02, 0.01, -0.01, 0, -0.015, 0.01, 0, 0.01, 0.005], priorYear: 0.96 },
-  { id: 'etc', org: '기타 조직', account: '기타 영업비용', kind: 'cost', plan: 14220, actual: 14600, deviation: [0, 0.01, 0, -0.01, 0, 0.01, 0.005, 0.01, 0.015], priorYear: 0.95 },
+  { id: 'rev', org: 'A', account: '제품매출', kind: 'rev', plan: 47770, actual: 48250, deviation: [0.012, 0.02, 0.01, 0.015, -0.005, 0.01, 0.012, 0.004, 0.006], priorYear: 0.94 },
+  { id: 'm1', org: 'B', account: '원재료비', kind: 'cost', plan: 8200, actual: 9100, deviation: [0.005, -0.01, 0, 0.02, 0.01, 0.015, 0.01, 0.025, 0.04], priorYear: 0.9 },
+  { id: 'm2', org: 'C', account: '원재료비', kind: 'cost', plan: 4800, actual: 5140, deviation: [0, 0.005, -0.005, 0.01, 0.01, 0.01, 0, 0.015, 0.02], priorYear: 0.9 },
+  { id: 'os', org: 'C', account: '외주가공비', kind: 'cost', plan: 5300, actual: 5810, deviation: [0.01, 0, 0.02, -0.01, 0, 0.02, 0.01, 0.02, 0.03], priorYear: 0.95 },
+  { id: 'sga', org: 'D', account: '판매관리비', kind: 'cost', plan: 6850, actual: 6620, deviation: [-0.02, 0.01, -0.01, 0, -0.015, 0.01, 0, 0.01, 0.005], priorYear: 0.96 },
+  { id: 'etc', org: 'E', account: '기타 영업비용', kind: 'cost', plan: 14220, actual: 14600, deviation: [0, 0.01, 0, -0.01, 0, 0.01, 0.005, 0.01, 0.015], priorYear: 0.95 },
 ]
 
 export interface Row extends Omit<RowSeed, 'deviation' | 'priorYear'> {
@@ -57,12 +60,12 @@ export interface Cause {
 }
 
 export const causes: readonly Cause[] = [
-  { id: 'c1', label: '니켈·리튬 국제시세 상승', detail: '니켈·탄산리튬 단가가 계획 대비 약 12% 올라 두 생산본부의 원재료 매입단가가 함께 올랐습니다.', docs: 'DOC-104, DOC-107', tag: '외부 요인' },
+  { id: 'c1', label: '니켈·리튬 국제시세 상승', detail: '니켈·탄산리튬 단가가 계획 대비 약 12% 올라 조직B와 조직C의 원재료 매입단가가 함께 올랐습니다.', docs: 'DOC-104, DOC-107', tag: '외부 요인' },
   { id: 'c2', label: '1라인 수율 저하', detail: '전극 코팅 불량률이 2.1%에서 3.4%로 올라 원재료를 추가로 투입했습니다.', docs: 'DOC-112', tag: '내부 요인' },
   { id: 'c3', label: '유럽 OEM 물량 조기 수주', detail: '유럽향 OEM 물량을 앞당겨 선적해 매출이 늘었고, 자체 생산능력을 넘는 물량은 외주 가공으로 처리해 외주가공비도 함께 늘었습니다.', docs: 'DOC-119, DOC-121', tag: '매출·비용 동시' },
   { id: 'c4', label: '외주 가공 단가 재계약', detail: '협력사 가공 단가를 9월에 재계약하면서 10월부터 단가가 올랐습니다.', docs: 'DOC-123', tag: '구조적' },
   { id: 'c5', label: '브랜드 캠페인 11월 이연', detail: '10월 예정이던 캠페인 집행이 11월로 밀렸습니다. 11월에 같은 금액이 집행될 예정이라 일시적인 절감입니다.', docs: 'DOC-125', tag: '시점 차이' },
-  { id: 'c6', label: '기타 (중요성 기준 미만)', detail: '건별로 중요성 기준에 못 미치는 여러 조직의 차이를 합친 금액입니다.', docs: '—', tag: '합산' },
+  { id: 'c6', label: '기타 (중요성 기준 미만)', detail: '조직E에서 건별 중요성 기준에 못 미치는 차이를 합친 금액입니다.', docs: '—', tag: '합산' },
 ]
 
 /** 소명서 한 건 = (원인, 조직·계정 줄, 영업이익 영향 금액). 줄마다 합계가 그 줄의 영업이익 영향과 같다. */

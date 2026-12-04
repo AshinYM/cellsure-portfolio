@@ -32,6 +32,8 @@ import com.g1_3.cellsure.domain.parse.model.RowOrganization;
 final class NormalizedRows {
 
     static final String UNIT_CODE = "KRW_THOUSAND";
+    /** 줄 차원(dimensions)에 남기는 사업부코드 키 */
+    static final String DIVISION_CODE = "division_code";
     private static final String KEY_SEPARATOR = "|";
     /** 금액 대신 적는 미확정 표시(대문자로 비교). shortcut: 현업 표기 목록이 없어 흔한 표기만 본다, 실제 사례가 모이면 늘린다. */
     private static final List<String> UNDECIDED_MARKS = List.of("미정", "미확정", "TBD", "추후", "검토중", "검토 중", "?");
@@ -189,7 +191,7 @@ final class NormalizedRows {
     private static Map<String, String> dimensions(RowOrganization organization, RowAccount account) {
         Map<String, String> dimensions = new LinkedHashMap<>();
         Stream.of(
-                Map.entry("division_code", Objects.toString(organization.divisionCode(), "")),
+                Map.entry(DIVISION_CODE, Objects.toString(organization.divisionCode(), "")),
                 Map.entry("division_name", Objects.toString(organization.divisionName(), "")),
                 Map.entry("headquarters_code", Objects.toString(organization.headquartersCode(), "")),
                 Map.entry("headquarters_name", Objects.toString(organization.headquartersName(), "")),

@@ -152,7 +152,7 @@ function DecideButtons({ isOwnUpload, onDecide }: { isOwnUpload: boolean; onDeci
 
 /** 검토·승인(UI-11)의 오른쪽. 승인·반려·철회는 파일 전체 단위다. */
 export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHighlight, reload }: Props) {
-  const { identity, orgName } = useSession()
+  const { identity, orgName, reload: reloadSession } = useSession()
   const { recognition, lineage, reasons } = data
   const version = recognition.version
   const [decision, setDecision] = useState<Decision | null>(null)
@@ -160,9 +160,10 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
   const isOwnUpload = version.app_user_id === identity.user.app_user_id
   const stage = stageOf(data)
   const selectedReason = reasons.find((r) => r.reason.gap_reason_id === highlightedReasonId)
-  const finish = () => {
+  const finish = (done: Decision) => {
     setDecision(null)
     reload()
+    if (done === 'revoke') reloadSession()
   }
   const explainedCount = entries.filter((e) => e.reasonIds.length > 0).length
   const turnText = stage === REVIEW_STAGE.IN_QUEUE
@@ -202,7 +203,7 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
           <div style={{ marginTop: 10 }}><History data={data} /></div>
         </details>
       </section>
-      {decision && <DecisionDialog key={decision} decision={decision} data={data} organization={orgName(lineage.ledger.organization_id)} onClose={() => setDecision(null)} onDone={finish} />}
+      {decision && <DecisionDialog key={decision} decision={decision} data={data} organization={orgName(lineage.ledger.organization_id)} onClose={() => setDecision(null)} onDone={() => finish(decision)} />}
     </>
   )
 }

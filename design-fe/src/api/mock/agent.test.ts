@@ -1,3 +1,4 @@
+import { approveCycleTargets } from '../../test/cycles'
 import { beforeEach, expect, test } from 'vitest'
 import { ApiError } from '../client'
 import { api } from '../endpoints'
@@ -192,6 +193,7 @@ test('내 실행 목록은 내 것만 나오고 남의 실행에 이어 묻거�
 })
 
 test('회차를 닫으면 소명 실행 요청이 409 CYCLE_CLOSED로 막히고 다시 열면 풀린다', async () => {
+  approveCycleTargets(server.db)
   as('u-p1')
   const cycle = (await api.cycles())[0]
   const closed = await api.closeCycle(cycle.collection_cycle_id, { collection_cycle_row_version: cycle.collection_cycle_row_version, reason: '11월 집계 확정' })
@@ -210,6 +212,7 @@ test('회차를 닫으면 소명 실행 요청이 409 CYCLE_CLOSED로 막히고 
 })
 
 test('회차 마감은 경영기획만, 열린 회차에, 맞는 행 버전과 사유로 할 수 있다', async () => {
+  approveCycleTargets(server.db)
   as('u-p1')
   const cycle = (await api.cycles())[0]
   as('u-a1')

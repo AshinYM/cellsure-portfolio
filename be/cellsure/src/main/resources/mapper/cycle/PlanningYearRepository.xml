@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 계획연도 개설(API-SY-07, 12/3). 캠퍼스 등록 SQL의 원장·회차·제출 대상 부분을 업무 기능으로 옮긴 것이다. -->
+<mapper namespace="com.g1_3.cellsure.domain.cycle.repository.PlanningYearRepository">
+
+    <select id="lockYear" resultType="int" flushCache="true" useCache="false">
+        select 1 from (select pg_advisory_xact_lock(hashtext('cellsure.planning_year'), #{year})) locked
+    </select>
+
+    <select id="hasGapPolicy" resultType="boolean">
+        select exists (select 1 from gap_policies)
+    </select>
+
+    <select id="hasFullReviewTemplate" resultType="boolean">
+        select exists (select 1 from templates where template_workflow_scope = 'FULL_REVIEW')
+    </select>
+
+    <insert id="insertLedgers">
+        insert into ledgers (organization_id, template_id, ledger_planning_year, ledger_name, ledger_updated_at)
+        select o.organization_id, t.template_id, #{year}, o.organization_name || ' 첨부1 ' || #{year}, #{now}
+        from organizations o
+        cross join templates t
+        where o.organization_kind = 'TEAM' and o.organization_active
+          and t.template_workflow_scope = 'FULL_REVIEW'
+        order by o.organization_id, t.template_id
+        on conflict (organization_id, template_id, ledger_planning_year) do nothing
+    </insert>
+
+    <insert id="insertCycles">
+        insert into collection_cycles (collection_cycle_planning_year, collection_cycle_collection_month, gap_policy_id,
+                                       collection_cycle_due_at, collection_cycle_status, collection_cycle_updated_at)
+        select #{year}, m::date,
+               (select gap_policy_id from gap_policies order by gap_policy_revision_no desc limit 1),
+               (m + interval '1 month' + interval '9 days' + interval '18 hours') at time zone 'Asia/Seoul',
+               'NOT_OPENED', #{now}
+        from generate_series(make_date(#{year}, 1, 1)::timestamp, make_date(#{year}, 12, 1)::timestamp,
+                             interval '1 month') as m
+        on conflict (collection_cycle_planning_year, collection_cycle_collection_month) do nothing
+    </insert>
+
+    <insert id="insertTargets">
+        insert into cycle_targets (collection_cycle_id, ledger_id)
+        select c.collection_cycle_id, l.ledger_id
+        from collection_cycles c
+        join ledgers l on l.ledger_planning_year = c.collection_cycle_planning_year
+        join templates t on t.template_id = l.template_id and t.template_workflow_scope = 'FULL_REVIEW'
+        where c.collection_cycle_planning_year = #{year} and c.collection_cycle_status &lt;&gt; 'CLOSED'
+        order by c.collection_cycle_id, l.ledger_id
+        on conflict (collection_cycle_id, ledger_id) do nothing
+    </insert>
+
+    <insert id="insertAudit">
+        insert into audit_events (app_user_id, audit_event_action, audit_event_target_type, audit_event_target_key,
+                                  audit_event_redacted_detail, audit_event_occurred_at)
+        values (#{actorId}, 'PLANNING_YEAR_OPENED', 'PLANNING_YEAR', cast(#{year} as text), cast(#{detail} as jsonb), #{now})
+    </insert>
+</mapper>

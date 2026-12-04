@@ -12,15 +12,18 @@
     <select id="findLedgerAttribution"
             resultType="com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository$LedgerAttribution">
         select l.template_id, l.ledger_planning_year as planning_year,
-               l.plan_review_event_id is not null as plan_approved, t.template_workflow_scope as workflow_scope
+               l.plan_review_event_id is not null as plan_approved, t.template_workflow_scope as workflow_scope,
+               o.organization_id, o.organization_key, o.organization_name
         from ledgers l join templates t on t.template_id = l.template_id
+        join organizations o on o.organization_id = l.organization_id
         where l.ledger_id = #{id}
     </select>
 
     <select id="findTargetAttribution"
             resultType="com.g1_3.cellsure.domain.upload.repository.UploadQueryRepository$TargetAttribution">
         select t.ledger_id, c.collection_cycle_planning_year as planning_year,
-               c.collection_cycle_status = 'OPEN' as cycle_open
+               c.collection_cycle_status as cycle_status,
+               c.collection_cycle_collection_month as collection_month
         from cycle_targets t join collection_cycles c on c.collection_cycle_id = t.collection_cycle_id
         where t.cycle_target_id = #{id}
     </select>

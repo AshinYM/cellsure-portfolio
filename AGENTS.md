@@ -109,12 +109,33 @@ gh api repos/SKALA4-YS/CELLSURE/actions/cache/usage
 | `mobile.yml` | 모든 PR(대상 브랜치 무관)·`main` push 중 `mobile/**`, `.github/workflows/mobile.yml` 변경 |
 | `ax-publish.yml` | 수동 실행(`workflow_dispatch`)만, `main`에서. 캠퍼스 셀프호스팅 러너에서 AX 이미지를 빌드해 ECR에 `ax-<SHA>`로 게시(쿠버네티스 변경 없음, GitHub 분 사용 없음) |
 | `campus-db-preflight.yml` | 수동 실행(`workflow_dispatch`)만, `main`에서. 캠퍼스 셀프호스팅 러너에서 읽기 전용 Job으로 PostgreSQL·Flyway 버전 확인(GitHub 분 사용 없음) |
-| `campus-db-registration.yml` | 수동 실행만, `main`에서. 캠퍼스 셀프호스팅 러너. `check`는 읽기 전용 개수 점검, `apply`는 S3 백업(`pg_dump`) 후 `campus_registration.sql` 적용. 조직 키·이름 파일은 러너 로컬에서만 읽음(GitHub 분 사용 없음) |
+| `campus-db-registration.yml` | 수동 실행만, `main`에서. 캠퍼스 셀프호스팅 러너. `check`는 읽기 전용 개수 점검, `apply`·`reset`은 S3 백업(`pg_dump`) 후 `campus_registration.sql` 적용(`reset`은 2026 회차·업로드 초기화 후 재등록), `backup`은 DB와 AX 저장소 스냅숏을 S3에 저장(AX 1~2분 중지), `restore`는 직전 상태를 자동 백업한 뒤 스냅숏으로 복원(BE·AX 5~10분 중지). 조직 키·이름 파일은 러너 로컬에서만 읽음(GitHub 분 사용 없음) |
+| `campus-deploy.yml` | `main` push 중 `be/**`, `design-fe/**`, 배포 매니페스트·빌드 스크립트 등 변경. 캠퍼스 셀프호스팅 러너에서 BE·FE 테스트·이미지 빌드 후 ECR 게시·EKS 배포(GitHub 분 사용 없음). 수동 실행 없음 |
+| `analysis-publish.yml` | 수동 실행만, `main`에서. 캠퍼스 셀프호스팅 러너에서 연간 인사이트 분석 이미지를 ECR에 게시(쿠버네티스 변경 없음, GitHub 분 사용 없음) |
+| `campus-pr-checks.yml` | 모든 PR(열기·push마다)·수동 실행. 캠퍼스 셀프호스팅 러너에서 PR 대상 대비 바뀐 영역(BE·FE·모바일·인프라·훅)의 테스트와 Gitleaks를 실행(`infra/scripts/verify_local.py`, 이미지 빌드 제외). GitHub 분 사용 없음. **Actions 한도 소진 기간(~2027-01-01) 임시**, 이후 삭제 |
 | `hello-deploy.yml` | `chore/CELL-23-cloud-onboarding` push 중 `infra/containers/hello/**`, `.github/workflows/hello-deploy.yml` 변경 |
+| `secret-scan.yml` | 모든 PR·merge queue(변경 경로 무관), 또는 수동 실행. 코드와 Git 이력을 검사하며 artifact·캐시를 새로 올리지 않음 |
 
-표의 워크플로 모두 `workflow_dispatch` 수동 실행을 지원합니다. `hello-deploy.yml`의 배포 job은 수동 실행도 `chore/CELL-23-cloud-onboarding` 브랜치에서만 실행됩니다. 실행 전 사용량·저장량 고지는 수동 실행에도 적용합니다.
+`campus-deploy.yml`을 뺀 표의 워크플로는 모두 `workflow_dispatch` 수동 실행을 지원합니다. `hello-deploy.yml`의 배포 job은 수동 실행도 `chore/CELL-23-cloud-onboarding` 브랜치에서만 실행됩니다. 실행 전 사용량·저장량 고지는 수동 실행에도 적용합니다.
 
 CI가 필요 없는 변경이면 커밋 메시지 **본문**에 `[skip ci]`를 넣을지 제안합니다(제목 50자 규칙 때문에 제목에는 넣지 않습니다).
+
+### Actions 한도 소진 시 PR 전 로컬 검증
+
+Actions가 사용량·결제 한도로 시작되지 않으면, **PR에 올릴 최종 변경을 로컬에서 먼저 검증**합니다. 코드 변경의 검증 범위는 파일 경로뿐 아니라 영향받는 파트와 연동까지 포함하며, 정확한 명령·버전·필수 서비스는 최신 `.github/workflows/`와 파트 README를 기준으로 삼습니다.
+
+| 변경 범위 | 로컬에서 먼저 확인 |
+| --- | --- |
+| FE | `python3 infra/scripts/build_frontend.py` (버전·lockfile, 의존성 설치, 정의된 lint·시험·빌드). 이미지·실행 설정 변경은 `--image-tag cellsure-frontend:local --platform linux/amd64`를 추가해 이미지도 빌드하고, `python3 infra/scripts/verify_frontend_runtime.py`로 합성 파일 기반 런타임 검사 |
+| BE | Java 21 + 격리된 시험용 PostgreSQL에서 `python3 infra/scripts/build_backend.py --with-test-postgres --tag cellsure-backend:local --platform linux/amd64` (Gradle 시험·bootJar·이미지). 빌드 스크립트를 바꿨으면 `backend.yml`의 스크립트 단위 시험도 실행 |
+| AI/Data | 공통은 `python3 -m unittest discover -s ai-data/tests`, 분석은 README 환경에서 `python -m pytest ai-data/analysis/tests`, AX는 `ai-data/a2a`에서 `python -m unittest discover -s tests`. 이미지 변경은 해당 빌드 스크립트의 로컬 빌드까지 확인 |
+| 모바일 | `mobile`에서 잠금 버전으로 `npm ci --no-audit --no-fund`, `npm run test:ci`, `npm run build`. 네이티브·실기기 영향은 별도 검증 |
+| 인프라 | `infra.yml`에서 변경에 해당하는 스크립트 단위 시험·매니페스트·런타임/백업 복구 검증을 선택. Compose·DB는 격리된 로컬 시험 환경에서만 실행 |
+| 문서만 | PR 범위와 참조·명령·경로를 대조하고 `git diff --check`. 코드 빌드가 해당하지 않더라도 커밋 훅과 비밀값 검사는 생략하지 않음 |
+
+- 실제 서비스 DB·클라우드 자격증명·현업 데이터·실제 LLM 호출을 검증에 사용하지 않습니다. 필요한 로컬 서비스가 꺼져 있거나 없으면 PM과 확인하며, 자동으로 환경이나 배포 상태를 바꾸지 않습니다.
+- PR의 **검증 결과**에 검증한 커밋, 명령, 환경(OS·아키텍처와 필요 시 런타임/DB), 결과를 적고 **미실행 항목과 이유**도 분리합니다. 검증한 코드가 바뀌면 영향받는 시험을 다시 실행합니다. 필요한 로컬 시험이 실패하면 고쳐서 재시험하고, 실행할 수 없으면 사유를 기록해 Draft로만 공유합니다.
+- 로컬 통과가 GitHub 체크의 성공을 뜻하지 않습니다. 원격 비밀값 스캔, ARM 맥과 다른 네이티브 amd64 계측, ECR/EKS 배포·캠퍼스 검증 등은 실제로 실행한 환경의 증거가 없으면 미검증으로 둡니다. 기존 브랜치 보호·필수 체크·병합 권한은 유지하며, 한도 부족을 이유로 `[skip ci]`나 보호 규칙 우회를 사용하지 않습니다. 필수 원격 체크가 막혀 있으면 병합하지 않고, 한도 복구 후 재실행합니다. 단, 한도 소진 기간에는 캠퍼스 러너의 `Campus PR checks`(`campus-pr-checks.yml`) 통과를 필수 체크로 보며, 호스트 러너 워크플로(Backend·Frontend·Infrastructure·Mobile·Secret Scan)가 시작되지 않아 생긴 "실패"만으로는 병합을 막지 않습니다. 상세는 [CI 중단 기간 안내](infra/docs/ci-local-verification.md)를 따릅니다.
 
 ### 그 밖에 묻고 할 작업
 

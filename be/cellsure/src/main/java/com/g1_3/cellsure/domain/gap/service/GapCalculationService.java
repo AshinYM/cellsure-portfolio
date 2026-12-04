@@ -1,12 +1,12 @@
 package com.g1_3.cellsure.domain.gap.service;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +23,9 @@ import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
 import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.notification.service.NotificationService.NotificationTarget;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository;
+import com.g1_3.cellsure.domain.parse.model.ParseWarningCode;
 import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.ConfirmedValueChange;
+import com.g1_3.cellsure.domain.parse.repository.ParseResultRepository.NewParseIssue;
 import com.g1_3.cellsure.domain.version.dto.CellResponse;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
@@ -44,6 +46,7 @@ import com.g1_3.cellsure.global.error.ErrorCode;
  * 어느 비교든 기준을 넘은 셀이 있으면 책임 정·부에게 자동 Ping을 요청한다(FR-M3-01). 두 비교에 모두 걸려도
  * Ping은 수신자마다 1건이다(threshold_profile.json reporting). 발송 시점은 D-10 미결이라 계산 직후로 두었다.
  * 현재 반영 승인본 대비 확정 계획·마감 실적 변동은 확인 필요(parse_issues)로 남긴다(CELL-89).
+ * 업로드를 막는 변동은 업로드 때 ConfirmedValueGuard가 먼저 거르므로, 여기 남는 것은 재개한 과거 회차의 회차 월 이후 실적 변동이다.
  */
 @Service
 public class GapCalculationService {
@@ -51,6 +54,7 @@ public class GapCalculationService {
     private static final Logger log = LoggerFactory.getLogger(GapCalculationService.class);
     static final String FULL_REVIEW = "FULL_REVIEW";
     static final String DETAIL_MESSAGE = "message";
+    private static final String WARNING = "WARNING";
 
     private final DocumentVersionRepository documentVersionRepository;
     private final LedgerRepository ledgerRepository;
@@ -126,7 +130,9 @@ public class GapCalculationService {
         }
         Long confirmedRun = baselineRun(ledger.getCurrentReviewEventId(), currentRun);
         if (confirmedRun != null) {
-            flagConfirmedValueChanges(currentRun, confirmedRun, cells(confirmedRun), currentCells);
+            List<ComparableCell> confirmedCells = cells(confirmedRun);
+            flagConfirmedValueChanges(currentRun, confirmedRun, confirmedCells, currentCells);
+            flagActualBoundaryBehind(currentRun, confirmedCells, currentCells);
         }
         if (!exceeding.isEmpty()) {
             // 묶음 발송 방식이 미결이라 원인 비교는 먼저 기준을 넘은 종류 하나만 남긴다.
@@ -166,20 +172,35 @@ public class GapCalculationService {
         }
     }
 
-    private static ConfirmedValueChange toIssue(ConfirmedValueCheck.Change change) {
-        CellResponse current = change.current();
-        String baselineValue = plain(change.baseline().cellValueNormalizedValue());
-        String currentValue = plain(current.cellValueNormalizedValue());
-        String what = "PLAN".equals(current.cellValueValueType()) ? "확정된 계획" : "마감된 실적";
-        return new ConfirmedValueChange(current.dataRowId(), current.cellValueSourceCell(), Map.of(
-                DETAIL_MESSAGE, what + "이 승인본과 다릅니다: " + baselineValue + " → " + currentValue,
-                "period", YearMonth.from(current.cellValuePeriodStart()).toString(),
-                "baseline_value", baselineValue,
-                "current_value", currentValue));
+    /**
+     * 새 파일의 마감 실적 마지막 월이 현재 반영 승인본보다 앞서면 파일 단위로 확인 필요를 남긴다(12/3 QA).
+     * 과거 월 파일을 올렸거나 자동 판독이 답안지 머리글의 이전 월을 읽은 경우다. 막을지 여부는 PM 결정 전이라 경고만 한다.
+     * 회차 월과의 대조는 경계 월 충돌 규칙(D-18)이 정해지지 않아 하지 않는다.
+     */
+    private void flagActualBoundaryBehind(Long currentRun, List<ComparableCell> confirmedCells,
+            List<ComparableCell> currentCells) {
+        Optional<YearMonth> approved = ConfirmedValueCheck.lastActualMonth(confirmedCells);
+        Optional<YearMonth> uploaded = ConfirmedValueCheck.lastActualMonth(currentCells);
+        if (approved.isEmpty() || uploaded.isEmpty() || !uploaded.get().isBefore(approved.get())) {
+            return;
+        }
+        YearMonth from = uploaded.get().plusMonths(1);
+        String demoted = from.equals(approved.get()) ? from.toString() : from + "~" + approved.get();
+        parseResultRepository.insertParseIssues(currentRun, List.of(new NewParseIssue(null, null,
+                ParseWarningCode.BOUNDARY_MISMATCH.name(), WARNING, Map.of(
+                        DETAIL_MESSAGE, "마감 실적이 " + uploaded.get() + "까지만 있어 현재 승인본(" + approved.get()
+                                + "까지 실적)보다 앞섭니다. " + demoted + "는 추정으로 읽었습니다. 파일의 해당월과 답안지 실적·추정 머리글을 확인해 주세요.",
+                        "approved_actual_through", approved.get().toString(),
+                        "uploaded_actual_through", uploaded.get().toString()))));
     }
 
-    private static String plain(BigDecimal value) {
-        return value.stripTrailingZeros().toPlainString();
+    private static ConfirmedValueChange toIssue(ConfirmedValueCheck.Change change) {
+        CellResponse current = change.current();
+        return new ConfirmedValueChange(current.dataRowId(), current.cellValueSourceCell(), Map.of(
+                DETAIL_MESSAGE, ConfirmedValueCheck.message(change),
+                "period", YearMonth.from(current.cellValuePeriodStart()).toString(),
+                "baseline_value", ConfirmedValueCheck.plain(change.baseline().cellValueNormalizedValue()),
+                "current_value", ConfirmedValueCheck.plain(current.cellValueNormalizedValue())));
     }
 
     private void compare(ComparisonKind kind, DocumentVersion version, Long baselineRun,

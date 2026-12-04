@@ -4,6 +4,8 @@ metadata:
   name: cellsure-web
   annotations:
     nginx.ingress.kubernetes.io/whitelist-source-range: CAMPUS_CIDR_REQUIRED
+    # BE가 분석 서버(CELL-227)를 최대 90초 기다리므로 nginx 기본 60초보다 길게 둔다.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
 spec:
   ingressClassName: nginx
   tls:
