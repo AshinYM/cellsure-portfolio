@@ -57,6 +57,10 @@
 @media (min-width: 1120px) {
   .planning-home { grid-template-columns: minmax(0, 1fr); }
   .finance-analysis { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  /* 두 패널이 나란히 있으면 큰 차이 패널은 높이를 월별 차트에 맞추고(contain: size로 행 높이에서 빠짐), 넘치는 계정은 표 안에서 스크롤 */
+  .finance-analysis:has(> .home-section ~ .home-section) { align-items: stretch; }
+  .finance-analysis:has(> .home-section ~ .home-section) > .home-section:has(.variance-table) { contain: size; display: flex; flex-direction: column; }
+  .finance-analysis:has(> .home-section ~ .home-section) .variance-table { flex: 1 1 auto; min-height: 0; max-height: none; }
 }
 @media (max-width: 900px) { .finance-overview .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .finance-overview .stats { grid-template-columns: 1fr; } }
