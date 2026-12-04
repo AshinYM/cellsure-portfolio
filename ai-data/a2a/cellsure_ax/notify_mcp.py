@@ -49,7 +49,7 @@ OUTBOX_PATH = VAR / "notify_outbox.jsonl"
 WEB_URL = os.environ.get("AX_WEB_URL", "http://localhost:5173")
 KINDS = {
     "AGGREGATE_HOLD": "집계 보류 — 부서가 할 일",
-    "REVIEW_REQUESTED": "소명 검토 요청",
+    "REVIEW_REQUESTED": "소명 검토 요청",   # BE REVIEW_REQUESTED(경영기획 직접 수신, 12/4)도 이 종류로 보낸다
     # 부서 Agent가 반려를 받아 보완 초안을 만들었다(확인 대기). 반려 사실은 BE가 알린다(11/26 PM)
     "REVISION_DRAFT_READY": "보완 초안 준비됨",
     # BE 발송 요청을 알림 중계기(notify_relay, CELL-205)가 보낼 때. BE notification_kind PING·REMINDER·REJECTED

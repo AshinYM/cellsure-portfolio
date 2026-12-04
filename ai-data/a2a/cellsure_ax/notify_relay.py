@@ -1,6 +1,6 @@
 """18장: 알림 중계기(CELL-205). BE에 쌓인 발송 요청을 사내 알림 MCP로 보내고 결과를 BE에 남긴다.
 
-BE는 Ping·리마인드·반려·Agent 제안(AGENT_PROPOSAL, 11/27) 때 notifications에 PENDING만 기록한다(Gmail 미사용, 11/25). 이 중계기가 1분마다
+BE는 Ping·리마인드·반려·Agent 제안(AGENT_PROPOSAL, 11/27)·검토 요청 도착(REVIEW_REQUESTED, 12/4) 때 notifications에 PENDING만 기록한다(Gmail 미사용, 11/25). 이 중계기가 1분마다
 가져가(pull) 보낸다(11/26 PM 결정, API-NT-04·05). LLM은 쓰지 않는다. 문구는 종류별로 코드가 정한다.
 
   BE GET /notifications/outbox ──▶ 중계기 ──▶ 사내 알림 MCP notify_person ──▶ Teams·메일
@@ -40,11 +40,16 @@ NOTICES = {
                  "{org} 제출본의 갭 소명이 아직 끝나지 않았습니다. CellSure에서 확인하고 소명을 마무리해 주세요."),
     "REJECTED": ("REASON_REJECTED", "소명 반려 — {org}",
                  "경영기획이 {org} 제출본의 소명을 반려했습니다. CellSure에서 반려 사유를 확인하고 보완해 주세요."),
+    # 경영기획에게 직접(recipient_app_user_id): 조직이 검토를 요청해 검토 큐에 들어왔다(12/4)
+    "REVIEW_REQUESTED": ("REVIEW_REQUESTED", "소명 검토 요청 — {org}",
+                         "{org} 제출본의 소명이 검토 큐에 들어왔습니다. CellSure에서 갭·소명을 검토해 주세요."),
 }
+# 종류별 링크 뒤쪽(버전 화면 탭). 없으면 버전 화면 첫 탭
+LINK_TAB = {"REVIEW_REQUESTED": "/gaps"}
 # BE 계약 3.4(API-NT-04): 수신자 사용자·제안 단위 알림. 링크는 FE의 Agent 화면(UI-16)이 제안 ID로 연다
 PROPOSAL_NOTICE = ("AGENT_PROPOSAL", "Agent 제안 확인 요청{org}",
                    "PingPong Agent가 확인할 제안을 올렸습니다. CellSure에서 내용을 확인하고 확정하거나 버려 주세요.")
-PUSH_TITLE = {"AGENT_PROPOSAL": "확인할 게 1건 있어요"}
+PUSH_TITLE = {"AGENT_PROPOSAL": "확인할 게 1건 있어요", "REVIEW_REQUESTED": "검토할 소명이 도착했어요"}
 SENT_STATUSES = {"SENT", "QUEUED", "DUPLICATE"}
 RETRYABLE_ERRORS = {"SEND_FAILED", "DIRECTORY_UNAVAILABLE", "NOTIFY_FAILED", "RATE_LIMITED"}
 
@@ -95,7 +100,7 @@ def notice_for(item):
     org = item.get("organization_name") or "소속 조직"
     return {"recipient_user_id": str(to), "kind": mcp_kind,
             "title": title.format(org=org)[:TITLE_MAX], "message": message.format(org=org),
-            "link_path": f"/versions/{item['document_version_id']}"}
+            "link_path": f"/versions/{item['document_version_id']}{LINK_TAB.get(kind, '')}"}
 
 
 def result_for(item, out):
