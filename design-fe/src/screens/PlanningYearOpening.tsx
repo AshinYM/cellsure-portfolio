@@ -47,7 +47,7 @@ export function PlanningYearOpening() {
   }
 
   return <>
-    <button type="button" className="btn" onClick={start}>계획연도 개설</button>
+    <button type="button" className="btn tonal" onClick={start}>계획연도 개설</button>
     {open && <Dialog title="계획연도를 개설할까요?" onClose={close} closeDisabled={action.busy} actions={
       <button type="button" className="btn primary" disabled={action.busy || !isValidYear(year)} onClick={confirm}>{action.busy ? '개설하는 중…' : '개설'}</button>
     }>

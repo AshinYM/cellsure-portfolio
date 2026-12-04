@@ -14,3 +14,5 @@ table.data.submission-table td.wrap[data-label='책임 정·부'] { min-width: 1
 .submission-current-link { color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 2px; }
 .submission-current-link:hover { color: var(--color-text-accent); }
 .submission-cycle-pick { display: inline-flex; align-items: center; gap: var(--spacing-2); }
+/* 회차 관리(계획연도 개설·회차 마감)는 표 아래 오른쪽에 둔다(12/4 FE 정리) */
+.submission-admin { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--spacing-2); margin-top: var(--spacing-4); }

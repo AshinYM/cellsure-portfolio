@@ -51,6 +51,23 @@ test('알림 패널을 닫으면 보고 있던 회차와 제출 필터가 그대
   expect(within(after).getAllByRole('button', { pressed: true }).map((button) => button.textContent)).toEqual(pressedBefore)
 })
 
+test('받은 알림은 ON/OFF 단추로 누를 때마다 패널을 열고 닫는다', async () => {
+  renderApp('/submissions?status=reason&cycle=cycle-2026-11', 'u-p1')
+  const button = await inboxButton()
+  expect(button.getAttribute('aria-pressed')).toBe('false')
+  expect(button.textContent).toContain('OFF')
+
+  fireEvent.click(button)
+  await screen.findByRole('region', { name: '받은 알림' })
+  expect((await inboxButton()).getAttribute('aria-pressed')).toBe('true')
+  expect((await inboxButton()).textContent).toContain('ON')
+
+  fireEvent.click(await inboxButton())
+  await waitFor(() => expect(screen.queryByRole('region', { name: '받은 알림' })).toBeNull())
+  expect((await inboxButton()).textContent).toContain('OFF')
+  expect(location()).toBe('/submissions?status=reason&cycle=cycle-2026-11')
+})
+
 test('반려 알림은 사유와 함께 보인다', async () => {
   const server = renderApp('/submissions?inbox=1', 'u-b1')
   const eventId = server.db.notifications.find((n) => n.notification_kind === 'REJECTED')!.review_event_id
