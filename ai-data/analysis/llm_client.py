@@ -241,13 +241,39 @@ class LLMClient:
                 return [list(item.embedding) for item in ordered]
             except Exception as exc:
                 last_exc = exc
-                if attempt < self.max_retries and _is_transient_error(exc):
-                    if self._retry_backoff_seconds > 0:
-                        time.sleep(self._retry_backoff_seconds * (attempt + 1))
+                if self._retry_after_transient(exc, attempt):
                     continue
                 raise
         assert last_exc is not None
         raise last_exc
+
+    def _retry_after_transient(self, exc: Exception, attempt: int) -> bool:
+        """일시적 오류이고 재시도 여력이 있으면 백오프 대기 후 True를 돌려준다."""
+        if attempt >= self.max_retries or not _is_transient_error(exc):
+            return False
+        if self._retry_backoff_seconds > 0:
+            time.sleep(self._retry_backoff_seconds * (attempt + 1))
+        return True
+
+    def _call_structured_mock(
+        self,
+        prompt: str,
+        response_model: type[T],
+        system_prompt: str | None,
+        target_model: str,
+    ) -> T:
+        self._consume_call_budget()
+        if self._mock_structured is None:
+            raise RuntimeError("use_mock=True에서 call_structured를 쓰려면 mock_structured 핸들러를 주입해야 합니다")
+        raw_result = self._mock_structured(prompt, response_model, system_prompt)
+        validated = (
+            raw_result
+            if isinstance(raw_result, response_model)
+            else response_model.model_validate(raw_result)
+        )
+        approx_in = max(1, (len(prompt) + len(system_prompt or "")) // 2)
+        self._record_usage(target_model, approx_in, 50)
+        return validated
 
     def call_structured(
         self,
@@ -262,18 +288,7 @@ class LLMClient:
         target_model = model or self.llm_model
 
         if self.use_mock:
-            self._consume_call_budget()
-            if self._mock_structured is None:
-                raise RuntimeError("use_mock=True에서 call_structured를 쓰려면 mock_structured 핸들러를 주입해야 합니다")
-            raw_result = self._mock_structured(prompt, response_model, system_prompt)
-            validated = (
-                raw_result
-                if isinstance(raw_result, response_model)
-                else response_model.model_validate(raw_result)
-            )
-            approx_in = max(1, (len(prompt) + len(system_prompt or "")) // 2)
-            self._record_usage(target_model, approx_in, 50)
-            return validated
+            return self._call_structured_mock(prompt, response_model, system_prompt, target_model)
 
         client = self._get_openai_client()
         messages: list[dict[str, str]] = []
@@ -307,9 +322,7 @@ class LLMClient:
                 return response_model.model_validate(parsed)
             except Exception as exc:
                 last_exc = exc
-                if attempt < self.max_retries and _is_transient_error(exc):
-                    if self._retry_backoff_seconds > 0:
-                        time.sleep(self._retry_backoff_seconds * (attempt + 1))
+                if self._retry_after_transient(exc, attempt):
                     continue
                 raise
         assert last_exc is not None

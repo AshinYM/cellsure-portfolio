@@ -501,6 +501,27 @@ def _generate_advice_items(
 # ---------- 공개 진입점 1개 ----------
 
 
+def _validate_advice_options(
+    top_n: int, min_repeat_months: int, max_retries: int, semantic_distance_threshold: float,
+) -> None:
+    if top_n <= 0:
+        raise ValueError("top_n은 1 이상이어야 합니다")
+    if min_repeat_months <= 0:
+        raise ValueError("min_repeat_months는 1 이상이어야 합니다")
+    if max_retries < 0:
+        raise ValueError("max_retries는 0 이상이어야 합니다")
+    if not (0.0 < semantic_distance_threshold <= 2.0):
+        raise ValueError("semantic_distance_threshold는 (0, 2] 범위여야 합니다")
+
+
+def _verify_and_render(
+    preliminary: AnnualPlanAdviceReport, monthly_pnl: Sequence[MonthlyPnl],
+) -> AnnualPlanAdviceReport:
+    verified, errors = verify_advice_against_db(preliminary, monthly_pnl)
+    checked = preliminary.model_copy(update={"db_verification_passed": verified, "db_verification_errors": errors})
+    return checked.model_copy(update={"markdown": render_markdown(checked)})
+
+
 def generate_next_year_plan_advice(
     monthly_pnl: Sequence[MonthlyPnl],
     explanations: Sequence[ExplanationDoc] = (),
@@ -517,14 +538,7 @@ def generate_next_year_plan_advice(
     match_exact_text: bool = False,
 ) -> AnnualPlanAdviceReport:
     """F8 공개 함수: 최근 12개월 반복 원인 집계표 + 경상 체력/편향 진단 + 근거 각주 포함 내년 계획 제언을 생성한다."""
-    if top_n <= 0:
-        raise ValueError("top_n은 1 이상이어야 합니다")
-    if min_repeat_months <= 0:
-        raise ValueError("min_repeat_months는 1 이상이어야 합니다")
-    if max_retries < 0:
-        raise ValueError("max_retries는 0 이상이어야 합니다")
-    if not (0.0 < semantic_distance_threshold <= 2.0):
-        raise ValueError("semantic_distance_threshold는 (0, 2] 범위여야 합니다")
+    _validate_advice_options(top_n, min_repeat_months, max_retries, semantic_distance_threshold)
 
     window_months = build_window_months(end_month)
     embeddings_by_id: dict[str, list[float]] = {}
@@ -564,6 +578,4 @@ def generate_next_year_plan_advice(
         db_verification_passed=True,
         markdown="",
     )
-    verified, errors = verify_advice_against_db(preliminary, monthly_pnl)
-    checked = preliminary.model_copy(update={"db_verification_passed": verified, "db_verification_errors": errors})
-    return checked.model_copy(update={"markdown": render_markdown(checked)})
+    return _verify_and_render(preliminary, monthly_pnl)

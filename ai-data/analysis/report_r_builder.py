@@ -15,6 +15,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
+from typing import Any
 
 from openai import OpenAIError
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -406,6 +407,28 @@ def _fallback_section3_bullets(insights: ReportSection3Insights) -> tuple[str, .
     return tuple(bullets)
 
 
+def _cluster_payload(cluster: ClusterGroup) -> dict[str, Any]:
+    return {
+        "title": cluster.title,
+        "common_cause": cluster.common_cause,
+        "primary_tag": cluster.primary_tag.value,
+        "impact_nature": cluster.impact_nature.value,
+        "org_names": list(cluster.org_names),
+    }
+
+
+def _section3_payload(insights: ReportSection3Insights, allowed: Sequence[str]) -> dict[str, Any]:
+    """금액·건수·비율을 전혀 포함하지 않는 순수 정성 컨텍스트만 전달한다."""
+    return {
+        "allowed_literals": list(allowed),
+        "common_issues": [_cluster_payload(cluster) for cluster in insights.common_clusters],
+        "local_issues": [
+            _cluster_payload(cluster) for cluster in insights.local_clusters[:MAX_LOCAL_ISSUES_SHOWN]
+        ],
+        "has_followup_items": bool(insights.followup_doc_ids),
+    }
+
+
 def _section3_narrative(
     insights: ReportSection3Insights, year_month: str, client: LLMClient | None, retries: int,
 ) -> tuple[tuple[str, ...], bool]:
@@ -414,31 +437,7 @@ def _section3_narrative(
         return _fallback_section3_bullets(insights), True
 
     allowed = _allowed_literals_for(year_month)
-    # 금액·건수·비율을 전혀 포함하지 않는 순수 정성 컨텍스트만 전달
-    payload = {
-        "allowed_literals": list(allowed),
-        "common_issues": [
-            {
-                "title": cluster.title,
-                "common_cause": cluster.common_cause,
-                "primary_tag": cluster.primary_tag.value,
-                "impact_nature": cluster.impact_nature.value,
-                "org_names": list(cluster.org_names),
-            }
-            for cluster in insights.common_clusters
-        ],
-        "local_issues": [
-            {
-                "title": cluster.title,
-                "common_cause": cluster.common_cause,
-                "primary_tag": cluster.primary_tag.value,
-                "impact_nature": cluster.impact_nature.value,
-                "org_names": list(cluster.org_names),
-            }
-            for cluster in insights.local_clusters[:MAX_LOCAL_ISSUES_SHOWN]
-        ],
-        "has_followup_items": bool(insights.followup_doc_ids),
-    }
+    payload = _section3_payload(insights, allowed)
     prompt = json.dumps(payload, ensure_ascii=False)
     feedback = ""
     for _ in range(retries + 1):
