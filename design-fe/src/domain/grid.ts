@@ -68,9 +68,6 @@ export interface GridModel {
 const ADDRESS = /^([A-Z]+)(\d+)$/
 const PURE_NUMBER = /^-?\d+(?:\.\d+)?$/
 const CODE_HEADER = /code|코드/i
-const KEEP_META_MIN = 2
-const KEEP_META_MAX_WIDTH = 220
-const FALLBACK_META_WIDTH = 80
 
 export function parseAddress(address: string): { column: string; row: number } | null {
   const match = ADDRESS.exec(address)
@@ -171,33 +168,6 @@ export function buildGridModel(grid: Grid, sheetId: string): GridModel {
     }),
   }))
   return { columns, columnWidths: layout.column_widths, headerRows, rows, byAddress }
-}
-
-/** 첫 화면에서 금액 열을 바로 보이도록 접어 둘 앞쪽 보조 메타 열 목록. 핵심 식별 열(2~3개)은 남긴다. */
-export function foldableMetaColumns(model: GridModel): string[] {
-  const firstNumeric = model.columns.findIndex((_, index) => model.rows.some((row) => row.cells[index]?.numeric))
-  if (firstNumeric <= KEEP_META_MIN) return []
-  const widthOf = (column: string) => model.columnWidths?.[column] ?? FALLBACK_META_WIDTH
-  let keep = KEEP_META_MIN
-  if (firstNumeric > KEEP_META_MIN + 1 && widthOf(model.columns[0]) + widthOf(model.columns[1]) + widthOf(model.columns[2]) <= KEEP_META_MAX_WIDTH) {
-    keep = KEEP_META_MIN + 1
-  }
-  return model.columns.slice(keep, firstNumeric)
-}
-
-/** 지정한 열을 숨긴 격자 모델. 묶인 머리글 span과 셀 조회 맵을 함께 맞춘다. */
-export function filterGridColumns(model: GridModel, hidden: ReadonlySet<string>): GridModel {
-  if (hidden.size === 0) return model
-  const visible = model.columns.map((column) => !hidden.has(column))
-  if (visible.every(Boolean)) return model
-  const columns = model.columns.filter((_, index) => visible[index])
-  const byAddress = new Map<string, GridCellView>()
-  const rows = model.rows.map((row) => {
-    const cells = row.cells.filter((_, index) => visible[index])
-    for (const cell of cells) byAddress.set(cell.address, cell)
-    return { rowNo: row.rowNo, cells }
-  })
-  return { columns, columnWidths: model.columnWidths, headerRows: visibleHeaders(model.headerRows, visible), rows, byAddress }
 }
 
 /** 가상 스크롤: 지금 그릴 행 범위. end는 포함하지 않는다. */
