@@ -51,20 +51,20 @@ test('알림 패널을 닫으면 보고 있던 회차와 제출 필터가 그대
   expect(within(after).getAllByRole('button', { pressed: true }).map((button) => button.textContent)).toEqual(pressedBefore)
 })
 
-test('받은 알림은 ON/OFF 단추로 누를 때마다 패널을 열고 닫는다', async () => {
+test('받은 알림은 누를 때마다 패널을 열고 닫으며 ON/OFF 글자 없이 눌림 상태로만 보인다', async () => {
   renderApp('/submissions?status=reason&cycle=cycle-2026-11', 'u-p1')
   const button = await inboxButton()
   expect(button.getAttribute('aria-pressed')).toBe('false')
-  expect(button.textContent).toContain('OFF')
+  expect(button.textContent).not.toMatch(/ON|OFF/)
 
   fireEvent.click(button)
   await screen.findByRole('region', { name: '받은 알림' })
   expect((await inboxButton()).getAttribute('aria-pressed')).toBe('true')
-  expect((await inboxButton()).textContent).toContain('ON')
+  expect((await inboxButton()).textContent).not.toMatch(/ON|OFF/)
 
   fireEvent.click(await inboxButton())
   await waitFor(() => expect(screen.queryByRole('region', { name: '받은 알림' })).toBeNull())
-  expect((await inboxButton()).textContent).toContain('OFF')
+  expect((await inboxButton()).getAttribute('aria-pressed')).toBe('false')
   expect(location()).toBe('/submissions?status=reason&cycle=cycle-2026-11')
 })
 
