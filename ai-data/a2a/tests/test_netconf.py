@@ -4,7 +4,6 @@ import ssl
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from cellsure_ax import netconf
 
