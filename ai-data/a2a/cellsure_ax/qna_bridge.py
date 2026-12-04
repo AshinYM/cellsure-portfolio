@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from . import llm, netconf, obs, search_index, vector_search
-from .cellsure_api import ApiError, CellSureApi
+from .cellsure_api import CellSureApi
 
 FLAG = "AX_ANALYSIS_QNA"
 VECTOR_FLAG = "AX_VECTOR_SEARCH"   # RAG 3단계(12/4): 분석 QnA 소명 검색을 BE 유사 검색(pgvector)으로
