@@ -224,3 +224,13 @@
 - 해결방법 제안: DB 접속 없는 진단 Job으로 덤프를 살펴보니 `DROP EXTENSION IF EXISTS vector`·`CREATE EXTENSION`·`COMMENT ON EXTENSION`이 들어 있었다. 읽기 전용 조회로 `vector` 소유자가 `rdsadmin`, 앱 계정이 `g1_3`, vector 타입 컬럼 0개임을 확인했다. 확장은 RDS가 관리하므로 복원 목록에서 뺀다.
 - 실제 해결방법: `pg_restore --list` 결과에서 EXTENSION·COMMENT ON EXTENSION 항목(`RESTORE_SKIP`)을 뺀 목록을 만들고 `--use-list`로 복원한다. 빠진 항목은 `--clean`도 지우지 않아 기존 확장이 그대로 남는다. 뺀 개수를 `skipped|N`으로 남긴다.
 - 검증 결과: 시험 2건을 먼저 추가해 실패를 확인한 뒤 구현, 스냅숏 시험 22건 통과. 실제 복원은 병합 뒤 test 스냅숏으로 다시 실행해 확인한다.
+
+## 2026-12-04 · BE · 캠퍼스 회차 초기화(reset)가 검색 벡터 표 때문에 실패
+- 관련 ID: BE 마이그레이션 V8, campus-db-registration 워크플로 `reset` 모드
+- 발생 현상: V8이 만든 `search_document_vectors`가 초기화 SQL의 `TRUNCATE` 목록에 없었다. 이 표는 `search_documents`를 외래키로 참조하므로 PostgreSQL이 `cannot truncate a table referenced in a foreign key constraint`로 거부한다(표가 비어 있어도 실패). 단위 시험 `test_reset_clears_every_table_except_the_kept_reference_tables`도 `search_document_vectors` 누락으로 실패했다.
+- 대상: infra/scripts/sql/campus_cycle_reset.sql
+- 목적: 캠퍼스 DB의 회차·업로드 데이터를 비우고 등록 SQL로 다시 만든다.
+- 원래 의도한 결과: 남기는 표(RESET_KEEPS)를 뺀 모든 표가 `CASCADE` 없이 한 번에 비워진다.
+- 해결방법 제안: BE가 표를 추가하면 이 목록도 함께 봐야 한다. `CASCADE`는 남기는 표가 조용히 비는 것을 막는 이 SQL의 규칙과 시험이 금지하므로, 목록에 표를 명시한다.
+- 실제 해결방법: `TRUNCATE` 목록의 `search_documents` 바로 앞에 `search_document_vectors`를 추가했다. 남기는 표 목록(RESET_KEEPS)과 상단 주석은 바뀌지 않는다(검색 문서 항목에 포함).
+- 검증 결과: 수정 전 `python3 -m unittest discover -s infra/scripts/tests` 229건 중 실패 1(위 시험). 수정 후 229건 모두 통과. 실제 캠퍼스 DB에서 `reset`은 실행하지 않았다(병합 뒤 확인).
