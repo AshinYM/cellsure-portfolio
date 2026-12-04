@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router'
+import type { Client } from '../api/client'
 import { api } from '../api/endpoints'
 import type { AgentThread, Cycle, Submission } from '../api/types'
 import { useLoad } from '../app/hooks'
 import { useSession } from '../app/session'
 import { Icon } from '../components/Icon'
-import { buildInboxItems, filterInboxItems, shortTime, type InboxFilter, type InboxItem } from '../domain/thread'
+import { ROLE_LABEL, buildInboxItems, filterInboxItems, shortTime, type InboxFilter, type InboxItem } from '../domain/thread'
 import mascot from '../assets/mascot-mark.png'
-
-const ROLE: Record<string, string> = { PLANNER: '경영기획', ORG_MEMBER: '부서 담당자', UNASSIGNED: '역할 지정 대기' }
 
 const FILTERS: { key: InboxFilter; label: string }[] = [
   { key: 'all', label: '전체' },
@@ -24,7 +23,7 @@ interface InboxData {
   dueAt: string | null
 }
 
-async function loadInboxData(client: ReturnType<typeof useSession>['client']): Promise<InboxData> {
+async function loadInboxData(client: Client): Promise<InboxData> {
   const [threadsRes, cyclesRes] = await Promise.allSettled([api.threads(client), api.cycles(client)])
   const threads = threadsRes.status === 'fulfilled' ? threadsRes.value : null
   const cycles: Cycle[] | null = cyclesRes.status === 'fulfilled' ? cyclesRes.value : null
@@ -39,13 +38,55 @@ async function loadInboxData(client: ReturnType<typeof useSession>['client']): P
   return { threads: threads ?? [], submissions, dueAt: activeCycle?.collection_cycle_due_at ?? null }
 }
 
+function InboxHeader({ role, onRefresh }: { role: string; onRefresh: () => void }) {
+  return (
+    <header className="topbar home">
+      <span className="wordmark">Cell<i>Sure</i></span>
+      <span style={{ marginLeft: 'auto' }} className="chip">{role || '사용자'}</span>
+      <button type="button" className="icon-btn" aria-label="새로 고침" onClick={onRefresh}>
+        <Icon name="refresh" size={20} />
+      </button>
+    </header>
+  )
+}
+
+function InboxSummary({ total }: { total: number }) {
+  return (
+    <section className={total > 0 ? 'summary' : 'summary clear'} aria-live="polite">
+      <img src={mascot} alt="" />
+      <div>
+        {total > 0 ? <b>확인할 게 <em>{total}건</em> 있어요</b> : <b>지금은 확인할 게 없어요</b>}
+        <span>{total > 0 ? 'Agent가 소명 초안과 근거를 준비해 기다리고 있어요' : '새 확인 건이 생기면 알려 드릴게요'}</span>
+      </div>
+    </section>
+  )
+}
+
+function FilterChips({ items, filter, onSelect }: { items: readonly InboxItem[]; filter: InboxFilter; onSelect: (key: InboxFilter) => void }) {
+  const countFor = (key: InboxFilter) =>
+    key === 'all' ? items.length : items.filter((item) => item.categories.has(key)).length
+  return (
+    <div className="chips" role="group" aria-label="모바일 퀵 필터">
+      {FILTERS.map((f) => {
+        const n = countFor(f.key)
+        if (f.key !== 'all' && n === 0) return null
+        return (
+          <button key={f.key} type="button" className={filter === f.key ? 'fchip on' : 'fchip'}
+            aria-pressed={filter === f.key} onClick={() => onSelect(f.key)}>
+            {f.label} {n}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** M-02 대화방 · Ping · 반려 · 승인 큐 통합 목록(홈) */
 export function Inbox({ activePath, compact = false }: { activePath?: string; compact?: boolean }) {
   const session = useSession()
   const [filter, setFilter] = useState<InboxFilter>('all')
   const loaded = useLoad(() => loadInboxData(session.client), [session.client])
   const roleCode = session.me?.user.app_user_role ?? ''
-  const role = ROLE[roleCode] ?? ''
 
   const items = loaded.data
     ? buildInboxItems({ threads: loaded.data.threads, submissions: loaded.data.submissions, role: roleCode, dueAt: loaded.data.dueAt })
@@ -55,42 +96,14 @@ export function Inbox({ activePath, compact = false }: { activePath?: string; co
   const pendingItems = visible.filter((item) => item.pendingCount > 0)
   const restItems = visible.filter((item) => item.pendingCount === 0)
 
-  const countFor = (key: InboxFilter) =>
-    key === 'all' ? items.length : items.filter((item) => item.categories.has(key)).length
-
   return (
     <div className="screen">
-      <header className="topbar home">
-        <span className="wordmark">Cell<i>Sure</i></span>
-        <span style={{ marginLeft: 'auto' }} className="chip">{role || '사용자'}</span>
-        <button type="button" className="icon-btn" aria-label="새로 고침" onClick={() => void loaded.reload()}>
-          <Icon name="refresh" size={20} />
-        </button>
-      </header>
+      <InboxHeader role={ROLE_LABEL[roleCode] ?? ''} onRefresh={() => void loaded.reload()} />
       <div className="content">
         {loaded.data && (
           <>
-            <section className={total > 0 ? 'summary' : 'summary clear'} aria-live="polite">
-              <img src={mascot} alt="" />
-              <div>
-                {total > 0 ? <b>확인할 게 <em>{total}건</em> 있어요</b> : <b>지금은 확인할 게 없어요</b>}
-                <span>{total > 0 ? 'Agent가 소명 초안과 근거를 준비해 기다리고 있어요' : '새 확인 건이 생기면 알려 드릴게요'}</span>
-              </div>
-            </section>
-            {items.length > 0 && (
-              <div className="chips" role="group" aria-label="모바일 퀵 필터">
-                {FILTERS.map((f) => {
-                  const n = countFor(f.key)
-                  if (f.key !== 'all' && n === 0) return null
-                  return (
-                    <button key={f.key} type="button" className={filter === f.key ? 'fchip on' : 'fchip'}
-                      aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
-                      {f.label} {n}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
+            <InboxSummary total={total} />
+            {items.length > 0 && <FilterChips items={items} filter={filter} onSelect={setFilter} />}
           </>
         )}
         {loaded.error && <p className="notice" role="alert" style={{ margin: '0 16px 12px' }}>{loaded.error}</p>}

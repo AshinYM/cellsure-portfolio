@@ -5,7 +5,7 @@ import { load, save } from './native'
 export type Theme = 'system' | 'light' | 'dark'
 const KEY = 'cellsure.theme'
 
-export function applyTheme(theme: Theme): void {
+function applyTheme(theme: Theme): void {
   if (theme === 'system') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = theme
 }

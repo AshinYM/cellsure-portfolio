@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, type NavigateFunction } from 'react-router'
+import type { Client } from '../api/client'
 import { api } from '../api/endpoints'
 import { routeForLink } from '../domain/thread'
 import * as native from './native'
@@ -19,6 +20,19 @@ export const usePush = (): Push => useContext(PushContext)
 
 const KEY = 'cellsure.push'
 
+/** 알림 링크 → 대화방. 제안 링크면 제안을 읽어 그 버전·회차 방으로 */
+async function openLinkedThread(client: Client, navigate: NavigateFunction, link: string | null): Promise<void> {
+  const route = routeForLink(link)
+  if (!route) return navigate('/threads')
+  if (route.kind === 'version') return navigate(`/threads/version/${route.id}`)
+  try {
+    const p = await api.proposal(client, route.id)
+    navigate(p.collection_cycle_id ? `/threads/cycle/${p.collection_cycle_id}` : `/threads/version/${p.document_version_id}`)
+  } catch {
+    navigate('/threads')   // 이미 다른 담당자가 처리했거나 볼 수 없는 제안
+  }
+}
+
 export function PushProvider({ children }: { children: ReactNode }) {
   const session = useSession()
   const navigate = useNavigate()
@@ -27,18 +41,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const stop = useRef<() => void>(() => undefined)
   const client = session.client
 
-  /** 알림 링크 → 대화방. 제안 링크면 제안을 읽어 그 버전·회차 방으로 */
-  const open = useCallback(async (link: string | null) => {
-    const route = routeForLink(link)
-    if (!route) return navigate('/threads')
-    if (route.kind === 'version') return navigate(`/threads/version/${route.id}`)
-    try {
-      const p = await api.proposal(client, route.id)
-      navigate(p.collection_cycle_id ? `/threads/cycle/${p.collection_cycle_id}` : `/threads/version/${p.document_version_id}`)
-    } catch {
-      navigate('/threads')   // 이미 다른 담당자가 처리했거나 볼 수 없는 제안
-    }
-  }, [client, navigate])
+  const open = useCallback((link: string | null) => openLinkedThread(client, navigate, link), [client, navigate])
 
   const start = useCallback(async () => {
     stop.current()
