@@ -161,13 +161,11 @@ function useGridCursor(grid: VersionData['grid']) {
   return { sheetId, active, setActive, reveal, selection, setSelection, changeSheet, jump, hasRequestedCell: params.has('cell') }
 }
 
-/** 이 버전에서 갈 수 있는 곳: 다음 단계(주 버튼), 들어온 화면, 원장 계보, 원본 파일. 아래 ‘다음 단계’ 칸 대신 여기 모은다(QA #22). */
-function VersionActions({ data, back, tab }: { data: VersionData; back: ReturnType<typeof backOf>; tab: Tab }) {
-  const { isPlanning } = useSession()
-  const { recognition: { version }, lineage, gapView } = data
+/** 이 버전에서 갈 수 있는 곳: 들어온 화면, 원장 계보, 원본 파일. 검토·승인(갭·소명)은 탭으로 간다(QA 12/4). */
+function VersionActions({ data, back }: { data: VersionData; back: ReturnType<typeof backOf> }) {
+  const { recognition: { version }, lineage } = data
   const sourceFile = lineage.files.find((file) => file.file_asset_id === version.file_asset_id)
   return <>
-    {tab === 'recognition' && gapView != null && <Link className="btn primary" to={`/versions/${version.document_version_id}/gaps`}>{isPlanning ? '검토·승인 열기' : '갭·소명 열기'}</Link>}
     {back && <Link className="btn" to={back.to}>{back.label}</Link>}
     <Link className="btn" to={`/ledgers/${lineage.ledger.ledger_id}`}>원장·버전 계보</Link>
     <SourceDownloadButton versionId={version.document_version_id} fileName={sourceFile?.file_asset_original_name} />
@@ -233,7 +231,7 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       title={`${ledgerTitle(lineage.ledger, orgName(lineage.ledger.organization_id))} · v${version.document_version_version_no}`}
       purpose={purposeOf(tab, isPlanning)}
       context={<HeadContext data={data} />}
-      actions={<VersionActions data={data} back={backOf(state)} tab={tab} />}
+      actions={<VersionActions data={data} back={backOf(state)} />}
     >
       <VersionTabs data={data} state={state} />
       <Lede data={data} tab={tab} entries={entries} />
