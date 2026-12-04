@@ -16,7 +16,8 @@
 .settings-current caption {
   padding: var(--spacing-2) var(--spacing-3);
   border-block-end: var(--border-width) solid var(--color-border);
-  color: var(--color-text-accent);
+  background: var(--cellsure-color-band);
+  color: var(--cellsure-color-on-band);
   font-weight: var(--font-weight-semibold);
   text-align: start;
 }
