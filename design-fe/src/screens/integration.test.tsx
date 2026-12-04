@@ -37,7 +37,7 @@ test('경영기획은 회차 요약에서 검토 요청과 미제출 건을 바�
 
 test('갭이 없는 월의 빈 화면에서 전체 기간을 복원한다', async () => {
   renderApp('/gap-analysis?month=2026-06')
-  expect(await screen.findByText('선택한 기준월에 소명이 없습니다.')).toBeTruthy()
+  expect(await screen.findByText('조건에 맞는 갭이 없습니다')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '전체 기간 보기' }))
   expect(await screen.findByRole('table', { name: '갭 목록' })).toBeTruthy()
 })
@@ -94,7 +94,7 @@ test('전사 집계의 원장별 누계는 계획과 추정을 합쳐 중복 계
   try {
     renderApp('/aggregates', 'u-p1', server)
     const ledgers = within(await screen.findByRole('table', { name: '원장별 누계' }))
-    const row = within(ledgers.getByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' }).closest('tr')!)
+    const row = within(ledgers.getByRole('rowheader', { name: 'ORG-A_2026' }).closest('tr')!)
     expect(row.getByText('1,975,308')).toBeTruthy()
     expect(row.getByText('200')).toBeTruthy()
   } finally {

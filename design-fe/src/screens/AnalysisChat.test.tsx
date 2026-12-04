@@ -228,21 +228,6 @@ test('입력 칸에서 Enter를 누르면 보내고 Shift+Enter는 보내지 않
   await waitFor(() => expect(create).toHaveBeenCalledWith({ agent_run_kind: 'ASK', message: '엔터로 보내기' }))
 })
 
-test('인사이트 분석 대화에서는 출처를 누를 때 근거를 열고 닫을 수 있다', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  renderApp('/insights?view=qna', 'u-p1')
-  expect(screen.queryByRole('complementary', { name: '출처 근거 미리보기' })).toBeNull()
-  fireEvent.change(await askBox(), { target: { value: '출처를 붙여 답해 줘' } })
-  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
-  await screen.findByText(/답을 만드는 중/)
-  await act(() => vi.advanceTimersByTimeAsync(4300))
-  fireEvent.click(await screen.findByRole('button', { name: '출처 REF-01 근거 보기' }))
-
-  const drawer = await screen.findByRole('complementary', { name: '출처 근거 미리보기' })
-  fireEvent.click(within(drawer).getByRole('button', { name: '근거 닫기' }))
-  expect(screen.queryByRole('complementary', { name: '출처 근거 미리보기' })).toBeNull()
-})
-
 test('대화가 비어 있을 때 추천 질문 칩을 누르면 질문 입력 칸에 채워진다', async () => {
   renderApp('/agent?view=chat', 'u-p1')
 
@@ -250,60 +235,6 @@ test('대화가 비어 있을 때 추천 질문 칩을 누르면 질문 입력 �
   fireEvent.click(chip)
 
   expect((await askBox()).value).toContain('계획 대비 갭이 가장 큰 계정')
-})
-
-test('인사이트 기존 QnA 주소에서도 같은 분석 대화 이름과 Agent 링크를 보인다', async () => {
-  renderApp('/insights?view=qna', 'u-p1')
-
-  const menu = await screen.findByRole('navigation', { name: '인사이트 메뉴' })
-  expect(within(menu).getByRole('link', { name: '분석 대화', current: 'page' })).toBeTruthy()
-  expect((await screen.findByRole('link', { name: /Agent 분석 대화로 열기/ })).getAttribute('href')).toBe('/agent?view=chat')
-})
-
-test('인사이트는 질문을 시간순으로 보여 주고 새 대화는 앞 질문을 이어받지 않는다', async () => {
-  const create = vi.spyOn(api, 'createAgentRun')
-  renderApp('/insights?view=qna', 'u-p1')
-  fireEvent.click(await screen.findByRole('button', { name: '계획 대비 차이' }))
-  const first = (await askBox()).value
-  expect(first).toContain('계획 대비 갭')
-  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
-  await screen.findByText(first)
-
-  fireEvent.change(await askBox(), { target: { value: '이어 묻는 질문' } })
-  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
-  await screen.findByText('이어 묻는 질문')
-  const [initial, followUp] = screen.getAllByRole('article', { name: '질문과 답' })
-  expect(within(initial).getByText(first)).toBeTruthy()
-  expect(within(followUp).getByText('이어 묻는 질문')).toBeTruthy()
-
-  fireEvent.click(screen.getByRole('button', { name: '새 대화' }))
-  expect(screen.queryByRole('article', { name: '질문과 답' })).toBeNull()
-  fireEvent.change(await askBox(), { target: { value: '별개의 질문' } })
-  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
-  await waitFor(() => expect(create).toHaveBeenLastCalledWith({ agent_run_kind: 'ASK', message: '별개의 질문' }))
-})
-
-test('새 대화를 시작하면 늦게 접수된 이전 질문이 새 입력을 지우지 않는다', async () => {
-  let accept!: () => void
-  const accepted = new Promise<void>((resolve) => { accept = resolve })
-  const create = api.createAgentRun
-  vi.spyOn(api, 'createAgentRun').mockImplementationOnce(async (input) => {
-    const run = await create(input)
-    await accepted
-    return run
-  })
-  renderApp('/insights?view=qna', 'u-p1')
-  fireEvent.change(await askBox(), { target: { value: '이전 대화에 보낸 질문' } })
-  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
-  await screen.findByText('보내는 중')
-
-  fireEvent.click(screen.getByRole('button', { name: '새 대화' }))
-  fireEvent.change(await askBox(), { target: { value: '새 대화에서 작성 중' } })
-  await act(async () => { accept() })
-
-  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '질문 보내기' }).disabled).toBe(false))
-  expect((await askBox()).value).toBe('새 대화에서 작성 중')
-  expect(screen.queryByText('이전 대화에 보낸 질문')).toBeNull()
 })
 
 test('미승인본을 표시하고 버전 순번만 있으면 원장 ID로 사용하지 않는다', async () => {

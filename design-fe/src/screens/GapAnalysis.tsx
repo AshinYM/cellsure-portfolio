@@ -7,7 +7,7 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Delta, Empty, Page, SortHeader, type SortDirection } from '../components/ui'
+import { Async, Banner, Delta, Empty, Page, SortHeader, UnderlineTabs, type SortDirection } from '../components/ui'
 import { DeltaBar, Stat, Stats } from '../components/viz'
 import { GAP_KIND, VALUE_TYPE } from '../domain/codes'
 import { accountPolarity, formatAmount, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, joinKept, keepTogether } from '../domain/format'
@@ -82,7 +82,7 @@ const nextSort = (current: GapSort, key: GapSortKey): GapSort => {
 }
 
 /** 열 너비(%). 1열(계정·조직)·제출 금액·비교·소명 배지가 1440px 좌측 65% 폭 안에서 잘리지 않도록 배분한다(G1-H01). */
-const COLUMN_WIDTH = { label: 25, period: 10, current: 17, comparisons: 36, reason: 12 }
+const COLUMN_WIDTH = { label: 23, period: 12, current: 17, comparisons: 36, reason: 12 }
 
 function GapTable({ gaps, selectedId, onSelect, kind }: { gaps: Gap[]; selectedId: string; onSelect: (id: string) => void; kind: string }) {
   const { orgName } = useSession()
@@ -241,7 +241,7 @@ function Reasons({ reasons, gaps, submissions, month }: { reasons: ReasonView[];
   }
   const linked = (view: ReasonView) => gaps.filter((g) => g.reasons.includes(view))
   return (
-    <div className="table-wrap">
+    <div className="table-wrap reason-table-wrap">
       <table className="data reason-table" aria-label="사유 모아 보기">
         <thead><tr><th>조직·버전</th><th>붙은 갭</th><th>조직 소명</th><th>경영기획 정리본</th><th scope="col">버전</th></tr></thead>
         <tbody>
@@ -309,6 +309,20 @@ export function GapAnalysis() {
   )
 }
 
+/** 사유 모아 보기가 길어 갭 목록 아래로 한참 내려가야 했다. 별도 탭으로 나눈다(12/4 요청). */
+const GAPS_VIEW = 'gaps'
+const REASONS_VIEW = 'reasons'
+type GapView = typeof GAPS_VIEW | typeof REASONS_VIEW
+
+function ViewTabs({ view, gapCount, reasonCount, onChange }: { view: GapView; gapCount: number; reasonCount: number; onChange: (view: GapView) => void }) {
+  return (
+    <UnderlineTabs label="갭 분석 보기" items={[
+      { key: GAPS_VIEW, label: '갭 목록', count: gapCount, active: view === GAPS_VIEW, onClick: () => onChange(GAPS_VIEW) },
+      { key: REASONS_VIEW, label: '사유 모아 보기', count: reasonCount, active: view === REASONS_VIEW, onClick: () => onChange(REASONS_VIEW) },
+    ]} />
+  )
+}
+
 /** 조건과 고른 칸을 주소에 둔다. 검토 화면에 다녀와도 보던 목록과 칸이 그대로다. */
 function useGapQuery() {
   const [params, setParams] = useSearchParams()
@@ -323,11 +337,13 @@ function useGapQuery() {
   }, { replace: true })
   const setQuery = (next: Query) => update({ org: next.organizationId, kind: next.kind, basis: next.basis, month: next.month, gap: '' })
   const setSelectedId = (id: string) => update({ gap: id })
-  return { params, query, selectedId: params.get('gap') ?? '', setQuery, setSelectedId }
+  const view: GapView = params.get('view') === REASONS_VIEW ? REASONS_VIEW : GAPS_VIEW
+  const setView = (next: GapView) => update({ view: next === REASONS_VIEW ? REASONS_VIEW : '' })
+  return { params, query, selectedId: params.get('gap') ?? '', setQuery, setSelectedId, view, setView }
 }
 
 function GapAnalysisWorkspace({ cycleId, planningYear }: { cycleId: string; planningYear: number }) {
-  const { params, query, selectedId, setQuery, setSelectedId } = useGapQuery()
+  const { params, query, selectedId, setQuery, setSelectedId, view, setView } = useGapQuery()
   const overview = useAsync(() => api.gapAnalysis({
     collection_cycle_id: cycleId, organization_id: query.organizationId, period_month: query.month,
     comparison_kind: query.kind, comparison_basis: query.basis,
@@ -344,9 +360,15 @@ function GapAnalysisWorkspace({ cycleId, planningYear }: { cycleId: string; plan
             {(data) => {
               const gaps = toGaps(data, notes, entries)
               const selected = gaps.find((g) => g.id === selectedId) ?? gaps[0]
+              const reasonsView = (
+                <TableCard title="사유 모아 보기" caption="조직 소명과 경영기획 정리본을 버전별로 모았습니다.">
+                  <Reasons reasons={notes} gaps={gaps} submissions={entries} month={query.month} />
+                </TableCard>
+              )
               return (
                 <>
-                  {!selected ? (
+                  <ViewTabs view={view} gapCount={gaps.length} reasonCount={notes.length} onChange={setView} />
+                  {view === REASONS_VIEW ? reasonsView : !selected ? (
                     <Empty title="조건에 맞는 갭이 없습니다">
                       {query.basis !== '' && <p>{BASES.find((b) => b.code === query.basis)?.text}로 견줄 과거 자료가 없습니다. 조회용 비교를 “쓰지 않음”으로 돌리면 계획 대비·추정 변경 갭이 보입니다.</p>}
                       {query.month && <button type="button" className="btn" onClick={() => setQuery({ ...query, month: '' })}>전체 기간 보기</button>}
@@ -360,9 +382,6 @@ function GapAnalysisWorkspace({ cycleId, planningYear }: { cycleId: string; plan
                       </div>
                     </>
                   )}
-                  <TableCard title="사유 모아 보기" caption="조직 소명과 경영기획 정리본을 버전별로 모았습니다.">
-                    <Reasons reasons={notes} gaps={gaps} submissions={entries} month={query.month} />
-                  </TableCard>
                 </>
               )
             }}

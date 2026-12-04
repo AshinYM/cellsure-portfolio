@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import type { AggregateView } from '../api/endpoints'
 import type { Submission } from '../api/schema'
 import { VALUE_TYPE } from '../domain/codes'
-import { decimalAmount, formatAmount, formatDateTime, formatMonth, sumAmounts } from '../domain/format'
+import { decimalAmount, formatAmount, formatDateTime, formatMonth, ledgerLabel, sumAmounts } from '../domain/format'
 import { adjustmentOf, pick } from './aggregateShared'
 import { TableCard } from '../components/cards'
 import { OrganizationTotals } from './OrganizationTotals'
@@ -94,7 +94,8 @@ function LedgerTotals({ aggregate, submissions, account, months, period, metrics
       <table className="data" aria-label={`원장별 ${period}`}>
         <thead><tr><th scope="col">원장</th><th scope="col">반영 근거</th>{metrics.map(({ type, label }) => <th key={type} scope="col" className="num">{label}</th>)}<th scope="col">상세</th></tr></thead>
         <tbody>{aggregate.used_versions.map((used) => {
-          const { ledger_id: id, ledger_name: name } = used.ledger
+          const { ledger_id: id } = used.ledger
+          const name = ledgerLabel(used.ledger.ledger_name)
           const values = used.version ? (byLedger.get(id) ?? []) : []
           const lines = metrics.map(({ type, label }) => periodLine(label, months, (month) => pick(values, account, month, type)?.approved_amount))
           const hasDetails = lines.some(({ amounts }) => amounts.some((amount) => amount !== null))

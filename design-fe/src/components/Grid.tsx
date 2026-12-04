@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { Sheet } from '../api/schema'
 import { formatAmount, spokenAmount } from '../domain/format'
-import { filterGridColumns, foldableMetaColumns, parseAddress, rectangle, tabStopOf, visibleRange, type CellMarks, type CellNote, type GridCellView, type GridModel } from '../domain/grid'
+import { parseAddress, rectangle, tabStopOf, visibleRange, type CellMarks, type CellNote, type GridCellView, type GridModel } from '../domain/grid'
 import { frozenColumnCount, jumpTarget, resolveNameBox, selectionStats, toTsv } from '../domain/sheet'
 import { useSheetRange, type SheetRange } from './useSheetRange'
 
@@ -14,8 +14,9 @@ const NO_MARKS: CellMarks = {}
 /** 틀 고정으로 붙잡아 둘 앞쪽 글자 열의 최대 너비(px)와, 격자 너비 대비 최대 비율 */
 const FROZEN_MAX_WIDTH = 360
 const FROZEN_MAX_RATIO = 0.4
-/** 장문 메타 열(중분류·소분류·거래내역 등)의 기본 표시 폭 상한(px). 경계 끌기·두 번 누르기로 언제든 넓힌다 */
-const META_COLUMN_MAX_WIDTH = 140
+/** 숫자 열 앞 글자 열(조직명·관리분류·거래내역 등)은 가장 긴 글자에 맞춰 연다(12/4). 아주 긴 설명만 이 폭(px)에서 멈추고 경계를 끌어 넓힌다 */
+const META_COLUMN_FIT_MAX_WIDTH = 480
+const META_COLUMN_FIT_MIN_WIDTH = 48
 /** 열 너비 조절 한도와 방향키 한 번에 바뀌는 양(px). 엑셀처럼 잘린 칸은 사용자가 넓혀서 본다 */
 const COLUMN_MIN_WIDTH = 24
 const COLUMN_MAX_WIDTH = 800
@@ -52,23 +53,38 @@ function frozenOf(model: GridModel, widths: readonly number[], viewportWidth: nu
   return { count, left: (columnIndex) => (columnIndex < count ? lefts[columnIndex] : undefined) }
 }
 
-/** 가상 스크롤이나 셀 표식 변경이 열 너비를 바꾸지 않도록 시트 전체에서 한 번 계산한다. */
-function columnWidths(model: GridModel, capMeta = false) {
-  const firstNumeric = capMeta
-    ? model.columns.findIndex((_, index) => model.rows.some((row) => row.cells[index]?.numeric))
-    : -1
-  const original = model.columns.map((column, index) => {
-    const width = model.columnWidths?.[column]
-    if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) return undefined
-    return firstNumeric > 0 && index < firstNumeric ? Math.min(META_COLUMN_MAX_WIDTH, width) : width
+/** 열마다 머리글(한 칸짜리)과 값 가운데 가장 긴 글자에 맞춘 너비 */
+function fitTextWidth(model: GridModel, index: number) {
+  const headers = model.headerRows.flatMap((row) => {
+    let start = 0
+    return row.flatMap(({ label, span = 1 }) => {
+      const at = start
+      start += span
+      return at === index && span === 1 && label ? [estimateWidth(label, false)] : []
+    })
   })
-  const widths = original.map((width) => width ?? DEFAULT_COLUMN_WIDTH)
-  if (original.every((width) => width !== undefined)) return [ROW_NUMBER_WIDTH, ...widths]
+  return Math.max(fitWidth(model, index), ...headers)
+}
+
+/**
+ * 가상 스크롤이나 셀 표식 변경이 열 너비를 바꾸지 않도록 시트 전체에서 한 번 계산한다.
+ * 첫 숫자 열 앞의 글자 열은 글자가 잘리지 않게 가장 긴 글자에 맞추고(상한 있음), 나머지는 엑셀 너비를 따른다.
+ */
+function columnWidths(model: GridModel) {
+  const firstNumeric = model.columns.findIndex((_, index) => model.rows.some((row) => row.cells[index]?.numeric))
+  const isMeta = (index: number) => firstNumeric > 0 && index < firstNumeric
+  const original = model.columns.map((column) => {
+    const width = model.columnWidths?.[column]
+    return typeof width !== 'number' || !Number.isFinite(width) || width <= 0 ? undefined : width
+  })
+  const widths = original.map((width, index) => (isMeta(index)
+    ? Math.round(Math.min(META_COLUMN_FIT_MAX_WIDTH, Math.max(META_COLUMN_FIT_MIN_WIDTH, fitTextWidth(model, index))))
+    : width ?? DEFAULT_COLUMN_WIDTH))
+  if (original.every((width, index) => width !== undefined || isMeta(index))) return [ROW_NUMBER_WIDTH, ...widths]
   for (const { cells } of model.rows) {
     cells.forEach(({ text, numeric }, index) => {
-      if (original[index] !== undefined) return
-      const limit = firstNumeric > 0 && index < firstNumeric ? META_COLUMN_MAX_WIDTH : 288
-      widths[index] = Math.min(limit, Math.max(widths[index], estimateWidth(text.slice(0, 40), numeric)))
+      if (original[index] !== undefined || isMeta(index)) return
+      widths[index] = Math.min(288, Math.max(widths[index], estimateWidth(text.slice(0, 40), numeric)))
     })
   }
   return [ROW_NUMBER_WIDTH, ...widths]
@@ -104,8 +120,6 @@ export type GridProps = {
   reveal?: { address: string; nonce: number } | null
   /** 수식 입력줄 자리(fx 옆)에 보일 고른 칸의 해석. 이름 상자는 격자가 그린다 */
   formula?: ReactNode
-  /** 앞쪽 보조 메타 열이 많을 때 기본 접고 '메타 열 펼치기/접기' 토글을 제공한다 */
-  collapsibleMeta?: boolean
   /** 선택 전 상태 표시줄에 기본 문구('준비')를 보일지. 기본은 참이다 */
   showIdleStatus?: boolean
   /** 끌기·Shift로 범위를 고르고 상태 표시줄에 평균·개수·합계를 보일지. 기본은 참. 버전 화면은 끈다(QA #36) */
@@ -557,20 +571,13 @@ const COPIED_NOTICE_MS = 2500
  * CP-01 엑셀형 격자. 위에는 이름 상자·fx·수식 입력줄, 아래에는 시트 탭·상태 표시줄이 있다.
  * 읽기 전용이며 값 편집·붙여넣기·행 추가가 없다(GR-1). 고르기·옮기기·복사만 엑셀처럼 된다.
  */
-export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, formula, collapsibleMeta = false, showIdleStatus = true, rangeSelect = true }: GridProps) {
-  const foldable = useMemo(() => (collapsibleMeta ? foldableMetaColumns(model) : []), [collapsibleMeta, model])
-  const foldableSet = useMemo(() => new Set(foldable), [foldable])
-  const [metaState, setMetaState] = useState<{ sheetId: string; collapsed: boolean }>({ sheetId: tabs.activeId, collapsed: true })
-  const metaCollapsed = foldable.length > 0 && (metaState.sheetId === tabs.activeId ? metaState.collapsed : true)
+export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, formula, showIdleStatus = true, rangeSelect = true }: GridProps) {
   const handledReveal = useRef<number | null>(null)
-  const deferredNameBoxJump = useRef<string | null>(null)
-
-  const displayModel = useMemo(() => (metaCollapsed ? filterGridColumns(model, foldableSet) : model), [metaCollapsed, model, foldableSet])
-  const multi = useMultiSelect(displayModel, multiSelect)
-  const selection = useSheetRange(displayModel, cursor.active, !multi.enabled, tabs.activeId)
-  const base = useMemo(() => columnWidths(displayModel, collapsibleMeta), [displayModel, collapsibleMeta, marks])
-  // 사용자가 바꾼 열 너비. 시트나 메타 접기 상태가 바뀌면 처음 너비로 돌아간다.
-  const resizeKey = `${tabs.activeId}:${metaCollapsed ? '1' : '0'}`
+  const multi = useMultiSelect(model, multiSelect)
+  const selection = useSheetRange(model, cursor.active, !multi.enabled, tabs.activeId)
+  const base = useMemo(() => columnWidths(model), [model, marks])
+  // 사용자가 바꾼 열 너비. 시트가 바뀌면 처음 너비로 돌아간다.
+  const resizeKey = tabs.activeId
   const [resized, setResized] = useState<{ key: string; widths: ReadonlyMap<number, number> }>({ key: resizeKey, widths: NO_RESIZE })
   const overrides = resized.key === resizeKey ? resized.widths : NO_RESIZE
   const columns = useMemo(() => base.map((width, index) => (index === 0 ? width : (overrides.get(index - 1) ?? width))), [base, overrides])
@@ -578,8 +585,8 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
     const kept = previous.key === resizeKey ? previous.widths : NO_RESIZE
     return { key: resizeKey, widths: new Map(kept).set(index, clampWidth(width)) }
   })
-  const viewport = useViewport(displayModel, columns)
-  const frozen = useMemo(() => frozenOf(displayModel, columns, viewport.width), [displayModel, columns, viewport.width])
+  const viewport = useViewport(model, columns)
+  const frozen = useMemo(() => frozenOf(model, columns, viewport.width), [model, columns, viewport.width])
   const { frozenCount } = viewport
   // 그려진 고정 열 수를 스크롤 계산에 넘긴다(reveal 효과보다 먼저 돈다).
   useLayoutEffect(() => {
@@ -588,7 +595,7 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
   const { scroller, setScrollTop, range, scrollToCell } = viewport
   const [copied, setCopied] = useState<number | null>(null)
   const [memoAnchor, setMemoAnchor] = useState<{ address: string; pos: { left: number; top: number } } | null>(null)
-  const navigation = useCellNavigation({ model: displayModel, cursor, multi, viewport, range: selection, onCopied: setCopied, rangeSelect })
+  const navigation = useCellNavigation({ model: model, cursor, multi, viewport, range: selection, onCopied: setCopied, rangeSelect })
   const tableWidth = columns.reduce((width, column) => width + column, 0)
 
   useEffect(() => {
@@ -601,33 +608,12 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
     setMemoAnchor(null)
   }, [tabs.activeId])
 
-  // 같은 이동 요청은 한 번만 처리해야 사용자가 해당 열을 다시 접을 수 있다.
+  // 같은 이동 요청은 한 번만 처리한다(같은 셀을 다시 고르면 nonce가 바뀐다).
   useEffect(() => {
     if (!reveal || handledReveal.current === reveal.nonce || !model.byAddress.has(reveal.address)) return
-    if (!displayModel.byAddress.has(reveal.address)) {
-      setMetaState({ sheetId: tabs.activeId, collapsed: false })
-      return
-    }
     handledReveal.current = reveal.nonce
     scrollToCell(reveal.address)
-  }, [reveal, model, displayModel, tabs.activeId, scrollToCell])
-
-  useEffect(() => {
-    const address = deferredNameBoxJump.current
-    if (!address || metaCollapsed) return
-    deferredNameBoxJump.current = null
-    navigation.jump(address)
-  }, [metaCollapsed, navigation])
-
-  const jumpFromNameBox = (address: string) => {
-    const col = parseAddress(address)?.column
-    if (metaCollapsed && col && foldableSet.has(col)) {
-      deferredNameBoxJump.current = address
-      setMetaState({ sheetId: tabs.activeId, collapsed: false })
-      return
-    }
-    navigation.jump(address)
-  }
+  }, [reveal, model, scrollToCell])
 
   const openMemo = (address: string, target: HTMLElement) => {
     const note = noteOf(marks?.get(address) ?? NO_MARKS)
@@ -654,44 +640,33 @@ export function Grid({ label, tabs, model, marks, cursor, multiSelect, reveal, f
   const panelId = useId()
   const noteId = useId()
   const activeNote = memoAnchor ? noteOf(marks?.get(memoAnchor.address) ?? NO_MARKS) : null
-  const columnCount = displayModel.columns.length + 1
+  const columnCount = model.columns.length + 1
   // 낭독기가 읽는 행 번호는 머리글(열 이름 한 줄 + 양식 머리글)을 포함해 1부터 센다.
-  const headRows = displayModel.headerRows.length + 1
+  const headRows = model.headerRows.length + 1
   const statusCells = multi.enabled ? [...multi.selectedCells()] : selection.cells
   const activeColumns = multi.enabled ? new Set(cursor.active ? [parseAddress(cursor.active)?.column ?? ''] : []) : selection.columns
-  const foldableRange = foldable.length > 1 ? `${foldable[0]}~${foldable.at(-1)}` : foldable[0]
   return (
     <div className="grid">
       <div className="grid-formula" role="group" aria-label="셀 해석">
-        <NameBox model={model} name={multi.enabled ? (cursor.active ?? '') : selection.name} onJump={jumpFromNameBox} />
+        <NameBox model={model} name={multi.enabled ? (cursor.active ?? '') : selection.name} onJump={navigation.jump} />
         <span className="fx" aria-hidden="true">fx</span>
         <div className="formula">{formula ?? <span className="reading muted">셀을 고르면 여기에 해석이 보입니다.</span>}</div>
-        {foldable.length > 0 && (
-          <button
-            type="button"
-            className="grid-meta-toggle"
-            aria-pressed={metaCollapsed}
-            onClick={() => setMetaState({ sheetId: tabs.activeId, collapsed: !metaCollapsed })}
-          >
-            {metaCollapsed ? `설명 열 펼치기 (${foldableRange})` : `설명 열 접기 (${foldableRange})`}
-          </button>
-        )}
       </div>
       <div className="grid-scroll" id={panelId} role="tabpanel" aria-label={label} ref={scroller} onScroll={(event) => { setScrollTop(event.currentTarget.scrollTop); closeMemo() }} onMouseLeave={closeMemo}>
-        <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || selection.cells.length > 1 || undefined} aria-rowcount={headRows + displayModel.rows.length} style={{ width: tableWidth }}>
+        <table role="grid" aria-label={label} aria-readonly="true" aria-multiselectable={multi.enabled || selection.cells.length > 1 || undefined} aria-rowcount={headRows + model.rows.length} style={{ width: tableWidth }}>
           <colgroup>{columns.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
-          <GridHead model={displayModel} activeColumns={activeColumns} frozen={frozen} widths={columns} onResize={resize} onFit={(index) => resize(index, fitWidth(displayModel, index))} />
+          <GridHead model={model} activeColumns={activeColumns} frozen={frozen} widths={columns} onResize={resize} onFit={(index) => resize(index, fitWidth(model, index))} />
           <tbody>
             <Spacer rows={range.start} columns={columnCount} />
-            <GridRows model={displayModel} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(displayModel, range, cursor.active)} multi={multi} selection={selection} handlers={handlers} frozen={frozen} noteAddress={activeNote ? memoAnchor?.address ?? null : null} noteId={noteId} />
-            <Spacer rows={displayModel.rows.length - range.end} columns={columnCount} />
+            <GridRows model={model} range={range} headRows={headRows} marks={marks} active={cursor.active} tabStop={tabStopOf(model, range, cursor.active)} multi={multi} selection={selection} handlers={handlers} frozen={frozen} noteAddress={activeNote ? memoAnchor?.address ?? null : null} noteId={noteId} />
+            <Spacer rows={model.rows.length - range.end} columns={columnCount} />
           </tbody>
         </table>
       </div>
       {memoAnchor && activeNote && <CellMemo id={noteId} note={activeNote} pos={memoAnchor.pos} />}
       <div className="grid-foot">
         <SheetTabs tabs={tabs} panelId={panelId} />
-        {(rangeSelect || multi.enabled) && <StatusBar model={displayModel} cells={statusCells} copied={copied} showIdleStatus={showIdleStatus} />}
+        {(rangeSelect || multi.enabled) && <StatusBar model={model} cells={statusCells} copied={copied} showIdleStatus={showIdleStatus} />}
       </div>
     </div>
   )

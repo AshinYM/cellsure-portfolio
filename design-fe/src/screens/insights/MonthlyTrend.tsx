@@ -24,7 +24,8 @@ export function niceRange(low: number, high: number, ticks = 4) {
 /** 추이가 읽는 자료. 합성 스냅샷 대신 실데이터를 넘기면 그 값만 그린다. */
 export interface TrendSource { year: number; last: number; series: Record<Metric, ReportSeries> }
 
-function Plot({ data, year, metric, month, onPick }: { data: ReportSeries; year: number; metric: Metric; month: number; onPick: (index: number) => void }) {
+/** 그래프 칸의 크기를 따라간다. 크기를 알 수 없으면 기본값(640×240)을 쓴다. */
+function useElementSize() {
   const plotRef = useRef<HTMLDivElement>(null)
   const [{ width, height }, setSize] = useState({ width: 640, height: 240 })
   useEffect(() => {
@@ -38,6 +39,36 @@ function Plot({ data, year, metric, month, onPick }: { data: ReportSeries; year:
     observer.observe(plot)
     return () => observer.disconnect()
   }, [])
+  return { plotRef, width, height }
+}
+
+/** 값이 비어 있는 달에서 끊어 이어 그릴 선분(점 두 개 이상)만 돌려준다. */
+function lineSegments(list: (number | null)[], x: (index: number) => number, y: (value: number) => number) {
+  const runs: string[][] = [[]]
+  list.forEach((value, index) => {
+    if (value === null) runs.push([])
+    else runs[runs.length - 1].push(`${x(index)},${y(value)}`)
+  })
+  return runs.filter(run => run.length > 1).map(run => run.join(' '))
+}
+
+/** Enter·Space는 그 달을 고르고, 좌우 화살표는 이웃 달로 초점과 선택을 옮긴다. */
+function plotKeyDown(event: KeyboardEvent, index: number, count: number, onPick: (index: number) => void) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    onPick(index)
+    return
+  }
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+  event.preventDefault()
+  const next = index + (event.key === 'ArrowRight' ? 1 : -1)
+  if (next < 0 || next >= count) return
+  event.currentTarget.parentNode?.querySelectorAll<SVGGElement>('.monthly-hit')[next]?.focus()
+  onPick(next)
+}
+
+function Plot({ data, year, metric, month, onPick }: { data: ReportSeries; year: number; metric: Metric; month: number; onPick: (index: number) => void }) {
+  const { plotRef, width, height } = useElementSize()
   const plotted = (values: (string | null)[]) => values.map(value => value === null ? null : Number(value) / 1000)
   const plans = plotted(data.plans)
   const actuals = plotted(data.actuals)
@@ -51,27 +82,8 @@ function Plot({ data, year, metric, month, onPick }: { data: ReportSeries; year:
   const x = (index: number) => left + column * (index + 0.5)
   const y = (value: number) => TOP + (high - value) / (high - low) * (height - TOP - BOTTOM)
   const ticks = Array.from({ length: Math.round((high - low) / step) + 1 }, (_, index) => low + index * step)
-  const segments = (list: (number | null)[]) => {
-    const runs: string[][] = [[]]
-    list.forEach((value, index) => {
-      if (value === null) runs.push([])
-      else runs[runs.length - 1].push(`${x(index)},${y(value)}`)
-    })
-    return runs.filter(run => run.length > 1).map(run => run.join(' '))
-  }
-  const keyDown = (event: KeyboardEvent, index: number) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      onPick(index)
-      return
-    }
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
-    event.preventDefault()
-    const next = index + (event.key === 'ArrowRight' ? 1 : -1)
-    if (next < 0 || next >= plans.length) return
-    event.currentTarget.parentNode?.querySelectorAll<SVGGElement>('.monthly-hit')[next]?.focus()
-    onPick(next)
-  }
+  const segments = (list: (number | null)[]) => lineSegments(list, x, y)
+  const keyDown = (event: KeyboardEvent, index: number) => plotKeyDown(event, index, plans.length, onPick)
   return (
     <div ref={plotRef} className="monthly-trend-canvas">
       <svg className="monthly-plot monthly-trend-plot" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="월별 계획과 실적 추이">

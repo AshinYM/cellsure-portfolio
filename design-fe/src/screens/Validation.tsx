@@ -6,7 +6,7 @@ import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { Async, Banner, Empty, Page } from '../components/ui'
 import { label } from '../domain/codes'
-import { formatAmount, formatDateTime, formatRate } from '../domain/format'
+import { formatAmount, formatDateTime, formatRate, ledgerLabel } from '../domain/format'
 
 /** 측정 상태(API-QA-01). 사례 없음·미측정은 비율이 없으니 0%로 보이지 않게 상태로 구분한다. */
 const STATUS: Record<string, string> = { measured: '측정', no_case: '사례 없음', unmeasured: '미측정', reference: '참고' }
@@ -177,7 +177,7 @@ function ValidationHistory({ files, orgName, templateName }: {
             {[...groupBy(group, (file) => file.ledger?.ledger_id).entries()].map(([ledgerId, entries]) => (
               <LedgerHistory
                 key={ledgerId}
-                name={entries[0].ledger?.ledger_name ?? (entries[0].versionId ? '원장 확인 필요' : '원장 미연결')}
+                name={(entries[0].ledger && ledgerLabel(entries[0].ledger.ledger_name)) ?? (entries[0].versionId ? '원장 확인 필요' : '원장 미연결')}
                 files={entries}
                 templateName={templateName}
               />

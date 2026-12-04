@@ -1,6 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
 import { Page } from '../components/ui'
-import { ChatPanel } from './agent/ChatPanel'
 import { AnnualPlan } from './insights/AnnualPlan'
 import { ExplanationAudit } from './insights/ExplanationAudit'
 import { MonthlyReport } from './insights/MonthlyReport'
@@ -9,7 +8,6 @@ import './insights/insights.css'
 const views = [
   { id: 'monthly', label: '전사 월간 리포트', Content: MonthlyReport },
   { id: 'audit', label: '소명 검증', Content: ExplanationAudit },
-  { id: 'qna', label: '분석 대화', Content: ChatPanel },
   { id: 'annual', label: '차년도 계획 제안', Content: AnnualPlan },
 ] as const
 

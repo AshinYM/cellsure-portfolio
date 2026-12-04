@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '../../api/endpoints'
 import type { MonthlyCausesData } from '../../api/monthlyCauses'
@@ -9,44 +8,11 @@ import { Async, Empty, Field } from '../../components/ui'
 import { formatMonthLong } from '../../domain/format'
 import { Causes } from './Causes'
 import { ALL, signed, tone } from './monthlyModel'
-import { byImpact, causeSource, causeSummaryLines, cellLabel, coverageText, deferredCauses, fromThousand, liveFilters, monthTitle, trendSource } from './monthlyCauseSource'
+import { causeSource, causeSummaryLines, cellLabel, deferredCauses, fromThousand, liveFilters, monthTitle, trendSource } from './monthlyCauseSource'
+import { MonthlyBridge } from './MonthlyBridge'
 import { MonthlySummary } from './MonthlySummary'
 import { MonthlyTrend } from './MonthlyTrend'
-import { ImpactBar, Panel, Unit } from './ui'
-
-function OrgOverview({ data }: { data: MonthlyCausesData }) {
-  const ranked = byImpact(data.orgs)
-  const maximum = fromThousand(Math.abs(ranked[0]?.profit_impact ?? 0))
-  return (
-    <section className="insights-card monthly-impact-overview" aria-labelledby="monthly-impact-heading">
-      <header className="insights-card-head">
-        <div>
-          <h2 id="monthly-impact-heading">조직별 영업이익 영향</h2>
-          <p>{monthTitle(data.year_month)} 계획 대비 · 월간 원인 분석 기준</p>
-          <p>미승인 최신 제출본 갭 포함 가능 · {coverageText(data)}</p>
-        </div>
-        <Unit />
-      </header>
-      <div className="insights-card-body">
-        <div className="monthly-impact-directions" aria-hidden="true"><span>이익 감소</span><span>이익 증가</span></div>
-        <ul className="monthly-impact-list">
-          {ranked.map(org => {
-            const impact = fromThousand(org.profit_impact)
-            return (
-              <li key={org.id}>
-                <div><span>{org.name}</span><strong className={tone(impact < 0)}>{signed(impact)}</strong></div>
-                <ImpactBar impact={impact} maximum={maximum} />
-              </li>
-            )
-          })}
-        </ul>
-        <nav className="monthly-impact-links" aria-label="영업이익 영향 상세">
-          <a href="#monthly-cause-map">원인 경로 보기</a>
-        </nav>
-      </div>
-    </section>
-  )
-}
+import { Panel } from './ui'
 
 function Deferred({ data }: { data: MonthlyCausesData }) {
   const deferred = deferredCauses(data)
@@ -58,7 +24,7 @@ function Deferred({ data }: { data: MonthlyCausesData }) {
         <ul className="monthly-cause-list">
           {deferred.map(cause => (
             <li key={cause.cause_id}>
-              <span><b>{cause.name}</b><span className="monthly-muted">{cause.links.map(cellLabel).join(', ')}</span></span>
+              <span><b>{cause.name}</b>{' '}<span className="monthly-muted">{cause.links.map(cellLabel).join(', ')}</span></span>
               <b className={tone(cause.profit_impact < 0)}>{signed(fromThousand(cause.profit_impact))}</b>
             </li>
           ))}
@@ -99,7 +65,7 @@ function ApprovedReport({ aggregate, yearMonth, data }: { aggregate: Consolidate
 function CauseReport({ data }: { data: MonthlyCausesData }) {
   return (
     <>
-      <OrgOverview data={data} />
+      <MonthlyBridge data={data} />
       <div id="monthly-cause-map" className="monthly-anchor" tabIndex={-1}>
         <Causes scope={ALL} source={causeSource(data)} filters={liveFilters(data)} />
       </div>
@@ -110,7 +76,7 @@ function CauseReport({ data }: { data: MonthlyCausesData }) {
 }
 
 /** 실제 회차의 승인 집계(API-AG-09)와 월간 원인(API-GP-09)을 독립적으로 표시한다. */
-export function MonthlyLive({ actions }: { actions: ReactNode }) {
+export function MonthlyLive() {
   const { cycles } = useSession()
   const defaultCycle = useCurrentCycle()
   const [params, setParams] = useSearchParams()
@@ -137,7 +103,6 @@ export function MonthlyLive({ actions }: { actions: ReactNode }) {
               {cycles.map(item => <option key={item.collection_cycle_id} value={item.collection_cycle_id}>{formatMonthLong(item.collection_cycle_collection_month)}</option>)}
             </select>}
           </Field>}
-          {actions}
         </div>
       </div>
       {cycle && yearMonth ? <>

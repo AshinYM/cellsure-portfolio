@@ -11,7 +11,7 @@ import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { Banner, Async, Delta, Empty, Page } from '../components/ui'
 import { FilterCard } from '../components/cards'
 import { Stat, Stats } from '../components/viz'
-import { formatAmount, formatDateTime, formatMonth } from '../domain/format'
+import { formatAmount, formatDateTime, formatMonth, ledgerLabel } from '../domain/format'
 import { buildGridModel } from '../domain/grid'
 import { splitRevisions } from '../domain/marks'
 import { summarizeSheet } from '../domain/versionSummary'
@@ -131,9 +131,8 @@ function BaselineGrid({ loaded }: { loaded: NonNullable<Loaded> }) {
         isPlanBaseline={view.version.cycle_target_id == null}
       />
       <Grid
-        collapsibleMeta
         showIdleStatus={false}
-        label={`${view.ledger.ledger_name} 기준 버전`}
+        label={`${ledgerLabel(view.ledger.ledger_name)} 기준 버전`}
         tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: (id) => { setSheetId(id); setActive(null) } }}
         model={model}
         cursor={{ active, onActive: setActive }}

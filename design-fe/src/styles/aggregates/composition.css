@@ -47,6 +47,7 @@ details.fold > summary { cursor: pointer; font-weight: var(--cellsure-font-weigh
 @media (max-width: 1200px) {
   .two-col.wide-first.contingency-layout { grid-template-columns: minmax(0, 1fr); }
 }
+.contingency-history { max-block-size: min(22rem, 55vh); scrollbar-gutter: stable; }
 table.contingency-table :is(th, td) { padding: var(--spacing-1-5) 10px; }
 table.contingency-table td.wrap { min-width: 140px; }
 .contingency-table .contingency-author { white-space: nowrap; }
@@ -78,8 +79,15 @@ table.contingency-table td.wrap { min-width: 140px; }
 
 .organization-totals table { min-width: 340px; }
 .aggregate-adjustments > h2, .aggregate-adjustments > p { margin-top: 0; }
-.contingency-empty { align-self: start; }
-.contingency-empty h3 { margin: 0 0 var(--spacing-1-5); font-size: var(--cellsure-font-size-base); }
+.contingency-empty {
+  display: grid;
+  align-self: stretch;
+  place-content: center;
+  gap: var(--spacing-1-5);
+  min-block-size: 12rem;
+  text-align: center;
+}
+.contingency-empty h3 { margin: 0; font-size: var(--cellsure-font-size-base); }
 .contingency-empty p { margin: 0; }
 .scenario-adoption { margin-bottom: var(--spacing-4); }
 

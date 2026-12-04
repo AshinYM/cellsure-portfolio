@@ -92,6 +92,73 @@ function Composer({ versionId, candidates, selection, onSelect, editing, onEndEd
   )
 }
 
+/** 미소명 칸 가운데 첫 칸으로 이동해 고른다. 격자에 없는 없어진 줄이면 목록에서 고르기만 한다. */
+function jumpToUnexplained(unexplained: GapEntry[], onJump: Jump, onSelect: (next: Set<string>) => void) {
+  const first = unexplained.find((entry) => !entry.removed)
+  if (first) {
+    onJump(first.sheetId, first.address)
+    onSelect(new Set([first.address]))
+    return
+  }
+  const removed = unexplained[0]
+  if (removed) onSelect(new Set([selectionKey(removed)]))
+}
+
+/** 요청 직전에 최신 소명·버전 정보를 다시 읽고 검토를 요청한다. 누락 409면 빠진 칸을 알리고 첫 칸으로 옮겨 골라 둔다. */
+async function sendReviewRequest({ versionId, entries, onMissing, onJump, onSelect }: {
+  versionId: string; entries: GapEntry[]; onMissing: (ids: ReadonlySet<string>) => void; onJump: Jump; onSelect: (next: Set<string>) => void
+}) {
+  const [freshReasons, freshRecognition] = await Promise.all([api.reasons(versionId), api.recognition(versionId)])
+  try {
+    await api.requestReview(versionId, {
+      reason_revision_ids: latestOriginalRevisionIds(freshReasons),
+      document_version_row_version: freshRecognition.version.document_version_row_version,
+    })
+  } catch (error) {
+    const ids = new Set(missingReasonGapIds(error))
+    if (ids.size === 0) throw error
+    const found = entries.filter((e) => e.gapIds.some((id) => ids.has(id)))
+    // 한 칸에 계획 대비·추정 변경 갭이 겹쳐도 소명은 한 번만 요청하므로 칸 수로 센다(AD-07).
+    const cells = found.length > 0 ? found.length : ids.size
+    onMissing(ids)
+    const first = found.find((e) => !e.removed)
+    if (first) onJump(first.sheetId, first.address)
+    onSelect(new Set(found.filter((e) => e.removed || e.sheetId === (first?.sheetId ?? e.sheetId)).map(selectionKey)))
+    throw new Error(`소명이 안 붙은 칸 ${cells}개가 있어 검토를 요청하지 못했습니다. 골라 둔 칸에 소명을 쓰고 다시 요청하세요.`)
+  }
+}
+
+function ReviewRequestSection({ entries, isNext, resubmit, sent, action, onRequest, onJumpToUnexplained }: {
+  entries: GapEntry[]; isNext: boolean; resubmit: boolean; sent: boolean
+  action: ReturnType<typeof useAction>; onRequest: () => void; onJumpToUnexplained: () => void
+}) {
+  const explainedCount = entries.filter((e) => e.reasonIds.length > 0).length
+  const unexplainedCount = entries.length - explainedCount
+  const noReasonsYet = entries.length > 0 && explainedCount === 0
+  return (
+    <section className="section inspector-sticky" aria-label="검토 요청">
+      <div className="sticky-head">
+        <h2>검토 요청</h2>
+        <span className={unexplainedCount > 0 ? 'sticky-status warn' : 'sticky-status ok'}>
+          {unexplainedCount > 0 ? `미소명 ${unexplainedCount}칸 · 소명 ${explainedCount}/${entries.length}칸` : `소명 완료 ${explainedCount}/${entries.length}칸`}
+        </span>
+      </div>
+      {action.error && <p className="form-error" role="alert">{action.error}</p>}
+      <div className="row-actions">
+        <button type="button" className={isNext ? 'btn primary' : 'btn'} disabled={action.busy || sent || noReasonsYet} onClick={onRequest}>
+          {sent ? '제출 상태 갱신 중…' : action.busy ? '요청하는 중…' : resubmit ? '검토 재요청' : '검토 요청'}
+        </button>
+        {unexplainedCount > 0 && <button type="button" className="btn" onClick={onJumpToUnexplained}>미소명 칸으로 이동</button>}
+      </div>
+      <p className="hint muted" style={{ marginTop: 6 }}>
+        {noReasonsYet
+          ? '미소명 칸에 소명을 연결한 뒤 요청하세요.'
+          : '기준 초과 갭에 소명이 모두 붙어야 요청할 수 있습니다. 요청한 뒤에는 소명을 고칠 수 없습니다. 숫자가 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.'}
+      </p>
+    </section>
+  )
+}
+
 type ReviewRequestProps = { data: VersionData; entries: GapEntry[]; isNext: boolean; resubmit: boolean; onJump: Jump; onSelect: (next: Set<string>) => void; reload: () => void }
 
 /**
@@ -107,68 +174,18 @@ function ReviewRequest({ data, entries, isNext, resubmit, onJump, onSelect, relo
   // 누락 갭 ID만 들고, 칸은 그릴 때 고른다. 소명을 붙여 다시 불러오면 목록에서 빠진다.
   const [missingIds, setMissingIds] = useState<ReadonlySet<string>>(new Set())
   const missing = entries.filter((e) => e.reasonIds.length === 0 && e.gapIds.some((id) => missingIds.has(id)))
-  const explainedCount = entries.filter((e) => e.reasonIds.length > 0).length
   const unexplained = entries.filter((e) => e.reasonIds.length === 0)
-  const noReasonsYet = entries.length > 0 && explainedCount === 0
-  const jumpToUnexplained = () => {
-    const first = unexplained.find((entry) => !entry.removed)
-    if (first) {
-      onJump(first.sheetId, first.address)
-      onSelect(new Set([first.address]))
-      return
-    }
-    const removed = unexplained[0]
-    if (removed) onSelect(new Set([selectionKey(removed)]))
-  }
   const requestReview = () => submit.run(async () => {
     setMissingIds(new Set())
-    const [freshReasons, freshRecognition] = await Promise.all([
-      api.reasons(version.document_version_id),
-      api.recognition(version.document_version_id),
-    ])
-    try {
-      await api.requestReview(version.document_version_id, {
-        reason_revision_ids: latestOriginalRevisionIds(freshReasons),
-        document_version_row_version: freshRecognition.version.document_version_row_version,
-      })
-    } catch (error) {
-      const ids = new Set(missingReasonGapIds(error))
-      if (ids.size === 0) throw error
-      const found = entries.filter((e) => e.gapIds.some((id) => ids.has(id)))
-      // 한 칸에 계획 대비·추정 변경 갭이 겹쳐도 소명은 한 번만 요청하므로 칸 수로 센다(AD-07).
-      const cells = found.length > 0 ? found.length : ids.size
-      setMissingIds(ids)
-      const first = found.find((e) => !e.removed)
-      if (first) onJump(first.sheetId, first.address)
-      onSelect(new Set(found.filter((e) => e.removed || e.sheetId === (first?.sheetId ?? e.sheetId)).map(selectionKey)))
-      throw new Error(`소명이 안 붙은 칸 ${cells}개가 있어 검토를 요청하지 못했습니다. 골라 둔 칸에 소명을 쓰고 다시 요청하세요.`)
-    }
+    await sendReviewRequest({ versionId: version.document_version_id, entries, onMissing: setMissingIds, onJump, onSelect })
     setSent(true)
     notify(resubmit ? '검토를 다시 요청했습니다. 같은 버전이 경영기획 검토 큐에 들어갑니다.' : '검토를 요청했습니다. 제출 현황에서 진행 상태를 볼 수 있습니다.')
     reload()
   })
   return (
     <>
-      <section className="section inspector-sticky" aria-label="검토 요청">
-        <div className="sticky-head">
-          <h2>검토 요청</h2>
-          <span className={unexplained.length > 0 ? 'sticky-status warn' : 'sticky-status ok'}>
-            {unexplained.length > 0 ? `미소명 ${unexplained.length}칸 · 소명 ${explainedCount}/${entries.length}칸` : `소명 완료 ${explainedCount}/${entries.length}칸`}
-          </span>
-        </div>
-        {submit.error && <p className="form-error" role="alert">{submit.error}</p>}
-        <div className="row-actions">
-          <button type="button" className={isNext ? 'btn primary' : 'btn'} disabled={submit.busy || sent || noReasonsYet} onClick={requestReview}>
-            {sent ? '제출 상태 갱신 중…' : submit.busy ? '요청하는 중…' : resubmit ? '검토 재요청' : '검토 요청'}
-          </button>
-          {unexplained.length > 0 && <button type="button" className="btn" onClick={jumpToUnexplained}>미소명 칸으로 이동</button>}
-        </div>
-        <p className="hint muted" style={{ marginTop: 6 }}>
-          {noReasonsYet
-            ? '미소명 칸에 소명을 연결한 뒤 요청하세요.'
-            : '기준 초과 갭에 소명이 모두 붙어야 요청할 수 있습니다. 요청한 뒤에는 소명을 고칠 수 없습니다. 숫자가 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.'}
-        </p>
-      </section>
+      <ReviewRequestSection entries={entries} isNext={isNext} resubmit={resubmit} sent={sent} action={submit} onRequest={requestReview}
+        onJumpToUnexplained={() => jumpToUnexplained(unexplained, onJump, onSelect)} />
       {missing.length > 0 && (
         <details className="history-details">
           <summary>미소명 목록 보기</summary>

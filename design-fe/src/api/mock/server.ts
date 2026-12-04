@@ -3,7 +3,7 @@ import { GAP_KIND, REASON_KIND, RESPONSIBILITY, REVIEW_ACTION, ROLE, WORKFLOW, W
 import { exceedingGaps, isResubmittable, REVIEW_STAGE, reviewStage, revocationBlock } from '../../domain/reviewStage'
 import { API_BASE } from '../client'
 import type * as S from '../schema'
-import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db } from './db'
+import { addReviewEvent, addVersion, applySample, nextId, specsOf, type Db, type MockNotification } from './db'
 import { aggregateDifferences, aggregateOf, dec, gapsOf, reasonView } from './engine'
 import { agentRoutes } from './agent'
 import { checkMonthlyUpload, requireCycleWritable } from './cycleGuards'
@@ -314,7 +314,19 @@ function requestReview(ctx: Ctx): S.ReviewResult {
   const at = now()
   // 재요청에 다시 실은 미수정 개정은 처음 제출 시각을 유지한다.
   db.revisions = db.revisions.map((r) => (submittedIds.has(r.reason_revision_id) && r.reason_revision_submitted_at == null ? { ...r, reason_revision_submitted_at: at } : r))
-  return reviewResult(db, addReviewEvent(db, { versionId: version.document_version_id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: me.app_user_id, at }))
+  const event = addReviewEvent(db, { versionId: version.document_version_id, action: REVIEW_ACTION.SUBMIT, toStatus: WORKFLOW.PENDING, actorId: me.app_user_id, at })
+  notifyPlanners(db, version, event.review_event_id, me.app_user_id)
+  return reviewResult(db, event)
+}
+
+/** BE NotificationService.requestReviewRequested(12/4): 검토 요청이 오면 활성 경영기획 전원에게 직접 알린다 */
+function notifyPlanners(db: Db, version: S.Version, eventId: string, senderId: string) {
+  const created = db.users.filter((u) => u.app_user_role === ROLE.PLANNING && u.app_user_active).map((planner): MockNotification => ({
+    notification_id: nextId(db, 'noti'), document_version_id: version.document_version_id, organization_member_id: null, review_event_id: eventId, app_user_id: senderId,
+    notification_kind: 'REVIEW_REQUESTED', notification_status: 'SENT', notification_attempt_count: 1, notification_scheduled_at: now(), notification_sent_at: now(), gap_comparison_id: null,
+    notification_updated_at: now(), notification_row_version: 1, recipient_app_user_id: planner.app_user_id, agent_proposal_id: null,
+  }))
+  db.notifications = [...db.notifications, ...created]
 }
 
 function reject(ctx: Ctx): S.ReviewResult {
@@ -465,7 +477,8 @@ function submissions(ctx: Ctx): S.Submission[] {
       target, ledger, versions, review_events: db.reviewEvents.filter((event) => versionIds.has(event.document_version_id)),
       reasons: latest ? db.reasons.filter((r) => r.document_version_id === latest.document_version_id).map((r) => reasonView(db, r)) : [],
       gaps: latest ? gapsOf(db, latest).gaps : [],
-      notifications: db.notifications.filter((notification) => versionIds.has(notification.document_version_id)),
+      // BE처럼 버전에 달린 알림은 종류·수신 방식과 관계없이 모두 준다(경영기획 직접 수신 알림도)
+      notifications: db.notifications.filter((notification) => notification.document_version_id != null && versionIds.has(notification.document_version_id)) as S.Notification[],
     }
   })
 }

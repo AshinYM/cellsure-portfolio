@@ -31,7 +31,8 @@
 .annual-legend i.base { border-top: 1.6px dashed var(--cellsure-color-text-emphasis); }
 .annual-legend i.band { width: 14px; height: 10px; border: 0; border-radius: var(--cellsure-radius-mark); background: var(--color-accent-muted); }
 .annual-legend i.plan { border-color: var(--color-accent); }
-.annual-plot { display: block; width: 100%; min-width: 640px; height: auto; font-size: var(--cellsure-text-chart-size); font-variant-numeric: tabular-nums; }
+/* 넓은 화면에서 viewBox(900×330)가 1.7배로 늘어나지 않게 높이를 막는다. 남는 폭은 가운데 여백이 된다. */
+.annual-plot { display: block; width: 100%; min-width: 640px; height: auto; max-height: 420px; font-size: var(--cellsure-text-chart-size); font-variant-numeric: tabular-nums; }
 .annual-plot text { fill: var(--color-text-secondary); }
 .annual-grid { stroke: var(--color-border); }
 .annual-divider { stroke: var(--color-text-secondary); stroke-dasharray: 3 3; }

@@ -444,21 +444,21 @@ test('같은 값의 두 버전은 차이가 없다고 알린다', async () => {
 
 test('전사 집계는 승인분 합계, Contingency, 조정 후 추정을 세 줄로 보인다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
   // 처음에는 가장 많은 조직이 쓰는 계정(외주용역비)이 골라져 있다.
   expect((screen.getByLabelText('계정') as HTMLSelectElement).value).toBe('외주용역비')
   expect(within(rowOf('조직 승인분 합계')).getByText('1,240')).toBeTruthy()
   expect(within(rowOf('전사 조정')).getByText('△25')).toBeTruthy()
   expect(within(rowOf('조정 후 전사 추정')).getByText('1,215')).toBeTruthy()
-  expect(within(rowOf('ORG-A · 첨부1 · 2026')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
-  expect(within(rowOf('ORG-D · 첨부1 · 2026')).getByText(/승인본 없음/)).toBeTruthy()
+  expect(within(rowOf('ORG-A_2026')).getByText('새 제출 미승인 — 직전 승인값 사용')).toBeTruthy()
+  expect(within(rowOf('ORG-D_2026')).getByText(/승인본 없음/)).toBeTruthy()
   expect(within(rowOf('연결 합산 (내부거래 소거 전)')).getByText('1,360')).toBeTruthy()
 })
 
 test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
   expect(screen.getAllByText('단위: 천원')[0]).toBeTruthy()
   select('계정', '외주용역비')
 
@@ -474,7 +474,7 @@ test('Contingency를 넣으면 집계에 바로 반영된다', async () => {
 
 test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 그대로 남는다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
   select('계정', '광고선전비')
 
   fireEvent.change(screen.getByLabelText('월'), { target: { value: '2026-04' } })
@@ -489,7 +489,7 @@ test('Contingency를 저장해 집계를 다시 불러와도 고른 계정이 �
 
 test('Contingency는 다른 달 값을 빼놓지 않고 현재 항목 전체를 새 개정으로 보낸다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
   const mock = globalThis.fetch
   const sent: unknown[] = []
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -603,13 +603,39 @@ test('현재 상태를 시나리오로 저장하고, 같은 이름은 거절한�
   await screen.findByRole('rowheader', { name: 'S1 11-07 시점(예시)' })
   expect(screen.getByText(/금액 단위는 천원입니다/)).toBeTruthy()
 
-  fireEvent.change(screen.getByLabelText('시나리오 이름'), { target: { value: 'S3 지금' } })
-  fireEvent.click(screen.getByRole('button', { name: '현재 상태 저장' }))
+  const open = () => fireEvent.click(screen.getByRole('button', { name: '시나리오 저장' }))
+  open()
+  const dialog = within(screen.getByRole('dialog', { name: '시나리오 저장' }))
+  expect(dialog.getByText('2026년 11월 회차')).toBeTruthy()
+  const save = dialog.getByRole<HTMLButtonElement>('button', { name: '현재 상태 저장' })
+  expect(save.disabled).toBe(true)
+  fireEvent.change(dialog.getByRole('textbox', { name: '시나리오 이름' }), { target: { value: ' S3 지금 ' } })
+  fireEvent.click(save)
   expect(await screen.findByRole('rowheader', { name: 'S3 지금' })).toBeTruthy()
+  expect(await screen.findByRole('table', { name: 'S3 지금 조직별 금액' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'S3 지금 비교에 넣기' }).checked).toBe(true)
+  expect(screen.queryByRole('dialog')).toBeNull()
 
-  fireEvent.change(screen.getByLabelText('시나리오 이름'), { target: { value: 'S3 지금' } })
-  fireEvent.click(screen.getByRole('button', { name: '현재 상태 저장' }))
+  open()
+  const again = within(screen.getByRole('dialog', { name: '시나리오 저장' }))
+  fireEvent.change(again.getByRole('textbox', { name: '시나리오 이름' }), { target: { value: 'S3 지금' } })
+  fireEvent.click(again.getByRole('button', { name: '현재 상태 저장' }))
   expect(await screen.findByText('같은 이름이 있습니다.')).toBeTruthy()
+  expect(again.getByRole<HTMLInputElement>('textbox', { name: '시나리오 이름' }).value).toBe('S3 지금')
+})
+
+test('전사 집계에서 모달로 저장하면 새 시나리오의 금액을 바로 보여준다', async () => {
+  renderApp('/aggregates')
+  const open = await screen.findByRole('button', { name: '이 집계를 시나리오로 저장' })
+  fireEvent.click(open)
+  const dialog = within(screen.getByRole('dialog', { name: '시나리오 저장' }))
+  expect(screen.getByRole('heading', { level: 1, name: '전사 집계' })).toBeTruthy()
+  fireEvent.change(dialog.getByRole('textbox', { name: '시나리오 이름' }), { target: { value: '11월 마감 전' } })
+  fireEvent.click(dialog.getByRole('button', { name: '현재 상태 저장' }))
+
+  const list = await screen.findByRole('region', { name: '저장된 시나리오' })
+  expect(within(list).getByRole<HTMLInputElement>('checkbox', { name: '11월 마감 전 비교에 넣기' }).checked).toBe(true)
+  expect(await screen.findByRole('table', { name: '11월 마감 전 조직별 금액' })).toBeTruthy()
 })
 
 test('갭 분석은 조직 안에서 같은 칸의 두 비교를 한 줄로 묶고 가장 큰 칸을 먼저 펼쳐 둔다', async () => {
@@ -668,7 +694,7 @@ test('갭 분석은 비교 종류로 좁히고, 미정 조회용 비교 드롭�
 })
 
 test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 함께 적는다', async () => {
-  renderApp('/gap-analysis')
+  renderApp('/gap-analysis?view=reasons')
 
   const reasons = await screen.findByRole('table', { name: '사유 모아 보기' })
   const row = within(reasons).getByText('수수료율 변경(예시)').closest('tr')!
@@ -680,8 +706,6 @@ test('사유 모아 보기는 사유마다 어느 갭에 붙었는지 금액과 
 test('갭 기준은 다음 회차부터 적용되도록 저장하고 잘못된 값은 막는다', async () => {
   const server = renderApp('/settings')
   const rate = await screen.findByLabelText('다음 회차부터 — 증감률(%)')
-  // 결합 방식은 기획서 M2-6·M2-7(AD-05·08)
-  expect(screen.getByText(/하나라도 기준을 초과하면 갭/)).toBeTruthy()
 
   fireEvent.change(rate, { target: { value: '-3' } })
   expect(screen.getByText('0보다 큰 숫자로 적으세요.')).toBeTruthy()
@@ -701,7 +725,9 @@ test('설정은 저장된 비율 기준을 %로, 금액 기준을 천원 단위�
   server.db.policies[0] = { ...server.db.policies[0], gap_policy_rate_threshold: '0.05', gap_policy_amount_threshold: '20000' }
   renderApp('/settings', 'u-p1', server)
 
-  expect(await screen.findByText(/증감률 5% · 금액 20,000천원/)).toBeTruthy()
+  const current = within(await screen.findByRole('table', { name: '현재 갭 기준' }))
+  expect(current.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(['현재 회차', '증감률 기준', '금액 기준(천원)'])
+  expect(current.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['2026년 11월', '5%', '20,000'])
   expect(screen.getByLabelText('다음 회차부터 — 금액(천원)')).toBeTruthy()
 })
 
@@ -757,42 +783,91 @@ test('변경 이력은 최신순 10건씩 보여주고 한국 날짜로 필터�
   expect(table.getByText('2026-09-12 00:00')).toBeTruthy()
 })
 
+test('조직별 수신자는 조직이 10곳을 넘어도 페이지를 나누지 않고 한 표에서 스크롤로 모두 본다', async () => {
+  const server = installMockServer()
+  const extra = Array.from({ length: 11 }, (_, i) => ({ ...server.db.orgs[0], organization_id: `org-x${i}`, organization_name: `ORG-X${i}` }))
+  server.db.orgs.push(...extra)
+  const originalSubmissions = api.submissions
+  const submissions = vi.spyOn(api, 'submissions').mockImplementation(async (cycleId) => {
+    const base = await originalSubmissions(cycleId)
+    return [...base, ...extra.map((org) => ({ ...base[0], ledger: { ...base[0].ledger, organization_id: org.organization_id } }))]
+  })
+  try {
+    renderApp('/settings?view=recipients', 'u-p1', server)
+
+    const table = within(await screen.findByRole('table', { name: '조직별 Ping 수신자' }))
+    await waitFor(() => expect(table.getAllByRole('rowheader')).toHaveLength(15))
+    expect(screen.queryByRole('button', { name: '다음' })).toBeNull()
+  } finally {
+    submissions.mockRestore()
+  }
+})
+
+test('조직별 수신자 표는 스크롤 영역 안에 있다', async () => {
+  renderApp('/settings?view=recipients', 'u-p1')
+
+  const table = await screen.findByRole('table', { name: '조직별 Ping 수신자' })
+  expect(table.parentElement?.classList.contains('settings-recipient-wrap')).toBe(true)
+})
+
+test('변경 이력 기간은 한 줄 그룹으로 시작일 ~ 종료일을 보이고 빈 칸에는 각 이름을 적는다', async () => {
+  renderApp('/settings?view=history', 'u-p1')
+
+  const period = await screen.findByRole('group', { name: '기간' })
+  expect(within(period).getByLabelText('시작일')).toBeTruthy()
+  expect(within(period).getByLabelText('종료일')).toBeTruthy()
+  expect(period.textContent).toContain('~')
+  expect(within(period).getAllByText(/^(시작일|종료일)$/).map((node) => node.textContent)).toEqual(['시작일', '종료일'])
+  expect(screen.queryByText('날짜 선택')).toBeNull()
+
+  fireEvent.change(within(period).getByLabelText('시작일'), { target: { value: '2026-09-12' } })
+  expect(within(period).getByRole('button', { name: '기간 초기화' })).toBeTruthy()
+})
+
 test('리마인드 칸을 비우면 그 키를 보내지 않아 그 리마인드를 끈다', async () => {
   const server = renderApp('/settings')
 
-  fireEvent.change(await screen.findByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '' } })
+  fireEvent.change(await screen.findByLabelText('정산 마감 전(일)'), { target: { value: '' } })
   fireEvent.click(screen.getByRole('button', { name: '리마인드 저장' }))
 
   expect(await screen.findByText('리마인드를 저장했습니다.')).toBeTruthy()
   expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: 5 })
-  await waitFor(() => expect(screen.getByText(/현재 리마인드: Ping 뒤 5일 · 마감 전 꺼짐/)).toBeTruthy())
+  await waitFor(() => {
+    const schedule = within(screen.getByRole('table', { name: '현재 리마인드 일정' }))
+    expect(schedule.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['2026년 11월', '5일', '꺼짐'])
+  })
 })
 
 test('리마인드 일수는 쉼표로 여러 개를 저장하고 다시 불러와 보인다(CELL-206)', async () => {
   const server = renderApp('/settings')
 
-  fireEvent.change(await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)'), { target: { value: '7, 3' } })
-  fireEvent.change(screen.getByLabelText('정산 마감 며칠 전 리마인드(일)'), { target: { value: '5' } })
+  fireEvent.change(await screen.findByLabelText('Ping 이후(일)'), { target: { value: '7, 3' } })
+  fireEvent.change(screen.getByLabelText('정산 마감 전(일)'), { target: { value: '5' } })
   fireEvent.click(screen.getByRole('button', { name: '리마인드 저장' }))
 
   expect(await screen.findByText('리마인드를 저장했습니다.')).toBeTruthy()
   // 여러 개는 목록으로, 하나는 기존처럼 정수로 보낸다.
   expect(server.db.policies.at(-1)?.gap_policy_ping_rules).toEqual({ remind_after_days: [3, 7], remind_before_due_days: 5 })
-  await waitFor(() => expect((screen.getByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)') as HTMLInputElement).value).toBe('3, 7'))
-  expect(await screen.findByText(/현재 리마인드: Ping 뒤 3일·7일 · 마감 5일 전/)).toBeTruthy()
+  await waitFor(() => expect((screen.getByLabelText('Ping 이후(일)') as HTMLInputElement).value).toBe('3, 7'))
+  await waitFor(() => {
+    const schedule = within(screen.getByRole('table', { name: '현재 리마인드 일정' }))
+    expect(schedule.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['2026년 11월', '3일·7일', '5일'])
+  })
 })
 
 test('서버에 목록으로 저장된 리마인드 일수를 입력란과 현재 값에 보인다', async () => {
   const server = renderApp('/settings')
   server.db.policies = server.db.policies.map((p) => ({ ...p, gap_policy_ping_rules: { remind_after_days: [2, 4], remind_before_due_days: [1, 3, 10] } }))
 
-  expect(await screen.findByText(/현재 리마인드: Ping 뒤 2일·4일 · 마감 1일·3일·10일 전/)).toBeTruthy()
-  expect((screen.getByLabelText('정산 마감 며칠 전 리마인드(일)') as HTMLInputElement).value).toBe('1, 3, 10')
+  const schedule = within(await screen.findByRole('table', { name: '현재 리마인드 일정' }))
+  expect(schedule.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(['현재 회차', 'Ping 이후', '정산 마감 전'])
+  expect(schedule.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['2026년 11월', '2일·4일', '1일·3일·10일'])
+  expect((screen.getByLabelText('정산 마감 전(일)') as HTMLInputElement).value).toBe('1, 3, 10')
 })
 
 test('리마인드 일수는 0~60 정수를 중복 없이 7개까지만 저장할 수 있다', async () => {
   renderApp('/settings')
-  const input = await screen.findByLabelText('Ping 뒤 소명이 없으면 며칠 뒤 리마인드(일)')
+  const input = await screen.findByLabelText('Ping 이후(일)')
   const save = screen.getByRole('button', { name: '리마인드 저장' }) as HTMLButtonElement
   const saveEnabled = (value: string) => { fireEvent.change(input, { target: { value } }); return !save.disabled }
 
@@ -914,7 +989,7 @@ test('제출 현황을 조직, 소명 단계, 검색어로 좁히고 책임 정�
 test('원장별 누계는 이번 회차 승인과 사용한 버전을 근거 열에 표시한다', async () => {
   renderApp('/aggregates')
   const ledgers = within(await screen.findByRole('table', { name: '원장별 누계' }))
-  const ledger = ledgers.getByRole('rowheader', { name: 'ORG-C · 첨부1 · 2026' })
+  const ledger = ledgers.getByRole('rowheader', { name: 'ORG-C_2026' })
 
   expect(within(ledger.closest('tr')!).getByText('이번 회차 승인')).toBeTruthy()
   expect(ledgers.getByRole('columnheader', { name: '반영 근거' })).toBeTruthy()
@@ -1183,7 +1258,7 @@ test('경영기획의 사용 안내는 검토와 전사 집계 순서를 보인�
 
 test('공통 상단 바는 경로와 회차 배지를 숨기고 전사 집계 본문은 누계 기준월을 표시한다', async () => {
   renderApp('/aggregates')
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
   const link = screen.getByRole('link', { name: '전사 집계', description: '승인분 합계와 Contingency' })
   expect(link.getAttribute('aria-current')).toBe('page')

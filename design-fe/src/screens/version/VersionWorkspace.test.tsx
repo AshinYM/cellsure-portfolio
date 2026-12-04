@@ -95,7 +95,8 @@ test('원본 열 너비를 쓰고 숨긴 열은 머리글과 키보드 이동에
   const grid = await screen.findByRole('grid')
   const widths = Array.from(grid.querySelectorAll('col'), (column) => column.style.width)
   expect(widths).toHaveLength(5)
-  expect(widths[1]).toBe('56px')
+  // 숫자 열 앞 글자 열(A)은 원본 너비 대신 가장 긴 글자에 맞춘다(12/4). 숫자 열은 원본 너비 그대로
+  expect(Number.parseInt(widths[1])).toBeGreaterThanOrEqual(48)
   expect(Number.parseInt(widths[2])).toBeGreaterThanOrEqual(92)
   expect(widths[3]).toBe('140px')
   expect(within(grid).queryByRole('columnheader', { name: /^B$/ })).toBeNull()
@@ -223,7 +224,7 @@ test('소명 전 버전은 경영기획에게 승인·반려 단추와 정리본
   expect(await screen.findByText(/소명 전입니다/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: '승인' })).toBeNull()
   expect(screen.queryByRole('button', { name: '반려' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /외주 일정 앞당김/ }))
+  fireEvent.click(within(screen.getByRole('complementary', { name: '상세' })).getByRole('button', { name: /^E1/ }))
   expect(screen.queryByLabelText('소명 정리본')).toBeNull()
 })
 
@@ -299,7 +300,21 @@ test('경영기획이 정리본을 따로 저장하고 파일 전체를 승인�
   const id = submitted(server, versionId(server, 'led-a', 3))
   renderApp(`/versions/${id}/gaps`, 'u-p1', server)
 
-  fireEvent.click(await screen.findByRole('button', { name: /외주 일정 앞당김/ }))
+  // 오른쪽 상세에는 판단 상자와 소명 목록이 없고, 승인·반려는 격자 위 오른쪽에 있다.
+  const inspector = await screen.findByRole('complementary', { name: '상세' })
+  expect(within(inspector).queryByRole('region', { name: '판단' })).toBeNull()
+  expect(within(inspector).queryByRole('heading', { name: /^소명/ })).toBeNull()
+  expect(within(inspector).queryByRole('button', { name: '승인' })).toBeNull()
+  expect(within(screen.getByRole('group', { name: '판단' })).getByRole('button', { name: '승인' })).toBeTruthy()
+
+  // 갭 셀을 누르면 그 아래에 연결된 소명이 열리고, 다시 누르면 닫힌다. 소명 카드는 누르는 단추가 아니다.
+  const e1 = within(inspector).getByRole('button', { name: /^E1/ })
+  fireEvent.click(e1)
+  expect(within(inspector).getAllByText(/외주 일정 앞당김/).length).toBeGreaterThan(0)
+  expect(within(inspector).queryByRole('button', { name: /외주 일정 앞당김/ })).toBeNull()
+  fireEvent.click(e1)
+  expect(within(inspector).queryByText(/외주 일정 앞당김/)).toBeNull()
+  fireEvent.click(e1)
   fireEvent.change(screen.getByLabelText('소명 정리본'), { target: { value: '일정 조정, 연간 총액 변동 없음' } })
   fireEvent.click(screen.getByRole('button', { name: '정리본 저장' }))
   expect(await screen.findByText(/소명 정리본을 저장했습니다/)).toBeTruthy()
@@ -595,7 +610,7 @@ test('경영기획이 직접 올린 파일은 그 사람이 소명 정리본을 
   server.db.versions = server.db.versions.map((v) => (v.document_version_id === id ? { ...v, app_user_id: 'u-p1' } : v))
   renderApp(`/versions/${id}/gaps`, 'u-p1', server)
 
-  fireEvent.click(await screen.findByRole('button', { name: /외주 일정 앞당김/ }))
+  fireEvent.click(within(await screen.findByRole('complementary', { name: '상세' })).getByRole('button', { name: /^E1/ }))
 
   expect((screen.getByRole('button', { name: '정리본 저장' }) as HTMLButtonElement).disabled).toBe(true)
   expect(screen.getByText(/올린 사람의 소명 정리는 지원하지 않습니다/)).toBeTruthy()
@@ -859,19 +874,23 @@ test('소명이 한 칸도 없으면 검토 요청을 비활성화하고 미소�
   expect(screen.getByText('선택 1칸')).toBeTruthy()
 })
 
-test('검토·승인과 갭·소명 화면은 첫 진입 시 첫 미소명 갭으로 자동 이동하고 판단·작성 영역을 목록 위에 둔다', async () => {
+test('검토·승인과 갭·소명 화면은 첫 진입 시 첫 미소명 갭으로 자동 이동하고 판단은 격자 위에 둔다', async () => {
   const server = installMockServer()
   const id = submitted(server, versionId(server, 'led-a', 3))
   renderApp(`/versions/${id}/gaps`, 'u-p1', server)
 
   // 첫 미소명 갭(E3)으로 자동 이동한다.
   await waitFor(() => expect(cellBar()).toContain('E3'))
-  // 두 기준 중복 안내와 비교 기준 버전이 요약에 포함된다.
-  expect(screen.getByText(/두 기준은 같은 칸에 중복 집계될 수 있음/)).toBeTruthy()
-  // 판단 영역이 갭 셀 목록보다 앞에 온다.
-  const decisionHeading = screen.getByRole('heading', { name: /^판단/ })
+  // 요약은 결론 한 줄과 내역 한 줄로 나눠 읽는다. 내역에 두 기준 중복 안내와 비교 기준 버전이 있다.
+  const summary = screen.getByText(/^소명 대상 갭/).closest('p') as HTMLElement
+  expect(summary.textContent).toMatch(/^소명 대상 갭 \d+칸 가운데 \d+칸에 소명이 연결됐습니다\.$/)
+  const detail = screen.getByText(/두 기준은 같은 칸에 중복 집계될 수 있음/).closest('p') as HTMLElement
+  expect(detail).not.toBe(summary)
+  expect(detail.textContent).toMatch(/계획 대비 \d+칸 · 추정 변경 \d+칸 · 비교 기준 v\d+/)
+  // 판단(승인·반려)은 격자 위 오른쪽에 있어 갭 셀 목록보다 앞에 온다.
+  const decision = screen.getByRole('group', { name: '판단' })
   const gapHeading = screen.getByRole('heading', { name: /^갭 셀/ })
-  expect(decisionHeading.compareDocumentPosition(gapHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(decision.compareDocumentPosition(gapHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test.each([
@@ -905,16 +924,15 @@ test('인식 결과 머리는 원장·버전을 구분해 보이고 값마다 �
   for (const name of ['파일', '올린 사람', '올린 시각', '비교 기준', '현재 반영']) expect(within(context).getByText(name)).toBeTruthy()
 })
 
-test('인식 결과의 다음 이동은 위쪽 버튼에 모으고 아래 다음 단계 칸은 두지 않는다', async () => {
+test('인식 결과 위쪽에는 검토·승인 열기 버튼 없이 탭으로 이동하고 아래 다음 단계 칸도 두지 않는다', async () => {
   const server = installMockServer()
   const id = versionId(server, 'led-a', 3)
   renderApp(`/versions/${id}/recognition`, 'u-p1', server)
 
-  const next = await screen.findByRole('link', { name: '검토·승인 열기' })
-  expect(next.className).toContain('primary')
-  expect(next.getAttribute('href')).toBe(`/versions/${id}/gaps`)
-  const toolbar = next.closest('.page-toolbar') as HTMLElement
-  expect(within(toolbar).getByRole('link', { name: '원장·버전 계보' })).toBeTruthy()
+  const reviewTab = await screen.findByRole('link', { name: '검토·승인' })
+  expect(reviewTab.getAttribute('href')).toBe(`/versions/${id}/gaps`)
+  const toolbar = screen.getAllByRole('link', { name: '원장·버전 계보' }).map((link) => link.closest('.page-toolbar')).find(Boolean) as HTMLElement
+  expect(within(toolbar).queryByRole('link', { name: /열기$/ })).toBeNull()
   expect(screen.queryByRole('heading', { name: '다음 단계' })).toBeNull()
   expect(screen.queryByRole('link', { name: /으로$/ })).toBeNull()
 })

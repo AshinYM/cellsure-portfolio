@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon'
 import { Async, Delta, Empty, Page, Status } from '../components/ui'
 import { FilterCard } from '../components/cards'
 import { CYCLE_STATUS, GAP_KIND, label, WORKFLOW } from '../domain/codes'
-import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
+import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong, ledgerLabel } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
 import { isResubmittable, RESUBMIT_TEXT } from '../domain/reviewStage'
 import { isComparing, isInQueue, isReasonPending, needsMe, submissionUploadPath, type Row } from '../domain/submissions'
@@ -22,7 +22,6 @@ import { pendingBaselines } from './pendingBaselines'
 import { loadSubmissionRows } from './submissionRows'
 
 const BACK: Back = { to: '/home', label: '업무 홈으로 돌아가기' }
-const PLAN_GAP_LIMIT = 5
 const MONTH_IN_KOREA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' })
 const currentMonth = () => `${MONTH_IN_KOREA.format(new Date())}-01`
 const isApproved = (row: Row) => row.latest?.document_version_workflow_status === WORKFLOW.APPROVED
@@ -57,9 +56,8 @@ function AmountMonth({ months, month, onChange }: { months: string[]; month: str
 function TopGaps({ gaps, submissions, month, back, organizationId }: { gaps: Gap[]; submissions: Submission[]; month: string; back: Back; organizationId: string }) {
   const { orgName } = useSession()
   const analysis = `/gap-analysis?kind=${GAP_KIND.PLAN}&month=${formatMonth(month)}${organizationId ? `&org=${encodeURIComponent(organizationId)}` : ''}`
-  const topGaps = gaps.slice(0, PLAN_GAP_LIMIT)
-  const magnitudes = topGaps.map((gap) => gap.plan?.delta == null ? NaN : Math.abs(Number(gap.plan.delta)))
-  const sameUnit = new Set(topGaps.map((gap) => gap.unit)).size === 1
+  const magnitudes = gaps.map((gap) => gap.plan?.delta == null ? NaN : Math.abs(Number(gap.plan.delta)))
+  const sameUnit = new Set(gaps.map((gap) => gap.unit)).size === 1
   const largest = sameUnit ? Math.max(0, ...magnitudes.filter(Number.isFinite)) : 0
   return (
     <section className="home-section" aria-labelledby="home-variance">
@@ -71,7 +69,7 @@ function TopGaps({ gaps, submissions, month, back, organizationId }: { gaps: Gap
         <div className="table-wrap amount-table variance-table" tabIndex={0} role="region" aria-label="계획과 제출값 비교">
           <table className="data" aria-labelledby="home-variance">
             <thead><tr><th scope="col">계정 · 원본</th><th scope="col" className="num">계획</th><th scope="col" className="num">제출</th><th scope="col" className="num">차이</th></tr></thead>
-            <tbody>{topGaps.map((gap, index) => (
+            <tbody>{gaps.map((gap, index) => (
               <tr key={gap.id} data-largest={index === 0 || undefined}>
                 <th scope="row"><Link to={reviewPath(gap, submissions) ?? `${analysis}&gap=${encodeURIComponent(gap.id)}`} state={{ back }}>{gap.account}<small>{orgName(gap.organizationId)} · {formatMonth(gap.periodStart)} · {gap.address}</small></Link><small>소명 {gap.reasons.length ? '있음' : '없음'}</small></th>
                 <td className="num">{formatAmount(gap.plan?.baseline)}</td>
@@ -321,11 +319,11 @@ function SubmittedAmounts({ rows, preferred }: { rows: Row[]; preferred: string 
   return (
     <section className="home-section">
       <header className="home-section-head">
-        <div><h2 id="home-submitted">이번 회차 제출 금액</h2>{version && <p>{row.submission.ledger.ledger_name} · v{version.document_version_version_no} <Status status={version.document_version_workflow_status} /></p>}</div>
+        <div><h2 id="home-submitted">이번 회차 제출 금액</h2>{version && <p>{ledgerLabel(row.submission.ledger.ledger_name)} · v{version.document_version_version_no} <Status status={version.document_version_workflow_status} /></p>}</div>
         {id && <Link className="btn" to={`/versions/${id}/recognition`} state={{ back: BACK }}>인식 결과 열기</Link>}
       </header>
       {submitted.length > 1 && <div className="amount-period"><label>제출 원장 <select value={row.submission.target.cycle_target_id} onChange={(event) => setSelected(event.target.value)}>
-        {submitted.map(({ submission }) => <option key={submission.target.cycle_target_id} value={submission.target.cycle_target_id}>{submission.ledger.ledger_name}</option>)}
+        {submitted.map(({ submission }) => <option key={submission.target.cycle_target_id} value={submission.target.cycle_target_id}>{ledgerLabel(submission.ledger.ledger_name)}</option>)}
       </select></label></div>}
       {version ? <Async state={state}>{(grid) => grid && <SubmittedTable key={id} grid={grid} preferred={preferred} />}</Async> : <p className="amount-note">이번 회차에 제출한 파일이 없습니다.</p>}
     </section>
@@ -348,7 +346,7 @@ function OrgHome({ rows, cycle }: { rows: Row[]; cycle: Cycle }) {
           {ordered.map((row) => {
             const key = row.submission.target.cycle_target_id
             if (closed) return <li key={key}>
-              <b>{row.submission.ledger.ledger_name}</b>
+              <b>{ledgerLabel(row.submission.ledger.ledger_name)}</b>
               <span>{row.status}</span>
               {row.latest && <Link className="btn" to={`/versions/${row.latest.document_version_id}/gaps`} state={{ back: BACK }}>갭·소명 보기</Link>}
             </li>
@@ -356,7 +354,7 @@ function OrgHome({ rows, cycle }: { rows: Row[]; cycle: Cycle }) {
             const mine = needsMe(row, false)
             return (
               <li key={key} data-mine={mine ? '' : undefined}>
-                <b>{row.submission.ledger.ledger_name}</b>
+                <b>{ledgerLabel(row.submission.ledger.ledger_name)}</b>
                 <span>{task.text}</span>
                 <Link className={row === first ? 'btn primary' : mine ? 'btn tonal' : 'btn'} to={task.to} state={{ back: BACK }}>{task.link}</Link>
               </li>

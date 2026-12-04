@@ -1,19 +1,17 @@
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { api } from '../api/endpoints'
 import type { AnnualInsightsData } from '../api/annualInsights'
 import type { ExplanationAuditReport } from '../api/explanationAudits'
 import { renderApp } from '../test/app'
 import { monthlyCausesOctober } from '../test/monthlyCauses'
+import { AnnualReview } from './insights/AnnualReview'
+import { demoCases } from './insights/annualModel'
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
 })
-
-async function showAnnualDemo() {
-  fireEvent.click(await screen.findByRole('button', { name: '합성 예시 보기' }))
-}
 
 test('경영기획은 CellSure 주 메뉴에서 인사이트를 열고 상단에서 리포트를 바꾼다', async () => {
   vi.spyOn(api, 'monthlyCauses').mockResolvedValue(monthlyCausesOctober)
@@ -24,14 +22,9 @@ test('경영기획은 CellSure 주 메뉴에서 인사이트를 열고 상단에
   expect(screen.getByTestId('location').textContent).toBe('/insights')
   expect(await screen.findByText('2026년 10월 마감')).toBeTruthy()
   expect(screen.getByText('원장 데이터')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '합성 예시 보기' }))
-  expect(screen.getByText('합성 데이터')).toBeTruthy()
-  const orgSelect = within(screen.getByRole('combobox', { name: '조직' }))
-  expect(orgSelect.getAllByRole('option').map(option => option.textContent)).toEqual(['전사', '조직A', '조직B', '조직C', '조직D', '조직E'])
   fireEvent.click(within(menu).getByRole('link', { name: '차년도 계획 제안' }))
   expect(screen.getByTestId('location').textContent).toBe('/insights?view=annual')
-  await showAnnualDemo()
-  expect(await screen.findByRole('table', { name: '차년도 계획 검토 목록' })).toBeTruthy()
+  expect(await screen.findByRole('link', { name: '리포트 초안 열기' })).toBeTruthy()
 })
 
 test('조직 담당자의 주 메뉴와 직접 주소에서 인사이트 전사 수치를 숨긴다', async () => {
@@ -126,6 +119,24 @@ test('원인 범위를 고르면 해당 원인만 남기고 원인의 근거 소
   expect(detail.getByText('근거 소명 DOC-123')).toBeTruthy()
 })
 
+test('원인 경로에서 조직·계정 카드를 고르면 연결된 원인을 보여 준다', async () => {
+  renderApp('/insights?sample=1')
+  const flow = within(await screen.findByRole('group', { name: '원인 · 조직 · 계정 연결' }))
+  fireEvent.click(flow.getByRole('button', { name: '조직C △850,000' }))
+  expect(flow.getByRole('button', { name: '조직C △850,000' }).getAttribute('aria-pressed')).toBe('true')
+  const org = within(screen.getByRole('region', { name: '선택한 조직 상세' }))
+  expect(org.getByRole('heading', { name: '조직C △850,000' })).toBeTruthy()
+  expect(org.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+    '니켈·리튬 국제시세 상승 · 원재료비△340,000', '유럽 OEM 물량 조기 수주 · 외주가공비△310,000', '외주 가공 단가 재계약 · 외주가공비△200,000',
+  ])
+  fireEvent.keyDown(flow.getByRole('button', { name: '원재료비 △1,240,000' }), { key: 'Enter' })
+  const account = within(screen.getByRole('region', { name: '선택한 계정 상세' }))
+  expect(account.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+    '니켈·리튬 국제시세 상승 · 조직B△700,000', '니켈·리튬 국제시세 상승 · 조직C△340,000', '1라인 수율 저하 · 조직B△200,000',
+  ])
+  expect(screen.queryByRole('region', { name: '선택한 원인 상세' })).toBeNull()
+})
+
 const auditReport = (docId: string, overrides: Partial<ExplanationAuditReport>): ExplanationAuditReport => ({
   doc_id: docId, org_id: 'org-a', org_name: '조직A', account_code: '5100', account_name: '수선유지비',
   sheet_type: 'OPEX', year_month: '2026-09', approval_status: 'UNAPPROVED', mentioned_items: [],
@@ -175,11 +186,9 @@ test('검증할 소명이 없으면 빈 안내와 제외 사유를 보여 준다
   expect(screen.getByText('검증 제외 · 갭 없는 소명 2건')).toBeTruthy()
 })
 
-test('소명 검증 합성 예시는 별도로 열고, 체크를 모두 풀면 복사하지 않는다', async () => {
-  vi.spyOn(api, 'explanationAudits').mockResolvedValue({ year_month: '2026-09', total_count: 0, included_statuses: ['APPROVED'], excluded_counts: {}, items: [] })
-  renderApp('/insights?view=audit')
-  fireEvent.click(await screen.findByRole('button', { name: '합성 예시 보기' }))
-  expect(screen.getByText('합성 데이터 · 2026년 10월')).toBeTruthy()
+test('소명 검증 합성 예시는 주소의 sample=1로 열고, 체크를 모두 풀면 복사하지 않는다', async () => {
+  renderApp('/insights?view=audit&sample=1')
+  expect(await screen.findByText('합성 데이터 · 2026년 10월')).toBeTruthy()
   fireEvent.change(screen.getByRole('combobox', { name: '조직' }), { target: { value: 'D' } })
   const queue = within(screen.getByRole('region', { name: '이번 회차 검토 대기열' }))
   expect(queue.queryByText('외주가공비')).toBeNull()
@@ -193,20 +202,16 @@ test('소명 검증 합성 예시는 별도로 열고, 체크를 모두 풀면 �
   expect(await screen.findByText('복사할 질문을 하나 이상 고르세요.')).toBeTruthy()
 })
 
-test('대화형 QnA는 기존 Agent 질문 API를 사용한다', async () => {
-  const create = vi.spyOn(api, 'createAgentRun')
+test('인사이트 탭에 분석 대화가 없고 기존 QnA 주소는 월간 리포트로 열린다', async () => {
   renderApp('/insights?view=qna')
-  const question = await screen.findByRole('textbox', { name: '질문' })
-  fireEvent.change(question, { target: { value: '4월 지급수수료 계획 대비 갭은?' } })
-  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }))
-  expect(create).toHaveBeenCalledWith({ agent_run_kind: 'ASK', message: '4월 지급수수료 계획 대비 갭은?' })
-  expect(screen.queryByText('합성 데이터 · 2026년 10월')).toBeNull()
+  const menu = within(await screen.findByRole('navigation', { name: '인사이트 메뉴' }))
+  expect(menu.getAllByRole('link').map((link) => link.textContent)).toEqual(['전사 월간 리포트', '소명 검증', '차년도 계획 제안'])
+  expect(menu.getByRole('link', { name: '전사 월간 리포트', current: 'page' })).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: /질문/ })).toBeNull()
 })
 
-test('차년도 합성 예시는 검토 목록에서 계정을 선택하면 비교와 근거를 함께 바꾼다', async () => {
-  renderApp('/insights?view=annual')
-  await showAnnualDemo()
-  expect(screen.getByText('합성 예시')).toBeTruthy()
+test('차년도 검토 목록은 계정을 선택하면 비교와 근거를 함께 바꾼다', async () => {
+  render(<AnnualReview items={demoCases} />)
   const list = within(screen.getByRole('table', { name: '차년도 계획 검토 목록' }))
   expect(list.getAllByRole('row')).toHaveLength(4)
   expect(list.getByRole('button', { name: '구매실 · 원재료비' }).getAttribute('aria-pressed')).toBe('true')
@@ -226,9 +231,18 @@ test('차년도 합성 예시는 검토 목록에서 계정을 선택하면 비�
   expect(checks.getByText('반복 3개월')).toBeTruthy()
   expect(checks.getByText('탄산리튬 수입 단가가 올랐습니다.')).toBeTruthy()
   expect(checks.getByText('2026년 7월')).toBeTruthy()
+})
 
-  fireEvent.click(screen.getByRole('link', { name: '리포트 초안 열기' }))
-  expect(await screen.findByRole('combobox', { name: '리포트 종류' })).toHaveProperty('value', 'ANNUAL')
+test('차년도 검토 목록은 조직 이름을 눌러도 같은 줄을 선택한다', () => {
+  render(<AnnualReview items={demoCases} />)
+  const list = within(screen.getByRole('table', { name: '차년도 계획 검토 목록' }))
+  const org = list.getByRole('button', { name: '생산1본부 조직 · 수선유지비' })
+  expect(org.getAttribute('aria-pressed')).toBe('false')
+
+  fireEvent.click(org)
+  expect(list.getByRole('button', { name: '생산1본부 조직 · 수선유지비' }).getAttribute('aria-pressed')).toBe('true')
+  expect(list.getByRole('button', { name: '생산1본부 · 수선유지비' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('region', { name: '생산1본부 · 수선유지비' })).toBeTruthy()
 })
 
 test('연간 원장 조회가 기본이고 반복 원인·제안·근거와 기준선 밖 제출 계획을 표시한다', async () => {
@@ -273,6 +287,8 @@ test('연간 원장 조회가 기본이고 반복 원인·제안·근거와 기�
   expect(checks.getByText('편성 근거를 확인하세요.')).toBeTruthy()
   expect(checks.getByText('반복 2개월')).toBeTruthy()
   expect(checks.getByText('캠페인 예산을 앞당겨 집행했습니다.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: '리포트 초안 열기' }))
+  expect(await screen.findByRole('combobox', { name: '리포트 종류' })).toHaveProperty('value', 'ANNUAL')
 })
 
 test('차년도 검토 항목이 많으면 처음 5개만 보여주고 전체 목록을 조직별로 탐색한다', async () => {
@@ -334,7 +350,7 @@ test('차년도 차트는 두 해에 걸친 실제 연월과 미집계 구간을
   expect(screen.getByText('승인 소명에서 확인된 반복 원인이 없습니다.')).toBeTruthy()
 })
 
-test('원장 조회가 비면 별도 합성 보기를 열기 전까지 예시 수치를 섞지 않는다', async () => {
+test('원장 조회가 비면 예시 수치를 섞지 않는다', async () => {
   vi.spyOn(api, 'annualInsights').mockResolvedValue({
     start_month: '2025-11', end_month: '2026-10', plan_year: 2027, accounts: [],
     analysis: { recurring_causes: [], advice_items: [], citations: [], next_year_calendar: { summary_note: '' } },
@@ -343,4 +359,19 @@ test('원장 조회가 비면 별도 합성 보기를 열기 전까지 예시 �
   expect(await screen.findByText('조회 가능한 실적과 제출 계획이 없습니다')).toBeTruthy()
   expect(screen.queryByText('합성 예시')).toBeNull()
   expect(screen.queryByRole('button', { name: '구매실 · 원재료비' })).toBeNull()
+})
+
+test('차년도 계획 상세 그래프는 넓은 화면에서 높이 420px을 넘지 않아 viewBox가 1.3배 넘게 늘어나지 않는다', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(`${import.meta.dirname}/insights/annual.css`, 'utf8')
+  const plot = /\.annual-plot\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  expect(plot).toMatch(/max-height:\s*420px/)
+  expect(plot).toMatch(/min-width:\s*640px/)
+})
+
+test.each(['/insights', '/insights?view=audit', '/insights?view=annual'])('인사이트 화면(%s)에는 합성 예시 보기 버튼이 없다', async path => {
+  vi.spyOn(api, 'monthlyCauses').mockResolvedValue(monthlyCausesOctober)
+  renderApp(path)
+  expect(await screen.findByRole('navigation', { name: '인사이트 메뉴' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '합성 예시 보기' })).toBeNull()
 })

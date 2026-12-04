@@ -57,6 +57,10 @@
 @media (min-width: 1120px) {
   .planning-home { grid-template-columns: minmax(0, 1fr); }
   .finance-analysis { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  /* 두 패널이 나란히 있으면 큰 차이 패널은 높이를 월별 차트에 맞추고(contain: size로 행 높이에서 빠짐), 넘치는 계정은 표 안에서 스크롤 */
+  .finance-analysis:has(> .home-section ~ .home-section) { align-items: stretch; }
+  .finance-analysis:has(> .home-section ~ .home-section) > .home-section:has(.variance-table) { contain: size; display: flex; flex-direction: column; }
+  .finance-analysis:has(> .home-section ~ .home-section) .variance-table { flex: 1 1 auto; min-height: 0; max-height: none; }
 }
 @media (max-width: 900px) { .finance-overview .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .finance-overview .stats { grid-template-columns: 1fr; } }
@@ -75,8 +79,13 @@
 .planning-home > .filter-card .month-controls select { min-width: 0; }
 .planning-home > .filter-card .month-controls .btn { width: 32px; height: 32px; padding: 0; }
 
-.chart-bar[data-tone='actual'] { fill: var(--cellsure-color-text-emphasis); }
-.chart-key[data-tone='actual'] { background: var(--cellsure-color-text-emphasis); }
+/* 월별 계획·실적·승인 추정: 파랑·연두·황색으로 색상과 밝기를 함께 달리해 구분한다 */
+.chart-bar[data-tone='plan'] { fill: var(--cellsure-color-chart-plan); }
+.chart-key[data-tone='plan'] { background: var(--cellsure-color-chart-plan); }
+.chart-bar[data-tone='actual'] { fill: var(--cellsure-color-chart-actual); }
+.chart-key[data-tone='actual'] { background: var(--cellsure-color-chart-actual); }
+.chart-bar[data-tone='estimate'] { fill: var(--cellsure-color-chart-estimate); }
+.chart-key[data-tone='estimate'] { background: var(--cellsure-color-chart-estimate); }
 .home-cycle-status { display: inline-flex; margin-inline-end: var(--spacing-1); }
 .bridge-labels {
   display: flex;

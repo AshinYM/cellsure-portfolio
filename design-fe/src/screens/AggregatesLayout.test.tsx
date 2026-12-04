@@ -4,7 +4,7 @@ import { renderApp } from '../test/app'
 
 test('전사 집계는 조회 조건 다음에 반영 원장과 전사 금액을 보여 준다', async () => {
   renderApp('/aggregates', 'u-p1')
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
   const filters = screen.getByRole('search', { name: '집계 조건' })
   expect(within(filters).getByRole('group', { name: '집계 기간' })).toBeTruthy()

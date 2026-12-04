@@ -5,7 +5,7 @@ import { TableCard } from '../components/cards'
 import { Status } from '../components/ui'
 import { isInQueue, isReasonPending, type Row } from '../domain/submissions'
 import { VALUE_TYPE } from '../domain/codes'
-import { decimalAmount, formatAmount, formatMonth, formatMonthLong, sumAmounts } from '../domain/format'
+import { decimalAmount, formatAmount, formatMonth, formatMonthLong, ledgerLabel, sumAmounts } from '../domain/format'
 
 const TYPES = [
   { type: VALUE_TYPE.PLAN, label: '계획' },
@@ -16,7 +16,7 @@ const TYPES = [
 function CycleStatus({ row }: { row: Row }) {
   const text = isReasonPending(row) ? '소명 대기' : isInQueue(row) ? '검토 중' : undefined
   const { ledger } = row.submission
-  return <Link className="home-cycle-status" aria-label={`${ledger.ledger_name} · ${text ?? row.status}`}
+  return <Link className="home-cycle-status" aria-label={`${ledgerLabel(ledger.ledger_name)} · ${text ?? row.status}`}
     to={row.latest ? `/versions/${row.latest.document_version_id}/gaps` : `/submissions?org=${encodeURIComponent(ledger.organization_id)}&status=미제출`}>
     {text ? <span className="status" data-tone="pending">{text}</span>
       : <Status status={row.latest?.document_version_workflow_status} hasVersion={!!row.latest} />}

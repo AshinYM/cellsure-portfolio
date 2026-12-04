@@ -1,27 +1,73 @@
 /* 전사 설정(UI-15) */
 .settings-stack { display: grid; gap: var(--spacing-4); }
-.settings-section { min-width: 0; }
+.settings-rules {
+  --settings-label-width: 42%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: stretch;
+  max-inline-size: 64rem;
+}
+.settings-section { min-width: 0; container: settings-form / inline-size; }
 .settings-section[hidden] { display: none; }
-.settings-section > h2 { margin: 0 0 var(--spacing-4); }
-.settings-subheading { margin: var(--spacing-3) 0 var(--spacing-2); font-size: var(--cellsure-font-size-base); }
+.settings-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--spacing-2); margin-bottom: var(--spacing-4); }
+.settings-section-head h2 { margin: 0; font-size: var(--cellsure-font-size-2xl); font-weight: var(--font-weight-bold); }
+.settings-subheading { margin: var(--spacing-4) 0 var(--spacing-2); font-size: var(--cellsure-font-size-lg); }
 .settings-editor { min-width: 0; margin: 0; padding: 0; border: 0; }
-.settings-current { margin: 0 0 var(--spacing-3); padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-neutral); }
-.settings-current dt { margin-bottom: var(--spacing-1); color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
-.settings-current dd { margin: 0; }
-.settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--spacing-1) var(--spacing-4); }
-.settings-fields .input-compact { width: 100%; }
-.settings-fields { align-items: start; }
-.settings-note { margin: var(--spacing-2) 0 0; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.settings-current table { table-layout: fixed; }
+.settings-current caption {
+  padding: var(--spacing-2) var(--spacing-3);
+  border-block-end: var(--border-width) solid var(--color-border);
+  background: var(--cellsure-color-band);
+  color: var(--cellsure-color-on-band);
+  font-weight: var(--font-weight-semibold);
+  text-align: start;
+}
+.settings-current .data :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+.settings-current .data th[scope='row'] {
+  inline-size: var(--settings-label-width);
+  background: var(--color-accent-muted);
+  color: var(--cellsure-color-on-accent-muted);
+}
+.settings-current .data tbody tr > td {
+  border-inline-start: var(--border-width) solid var(--color-border);
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.settings-fields { display: grid; gap: var(--spacing-2); }
+.settings-fields .field {
+  grid-template-columns: minmax(0, var(--settings-label-width)) minmax(0, 1fr);
+  align-items: center;
+  margin: 0;
+  gap: var(--spacing-1) 0;
+}
+.settings-fields label { padding-inline: var(--spacing-3); }
+.settings-fields input { width: 100%; min-width: 0; max-inline-size: 14rem; }
+.settings-fields .error { grid-column: 2; }
+@container settings-form (max-width: 360px) {
+  .settings-fields .field { grid-template-columns: minmax(0, 1fr); }
+  .settings-fields label { padding-inline: 0; }
+  .settings-fields input { max-inline-size: none; }
+  .settings-fields .error { grid-column: 1; }
+}
 .settings-actions, .settings-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spacing-2); margin-top: var(--spacing-3); }
 .settings-actions > [role='status'] { font-size: var(--cellsure-font-size-sm); }
 .settings-recipient-actions { position: sticky; bottom: 0; z-index: 2; padding-block: var(--spacing-2); background: var(--color-background-card); }
-.settings-table-toolbar { gap: var(--spacing-3); }
+.settings-table-toolbar { gap: var(--spacing-3); align-items: center; }
+/* 변경 이력 기간(12/4): 공통 입력 규칙에 date가 빠져 테두리 없이 묻혀 보였다. 다른 입력과 같은 테두리·높이와 또렷한 달력 아이콘 */
+.settings-period { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); }
+.settings-period-label { font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-text-secondary); }
+.settings-period-sep { color: var(--color-text-secondary); }
 .settings-date { position: relative; display: block; }
-.settings-date input { min-width: 140px; }
+.settings-date input { min-width: 150px; border: var(--border-width) solid var(--color-border-emphasized); border-radius: var(--radius-element); min-height: var(--size-element-md); padding: var(--spacing-1) var(--spacing-2) var(--spacing-1) var(--spacing-3); background: var(--color-background-card); color: var(--color-text-primary); font: inherit; font-variant-numeric: tabular-nums; }
+.settings-date input::-webkit-calendar-picker-indicator { opacity: .8; cursor: pointer; }
+.settings-date input:hover { border-color: var(--color-text-secondary); }
 .settings-date-placeholder { position: absolute; inset-block-start: 50%; inset-inline-start: var(--spacing-3); transform: translateY(-50%); color: var(--color-text-secondary); pointer-events: none; }
 .settings-date[data-empty='true']:not(:focus-within) input { color: transparent; }
 .settings-date[data-empty='true']:not(:focus-within) input::-webkit-datetime-edit { color: transparent; }
 .settings-date:focus-within .settings-date-placeholder { display: none; }
+/* 조직별 수신자(12/4): 한 조직에 사람이 많아져도 페이지 전체가 늘지 않게 표 안에서 스크롤하고 머리줄을 고정한다 */
+.settings-recipient-wrap { max-height: 60dvh; overflow: auto; }
+.settings-recipient-wrap .settings-recipient-table thead th { position: sticky; top: 0; z-index: 1; background: var(--cellsure-color-background-subtle); }
 .settings-recipient-check { display: flex; align-items: center; width: fit-content; min-height: 32px; cursor: pointer; }
 .settings-recipient-table small.settings-recipient-warning { color: var(--cellsure-color-text-gap); }
 .settings-editor > .banner { margin-top: var(--spacing-3); }

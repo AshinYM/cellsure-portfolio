@@ -28,13 +28,13 @@
 .history-details { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--color-background-card); padding: 10px var(--spacing-3); }
 .history-details summary { cursor: pointer; font-weight: var(--cellsure-font-weight-emphasis); color: var(--cellsure-color-text-emphasis); }
 .jump { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
-.jump button { display: grid; grid-template-columns: minmax(4ch, max-content) minmax(0, 1fr) auto; gap: var(--spacing-2); align-items: center; width: 100%; min-height: var(--size-element-lg); padding: var(--spacing-1) var(--spacing-2); border: 0; border-radius: var(--radius-inner); background: transparent; text-align: left; cursor: pointer; transition: background-color 120ms var(--ease-standard); }
+.jump :is(button, .reason-card) { display: grid; grid-template-columns: minmax(4ch, max-content) minmax(0, 1fr) auto; gap: var(--spacing-2); align-items: center; width: 100%; min-height: var(--size-element-lg); padding: var(--spacing-1) var(--spacing-2); border: 0; border-radius: var(--radius-inner); background: transparent; text-align: left; cursor: pointer; transition: background-color 120ms var(--ease-standard); }
 .jump button:hover { background: var(--cellsure-color-background-subtle); }
 .jump button[aria-pressed='true'], .jump button[aria-current='true'] { background: var(--color-accent-muted); color: var(--cellsure-color-on-accent-muted); }
 .jump .addr { white-space: nowrap; font-family: var(--font-family-code); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
 .jump small { font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
 /* 소명 목록: 좁은 칸(화면 배율)에서도 한 항목이 화면을 다 차지하지 않게 원문은 2줄까지, 금액은 앞 계정 3개만(숫자는 자르지 않음) 보이고, 누르면 전부 펼친다 */
-.jump.reasons button { grid-template-columns: 2ch minmax(0, 1fr) auto; align-items: start; }
+.jump.reasons :is(button, .reason-card) { grid-template-columns: 2ch minmax(0, 1fr) auto; align-items: start; }
 .jump.reasons .reason-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .jump.reasons small { display: block; margin-top: var(--spacing-0-5); }
 .jump.reasons button[aria-pressed='true'] .reason-body { display: block; }
@@ -45,17 +45,37 @@
 .row-actions { display: flex; flex-wrap: wrap; gap: var(--spacing-2); align-items: center; }
 
 /* 인식 결과 머리: 값마다 이름표, 두 줄(QA #20) */
-.head-context { display: grid; gap: var(--spacing-1); font-size: var(--cellsure-font-size-base); }
+/* 상태 배지는 왼쪽 칸에 두고 두 줄의 값들은 같은 시작선에 맞춘다 */
+.head-context { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--spacing-1) var(--spacing-3); font-size: var(--cellsure-font-size-base); }
+.head-context > .status { grid-row: 1 / span 2; align-self: start; }
+.head-context > .head-line { grid-column: 2; }
 .head-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1) var(--spacing-4); }
 .head-item { white-space: nowrap; }
 .head-item-name { margin-inline-end: var(--spacing-1); font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.head-item-value { font-size: var(--cellsure-font-size-base); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.head-item-value .muted { font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-regular, 400); color: var(--color-text-secondary); }
 
 /* 확인 필요 칸: 시트별 묶음, 누를 수 있는 줄은 화살표와 테두리로 버튼처럼(QA #23) */
 .jump-group + .jump-group { margin-top: var(--spacing-3); }
 .jump-group h3 { display: flex; gap: var(--spacing-2); align-items: baseline; margin: 0 0 var(--spacing-1); font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); }
 .jump-group h3 small { font-weight: normal; color: var(--color-text-secondary); }
 .jump { gap: var(--spacing-1); }
-.jump button { grid-template-columns: minmax(7ch, max-content) minmax(0, 1fr) auto auto; border: var(--border-width) solid var(--color-border); background: var(--color-background-card); }
+.jump :is(button, .reason-card) { grid-template-columns: minmax(7ch, max-content) minmax(0, 1fr) auto auto; border: var(--border-width) solid var(--color-border); background: var(--color-background-card); }
 .jump button:hover { border-color: var(--color-accent); }
 .jump .jump-go { font-size: var(--cellsure-font-size-lg, 18px); color: var(--color-text-secondary); }
 .jump-static { display: grid; grid-template-columns: minmax(7ch, max-content) minmax(0, 1fr) auto; gap: var(--spacing-2); align-items: center; min-height: var(--size-element-lg); padding: var(--spacing-1) var(--spacing-2); color: var(--color-text-secondary); }
+/* 검토·승인: 판단(승인·반려·철회)은 격자 위 안내 문장 줄 오른쪽에 둔다(QA 12/4) */
+.ws-lede-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2) var(--spacing-4); }
+.review-decision { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spacing-2); max-width: 60ch; margin-inline-start: auto; margin-bottom: 12px; }
+.review-decision > p { flex-basis: 100%; margin: 0; text-align: end; font-size: var(--cellsure-font-size-sm); }
+.review-decision .row-actions { margin: 0; }
+/* 갭 셀을 고르면 바로 아래에 연결 소명을 펼친다 */
+.jump-detail { display: grid; gap: var(--spacing-3); padding: var(--spacing-2) var(--spacing-3) var(--spacing-3); border-inline-start: 2px solid var(--color-accent); margin-inline-start: var(--spacing-2); }
+/* 펼친 소명 카드는 누르는 단추가 아니라 본문을 다 보이고 손가락 모양도 쓰지 않는다 */
+.jump .reason-card { cursor: default; }
+.jump.reasons .reason-card .reason-body { display: block; }
+/* 검토·승인 요약: 결론(굵은 숫자) 한 줄 + 내역 작은 글씨 한 줄 */
+.gap-lede { display: grid; gap: var(--spacing-0-5); }
+.gap-lede .lede { max-width: none; margin: 0; }
+.gap-lede .lede-detail { margin: 0; font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); }
+.gap-lede .lede-detail .warn { color: var(--cellsure-color-text-gap); font-weight: var(--cellsure-font-weight-emphasis); }

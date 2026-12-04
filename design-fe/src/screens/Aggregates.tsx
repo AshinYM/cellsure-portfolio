@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { api, type AggregateView } from '../api/endpoints'
 import type { Adjustment, ConsolidatedAggregate, Cycle, Submission } from '../api/schema'
 import { saveBlob } from '../app/download'
@@ -8,9 +8,10 @@ import { useCurrentCycle, useSession } from '../app/session'
 import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
-import { formatAmount, formatDateTime, formatMonth, formatMonthLong, NEGATIVE_SIGN } from '../domain/format'
+import { formatAmount, formatDateTime, formatMonth, formatMonthLong, ledgerLabel, NEGATIVE_SIGN } from '../domain/format'
 import { AggregateComposition } from './AggregateComposition'
 import { AggregateTable, MonthlyAmounts, MonthlyDetail, PeriodSummary, monthsThrough, periodLine, usedNote, type PeriodLabel } from './AggregateTable'
+import { ScenarioSaveDialog } from './ScenarioSaveDialog'
 import { AccountSelect, accountsOf, defaultAccount, monthsOf, monthsWithAmounts, pick } from './aggregateShared'
 
 type Loaded = { aggregate: AggregateView; adjustments: Adjustment[]; consolidated: ConsolidatedAggregate; submissions: Submission[] }
@@ -73,7 +74,7 @@ function Contingency({ adjustments, cycleId, planningYear, reload }: { adjustmen
           <p className="muted">등록된 조정이 없습니다. 월과 조정 금액을 입력해 추가하세요.</p>
         </div>
       ) : (
-        <div className="table-wrap" tabIndex={0} role="region" aria-label="Contingency 조정 이력">
+        <div className="table-wrap contingency-history" tabIndex={0} role="region" aria-label="Contingency 조정 이력">
           <table className="data contingency-table" aria-label="Contingency 항목">
             <thead><tr><th>월</th><th className="num">금액(천원)</th><th>근거</th><th>입력</th><th>상태</th></tr></thead>
             <tbody>
@@ -231,6 +232,8 @@ function AggregateBody({ data, cycle, reload }: { data: Loaded; cycle: Cycle; re
 
 function AggregateWorkspace({ cycle }: { cycle: Cycle }) {
   const cycleId = cycle.collection_cycle_id
+  const navigate = useNavigate()
+  const [showScenarioSave, setShowScenarioSave] = useState(false)
   const state = useAsync<Loaded>(async () => {
     const [aggregate, adjustments, consolidated, submissions] = await Promise.all([api.aggregates(cycleId), api.adjustments(cycleId), api.consolidated(cycleId), api.submissions(cycleId)])
     return { aggregate, adjustments, consolidated, submissions }
@@ -240,11 +243,11 @@ function AggregateWorkspace({ cycle }: { cycle: Cycle }) {
     <Page
       {...AGGREGATE_PAGE}
       actions={state.data && <div className="aggregate-actions">
-        <Link className="btn" to="/scenarios">이 집계를 시나리오로 저장</Link>
+        <button type="button" className="btn" onClick={() => setShowScenarioSave(true)}>이 집계를 시나리오로 저장</button>
         <div className="export-stack">
           <div className="export-group" role="group" aria-label="원장 승인본 엑셀 내보내기">
             <select aria-label="내보낼 승인본" value={exportId} onChange={(event) => setChosenExport(event.target.value)} disabled={choices.length === 0}>
-              {choices.map((c) => <option key={c.eventId} value={c.eventId}>{c.ledger.ledger_name} · v{c.versionNo}</option>)}
+              {choices.map((c) => <option key={c.eventId} value={c.eventId}>{ledgerLabel(c.ledger.ledger_name)} · v{c.versionNo}</option>)}
             </select>
             <button type="button" className="btn primary" disabled={exporting.busy || !exportId} onClick={exportXlsx}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
           </div>
@@ -253,6 +256,11 @@ function AggregateWorkspace({ cycle }: { cycle: Cycle }) {
       </div>}
     >
       {exporting.error && <Banner><span><b>내보내지 못했습니다.</b> {exporting.error}</span></Banner>}
+      {showScenarioSave && state.data && <ScenarioSaveDialog cycle={cycle} current={state.data.aggregate}
+        onClose={() => setShowScenarioSave(false)} onSaved={(scenario) => {
+          setShowScenarioSave(false)
+          navigate(`/scenarios?scenario=${encodeURIComponent(scenario.scenario_id)}`)
+        }} />}
       <Async state={state}>{(data) => <AggregateBody data={data} cycle={cycle} reload={state.reload} />}</Async>
     </Page>
   )

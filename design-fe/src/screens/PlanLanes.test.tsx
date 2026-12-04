@@ -58,7 +58,7 @@ test('전사 집계는 승인 조직이 1곳뿐일 때 구성 막대를 접고 1
   vi.spyOn(api, 'adjustments').mockResolvedValue([])
   try {
     renderApp('/aggregates', 'u-p1', server)
-    await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+    await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
     expect(screen.getByText(/선택 원장 승인본.*Contingency 제외/)).toBeTruthy()
     expect(screen.getByText(/집계 반영 원장 1\/4건/)).toBeTruthy()
@@ -86,7 +86,7 @@ test('전사 집계 월별 구성 막대 툴팁 숫자는 천 단위 쉼표를 �
     }
   })
   renderApp('/aggregates', 'u-p1', server)
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
   fireEvent.click(screen.getByRole('button', { name: '전사 월별 상세' }))
   const tooltip = document.querySelector('.composition-chart rect title')
@@ -117,7 +117,9 @@ test('시나리오는 빈 목록에서 두 개 저장해야 비교할 수 있다
   renderApp('/scenarios', 'u-p1', server)
 
   expect(await screen.findByText(/두 개 이상 저장하면/)).toBeTruthy()
-  expect(screen.getByLabelText('시나리오 이름').getAttribute('aria-label')).toBe('시나리오 이름')
+  fireEvent.click(screen.getByRole('button', { name: '시나리오 저장' }))
+  const dialog = within(screen.getByRole('dialog', { name: '시나리오 저장' }))
+  expect(dialog.getByRole('textbox', { name: '시나리오 이름' })).toBeTruthy()
 })
 
 test('설정 탭은 현재 화면만 표시하고 탭을 바꿔도 작성 중인 값을 유지한다', async () => {
@@ -216,7 +218,7 @@ test('검증 결과는 연결된 기록을 조직, 원장, 버전, 지표 순으
   renderApp('/validation', 'u-p1', server)
 
   const orgA = await screen.findByRole('region', { name: 'ORG-A' })
-  const ledger = within(orgA).getByRole('region', { name: 'ORG-A · 첨부1 · 2026' })
+  const ledger = within(orgA).getByRole('region', { name: 'ORG-A_2026' })
   const version = within(ledger).getByRole('region', { name: '버전 v3' })
   const rows = within(version).getAllByRole('rowheader')
   expect(rows.map((row) => row.textContent)).toEqual(['인식률', '인식률', '판독 정확도'])
@@ -268,17 +270,18 @@ test('갭 분석은 실적 갭을 실적으로 표시하고, 기준월 드롭다
   const detail = screen.getByRole('region', { name: '선택한 갭' })
   expect(detail.textContent).toContain('실적')
   expect(detail.textContent).not.toMatch(/2026년 \d+월 추정/)
-  // 사유 모아 보기에서 연결 갭이 4건 이상이면 3건만 보이고 더 보기 단추로 펼친다(G1-M01).
-  const reasonTable = screen.getByRole('table', { name: '사유 모아 보기' })
-  const moreBtn = within(reasonTable).getByRole('button', { name: /외 \d+건 더 보기/ })
-  fireEvent.click(moreBtn)
-  expect(within(reasonTable).getByRole('button', { name: '접기' })).toBeTruthy()
   // 공용 SortHeader 연결(G1-M06). 물음표 도움말 버튼은 두지 않는다(12/4 FE 정리).
   const periodHeader = within(table).getByRole('columnheader', { name: '기간' })
   expect(periodHeader.getAttribute('aria-sort')).toBe('none')
   fireEvent.click(within(periodHeader).getByRole('button', { name: '기간' }))
   expect(periodHeader.getAttribute('aria-sort')).toBe('ascending')
   expect(screen.queryByRole('button', { name: /설명 보기$/ })).toBeNull()
+  // 사유 모아 보기 탭(12/4 분리)에서 연결 갭이 4건 이상이면 3건만 보이고 더 보기 단추로 펼친다(G1-M01).
+  fireEvent.click(screen.getByRole('tab', { name: /사유 모아 보기/ }))
+  const reasonTable = await screen.findByRole('table', { name: '사유 모아 보기' })
+  const moreBtn = within(reasonTable).getByRole('button', { name: /외 \d+건 더 보기/ })
+  fireEvent.click(moreBtn)
+  expect(within(reasonTable).getByRole('button', { name: '접기' })).toBeTruthy()
 })
 
 test('전사 집계는 Contingency 관리와 연결 합산의 월 상세·연도 선택을 제공한다', async () => {
@@ -296,7 +299,7 @@ test('전사 집계는 Contingency 관리와 연결 합산의 월 상세·연도
     }
   })
   renderApp('/aggregates', 'u-p1', server)
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
   // Contingency 월 선택은 select(G1-M07), 툴팁 연결(G1-M06)
   expect(screen.getByLabelText('월').tagName).toBe('SELECT')
@@ -322,9 +325,9 @@ test('설정과 사용자 관리는 물음표 도움말 없이 공용 SortHeader
 
   renderApp('/users')
   await screen.findByRole('button', { name: '신규 사용자1' })
-  const nameHeader = screen.getByRole('columnheader', { name: '표시명' })
+  const nameHeader = screen.getByRole('columnheader', { name: '이름' })
   expect(nameHeader.getAttribute('aria-sort')).toBe('none')
-  fireEvent.click(within(nameHeader).getByRole('button', { name: '표시명' }))
+  fireEvent.click(within(nameHeader).getByRole('button', { name: '이름' }))
   expect(nameHeader.getAttribute('aria-sort')).toBe('ascending')
 })
 

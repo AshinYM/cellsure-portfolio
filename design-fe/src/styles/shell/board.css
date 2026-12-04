@@ -27,7 +27,12 @@
 /* 사이드바: 흰 카드, 고른 항목은 녹색으로 채운다 */
 .astryx-app-shell .astryx-app-shell-sidenav, .astryx-app-shell .astryx-side-nav { background: var(--color-background-card); }
 .astryx-app-shell .astryx-app-shell-sidenav { border-right: var(--border-width) solid var(--color-border); }
-.astryx-side-nav .astryx-side-nav-heading.shell-wordmark { font-size: var(--cellsure-font-size-2xl); }
+/* 로고(12/4 의견): 상단 띠와 같은 높이 칸을 쓰고, 그림·글자를 그 높이에 맞춰 키운다 */
+.astryx-app-shell { --cellsure-shell-band-height: 50px; }
+.astryx-app-shell .astryx-top-nav { block-size: var(--cellsure-shell-band-height); }
+.astryx-side-nav .astryx-side-nav-heading.shell-wordmark { block-size: var(--cellsure-shell-band-height); margin-block-start: calc(-1 * var(--spacing-2)); font-size: 28px; }
+.astryx-side-nav .shell-wordmark span:not(:has(*)) { font-size: 28px; line-height: 1; }
+.astryx-side-nav .shell-wordmark img { block-size: calc(var(--cellsure-shell-band-height) * 0.64); inline-size: auto; }
 .astryx-side-nav .astryx-side-nav-item { border-radius: var(--radius-container); }
 .astryx-side-nav .astryx-side-nav-item[data-selected='selected'] { background: var(--cellsure-color-band); color: var(--cellsure-color-on-band); font-weight: var(--font-weight-semibold); box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--cellsure-color-band) 60%, transparent); }
 .astryx-side-nav .astryx-side-nav-item[data-selected='selected'] .astryx-icon { color: inherit; }

@@ -240,69 +240,35 @@ test('범례는 글자 표식(계·추·!·소) 없이 엑셀 채우기 색과 �
   expect(within(legend).queryByText('소')).toBeNull()
 })
 
-test('collapsibleMeta가 켜지면 보조 메타 열을 기본 접고 버튼으로 펼치거나 접힌 셀 이동 시 자동으로 펼친다', () => {
+test('설명 열 접기 단추 없이 모든 열을 보이고, 숫자 열 앞 글자 열은 가장 긴 글자에 맞춘 너비로 시작한다', () => {
   const cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+  const texts: Record<string, string> = { A: '조직A', B: '경영지원본부 인사총무팀', C: 'C', D: 'D값', E: 'E값', F: '가'.repeat(60), G: '', H: '3,418,200' }
   const byAddress = new Map<string, GridCellView>()
   const cells = cols.map((column) => {
     const isNum = column === 'H'
-    const cell: GridCellView = {
-      address: `${column}5`,
-      text: isNum ? '3,418,200' : `${column}값`,
-      numeric: isNum,
-      autoFilled: false,
-      value: isNum ? '3418200' : undefined,
-    }
+    const cell: GridCellView = { address: `${column}5`, text: texts[column], numeric: isNum, autoFilled: false, value: isNum ? '3418200' : undefined }
     byAddress.set(cell.address, cell)
     return cell
   })
   const model: GridModel = {
     columns: cols,
-    columnWidths: { A: 109, B: 109, C: 186, D: 186, E: 95, F: 308, G: 26, H: 93 },
-    headerRows: [cols.map((c) => ({ label: `${c}제목`, span: 1 }))],
+    columnWidths: { A: 40, B: 109, C: 186, D: 186, E: 95, F: 308, G: 26, H: 93 },
+    headerRows: [cols.map((c) => ({ label: c === 'A' ? '관리분류 조직명' : `${c}제목`, span: 1 }))],
     rows: [{ rowNo: 5, cells }],
     byAddress,
   }
-  const props: GridProps = {
-    label: '메타 접기 격자',
-    model,
-    collapsibleMeta: true,
-    tabs: { sheets: [], activeId: 's1', onChange: vi.fn() },
-    cursor: { active: null, onActive: vi.fn() },
-  }
+  render(<Grid label="메타 열 격자" model={model} tabs={{ sheets: [], activeId: 's1', onChange: vi.fn() }} cursor={{ active: null, onActive: vi.fn() }} />)
 
-  const view = render(<Grid {...props} />)
-  // 기본은 C~G 접힘: H 열이 바로 보이고 F 열은 숨겨짐
-  expect(screen.getByRole('columnheader', { name: 'H' })).toBeTruthy()
-  expect(screen.queryByRole('columnheader', { name: 'F' })).toBeNull()
-
-  // 버튼으로 펼치기
-  fireEvent.click(screen.getByRole('button', { name: /설명 열 펼치기/ }))
-  expect(screen.getByRole('columnheader', { name: 'F' })).toBeTruthy()
-
-  // 다시 접기
-  fireEvent.click(screen.getByRole('button', { name: /설명 열 접기/ }))
-  expect(screen.queryByRole('columnheader', { name: 'F' })).toBeNull()
-
-  // 접힌 F5로 이동(reveal) 요청이 오면 자동으로 펼쳐 F 열이 나타난다
-  view.rerender(<Grid {...props} reveal={{ address: 'F5', nonce: 1 }} />)
-  expect(screen.getByRole('columnheader', { name: 'F' })).toBeTruthy()
-
-  fireEvent.click(screen.getByRole('button', { name: /설명 열 접기/ }))
-  expect(screen.queryByRole('columnheader', { name: 'F' })).toBeNull()
-
-  // 같은 주소로 다시 이동하는 새 요청에는 응답한다.
-  view.rerender(<Grid {...props} reveal={{ address: 'F5', nonce: 2 }} />)
-  expect(screen.getByRole('columnheader', { name: 'F' })).toBeTruthy()
-
-  // 이름 상자로 접힌 셀을 지정하면, 펼쳐진 열의 위치에 맞춰 스크롤한다.
-  fireEvent.click(screen.getByRole('button', { name: /설명 열 접기/ }))
-  const viewport = screen.getByRole('tabpanel', { name: props.label })
-  Object.defineProperty(viewport, 'clientWidth', { value: 420 })
-  viewport.scrollLeft = 0
-  const nameBox = screen.getByRole('textbox', { name: '이름 상자' })
-  fireEvent.change(nameBox, { target: { value: 'F5' } })
-  fireEvent.keyDown(nameBox, { key: 'Enter' })
-  expect(screen.getByRole('columnheader', { name: 'F' })).toBeTruthy()
-  expect(props.cursor.onActive).toHaveBeenCalledWith('F5')
-  expect(viewport.scrollLeft).toBeGreaterThan(0)
+  expect(screen.queryByRole('button', { name: /설명 열/ })).toBeNull()
+  for (const column of cols) expect(screen.getByRole('columnheader', { name: column })).toBeTruthy()
+  // 엑셀 너비가 좁아도 머리글·값 중 가장 긴 글자가 다 보이게 넓힌다
+  expect(widthOf('A')).toBeGreaterThan(40)
+  expect(widthOf('B')).toBeGreaterThan(109)
+  expect(widthOf('B')).toBeGreaterThan(widthOf('A'))
+  // 짧은 글자뿐인 열은 엑셀 너비보다 좁게 딱 맞춘다(머리글 'C제목'은 다 보인다)
+  expect(widthOf('C')).toBeLessThan(186)
+  // 아주 긴 설명은 상한까지만 넓히고 나머지는 경계를 끌어 넓힌다
+  expect(widthOf('F')).toBe(480)
+  // 숫자 열은 엑셀 너비 그대로
+  expect(widthOf('H')).toBe(93)
 })

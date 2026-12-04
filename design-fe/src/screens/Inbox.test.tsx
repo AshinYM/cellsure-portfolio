@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { INBOX_SEEN_IDS_KEY } from '../app/InboxPrompt'
+import { installMockServer, type MockServer } from '../api/mock/server'
 import { renderApp, versionId } from '../test/app'
 
 const location = () => screen.getByTestId('location').textContent ?? ''
@@ -51,20 +52,20 @@ test('알림 패널을 닫으면 보고 있던 회차와 제출 필터가 그대
   expect(within(after).getAllByRole('button', { pressed: true }).map((button) => button.textContent)).toEqual(pressedBefore)
 })
 
-test('받은 알림은 ON/OFF 단추로 누를 때마다 패널을 열고 닫는다', async () => {
+test('받은 알림은 누를 때마다 패널을 열고 닫으며 ON/OFF 글자 없이 눌림 상태로만 보인다', async () => {
   renderApp('/submissions?status=reason&cycle=cycle-2026-11', 'u-p1')
   const button = await inboxButton()
   expect(button.getAttribute('aria-pressed')).toBe('false')
-  expect(button.textContent).toContain('OFF')
+  expect(button.textContent).not.toMatch(/ON|OFF/)
 
   fireEvent.click(button)
   await screen.findByRole('region', { name: '받은 알림' })
   expect((await inboxButton()).getAttribute('aria-pressed')).toBe('true')
-  expect((await inboxButton()).textContent).toContain('ON')
+  expect((await inboxButton()).textContent).not.toMatch(/ON|OFF/)
 
   fireEvent.click(await inboxButton())
   await waitFor(() => expect(screen.queryByRole('region', { name: '받은 알림' })).toBeNull())
-  expect((await inboxButton()).textContent).toContain('OFF')
+  expect((await inboxButton()).getAttribute('aria-pressed')).toBe('false')
   expect(location()).toBe('/submissions?status=reason&cycle=cycle-2026-11')
 })
 
@@ -161,4 +162,43 @@ test('안 읽은 알림이 없으면 모달이 뜨지 않는다', async () => {
   await screen.findByRole('heading', { level: 1, name: '업무 홈' })
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(screen.queryByRole('dialog', { name: /읽지 않은 알림/ })).toBeNull()
+})
+
+/** 경영기획 앞 직접 수신 알림(BE: organization_member 없이 recipient_app_user_id) */
+function plannerNotice(server: MockServer, kind: 'REVIEW_REQUESTED' | 'AGENT_PROPOSAL', versionIdOrNull: string | null, extra: Record<string, unknown> = {}) {
+  const id = `noti-planner-${server.db.notifications.length + 1}`
+  server.db.notifications = [...server.db.notifications, {
+    notification_id: id, document_version_id: versionIdOrNull, organization_member_id: null, review_event_id: null, app_user_id: 'u-a1',
+    notification_kind: kind, notification_status: 'SENT', notification_attempt_count: 1, notification_scheduled_at: '2026-12-04T05:00:00Z',
+    notification_sent_at: '2026-12-04T05:00:00Z', gap_comparison_id: null, notification_updated_at: '2026-12-04T05:00:00Z', notification_row_version: 1,
+    recipient_app_user_id: 'u-p1', agent_proposal_id: null, ...extra,
+  }]
+  return id
+}
+
+test('경영기획은 검토 요청 도착과 Agent 제안을 받은 알림에서 조직 방·전사 방으로 받는다', async () => {
+  const server = installMockServer()
+  const version = versionId(server, 'led-a', 3)
+  plannerNotice(server, 'REVIEW_REQUESTED', version)
+  const proposalNotice = plannerNotice(server, 'AGENT_PROPOSAL', null, { agent_proposal_id: 'prop-9', app_user_id: null })
+  renderApp('/submissions', 'u-p1', server)
+
+  const button = await inboxButton()
+  await waitFor(() => expect(within(button).getByLabelText(/안 읽은 알림 \d+건/)).toBeTruthy())
+  fireEvent.click(button)
+  const panel = await screen.findByRole('region', { name: '받은 알림' })
+  const rooms = within(panel).getByRole('list', { name: '알림 방' })
+  expect(within(rooms).getByRole('button', { name: /ORG-A/ })).toBeTruthy()
+  fireEvent.click(within(rooms).getByRole('button', { name: /ORG-A/ }))
+  const review = await within(panel).findByText(/검토 큐에 들어왔습니다/)
+  const reviewMsg = review.closest('li')!
+  expect(within(reviewMsg).getByText('검토 요청')).toBeTruthy()
+  expect(within(reviewMsg).getByRole('link', { name: '갭·소명 검토 열기' }).getAttribute('href')).toBe(`/versions/${version}/gaps`)
+
+  fireEvent.click(within(rooms).getByRole('button', { name: /전사/ }))
+  const proposal = (await within(panel).findByText(/확인할 제안을 올렸습니다/)).closest('li')!
+  expect(within(proposal).getByText('Agent 제안')).toBeTruthy()
+  expect(within(proposal).getByRole('link', { name: '제안 확인하기' }).getAttribute('href')).toBe('/agent?proposal=prop-9')
+  // 전사 방을 열면 조직 없이(company_wide) 읽음 처리한다
+  await waitFor(() => expect(Object.keys(server.db.inboxReads ?? {})).toContain(proposalNotice))
 })

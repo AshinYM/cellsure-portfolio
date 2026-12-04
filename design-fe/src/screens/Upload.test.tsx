@@ -35,16 +35,17 @@ test('선택 가능한 원장이 하나면 바로 선택하고 업로드에 필�
   expect(screen.getByText('.xlsx 파일을 선택하세요.')).toBeTruthy()
 })
 
-test('업로드 화면은 중복 부제와 원장 하단 중복 설명을 제거하고 우측에 올리기 전 확인을 표시한다', async () => {
+test('업로드 화면은 중복 설명 없이 양식 하나만 넓게 보이고 올리기 전 확인은 양식 안에 둔다', async () => {
   renderApp('/upload', 'u-p1')
-  const guide = await screen.findByRole('complementary', { name: '올리기 전 확인' })
+  const form = (await screen.findByRole('combobox', { name: '원장' })).closest('form')!
+  expect(screen.queryByRole('complementary', { name: '올리기 전 확인' })).toBeNull()
   expect(screen.queryByText(/회신 파일을 올리면/)).toBeNull()
   expect(screen.queryByText(/원장은 조직 \+ 양식 \+ 경영계획 연도입니다/)).toBeNull()
   expect(screen.queryByRole('button', { name: '원장 설명 보기' })).toBeNull()
-  expect(within(guide).getByRole('heading', { name: '올리기 전 확인' })).toBeTruthy()
-  expect(within(guide).getByText(/새 버전으로 올립니다/)).toBeTruthy()
-  expect(within(guide).getByText(/\.xlsx · 최대 20MB/)).toBeTruthy()
-  expect(within(guide).getByText(/대체됨/)).toBeTruthy()
+  const checks = within(form).getByRole('list', { name: '올리기 전 확인' })
+  expect(within(checks).getByText(/새 버전으로 올립니다/)).toBeTruthy()
+  expect(within(checks).getByText(/\.xlsx · 최대 20MB/)).toBeTruthy()
+  expect(within(checks).getByText(/대체됨/)).toBeTruthy()
 })
 
 test('양식→원장→파일 선행 단계가 준비되기 전에는 후속 입력을 잠그고 상위 재선택 시 하위 값을 초기화한다', async () => {

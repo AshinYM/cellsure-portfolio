@@ -22,11 +22,14 @@
 .gap-layout .compare dd.path { grid-column: 1 / -1; margin-bottom: var(--spacing-1-5); font-size: var(--cellsure-font-size-sm); display: flex; flex-wrap: wrap; gap: 0 var(--spacing-1); }
 .gap-layout .compare dd.path:last-child { margin-bottom: 0; }
 .gap-layout .compare dd.path > span { white-space: nowrap; }
+/* 사유 모아 보기 탭: 사유가 많아도 표 안에서 스크롤하고 열 이름은 위에 고정(12/4) */
+.reason-table-wrap { max-height: 62dvh; overflow: auto; }
+.reason-table-wrap .reason-table thead th { position: sticky; top: 0; z-index: 1; background: var(--cellsure-color-background-subtle); }
 /* 사유 모아 보기 3줄 요약 + 더 보기(G1-M01) */
 .reason-linked { display: grid; gap: var(--spacing-0-5); justify-items: start; }
 .reason-linked-item { display: block; }
 .reason-more-btn { margin-top: var(--spacing-1); padding: 0 var(--spacing-1-5); min-height: var(--size-element-sm); font-size: var(--cellsure-font-size-sm); color: var(--color-text-accent); }
-@container (width < 720px) {
+@container (width < 600px) {
   .gaps-wrap .gaps thead { position: sticky; top: 0; z-index: 2; display: block; width: auto; height: auto; overflow: visible; clip-path: none; background: var(--cellsure-color-background-subtle); }
   .gaps thead tr { display: flex; flex-wrap: wrap; padding-inline: 4px; }
   .gaps thead th:not(.sort-col) { display: none; }
