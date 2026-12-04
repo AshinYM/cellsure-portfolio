@@ -32,18 +32,19 @@ test('열린 회차가 없으면 마지막 마감월이 기본 기준월이다',
   expect((await screen.findByRole<HTMLSelectElement>('combobox', { name: '금액 기준월' })).value).toBe('2026-11-01')
 })
 
-test('회차 줄에 한국 날짜의 D-day와 전체 승인 후 마감 이동을 표시한다', async () => {
+test('전체 승인 후에도 업무 홈의 회차 요약은 회차명, 마감일과 제출 상태만 보여준다', async () => {
   vi.setSystemTime(new Date('2026-11-09T15:01:00Z'))
   const server = installMockServer()
   server.db.cycles[0].collection_cycle_due_at = '2026-11-11T10:00:00+09:00'
   approveCycleTargets(server.db)
   renderApp('/home', 'u-p1', server)
   const summary = await screen.findByRole('region', { name: '회차 및 제출 현황' })
+  expect(within(summary).getByRole('heading', { name: '2026년 11월 회차' })).toBeTruthy()
   expect(within(summary).getByText(/D-1/)).toBeTruthy()
-  const closing = await within(summary).findByRole('link', { name: '회차 마감' })
-  expect(closing.getAttribute('href')).toBe('/submissions#cycle-closing')
-  fireEvent.click(closing)
-  expect((await screen.findByRole<HTMLButtonElement>('button', { name: '회차 마감' })).disabled).toBe(false)
+  const statuses = await within(summary).findByRole('navigation', { name: '제출 상태' })
+  expect(within(statuses).getByRole('link', { name: '미제출 0건' }).hasAttribute('data-tone')).toBe(false)
+  expect(within(statuses).getByRole('link', { name: '검토 대기 0건' }).hasAttribute('data-tone')).toBe(false)
+  expect(within(summary).queryByText('회차 마감')).toBeNull()
 })
 
 test('4월 회차는 1~3월 마감 실적과 4월 승인 진행률을 함께 보여준다', async () => {
@@ -256,11 +257,14 @@ test('조직별 계획이 없는 목 응답은 워터폴의 직전월 비교 기
   expect(screen.getByRole('heading', { name: '직전월 승인 금액 → 기준월 승인 금액' })).toBeTruthy()
 })
 
-test('회차 줄의 제출 현황과 조직 상태 칩에서 검토할 제출에 진입할 수 있다', async () => {
+test('업무 홈의 상태 카드에서 필터가 적용된 제출 목록을 열고 전체 이동은 사이드바에서 한다', async () => {
   renderApp('/home', 'u-p1', withReviewRequest())
   const summary = await screen.findByRole('region', { name: '회차 및 제출 현황' })
-  await within(summary).findByRole('link', { name: /검토 대기 \d+/ })
-  expect(within(summary).getByRole('link', { name: '제출 현황' }).getAttribute('href')).toBe('/submissions')
+  const review = await within(summary).findByRole('link', { name: /검토 대기 \d+건/ })
+  expect(review.getAttribute('href')).toBe('/submissions?status=mine')
+  expect(within(summary).getByRole('link', { name: /미제출 \d+건/ }).getAttribute('href')).toBe('/submissions?status=미제출')
+  expect(within(summary).queryByRole('link', { name: '제출 현황' })).toBeNull()
+  expect(screen.getByRole('link', { name: '제출 현황' }).getAttribute('href')).toBe('/submissions')
   expect(screen.getByRole('link', { name: /검토 중/ }).getAttribute('href')).toMatch(/^\/versions\/.+\/gaps$/)
 })
 test('조직 담당자의 업무 홈은 내 조직의 다음 할 일 하나를 주 동작으로 보인다', async () => {
@@ -426,8 +430,9 @@ test('경영기획 홈의 검토 큐는 검토 요청된 제출과 기준 초과
   try {
     renderApp('/home', 'u-p1', server)
     const queue = await screen.findByRole('region', { name: '회차 및 제출 현황' })
-    await within(queue).findByRole('link', { name: '검토 대기 2' })
-    expect(within(queue).getByRole('link', { name: '미제출 0' })).toBeTruthy()
+    const review = await within(queue).findByRole('link', { name: '검토 대기 2건' })
+    expect(review.getAttribute('data-tone')).toBe('review')
+    expect(within(queue).getByRole('link', { name: '미제출 0건' }).hasAttribute('data-tone')).toBe(false)
     expect(await screen.findByRole('link', { name: /ORG-A.*소명 대기/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /ORG-B.*검토 중/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /ORG-C.*검토 중/ })).toBeTruthy()

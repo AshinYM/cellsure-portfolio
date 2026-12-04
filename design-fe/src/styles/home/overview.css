@@ -1,7 +1,39 @@
 .finance-home { display: grid; gap: var(--spacing-5); min-width: 0; }
 .finance-analysis { display: grid; gap: var(--spacing-4); min-width: 0; }
 .planning-home { row-gap: var(--spacing-4); }
-.planning-period { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-6); }
+.planning-period {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+  padding: var(--spacing-3) var(--spacing-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--cellsure-radius-panel);
+  background: var(--color-background-card);
+}
+.planning-period-head, .home-submission-notices { display: flex; align-items: center; flex-wrap: wrap; }
+.planning-period-head { justify-content: space-between; gap: var(--spacing-1) var(--spacing-4); }
+.planning-period-info { display: grid; gap: var(--spacing-0-5); min-width: 0; }
+.planning-period-info h2 { font-size: var(--cellsure-font-size-xl); font-weight: var(--font-weight-bold); }
+.planning-period-deadline { color: var(--color-text-secondary); font-size: var(--cellsure-font-size-sm); }
+.home-submission-notices { gap: 0 var(--spacing-2); min-width: 0; }
+.home-submission-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1-5);
+  min-height: 36px;
+  padding-inline: var(--spacing-2);
+  border-radius: var(--radius-element);
+  color: var(--color-text-secondary);
+  font-size: var(--cellsure-font-size-sm);
+  text-decoration: none;
+}
+.home-submission-notice:hover { background: var(--cellsure-color-background-subtle); text-decoration: underline; }
+.home-submission-notice:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.home-submission-notice strong { font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-submission-notice[data-tone] strong { font-weight: var(--font-weight-bold); }
+.home-submission-notice[data-tone='attention'] strong { color: var(--cellsure-color-text-gap); }
+.home-submission-notice[data-tone='review'] strong { color: var(--color-accent); }
+@media (pointer: coarse) { .home-submission-notice { min-height: var(--cellsure-size-touch); } }
 .planning-home .amount-period { margin: 0; }
 .finance-home > .board-card { margin: 0; }
 .finance-overview { min-width: 0; }
