@@ -880,8 +880,12 @@ test('검토·승인과 갭·소명 화면은 첫 진입 시 첫 미소명 갭�
 
   // 첫 미소명 갭(E3)으로 자동 이동한다.
   await waitFor(() => expect(cellBar()).toContain('E3'))
-  // 두 기준 중복 안내와 비교 기준 버전이 요약에 포함된다.
-  expect(screen.getByText(/두 기준은 같은 칸에 중복 집계될 수 있음/)).toBeTruthy()
+  // 요약은 결론 한 줄과 내역 한 줄로 나눠 읽는다. 내역에 두 기준 중복 안내와 비교 기준 버전이 있다.
+  const summary = screen.getByText(/^소명 대상 갭/).closest('p') as HTMLElement
+  expect(summary.textContent).toMatch(/^소명 대상 갭 \d+칸 가운데 \d+칸에 소명이 연결됐습니다\.$/)
+  const detail = screen.getByText(/두 기준은 같은 칸에 중복 집계될 수 있음/).closest('p') as HTMLElement
+  expect(detail).not.toBe(summary)
+  expect(detail.textContent).toMatch(/계획 대비 \d+칸 · 추정 변경 \d+칸 · 비교 기준 v\d+/)
   // 판단(승인·반려)은 격자 위 오른쪽에 있어 갭 셀 목록보다 앞에 온다.
   const decision = screen.getByRole('group', { name: '판단' })
   const gapHeading = screen.getByRole('heading', { name: /^갭 셀/ })

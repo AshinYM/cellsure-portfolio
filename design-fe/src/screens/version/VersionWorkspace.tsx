@@ -132,11 +132,15 @@ function Lede({ data, tab, entries }: { data: VersionData; tab: Tab; entries: Ga
   const planCount = entries.filter((e) => e.planDelta != null).length
   const estCount = entries.filter((e) => e.estimateDelta != null).length
   const explainedCount = entries.filter((e) => e.reasonIds.length > 0).length
+  // 결론 한 줄과 내역 한 줄로 나눠 괄호 속 긴 설명이 줄바꿈되지 않게 한다(QA 12/4).
   return (
-    <p className="lede" style={{ marginBottom: 12 }}>
-      소명 대상 갭 <b>{entries.length}칸</b>(계획 대비 {planCount} · 추정 변경 {estCount}, 비교 기준 {compareVer} · 두 기준은 같은 칸에 중복 집계될 수 있음) 가운데 <b>{explainedCount}칸</b>에 소명이 연결됐습니다.
-      {issues.length > 0 && <> <span className="warn">확인 필요 {issues.length}칸</span>은 갭이 아니며 승인을 막지 않습니다.</>}
-    </p>
+    <div className="lede-block gap-lede">
+      <p className="lede">소명 대상 갭 <b>{entries.length}칸</b> 가운데 <b>{explainedCount}칸</b>에 소명이 연결됐습니다.</p>
+      <p className="lede-detail">
+        계획 대비 {planCount}칸 · 추정 변경 {estCount}칸 · 비교 기준 {compareVer} <span className="muted">(두 기준은 같은 칸에 중복 집계될 수 있음)</span>
+        {issues.length > 0 && <><br /><span className="warn">확인 필요 {issues.length}칸</span>은 갭이 아니며 승인을 막지 않습니다.</>}
+      </p>
+    </div>
   )
 }
 

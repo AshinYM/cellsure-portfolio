@@ -65,7 +65,7 @@
 .jump .jump-go { font-size: var(--cellsure-font-size-lg, 18px); color: var(--color-text-secondary); }
 .jump-static { display: grid; grid-template-columns: minmax(7ch, max-content) minmax(0, 1fr) auto; gap: var(--spacing-2); align-items: center; min-height: var(--size-element-lg); padding: var(--spacing-1) var(--spacing-2); color: var(--color-text-secondary); }
 /* 검토·승인: 판단(승인·반려·철회)은 격자 위 안내 문장 줄 오른쪽에 둔다(QA 12/4) */
-.ws-lede-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--spacing-2) var(--spacing-4); }
+.ws-lede-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2) var(--spacing-4); }
 .review-decision { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spacing-2); max-width: 60ch; margin-inline-start: auto; margin-bottom: 12px; }
 .review-decision > p { flex-basis: 100%; margin: 0; text-align: end; font-size: var(--cellsure-font-size-sm); }
 .review-decision .row-actions { margin: 0; }
@@ -74,3 +74,8 @@
 /* 펼친 소명 카드는 누르는 단추가 아니라 본문을 다 보이고 손가락 모양도 쓰지 않는다 */
 .jump .reason-card { cursor: default; }
 .jump.reasons .reason-card .reason-body { display: block; }
+/* 검토·승인 요약: 결론(굵은 숫자) 한 줄 + 내역 작은 글씨 한 줄 */
+.gap-lede { display: grid; gap: var(--spacing-0-5); }
+.gap-lede .lede { max-width: none; margin: 0; }
+.gap-lede .lede-detail { margin: 0; font-size: var(--cellsure-font-size-sm); color: var(--cellsure-color-text-emphasis); }
+.gap-lede .lede-detail .warn { color: var(--cellsure-color-text-gap); font-weight: var(--cellsure-font-weight-emphasis); }
