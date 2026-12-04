@@ -6,6 +6,14 @@ import type { AgentRun, CycleWithClosing } from '../agent'
 import type { ScenarioDetail } from '../endpoints'
 import { MOCK_SAMPLES } from './shared'
 
+/** 목 알림 행. BE처럼 경영기획 직접 수신 알림(검토 요청 도착·Agent 제안)은 조직 배정 없이 recipient_app_user_id로 받는다(12/4) */
+export type MockNotification = Omit<S.Notification, 'organization_member_id' | 'document_version_id'> & {
+  organization_member_id: string | null
+  document_version_id: string | null
+  recipient_app_user_id?: string | null
+  agent_proposal_id?: string | null
+}
+
 export interface Db {
   seq: number
   users: S.User[]
@@ -31,7 +39,7 @@ export interface Db {
   adjustmentSets: S.AdjustmentSet[]
   adjustmentItems: S.AdjustmentItem[]
   scenarios: ScenarioDetail[]
-  notifications: S.Notification[]
+  notifications: MockNotification[]
   metrics: S.Metric[]
   auditEvents: S.AuditEvent[]
   agentProposals: S.AgentProposal[]
