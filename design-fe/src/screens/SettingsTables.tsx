@@ -43,7 +43,6 @@ function RecipientDirectory({ organizations, memberships, receive, onChange }: R
   const { userName } = useSession()
   const [search, setSearch] = useState('')
   const [onlyEmpty, setOnlyEmpty] = useState(false)
-  const [requestedPage, setPage] = useState(0)
   const byOrganization = new Map<string, Membership[]>()
   for (const member of memberships) {
     if (!member.organization_member_active) continue
@@ -61,28 +60,27 @@ function RecipientDirectory({ organizations, memberships, receive, onChange }: R
   const filtered = rows.filter(({ organization, hasRecipient }) =>
     organization.organization_name.toLocaleLowerCase('ko').includes(keyword) && (!onlyEmpty || !hasRecipient),
   )
-  const page = Math.min(requestedPage, Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1))
-  const visible = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
 
   return (
     <>
       <div className="filters settings-table-toolbar">
         <label>조직 검색
-          <input type="search" placeholder="조직 이름" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} />
+          <input type="search" placeholder="조직 이름" value={search} onChange={(event) => setSearch(event.target.value)} />
         </label>
         <div className="seg" role="group" aria-label="수신자 필터">
-          <button type="button" aria-pressed={!onlyEmpty} onClick={() => { setOnlyEmpty(false); setPage(0) }}>전체 <span className="count">{rows.length}곳</span></button>
-          <button type="button" aria-pressed={onlyEmpty} onClick={() => { setOnlyEmpty(true); setPage(0) }}>수신자 없음 <span className="count">{emptyCount}곳</span></button>
+          <button type="button" aria-pressed={!onlyEmpty} onClick={() => setOnlyEmpty(false)}>전체 <span className="count">{rows.length}곳</span></button>
+          <button type="button" aria-pressed={onlyEmpty} onClick={() => setOnlyEmpty(true)}>수신자 없음 <span className="count">{emptyCount}곳</span></button>
         </div>
       </div>
-      {visible.length === 0 ? (
+      {filtered.length === 0 ? (
         <Empty title={rows.length === 0 ? '이번 회차의 대상 조직이 없습니다' : '조건에 맞는 조직이 없습니다'} />
       ) : (
-        <div className="table-wrap">
+        // 조직이 늘어도 페이지를 나누지 않고 표 안에서 스크롤한다(12/4).
+        <div className="table-wrap settings-recipient-wrap">
           <table className="data settings-recipient-table" aria-label="조직별 Ping 수신자">
             <thead><tr><th scope="col">조직</th><th scope="col">책임 정</th><th scope="col">책임 부</th></tr></thead>
             <tbody>
-              {visible.map(({ organization, members, hasRecipient }) => (
+              {filtered.map(({ organization, members, hasRecipient }) => (
                 <tr key={organization.organization_id}>
                   <th scope="row">
                     {organization.organization_name}
@@ -112,22 +110,20 @@ function RecipientDirectory({ organizations, memberships, receive, onChange }: R
           </table>
         </div>
       )}
-      <TablePagination page={page} total={filtered.length} onPage={setPage} />
       {unassignedCount > 0 && <Banner>담당자가 지정되지 않은 조직 {unassignedCount}곳은 알림을 받을 사람이 없습니다. 사용자 관리에서 책임 정을 지정하세요.</Banner>}
     </>
   )
 }
 
+/** 달력 날짜 칸. 빈 칸에는 '날짜 선택' 대신 칸 이름(시작일·종료일)을 보여 무엇을 고르는지 바로 읽히게 한다(12/4). */
 function HistoryDateField({ label, value, min, max, onChange }: {
   label: string; value: string; min?: string; max?: string; onChange: (value: string) => void
 }) {
   return (
-    <label>{label}
-      <span className="settings-date" data-empty={value === ''}>
-        <input type="date" aria-label={label} value={value} min={min} max={max} onChange={(event) => onChange(event.target.value)} />
-        {value === '' && <span className="settings-date-placeholder" aria-hidden="true">날짜 선택</span>}
-      </span>
-    </label>
+    <span className="settings-date" data-empty={value === ''}>
+      <input type="date" aria-label={label} value={value} min={min} max={max} onChange={(event) => onChange(event.target.value)} />
+      {value === '' && <span className="settings-date-placeholder" aria-hidden="true">{label}</span>}
+    </span>
   )
 }
 
@@ -183,9 +179,13 @@ export function ChangeHistory({ events }: { events: AuditEvent[] }) {
             </button>
           ))}
         </div>
-        <HistoryDateField label="시작일" value={from} max={to || undefined} onChange={(value) => { setFrom(value); setPage(0) }} />
-        <HistoryDateField label="종료일" value={to} min={from || undefined} onChange={(value) => { setTo(value); setPage(0) }} />
-        {(from || to) && <button type="button" className="btn" onClick={() => { setFrom(''); setTo(''); setPage(0) }}>기간 초기화</button>}
+        <div className="settings-period" role="group" aria-label="기간">
+          <span className="settings-period-label" aria-hidden="true">기간</span>
+          <HistoryDateField label="시작일" value={from} max={to || undefined} onChange={(value) => { setFrom(value); setPage(0) }} />
+          <span className="settings-period-sep" aria-hidden="true">~</span>
+          <HistoryDateField label="종료일" value={to} min={from || undefined} onChange={(value) => { setTo(value); setPage(0) }} />
+          {(from || to) && <button type="button" className="btn" onClick={() => { setFrom(''); setTo(''); setPage(0) }}>기간 초기화</button>}
+        </div>
       </div>
       {invalidRange && <p className="form-error" role="alert">종료일은 시작일과 같거나 그 이후여야 합니다.</p>}
       {filtered.length === 0 ? (
