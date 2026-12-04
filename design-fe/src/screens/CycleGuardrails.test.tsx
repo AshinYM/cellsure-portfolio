@@ -115,3 +115,41 @@ test('과거 월 승인 철회 뒤 제출 현황은 새로 열린 선행 회차�
   fireEvent.click(screen.getByRole('link', { name: '제출 현황' }))
   expect(await screen.findByText('2026년 11월 회차')).toBeTruthy()
 })
+
+/** 지난 회차 승인을 철회해 두 회차가 함께 열린 상태(11월 재개 + 12월). 12월 제출 대상은 11월과 같은 원장이다. */
+function twoOpenCycles() {
+  const server = installMockServer()
+  const [november] = server.db.cycles
+  const december = { ...november, collection_cycle_id: 'cycle-2026-12', collection_cycle_collection_month: '2026-12-01' }
+  server.db.cycles = [...server.db.cycles, december]
+  server.db.targets = [...server.db.targets, ...server.db.targets
+    .filter((t) => t.collection_cycle_id === november.collection_cycle_id)
+    .map((t) => ({ ...t, cycle_target_id: `${t.cycle_target_id}-12`, collection_cycle_id: december.collection_cycle_id }))]
+  return server
+}
+
+test('두 회차가 열려 있으면 이 원장이 아직 승인되지 않은 가장 앞선 회차에 올린다', async () => {
+  const server = twoOpenCycles()
+  renderApp('/upload?ledger=led-c', 'u-c1', server)
+  expect(await screen.findByText('2026년 12월 회차에 제출합니다.')).toBeTruthy()
+  expect(screen.queryByText(/이번 회차 승인이 완료된 원장입니다/)).toBeNull()
+  fireEvent.change(screen.getByLabelText('회신 파일'), { target: { files: [new File(['x'], '월별.xlsx')] } })
+  expect((screen.getByRole('button', { name: '업로드' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+test('두 회차가 열려 있어도 앞선 회차가 미승인인 원장은 그 회차에 올린다', async () => {
+  const server = twoOpenCycles()
+  renderApp('/upload?ledger=led-a', 'u-a1', server)
+  expect(await screen.findByText('2026년 11월 회차에 제출합니다.')).toBeTruthy()
+})
+
+test('제출 현황은 열린 회차가 둘이면 회차를 골라 볼 수 있다', async () => {
+  const server = twoOpenCycles()
+  renderApp('/submissions', 'u-p1', server)
+  expect(await screen.findByText('2026년 11월 회차')).toBeTruthy()
+  const select = screen.getByRole('combobox', { name: '조회 회차' })
+  expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['2026년 11월', '2026년 12월'])
+  fireEvent.change(select, { target: { value: 'cycle-2026-12' } })
+  expect(await screen.findByText('2026년 12월 회차')).toBeTruthy()
+  expect(screen.getByTestId('location').textContent).toBe('/submissions?cycle=cycle-2026-12')
+})

@@ -142,21 +142,38 @@ function BoundaryNote({ expectedMonth }: { expectedMonth?: string }) {
 
 const TARGET_UNAVAILABLE = '선택한 제출 대상을 확인할 수 없습니다. 제출 현황에서 대상을 다시 확인하세요.'
 
+/** 열린 회차를 앞에서부터 보며 이 원장의 제출 대상이 있고 아직 승인되지 않은 첫 회차. 모두 승인됐으면 가장 앞선 회차. */
+async function firstUnapproved(cycleIds: readonly string[], ledgerId: string): Promise<string> {
+  for (const cycleId of cycleIds) {
+    const rows = await api.submissions(cycleId)
+    const own = rows.filter(({ target }) => target.ledger_id === ledgerId)
+    if (own.length && !own.some(({ versions }) => versions.some((v) => v.document_version_workflow_status === WORKFLOW.APPROVED))) return cycleId
+  }
+  return cycleIds[0]
+}
+
 /** 월별 회신이면 올릴 회차와 제출 대상을 찾는다. 대상이 하나로 정해져야 올릴 수 있다. */
 function useUploadTarget(ledger: Ledger | undefined, preset: Ledger | undefined, monthly: boolean) {
   const { cycles } = useSession()
   const [params] = useSearchParams()
   const currentCycle = useCurrentCycle(ledger?.ledger_planning_year)
   const requestedTarget = ledger && ledger.ledger_id === preset?.ledger_id ? params.get('target') : null
+  // 지난 회차 승인을 철회하면 두 회차가 함께 열린다. 이 원장이 아직 승인되지 않은 가장 앞선 열린 회차에 올린다.
+  const openCycles = cycles
+    .filter((item) => item.collection_cycle_status === CYCLE_STATUS.OPEN && item.collection_cycle_planning_year === ledger?.ledger_planning_year)
+    .toSorted((a, b) => a.collection_cycle_collection_month.localeCompare(b.collection_cycle_collection_month))
+  const candidates = requestedTarget || openCycles.length < 2 ? [] : openCycles.map((item) => item.collection_cycle_id)
+  const pending = useAsync(() => (monthly && ledger && candidates.length ? firstUnapproved(candidates, ledger.ledger_id) : Promise.resolve(null)), [monthly, ledger?.ledger_id, candidates.join()])
   const cycle = requestedTarget
     ? cycles.find((item) => item.collection_cycle_id === params.get('cycle') && item.collection_cycle_planning_year === ledger?.ledger_planning_year)
-    : currentCycle
+    : candidates.length ? cycles.find((item) => item.collection_cycle_id === pending.data) : currentCycle
   const cycleId = monthly ? cycle?.collection_cycle_id : undefined
   const submissions = useAsync(() => (cycleId ? api.submissions(cycleId) : Promise.resolve([])), [cycleId])
   const targets = submissions.data?.filter(({ target }) => target.ledger_id === ledger?.ledger_id && target.collection_cycle_id === cycleId && (!requestedTarget || target.cycle_target_id === requestedTarget)) ?? []
   const target = targets.length === 1 ? targets[0].target : undefined
   const approved = targets.length === 1 && targets[0].versions.some((v) => v.document_version_workflow_status === WORKFLOW.APPROVED)
-  return { requestedTarget, cycle, submissions, targets, target, approved }
+  const choosing = monthly && candidates.length > 0 && pending.data === undefined
+  return { requestedTarget, cycle, submissions, targets, target, approved, choosing }
 }
 
 type UploadTarget = ReturnType<typeof useUploadTarget>
@@ -164,6 +181,7 @@ type UploadTarget = ReturnType<typeof useUploadTarget>
 /** 고른 원장이 어느 회차에 어떻게 제출되는지(또는 못 올리는 이유)를 알린다. */
 function TargetNotice({ monthly, hasReviewFlow, upload }: { monthly: boolean; hasReviewFlow: boolean; upload: UploadTarget }) {
   const { requestedTarget, cycle, submissions, targets, target, approved } = upload
+  if (upload.choosing) return <p className="hint muted" role="status">제출할 회차를 확인하는 중입니다.</p>
   if (!monthly) return requestedTarget ? <Banner tone="info">{TARGET_UNAVAILABLE}</Banner> : hasReviewFlow ? <p className="hint muted">연초 계획 기준선을 만들기 위한 파일입니다. 회차 없이 올립니다.</p> : null
   if (!cycle) return <Banner tone="info">{requestedTarget ? TARGET_UNAVAILABLE : '이 원장의 계획 연도에 조회할 수 있는 회차가 없어 월별 회신을 올릴 수 없습니다. 경영기획 담당자에게 회차와 제출 대상 등록을 확인하세요.'}</Banner>
   return (
