@@ -2,9 +2,12 @@ package com.g1_3.cellsure.domain.gap.service;
 
 import java.time.YearMonth;
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -67,8 +70,16 @@ public final class ConfirmedValueCheck {
     public static String message(Change change) {
         String what = "PLAN".equals(change.baseline().cellValueValueType()) ? "확정된 계획" : "마감된 실적";
         String note = regressed(change.baseline(), change.current()) ? "(새 파일에서는 추정으로 읽음)" : "";
-        return what + "이 승인본과 다릅니다" + note + ": " + plain(change.baseline().cellValueNormalizedValue())
-                + " → " + plain(change.current().cellValueNormalizedValue());
+        return what + "이 승인본과 다릅니다" + note + ": " + grouped(change.baseline().cellValueNormalizedValue())
+                + " → " + grouped(change.current().cellValueNormalizedValue());
+    }
+
+    /** 안내문용. 격자처럼 천 단위 쉼표를 넣는다(서버 QA #23). API 상세값은 plain을 쓴다. */
+    static String grouped(BigDecimal value) {
+        BigDecimal stripped = value.stripTrailingZeros();
+        DecimalFormat format = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.ROOT));
+        format.setMaximumFractionDigits(Math.max(stripped.scale(), 0));
+        return format.format(stripped);
     }
 
     public static String plain(BigDecimal value) {

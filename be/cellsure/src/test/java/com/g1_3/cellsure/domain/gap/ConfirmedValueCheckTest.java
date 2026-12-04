@@ -115,6 +115,18 @@ class ConfirmedValueCheckTest {
                 "마감된 실적이 승인본과 다릅니다(새 파일에서는 추정으로 읽음): 200 → -180");
     }
 
+    /** 서버 QA #23: 격자(278,100)와 같게 천 단위 쉼표를 넣는다. 소수는 그대로, 음수는 앞에 -. */
+    @Test
+    void 변동_안내문의_숫자에_천_단위_쉼표를_넣는다() {
+        List<Change> changes = ConfirmedValueCheck.compare(
+                List.of(cell(1, "T-01", "PLAN", "278592"), cell(2, "T-02", "PLAN", "-1234567.50")),
+                List.of(cell(11, "T-01", "PLAN", "270478"), cell(12, "T-02", "PLAN", "1234.125")));
+
+        assertThat(changes).extracting(ConfirmedValueCheck::message).containsExactly(
+                "확정된 계획이 승인본과 다릅니다: 278,592 → 270,478",
+                "확정된 계획이 승인본과 다릅니다: -1,234,567.5 → 1,234.125");
+    }
+
     private static ComparableCell at(ComparableCell cell, LocalDate month) {
         CellResponse c = cell.cell();
         return new ComparableCell(cell.businessKey(), new CellResponse(c.cellValueId(), c.parseRunId(), c.dataRowId(),
