@@ -5,7 +5,7 @@ import type * as S from '../../api/schema'
 import { useAsync } from '../../app/hooks'
 import { useCurrentCycle, useSession } from '../../app/session'
 import { Banner, Field, useAction } from '../../components/ui'
-import { CYCLE_STATUS, workflowView } from '../../domain/codes'
+import { CYCLE_STATUS, WORKFLOW, workflowView } from '../../domain/codes'
 import { formatMonthLong } from '../../domain/format'
 
 export const MESSAGE_MAX = 2000
@@ -20,11 +20,16 @@ const KIND_HINT: Record<AgentRunKind, string> = {
 
 const cycleLabel = (cycle: S.Cycle) => `${formatMonthLong(cycle.collection_cycle_collection_month)} 회차${cycle.collection_cycle_status === CYCLE_STATUS.CLOSED ? ' (마감)' : ''}`
 
+/** 소명 초안·고쳐 쓰기는 검토 대기 버전에만 붙는다(AX VERSION_NOT_PENDING). 반려 버전을 고르면 Agent가 이유 없이 "제안 미생성"으로 끝났다(QA A-3, 12/4). */
+const REASON_KINDS: readonly AgentRunKind[] = ['DRAFT_REASON', 'REVISE_REASON']
+const NOT_PENDING_HINT = '검토 대기 버전에만 소명을 만들 수 있습니다. 반려됐으면 반려 사유를 반영한 파일을 다시 올린 뒤 요청하세요.'
+
 /** 조직마다 가장 최근 버전. 소명 작성·검토는 최신 버전을 대상으로 한다. */
-function latestVersions(submissions: S.Submission[]): Array<{ id: string; label: string }> {
+function latestVersions(submissions: S.Submission[], pendingOnly: boolean): Array<{ id: string; label: string; disabled: boolean }> {
   return submissions.flatMap((submission) => {
     const version = submission.versions.at(-1)
-    return version ? [{ id: version.document_version_id, label: `${submission.ledger.ledger_name} · v${version.document_version_version_no} (${workflowView(version.document_version_workflow_status).label})` }] : []
+    return version ? [{ id: version.document_version_id, label: `${submission.ledger.ledger_name} · v${version.document_version_version_no} (${workflowView(version.document_version_workflow_status).label})`,
+      disabled: pendingOnly && version.document_version_workflow_status !== WORKFLOW.PENDING }] : []
   })
 }
 
@@ -47,8 +52,9 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
   const [message, setMessage] = useState('')
   const target = runTargetOf(kind)
   const versions = useAsync(() => (target === 'version' && cycleId ? api.submissions(cycleId) : Promise.resolve([])), [target, cycleId])
-  const options = latestVersions(versions.data ?? [])
-  const selectedVersion = options.some((option) => option.id === versionId) ? versionId : (parent ? '' : options[0]?.id ?? '')
+  const options = latestVersions(versions.data ?? [], REASON_KINDS.includes(kind))
+  const enabled = options.filter((option) => !option.disabled)
+  const selectedVersion = enabled.some((option) => option.id === versionId) ? versionId : (parent ? '' : enabled[0]?.id ?? '')
   const selectedCycle = cycles.find((cycle) => cycle.collection_cycle_id === cycleId)
   const canJumpOpenCycle = Boolean(
     currentCycle
@@ -102,8 +108,8 @@ export function RunComposer({ parent, onCancelParent, onCreated }: Props) {
         </div>
       )}
       {target === 'version' && (
-        <Field label="대상 버전" hint={versions.loading ? '불러오는 중' : options.length === 0 ? '이 회차에 고를 수 있는 버전이 없습니다.' : parent && !selectedVersion ? '이전 대상 버전이 최신 목록에 없습니다. 새 질문의 대상 버전을 골라 주세요.' : undefined}>
-          {(props) => <select {...props} value={selectedVersion} onChange={(event) => setVersionId(event.target.value)} disabled={options.length === 0}>{!selectedVersion && <option value="">대상 버전을 골라 주세요</option>}{options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>}
+        <Field label="대상 버전" hint={versions.loading ? '불러오는 중' : options.length === 0 ? '이 회차에 고를 수 있는 버전이 없습니다.' : enabled.length < options.length && !selectedVersion ? NOT_PENDING_HINT : parent && !selectedVersion ? '이전 대상 버전이 최신 목록에 없습니다. 새 질문의 대상 버전을 골라 주세요.' : undefined}>
+          {(props) => <select {...props} value={selectedVersion} onChange={(event) => setVersionId(event.target.value)} disabled={enabled.length === 0}>{!selectedVersion && <option value="">대상 버전을 골라 주세요</option>}{options.map((option) => <option key={option.id} value={option.id} disabled={option.disabled}>{option.label}{option.disabled ? ' · 소명 불가' : ''}</option>)}</select>}
         </Field>
       )}
       <Field label="요청 내용" hint={`${message.length} / ${MESSAGE_MAX}자`} error={tooLong ? `${MESSAGE_MAX}자까지 쓸 수 있습니다.` : null}>

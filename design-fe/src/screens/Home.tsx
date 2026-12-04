@@ -7,6 +7,7 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Delta, Empty, Page, Status } from '../components/ui'
+import { FilterCard } from '../components/cards'
 import { CYCLE_STATUS, GAP_KIND, label, WORKFLOW } from '../domain/codes'
 import { formatAmount, formatDate, formatDeltaRate, formatMonth, formatMonthLong } from '../domain/format'
 import { reviewPath, toGaps, type Back, type Gap } from '../domain/gapOverview'
@@ -119,9 +120,9 @@ function ReviewQueue({ rows, baselines, back }: { rows: Row[]; baselines: Pendin
           : <Link to="/submissions" className="btn">전체 제출 현황</Link>}
       </header>
       <nav className="submission-links" aria-label="제출 상태">
-        <Link to="/submissions?status=mine" data-hot={count > 0 ? '' : undefined}><span>검토 큐</span>{' '}<strong>{count}건</strong><Icon name="chevron-right" size={16} /></Link>
-        <Link to="/submissions?status=reason"><span>소명 필요 · 조직 차례</span>{' '}<strong>{reasonPending}건</strong><Icon name="chevron-right" size={16} /></Link>
-        <Link to="/submissions?status=미제출"><span>미제출</span>{' '}<strong>{unsubmitted}건</strong><Icon name="chevron-right" size={16} /></Link>
+        <Link to="/submissions?status=mine" data-hot={count > 0 ? '' : undefined}><span>검토 큐</span>{' '}<strong>{count}건</strong><Icon name="chevron-right" size={16} /><span className="submission-link-icon"><Icon name="check" size={36} /></span></Link>
+        <Link to="/submissions?status=reason"><span>소명 필요 · 조직 차례</span>{' '}<strong>{reasonPending}건</strong><Icon name="chevron-right" size={16} /><span className="submission-link-icon"><Icon name="help" size={36} /></span></Link>
+        <Link to="/submissions?status=미제출"><span>미제출</span>{' '}<strong>{unsubmitted}건</strong><Icon name="chevron-right" size={16} /><span className="submission-link-icon"><Icon name="alert" size={36} /></span></Link>
       </nav>
       {preview.length > 0 && <ul className="review-queue">{preview.map(({ version, ledger, label, detail }) => (
         <li key={version.document_version_id}>
@@ -180,7 +181,7 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
     month, months, setSelected, year, monthNumber, back } = usePlanningAmounts(id, gaps.data ?? [])
   return (
     <div className="finance-home planning-home">
-      <div className="planning-period">
+      <FilterCard label="조회 조건">
         <AmountMonth months={months} month={month} onChange={setSelected} />
         {organizations.length > 0 && <label className="amount-period">조회 조직
           <select value={organizationId} onChange={(event) => setOrganization(event.target.value)}>
@@ -189,7 +190,7 @@ function PlanningHome({ cycle }: { cycle: Cycle }) {
           </select>
         </label>}
         {!!accounts.length && <div className="amount-period"><AccountSelect accounts={accounts} value={account} onChange={setSelectedAccount} /></div>}
-      </div>
+      </FilterCard>
       <div className="finance-overview">
         <Async state={aggregate}>{(data) => <HomeOverview aggregate={scoped ?? data} account={account} month={month} />}</Async>
       </div>

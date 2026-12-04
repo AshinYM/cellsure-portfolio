@@ -114,11 +114,16 @@ def _approved_history(api, cycles, org_names, unmapped):
 
 
 def _approval_revisions(api, version_id):
+    # BE는 소명 판본을 검토 요청(SUBMIT) 때만 남긴다. 승인된 판본 = 마지막 승인 직전 요청 판본(이력은 id 오름차순).
     history = api.get(f"/versions/{version_id}/review-history")
-    approvals = [event for event in history["events"] if event["review_event_action"] == "APPROVE"]
-    if not approvals:
+    actions = [event["review_event_action"] for event in history["events"]]
+    if "APPROVE" not in actions:
         return {}
-    event_id = str(approvals[-1]["review_event_id"])
+    last_approve = len(actions) - 1 - actions[::-1].index("APPROVE")
+    submits = [event for event in history["events"][:last_approve] if event["review_event_action"] == "SUBMIT"]
+    if not submits:
+        return {}
+    event_id = str(submits[-1]["review_event_id"])
     return {
         str(item["gap_reason_id"]): str(item["original_reason_revision_id"])
         for item in history["reasons"] if str(item["review_event_id"]) == event_id

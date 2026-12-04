@@ -1,5 +1,6 @@
 import type { AggregateView } from '../api/endpoints'
 import { useSession } from '../app/session'
+import { TableCard } from '../components/cards'
 import { VALUE_TYPE } from '../domain/codes'
 import { decimalAmount, formatAmount, formatMonth, sumAmounts } from '../domain/format'
 
@@ -29,8 +30,7 @@ export function OrganizationTotals({ aggregate, account, months, period }: {
   }
   const caption = `조직별 ${period}`
   return (
-    <section className="section organization-totals" aria-label={caption}>
-      <div className="aggregate-section-head"><h2>{caption}</h2><span className="muted">{account ? `${account} · ` : ''}단위: 천원</span></div>
+    <TableCard title={caption} caption={`${account ? `${account} · ` : ''}단위: 천원`} className="organization-totals">
       {aggregate.organization_values == null && <p className="hint muted">이 집계에는 조직별 금액이 제공되지 않습니다.</p>}
       {organizations.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label={`${caption} 표`}>
         <table className="data" aria-label={caption}>
@@ -44,6 +44,6 @@ export function OrganizationTotals({ aggregate, account, months, period }: {
           </tr>)}</tbody>
         </table>
       </div> : <p className="muted">집계 대상 조직이 없습니다.</p>}
-    </section>
+    </TableCard>
   )
 }

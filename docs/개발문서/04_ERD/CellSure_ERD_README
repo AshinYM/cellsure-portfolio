@@ -2,11 +2,31 @@
 
 CellSure는 조직에서 제출한 엑셀을 읽고, 변경된 숫자에 소명을 연결한 뒤, 경영기획이 승인한 버전으로 전사 추정을 만드는 서비스다.
 
-ERD는 이 과정에서 **누가 어떤 파일을 제출했고, 어떤 숫자가 왜 달라졌으며, 어떤 승인본이 집계에 사용됐는지** 추적할 수 있도록 구성했다. 12/2 통합 기준의 Flyway V1~V6에는 업무 테이블 38개가 있다. 논리 설계와 그림은 초기 업무 테이블 32개를 기준으로 한다.
+ERD는 이 과정에서 **누가 어떤 파일을 제출했고, 어떤 숫자가 왜 달라졌으며, 어떤 승인본이 집계에 사용됐는지** 추적할 수 있도록 구성했다. 12/4 기준 Flyway V1~V8에는 업무 테이블 39개가 있다(V7은 제약만 바꾸고, V8은 `search_document_vectors`를 더한다). 논리 설계와 그림은 초기 업무 테이블 32개를 기준으로 한다.
 
 > 테이블과 컬럼은 명세서를 구현하기 위한 설계안이다. 상태 코드·업무 제약 등 미결 사항까지 팀 최종 정책으로 확정한 것은 아니다.
 > 
 
+
+## 12/4 검색 문서 벡터(Flyway V8)
+
+반영 기준은 [V8 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/V8__search_document_vectors.sql)이다(PR #829, WBS 4.6.1, FR-M6-03, API-AX-15~17).
+
+| 대상 | V8 반영 내용 |
+| --- | --- |
+| `search_document_vectors` (신규) | `search_document_vector_document_key`(PK, FK → `search_documents.search_document_vector_document_key`), `search_document_vector`(`real[]`, 비어 있으면 안 됨), `search_document_vector_updated_at`. 기존 `search_documents`의 "선택 Vector DB 문서 키"가 가리키는 벡터 저장소다 |
+| `search_documents` | 컬럼 변경 없음. `(reason_revision_id, search_document_embedding_version)` 조회 인덱스만 추가 |
+
+- 벡터를 pgvector `vector` 타입이 아니라 `real[]`로 둔다. 확장이 없는 개발 DB·BE 시험·CI(`postgres:17`)에서도 V8이 적용된다. 검색할 때만 `vector`로 바꿔 `<=>`(코사인 거리)로 정렬하고, 확장이 없으면 검색 API가 503 `VECTOR_SEARCH_UNAVAILABLE`이다. 캠퍼스 RDS는 `vector` 0.8.1이 켜져 있다(12/4 Infra 확인).
+- **적재 범위(D-21 현행 구현, 12/4)**: 승인(APPROVED)된 버전의 최신 제출 원문(ORIGINAL) 개정만 `search_documents`(source_kind ORIGINAL, index_status READY, `approval_review_event_id` = 그 버전의 마지막 APPROVE 사건)에 적재한다. 문서 키는 `ORIGINAL:{reason_revision_id}:{embedding_version}`이다. 승인 철회·더 새 제출 원문 개정은 검색할 때 제외한다. PLANNING·REJECTION·BASIS는 아직 적재하지 않으며, 갱신 방식 전체(D-21)는 미결로 둔다.
+
+## 12/3 회차 미개시 상태(Flyway V7)
+
+반영 기준은 [V7 마이그레이션](../../../be/cellsure/src/main/resources/db/migration/V7__cycle_not_opened.sql)이다(PR #727).
+
+| 대상 | V7 반영 내용 |
+| --- | --- |
+| `collection_cycles` | `collection_cycles_status_check`에 `NOT_OPENED`(미개시)를 더해 상태가 NOT_OPENED·OPEN·CLOSED가 된다. 마감 시각 제약(`closed_check`)은 그대로라 CLOSED일 때만 마감 시각이 있다. 기존 행은 바뀌지 않는다. 최초 등록은 1~12월을 미개시로 두고, 1월은 그해 첨부1 원장의 계획 기준선이 모두 승인되면, 다음 달은 앞 달을 마감하면 OPEN이 된다. |
 
 ## 11/27 PingPong 물리 스키마 변경(Flyway V4)
 
@@ -446,7 +466,7 @@ Vector 검색 문서가 어느 소명 개정·산출근거·반려 사건에서 
 
 문서 종류에 따라 필요한 참조를 선택하고, 임베딩 버전과 색인 상태도 보관한다.
 
-분석 RAG는 승인본을 기본으로 조회한다. 경영기획의 버전 지정 비교·소명 검증에만 미승인·반려본을 허용하고 [미승인]·[반려]로 표시한다(Q-T3·C-05 안 A). 검색 적재·갱신과 철회 영향은 TBD(D-21)다. 반려 사유를 검색할 수 있다는 이유로 반려본 숫자나 미승인 소명까지 자동 공개하지 않는다. 허용 범위는 권한과 문서 상태를 함께 검사한다.
+분석 RAG는 승인본을 기본으로 조회한다. 경영기획의 버전 지정 비교·소명 검증에만 미승인·반려본을 허용하고 [미승인]·[반려]로 표시한다(Q-T3·C-05 안 A). 검색 적재·갱신과 철회 영향은 TBD(D-21)다. 12/4 현행 구현은 승인본 원문만 적재하고 철회·새 개정은 검색에서 제외한다(위 "12/4 검색 문서 벡터"). 반려 사유를 검색할 수 있다는 이유로 반려본 숫자나 미승인 소명까지 자동 공개하지 않는다. 허용 범위는 권한과 문서 상태를 함께 검사한다.
 
 > **예시:** Agent가 “광고비가 왜 늘었나?”에 답할 때 숫자는 승인본 DB 조회에서 가져오고, 설명은 허용된 검색 근거에서 찾는다. 각주로 실제 숫자 셀과 원문을 확인할 수 있어야 한다.
 > 

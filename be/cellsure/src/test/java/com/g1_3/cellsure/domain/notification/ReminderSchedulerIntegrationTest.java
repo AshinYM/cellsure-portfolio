@@ -179,14 +179,14 @@ class ReminderSchedulerIntegrationTest {
     }
 
     private UploadResponse upload(long ledger, long template, Long cycleTargetId, int amount) {
-        byte[] workbook = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(2026, 9))
-                .block(TestWorkbook.OPEX, 4, 5, "Q", "'26년 계획", "연간 계획")
-                .block(TestWorkbook.OPEX, 4, 5, "AS", "'26년 실적", "연간 추정").opexLabels()
+        byte[] workbook = TestWorkbook.withCodeSheets().answerBoundary(YearMonth.of(YEAR, 9))
+                .block(TestWorkbook.OPEX, 4, 5, "Q", "'99년 계획", "연간 계획")
+                .block(TestWorkbook.OPEX, 4, 5, "AS", "'99년 실적", "연간 추정").opexLabels()
                 .set(TestWorkbook.OPEX, "F6", "T01").set(TestWorkbook.OPEX, "J6", "B100")
                 // 첫 회신의 10월 추정을 연초에 확정한 10월 계획과 비교하여 Ping이 발생한다.
                 .set(TestWorkbook.OPEX, "AA6", 1000)
                 .set(TestWorkbook.OPEX, "BC6", amount)
-                .block(TestWorkbook.SALES, 3, 4, "H", "'26년 실적", "연간 추정")
+                .block(TestWorkbook.SALES, 3, 4, "H", "'99년 실적", "연간 추정")
                 .set(TestWorkbook.SALES, "A5", "사업부가").set(TestWorkbook.SALES, "B5", "제품매출")
                 .set(TestWorkbook.SALES, "I5", 500)
                 .bytes();

@@ -6,6 +6,7 @@ import type { Ledger, Lineage, Version } from '../api/schema'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { Async, Empty, Page, Status, TermTooltip } from '../components/ui'
+import { FilterCard } from '../components/cards'
 import { SourceDownloadButton } from '../components/SourceDownloadButton'
 import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
 import { formatDateTime } from '../domain/format'
@@ -109,7 +110,7 @@ function VersionDetail({ lineage, version, isCurrent, isResubmission }: {
         <dt>제출</dt><dd>{formatActorTime(userName(version.app_user_id), version.document_version_created_at)}</dd>
         {isApproved && <><dt>승인</dt><dd>{formatActorTime(userName(approval.app_user_id), approval.review_event_acted_at)}{isCurrent && <span className="muted"> · 현재 반영</span>}</dd></>}
         <dt>원본 파일</dt><dd className="source-file-row"><span>{file?.file_asset_original_name}</span> <SourceDownloadButton key={version.document_version_id} versionId={version.document_version_id} fileName={file?.file_asset_original_name} className="btn" /></dd>
-        <dt>비교 기준</dt><dd><b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b> <span className="muted">· 직전 승인 추정(업로드 시 고정)</span></dd>
+        <dt>비교 기준</dt><dd><b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b> <span className="muted">· 직전 달 마감 승인본(없으면 추정 비교 생략)</span></dd>
         <dt>계획 기준선</dt><dd><b>{versionLabel(versionOfEvent(lineage, version.plan_baseline_review_event_id))}</b> <span className="muted">· 연초 승인 계획</span></dd>
       </dl>
 
@@ -138,7 +139,7 @@ function LineageView({ lineage }: { lineage: Lineage }) {
     <>
       <p className="lede" style={{ marginBottom: 16 }}>
         {current
-          ? <>현재 반영 버전은 <b>{versionLabel(current)}</b>입니다. 전사 집계와 다음 업로드의 비교 기준입니다.</>
+          ? <>현재 반영 버전은 <b>{versionLabel(current)}</b>입니다. 전사 집계와 확정 계획·마감 실적 보호의 기준입니다.</>
           : '아직 현재 반영된 승인 버전이 없습니다. 첫 승인이 완료되면 비교 기준으로 고정됩니다.'}{' '}
         <TermTooltip term="계보" />
       </p>
@@ -183,7 +184,7 @@ export function Ledgers() {
       <Async state={ledgers}>
         {(list) => (list.length === 0 ? <Empty title="볼 수 있는 원장이 없습니다" /> : (
           <>
-            <div className="filters"><LedgerSelect ledgers={list} value={activeId ?? ''} onChange={(id) => navigate(`/ledgers/${id}`)} /></div>
+            <FilterCard label="원장 선택" className="filters"><LedgerSelect ledgers={list} value={activeId ?? ''} onChange={(id) => navigate(`/ledgers/${id}`)} /></FilterCard>
             <Async state={lineage}>{(data) => (data ? <LineageView key={data.ledger.ledger_id} lineage={data} /> : null)}</Async>
           </>
         ))}

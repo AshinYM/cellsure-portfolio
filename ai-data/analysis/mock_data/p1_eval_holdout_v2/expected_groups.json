@@ -1,0 +1,106 @@
+[
+  {
+    "cluster_group": "G1",
+    "title": "사옥·영업소 임차료 인상",
+    "scope": "ENTERPRISE_COMMON",
+    "primary_tag": "OVERHEAD_ADMIN",
+    "impact_nature": "RECURRING",
+    "doc_ids": [
+      "HL2_202611_ORG_DEV_OPEX_06",
+      "HL2_202611_ORG_SALES_OPEX_06",
+      "HL2_202611_ORG_SUP_OPEX_06"
+    ],
+    "org_ids": [
+      "ORG_DEV",
+      "ORG_SALES",
+      "ORG_SUP"
+    ],
+    "unique_org_count": 3,
+    "total_abs_gap": 225000,
+    "max_org_gap_share": "0.4000",
+    "cell_keys": [
+      {
+        "org_id": "ORG_DEV",
+        "account_code": "OPEX_06",
+        "year_month": "2026-11"
+      },
+      {
+        "org_id": "ORG_SALES",
+        "account_code": "OPEX_06",
+        "year_month": "2026-11"
+      },
+      {
+        "org_id": "ORG_SUP",
+        "account_code": "OPEX_06",
+        "year_month": "2026-11"
+      }
+    ]
+  },
+  {
+    "cluster_group": "G2",
+    "title": "블랙프라이데이 행사 판촉·광고 집행",
+    "scope": "ENTERPRISE_COMMON",
+    "primary_tag": "PROMOTION_MKT",
+    "impact_nature": "ONE_OFF",
+    "doc_ids": [
+      "HL2_202611_ORG_MKT_OPEX_01",
+      "HL2_202611_ORG_SALES_OPEX_02",
+      "HL2_202611_ORG_OPS_OPEX_01"
+    ],
+    "org_ids": [
+      "ORG_MKT",
+      "ORG_OPS",
+      "ORG_SALES"
+    ],
+    "unique_org_count": 3,
+    "total_abs_gap": 350000,
+    "max_org_gap_share": "0.6286",
+    "cell_keys": [
+      {
+        "org_id": "ORG_MKT",
+        "account_code": "OPEX_01",
+        "year_month": "2026-11"
+      },
+      {
+        "org_id": "ORG_SALES",
+        "account_code": "OPEX_02",
+        "year_month": "2026-11"
+      },
+      {
+        "org_id": "ORG_OPS",
+        "account_code": "OPEX_01",
+        "year_month": "2026-11"
+      }
+    ]
+  },
+  {
+    "cluster_group": "G3",
+    "title": "단말기 재고 평가손실",
+    "scope": "LOCAL_ISSUE",
+    "primary_tag": "ONE_OFF_ACCOUNTING",
+    "impact_nature": "ONE_OFF",
+    "doc_ids": [
+      "HL2_202611_ORG_OPS_OPEX_07",
+      "HL2_202611_ORG_SALES_OPEX_07"
+    ],
+    "org_ids": [
+      "ORG_OPS",
+      "ORG_SALES"
+    ],
+    "unique_org_count": 2,
+    "total_abs_gap": 410000,
+    "max_org_gap_share": "0.7805",
+    "cell_keys": [
+      {
+        "org_id": "ORG_OPS",
+        "account_code": "OPEX_07",
+        "year_month": "2026-11"
+      },
+      {
+        "org_id": "ORG_SALES",
+        "account_code": "OPEX_07",
+        "year_month": "2026-11"
+      }
+    ]
+  }
+]

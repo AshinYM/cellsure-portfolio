@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { AnnualInsightAccount, AnnualInsightsData } from '../../api/annualInsights'
-import { demoCases, fromInsights, methodText, totals } from './annualModel'
+import { baselineLabel, demoCases, fromInsights, methodText, outsideMonths, rankForReview, submissionLabel, totals } from './annualModel'
 
 const months = (year: number) => Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)
 
@@ -31,56 +31,69 @@ const insights = (accounts: AnnualInsightAccount[], withAdvice = true): AnnualIn
 describe('차년도 계획 제안', () => {
   test('합성 예시는 시안 숫자 그대로 합계와 차이를 낸다', () => {
     const [repair, marketing] = demoCases
-    expect(totals(repair)).toEqual({ plan: 2058, baseline: 3156, diff: -1098, rate: expect.closeTo(-34.79, 2) })
-    expect(repair.flags.map(({ text }) => text)).toEqual(['상습 비용 초과 · 12개월 중 12개월', '제출 계획이 참고 범위 아래 · 12개월'])
-    expect(marketing.flags[1]).toEqual({ text: '2027년 계획도 12월 쏠림 · 2.2배', info: true })
+    expect(totals(repair)).toEqual({ plan: 2058000, baseline: 3156000, diff: -1098000, rate: expect.closeTo(-34.79, 2) })
+    expect(outsideMonths(repair)).toHaveLength(12)
+    expect(outsideMonths(marketing)?.map(({ month }) => month)).toContain(12)
   })
 
-  test('원장 응답은 마지막 12개월 실적과 차년도 제출·기준선을 백만원으로 바꾼다', () => {
+  test('원장 응답의 최근 12개월 실적과 차년도 제출·기준선을 천원으로 유지한다', () => {
     const [item] = fromInsights(insights([account()]))
     expect(item.actual).toHaveLength(12)
-    expect(item.actual[0]).toBe(250)
-    expect([item.actualYear, item.planYear]).toEqual([2026, 2027])
-    expect(item.submitted[0]).toBe(170)
-    expect([item.baseline?.[0], item.low?.[0], item.high?.[0]]).toEqual([263, 229, 297])
-    expect(totals(item)).toEqual({ plan: 2040, baseline: 3156, diff: -1116, rate: expect.closeTo(-35.36, 2) })
+    expect(item.actual[0]).toBe(250000)
+    expect(item.actualMonths).toEqual(months(2026))
+    expect(item.planYear).toBe(2027)
+    expect(item.submitted[0]).toBe(170000)
+    expect([item.baseline?.[0], item.low?.[0], item.high?.[0]]).toEqual([263000, 229000, 297000])
+    expect(totals(item)).toEqual({ plan: 2040000, baseline: 3156000, diff: -1116000, rate: expect.closeTo(-35.36, 2) })
   })
 
-  test('실적 초과와 참고 범위 밖 제출 계획을 세어 배지와 제목을 만든다', () => {
-    const [item] = fromInsights(insights([account()]))
-    expect(item.flags).toEqual([
-      { text: '상습 계획 초과 · 12개월 중 12개월' },
-      { text: '제출 계획이 참고 범위 아래 · 12개월' },
-      { text: '검토 중인 제출본 포함', info: true },
-    ])
-    expect(item.title).toBe('기준선 대비 계획 과소 검토')
+  test('과거 패턴, 제출 상태와 반복 소명 근거를 계정에 맞춰 표시한다', () => {
+    const [item, other] = fromInsights(insights([account(), account({ org_id: 'org-b' })]))
+    expect(item.historicalPattern).toBe('비교 가능한 12개월 중 12개월에서 확정 실적이 기존 계획을 웃돌았습니다.')
+    expect(submissionLabel(item)).toBe('검토 중')
+    expect(item.causes).toEqual([{
+      id: 'g1', summary: '노후 설비 반복 보수', repeatMonths: 3,
+      advice: ['경상 유지보수로 보고 기준선을 다시 잡습니다.'],
+      cites: [{ ref: 'REF-01', month: '2026-03', quote: '감속기 노후 부품을 교체했습니다.' }],
+    }])
+    expect(other.causes).toEqual([])
   })
 
-  test('반복 원인이 있으면 원인 이름·제안 문장·소명 근거를 쓴다', () => {
-    const [item] = fromInsights(insights([account()]))
-    expect(item.label).toBe('노후 설비 반복 보수')
-    expect(item.advice).toBe('경상 유지보수로 보고 기준선을 다시 잡습니다.')
-    expect(item.cites).toEqual([{ ref: 'REF-01', month: '2026-03', quote: '감속기 노후 부품을 교체했습니다.' }])
-  })
-
-  test('반복 원인이 없으면 숫자로 제안 문장을 만들고, 기준선이 없으면 이유를 적는다', () => {
-    const [item] = fromInsights(insights([account({ baseline: null, baseline_status: 'HISTORY_UNALIGNED', submitted_versions: [] })], false))
-    expect(item.label).toBe('상습 계획 초과')
-    expect(item.advice).toBe('2026년 12개월 중 12개월 실적이 계획을 넘었습니다.')
-    expect(item.baseline).toBeNull()
+  test('12월 실적이나 월별 계획이 빠졌으면 비교 불가 사유를 보존한다', () => {
+    const [item, partial] = fromInsights(insights([
+      account({ baseline: null, baseline_status: 'HISTORY_UNALIGNED', submitted_versions: [] }),
+      account({ baseline: null, baseline_status: 'PLAN_INCOMPLETE', submitted: [], submitted_versions: [] }),
+    ], false))
+    expect(outsideMonths(item)).toBeNull()
     expect(totals(item).baseline).toBeNull()
+    expect(baselineLabel(item)).toBe('12월 확정 실적 필요')
     expect(methodText(item)).toBe('차년도 1월과 이어지는 직전 12월 확정 실적이 필요합니다.')
+    expect(partial.submitted).toEqual(Array(12).fill(null))
+    expect(baselineLabel(partial)).toBe('계획 제출 미완료')
+    expect(submissionLabel(partial)).toBe('미제출')
   })
 
   test('기준선 모델에 따라 산출 방식 문구를 고른다', () => {
     expect(methodText(demoCases[0])).toContain('최근 6개월 실적의 중앙값으로 평활화')
-    expect(methodText(demoCases[2])).toContain('추세를 그대로 연장한 선형 기준선')
+    expect(methodText(demoCases[2])).toContain('추세를 연장한 선형 기준선')
     const [seasonal] = fromInsights(insights([account({ baseline: { ...account().baseline!, model_type: 'OLS_TREND_FOURIER' } })]))
     expect(methodText(seasonal)).toContain('추세와 계절 패턴을 함께 반영')
   })
 
-  test('계획과 실적 차이가 큰 계정부터 보여 준다', () => {
-    const small = account({ org_id: 'org-b', org_name: '조직B', history: months(2026).map(month => ({ month, plan: '100', actual: '110' })) })
-    expect(fromInsights(insights([small, account()])).map(({ org }) => org)).toEqual(['조직A', '조직B'])
+  test('월별 참고 범위 경계는 포함하고 경계까지의 거리로 이탈 월을 정렬한다', () => {
+    const submitted = months(2027).map((month, index) => ({ month, amount: ['229000', '297000', '200000', '330000'][index] ?? '263000' }))
+    const [item] = fromInsights(insights([account({ submitted })]))
+    expect(outsideMonths(item)?.map(({ month, direction, distance }) => [month, direction, distance])).toEqual([
+      [4, '상회', 33000], [3, '하회', 29000],
+    ])
+  })
+
+  test('연간 차이가 상쇄돼도 이탈 월수가 많으면 먼저 배치하고 미산출은 뒤에 둔다', () => {
+    const incomplete = account({ org_id: 'incomplete', baseline: null, baseline_status: 'PLAN_INCOMPLETE' })
+    const inside = account({ org_id: 'inside', submitted: months(2027).map(month => ({ month, amount: '297000' })) })
+    const canceling = account({ org_id: 'canceling', submitted: months(2027).map((month, index) => ({ month, amount: index % 2 ? '300000' : '226000' })) })
+    const rows = rankForReview(fromInsights(insights([incomplete, inside, canceling])))
+    expect(rows.map(({ item }) => item.orgId)).toEqual(['canceling', 'inside', 'incomplete'])
+    expect(rows.map(({ amounts }) => amounts.diff)).toEqual([0, 408000, null])
   })
 })

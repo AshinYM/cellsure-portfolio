@@ -14,7 +14,10 @@ info:
     2026-11-26 — Agent 제안 확정 이벤트 서비스 전용 조회(API-AX-06, CELL-200 Q4, PM 승인) 추가.
     2026-11-27 — CELL-206 복수 리마인드 일수, CELL-139 책임 정·부 전송값, 파서 경고 15종과 API-QA-01 현재 쿼리 처리 범위를 반영.
     2026-11-30 — 로그아웃(API-AUTH-08, POST /auth/logout, PM 요청) 추가. API-AUTH-01 선택 쿼리 return_to 및 API-AUTH-02 성공·실패 Location 복귀 경로 반영(CELL-217, PR 500).
+    2026-12-03 계획연도 개설 — API-SY-07(POST /planning-years) 신설, API-UP-03 원장 연도 검사(고른 원장 연도의 계획 블록이 파일에 있어야 함, PR 747·754).
+    2026-12-03 가드레일 후속 — Cycle.collection_cycle_status에 NOT_OPENED(미개시) 추가, 미개시 회차 쓰기 409 reason CYCLE_NOT_OPENED, 1월은 계획 기준선 전체 승인 시(API-RV-02)·다음 달은 앞 달 마감 시(API-SY-05) 오픈, 앞선 달 검사를 조직별 보류로 변경, 수동 재개 가장 최근 마감 회차만 확정(API-SY-06, PR 727).
     2026-12-03 PM 워크플로 가드레일 — 월별 회차 순차 진행·회차 월 = 파일 경계 월(API-UP-03 422)·확정값 변동 차단(422)·승인 대상 재업로드 409·앞선 달 열림 409(API-UP-03·RV-02·SY-05), 마감 조건과 다음 달 회차 자동 생성(API-SY-05), 수동 재개 조건(API-SY-06), 중복 지정 차단(API-AUTH-05), 책임 정 교체(API-AUTH-10) 신설. D-14·D-15·D-18 해소(PR 712·714·716·717·721).
+    2026-12-04 소명 검색 RAG(WBS 4.6.1, FR-M6-03, PM 위임) — API-AX-15·16 검색 문서 적재(실행 전용 서비스 키)·API-AX-17 비슷한 소명 검색(경영기획, 대리 키 읽기 전용 POST) 신설. 새 오류 코드 503 VECTOR_SEARCH_UNAVAILABLE(pgvector 없음, AX는 키워드 검색으로 대체). 승인된 버전의 최신 제출 원문만 적재(D-21 현행 구현, PR 829).
 servers:
 - url: /api/v1
 paths:
@@ -1050,12 +1053,14 @@ paths:
       summary: XLSX 업로드·파싱·새 버전 적재
       description: '조직 담당자는 활성 담당 조직의 원장만, 경영기획은 모든 원장에 접근한다(첨부1·2·3 공통, D-20).
 
-        첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT(error.details[0].reason=CYCLE_CLOSED)다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
+        첨부1 원장의 첫 파일은 회차 없이 올려 승인하고 고정 계획 기준선으로 둔다. 기준선 승인 전 월별 회신과 승인 후 회차 없는 업로드는 400 INVALID_REQUEST다. 월별 회신은 같은 원장·계획 연도의 열린 회차 제출 대상을 지정한다. 대상이 없거나 원장·연도가 다르면 400 INVALID_REQUEST다. 마감 회차는 409 CONFLICT(error.details[0].reason=CYCLE_CLOSED), 미개시 회차는 409 CONFLICT(error.details[0].reason=CYCLE_NOT_OPENED)다. 마감일이 지난 열린 회차에는 지연 제출할 수 있다. 첨부2·3은 기준선 없이 제출 대상 지정 시 원장·연도·열린 회차를 확인한다(CELL-138).
 
         상태 변화: 확장자·손상 검사와 파일 해석 후 원본을 보관하고 적재한다. 기본 BE 설정에서 파일과 전체 multipart 요청의 한도는 각각 20 MiB다. file_assets/S3 원본, document_versions 새 행, parse_runs 생성. 첨부1은 직전 업로드(반려 포함)와 같은 원장의 직전 달 마감 회차 최종 유효 승인 사건을 분리 저장한다. 해당 승인 사건이 없으면 비교 기준은 null이며 업로드 이후 불변이다. 기존 검토 대기본(소명 전 포함)은 대체됨으로 검토 대상 제외·이력 보존(원장 행을 잠근 트랜잭션에서 처리). audit_events 추가. 정규화 결과를 version_sheets/data_rows/cell_values에
         적재, 오류 의심은 parse_issues. 첨부1은 검토 대기 버전으로 등록한다. 회차 없는 연초 기준선은 곧바로 검토 큐에 들어간다. 월별 파일은 갭 비교가 생기기 전까지 갭 계산 전이며, 비교 후 기준 초과 갭 0건은 검토 큐, 1건 이상은 소명 전이다. 첨부2·3은 적재·인식까지이며 업무 사건을 만들지 않음.
 
-        워크플로 가드레일(12/3 PM, 첨부1 월별 회신만): ① 답안지 머리글의 실적 마지막 월과 지정한 해당월이 모두 회차 월(연·월)과 같아야 하며 다르거나 머리글을 읽지 못하면 원본 저장 전에 422 UPLOAD_BLOCKED(BOUNDARY_MISMATCH·BOUNDARY_UNKNOWN, D-18) ② 현재 반영 승인본의 확정 계획(모든 달)·마감 실적(회차 월보다 앞선 달, 전년 실적 포함)이 다르거나 추정으로 바뀌면 422 UPLOAD_BLOCKED(CONFIRMED_VALUE_CHANGED, D-15) ③ 같은 제출 대상에 승인된 버전이 있으면 승인 철회 전까지 409 CONFLICT ④ 같은 계획 연도에 앞선 달 회차가 열려 있으면 409 CONFLICT(D-14).
+        원장 연도(12/3, 첨부1 모든 업로드·기준선 포함): 고른 원장 연도의 계획 블록이 파일에 있어야 한다. 올해 파일은 내년 계획 블록도 담아 올해·내년 원장에 들어갈 수 있고(F9 기준선), 그 밖의 해 원장은 원본 저장 전에 422 UPLOAD_BLOCKED(BOUNDARY_MISMATCH, 블록 머리글을 못 읽으면 BOUNDARY_UNKNOWN)다.
+
+        워크플로 가드레일(12/3 PM, 첨부1 월별 회신만): ① 답안지 머리글의 실적 마지막 월과 지정한 해당월이 모두 회차 월(연·월)과 같아야 하며 다르거나 머리글을 읽지 못하면 원본 저장 전에 422 UPLOAD_BLOCKED(BOUNDARY_MISMATCH·BOUNDARY_UNKNOWN, D-18) ② 현재 반영 승인본의 확정 계획(모든 달)·마감 실적(회차 월보다 앞선 달, 전년 실적 포함)이 다르거나 추정으로 바뀌면 422 UPLOAD_BLOCKED(CONFIRMED_VALUE_CHANGED, D-15) ③ 같은 제출 대상에 승인된 버전이 있으면 승인 철회 전까지 409 CONFLICT ④ 같은 계획 연도의 앞선 달 회차에서 이 원장의 제출이 승인되지 않았으면 409 CONFLICT("앞선 YYYY-MM 회차에서 이 조직 제출이 아직 승인되지 않았습니다. 그 달을 먼저 승인해 주세요.", D-14). 지난 달을 철회한 조직만 보류되고 다른 조직은 올릴 수 있다(PR 727).
 
         미결: 동시 처리는 원장 단위 잠금. 중복 파일 TBD(D-24)·승인 순서 TBD(D-12), 크기·실패 처리 TBD(D-24), 제출 대상이 0건이거나 복수일 때의 처리 TBD(D-14),
         .xlsb 변환 TBD(Q-I1).'
@@ -1169,7 +1174,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT(마감 회차의 error.details[0].reason=CYCLE_CLOSED, 승인된 제출 대상 재업로드, 앞선 달 회차가 열림) 또는 DECISION_REQUIRED
+          description: CONFLICT(마감 회차 error.details[0].reason=CYCLE_CLOSED, 미개시 회차 reason=CYCLE_NOT_OPENED, 승인된 제출 대상 재업로드, 앞선 달에서 이 조직 제출이 미승인) 또는 DECISION_REQUIRED
           content:
             application/json:
               schema:
@@ -3499,7 +3504,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT (소명 전과 갭 계산 전을 포함해 검토 큐 밖, 같은 계획 연도에 앞선 달 회차가 열림(12/3)); DECISION_REQUIRED
+          description: CONFLICT (소명 전과 갭 계산 전을 포함해 검토 큐 밖, 앞선 달에서 이 조직 제출이 미승인(12/3), 마감·미개시 회차(CYCLE_CLOSED·CYCLE_NOT_OPENED)); DECISION_REQUIRED
           content:
             application/json:
               schema:
@@ -4012,6 +4017,8 @@ paths:
 
         상태 변화: organization_members.receive_ping을 row_version 검사 후 수정, gap_policies.gap_policy_ping_rules는 새 정책 개정으로
         보존; audit_events 추가. 저장한 리마인드 설정은 별도 SQL 없이 1시간 안에 열린 회차에 적용된다. 동시에 열린 회차는 같은 일수를 사용한다. 금액·비율 갭 기준은 회차별로 고정되며 기준 변경은 다음 회차부터 적용된다(CELL-204).
+
+        활성 담당자가 있는 조직 중 저장 후 Ping을 받는 활성 담당자가 0명인 조직이 있으면 400 INVALID_REQUEST로 거부한다. 활성 담당자가 없는 조직은 검사하지 않는다(12/4 PM 허락, QA #11).
 
         열린 회차의 소명 전 버전에서 Ping 후 N일 경과(remind_after_days)와 회차 마감 N일 전(remind_before_due_days)을 각각 판단한다. 연말 마감은 12월 회차 마감이다. 같은 수신자에게 같은 종류·일수로 한 번만 발송을 요청한다. 종류별로 이미 도래한 시점이 여럿이면 가장 최근 시점 하나만 선택한다(CELL-206). 실제 월별 마감 일정과 영업일 계산 여부는 TBD(Q-C2)다.'
       tags:
@@ -5557,7 +5564,7 @@ paths:
 
         상태 변화: 조회 전용. 업무 상태 변경 없음.
 
-        조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 준비하고 처음에는 2026-09만 연다(CELL-137). 재실행은 기존 회차 상태를 보존한다. 회차 생성은 TBD(D-14)다. 마감·재개는 API-SY-05·06(PingPong 계약 B)으로 한다. 마감된 회차에는 쓸 수 없고(409 CYCLE_CLOSED) 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).'
+        조직 담당자에게는 허용 대상 회차만 반환한다. 회차 조회는 읽기 전용이다. 캠퍼스 최초 등록 SQL은 2026-01~12 회차를 모두 미개시(NOT_OPENED)로 준비한다(CELL-137, 12/3 PR 727). 재실행은 기존 회차 상태를 보존한다. 1월은 그해 첨부1 원장 전부의 계획 기준선이 승인되면(API-RV-02), 다음 달은 앞 달을 마감하면(API-SY-05) 자동으로 열린다. 그 밖의 회차 생성은 TBD(D-14)다. 마감·재개는 API-SY-05·06(PingPong 계약 B)으로 한다. 마감된 회차(409 CYCLE_CLOSED)와 미개시 회차(409 CYCLE_NOT_OPENED)에는 쓸 수 없고 마감일이 지난 열린 회차에는 지연 제출할 수 있다(CELL-138).'
       tags:
       - SY
       x-api-id: API-SY-01
@@ -6454,9 +6461,9 @@ paths:
           "마감된 회차입니다", error.details[0].reason=CYCLE_CLOSED. 읽기(조회·집계·내보내기)는 그대로다.
           리마인드는 마감 회차를 건너뛴다. 현재 승인 철회(API-RV-04)가 수락되면 예외로 같은 트랜잭션에서 회차를 재개한다(12/2 PM, PR #667). Agent 집계 확정(AGGREGATE_DECISION, CONFIRM) 제안 확정도 같은 마감을 실행한다.
 
-          12/3 PM 가드레일: 승인되지 않은 제출 대상이 있거나 같은 계획 연도에 앞선 달 회차가 열려 있으면 409다.
-          마감하면 같은 트랜잭션에서 다음 달 회차(OPEN, 최신 갭 기준, 다음 달 10일 18:00 KST 마감)와 그해 첨부1 원장 제출 대상을 만들고
-          감사 기록 CYCLE_OPENED를 남긴다. 12월이거나 다음 달 회차가 이미 있으면(철회로 다시 연 달을 재마감) 만들지 않는다.
+          12/3 PM 가드레일: 미개시 회차이거나, 승인되지 않은 제출 대상이 있거나, 같은 계획 연도에 앞선 달 회차가 열려 있으면 409다.
+          마감하면 같은 트랜잭션에서 다음 달 회차가 미개시면 OPEN으로 바꾸고 없으면 만든다(최신 갭 기준, 다음 달 10일 18:00 KST 마감).
+          그해 첨부1 원장 제출 대상을 만들고 감사 기록 CYCLE_OPENED를 남긴다. 12월이거나 다음 달이 이미 열렸거나 마감됐으면(철회로 다시 연 달을 재마감) 건드리지 않는다(PR 727).
 
           상태 변화: collection_cycle_status=CLOSED, collection_cycle_closed_at·closed_by_app_user_id 기록, row_version +1,
           감사 기록 CYCLE_CLOSED(target COLLECTION_CYCLE, 상세에 사유).
@@ -6519,7 +6526,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: CONFLICT. 이미 마감됨("이미 마감된 회차입니다."), row_version 불일치, 승인되지 않은 제출 대상("확정을 막는 제출 대상이 있습니다…"), 앞선 달 회차가 열림("앞선 YYYY-MM 회차가 아직 마감되지 않았습니다…")
+          description: CONFLICT. 이미 마감됨("이미 마감된 회차입니다."), row_version 불일치, 승인되지 않은 제출 대상("확정을 막는 제출 대상이 있습니다…"), 앞선 달 회차가 열림("앞선 YYYY-MM 회차가 아직 마감되지 않았습니다…"), 미개시 회차("아직 열리지 않은 회차입니다.")
           content:
             application/json:
               schema:
@@ -6530,7 +6537,7 @@ paths:
       summary: 회차 재개
       description: >-
           경영기획이 마감된 회차를 다시 연다(PingPong 계약 B). 다시 쓸 수 있게 된다.
-          12/3: 같은 계획 연도 뒤 달에 마감 회차가 있으면 409다. 수동 재개는 가장 최근 마감 회차만 하고, 지난 달은 승인 철회(API-RV-04)로 연다.
+          12/3: 마감 회차가 아니면(열림·미개시) 409, 같은 계획 연도 뒤 달에 마감 회차가 있으면 409다. 수동 재개는 가장 최근 마감 회차만 하고(PM 확정), 지난 달은 승인 철회(API-RV-04)로 연다.
 
           상태 변화: collection_cycle_status=OPEN, 마감 시각·마감자를 비움, row_version +1, 감사 기록 CYCLE_REOPENED(상세에 사유).
       tags:
@@ -6592,6 +6599,75 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
           description: CONFLICT. 열린 회차("마감된 회차만 다시 열 수 있습니다."), row_version 불일치, 뒤 달에 마감 회차가 있음("가장 최근에 마감한 회차만 다시 열 수 있습니다…")
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /planning-years:
+    post:
+      operationId: apiSy07
+      summary: 계획연도 개설
+      description: >-
+          경영기획이 계획연도를 연다(12/3 Infra 제안, PM 위임 결정). 새 연도마다 DB를 직접 고치던 일을 업무 기능으로 옮긴다.
+          활성 TEAM 조직마다 첨부1(FULL_REVIEW) 원장(이름 "<조직명> 첨부1 <연도>"), 1~12월 미개시(NOT_OPENED) 회차
+          (최신 갭 기준, 회차 월의 다음 달 10일 18:00 KST 마감), 마감되지 않은 회차 × 그해 첨부1 원장 제출 대상을 만든다.
+          이미 있는 원장·회차·제출 대상은 그대로 두고 빠진 것만 채운다(등록 SQL로 넣은 연도 포함). 마감된 달에는 새 제출 대상을 넣지 않는다.
+          같은 연도의 동시 개설은 차례로 처리한다. 개설 뒤에는 회차 규칙(그해 원장의 계획 기준선 전체 승인 → 1월 오픈 → 마감 → 다음 달)을 따른다.
+          지난 해 이력 등록과 파일 안 연도별 데이터를 연도별 원장에 나눠 붙이는 방식은 TBD(D-14)다.
+
+          상태 변화: ledgers·collection_cycles·cycle_targets 행 추가, 감사 기록 PLANNING_YEAR_OPENED(target PLANNING_YEAR, 상세에 만든 개수).
+      tags:
+      - SY
+      x-api-id: API-SY-07
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: 12/3 PM(위임) 결정, Infra 제안
+      x-fn-ids:
+      - FN-VE-01
+      - FN-SY-04
+      x-fr-ids:
+      - FR-M2-02
+      x-ui-ids:
+      - UI-09
+      x-authentication: 서버 세션 인증 필수(CELL-133). 경영기획만. 서비스 키(X-Service-Key)는 403
+      x-erd-tables:
+      - ledgers
+      - collection_cycles
+      - cycle_targets
+      - audit_events
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanningYearOpenRequest'
+      responses:
+        '200':
+          description: 개설됨. 이번 요청으로 새로 만든 개수
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanningYearEnvelope'
+        '400':
+          description: INVALID_REQUEST. planning_year 누락 또는 2000~2100 밖
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 경영기획이 아니거나 서비스 키
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: CONFLICT. 새로 만들 것이 없음("이미 개설된 계획연도입니다."), 갭 기준 없음, 첨부1 양식 없음
           content:
             application/json:
               schema:
@@ -7376,6 +7452,198 @@ paths:
         schema:
           type: string
           pattern: ^[0-9]+$
+  /search-documents/pending:
+    get:
+      operationId: apiAx15
+      summary: 적재할 소명 검색 문서(실행 전용 서비스 키)
+      description: >-
+          AX 색인 작업이 임베딩할 소명 개정을 가져간다. 대상은 승인(APPROVED)된 버전의 최신 제출 원문(ORIGINAL) 개정이며,
+          그 버전의 마지막 APPROVE 검토 사건과 본문 SHA-256을 함께 준다. 같은 임베딩 버전·같은 승인 사건으로 READY인 문서가 이미 있으면 주지 않는다.
+          정리본(PLANNING)·반려 사유(REJECTION)·산출근거(BASIS)는 아직 적재하지 않는다(D-21 현행 구현, 12/4).
+
+          상태 변화: 조회 전용.
+      tags:
+      - AX
+      x-api-id: API-AX-15
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: 12/4 구현(PM 위임 문서 반영). WBS 4.6.1, D-21 현행 구현
+      x-requirement-ids:
+      - FR-M6-03
+      x-authentication: 실행 전용 서비스 키(CELLSURE_AGENT_RUN_SERVICES)만, X-On-Behalf-Of 없이. 사람 세션·다른 서비스 키는 403
+      x-erd-tables:
+      - search_documents
+      - reason_revisions
+      - review_events
+      parameters:
+      - name: embedding_version
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description: 임베딩 모델과 차원(예 text-embedding-3-large@1536). 바뀌면 전부 다시 내준다
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 200
+        description: 가져갈 최대 건수
+      responses:
+        '200':
+          description: 적재할 소명 개정. 없으면 빈 배열
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingSearchDocumentListEnvelope'
+        '400':
+          description: INVALID_REQUEST. embedding_version 누락·100자 초과, limit 범위 밖
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED. 서비스 키가 틀림
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 실행 전용 키가 아니거나 X-On-Behalf-Of를 보냄
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /search-documents:
+    put:
+      operationId: apiAx16
+      summary: 소명 검색 문서 임베딩 저장(실행 전용 서비스 키)
+      description: >-
+          색인 작업이 만든 임베딩을 1~200건 저장한다. 한 건이라도 맞지 않으면 모두 저장하지 않는다(트랜잭션).
+          search_documents(ORIGINAL, READY, 키 ORIGINAL:{reason_revision_id}:{embedding_version})와 search_document_vectors를 upsert한다.
+          그사이 본문이 바뀌었거나(content_sha256 불일치) 더 이상 적재 대상이 아니면 409다. AX는 하나씩 다시 저장해 그 건만 건너뛴다.
+
+          상태 변화: search_documents·search_document_vectors upsert.
+      tags:
+      - AX
+      x-api-id: API-AX-16
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: 12/4 구현(PM 위임 문서 반영). WBS 4.6.1
+      x-requirement-ids:
+      - FR-M6-03
+      x-authentication: 실행 전용 서비스 키(CELLSURE_AGENT_RUN_SERVICES)만, X-On-Behalf-Of 없이. 사람 세션·다른 서비스 키는 403
+      x-erd-tables:
+      - search_documents
+      - search_document_vectors
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDocumentSaveRequest'
+      responses:
+        '200':
+          description: 저장한 건수
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchDocumentSaveEnvelope'
+        '400':
+          description: INVALID_REQUEST. 0건·200건 초과, reason_revision_id·embedding_version 누락, 임베딩이 1,536차원이 아니거나 유한한 숫자가 아님
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED. 서비스 키가 틀림
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 실행 전용 키가 아니거나 X-On-Behalf-Of를 보냄
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: CONFLICT. 임베딩한 뒤 본문이 바뀜 또는 더 이상 적재 대상이 아닌 개정(승인 철회·새 개정)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /search-documents/search:
+    post:
+      operationId: apiAx17
+      summary: 비슷한 소명 검색
+      description: >-
+          질문 임베딩(호출 쪽이 같은 embedding_version으로 만든 1,536차원)과 코사인 거리가 가까운 승인 소명을 1~20건(기본 5) 준다.
+          벡터를 쿼리 문자열에 실을 수 없어 POST지만 읽기 전용이다(서비스 대리 POST 예외, CELL-198).
+          READY·ORIGINAL·같은 임베딩 버전·버전 상태 APPROVED이고 더 새 제출 원문 개정이 없는 문서만 대상이다(승인 철회·새 개정은 검색할 때 제외).
+          period_from·period_to(회차 수집월 YYYY-MM)와 organization_id로 거른다. reason은 API-GP-06과 같은 ReasonView다.
+          DB에 pgvector 확장이 없으면 503 VECTOR_SEARCH_UNAVAILABLE이며, AX는 키워드 검색으로 대신한다.
+
+          상태 변화: 조회 전용.
+      tags:
+      - AX
+      x-api-id: API-AX-17
+      x-mvp-stage: 고도화
+      x-owner: BE
+      x-decision-status: 12/4 구현(PM 위임 문서 반영). WBS 4.6.1
+      x-requirement-ids:
+      - FR-M6-03
+      x-ui-ids:
+      - UI-16
+      x-authentication: 경영기획만. 사람 로그인 세션 또는 서비스 대리 인증(X-Service-Key + X-On-Behalf-Of, CELL-198). 그 밖은 403
+      x-erd-tables:
+      - search_documents
+      - search_document_vectors
+      - gap_reasons
+      - reason_revisions
+      - collection_cycles
+      - organizations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimilarReasonRequest'
+      responses:
+        '200':
+          description: 비슷한 소명(가까운 순). 없으면 빈 배열
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarReasonListEnvelope'
+        '400':
+          description: INVALID_REQUEST. 임베딩 차원·값, embedding_version, limit 범위 밖
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN. 경영기획이 아님
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: VECTOR_SEARCH_UNAVAILABLE. DB에 pgvector 확장이 없음. 키워드 검색으로 대신한다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 components:
   schemas:
     Organization:
@@ -8405,9 +8673,10 @@ components:
         collection_cycle_status:
           type: string
           enum:
+          - NOT_OPENED
           - OPEN
           - CLOSED
-          description: OPEN 또는 CLOSED(V4 CHECK). CLOSED면 쓰기가 막힌다(API-SY-05, PingPong 계약 B)
+          description: NOT_OPENED(아직 열지 않은 달)·OPEN·CLOSED(V7 CHECK, 12/3). CLOSED면 쓰기가 막힌다(API-SY-05, PingPong 계약 B). NOT_OPENED면 쓰기·마감·재개가 막힌다(reason CYCLE_NOT_OPENED)
           x-erd: collection_cycles.collection_cycle_status
         collection_cycle_closed_at:
           type:
@@ -9163,7 +9432,7 @@ components:
           description: >-
             UPLOAD_BLOCKED의 위치별 오류 또는 REASON_INCOMPLETE의 누락 갭.
             REASON_INCOMPLETE는 누락 갭마다 문자열 ID를 담은 {gap_cell_id} 객체 한 건을 반환한다.
-            마감된 회차의 쓰기를 막은 CONFLICT는 {reason: CYCLE_CLOSED} 한 건을 담는다(PingPong 계약 B). 다른 CONFLICT에는 없다.
+            마감된 회차의 쓰기를 막은 CONFLICT는 {reason: CYCLE_CLOSED}, 미개시 회차의 쓰기를 막은 CONFLICT는 {reason: CYCLE_NOT_OPENED} 한 건을 담는다(PingPong 계약 B, 12/3). 다른 CONFLICT에는 없다.
           minItems: 1
       additionalProperties: false
       required:
@@ -9209,11 +9478,13 @@ components:
               details: false
     CycleClosedDetail:
       type: object
-      description: 마감된 회차라 쓰기를 막은 이유(PingPong 계약 B). message는 "마감된 회차입니다"
+      description: 회차 상태 때문에 쓰기를 막은 이유(PingPong 계약 B). CYCLE_CLOSED면 message "마감된 회차입니다", CYCLE_NOT_OPENED(12/3)면 "아직 열리지 않은 회차입니다"
       properties:
         reason:
           type: string
-          const: CYCLE_CLOSED
+          enum:
+          - CYCLE_CLOSED
+          - CYCLE_NOT_OPENED
       additionalProperties: false
       required:
       - reason
@@ -9381,7 +9652,7 @@ components:
           x-erd: document_versions.document_version_upload_comment
         document_version_actual_through_month:
           type: integer
-          description: 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 월별 회신은 회차 월과 같아야 하며 다르면 422 UPLOAD_BLOCKED(D-18, 12/3)
+          description: 첨부1 제출 지정 경계 월; 생략 시 머리글에서 읽음. 12/4부터 화면은 보내지 않는다(FR-M1-07, QA #14). 받으면 월별 회신은 회차 월과 같아야 하며 다르면 422 UPLOAD_BLOCKED(D-18, 12/3)
           x-erd: document_versions.document_version_actual_through_month
         cycle_target_id:
           type: string
@@ -10792,6 +11063,66 @@ components:
       required:
       - collection_cycle_row_version
       - reason
+    PlanningYearOpenRequest:
+      type: object
+      description: API-SY-07 계획연도 개설 요청
+      properties:
+        planning_year:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+          description: 열 경영계획 연도
+          x-erd: ledgers.ledger_planning_year, collection_cycles.collection_cycle_planning_year
+      additionalProperties: false
+      required:
+      - planning_year
+    PlanningYearResult:
+      type: object
+      description: API-SY-07 결과. 이번 요청으로 새로 만든 개수(이미 있던 것은 세지 않는다)
+      properties:
+        planning_year:
+          type: integer
+          description: 연 경영계획 연도
+          x-erd: 파생·전송 전용(저장 컬럼 없음)
+        ledgers_created:
+          type: integer
+          minimum: 0
+          description: 새로 만든 첨부1 원장 수
+          x-erd: 파생·전송 전용(저장 컬럼 없음)
+        cycles_created:
+          type: integer
+          minimum: 0
+          maximum: 12
+          description: 새로 만든 미개시 회차 수
+          x-erd: 파생·전송 전용(저장 컬럼 없음)
+        cycle_targets_created:
+          type: integer
+          minimum: 0
+          description: 새로 만든 제출 대상 수
+          x-erd: 파생·전송 전용(저장 컬럼 없음)
+      additionalProperties: false
+      required:
+      - planning_year
+      - ledgers_created
+      - cycles_created
+      - cycle_targets_created
+    PlanningYearEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/PlanningYearResult'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+      additionalProperties: false
     CycleEnvelope:
       type: object
       properties:
@@ -13375,6 +13706,217 @@ components:
       - data
       - error
       - meta
+    PendingSearchDocument:
+      type: object
+      description: 적재할 소명 개정(API-AX-15)
+      properties:
+        reason_revision_id:
+          type: integer
+          format: int64
+        gap_reason_id:
+          type: integer
+          format: int64
+        approval_review_event_id:
+          type: integer
+          format: int64
+          description: 그 버전의 마지막 APPROVE 검토 사건
+        content:
+          type: string
+          description: 최신 제출 원문 본문
+        content_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+      - reason_revision_id
+      - gap_reason_id
+      - approval_review_event_id
+      - content
+      - content_sha256
+      additionalProperties: false
+      x-erd-tables:
+      - reason_revisions
+      - review_events
+    PendingSearchDocumentListEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingSearchDocument'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+      additionalProperties: false
+    SearchDocumentWrite:
+      type: object
+      description: 임베딩 한 건(API-AX-16)
+      properties:
+        reason_revision_id:
+          type: integer
+          format: int64
+        embedding_version:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 모델과 차원(예 text-embedding-3-large@1536)
+        content_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: 임베딩한 본문의 해시. 지금 본문과 다르면 409
+        embedding:
+          type: array
+          items:
+            type: number
+            format: float
+          minItems: 1536
+          maxItems: 1536
+      required:
+      - reason_revision_id
+      - embedding_version
+      - content_sha256
+      - embedding
+      additionalProperties: false
+    SearchDocumentSaveRequest:
+      type: object
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchDocumentWrite'
+          minItems: 1
+          maxItems: 200
+      required:
+      - documents
+      additionalProperties: false
+    SearchDocumentSaveEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          properties:
+            saved:
+              type: integer
+          required:
+          - saved
+          additionalProperties: false
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+      additionalProperties: false
+    SimilarReasonRequest:
+      type: object
+      description: 유사 소명 검색(API-AX-17)
+      properties:
+        embedding:
+          type: array
+          items:
+            type: number
+            format: float
+          minItems: 1536
+          maxItems: 1536
+          description: 질문 임베딩. embedding_version과 같은 모델·차원
+        embedding_version:
+          type: string
+          minLength: 1
+          maxLength: 100
+        period_from:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]{4}-[0-9]{2}$
+          description: 회차 수집월 시작(포함)
+        period_to:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]{4}-[0-9]{2}$
+          description: 회차 수집월 끝(포함)
+        organization_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        limit:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 20
+          default: 5
+      required:
+      - embedding
+      - embedding_version
+      additionalProperties: false
+    SimilarReason:
+      type: object
+      properties:
+        score:
+          type: number
+          description: 코사인 유사도(1에 가까울수록 비슷)
+        search_document_id:
+          type: integer
+          format: int64
+        collection_cycle_id:
+          type: integer
+          format: int64
+        collection_month:
+          type: string
+          pattern: ^[0-9]{4}-[0-9]{2}$
+        organization_id:
+          type: integer
+          format: int64
+        organization_name:
+          type: string
+        reason:
+          $ref: '#/components/schemas/ReasonView'
+      required:
+      - score
+      - search_document_id
+      - collection_cycle_id
+      - collection_month
+      - organization_id
+      - organization_name
+      - reason
+      additionalProperties: false
+      x-erd-tables:
+      - search_documents
+      - collection_cycles
+      - organizations
+    SimilarReasonListEnvelope:
+      type: object
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SimilarReason'
+        error:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+      required:
+      - success
+      - data
+      - error
+      - meta
+      additionalProperties: false
 
   responses:
     INVALID_REQUEST:

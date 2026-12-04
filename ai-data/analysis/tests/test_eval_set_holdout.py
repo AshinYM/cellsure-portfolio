@@ -1,8 +1,9 @@
 """P1 확인용(홀드아웃) 합성 소명 20건과 정답표 시험 (담당 A).
 
-`mock_data/p1_eval_holdout/`은 `p1_eval/`과 같은 시나리오 구성·같은 채점 정의를 쓰는 확인용 세트다.
+`mock_data/p1_eval_holdout/`(11/26 소진)과 `p1_eval_holdout_v2/`는 `p1_eval/`과 같은 시나리오 구성·같은 채점 정의를
+쓰는 확인용 세트다. 두 세트에 같은 시험을 돌린다.
 계약 모델 통과, 소명 금액·셀 갭 일치, 정답표 규칙, 정답 그룹 수치(데이터에서 다시 계산)를 확인하고,
-탐색 세트(`p1_eval`)와 문서·소명 글이 겹치지 않는지도 본다. LLM·네트워크는 쓰지 않는다.
+다른 P1 세트와 문서·소명 글이 겹치지 않는지도 본다. LLM·네트워크는 쓰지 않는다.
 """
 import json
 import re
@@ -16,9 +17,9 @@ from contracts import ClusterScope, ImpactNature, ReasonTag
 from data_adapter import LocalJsonSource
 
 MOCK_DIR = Path(__file__).resolve().parents[1] / "mock_data"
-HOLDOUT_DIR = MOCK_DIR / "p1_eval_holdout"
-EXPLORE_DIR = MOCK_DIR / "p1_eval"
-YEAR_MONTH = "2026-10"
+# (폴더, 달, 문서 ID 접두사)
+HOLDOUT_SETS = [("p1_eval_holdout", "2026-10", "HLD_"), ("p1_eval_holdout_v2", "2026-11", "HL2_")]
+P1_SET_DIRS = ["p1_eval"] + [name for name, _, _ in HOLDOUT_SETS]
 GATE_MAX_ORG_SHARE = Decimal("0.75")      # 한 조직이 75%를 넘으면 공통 이슈로 보지 않는다(p1_eval과 같은 게이트)
 SHARE_QUANT = Decimal("0.0001")
 EXPECTED_FIELDS = {
@@ -28,11 +29,16 @@ EXPECTED_FIELDS = {
 SCENARIO_COUNTS = {
     "공통_통과": 6, "경계_차단": 2, "함정쌍": 4, "근거불충분": 2, "동일조직_다른원인": 4, "단독_국소": 2,
 }
-DOC_ID_PREFIX = "HLD_"
 
 
-def load_json(name):
-    return json.loads((HOLDOUT_DIR / name).read_text(encoding="utf-8"))
+@pytest.fixture(scope="module", params=HOLDOUT_SETS, ids=[name for name, _, _ in HOLDOUT_SETS])
+def holdout(request):
+    name, year_month, prefix = request.param
+    return MOCK_DIR / name, year_month, prefix
+
+
+def load_json(holdout, name):
+    return json.loads((holdout[0] / name).read_text(encoding="utf-8"))
 
 
 def cell_key(doc):
@@ -41,30 +47,30 @@ def cell_key(doc):
 
 
 @pytest.fixture(scope="module")
-def docs():
-    return LocalJsonSource(HOLDOUT_DIR).explanations()
+def docs(holdout):
+    return LocalJsonSource(holdout[0]).explanations()
 
 
 @pytest.fixture(scope="module")
-def cells():
-    return {(r.org_id, r.account_code, r.year_month): r for r in LocalJsonSource(HOLDOUT_DIR).monthly_pnl()}
+def cells(holdout):
+    return {(r.org_id, r.account_code, r.year_month): r for r in LocalJsonSource(holdout[0]).monthly_pnl()}
 
 
 @pytest.fixture(scope="module")
-def expected():
-    return load_json("expected.json")
+def expected(holdout):
+    return load_json(holdout, "expected.json")
 
 
 @pytest.fixture(scope="module")
-def groups():
-    return load_json("expected_groups.json")
+def groups(holdout):
+    return load_json(holdout, "expected_groups.json")
 
 
 # ---------- 입력 데이터 ----------
-def test_소명_20건과_셀_20개가_계약_모델을_통과한다(docs, cells):
+def test_소명_20건과_셀_20개가_계약_모델을_통과한다(holdout, docs, cells):
     assert len(docs) == 20 and len(cells) == 20
     assert len({d.doc_id for d in docs}) == 20
-    assert {d.metadata.year_month for d in docs} == {YEAR_MONTH}
+    assert {d.metadata.year_month for d in docs} == {holdout[1]}
 
 
 def test_소명마다_같은_조직_계정_달의_셀이_있고_금액과_구분이_같다(docs, cells):
@@ -86,15 +92,18 @@ def test_원본_태그에는_쉼표가_없어_벡터_메타데이터로_안전�
     assert all("," not in tag for d in docs for tag in d.metadata.tags)
 
 
-def test_소명_문서_ID는_HLD_접두사로_탐색_세트와_구분된다(docs):
-    assert all(d.doc_id.startswith(DOC_ID_PREFIX) for d in docs)
+def test_소명_문서_ID는_세트별_접두사로_다른_세트와_구분된다(holdout, docs):
+    assert all(d.doc_id.startswith(holdout[2]) for d in docs)
 
 
-# ---------- 탐색 세트와의 독립성 ----------
-def test_탐색_세트와_문서_ID와_소명_글이_겹치지_않는다(docs):
-    explore = LocalJsonSource(EXPLORE_DIR).explanations()
-    assert not {d.doc_id for d in docs} & {d.doc_id for d in explore}
-    assert not {d.text for d in docs} & {d.text for d in explore}
+# ---------- 다른 P1 세트와의 독립성 ----------
+def test_다른_P1_세트와_문서_ID와_소명_글이_겹치지_않는다(holdout, docs):
+    for name in P1_SET_DIRS:
+        if MOCK_DIR / name == holdout[0]:
+            continue
+        other = LocalJsonSource(MOCK_DIR / name).explanations()
+        assert not {d.doc_id for d in docs} & {d.doc_id for d in other}, name
+        assert not {d.text for d in docs} & {d.text for d in other}, name
 
 
 # ---------- 정답표 ----------

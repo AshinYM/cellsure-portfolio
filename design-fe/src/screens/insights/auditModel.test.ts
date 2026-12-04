@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { ExplanationAuditReport } from '../../api/explanationAudits'
-import { demoRows, fromReport, millions, shortLabel } from './auditModel'
+import { auditDifference, demoRows, fromReport, thousands } from './auditModel'
 
 const report = (overrides: Partial<ExplanationAuditReport> = {}): ExplanationAuditReport => ({
   doc_id: 'doc-1', org_id: 'org-a', org_name: '조직A', account_code: '5100', account_name: '수선유지비',
@@ -20,8 +20,8 @@ const report = (overrides: Partial<ExplanationAuditReport> = {}): ExplanationAud
 describe('소명 검증 대기열', () => {
   test('합성 예시는 확인 필요 줄을 미확인 금액이 큰 순으로 두고 정상 일치는 맨 뒤에 둔다', () => {
     expect(demoRows.map(({ org, account }) => `${org} · ${account}`)).toEqual([
-      '마케팅팀 · 광고선전비', '생산1본부 · 수선유지비', '경영지원본부 · 지급수수료',
-      '생산2본부 · 외주가공비', '영업2팀 · 판매촉진비', '영업본부 · 제품매출',
+      '조직E · 광고선전비', '조직B · 수선유지비', '조직D · 지급수수료',
+      '조직C · 외주가공비', '조직E · 판매촉진비', '조직A · 제품매출',
     ])
     expect(demoRows[0].badges).toEqual(['금액 미기재', '반영 예정월 없음'])
     expect(demoRows.filter(({ ok }) => ok)).toHaveLength(1)
@@ -31,15 +31,16 @@ describe('소명 검증 대기열', () => {
     const fee = demoRows.find(({ account }) => account === '지급수수료')
     expect(fee?.coverage).toBe(150)
     expect(fee?.badges).toEqual(['소명 금액 초과'])
-    expect(fee?.questions[0]).toContain('[금액 초과] 소명 합계(−90백만원)가 실제 갭(−60백만원)을 30백만원 초과합니다.')
+    expect(auditDifference(fee!)).toEqual({ label: '초과 소명 금액', value: '30,000' })
+    expect(fee?.questions[0]).toContain('[금액 초과] 소명 합계(−90,000 천원)가 실제 갭(−60,000 천원)을 30,000 천원 초과합니다.')
   })
 
-  test('비용 계정 응답은 천원을 백만원으로 바꾸고 부호를 손익 영향 기준으로 뒤집는다', () => {
+  test('비용 계정 응답은 천원을 유지하고 부호를 손익 영향 기준으로 뒤집는다', () => {
     const row = fromReport(report(), '원문')
-    expect([row.gap, row.explained, row.unexplained]).toEqual([-260, -160, -100])
+    expect([row.gap, row.explained, row.unexplained]).toEqual([-260000, -160000, -100000])
     expect(row.coverage).toBeCloseTo(61.54)
-    expect(row.items.map(({ value }) => value)).toEqual([-110, -50])
-    expect(row.badges).toEqual(['미확인 금액 있음', '반영 예정월 없음'])
+    expect(row.excerpts).toEqual(['감속기 긴급 교체(1.1억원)', '보수 자재비(5천만원)'])
+    expect(row.badges).toEqual(['금액 일부 미소명', '반영 예정월 없음'])
     expect(row.questions).toEqual(['[금액 미소명] 실제 갭 2.6억원 중 1.6억원만 소명되었습니다.'])
     expect(row.ok).toBe(false)
   })
@@ -49,7 +50,7 @@ describe('소명 검증 대기열', () => {
       sheet_type: 'REVENUE', detected_defects: [], followup_questions: [],
       reconciliation: { target_gap: 480000, explained_sum: 480000, unexplained_gap: 0, coverage_rate: '1', status: 'MATCHED' },
     }), '원문')
-    expect([row.gap, row.unexplained, row.coverage]).toEqual([480, 0, 100])
+    expect([row.gap, row.unexplained, row.coverage]).toEqual([480000, 0, 100])
     expect(row.ok).toBe(true)
   })
 
@@ -62,15 +63,24 @@ describe('소명 검증 대기열', () => {
     expect(row.coverage).toBeNull()
   })
 
-  test('금액 항목 이름은 원문 구절에서 금액 표기를 빼고 12자로 줄인다', () => {
-    expect(shortLabel('2라인 컨베이어 감속기 긴급 교체(1.1억원)')).toBe('2라인 컨베이어 감속기…')
-    expect(shortLabel('법무 자문 수수료 5천만원')).toBe('법무 자문 수수료')
+  test('비용 계정 범위를 손익 영향 기준으로 정렬하고 부호 충돌을 미기재와 구분한다', () => {
+    const range = fromReport(report({ detected_defects: [], followup_questions: [], reconciliation: {
+      target_gap: 260000, explained_sum: 260000, unexplained_gap: 0, coverage_rate: '1', status: 'MATCHED',
+      is_range_match: true, explained_min_krw_thousand: 240000, explained_max_krw_thousand: 280000,
+    } }), '원문')
+    expect(range.range).toEqual([-280000, -240000])
+    expect(range.ok).toBe(true)
+    const conflict = fromReport(report({ detected_defects: [], reconciliation: {
+      target_gap: 260000, explained_sum: 0, unexplained_gap: 260000, coverage_rate: null,
+      status: 'NO_AMOUNT_MENTIONED', sign_direction_conflict: true,
+    } }), '원문')
+    expect(conflict.badges).toEqual(['방향 불일치'])
   })
 
-  test('백만원 표시는 천 단위 콤마와 소수 한 자리까지 쓴다', () => {
-    expect(millions(-1240)).toBe('−1,240')
-    expect(millions(0.06, false)).toBe('0.1')
-    expect(millions(480)).toBe('+480')
-    expect(millions(30, false)).toBe('30')
+  test('천원 표시는 콤마와 원 단위 정밀도를 유지한다', () => {
+    expect(thousands(-1240)).toBe('−1,240')
+    expect(thousands(-0.065, false)).toBe('−0.065')
+    expect(thousands(480)).toBe('+480')
+    expect(thousands(30, false)).toBe('30')
   })
 })

@@ -1,3 +1,4 @@
+import { Icon, type IconName } from './Icon'
 import type { ReactNode } from 'react'
 import { deltaSentiment, formatAmount, formatDelta, spokenAmount, type DeltaPolarity } from '../domain/format'
 import type { MonthlyAmount, Waterfall } from '../domain/homeOverview'
@@ -15,17 +16,20 @@ type StatProps = {
   note?: ReactNode
   /** brand: 내가 할 일이 있음 · gap: 살펴봐야 함 */
   tone?: 'brand' | 'gap'
+  /** 오른쪽 아래의 선 아이콘(장식, 낭독기에 읽히지 않음) */
+  icon?: IconName
   /** 숫자를 거드는 작은 그림(막대 등) */
   children?: ReactNode
 }
 
-export function Stat({ label, value, unit, note, tone, children }: StatProps) {
+export function Stat({ label, value, unit, note, tone, icon, children }: StatProps) {
   return (
     <div className="stat" role="group" aria-label={label} data-tone={tone}>
       <p className="stat-label">{label}</p>
       <p className="stat-value">{value}{unit && <span>{unit}</span>}</p>
       {children}
       {note && <p className="stat-note">{note}</p>}
+      {icon && <span className="stat-icon"><Icon name={icon} size={36} /></span>}
     </div>
   )
 }

@@ -265,7 +265,7 @@ CREATE TABLE collection_cycles (
     collection_cycle_collection_month date       NOT NULL,
     gap_policy_id                    bigint      NOT NULL,
     collection_cycle_due_at          timestamptz,
-    collection_cycle_status          text        NOT NULL,  -- OPEN 또는 CLOSED
+    collection_cycle_status          text        NOT NULL,  -- NOT_OPENED(미개시)·OPEN·CLOSED (V7)
     collection_cycle_updated_at      timestamptz NOT NULL DEFAULT now(),
     collection_cycle_row_version     integer     NOT NULL DEFAULT 1,
     UNIQUE (collection_cycle_planning_year, collection_cycle_collection_month),

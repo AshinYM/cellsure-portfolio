@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type { ProposalScope } from '../api/agent'
 import { api } from '../api/endpoints'
@@ -11,6 +11,7 @@ import { ProposalDetail } from './agent/ProposalDetail'
 import { ProposalFilters, ProposalList, type StatusFilter } from './agent/ProposalList'
 import { PingPongStatus } from './agent/PingPongStatus'
 import { ReportPanel } from './agent/ReportPanel'
+import { PROPOSALS_CHANGED } from './agent/RunCard'
 import { RunPanel } from './agent/RunPanel'
 
 const VIEWS = [
@@ -47,7 +48,7 @@ function ProposalsView({
         ) : (
           <div className="agent-proposal-selection">
             <ProposalList proposals={items} selectedId={selectedId} onSelect={onSelect} emptyHint={emptyHint} onOpenRun={onOpenRun} />
-            <ProposalDetail proposalId={selectedId} onChanged={proposals.reload} />
+            <ProposalDetail proposalId={selectedId} onChanged={() => { proposals.reload(); window.dispatchEvent(new Event(PROPOSALS_CHANGED)) }} />
           </div>
         )}
       </Async>
@@ -58,6 +59,11 @@ function ProposalsView({
 /** 머리 줄의 확인할 제안 단추. 내 팀의 확인 대기 제안 수를 함께 보인다. */
 function QueueButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const pending = useAsync(() => api.agentProposals('team', 'PENDING'), [])
+  const { reload } = pending
+  useEffect(() => {
+    window.addEventListener(PROPOSALS_CHANGED, reload)
+    return () => window.removeEventListener(PROPOSALS_CHANGED, reload)
+  }, [reload])
   const count = pending.data?.length
   return (
     <button className="btn" type="button" aria-expanded={open} aria-label={count == null ? '확인할 제안' : `확인할 제안 ${count}건`} onClick={onToggle}>
