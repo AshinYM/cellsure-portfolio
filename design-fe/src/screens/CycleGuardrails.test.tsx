@@ -154,12 +154,16 @@ test('제출 현황은 열린 회차가 둘이면 회차를 골라 볼 수 있�
   expect(screen.getByTestId('location').textContent).toBe('/submissions?cycle=cycle-2026-12')
 })
 
-test('회차 마감 버튼은 상단 받은 알림 옆에 있고 비활성 안내 문구는 없다', async () => {
+test('회차 마감·계획연도 개설은 상단이 아니라 표 아래 오른쪽 회차 관리 영역에 강조 색으로 있다', async () => {
   renderApp('/submissions')
   await screen.findByRole('rowheader', { name: 'ORG-D' })
 
   const toolbar = document.querySelector('.page-toolbar .actions') as HTMLElement
-  const buttons = within(toolbar).getAllByRole('button').map((button) => button.textContent?.replace(/\d+$/, '').trim())
-  expect(buttons.slice(0, 2)).toEqual(['받은 알림', '회차 마감'])
+  const top = within(toolbar).getAllByRole('button').map((button) => button.textContent ?? '')
+  expect(top.some((text) => text.includes('회차 마감') || text.includes('계획연도 개설'))).toBe(false)
+  const admin = screen.getByRole('group', { name: '회차 관리' })
+  expect(within(admin).getAllByRole('button').map((button) => button.textContent)).toEqual(['계획연도 개설', '회차 마감'])
+  expect(within(admin).getByRole('button', { name: '회차 마감' }).className).toContain('primary')
+  expect(within(admin).getByRole('button', { name: '계획연도 개설' }).className).toContain('tonal')
   expect(screen.queryByText(/모든 제출 대상이 승인되고/)).toBeNull()
 })
