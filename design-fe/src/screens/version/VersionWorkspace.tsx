@@ -71,7 +71,7 @@ function backOf(state: unknown): { to: string; label: string } | null {
 
 /** 이름표가 붙은 머리 값 하나. ‘ · ’로만 늘어놓으면 어디까지가 어떤 값인지 읽기 어렵다(QA #20). */
 function HeadItem({ name, children }: { name: string; children: ReactNode }) {
-  return <span className="head-item"><span className="head-item-name">{name}</span> {children}</span>
+  return <span className="head-item"><span className="head-item-name">{name}</span> <span className="head-item-value">{children}</span></span>
 }
 
 function HeadContext({ data }: { data: VersionData }) {
@@ -80,15 +80,15 @@ function HeadContext({ data }: { data: VersionData }) {
   const file = lineage.files.find((f) => f.file_asset_id === version.file_asset_id)
   return (
     <span className="head-context" role="group" aria-label="버전 정보">
+      <Status status={version.document_version_workflow_status} />
       <span className="head-line">
-        <Status status={version.document_version_workflow_status} />
         <HeadItem name="파일">{file?.file_asset_original_name ?? '—'}</HeadItem>
         <HeadItem name="올린 사람">{userName(version.app_user_id)}</HeadItem>
         <HeadItem name="올린 시각">{formatDateTime(version.document_version_created_at)}</HeadItem>
       </span>
       {gapView && <span className="head-line">
-        <HeadItem name="비교 기준"><b>{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))}</b> <span className="muted">(업로드 때 고정)</span></HeadItem>
-        <HeadItem name="현재 반영"><b>{versionLabel(versionOfEvent(lineage, lineage.ledger.current_review_event_id))}</b></HeadItem>
+        <HeadItem name="비교 기준">{versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))} <span className="muted">(업로드 때 고정)</span></HeadItem>
+        <HeadItem name="현재 반영">{versionLabel(versionOfEvent(lineage, lineage.ledger.current_review_event_id))}</HeadItem>
       </span>}
     </span>
   )
