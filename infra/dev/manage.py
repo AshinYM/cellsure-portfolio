@@ -37,9 +37,8 @@ def command(project='cellsure-dev'):
     return ['docker', 'compose', '--env-file', str(ENV), '-f', str(HERE / 'compose.yaml'), '-p', project]
 
 
-def run(args, *, project='cellsure-dev', input=None, stdout=None, capture=False, env=None):
-    return subprocess.run(command(project) + args, input=input, stdout=stdout,
-                          capture_output=capture, check=True, env=env).stdout
+def run(args, *, project='cellsure-dev', **popen_options):
+    return subprocess.run(command(project) + args, check=True, **popen_options).stdout
 
 
 def sql(statement, *, project, database=None):
@@ -50,7 +49,7 @@ def sql(statement, *, project, database=None):
     args = ['exec', '-T', 'db', 'sh', '-eu', '-c', shell, 'db-client']
     if database:
         args.append(database)
-    return run(args, project=project, input=statement.encode(), capture=True).decode().strip()
+    return run(args, project=project, input=statement.encode(), capture_output=True).decode().strip()
 
 
 def dump(project, target):
@@ -103,34 +102,49 @@ def verify():
         run(['down', '--volumes', '--timeout', '30'], project=project, env=env)
 
 
+def config(args):
+    run(['config', '--quiet'])
+    print('Compose configuration valid (values not printed).')
+
+
+def up(args):
+    run(['up', '-d', '--wait', '--wait-timeout', '120'])
+
+
+def down(args):
+    run(['down', '--timeout', '30'])  # Keep development data volume.
+
+
+def status(args):
+    run(['ps'])
+
+
+def backup(args):
+    dump('cellsure-dev', args.output)
+    print('Local backup created with owner-only permissions.')
+
+
+def verify_and_report(args):
+    result = verify()
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(result, indent=2) + '\n')
+    print(json.dumps(result, indent=2))
+
+
+ACTIONS = {'init': lambda args: init(), 'config': config, 'up': up, 'down': down,
+           'status': status, 'verify': verify_and_report, 'backup': backup}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['init', 'config', 'up', 'down', 'status', 'verify', 'backup'])
+    parser.add_argument('action', choices=list(ACTIONS))
     parser.add_argument('--report', type=Path)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    if args.action == 'init':
-        init()
-    elif args.action == 'config':
-        run(['config', '--quiet'])
-        print('Compose configuration valid (values not printed).')
-    elif args.action == 'up':
-        run(['up', '-d', '--wait', '--wait-timeout', '120'])
-    elif args.action == 'down':
-        run(['down', '--timeout', '30'])  # Keep development data volume.
-    elif args.action == 'status':
-        run(['ps'])
-    elif args.action == 'backup':
-        if not args.output or args.output.suffix != '.dump':
-            parser.error('backup requires --output /local/path/name.dump')
-        dump('cellsure-dev', args.output)
-        print('Local backup created with owner-only permissions.')
-    else:
-        result = verify()
-        if args.report:
-            args.report.parent.mkdir(parents=True, exist_ok=True)
-            args.report.write_text(json.dumps(result, indent=2) + '\n')
-        print(json.dumps(result, indent=2))
+    if args.action == 'backup' and (not args.output or args.output.suffix != '.dump'):
+        parser.error('backup requires --output /local/path/name.dump')
+    ACTIONS[args.action](args)
 
 
 if __name__ == '__main__':

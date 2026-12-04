@@ -10,7 +10,7 @@
 -- S3 원본 객체는 지우지 않는다(행만 지워 고아 객체로 남는다).
 TRUNCATE
   agent_messages, notifications, agent_proposals, agent_runs,
-  search_documents, scenario_versions, scenarios,
+  search_document_vectors, search_documents, scenario_versions, scenarios,
   adjustment_items, adjustment_sets,
   review_reasons, reason_gaps, reason_revisions, gap_reasons,
   gap_cells, gap_comparisons, review_events,
