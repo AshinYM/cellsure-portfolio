@@ -650,3 +650,13 @@
 - 해결방법 제안: 알림을 만들 때 막거나, 중계가 알림을 가져갈 때 제안 상태를 함께 읽어 거른다.
 - 실제 해결방법: 중계 outbox 조회가 제안 상태를 함께 읽는다. PENDING이 아닌 제안의 알림은 받는 사람이 비활성일 때와 같은 방식으로 FAILED로 끝내고, 감사 사유를 `PROPOSAL_DECIDED`로 남긴다.
 - 검증 결과: 통합 시험 `확정하거나_버린_제안의_확인_요청_알림은_돌려주지_않고_FAILED로_끝낸다`를 추가했다(커밋 432963f7, 당시 RED 확인 기록은 남아 있지 않음). 12/4 프리징 점검 때 BE 전체 시험 868건 중 실패 0(위와 같은 실행).
+
+## 2026-12-04 · BE2 · 경영기획 계정에는 받은 알림이 하나도 오지 않음
+- 관련 ID: FR-M3-03(검토 요청), FR-M6-05(Agent 제안 확인), UI-09(받은 알림), CELL-200·205(Agent 제안 알림)
+- 발생 현상: 캠퍼스 웹에서 경영기획으로 로그인하면 받은 알림·배지·로그인 알림 창이 늘 비어 있었다. 조직 Agent 제안(Ping-Pong)이 와도, 조직이 검토를 요청해도 경영기획은 알 길이 없었다
+- 대상: `NotificationInboxRepository.xml`, `NotificationInboxService`, `InboxDtos`, `NotificationService`, `Notification`, `NotificationKind`, `ReviewRequestService`, `AppUserRepository`
+- 목적: 경영기획도 자기에게 온 알림(검토 요청 도착·Agent 제안)을 받은 알림에서 본다
+- 원래 의도한 결과: 조직이 검토를 요청하면 활성 경영기획 전원에게 알림이 생기고, 경영기획 앞 Agent 제안 알림과 함께 받은 알림에 조직별·전사 방으로 보인다
+- 해결방법 제안: ① 받은 알림 조회에 직접 수신(`recipient_app_user_id`) 알림 포함 ② 검토 요청 도착 알림 종류 신설 ③ 경영기획 전용 화면 신설. 12/1 PM 결정(받은 알림은 조직 배정 알림만)을 바꾸는 것이라 사용자 확인 뒤 ①②를 택했다. PM에 명세 반영을 요청한다
+- 실제 해결방법: `NotificationKind.REVIEW_REQUESTED`를 추가하고 `ReviewRequestService.submit`(직접 검토 요청·Agent 제안 확정 모두 지남)에서 활성 경영기획 전원에게 직접 알림을 만든다(멱등키 `review_requested:{검토 사건}:{사용자}`). 받은 알림 조회는 배정 알림 + 배정 없이 나에게 직접 온 알림(PING·REMINDER·REJECTED·AGENT_PROPOSAL·REVIEW_REQUESTED)을 본다. 방은 배정 조직 → 버전의 원장 조직 → 없으면 전사(조직 null). 응답에 `agent_proposal_id`를 더하고, 읽음 처리에 `company_wide=true`(전사 방)를 더했다. DB 열은 그대로라 마이그레이션이 없다
+- 검증 결과: 받은 알림 통합 시험 3건(경영기획 조직·전사 방, 방별 읽음, 활성 경영기획마다 한 번)과 검토 요청 단위 시험 1건 추가. 기존 '배정 없는 Agent 제안은 뺀다' 확인은 '다른 사람 제안은 뺀다'로 바꿨다. 빈 pg17 DB에서 BE 전체 872건 통과(건너뜀 18건은 pgvector 전용). 캠퍼스 확인은 배포 뒤 남음

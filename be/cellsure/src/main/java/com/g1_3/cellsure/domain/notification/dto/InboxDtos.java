@@ -12,18 +12,19 @@ public final class InboxDtos {
 
     public record Item(Long notificationId, String notificationKind, Long organizationId, String organizationName,
             Long documentVersionId, String ledgerName, Integer documentVersionVersionNo, String senderDisplayName,
-            String reviewEventReviewComment, OffsetDateTime notificationScheduledAt,
+            String reviewEventReviewComment, Long agentProposalId, OffsetDateTime notificationScheduledAt,
             OffsetDateTime notificationReadAt) {
 
         public static Item from(InboxRow row) {
             return new Item(row.notificationId(), row.notificationKind(), row.organizationId(),
                     row.organizationName(), row.documentVersionId(), row.ledgerName(),
                     row.documentVersionVersionNo(), row.senderDisplayName(), row.reviewEventReviewComment(),
-                    row.notificationScheduledAt(), row.notificationReadAt());
+                    row.agentProposalId(), row.notificationScheduledAt(), row.notificationReadAt());
         }
     }
 
-    public record ReadRequest(Long organizationId) {
+    /** 조직 방은 organization_id, 조직 없는 전사 방은 company_wide=true(12/4). 둘 중 하나만 */
+    public record ReadRequest(Long organizationId, Boolean companyWide) {
     }
 
     public record ReadResult(int readCount) {

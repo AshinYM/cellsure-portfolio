@@ -1,22 +1,24 @@
 package com.g1_3.cellsure.domain.notification.service;
 
+import com.g1_3.cellsure.domain.notification.entity.Notification;
+import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
+import com.g1_3.cellsure.domain.notification.repository.NotificationRepository;
+import com.g1_3.cellsure.domain.user.entity.AppUser;
+import com.g1_3.cellsure.domain.user.entity.OrganizationMember;
+import com.g1_3.cellsure.domain.user.entity.UserRole;
+import com.g1_3.cellsure.domain.user.repository.AppUserRepository;
+import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-
-import com.g1_3.cellsure.domain.notification.entity.Notification;
-import com.g1_3.cellsure.domain.notification.entity.NotificationKind;
-import com.g1_3.cellsure.domain.notification.repository.NotificationRepository;
-import com.g1_3.cellsure.domain.user.entity.OrganizationMember;
-import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 
 /**
  * 조직 책임 정·부에게 알림 발송을 요청한다(FR-M3-01~03·13, FR-M8-04).
@@ -30,11 +32,32 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
+    private final AppUserRepository appUserRepository;
 
     public NotificationService(NotificationRepository notificationRepository,
-            OrganizationMemberRepository organizationMemberRepository) {
+            OrganizationMemberRepository organizationMemberRepository, AppUserRepository appUserRepository) {
         this.notificationRepository = notificationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
+        this.appUserRepository = appUserRepository;
+    }
+
+    /**
+     * 검토 요청 도착(12/4): 조직이 검토를 요청하면 활성 경영기획 전원에게 직접 알린다. Ping 수신 설정과 관계없다.
+     * 멱등키 review_requested:{검토 사건}:{사용자}라 같은 사건으로 다시 불러도 늘지 않는다. 새로 만든 건수를 돌려준다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int requestReviewRequested(long documentVersionId, long reviewEventId, long senderId, OffsetDateTime now) {
+        Map<String, Long> byKey = appUserRepository.findByRoleAndActiveTrueOrderByIdAsc(UserRole.PLANNER).stream()
+                .collect(Collectors.toMap(user -> "review_requested:" + reviewEventId + ":" + user.getId(),
+                        AppUser::getId, (a, b) -> a, LinkedHashMap::new));
+        Set<String> existing = notificationRepository.findByIdempotencyKeyIn(byKey.keySet()).stream()
+                .map(Notification::getIdempotencyKey).collect(Collectors.toSet());
+        List<Notification> created = byKey.entrySet().stream().filter(e -> !existing.contains(e.getKey()))
+                .map(e -> Notification.requestReviewRequested(documentVersionId, reviewEventId, senderId,
+                        e.getValue(), e.getKey(), now))
+                .toList();
+        notificationRepository.saveAll(created);
+        return created.size();
     }
 
     /** Agent 제안 알림 수신자. 부서 확정자는 조직 배정 ID도 있고, 경영기획은 없다. */
