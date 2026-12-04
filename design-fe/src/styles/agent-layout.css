@@ -234,6 +234,9 @@
   --color-accent-muted: #dceadd;
   --cellsure-color-on-accent-muted: #234a30;
   --cellsure-color-gap: #d97656;
+  --cellsure-color-chart-plan: #3d6fb6;
+  --cellsure-color-chart-actual: #7da553;
+  --cellsure-color-chart-estimate: #e3a92b;
   --cellsure-color-text-gap: #a3482b;
   --cellsure-color-background-gap: #fcefe9;
   --cellsure-color-gap-hatch: #d976563d;

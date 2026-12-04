@@ -71,6 +71,9 @@
   --cellsure-color-text-emphasis: light-dark(#3a433d, #c5cdc7);
   --cellsure-color-on-accent-muted: light-dark(#234a30, #b6ddc1);
   --cellsure-color-gap: light-dark(#d97656, #e08a6c);
+  --cellsure-color-chart-plan: light-dark(#3d6fb6, #7fa6e0);
+  --cellsure-color-chart-actual: light-dark(#7da553, #a3c97a);
+  --cellsure-color-chart-estimate: light-dark(#e3a92b, #e8bb52);
   --cellsure-color-text-gap: light-dark(#a3482b, #f0a78e);
   --cellsure-color-background-gap: light-dark(#fcefe9, #2f1e18);
   --cellsure-color-gap-hatch: light-dark(#d976563d, #e08a6c47);

@@ -141,7 +141,7 @@ export function WaterfallChart({ steps, label, labels, compact }: { steps: Water
   </div>
 }
 
-const MONTH_SERIES = [{ key: 'plan', label: '계획', tone: 'neutral' }, { key: 'actual', label: '실적', tone: 'actual' }, { key: 'estimate', label: '승인 추정', tone: 'up' }] as const
+const MONTH_SERIES = [{ key: 'plan', label: '계획', tone: 'plan' }, { key: 'actual', label: '실적', tone: 'actual' }, { key: 'estimate', label: '승인 추정', tone: 'estimate' }] as const
 
 function monthlyBars(row: MonthlyAmount) {
   const parts = MONTH_SERIES.flatMap(({ key, tone }) => row[key] == null ? [] : [{ key, tone, amount: Number(row[key]) }])
