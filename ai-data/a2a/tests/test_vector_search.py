@@ -4,6 +4,7 @@ import importlib
 import math
 import types
 import unittest
+from unittest import mock
 
 from cellsure_ax import qna_bridge as qb, vector_search as vs
 from cellsure_ax.cellsure_api import ApiError
@@ -119,8 +120,8 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(search(api, query_embedding=[0.0] * 3072), [])
         self.assertEqual(api.posts, [])
 
-    def test_limit은_1부터_20_사이로(self):
-        for top_k, expected in ((0, 1), (7, 7), (99, vs.MAX_RESULTS)):
+    def test_limit은_top_k를_20으로_제한한다(self):
+        for top_k, expected in ((1, 1), (7, 7), (99, vs.MAX_RESULTS)):
             api = FakeApi()
             search(api, top_k=top_k)
             self.assertEqual(api.posts[0][1]["limit"], expected)
@@ -150,6 +151,12 @@ class ResultTest(unittest.TestCase):
         found = [{**FOUND[0], "collection_month": m} for m in (None, "")] + [FOUND[1]]
         self.assertEqual([r["id"] for r in search(FakeApi(found=found), top_k=10)], ["reason-502-OPEX|광고"])
 
+    def test_top_k가_0_이하면_BE를_부르지_않고_빈_결과(self):
+        for top_k in (0, -1):
+            api = FakeApi()
+            self.assertEqual(search(api, top_k=top_k), [], top_k)
+            self.assertEqual(api.posts, [], top_k)
+
     def test_top_k로_자른다(self):
         self.assertEqual(len(search(FakeApi(), top_k=1)), 1)
 
@@ -157,11 +164,25 @@ class ResultTest(unittest.TestCase):
 class ErrorTest(unittest.TestCase):
 
     def test_BE_오류는_삼키지_않고_올린다(self):
-        # 폴백(인메모리 검색)과 로그는 분석 tier2_tools가 맡는다
+        # 폴백(인메모리 검색)은 분석 tier2_tools가 맡는다
         for error in (ApiError(503, "VECTOR_SEARCH_UNAVAILABLE", ""), ApiError(403, "FORBIDDEN", ""), TimeoutError(),
                       OSError("연결 끊김")):
-            with self.assertRaises(type(error)):
+            with mock.patch.object(vs.obs, "log"), self.assertRaises(type(error)):
                 search(FakeApi(error=error))
+
+    def test_올리기_전에_상태와_코드를_운영_로그로_남긴다(self):
+        for error, status, code in ((ApiError(503, "VECTOR_SEARCH_UNAVAILABLE", ""), 503, "VECTOR_SEARCH_UNAVAILABLE"),
+                                    (ApiError(403, "FORBIDDEN", ""), 403, "FORBIDDEN"),
+                                    (TimeoutError(), None, None)):
+            with mock.patch.object(vs.obs, "log") as log, self.assertRaises(type(error)):
+                search(FakeApi(error=error))
+            log.assert_called_once_with("run-worker", "vector_search_failed", level="warning", status=status,
+                                        code=code, error=type(error).__name__)
+
+    def test_성공하면_로그를_남기지_않는다(self):
+        with mock.patch.object(vs.obs, "log") as log:
+            search(FakeApi())
+        log.assert_not_called()
 
 
 class AnalysisIntegrationTest(unittest.TestCase):
@@ -199,7 +220,7 @@ class AnalysisIntegrationTest(unittest.TestCase):
 
     def test_BE_결과는_분석_사후_필터를_거쳐_쓰인다(self):
         res = self.build(FakeApi())
-        self.assertIn("reason-501-OPEX|광고", [d.doc_id for d in res.evidence_docs])
+        self.assertEqual([d.doc_id for d in res.evidence_docs], ["reason-501-OPEX|광고"])
 
 
 if __name__ == "__main__":

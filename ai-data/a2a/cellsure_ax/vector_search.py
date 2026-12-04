@@ -15,6 +15,9 @@ Chroma는 운영에서 뺐고(12/2) 저장·거리 계산은 BE(pgvector)가 한
 
 import math
 
+from . import obs
+from .cellsure_api import ApiError
+
 SEARCH_PATH = "/search-documents/search"
 DIMENSIONS = 1536
 LONG_MAX = (1 << 63) - 1  # BE 조직 ID(Java Long) 상한
@@ -76,9 +79,11 @@ def make_searcher(api, embedding_version):
     숫자 조직이 하나도 없거나 영벡터면 BE를 부르지 않고 빈 결과를 낸다(분석이 인메모리로 폴백)."""
 
     def search(*, query_embedding, org_ids, year_month_from, year_month_to, account_codes, top_k):
+        if int(top_k) < 1:
+            return []
         body = {"embedding": shorten(query_embedding), "embedding_version": embedding_version,
                 "period_from": year_month_from, "period_to": year_month_to,
-                "limit": min(max(int(top_k), 1), MAX_RESULTS)}
+                "limit": min(int(top_k), MAX_RESULTS)}
         orgs = _organization_ids(org_ids)
         if (org_ids and not orgs) or not any(body["embedding"]):
             return []
@@ -88,7 +93,13 @@ def make_searcher(api, embedding_version):
         if accounts:
             body["account_keys"] = accounts
         keep_orgs = set(map(str, orgs))
-        records = [r for r in expand(api.post(SEARCH_PATH, body))
+        try:
+            found = api.post(SEARCH_PATH, body)
+        except (ApiError, OSError, TimeoutError) as error:   # 분석은 예외 종류만 남기므로 BE 상태·코드는 여기서
+            obs.log("run-worker", "vector_search_failed", level="warning", status=getattr(error, "status", None),
+                    code=getattr(error, "code", None), error=type(error).__name__)
+            raise
+        records = [r for r in expand(found)
                    if (not orgs or r["metadata"]["org_id"] in keep_orgs)
                    and (not accounts or r["metadata"]["account_code"] in accounts)]
         return records[:top_k]
