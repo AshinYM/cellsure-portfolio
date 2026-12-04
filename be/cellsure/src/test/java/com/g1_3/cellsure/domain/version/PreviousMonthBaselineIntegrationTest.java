@@ -157,7 +157,7 @@ class PreviousMonthBaselineIntegrationTest {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UPLOAD_BLOCKED);
                     assertThat(e.getDetails()).singleElement().isEqualTo(new ErrorDetail.UploadBlock(
                             "CONFIRMED_VALUE_CHANGED", null, "BA6",
-                            "2099-08 마감된 실적이 승인본과 다릅니다: 1000 → 1300"));
+                            "2099-08 마감된 실적이 승인본과 다릅니다: 1,000 → 1,300"));
                 });
     }
 
@@ -172,7 +172,7 @@ class PreviousMonthBaselineIntegrationTest {
         UploadResponse behind = upload(augustTarget, 8, 1300, AMOUNT);
 
         assertThat(issues(behind)).containsExactlyInAnyOrder(
-                "CONFIRMED_VALUE_CHANGED:BB6:마감된 실적이 승인본과 다릅니다(새 파일에서는 추정으로 읽음): 1000 → 1300",
+                "CONFIRMED_VALUE_CHANGED:BB6:마감된 실적이 승인본과 다릅니다(새 파일에서는 추정으로 읽음): 1,000 → 1,300",
                 "BOUNDARY_MISMATCH:-:마감 실적이 2099-08까지만 있어 현재 승인본(2099-09까지 실적)보다 앞섭니다. "
                         + "2099-09는 추정으로 읽었습니다. 파일의 해당월과 답안지 실적·추정 머리글을 확인해 주세요.");
     }
