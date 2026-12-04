@@ -21,6 +21,16 @@ from qna.service import CLARIFY_HEADER
 
 _DECIMAL_TEXT_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
 _YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+_FULL_YM_RE = re.compile(
+    r"(?<!\d)(?P<y>(?:19|20)\d{2})(?:년\s*(?P<m_ko>0?[1-9]|1[0-2])월|[-./]\s*(?P<m_sep>0?[1-9]|1[0-2])(?:월|(?![\d분기억만원천%])))"
+)
+_SHORT_YM_RE = re.compile(r"(?<!\d)'?(?P<yy>\d{2})년\s*(?P<m>0?[1-9]|1[0-2])월(?!\d)")
+_PREV_YEAR_MONTH_RE = re.compile(r"(?<![가-힣])(?:작년|전년|지난\s*해)\s*(?P<m>0?[1-9]|1[0-2])월(?!\d)")
+_CURR_YEAR_MONTH_RE = re.compile(r"(?<![가-힣])(?:올해|금년|당해)\s*(?P<m>0?[1-9]|1[0-2])월(?!\d)")
+_OTHER_YEAR_MONTH_RE = re.compile(r"(?<![가-힣])(?:재작년|전전년|내년|다음\s*해)\s*(?:0?[1-9]|1[0-2])월(?!\d)")
+_MONTH_ONLY_RE = re.compile(r"(?<!\d)(?P<m>0?[1-9]|1[0-2])월(?!\d)")
+_PREV_MONTH_RE = re.compile(r"(?:지난\s*달|전월)")
+_CURRENT_CYCLE_RE = re.compile(r"(?:이번\s*달|당월|이번\s*회차|현재\s*회차|최근|검토\s*대기|미승인)")
 
 
 def _unwrap_data(payload: Any) -> Any:
@@ -132,6 +142,58 @@ def match_requested_org_ids(
     if not matched_indices:
         return ()
     return tuple(orgs[idx][0] for idx in sorted(matched_indices))
+
+
+def _shift_year_month(year_month: str, delta_months: int) -> str:
+    year, month = int(year_month[:4]), int(year_month[5:7])
+    total = year * 12 + (month - 1) + delta_months
+    return f"{total // 12:04d}-{total % 12 + 1:02d}"
+
+
+def _blank_match(match: re.Match[str]) -> str:
+    return " " * (match.end() - match.start())
+
+
+def extract_requested_year_months(user_query: str, cycle_year_month: str) -> tuple[str, ...]:
+    """질문의 자연어 연월·상대 시점 표현을 기준 회차(cycle_year_month) 기준으로 YYYY-MM 목록으로 정규화한다.
+
+    - 명시적 연월(2026-10, 2026년 10월, 26년 9월, 작년/올해 9월, 회차 이하 단독 9월)을 우선 추출한다.
+    - 명시적 연월이 없을 때만 상대·회차 표현(지난달/전월, 이번 달/최근/검토 대기/미승인)을 기준 회차로 해석한다.
+    - 시간 단서가 없거나 모호하면(예: 2026년 3분기, 회차 이후 단독 월) 빈 튜플을 반환해 CLARIFY를 유지한다.
+    """
+    if not user_query or not _YEAR_MONTH_RE.fullmatch(cycle_year_month):
+        return ()
+
+    cycle_year, cycle_month = int(cycle_year_month[:4]), int(cycle_year_month[5:7])
+    found: list[tuple[int, str]] = []
+    remaining = user_query
+
+    for pattern, to_ym in (
+        (_FULL_YM_RE, lambda m: f"{int(m.group('y')):04d}-{int(m.group('m_ko') or m.group('m_sep')):02d}"),
+        (_SHORT_YM_RE, lambda m: f"20{int(m.group('yy')):02d}-{int(m.group('m')):02d}"),
+        (_PREV_YEAR_MONTH_RE, lambda m: f"{cycle_year - 1:04d}-{int(m.group('m')):02d}"),
+        (_CURR_YEAR_MONTH_RE, lambda m: f"{cycle_year:04d}-{int(m.group('m')):02d}"),
+    ):
+        for match in pattern.finditer(remaining):
+            found.append((match.start(), to_ym(match)))
+        remaining = pattern.sub(_blank_match, remaining)
+
+    remaining = _OTHER_YEAR_MONTH_RE.sub(_blank_match, remaining)
+    for match in _MONTH_ONLY_RE.finditer(remaining):
+        month = int(match.group("m"))
+        if month <= cycle_month:
+            found.append((match.start(), f"{cycle_year:04d}-{month:02d}"))
+
+    if found:
+        found.sort(key=lambda item: item[0])
+        return tuple(dict.fromkeys(ym for _, ym in found))
+
+    inferred: list[str] = []
+    if _PREV_MONTH_RE.search(user_query):
+        inferred.append(_shift_year_month(cycle_year_month, -1))
+    if _CURRENT_CYCLE_RE.search(user_query):
+        inferred.append(cycle_year_month)
+    return tuple(dict.fromkeys(inferred))
 
 
 def _extract_cycle_info(be: Mapping[str, Any]) -> tuple[str, str]:
@@ -708,6 +770,7 @@ def build_qna_request(
         allowed_org_ids=frozenset(org_name_by_id.keys()),
         base_version_id=base_version_id,
         requested_org_ids=match_requested_org_ids(user_query, orgs),
+        requested_year_months=extract_requested_year_months(user_query, cycle_year_month),
         can_view_unapproved=can_view_unapproved,
         include_unapproved=has_unapproved,
         include_unapproved_reason="EXPLANATION_VERIFICATION" if has_unapproved else None,
@@ -719,6 +782,7 @@ __all__ = [
     "CLARIFY_HEADER",
     "build_qna_request",
     "build_user_query",
+    "extract_requested_year_months",
     "match_requested_org_ids",
     "parse_krw_thousand_amount",
 ]
