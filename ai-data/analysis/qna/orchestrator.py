@@ -185,6 +185,7 @@ class _OrchestratorState:
     tool_arg_summaries: list[str] = field(default_factory=list)
     executed_tool_calls: set[tuple[str, str]] = field(default_factory=set)
     deferred_count: int = 0
+    reason_search_nudged: bool = False
     verification_retries: int = 0
     saw_no_data: bool = False
     last_verification_violations: list[str] = field(default_factory=list)
@@ -415,6 +416,44 @@ def _record_duplicate_call(state: _OrchestratorState, tool_name: str) -> None:
     }, ensure_ascii=False))
 
 
+# 원인·사유 질문인데 Tier-2 없이 최종 답을 내면 한 번 돌려보낸다(시스템 프롬프트 2번을 코드로 보강).
+# 12/4 RAG 끝까지 확인에서 같은 원인 질문 4번 중 3번이 수치 조회 뒤 검색 없이 "근거 없음"으로 끝났다.
+# '사유 없이'처럼 원인이 아닌 '사유'는 제외한다. 검증 표현이 있으면 reconcile로 안내한다.
+CAUSE_QUERY_RE = re.compile(r"원인|이유|사유(?!\s*(없|미기재))|소명|왜|배경|때문")
+VERIFY_QUERY_RE = re.compile(r"검증|정합|대사|일회성|구조적")
+REASON_SEARCH_MIN_REMAINING_STEPS = 2   # 검색 → 최종 답. 이보다 적으면 돌려보내도 폴백으로 끝난다
+
+
+def _reason_tool_to_nudge(
+    ctx: QnARequestContext, tools: Collection[str], state: _OrchestratorState, remaining_steps: int,
+) -> str | None:
+    """돌려보내며 부를 Tier-2 도구 이름, 돌려보내지 않으면 None."""
+    if (state.reason_search_nudged or not state.numeric_locked or ctx.include_unapproved
+            or remaining_steps < REASON_SEARCH_MIN_REMAINING_STEPS
+            or any(name not in TIER_1_TOOLS for name in state.tool_calls)
+            or not CAUSE_QUERY_RE.search(ctx.user_query)):
+        return None
+    tool = ("reconcile_explanation_and_classify" if VERIFY_QUERY_RE.search(ctx.user_query)
+            else "search_explanations_and_issues")
+    return tool if tool in tools else None
+
+
+def _nudge_reason_search(
+    ctx: QnARequestContext, tools: Collection[str], state: _OrchestratorState, remaining_steps: int,
+) -> bool:
+    """돌려보내야 하면 안내를 trace에 남기고 True."""
+    tool_name = _reason_tool_to_nudge(ctx, tools, state, remaining_steps)
+    if tool_name is None:
+        return False
+    state.reason_search_nudged = True
+    state.trace.append(json.dumps({
+        "status": "REASON_SEARCH_REQUIRED", "tool": tool_name,
+        "message": (f"원인·사유를 묻는 질문인데 소명 근거를 조회하지 않았습니다. 최종 답 전에 `{tool_name}`를 한 번 호출하세요"
+                    "(확정된 수치는 그대로 씁니다). 조회해도 근거가 없으면 그대로 답하세요."),
+    }, ensure_ascii=False))
+    return True
+
+
 def _record_deferred_call(state: _OrchestratorState, tool_name: str) -> None:
     # 안내 없이 상태만 남기면 모델이 같은 Tier-2를 반복해 최대 단계를 소진한다(12/4 소명 검색 시험에서 확인)
     state.deferred_count += 1
@@ -598,6 +637,8 @@ def run_qna_orchestrator(
                 return _finish(state, early, steps=step)
             continue
         assert decision.answer_draft is not None
+        if _nudge_reason_search(ctx, tools.keys(), state, remaining_steps=max_steps - step):
+            continue
         final_resp, used_fb = _handle_final_answer(decision.answer_draft, ctx, state, max_verification_retries=max_verification_retries)
         if final_resp is not None:
             return _finish(state, final_resp, steps=step, used_fallback=used_fb)

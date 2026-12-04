@@ -1418,3 +1418,111 @@ def test_reconcile_tool_error_returns_refusal_instead_of_fabricated_judgment() -
     assert res.response.refusal is not None
     assert res.response.refusal.refusal_code is RefusalCode.TOOL_TIMEOUT_OR_ERROR
     assert "검증하지 못했습니다" in res.response.refusal.message
+
+
+# ---- 원인 질문인데 Tier-2 없이 최종 답을 낸 경우 한 번 돌려보낸다(12/4 RAG 끝까지 확인: 4번 중 3번 검색 생략) ----
+_TIER1_ARGS = '{"org_ids": ["ORG_01"], "year_month": "2026-09"}'
+
+
+def _reason_tools(calls: list[str]) -> dict[str, Any]:
+    raw_doc, masked_doc = _sample_evidence()
+
+    def tier1(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+        calls.append("get_pnl_version_data")
+        return ToolExecutionResult(status=ToolStatus.OK, facts=(_sample_fact(),))
+
+    def tier2(name: str):
+        def _run(args: dict[str, Any], ctx: QnARequestContext) -> ToolExecutionResult:
+            calls.append(name)
+            return ToolExecutionResult(status=ToolStatus.OK, evidence_docs=(raw_doc,), masked_evidence=(masked_doc,))
+        return _run
+
+    return {"get_pnl_version_data": tier1,
+            "search_explanations_and_issues": tier2("search_explanations_and_issues"),
+            "reconcile_explanation_and_classify": tier2("reconcile_explanation_and_classify")}
+
+
+def _fact_only_draft() -> QnAAnswerDraft:
+    """근거(REF) 없이 수치만 쓰는 초안. 검색을 건너뛴 모델이 내는 답."""
+    return _valid_draft().model_copy(update={"findings": (), "citations": ()})
+
+
+def _final(draft: QnAAnswerDraft | None = None) -> AgentTurnDecision:
+    return AgentTurnDecision(action="FINAL_ANSWER", answer_draft=draft or _fact_only_draft())
+
+
+def _tier1_then_final(*extra: AgentTurnDecision) -> list[AgentTurnDecision]:
+    return [AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json=_TIER1_ARGS),
+            _final(), *extra]
+
+
+def test_cause_question_without_tier2_is_sent_back_once_to_search() -> None:
+    calls: list[str] = []
+    prompts: list[str] = []
+    llm = _scripted_llm(_tier1_then_final(
+        AgentTurnDecision(action="CALL_TOOL", tool_name="search_explanations_and_issues",
+                          tool_args_json='{"query_text": "판촉비", "org_ids": ["ORG_01"], '
+                                         '"year_month_from": "2026-09", "year_month_to": "2026-09"}'),
+        _final(_valid_draft()),
+    ), captured_prompts=prompts)
+
+    res = run_qna_orchestrator(_base_ctx(), llm, _reason_tools(calls))
+
+    assert res.response.response_type is ResponseType.ANSWER
+    assert calls == ["get_pnl_version_data", "search_explanations_and_issues"]
+    assert res.steps_used == 4
+    assert "search_explanations_and_issues:REASON_SEARCH_REQUIRED:0:0" in res.tool_outcomes
+    assert "`search_explanations_and_issues`" in prompts[2].split("[TRACE]")[1]
+
+
+def test_cause_question_is_sent_back_only_once() -> None:
+    calls: list[str] = []
+    llm = _scripted_llm(_tier1_then_final(_final()))
+
+    res = run_qna_orchestrator(_base_ctx(), llm, _reason_tools(calls))
+
+    assert res.response.response_type is ResponseType.ANSWER
+    assert res.steps_used == 3
+    assert calls == ["get_pnl_version_data"]
+
+
+def test_verification_question_is_guided_to_reconcile() -> None:
+    prompts: list[str] = []
+    llm = _scripted_llm(_tier1_then_final(_final()),
+                        captured_prompts=prompts)
+
+    run_qna_orchestrator(_base_ctx("2026년 9월 1사업부 판촉비 소명 검증해줘"), llm, _reason_tools([]))
+
+    trace = prompts[2].split("[TRACE]")[1]
+    assert "`reconcile_explanation_and_classify`" in trace
+    assert "`search_explanations_and_issues`" not in trace
+
+
+@pytest.mark.parametrize("query", [
+    "2026년 9월 1사업부 판촉비 실적 얼마야",           # 원인 질문이 아님
+    "2026년 9월 1사업부 미승인 자료를 사유 없이 조회해줘",  # '사유'가 원인이 아님
+])
+def test_non_cause_question_is_not_sent_back(query: str) -> None:
+    llm = _scripted_llm(_tier1_then_final())
+    res = run_qna_orchestrator(_base_ctx(query), llm, _reason_tools([]))
+    assert res.response.response_type is ResponseType.ANSWER
+    assert res.steps_used == 2
+
+
+def test_not_sent_back_after_tier2_or_without_tool_or_unapproved_or_low_steps() -> None:
+    # Tier-2를 이미 불렀다(reconcile 흐름)
+    tier2_done = [AgentTurnDecision(action="CALL_TOOL", tool_name="get_pnl_version_data", tool_args_json=_TIER1_ARGS),
+                  AgentTurnDecision(action="CALL_TOOL", tool_name="reconcile_explanation_and_classify",
+                                    tool_args_json='{"org_id": "ORG_01", "account_code": "A1", "year_month": "2026-09"}'),
+                  _final(_valid_draft())]
+    assert run_qna_orchestrator(_base_ctx(), _scripted_llm(tier2_done), _reason_tools([])).steps_used == 3
+    # 검색 도구가 없다
+    tools = {"get_pnl_version_data": _reason_tools([])["get_pnl_version_data"]}
+    assert run_qna_orchestrator(_base_ctx(), _scripted_llm(_tier1_then_final()), tools).steps_used == 2
+    # 미승인 자료를 여는 질문(검증 흐름은 분석이 따로 안내한다)
+    unapproved = _base_ctx().model_copy(update={"can_view_unapproved": True, "include_unapproved": True,
+                                                "include_unapproved_reason": "EXPLANATION_VERIFICATION"})
+    assert run_qna_orchestrator(unapproved, _scripted_llm(_tier1_then_final()), _reason_tools([])).steps_used == 2
+    # 남은 단계가 2 미만이면 검색 → 최종 답을 다 못 하므로 돌려보내지 않는다(폴백 방지)
+    res = run_qna_orchestrator(_base_ctx(), _scripted_llm(_tier1_then_final()), _reason_tools([]), max_steps=3)
+    assert (res.steps_used, res.used_fallback) == (2, False)
