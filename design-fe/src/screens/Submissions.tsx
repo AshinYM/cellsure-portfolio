@@ -263,13 +263,12 @@ function useInboxPanel() {
   return { isOpen, selectedOrg: params.get(INBOX_ORG_PARAM), open, close, select }
 }
 
-/** 받은 알림 ON/OFF. 누를 때마다 패널을 열고 닫는다(12/4 FE 정리). */
+/** 받은 알림 단추. 누를 때마다 패널을 열고 닫고, 열린 상태는 강조 색으로만 보인다(12/4 FE 정리). */
 function InboxButton({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
   const unread = useUnreadInboxCount()
   return (
     <button type="button" className="btn submission-inbox" aria-pressed={isOpen} onClick={onToggle}>
       <Icon name="bell" size={15} />받은 알림
-      <span className="submission-inbox-state" aria-hidden="true">{isOpen ? 'ON' : 'OFF'}</span>
       {unread > 0 && <span className="nav-badge" aria-label={`안 읽은 알림 ${unread}건`}>{unread > 99 ? '99+' : unread}</span>}
     </button>
   )

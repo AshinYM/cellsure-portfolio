@@ -12,7 +12,7 @@ import { buildGridModel } from '../../domain/grid'
 import { buildMarks, gapEntries, type GapEntry } from '../../domain/marks'
 import { AuthorPanel } from './AuthorPanel'
 import { RecognitionPanel } from './RecognitionPanel'
-import { ReviewPanel } from './ReviewPanel'
+import { ReviewDecision, ReviewPanel } from './ReviewPanel'
 import type { Jump } from './types'
 import { canWriteReasons, useVersionData, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
 
@@ -132,11 +132,15 @@ function Lede({ data, tab, entries }: { data: VersionData; tab: Tab; entries: Ga
   const planCount = entries.filter((e) => e.planDelta != null).length
   const estCount = entries.filter((e) => e.estimateDelta != null).length
   const explainedCount = entries.filter((e) => e.reasonIds.length > 0).length
+  // 결론 한 줄과 내역 한 줄로 나눠 괄호 속 긴 설명이 줄바꿈되지 않게 한다(QA 12/4).
   return (
-    <p className="lede" style={{ marginBottom: 12 }}>
-      소명 대상 갭 <b>{entries.length}칸</b>(계획 대비 {planCount} · 추정 변경 {estCount}, 비교 기준 {compareVer} · 두 기준은 같은 칸에 중복 집계될 수 있음) 가운데 <b>{explainedCount}칸</b>에 소명이 연결됐습니다.
-      {issues.length > 0 && <> <span className="warn">확인 필요 {issues.length}칸</span>은 갭이 아니며 승인을 막지 않습니다.</>}
-    </p>
+    <div className="lede-block gap-lede">
+      <p className="lede">소명 대상 갭 <b>{entries.length}칸</b> 가운데 <b>{explainedCount}칸</b>에 소명이 연결됐습니다.</p>
+      <p className="lede-detail">
+        계획 대비 {planCount}칸 · 추정 변경 {estCount}칸 · 비교 기준 {compareVer} <span className="muted">(두 기준은 같은 칸에 중복 집계될 수 있음)</span>
+        {issues.length > 0 && <><br /><span className="warn">확인 필요 {issues.length}칸</span>은 갭이 아니며 승인을 막지 않습니다.</>}
+      </p>
+    </div>
   )
 }
 
@@ -234,13 +238,15 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       actions={<VersionActions data={data} back={backOf(state)} />}
     >
       <VersionTabs data={data} state={state} />
-      <Lede data={data} tab={tab} entries={entries} />
+      <div className="ws-lede-row">
+        <Lede data={data} tab={tab} entries={entries} />
+        {showGaps && isPlanning && <ReviewDecision data={data} entries={entries} reload={reload} />}
+      </div>
       {showGaps && version.document_version_workflow_status === WORKFLOW.SUPERSEDED && <Banner tone="info"><span>새 파일이 올라와 <b>대체됨</b>이 된 버전입니다. 검토 큐에서 빠졌고 기록으로만 남습니다.</span></Banner>}
 
       <div className={tab === 'recognition' && data.recognition.issues.length === 0 ? 'split split-compact' : 'split'}>
         <div className="pane">
           <Grid
-            collapsibleMeta
             rangeSelect={false}
             label={`${ledgerLabel(lineage.ledger.ledger_name)} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
             tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}

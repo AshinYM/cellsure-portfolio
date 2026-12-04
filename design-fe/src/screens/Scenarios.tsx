@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, type AggregateView } from '../api/endpoints'
 import type { AggregateValue, Cycle, Scenario, ScenarioDifference, ScenarioView, UsedVersion } from '../api/schema'
-import { useAsync } from '../app/hooks'
+import { useAsync, type AsyncState } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { Async, Delta, Empty, Page } from '../components/ui'
 import { FilterCard, TableCard } from '../components/cards'
@@ -224,11 +224,9 @@ function ScenarioList({ scenarios, picked, onToggle }: ScenarioListProps) {
   )
 }
 
-function ScenarioWorkspace({ cycle }: { cycle: Cycle }) {
-  const cycleId = cycle.collection_cycle_id
+/** 주소의 scenario 매개변수에서 고른 시나리오(최대 2개)를 읽고 바꾼다. */
+function usePickedScenarios() {
   const [params, setParams] = useSearchParams()
-  const [chosenAccount, setAccount] = useState('')
-  const [showScenarioSave, setShowScenarioSave] = useState(false)
   const picked = [...new Set(params.getAll('scenario').filter(Boolean))].slice(-2)
   const setPicked = (ids: string[]) => setParams((previous) => {
     const next = new URLSearchParams(previous)
@@ -236,8 +234,61 @@ function ScenarioWorkspace({ cycle }: { cycle: Cycle }) {
     ids.forEach((id) => next.append('scenario', id))
     return next
   }, { replace: true })
+  return { picked, setPicked }
+}
+
+type ScenarioSelection = ScenarioView | ScenarioDifference | null
+
+function ScenarioSelectionSection({ picked, selection, account }: { picked: string[]; selection: AsyncState<ScenarioSelection>; account: string }) {
+  return (
+    <section className="section">
+      <h2>{picked.length === 2 ? '비교' : '저장 시점의 조직별 금액'}</h2>
+      <Async state={selection}>{(result) => result && ('left' in result
+        ? <ScenarioTable left={snapshotOf(result.left)} account={account} comparison={{ right: snapshotOf(result.right), differences: result.differences }} />
+        : <ScenarioTable left={snapshotOf(result)} account={account} />)}</Async>
+    </section>
+  )
+}
+
+function SavedScenarios({ scenarios, picked, onToggle, onSave }: { scenarios: Scenario[]; picked: string[]; onToggle: (scenario: Scenario) => void; onSave: () => void }) {
+  return (
+    <TableCard title="저장된 시나리오" caption={scenarios.length > 0 ? `${scenarios.length}개 저장됨` : undefined}
+      actions={<button type="button" className="btn primary" onClick={onSave}>시나리오 저장</button>}>
+      <ScenarioList scenarios={scenarios} picked={picked} onToggle={onToggle} />
+      {scenarios.length === 1 && <p className="hint muted" style={{ marginTop: 8 }}>비교하려면 스냅샷을 하나 더 저장해 두 개를 고르세요. 하나만 고르면 저장 시점의 금액을 봅니다.</p>}
+      {scenarios.length >= 2 && picked.length < 2 && <p className="hint muted" style={{ marginTop: 8 }}>하나를 고르면 저장 금액을 보고, 두 개를 고르면 차이를 비교합니다.</p>}
+    </TableCard>
+  )
+}
+
+function CurrentPreview({ current, account, open }: { current: AggregateView; account: string; open: boolean }) {
+  return (
+    <section className="section">
+      <details className="fold" open={open}>
+        <summary>현재 집계 미리보기</summary>
+        <div style={{ marginTop: 12 }}>
+          <ScenarioTable left={{ name: '현재', aggregate: current }} account={account} />
+        </div>
+      </details>
+    </section>
+  )
+}
+
+/** 고른 시나리오에 나오는 계정 가운데 직접 고른 계정을, 없으면 매출 계정 등 기본 계정을 보여 준다. */
+function pickAccount(current: AggregateView, selected: ScenarioSelection | undefined, chosenAccount: string): { accounts: string[]; account: string } {
+  const snapshots = !selected ? [] : 'left' in selected ? [selected.left, selected.right] : [selected]
+  const accounts = accountsOf([...current.values, ...snapshots.flatMap((view) => view.aggregate.values)])
+  const fallback = accountsOf(current.values).find(isSales) ?? accounts.find(isSales) ?? (defaultAccount(current) || accounts[0] || '')
+  return { accounts, account: accounts.includes(chosenAccount) ? chosenAccount : fallback }
+}
+
+function ScenarioWorkspace({ cycle }: { cycle: Cycle }) {
+  const cycleId = cycle.collection_cycle_id
+  const { picked, setPicked } = usePickedScenarios()
+  const [chosenAccount, setAccount] = useState('')
+  const [showScenarioSave, setShowScenarioSave] = useState(false)
   const state = useAsync(() => Promise.all([api.scenarios(cycleId), api.aggregates(cycleId)]), [cycleId])
-  const selection = useAsync<ScenarioView | ScenarioDifference | null>(() => {
+  const selection = useAsync<ScenarioSelection>(() => {
     if (picked.length === 2) return api.scenarioComparison(picked[0], picked[1])
     return picked.length === 1 ? api.scenario(picked[0]) : Promise.resolve(null)
   }, [picked[0], picked[1]])
@@ -246,37 +297,16 @@ function ScenarioWorkspace({ cycle }: { cycle: Cycle }) {
   return (
     <Async state={state}>
       {([scenarios, current]) => {
-        const saved = selection.data
-        const snapshots = !saved ? [] : 'left' in saved ? [saved.left, saved.right] : [saved]
-        const accounts = accountsOf([...current.values, ...snapshots.flatMap((view) => view.aggregate.values)])
-        const fallback = accountsOf(current.values).find(isSales) ?? accounts.find(isSales) ?? (defaultAccount(current) || accounts[0] || '')
-        const account = accounts.includes(chosenAccount) ? chosenAccount : fallback
+        const { accounts, account } = pickAccount(current, selection.data, chosenAccount)
         return (
           <>
             <FilterCard label="시나리오 조회 조건">
               <AccountSelect accounts={accounts} value={account} onChange={setAccount} label="비교할 계정" />
               <p className="muted">금액 단위는 천원입니다.</p>
             </FilterCard>
-            <TableCard title="저장된 시나리오" caption={scenarios.length > 0 ? `${scenarios.length}개 저장됨` : undefined}
-              actions={<button type="button" className="btn primary" onClick={() => setShowScenarioSave(true)}>시나리오 저장</button>}>
-              <ScenarioList scenarios={scenarios} picked={picked} onToggle={toggle} />
-              {scenarios.length === 1 && <p className="hint muted" style={{ marginTop: 8 }}>비교하려면 스냅샷을 하나 더 저장해 두 개를 고르세요. 하나만 고르면 저장 시점의 금액을 봅니다.</p>}
-              {scenarios.length >= 2 && picked.length < 2 && <p className="hint muted" style={{ marginTop: 8 }}>하나를 고르면 저장 금액을 보고, 두 개를 고르면 차이를 비교합니다.</p>}
-            </TableCard>
-            {picked.length > 0 && <section className="section">
-              <h2>{picked.length === 2 ? '비교' : '저장 시점의 조직별 금액'}</h2>
-              <Async state={selection}>{(result) => result && ('left' in result
-                ? <ScenarioTable left={snapshotOf(result.left)} account={account} comparison={{ right: snapshotOf(result.right), differences: result.differences }} />
-                : <ScenarioTable left={snapshotOf(result)} account={account} />)}</Async>
-            </section>}
-            <section className="section">
-              <details className="fold" open={picked.length === 0}>
-                <summary>현재 집계 미리보기</summary>
-                <div style={{ marginTop: 12 }}>
-                  <ScenarioTable left={{ name: '현재', aggregate: current }} account={account} />
-                </div>
-              </details>
-            </section>
+            <SavedScenarios scenarios={scenarios} picked={picked} onToggle={toggle} onSave={() => setShowScenarioSave(true)} />
+            {picked.length > 0 && <ScenarioSelectionSection picked={picked} selection={selection} account={account} />}
+            <CurrentPreview current={current} account={account} open={picked.length === 0} />
             {showScenarioSave && <ScenarioSaveDialog cycle={cycle} current={current} onClose={() => setShowScenarioSave(false)}
               onSaved={({ scenario_id }) => {
                 setShowScenarioSave(false)

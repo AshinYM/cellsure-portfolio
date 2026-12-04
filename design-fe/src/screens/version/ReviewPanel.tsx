@@ -8,7 +8,7 @@ import { label, WORKFLOW } from '../../domain/codes'
 import { formatDateTime } from '../../domain/format'
 import { splitRevisions, type GapEntry } from '../../domain/marks'
 import { GAPS_NOT_READY_TEXT, REASON_PENDING_LABEL, REVIEW_STAGE, revocationBlock } from '../../domain/reviewStage'
-import { amountSummary, GapList, ReasonList } from './GapList'
+import { GapList, ReasonList } from './GapList'
 import { approvalEventOf, isResubmittableVersion, stageOf, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
 import type { Jump } from './types'
 
@@ -28,7 +28,7 @@ const OWN_UPLOAD_PLANNING_TEXT = '올린 사람의 소명 정리는 지원하지
 
 /** 소명 원문은 읽기 전용으로 두고, 경영기획 정리본을 따로 저장한다(FR-M3-11). */
 /** 고른 소명의 원문과 정리본. 정리본은 검토 큐에서만 쓰고(BE도 큐가 아니면 409), 그 밖에는 저장된 정리본을 읽기만 한다. */
-/** blocked: 편집 자리는 보이되 저장을 막는 이유(업로더 본인의 소명 정리, D-20). */
+/** blocked: 편집 자리는 보이되 저장을 막는 이유(업로더 본인의 소명 정리, D-20). 원문은 위 소명 목록 항목이 보여 주므로 정리본만 다룬다. */
 function ReasonDetail({ view, reload, editable, blocked }: { view: ReasonView; reload: () => void; editable: boolean; blocked: string | null }) {
   const { original, planning } = splitRevisions(view)
   const [draft, setDraft] = useState(planning?.reason_revision_content ?? original?.reason_revision_content ?? '')
@@ -42,8 +42,6 @@ function ReasonDetail({ view, reload, editable, blocked }: { view: ReasonView; r
   })
   return (
     <>
-      <p className="label muted" style={{ marginBottom: 4 }}>조직 소명 원문 · {amountSummary(view)}</p>
-      <p className="quote" style={{ marginBottom: 12 }}>{original.reason_revision_content}</p>
       {!editable && planning && (
         <>
           <p className="label muted" style={{ marginBottom: 4 }}>소명 정리본 · {formatDateTime(planning.reason_revision_written_at)} 저장본</p>
@@ -152,10 +150,10 @@ function DecideButtons({ isOwnUpload, onDecide }: { isOwnUpload: boolean; onDeci
   )
 }
 
-/** 검토·승인(UI-11)의 오른쪽. 승인·반려·철회는 파일 전체 단위다. */
-export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHighlight, reload }: Props) {
+/** 검토·승인(UI-11)의 판단. 승인·반려·철회는 파일 전체 단위라 격자 위 오른쪽에 둔다(QA 12/4). */
+export function ReviewDecision({ data, entries, reload }: { data: VersionData; entries: GapEntry[]; reload: () => void }) {
   const { identity, orgName, reload: reloadSession } = useSession()
-  const { recognition, lineage, reasons } = data
+  const { recognition, lineage } = data
   const version = recognition.version
   const [decision, setDecision] = useState<Decision | null>(null)
   const status = version.document_version_workflow_status
@@ -163,7 +161,6 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
   const approval = status === WORKFLOW.APPROVED ? approvalEventOf(lineage, version.document_version_id) : undefined
   const revokeBlock = approval ? revocationBlock(version, approval.review_event_id, lineage, identity.user.app_user_id) : null
   const stage = stageOf(data)
-  const selectedReason = reasons.find((r) => r.reason.gap_reason_id === highlightedReasonId)
   const finish = (done: Decision) => {
     setDecision(null)
     reload()
@@ -178,29 +175,52 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
         ? '갭 계산 대기'
         : null
   return (
+    <div className="review-decision" role="group" aria-label="판단">
+      {turnText && <span className={stage === REVIEW_STAGE.IN_QUEUE ? 'sticky-status ok' : 'sticky-status warn'}>조직 소명 {explainedCount}/{entries.length} · {turnText}</span>}
+      {/* 승인·반려는 검토 큐에 있는 버전만 한다. 소명 전이면 서버도 409로 거부한다. */}
+      {stage === REVIEW_STAGE.GAPS_NOT_READY && <p className="muted">{GAPS_NOT_READY_TEXT}</p>}
+      {stage === REVIEW_STAGE.REASON_PENDING && <p className="muted">{REASON_PENDING_LABEL}입니다. 조직이 기준 초과 갭에 소명을 모두 붙여 검토를 요청하면 승인·반려할 수 있습니다.</p>}
+      {stage === REVIEW_STAGE.IN_QUEUE && <DecideButtons isOwnUpload={isOwnUpload} onDecide={setDecision} />}
+      {approval && <button type="button" className="btn" disabled={revokeBlock != null} onClick={() => setDecision('revoke')}>승인 철회</button>}
+      {revokeBlock && <p className="hint muted">{revokeBlock}</p>}
+      {status === WORKFLOW.REJECTED && <p className="muted">반려한 버전입니다. {isResubmittableVersion(data) ? '반려 · 조직 차례입니다. 조직이 소명을 보완해 검토를 재요청하거나 엑셀을 고쳐 새 버전을 올리면 다시 검토합니다.' : '소명할 갭이 없거나 최신 반려본이 아니어서, 조직이 엑셀을 고쳐 새 버전을 올려야 다시 검토합니다.'}</p>}
+      {status === WORKFLOW.SUPERSEDED && <p className="muted">대체된 버전이라 판단할 수 없습니다.</p>}
+      {decision && <DecisionDialog key={decision} decision={decision} data={data} organization={orgName(lineage.ledger.organization_id)} revokeApprovalId={revokeBlock == null ? approval?.review_event_id ?? null : null} onClose={() => setDecision(null)} onDone={() => finish(decision)} />}
+    </div>
+  )
+}
+
+/** 검토·승인(UI-11)의 오른쪽. 갭 셀을 누르면 그 칸으로 가고 아래에 연결된 소명이 열린다(QA 12/4). */
+export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHighlight, reload }: Props) {
+  const { identity } = useSession()
+  const { recognition, reasons } = data
+  const [pickedCellId, setPickedCellId] = useState<string | null>(null)
+  const isOwnUpload = recognition.version.app_user_id === identity.user.app_user_id
+  const editable = stageOf(data) === REVIEW_STAGE.IN_QUEUE
+  const pick = (entry: GapEntry) => {
+    // 같은 갭 셀을 다시 누르면 펼친 소명을 닫는다.
+    if (entry.cellId === pickedCellId) {
+      setPickedCellId(null)
+      onHighlight(null)
+      return
+    }
+    setPickedCellId(entry.cellId)
+    onHighlight(entry.reasonIds[0] ?? null)
+    onJump(entry.sheetId, entry.address)
+  }
+  const reasonsOf = (entry: GapEntry) => {
+    const linked = reasons.filter((view) => entry.reasonIds.includes(view.reason.gap_reason_id))
+    if (linked.length === 0) return <p className="muted">연결된 소명이 없습니다.</p>
+    return <>
+      <ReasonList readOnly reasons={reasons} only={entry.reasonIds} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
+      {linked.map((view) => <ReasonDetail key={view.reason.gap_reason_id} view={view} reload={reload} editable={editable} blocked={isOwnUpload ? OWN_UPLOAD_PLANNING_TEXT : null} />)}
+    </>
+  }
+  return (
     <>
-      <section className="section inspector-sticky" aria-label="판단">
-        <div className="sticky-head">
-          <h2>판단<small>파일 전체 단위</small></h2>
-          {turnText && <span className={stage === REVIEW_STAGE.IN_QUEUE ? 'sticky-status ok' : 'sticky-status warn'}>조직 소명 {explainedCount}/{entries.length} · {turnText}</span>}
-        </div>
-        {/* 승인·반려는 검토 큐에 있는 버전만 한다. 소명 전이면 서버도 409로 거부한다. */}
-        {stage === REVIEW_STAGE.GAPS_NOT_READY && <p className="muted">{GAPS_NOT_READY_TEXT}</p>}
-        {stage === REVIEW_STAGE.REASON_PENDING && <p className="muted">{REASON_PENDING_LABEL}입니다. 조직이 기준 초과 갭에 소명을 모두 붙여 검토를 요청하면 승인·반려할 수 있습니다.</p>}
-        {stage === REVIEW_STAGE.IN_QUEUE && <DecideButtons isOwnUpload={isOwnUpload} onDecide={setDecision} />}
-        {approval && <button type="button" className="btn" disabled={revokeBlock != null} onClick={() => setDecision('revoke')}>승인 철회</button>}
-        {revokeBlock && <p className="hint muted" style={{ marginTop: 6 }}>{revokeBlock}</p>}
-        {status === WORKFLOW.REJECTED && <p className="muted">반려한 버전입니다. {isResubmittableVersion(data) ? '반려 · 조직 차례입니다. 조직이 소명을 보완해 검토를 재요청하거나 엑셀을 고쳐 새 버전을 올리면 다시 검토합니다.' : '소명할 갭이 없거나 최신 반려본이 아니어서, 조직이 엑셀을 고쳐 새 버전을 올려야 다시 검토합니다.'}</p>}
-        {status === WORKFLOW.SUPERSEDED && <p className="muted">대체된 버전이라 판단할 수 없습니다.</p>}
-      </section>
       <section className="section">
-        <h2>소명 <small>누르면 연결된 셀이 강조됩니다</small></h2>
-        <ReasonList reasons={reasons} entries={entries} highlightedReasonId={highlightedReasonId} onHighlight={onHighlight} onJump={onJump} />
-        {selectedReason && <div style={{ marginTop: 14 }}><ReasonDetail key={selectedReason.reason.gap_reason_id} view={selectedReason} reload={reload} editable={stage === REVIEW_STAGE.IN_QUEUE} blocked={isOwnUpload ? OWN_UPLOAD_PLANNING_TEXT : null} /></div>}
-      </section>
-      <section className="section">
-        <h2>갭 셀 <small>누르면 격자에서 그 칸으로 갑니다</small></h2>
-        <GapList filterable entries={entries} onPick={(entry) => onJump(entry.sheetId, entry.address)} />
+        <h2>갭 셀 <small>누르면 그 칸으로 가고 아래에 소명이 열립니다</small></h2>
+        <GapList filterable entries={entries} isSelected={(entry) => entry.cellId === pickedCellId} onPick={pick} renderSelected={reasonsOf} />
       </section>
       <section className="section">
         <details className="history-details">
@@ -208,7 +228,6 @@ export function ReviewPanel({ data, entries, onJump, highlightedReasonId, onHigh
           <div style={{ marginTop: 10 }}><History data={data} /></div>
         </details>
       </section>
-      {decision && <DecisionDialog key={decision} decision={decision} data={data} organization={orgName(lineage.ledger.organization_id)} revokeApprovalId={revokeBlock == null ? approval?.review_event_id ?? null : null} onClose={() => setDecision(null)} onDone={() => finish(decision)} />}
     </>
   )
 }

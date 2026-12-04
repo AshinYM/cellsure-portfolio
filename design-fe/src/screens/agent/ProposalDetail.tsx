@@ -26,20 +26,99 @@ interface BodyProps {
   onStale: (text: string) => void
 }
 
-function ProposalBody({ proposal, onSettled, onStale }: BodyProps) {
+function ProposalHeader({ proposal }: { proposal: AgentProposal }) {
+  const decision = proposalDecisionLabel(proposal)
+  const status = PROPOSAL_STATUS_VIEW[proposal.agent_proposal_status]
+  return (
+    <header>
+      <h3 id={`proposal-${proposal.agent_proposal_id}`}>{proposal.agent_proposal_summary}</h3>
+      <p className="muted">
+        {PROPOSAL_KIND_LABEL[proposal.agent_proposal_kind]} · <span className="status" data-tone={status.tone}>{status.label}</span>
+        {decision && <> · 권하는 결정 <b>{decision}</b></>}
+      </p>
+      <p className="muted">제안 {proposal.agent_proposal_proposed_by} · 받은 시각 {formatDateTime(proposal.agent_proposal_created_at)}</p>
+    </header>
+  )
+}
+
+function ProposalBasis({ basis }: { basis: ReturnType<typeof proposalBasis> }) {
+  if (basis.length === 0) return null
+  return (
+    <section aria-label="제안 근거">
+      <h4>근거</h4>
+      <dl className="agent-basis">{basis.map((line, index) => <div key={index}><dt>{line.label}</dt><dd>{line.text}</dd></div>)}</dl>
+    </section>
+  )
+}
+
+function ProposalContent({ proposal, pending, draft, onDraft }: { proposal: AgentProposal; pending: boolean; draft: string; onDraft: (draft: string) => void }) {
+  const contentLabel = CONTENT_LABEL[proposal.agent_proposal_kind]
+  const original = proposalOriginal(proposal)
+  if (pending) {
+    return (
+      <Field label={contentLabel} hint="고치면 고친 본문으로 확정되고, 원안은 기록에 남습니다.">
+        {(props) => <textarea {...props} rows={7} value={draft} onChange={(event) => onDraft(event.target.value)} />}
+      </Field>
+    )
+  }
+  return (
+    <section aria-label={contentLabel}>
+      <h4>{contentLabel}</h4>
+      <p className="agent-content">{proposalContent(proposal) || '—'}</p>
+      {proposal.agent_proposal_final_payload && original !== proposalContent(proposal) && (
+        <details><summary>에이전트 원안 보기</summary><p className="agent-content">{original}</p></details>
+      )}
+    </section>
+  )
+}
+
+function ProposalResult({ proposal, pending }: { proposal: AgentProposal; pending: boolean }) {
   const { userName } = useSession()
+  const resultLines = proposalResultLines(proposal)
+  return (
+    <>
+      {resultLines.length > 0 && (
+        <div className={proposal.agent_proposal_status === 'FAILED' ? 'banner' : 'banner info'} role={proposal.agent_proposal_status === 'FAILED' ? 'alert' : 'status'}>
+          <span>{resultLines.map((line) => <span key={line} className="agent-line">{line}</span>)}</span>
+        </div>
+      )}
+      {!pending && proposal.agent_proposal_decided_at && (
+        <p className="muted">처리 {userName(proposal.decided_by_app_user_id)} · {formatDateTime(proposal.agent_proposal_decided_at)}</p>
+      )}
+    </>
+  )
+}
+
+type DecisionDialog = 'confirm' | 'discard' | null
+
+function ProposalDecisionDialogs({ dialog, proposal, busy, edited, onClose, onDecide }: {
+  dialog: DecisionDialog; proposal: AgentProposal; busy: boolean; edited: boolean
+  onClose: () => void; onDecide: (kind: 'confirm' | 'discard') => Promise<void>
+}) {
+  return (
+    <>
+      {dialog === 'confirm' && (
+        <Dialog title="이 제안을 확정할까요?" onClose={onClose} actions={<button type="button" className="btn primary" disabled={busy} onClick={() => void onDecide('confirm')}>확정</button>}>
+          <p>{consequence(proposal)}</p>
+          {edited && <p className="muted">고친 본문으로 확정합니다.</p>}
+        </Dialog>
+      )}
+      {dialog === 'discard' && (
+        <Dialog title="이 제안을 버릴까요?" onClose={onClose} actions={<button type="button" className="btn danger" disabled={busy} onClick={() => void onDecide('discard')}>버리기</button>}>
+          <p>버린 제안은 되살릴 수 없습니다. 업무 데이터는 바뀌지 않습니다.</p>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+function ProposalBody({ proposal, onSettled, onStale }: BodyProps) {
   const toast = useToast()
   const action = useAction()
   const [draft, setDraft] = useState(proposalContent(proposal))
-  const [dialog, setDialog] = useState<'confirm' | 'discard' | null>(null)
+  const [dialog, setDialog] = useState<DecisionDialog>(null)
   const pending = proposal.agent_proposal_status === 'PENDING'
-  const original = proposalOriginal(proposal)
-  const edited = draft !== original
-  const basis = proposalBasis(proposal)
-  const decision = proposalDecisionLabel(proposal)
-  const status = PROPOSAL_STATUS_VIEW[proposal.agent_proposal_status]
-  const resultLines = proposalResultLines(proposal)
-  const contentLabel = CONTENT_LABEL[proposal.agent_proposal_kind]
+  const edited = draft !== proposalOriginal(proposal)
 
   const decide = (kind: 'confirm' | 'discard') => action.run(async () => {
     const rowVersion = { agent_proposal_row_version: proposal.agent_proposal_row_version }
@@ -60,45 +139,10 @@ function ProposalBody({ proposal, onSettled, onStale }: BodyProps) {
 
   return (
     <article className="agent-detail" aria-labelledby={`proposal-${proposal.agent_proposal_id}`}>
-      <header>
-        <h3 id={`proposal-${proposal.agent_proposal_id}`}>{proposal.agent_proposal_summary}</h3>
-        <p className="muted">
-          {PROPOSAL_KIND_LABEL[proposal.agent_proposal_kind]} · <span className="status" data-tone={status.tone}>{status.label}</span>
-          {decision && <> · 권하는 결정 <b>{decision}</b></>}
-        </p>
-        <p className="muted">제안 {proposal.agent_proposal_proposed_by} · 받은 시각 {formatDateTime(proposal.agent_proposal_created_at)}</p>
-      </header>
-
-      {basis.length > 0 && (
-        <section aria-label="제안 근거">
-          <h4>근거</h4>
-          <dl className="agent-basis">{basis.map((line, index) => <div key={index}><dt>{line.label}</dt><dd>{line.text}</dd></div>)}</dl>
-        </section>
-      )}
-
-      {pending ? (
-        <Field label={contentLabel} hint="고치면 고친 본문으로 확정되고, 원안은 기록에 남습니다.">
-          {(props) => <textarea {...props} rows={7} value={draft} onChange={(event) => setDraft(event.target.value)} />}
-        </Field>
-      ) : (
-        <section aria-label={contentLabel}>
-          <h4>{contentLabel}</h4>
-          <p className="agent-content">{proposalContent(proposal) || '—'}</p>
-          {proposal.agent_proposal_final_payload && original !== proposalContent(proposal) && (
-            <details><summary>에이전트 원안 보기</summary><p className="agent-content">{original}</p></details>
-          )}
-        </section>
-      )}
-
-      {resultLines.length > 0 && (
-        <div className={proposal.agent_proposal_status === 'FAILED' ? 'banner' : 'banner info'} role={proposal.agent_proposal_status === 'FAILED' ? 'alert' : 'status'}>
-          <span>{resultLines.map((line) => <span key={line} className="agent-line">{line}</span>)}</span>
-        </div>
-      )}
-      {!pending && proposal.agent_proposal_decided_at && (
-        <p className="muted">처리 {userName(proposal.decided_by_app_user_id)} · {formatDateTime(proposal.agent_proposal_decided_at)}</p>
-      )}
-
+      <ProposalHeader proposal={proposal} />
+      <ProposalBasis basis={proposalBasis(proposal)} />
+      <ProposalContent proposal={proposal} pending={pending} draft={draft} onDraft={setDraft} />
+      <ProposalResult proposal={proposal} pending={pending} />
       {action.error && <p className="form-error" role="alert">{action.error}</p>}
       {pending && (
         <div className="row-actions">
@@ -106,18 +150,7 @@ function ProposalBody({ proposal, onSettled, onStale }: BodyProps) {
           <button type="button" className="btn" disabled={action.busy} onClick={() => { action.clear(); setDialog('discard') }}>버리기</button>
         </div>
       )}
-
-      {dialog === 'confirm' && (
-        <Dialog title="이 제안을 확정할까요?" onClose={() => setDialog(null)} actions={<button type="button" className="btn primary" disabled={action.busy} onClick={() => void decide('confirm')}>확정</button>}>
-          <p>{consequence(proposal)}</p>
-          {edited && <p className="muted">고친 본문으로 확정합니다.</p>}
-        </Dialog>
-      )}
-      {dialog === 'discard' && (
-        <Dialog title="이 제안을 버릴까요?" onClose={() => setDialog(null)} actions={<button type="button" className="btn danger" disabled={action.busy} onClick={() => void decide('discard')}>버리기</button>}>
-          <p>버린 제안은 되살릴 수 없습니다. 업무 데이터는 바뀌지 않습니다.</p>
-        </Dialog>
-      )}
+      <ProposalDecisionDialogs dialog={dialog} proposal={proposal} busy={action.busy} edited={edited} onClose={() => setDialog(null)} onDecide={decide} />
     </article>
   )
 }

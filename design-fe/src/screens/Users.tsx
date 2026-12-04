@@ -42,7 +42,7 @@ function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selecte
       <table className="data users-table">
         <thead>
           <tr>
-            <SortHeader label="표시명" direction={dirOf('name')} onToggle={() => setSort((s) => nextUserSort(s, 'name'))} />
+            <SortHeader label="이름" direction={dirOf('name')} onToggle={() => setSort((s) => nextUserSort(s, 'name'))} />
             <th>이메일</th>
             <SortHeader label="역할" direction={dirOf('role')} onToggle={() => setSort((s) => nextUserSort(s, 'role'))} />
             <th>담당 조직</th>
@@ -62,7 +62,7 @@ function UserTable({ users, selectedId, onSelect }: { users: Identity[]; selecte
                     aria-pressed={picked}
                     onClick={() => onSelect(identity.user.app_user_id)}
                   >
-                    <span>{identity.user.app_user_display_name}</span>
+                    {identity.user.app_user_display_name}
                   </button>
                 </th>
                 <td className="muted" data-label="이메일">{identity.user.app_user_email}</td>
