@@ -388,7 +388,7 @@ test('내 차례가 없으면 빈 목록 대신 남은 일을 알려 준다', as
   expect(empty.textContent).toContain('아직 파일을 내지 않은 조직이 1곳')
   fireEvent.click(within(empty).getByRole('button', { name: '조직 차례 보기' }))
   expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['ORG-A'])
-  fireEvent.click(screen.getByRole('button', { name: '내 차례 0' }))
+  fireEvent.click(screen.getByRole('button', { name: '검토 0' }))
   fireEvent.click(within(screen.getByRole('status', { name: '안내' })).getByRole('button', { name: '전체 제출 보기' }))
   expect(screen.getAllByRole('rowheader')).toHaveLength(4)
 })

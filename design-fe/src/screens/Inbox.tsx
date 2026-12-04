@@ -65,20 +65,17 @@ function useMarkRead(room: InboxRoom | undefined) {
   }, [room])
 }
 
-function InboxFilters({ kind, unreadOnly, onKind, onUnread }: {
-  kind: InboxKind | ''
-  unreadOnly: boolean
-  onKind: (next: InboxKind | '') => void
-  onUnread: (next: boolean) => void
-}) {
+type InboxFilter = InboxKind | 'all' | 'unread'
+
+function InboxFilters({ filter, onChange }: { filter: InboxFilter; onChange: (next: InboxFilter) => void }) {
   return (
     <FilterCard label="알림 필터">
       <div className="seg" role="group" aria-label="알림 종류와 읽음 상태">
-        <button type="button" aria-pressed={kind === '' && !unreadOnly} onClick={() => { onKind(''); onUnread(false) }}>전체</button>
-        <button type="button" aria-pressed={unreadOnly} onClick={() => onUnread(!unreadOnly)}>안 읽음</button>
-        {KINDS.map((value) => (
-          <button key={value} type="button" aria-pressed={kind === value} onClick={() => onKind(kind === value ? '' : value)}>
-            {INBOX_KIND_LABEL[value]}
+        <button type="button" aria-pressed={filter === 'all'} onClick={() => onChange('all')}>전체</button>
+        <button type="button" aria-pressed={filter === 'unread'} onClick={() => onChange('unread')}>안 읽음</button>
+        {KINDS.map((kind) => (
+          <button key={kind} type="button" aria-pressed={filter === kind} onClick={() => onChange(kind)}>
+            {INBOX_KIND_LABEL[kind]}
           </button>
         ))}
       </div>
@@ -89,9 +86,9 @@ function InboxFilters({ kind, unreadOnly, onKind, onUnread }: {
 function InboxBody({ items }: { items: InboxItem[] }) {
   const { isPlanning } = useSession()
   const [params, setParams] = useSearchParams()
-  const [kind, setKind] = useState<InboxKind | ''>('')
-  const [unreadOnly, setUnreadOnly] = useState(false)
-  const filtered = items.filter((item) => (!kind || item.notification_kind === kind) && (!unreadOnly || item.notification_read_at === null))
+  const [filter, setFilter] = useState<InboxFilter>('all')
+  const filtered = items.filter((item) => filter === 'all'
+    || (filter === 'unread' ? item.notification_read_at === null : item.notification_kind === filter))
   const rooms = inboxRooms(filtered)
   const selected = rooms.find((room) => room.organization_id === params.get('org')) ?? rooms[0]
   useEffect(() => {
@@ -120,11 +117,11 @@ function InboxBody({ items }: { items: InboxItem[] }) {
 
   return (
     <>
-      <InboxFilters kind={kind} unreadOnly={unreadOnly} onKind={setKind} onUnread={setUnreadOnly} />
+      <InboxFilters filter={filter} onChange={setFilter} />
       {rooms.length === 0 ? (
         <Empty
           title="조건에 맞는 알림이 없습니다"
-          action={<button type="button" className="btn" onClick={() => { setKind(''); setUnreadOnly(false) }}>필터 초기화</button>}
+          action={<button type="button" className="btn" onClick={() => setFilter('all')}>필터 초기화</button>}
         />
       ) : (
         <div className="inbox-split">
