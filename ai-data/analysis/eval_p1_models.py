@@ -223,6 +223,22 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _execution_config() -> dict[str, Any]:
+    return {
+        "model_combos": [
+            {"llm_model": llm, "embedding_model": emb} for llm, emb in MODEL_COMBO_PRIORITY
+        ],
+        "batch_size": BATCH_SIZE,
+        "temperature": TEMPERATURE,
+        "llm_max_tokens": EVAL_MAX_TOKENS,
+        "seed": "미기록",
+        "system_fingerprint": "미기록",
+        "max_calls_per_execution": MAX_CALLS_PER_EXECUTION,
+        "max_calls_scope": "전체 실행(첫 실행 10회 단일 LLMClient 공유 / 재실행 3회 별도 단일 LLMClient)",
+        "max_estimated_cost_usd": str(MAX_ESTIMATED_COST_USD),
+    }
+
+
 def build_pre_registration(eval_dir: Path = EVAL_DIR) -> dict[str, Any]:
     """실 API 호출 전 사전 고정 메타데이터를 생성한다."""
     source = LocalJsonSource(eval_dir)
@@ -253,19 +269,7 @@ def build_pre_registration(eval_dir: Path = EVAL_DIR) -> dict[str, Any]:
             "TAGGING_SYSTEM_PROMPT": sha256_text(TAGGING_SYSTEM_PROMPT),
             "SECTION3_SYSTEM_PROMPT": sha256_text(SECTION3_SYSTEM_PROMPT),
         },
-        "execution_config": {
-            "model_combos": [
-                {"llm_model": llm, "embedding_model": emb} for llm, emb in MODEL_COMBO_PRIORITY
-            ],
-            "batch_size": BATCH_SIZE,
-            "temperature": TEMPERATURE,
-            "llm_max_tokens": EVAL_MAX_TOKENS,
-            "seed": "미기록",
-            "system_fingerprint": "미기록",
-            "max_calls_per_execution": MAX_CALLS_PER_EXECUTION,
-            "max_calls_scope": "전체 실행(첫 실행 10회 단일 LLMClient 공유 / 재실행 3회 별도 단일 LLMClient)",
-            "max_estimated_cost_usd": str(MAX_ESTIMATED_COST_USD),
-        },
+        "execution_config": _execution_config(),
         "threshold_candidates": [c.to_spec_dict() for c in THRESHOLD_CANDIDATES],
         "selection_policy": SELECTION_POLICY,
         "dry_run_plan": {
@@ -294,19 +298,12 @@ def _predicted_cluster_map(clusters: Sequence[ClusterGroup]) -> tuple[dict[str, 
     return doc_to_cluster, doc_to_scope
 
 
-def score_run(
+def _score_common_issue(
     docs: Sequence[ExplanationDoc],
-    expected_rows: Sequence[dict[str, Any]],
-    taggings: Sequence[TaggingResult],
-    clusters: Sequence[ClusterGroup],
-) -> dict[str, Any]:
-    """`p1_eval/README.md` 채점 정의에 따라 지표를 계산한다."""
-    expected_by_id = {row["doc_id"]: row for row in expected_rows}
-    tagging_by_id = {t.doc_id: t for t in taggings}
-    doc_to_cluster, doc_to_scope = _predicted_cluster_map(clusters)
-    org_names = {doc.metadata.org_name for doc in docs}
-
-    # 1. 공통 이슈 F1 / 오탐(FP)
+    expected_by_id: Mapping[str, dict[str, Any]],
+    doc_to_scope: Mapping[str, ClusterScope],
+) -> tuple[float, int, int, int]:
+    """공통 이슈 F1 / 오탐(FP): (f1, tp, fp, fn)을 돌려준다."""
     tp = fp = fn = 0
     for doc in docs:
         exp_common = expected_by_id[doc.doc_id]["expected_scope"] == ClusterScope.ENTERPRISE_COMMON.value
@@ -318,10 +315,16 @@ def score_run(
         elif exp_common and not pred_common:
             fn += 1
     common_f1 = (2 * tp / (2 * tp + fp + fn)) if (2 * tp + fp + fn) else 0.0
+    return common_f1, tp, fp, fn
 
-    # 2. 오병합 (G1·G2 문서가 자기 그룹 밖 문서와 같은 클러스터에 묶인 쌍)
+
+def _count_false_merges(
+    doc_ids: Sequence[str],
+    expected_by_id: Mapping[str, dict[str, Any]],
+    doc_to_cluster: Mapping[str, str],
+) -> int:
+    """오병합 (G1·G2 문서가 자기 그룹 밖 문서와 같은 클러스터에 묶인 쌍)."""
     false_merges = 0
-    doc_ids = [doc.doc_id for doc in docs]
     for a, b in itertools.combinations(doc_ids, 2):
         if doc_to_cluster[a] != doc_to_cluster[b]:
             continue
@@ -329,16 +332,23 @@ def score_run(
         gb = expected_by_id[b]["expected_cluster_group"]
         if (ga in {"G1", "G2"} or gb in {"G1", "G2"}) and ga != gb:
             false_merges += 1
+    return false_merges
 
-    # 3. 클러스터링 ARI (null 문서는 고유 라벨)
-    true_labels = [
-        expected_by_id[doc_id]["expected_cluster_group"] or f"SINGLE_{doc_id}"
-        for doc_id in doc_ids
-    ]
-    pred_labels = [doc_to_cluster[doc_id] for doc_id in doc_ids]
-    ari = float(adjusted_rand_score(true_labels, pred_labels))
 
-    # 4. 태깅 정확도 (primary_tag, G1 완화 보조, impact_nature, needs_followup)
+def _has_cause_leak(tag: TaggingResult, org_names: Collection[str]) -> bool:
+    """진단: normalized_cause에 조직명 또는 숫자(금액) 포함 여부."""
+    has_org = any(name in tag.normalized_cause for name in org_names)
+    has_num = bool(re.search(r"\d", tag.normalized_cause))
+    return has_org or has_num
+
+
+def _score_tagging(
+    docs: Sequence[ExplanationDoc],
+    expected_by_id: Mapping[str, dict[str, Any]],
+    tagging_by_id: Mapping[str, TaggingResult],
+) -> dict[str, int]:
+    """태깅 정확도 (primary_tag, G1 완화 보조, impact_nature, needs_followup)와 normalized_cause 누출 진단."""
+    org_names = {doc.metadata.org_name for doc in docs}
     primary_hits = 0
     primary_hits_g1_relaxed = 0
     nature_hits = 0
@@ -370,11 +380,66 @@ def score_run(
         elif tag.needs_followup:
             followup_false_fp += 1
 
-        # 진단: normalized_cause에 조직명 또는 숫자(금액) 포함 여부
-        has_org = any(name in tag.normalized_cause for name in org_names)
-        has_num = bool(re.search(r"\d", tag.normalized_cause))
-        if has_org or has_num:
+        if _has_cause_leak(tag, org_names):
             cause_leaks += 1
+
+    return {
+        "primary_hits": primary_hits,
+        "primary_hits_g1_relaxed": primary_hits_g1_relaxed,
+        "nature_hits": nature_hits,
+        "followup_true_total": followup_true_total,
+        "followup_true_hits": followup_true_hits,
+        "followup_false_fp": followup_false_fp,
+        "cause_leaks": cause_leaks,
+    }
+
+
+def _tagging_metrics(tagging: Mapping[str, int], n: int) -> dict[str, Any]:
+    return {
+        "primary_tag_hits": tagging["primary_hits"],
+        "primary_tag_accuracy": round(tagging["primary_hits"] / n, 4),
+        "primary_tag_accuracy_g1_relaxed": round(tagging["primary_hits_g1_relaxed"] / n, 4),
+        "impact_nature_accuracy": round(tagging["nature_hits"] / n, 4),
+        "needs_followup_passed": (
+            (tagging["followup_true_hits"] == tagging["followup_true_total"]) and (tagging["followup_false_fp"] == 0)
+        ),
+        "needs_followup_detail": {
+            "true_hits": tagging["followup_true_hits"],
+            "true_total": tagging["followup_true_total"],
+            "false_positives": tagging["followup_false_fp"],
+        },
+        "diag_normalized_cause_leaks": tagging["cause_leaks"],
+    }
+
+
+def score_run(
+    docs: Sequence[ExplanationDoc],
+    expected_rows: Sequence[dict[str, Any]],
+    taggings: Sequence[TaggingResult],
+    clusters: Sequence[ClusterGroup],
+) -> dict[str, Any]:
+    """`p1_eval/README.md` 채점 정의에 따라 지표를 계산한다."""
+    expected_by_id = {row["doc_id"]: row for row in expected_rows}
+    tagging_by_id = {t.doc_id: t for t in taggings}
+    doc_to_cluster, doc_to_scope = _predicted_cluster_map(clusters)
+
+    # 1. 공통 이슈 F1 / 오탐(FP)
+    common_f1, tp, fp, fn = _score_common_issue(docs, expected_by_id, doc_to_scope)
+
+    # 2. 오병합
+    doc_ids = [doc.doc_id for doc in docs]
+    false_merges = _count_false_merges(doc_ids, expected_by_id, doc_to_cluster)
+
+    # 3. 클러스터링 ARI (null 문서는 고유 라벨)
+    true_labels = [
+        expected_by_id[doc_id]["expected_cluster_group"] or f"SINGLE_{doc_id}"
+        for doc_id in doc_ids
+    ]
+    pred_labels = [doc_to_cluster[doc_id] for doc_id in doc_ids]
+    ari = float(adjusted_rand_score(true_labels, pred_labels))
+
+    # 4. 태깅 정확도
+    tagging = _score_tagging(docs, expected_by_id, tagging_by_id)
 
     n = len(docs)
     passed = (common_f1 >= 0.90) and (fp == 0) and (false_merges == 0)
@@ -394,18 +459,20 @@ def score_run(
         "fn": fn,
         "false_merges": false_merges,
         "clustering_ari": round(ari, 4),
-        "primary_tag_hits": primary_hits,
-        "primary_tag_accuracy": round(primary_hits / n, 4),
-        "primary_tag_accuracy_g1_relaxed": round(primary_hits_g1_relaxed / n, 4),
-        "impact_nature_accuracy": round(nature_hits / n, 4),
-        "needs_followup_passed": (followup_true_hits == followup_true_total) and (followup_false_fp == 0),
-        "needs_followup_detail": {
-            "true_hits": followup_true_hits,
-            "true_total": followup_true_total,
-            "false_positives": followup_false_fp,
-        },
-        "diag_normalized_cause_leaks": cause_leaks,
+        **_tagging_metrics(tagging, n),
         "common_groups_doc_ids": common_groups_doc_ids,
+    }
+
+
+def _threshold_detail(thr_eval: ThresholdEvaluation) -> dict[str, Any]:
+    return {
+        "cross_sims_mean": thr_eval.cross_sims_mean,
+        "cross_sims_std": thr_eval.cross_sims_std,
+        "raw_similarity_threshold": thr_eval.raw_similarity_threshold,
+        "clipped_similarity_threshold": thr_eval.clipped_similarity_threshold,
+        "distance_threshold": thr_eval.distance_threshold,
+        "was_clipped_low": thr_eval.was_clipped_low,
+        "was_clipped_high": thr_eval.was_clipped_high,
     }
 
 
@@ -450,6 +517,81 @@ def _total_usage_dict(summary: UsageSummary) -> dict[str, Any]:
     }
 
 
+def _combo_result(
+    llm_model: str,
+    emb_model: str,
+    cand: ThresholdCandidate,
+    thr_eval: ThresholdEvaluation,
+    metrics: dict[str, Any],
+    tagging_usage: dict[str, Any],
+    embed_usage: dict[str, Any],
+) -> dict[str, Any]:
+    total_cost = Decimal(tagging_usage["estimated_cost_usd"]) + Decimal(embed_usage["estimated_cost_usd"])
+    return {
+        "llm_model": llm_model,
+        "embedding_model": emb_model,
+        "threshold_candidate": cand.name,
+        "threshold_detail": _threshold_detail(thr_eval),
+        "metrics": metrics,
+        "usage": {
+            "tagging": tagging_usage,
+            "embedding": embed_usage,
+            "combined_estimated_cost_usd": str(total_cost),
+        },
+    }
+
+
+def _evaluate_llm_model(
+    client: LLMClient,
+    llm_model: str,
+    pnl: Sequence[MonthlyPnl],
+    docs: Sequence[ExplanationDoc],
+    expected: Sequence[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """LLM 모델 하나에 대해 태깅 → (임베딩 2종 × 임계 2종) 채점 → 리포트 ③ 1회를 수행한다."""
+    combo_results: list[dict[str, Any]] = []
+    client.llm_model = llm_model
+    before_tag = client.usage_summary()
+    taggings = tag_with_temporary_ids(docs, client)
+    tagging_usage = _usage_delta(before_tag, client.usage_summary(), model=llm_model)
+    embed_texts = [build_embed_text(doc, t) for doc, t in zip(docs, taggings, strict=True)]
+
+    best_clusters_for_report: list[ClusterGroup] | None = None
+    for emb_model in EMBEDDING_MODELS:
+        client.embedding_model = emb_model
+        before_emb = client.usage_summary()
+        vectors = client.embed_texts(embed_texts, model=emb_model)
+        embed_usage = _usage_delta(before_emb, client.usage_summary(), model=emb_model)
+
+        for cand in THRESHOLD_CANDIDATES:
+            thr_eval = cand.evaluate_threshold(vectors, taggings)
+            clusters = cluster_reasons(docs, taggings, vectors, distance_threshold=thr_eval.distance_threshold)
+            metrics = score_run(docs, expected, taggings, clusters)
+            combo_results.append(
+                _combo_result(llm_model, emb_model, cand, thr_eval, metrics, tagging_usage, embed_usage)
+            )
+            if (
+                best_clusters_for_report is None
+                and emb_model == EMBEDDING_MODELS[0]
+                and cand.name == "baseline_1_8_sigma"
+            ):
+                best_clusters_for_report = clusters
+
+    # 리포트 ③ 1회 (LLM 모델당 1회, 총 2회)
+    assert best_clusters_for_report is not None
+    before_rep = client.usage_summary()
+    report = build_report_r(pnl, docs, taggings, best_clusters_for_report, EVAL_MONTH, llm_client=client)
+    rep_usage = _usage_delta(before_rep, client.usage_summary(), model=llm_model)
+    report_result = {
+        "llm_model": llm_model,
+        "verification_passed": report.verification_passed,
+        "used_fallback": report.used_fallback,
+        "section3_bullet_count": len(report.section3_reason_insights.narrative_bullets),
+        "usage": rep_usage,
+    }
+    return combo_results, report_result
+
+
 def run_initial_evaluation(
     *,
     eval_dir: Path = EVAL_DIR,
@@ -472,67 +614,10 @@ def run_initial_evaluation(
 
     combo_results: list[dict[str, Any]] = []
     report_results_by_llm: dict[str, dict[str, Any]] = {}
-
     for llm_model in LLM_MODELS:
-        client.llm_model = llm_model
-        before_tag = client.usage_summary()
-        taggings = tag_with_temporary_ids(docs, client)
-        tagging_usage = _usage_delta(before_tag, client.usage_summary(), model=llm_model)
-        embed_texts = [build_embed_text(doc, t) for doc, t in zip(docs, taggings, strict=True)]
-
-        best_clusters_for_report: list[ClusterGroup] | None = None
-        for emb_model in EMBEDDING_MODELS:
-            client.embedding_model = emb_model
-            before_emb = client.usage_summary()
-            vectors = client.embed_texts(embed_texts, model=emb_model)
-            embed_usage = _usage_delta(before_emb, client.usage_summary(), model=emb_model)
-
-            for cand in THRESHOLD_CANDIDATES:
-                thr_eval = cand.evaluate_threshold(vectors, taggings)
-                clusters = cluster_reasons(docs, taggings, vectors, distance_threshold=thr_eval.distance_threshold)
-                metrics = score_run(docs, expected, taggings, clusters)
-                total_cost = Decimal(tagging_usage["estimated_cost_usd"]) + Decimal(embed_usage["estimated_cost_usd"])
-                combo_results.append(
-                    {
-                        "llm_model": llm_model,
-                        "embedding_model": emb_model,
-                        "threshold_candidate": cand.name,
-                        "threshold_detail": {
-                            "cross_sims_mean": thr_eval.cross_sims_mean,
-                            "cross_sims_std": thr_eval.cross_sims_std,
-                            "raw_similarity_threshold": thr_eval.raw_similarity_threshold,
-                            "clipped_similarity_threshold": thr_eval.clipped_similarity_threshold,
-                            "distance_threshold": thr_eval.distance_threshold,
-                            "was_clipped_low": thr_eval.was_clipped_low,
-                            "was_clipped_high": thr_eval.was_clipped_high,
-                        },
-                        "metrics": metrics,
-                        "usage": {
-                            "tagging": tagging_usage,
-                            "embedding": embed_usage,
-                            "combined_estimated_cost_usd": str(total_cost),
-                        },
-                    }
-                )
-                if (
-                    best_clusters_for_report is None
-                    and emb_model == EMBEDDING_MODELS[0]
-                    and cand.name == "baseline_1_8_sigma"
-                ):
-                    best_clusters_for_report = clusters
-
-        # 리포트 ③ 1회 (LLM 모델당 1회, 총 2회)
-        assert best_clusters_for_report is not None
-        before_rep = client.usage_summary()
-        report = build_report_r(pnl, docs, taggings, best_clusters_for_report, EVAL_MONTH, llm_client=client)
-        rep_usage = _usage_delta(before_rep, client.usage_summary(), model=llm_model)
-        report_results_by_llm[llm_model] = {
-            "llm_model": llm_model,
-            "verification_passed": report.verification_passed,
-            "used_fallback": report.used_fallback,
-            "section3_bullet_count": len(report.section3_reason_insights.narrative_bullets),
-            "usage": rep_usage,
-        }
+        model_combos, report_result = _evaluate_llm_model(client, llm_model, pnl, docs, expected)
+        combo_results.extend(model_combos)
+        report_results_by_llm[llm_model] = report_result
 
     total_summary = client.log_summary()
     selected = select_best_combo(combo_results)
@@ -553,6 +638,18 @@ def run_initial_evaluation(
             if selected
             else None
         ),
+    }
+
+
+def _reproducibility_check(metrics: dict[str, Any], first_metrics: dict[str, Any]) -> dict[str, Any]:
+    same_common_groups = metrics["common_groups_doc_ids"] == first_metrics["common_groups_doc_ids"]
+    tag_hit_diff = abs(metrics["primary_tag_hits"] - first_metrics["primary_tag_hits"])
+    reproduced = bool(metrics["passed"] and same_common_groups and tag_hit_diff <= 1)
+    return {
+        "passed_criteria": metrics["passed"],
+        "same_common_groups": same_common_groups,
+        "primary_tag_hit_diff": tag_hit_diff,
+        "reproduced": reproduced,
     }
 
 
@@ -595,11 +692,6 @@ def run_rerun_confirmation(
     clusters = cluster_reasons(docs, taggings, vectors, distance_threshold=thr_eval.distance_threshold)
     metrics = score_run(docs, expected, taggings, clusters)
 
-    first_metrics = selected["metrics"]
-    same_common_groups = metrics["common_groups_doc_ids"] == first_metrics["common_groups_doc_ids"]
-    tag_hit_diff = abs(metrics["primary_tag_hits"] - first_metrics["primary_tag_hits"])
-    reproduced = bool(metrics["passed"] and same_common_groups and tag_hit_diff <= 1)
-
     total_summary = client.log_summary()
     return {
         "executed_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -607,22 +699,9 @@ def run_rerun_confirmation(
         "llm_model": llm_model,
         "embedding_model": emb_model,
         "threshold_candidate": cand.name,
-        "threshold_detail": {
-            "cross_sims_mean": thr_eval.cross_sims_mean,
-            "cross_sims_std": thr_eval.cross_sims_std,
-            "raw_similarity_threshold": thr_eval.raw_similarity_threshold,
-            "clipped_similarity_threshold": thr_eval.clipped_similarity_threshold,
-            "distance_threshold": thr_eval.distance_threshold,
-            "was_clipped_low": thr_eval.was_clipped_low,
-            "was_clipped_high": thr_eval.was_clipped_high,
-        },
+        "threshold_detail": _threshold_detail(thr_eval),
         "metrics": metrics,
-        "reproducibility_check": {
-            "passed_criteria": metrics["passed"],
-            "same_common_groups": same_common_groups,
-            "primary_tag_hit_diff": tag_hit_diff,
-            "reproduced": reproduced,
-        },
+        "reproducibility_check": _reproducibility_check(metrics, selected["metrics"]),
         "usage": {
             "tagging": tagging_usage,
             "embedding": embed_usage,
@@ -1016,6 +1095,33 @@ def select_v2c_holdout_candidate(results: Sequence[dict[str, Any]]) -> dict[str,
     }
 
 
+def _verified_v2c_taggings(
+    cache: dict[str, Any], docs: Sequence[ExplanationDoc], payload: dict[str, Any], eval_dir: Path,
+) -> list[TaggingResult]:
+    taggings = [TaggingResult.model_validate(row) for row in cache["taggings"]]
+    if [tag.doc_id for tag in taggings] != [doc.doc_id for doc in docs]:
+        raise ValueError("태깅 캐시와 평가셋 문서 순서가 일치하지 않습니다")
+    verify_v2c_tagging_cache(
+        cache["taggings"],
+        taggings,
+        payload["pre_registration"]["expected_tagging_cache_sha256"],
+        eval_dir / "recorded_runs_v2.json",
+    )
+    return taggings
+
+
+def _write_v2c_variant_cache(variant: str, taggings_raw: Any, vectors: Any) -> None:
+    variant_cache = V2_CACHE_DIR / f"v2c_{variant}_{V2C_EMBEDDING_MODEL}.json"
+    if variant_cache.exists():
+        return
+    with variant_cache.open("x", encoding="utf-8") as output:
+        json.dump(
+            {"text_variant": variant, "embedding_model": V2C_EMBEDDING_MODEL,
+             "taggings": taggings_raw, "vectors": vectors},
+            output, ensure_ascii=False,
+        )
+
+
 def run_v2c_execute(
     path: Path = V2C_RECORDED_RUNS_PATH,
     cache_path: Path = V2_CACHE_DIR / f"gpt-4o_{V2C_EMBEDDING_MODEL}.json",
@@ -1030,15 +1136,7 @@ def run_v2c_execute(
         raise ValueError(f"재사용할 태깅 캐시가 없습니다: {cache_path}")
     _, docs, expected = load_eval_dataset(eval_dir)
     cache = json.loads(cache_path.read_text(encoding="utf-8"))
-    taggings = [TaggingResult.model_validate(row) for row in cache["taggings"]]
-    if [tag.doc_id for tag in taggings] != [doc.doc_id for doc in docs]:
-        raise ValueError("태깅 캐시와 평가셋 문서 순서가 일치하지 않습니다")
-    verify_v2c_tagging_cache(
-        cache["taggings"],
-        taggings,
-        payload["pre_registration"]["expected_tagging_cache_sha256"],
-        eval_dir / "recorded_runs_v2.json",
-    )
+    taggings = _verified_v2c_taggings(cache, docs, payload, eval_dir)
 
     expected_calls = len(V2C_TEXT_VARIANTS)
     print(
@@ -1058,14 +1156,7 @@ def run_v2c_execute(
         before = client.usage_summary()
         vectors = client.embed_texts(texts, model=V2C_EMBEDDING_MODEL)
         emb_usage = _usage_delta(before, client.usage_summary(), model=V2C_EMBEDDING_MODEL)
-        variant_cache = V2_CACHE_DIR / f"v2c_{variant}_{V2C_EMBEDDING_MODEL}.json"
-        if not variant_cache.exists():
-            with variant_cache.open("x", encoding="utf-8") as output:
-                json.dump(
-                    {"text_variant": variant, "embedding_model": V2C_EMBEDDING_MODEL,
-                     "taggings": cache["taggings"], "vectors": vectors},
-                    output, ensure_ascii=False,
-                )
+        _write_v2c_variant_cache(variant, cache["taggings"], vectors)
         for cand in V2C_CANDIDATES:
             clusters = cluster_reasons(
                 docs, taggings, vectors, distance_threshold=cand.distance_threshold, mean_center=cand.mean_center,
@@ -1255,7 +1346,7 @@ def run_v2d_holdout_execute(
     return payload
 
 
-def main() -> None:
+def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="P1 20건 평가셋 모델·임계값 비교 평가")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--dry-run", action="store_true")
@@ -1277,126 +1368,99 @@ def main() -> None:
     parser.add_argument("--embedding", choices=V2_EMBEDDING_MODELS)
     parser.add_argument("--candidate", choices=[cand.name for cand in V2_CANDIDATES])
     parser.add_argument("--variant", choices=[name for name, _ in V2C_TEXT_VARIANTS])
-    args = parser.parse_args()
+    return parser
 
-    if args.execute and any((args.dry_run, args.v2_pre_register, args.v2_offline_score,
-                             args.verify_holdout_hashes, args.v2c_pre_register, args.v2d_pre_register)):
-        parser.error(
-            "--execute는 --v2-execute, --v2-holdout-execute, --v2c-execute, "
-            "--v2c-holdout-execute, --v2d-holdout-execute 외 모드와 함께 쓸 수 없습니다"
+
+def _main_v2d_holdout(args: argparse.Namespace, v2d_path: Path) -> None:
+    holdout_dir = args.eval_dir if args.eval_dir != EVAL_DIR else HOLDOUT_EVAL_DIR
+    payload = read_v2d_registration(v2d_path)
+    verify_eval_dir_hashes(
+        holdout_dir, payload["pre_registration"]["holdout_verification"]["expected_files_sha256"]
+    )
+    if not args.execute:
+        print(
+            f"[안 D 확인 세트 실행 계획] 예상 호출={payload['pre_registration']['expected_calls']}회 "
+            f"({payload['pre_registration']['expected_calls_breakdown']}), "
+            f"호출 상한={MAX_CALLS_PER_EXECUTION}회, 확인 세트 SHA-256 일치"
         )
-    v2_path = (EVAL_DIR if args.v2_holdout_execute else args.eval_dir) / "recorded_runs_v2.json"
-    v2c_path = (EVAL_DIR if args.v2c_holdout_execute else args.eval_dir) / "recorded_runs_v2c.json"
-    v2d_path = (EVAL_DIR if args.v2d_holdout_execute else args.eval_dir) / "recorded_runs_v2d.json"
-    if args.v2d_pre_register:
-        write_v2d_pre_registration(v2d_path)
-        print(f"안 D 사전 고정 완료: {v2d_path}")
-        return
-    if args.v2d_holdout_execute:
-        holdout_dir = args.eval_dir if args.eval_dir != EVAL_DIR else HOLDOUT_EVAL_DIR
-        payload = read_v2d_registration(v2d_path)
-        verify_eval_dir_hashes(
-            holdout_dir, payload["pre_registration"]["holdout_verification"]["expected_files_sha256"]
+        print(
+            "[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. "
+            "실호출은 --v2d-holdout-execute --execute를 함께 전달하세요."
         )
-        if not args.execute:
-            print(
-                f"[안 D 확인 세트 실행 계획] 예상 호출={payload['pre_registration']['expected_calls']}회 "
-                f"({payload['pre_registration']['expected_calls_breakdown']}), "
-                f"호출 상한={MAX_CALLS_PER_EXECUTION}회, 확인 세트 SHA-256 일치"
-            )
-            print(
-                "[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. "
-                "실호출은 --v2d-holdout-execute --execute를 함께 전달하세요."
-            )
-            return
-        run_v2d_holdout_execute(v2d_path, holdout_dir)
-        print("안 D 확인 세트 실행 완료")
         return
-    if args.v2c_pre_register:
-        write_v2c_pre_registration(v2c_path)
-        print(f"안 C 사전 고정 완료: {v2c_path}")
-        return
-    if args.v2c_execute:
-        cache_path = args.from_cache or (V2_CACHE_DIR / f"gpt-4o_{V2C_EMBEDDING_MODEL}.json")
-        if not args.execute:
-            read_v2c_registration(v2c_path)
-            _, docs, _ = load_eval_dataset(args.eval_dir)
-            print(
-                f"[안 C 실행 계획] 입력 건수={len(docs)}건, 태깅=캐시 재사용(0회), "
-                f"예상 임베딩 호출={len(V2C_TEXT_VARIANTS)}회({V2C_EMBEDDING_MODEL}), 호출 상한={MAX_CALLS_PER_EXECUTION}회"
-            )
-            print("[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. 실호출은 --v2c-execute --execute를 함께 전달하세요.")
-            return
-        run_v2c_execute(v2c_path, cache_path, args.eval_dir)
-        print("안 C 실행 완료")
-        return
-    if args.v2c_holdout_execute:
-        if args.variant is None or args.candidate is None:
-            parser.error("--v2c-holdout-execute에는 --variant와 --candidate가 필요합니다")
-        if not args.execute:
-            _, docs, _ = load_eval_dataset(args.eval_dir)
-            expected_calls = math.ceil(len(docs) / BATCH_SIZE) + 1
-            print(
-                f"[안 C 확인 세트 실행 계획] 입력 건수={len(docs)}건, 예상 호출={expected_calls}회, "
-                f"호출 상한={MAX_CALLS_PER_EXECUTION}회"
-            )
-            print(
-                "[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. "
-                "실호출은 --v2c-holdout-execute --execute를 함께 전달하세요."
-            )
-            return
-        run_v2c_holdout_execute(v2c_path, args.eval_dir, args.variant, args.candidate)
-        print("안 C 확인 세트 실행 완료")
-        return
-    if args.verify_holdout_hashes:
-        registered = json.loads(args.verify_holdout_hashes.read_text(encoding="utf-8"))["pre_registration"]
-        verify_eval_dir_hashes(args.eval_dir if args.eval_dir != EVAL_DIR else HOLDOUT_EVAL_DIR,
-                               registered["holdout_verification"]["expected_files_sha256"])
-        print("확인 세트 SHA-256 일치")
-        return
-    if args.v2_pre_register:
-        write_v2_pre_registration(v2_path, args.eval_dir)
-        print(f"v2 사전 고정 완료: {v2_path}")
-        return
-    if args.v2_execute:
-        payload = read_v2_registration(v2_path, args.eval_dir)
+    run_v2d_holdout_execute(v2d_path, holdout_dir)
+    print("안 D 확인 세트 실행 완료")
+
+
+def _main_v2c_execute(args: argparse.Namespace, v2c_path: Path) -> None:
+    cache_path = args.from_cache or (V2_CACHE_DIR / f"gpt-4o_{V2C_EMBEDDING_MODEL}.json")
+    if not args.execute:
+        read_v2c_registration(v2c_path)
         _, docs, _ = load_eval_dataset(args.eval_dir)
-        expected_calls = payload["pre_registration"]["expected_calls"]
-        if not args.execute:
-            print(
-                f"[v2 탐색 실행 계획] 입력 건수={len(docs)}건, 예상 호출={expected_calls}회, "
-                f"호출 상한={MAX_CALLS_PER_EXECUTION}회"
-            )
-            print("[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. 실호출은 --v2-execute --execute를 함께 전달하세요.")
-            return
-        run_v2_execute(v2_path, args.eval_dir)
-        print("v2 탐색 실행 완료")
+        print(
+            f"[안 C 실행 계획] 입력 건수={len(docs)}건, 태깅=캐시 재사용(0회), "
+            f"예상 임베딩 호출={len(V2C_TEXT_VARIANTS)}회({V2C_EMBEDDING_MODEL}), 호출 상한={MAX_CALLS_PER_EXECUTION}회"
+        )
+        print("[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. 실호출은 --v2c-execute --execute를 함께 전달하세요.")
         return
-    if args.v2_offline_score:
-        if args.from_cache is None:
-            parser.error("--v2-offline-score에는 --from-cache가 필요합니다")
-        result = run_v2_offline_score(v2_path, args.from_cache, args.eval_dir)
-        print(json.dumps({"selected_for_holdout": result["selected_for_holdout"]}, ensure_ascii=False))
-        return
-    if args.v2_holdout_execute:
-        if args.embedding is None or args.candidate is None:
-            parser.error("--v2-holdout-execute에는 --embedding과 --candidate가 필요합니다")
-        if not args.execute:
-            _, docs, _ = load_eval_dataset(args.eval_dir)
-            expected_calls = math.ceil(len(docs) / BATCH_SIZE) + 1
-            print(
-                f"[v2 확인 세트 실행 계획] 입력 건수={len(docs)}건, 예상 호출={expected_calls}회, "
-                f"호출 상한={MAX_CALLS_PER_EXECUTION}회"
-            )
-            print(
-                "[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. "
-                "실호출은 --v2-holdout-execute --execute를 함께 전달하세요."
-            )
-            return
-        run_v2_holdout_execute(v2_path, args.eval_dir, args.embedding, args.candidate)
-        print("v2 확인 세트 실행 완료")
-        return
+    run_v2c_execute(v2c_path, cache_path, args.eval_dir)
+    print("안 C 실행 완료")
 
+
+def _main_v2c_holdout(parser: argparse.ArgumentParser, args: argparse.Namespace, v2c_path: Path) -> None:
+    if args.variant is None or args.candidate is None:
+        parser.error("--v2c-holdout-execute에는 --variant와 --candidate가 필요합니다")
+    if not args.execute:
+        _, docs, _ = load_eval_dataset(args.eval_dir)
+        expected_calls = math.ceil(len(docs) / BATCH_SIZE) + 1
+        print(
+            f"[안 C 확인 세트 실행 계획] 입력 건수={len(docs)}건, 예상 호출={expected_calls}회, "
+            f"호출 상한={MAX_CALLS_PER_EXECUTION}회"
+        )
+        print(
+            "[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. "
+            "실호출은 --v2c-holdout-execute --execute를 함께 전달하세요."
+        )
+        return
+    run_v2c_holdout_execute(v2c_path, args.eval_dir, args.variant, args.candidate)
+    print("안 C 확인 세트 실행 완료")
+
+
+def _main_v2_execute(args: argparse.Namespace, v2_path: Path) -> None:
+    payload = read_v2_registration(v2_path, args.eval_dir)
+    _, docs, _ = load_eval_dataset(args.eval_dir)
+    expected_calls = payload["pre_registration"]["expected_calls"]
+    if not args.execute:
+        print(
+            f"[v2 탐색 실행 계획] 입력 건수={len(docs)}건, 예상 호출={expected_calls}회, "
+            f"호출 상한={MAX_CALLS_PER_EXECUTION}회"
+        )
+        print("[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. 실호출은 --v2-execute --execute를 함께 전달하세요.")
+        return
+    run_v2_execute(v2_path, args.eval_dir)
+    print("v2 탐색 실행 완료")
+
+
+def _main_v2_holdout(parser: argparse.ArgumentParser, args: argparse.Namespace, v2_path: Path) -> None:
+    if args.embedding is None or args.candidate is None:
+        parser.error("--v2-holdout-execute에는 --embedding과 --candidate가 필요합니다")
+    if not args.execute:
+        _, docs, _ = load_eval_dataset(args.eval_dir)
+        expected_calls = math.ceil(len(docs) / BATCH_SIZE) + 1
+        print(
+            f"[v2 확인 세트 실행 계획] 입력 건수={len(docs)}건, 예상 호출={expected_calls}회, "
+            f"호출 상한={MAX_CALLS_PER_EXECUTION}회"
+        )
+        print(
+            "[DRY-RUN 종료] 실제 API를 호출하지 않았습니다. "
+            "실호출은 --v2-holdout-execute --execute를 함께 전달하세요."
+        )
+        return
+    run_v2_holdout_execute(v2_path, args.eval_dir, args.embedding, args.candidate)
+    print("v2 확인 세트 실행 완료")
+
+
+def _main_v1(args: argparse.Namespace) -> None:
     if not args.execute:
         print_dry_run_summary(build_pre_registration(args.eval_dir))
         print("\n[DRY-RUN 종료] 실제 API를 호출하지 않았습니다.")
@@ -1414,6 +1478,52 @@ def main() -> None:
         payload["rerun_confirmation"] = run_rerun_confirmation(initial, eval_dir=args.eval_dir)
     args.output.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"\n[실행 완료] 결과가 {args.output}에 저장되었습니다.")
+
+
+def main() -> None:
+    parser = _build_arg_parser()
+    args = parser.parse_args()
+
+    if args.execute and any((args.dry_run, args.v2_pre_register, args.v2_offline_score,
+                             args.verify_holdout_hashes, args.v2c_pre_register, args.v2d_pre_register)):
+        parser.error(
+            "--execute는 --v2-execute, --v2-holdout-execute, --v2c-execute, "
+            "--v2c-holdout-execute, --v2d-holdout-execute 외 모드와 함께 쓸 수 없습니다"
+        )
+    v2_path = (EVAL_DIR if args.v2_holdout_execute else args.eval_dir) / "recorded_runs_v2.json"
+    v2c_path = (EVAL_DIR if args.v2c_holdout_execute else args.eval_dir) / "recorded_runs_v2c.json"
+    v2d_path = (EVAL_DIR if args.v2d_holdout_execute else args.eval_dir) / "recorded_runs_v2d.json"
+    if args.v2d_pre_register:
+        write_v2d_pre_registration(v2d_path)
+        print(f"안 D 사전 고정 완료: {v2d_path}")
+    elif args.v2d_holdout_execute:
+        _main_v2d_holdout(args, v2d_path)
+    elif args.v2c_pre_register:
+        write_v2c_pre_registration(v2c_path)
+        print(f"안 C 사전 고정 완료: {v2c_path}")
+    elif args.v2c_execute:
+        _main_v2c_execute(args, v2c_path)
+    elif args.v2c_holdout_execute:
+        _main_v2c_holdout(parser, args, v2c_path)
+    elif args.verify_holdout_hashes:
+        registered = json.loads(args.verify_holdout_hashes.read_text(encoding="utf-8"))["pre_registration"]
+        verify_eval_dir_hashes(args.eval_dir if args.eval_dir != EVAL_DIR else HOLDOUT_EVAL_DIR,
+                               registered["holdout_verification"]["expected_files_sha256"])
+        print("확인 세트 SHA-256 일치")
+    elif args.v2_pre_register:
+        write_v2_pre_registration(v2_path, args.eval_dir)
+        print(f"v2 사전 고정 완료: {v2_path}")
+    elif args.v2_execute:
+        _main_v2_execute(args, v2_path)
+    elif args.v2_offline_score:
+        if args.from_cache is None:
+            parser.error("--v2-offline-score에는 --from-cache가 필요합니다")
+        result = run_v2_offline_score(v2_path, args.from_cache, args.eval_dir)
+        print(json.dumps({"selected_for_holdout": result["selected_for_holdout"]}, ensure_ascii=False))
+    elif args.v2_holdout_execute:
+        _main_v2_holdout(parser, args, v2_path)
+    else:
+        _main_v1(args)
 
 
 if __name__ == "__main__":
