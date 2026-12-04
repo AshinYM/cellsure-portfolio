@@ -1720,3 +1720,55 @@ def test_권한_없는_조직은_계정_코드_검증보다_먼저_차단한다(
         {"org_ids": ["ORG_99"], "year_month": "2026-09", "account_codes": ["판촉비"]}, _base_ctx()
     )
     assert res.status is ToolStatus.PERMISSION_DENIED
+
+
+def test_미승인_검증시_승인본_없는_조직은_pending_버전으로_자동_폴백한다() -> None:
+    """include_unapproved=True에서 version_id 생략 시 승인본에 없는 조직은 -pending(UNAPPROVED)으로 폴백한다."""
+    approved_rows = [_make_pnl(org_id="ORG_01", year_month="2026-10", account_code="4100", sheet_type=SheetType.REVENUE)]
+    pending_rows = [
+        _make_pnl(
+            org_id="ORG_MKT",
+            org_name="마케팅본부",
+            year_month="2026-10",
+            account_code="판매촉진비",
+            account_name="판매촉진비",
+            sheet_type=SheetType.OPEX,
+            base_amount=10_000_000,
+            curr_amount=13_200_000,
+        )
+    ]
+    tools = build_qna_tools(
+        monthly_pnl=approved_rows,
+        version_pnl_map={
+            "cycle-10-2026-10-approved": approved_rows,
+            "cycle-10-2026-10-pending": pending_rows,
+        },
+        version_approval_statuses={
+            "cycle-10-2026-10-approved": ApprovalStatus.APPROVED,
+            "cycle-10-2026-10-pending": ApprovalStatus.UNAPPROVED,
+        },
+    )
+    ctx_unapp = _base_ctx(
+        allowed_org_ids=frozenset({"ORG_01", "ORG_MKT"}),
+        base_version_id="cycle-10-2026-10-approved",
+        can_view_unapproved=True,
+        include_unapproved=True,
+        include_unapproved_reason="EXPLANATION_VERIFICATION",
+    )
+    for tool_name in ("get_pnl_version_data", "calc_top_n_variance", "analyze_trend_and_baseline"):
+        res = tools[tool_name]({"org_ids": ["ORG_MKT"], "year_month": "2026-10"}, ctx_unapp)
+        assert res.status is ToolStatus.OK, tool_name
+        assert res.facts
+        assert all(f.provenance.version_id == "cycle-10-2026-10-pending" for f in res.facts)
+        assert all(f.provenance.approval_status is ApprovalStatus.UNAPPROVED for f in res.facts)
+
+    # include_unapproved=False이면 절대 -pending으로 폴백하지 않는다(Fail-Closed)
+    ctx_approved_only = _base_ctx(
+        allowed_org_ids=frozenset({"ORG_01", "ORG_MKT"}),
+        base_version_id="cycle-10-2026-10-approved",
+        can_view_unapproved=True,
+        include_unapproved=False,
+    )
+    for tool_name in ("get_pnl_version_data", "calc_top_n_variance", "analyze_trend_and_baseline"):
+        res = tools[tool_name]({"org_ids": ["ORG_MKT"], "year_month": "2026-10"}, ctx_approved_only)
+        assert res.status is ToolStatus.NO_DATA_FOUND, tool_name
