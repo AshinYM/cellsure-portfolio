@@ -46,6 +46,7 @@ import com.g1_3.cellsure.domain.version.service.ReviewStages;
 import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
 import com.g1_3.cellsure.global.error.ErrorDetail;
 import com.g1_3.cellsure.domain.reason.service.ReviewRequestService;
+import com.g1_3.cellsure.domain.reason.service.SubmittedRevisions;
 import com.g1_3.cellsure.domain.user.entity.UserRole;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
@@ -95,10 +96,12 @@ class ReviewRequestServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ReviewRequestService(documentVersionRepository, ledgerRepository, gapReasonRepository,
-                reasonRevisionRepository, reviewEventRepository, reviewReasonRepository, parsedDataQueryRepository,
-                userQueryService, organizationMemberRepository, auditEventRepository, reasonGapRepository, reviewStages,
-                CLOCK, cycleLockGuard, new LedgerLocks(documentVersionRepository, ledgerRepository));
+        SubmittedRevisions submittedRevisions = new SubmittedRevisions(gapReasonRepository, reasonRevisionRepository,
+                reasonGapRepository, reviewEventRepository, reviewReasonRepository, reviewStages);
+        service = new ReviewRequestService(documentVersionRepository, ledgerRepository, reviewEventRepository,
+                reviewReasonRepository, parsedDataQueryRepository, userQueryService, organizationMemberRepository,
+                auditEventRepository, reviewStages, submittedRevisions, CLOCK, cycleLockGuard,
+                new LedgerLocks(documentVersionRepository, ledgerRepository));
         version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
         first = revision(950L, 900L, 2, ReasonKind.ORIGINAL);
         second = revision(960L, 901L, 1, ReasonKind.ORIGINAL);
