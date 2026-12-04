@@ -30,6 +30,7 @@ QNA_DEFAULT_MAX_TOKENS = 4000  # 운영 QnA 출력 상한(평가 run-4~6과 동�
 # AX가 답을 8,000자에서 자르고(a2a `run_executors.MAX_REPLY_CHARS`) 그 앞에 "※ 점검" 문구를 붙이므로 여유를 둔다
 REPLY_CHAR_BUDGET = 7_500
 DATA_LINES_WHEN_LONG = 10  # 상한을 넘을 때 남기는 원장 수치 출처 줄 수(나머지는 "외 M건" 한 줄)
+CLARIFY_OPTION_LIMIT = 5  # 되묻기 선택지 표시 상한(원장 외 용어 질문에 전체 계정 목록이 나열된 12/4 QA 결함)
 
 
 def _strip_clarify_header(text: str) -> str:
@@ -127,9 +128,12 @@ def _render_answer(answer: AnswerPayload) -> str:
 def _render_clarification(clarification: ClarificationPayload) -> str:
     question = _strip_clarify_header(clarification.question)
     lines = [f"{CLARIFY_HEADER} {question}" if question else CLARIFY_HEADER]
-    if clarification.suggested_options:
+    options = clarification.suggested_options
+    if options:
         lines.append("")
-        lines.extend(f"- {option.strip()}" for option in clarification.suggested_options)
+        lines.extend(f"- {option.strip()}" for option in options[:CLARIFY_OPTION_LIMIT])
+        if len(options) > CLARIFY_OPTION_LIMIT:
+            lines.append(f"외 {len(options) - CLARIFY_OPTION_LIMIT}개 선택지는 생략했습니다.")
     return "\n".join(lines)
 
 

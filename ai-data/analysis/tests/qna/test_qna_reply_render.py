@@ -177,6 +177,30 @@ def test_render_reply_text_clarify_with_suggested_options() -> None:
     assert "- 물류비(5300)" in reply
 
 
+def test_render_reply_text_clarify_caps_suggested_options() -> None:
+    """선택지가 상한(5개)을 넘으면 앞 5개만 보이고 나머지 수를 일반 줄로 알린다. 상한 이하면 생략 줄이 없다."""
+    accounts = tuple(f"계정{i}(5{i:03d})" for i in range(1, 8))
+
+    def _render(options: tuple[str, ...]) -> str:
+        return render_reply_text(FinalQnAResponse(
+            response_type=ResponseType.CLARIFY,
+            clarification=ClarificationPayload(
+                missing_slots=(ClarificationSlot.ACCOUNT_CODE,),
+                question="어느 계정을 조회할까요?",
+                suggested_options=options,
+            ),
+        ))
+
+    capped = _render(accounts)
+    assert "- 계정5(5005)" in capped
+    assert "계정6" not in capped and "계정7" not in capped
+    assert capped.endswith("\n외 2개 선택지는 생략했습니다.")
+
+    exact = _render(accounts[:5])
+    assert "- 계정5(5005)" in exact
+    assert "생략" not in exact
+
+
 def test_render_reply_text_refuse_returns_message_without_clarify_header() -> None:
     """REFUSE 응답은 안내 문구를 반환하며 CLARIFY_HEADER로 시작하지 않는다."""
     resp = FinalQnAResponse(
