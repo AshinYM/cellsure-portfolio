@@ -1764,11 +1764,13 @@ def test_미승인_검증시_승인본_없는_조직은_pending_버전으로_자
             assert all(f.provenance.approval_status is ApprovalStatus.UNAPPROVED for f in res.facts)
 
     # 기준 버전 외 미등록 버전을 명시한 경우에는 폴백하지 않는다
-    assert tools["get_pnl_version_data"](
-        {"org_ids": ["ORG_MKT"], "year_month": "2026-10", "version_id": "unknown-ver"}, ctx_unapp
-    ).status is ToolStatus.NO_DATA_FOUND
+    for tool_name in ("get_pnl_version_data", "calc_top_n_variance", "analyze_trend_and_baseline"):
+        res = tools[tool_name](
+            {"org_ids": ["ORG_MKT"], "year_month": "2026-10", "version_id": "unknown-ver"}, ctx_unapp
+        )
+        assert res.status is ToolStatus.NO_DATA_FOUND, tool_name
 
-    # include_unapproved=False이면 절대 -pending으로 폴백하지 않는다(Fail-Closed)
+    # include_unapproved=False이면 기준 버전을 명시해도 -pending으로 폴백하지 않는다(Fail-Closed)
     ctx_approved_only = _base_ctx(
         allowed_org_ids=frozenset({"ORG_01", "ORG_MKT"}),
         base_version_id="cycle-10-2026-10-approved",
@@ -1776,5 +1778,6 @@ def test_미승인_검증시_승인본_없는_조직은_pending_버전으로_자
         include_unapproved=False,
     )
     for tool_name in ("get_pnl_version_data", "calc_top_n_variance", "analyze_trend_and_baseline"):
-        res = tools[tool_name]({"org_ids": ["ORG_MKT"], "year_month": "2026-10"}, ctx_approved_only)
-        assert res.status is ToolStatus.NO_DATA_FOUND, tool_name
+        for extra_args in ({}, {"version_id": "cycle-10-2026-10-approved"}):
+            res = tools[tool_name]({"org_ids": ["ORG_MKT"], "year_month": "2026-10", **extra_args}, ctx_approved_only)
+            assert res.status is ToolStatus.NO_DATA_FOUND, (tool_name, extra_args)
