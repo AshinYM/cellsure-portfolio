@@ -4772,15 +4772,18 @@ V5는 `mobile_login_codes`, `mobile_sessions`, `mobile_devices`, `agent_messages
 
 ### 7.11 소명 검색 문서 — API-AX-15~17 (12/4, WBS 4.6.1)
 
-분석 QnA의 소명 검색을 키워드 일치에서 임베딩 유사 검색으로 바꾸기 위한 적재·검색 API다(FR-M6-03, FN-AI-02). 저장·거리 계산은 BE(PostgreSQL pgvector)가 하고, AX는 DB에 직접 붙지 않고 이 API만 부른다. ERD는 기존 `search_documents`와 V8 `search_document_vectors`다. BE PR #829, AX PR #828.
+분석 QnA의 소명 검색을 키워드 일치에서 임베딩 유사 검색으로 바꾸기 위한 적재·검색 API다(FR-M6-03, FN-AI-02). 저장·거리 계산은 BE(PostgreSQL pgvector)가 하고, AX는 DB에 직접 붙지 않고 이 API만 부른다. ERD는 기존 `search_documents`와 V8 `search_document_vectors`다. BE PR #829·#847, AX PR #828, 분석 QnA PR #839.
 
 | API ID | 메서드 | 경로 | 기능 | 인증 |
 | --- | --- | --- | --- | --- |
 | API-AX-15 | GET | `/search-documents/pending?embedding_version=&limit=` | 적재할 소명 개정(승인된 버전의 최신 제출 원문, 마지막 APPROVE 사건, 본문 SHA-256). limit 1~200 | 실행 전용 서비스 키만, X-On-Behalf-Of 없이 |
 | API-AX-16 | PUT | `/search-documents` | 임베딩 1~200건 저장(1,536차원). 하나라도 맞지 않으면 모두 거절. 본문 해시가 다르거나 더 이상 대상이 아니면 409 | 같음 |
-| API-AX-17 | POST | `/search-documents/search` | 질문 임베딩과 가까운 승인 소명 1~20건(기본 5). 기간(`period_from`·`period_to`, YYYY-MM)·조직 필터. 응답 `reason`은 API-GP-06의 ReasonView. pgvector가 없으면 503 `VECTOR_SEARCH_UNAVAILABLE` | 경영기획만(사람 로그인 또는 서비스 대리). 벡터를 본문에 실어야 해 POST지만 읽기 전용이며, 서비스 대리 POST 예외에 추가했다 |
+| API-AX-17 | POST | `/search-documents/search` | 질문 임베딩과 가까운 승인 소명 1~20건(기본 5). 기간(`period_from`·`period_to`, YYYY-MM)·조직·계정 필터. 응답 `reason`은 API-GP-06의 ReasonView. pgvector가 없으면 503 `VECTOR_SEARCH_UNAVAILABLE` | 경영기획만(사람 로그인 또는 서비스 대리). 벡터를 본문에 실어야 해 POST지만 읽기 전용이며, 서비스 대리 POST 예외에 추가했다 |
 
-- **적재 범위(D-21 현행 구현)**: 승인(APPROVED)된 버전의 최신 제출 원문(ORIGINAL) 개정만 적재한다. 승인 철회·더 새 개정은 검색할 때 제외한다. 정리본(PLANNING)·반려 사유(REJECTION)·산출근거(BASIS)는 아직 적재하지 않는다. 갱신 방식 전체(D-21)는 미결로 둔다.
+- **적재 범위(D-21 현행 구현)**: 승인(APPROVED)된 버전의 최신 제출 원문(ORIGINAL) 개정만 적재한다. 최신 원문이 공백·탭·줄바꿈 등 공백 문자로만 구성된 경우 적재에서 제외한다. 승인 철회·더 새 개정은 검색할 때 제외한다. 정리본(PLANNING)·반려 사유(REJECTION)·산출근거(BASIS)는 아직 적재하지 않는다. 갱신 방식 전체(D-21)는 미결로 둔다.
 - **문서 키**: `ORIGINAL:{reason_revision_id}:{embedding_version}`. `embedding_version`은 모델과 차원(예 `text-embedding-3-large@1536`)이며 바뀌면 전부 다시 적재한다.
-- **AX 연결**: run-worker 안에서 `AX_SEARCH_INDEX=on`이면 1분마다 API-AX-15 → Gateway 임베딩 → API-AX-16. `AX_VECTOR_SEARCH=on`이면 분석 QnA의 `vector_store` 자리에 API-AX-17 어댑터를 넘기고, 503·연결 오류면 기존 키워드 검색으로 동작한다. 새 서비스 키·배포 단위는 없다(실행 전용 키 재사용).
+- **조직 필터(API-AX-17)**: 선택 필드 `organization_ids`는 `integer(int64)` 배열이다. 기존 단건 `organization_id`와 함께 보내면 합쳐 중복을 제거한다. 목록을 생략하거나 `null`을 보내면 목록 필터를 적용하지 않는다. 빈 배열이나 `null` 원소가 있으면 단건을 함께 보냈어도 400 `INVALID_REQUEST`다.
+- **계정 필터(API-AX-17)**: 선택 필드 `account_keys`는 문자열 배열이다. 각 키에 `strip`을 적용한다. 소명에 연결된 갭 셀의 당월 계정 키를 쓰고, 없으면 기준 셀 계정 키를 써서 일치하는 셀이 있는지 SQL `EXISTS`로 검사한다. 생략하거나 `null`이면 계정으로 거르지 않는다. 빈 배열, `null` 원소, `strip` 후 빈 문자열은 400 `INVALID_REQUEST`다. 조직·계정 필터는 모두 `ORDER BY`와 `LIMIT` 전에 SQL에서 적용한다.
+- **입력 검증(API-AX-16·17)**: 임베딩은 유한한 숫자 1,536개로 구성되며, 값이 모두 0이면 코사인 거리 NaN을 막기 위해 400 `INVALID_REQUEST`로 거절한다. API-AX-17은 입력과 필터를 먼저 검증하고, 이를 통과한 경우에만 pgvector 가용성을 확인한다. pgvector가 없으면 503 `VECTOR_SEARCH_UNAVAILABLE`을 반환한다.
+- **AX 연결**: run-worker 안에서 `AX_SEARCH_INDEX=on`이면 1분마다 API-AX-15 → Gateway 임베딩 → API-AX-16. `AX_VECTOR_SEARCH=on`이면 분석 QnA의 `vector_store` 자리에 API-AX-17 어댑터를 넘기고, 503·연결 오류면 기존 키워드 검색으로 동작한다. 새 서비스 키·배포 단위는 없다(실행 전용 키 재사용). 분석 QnA는 #839에서 검색 전용 인자 `reason_searcher`를 추가했다. AX 브리지 PR 1b 반영 후에는 API-AX-17 검색 함수를 이 인자로 넘겨 R′·F6용 `vector_store`와 분리한다.
 - **DB 요구**: 벡터는 `real[]`로 저장해 pgvector가 없는 DB에서도 V8이 적용된다. 검색할 때만 `vector`로 바꿔 `<=>`(코사인 거리)를 쓴다. 캠퍼스 RDS는 `vector` 0.8.1이 켜져 있으며(12/4 Infra 확인), BE 검색 시험은 pgvector 0.8.1에서 통과했다.
