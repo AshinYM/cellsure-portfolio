@@ -894,3 +894,66 @@ test.each([
   expect(await screen.findByText(expected)).toBeTruthy()
   if (candidateCount > 0) expect(screen.getByText(/확정 0 \/ 후보 2,064칸/)).toBeTruthy()
 })
+
+test('인식 결과 머리는 원장·버전을 구분해 보이고 값마다 이름표를 붙인다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
+
+  const title = await screen.findByRole('heading', { level: 1 })
+  expect(title.textContent).toMatch(/ · v3$/)
+  const context = screen.getByLabelText('버전 정보')
+  for (const name of ['파일', '올린 사람', '올린 시각', '비교 기준', '현재 반영']) expect(within(context).getByText(name)).toBeTruthy()
+})
+
+test('인식 결과의 다음 이동은 위쪽 버튼에 모으고 아래 다음 단계 칸은 두지 않는다', async () => {
+  const server = installMockServer()
+  const id = versionId(server, 'led-a', 3)
+  renderApp(`/versions/${id}/recognition`, 'u-p1', server)
+
+  const next = await screen.findByRole('link', { name: '검토·승인 열기' })
+  expect(next.className).toContain('primary')
+  expect(next.getAttribute('href')).toBe(`/versions/${id}/gaps`)
+  const toolbar = next.closest('.page-toolbar') as HTMLElement
+  expect(within(toolbar).getByRole('link', { name: '원장·버전 계보' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: '다음 단계' })).toBeNull()
+  expect(screen.queryByRole('link', { name: /으로$/ })).toBeNull()
+})
+
+test('확인 필요 칸 목록은 시트별로 나누고 셀 주소와 쉼표 숫자를 보인다', async () => {
+  const server = installMockServer()
+  const recognition = api.recognition
+  vi.spyOn(api, 'recognition').mockImplementation(async (id) => {
+    const data = await recognition(id)
+    const [first, ...rest] = data.issues
+    return { ...data, issues: [{ ...first, parse_issue_detail: { message: '합계 불일치 278592 → 270478' } }, ...rest] }
+  })
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
+
+  expect(await screen.findByText(/278,592 → 270,478/)).toBeTruthy()
+  const list = screen.getByRole('region', { name: '확인 필요 칸' })
+  expect(within(list).getAllByRole('group').length).toBeGreaterThan(0)
+  expect(within(list).getAllByText(/^셀 /).length).toBeGreaterThan(0)
+})
+
+test('쉼표 넣기는 네 자리 이상 정수만 바꾸고 셀 주소와 소수는 그대로 둔다', async () => {
+  const { withThousands } = await import('./RecognitionPanel')
+  expect(withThousands('T11 합계 278592 → -270478, 비율 0.12345')).toBe('T11 합계 278,592 → -270,478, 비율 0.12345')
+  expect(withThousands('머리글 2026-01, 지정 2026-03')).toBe('머리글 2026-01, 지정 2026-03')
+  expect(withThousands('값이 12345.')).toBe('값이 12,345.')
+})
+
+test('검토·승인 격자는 끌기·Shift로 범위를 고르지 않고 평균·개수·합계를 보이지 않는다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${submitted(server, versionId(server, 'led-a', 3))}/gaps`, 'u-p1', server)
+
+  await screen.findByRole('grid')
+  fireEvent.mouseDown(cell('F4'))
+  fireEvent.mouseEnter(cell('F5'))
+  fireEvent.mouseUp(window)
+  fireEvent.keyDown(cell('F4'), { key: 'ArrowDown', shiftKey: true })
+
+  expect(screen.queryByText(/^평균 /)).toBeNull()
+  expect(screen.queryByText(/^개수 /)).toBeNull()
+  expect(screen.queryByLabelText('상태 표시줄')?.textContent ?? '').not.toMatch(/합계/)
+  expect(screen.getByRole('grid').getAttribute('aria-multiselectable')).toBeNull()
+})

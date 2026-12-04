@@ -115,8 +115,8 @@ function VersionDetail({ lineage, version, isCurrent, isResubmission }: {
       </dl>
 
       <div className="row-actions version-detail-actions">
-        <Link className="btn" to={`${path}/recognition`}>인식 결과 열기</Link>
-        {status != null && <Link className={isMyTurn ? 'btn primary' : (status === WORKFLOW.PENDING ? 'btn tonal' : 'btn')} to={`${path}/gaps`}>{isPlanning ? '갭·소명 검토하기' : '갭·소명 열기'}</Link>}
+        {/* 인식 결과와 갭·소명은 같은 버전 화면의 탭이라 버튼 하나로 연다(QA #25). 갭 흐름이 있으면 갭·소명 탭부터 */}
+        <Link className={status != null && isMyTurn ? 'btn primary' : (status === WORKFLOW.PENDING ? 'btn tonal' : 'btn')} to={status != null ? `${path}/gaps` : `${path}/recognition`}>상세 보기</Link>
         {isApproved && <Link className="btn primary" to={`/baseline?ledger=${lineage.ledger.ledger_id}&event=${approval.review_event_id}`}>기준 버전으로 보기</Link>}
       </div>
       <CompareChooser lineage={lineage} version={version} />
