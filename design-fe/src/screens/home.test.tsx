@@ -4,7 +4,7 @@ import { api } from '../api/endpoints'
 import { addReviewEvent, addVersion } from '../api/mock/db'
 import { installMockServer } from '../api/mock/server'
 import type { GapCell, Submission } from '../api/schema'
-import { REVIEW_ACTION, WORKFLOW } from '../domain/codes'
+import { GAP_KIND, REVIEW_ACTION, WORKFLOW } from '../domain/codes'
 import { approveCycleTargets } from '../test/cycles'
 import { renderApp, versionId } from '../test/app'
 
@@ -168,6 +168,28 @@ test('업무 홈은 계획과 가장 크게 벌어진 칸을 보이고, 누르�
   await screen.findByText(/가운데/)
   expect(cellBar()).toContain('F2')
   expect(cellBar()).toContain('계획 200')
+})
+
+test('업무 홈 계획 대비 큰 차이는 개수를 자르지 않고 그 달의 갭을 모두 보인다', async () => {
+  const original = api.gapAnalysis
+  vi.spyOn(api, 'gapAnalysis').mockImplementation(async (params) => {
+    const data = await original(params)
+    const planIds = new Set(data.comparisons.filter((c) => c.gap_comparison_comparison_kind === GAP_KIND.PLAN).map((c) => c.gap_comparison_id))
+    const cellOf = (id: string | null) => data.cells.find((c) => c.cell_value_id === id)
+    const gap = data.gaps.find((g) => g.gap_cell_exceeds_threshold && planIds.has(g.gap_comparison_id)
+      && cellOf(g.current_cell_value_id)?.cell_value_period_start?.startsWith('2026-05'))!
+    const copies = Array.from({ length: 7 }, (_, i) => `cell-copy-${i}`)
+    return {
+      ...data,
+      cells: [...data.cells, ...copies.map((id) => ({ ...cellOf(gap.current_cell_value_id)!, cell_value_id: id }))],
+      gaps: [...data.gaps, ...copies.map((id) => ({ ...gap, gap_cell_id: `gap-${id}`, current_cell_value_id: id }))],
+    }
+  })
+  renderApp('/home?month=2026-05')
+
+  const table = await screen.findByRole('table', { name: '계획 대비 큰 차이' })
+
+  expect(within(table).getAllByRole('row').length - 1).toBeGreaterThanOrEqual(8)
 })
 
 test('경영기획 홈은 전사 추정과 계획 대비 갭을 같은 기준월로 바꾼다', async () => {
