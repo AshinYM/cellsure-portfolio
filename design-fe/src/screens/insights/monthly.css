@@ -25,7 +25,7 @@
 .monthly-primary-metrics dd { margin: var(--spacing-0-5) 0 0; font-size: var(--cellsure-text-report-size); line-height: 1.25; font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; }
 .monthly-summary-detail { margin-top: var(--spacing-2); }
 .monthly-summary-detail summary { width: fit-content; padding-block: var(--spacing-1); cursor: pointer; color: var(--cellsure-color-text-emphasis); font-size: var(--cellsure-font-size-sm); font-weight: var(--cellsure-font-weight-control); }
-.monthly-summary-detail .monthly-kpi { min-width: 450px; }
+.monthly-summary .monthly-kpi { min-width: 450px; }
 .monthly-note { display: grid; gap: var(--spacing-1-5); margin-top: 14px; padding: var(--spacing-3) 14px; border-radius: var(--radius-element); background: var(--cellsure-color-background-subtle); color: var(--cellsure-color-text-emphasis); }
 .monthly-note p { margin: 0; }
 .monthly-note-key { display: inline-block; min-width: 56px; color: var(--color-text-secondary); font-size: var(--cellsure-text-note-size); }
