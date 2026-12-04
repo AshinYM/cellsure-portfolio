@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { onResume } from './native'
 
+const DEFAULT_POLL_INTERVAL_MS = 20_000
+/** 이 폭 이상(태블릿 가로)이면 두 칸 */
+const WIDE_MIN_WIDTH_PX = 840
+
 export interface Loaded<T> {
   data: T | null
   error: string | null
@@ -12,7 +16,7 @@ export interface Loaded<T> {
  * 불러오기 + 주기적으로 다시 불러오기. 푸시가 없는 빌드에서도 새 확인 건이 보이게 화면이 보일 때만 다시 묻는다.
  * 다시 불러올 때 실패하면 이전 자료를 그대로 두고 오류만 알린다(화면이 비지 않게).
  */
-export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[], intervalMs = 20_000): Loaded<T> {
+export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[], intervalMs = DEFAULT_POLL_INTERVAL_MS): Loaded<T> {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -51,7 +55,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[], int
 }
 
 /** 화면 폭이 넓으면(태블릿 가로, 840px 이상) 두 칸 */
-export function useWide(min = 840): boolean {
+export function useWide(min = WIDE_MIN_WIDTH_PX): boolean {
   const query = `(min-width: ${min}px)`
   const [wide, setWide] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(query).matches)
   useEffect(() => {
