@@ -6,7 +6,7 @@
 | --- | --- |
 | 상태 | 초안 v0.1 · 구현/팀 확정 아님 |
 | 작성일 | 2026-11-08 (인계 지정일; 실제 작성 완료는 결과서 참조) |
-| 수정일 | 2026-12-04 (API-UP-03 경계 월 지정 값은 화면에서 보내지 않음, FR-M1-07·QA #14) · 2026-12-04 (API-NT-03 Ping 수신자 0명 조직 저장 거부, QA #11) · 2026-12-03 (계획연도 개설 API-SY-07 신설, API-UP-03 원장 연도 검사(고른 원장 연도의 계획 블록 필요). PR #747·#754) · 2026-12-03 (12/3 가드레일 후속: Cycle 상태 `NOT_OPENED`(미개시) 추가, 미개시 회차 쓰기 409 `CYCLE_NOT_OPENED`, 1월은 기준선 전체 승인 시·다음 달은 앞 달 마감 시 오픈, 앞선 달 검사를 조직별 보류로 변경, 수동 재개 가장 최근 마감 회차만 확정. PR #727) · 2026-12-03 (12/3 PM 워크플로 가드레일: API-UP-03 회차 월 일치·확정값 변동 422·승인 대상 재업로드 409·앞선 달 열림 409, API-RV-02 앞선 달 열림 409, API-RV-04 정정 경로, API-SY-05 마감 조건·다음 달 회차 자동 생성, API-SY-06 재개 조건, API-AUTH-05 중복 지정 차단, API-AUTH-10 책임 정 교체 신설. D-14·D-15·D-18 해소) · 2026-11-30 (API-AUTH-08 로그아웃 추가, PM 요청; API-AUTH-01 return_to 및 API-AUTH-02 복귀 Location 반영, CELL-217·PR #500) · 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값, PingPong 실사용 계약 4건 PM 승인 반영: API-SY-05·06 회차 마감·재개와 마감 회차 쓰기 409 CYCLE_CLOSED, API-AX-02~05 정·부 2인 확정·scope, API-AX-07~11 Agent 실행 요청 대기열, AGENT_PROPOSAL 알림·NotificationDelivery 필드, 부록 7.8·YAML) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
+| 수정일 | 2026-12-04 (소명 검색 RAG: API-AX-15~17 신설, 503 `VECTOR_SEARCH_UNAVAILABLE`, 부록 7.11. WBS 4.6.1·FR-M6-03, PR #829, PM 위임) · 2026-12-04 (API-UP-03 경계 월 지정 값은 화면에서 보내지 않음, FR-M1-07·QA #14) · 2026-12-04 (API-NT-03 Ping 수신자 0명 조직 저장 거부, QA #11) · 2026-12-03 (계획연도 개설 API-SY-07 신설, API-UP-03 원장 연도 검사(고른 원장 연도의 계획 블록 필요). PR #747·#754) · 2026-12-03 (12/3 가드레일 후속: Cycle 상태 `NOT_OPENED`(미개시) 추가, 미개시 회차 쓰기 409 `CYCLE_NOT_OPENED`, 1월은 기준선 전체 승인 시·다음 달은 앞 달 마감 시 오픈, 앞선 달 검사를 조직별 보류로 변경, 수동 재개 가장 최근 마감 회차만 확정. PR #727) · 2026-12-03 (12/3 PM 워크플로 가드레일: API-UP-03 회차 월 일치·확정값 변동 422·승인 대상 재업로드 409·앞선 달 열림 409, API-RV-02 앞선 달 열림 409, API-RV-04 정정 경로, API-SY-05 마감 조건·다음 달 회차 자동 생성, API-SY-06 재개 조건, API-AUTH-05 중복 지정 차단, API-AUTH-10 책임 정 교체 신설. D-14·D-15·D-18 해소) · 2026-11-30 (API-AUTH-08 로그아웃 추가, PM 요청; API-AUTH-01 return_to 및 API-AUTH-02 복귀 Location 반영, CELL-217·PR #500) · 2026-11-27 (디버깅 통합 기준, CELL-206, 책임 정·부 코드, 파서 경고 15종, API-AX-01~06·NT-04·05 본문, API-QA-01 처리 범위, Aggregate 조직별 승인값, PingPong 실사용 계약 4건 PM 승인 반영: API-SY-05·06 회차 마감·재개와 마감 회차 쓰기 409 CYCLE_CLOSED, API-AX-02~05 정·부 2인 확정·scope, API-AX-07~11 Agent 실행 요청 대기열, AGENT_PROPOSAL 알림·NotificationDelivery 필드, 부록 7.8·YAML) · 2026-11-26 (API-AX-06 확정 이벤트 서비스 전용 조회 추가, 7.6·YAML. AX 알림 중계 API-NT-04·05 부록 7.7·YAML 추가, organization_values BE 구현·main 병합, CELL-203 키 정렬, CELL-204 리마인드 정책, CELL-200 BE 계약 대조, PM 결정 Q-T3·C-05 안 A와 E4 F8 범위) · 2026-11-25 (API-AUTH-07 역할 미지정 사용자 삭제 추가, 고도화 시제품 API-AX-01~05 부록 7.6·YAML 추가, Aggregate.organization_values 선택 필드 기록) |
 | 범위 | MVP-1·MVP-2와 고도화 Agent·알림 연동. 기획서 11.1·11.3 최우선 |
 | 근거 | P `01_기획/CellSure_기획서_261107.md` → FN `03_명세/CellSure_기능명세서_초안_v0.1_261107.md`(v0.7.2, 11/27) → FR `03_명세/CellSure_요구사항명세서_초안_261107.md`(v0.7.4, 11/27) → `04_ERD/CellSure_ERD_README` → WBS 세부/v4 → `CellSure_질문사항_261107.md` → 화면 명세. 컬럼명·타입만 같은 ERD의 `CellSure_ERD` 논리 모델로 보완 대조 |
 | 짝 파일 | [cellsure-openapi.yaml](cellsure-openapi.yaml) |
@@ -68,6 +68,7 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | PROCESSING_FAILED | 422 | 파싱 또는 출력 실패. 정상 완료와 구별 |
 | DECISION_REQUIRED | 409 | 필요 업무 규칙 미결 또는 업로더 본인의 소명 정리 MVP 미지원(D-20) |
 | INTERNAL_ERROR | 500 | 내부 처리 실패. 민감 상세 미노출 |
+| VECTOR_SEARCH_UNAVAILABLE | 503 | DB에 pgvector 확장이 없어 벡터 검색을 쓸 수 없음. 호출 쪽(AX)은 키워드 검색으로 대신한다(API-AX-17, 12/4) |
 
 ### 1.4 상태·동시성·처리 경계
 
@@ -156,6 +157,9 @@ ERD `timestamptz`는 시간대 포함 ISO 8601, 월은 `YYYY-MM`(DB date로 변�
 | API-AX-04 | POST | `/agent-proposals/{agent_proposal_id}/confirm` | Agent 제안 확정 | - | FR-M6-05 | 고도화 | 사람 로그인, 확정 권한자 | BE2 | CELL-200, 부록 7.6·7.8 |
 | API-AX-05 | POST | `/agent-proposals/{agent_proposal_id}/discard` | Agent 제안 버리기 | - | FR-M6-05 | 고도화 | 사람 로그인, 확정 권한자 | BE2 | CELL-200, 부록 7.6·7.8 |
 | API-AX-06 | GET | `/agent-proposals/events` | Agent 제안 확정 이벤트 | - | FR-M6-05 | 고도화 | 알림 전용이 아닌 서비스 키만 | BE2 | CELL-200, #407·408 |
+| API-AX-15 | GET | `/search-documents/pending` | 적재할 소명 검색 문서 | FN-AI-02 | FR-M6-03 | 고도화 | 실행 전용 서비스 키만(사용자 대리 없음) | BE | 12/4 구현, 부록 7.11 |
+| API-AX-16 | PUT | `/search-documents` | 소명 검색 문서 임베딩 저장 | FN-AI-02 | FR-M6-03 | 고도화 | 실행 전용 서비스 키만(사용자 대리 없음) | BE | 12/4 구현, 부록 7.11 |
+| API-AX-17 | POST | `/search-documents/search` | 비슷한 소명 검색(읽기 전용) | FN-AI-02 | FR-M6-03 | 고도화 | 경영기획(사람 로그인 또는 서비스 대리) | BE | 12/4 구현, 부록 7.11 |
 
 ## 3. 엔드포인트 상세
 
@@ -4546,7 +4550,7 @@ ID는 원천 질문을 보존한다. 표의 영향은 영역 내 관련 API에 �
 - 숫자 도구는 API-VE-04·05와 승인 사건·cell_values를 재사용한다. 분석 RAG는 기본으로 승인본만 조회한다. 경영기획이 버전을 지정해 비교하거나 소명 검증(FR-M6-14)을 할 때만 미승인·반려본을 조회하고 [미승인]·[반려]를 표시한다. 11/26 PM 결정으로 Q-T3·C-05 안 A를 채택했다. 발의안의 초안은 검토 중인 신규 제출본이다. 각주는 API-UP-06·API-SY-03·API-SY-04 또는 소명 조회로 연결한다.
 - 글 검색은 search_documents와 reason_revisions, review_events(반려 사유)를 연결한다. 새 답변 필드는 숫자·글 출처와 조회 조건이 필요하나 물리 필드명은 미결. 소명 검색과 각주에도 같은 역할·상태 필터와 라벨을 적용한다.
 - 기존 MVP 수치 쓰기·승인·발송 권한/상태는 바뀌지 않는다. AX 부서 Agent는 자기 조직의 소명 전·반려본 갭을 조회한다(M6-5, CELL-183). 색인 갱신은 TBD(D-21), 무응답·목표는 TBD(D-22). LLM 호출은 개발·시연·고객사 운영 모두 AI Gateway를 거쳐 OpenAI API로 보낸다(11/25 PM, P M6-7·9.2).
-- 기본 답변은 승인 데이터에서 조회하고 소명은 키워드로 검색한다. 경영기획 AX 브리지는 검토 대기 버전과 제출 격자도 준비한다(#674·677). 분석 입력 어댑터는 소명 검증을 명시한 호출에서만 미승인 소명을 답변 범위에 포함하며, 현행 일반 ASK 브리지는 해당 옵션을 지정하지 않는다(#669·680). 답변 각주는 텍스트로 반환한다. Vector DB 연결, 지정 미승인·반려본 비교, 정확한 원문·셀 링크는 FR-M6-02~04·06·07의 잔여 구현·검증 항목이다. API-AX-07의 ASK는 회차 열람 권한을 요구하나 현재 실행 요청 단계에서는 회차 존재 여부만 확인한다. 후속 자료 조회는 요청자 대리 인증을 사용한다.
+- 기본 답변은 승인 데이터에서 조회하고 소명은 키워드로 검색한다. 경영기획 AX 브리지는 검토 대기 버전과 제출 격자도 준비한다(#674·677). 분석 입력 어댑터는 소명 검증을 명시한 호출에서만 미승인 소명을 답변 범위에 포함하며, 현행 일반 ASK 브리지는 해당 옵션을 지정하지 않는다(#669·680). 답변 각주는 텍스트로 반환한다. Vector DB 연결은 12/4 API-AX-15~17과 AX 색인 작업·검색 어댑터로 구현했고 기능 플래그로 켠다(부록 7.11). 지정 미승인·반려본 비교, 정확한 원문·셀 링크는 FR-M6-02~04·06·07의 잔여 구현·검증 항목이다. API-AX-07의 ASK는 회차 열람 권한을 요구하나 현재 실행 요청 단계에서는 회차 존재 여부만 확인한다. 후속 자료 조회는 요청자 대리 인증을 사용한다.
 - UI-08의 Agent 지표는 고도화에서 API-QA-01의 허용 지표 범위를 넓힐 때 추가하며 MVP YAML에는 없다.
 
 ### 7.2 E4 연간 갭 분석·차년도 계획 제안
@@ -4765,3 +4769,18 @@ kind는 경로에서 소문자 version 또는 cycle이다. 열람 가능한 업�
 ### 저장·배포 기준
 
 V5는 `mobile_login_codes`, `mobile_sessions`, `mobile_devices`, `agent_messages`를 추가한다. 코드·앱 토큰은 SHA-256 해시로만 저장하며 원문 토큰을 기록하지 않는다. V5 적용 전 Infra가 캠퍼스 DB 백업을 확인한다. 운영 스키마의 기준은 Flyway 마이그레이션이다.
+
+### 7.11 소명 검색 문서 — API-AX-15~17 (12/4, WBS 4.6.1)
+
+분석 QnA의 소명 검색을 키워드 일치에서 임베딩 유사 검색으로 바꾸기 위한 적재·검색 API다(FR-M6-03, FN-AI-02). 저장·거리 계산은 BE(PostgreSQL pgvector)가 하고, AX는 DB에 직접 붙지 않고 이 API만 부른다. ERD는 기존 `search_documents`와 V8 `search_document_vectors`다. BE PR #829, AX PR #828.
+
+| API ID | 메서드 | 경로 | 기능 | 인증 |
+| --- | --- | --- | --- | --- |
+| API-AX-15 | GET | `/search-documents/pending?embedding_version=&limit=` | 적재할 소명 개정(승인된 버전의 최신 제출 원문, 마지막 APPROVE 사건, 본문 SHA-256). limit 1~200 | 실행 전용 서비스 키만, X-On-Behalf-Of 없이 |
+| API-AX-16 | PUT | `/search-documents` | 임베딩 1~200건 저장(1,536차원). 하나라도 맞지 않으면 모두 거절. 본문 해시가 다르거나 더 이상 대상이 아니면 409 | 같음 |
+| API-AX-17 | POST | `/search-documents/search` | 질문 임베딩과 가까운 승인 소명 1~20건(기본 5). 기간(`period_from`·`period_to`, YYYY-MM)·조직 필터. 응답 `reason`은 API-GP-06의 ReasonView. pgvector가 없으면 503 `VECTOR_SEARCH_UNAVAILABLE` | 경영기획만(사람 로그인 또는 서비스 대리). 벡터를 본문에 실어야 해 POST지만 읽기 전용이며, 서비스 대리 POST 예외에 추가했다 |
+
+- **적재 범위(D-21 현행 구현)**: 승인(APPROVED)된 버전의 최신 제출 원문(ORIGINAL) 개정만 적재한다. 승인 철회·더 새 개정은 검색할 때 제외한다. 정리본(PLANNING)·반려 사유(REJECTION)·산출근거(BASIS)는 아직 적재하지 않는다. 갱신 방식 전체(D-21)는 미결로 둔다.
+- **문서 키**: `ORIGINAL:{reason_revision_id}:{embedding_version}`. `embedding_version`은 모델과 차원(예 `text-embedding-3-large@1536`)이며 바뀌면 전부 다시 적재한다.
+- **AX 연결**: run-worker 안에서 `AX_SEARCH_INDEX=on`이면 1분마다 API-AX-15 → Gateway 임베딩 → API-AX-16. `AX_VECTOR_SEARCH=on`이면 분석 QnA의 `vector_store` 자리에 API-AX-17 어댑터를 넘기고, 503·연결 오류면 기존 키워드 검색으로 동작한다. 새 서비스 키·배포 단위는 없다(실행 전용 키 재사용).
+- **DB 요구**: 벡터는 `real[]`로 저장해 pgvector가 없는 DB에서도 V8이 적용된다. 검색할 때만 `vector`로 바꿔 `<=>`(코사인 거리)를 쓴다. 캠퍼스 RDS는 `vector` 0.8.1이 켜져 있으며(12/4 Infra 확인), BE 검색 시험은 pgvector 0.8.1에서 통과했다.
