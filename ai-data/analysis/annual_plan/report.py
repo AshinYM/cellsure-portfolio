@@ -2,16 +2,68 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 
 from contracts import ApprovalStatus, MonthlyPnl, gap_rate_of
 from gap_ranker_contrib import to_eok
 
 from .diagnostics import build_account_trend, index_pnl_by_cell
-from .models import AnnualPlanAdviceReport
+from .models import AccountPlanActualTrend, AnnualPlanAdviceReport, RecurringCauseRow
 
 APPROVAL_BADGES = {ApprovalStatus.UNAPPROVED: " [미승인]", ApprovalStatus.REJECTED: " [반려]"}
+
+
+def _trend_errors(
+    trend: AccountPlanActualTrend,
+    pnl_by_account: Mapping[tuple[str, str], Sequence[MonthlyPnl]],
+) -> list[str]:
+    key = f"{trend.org_id}|{trend.account_code}"
+    source_rows = pnl_by_account.get((trend.org_id, trend.account_code))
+    if not source_rows:
+        return [f"TREND_MISSING_SOURCE:{key}"]
+    expected = build_account_trend(trend.org_id, trend.account_code, source_rows)
+    checks = [
+        ("TREND_MONTH_COUNT_MISMATCH", trend.month_count == expected.month_count),
+        ("TREND_BASE_MISMATCH", trend.annual_base_amount == expected.annual_base_amount),
+        ("TREND_CURR_MISMATCH", trend.annual_curr_amount == expected.annual_curr_amount),
+        ("TREND_GAP_MISMATCH", trend.annual_gap_amount == expected.annual_gap_amount),
+        ("TREND_RATE_MISMATCH", trend.annual_gap_rate == expected.annual_gap_rate),
+        (
+            "TREND_DIRECTION_MONTHS_MISMATCH",
+            trend.over_plan_months == expected.over_plan_months
+            and trend.under_plan_months == expected.under_plan_months,
+        ),
+        ("TREND_MONTHLY_POINTS_MISMATCH", trend.monthly_points == expected.monthly_points),
+    ]
+    expected_norm_curr = trend.annual_curr_amount - trend.one_off_gap_amount - trend.timing_gap_amount
+    expected_norm_gap = expected_norm_curr - trend.annual_base_amount
+    checks += [
+        ("TREND_NORMALIZED_CURR_MISMATCH", trend.normalized_curr_amount == expected_norm_curr),
+        ("TREND_NORMALIZED_GAP_MISMATCH", trend.normalized_gap_amount == expected_norm_gap),
+        (
+            "TREND_NORMALIZED_RATE_MISMATCH",
+            trend.normalized_gap_rate == gap_rate_of(trend.annual_base_amount, expected_norm_gap),
+        ),
+    ]
+    return [f"{code}:{key}" for code, ok in checks if not ok]
+
+
+def _cause_errors(
+    cause: RecurringCauseRow,
+    pnl_by_cell: Mapping[tuple[str, str, str], MonthlyPnl],
+) -> list[str]:
+    cells = [pnl_by_cell.get((cause.org_id, cause.account_code, ym)) for ym in cause.months]
+    if not all(cell is not None for cell in cells):
+        return []
+    errors: list[str] = []
+    expected_gap = sum(cell.gap_amount for cell in cells if cell is not None)
+    expected_abs = sum(abs(cell.gap_amount) for cell in cells if cell is not None)
+    if cause.cumulative_gap_amount != expected_gap:
+        errors.append(f"CAUSE_GAP_MISMATCH:{cause.group_key}")
+    if cause.cumulative_abs_gap_amount != expected_abs:
+        errors.append(f"CAUSE_ABS_GAP_MISMATCH:{cause.group_key}")
+    return errors
 
 
 def verify_advice_against_db(
@@ -31,46 +83,10 @@ def verify_advice_against_db(
             pnl_by_account[(row.org_id, row.account_code)].append(row)
 
     for trend in report.account_trends:
-        key = f"{trend.org_id}|{trend.account_code}"
-        source_rows = pnl_by_account.get((trend.org_id, trend.account_code))
-        if not source_rows:
-            errors.append(f"TREND_MISSING_SOURCE:{key}")
-            continue
-        expected = build_account_trend(trend.org_id, trend.account_code, source_rows)
-        checks = [
-            ("TREND_MONTH_COUNT_MISMATCH", trend.month_count == expected.month_count),
-            ("TREND_BASE_MISMATCH", trend.annual_base_amount == expected.annual_base_amount),
-            ("TREND_CURR_MISMATCH", trend.annual_curr_amount == expected.annual_curr_amount),
-            ("TREND_GAP_MISMATCH", trend.annual_gap_amount == expected.annual_gap_amount),
-            ("TREND_RATE_MISMATCH", trend.annual_gap_rate == expected.annual_gap_rate),
-            (
-                "TREND_DIRECTION_MONTHS_MISMATCH",
-                trend.over_plan_months == expected.over_plan_months
-                and trend.under_plan_months == expected.under_plan_months,
-            ),
-            ("TREND_MONTHLY_POINTS_MISMATCH", trend.monthly_points == expected.monthly_points),
-        ]
-        expected_norm_curr = trend.annual_curr_amount - trend.one_off_gap_amount - trend.timing_gap_amount
-        expected_norm_gap = expected_norm_curr - trend.annual_base_amount
-        checks += [
-            ("TREND_NORMALIZED_CURR_MISMATCH", trend.normalized_curr_amount == expected_norm_curr),
-            ("TREND_NORMALIZED_GAP_MISMATCH", trend.normalized_gap_amount == expected_norm_gap),
-            (
-                "TREND_NORMALIZED_RATE_MISMATCH",
-                trend.normalized_gap_rate == gap_rate_of(trend.annual_base_amount, expected_norm_gap),
-            ),
-        ]
-        errors += [f"{code}:{key}" for code, ok in checks if not ok]
+        errors += _trend_errors(trend, pnl_by_account)
 
     for cause in report.recurring_causes:
-        cells = [pnl_by_cell.get((cause.org_id, cause.account_code, ym)) for ym in cause.months]
-        if all(cell is not None for cell in cells):
-            expected_gap = sum(cell.gap_amount for cell in cells if cell is not None)
-            expected_abs = sum(abs(cell.gap_amount) for cell in cells if cell is not None)
-            if cause.cumulative_gap_amount != expected_gap:
-                errors.append(f"CAUSE_GAP_MISMATCH:{cause.group_key}")
-            if cause.cumulative_abs_gap_amount != expected_abs:
-                errors.append(f"CAUSE_ABS_GAP_MISMATCH:{cause.group_key}")
+        errors += _cause_errors(cause, pnl_by_cell)
 
     return len(errors) == 0, tuple(errors)
 

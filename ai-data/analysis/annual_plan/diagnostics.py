@@ -226,6 +226,19 @@ def _compute_non_recurring_gaps(
     return one_off_gap, timing_gap
 
 
+def _monthly_points(ordered: Sequence[MonthlyPnl]) -> tuple[MonthlyPlanActualPoint, ...]:
+    return tuple(
+        MonthlyPlanActualPoint(
+            year_month=r.year_month,
+            base_amount=r.base_amount,
+            curr_amount=r.curr_amount,
+            gap_amount=r.gap_amount,
+            gap_rate=r.gap_rate,
+        )
+        for r in ordered
+    )
+
+
 def build_account_trend(
     org_id: str,
     account_code: str,
@@ -248,16 +261,6 @@ def build_account_trend(
     normalized_curr = annual_curr - one_off_gap - timing_gap
     normalized_gap = normalized_curr - annual_base
 
-    points = tuple(
-        MonthlyPlanActualPoint(
-            year_month=r.year_month,
-            base_amount=r.base_amount,
-            curr_amount=r.curr_amount,
-            gap_amount=r.gap_amount,
-            gap_rate=r.gap_rate,
-        )
-        for r in ordered
-    )
     return AccountPlanActualTrend(
         org_id=org_id,
         org_name=first.org_name,
@@ -279,5 +282,5 @@ def build_account_trend(
         bias_diagnosis=diagnose_account_bias(
             ordered, history_rows or ordered, over_months=over_months, under_months=under_months,
         ),
-        monthly_points=points,
+        monthly_points=_monthly_points(ordered),
     )

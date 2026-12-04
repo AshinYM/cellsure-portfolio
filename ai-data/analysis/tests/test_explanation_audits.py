@@ -25,7 +25,6 @@ from contracts import (
     gap_rate_of,
 )
 from explanation_audits import (
-    ExplanationAuditItem,
     ExplanationAuditReport,
     build_explanation_audits,
 )
