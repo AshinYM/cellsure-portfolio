@@ -230,27 +230,27 @@ def deviation(line, idx, month, sheet, agg_months=(AGG_MONTH,)):
     return pat(idx + 1, month) * line["size"]
 
 
+def _base_value(sheet, i, line, blk, m):
+    if blk in YEAR_COEF:
+        return round(line["base"] * YEAR_COEF[blk] * month_coef(m))
+    if blk == "26AE":
+        p = round(line["base"] * YEAR_COEF["26P"] * month_coef(m))
+        return round(p * (1 + deviation(line, i, m, sheet)))
+    # '27 추정 (제안, U-20)
+    p = round(line["base"] * YEAR_COEF["27P"] * month_coef(m))
+    dev = 0.0 if line["role"] != "SOLO" else deviation(line, i, m, sheet)
+    return round(p * (1 + dev))
+
+
 def build_values(plan):
     """값(천원 정수 또는 None) — v1과 v2의 기본 값. 경계월은 값이 아니라 값 유형만 바꾼다."""
-    vals = {"opex": [], "rev": []}
-    for sheet, lines, blocks in (("opex", plan["lines"], OPEX_BLOCKS), ("rev", plan["rev"], REV_BLOCKS)):
-        for i, line in enumerate(lines):
-            blk_vals = {}
-            for blk in blocks:
-                d = {}
-                for m in range(1, 13):
-                    if blk in YEAR_COEF:
-                        v = round(line["base"] * YEAR_COEF[blk] * month_coef(m))
-                    elif blk == "26AE":
-                        p = round(line["base"] * YEAR_COEF["26P"] * month_coef(m))
-                        v = round(p * (1 + deviation(line, i, m, sheet)))
-                    else:                                    # '27 추정 (제안, U-20)
-                        p = round(line["base"] * YEAR_COEF["27P"] * month_coef(m))
-                        dev = 0.0 if line["role"] != "SOLO" else deviation(line, i, m, sheet)
-                        v = round(p * (1 + dev))
-                    d[m] = v
-                blk_vals[blk] = d
-            vals[sheet].append(blk_vals)
+    vals = {
+        sheet: [
+            {blk: {m: _base_value(sheet, i, line, blk, m) for m in range(1, 13)} for blk in blocks}
+            for i, line in enumerate(lines)
+        ]
+        for sheet, lines, blocks in (("opex", plan["lines"], OPEX_BLOCKS), ("rev", plan["rev"], REV_BLOCKS))
+    }
     for (sheet, i, m), kind in SPECIAL.items():
         v = vals[sheet][i]["25A"][m]
         vals[sheet][i]["25A"][m] = {"neg": -v, "zero": 0, "blank": None}[kind]
@@ -738,9 +738,14 @@ def self_checks(v1, v2, plan, ctx):
 # =============================================================
 # 8. 재계산 뒤 대조 (엑셀에서 열고 저장한 파일을 읽기만 한다)
 # =============================================================
+def read_csv_rows(path):
+    with open(path, encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
 def verify(xlsx, ver, csv_path=None):
     csv_path = Path(csv_path) if csv_path else OUT_DIR / "정답표_첨부1.csv"
-    rows = [r for r in csv.DictReader(open(csv_path, encoding="utf-8-sig")) if r["파일"] == Path(xlsx).name]
+    rows = [r for r in read_csv_rows(csv_path) if r["파일"] == Path(xlsx).name]
     wb = openpyxl.load_workbook(xlsx, data_only=True)
     bad, n, v17 = [], 0, 0
     for r in rows:
