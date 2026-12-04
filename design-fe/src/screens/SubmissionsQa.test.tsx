@@ -31,7 +31,7 @@ test('제출 현황의 상태 건수는 목록 위 필터에 모으고 회차와
   expect(within(rowOf('ORG-A')).queryByText(/미소명 \d+칸/)).toBeNull()
 
   const filters = screen.getByRole('group', { name: '상태로 좁히기' })
-  expect(within(filters).getByRole('button', { name: '내 차례 0' })).toBeTruthy()
+  expect(within(filters).getByRole('button', { name: '검토 0' })).toBeTruthy()
   expect(within(filters).getByRole('button', { name: '미제출 1' })).toBeTruthy()
   expect(screen.queryByRole('img', { name: /전체 업무 단계:/ })).toBeNull()
 })

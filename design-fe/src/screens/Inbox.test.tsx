@@ -39,7 +39,7 @@ test('받은 알림이 없으면 빈 안내가 보인다', async () => {
   expect(screen.getByRole('link', { name: '제출 현황에서 Ping 보내기' }).getAttribute('href')).toBe('/submissions?status=reason')
 })
 
-test('알림을 유형과 읽지 않은 상태로 좁히고 필터를 초기화할 수 있다', async () => {
+test('받은 알림은 안 읽음과 유형 중 한 필터만 선택된다', async () => {
   renderApp('/inbox', 'u-a1')
   const filters = await screen.findByRole('search', { name: '알림 필터' })
 
@@ -48,7 +48,12 @@ test('알림을 유형과 읽지 않은 상태로 좁히고 필터를 초기화�
   expect(screen.getByRole('link', { name: '갭·소명 열기' }).className).toBe('btn tonal')
 
   fireEvent.click(within(filters).getByRole('button', { name: '반려' }))
+  expect(within(filters).getAllByRole('button', { pressed: true }).map((button) => button.textContent)).toEqual(['반려'])
   expect(screen.getByText('조건에 맞는 알림이 없습니다')).toBeTruthy()
+  fireEvent.click(within(filters).getByRole('button', { name: '안 읽음' }))
+  expect(within(filters).getAllByRole('button', { pressed: true }).map((button) => button.textContent)).toEqual(['안 읽음'])
+  expect(screen.getByRole('link', { name: '갭·소명 열기' })).toBeTruthy()
+  fireEvent.click(within(filters).getByRole('button', { name: '반려' }))
   fireEvent.click(screen.getByRole('button', { name: '필터 초기화' }))
   expect(screen.getByRole('link', { name: '갭·소명 열기' })).toBeTruthy()
 })
