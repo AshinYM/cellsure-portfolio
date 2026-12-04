@@ -15,6 +15,42 @@ import '../insights/analysisChat.css'
 
 /** 기록으로 보이는 최근 질문 수. 더 오래된 질문은 목록 API(API-AX-08)에 있지만 이 화면은 최근 것만 보인다. */
 const HISTORY_LIMIT = 30
+/** '새 대화'를 누를 때 마지막 질문 번호를 사용자별로 기억한다. 그 뒤 새 질문이 없으면 다시 열어도 빈 대화로 시작한다 */
+const NEW_CONVERSATION_KEY = 'cellsure.agent.newConversationAfter'
+
+function readNewConversationMark(userId: string): string | null {
+  try {
+    return localStorage.getItem(`${NEW_CONVERSATION_KEY}:${userId}`)
+  } catch {
+    return null // 저장소를 막아 둔 브라우저에서는 다시 열면 마지막 대화가 보인다
+  }
+}
+
+function saveNewConversationMark(userId: string, runId: string) {
+  try {
+    localStorage.setItem(`${NEW_CONVERSATION_KEY}:${userId}`, runId)
+  } catch {
+    // 저장소를 막아 둔 브라우저에서는 이번 화면에만 새 대화가 적용된다
+  }
+}
+
+/**
+ * 가장 최근 대화 하나(최신 순). 대화는 이어 묻기(parent_agent_run_id)로 이어진 질문들이다(API-AX-07).
+ * 리포트 초안 등 ASK가 아닌 요청은 뺀다. '새 대화' 뒤 새 질문이 없으면(마지막 질문이 기억한 번호) 빈 대화다.
+ */
+export function latestConversation(runs: AgentRun[], newConversationAfter: string | null): AgentRun[] {
+  const asks = runs.filter((run) => run.agent_run_kind === 'ASK' && !reportMeta(run))
+    .toSorted((a, b) => b.agent_run_created_at.localeCompare(a.agent_run_created_at))
+  const head = asks[0]
+  if (!head || head.agent_run_id === newConversationAfter) return []
+  const byId = new Map(asks.map((run) => [run.agent_run_id, run]))
+  const thread: AgentRun[] = []
+  for (let run: AgentRun | undefined = head; run && thread.length < HISTORY_LIMIT;
+    run = run.parent_agent_run_id ? byId.get(run.parent_agent_run_id) : undefined) {
+    thread.push(run)
+  }
+  return thread
+}
 const NUMBERS_NOTICE = '답에 쓰인 숫자는 DB 조회 결과이며, 확정은 사람이 합니다.'
 
 const PLANNING_PROMPTS = [
@@ -89,7 +125,7 @@ function AskBar(props: AskProps & { inputRef?: Ref<HTMLTextAreaElement>; placeho
   )
 }
 
-function useConversation(initial: AgentRun[]) {
+function useConversation(initial: AgentRun[], userId: string) {
   const [{ runs, message, revision }, setConversation] = useState({ runs: initial, message: '', revision: 0 })
   const [evidence, setEvidence] = useState<SelectedEvidence | null>(null)
   const setMessage = (next: string) => setConversation((current) => current.revision === revision
@@ -98,6 +134,7 @@ function useConversation(initial: AgentRun[]) {
     setEvidence({ runId: run.agent_run_id, askedAt: run.agent_run_created_at, cycleId: run.collection_cycle_id ?? null, sources, source })
   const pick = (source: SourceNote) => setEvidence((current) => current && { ...current, source })
   const restart = (clearMessage = false) => {
+    if (runs[0]) saveNewConversationMark(userId, runs[0].agent_run_id)
     setConversation((current) => ({ runs: [], message: clearMessage ? '' : current.message, revision: current.revision + 1 }))
     setEvidence(null)
   }
@@ -220,18 +257,19 @@ function InsightsConversation({ state }: { state: ConversationState }) {
   )
 }
 
-function Conversation({ initial }: { initial: AgentRun[] }) {
-  const state = useConversation(initial)
+function Conversation({ initial, userId }: { initial: AgentRun[]; userId: string }) {
+  const state = useConversation(initial, userId)
   const inInsights = useLocation().pathname.startsWith('/insights')
   return inInsights ? <InsightsConversation state={state} /> : <AgentConversation state={state} />
 }
 
 /** UI-16 분석 대화(FR-M6-01·04·08·13). 질문은 ASK 실행(API-AX-07)으로 보내고 답은 같은 실행을 읽어 보인다. 열람 범위는 서버가 정한다. */
 export function ChatPanel() {
+  const userId = useSession().identity.user.app_user_id
   const history = useAsync(() => api.agentRuns(), [])
   return (
     <Async state={history}>
-      {(runs) => <Conversation initial={runs.filter((run) => run.agent_run_kind === 'ASK' && !reportMeta(run)).toSorted((a, b) => b.agent_run_created_at.localeCompare(a.agent_run_created_at)).slice(0, HISTORY_LIMIT)} />}
+      {(runs) => <Conversation userId={userId} initial={latestConversation(runs, readNewConversationMark(userId))} />}
     </Async>
   )
 }

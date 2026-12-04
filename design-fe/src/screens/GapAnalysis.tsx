@@ -7,7 +7,7 @@ import { useAsync } from '../app/hooks'
 import { useCurrentCycle, useSession } from '../app/session'
 import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
-import { Async, Banner, Delta, Empty, Page, SortHeader, TermTooltip, type SortDirection } from '../components/ui'
+import { Async, Banner, Delta, Empty, Page, SortHeader, type SortDirection } from '../components/ui'
 import { DeltaBar, Stat, Stats } from '../components/viz'
 import { GAP_KIND, VALUE_TYPE } from '../domain/codes'
 import { accountPolarity, formatAmount, formatDelta, formatDeltaRate, formatMonth, formatMonthLong, joinKept, keepTogether } from '../domain/format'
@@ -188,7 +188,7 @@ function GapDetail({ gap, reviewTo, back }: { gap: Gap; reviewTo: string | undef
       </div>
       <div><dl className="compare">{line(GAP_KIND.PLAN, gap.plan)}{line(GAP_KIND.ESTIMATE, gap.estimate)}</dl></div>
       <div>
-        <h3>소명 <TermTooltip term="소명" /></h3>
+        <h3>소명</h3>
         {gap.reasons.length === 0 && <p className="muted">이 칸에 연결된 소명이 없습니다.</p>}
         {gap.reasons.map((view) => {
           const { original, planning } = splitRevisions(view)
