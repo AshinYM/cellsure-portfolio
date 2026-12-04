@@ -116,6 +116,18 @@ class GapPolicyServiceTest {
         assertThat(audit.getValue().getTargetKey()).isEqualTo("3");
     }
 
+    /** QA #9 후속: Ping 저장은 PING_SETTINGS_UPDATED만 남겨 변경 이력에 "갭 기준" 줄이 같이 보이지 않게 한다. */
+    @Test
+    void Ping_규칙만_바꾼_개정은_갭_기준_변경_기록을_남기지_않는다() {
+        GapPolicyResponse saved = service.revisePingRules(PLANNER, JSON.readTree("{\"remind_after_days\":2}"));
+
+        ArgumentCaptor<NewGapPolicy> inserted = ArgumentCaptor.forClass(NewGapPolicy.class);
+        verify(gapPolicyRepository).insert(inserted.capture());
+        assertThat(inserted.getValue().pingRulesJson()).isEqualTo("{\"remind_after_days\":2}");
+        assertThat(saved.gapPolicyId()).isEqualTo(3L);
+        verify(auditEventRepository, never()).save(any());
+    }
+
     @Test
     void 연산자를_생략하면_최신_개정의_연산자를_쓴다() {
         service.revise(PLANNER, CYCLE_ID, new PolicyRevisionRequest(new BigDecimal("0.1"), null, null));

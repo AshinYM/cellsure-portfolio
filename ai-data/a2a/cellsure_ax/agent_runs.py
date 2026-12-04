@@ -173,5 +173,14 @@ async def poll(worker):
         await asyncio.sleep(POLL_SECONDS)
 
 
+async def main():
+    """실행 워커. AX_SEARCH_INDEX=on이면 검색 문서 색인 작업(RAG 12/4)도 같은 프로세스에서 돌린다."""
+    from . import search_index
+    tasks = [poll(build_worker())]
+    if search_index.enabled():
+        tasks.append(search_index.loop(search_index.build_indexer()))
+    await asyncio.gather(*tasks)
+
+
 if __name__ == "__main__":
-    asyncio.run(poll(build_worker()))
+    asyncio.run(main())
