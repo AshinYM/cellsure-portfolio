@@ -14,6 +14,7 @@
 import asyncio
 import importlib
 import os
+import re
 import sys
 from pathlib import Path
 from urllib.parse import urlencode
@@ -40,6 +41,25 @@ def enabled(env=os.environ):
 
 def is_report(message):
     return message.lstrip().startswith(REPORT_HEADER)
+
+
+# 분석 QnA가 아니라 기존 ASK(list_open_submissions·get_cycle_review·사용법 지침)가 답할 질문(12/4 분석 요청 3번 안 A).
+# 분석 QnA는 원장 수치·추세·소명 분석 전용이라 회차·제출 현황 도구가 없고, 조직·연월이 없으면 되묻는다.
+# '검토 대기' 단독은 넣지 않는다: 미승인 소명 검증(VERIFY_KEYWORDS, 시연 5단계 ②)은 분석 QnA가 맡는다.
+WORKFLOW_QUERY = re.compile("|".join((
+    r"미제출", r"제출\s*현황", r"몇\s*회차", r"회차\s*상태", r"검토\s*대기\s*현황", r"검토\s*큐", r"집계\s*현황",
+)))
+# 사용법·되묻기 자체를 묻는 질문. '왜 자꾸 비용이 늘어?' 같은 분석 질문은 잡지 않게 되묻기 표현과 함께만 본다
+META_QUERY = re.compile("|".join((
+    r"사용법", r"어떻게\s*(써|쓰|사용)", r"(뭘|무엇을)\s*물어", r"질문할\s*수\s*있",
+    r"(물어|되묻|요구|지정해\s*달라).{0,15}왜", r"왜\s*자꾸.{0,15}(물어|되묻|요구)",
+)))
+
+
+def is_ask_query(message):
+    """기존 ASK 경로가 답할 운영·사용법 질문인가."""
+    text = (message or "").strip()
+    return bool(WORKFLOW_QUERY.search(text) or META_QUERY.search(text))
 
 
 def pick_cycle(cycles, requested_id=None):
@@ -180,7 +200,7 @@ def _log(event, **fields):
 
 async def try_answer(run, history, *, api_factory=CellSureApi, loader=load_analysis, env=os.environ):
     """분석 QnA가 맡을 질문이면 답을, 아니면 None(기존 ASK 경로로)."""
-    if not enabled(env) or is_report(run["message"]):
+    if not enabled(env) or is_report(run["message"]) or is_ask_query(run["message"]):
         return None
     user = str(run["requester_app_user_id"])
     api = api_factory(user)
