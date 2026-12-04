@@ -6,7 +6,7 @@ import { useAsync } from '../../app/hooks'
 import { useCurrentCycle, useSession } from '../../app/session'
 import { Banner, Field, useAction } from '../../components/ui'
 import { CYCLE_STATUS, WORKFLOW, workflowView } from '../../domain/codes'
-import { formatMonthLong } from '../../domain/format'
+import { formatMonthLong, ledgerLabel } from '../../domain/format'
 
 export const MESSAGE_MAX = 2000
 const CLOSED_HINT = '마감된 회차입니다. 소명 작성·검토 요청은 경영기획이 회차를 다시 열어야 할 수 있습니다. 질문(조회)은 계속 할 수 있습니다.'
@@ -28,7 +28,7 @@ const NOT_PENDING_HINT = '검토 대기 버전에만 소명을 만들 수 있습
 function latestVersions(submissions: S.Submission[], pendingOnly: boolean): Array<{ id: string; label: string; disabled: boolean }> {
   return submissions.flatMap((submission) => {
     const version = submission.versions.at(-1)
-    return version ? [{ id: version.document_version_id, label: `${submission.ledger.ledger_name} · v${version.document_version_version_no} (${workflowView(version.document_version_workflow_status).label})`,
+    return version ? [{ id: version.document_version_id, label: `${ledgerLabel(submission.ledger.ledger_name)} · v${version.document_version_version_no} (${workflowView(version.document_version_workflow_status).label})`,
       disabled: pendingOnly && version.document_version_workflow_status !== WORKFLOW.PENDING }] : []
   })
 }

@@ -8,7 +8,7 @@ import { useCurrentCycle, useSession } from '../app/session'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Guide, Page, useAction, useToast } from '../components/ui'
 import { CYCLE_STATUS, WORKFLOW, WORKFLOW_SCOPE } from '../domain/codes'
-import { formatMonthLong } from '../domain/format'
+import { formatMonthLong, ledgerLabel } from '../domain/format'
 
 const ACCEPT = '.xlsx'
 // 서버 spring.servlet.multipart.max-file-size와 같은 20MB다.
@@ -330,7 +330,7 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
         <div className="field-head"><label htmlFor={ledgerFieldId}>원장</label></div>
         <select id={ledgerFieldId} disabled={!templateId} required value={ledgerId} onChange={(event) => onLedgerChange(event.target.value)}>
           <option value="">원장을 고르세요</option>
-          {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{l.ledger_name}</option>)}
+          {choices.map((l) => <option key={l.ledger_id} value={l.ledger_id}>{ledgerLabel(l.ledger_name)}</option>)}
         </select>
       </div>
       {ledger && <TargetNotice monthly={monthly} hasReviewFlow={hasReviewFlow} upload={uploadTarget} />}

@@ -157,14 +157,15 @@ export function joinKept(parts: readonly string[]): string {
   return parts.filter(Boolean).map(keepTogether).join(' · ')
 }
 
+/** BE 원장 이름 ‘조직 양식 연도’(예: 조직A 첨부1 2026). 구분은 띄어쓰기나 ‘·’다. 양식은 지금 첨부1뿐이다 */
+const LEDGER_NAME = /^(.+?)\s*(?:·\s*)?첨부\d+\s*(?:·\s*)?(\d{4})$/
+
 /**
- * 원장 제목을 조직 · 양식 · 연도로 끊어 보인다(QA #21). BE 원장 이름은 ‘조직 양식 연도’를 띄어쓰기로 잇는다.
+ * 화면에 보일 원장 이름: 양식(첨부1)을 빼고 ‘조직_연도’로 잇는다(12/4 FE 정리). DB의 원장 이름은 그대로다.
  * 이 모양이 아니면(이름을 따로 지은 원장) 이름을 그대로 쓴다.
  */
-export function ledgerTitle(ledger: { ledger_name: string; ledger_planning_year: number }, organizationName: string): string {
-  const name = ledger.ledger_name.trim()
-  const year = String(ledger.ledger_planning_year)
-  if (!name.startsWith(`${organizationName} `) || !name.endsWith(` ${year}`)) return name
-  const form = name.slice(organizationName.length, name.length - year.length).trim()
-  return form ? `${organizationName} · ${form} · ${year}년` : name
+export function ledgerLabel(name: string): string {
+  const trimmed = name.trim()
+  const match = LEDGER_NAME.exec(trimmed)
+  return match ? `${match[1].trim()}_${match[2]}` : trimmed
 }

@@ -94,7 +94,7 @@ test('전사 집계의 원장별 누계는 계획과 추정을 합쳐 중복 계
   try {
     renderApp('/aggregates', 'u-p1', server)
     const ledgers = within(await screen.findByRole('table', { name: '원장별 누계' }))
-    const row = within(ledgers.getByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' }).closest('tr')!)
+    const row = within(ledgers.getByRole('rowheader', { name: 'ORG-A_2026' }).closest('tr')!)
     expect(row.getByText('1,975,308')).toBeTruthy()
     expect(row.getByText('200')).toBeTruthy()
   } finally {

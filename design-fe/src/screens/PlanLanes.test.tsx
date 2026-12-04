@@ -58,7 +58,7 @@ test('전사 집계는 승인 조직이 1곳뿐일 때 구성 막대를 접고 1
   vi.spyOn(api, 'adjustments').mockResolvedValue([])
   try {
     renderApp('/aggregates', 'u-p1', server)
-    await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+    await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
     expect(screen.getByText(/선택 원장 승인본.*Contingency 제외/)).toBeTruthy()
     expect(screen.getByText(/집계 반영 원장 1\/4건/)).toBeTruthy()
@@ -86,7 +86,7 @@ test('전사 집계 월별 구성 막대 툴팁 숫자는 천 단위 쉼표를 �
     }
   })
   renderApp('/aggregates', 'u-p1', server)
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
   fireEvent.click(screen.getByRole('button', { name: '전사 월별 상세' }))
   const tooltip = document.querySelector('.composition-chart rect title')
@@ -218,7 +218,7 @@ test('검증 결과는 연결된 기록을 조직, 원장, 버전, 지표 순으
   renderApp('/validation', 'u-p1', server)
 
   const orgA = await screen.findByRole('region', { name: 'ORG-A' })
-  const ledger = within(orgA).getByRole('region', { name: 'ORG-A · 첨부1 · 2026' })
+  const ledger = within(orgA).getByRole('region', { name: 'ORG-A_2026' })
   const version = within(ledger).getByRole('region', { name: '버전 v3' })
   const rows = within(version).getAllByRole('rowheader')
   expect(rows.map((row) => row.textContent)).toEqual(['인식률', '인식률', '판독 정확도'])
@@ -299,7 +299,7 @@ test('전사 집계는 Contingency 관리와 연결 합산의 월 상세·연도
     }
   })
   renderApp('/aggregates', 'u-p1', server)
-  await screen.findByRole('rowheader', { name: 'ORG-A · 첨부1 · 2026' })
+  await screen.findByRole('rowheader', { name: 'ORG-A_2026' })
 
   // Contingency 월 선택은 select(G1-M07), 툴팁 연결(G1-M06)
   expect(screen.getByLabelText('월').tagName).toBe('SELECT')

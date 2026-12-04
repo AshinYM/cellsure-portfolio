@@ -8,7 +8,7 @@ import { useCurrentCycle, useSession } from '../app/session'
 import { FilterCard, TableCard } from '../components/cards'
 import { Icon } from '../components/Icon'
 import { Async, Banner, Empty, Field, Page, useAction, useToast } from '../components/ui'
-import { formatAmount, formatDateTime, formatMonth, formatMonthLong, NEGATIVE_SIGN } from '../domain/format'
+import { formatAmount, formatDateTime, formatMonth, formatMonthLong, ledgerLabel, NEGATIVE_SIGN } from '../domain/format'
 import { AggregateComposition } from './AggregateComposition'
 import { AggregateTable, MonthlyAmounts, MonthlyDetail, PeriodSummary, monthsThrough, periodLine, usedNote, type PeriodLabel } from './AggregateTable'
 import { ScenarioSaveDialog } from './ScenarioSaveDialog'
@@ -247,7 +247,7 @@ function AggregateWorkspace({ cycle }: { cycle: Cycle }) {
         <div className="export-stack">
           <div className="export-group" role="group" aria-label="원장 승인본 엑셀 내보내기">
             <select aria-label="내보낼 승인본" value={exportId} onChange={(event) => setChosenExport(event.target.value)} disabled={choices.length === 0}>
-              {choices.map((c) => <option key={c.eventId} value={c.eventId}>{c.ledger.ledger_name} · v{c.versionNo}</option>)}
+              {choices.map((c) => <option key={c.eventId} value={c.eventId}>{ledgerLabel(c.ledger.ledger_name)} · v{c.versionNo}</option>)}
             </select>
             <button type="button" className="btn primary" disabled={exporting.busy || !exportId} onClick={exportXlsx}><Icon name="download" size={15} />{exporting.busy ? '내보내는 중…' : '.xlsx 내보내기'}</button>
           </div>
