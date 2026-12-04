@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { api } from '../api/endpoints'
-import { INBOX_KIND_LABEL, INBOX_KIND_TONE, inboxLink, inboxPath, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxKind, type InboxRoom } from '../api/inbox'
+import { INBOX_KIND_LABEL, INBOX_KIND_TONE, inboxLink, inboxLinkLabel, inboxPath, inboxMessage, inboxRooms, inboxSender, type InboxItem, type InboxKind, type InboxRoom } from '../api/inbox'
 import { useAsync } from '../app/hooks'
 import { useSession } from '../app/session'
 import { FilterCard } from '../components/cards'
@@ -9,7 +9,17 @@ import { Async, Empty } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { formatDateTime } from '../domain/format'
 
-const KINDS: InboxKind[] = ['PING', 'REMINDER', 'REJECTED']
+/** 필터 단추 순서. 역할마다 늘 보이는 종류가 있고, 그 밖의 종류는 받은 것이 있을 때만 덧붙인다(12/4) */
+const KINDS: InboxKind[] = ['REVIEW_REQUESTED', 'AGENT_PROPOSAL', 'PING', 'REMINDER', 'REJECTED']
+const BASE_KINDS: Record<'planning' | 'org', InboxKind[]> = {
+  planning: ['REVIEW_REQUESTED', 'AGENT_PROPOSAL'],
+  org: ['PING', 'REMINDER', 'REJECTED'],
+}
+
+function filterKinds(items: InboxItem[], isPlanning: boolean): InboxKind[] {
+  const base = BASE_KINDS[isPlanning ? 'planning' : 'org']
+  return KINDS.filter((kind) => base.includes(kind) || items.some((item) => item.notification_kind === kind))
+}
 
 function RoomList({ rooms, selected, onSelect }: { rooms: InboxRoom[]; selected: string | null; onSelect: (organizationId: string) => void }) {
   return (
@@ -28,6 +38,7 @@ function RoomList({ rooms, selected, onSelect }: { rooms: InboxRoom[]; selected:
 }
 
 function Message({ item }: { item: InboxItem }) {
+  const { isPlanning } = useSession()
   const link = inboxLink(item)
   return (
     <li className={item.notification_read_at ? 'inbox-msg' : 'inbox-msg unread'}>
@@ -37,7 +48,7 @@ function Message({ item }: { item: InboxItem }) {
         <time dateTime={item.notification_scheduled_at}>{formatDateTime(item.notification_scheduled_at)}</time>
       </div>
       <p className="inbox-bubble">{inboxMessage(item)}</p>
-      {link && <Link className="btn tonal" to={link}>갭·소명 열기</Link>}
+      {link && <Link className="btn tonal" to={link}>{inboxLinkLabel(isPlanning, item.notification_kind)}</Link>}
     </li>
   )
 }
@@ -68,13 +79,13 @@ function useMarkRead(room: InboxRoom | undefined) {
 
 type InboxFilter = InboxKind | 'all' | 'unread'
 
-function InboxFilters({ filter, onChange }: { filter: InboxFilter; onChange: (next: InboxFilter) => void }) {
+function InboxFilters({ filter, kinds, onChange }: { filter: InboxFilter; kinds: InboxKind[]; onChange: (next: InboxFilter) => void }) {
   return (
     <FilterCard label="알림 필터">
       <div className="seg" role="group" aria-label="알림 종류와 읽음 상태">
         <button type="button" aria-pressed={filter === 'all'} onClick={() => onChange('all')}>전체</button>
         <button type="button" aria-pressed={filter === 'unread'} onClick={() => onChange('unread')}>안 읽음</button>
-        {KINDS.map((kind) => (
+        {kinds.map((kind) => (
           <button key={kind} type="button" aria-pressed={filter === kind} onClick={() => onChange(kind)}>
             {INBOX_KIND_LABEL[kind]}
           </button>
@@ -102,7 +113,7 @@ function InboxBody({ items, selectedOrg, onSelect }: { items: InboxItem[] } & Se
     return isPlanning ? (
       <Empty
         title="받은 알림이 없습니다"
-        description="경영기획은 조직의 소명을 요청하거나 반려할 때 알림을 보냅니다. 보낸 요청과 소명 상태는 아래 제출 표의 최근 알림에서 볼 수 있습니다."
+        description="조직이 검토를 요청하거나 Agent가 확인할 제안을 올리면 여기에 쌓입니다. 경영기획이 보낸 Ping·반려는 아래 제출 표의 최근 알림에서 볼 수 있습니다."
         action={<>
           <Link className="btn" to="/settings">Ping 설정 열기</Link>
         </>}
@@ -117,7 +128,7 @@ function InboxBody({ items, selectedOrg, onSelect }: { items: InboxItem[] } & Se
 
   return (
     <>
-      <InboxFilters filter={filter} onChange={setFilter} />
+      <InboxFilters filter={filter} kinds={filterKinds(items, isPlanning)} onChange={setFilter} />
       {rooms.length === 0 ? (
         <Empty
           title="조건에 맞는 알림이 없습니다"
@@ -144,7 +155,7 @@ export function InboxPanel({ selectedOrg, onSelect, onClose }: Selection & { onC
       <header className="inbox-panel-head">
         <div>
           <h2>받은 알림</h2>
-          <p className="muted">내가 받은 Ping·리마인드·반려를 조직별로 모아 봅니다. 방을 열면 읽음으로 바뀝니다.</p>
+          <p className="muted">내가 받은 알림(Ping·리마인드·반려·검토 요청·Agent 제안)을 조직별로 모아 봅니다. 조직이 없는 제안은 전사 방에 있습니다. 방을 열면 읽음으로 바뀝니다.</p>
         </div>
         <button type="button" className="btn" aria-label="알림 닫기" onClick={onClose}><Icon name="close" size={15} />닫기</button>
       </header>
