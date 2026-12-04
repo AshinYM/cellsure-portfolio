@@ -28,6 +28,7 @@ import com.g1_3.cellsure.domain.notification.service.NotificationService.Notific
 import com.g1_3.cellsure.domain.notification.service.NotificationService.Requested;
 import com.g1_3.cellsure.domain.user.entity.MemberResponsibility;
 import com.g1_3.cellsure.domain.user.entity.OrganizationMember;
+import com.g1_3.cellsure.domain.user.repository.AppUserRepository;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,12 +39,13 @@ class NotificationServiceTest {
 
     @Mock NotificationRepository notificationRepository;
     @Mock OrganizationMemberRepository organizationMemberRepository;
+    @Mock AppUserRepository appUserRepository;
 
     NotificationService service;
 
     @BeforeEach
     void setUp() {
-        service = new NotificationService(notificationRepository, organizationMemberRepository);
+        service = new NotificationService(notificationRepository, organizationMemberRepository, appUserRepository);
         given(organizationMemberRepository.findByOrganizationIdAndActiveTrueAndReceivePingTrueOrderByIdAsc(5L))
                 .willReturn(List.of(member(61L, 7L, MemberResponsibility.PRIMARY),
                         member(62L, 9L, MemberResponsibility.BACKUP)));

@@ -108,7 +108,8 @@ public class ReasonService {
         Ledger ledger = ledgerRepository.findById(version.getLedgerId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         AppUser actor = userQueryService.requireActiveUser(actorId);
-        if (!actor.isPlanner() && !isMember(actorId, ledger)) {
+        if (!actor.isPlanner() && !organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(actorId,
+                ledger.getOrganizationId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "담당 조직의 소명만 볼 수 있습니다.");
         }
         return reasonViewAssembler.views(gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(documentVersionId));
@@ -253,7 +254,8 @@ public class ReasonService {
     // 경영기획이 직접 올린 파일의 소명 작성자는 D-20 미결이라 조직 담당자만 허용한다.
     private void requireMember(long actorId, Ledger ledger) {
         userQueryService.requireActiveUser(actorId);
-        if (!isMember(actorId, ledger)) {
+        if (!organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(actorId,
+                ledger.getOrganizationId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "제출 조직 담당자만 소명을 쓸 수 있습니다.");
         }
     }
@@ -299,10 +301,5 @@ public class ReasonService {
                         "다른 소명에 연결된 셀입니다. 한 셀 다중 소명은 정해지지 않았습니다(D-17): " + id);
             }
         }
-    }
-
-    private boolean isMember(long actorId, Ledger ledger) {
-        return organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(actorId,
-                ledger.getOrganizationId());
     }
 }

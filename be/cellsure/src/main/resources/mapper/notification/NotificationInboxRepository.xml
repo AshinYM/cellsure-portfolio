@@ -1,40 +1,59 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<!-- 받는 사람용 알림함(12/1 PM 결정). 경영기획 수신(recipient_app_user_id)·Agent 제안 알림은 대상이 아니다. -->
+<!-- 받는 사람용 알림함(12/1 PM 결정, 12/4 경영기획 수신 추가).
+     - 조직 배정으로 받은 알림(Ping·리마인드·반려·부서 Agent 제안)과, 배정 없이 나에게 직접 온 알림
+       (경영기획: 검토 요청 도착·Agent 제안)을 함께 본다.
+     - 방(조직)은 배정 조직, 배정이 없으면 버전의 원장 조직이다. 버전도 없으면(집계 확정 제안) 조직 없는 전사 방이다. -->
 <mapper namespace="com.g1_3.cellsure.domain.notification.repository.NotificationInboxRepository">
 
-    <sql id="inboxKinds">n.notification_kind in ('PING', 'REMINDER', 'REJECTED')</sql>
+    <sql id="inboxKinds">n.notification_kind in ('PING', 'REMINDER', 'REJECTED', 'AGENT_PROPOSAL', 'REVIEW_REQUESTED')</sql>
 
     <select id="findInbox" resultType="com.g1_3.cellsure.domain.notification.repository.NotificationInboxRepository$InboxRow">
-        select n.notification_id, n.notification_kind, m.organization_id, o.organization_name,
+        select n.notification_id, n.notification_kind, o.organization_id, o.organization_name,
                n.document_version_id, l.ledger_name, v.document_version_version_no,
                s.app_user_display_name as sender_display_name,
                case when n.notification_kind = 'REJECTED' then r.review_event_review_comment end
                    as review_event_review_comment,
+               n.agent_proposal_id,
                n.notification_scheduled_at, n.notification_read_at
         from notifications n
-        join organization_members m on m.organization_member_id = n.organization_member_id
-        join organizations o on o.organization_id = m.organization_id
+        left join organization_members m on m.organization_member_id = n.organization_member_id
         left join document_versions v on v.document_version_id = n.document_version_id
         left join ledgers l on l.ledger_id = v.ledger_id
+        left join organizations o on o.organization_id = coalesce(m.organization_id, l.organization_id)
         left join app_users s on s.app_user_id = n.app_user_id
         left join review_events r on r.review_event_id = n.review_event_id
-        where m.app_user_id = #{appUserId}
+        where (m.app_user_id = #{appUserId}
+               or (n.organization_member_id is null and n.recipient_app_user_id = #{appUserId}))
           and <include refid="inboxKinds"/>
           and n.notification_scheduled_at &lt;= #{now}
           <if test="unreadOnly">and n.notification_read_at is null</if>
         order by n.notification_scheduled_at desc, n.notification_id desc
     </select>
 
-    <!-- 동시에 두 번 눌러도 행 잠금 뒤 read_at is null을 다시 보므로 한 번만 센다 -->
+    <!-- 조직 방 읽음: 그 조직 배정으로 받은 것 + 그 조직 원장 버전으로 나에게 직접 온 것.
+         동시에 두 번 눌러도 행 잠금 뒤 read_at is null을 다시 보므로 한 번만 센다 -->
     <update id="markRoomRead">
         update notifications n set notification_read_at = #{now}
-        from organization_members m
-        where m.organization_member_id = n.organization_member_id
-          and m.app_user_id = #{appUserId}
-          and m.organization_id = #{organizationId}
-          and <include refid="inboxKinds"/>
+        where <include refid="inboxKinds"/>
           and n.notification_scheduled_at &lt;= #{now}
           and n.notification_read_at is null
+          and (exists (select 1 from organization_members m
+                       where m.organization_member_id = n.organization_member_id
+                         and m.app_user_id = #{appUserId} and m.organization_id = #{organizationId})
+               or (n.organization_member_id is null and n.recipient_app_user_id = #{appUserId}
+                   and exists (select 1 from document_versions v join ledgers l on l.ledger_id = v.ledger_id
+                               where v.document_version_id = n.document_version_id
+                                 and l.organization_id = #{organizationId})))
+    </update>
+
+    <!-- 전사 방 읽음: 버전·배정 없이 나에게 직접 온 것(집계 확정 제안 등) -->
+    <update id="markCompanyRoomRead">
+        update notifications n set notification_read_at = #{now}
+        where <include refid="inboxKinds"/>
+          and n.notification_scheduled_at &lt;= #{now}
+          and n.notification_read_at is null
+          and n.organization_member_id is null and n.document_version_id is null
+          and n.recipient_app_user_id = #{appUserId}
     </update>
 </mapper>

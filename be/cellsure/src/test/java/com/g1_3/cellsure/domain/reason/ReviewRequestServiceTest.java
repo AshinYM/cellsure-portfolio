@@ -35,6 +35,7 @@ import com.g1_3.cellsure.domain.version.service.LedgerLocks;
 import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
 import com.g1_3.cellsure.domain.reason.entity.ReasonKind;
 import com.g1_3.cellsure.domain.reason.entity.ReasonRevision;
@@ -46,6 +47,7 @@ import com.g1_3.cellsure.domain.version.service.ReviewStages;
 import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
 import com.g1_3.cellsure.global.error.ErrorDetail;
 import com.g1_3.cellsure.domain.reason.service.ReviewRequestService;
+import com.g1_3.cellsure.domain.reason.service.SubmittedRevisions;
 import com.g1_3.cellsure.domain.user.entity.UserRole;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
@@ -87,6 +89,7 @@ class ReviewRequestServiceTest {
     @Mock AuditEventRepository auditEventRepository;
     @Mock ReasonGapRepository reasonGapRepository;
     @Mock ReviewStages reviewStages;
+    @Mock NotificationService notificationService;
 
     ReviewRequestService service;
     DocumentVersion version;
@@ -95,10 +98,12 @@ class ReviewRequestServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ReviewRequestService(documentVersionRepository, ledgerRepository, gapReasonRepository,
-                reasonRevisionRepository, reviewEventRepository, reviewReasonRepository, parsedDataQueryRepository,
-                userQueryService, organizationMemberRepository, auditEventRepository, reasonGapRepository, reviewStages,
-                CLOCK, cycleLockGuard, new LedgerLocks(documentVersionRepository, ledgerRepository));
+        SubmittedRevisions submittedRevisions = new SubmittedRevisions(gapReasonRepository, reasonRevisionRepository,
+                reasonGapRepository, reviewEventRepository, reviewReasonRepository, reviewStages);
+        service = new ReviewRequestService(documentVersionRepository, ledgerRepository, reviewEventRepository,
+                reviewReasonRepository, parsedDataQueryRepository, userQueryService, organizationMemberRepository,
+                auditEventRepository, reviewStages, submittedRevisions, CLOCK, cycleLockGuard,
+                new LedgerLocks(documentVersionRepository, ledgerRepository), notificationService);
         version = version(VERSION_ID, LEDGER_ID, WorkflowStatus.PENDING_REVIEW);
         first = revision(950L, 900L, 2, ReasonKind.ORIGINAL);
         second = revision(960L, 901L, 1, ReasonKind.ORIGINAL);
@@ -127,6 +132,13 @@ class ReviewRequestServiceTest {
             ReflectionTestUtils.setField(event, "id", 700L);
             return event;
         });
+    }
+
+    @Test
+    void 검토_요청을_하면_경영기획에게_검토_요청_도착_알림을_요청한다() {
+        service.submit(VERSION_ID, WRITER, new ReviewSubmitRequest(List.of(950L, 960L), 1));
+
+        verify(notificationService).requestReviewRequested(VERSION_ID, 700L, WRITER, OffsetDateTime.now(CLOCK));
     }
 
     @Test

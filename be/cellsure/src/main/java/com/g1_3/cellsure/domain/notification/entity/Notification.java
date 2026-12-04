@@ -106,6 +106,17 @@ public class Notification {
     }
 
     /**
+     * 검토 요청 도착 알림(12/4). 경영기획에게 직접 보내므로 조직 배정은 없고, 보낸 사람은 검토를 요청한 조직 담당자다.
+     */
+    public static Notification requestReviewRequested(Long documentVersionId, Long reviewEventId, Long senderId,
+            Long recipientAppUserId, String idempotencyKey, OffsetDateTime now) {
+        Notification notification = request(documentVersionId, null, NotificationKind.REVIEW_REQUESTED,
+                idempotencyKey, senderId, reviewEventId, null, now);
+        notification.recipientAppUserId = recipientAppUserId;
+        return notification;
+    }
+
+    /**
      * Agent 제안 알림(PingPong 계약 D). 부서 제안은 조직 배정(organizationMemberId)과 사용자를 함께,
      * 기획 제안은 사용자만 둔다. 자동 요청이라 발송자(app_user_id)는 없다.
      */
@@ -120,14 +131,6 @@ public class Notification {
 
     public Long getId() {
         return id;
-    }
-
-    public Long getRecipientAppUserId() {
-        return recipientAppUserId;
-    }
-
-    public Long getAgentProposalId() {
-        return agentProposalId;
     }
 
     public Long getDocumentVersionId() {
@@ -168,10 +171,6 @@ public class Notification {
 
     public OffsetDateTime getSentAt() {
         return sentAt;
-    }
-
-    public String getProviderMessageId() {
-        return providerMessageId;
     }
 
     public Long getGapComparisonId() {

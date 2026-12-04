@@ -84,7 +84,7 @@ class NotificationInboxIntegrationTest {
         long inactive = notification(myMemberB, null, "PING", null, null, "4 hours");
         notification(otherMemberA, version, "PING", planner, null, "1 hour");     // 다른 사람이 받은 것
         notification(myMemberA, version, "PING", planner, null, "-1 hour");       // 아직 예정 시각 전
-        proposalNotificationTo(me);                                               // Agent 제안 알림은 뺀다
+        proposalNotificationTo(other, null);                                      // 다른 사람에게 온 제안은 뺀다
 
         mockMvc.perform(get(INBOX).with(loggedIn(me)))
                 .andExpect(status().isOk())
@@ -188,6 +188,72 @@ class NotificationInboxIntegrationTest {
     }
 
     @Test
+    void 경영기획은_검토_요청_도착과_Agent_제안을_조직_방과_전사_방으로_받는다() throws Exception {
+        long submit = submitEvent();
+        long review = plannerNotification(version, "REVIEW_REQUESTED", me, submit, null, "1 hour");
+        long proposal = proposalNotificationTo(planner, version);
+        long aggregate = proposalNotificationTo(planner, null);                       // 집계 확정 제안: 버전 없음
+        notification(myMemberA, version, "PING", planner, null, "1 hour");             // 조직 담당자가 받은 것
+
+        mockMvc.perform(get(INBOX).with(loggedIn(planner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(3))
+                .andExpect(jsonPath("$.data[?(@.notification_id == '%s')].notification_kind".formatted(review))
+                        .value("REVIEW_REQUESTED"))
+                .andExpect(jsonPath("$.data[?(@.notification_id == '%s')].organization_id".formatted(review))
+                        .value(String.valueOf(organizationA)))
+                .andExpect(jsonPath("$.data[?(@.notification_id == '%s')].organization_name".formatted(review))
+                        .value("시험영업팀"))
+                .andExpect(jsonPath("$.data[?(@.notification_id == '%s')].sender_display_name".formatted(review))
+                        .value("sub-ib-me"))
+                .andExpect(jsonPath("$.data[?(@.notification_id == '%s')].ledger_name".formatted(review))
+                        .value("11월 실적"))
+                .andExpect(jsonPath("$.data[?(@.notification_id == '%s')].organization_id".formatted(proposal))
+                        .value(String.valueOf(organizationA)))
+                .andExpect(jsonPath("$.data[?(@.notification_id == '%s')].agent_proposal_id".formatted(proposal))
+                        .exists())
+                // 버전 없는 제안은 조직 없이(전사 방)
+                .andExpect(jsonPath("$.data[?(@.notification_id == '%s')].organization_id".formatted(aggregate))
+                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
+    }
+
+    @Test
+    void 경영기획이_조직_방을_읽으면_그_조직_버전의_알림만_전사_방은_따로_읽는다() throws Exception {
+        long review = plannerNotification(version, "REVIEW_REQUESTED", me, submitEvent(), null, "1 hour");
+        long aggregate = proposalNotificationTo(planner, null);
+
+        mockMvc.perform(post(READ).with(loggedIn(planner)).with(csrf()).contentType("application/json")
+                        .content("{\"organization_id\":\"" + organizationA + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.read_count").value(1));
+        assertThat(readAt(review)).isNotNull();
+        assertThat(readAt(aggregate)).isNull();
+
+        mockMvc.perform(post(READ).with(loggedIn(planner)).with(csrf()).contentType("application/json")
+                        .content("{\"company_wide\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.read_count").value(1));
+        assertThat(readAt(aggregate)).isNotNull();
+    }
+
+    @Test
+    void 검토_요청을_하면_활성_경영기획마다_검토_요청_도착_알림이_한_번씩_생긴다() {
+        long second = user("sub-ib-planner2", "PLANNER");
+        long retired = user("sub-ib-planner3", "PLANNER");
+        jdbc.update("update app_users set app_user_active = false where app_user_id = ?", retired);
+        long submit = submitEvent();
+        OffsetDateTime now = OffsetDateTime.now();
+
+        int created = notificationService.requestReviewRequested(version, submit, me, now);
+        int again = notificationService.requestReviewRequested(version, submit, me, now);
+
+        assertThat(created).isEqualTo(2);
+        assertThat(again).isZero();
+        assertThat(jdbc.queryForList("""
+                select recipient_app_user_id from notifications
+                where notification_kind = 'REVIEW_REQUESTED' and review_event_id = ? order by recipient_app_user_id
+                """, Long.class, submit)).containsExactly(planner, second);
+    }
+
+    @Test
     void 로그인하지_않으면_401() throws Exception {
         mockMvc.perform(get(INBOX)).andExpect(status().isUnauthorized());
     }
@@ -215,12 +281,39 @@ class NotificationInboxIntegrationTest {
                 "it-ib-" + UUID.randomUUID(), ago);
     }
 
-    private void proposalNotificationTo(long recipient) {
-        jdbc.update("""
-                insert into notifications (recipient_app_user_id, notification_kind, notification_idempotency_key,
-                    notification_status, notification_scheduled_at)
-                values (?, 'AGENT_PROPOSAL', ?, 'PENDING', now() - interval '1 hour')
-                """, recipient, "it-ib-" + UUID.randomUUID());
+    /** 직접 받는 Agent 제안 알림(경영기획). 버전이 없으면 집계 확정 제안처럼 조직이 없다. */
+    private long proposalNotificationTo(long recipient, Long documentVersion) {
+        Long proposal = jdbc.queryForObject("""
+                insert into agent_proposals (agent_proposal_kind, owner_app_user_id, agent_proposal_proposed_by,
+                    agent_proposal_summary, document_version_id, agent_proposal_payload)
+                values (?, ?, 'planner-agent', '시험 제안', ?, '{}'::jsonb) returning agent_proposal_id
+                """, Long.class, documentVersion == null ? "AGGREGATE_DECISION" : "REVIEW_DECISION", recipient,
+                documentVersion);
+        return jdbc.queryForObject("""
+                insert into notifications (recipient_app_user_id, document_version_id, agent_proposal_id,
+                    notification_kind, notification_idempotency_key, notification_status, notification_scheduled_at)
+                values (?, ?, ?, 'AGENT_PROPOSAL', ?, 'PENDING', now() - interval '1 hour') returning notification_id
+                """, Long.class, recipient, documentVersion, proposal, "it-ib-" + UUID.randomUUID());
+    }
+
+    /** 조직 배정 없이 경영기획에게 직접 온 알림(검토 요청 도착 등). sender는 보낸 사람 */
+    private long plannerNotification(Long documentVersion, String kind, Long sender, Long reviewEvent,
+            Long proposal, String ago) {
+        return jdbc.queryForObject("""
+                insert into notifications (recipient_app_user_id, document_version_id, review_event_id, app_user_id,
+                    agent_proposal_id, notification_kind, notification_idempotency_key, notification_status,
+                    notification_scheduled_at)
+                values (?, ?, ?, ?, ?, ?, ?, 'PENDING', now() - cast(? as interval)) returning notification_id
+                """, Long.class, planner, documentVersion, reviewEvent, sender, proposal, kind,
+                "it-ib-" + UUID.randomUUID(), ago);
+    }
+
+    private long submitEvent() {
+        return jdbc.queryForObject("""
+                insert into review_events (document_version_id, review_event_action, review_event_from_status,
+                    review_event_to_status, app_user_id)
+                values (?, 'SUBMIT', 'PENDING_REVIEW', 'PENDING_REVIEW', ?) returning review_event_id
+                """, Long.class, version, me);
     }
 
     private long rejectEvent(String comment) {

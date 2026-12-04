@@ -240,6 +240,12 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
             agentMessages(request, response, chain, service.get());
             return;
         }
+        delegate(request, response, chain, service.get());
+    }
+
+    /** 그 밖의 키: 사용자를 대신해 조회만(제안 만들기·소명 검색은 POST 허용) */
+    private void delegate(HttpServletRequest request, HttpServletResponse response, FilterChain chain, String service)
+            throws ServletException, IOException {
         boolean proposal = HttpMethod.POST.matches(request.getMethod()) && PROPOSAL_PATH.equals(request.getRequestURI());
         boolean search = HttpMethod.POST.matches(request.getMethod()) && SEARCH_PATH.equals(request.getRequestURI());
         if (!HttpMethod.GET.matches(request.getMethod()) && !proposal && !search) {
@@ -254,10 +260,10 @@ class ServiceDelegationFilter extends OncePerRequestFilter {
         }
         long userId = user.get().getId();
         // 누가(서비스) 누구를(사용자) 대신해 무엇을 불렀는지. 쿼리 문자열·본문은 남기지 않는다.
-        log.info("서비스 대리 {}: service={} user={} {}", proposal ? "제안" : search ? "검색" : "조회", service.get(), userId,
+        log.info("서비스 대리 {}: service={} user={} {}", proposal ? "제안" : search ? "검색" : "조회", service, userId,
                 request.getRequestURI());
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                new DelegatedUser(userId, service.get()), null, List.of()));
+                new DelegatedUser(userId, service), null, List.of()));
         chain.doFilter(request, response);
     }
 

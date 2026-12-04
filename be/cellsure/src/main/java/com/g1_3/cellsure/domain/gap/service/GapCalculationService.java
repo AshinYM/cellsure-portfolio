@@ -128,23 +128,23 @@ public class GapCalculationService {
             compare(ComparisonKind.PREVIOUS_VS_CURRENT, version, previousRun, cells(previousRun), currentRun,
                     currentCells, policy, now, comparisons, exceeding);
         }
-        Long confirmedRun = baselineRun(ledger.getCurrentReviewEventId(), currentRun);
-        if (confirmedRun != null) {
-            List<ComparableCell> confirmedCells = cells(confirmedRun);
-            flagConfirmedValueChanges(currentRun, confirmedRun, confirmedCells, currentCells);
-            flagActualBoundaryBehind(currentRun, confirmedCells, currentCells);
-        }
+        flagAgainstConfirmed(ledger, currentRun, currentCells);
         if (!exceeding.isEmpty()) {
-            // 묶음 발송 방식이 미결이라 원인 비교는 먼저 기준을 넘은 종류 하나만 남긴다.
-            var requested = notificationService.request(new NotificationTarget(version.getId(), ledger.getOrganizationId()),
-                    NotificationKind.PING, null, null, exceeding.getFirst().getId(), now);
-            if (requested.notifications().isEmpty()) {
-                // 수동 Ping은 400으로 알리지만 업로드는 실패시킬 수 없어 남기기만 한다(UI-15 수신 설정 확인).
-                log.warn("Ping을 받을 책임 정·부가 없어 자동 Ping을 보내지 않음: document_version_id={}, organization_id={}",
-                        version.getId(), ledger.getOrganizationId());
-            }
+            requestAutoPing(version, ledger, exceeding.getFirst(), now);
         }
         return comparisons;
+    }
+
+    /** 묶음 발송 방식이 미결이라 원인 비교는 먼저 기준을 넘은 종류 하나만 남긴다. */
+    private void requestAutoPing(DocumentVersion version, Ledger ledger, GapComparison firstExceeding,
+            OffsetDateTime now) {
+        var requested = notificationService.request(new NotificationTarget(version.getId(), ledger.getOrganizationId()),
+                NotificationKind.PING, null, null, firstExceeding.getId(), now);
+        if (requested.notifications().isEmpty()) {
+            // 수동 Ping은 400으로 알리지만 업로드는 실패시킬 수 없어 남기기만 한다(UI-15 수신 설정 확인).
+            log.warn("Ping을 받을 책임 정·부가 없어 자동 Ping을 보내지 않음: document_version_id={}, organization_id={}",
+                    version.getId(), ledger.getOrganizationId());
+        }
     }
 
     /** 기준 승인의 수치 실행. 기준 승인이 없거나(최초 승인 전, D-01·D-11) 같은 실행이면 null이라 비교하지 않는다. */
@@ -156,6 +156,17 @@ public class GapCalculationService {
                 .map(ReviewEvent::getParseRunId)
                 .orElse(null);
         return baselineRun == null || baselineRun.equals(currentRun) ? null : baselineRun;
+    }
+
+    /** 현재 반영 승인본과 비교해 확정값 변동·실적 경계 후퇴를 확인 필요로 남긴다. 승인본이 없으면 하지 않는다. */
+    private void flagAgainstConfirmed(Ledger ledger, Long currentRun, List<ComparableCell> currentCells) {
+        Long confirmedRun = baselineRun(ledger.getCurrentReviewEventId(), currentRun);
+        if (confirmedRun == null) {
+            return;
+        }
+        List<ComparableCell> confirmedCells = cells(confirmedRun);
+        flagConfirmedValueChanges(currentRun, confirmedRun, confirmedCells, currentCells);
+        flagActualBoundaryBehind(currentRun, confirmedCells, currentCells);
     }
 
     private List<ComparableCell> cells(Long parseRunId) {

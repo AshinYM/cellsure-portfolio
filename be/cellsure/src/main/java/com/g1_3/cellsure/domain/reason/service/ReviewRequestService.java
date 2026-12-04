@@ -4,11 +4,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,13 +13,9 @@ import com.g1_3.cellsure.domain.version.service.LedgerLocks;
 import com.g1_3.cellsure.domain.cycle.service.CycleLockGuard;
 import com.g1_3.cellsure.domain.audit.entity.AuditEvent;
 import com.g1_3.cellsure.domain.audit.repository.AuditEventRepository;
+import com.g1_3.cellsure.domain.notification.service.NotificationService;
 import com.g1_3.cellsure.domain.reason.dto.ReviewSubmitRequest;
-import com.g1_3.cellsure.domain.reason.entity.GapReason;
-import com.g1_3.cellsure.domain.reason.entity.ReasonGap;
 import com.g1_3.cellsure.domain.reason.entity.ReasonRevision;
-import com.g1_3.cellsure.domain.reason.repository.GapReasonRepository;
-import com.g1_3.cellsure.domain.reason.repository.ReasonGapRepository;
-import com.g1_3.cellsure.domain.reason.repository.ReasonRevisionRepository;
 import com.g1_3.cellsure.domain.user.repository.OrganizationMemberRepository;
 import com.g1_3.cellsure.domain.user.service.UserQueryService;
 import com.g1_3.cellsure.domain.version.dto.DocumentVersionResponse;
@@ -32,7 +24,6 @@ import com.g1_3.cellsure.domain.version.dto.ReviewDecisionResponse;
 import com.g1_3.cellsure.domain.version.dto.ReviewEventResponse;
 import com.g1_3.cellsure.domain.version.entity.DocumentVersion;
 import com.g1_3.cellsure.domain.version.entity.Ledger;
-import com.g1_3.cellsure.domain.version.entity.ReviewAction;
 import com.g1_3.cellsure.domain.version.entity.ReviewEvent;
 import com.g1_3.cellsure.domain.version.entity.ReviewReason;
 import com.g1_3.cellsure.domain.version.repository.DocumentVersionRepository;
@@ -45,7 +36,6 @@ import com.g1_3.cellsure.domain.version.service.ReviewStages.Stage;
 import com.g1_3.cellsure.global.entity.RowVersions;
 import com.g1_3.cellsure.global.error.BusinessException;
 import com.g1_3.cellsure.global.error.ErrorCode;
-import com.g1_3.cellsure.global.error.ErrorDetail;
 
 /**
  * 소명 제출·검토 요청(API-RS-04, FR-M3-03·17·20).
@@ -67,42 +57,40 @@ public class ReviewRequestService {
 
     private final DocumentVersionRepository documentVersionRepository;
     private final LedgerRepository ledgerRepository;
-    private final GapReasonRepository gapReasonRepository;
-    private final ReasonRevisionRepository reasonRevisionRepository;
     private final ReviewEventRepository reviewEventRepository;
     private final ReviewReasonRepository reviewReasonRepository;
     private final ParsedDataQueryRepository parsedDataQueryRepository;
     private final UserQueryService userQueryService;
     private final OrganizationMemberRepository organizationMemberRepository;
     private final AuditEventRepository auditEventRepository;
-    private final ReasonGapRepository reasonGapRepository;
     private final ReviewStages reviewStages;
+    private final SubmittedRevisions submittedRevisions;
     private final Clock clock;
     private final CycleLockGuard cycleLockGuard;
     private final LedgerLocks ledgerLocks;
+    private final NotificationService notificationService;
 
     public ReviewRequestService(DocumentVersionRepository documentVersionRepository,
-            LedgerRepository ledgerRepository, GapReasonRepository gapReasonRepository,
-            ReasonRevisionRepository reasonRevisionRepository, ReviewEventRepository reviewEventRepository,
+            LedgerRepository ledgerRepository, ReviewEventRepository reviewEventRepository,
             ReviewReasonRepository reviewReasonRepository, ParsedDataQueryRepository parsedDataQueryRepository,
             UserQueryService userQueryService, OrganizationMemberRepository organizationMemberRepository,
-            AuditEventRepository auditEventRepository, ReasonGapRepository reasonGapRepository,
-            ReviewStages reviewStages, Clock clock, CycleLockGuard cycleLockGuard, LedgerLocks ledgerLocks) {
+            AuditEventRepository auditEventRepository, ReviewStages reviewStages,
+            SubmittedRevisions submittedRevisions, Clock clock, CycleLockGuard cycleLockGuard,
+            LedgerLocks ledgerLocks, NotificationService notificationService) {
         this.documentVersionRepository = documentVersionRepository;
         this.ledgerRepository = ledgerRepository;
-        this.gapReasonRepository = gapReasonRepository;
-        this.reasonRevisionRepository = reasonRevisionRepository;
         this.reviewEventRepository = reviewEventRepository;
         this.reviewReasonRepository = reviewReasonRepository;
         this.parsedDataQueryRepository = parsedDataQueryRepository;
         this.userQueryService = userQueryService;
         this.organizationMemberRepository = organizationMemberRepository;
         this.auditEventRepository = auditEventRepository;
-        this.reasonGapRepository = reasonGapRepository;
         this.reviewStages = reviewStages;
+        this.submittedRevisions = submittedRevisions;
         this.clock = clock;
         this.cycleLockGuard = cycleLockGuard;
         this.ledgerLocks = ledgerLocks;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -117,7 +105,8 @@ public class ReviewRequestService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "검토 요청은 첨부1에만 합니다.");
         }
         userQueryService.requireActiveUser(actorId);
-        if (!isMember(actorId, ledger)) {
+        if (!organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(actorId,
+                ledger.getOrganizationId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "제출 조직 담당자만 검토를 요청할 수 있습니다.");
         }
         RowVersions.verify(request.documentVersionRowVersion(), version.getRowVersion());
@@ -125,9 +114,7 @@ public class ReviewRequestService {
         if (!resubmit) {
             requireReasonPending(version);
         }
-        Set<Long> resendable = resubmit ? lastSubmittedRevisionIds(version) : Set.of();
-        List<ReasonRevision> submitted = requireLatestOriginals(version, revisionIds, resendable);
-        requireAllGapsExplained(version, submitted);
+        List<ReasonRevision> submitted = submittedRevisions.pick(version, revisionIds, resubmit);
 
         OffsetDateTime now = OffsetDateTime.now(clock);
         Long parseRunId = parsedDataQueryRepository.findLatestSucceededParseRunId(version.getId()).orElse(null);
@@ -140,6 +127,8 @@ public class ReviewRequestService {
                 .toList());
         auditEventRepository.save(AuditEvent.record(actorId, AUDIT_REVIEW_REQUESTED, AUDIT_TARGET_TYPE,
                 String.valueOf(version.getId()), now));
+        // 검토 큐에 들어왔음을 경영기획에게 알린다(12/4). 실제 전달은 AX 알림 중계가 한다
+        notificationService.requestReviewRequested(version.getId(), event.getId(), actorId, now);
         // 응답에 올라간 row_version을 내보내려고 먼저 반영한다.
         documentVersionRepository.flush();
         return new ReviewDecisionResponse(ReviewEventResponse.from(event), DocumentVersionResponse.from(version),
@@ -155,19 +144,6 @@ public class ReviewRequestService {
         }
     }
 
-    /** 반려 직전 검토 요청(마지막 SUBMIT)에 실은 원문 개정 */
-    private Set<Long> lastSubmittedRevisionIds(DocumentVersion version) {
-        List<ReviewEvent> submits = reviewEventRepository.findByDocumentVersionIdOrderByIdAsc(version.getId()).stream()
-                .filter(event -> event.getAction() == ReviewAction.SUBMIT)
-                .toList();
-        if (submits.isEmpty()) {
-            return Set.of();
-        }
-        return reviewReasonRepository.findByReviewEventIdInOrderByIdAsc(List.of(submits.getLast().getId())).stream()
-                .map(ReviewReason::getOriginalReasonRevisionId)
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
     private static List<Long> validate(ReviewSubmitRequest request) {
         List<Long> ids = request.reasonRevisionIds();
         if (ids == null || request.documentVersionRowVersion() == null) {
@@ -180,63 +156,7 @@ public class ReviewRequestService {
         return List.copyOf(ids);
     }
 
-    private void requireAllGapsExplained(DocumentVersion version, List<ReasonRevision> submitted) {
-        List<Long> revisionIds = submitted.stream().map(ReasonRevision::getId).toList();
-        Set<Long> explained = revisionIds.isEmpty() ? Set.of()
-                : reasonGapRepository.findByReasonRevisionIdInOrderByIdAsc(revisionIds).stream()
-                        .map(ReasonGap::getGapCellId)
-                        .collect(Collectors.toSet());
-        List<ErrorDetail> missing = reviewStages.exceedingGapCellIds(version).stream()
-                .filter(id -> !explained.contains(id))
-                .<ErrorDetail>map(ErrorDetail.MissingReason::new)
-                .toList();
-        if (!missing.isEmpty()) {
-            throw new BusinessException(ErrorCode.REASON_INCOMPLETE,
-                    "기준 초과 갭 " + missing.size() + "건의 소명이 누락되었습니다.", missing);
-        }
-    }
-
-    private List<ReasonRevision> requireLatestOriginals(DocumentVersion version, List<Long> revisionIds,
-            Set<Long> resendable) {
-        List<Long> reasonIds = gapReasonRepository.findByDocumentVersionIdOrderByIdAsc(version.getId()).stream()
-                .map(GapReason::getId)
-                .toList();
-        List<ReasonRevision> all = reasonIds.isEmpty() ? List.of()
-                : reasonRevisionRepository.findByGapReasonIdInOrderByGapReasonIdAscRevisionNoAsc(reasonIds);
-        Map<Long, ReasonRevision> byId = all.stream()
-                .collect(Collectors.toMap(ReasonRevision::getId, Function.identity()));
-        List<ReasonRevision> picked = revisionIds.stream()
-                .map(id -> {
-                    ReasonRevision revision = byId.get(id);
-                    if (revision == null || !revision.isOriginal()) {
-                        throw new BusinessException(ErrorCode.INVALID_REQUEST, "이 버전 소명의 원문 개정이 아닙니다: " + id);
-                    }
-                    return revision;
-                })
-                .toList();
-        if (picked.stream().map(ReasonRevision::getGapReasonId).distinct().count() != picked.size()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST, "소명 하나에 개정 하나만 실을 수 있습니다.");
-        }
-        for (ReasonRevision revision : picked) {
-            boolean newer = all.stream().anyMatch(other -> other.isOriginal()
-                    && other.getGapReasonId().equals(revision.getGapReasonId())
-                    && other.getRevisionNo() > revision.getRevisionNo());
-            if (newer) {
-                throw new BusinessException(ErrorCode.CONFLICT, "더 새 원문 개정이 있습니다. 최신 소명을 다시 불러와 주세요.");
-            }
-            if (revision.isSubmitted() && !resendable.contains(revision.getId())) {
-                throw new BusinessException(ErrorCode.CONFLICT, "이미 제출한 소명 개정입니다: " + revision.getId());
-            }
-        }
-        return picked;
-    }
-
     private Ledger lockLedgerOf(Long documentVersionId) {
         return ledgerLocks.lockOfVersion(documentVersionId);
-    }
-
-    private boolean isMember(long actorId, Ledger ledger) {
-        return organizationMemberRepository.existsByAppUserIdAndOrganizationIdAndActiveTrue(actorId,
-                ledger.getOrganizationId());
     }
 }

@@ -7,7 +7,8 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 /**
- * 받는 사람용 알림함. 내 배정(organization_members.app_user_id)으로 받은 PING·REMINDER·REJECTED만 본다.
+ * 받는 사람용 알림함. 내 배정(organization_members.app_user_id)으로 받은 알림과, 배정 없이 나에게 직접 온
+ * 알림(경영기획: 검토 요청 도착·Agent 제안, 12/4)을 본다.
  * SQL은 resources/mapper/notification/NotificationInboxRepository.xml에 있다.
  */
 @Mapper
@@ -21,9 +22,12 @@ public interface NotificationInboxRepository {
     int markRoomRead(@Param("appUserId") long appUserId, @Param("organizationId") long organizationId,
             @Param("now") OffsetDateTime now);
 
+    /** 조직 없는 전사 방(버전 없이 나에게 직접 온 알림)을 읽음으로 바꾸고 바꾼 건수를 돌려준다. */
+    int markCompanyRoomRead(@Param("appUserId") long appUserId, @Param("now") OffsetDateTime now);
+
     record InboxRow(Long notificationId, String notificationKind, Long organizationId, String organizationName,
             Long documentVersionId, String ledgerName, Integer documentVersionVersionNo, String senderDisplayName,
-            String reviewEventReviewComment, OffsetDateTime notificationScheduledAt,
+            String reviewEventReviewComment, Long agentProposalId, OffsetDateTime notificationScheduledAt,
             OffsetDateTime notificationReadAt) {
     }
 }

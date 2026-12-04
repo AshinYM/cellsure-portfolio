@@ -630,3 +630,33 @@
 - 해결방법 제안: BE가 안내문에 쉼표를 넣거나, FE가 상세값으로 문장을 다시 만든다.
 - 실제 해결방법: BE 안내문에만 `DecimalFormat("#,##0")`(Locale.ROOT, 소수 자릿수 유지)을 적용했다. 상세값과 다른 호출처는 바꾸지 않았다. 안내문을 파싱하는 FE·모바일·AI 코드는 없음을 확인했다.
 - 검증 결과: 단위 1건(278592→270478, -1234567.50→1234.125) 변경 전 실패 → 변경 후 통과. 기존 통합 시험 기대 문구 2곳을 "1,000 → 1,300"으로 갱신. `python3 infra/scripts/build_backend.py --with-test-postgres --tag cellsure-backend:local --platform linux/amd64`(macOS arm64, Java 21, Docker 격리 PostgreSQL) 840건 중 실패 0, 제외 11(합성 샘플 세트 필요), 이미지 빌드 성공. 서버 화면 확인은 배포 뒤 한다.
+
+## 2026-11-25 · BE · 같은 줄·같은 달의 마감 실적 변경을 확정값 검사가 놓침 (12/4 기록 보충)
+- 관련 ID: FR-M2-18, CELL-196
+- 발생 현상: 첨부1은 같은 계정 줄·같은 달에 확정 계획 칸과 마감 실적 칸이 함께 있다. 승인본 뒤 마감 실적을 바꿔 올려도(합성 조직B 2월 1499 → 1500) 확정값 변동으로 잡히지 않았다.
+- 대상: `ConfirmedValueCheck`(갭 계산 확인 필요 사유와 업로드 차단 사유가 함께 쓴다)
+- 목적: 승인본 뒤 바뀐 확정 계획·마감 실적을 각각 찾아낸다.
+- 원래 의도한 결과: 같은 줄·같은 달이라도 계획과 실적을 따로 비교해, 바뀐 쪽을 확정값 변동으로 알린다.
+- 해결방법 제안: 비교 키에 값 유형(계획·실적)을 더한다.
+- 실제 해결방법: 묶는 키에 값 유형을 더했다. 그전에는 계획과 실적이 한 키로 묶여 중복으로 보고 건너뛰었다.
+- 검증 결과: 회귀 단위 시험 `같은_줄_같은_달에_계획과_실적이_함께_있어도_각각_비교한다`를 추가했다(커밋 c6316a4b, 당시 RED 확인 기록은 남아 있지 않음). 12/4 프리징 점검 때 `python3 infra/scripts/build_backend.py --with-test-postgres --tag cellsure-backend:local --platform linux/amd64`(macOS arm64, Java 21, Docker 격리 PostgreSQL)를 돌려 868건 중 실패 0, 제외 18(합성 샘플 세트 11, pgvector 7), 이미지 빌드 성공.
+
+## 2026-12-02 · BE · 이미 확정하거나 버린 제안에도 "확인할 제안이 있다" 알림이 나감 (12/4 기록 보충)
+- 관련 ID: API-NT-04, API-NT-05, CELL-228, QA-2
+- 발생 현상: Agent 제안을 버린 뒤에도 그 제안의 확인 요청 알림(AGENT_PROPOSAL)이 휴대폰으로 나갔다.
+- 대상: `NotificationRelayService`(알림 중계 outbox 조회), `NotificationRelayRepository.xml`
+- 목적: 아직 결정하지 않은(PENDING) 제안의 확인 요청만 보낸다.
+- 원래 의도한 결과: 확정·버림으로 끝난 제안의 알림은 보내지 않고 FAILED로 끝내며, 감사 사유를 남긴다.
+- 해결방법 제안: 알림을 만들 때 막거나, 중계가 알림을 가져갈 때 제안 상태를 함께 읽어 거른다.
+- 실제 해결방법: 중계 outbox 조회가 제안 상태를 함께 읽는다. PENDING이 아닌 제안의 알림은 받는 사람이 비활성일 때와 같은 방식으로 FAILED로 끝내고, 감사 사유를 `PROPOSAL_DECIDED`로 남긴다.
+- 검증 결과: 통합 시험 `확정하거나_버린_제안의_확인_요청_알림은_돌려주지_않고_FAILED로_끝낸다`를 추가했다(커밋 432963f7, 당시 RED 확인 기록은 남아 있지 않음). 12/4 프리징 점검 때 BE 전체 시험 868건 중 실패 0(위와 같은 실행).
+
+## 2026-12-04 · BE2 · 경영기획 계정에는 받은 알림이 하나도 오지 않음
+- 관련 ID: FR-M3-03(검토 요청), FR-M6-05(Agent 제안 확인), UI-09(받은 알림), CELL-200·205(Agent 제안 알림)
+- 발생 현상: 캠퍼스 웹에서 경영기획으로 로그인하면 받은 알림·배지·로그인 알림 창이 늘 비어 있었다. 조직 Agent 제안(Ping-Pong)이 와도, 조직이 검토를 요청해도 경영기획은 알 길이 없었다
+- 대상: `NotificationInboxRepository.xml`, `NotificationInboxService`, `InboxDtos`, `NotificationService`, `Notification`, `NotificationKind`, `ReviewRequestService`, `AppUserRepository`
+- 목적: 경영기획도 자기에게 온 알림(검토 요청 도착·Agent 제안)을 받은 알림에서 본다
+- 원래 의도한 결과: 조직이 검토를 요청하면 활성 경영기획 전원에게 알림이 생기고, 경영기획 앞 Agent 제안 알림과 함께 받은 알림에 조직별·전사 방으로 보인다
+- 해결방법 제안: ① 받은 알림 조회에 직접 수신(`recipient_app_user_id`) 알림 포함 ② 검토 요청 도착 알림 종류 신설 ③ 경영기획 전용 화면 신설. 12/1 PM 결정(받은 알림은 조직 배정 알림만)을 바꾸는 것이라 사용자 확인 뒤 ①②를 택했다. PM에 명세 반영을 요청한다
+- 실제 해결방법: `NotificationKind.REVIEW_REQUESTED`를 추가하고 `ReviewRequestService.submit`(직접 검토 요청·Agent 제안 확정 모두 지남)에서 활성 경영기획 전원에게 직접 알림을 만든다(멱등키 `review_requested:{검토 사건}:{사용자}`). 받은 알림 조회는 배정 알림 + 배정 없이 나에게 직접 온 알림(PING·REMINDER·REJECTED·AGENT_PROPOSAL·REVIEW_REQUESTED)을 본다. 방은 배정 조직 → 버전의 원장 조직 → 없으면 전사(조직 null). 응답에 `agent_proposal_id`를 더하고, 읽음 처리에 `company_wide=true`(전사 방)를 더했다. DB 열은 그대로라 마이그레이션이 없다
+- 검증 결과: 받은 알림 통합 시험 3건(경영기획 조직·전사 방, 방별 읽음, 활성 경영기획마다 한 번)과 검토 요청 단위 시험 1건 추가. 기존 '배정 없는 Agent 제안은 뺀다' 확인은 '다른 사람 제안은 뺀다'로 바꿨다. 빈 pg17 DB에서 BE 전체 872건 통과(건너뜀 18건은 pgvector 전용). 캠퍼스 확인은 배포 뒤 남음
