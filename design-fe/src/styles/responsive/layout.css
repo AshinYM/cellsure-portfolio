@@ -10,7 +10,7 @@
   .grid-scroll { max-height: 60dvh; }
   .lineage, .wide-first, .upload-layout { grid-template-columns: 1fr; }
   .lineage { grid-template-rows: auto; }
-  .lineage > .timeline, .lineage > .version-detail, .lineage .version-detail-notice { overflow: visible; }
+  .lineage > .timeline, .lineage > .version-detail { overflow: visible; max-height: none; }
 }
 @media (max-width: 860px) {
   .userbtn .who { display: none; }

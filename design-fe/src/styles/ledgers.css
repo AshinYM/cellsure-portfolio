@@ -1,13 +1,13 @@
 /* 계보: 세로 시간순 */
 .lineage { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); grid-template-rows: minmax(0, 1fr); gap: var(--spacing-6); align-items: stretch; }
-/* 두 칸을 화면 아래까지 같은 높이로 늘려 둔다(12/4 FE 정리: 버전마다 높이가 바뀌지 않게). 페이지는 Page fill */
+/* 트리 칸은 화면 아래까지 늘려 둔다(12/4 FE 정리: 버전마다 높이가 바뀌지 않게). 페이지는 Page fill */
 .main.fill > .lineage { flex: 1; min-height: 0; }
 .main.fill:has(> .lineage) { min-height: 640px; }
 .lineage > .timeline { min-height: 0; overflow-y: auto; padding: var(--spacing-4) var(--spacing-3); border: var(--border-width) solid var(--color-border); border-radius: var(--cellsure-radius-panel); background: var(--color-background-card); box-shadow: var(--cellsure-shadow-card); }
-/* 상세 칸은 반려 사유·재제출 안내만 줄어들며 스크롤하고 나머지(머리·기본 정보·단추)는 그대로 보인다 */
-.lineage > .version-detail { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
-.lineage > .version-detail > * { flex: none; }
-.lineage .version-detail-notice { flex: 0 1 auto; min-height: 48px; overflow-y: auto; }
+/* 상세 칸은 내용 높이만큼만 차지한다(큰 화면에서 아래 공백 없음). 화면보다 길면 칸 안에서 스크롤 */
+.lineage > .version-detail { align-self: start; max-height: 100%; overflow-y: auto; }
+/* 반려 사유·재제출 안내는 길 수 있어 최대 높이를 넘으면 그 안에서 스크롤 */
+.lineage .version-detail-notice { max-height: min(220px, 30dvh); overflow-y: auto; }
 .timeline { margin: 0; padding: 0; list-style: none; }
 .timeline li { position: relative; padding: 0 0 var(--spacing-2) var(--spacing-6); }
 .timeline li::before { content: ''; position: absolute; left: 6px; top: 20px; bottom: -6px; width: 1px; background: var(--color-border-emphasized); }
