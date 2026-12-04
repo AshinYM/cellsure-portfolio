@@ -7,8 +7,10 @@
 .baseline-reasons-link { margin-left: auto; font-size: var(--cellsure-font-size-sm); font-weight: var(--font-weight-semibold); }
 .baseline-reason-list { display: grid; gap: var(--spacing-1-5); margin: 0; padding: 0; list-style: none; max-height: 96px; overflow-y: auto; }
 .baseline-reason-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing-1) var(--spacing-2); color: var(--cellsure-color-text-emphasis); }
-.baseline-reason-text { flex: 1 1 240px; min-width: 0; color: var(--color-text-primary); font-size: var(--cellsure-font-size-base); }
+.baseline-reason-text { flex: 0 1 auto; min-width: 0; color: var(--color-text-primary); font-size: var(--cellsure-font-size-base); }
 .baseline-reason-meta { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 계정·칸 수는 소명 글 바로 옆에 붙여 오른쪽 끝으로 떨어지지 않게(QA #37) */
+.baseline-reason-meta::before { content: '· '; }
 @media (max-width: 900px) { .version-summary .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 660px) {
   .baseline-filters { display: grid; grid-template-columns: 1fr; }

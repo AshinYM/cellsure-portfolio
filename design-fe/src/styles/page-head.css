@@ -19,3 +19,8 @@
 .main.fill .lede { font-size: var(--cellsure-font-size-base); }
 
 .page-summary { margin-block: 0 var(--spacing-4); }
+/* 인식 결과 안내: 인식률 한 줄 + 처리 규칙은 줄마다(QA #19). 버전 화면은 넓으니 64ch 제한을 풀어 남는 공간에서 줄이 꺾이지 않게 */
+.lede-block { margin-bottom: 12px; }
+.main.fill .lede-block .lede { max-width: none; }
+.lede-notes { margin: var(--spacing-1) 0 0; padding-inline-start: 1.2em; font-size: var(--cellsure-font-size-sm); color: var(--color-text-secondary); }
+.lede-notes li + li { margin-top: 2px; }
