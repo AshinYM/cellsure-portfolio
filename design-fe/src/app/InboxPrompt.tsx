@@ -45,6 +45,22 @@ function markSeen(userId: string, items: InboxItem[]): void {
   }
 }
 
+function PromptItem({ item, isPlanning, onNavigate }: { item: InboxItem; isPlanning: boolean; onNavigate: () => void }) {
+  const link = inboxLink(item)
+  return (
+    <li data-kind={item.notification_kind}>
+      <div className="inbox-prompt-head">
+        <span className="status" data-tone={INBOX_KIND_TONE[item.notification_kind] ?? 'muted'}>{inboxKindLabel(item.notification_kind)}</span>
+        <b>{item.organization_name}</b>
+        <span className="inbox-prompt-sender">{inboxSender(item)}</span>
+        <time dateTime={item.notification_scheduled_at}>{formatDateTime(item.notification_scheduled_at)}</time>
+      </div>
+      <p>{inboxMessage(item)}</p>
+      {link && <Link className="btn tonal" to={link} onClick={onNavigate}>{inboxLinkLabel(isPlanning)}</Link>}
+    </li>
+  )
+}
+
 /** 업무 홈 진입 시 아직 보지 않은 안 읽은 변동 알림을 모달로 알린다. 읽음 처리는 알림함에서 방을 열 때 한다. */
 export function InboxPrompt() {
   const { identity, isPlanning } = useSession()
@@ -83,21 +99,9 @@ export function InboxPrompt() {
     >
       <p className="inbox-prompt-lead">아직 확인하지 않은 변동 알림이 도착했습니다. 해당 화면이나 알림함에서 바로 확인할 수 있습니다.</p>
       <ul className="inbox-prompt">
-        {unread.slice(0, PROMPT_LIMIT).map((item) => {
-          const link = inboxLink(item)
-          return (
-            <li key={item.notification_id} data-kind={item.notification_kind}>
-              <div className="inbox-prompt-head">
-                <span className="status" data-tone={INBOX_KIND_TONE[item.notification_kind] ?? 'muted'}>{inboxKindLabel(item.notification_kind)}</span>
-                <b>{item.organization_name}</b>
-                <span className="inbox-prompt-sender">{inboxSender(item)}</span>
-                <time dateTime={item.notification_scheduled_at}>{formatDateTime(item.notification_scheduled_at)}</time>
-              </div>
-              <p>{inboxMessage(item)}</p>
-              {link && <Link className="btn tonal" to={link} onClick={close}>{inboxLinkLabel(isPlanning)}</Link>}
-            </li>
-          )
-        })}
+        {unread.slice(0, PROMPT_LIMIT).map((item) => (
+          <PromptItem key={item.notification_id} item={item} isPlanning={isPlanning} onNavigate={close} />
+        ))}
       </ul>
       {unread.length > PROMPT_LIMIT && <p className="muted">외 {unread.length - PROMPT_LIMIT}건은 알림함에서 볼 수 있습니다.</p>}
     </Dialog>
