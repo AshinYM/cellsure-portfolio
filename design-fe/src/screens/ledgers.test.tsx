@@ -140,15 +140,21 @@ test('계보의 버전 상세는 인식 결과와 갭·소명을 상세 보기 �
   expect(screen.queryByRole('link', { name: /갭·소명 (검토하기|열기)/ })).toBeNull()
 })
 
-test('계보 트리 칸은 옆 버전 상세 칸 높이에 맞추고 넘치면 스크롤한다(12/4 FE 정리)', () => {
+test('계보 두 칸은 화면 아래까지 같은 높이로 늘리고, 트리와 반려·재제출 안내는 넘치면 스크롤한다(12/4 FE 정리)', async () => {
+  renderApp('/ledgers', 'u-p1')
+  await screen.findByRole('list', { name: '버전 계보(최신순)' })
+  expect(document.querySelector('.main')?.classList.contains('fill')).toBe(true)
+
   const css = readFileSync(`${import.meta.dirname}/../styles/ledgers.css`, 'utf8')
-  expect(css).toMatch(/\.lineage\s*\{[^}]*align-items:\s*stretch;/)
-  expect(css).toMatch(/\.lineage > \.timeline\s*\{[^}]*height:\s*0;[^}]*min-height:\s*100%;[^}]*overflow-y:\s*auto;/)
+  expect(css).toMatch(/\.main\.fill > \.lineage\s*\{[^}]*flex:\s*1;[^}]*min-height:\s*0;/)
+  expect(css).toMatch(/\.lineage > \.timeline\s*\{[^}]*overflow-y:\s*auto;/)
+  expect(css).toMatch(/\.lineage > \.version-detail\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/)
+  expect(css).toMatch(/\.lineage \.version-detail-notice\s*\{[^}]*overflow-y:\s*auto;/)
   // 트리 칸도 오른쪽 상세처럼 흰 카드이고, 고른 버전은 강조색 배경으로 바뀐다
   expect(css).toMatch(/\.lineage > \.timeline\s*\{[^}]*background:\s*var\(--color-background-card\);/)
   expect(css).toMatch(/\.timeline button\[aria-pressed='true'\]\s*\{[^}]*background:\s*var\(--color-accent-muted\);/)
   const responsive = readFileSync(`${import.meta.dirname}/../styles/responsive/layout.css`, 'utf8')
-  expect(responsive).toMatch(/\.lineage > \.timeline\s*\{[^}]*height:\s*auto;/)
+  expect(responsive).toMatch(/\.lineage > \.timeline, \.lineage > \.version-detail, \.lineage \.version-detail-notice\s*\{[^}]*overflow:\s*visible;/)
 })
 
 test('원장 선택에는 원장 이름이 조직_연도로 보인다', async () => {
