@@ -24,9 +24,22 @@ function purposeOf(tab: Tab, isPlanning: boolean): string {
   return isPlanning ? '갭과 조직의 소명을 확인한 뒤 제출 파일을 승인하거나 반려합니다.' : '갭이 있는 셀을 골라 소명을 작성하고 검토를 요청합니다.'
 }
 
+/** 확인 필요 칸 처리 규칙. 한 문단에 이어 쓰면 줄바꿈이 문장 중간에서 일어나 읽기 어렵다(QA #19) */
+const ISSUE_RULES = [
+  '내용상 경고만 있으면 갭 탐지를 계속합니다.',
+  '정상 해석이 안 되는 형식 오류는 제출 파일 전체를 막습니다.',
+  '중복 키 의심은 확인 필요로 알리고 업로드를 계속합니다.',
+  '원본이 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.',
+]
+
 function issueSummary(data: VersionData): string {
   const count = data.recognition.issues.length
-  return count === 0 ? '확인 필요 칸이 없습니다.' : `확인 필요 ${count}칸은 사람이 봐야 합니다. 내용상 경고만 있으면 갭 탐지를 계속합니다. 정상 해석이 안 되는 형식 오류는 제출 파일 전체를 막습니다. 중복 키 의심은 확인 필요로 알리고 업로드를 계속합니다. 원본이 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.`
+  return count === 0 ? '확인 필요 칸이 없습니다.' : `확인 필요 ${count}칸은 사람이 봐야 합니다.`
+}
+
+function IssueRules({ data }: { data: VersionData }) {
+  if (data.recognition.issues.length === 0) return null
+  return <ul className="lede-notes" aria-label="확인 필요 처리 규칙">{ISSUE_RULES.map((rule) => <li key={rule}>{rule}</li>)}</ul>
 }
 
 /** 고른 갭 셀을 무엇과 견줬는지: 연초 계획 값과 업로드 때 고정한 승인본 값. 이 버전의 값은 정규 값으로 이미 보인다. */
@@ -90,9 +103,12 @@ function Lede({ data, tab, entries }: { data: VersionData; tab: Tab; entries: Ga
     const candidate = run.parse_run_candidate_cell_count
     if (candidate === 0 || recognition.recognition_rate == null) {
       return (
-        <p className="lede" style={{ marginBottom: 12 }}>
-          인식률 <b>산출 불가</b> ({candidate === 0 ? '후보 0칸 · 인식률 집계 대상 칸이 없습니다' : '인식률 집계 결과가 없습니다'}). {issueSummary(data)}
-        </p>
+        <div className="lede-block">
+          <p className="lede">
+            인식률 <b>산출 불가</b> ({candidate === 0 ? '후보 0칸 · 인식률 집계 대상 칸이 없습니다' : '인식률 집계 결과가 없습니다'}). {issueSummary(data)}
+          </p>
+          <IssueRules data={data} />
+        </div>
       )
     }
     if (recognized === 0 && issues.some((issue) => issue.parse_issue_issue_type === 'ORGANIZATION_NOT_FOUND')) {
@@ -104,9 +120,12 @@ function Lede({ data, tab, entries }: { data: VersionData; tab: Tab; entries: Ga
       )
     }
     return (
-      <p className="lede" style={{ marginBottom: 12 }}>
-        인식률 <b>{formatRate(recognition.recognition_rate)}</b> (확정 {recognized.toLocaleString('ko-KR')} / 후보 {candidate.toLocaleString('ko-KR')}칸). {issueSummary(data)}
-      </p>
+      <div className="lede-block">
+        <p className="lede">
+          인식률 <b>{formatRate(recognition.recognition_rate)}</b> (확정 {recognized.toLocaleString('ko-KR')} / 후보 {candidate.toLocaleString('ko-KR')}칸). {issueSummary(data)}
+        </p>
+        <IssueRules data={data} />
+      </div>
     )
   }
   const compareVer = versionLabel(versionOfEvent(lineage, version.comparison_baseline_review_event_id))

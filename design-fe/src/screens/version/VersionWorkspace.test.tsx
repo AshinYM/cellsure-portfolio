@@ -957,3 +957,17 @@ test('검토·승인 격자는 끌기·Shift로 범위를 고르지 않고 평�
   expect(screen.queryByLabelText('상태 표시줄')?.textContent ?? '').not.toMatch(/합계/)
   expect(screen.getByRole('grid').getAttribute('aria-multiselectable')).toBeNull()
 })
+
+test('인식 결과 안내는 인식률 문장과 처리 규칙을 줄마다 나눠 보인다', async () => {
+  const server = installMockServer()
+  renderApp(`/versions/${versionId(server, 'led-a', 3)}/recognition`, 'u-a1', server)
+
+  const rules = await screen.findByRole('list', { name: '확인 필요 처리 규칙' })
+  expect(within(rules).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    '내용상 경고만 있으면 갭 탐지를 계속합니다.',
+    '정상 해석이 안 되는 형식 오류는 제출 파일 전체를 막습니다.',
+    '중복 키 의심은 확인 필요로 알리고 업로드를 계속합니다.',
+    '원본이 틀렸다면 엑셀을 고쳐 새 버전으로 올리세요.',
+  ])
+  expect(screen.getByText(/확인 필요 3칸은 사람이 봐야 합니다/).closest('ul')).toBeNull()
+})
