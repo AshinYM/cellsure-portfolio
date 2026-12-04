@@ -88,6 +88,4 @@ export const api = {
     collection_cycle_id?: string
     message: string
   }) => c.request<AgentRun>('POST', '/agent-runs', input),
-  agentRun: (c: Client, runId: string) =>
-    c.request<AgentRun>('GET', `/agent-runs/${encodeURIComponent(runId)}`),
 }
