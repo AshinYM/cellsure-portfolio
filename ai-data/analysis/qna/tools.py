@@ -83,14 +83,19 @@ def _resolve_tier1_authorized_rows(
     org_ids: tuple[str, ...],
     has_match: Any,
 ) -> tuple[str, tuple[MonthlyPnl, ...], list[MonthlyPnl]]:
-    """Tier-1 버전 조회. 미승인 검증(include_unapproved=True)에서 version_id를 생략했고 승인본에 대상이 없으면
-    권한 필터를 유지한 채 등록된 UNAPPROVED 버전(예: -pending)으로 폴백한다."""
+    """Tier-1 버전 조회. 미승인 검증(include_unapproved=True)에서 version_id를 생략하거나 기준 승인본을 지정했는데
+    승인본에 대상이 없으면 권한 필터를 유지한 채 등록된 UNAPPROVED 버전(예: -pending)으로 폴백한다."""
     version_id, raw_rows, default_status = _resolve_version_rows(bundle, req_version, ctx)
     permitted = filter_authorized_pnl(
         raw_rows, ctx, org_ids=org_ids,
         approval_status_by_row=bundle.pnl_approval_statuses, default_approval_status=default_status,
     )
-    if has_match(permitted) or req_version is not None or not ctx.include_unapproved or bundle.version_pnl_map is None:
+    if (
+        has_match(permitted)
+        or req_version not in (None, ctx.base_version_id)
+        or not ctx.include_unapproved
+        or bundle.version_pnl_map is None
+    ):
         return version_id, raw_rows, permitted
 
     for cand_vid, cand_rows in bundle.version_pnl_map.items():
