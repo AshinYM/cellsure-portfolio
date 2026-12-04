@@ -34,6 +34,46 @@ function roomsOf(threads: readonly AgentThread[]) {
   })).sort((a, b) => (b.threads[0].last_at ?? '').localeCompare(a.threads[0].last_at ?? ''))
 }
 
+type Room = ReturnType<typeof roomsOf>[number]
+
+const hasPending = (room: Room) => room.threads.some(({ pending_count }) => pending_count > 0)
+
+function RoomButton({ room, selected, onlyPending, onSelect }: { room: Room; selected: boolean; onlyPending: boolean; onSelect: (ref: ThreadRef) => void }) {
+  const latest = room.threads[0]
+  const next = onlyPending ? room.threads.find(({ pending_count }) => pending_count > 0) ?? latest : latest
+  const count = room.threads.reduce((sum, thread) => sum + thread.pending_count, 0)
+  return <button type="button" className="pp-room" aria-label={room.title} aria-pressed={selected} onClick={() => onSelect(next.ref)}>
+    <strong>{room.title}</strong>
+    <span className="muted">{latest.last_text || threadTitle(latest)}</span>
+    <time className="muted" dateTime={latest.last_at ?? undefined}>{formatDateTime(latest.last_at)}</time>
+    <PendingBadge count={count} />
+  </button>
+}
+
+function RoomList({ items, selected, onlyPending, setOnlyPending, onSelect }: {
+  items: readonly AgentThread[]; selected: ThreadRef | null; onlyPending: boolean
+  setOnlyPending: (onlyPending: boolean) => void; onSelect: (ref: ThreadRef) => void
+}) {
+  if (items.length === 0) return <p className="muted pp-side-empty">아직 협업 대화방이 없습니다.</p>
+  const rooms = roomsOf(items)
+  const visible = onlyPending ? rooms.filter(hasPending) : rooms
+  const selectedRoom = rooms.find((room) => room.threads.some(({ ref }) => selected && threadParam(ref) === threadParam(selected)))
+  return (
+    <>
+      <div className="agent-fgroup" role="group" aria-label="대화방 필터">
+        <button type="button" className="agent-fchip" aria-pressed={!onlyPending} onClick={() => setOnlyPending(false)}>전체 {rooms.length}</button>
+        <button type="button" className="agent-fchip" aria-pressed={onlyPending} onClick={() => setOnlyPending(true)}>확인 필요 {rooms.filter(hasPending).length}</button>
+      </div>
+      {visible.length === 0 ? <p className="muted pp-side-empty">확인 필요한 대화방이 없습니다. 전체로 바꾸면 이전 기록을 볼 수 있습니다.</p> : (
+        <aside className="pp-rooms" aria-label="조직별 대화방">
+          <h3>조직별 대화방</h3>
+          {visible.map((room) => <RoomButton key={threadParam(room.threads[0].ref)} room={room} selected={room === selectedRoom} onlyPending={onlyPending} onSelect={onSelect} />)}
+        </aside>
+      )}
+    </>
+  )
+}
+
 interface CollabProps {
   /** 내가 Agent에게 맡긴 업무 요청을 가운데에 보이는 중인지 */
   showRequests: boolean
@@ -66,37 +106,7 @@ export function PingPongStatus({ showRequests, onShowRequests, requests, sidePan
           <span className="muted" aria-hidden="true">소명 작성·검토·집계 검토 맡기기</span>
         </button>
         <Async state={threads}>
-          {(items) => {
-            if (items.length === 0) return <p className="muted pp-side-empty">아직 협업 대화방이 없습니다.</p>
-            const rooms = roomsOf(items)
-            const pendingCount = rooms.filter((room) => room.threads.some(({ pending_count }) => pending_count > 0)).length
-            const visible = onlyPending ? rooms.filter((room) => room.threads.some(({ pending_count }) => pending_count > 0)) : rooms
-            const selectedRoom = rooms.find((room) => room.threads.some(({ ref }) => selected && threadParam(ref) === threadParam(selected)))
-            return (
-              <>
-                <div className="agent-fgroup" role="group" aria-label="대화방 필터">
-                  <button type="button" className="agent-fchip" aria-pressed={!onlyPending} onClick={() => setOnlyPending(false)}>전체 {rooms.length}</button>
-                  <button type="button" className="agent-fchip" aria-pressed={onlyPending} onClick={() => setOnlyPending(true)}>확인 필요 {pendingCount}</button>
-                </div>
-                {visible.length === 0 ? <p className="muted pp-side-empty">확인 필요한 대화방이 없습니다. 전체로 바꾸면 이전 기록을 볼 수 있습니다.</p> : (
-                  <aside className="pp-rooms" aria-label="조직별 대화방">
-                    <h3>조직별 대화방</h3>
-                    {visible.map((room) => {
-                      const latest = room.threads[0]
-                      const next = onlyPending ? room.threads.find(({ pending_count }) => pending_count > 0) ?? latest : latest
-                      const count = room.threads.reduce((sum, thread) => sum + thread.pending_count, 0)
-                      return <button type="button" className="pp-room" key={threadParam(latest.ref)} aria-label={room.title} aria-pressed={room === selectedRoom} onClick={() => select(next.ref)}>
-                        <strong>{room.title}</strong>
-                        <span className="muted">{latest.last_text || threadTitle(latest)}</span>
-                        <time className="muted" dateTime={latest.last_at ?? undefined}>{formatDateTime(latest.last_at)}</time>
-                        <PendingBadge count={count} />
-                      </button>
-                    })}
-                  </aside>
-                )}
-              </>
-            )
-          }}
+          {(items) => <RoomList items={items} selected={selected} onlyPending={onlyPending} setOnlyPending={setOnlyPending} onSelect={select} />}
         </Async>
       </div>
       <section className="pp-main" aria-label={showRequests ? '업무 요청 영역' : '협업 대화'}>
