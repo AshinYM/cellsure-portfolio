@@ -12,7 +12,7 @@ import { buildGridModel } from '../../domain/grid'
 import { buildMarks, gapEntries, type GapEntry } from '../../domain/marks'
 import { AuthorPanel } from './AuthorPanel'
 import { RecognitionPanel } from './RecognitionPanel'
-import { ReviewPanel } from './ReviewPanel'
+import { ReviewDecision, ReviewPanel } from './ReviewPanel'
 import type { Jump } from './types'
 import { canWriteReasons, useVersionData, versionLabel, versionOfEvent, type VersionData } from './useVersionData'
 
@@ -234,7 +234,10 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       actions={<VersionActions data={data} back={backOf(state)} />}
     >
       <VersionTabs data={data} state={state} />
-      <Lede data={data} tab={tab} entries={entries} />
+      <div className="ws-lede-row">
+        <Lede data={data} tab={tab} entries={entries} />
+        {showGaps && isPlanning && <ReviewDecision data={data} entries={entries} reload={reload} />}
+      </div>
       {showGaps && version.document_version_workflow_status === WORKFLOW.SUPERSEDED && <Banner tone="info"><span>새 파일이 올라와 <b>대체됨</b>이 된 버전입니다. 검토 큐에서 빠졌고 기록으로만 남습니다.</span></Banner>}
 
       <div className={tab === 'recognition' && data.recognition.issues.length === 0 ? 'split split-compact' : 'split'}>
