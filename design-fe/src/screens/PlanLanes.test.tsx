@@ -117,7 +117,9 @@ test('시나리오는 빈 목록에서 두 개 저장해야 비교할 수 있다
   renderApp('/scenarios', 'u-p1', server)
 
   expect(await screen.findByText(/두 개 이상 저장하면/)).toBeTruthy()
-  expect(screen.getByLabelText('시나리오 이름').getAttribute('aria-label')).toBe('시나리오 이름')
+  fireEvent.click(screen.getByRole('button', { name: '시나리오 저장' }))
+  const dialog = within(screen.getByRole('dialog', { name: '시나리오 저장' }))
+  expect(dialog.getByRole('textbox', { name: '시나리오 이름' })).toBeTruthy()
 })
 
 test('설정 탭은 현재 화면만 표시하고 탭을 바꿔도 작성 중인 값을 유지한다', async () => {
