@@ -111,7 +111,7 @@ test('시점차 이연 원인은 태그가 아니라 성격 값으로 따로 모
   showLive()
   const deferred = within(await screen.findByRole('region', { name: '시점차 이연 원인' }))
   expect(deferred.getAllByRole('listitem').map(row => row.textContent)).toEqual([
-    '검수 지연 이연기업사업부 · 솔루션판매용역비+900,000', '조기 개통 매출기업사업부 · 회선임대+500,000', '정산 이연이동통신사업부 · 고객유지수수료+400,000',
+    '검수 지연 이연 기업사업부 · 솔루션판매용역비+900,000', '조기 개통 매출 기업사업부 · 회선임대+500,000', '정산 이연 이동통신사업부 · 고객유지수수료+400,000',
   ])
   expect(deferred.getByText('+1,800,000')).toBeTruthy()
 })

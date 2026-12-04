@@ -58,7 +58,7 @@ function Deferred({ data }: { data: MonthlyCausesData }) {
         <ul className="monthly-cause-list">
           {deferred.map(cause => (
             <li key={cause.cause_id}>
-              <span><b>{cause.name}</b><span className="monthly-muted">{cause.links.map(cellLabel).join(', ')}</span></span>
+              <span><b>{cause.name}</b>{' '}<span className="monthly-muted">{cause.links.map(cellLabel).join(', ')}</span></span>
               <b className={tone(cause.profit_impact < 0)}>{signed(fromThousand(cause.profit_impact))}</b>
             </li>
           ))}
