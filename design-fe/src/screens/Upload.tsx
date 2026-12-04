@@ -382,6 +382,7 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
         </div>
       </Banner>
     )}
+    <UploadPrecautions />
     <div className="upload-actions">
       {!action.busy && disabledReason && <span className="hint muted">{disabledReason}</span>}
       <button type="submit" className="btn primary" disabled={action.busy || !canSubmit}><Icon name="upload" size={15} />업로드</button>
@@ -389,17 +390,14 @@ function UploadFields({ draft, uploadTarget, fileError, canSubmit, disabledReaso
   </>
 }
 
-/** 우측 안내: 올리기 전 확인할 것 세 줄. */
-function UploadGuidePanel() {
+/** 올리기 전 확인할 것 세 줄. 양식 하나만 넓게 보이도록 업로드 단추 바로 위에 둔다(12/4 FE 정리: 오른쪽 안내 패널 제거). */
+function UploadPrecautions() {
   return (
-    <aside className="panel upload-guide" aria-label="올리기 전 확인">
-      <h2>올리기 전 확인</h2>
-      <ul className="upload-precautions">
-        <li><span><b>.xlsx · 최대 20MB</b>만 받습니다. 읽을 수 없는 칸이 있으면 시트·칸 위치를 알려 주고 막습니다.</span></li>
-        <li><span>금액은 웹에서 고치지 않습니다. <b>원본 엑셀</b>을 고쳐 새 버전으로 올립니다.</span></li>
-        <li><span>검토 대기 버전이 있으면 새 파일을 올리는 순간 이전 버전은 <b>대체됨</b>이 됩니다.</span></li>
-      </ul>
-    </aside>
+    <ul className="upload-precautions" aria-label="올리기 전 확인">
+      <li><span><b>.xlsx · 최대 20MB</b>만 받습니다. 읽을 수 없는 칸이 있으면 시트·칸 위치를 알려 주고 막습니다.</span></li>
+      <li><span>금액은 웹에서 고치지 않습니다. <b>원본 엑셀</b>을 고쳐 새 버전으로 올립니다.</span></li>
+      <li><span>검토 대기 버전이 있으면 새 파일을 올리는 순간 이전 버전은 <b>대체됨</b>이 됩니다.</span></li>
+    </ul>
   )
 }
 
@@ -471,7 +469,6 @@ function UploadForm({ ledgers }: { ledgers: Ledger[] }) {
         <TemplateField templateId={templateId} hasReviewFlow={hasReviewFlow} onChange={changeTemplate} />
         <UploadFields draft={draft} uploadTarget={uploadTarget} fileError={fileError} canSubmit={canSubmit} disabledReason={disabledReason} blockDetails={blockDetails} onLedgerChange={changeLedger} onFile={selectFile} onClearFile={clearFile} templateName={templateName} action={action} />
       </form>
-      <UploadGuidePanel />
     </div>
   )
 }
