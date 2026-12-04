@@ -36,11 +36,11 @@ test('파일을 고르면 파일 행에 이름·크기와 지우기가 생기고
   expect((screen.getByLabelText('업로드 코멘트') as HTMLTextAreaElement).disabled).toBe(true)
 })
 
-test('오른쪽 안내는 올리기 전 확인 세 줄로 줄인다', async () => {
+test('오른쪽 안내 패널 없이 올리기 전 확인 세 줄은 업로드 단추 위에 둔다', async () => {
   renderApp('/upload', 'u-p1')
-  const guide = await screen.findByRole('complementary', { name: '올리기 전 확인' })
-  expect(within(guide).getAllByRole('listitem')).toHaveLength(3)
-  expect(guide.textContent).toContain('.xlsx')
-  expect(guide.textContent).toContain('원본 엑셀')
-  expect(guide.textContent).toContain('대체됨')
+  const checks = await screen.findByRole('list', { name: '올리기 전 확인' })
+  expect(document.querySelector('.upload-layout > aside')).toBeNull()
+  expect(within(checks).getAllByRole('listitem')).toHaveLength(3)
+  expect(checks.textContent).toContain('원본 엑셀')
+  expect(checks.nextElementSibling?.className).toBe('upload-actions')
 })
