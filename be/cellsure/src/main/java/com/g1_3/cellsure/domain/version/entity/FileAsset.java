@@ -89,10 +89,6 @@ public class FileAsset {
         return sizeBytes;
     }
 
-    public String getDataOrigin() {
-        return dataOrigin;
-    }
-
     public Long getAppUserId() {
         return appUserId;
     }
