@@ -95,7 +95,8 @@ test('원본 열 너비를 쓰고 숨긴 열은 머리글과 키보드 이동에
   const grid = await screen.findByRole('grid')
   const widths = Array.from(grid.querySelectorAll('col'), (column) => column.style.width)
   expect(widths).toHaveLength(5)
-  expect(widths[1]).toBe('56px')
+  // 숫자 열 앞 글자 열(A)은 원본 너비 대신 가장 긴 글자에 맞춘다(12/4). 숫자 열은 원본 너비 그대로
+  expect(Number.parseInt(widths[1])).toBeGreaterThanOrEqual(48)
   expect(Number.parseInt(widths[2])).toBeGreaterThanOrEqual(92)
   expect(widths[3]).toBe('140px')
   expect(within(grid).queryByRole('columnheader', { name: /^B$/ })).toBeNull()

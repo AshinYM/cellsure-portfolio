@@ -131,7 +131,6 @@ function BaselineGrid({ loaded }: { loaded: NonNullable<Loaded> }) {
         isPlanBaseline={view.version.cycle_target_id == null}
       />
       <Grid
-        collapsibleMeta
         showIdleStatus={false}
         label={`${ledgerLabel(view.ledger.ledger_name)} 기준 버전`}
         tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: (id) => { setSheetId(id); setActive(null) } }}

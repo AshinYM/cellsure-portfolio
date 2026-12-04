@@ -247,7 +247,6 @@ function Workspace({ data, tab, reload }: { data: VersionData; tab: Tab; reload:
       <div className={tab === 'recognition' && data.recognition.issues.length === 0 ? 'split split-compact' : 'split'}>
         <div className="pane">
           <Grid
-            collapsibleMeta
             rangeSelect={false}
             label={`${ledgerLabel(lineage.ledger.ledger_name)} v${version.document_version_version_no} ${sheet?.version_sheet_sheet_name ?? ''}`}
             tabs={{ sheets: grid.sheets, activeId: sheetId, onChange: changeSheet }} model={model} marks={marks}
