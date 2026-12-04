@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Causes } from './Causes'
 import { CURRENT, YEAR } from './monthlyData'
@@ -11,7 +11,7 @@ import { ProfitBridge } from './ProfitBridge'
 import './monthly.css'
 
 /** 12/2 시안의 합성 스냅샷(monthlyData). 실데이터와 섞지 않고 ?sample=1에서만 보인다. */
-function SampleReport({ actions }: { actions: ReactNode }) {
+function SampleReport() {
   const [picked, setScope] = useState(ALL)
   const scope = scopes.includes(picked) ? picked : ALL
   const scopeId = useId()
@@ -28,7 +28,6 @@ function SampleReport({ actions }: { actions: ReactNode }) {
             {scopes.map(id => <option key={id} value={id}>{scopeLabel(id)}</option>)}
           </select>
           <Link to="/agent?view=report" className="btn">리포트 초안 열기</Link>
-          {actions}
         </div>
       </div>
       <MonthlySummary key={`summary-${scope}`} scope={scope} />
@@ -48,18 +47,10 @@ function SampleReport({ actions }: { actions: ReactNode }) {
 }
 
 export function MonthlyReport() {
-  const [params, setParams] = useSearchParams()
-  const sample = params.get('sample') === '1'
-  const toggle = () => setParams(previous => {
-    const next = new URLSearchParams(previous)
-    if (sample) next.delete('sample')
-    else next.set('sample', '1')
-    return next
-  })
-  const actions = <button type="button" className="btn" onClick={toggle}>{sample ? '원장 데이터 보기' : '합성 예시 보기'}</button>
+  const [params] = useSearchParams()
   return (
     <div className="monthly">
-      {sample ? <SampleReport actions={actions} /> : <MonthlyLive actions={actions} />}
+      {params.get('sample') === '1' ? <SampleReport /> : <MonthlyLive />}
     </div>
   )
 }

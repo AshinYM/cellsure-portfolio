@@ -128,23 +128,18 @@ test('소명이 없는 칸과 분석에 쓴 칸 수를 함께 보여 준다', as
   expect(within(screen.getByRole('region', { name: '월간 요약' })).queryByText(/덮어쓴 칸/)).toBeNull()
 })
 
-test('합성 예시 보기를 누르면 기존 합성 리포트로 바꾸고 다시 원장 데이터로 돌아온다', async () => {
+test('월간 리포트는 합성 예시 보기 버튼 없이 원장 데이터를 보여 준다', async () => {
   showLive()
-  fireEvent.click(await screen.findByRole('button', { name: '합성 예시 보기' }))
-  expect(screen.getByTestId('location').textContent).toBe('/insights?sample=1')
-  expect(screen.getByText('합성 데이터')).toBeTruthy()
-  expect(screen.getByRole('combobox', { name: '조직' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '원장 데이터 보기' }))
   expect(await screen.findByText('원장 데이터')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '합성 예시 보기' })).toBeNull()
 })
 
-test('월간 원인을 불러오지 못하면 오류를 알리고 합성 예시로 갈 수 있다', async () => {
+test('월간 원인을 불러오지 못하면 오류를 알리고 승인 집계는 그대로 보여 준다', async () => {
   vi.spyOn(api, 'monthlyCauses').mockRejectedValue(new Error('분석 서버 응답 없음'))
   vi.spyOn(api, 'consolidated').mockResolvedValue(consolidated())
   renderApp('/insights')
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(await screen.findByRole('region', { name: '월간 요약' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: '합성 예시 보기' })).toBeTruthy()
 })
 
 test('세 추이 탭은 승인 집계로 전환하고 분석월에만 실적과 추정을 합한다', async () => {
