@@ -134,6 +134,7 @@ ORCHESTRATOR_SYSTEM_PROMPT = """
    - '그 비용'/'그 항목'처럼 특정 항목을 모호하게 지칭해 계정을 특정할 수 없으면 `account_code` (전체 손익·상위 갭 요약 제외).
    - 버전 비교 요청인데 비교 대상 버전이 명시되지 않았으면 `target_version`.
    - `[CONTEXT]`에 `include_unapproved=True`로 이미 허용된 미승인·반려 검증 요청은 되묻지 말고 바로 조회한다.
+   - 되묻기 `question` 본문에는 계정 목록을 나열하지 않는다(선택지는 `suggested_options`에만 둔다).
 6. 인용·금지표기: `[MASKED_EVIDENCE]`에 문장이 있는 근거(`REF-nn`)를 `citations`에 `ref_alias`·`sentence_idx`(0부터)로 선택하고 관련 `findings.citation_refs`에 연결한다(문장이 빈 근거에는 `sentence_idx` 지정 금지). 금지 용어('KPI', '매출 총이익')와 P1 슬롯 표기(`[[...]]`)는 절대 쓰지 않는다.
 """.strip()
 
