@@ -4,7 +4,7 @@ AI 파트는 두 트랙으로 나뉜다. 이 폴더는 **위쪽 트랙(A2A·MCP,
 
 AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검토)를 Agent로 돕는 코드다. 부서 Agent와 경영기획 Agent가 A2A로 협업하고, CellSure 작업은 MCP 도구로만 하며, LLM 호출은 AI Gateway를 거친다. 제출·승인·반려 같은 확정은 사람이 확인해야 실행된다.
 
-단계별로 쌓았다. 지금은 **21단계(모바일 대화 기록·앱 푸시)**까지 있다. 17장(확인 대기 BE 이관)은 BE 시제품(CELL-200)과 제안 문서라 이 표에 없다. 6단계(프레임워크 비교)는 평가(10단계)를 만든 뒤에 했고, 12단계(회고)는 코드 없이 구현 기록에만 있다.
+단계별로 쌓았다. 지금은 **23단계(주제 가드)**까지 있다. 22단계(운영 QnA 연결, CELL-191)는 `qna_bridge.py`와 구현 기록에 있다. 17장(확인 대기 BE 이관)은 BE 시제품(CELL-200)과 제안 문서라 이 표에 없다. 6단계(프레임워크 비교)는 평가(10단계)를 만든 뒤에 했고, 12단계(회고)는 코드 없이 구현 기록에만 있다.
 
 - 흐름(화이트보드 위쪽 4개): 소명 보내기(7) · 소명 승인·반려(7·10) · 소명 보완(8·10) · 집계 검토(11)
 - 사내망·보안: 사내 MCP 입구 인증(13) · Gateway 가명화(14) · BE 서비스 대리 인증(15) · 사내 알림 MCP(16) · BE 알림 중계(18)
@@ -31,6 +31,8 @@ AI 고도화 중 업무 자동화(소명 보내기·승인·보완·집계 검�
 | 19 | 확정 이벤트 따라가기(CELL-200 Q4, 11/26 PM): 사람이 FE에서 확정한 제안을 BE 확정 이벤트(API-AX-06, 서비스 키, ID·종류·결과만)로 1분마다 가져가 A2A 후속을 보낸다(제출 → 경영기획, 반려 → 부서 보완, 보류 → 부서). 보류 대상은 확정한 경영기획을 대신해 지금 다시 읽는다. 2분 겹쳐 묻고 처리한 ID로 거른다. 상대에 닿지 않으면 커서를 넘기지 않고 다음 주기에 다시 | `cellsure_ax/proposal_events.py` |
 | 20 | UI-16에서 BE에 요청한 실행을 처리하고 답변과 제안 ID를 기록한다(API-AX-10·11). 조회·제안은 요청자 대리 권한, 결과 기록은 워커 전용 키를 사용한다 | `cellsure_ax/agent_runs.py`, `run_executors.py` |
 | 21 | 모바일 확인 비서(CELL-216, #463). A2A 송신·처리 완료 대화를 BE에 기록하고(API-AX-12), 알림 중계기가 등록된 앱 기기에 FCM 푸시를 보낸다. 기존 수신자 호환 처리와 RATE_LIMITED 재시도를 함께 유지한다 | `cellsure_ax/conversation.py`, `fcm.py`, `notify_relay.py` |
+| 24 | 소명 검색 RAG(12/4): 분석 QnA 소명 검색을 키워드에서 임베딩으로. 저장·거리 계산은 BE(ERD `search_documents` + V8 `search_document_vectors`, pgvector), AX는 색인 작업(`AX_SEARCH_INDEX=on`이면 run-worker 안에서 1분마다: 승인된 소명 → Gateway 임베딩 1,536차원 → BE 저장)과 분석 QnA 소명 검색 전용 `reason_searcher` 함수 주입(`AX_VECTOR_SEARCH=on`, BE 조직·계정 필터 `organization_ids`·`account_keys` 사용). R′·F6 이력용 `vector_store`는 건드리지 않고, 질문 전 사전 검색(프로브)도 없다. 미승인 소명을 여는 검증 질문이면 검색 함수를 넘기지 않고, 질문 중 BE가 pgvector 없음(503) 등으로 실패하면 분석이 인메모리 키워드 검색으로 폴백. 검색 평가 R@5 키워드 0.693 → 벡터 0.953 | `cellsure_ax/search_index.py`, `vector_search.py`, `qna_bridge.py`, `retrieval.py`, `evals/run_retrieval_eval.py` |
+| 23 | 주제 가드(12/4): 조회 대화(ASK)가 업무 밖 질문(레시피 등)·프롬프트 탈취(지침·템플릿 공개 요청)에 답하던 결함. 분석 QnA·조회 Agent로 나뉘기 전 입구에서 판정한다. 규칙(탈취 문구 거절, CellSure 전용 업무 단어 통과) → 나머지만 작은 LLM 분류기(Gateway 경유, 1회 약 280토큰). 분류기 실패는 통과(가용성), 조회 지침의 업무 범위 규칙이 두 번째 방어선. 평가 32사례: 규칙만 59.4% → 규칙+분류기 96.9%(잘못 막음 0%). 기본 켜짐(되돌리기: `AX_TOPIC_GUARD=off` 전체 끄기, `AX_TOPIC_GUARD_LLM=off` 규칙만) | `cellsure_ax/topic_guard.py`, `run_executors.py`, `evals/run_topic_guard_eval.py` |
 
 모바일 대화 기록에는 `CELLSURE_SERVICE_KEY`와 `CELLSURE_API`를 설정합니다. BE #462의 API-AX-12가 먼저 배포돼야 합니다. 알림 중계기의 앱 푸시는 `FCM_SERVICE_ACCOUNT`에 Firebase 서비스 계정 JSON 파일 경로를 지정하면 켜집니다. 키 파일은 실행 환경에만 보관합니다. 설정이 없으면 앱 푸시는 꺼집니다. 기록·푸시 실패는 기존 A2A 처리와 사내 알림 결과에 영향을 주지 않습니다.
 

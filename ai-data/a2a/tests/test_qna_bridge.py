@@ -251,6 +251,51 @@ class VerifyPendingTest(unittest.TestCase):
         self.assertNotIn("build", analysis.calls)
 
 
+class VectorSearchTest(unittest.TestCase):
+    """RAG 3단계(12/4): AX_VECTOR_SEARCH=on이면 분석 QnA의 reason_searcher에 BE 유사 검색을 붙인다(vector_store는 건드리지 않는다)."""
+
+    VEC = {**ON, "OPENAI_API_KEY": "agent-key", "OPENAI_BASE_URL": "http://gateway/v1", "AX_VECTOR_SEARCH": "on"}
+
+    def answer_with(self, run, env):
+        apis = []
+
+        class SearchApi(FakeApi):
+            def post(self, path, body):
+                self.paths.append(("POST", path))
+                return []
+
+        def factory(user):
+            apis.append(SearchApi(user))
+            return apis[-1]
+
+        analysis = FakeAnalysis()
+        asyncio.run(qb.try_answer(run, [], api_factory=factory, loader=analysis, env=env))
+        return analysis.calls["run"][1], apis[0]
+
+    def test_켜져_있으면_reason_searcher만_넘기고_사전_검색은_하지_않는다(self):
+        kw, api = self.answer_with(ask(), self.VEC)
+        self.assertTrue(callable(kw.get("reason_searcher")))
+        self.assertIsNone(kw.get("vector_store"))   # R′·F6 이력 경로는 그대로
+        self.assertNotIn(("POST", "/search-documents/search"), api.paths)
+        self.assertEqual(kw["llm_client"].kw["embedding_model"], "ax-embedding")   # 질문 임베딩도 같은 Gateway 별칭
+
+    def test_꺼져_있으면_둘_다_넘기지_않고_BE_검색도_없다(self):
+        kw, api = self.answer_with(ask(), {**self.VEC, "AX_VECTOR_SEARCH": "off"})
+        self.assertNotIn("reason_searcher", kw)
+        self.assertNotIn("vector_store", kw)
+        self.assertNotIn(("POST", "/search-documents/search"), api.paths)
+
+    def test_미승인_소명을_여는_검증_질문은_검색기를_넘기지_않는다(self):
+        kw, _ = self.answer_with(ask(document_version_id="2196"), self.VEC)
+        self.assertNotIn("reason_searcher", kw)
+        self.assertNotIn("vector_store", kw)
+
+    def test_검색기는_플래그와_승인본_전용일_때만_만든다(self):
+        self.assertIsNotNone(qb.reason_searcher_for(object(), False, self.VEC))
+        self.assertIsNone(qb.reason_searcher_for(object(), True, self.VEC))
+        self.assertIsNone(qb.reason_searcher_for(object(), False, {}))
+
+
 class CycleRuleTest(unittest.TestCase):
 
     def test_열린_회차가_없으면_가장_늦은_회차(self):
