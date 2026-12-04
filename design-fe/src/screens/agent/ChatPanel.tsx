@@ -197,6 +197,40 @@ function AgentConversation({ state }: { state: ConversationState }) {
   )
 }
 
+function InsightsHead({ cycle, onRestart, disabled }: { cycle: ReturnType<typeof useCurrentCycle>; onRestart: () => void; disabled: boolean }) {
+  return (
+    <header className="insights-chat-head">
+      <div className="insights-chat-context">
+        <h2>분석 대화</h2>
+        {cycle && <span>기준 회차 <strong>{formatMonthLong(cycle.collection_cycle_collection_month)}</strong></span>}
+      </div>
+      <button type="button" className="btn" onClick={onRestart} disabled={disabled}>새 대화</button>
+    </header>
+  )
+}
+
+function InsightsIntro() {
+  return (
+    <div className="insights-chat-intro">
+      <span className="insights-chat-mark"><Icon name="insights" size={25} /></span>
+      <h3>무엇을 확인할까요?</h3>
+      <p>계획과 실적의 차이부터 조직별 변동과 소명 근거까지 물어보세요.</p>
+    </div>
+  )
+}
+
+function InsightsPrompts({ onPick }: { onPick: (prompt: string) => void }) {
+  return (
+    <div className="insights-chat-prompts" role="group" aria-label="추천 질문">
+      {INSIGHTS_PROMPTS.map(({ label, icon, prompt }) => (
+        <button key={label} type="button" className="btn" onClick={() => onPick(prompt)}>
+          <Icon name={icon} size={16} />{label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function InsightsConversation({ state }: { state: ConversationState }) {
   const { isPlanning } = useSession()
   const currentCycle = useCurrentCycle()
@@ -216,13 +250,7 @@ function InsightsConversation({ state }: { state: ConversationState }) {
   }
   return (
     <div className="insights-chat">
-      <header className="insights-chat-head">
-        <div className="insights-chat-context">
-          <h2>분석 대화</h2>
-          {currentCycle && <span>기준 회차 <strong>{formatMonthLong(currentCycle.collection_cycle_collection_month)}</strong></span>}
-        </div>
-        <button type="button" className="btn" onClick={restart} disabled={!started && state.message === ''}>새 대화</button>
-      </header>
+      <InsightsHead cycle={currentCycle} onRestart={restart} disabled={!started && state.message === ''} />
       <div className="insights-chat-surface" data-evidence={state.evidence != null || undefined}
         onKeyDown={(event) => { if (event.key === 'Escape' && state.evidence) closeEvidence() }}>
         <div className="insights-chat-column" data-started={started || undefined}>
@@ -231,24 +259,12 @@ function InsightsConversation({ state }: { state: ConversationState }) {
               <Turns state={state} runs={ordered} compact />
             </div>
           ) : (
-            <div className="insights-chat-intro">
-              <span className="insights-chat-mark"><Icon name="insights" size={25} /></span>
-              <h3>무엇을 확인할까요?</h3>
-              <p>계획과 실적의 차이부터 조직별 변동과 소명 근거까지 물어보세요.</p>
-            </div>
+            <InsightsIntro />
           )}
           <AskBar inputRef={input} message={state.message} parentRunId={state.runs[0]?.agent_run_id ?? null}
             placeholder={started ? '이어서 물어보세요' : '원장 숫자나 소명 근거를 물어보세요'}
             onChange={state.setMessage} onCreated={state.add} />
-          {!started && (
-            <div className="insights-chat-prompts" role="group" aria-label="추천 질문">
-              {INSIGHTS_PROMPTS.map(({ label, icon, prompt }) => (
-                <button key={label} type="button" className="btn" onClick={() => { state.setMessage(prompt); input.current?.focus() }}>
-                  <Icon name={icon} size={16} />{label}
-                </button>
-              ))}
-            </div>
-          )}
+          {!started && <InsightsPrompts onPick={(prompt) => { state.setMessage(prompt); input.current?.focus() }} />}
         </div>
         {state.evidence && <EvidencePanel evidence={state.evidence} isPlanning={isPlanning} onPick={state.pick} onClose={closeEvidence} compact />}
       </div>
