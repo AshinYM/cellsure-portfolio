@@ -9,6 +9,7 @@ WBS 6.2.1 "결함 조치 결과서"의 원자료입니다. 각 파트가 결함�
 | 프론트 (`design-fe/`) | [frontend.md](frontend.md) |
 | 백엔드 (`be/`) | [backend.md](backend.md) |
 | AI/Data (`ai-data/`) | [ai-data.md](ai-data.md) |
+| 모바일 (`mobile/`) | [mobile.md](mobile.md) |
 | 인프라·공통 운영 (`infra/` 등) | [infra.md](infra.md) |
 
 자기 파트 파일에만 씁니다. 파트 브랜치에 아직 파일이 없으면 `main`과 같은 첫 줄(`# 결함 조치 기록 — <파트>`)로 만듭니다.
